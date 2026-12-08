@@ -8,7 +8,7 @@ import json
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from contextlib import nullcontext, suppress
 from functools import partial
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, TypedDict
 
 from fastapi import FastAPI, Request
 from fastapi.responses import (
@@ -50,6 +50,7 @@ from katra.jobs import (
     ended,
     event_frames,
 )
+from katra.readings import READING_ID
 from katra.selection import SelectionError
 from katra.sources import (
     MAX_SOURCES_CEILING,
@@ -62,6 +63,7 @@ from webapp.cell import Cell, Current
 from webapp.job_refusals import REFUSAL_STATUS, refusal_key
 from webapp.login import check_stream, count_or_refuse
 from webapp.page import fields_refusal, json_body, json_message, model_body
+from webapp.page_words import READ_FROM_AN_IMAGE, FilesUsedNote
 from webapp.progress import progress_line
 from webapp.workspace import Workspace, job_or_none
 
@@ -75,7 +77,7 @@ _NOT_RUNNING = "This analysis is not running."
 #: A fixed sentence, so a refusal never echoes the name it refused.
 _NAME_REFUSED = (
     f"Use an analysis name of at most {MAX_SYSTEM_NAME_CHARS} characters, on one"
-    " line, with no control or formatting characters."
+    " line, with no control, formatting, invisible or emoji characters."
 )
 
 
@@ -111,6 +113,13 @@ class _Submission(BaseModel):
     #: :meth:`~katra.job_answers.JobAnswers.owner_file_sources`
     #: refuses more of them than the deployment's source limit.
     owner_files: list[Annotated[str, Field(pattern=OWNER_FILE_ID)]] = Field(
+        default_factory=list, max_length=MAX_SOURCES_CEILING
+    )
+    #: The confirmed readings that the new job takes as ``diagram`` Sources
+    #: (ADR 0164). Only this route takes them: ``POST /v1/jobs`` has no
+    #: image upload. :meth:`~katra.job_answers.JobAnswers.reading_sources`
+    #: refuses more of them than the deployment's source limit.
+    readings: list[Annotated[str, Field(pattern=READING_ID)]] = Field(
         default_factory=list, max_length=MAX_SOURCES_CEILING
     )
     #: The Controls the new job copies (ADR 0127). Only this route takes
@@ -322,6 +331,38 @@ async def _stream(
         yield _frame("failed", {"message": record.error or "The analysis failed."})
 
 
+class FilesUsedEntry(TypedDict):
+    """One Source that "Files used" lists: its label and its note."""
+
+    label: str
+    note: FilesUsedNote
+
+
+def _listed_in_files_used(source: Source) -> bool:
+    """Whether "Files used" lists ``source``: a copy of an Owner File
+    (ADR 0119) or a Source of a confirmed reading (ADR 0162)."""
+    return source.owner_file_id is not None or source.reading is not None
+
+
+def _files_used(sources: Sequence[Source]) -> list[FilesUsedEntry]:
+    """The label and the note of each Source that "Files used" lists, in the
+    order of the job's own Sources, so a later edit or delete in Files changes
+    nothing (ADRs 0119, 0162).
+
+    A Source with a reading notes :data:`READ_FROM_AN_IMAGE`, whether it came
+    from a Files image or a direct upload. A copy of a text Owner File notes
+    its kind.
+    """
+    return [
+        {
+            "label": source.label,
+            "note": READ_FROM_AN_IMAGE if source.reading is not None else source.kind,
+        }
+        for source in sources
+        if _listed_in_files_used(source)
+    ]
+
+
 def add_run_routes(app: FastAPI, cell: Cell, workspace: Workspace) -> None:
     """Add the routes of the runs of the workspace to ``app``: the list, the
     read, the stop, the delete and the title of an analysis, the submission,
@@ -373,18 +414,14 @@ def add_run_routes(app: FastAPI, cell: Cell, workspace: Workspace) -> None:
         sources = await store.sources(record.id, owner_id)
         if sources is None:
             await answers.missing(record, "sources")
-        # The text of an Owner File's copy stays out of the description; the
-        # page lists each copy under "Files used" (ADR 0119).
+        # The page lists the copies of Owner Files and the readings under
+        # "Files used", so their text stays out of the description.
         payload["description"] = "\n\n".join(
             source.text
             for source in sources
-            if source.kind != "answers" and source.owner_file_id is None
+            if source.kind != "answers" and not _listed_in_files_used(source)
         )
-        payload["owner_files"] = [
-            {"id": source.owner_file_id, "label": source.label, "kind": source.kind}
-            for source in sources
-            if source.owner_file_id is not None
-        ]
+        payload["files_used"] = _files_used(sources)
         # Read from the job's copy, so a later edit or delete of a Control
         # changes nothing here (ADR 0127).
         copies = await store.controls(record.id, owner_id)
@@ -531,6 +568,7 @@ def add_run_routes(app: FastAPI, cell: Cell, workspace: Workspace) -> None:
                         questions=submission.questions,
                         answers_from=submission.answers_from,
                         owner_files=submission.owner_files,
+                        readings=submission.readings,
                         controls=submission.controls,
                     ),
                     start=workspace.start(current.deadline_seconds, answers),
@@ -541,7 +579,9 @@ def add_run_routes(app: FastAPI, cell: Cell, workspace: Workspace) -> None:
             # A restricted framework and one that the install does not carry
             # get this one 422 (ADR 0148).
             return json_message(422, refusal_text(exc))
-        return JSONResponse({"run": started.job_id})
+        return JSONResponse(
+            {"run": started.job_id, "removed_emoji": started.removed_emoji}
+        )
 
     @app.post("/answer/{run_id}")
     async def answer(run_id: str, request: Request) -> Response:
@@ -620,7 +660,9 @@ def add_run_routes(app: FastAPI, cell: Cell, workspace: Workspace) -> None:
                 start=workspace.start(current.deadline_seconds, answers),
                 caller_role=caller_of(request).role,
             )
-        return JSONResponse({"run": started.job_id})
+        return JSONResponse(
+            {"run": started.job_id, "removed_emoji": started.removed_emoji}
+        )
 
     @app.get("/events/{run_id}")
     async def events(run_id: str, request: Request) -> Response:

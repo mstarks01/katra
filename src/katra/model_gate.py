@@ -34,15 +34,23 @@ that must re-run the probe, rather than a silent dependency bump.
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import sys
+import time
 from collections.abc import Callable, Mapping
 from functools import cache
 from typing import Any, Literal
 
+import httpx
+
+from katra.config_files import env_flag
 from katra.errors import ConfigError
+from katra.offline import OFFLINE_ENV
 from katra.vendors import SchemaRule, Vendor, VendorName, vendor_for
+
+logger = logging.getLogger(__name__)
 
 
 class ModelGateError(ConfigError):
@@ -114,6 +122,9 @@ def _import_litellm_hermetically() -> Any:
     # enough.
     import litellm
 
+    # litellm prints banners to stdout, such as a provider list each time a
+    # check meets a model name that it cannot route on its own.
+    litellm.suppress_debug_info = True
     # litellm adds a handler to its loggers, which writes plain text. Without
     # it, each litellm line goes up to the root handler, which writes JSON
     # (ADR 0145). litellm's DiagnosticProcessingFilter on each of its loggers
@@ -275,7 +286,6 @@ def model_info(vendor: Vendor, model: str) -> dict[str, Any] | None:
     return info if info["key"] in _litellm.model_cost else None
 
 
-@cache
 def tool_models(name: VendorName) -> tuple[str, ...]:
     """The chat models that call tools on the vendor ``name``, from the
     pinned map.
@@ -284,12 +294,19 @@ def tool_models(name: VendorName) -> tuple[str, ...]:
     name is listed where the map marks it a chat model that calls tools, the
     map files it under the vendor's provider or one of its sub-maps (such as
     ``vertex_ai-anthropic_models``), and :meth:`Vendor.validate_model` passes
-    it. The list only suggests: the map lags each new model, so a name that
-    it does not hold still runs.
+    it (:func:`_tool_entries`). The list only suggests: the map lags each new
+    model, so a name that it does not hold still runs.
     """
+    return tuple(sorted(_tool_entries(name)))
+
+
+@cache
+def _tool_entries(name: VendorName) -> dict[str, bool]:
+    """Each model that :func:`tool_models` lists, with whether its entry in
+    the pinned map has ``supports_vision``."""
     vendor = vendor_for(name)
     provider = vendor.litellm_provider
-    names = set()
+    entries = {}
     for key, info in _litellm.model_cost.items():
         filed = info.get("litellm_provider") or ""
         usable = (
@@ -304,8 +321,8 @@ def tool_models(name: VendorName) -> tuple[str, ...]:
             vendor.validate_model(model, "the litellm map")
         except ValueError:
             continue
-        names.add(model)
-    return tuple(sorted(names))
+        entries[model] = bool(info.get("supports_vision"))
+    return entries
 
 
 def takes_thinking(vendor: Vendor, model: str) -> bool:
@@ -336,6 +353,145 @@ def no_thinking_models(name: VendorName) -> tuple[str, ...]:
     return tuple(
         model for model in tool_models(name) if not takes_thinking(vendor, model)
     )
+
+
+#: OpenRouter's public list of models. The read sends no key.
+OPENROUTER_MODELS_URL = "https://openrouter.ai/api/v1/models"
+
+#: The bounds of one read of a vendor's list of models: the wait for each
+#: network step, the time after which the read stops at its next chunk, and
+#: the body. The lookup of the host name has no bound of its own.
+MODEL_LIST_TIMEOUT_SECONDS = 5.0
+MODEL_LIST_TOTAL_SECONDS = 2 * MODEL_LIST_TIMEOUT_SECONDS
+MODEL_LIST_MAX_BYTES = 16 * 1024 * 1024
+#: How long a failed read keeps the next question from a new read.
+MODEL_LIST_RETRY_SECONDS = 60.0
+
+
+def _openrouter_image_models() -> frozenset[str]:
+    """The models on OpenRouter's list that take an image.
+
+    Each row of ``data`` names its input types in
+    ``architecture.input_modalities``. A row without them is not an image
+    model here. A body that is not JSON raises :class:`ValueError`, and one
+    that is not an object with a ``data`` list raises :class:`TypeError`.
+    """
+    body = bytearray()
+    deadline = time.monotonic() + MODEL_LIST_TOTAL_SECONDS
+    with (
+        httpx.Client(timeout=MODEL_LIST_TIMEOUT_SECONDS) as client,
+        client.stream("GET", OPENROUTER_MODELS_URL) as response,
+    ):
+        response.raise_for_status()
+        for chunk in response.iter_bytes():
+            body += chunk
+            if len(body) > MODEL_LIST_MAX_BYTES:
+                raise ValueError(
+                    f"the list is larger than {MODEL_LIST_MAX_BYTES} bytes"
+                )
+            if time.monotonic() > deadline:
+                raise ValueError(
+                    f"the list took longer than {MODEL_LIST_TOTAL_SECONDS} seconds"
+                )
+    parsed = json.loads(body)
+    rows = parsed.get("data") if isinstance(parsed, dict) else None
+    if not isinstance(rows, list):
+        raise TypeError("the list holds no data array")
+    return frozenset(
+        row["id"]
+        for row in rows
+        if isinstance(row, dict)
+        and isinstance(row.get("id"), str)
+        and "image" in _strings(row.get("architecture"), "input_modalities")
+    )
+
+
+def _strings(table: object, key: str) -> tuple[str, ...]:
+    """The strings of the list ``table[key]``: none where either is absent."""
+    found = table.get(key) if isinstance(table, dict) else None
+    if not isinstance(found, list):
+        return ()
+    return tuple(item for item in found if isinstance(item, str))
+
+
+#: Each vendor's reader of its own list of the models that read images, for a
+#: model that the pinned map does not hold (ADR 0166). ``None`` where the
+#: vendor publishes no list that names the input types of each model.
+IMAGE_MODEL_LISTS: dict[VendorName, Callable[[], frozenset[str]] | None] = {
+    "vertex": None,
+    "anthropic": None,
+    "openai": None,
+    "bedrock": None,
+    "gemini": None,
+    "openrouter": _openrouter_image_models,
+}
+
+#: The lists that a read found, by vendor.
+_listed: dict[str, frozenset[str]] = {}
+#: The last failed read of each vendor's list: its time and its reason.
+_failures: dict[str, tuple[float, str]] = {}
+
+
+def listed_image_models(name: VendorName) -> frozenset[str]:
+    """The models that the vendor ``name``'s own list marks as image models.
+
+    Empty where the vendor has no such list, where offline mode is on, and
+    where the read fails, so the check fails closed. A failure logs its
+    reason and keeps it for :func:`list_failure`, and no new read starts for
+    :data:`MODEL_LIST_RETRY_SECONDS`.
+    """
+    reader = IMAGE_MODEL_LISTS[name]
+    if reader is None or env_flag(os.environ, OFFLINE_ENV):
+        return frozenset()
+    if name in _listed:
+        return _listed[name]
+    failed = _failures.get(name)
+    if failed is not None and time.monotonic() - failed[0] < MODEL_LIST_RETRY_SECONDS:
+        return frozenset()
+    try:
+        _listed[name] = reader()
+    except (httpx.HTTPError, ValueError, TypeError, RecursionError) as exc:
+        logger.warning("the model list of %s could not be read: %s", name, exc)
+        _failures[name] = (time.monotonic(), str(exc) or type(exc).__name__)
+        return frozenset()
+    _failures.pop(name, None)
+    return _listed[name]
+
+
+def list_failure(name: VendorName) -> str | None:
+    """Why the last read of the vendor ``name``'s list failed, or ``None``
+    where no read failed since the last read that passed."""
+    failed = _failures.get(name)
+    return None if failed is None else failed[1]
+
+
+def reads_images(vendor: Vendor, model: str) -> bool:
+    """Whether the model reads an image (ADR 0166).
+
+    **The one reader of the question.** The build, the image pages and the
+    Settings page ask it. The pinned map answers first. For a model that the
+    map does not mark, the vendor's own list answers, where
+    :data:`IMAGE_MODEL_LISTS` has a reader for the vendor.
+    """
+    info = model_info(vendor, model)
+    if info is not None and info.get("supports_vision"):
+        return True
+    return model in listed_image_models(vendor.name)
+
+
+def image_models(name: VendorName) -> tuple[str, ...]:
+    """The models that the Settings page suggests for the row that
+    ``read_image`` runs on: each one that :func:`reads_images` passes, from
+    :func:`tool_models` and from the vendor's own list."""
+    vendor = vendor_for(name)
+    names = {model for model, vision in _tool_entries(name).items() if vision}
+    for model in listed_image_models(name):
+        try:
+            vendor.validate_model(model, f"the model list of {name}")
+        except ValueError:
+            continue
+        names.add(model)
+    return tuple(sorted(names))
 
 
 #: Each :data:`~katra.vendors.SchemaRule`, as the function that

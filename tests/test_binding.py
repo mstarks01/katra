@@ -30,6 +30,7 @@ version = 6
 [tiers.base]
 temperature = 0.0
 seed = 11
+max_output_tokens = 16384
 [tiers.strong]
 temperature = 1.0
 seed = 22

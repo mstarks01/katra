@@ -36,7 +36,7 @@
     if (await recentLogin.refused(answer)) return null;
     if (!answer.ok) {
       const refused = await jsonOf(answer);
-      show("sources-problem", refused?.message || "The change failed.");
+      show("sources-problem", refusalMessage(refused) ?? "The change failed.");
       return null;
     }
     return answer;
@@ -116,8 +116,9 @@
   const testLogin = async (source) => {
     const answer = await write("POST", `${sourcePath(source)}/test-login`);
     if (!answer) return;
-    const started = await jsonOf(answer);
-    if (started?.next) location.assign(started.next);
+    const next = nextOf(await jsonOf(answer), {provider: true});
+    if (next === null) show("sources-problem", UNEXPECTED_ANSWER);
+    else location.assign(next);
   };
   const setEnabled = async (source, enabled) => {
     if (await write("PUT", `${sourcePath(source)}/status`, {enabled})) await load();
@@ -188,7 +189,7 @@
     }
     if (!answer.ok) {
       const refused = await jsonOf(answer);
-      show("source-problem", refused?.message || "The save failed.");
+      show("source-problem", refusalMessage(refused) ?? "The save failed.");
       return;
     }
     el("source-dialog").close();

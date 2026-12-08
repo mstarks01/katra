@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Iterator, Sequence
+from dataclasses import replace
 from datetime import UTC, datetime
 from itertools import chain
 from typing import Any
@@ -32,12 +33,14 @@ from katra.jobs import (
     check_bounds,
     check_save,
     check_status_save,
+    check_tokens,
     ended,
     envelope_parts,
     holds_a_place,
     holds_a_slot,
     locks_its_parent,
     parent_of,
+    reading_usage,
     report_digest,
 )
 from katra.report import Report
@@ -90,6 +93,19 @@ class InMemoryJobStore:
         """Every job admission counts: the records held, and the usage rows left."""
         return chain(self._records.values(), self._usage.values())
 
+    def _window(
+        self, owner_id: str, since: datetime
+    ) -> tuple[list[JobRecord | UsageRow], int]:
+        """Each job and reading of ``owner_id``, and what every other owner
+        spent since ``since``."""
+        held = [job for job in self._rows() if job.owner_id == owner_id]
+        other_tokens = spent_tokens(
+            (job.reserved_tokens, job.measured_tokens)
+            for job in self._rows()
+            if job.owner_id != owner_id and job.created_at >= since
+        )
+        return held, other_tokens
+
     async def startup_check(self) -> None:
         """Nothing to check: this store needs no schema and no object store."""
 
@@ -106,15 +122,11 @@ class InMemoryJobStore:
     ) -> Admission:
         """:func:`check_bounds` over this store's jobs, with no insert."""
         records = self._records.values()
-        since = budget.window_start()
+        held, other_tokens = self._window(record.owner_id, budget.window_start())
         return check_bounds(
             record,
-            [job for job in self._rows() if job.owner_id == record.owner_id],
-            other_tokens=spent_tokens(
-                (job.reserved_tokens, job.measured_tokens)
-                for job in self._rows()
-                if job.owner_id != record.owner_id and job.created_at >= since
-            ),
+            held,
+            other_tokens=other_tokens,
             ceiling=ceiling,
             budget=budget,
             places=places,
@@ -178,6 +190,32 @@ class InMemoryJobStore:
                 deep=True, update={"started_at": started_at}
             )
         return admission
+
+    async def reserve_reading(
+        self, reading_id: str, owner_id: str, tokens: int, *, budget: BudgetPolicy
+    ) -> Admission:
+        """Check the token bounds and keep the reading's usage row, as one step:
+        atomic here because the body awaits nothing, as in :meth:`reserve`.
+        This store keeps no account, so no account is disabled."""
+        if reading_id in self._records or reading_id in self._usage:
+            return Admission(outcome="duplicate", active=0)
+        held, other_tokens = self._window(owner_id, budget.window_start())
+        admission = check_tokens(tokens, held, other_tokens=other_tokens, budget=budget)
+        if admission.outcome == "admitted":
+            self._usage[reading_id] = reading_usage(reading_id, owner_id, tokens)
+        return admission
+
+    async def settle_reading(
+        self, reading_id: str, *, measured: int | None, status: JobStatus
+    ) -> None:
+        """End the reading's usage row with ``status``, and ``measured`` where
+        the call measured its tokens."""
+        row = self._usage[reading_id]
+        self._usage[reading_id] = replace(
+            row,
+            status=status,
+            measured_tokens=row.measured_tokens if measured is None else measured,
+        )
 
     def _resumed_by(self, parent_id: str) -> str | None:
         """The resumed job of ``parent_id`` that locks it, if any.

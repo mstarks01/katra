@@ -38,6 +38,7 @@ from katra.job_controls import (
 )
 from katra.open_facts import element_names
 from katra.report_marks import (
+    ADDED_BY_ANALYST,
     NO_EVIDENCE_LINE,
     refused_count_line,
     rest_only_lines,
@@ -47,6 +48,7 @@ from katra.report_marks import (
     unbased_line,
     unverified_by_claim,
 )
+from katra.visible_text import visible
 
 #: The characters that start Markdown markup or an HTML tag inline.
 _MARKUP = re.compile(r"([\\`*_\[\]<>#|!~&])")
@@ -58,9 +60,10 @@ _AUTOLINK = re.compile(r"(?i):(?=//)|(?<=www)\.|@")
 
 
 def _text(value: str) -> str:
-    """``value`` on one line, with each character that starts markup or an
-    autolink escaped."""
-    escaped = _MARKUP.sub(r"\\\1", " ".join(value.split()))
+    """``value`` on one line in its visible form
+    (:func:`~katra.visible_text.visible`), with each character that starts
+    markup or an autolink escaped."""
+    escaped = _MARKUP.sub(r"\\\1", " ".join(visible(value).split()))
     return _AUTOLINK.sub(lambda found: "\\" + found.group(0), escaped)
 
 
@@ -111,11 +114,12 @@ def _findings(report: Report) -> list[str]:
 
 def _model_marks(report: Report) -> list[str]:
     """Each stated control, technology or protocol that no word of its cited
-    Source echoes, under the element and the attribute it names."""
+    Source echoes, under the element and the attribute it names, and each
+    element and data flow that the analyst added to a confirmed reading."""
     marks = [(flag, unbased_line(flag)) for flag in report.unbased_controls or ()] + [
         (flag, unbased_attribute_line(flag)) for flag in report.unbased_attributes or ()
     ]
-    if not marks:
+    if not marks and not report.analyst_added:
         return []
     names = element_names(report.system_model)
     return [
@@ -127,6 +131,10 @@ def _model_marks(report: Report) -> list[str]:
             f" {_text(flag.attribute)}: {_text(flag.value)}."
             f" {_text(line)}"
             for flag, line in marks
+        ),
+        *(
+            f"- {_text(names.get(element_id, element_id))}. {ADDED_BY_ANALYST}."
+            for element_id in report.analyst_added
         ),
     ]
 
@@ -266,8 +274,9 @@ def judgement_cells(claim: Claim) -> dict[JudgementField, str]:
 
 
 def _cell(value: str) -> str:
-    """``value`` as a spreadsheet shows it as text, never as a formula."""
-    return _FORMULA_START.sub("'", value)
+    """``value`` in its visible form (:func:`~katra.visible_text.visible`),
+    as a spreadsheet shows it as text, never as a formula."""
+    return _FORMULA_START.sub("'", visible(value))
 
 
 def report_csv(report: Report, section: Sequence[SectionEntry]) -> str:

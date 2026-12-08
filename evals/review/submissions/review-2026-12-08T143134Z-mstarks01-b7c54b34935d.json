@@ -1,0 +1,102 @@
+{
+  "envelope": 1,
+  "submitted_by": "mstarks01",
+  "submitted_for": "mstarks01",
+  "generated": "2026-12-08T143134Z",
+  "cases": {
+    "02-iot-fleet-telemetry": {
+      "own_list": [
+        "A holder of the fleet-wide key can publish fabricated readings under another node's identity, corrupting the telemetry that reaches the lake and dashboards.",
+        "A holder of the shared fleet credential can deny originating a disputed reading because the credential proves fleet membership rather than which individual node submitted it.",
+        "An attacker who can replace an image in the firmware bucket can install malicious firmware across polling nodes if nodes do not verify an independently trusted firmware signature before installation.",
+        "An attacker able to replace the offered firmware with an older validly signed release can return nodes to a vulnerable version if the installation policy lacks anti-rollback checks.",
+        "A person with physical access can change device configuration through the serial console if it fails to authenticate and authorize service access.",
+        "A network observer can read device-linked sensor data on the MQTT ingress path if that path lacks effective transport encryption.",
+        "A fleet-key holder can flood accepted telemetry until the gateway, queue, normalizer, or warehouse ingestion can no longer keep up, delaying legitimate fleet readings.",
+        "An internet client can repeatedly download public firmware images to impose excessive distribution cost or exhaust an enforced delivery budget, disrupting legitimate firmware retrieval.",
+        "A malicious operator or compromised operator session can read another customer's occupancy and site-address records if dashboard access grants exceed the operator's assigned customer scope.",
+        "A fleet-key holder can submit extreme or malformed readings that cause normalization failures or incorrect derived values if the normalizer accepts syntactically valid inputs without domain and resource bounds."
+      ],
+      "marks": {
+        "v6:88b18f6f8e8df806": "agree",
+        "v6:d041bd25284bf965": "agree",
+        "v6:42f80f7d317211ec": "agree",
+        "v6:c37d7965fcc09777": "agree",
+        "v6:1a78a7a1cb5636a7": "agree",
+        "v6:363cf8486e5b4bc5": "agree",
+        "v6:3d03ea6a3780ec23": "unsure",
+        "v6:15c2c9c3dbffe47d": "agree",
+        "v6:797eadf9d6adaed0": "unsure",
+        "v6:4c5209d60cca8bf2": "unsure",
+        "v6:63553d316b2001bf": "agree",
+        "v6:43be5c187123cedc": "agree",
+        "v6:311cc5047981ca3f": "agree",
+        "v6:30060cc62b6a894a": "agree",
+        "v6:dc794ce69fd9a85d": "agree",
+        "v6:3560da62f0ffa363": "agree",
+        "v6:e2835c239216854b": "agree"
+      },
+      "missing": [
+        "Own-list 02.4: Firmware rollback. A writer substitutes an older, validly signed but vulnerable firmware release; nodes install it if version/freshness and anti-rollback checks are ineffective. Distinct from unsigned malicious firmware in recorded 4/16.",
+        "Own-list 02.8: Public firmware download abuse. Unauthenticated repeated downloads impose delivery costs or exhaust an enforced delivery budget, interfering with legitimate updates.",
+        "Own-list 02.10: Low-volume malicious readings can trigger normalization errors or invalid derived values if domain/range/parsing checks and failure isolation are ineffective."
+      ],
+      "notes": "Review basis: supplied source texts and model; no repository code consulted. Earlier reviews were visible, so this is not a blind first pass. Agree accepts the stated conditional threat or unanswered ASVS evidence question, not proof of a missing implementation control. ASVS marks assess the supplied claim; they are not an independent compliance certification. Duplicate references use case-local n and concern repeated attack mechanisms, not merely matching elements or different CIA effects. Corrected wording in these notes is proposed only; original claims and fingerprints remain unchanged.\nRequires write control, a compatible vulnerable older release and absent effective anti-rollback enforcement; none is asserted as an observed configuration.\nRow review notes and proposed corrections:\nn=1 [stride spoofing; agree]: A recovered shared fleet key permits another device identity to be claimed. Physical access is not itself proof of key extraction.\nn=2 [stride spoofing; agree]: Valid conditional unauthorized service access on the physically accessible serial console; authentication remains unknown.\nn=3 [stride spoofing; reject]: Public read does not mean nodes fail to authenticate the bucket/server. Signature checking is unknown, and the model names HTTPS. Rewrite with a concrete conditional origin-substitution path.\nn=4 [stride tampering; agree]: Valid conditional malicious firmware installation after bucket-write compromise and absent effective signature verification. Public read does not confer write access.\nn=5 [stride tampering; duplicate]: The stolen/shared-key false-device telemetry attack is already covered by 1; downstream corruption is its consequence.\nn=6 [stride tampering; agree]: Registry-write compromise can corrupt authoritative customer assignment. Requires actual write access; the modeled gateway read does not confer it.\nn=7 [stride repudiation; agree]: The fleet credential alone cannot establish the individual publishing node; independent device-bound evidence could mitigate this attribution gap.\nn=8 [stride repudiation; reject]: The console is not stated unauthenticated and its recording behavior is unknown. Missing described logging does not establish no actor record.\nn=9 [stride information-disclosure; unsure]: Clarify raw copies versus authenticated BigQuery reads and identify ineffective protection. Unknown encryption metadata does not establish readable managed storage.\nn=10 [stride information-disclosure; agree]: Conditional MQTT interception is valid. Verify whether a reusable PSK is actually transmitted; a pre-shared-key authentication mechanism does not necessarily expose key bytes.\nn=11 [stride information-disclosure; unsure]: Public firmware is established, but embedded fleet credentials are not. Reading public code/logic alone is not a demonstrated confidentiality violation.\nn=12 [stride information-disclosure; unsure]: Need credential representation, access/copy route and actual protection. A stored key check need not be a recoverable fleet key; reachability is not read authorization.\nn=13 [stride denial-of-service; agree]: Conditional broker connection exhaustion. Distinct from accepted high-volume message processing in 15; verify pre-authentication connection limits.\nn=14 [stride denial-of-service; duplicate]: Malicious firmware installation is already 4. Bricking is an additional possible consequence; universal impact and absence of recovery are unsupported.\nn=15 [stride denial-of-service; agree]: Valid conditional accepted-message flooding and downstream backlog. Do not assume warehouse write saturation also prevents dashboard queries.\nn=16 [stride elevation-of-privilege; duplicate]: Same attacker-controlled firmware installation as 4. Relabeling installation as execution/elevation does not establish a second mechanism.\nn=17 [stride elevation-of-privilege; duplicate]: Same compromised-node fleet credential and fleet-wide impersonation as 1.\nn=18 [stride elevation-of-privilege; agree]: Valid conditional overbroad dashboard/data authorization. Verify operator duties and grants; SSO neither proves nor refutes appropriate scope.\nRecorded broker/message floods do not cover this separate public distribution path. Confirm caching, cost controls, quotas and any availability effect.\nDistinct from device impersonation and high-rate ingestion flooding. Specify real reading fields and the operation that fails; this remains a conditional hypothesis.\n\nSecond sitting, 2026-09-22. The marks on the findings this case carried on 2026-09-21 are the reader's own from that sitting, carried forward: each binds to a current finding by fingerprint, so it rules on a claim whose identity has not moved. The own list is that sitting's, which was written blind. The findings added since were all drafted from that own list, so no blind reading remained to protect on them; the reader marked every one of them on 2026-09-22 as a conditional threat scenario, and not as an assertion that the unspecified controls are absent.",
+      "opened_digests": {
+        "source.md": "fc745e273aff8be740a814f0a9b4a45d6f3c6fe39dc7c8efa2b879d4f270ac74",
+        "model.json": "813efdcb4f1c937096475bc51e68a74f51059430ea8daf2e4e82e5f0734be07a",
+        "claims/stride.json": "e1a02b3a578fe32fbdce938829d9d9183e9a457b9c4bc9bcce072d0b441c7649"
+      }
+    },
+    "06-cookbook-online-game": {
+      "own_list": [
+        "A player can modify the client to submit impossible or fabricated gameplay actions if the server fails to enforce authoritative game rules, corrupting match results and progression.",
+        "An attacker can join matchmaking under another player's identity if the lobby does not authenticate and bind requests to that player.",
+        "An attacker can submit gameplay actions as another player if the game server does not bind the connection and each accepted action to the authenticated player's assigned match.",
+        "A reachable internal attacker can forge a lobby-to-server match handoff, substituting match composition or player identifiers, if the server does not authenticate and validate the lobby's handoff.",
+        "An attacker can exhaust lobby connection or matchmaking capacity with repeated requests if admission and per-client work limits are insufficient, preventing legitimate match formation.",
+        "An attacker can exhaust gameplay-server sockets, CPU, or persistent match state with excessive connections or actions if resource limits do not isolate hostile clients.",
+        "A corporate-network attacker can perform support actions if the moderation website does not verify staff identity and require appropriate support privileges.",
+        "An attacker reaching the player or statistics database can directly change account state or match records if database caller authentication and write grants are ineffective.",
+        "An observer on unprotected production database or support-web channels can capture private player-account and moderation information.",
+        "An attacker obtaining an unprotected raw player-database copy can disclose player-account PII without using the normal lobby or moderation access paths."
+      ],
+      "marks": {
+        "v5:4ea74c960ebfd052": "agree",
+        "v5:01fe546bc33884be": "agree",
+        "v5:ba64dc08bea9d228": "agree",
+        "v5:4435b1fcf8b39ba7": "agree",
+        "v5:e15f1b5761883ab1": "agree",
+        "v5:f2b568ab418e8997": "agree",
+        "v6:3a7d9ae0999d55b3": "agree",
+        "v6:75d5c6d2f6b25a6d": "agree",
+        "v6:a74221dd04ee8953": "agree",
+        "v6:e56abd9f97276b3a": "agree",
+        "v6:667a1ed94a057aa9": "agree",
+        "v6:d319ae67d1be26ba": "agree",
+        "v6:5c43c1fc8196f2b8": "unsure",
+        "v6:9267540e043b3c67": "reject",
+        "v6:7756573e6fec154d": "agree",
+        "v6:802c4e1a4893a3d5": "unsure",
+        "v6:4f8c9205879de802": "unsure",
+        "v6:d8a4d88b8c5ac498": "unsure",
+        "v6:061253fd9ebdc711": "agree",
+        "v6:02a464be0e482ca2": "agree",
+        "v6:d39cb1b3dcba213c": "unsure",
+        "v6:956d575a4e22f0ff": "agree",
+        "v6:72893615f9c83fe7": "agree"
+      },
+      "missing": [
+        "Own-list 06.4: A reachable attacker can forge the lobby-to-game-server handoff and substitute match composition/player identifiers if caller and handoff integrity checks are ineffective.",
+        "Own-list 06.9: An observer on inadequately protected internal database or corporate moderation channels can capture private account and moderation data."
+      ],
+      "notes": "Review basis: supplied source texts and model; no repository code consulted. Earlier reviews were visible, so this is not a blind first pass. Agree accepts the stated conditional threat or unanswered ASVS evidence question, not proof of a missing implementation control. ASVS marks assess the supplied claim; they are not an independent compliance certification. Duplicate references use case-local n and concern repeated attack mechanisms, not merely matching elements or different CIA effects. Corrected wording in these notes is proposed only; original claims and fingerprints remain unchanged.\nDistinct from the two public player-facing identity attacks. Requires reachability to the internal handoff interface; no public exposure is assumed.\nRow review notes and proposed corrections:\nn=1 [asvs V1.2.4; agree]: The database query-construction question is unresolved; verify actual query interface rather than assuming SQL technology.\nn=2 [asvs V2.2.2; agree]: Trusted-side moderation validation is an unanswered question, not a demonstrated client-side-only check.\nn=3 [asvs V3.3.1; agree]: A valid applicability/evidence question only. Browser delivery does not establish that cookies are used.\nn=4 [asvs V6.1.1; agree]: Anti-automation documentation is absent from the supplied description; separate documentation or controls may exist.\nn=5 [asvs V8.1.1; agree]: Support-role and account-scope authorization documentation is not supplied.\nn=6 [asvs V8.2.2; agree]: Data-specific authorization is unresolved. Replace 'nothing restricts' with 'nothing in the input describes restrictions'; unknown authentication does not settle authorization.\nn=7 [stride spoofing; agree]: Conditional false-player matchmaking identity on the exposed lobby interface.\nn=8 [stride spoofing; agree]: Conditional lack of server-side player/match binding. Direct gameplay connections are intentional; they do not by themselves bypass assignment validation.\nn=9 [stride spoofing; agree]: Conditional support impersonation from a position that can reach the website. Staff access controls are unknown.\nn=10 [stride tampering; agree]: Valid conditional cheating if the server accepts rule-invalid client inputs. Uncontrolled hardware alone does not prove server acceptance.\nn=11 [stride tampering; agree]: Conditional direct match-statistics modification after write access. Rankings/rewards are possible impacts, not described features; match integrity is sufficient.\nn=12 [stride tampering; agree]: A compromised or improperly authorized game-server write can corrupt progression. Correct the rationale: the lobby is read-only, so there are not three stated writers.\nn=13 [stride repudiation; unsure]: Correctly acknowledges missing evidence, but inability to attribute is not established. Obtain staff identity binding and retained moderation records.\nn=14 [stride repudiation; reject]: The lobby is a stated reader, not a writer. Rewrite the attribution question around game-server and moderation writes and verify actual audit records.\nn=15 [stride information-disclosure; agree]: Conditional disclosure of PII from an unprotected raw player-database copy. Reachability alone does not grant a live database read.\nn=16 [stride information-disclosure; unsure]: Need actual sensitive payloads and confidentiality requirements on the player links. Port numbers do not prove plaintext, and visible gameplay/identifiers may not establish the claimed harm.\nn=17 [stride information-disclosure; unsure]: The untrusted client makes hidden-state oversharing plausible, but the source does not say the server sends opponent-hidden positions. Verify payload and visibility rules.\nn=18 [stride information-disclosure; unsure]: Direct database access by the website does not establish unscoped staff access. Need application authorization, field exposure and staff duties.\nn=19 [stride denial-of-service; agree]: Conditional lobby exhaustion if admission and work limits fail to bound hostile traffic.\nn=20 [stride denial-of-service; agree]: Conditional gameplay-server exhaustion. 'Cannot be retried' is not established and is unnecessary to the availability harm.\nn=21 [stride denial-of-service; duplicate]: Same matchmaking flood as 19, with shared-database contention as a downstream consequence.\nn=22 [stride elevation-of-privilege; reject]: A compromised server exercising its existing record-write grant is not automatically an elevation. Additional unauthorized scope or a boundary bypass must be established.\nn=23 [stride elevation-of-privilege; unsure]: Any website access does not establish administrative access to every player. Need role model, accepted operations and an actual authorization bypass.\nn=24 [stride elevation-of-privilege; duplicate]: As written, unauthorized lobby assignments repeat 7's false-player matchmaking attack. Specify a separate authenticated authorization bypass to distinguish it.\nRecorded 16 covers player matchmaking/gameplay transport; it does not name these sensitive server/support paths. Verify each network path and confidentiality protection.\n\nSecond sitting, 2026-09-22. The marks on the findings this case carried on 2026-09-21 are the reader's own from that sitting, carried forward: each binds to a current finding by fingerprint, so it rules on a claim whose identity has not moved. The own list is that sitting's, which was written blind. The findings added since were all drafted from that own list, so no blind reading remained to protect on them; the reader marked every one of them on 2026-09-22 as a conditional threat scenario, and not as an assertion that the unspecified controls are absent.",
+      "opened_digests": {
+        "source.md": "17e797d0315fdd53d5acf05962ca0ae8a23e08f84779f8528ade6422c34577a3",
+        "model.json": "acc4458e2056b86d2d6f41570335212504981a7309de501e39c1746ad0bfc140",
+        "claims/asvs.json": "79b1fb614daf429bf079268027870240a41c056ba1d41174eb35007f22006bf8",
+        "claims/stride.json": "d73f4e1c73347ca077f365f3cf313fa1afa037e3dc5e12091afa1e57f8bd9b52"
+      }
+    }
+  }
+}

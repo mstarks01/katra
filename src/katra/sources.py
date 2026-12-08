@@ -39,7 +39,7 @@ import hashlib
 import json
 import re
 import unicodedata
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Any, Literal, Self
@@ -48,6 +48,16 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from katra.diagrams import DiagramReading, DiagramRefusal, DiagramStructure
 from katra.grounding import normalize
+from katra.readings import (
+    ELEMENT_COLUMNS,
+    FLOW_COLUMNS,
+    SourceReading,
+    TypedDfd,
+    dfd_text,
+    json_row,
+    json_table,
+)
+from katra.visible_text import shown_as_code_point
 
 # Closed and load-bearing: each kind names the register rendered around its
 # text. A new kind needs a register in _REGISTERS, and an edit to
@@ -145,8 +155,10 @@ DEFAULT_TRANSCRIPT_LABEL = "Call transcript"
 #: the answers Source.
 ANSWERS_LABEL = "Answers to link questions"
 
-# A label is a citation key, so it is bounded but never rewritten: trimming or
-# escaping one would mean the report cites something the caller did not submit.
+# A label is a citation key, so a caller's label is bounded but never
+# rewritten: trimming or escaping one would mean the report cites something the
+# caller did not submit. The service builds the label of a reading from its
+# image name, and :func:`numbered_label` numbers a repeated one.
 MAX_LABEL_CHARS = 200
 
 # A system name is optional metadata rather than a citation key, so unlike a
@@ -167,12 +179,15 @@ MAX_SYSTEM_NAME_CHARS = 200
 # reach, because nothing here is executing.
 #
 # Rejected rather than stripped, for the reason ``MAX_LABEL_CHARS`` gives: a
-# label is bounded but never rewritten. Normalising one would also silently
-# break the uniqueness check and the gate that resolves a ``source_excerpt``'s
-# ``source_label`` against the job's labels.
+# caller's label is bounded but never rewritten. Normalising one would also
+# silently break the uniqueness check and the gate that resolves a
+# ``source_excerpt``'s ``source_label`` against the job's labels.
 #
 # Categories rather than an enumerated list of code points: a list is a thing
-# that rots as Unicode grows, and the property is what actually matters.
+# that rots as Unicode grows, and the property is what actually matters. The
+# one set outside the categories is the set of characters that a report shows
+# as their code points, which :func:`refused_in_a_name` reads from
+# :mod:`katra.visible_text`.
 FORMATTING_CATEGORIES = frozenset({"Cc", "Cf"})
 
 
@@ -197,9 +212,19 @@ def carries_line_break(value: str) -> bool:
     return bool(value) and value.splitlines() != [value]
 
 
-def _carries_formatting(value: str) -> bool:
-    """Whether ``value`` holds a control, bidi or zero-width character."""
-    return any(unicodedata.category(char) in FORMATTING_CATEGORIES for char in value)
+def refused_in_a_name(char: str) -> bool:
+    """Whether a name refuses ``char``: a control or format character, or a
+    character that a report shows as its code point
+    (:func:`~katra.visible_text.shown_as_code_point`), such as an emoji."""
+    return unicodedata.category(char) in FORMATTING_CATEGORIES or shown_as_code_point(
+        char
+    )
+
+
+def _carries_a_refused_character(value: str) -> bool:
+    """Whether ``value`` holds a character that :func:`refused_in_a_name`
+    refuses."""
+    return any(map(refused_in_a_name, value))
 
 
 # All that ``kind`` still selects: one phrase telling the model what register
@@ -225,6 +250,23 @@ _REGISTERS: dict[SourceKind, str] = {
     ),
     "answers": "the submitter's answers to questions this service asked",
 }
+
+#: The register of a ``diagram`` Source from a confirmed image reading
+#: (ADR 0162): the extraction prompt's branch for a reading.
+_READING_REGISTER = (
+    "a diagram of the system in Mermaid text, which this service wrote from a"
+    " model's reading of an image that a person confirmed. A node is an"
+    " element, its shape states its type as the comment in the diagram says,"
+    " and an arrow is a data flow in the direction of its arrowheads. Each"
+    " subgraph is a trust zone. An excerpt quotes the line of the diagram as"
+    " written. The block below the diagram holds the same reading as a typed"
+    " DFD. Model each of its elements as an element of that name, type and"
+    " trust zone, and each of its data flows as a data flow between those"
+    " elements. Where another source states a different trust zone for an"
+    " element, set its trust zone to unknown. Where another source states a"
+    " different type, model the type that you judge right and write an"
+    " Assumption on the element that names the label of that source"
+)
 
 # Separates the label from the text inside a block. Positional, not parsed: the
 # label is single-line by construction, so the text is simply everything from
@@ -275,6 +317,22 @@ def check_answer_quotes(origin: str, labels: Sequence[str]) -> None:
         )
 
 
+def numbered_label(name: str, taken: Collection[str]) -> str:
+    """``name`` as a label that ``taken`` does not hold (ADR 0164).
+
+    **The one rule of a repeated diagram name.** The label is ``name``, else
+    ``name (2)``, then ``name (3)``, and so on. The name is cut so that the
+    label stays inside :data:`MAX_LABEL_CHARS`.
+    """
+    label = name
+    number = 1
+    while label in taken:
+        number += 1
+        suffix = f" ({number})"
+        label = name[: MAX_LABEL_CHARS - len(suffix)] + suffix
+    return label
+
+
 class Source(BaseModel):
     """One piece of untrusted input text a job is built from.
 
@@ -290,9 +348,14 @@ class Source(BaseModel):
     text: str
     #: The Owner File that this Source copies, or ``None`` (ADR 0119). Only
     #: the service sets it, from the store, and
-    #: :func:`~katra.links.refuse_owner_file_sources` refuses a
+    #: :func:`~katra.links.refuse_service_fields` refuses a
     #: caller's. The copy's digest is :meth:`digest`, so no field holds it.
     owner_file_id: str | None = Field(default=None, pattern=OWNER_FILE_ID)
+    #: The confirmed image reading that this ``diagram`` Source holds, or
+    #: ``None`` (ADR 0162). Only the service sets it, from the reading row,
+    #: and writes the text from it; :func:`~katra.links.refuse_service_fields`
+    #: refuses a caller's.
+    reading: SourceReading | None = None
 
     @field_validator("label")
     @classmethod
@@ -341,6 +404,13 @@ class Source(BaseModel):
             )
         return self
 
+    @model_validator(mode="after")
+    def _reading_is_a_diagram(self) -> Self:
+        """Only a ``diagram`` Source carries a reading."""
+        if self.reading is not None and self.kind != "diagram":
+            raise ValueError("only a diagram source carries a reading")
+        return self
+
     @classmethod
     def description(cls, text: str, *, label: str = DEFAULT_DESCRIPTION_LABEL) -> Self:
         """A written description, labelled for the caller who did not name one."""
@@ -352,8 +422,12 @@ class Source(BaseModel):
         return cls(kind="transcript", label=label, text=text)
 
     def size_bytes(self) -> int:
-        """This source's contribution to the job's budget, in UTF-8 bytes."""
-        return len(self.text.encode("utf-8"))
+        """This source's contribution to the job's budget, in UTF-8 bytes: its
+        text, and the typed DFD of its reading as the prompt holds it."""
+        size = len(self.text.encode("utf-8"))
+        if self.reading is not None:
+            size += len(dfd_text(self.reading.dfd).encode("utf-8"))
+        return size
 
     def digest(self) -> str:
         """This source's content digest — :func:`text_digest` of its text."""
@@ -473,9 +547,10 @@ class SourceLimits:
         with no way to say *which* ``'Notes'`` it quoted, and the traceability
         chain the gate exists to protect would be broken while passing it.
 
-        Rejected rather than de-duplicated for the reason labels are never
-        rewritten anywhere else here: renaming a caller's label would make the
-        report cite something they did not submit.
+        Rejected rather than de-duplicated, because a caller's label is never
+        rewritten: renaming it would make the report cite something the caller
+        did not submit. The label of a reading is the service's own, and
+        :func:`numbered_label` numbers a repeated one before this check.
         """
         first: dict[str, int] = {}
         for at, source in enumerate(sources):
@@ -502,17 +577,25 @@ def plain_name(value: str) -> str:
     """A caller-supplied name with nothing a renderer reads as structure.
 
     **The rule, and the one reader of it.** Every entry point that takes a name
-    somebody will see calls this: :meth:`Source._single_line_label` for a source
-    label, :func:`clean_system_name` for a system name. A value carried into a
-    report somebody reads must not hold a line break or a bidirectional
-    override: either changes what they see without changing what they are told
-    they are seeing.
+    somebody will see calls this. A value carried into a report somebody reads
+    must not hold a line break or a bidirectional override: either changes what
+    they see without changing what they are told they are seeing. It must not
+    hold a character that a report shows as its code point either
+    (:func:`refused_in_a_name`).
     """
     if carries_line_break(value):
         raise ValueError("carries a line break")
-    if _carries_formatting(value):
-        raise ValueError("carries a control or formatting character")
+    if _carries_a_refused_character(value):
+        raise ValueError("carries a control, formatting, invisible or emoji character")
     return value
+
+
+def as_label(name: str) -> str:
+    """``name``, or :class:`~pydantic.ValidationError` where a Source refuses
+    it as a label: the label rule of a name that a job takes as a label before
+    the Source exists, such as the name of an image."""
+    Source(kind="diagram", label=name, text="flowchart LR")
+    return name
 
 
 def quotable(value: str) -> bool:
@@ -520,14 +603,14 @@ def quotable(value: str) -> bool:
 
     **The one rule of a quoted phrase.** A line of the answers Source quotes
     a question, and a lane quotes that line with the submitter's authority. A
-    phrase that holds a line break, a control or formatting character, or a
-    character that the grounding ladder reads as a double quote could close
-    its quote and add a sentence that nobody wrote.
+    phrase that holds a line break, a control, formatting, invisible or emoji
+    character, or a character that the grounding ladder reads as a double
+    quote could close its quote and add a sentence that nobody wrote.
     """
     return (
         '"' not in normalize(value)
         and not carries_line_break(value)
-        and not _carries_formatting(value)
+        and not _carries_a_refused_character(value)
     )
 
 
@@ -643,18 +726,6 @@ _REFUSED_LINE = (
 )
 
 
-def _row(value: Any) -> str:
-    """One row of a reading's table: JSON with no spaces."""
-    return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
-
-
-def _table(rows: Sequence[Any]) -> str:
-    """A list of rows as JSON, one row on each line."""
-    if not rows:
-        return "[]"
-    return "[\n" + ",\n".join(map(_row, rows)) + "]"
-
-
 def structure_text(structure: DiagramStructure) -> str:
     """``structure`` as JSON with one row of each table on each line: the
     one render of a structure.
@@ -672,14 +743,27 @@ def structure_text(structure: DiagramStructure) -> str:
         [group.label, group.arrow, group.line, group.ends] for group in structure.edges
     ]
     return (
-        f'{{"kind":{_row(structure.kind)},\n"labels":{_table(structure.labels)},'
-        f'\n"parts":{_table(parts)},\n"edges":{_table(edges)}}}'
+        f'{{"kind":{json_row(structure.kind)},\n"labels":{json_table(structure.labels)},'
+        f'\n"parts":{json_table(parts)},\n"edges":{json_table(edges)}}}'
     )
+
+
+#: The line above a confirmed image reading's typed DFD.
+_DFD_LINE = (
+    "The typed DFD that a person confirmed, from which this service wrote the"
+    f" diagram above. Each row of `elements` is [{', '.join(ELEMENT_COLUMNS)}],"
+    " with a null trust boundary where the reading places the element in"
+    f" none. Each row of `data_flows` is [{', '.join(FLOW_COLUMNS)}], each end"
+    " by its element's name. A direction is one_way from source to"
+    " destination, two_ways, or none:"
+)
 
 
 def reading_block(reading: DiagramReading) -> str:
     """What follows a diagram in its Source's block: a line of this module's
-    words, then the reading in a fence of its own (ADRs 0121, 0156)."""
+    words, then the reading in a fence of its own (ADRs 0121, 0156, 0162)."""
+    if isinstance(reading, TypedDfd):
+        return f"{_DFD_LINE}\n\n{fenced(dfd_text(reading))}"
     if isinstance(reading, DiagramRefusal):
         return f"{_REFUSED_LINE}\n\n{render_fenced(reading.refused)}"
     return f"{_READ_LINE}\n\n{fenced(structure_text(reading))}"
@@ -713,7 +797,10 @@ def render_sources(
     blocks = []
     for index, source in enumerate(sources, start=1):
         body = f"label: {source.label}\n{_HEADER_RULE}\n{source.text}"
-        block = f"### Source {index} of {total} — {_REGISTERS[source.kind]}\n\n{fenced(body)}"
+        register = (
+            _REGISTERS[source.kind] if source.reading is None else _READING_REGISTER
+        )
+        block = f"### Source {index} of {total} — {register}\n\n{fenced(body)}"
         if source.kind == "diagram":
             if source.label not in diagrams:
                 raise ValueError(f"the diagram {source.label!r} has no reading")

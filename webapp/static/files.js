@@ -4,6 +4,12 @@
 (() => {
   const el = (id) => document.getElementById(id);
   const limits = JSON.parse(el("files_limits").textContent);
+  // The image upload: whether the service reads images, the extensions that
+  // select it, and the most bytes of an image (katra.images).
+  const images = JSON.parse(el("image_upload").textContent);
+  const hasImageName = (name) => images.extensions.some((extension) => name.toLowerCase().endsWith(extension));
+  const isImage = (name) => images.reads_images && hasImageName(name);
+  el("image-hint").hidden = !images.reads_images;
   const cell = (text, className) => {
     const td = document.createElement("td");
     td.textContent = text;
@@ -31,6 +37,15 @@
   el("files-kind").append(...[...new Set(textFile.rows.flatMap((row) => row.kinds))]
     .map((kind) => option(kind, textFile.kindLabel(kind))));
   el("files-format").append(...textFile.rows.map((row) => option(row.format, row.label)));
+  if (images.reads_images) el("files-format").append(option(images.format, images.format_label));
+
+  // The words of the readings of an image file.
+  const readingWords = (readings) => {
+    if (readings.draft && readings.confirmed) return "Confirmed, with a draft to review";
+    if (readings.draft) return "Draft to review";
+    if (readings.confirmed) return "Confirmed";
+    return "No reading";
+  };
 
   const draw = () => {
     el("files-count").textContent = `${files.length} of ${limits.max_owner_files} files`;
@@ -46,7 +61,7 @@
     el("files-empty").hidden = Boolean(shown.length);
     el("files-empty").textContent = files.length
       ? "No files match your filters."
-      : "No files yet. Upload a transcript or a Mermaid diagram.";
+      : `No files yet. Upload a transcript${images.reads_images ? ", a Mermaid diagram or a diagram image" : " or a Mermaid diagram"}.`;
     el("files-list").replaceChildren(...shown.map((file) => {
       const row = document.createElement("tr");
       const added = document.createElement("time");
@@ -65,11 +80,21 @@
         el("delete-dialog").showModal();
       });
       const actions = document.createElement("td");
+      if (file.format === images.format) {
+        const review = document.createElement("a");
+        review.href = `/files/${encodeURIComponent(file.id)}/reading`;
+        review.textContent = "Review";
+        review.setAttribute("aria-label", `Review the reading of ${file.name}`);
+        const state = document.createElement("span");
+        state.className = "hint";
+        state.textContent = ` ${readingWords(file.readings)} `;
+        actions.append(review, state);
+      }
       actions.append(remove);
       row.append(
         cell(file.name, "name"),
         cell(textFile.kindLabel(file.kind)),
-        cell(textFile.formatLabel(file.format)),
+        cell(file.format_label),
         cell(textFile.size(file.size_bytes), "size"),
         when,
         actions,
@@ -109,6 +134,14 @@
       show("files-problem", textFile.refusals.at_limit);
       return;
     }
+    if (isImage(file.name)) {
+      pickImage(file, pick);
+      return;
+    }
+    if (hasImageName(file.name)) {
+      show("files-problem", images.off);
+      return;
+    }
     const read = await textFile.read(file, limits.max_bytes, "Files keeps");
     if (pick !== picks) return;
     if (read.error) {
@@ -116,7 +149,7 @@
       return;
     }
     show("files-problem", "");
-    pending = { row: read.row, text: read.text, kind: read.row.default_kind };
+    pending = { row: read.row, text: read.text, kind: read.row.default_kind, image: null };
     el("upload-facts").textContent = `File: ${file.name} · ${read.row.label} · ${textFile.size(new TextEncoder().encode(read.text).length)}`;
     el("upload-name").value = file.name.slice(0, limits.name_chars);
     el("upload-name").maxLength = limits.name_chars;
@@ -139,10 +172,21 @@
     show("upload-problem", "");
     el("upload-dialog").showModal();
   });
-  el("upload-cancel").addEventListener("click", () => {
+  // The image upload whose read runs, and its name. A Cancel during the
+  // read closes the dialog, but the service goes on with the read: the page
+  // then stays on Files and says what the read gave.
+  let reading = null;
+  const cancelUpload = () => {
+    if (reading && reading.sending === pending) {
+      show("files-notice", `The service still reads “${reading.name}”. The page stays here. When the read ends, the page says whether the file is in Files.`);
+      el("upload-save").disabled = false;
+    }
     pending = null;
     el("upload-dialog").close();
-  });
+  };
+  el("upload-cancel").addEventListener("click", cancelUpload);
+  // Escape closes the dialog as Cancel does.
+  el("upload-dialog").addEventListener("cancel", cancelUpload);
   el("upload-save").addEventListener("click", async () => {
     if (!pending) return;
     const name = el("upload-name").value;
@@ -154,6 +198,10 @@
     // The dialog can close and open on another file while this save runs:
     // the answer then changes only the list and the notice.
     const sending = pending;
+    if (sending.image) {
+      await saveImage(sending, name);
+      return;
+    }
     try {
       const saved = await fetch("/workspace/files", {
         method: "POST",
@@ -170,7 +218,8 @@
         pending = null;
         el("upload-dialog").close();
       }
-      show("files-notice", `“${body?.name ?? name}” is in Files.`);
+      const removed = body?.removed_emoji ? ` Removed ${body.removed_emoji} emoji.` : "";
+      show("files-notice", `“${body?.name ?? name}” is in Files.${removed}`);
       await load();
     } catch {
       if (pending === sending) show("upload-problem", "The connection was interrupted. Check Files before you upload again.");
@@ -178,6 +227,88 @@
       el("upload-save").disabled = false;
     }
   });
+
+  // An image is read in the browser only as its bytes. The server decodes it
+  // in its sandbox and refuses each image that it does not read.
+  const pickImage = (file, pick) => {
+    if (file.size > images.max_bytes) {
+      show("files-problem", images.too_large);
+      return;
+    }
+    const reader = new FileReader();
+    reader.addEventListener("load", () => {
+      if (pick !== picks) return;
+      show("files-problem", "");
+      // A data URL is "data:<type>;base64,<data>": the server takes the data.
+      const data = String(reader.result).split(",", 2)[1] || "";
+      pending = { row: null, text: null, kind: "diagram", image: data };
+      el("upload-facts").textContent = `File: ${file.name} · Image · ${textFile.size(file.size)}`;
+      el("upload-name").value = file.name.slice(0, limits.name_chars);
+      el("upload-name").maxLength = limits.name_chars;
+      el("upload-kinds").hidden = true;
+      el("upload-fixed-kind").hidden = false;
+      el("upload-fixed-kind").textContent = "Kind: Diagram. A model reads the image when you save it, and you then review the reading.";
+      show("upload-problem", "");
+      el("upload-dialog").showModal();
+    });
+    reader.addEventListener("error", () => {
+      if (pick === picks) show("files-problem", "The page could not read this image. Choose it again.");
+    });
+    reader.readAsDataURL(file);
+  };
+  // The answer opens the review of the new file, unless the person
+  // cancelled the dialog during the read: the page then stays on Files.
+  const saveImage = async (sending, name) => {
+    reading = { sending, name };
+    show("upload-problem", "");
+    el("upload-fixed-kind").textContent = "The model reads the image. This can take a minute.";
+    // A line of the read's outcome: in the dialog while it stays open, and
+    // above the list after a Cancel. A refusal with the service's message
+    // (`known`) means that the service kept no file. Any other answer, or a
+    // lost one, does not say, so the page says that it does not know and
+    // reads the list again.
+    const fault = (message, known) => {
+      const line = known ? message : `The page does not know whether “${name}” is in Files. ${message}`;
+      if (!known) load();
+      if (pending === sending) {
+        show("upload-problem", line);
+        return;
+      }
+      show("files-notice", "");
+      show("files-problem", known ? `“${name}” is not in Files. ${message} To try again, upload the image again.` : line);
+    };
+    try {
+      const saved = await fetch("/workspace/files/images", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, data: sending.image }),
+      });
+      if (!saved.ok) {
+        const message = await messageOf(saved, null);
+        fault(message ?? "The answer did not come from the service. Check Files before you upload again.", message !== null);
+        if (pending === sending) el("upload-fixed-kind").textContent = "Kind: Diagram.";
+        return;
+      }
+      const body = await jsonOf(saved);
+      if (pending === sending && body?.id) {
+        window.location.assign(`/files/${encodeURIComponent(body.id)}/reading`);
+        return;
+      }
+      if (pending === sending) {
+        pending = null;
+        el("upload-dialog").close();
+        el("upload-save").disabled = false;
+      }
+      show("files-notice", `“${body?.name ?? name}” is in Files. Select Review to check its reading.`);
+      await load();
+    } catch {
+      fault("The connection was interrupted. Check Files before you upload again.", false);
+    } finally {
+      if (reading && reading.sending === sending) reading = null;
+      // A Cancel during the read gave Save back to the next upload.
+      if (pending === sending) el("upload-save").disabled = false;
+    }
+  };
 
   el("delete-cancel").addEventListener("click", () => {
     deleting = null;

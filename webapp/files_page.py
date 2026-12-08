@@ -6,14 +6,17 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TypedDict
 
+import anyio.to_thread
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 from pydantic import BaseModel, ConfigDict
 
 from katra.authorization import granted_owner
+from katra.emoji import without_emoji
 from katra.errors import refusal_text
 from katra.jobs import WorkStore
 from katra.owner_files import (
+    FORMAT_LABELS,
     NO_TEXT,
     NOT_PLAIN_TEXT,
     NOT_UTF_8,
@@ -29,7 +32,8 @@ from katra.sources import (
     SourceKind,
 )
 from webapp.cell import Cell
-from webapp.login import shown
+from webapp.image_files import image_upload_fields, upload_accept
+from webapp.login import NOT_FOUND, shown
 from webapp.page import (
     SIDEBAR,
     THEME_SCRIPT,
@@ -46,7 +50,6 @@ from webapp.page import (
 from webapp.uploads import (
     PAGE_SOURCE_LABELS,
     SOURCE_FORMATS,
-    UPLOAD_ACCEPT,
     FileRefusal,
 )
 
@@ -75,13 +78,28 @@ def _file_view(file: OwnerFile) -> dict[str, object]:
         "name": file.name,
         "kind": file.kind,
         "format": file.format,
+        "format_label": FORMAT_LABELS[file.format],
         "size_bytes": file.size_bytes,
         "created_at": file.created_at.isoformat(),
     }
 
 
-#: The answer to a delete of a file that the caller's account does not hold.
-_NO_SUCH_FILE = "This file is no longer in Files."
+async def _listed_view(
+    file: OwnerFile, owner_id: str, store: WorkStore
+) -> dict[str, object]:
+    """:func:`_file_view`, and for an image the ID of its confirmed reading
+    and of its draft, or ``None`` for each that it does not hold. A job takes
+    an image through its confirmed reading (ADR 0164)."""
+    view = _file_view(file)
+    if file.is_image:
+        rows = {
+            row.state: row.id for row in await store.file_readings(file.id, owner_id)
+        }
+        view["readings"] = {
+            "confirmed": rows.get("confirmed"),
+            "draft": rows.get("draft"),
+        }
+    return view
 
 
 class FilesLimits(TypedDict):
@@ -124,6 +142,7 @@ def add_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
             "max_bytes": current.answers.limits.max_total_bytes,
             "name_chars": MAX_LABEL_CHARS,
         }
+        images = image_upload_fields(current)
         return response(
             shown(
                 render(
@@ -139,8 +158,9 @@ def add_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
                     file_refusals=script_json(
                         file_refusals(limits["max_bytes"], limits["max_owner_files"])
                     ),
-                    upload_accept=UPLOAD_ACCEPT,
+                    upload_accept=upload_accept(current),
                     files_limits=script_json(limits),
+                    image_upload=script_json(images),
                 ),
                 request,
             )
@@ -149,12 +169,15 @@ def add_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
     @app.get("/workspace/files")
     async def workspace_files(request: Request) -> Response:
         """The caller's Owner Files, the newest first, with no text."""
-        files = await store.owned_files(granted_owner(request))
-        return JSONResponse([_file_view(file) for file in files])
+        owner = granted_owner(request)
+        files = await store.owned_files(owner)
+        return JSONResponse([await _listed_view(file, owner, store) for file in files])
 
     @app.post("/workspace/files")
     async def upload_file(request: Request) -> Response:
-        """Keep an uploaded file in the caller's Files."""
+        """Keep an uploaded file in the caller's Files, with each emoji
+        removed (:func:`~katra.emoji.without_emoji`). The answer counts the
+        emoji in ``removed_emoji``."""
         current = cell.read()
         upload = await model_body(
             request,
@@ -166,11 +189,12 @@ def add_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
                 refusal_text,
             ),
         )
+        text, removed = await anyio.to_thread.run_sync(without_emoji, upload.text)
         refusal = upload_refusal(
             upload.name,
             upload.kind,
             upload.format,
-            upload.text,
+            text,
             max_bytes=current.answers.limits.max_total_bytes,
             page_labels=_RESERVED_NAMES,
         )
@@ -180,12 +204,14 @@ def add_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
             owner_id=granted_owner(request),
             name=upload.name,
             kind=upload.kind,
-            text=upload.text,
+            text=text,
         )
-        outcome = await store.add_file(file, upload.text, limit=current.max_owner_files)
+        outcome = await store.add_file(file, text, limit=current.max_owner_files)
         match outcome:
             case "added":
-                return JSONResponse(_file_view(file), status_code=201)
+                return JSONResponse(
+                    _file_view(file) | {"removed_emoji": removed}, status_code=201
+                )
             case "name_in_use":
                 return json_message(409, name_in_use(upload.name))
             case "over_limit":
@@ -196,5 +222,5 @@ def add_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
         """Delete an Owner File and keep nothing. Each job that used it keeps
         its own copy (ADR 0119)."""
         if not await store.delete_file(file_id, granted_owner(request)):
-            return json_message(404, _NO_SUCH_FILE)
+            return json_message(404, NOT_FOUND["file"])
         return Response(status_code=204)

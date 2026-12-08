@@ -8,7 +8,7 @@ the one request function of the sources
 (:class:`~katra.source_requests.SourceTransport`).
 
 Katra checks the tokens. :func:`~katra.auth.verified_claims`, the reader of
-the ``/v1`` verifier, holds the algorithm allowlist and the key rules. This
+the ``/v1`` verifier, holds the algorithm allow list and the key rules. This
 module adds the ``nonce``, ``azp`` and exact ``issuer`` checks of an ID Token,
 the RFC 9207 ``iss`` check of the callback, the ``auth_time`` check of a
 recent login, and the ``events``, ``nonce`` and ``typ`` checks of a logout

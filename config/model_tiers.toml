@@ -4,7 +4,7 @@
 # The loader reads the `version` below only, and refuses every other version.
 #
 # EACH NODE BELONGS TO ONE TIER, AND THE CODE FIXES WHICH: extract, repair,
-# assert and capabilities run on `base`; every framework's `analyze/<framework>`,
+# assert, capabilities and read_image run on `base`; every framework's `analyze/<framework>`,
 # `critic/<framework>` and `recritic/<framework>` run on `strong`. A node runs
 # on its tier's (vendor, model) pair unless it has an override in [nodes] below.
 #
@@ -111,6 +111,18 @@ review_independence = "shared"
 # vendor = "<vertex|anthropic|openai|bedrock|gemini|openrouter>"
 # model = "<model>"
 #
+# THE MODEL OF read_image READS THE DIAGRAM IMAGES: the base tier model, or
+# the model of an override of read_image. The code decides which models read images
+# (ADR 0166): the pinned LiteLLM map first, then the vendor's own list of
+# models where the vendor publishes one that names the input types (OpenRouter
+# does). Where the model reads no image, the pages take no image, and the
+# Settings page refuses a save. The build checks offline that the request of
+# read_image holds the image in a user message.
+#
+# [nodes."read_image"]
+# vendor = "<vertex|anthropic|openai|bedrock|gemini|openrouter>"
+# model = "<model>"
+#
 # A VENDOR THAT ALLOWS MORE THAN ONE CREDENTIAL MODE declares which one this
 # deployment uses, here or in KATRA_MODEL_CREDENTIALS_{VENDOR}. Bedrock is
 # the one that does, and a missing declaration is a load error naming it:
@@ -199,7 +211,7 @@ review_independence = "shared"
 # OVERRIDES. A node that runs on its own (vendor, model) pair gets a table of
 # its own. Optional, and none ships. The key is a node key:
 #
-#   extract, repair, assert, capabilities
+#   extract, repair, assert, capabilities, read_image
 #   analyze/<framework>, critic/<framework>
 #   analyze/<framework>/<lane>   a lane the framework declares
 #

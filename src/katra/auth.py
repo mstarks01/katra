@@ -25,7 +25,7 @@ own ``urllib`` fetch (ADR 0140). Its fetch may not stall a request past
 same fail-closed path as a bad token: the service refuses the request rather
 than serving it on an unverified identity.
 
-:func:`verified_claims` applies the algorithm allowlist and the key rules
+:func:`verified_claims` applies the algorithm allow list and the key rules
 (ADR 0140). The ``/v1`` verifier calls it, and the web app calls it for an ID
 Token and a logout token, and adds its own checks after it.
 """

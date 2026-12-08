@@ -185,10 +185,10 @@ class TestTheCorpusCannotBecomeEvidence:
         """Retrieval feeds the prompt and stops there, so no retrieved document
         can become a Ground.
 
-        A narrower, harder-to-fool companion to the allowlist lint
+        A narrower, harder-to-fool companion to the allow-list lint
         ``tests/test_import_lints.py``: it names the two modules that must never
         import ``knowledge`` and reads them by path, so it keeps failing loud
-        even if the allowlist lint is ever weakened or deleted.
+        even if the allow-list lint is ever weakened or deleted.
         """
         package = PROJECT_ROOT / "src" / "katra"
         for module in ("evidence.py", "critic.py"):

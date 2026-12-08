@@ -86,7 +86,7 @@ __all__ = [
     "merged_facts",
     "merged_links",
     "refuse_answers_source",
-    "refuse_owner_file_sources",
+    "refuse_service_fields",
     "resumed_sources",
     "with_link_answers",
 ]
@@ -241,16 +241,24 @@ def refuse_answers_source(sources: Sequence[Source]) -> None:
         )
 
 
-def refuse_owner_file_sources(sources: Sequence[Source]) -> None:
-    """Refuse a caller's Source that names an Owner File, at every entry point.
+def refuse_service_fields(sources: Sequence[Source]) -> None:
+    """Refuse a caller's Source that carries a field only the service sets,
+    at every entry point.
 
     The service sets ``owner_file_id`` from the store (ADR 0119), so the text
     of a Source that names an Owner File is always the text the store holds.
+    It sets ``reading`` from a reading row and writes the text from it (ADR
+    0162), so a diagram's typed DFD is always one that a person confirmed.
     """
     if any(source.owner_file_id is not None for source in sources):
         raise ValueError(
             "this service composes each source that names an Owner File;"
             " a submission must not send an owner_file_id"
+        )
+    if any(source.reading is not None for source in sources):
+        raise ValueError(
+            "this service composes each source from a confirmed reading;"
+            " a submission must not send a reading"
         )
 
 

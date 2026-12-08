@@ -15,7 +15,7 @@ issuer, it takes the ID Token algorithms from the provider's metadata, it does
 not check the RFC 9207 `iss` parameter, and it has no code for a logout token.
 Its Starlette client also keeps the login data in `request.session`. Katra's
 `/v1` verifier in `src/katra/auth.py` already checks JWTs with PyJWT, with a
-fixed algorithm allowlist and keys from a configured JWKS. The maintainer
+fixed algorithm allow list and keys from a configured JWKS. The maintainer
 requires that the security code has review from outside this repository.
 
 ## Decision
@@ -40,7 +40,7 @@ callback refuses an ID Token whose `auth_time` is absent, or more than 60
 seconds earlier than the login record.
 
 **The `/v1` PyJWT verifier checks each token.** One reader holds the algorithm
-allowlist and the key rules for both surfaces. The web app adds the `nonce`,
+allow list and the key rules for both surfaces. The web app adds the `nonce`,
 `azp` and exact `issuer` checks for an ID Token, and the `events` and absent
 `nonce` checks for a logout token. The discovery `issuer` must equal the
 configured issuer exactly, and the callback checks the RFC 9207 `iss` when the

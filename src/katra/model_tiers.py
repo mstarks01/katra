@@ -1,7 +1,7 @@
 """Model-tier configuration for the graph's LLM nodes.
 
 There are two vendor-neutral tiers. ``base`` runs extraction, repair, the
-assertion pass and the capability reader. ``strong`` runs each framework's lane
+assertion pass, the capability reader and the image reader. ``strong`` runs each framework's lane
 agents, its critic and its re-ask. Each tier selects its own ``(vendor, model)``
 pair, so the two may run different vendors at once, and no vendor is
 privileged. Which tier a node belongs to is fixed in code, in
@@ -233,6 +233,9 @@ def _framework_nodes() -> tuple[str, ...]:
 
 FRAMEWORK_NODES: tuple[str, ...] = _framework_nodes()
 
+#: The node key of the image reader: its tier key and its override key.
+READ_IMAGE_NODE = "read_image"
+
 #: The tier each LLM node belongs to. Fixed here and not in the config file:
 #: a deployment that wants a node on another model gives it an override. The
 #: workhorse nodes read sources and write rows; every framework node is
@@ -240,7 +243,9 @@ FRAMEWORK_NODES: tuple[str, ...] = _framework_nodes()
 _BASE: TierName = "base"
 _STRONG: TierName = "strong"
 NODE_TIERS: Mapping[str, TierName] = {
-    **dict.fromkeys(("extract", "repair", "assert", "capabilities"), _BASE),
+    **dict.fromkeys(
+        ("extract", "repair", "assert", "capabilities", READ_IMAGE_NODE), _BASE
+    ),
     **dict.fromkeys(FRAMEWORK_NODES, _STRONG),
 }
 #: Every LLM node, in the order of :data:`NODE_TIERS`.
@@ -491,7 +496,11 @@ class ModelTierConfig(BaseModel):
             if tier in self.bound_tiers and tier not in self.tiers
         ]
         if missing_tiers:
-            raise ValueError(f"tiers missing entries for: {missing_tiers}")
+            raise ValueError(
+                f"tiers missing entries for: {missing_tiers}:"
+                f" {_named_tiers(missing_tiers, self.nodes)}. Select a pair for"
+                " each, or give each of its nodes an override"
+            )
         for tier, selection in self.tiers.items():
             validate_model_string(
                 selection.model, selection.vendor, source=f"tiers.{tier}.model"
@@ -1022,9 +1031,25 @@ def tiers_in_use(nodes_raw: object) -> frozenset[TierName]:
     :attr:`ModelTierConfig.bound_tiers` answers the same question from the
     bindings, and a test holds the two equal.
     """
+    return frozenset(nodes_on_tiers(nodes_raw))
+
+
+def nodes_on_tiers(nodes_raw: object) -> dict[TierName, tuple[str, ...]]:
+    """Each tier in use, against the nodes that run on it, given the override
+    table: the nodes that a message names for a tier that selects nothing."""
     overridden = set(nodes_raw) if isinstance(nodes_raw, dict) else set()
-    return frozenset(
-        tier_of_node(node) for node in LLM_NODES if setting_node(node) not in overridden
+    users: dict[TierName, list[str]] = {}
+    for node in LLM_NODES:
+        if setting_node(node) not in overridden:
+            users.setdefault(tier_of_node(node), []).append(node)
+    return {tier: tuple(nodes) for tier, nodes in users.items()}
+
+
+def _named_tiers(tiers: Iterable[TierName], nodes_raw: object) -> str:
+    """Each tier of ``tiers`` with the nodes that run on it."""
+    users = nodes_on_tiers(nodes_raw)
+    return "; ".join(
+        f"{tier} (run by {', '.join(users.get(tier, ()))})" for tier in tiers
     )
 
 
@@ -1039,7 +1064,8 @@ def _override_key_problem(node: str) -> str:
     return (
         f'nodes."{node}": no LLM node has this key. An override is a'
         ' [nodes."<node>"] table with vendor and model, and <node> is extract,'
-        " repair, assert, capabilities, analyze/<framework>, critic/<framework>"
+        " repair, assert, capabilities, read_image, analyze/<framework>,"
+        " critic/<framework>"
         " or analyze/<framework>/<lane>"
     )
 
@@ -1105,7 +1131,8 @@ def _require_selected_tiers(
         return
     overrides = " and ".join(" + ".join(env_vars_for(tier)) for tier in missing)
     raise ModelConfigError(
-        f"{path}: no vendor selected for tier(s) {missing}."
+        f"{path}: no vendor selected for tier(s) {missing}:"
+        f" {_named_tiers(missing, nodes_raw)}."
         " This service ships no default vendor, so each tier must name one"
         f" before it can run. Supported vendors: {', '.join(VENDOR_NAMES)}."
         f" Set a (vendor, model) pair per tier in the file, or set {overrides}."

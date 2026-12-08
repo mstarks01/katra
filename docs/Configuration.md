@@ -49,7 +49,7 @@ to:
 
 | Tier | What runs on it |
 | --- | --- |
-| `base` | extraction, repair, the assertion pass and the capability reader |
+| `base` | extraction, repair, the assertion pass, the capability reader and the image reader |
 | `strong` | every framework's lane agents, its critic and its re-ask |
 
 `base` and `strong` are named on a capability axis. A node can also run on a
@@ -397,7 +397,7 @@ name that matches it is allowed to proceed to the capability checks. Passing
 the name check does not prove that the provider still serves the model.
 
 A loose rule is the right one for the rest because it runs against every
-registered vendor's catalog at once. An allowlist of numbered builds breaks each
+registered vendor's catalog at once. An allow list of numbered builds breaks each
 time a vendor retires one. Claude's half matches a shape rather than
 enumerating builds, so a model released
 tomorrow already satisfies it. The name check is only a proxy either way.
@@ -423,9 +423,36 @@ These keys can carry an override:
 | Key | Node |
 | --- | --- |
 | `extract`, `repair`, `assert`, `capabilities` | the four shared nodes |
+| `read_image` | the reading of an uploaded diagram image |
 | `analyze/<framework>` | every lane of the framework |
 | `critic/<framework>` | the framework's critic, and its re-ask |
 | `analyze/<framework>/<lane>` | one lane that the package declares |
+
+**The code decides which models read images.** `read_image` runs on the
+`base` tier model, or on `[nodes."read_image"]` where it has one. That model
+must read images (ADR 0166). `katra.model_gate.reads_images` decides: the
+pinned LiteLLM map answers first, from its `supports_vision` flag. For a model
+that the map does not mark, the vendor's own list of models answers, where
+`IMAGE_MODEL_LISTS` has a reader for the vendor. OpenRouter's public list
+names the input types of each model, so OpenRouter has a reader. The other
+vendors have none, so the map alone answers for them. Both answers test image
+input alone. The read sends no key, waits at most 5 seconds for each network
+step, stops at the first chunk after 10 seconds or past 16 MB, and does not
+run while `KATRA_OFFLINE` is set. A failed read logs its reason, the model
+then reads no image, and no new read starts for 60 seconds. The Settings
+refusal names the reason of the failed read.
+
+Where the model reads no image, the Files page and the analysis form take no
+image and say why, and the Settings page refuses a save. The Settings page
+offers only the models that read images on the row of `read_image`. The build
+checks the row offline: the request that LiteLLM gets for an image must hold
+one `image_url` part with the PNG in a user message, and the row's sampling
+block must set `max_output_tokens`.
+
+**`read_image` runs on the `base` tier.** A deployment that gives an override
+to `extract`, `repair`, `assert` and `capabilities` still needs a `base` pair,
+or an override of `read_image`. The loader names the nodes that need each tier
+with no pair.
 
 **`recritic/<framework>` takes no override.** The re-ask runs the critic's
 judgement, so it always runs on its critic's model. An override on the critic
@@ -1234,9 +1261,24 @@ On Cloud Run, set the service so that one instance runs at all times:
 - Set the minimum number of instances and the maximum number of instances to
   1. Cloud Run can remove an instance whose CPU use stays low, and a job mostly
   waits for a model.
+- Use the second-generation execution environment. The diagram reader and the
+  image decoder run under a seccomp filter that the app puts on itself
+  (ADR 0165, `katra.sandbox`). Where the kernel refuses the filter, the
+  launcher exits with `FAULT_EXIT`, the service refuses each job with a
+  diagram Source, and each image read fails. The first generation runs on
+  gVisor, which emulates most but not all system calls. No test shows that
+  gVisor applies a filter that the app puts on itself. The second generation
+  is a microVM with full Linux.
+- Set the memory to at least 2 GiB, the memory limit of the container in
+  [Run the app in a container](First-Run.md#run-the-app-in-a-container). The
+  second generation needs at least 512 MiB. Cloud Run keeps each file that
+  the app writes outside a volume mount in the memory of the instance. So a
+  SQLite job store, a `filesystem` object root or `secret.key` with no volume
+  uses that memory.
 
 ```sh
-gcloud run deploy katra --no-cpu-throttling --min-instances=1 --max-instances=1
+gcloud run deploy katra --execution-environment=gen2 --memory=2Gi \
+  --no-cpu-throttling --min-instances=1 --max-instances=1
 ```
 
 Cloud Run can still stop the instance. The next start fails the job that ran

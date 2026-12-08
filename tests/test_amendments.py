@@ -167,6 +167,24 @@ class TestTheRoute:
         )
         assert missing.status_code == 400
 
+    def test_an_amendment_is_stored_with_no_emoji(self, tiers):
+        client, store = seeded_client(tiers)
+        job = waiting(store, owner=WEB_OWNER)
+
+        response = _amend(client, job, text=f"{AMENDMENT} \U0001f512")
+
+        assert response.status_code == 200, response.text
+        assert response.json()["removed_emoji"] == 1
+        child = asyncio.run(store.get(response.json()["run"]))
+        assert child.sources[-1].text == f"{AMENDMENT} "
+
+    def test_an_amendment_of_only_emoji_is_refused_by_the_source_rule(self, tiers):
+        client, store = seeded_client(tiers)
+        job = waiting(store, owner=WEB_OWNER)
+        response = _amend(client, job, text="\U0001f512 \U0001f44d")
+        assert response.status_code == 400, response.text
+        assert "text must not be blank" in response.json()["message"]
+
     def test_an_empty_amendment_is_refused_by_the_source_rule(self, tiers):
         client, store = seeded_client(tiers)
         job = waiting(store, owner=WEB_OWNER)

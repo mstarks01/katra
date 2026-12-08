@@ -80,10 +80,11 @@ SELECTIONS: list[tuple[FrameworkName, ...]] = [
 ]
 
 #: A word of a script that equals a step and names a different thing: the ID
-#: of the form, the state of a flag, the basis of a question, and the state of
-#: a control.
+#: of the form, the state of a flag, the basis of a question, the state of a
+#: control, and the origin of an item of a reading.
 OTHER_MEANINGS = {
     "first_run.js": {'"analyze"', '"stated"'},
+    "reading_editor.js": {'"read"'},
     "report_view.js": {'"critic"', '"stated"'},
 }
 

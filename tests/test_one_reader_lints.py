@@ -40,6 +40,7 @@ from tests.source_tree import (
     without,
 )
 from tests.test_five_class_read import HELD_ROWS
+from webapp.page_words import READ_FROM_AN_IMAGE
 
 pytestmark = pytest.mark.lint
 
@@ -489,6 +490,10 @@ NEWLINE_SPLITS: dict[Site, str] = {
         "the inverse of the \\n join of render_catalog's rows"
     ),
     ("src/katra/graph.py", "unfence"): ("the inverse of the \\n join of render_fenced"),
+    ("src/katra/images.py", "_decoded"): (
+        "the image decoder writes one JSON line that ends in \\n and then the"
+        " PNG bytes, so a split at another line end would cut the PNG"
+    ),
     ("src/katra/sources.py", "diagram_header"): (
         "diagram_reader/read.mjs splits a Mermaid text on the same string, and"
         " tests/test_sources.py runs both on one set of headers"
@@ -2866,6 +2871,33 @@ def _builds_a_caller_from_a_session(node: ast.AST) -> bool:
     return reads_mfa or keeps_the_caller or _calls(node, "Caller")
 
 
+#: The sets and tables of :mod:`katra.visible_text` that only its reader reads.
+_VISIBLE_TEXT_TABLES = (
+    "SHOWN_AS_CODE_POINT",
+    "PREPENDED_CONCATENATION_MARKS",
+    "VARIATION_SELECTORS",
+    "COMBINING_GRAPHEME_JOINER",
+    "HANGUL_FILLERS",
+    "_FORMAT_RANGES",
+    "_CODE_POINTS",
+)
+
+
+def _shows_a_code_point(node: ast.AST) -> bool:
+    """Whether ``node`` spells the visible form ``<U+`` of a code point, or
+    reads a set, a range table or the table of :mod:`katra.visible_text`, by
+    its bare name or as an attribute."""
+    spells = (
+        isinstance(node, ast.Constant)
+        and isinstance(node.value, str)
+        and "<U+" in node.value
+    )
+    return spells or any(
+        _loads(node, name) or _loads_attribute(node, name)
+        for name in _VISIBLE_TEXT_TABLES
+    )
+
+
 #: Each rule a docstring calls "the one reader" of, by the rule's name.
 ONE_READERS: dict[str, _OneReader] = {
     "the bytes that one token counts (ADR 0156)": _OneReader(
@@ -2967,6 +2999,12 @@ ONE_READERS: dict[str, _OneReader] = {
                 "it builds Authlib's client with SourceRequests.client_options,"
                 " so each request goes through the one source transport"
             ),
+            ("src/katra/model_gate.py", "_openrouter_image_models"): (
+                "it reads a vendor's list of models at a fixed address in the"
+                " code, not an identity source at an address an operator types,"
+                " and the list can be larger than the source transport reads"
+                " (ADR 0166)"
+            ),
         },
         "",
     ),
@@ -2985,6 +3023,18 @@ ONE_READERS: dict[str, _OneReader] = {
             ("src/katra/identity_sources.py", "source_rows"): (
                 "it copies the column into the SourceRow whose property is the"
                 " one reader"
+            ),
+            ("src/katra/readings.py", "_the_row_is_whole"): (
+                "it reads the time a person confirmed a reading (ADR 0164),"
+                " another field of the same name; it decides no wait"
+            ),
+            ("src/katra/readings.py", "source_reading"): (
+                "it copies the time a person confirmed a reading into the"
+                " Source's field (ADR 0164); it decides no wait"
+            ),
+            ("src/katra/sql_store.py", "_reading_values"): (
+                "it writes the time a person confirmed a reading into its"
+                " column (ADR 0164); it decides no wait"
             ),
         },
         "",
@@ -3238,6 +3288,33 @@ ONE_READERS: dict[str, _OneReader] = {
         },
         "",
     ),
+    "which model element and trust boundary a reading's element is": _OneReader(
+        lambda node: _loads_attribute(node, "trust_boundary"),
+        ("src/katra/validation.py", "drawn_elements"),
+        {
+            ("src/katra/mermaid.py", "reading_mermaid"): (
+                "draws each element in the subgraph of its own zone name, and"
+                " reads no model"
+            ),
+            ("src/katra/reading_origins.py", "_drawn_flows"): (
+                "lists the elements of a draft in one of its own trust"
+                " boundaries, and reads no model"
+            ),
+            ("src/katra/readings.py", "_each_reference_names_one_item"): (
+                "checks that the zone a reading names is one of its own trust"
+                " boundaries, and reads no model"
+            ),
+            ("src/katra/readings.py", "members"): (
+                "lists the elements of a reading in one of its own trust"
+                " boundaries, and reads no model"
+            ),
+            ("src/katra/validation.py", "_reading_issues"): (
+                "names the zone in the issue and tests whether the reading"
+                " places the element; drawn_elements gives the trust boundary"
+            ),
+        },
+        "src/",
+    ),
     "an assumed trust zone": _OneReader(
         _finds_an_assumed_zone,
         ("src/katra/system_model.py", "assumed_zone_elements"),
@@ -3426,7 +3503,12 @@ ONE_READERS: dict[str, _OneReader] = {
     "the admission bounds": _OneReader(
         _compares_an_admission_bound,
         ("src/katra/jobs.py", "check_bounds"),
-        {},
+        {
+            ("src/katra/jobs.py", "check_tokens"): (
+                "the token half of check_bounds, which check_bounds calls; the"
+                " reservation of an image reading calls it alone (ADR 0164)"
+            ),
+        },
         "",
     ),
     "whether two routes share a source vendor": _OneReader(
@@ -3478,9 +3560,9 @@ ONE_READERS: dict[str, _OneReader] = {
         _compares_a_slug,
         ("src/katra/system_model.py", "follow_by_slug"),
         {
-            ("evals/harness/replay.py", "_node_fate"): (
-                "it labels a missed reference node in an eval replay, and"
-                " resolves no endpoint"
+            ("evals/harness/alignment.py", "retyped"): (
+                "it finds a missed reference node under another type, for the"
+                " eval replay and the reading score, and resolves no endpoint"
             ),
         },
         "",
@@ -3690,6 +3772,9 @@ ONE_READERS: dict[str, _OneReader] = {
         ),
         ("src/katra/early_questions.py", "reads"),
         {
+            ("src/katra/early_questions.py", "_add_effects"): (
+                "it passes each rule's informed_by to reads, and tests no part"
+            ),
             ("src/katra/early_questions.py", "_early_questions"): (
                 "it passes each rule's informed_by to reads, and tests no part"
             ),
@@ -3784,6 +3869,17 @@ ONE_READERS: dict[str, _OneReader] = {
         },
         "",
     ),
+    "whether a model reads images (ADR 0166)": _OneReader(
+        lambda node: isinstance(node, ast.Constant) and node.value == "supports_vision",
+        ("src/katra/model_gate.py", "reads_images"),
+        {
+            ("src/katra/model_gate.py", "_tool_entries"): (
+                "it reads the flag of each map entry that the Settings list"
+                " offers, and a test holds each listed model to reads_images"
+            ),
+        },
+        "",
+    ),
     "the binding of each node": _OneReader(
         lambda node: _calls(node, "tier_of_node"),
         ("src/katra/model_tiers.py", "binding_of"),
@@ -3792,9 +3888,14 @@ ONE_READERS: dict[str, _OneReader] = {
                 "it picks the tier block for an override that has no block of"
                 " its own, and binding_of has already given it that binding"
             ),
-            ("src/katra/model_tiers.py", "tiers_in_use"): (
+            ("src/katra/model_tiers.py", "nodes_on_tiers"): (
                 "it reads the raw override table before validation, and a test"
                 " holds its answer equal to the bindings that binding_of gives"
+            ),
+            ("webapp/settings_view.py", "_image_row"): (
+                "it names the tier of read_image where the tier file does not"
+                " load, as on a first run, so binding_of has no config to read;"
+                " a loaded file's override comes from binding_of's rows"
             ),
         },
         "",
@@ -4184,6 +4285,38 @@ ONE_READERS: dict[str, _OneReader] = {
         },
         "",
     ),
+    "the listed paths that the image deletes (ADR 0161)": _OneReader(
+        lambda node: _is_constant(node, "image-cuts"),
+        ("src/image_cuts.py", "read_cuts"),
+        {},
+        "",
+    ),
+    "the visible form of a character that a report shows as its code point (#2562, #2565, #2600)": (
+        _OneReader(
+            _shows_a_code_point,
+            ("src/katra/visible_text.py", "visible"),
+            {
+                ("src/katra/visible_text.py", MODULE_OWNER): (
+                    "the module builds the table of code points once, and only"
+                    " the reader reads it"
+                ),
+                ("src/katra/visible_text.py", "shown_as_code_point"): (
+                    "the entry rules of a name and of model-written text refuse"
+                    " each character that the reader shows, and write no"
+                    " visible form"
+                ),
+            },
+            "",
+        )
+    ),
+    "the removal of each emoji from an uploaded source (#2600)": _OneReader(
+        lambda node: (
+            _loads(node, "_EMOJI_SEQUENCE") or _loads_attribute(node, "_EMOJI_SEQUENCE")
+        ),
+        ("src/katra/emoji.py", "without_emoji"),
+        {},
+        "",
+    ),
 }
 
 
@@ -4454,8 +4587,9 @@ def test_each_reader_of_waiting_facts_reads_them_as_asked():
 
 
 def _conflicts_of_a_built_catalog(node: ast.AST) -> bool:
-    """Whether ``node`` calls ``conflicts`` on a catalog it builds in place."""
-    return _calls(node, "conflicts") and any(
+    """Whether ``node`` calls ``conflicts``, or the rule it filters
+    (``_disagreements``), on a catalog it builds in place."""
+    return (_calls(node, "conflicts") or _calls(node, "_disagreements")) and any(
         _calls(argument, "AssertionCatalog") for argument in node.args
     )
 
@@ -4745,3 +4879,15 @@ def test_ownership_has_one_reader():
 
 def test_each_declared_comparison_of_an_account_is_still_one():
     assert NOT_OWNERSHIP.keys() <= set(_sites(_compares_with_the_caller_s_account))
+
+
+def test_only_the_page_words_spell_the_note_of_a_reading():
+    """ "Files used" and the report's Source line read the note of a reading
+    from :data:`webapp.page_words.READ_FROM_AN_IMAGE`. No other module, page
+    or script of the service spells it."""
+    spelled = [
+        path.relative_to(REPO_ROOT).as_posix()
+        for path in source_files(*PYTHON, suffixes=(".py", ".js", ".html"))
+        if READ_FROM_AN_IMAGE in path.read_text(encoding="utf-8")
+    ]
+    assert spelled == ["webapp/page_words.py"]

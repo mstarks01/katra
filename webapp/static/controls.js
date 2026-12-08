@@ -610,10 +610,10 @@
       if (mine === session) {
         if (sent.ok && body) saved = body;
         else if (sent.status === 409 && body?.current) {
-          refuse(body.message);
+          refuse(refusalMessage(body) ?? "The Control changed since you opened it. Check Controls before you save again.");
           stale = body.current;
           load();
-        } else refuse(body?.message ?? "The service could not save the Control. Check Controls before you save again.");
+        } else refuse(refusalMessage(body) ?? "The service could not save the Control. Check Controls before you save again.");
       }
     } catch {
       if (mine === session) refuse("The connection was interrupted. Check Controls before you save again.");

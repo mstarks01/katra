@@ -14,6 +14,13 @@
   const idle = () => {
     status.hidden = true;
   };
+  // State the count of emoji that the service removed from the text it
+  // keeps, or clear the note of an earlier run.
+  const removedEmoji = (answer) => {
+    const note = document.getElementById("workspace-message");
+    if (!note) return;
+    note.textContent = answer.removed_emoji ? `Removed ${answer.removed_emoji} emoji from the sources.` : "";
+  };
 
   // The picker. A checkbox reaches its own option controls through the row
   // that contains them, never through a selector built from its value: the
@@ -70,7 +77,7 @@
   showFrameworks();
   window.addEventListener("pageshow", showFrameworks);
 
-  // What the server allow-lists. Each choice's value is the JSON of the choice
+  // What the server allows. Each choice's value is the JSON of the choice
   // itself, so a level posts as the number its options model declares rather
   // than as the string a form control would otherwise send.
   const selection = () =>
@@ -123,12 +130,15 @@
   // lists the files in Files in a dialog, and the form lists the chosen ones.
   // The submission sends only the chosen IDs: the server reads each text from
   // the store. A chosen file that the list no longer holds stays on the form
-  // as "Missing" until it is removed.
+  // as "Missing" until it is removed. An image file goes to the diagram list
+  // of form_diagrams.js, and in as its confirmed reading (ADR 0164).
   const filesRows = document.getElementById("files-rows");
   const chosenList = document.getElementById("chosen-files");
   let ownerFiles = [];
   const chosen = new Set();
   const chosenFiles = () => ownerFiles.filter((file) => chosen.has(file.id));
+  // An image row counts here for no byte: the server counts the text of its
+  // reading, not the bytes of its image.
   const updateDescriptionRemaining = () => {
     const used = [box.value, ...held().map(([, upload]) => upload.text)]
       .reduce((sum, text) => sum + new TextEncoder().encode(text).length, 0)
@@ -140,7 +150,11 @@
     remainingNote.classList.toggle("field-error", remaining < 0);
     return remaining;
   };
-  const needsDescription = () => !held().length && !chosen.size;
+  const needsDescription = () => !held().length && !chosen.size && !formDiagrams.count();
+  // How many more sources the analysis takes: the description where it holds
+  // text, each upload, each chosen file and each diagram count one each.
+  const sourceRoom = () => formDiagrams.maxSources
+    - (box.value.trim() ? 1 : 0) - held().length - chosen.size - formDiagrams.count();
   const removeButton = (id) => {
     const remove = document.createElement("button");
     remove.type = "button";
@@ -177,7 +191,10 @@
       // A failed read leaves `body` null.
     }
     filesFailed = !Array.isArray(body);
-    if (!filesFailed) ownerFiles = body;
+    if (!filesFailed) {
+      ownerFiles = body;
+      formDiagrams.refreshFiles(ownerFiles);
+    }
     drawChosen();
   };
   // The dialog ticks the chosen files. Select makes the ticked files the
@@ -190,13 +207,15 @@
       const tick = document.createElement("input");
       tick.type = "checkbox";
       tick.value = file.id;
-      tick.checked = chosen.has(file.id);
+      tick.dataset.image = file.readings ? "true" : "";
+      tick.checked = file.readings ? formDiagrams.fileIds().includes(file.id) : chosen.has(file.id);
       const name = document.createElement("span");
       name.className = "file-name";
       name.textContent = file.name;
       const facts = document.createElement("span");
       facts.className = "hint";
-      facts.textContent = `${textFile.kindLabel(file.kind)} · ${textFile.formatLabel(file.format)} · ${textFile.size(file.size_bytes)}`;
+      facts.textContent = `${textFile.kindLabel(file.kind)} · ${file.format_label} · ${textFile.size(file.size_bytes)}`;
+      if (file.readings && !file.readings.confirmed) facts.textContent += " · Review its reading on this form";
       row.append(tick, name, facts);
       return row;
     });
@@ -212,12 +231,21 @@
     filesDialog.showModal();
   };
   document.getElementById("files-cancel").addEventListener("click", () => filesDialog.close());
+  // The unticked files go first, so their places are free. Then the ticked
+  // images and the ticked text files go in while the analysis has room.
   document.getElementById("files-select").addEventListener("click", () => {
+    const images = [];
+    const texts = [];
     for (const tick of filesRows.querySelectorAll("input[type=checkbox]")) {
-      if (tick.checked) chosen.add(tick.value);
-      else chosen.delete(tick.value);
+      if (tick.dataset.image) {
+        if (tick.checked) images.push(tick.value);
+      } else if (tick.checked) {
+        if (!chosen.has(tick.value)) texts.push(tick.value);
+      } else chosen.delete(tick.value);
     }
     filesDialog.close();
+    formDiagrams.chooseFiles(images, ownerFiles, sourceRoom, fail);
+    for (const id of formDiagrams.within(texts, sourceRoom(), fail)) chosen.add(id);
     drawChosen();
   });
 
@@ -263,20 +291,39 @@
     document.getElementById(`${kind}-note`).hidden = text === null;
     box.required = needsDescription();
     updateDescriptionRemaining();
+    formDiagrams.redraw();
   };
   Object.keys(UPLOADS).forEach(kind => document.getElementById(`${kind}-remove`)
     .addEventListener("click", () => hold(kind, null, "")));
+  // Each image goes to the diagram list, one row each. A text file takes
+  // the place of its kind's upload. One choice holds one file of each kind:
+  // the first one stays, and the page names it.
   uploadFile.addEventListener("change", async () => {
-    const [file] = uploadFile.files;
+    const files = [...uploadFile.files];
     uploadFile.value = "";
-    if (!file) return;
-    const read = await textFile.read(file, maxUploadBytes, "The page reads");
-    if (read.error) {
-      fail(read.error);
-      return;
-    }
     problem.hidden = true;
-    hold(read.row.default_kind, read.text, file.name);
+    const images = files.filter((file) => formDiagrams.isImage(file.name));
+    if (images.length) formDiagrams.addImages(images, sourceRoom(), fail);
+    const kept = {};
+    for (const file of files.filter((each) => !images.includes(each))) {
+      const off = formDiagrams.imageOff(file.name);
+      if (off) {
+        fail(off);
+        continue;
+      }
+      const read = await textFile.read(file, maxUploadBytes, "The page reads");
+      if (read.error) {
+        fail(read.error);
+        continue;
+      }
+      const kind = read.row.default_kind;
+      if (kept[kind]) {
+        fail(`The form takes one ${UPLOADS[kind].label.toLowerCase()}. It keeps ${kept[kind]}.`);
+        continue;
+      }
+      kept[kind] = file.name;
+      hold(kind, read.text, file.name);
+    }
   });
 
   // The description goes with an upload or a file only where it holds text,
@@ -297,10 +344,17 @@
   const closed = document.getElementById("no-framework") !== null;
   let running = false;
   const gate = () => {
-    go.disabled = closed || running || !formControls.ready();
+    go.disabled = closed || running || !formControls.ready() || formDiagrams.waiting() > 0;
     formControls.hold(running);
   };
   formControls.onChange(gate);
+  formDiagrams.init({
+    onChange: () => {
+      box.required = needsDescription();
+      gate();
+    },
+    hasMermaid: () => UPLOADS.diagram.text !== null,
+  });
   // Nodes and strings, never markup. replaceChildren() inserts a string as a
   // text node, so a source label or a validator message that spells markup
   // shows the characters the submitter typed. Same rule as the report viewer,
@@ -351,6 +405,10 @@
       fail("The description and the files are too long. Remove a file or shorten the description.");
       return;
     }
+    if (formDiagrams.waiting()) {
+      fail("Review each diagram, or remove it, before you start the analysis.");
+      return;
+    }
 
     // A job with Controls pauses even with the questions off: the service
     // continues it at once (ADR 0125).
@@ -369,7 +427,10 @@
           frameworks,
           questions: Boolean(ask && ask.checked),
           answers_from: document.getElementById("answers-from")?.value || undefined,
+          // A chosen file that the list no longer holds goes as a file, and
+          // the server refuses it as missing.
           owner_files: chosen.size ? [...chosen] : undefined,
+          readings: formDiagrams.count() ? formDiagrams.readingIds() : undefined,
           controls,
         }),
       });
@@ -379,18 +440,22 @@
           toLogin();
           return;
         }
-        fail(refusal?.message ?? "The service could not start the analysis. Try again.");
+        fail(refusalMessage(refusal) ?? "The service could not start the analysis. Try again.");
         return;
       }
       if (!started.ok) {
         fail(await messageOf(started, "The service could not start the analysis. Try again."));
-        // A chosen file or Control can be gone: the list shows it as missing.
-        if (chosen.size) loadFiles();
+        // A chosen file, a diagram's reading or a Control can be gone: the
+        // lists show it as missing.
+        if (chosen.size || formDiagrams.fileIds().length) loadFiles();
+        formDiagrams.recheck();
         formControls.load();
         return;
       }
-      const run = (await jsonOf(started))?.run;
+      const answer = await jsonOf(started);
+      const run = answer?.run;
       if (!run) throw new Error("the answer names no run");
+      removedEmoji(answer);
       follow(run);
     } catch {
       fail("The connection was interrupted. Check Analyses before starting again.");
@@ -641,7 +706,7 @@
       // A refusal can carry a contradiction beside its message, so the page
       // reads the body once here.
       const data = await jsonOf(response);
-      const problem = data?.message ?? "The service did not save these answers. Retry.";
+      const problem = refusalMessage(data) ?? "The service did not save these answers. Retry.";
       if (response.ok && data) {
         acknowledge(sent);
         // A batch that left edits behind is followed by the next one.
@@ -1245,7 +1310,8 @@
     }
     try {
       if (!response.ok || !data) {
-        refuse(data?.message ? `${unsaved} ${data.message}` : unsaved);
+        const said = refusalMessage(data);
+        refuse(said ? `${unsaved} ${said}` : unsaved);
         return false;
       }
       answerProblem.hidden = true;
@@ -1460,7 +1526,9 @@
         refuse(await messageOf(amended, "The service could not read the corrected description. Try again."));
         return;
       }
-      const run = (await jsonOf(amended))?.run;
+      const answer = await jsonOf(amended);
+      const run = answer?.run;
+      if (run) removedEmoji(answer);
       if (!run) {
         refuse("The connection was interrupted. Reload this analysis to check whether the service reads the description again.");
         return;
@@ -1817,7 +1885,7 @@
         const item = document.createElement("li");
         const code = document.createElement("code");
         code.textContent = issue.code;
-        item.append(code, " " + issue.message);
+        item.append(code, " " + (refusalMessage(issue) ?? ""));
         issues.append(item);
       }
       fail(lead, issues);
@@ -1828,7 +1896,7 @@
     });
     stream.addEventListener("failed", (event) => {
       stream.close();
-      fail(JSON.parse(event.data).message);
+      fail(refusalMessage(JSON.parse(event.data)) ?? "The analysis failed.");
     });
   };
 
@@ -1856,6 +1924,7 @@
       ask: ask.checked,
       answersFrom: answersFrom?.value || "",
       ownerFiles: [...chosen],
+      diagrams: formDiagrams.kept(),
       controls: formControls.ticks(),
       uploads: {},
       dropped: [],
@@ -1891,6 +1960,7 @@
         && typeof pick.on === "boolean" && pick.options && typeof pick.options === "object")
       && typeof kept.ask === "boolean" && text(kept.answersFrom)
       && Array.isArray(kept.ownerFiles) && kept.ownerFiles.every(text)
+      && Array.isArray(kept.diagrams) && kept.diagrams.every(formDiagrams.isKept)
       && (kept.controls === null || (Array.isArray(kept.controls) && kept.controls.every(text)))
       && kept.uploads && typeof kept.uploads === "object"
       && Object.values(kept.uploads).every((upload) => text(upload?.text) && text(upload.name))
@@ -1918,6 +1988,7 @@
       }
       for (const id of kept.ownerFiles) chosen.add(id);
       if (chosen.size) loadFiles();
+      formDiagrams.restore(kept.diagrams, loadFiles);
       formControls.restore(kept.controls);
       // This page kept the form when the earlier session ended, so it says so.
       const dropped = kept.dropped.map((label) => ` It could not keep the ${label.toLowerCase()}. Add it again.`);

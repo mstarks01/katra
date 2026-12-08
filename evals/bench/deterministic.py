@@ -662,7 +662,7 @@ def _is_omitted(field: str, value: object) -> bool:
     """Would a compliant emission leave this field out?
 
     An omittable field holding its own default, which is what
-    ``prompts/extract-compact.md`` asks for. The allowlist is read off the
+    ``prompts/extract-compact.md`` asks for. The allow list is read off the
     schema, so this measures the transport that ships rather than one somebody
     described.
     """

@@ -93,7 +93,7 @@ package's own modules sit under `src/analysis_service/frameworks/<name>/`,
 that glob would stop reaching them and the assertion would keep passing
 while checking nothing. It now globs recursively, keyed by path rather than
 bare filename, and a second, direct assertion states the property without
-depending on the allowlist's shape: `evidence.py` and `critic.py` import
+depending on the allow list's shape: `evidence.py` and `critic.py` import
 nothing from `analysis_service.knowledge`, checked by name rather than by
 what a glob happens to enumerate.
 

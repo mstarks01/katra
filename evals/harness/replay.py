@@ -98,7 +98,7 @@ from evals.harness.alignment import (
     align,
     element_type,
     placeholder_zones,
-    slug_key,
+    retyped,
 )
 from evals.harness.artifact import EvalArtifact, recorded_sources
 from evals.harness.fact_trace import FactTrace, Stage
@@ -416,12 +416,10 @@ def _node_fate(reference: str, loose: Sequence[str]) -> ElementFate:
     so one left here sits beside a second candidate and is already listed as
     ambiguous.
     """
-    slug = slug_key(reference).partition(":")[2]
-    same_slug = [one for one in loose if slug_key(one).partition(":")[2] == slug]
     same_type = tuple(
         one for one in loose if element_type(one) == element_type(reference)
     )
-    mistyped = tuple(one for one in same_slug if one not in same_type)
+    mistyped = retyped(reference, loose)
     if mistyped:
         return ElementFate(reference, "mistyped", candidates=mistyped)
     if same_type:

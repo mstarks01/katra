@@ -1,0 +1,162 @@
+// The review of one reading row (ADR 0164): it mounts the reading editor on
+// the row, saves the edits of a draft as the person makes them, and confirms
+// the reading. The Files review page and the analysis form both use it, so
+// each edit and each confirm takes one path to the server. The server checks
+// each reading again and stays the authority: a refusal goes to `problem` as
+// text.
+//
+//   const review = mountReadingReview(host, row, {
+//     url, typeNouns, limits, imageUrl, imageFile, confirmNote,
+//     problem, notice, busy, confirmed });
+//   review.close().then((error) => ...);
+//   review.destroy();
+//
+// - row: a reading row as the service answers it (webapp.image_files.reading_view);
+// - url: the address of the row: an edit is PUT url, a confirm POST url/confirm;
+// - imageUrl or imageFile: the image for the thumbnail of the editor;
+// - confirmNote: a line above the Confirm button, or null;
+// - problem(text) and notice(text): show a line, or clear it with "";
+// - busy(state): called with true while a confirm runs, and false after it;
+// - confirmed(row): called with the confirmed row.
+//
+// close() sends the unsaved edit of a draft at once, and its promise gives
+// the error of that save, or "", once that save and a confirm in flight end.
+// destroy() drops the unsaved edit. After
+// either, a confirm that answers still calls confirmed(row), and no answer
+// changes a line or the editor.
+
+// A request to the service. A failed one gives the server's message, or
+// `fallback` where the answer is not the service's JSON.
+async function readingRequest(method, url, body, fallback) {
+  try {
+    const answer = await fetch(url, {
+      method,
+      headers: body === undefined ? {} : { "Content-Type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    if (!answer.ok) return { error: await messageOf(answer, fallback), status: answer.status };
+    return { body: answer.status === 204 ? null : await jsonOf(answer) };
+  } catch {
+    return { error: "The connection was interrupted. Try again." };
+  }
+}
+
+function mountReadingReview(host, row, {
+  url, typeNouns, limits, imageUrl, imageFile, confirmNote, problem, notice, busy, confirmed,
+}) {
+  // The time that the review waits after an edit before it saves the draft.
+  const SAVE_DELAY_MS = 600;
+  let saveTimer = null;
+  let unsaved = null;
+  let confirming = false;
+  // The saves of the review, while one is in flight. The review sends one
+  // save at a time, so the service stores the edits in the order of the
+  // person's edits, and the newest edit stays.
+  let saving = null;
+  // Whether the review is closed or destroyed: the answer of a save or of a
+  // confirm then changes no line and no list of the editor.
+  let closed = false;
+  // The count of saves sent and stopped: only the answer to the last save or
+  // to the confirm may change the problem line or the editor's lists.
+  let saves = 0;
+
+  const stopSave = () => {
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = null;
+    unsaved = null;
+    saves += 1;
+  };
+
+  // Send the unsaved edit, and each edit that the person makes during that
+  // save, one at a time. The answer is the last save's error, or "".
+  const sendSaves = async () => {
+    let error = "";
+    while (unsaved && row.state === "draft") {
+      const dfd = unsaved;
+      unsaved = null;
+      const sent = ++saves;
+      const saved = await readingRequest("PUT", url, { dfd }, "The service did not save the edit.");
+      // A confirm or a destroy stopped the saves.
+      if (sent !== saves) return "";
+      error = saved.error || "";
+      // A newer edit waits: its save sends the whole reading again, so its
+      // answer, not this one, tells the person the outcome.
+      if (unsaved || closed) continue;
+      if (error) {
+        problem(error);
+        continue;
+      }
+      problem("");
+      // The server decides each origin. With no newer save sent and no edit
+      // waiting, the editor's lists are the ones it saved, in the same order.
+      editor.takeOrigins(saved.body.dfd);
+    }
+    return error;
+  };
+
+  const saveDraft = () => {
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = null;
+    if (!saving) saving = sendSaves().finally(() => { saving = null; });
+    return saving;
+  };
+
+  const onChange = (dfd) => {
+    unsaved = dfd;
+    if (row.state !== "draft") {
+      notice("The service keeps your edits of a confirmed reading when you confirm it.");
+      return;
+    }
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = setTimeout(saveDraft, SAVE_DELAY_MS);
+  };
+
+  // The confirm in flight, or a resolved promise.
+  let confirmation = Promise.resolve();
+
+  const onConfirm = (dfd) => {
+    if (!confirming) confirmation = confirm(dfd);
+  };
+
+  const confirm = async (dfd) => {
+    stopSave();
+    const sent = saves;
+    confirming = true;
+    busy(true);
+    const done = await readingRequest("POST", `${url}/confirm`, { dfd }, "The service did not confirm the reading.");
+    confirming = false;
+    busy(false);
+    if (closed) {
+      if (!done.error) confirmed(done.body);
+      return;
+    }
+    if (done.error) {
+      problem(done.error);
+      return;
+    }
+    problem("");
+    if (sent === saves && !unsaved) editor.takeOrigins(done.body.dfd);
+    confirmed(done.body);
+  };
+
+  const editor = mountReadingEditor(host, row.dfd, {
+    typeNouns, limits, imageUrl, imageFile, confirmNote, onChange, onConfirm,
+  });
+  return {
+    // Close the review and send the unsaved edit of a draft at once. The
+    // promise gives the error of the last save, or "", once the saves and a
+    // confirm in flight end.
+    close() {
+      closed = true;
+      const flushed = saveDraft();
+      editor.destroy();
+      return Promise.all([flushed, confirmation]).then(([error]) => error);
+    },
+    // Remove the review and drop the unsaved edit.
+    destroy() {
+      closed = true;
+      stopSave();
+      editor.destroy();
+    },
+  };
+}

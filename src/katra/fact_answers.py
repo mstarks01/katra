@@ -40,7 +40,6 @@ sources (the maintainer's decision of 2026-09-25 on #1225).
 
 from __future__ import annotations
 
-import unicodedata
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from functools import lru_cache
 from types import MappingProxyType
@@ -78,7 +77,7 @@ from katra.grounding import normalize
 from katra.open_facts import element_names, label_of, routed
 from katra.parsing import table_entry
 from katra.question_kinds import QUESTION_KINDS, Facet, parse_question_kind
-from katra.sources import ANSWERS_LABEL, FORMATTING_CATEGORIES, plain_name, quotable
+from katra.sources import ANSWERS_LABEL, plain_name, quotable, refused_in_a_name
 from katra.system_model import (
     ABSENT_WORD,
     ElementControl,
@@ -299,7 +298,7 @@ class FactAnswer(BaseModel):
                 if not (read_back(info) or quotable(ref.subject)):
                     raise ValueError(
                         "a subject is one line, with no double quote and no"
-                        " control or formatting character"
+                        " control, formatting, invisible or emoji character"
                     )
                 read = {"subject": ref.subject}
             case ("capability",):
@@ -501,16 +500,16 @@ def _phrase(value: str) -> str:
     A submission's key admits only a :func:`~katra.sources.quotable`
     subject, and this returns it unchanged. An answer read back under
     :data:`STORED` keeps the subject it holds, which an earlier rule admitted.
-    This folds such a value's line breaks into spaces, drops each control and
-    formatting character, and writes each double quote as a single quote, so
-    the line says what its key says.
+    This folds such a value's line breaks into spaces, drops each character
+    that :func:`~katra.sources.refused_in_a_name` refuses, and writes each
+    double quote as a single quote, so the line says what its key says.
     """
     if quotable(value):
         return value
     return "".join(
         "'" if '"' in normalize(char) else char
         for char in " ".join(value.split())
-        if unicodedata.category(char) not in FORMATTING_CATEGORIES
+        if not refused_in_a_name(char)
     )
 
 

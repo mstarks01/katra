@@ -2,7 +2,7 @@
 
 The spine is #325's, and it is the same four steps for every kind. Bind the
 authenticated ``gh`` login. Run this kind's CI checks locally as a checklist.
-Package the kind's allowlist on a fresh branch cut from ``origin/main``. Open
+Package the kind's allow list on a fresh branch cut from ``origin/main``. Open
 the pull request through ``gh``. ``--dry-run`` stops after the checklist, which
 is the contributor's local CI, so a red pull request should be rare: the same
 checks already ran on their machine.
@@ -20,14 +20,14 @@ where the fix is.
 
 A **Case Sitting** is not a kind here. It merges as one JSON file under
 ``evals/review/submissions``, which :mod:`evals.review_submission` opens and
-validates on its own terms — one file, no allowlist to widen, and nothing in
+validates on its own terms — one file, no allow list to widen, and nothing in
 the working tree to package.
 
 On security: everything this module runs is an argument list with
-``shell=False`` (A05), and every path it stages comes from the kind's allowlist
+``shell=False`` (A05), and every path it stages comes from the kind's allow list
 rather than from the command line (A01). The packaging happens in a throwaway
 git worktree cut from ``origin/main``, so nothing the contributor's checkout
-carries beyond the allowlist can ride into the pull request.
+carries beyond the allow list can ride into the pull request.
 """
 
 from __future__ import annotations
@@ -230,7 +230,7 @@ def changed_paths(root: Path) -> list[str]:
     cached = _DELTA.get(root)
     if cached is not None:
         return cached
-    # Without renames, a file moved into the allowlist names both ends rather
+    # Without renames, a file moved into the allow list names both ends rather
     # than only the new one, so the stray check sees where it came from.
     tracked = run_command(
         ["git", "diff", "--name-only", "--no-renames", BASE_REF], root
@@ -377,7 +377,7 @@ def _check_subject_count(root: Path, author: str, kind_name: KindName) -> Check:
 
 
 def _check_scope(root: Path, author: str, kind_name: KindName) -> Check:
-    """Nothing outside the kind's allowlist changed — a dirty tree included.
+    """Nothing outside the kind's allow list changed — a dirty tree included.
 
     The delta covers untracked files too, so a scratch file anywhere in the
     checkout fails this rather than riding into the pull request.
@@ -386,7 +386,7 @@ def _check_scope(root: Path, author: str, kind_name: KindName) -> Check:
     allowed = set(kind.allowlist(root, author))
     strays = [rel for rel in changed_paths(root) if rel not in allowed]
     return _check(
-        "nothing outside this kind's allowlist changed",
+        "nothing outside this kind's allow list changed",
         [f"{rel} is changed but not part of a {kind.noun}" for rel in strays],
     )
 
@@ -746,7 +746,7 @@ def _reports_of(entry: Mapping[str, Any]) -> frozenset[tuple[str, str]]:
     bytes, so a migration that edits the artifact — a schema version, an
     encoding — moves the name, and a sweep that has sat in the archive for
     months then reads as one this diff contributed. It fails "nothing outside
-    this kind's allowlist changed" with no diff that could pass, which is the
+    this kind's allow list changed" with no diff that could pass, which is the
     state :func:`_baseline_selects` exists to prevent and could not see.
 
     The reports are what the sweep produced, and a migration of the artifact
@@ -794,7 +794,7 @@ def _baseline_selects(root: Path, changed: Sequence[str]) -> bool:
     already merged — a migration catching the archive up to a record change is
     the case that arrives — and that is an ordinary code change, which has to
     carry the code beside it. Read as a submission, it fails "nothing outside
-    this kind's allowlist changed" with no diff that could pass, which is the
+    this kind's allow list changed" with no diff that could pass, which is the
     same shape the ``derived`` entry above records for the comparison table.
 
     **Nothing here weakens the binding.** A PR that adds a sweep still selects
@@ -1019,11 +1019,11 @@ def pr_head(remote: str, author: str, branch: str) -> str:
 
 
 def open_pr(root: Path, kind_name: KindName, author: str) -> str:
-    """Package the allowlist on a fresh branch and open the PR. Returns the URL.
+    """Package the allow list on a fresh branch and open the PR. Returns the URL.
 
     The branch is built in a throwaway worktree cut from BASE_REF, so the
     contributor's own checkout is never switched, and nothing outside the
-    allowlist can ride along — the preflight already refused a dirty tree,
+    allow list can ride along — the preflight already refused a dirty tree,
     and the worktree makes that refusal structural.
     """
     kind = KINDS[kind_name]

@@ -81,36 +81,6 @@
   .analysis { border-top: 1px solid var(--border); margin-top: 8px; }
   #analyses > .analysis:first-child { border-top: 0; margin-top: 0; }
   .fingerprint { overflow-wrap: anywhere; }
-  /* The system model drawn. It scales to the column, and below its least
-     readable width it scrolls inside its own box rather than the page. */
-  .model-diagram { margin: 0 0 18px; overflow-x: auto; }
-  .model-diagram svg { display: block; width: 100%; height: auto; margin: 0 auto; }
-  .model-diagram figcaption { margin-top: 6px; }
-  .model-diagram .zone-box { fill: var(--surface-2); stroke: var(--muted); stroke-width: 1; stroke-dasharray: 6 4; }
-  .model-diagram .unplaced .zone-box { fill: none; stroke-dasharray: 2 4; }
-  .model-diagram .zone-label { fill: var(--ink-2); font-size: 12px; font-weight: 600; letter-spacing: .02em; }
-  .model-diagram .element { filter: drop-shadow(0 1px 1.5px rgba(0,0,0,.12)); }
-  /* Each element in the colour of its tag; its shape still says its kind. */
-  .model-diagram .element { --h: 0; }
-  .model-diagram .element-box, .model-diagram .element-fill {
-    fill: hsl(var(--h) var(--tag-fill-s) var(--tag-fill-l)); }
-  .model-diagram .element-box, .model-diagram .element-line {
-    stroke: hsl(var(--h) var(--tag-line-s) var(--tag-line-l)); stroke-width: 1.2; }
-  .model-diagram .process .element-box { stroke-width: 1.6; }
-  .model-diagram .entity .element-box { stroke-width: 1.6; }
-  .model-diagram .element-line { fill: none; stroke-width: 1.6; }
-  .model-diagram .element-fill { stroke: none; }
-  .model-diagram .element-label { fill: var(--ink); font-size: 12.5px; font-weight: 500; text-anchor: middle; }
-  .model-diagram .element-label .assumed { fill: var(--muted); font-size: 11px; font-weight: 400; font-style: italic; }
-  .model-diagram .flow { fill: none; stroke: var(--muted); stroke-width: 1.4; }
-  .model-diagram .flow.crosses { stroke: var(--sev-high); stroke-width: 2; }
-  .model-diagram .flow.undecided { stroke: var(--ink-2); stroke-width: 1.6; stroke-dasharray: 2 3; }
-  .model-diagram .arrowhead { fill: var(--muted); }
-  .model-diagram .arrowhead.crosses { fill: var(--sev-high); }
-  .model-diagram .flow-label-box { fill: var(--plane); stroke: var(--hairline); stroke-width: 1; }
-  .model-diagram .flow-label-box.crosses { stroke: var(--sev-high); }
-  .model-diagram .flow-label { fill: var(--ink-2); font-size: 11px; text-anchor: middle; }
-  @media print { .model-diagram { overflow: visible; } .model-diagram svg { min-width: 0 !important; } }
 
   /* About's tables wrap their cells rather than widen the page. */
   #about-view table { table-layout: fixed; }
@@ -292,6 +262,7 @@
      not be handed a third. Same treatment as an unverified quote's cite, which
      is the mark this repo already had. */
   .caveat { margin-top: 8px; font-size: 0.78rem; color: var(--ink-2); font-weight: 600; }
+  .warning-icon { vertical-align: -2px; margin-right: 4px; }
   .caveat code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     font-size: 0.78rem; font-weight: 400; }
 
@@ -421,14 +392,18 @@
          pipeline. -->
     <div id="about-view" hidden>
       <h2>System model (extracted DFD)</h2>
-      <!-- The model drawn: a column per trust zone, its elements, and the
-           flows between them. Built in JS; the tables below hold the same
-           facts. -->
+      <!-- The model drawn: a column per trust boundary, its elements, the
+           data flows between them, and the legend. Built in JS by
+           model_diagram.js; the tables below hold the same facts. -->
       <figure class="model-diagram" id="model-diagram"></figure>
       <h3 id="crossings-title"></h3>
       <ul id="crossings" class="about-list"></ul>
       <h3 id="assumptions-title"></h3>
       <ul id="assumptions" class="about-list"></ul>
+      <!-- Each element and data flow that the analyst added to a confirmed
+           reading of the job, which the model did not read. -->
+      <h3 id="added-title"></h3>
+      <ul id="added" class="about-list"></ul>
       <!-- What the System Model leaves open, built in JS from the gaps
            payload. -->
       <h3>Gaps in the system model</h3>

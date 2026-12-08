@@ -92,7 +92,7 @@ can drift from the answers it claims to show.
 reader's own words and the template for the method, rather than a record this
 rule reads.
 
-**The submit spine has no `sitting` kind.** Its allowlist, its five preflight
+**The submit spine has no `sitting` kind.** Its allow list, its five preflight
 checks and the `/api/submit` endpoint that ran them are gone, along with
 `can_submit`. The spine keeps the two kinds that still package a working tree,
 `vote` and `baseline`.
@@ -102,5 +102,5 @@ reference set it justifies. ADR 20's premise — that a record and its edits
 travel together — does not survive a one-file rule. A reader who would change a
 set writes it in their notes, and a maintainer makes the change in a pull
 request of its own. That trade buys a contribution that needs no clone, no
-allowlist and no write access to the corpus, which is what #599 set out to make
+allow list and no write access to the corpus, which is what #599 set out to make
 possible and what the thirteen unread cases need.

@@ -13,8 +13,9 @@ these words, so the three views of one report say the same thing.
 
 from __future__ import annotations
 
-from collections import Counter
+from collections import Counter, defaultdict
 from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
 
 from katra.assertions import AssertionCatalog, assertion_id
 from katra.basis import UnbasedAttribute, UnbasedControl
@@ -26,12 +27,28 @@ from katra.claims import (
     UnverifiedGround,
 )
 from katra.evidence import ground_places
-from katra.system_model import ModelIndex, SystemModel
+from katra.reading_origins import reading_element_id
+from katra.readings import Origin, TypedDfd
+from katra.system_model import (
+    DataFlow,
+    Element,
+    ModelIndex,
+    SystemModel,
+    TrustBoundary,
+)
+from katra.validation import (
+    READING_ARROWS,
+    READING_TYPE_CLASSES,
+    arrow_pairs,
+    drawn_elements,
+)
 
 __all__ = [
+    "ADDED_BY_ANALYST",
     "NO_EVIDENCE_LINE",
     "UNBASED_ATTRIBUTE",
     "UNBASED_CONTROL",
+    "analyst_added",
     "claim_sources",
     "refused_count_line",
     "rest_only_lines",
@@ -186,4 +203,110 @@ def rest_only_lines(
     return [
         f"{count} {'finding rests' if count == 1 else 'findings rest'} only on {label}"
         for label, count in alone.items()
+    ]
+
+
+#: The mark beside an element or a data flow that the analyst added to a
+#: confirmed reading of the job (story 16).
+ADDED_BY_ANALYST = "Added by the analyst"
+
+
+#: The Element IDs of a data flow's source and destination.
+_Ends = tuple[str, str]
+
+
+@dataclass(frozen=True)
+class _ReadFlow:
+    """A data flow of a reading: the end pairs that the gate's pairing by
+    name lets it be, the end pairs that its own Element IDs give, and its
+    origin."""
+
+    can_be: frozenset[_Ends]
+    is_by_id: frozenset[_Ends]
+    origin: Origin
+
+
+def analyst_added(model: SystemModel, readings: Iterable[TypedDfd]) -> list[str]:
+    """The ID of each element and data flow of ``model`` that the analyst
+    added to one of ``readings``, the job's confirmed readings (story 16).
+
+    The mark goes on an element where exactly one item of the readings
+    carries its Element ID, from
+    :func:`~katra.system_model.derive_element_id`, and that item
+    has the origin ``added``. It goes on a data flow where exactly one data
+    flow of the readings runs between the Element IDs of its two ends, in
+    the pairs that :func:`~katra.validation.arrow_pairs` gives, and that
+    flow has the origin ``added``. A reading's flow states no label, so its
+    two ends are all of its flow identity that a reading holds.
+
+    The gate pairs a reading's element with each model element of its name,
+    of any type (:func:`~katra.validation.drawn_elements`). So a read item
+    of the type ``unknown``, or of another type, may be the element the
+    model holds. Such an item blocks the mark: an element gets none where a
+    second item of the readings has its name, and a data flow gets none
+    where a second flow of the readings can be it, or where its reading flow
+    can be a second data flow of the model. A missing mark is the safe
+    error; a wrong mark is not. Code decides this, and no model.
+    """
+    origins: defaultdict[str, list[Origin]] = defaultdict(list)
+    named: Counter[str] = Counter()
+    flows: defaultdict[_Ends, list[_ReadFlow]] = defaultdict(list)
+    for dfd in readings:
+        held: dict[str, list[str]] = {}
+        ids: dict[str, str | None] = {}
+        for element, same_name, _ in drawn_elements(model, dfd):
+            held[element.name] = [each.id for each in same_name]
+            named.update(held[element.name])
+            element_id = reading_element_id(
+                READING_TYPE_CLASSES[element.type], element.name
+            )
+            ids[element.name] = element_id
+            if element_id is not None:
+                origins[element_id].append(element.origin)
+        for boundary in dfd.trust_boundaries:
+            boundary_id = reading_element_id(TrustBoundary, boundary.name)
+            if boundary_id is not None:
+                origins[boundary_id].append(boundary.origin)
+        for flow in dfd.data_flows:
+            arrow = READING_ARROWS[flow.direction]
+            source, destination = flow.source.name, flow.destination.name
+            can_be = {
+                pair
+                for a in held[source]
+                for b in held[destination]
+                for pair in arrow_pairs(arrow, a, b)
+            }
+            source_id, destination_id = ids[source], ids[destination]
+            is_by_id = (
+                set()
+                if source_id is None or destination_id is None
+                else arrow_pairs(arrow, source_id, destination_id)
+            )
+            read = _ReadFlow(frozenset(can_be), frozenset(is_by_id), flow.origin)
+            for each in read.can_be:
+                flows[each].append(read)
+    model_ends = Counter((flow.source, flow.destination) for flow in model.data_flows)
+
+    def flow_added(flow: DataFlow) -> bool:
+        ends = (flow.source, flow.destination)
+        found = flows.get(ends, [])
+        if len(found) != 1 or found[0].origin != "added":
+            return False
+        read = found[0]
+        return (
+            ends in read.is_by_id and sum(model_ends[pair] for pair in read.can_be) == 1
+        )
+
+    def element_added(element: Element) -> bool:
+        blocked = not isinstance(element, TrustBoundary) and named[element.id] != 1
+        return not blocked and origins.get(element.id) == ["added"]
+
+    return [
+        element.id
+        for element in model.elements()
+        if (
+            flow_added(element)
+            if isinstance(element, DataFlow)
+            else element_added(element)
+        )
     ]

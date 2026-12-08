@@ -15,16 +15,54 @@ from dataclasses import dataclass, field
 from katra import ConfigError, FrameworkName
 from katra.api import max_body_bytes
 from katra.authorization import Restrictions
+from katra.binding import build_tier_adapters
 from katra.budgets import BudgetPolicy
 from katra.certification import CertificationGate
 from katra.controls import ControlLimits
 from katra.deployment import Deployment
+from katra.image_reading import ImageModel
+from katra.images import BUILD_HINT, DECODER
 from katra.job_answers import JobAnswers, RunnerFor
 from katra.jobs import WorkStore
-from katra.model_tiers import ModelTierConfig
+from katra.model_gate import reads_images
+from katra.model_tiers import READ_IMAGE_NODE, ModelTierConfig
 from katra.sources import SourceLimits
 
 logger = logging.getLogger("webapp")
+
+
+#: Why image upload is off where the image decoder is not built.
+DECODER_NOT_BUILT = (
+    f"The image decoder of this service is not built: the operator can {BUILD_HINT}."
+)
+#: Why image upload is off where the model of read_image reads no image.
+MODEL_READS_NO_IMAGE = (
+    "The service cannot confirm that the model that reads diagram images reads"
+    " images: an administrator can choose a model that reads images on the"
+    " Settings page."
+)
+
+
+@dataclass(frozen=True)
+class ImagesOff:
+    """Why image upload is off: the text of the image pages and of each
+    image route that refuses."""
+
+    reason: str
+
+
+def images_off(*, decoder_built: bool, model_reads: bool) -> ImagesOff | None:
+    """Why image upload is off, naming each cause, or ``None`` where it is
+    on."""
+    causes = [
+        text
+        for applies, text in (
+            (not decoder_built, DECODER_NOT_BUILT),
+            (not model_reads, MODEL_READS_NO_IMAGE),
+        )
+        if applies
+    ]
+    return ImagesOff(" ".join(["Image upload is off.", *causes])) if causes else None
 
 
 @dataclass(frozen=True)
@@ -45,6 +83,9 @@ class Settings:
     max_owner_files: int
     #: The bounds on the Controls of each account (ADR 0127).
     control_limits: ControlLimits
+    #: The model of ``read_image``, or why image upload is off: the image
+    #: pages then offer no image (ADR 0164).
+    images: ImageModel | ImagesOff
     gate: CertificationGate | None = None
 
 
@@ -62,6 +103,7 @@ class Current:
     deadline_seconds: float
     max_owner_files: int
     control_limits: ControlLimits
+    images: ImageModel | ImagesOff
 
     def body_limit(self) -> int:
         """The most bytes of a route's JSON body under the deployment's source
@@ -136,7 +178,7 @@ class Startup:
     no analysis can run on a model nobody chose — fail-closed, but explained.
 
     ``carried_frameworks`` is what this install carries, which is what the picker
-    offers and what the one submission allow-lists against. It is not itself a
+    offers and what the one submission checks against. It is not itself a
     selection and it is never used as one: a submission names its own, and the
     form ships with every box unticked.
     """
@@ -170,6 +212,7 @@ class Startup:
             deadline_seconds=settings.deadline_seconds,
             max_owner_files=settings.max_owner_files,
             control_limits=settings.control_limits,
+            images=settings.images,
         )
 
 
@@ -201,6 +244,7 @@ def build_startup(env: Mapping[str, str]) -> Startup:
     try:
         deployment = Deployment.from_env(env)
         deployment.runner(deployment.carried_frameworks)
+        images = image_upload(deployment)
     except ConfigError as exc:
         logger.error("the Deployment did not build: %s", exc)
         tiers = deployment.tiers if deployment is not None else None
@@ -214,6 +258,7 @@ def build_startup(env: Mapping[str, str]) -> Startup:
             places=deployment.resilience.install_running_jobs,
             max_owner_files=deployment.resilience.max_owner_files,
             control_limits=deployment.resilience.control_limits(),
+            images=images,
             deadline_seconds=deployment.job_deadline_seconds(),
             carries_catalog=deployment.carries_catalog,
             gate=deployment.gate,
@@ -221,6 +266,29 @@ def build_startup(env: Mapping[str, str]) -> Startup:
         carried_frameworks=deployment.carried_frameworks,
         tiers=deployment.tiers,
         error=None,
+    )
+
+
+def image_upload(deployment: Deployment) -> ImageModel | ImagesOff:
+    """The model that ``read_image`` runs on in ``deployment``, or why image
+    upload is off: the image decoder is not built (ADR 0167), or the model
+    reads no image (ADR 0166). The build of its adapter runs the checks of
+    each binding, the image-request check too."""
+    binding = deployment.tiers.binding_of(READ_IMAGE_NODE)
+    selection = deployment.tiers.selection_for(binding)
+    off = images_off(
+        decoder_built=DECODER.is_file(),
+        model_reads=reads_images(selection.vendor_entry, selection.model),
+    )
+    if off is not None:
+        return off
+    adapters = build_tier_adapters(
+        deployment.tiers, deployment.sampling, deployment.resilience, env=deployment.env
+    )
+    return ImageModel(
+        model=adapters[binding],
+        selection=selection,
+        sampling=deployment.sampling.for_binding(binding),
     )
 
 

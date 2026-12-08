@@ -245,7 +245,12 @@ each edge. A diagram with a syntax error is read as text (ADR 0121). A third kin
 `answers`, is a source that the service composes from the answers of a web
 app job; `/v1` refuses a submission that sends one itself. A source carries no `owner_file_id`: only the
 web app sets it, on the copy of a file from its Files section, so a submission
-that sends one is refused with `400` (ADR 0119). `label` is yours: it
+that sends one is refused with `400` (ADR 0119). A source carries no `reading`
+either: only the web app sets it, on a `diagram` source that it writes from a
+person's confirmed reading of an image, so a submission that sends one is
+refused with `400` (ADR 0162). In a report, such a source's entry in
+`input.sources` carries `image`: the SHA-256 of the image and the model that
+read it (ADR 0164). `label` is yours: it
 must be unique within the job, at most 200 characters and single-line, and it
 is the key every `source_excerpt` in the report cites, so pick something you
 will recognise. Order is presentation only — **sources carry equal weight**, and
@@ -255,11 +260,23 @@ one-element list.
 The service takes **text only**. Decode `.vtt`, `.docx` or a meeting-tool export
 to text before submitting; there is no multipart upload and no file parsing.
 
+The service removes each emoji from the text of each source before it
+stores the source. An emoji goes with its selectors, its skin-tone modifiers,
+its joiners and the other parts of its sequence, and one sequence counts as
+one emoji. An emoji is each character with the Unicode property `Emoji`,
+such as U+2194 (↔) or U+2764 (❤), but not the characters that the service
+keeps: `#`, `*`, the digits 0 to 9, © (U+00A9), ® (U+00AE) and ™ (U+2122).
+A kept character followed by U+FE0F or U+20E3 is an emoji too, and goes.
+The service refuses a source of only emoji with `400`, because the removal
+leaves no text.
+
 ```json
 201 Created
 Location: /v1/jobs/job-ab12...
-{"job_id": "job-ab12...", "status": "queued"}
+{"job_id": "job-ab12...", "status": "queued", "removed_emoji": 0}
 ```
+
+`removed_emoji` is an integer: the count of emoji that the sources lost.
 
 Then `GET /v1/jobs/job-ab12...` until `status` is terminal, or subscribe to
 `GET /v1/jobs/job-ab12.../events`.
@@ -286,6 +303,7 @@ when a deployment changes vendor. Shape is checked before size:
 | `422` | A source is malformed: unknown `kind`, missing or over-long `label`, empty `text`, an unknown field. |
 | `422` | A `label` carries a control, bidi or zero-width character. A label is a citation key rendered as chrome beside the text it names, so a character that renders as something other than what it is can misrepresent the report. Rejected rather than stripped: a label is bounded but never rewritten, so repairing one would cite something you did not submit. Line breaks are refused for the same reason. |
 | `400` | `sources` is present but empty. |
+| `400` | A source holds only emoji. The service removes each emoji, so no text remains. |
 | `400` | A source has `kind` `answers` and the label `Answers to link questions`. The service composes that source from the answers of a web app job. |
 | `422` | A source has `kind` `answers` with any other label, or another `kind` with the label `Answers to link questions`. Only the answers source carries that label. |
 | `422` | `questions` is `true`, `answers_from` is present, or `links` is not empty. A Machine Account's job takes no answer (ADR 0146). |
@@ -898,7 +916,7 @@ hold, such as one from a later build, takes the same repair.
 
 The service reads a `diagram` Source with Mermaid's own parsers, which run in
 Node (ADR 0121). The service installs nothing at its startup. Before you
-start it, install Node 22.12 or newer. Then install the reader's locked packages
+start it, install Node 22.13 or newer. Then install the reader's locked packages
 from the checkout, and build the reader's bundle from them:
 
 ```bash

@@ -30,8 +30,7 @@
   if (logout) {
     logout.addEventListener("click", async () => {
       const reply = await fetch("/logout", {method: "POST"});
-      const data = await reply.json().catch(() => ({}));
-      location.assign(data.next || "/login");
+      location.assign(nextOf(await jsonOf(reply)) ?? "/login");
     });
   }
 

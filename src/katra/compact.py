@@ -240,7 +240,7 @@ def _ref_field(pattern: str = REF) -> Any:
     second allow list cannot arrive without one.
 
     Forty characters is a blast-radius guard rather than a measured limit, on
-    the reading :data:`~katra.validation.MAX_ELEMENTS` is: a ref is a
+    the reading :data:`~katra.model_size.MAX_ELEMENTS` is: a ref is a
     handle a model invents for one response, the prompt asks for a short one,
     and a model that writes a long one has written a legal ref rather than a
     wrong one. Nothing downstream reads a ref at all.
@@ -356,7 +356,7 @@ class CompactSystemModel(BaseModel):
     **No list here carries a cap.** A cap on a root-level array of objects is a
     shape at least one vendor's structured output refuses outright — see
     ``docs/research/structured-output-shapes.md`` — and the bound on model size
-    is the validity gate's :data:`~katra.validation.MAX_ELEMENTS`,
+    is the validity gate's :data:`~katra.model_size.MAX_ELEMENTS`,
     which reads the output rather than constraining the schema.
     """
 
@@ -397,7 +397,7 @@ _ENDPOINT_GROUPS: tuple[ElementGroup, ...] = tuple(
 
 #: Every field a compact element may leave out, in declaration order.
 #:
-#: Read off the schema rather than listed, so the allowlist #938 asks for is the
+#: Read off the schema rather than listed, so the allow list #938 asks for is the
 #: one the code enforces. A field is here exactly when it carries a default, and
 #: every default here is the one :class:`~katra.system_model._Element`
 #: carries — so an omission means on this route what it means on the other.

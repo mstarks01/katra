@@ -36,7 +36,7 @@ The security posture is deliberate throughout:
   text, rather than which model does the analysing. It does change what a
   submission can spend, because each selected framework runs its own nodes. The
   job limits of each account bound that.
-* The picker is an allowlist, checked server-side (A01). A submitted name must
+* The picker is an allow list, checked server-side (A01). A submitted name must
   be one this install carries, and a submitted option must satisfy that
   package's own options model, both before an engine exists. The form's
   checkboxes decide nothing: the one submission
@@ -115,7 +115,7 @@ from collections.abc import (
     Mapping,
     Sequence,
 )
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 from typing import (
     TYPE_CHECKING,
@@ -149,6 +149,7 @@ from katra.authorization import (
 from katra.config_files import stored_secret
 from katra.diagrams import install_reader, reader_fault
 from katra.frameworks import package_for
+from katra.images import BUILD_HINT, DECODER, NO_CARGO, build_decoder
 from katra.log_lines import LOG_CONFIG, RequestIds
 from katra.model_tiers import ModelTierConfig
 from katra.network import HSTS, NetworkSettings, network_settings
@@ -187,6 +188,11 @@ from webapp.files_page import add_file_routes, file_refusals
 from webapp.identity_sources import (
     OidcState,
     add_identity_source_routes,
+)
+from webapp.image_files import (
+    add_image_file_routes,
+    form_image_fields,
+    upload_accept,
 )
 from webapp.job_refusals import add_refusal_handlers
 from webapp.login import (
@@ -229,7 +235,7 @@ from webapp.runs import add_run_routes
 from webapp.settings_view import (
     build_app_store,
 )
-from webapp.uploads import PAGE_SOURCE_LABELS, SOURCE_FORMATS, UPLOAD_ACCEPT
+from webapp.uploads import PAGE_SOURCE_LABELS, SOURCE_FORMATS
 from webapp.workspace import Workspace
 
 if TYPE_CHECKING:
@@ -242,11 +248,13 @@ SAMPLE = REPO_ROOT / "examples" / "orders.md"
 
 
 #: The form page calls ``/example``, ``/analyze``, ``/answer/{run}``,
-#: ``/amend/{run}``, ``/events/{run}`` and ``/workspace/runs``, so it needs its
-#: own origin. ``form-action`` stays closed even though the page carries a
+#: ``/amend/{run}``, ``/events/{run}``, ``/workspace/runs`` and the routes of
+#: its diagram readings, so it needs its own origin. It shows the PNG of an
+#: image from Files in the review of its reading, so it shows images of its own
+#: origin. ``form-action`` stays closed even though the page carries a
 #: ``<form>`` — the submit handler is ``preventDefault()``-ed and posts through
 #: fetch, so a navigation away from this form is something going wrong.
-_FORM_GRANTS = Grants(script=True, style=True, connect=True)
+_FORM_GRANTS = Grants(script=True, style=True, connect=True, image=True)
 
 #: The diagnostic page runs no script and makes no request: it is one style
 #: block and static prose. A page that has nothing to authorise should not
@@ -385,7 +393,7 @@ def create_app(
                 else render(
                     _NOT_READY_PAGE,
                     _NOT_READY_GRANTS,
-                    script=client_scripts("sidebar.js"),
+                    script=client_scripts("sidebar.js", "service_answer.js"),
                     workspace_style=WORKSPACE_STYLE,
                     sidebar=SIDEBAR,
                     theme=THEME_SCRIPT,
@@ -487,6 +495,10 @@ def create_app(
                         "question_list.js",
                         "text_file.js",
                         "form_controls.js",
+                        "model_diagram.js",
+                        "reading_editor.js",
+                        "reading_review.js",
+                        "form_diagrams.js",
                         "first_run.js",
                     ),
                     account=script_json(caller_of(request).account.owner_id),
@@ -509,7 +521,8 @@ def create_app(
                             current.max_owner_files,
                         )
                     ),
-                    upload_accept=UPLOAD_ACCEPT,
+                    upload_accept=upload_accept(current),
+                    diagram_images=script_json(form_image_fields(current)),
                     page_labels=script_json(PAGE_SOURCE_LABELS),
                     element_type_nouns=script_json(dict(ELEMENT_TYPE_NOUNS)),
                     store_note=""
@@ -528,6 +541,7 @@ def create_app(
     add_settings_routes(app, deployment_settings, gate)
     add_admin_page_routes(app, cell, gate)
     add_file_routes(app, cell, workspace.store)
+    add_image_file_routes(app, cell, workspace.store)
     add_control_routes(app, cell, workspace.store)
 
     add_run_routes(app, cell, workspace)
@@ -558,7 +572,7 @@ def _framework_fields(frameworks: Sequence[FrameworkName]) -> str:
     an empty options model has no fields to walk.
 
     Every box starts unticked so the submitter chooses the analyses to run. The
-    :func:`~katra.selection.resolve_selection` allow-list over the same
+    :func:`~katra.selection.resolve_selection` allow list over the same
     frameworks is what rules on the answer, in
     :meth:`~katra.job_answers.JobAnswers.submit`.
     """
@@ -725,6 +739,36 @@ def prepare_diagram_reader() -> None:
         logger.warning("the diagram reader cannot read a diagram Source: %s", fault)
 
 
+def prepare_image_decoder() -> None:
+    """Build the image decoder where cargo is installed, so a decoder whose
+    source changed is built again (ADR 0167).
+
+    Cargo builds only what changed. Where the build fails, it logs a warning
+    that names the reason, and it returns, so the app still starts: with the
+    decoder it has, or with image upload off and the fix in the warning. An
+    install with a decoder and no cargo, such as the container image, logs
+    nothing.
+    """
+    built = DECODER.is_file()
+    if not built:
+        logger.info("building the image decoder; a first build can take minutes")
+    fault = build_decoder()
+    if fault is None or (built and fault == NO_CARGO):
+        return
+    if built:
+        logger.warning(
+            "the image decoder did not build again, so the app runs the decoder"
+            " it has: %s",
+            fault,
+        )
+    else:
+        logger.warning(
+            "the image decoder is not built, so image upload is off: %s; %s",
+            fault,
+            BUILD_HINT,
+        )
+
+
 def _is_set(env: Mapping[str, str], var: str) -> bool:
     """Whether ``env`` sets ``var``, or holds the stored secret of ``var``
     (:func:`~katra.config_files.stored_secret`)."""
@@ -809,6 +853,11 @@ def server_config(app: FastAPI, network: NetworkSettings) -> Config:
 if __name__ == "__main__":
     from uvicorn import Server
 
+    from katra.sandbox import set_not_dumpable
+
+    # No other process of the user reads the environment or the memory of
+    # the service, the diagram reader among them (ADR 0165).
+    set_not_dumpable()
     logging.config.dictConfig(LOG_CONFIG)
     logging.captureWarnings(True)
     try:
@@ -824,4 +873,8 @@ if __name__ == "__main__":
         network.origin,
     )
     prepare_diagram_reader()
-    Server(server_config(web_app, network)).run()
+    prepare_image_decoder()
+    # At Ctrl+C the server shuts down, then sends the signal again, which
+    # ends the process as a KeyboardInterrupt. uvicorn.run() catches it too.
+    with suppress(KeyboardInterrupt):
+        Server(server_config(web_app, network)).run()

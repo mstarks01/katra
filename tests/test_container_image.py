@@ -6,20 +6,22 @@ the ``Dockerfile`` and the ``.dockerignore`` as text. A stage, a layer or an
 instruction that the lists below do not name fails here, so the image does
 not get more layers or more size by an edit that nobody reads against them.
 
-The final stage holds six layers, in this order: the base image, the system
-packages, the Node runtime, the Python dependencies, the diagram reader's
-bundle and the application code. The image holds no ``node_modules``. A change
-to the code rebuilds only the last layer. The build stages install the locked
-dependencies. The final stage installs nothing and copies only the result of
-the build stages.
+The final stage holds seven layers, in this order: the base image, the
+system packages, the Node runtime, the Python dependencies, the diagram
+reader's bundle, the image decoder and the application code. The image
+holds no ``node_modules``. A change to the code rebuilds only the last layer.
+The build stages install the locked dependencies. The final stage installs
+nothing and copies only the result of the build stages.
 """
 
+import ast
 import re
 import sys
 from pathlib import Path
 
 import pytest
 
+from image_cuts import read_cuts
 from katra import deployment
 from tests.source_tree import (
     PYTHON,
@@ -28,6 +30,7 @@ from tests.source_tree import (
     closure_files,
     held_files,
     import_closure,
+    parse,
     source_files,
     without,
     workflow_paths,
@@ -82,6 +85,33 @@ STAGES: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
         ("WORKDIR /reader",),
     ),
     (
+        "decoder",
+        (
+            r"FROM rust:[0-9.]+-slim-bookworm@sha256:[0-9a-f]{64} AS decoder",
+            (
+                r"COPY image_decoder/Cargo\.toml image_decoder/Cargo\.lock"
+                r" image_decoder/rust-toolchain\.toml \./"
+            ),
+            r"COPY image_decoder/\.cargo/config\.toml \.cargo/",
+            r"COPY image_decoder/src/main\.rs image_decoder/src/lockdown\.rs src/",
+            (
+                r"RUN cargo build --release --locked --bin katra-image-decoder"
+                r" && mkdir -p out/licences"
+                r" && cp target/x86_64-unknown-linux-musl/release"
+                r"/katra-image-decoder out/"
+                r" && mkdir -p out/licences/rust-std"
+                r' && cp -r "\$\(rustc --print sysroot\)/share/doc/rust'
+                r'/COPYRIGHT-library\.html"'
+                r' "\$\(rustc --print sysroot\)/share/doc/rust/licenses"'
+                r" out/licences/rust-std/"
+                r' && cd "\$CARGO_HOME/registry/src"'
+                r" && find \. -mindepth 3 -maxdepth 3 -iname 'licen\[cs\]e\*'"
+                r" -exec cp --parents \{\} /decoder/out/licences/ \\;"
+            ),
+        ),
+        ("WORKDIR /decoder",),
+    ),
+    (
         "python-deps",
         (
             r"FROM python:3\.13-slim-bookworm@sha256:[0-9a-f]{64} AS python-deps",
@@ -91,7 +121,7 @@ STAGES: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
             ),
             (
                 r"COPY pyproject\.toml uv\.lock LICENSE LICENSE-CC-BY-SA-4\.0\.txt"
-                r" NOTICE \./"
+                r" NOTICE src/image_cuts\.py \./"
             ),
             (
                 r"RUN mkdir -p src/katra config diagram_reader domains frameworks"
@@ -100,16 +130,8 @@ STAGES: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
                 r' do set -- "\$@" --extra "\$extra"; done'
                 r" && uv sync --frozen --no-cache --no-default-groups --group web"
                 r' "\$@"'
-                # The build deletes each listed path (ADR 0161). `rm` without
-                # `-f` stops the build on a listed path that does not exist.
-                + re.escape(
-                    " && .venv/bin/python -c 'import sysconfig, tomllib;"
-                    ' site = sysconfig.get_path("purelib");'
-                    ' cuts = tomllib.load(open("pyproject.toml", "rb"))'
-                    '["tool"]["katra"]["image-cuts"];'
-                    ' print(*(f"{site}/{cut}" for cut in cuts), sep="\\n")\''
-                    " > /tmp/cuts && xargs -d '\\n' rm -r -- < /tmp/cuts"
-                )
+                # The build deletes each listed path (ADR 0161).
+                r" && \.venv/bin/python image_cuts\.py"
             ),
         ),
         (
@@ -133,6 +155,12 @@ STAGES: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
             r"COPY --from=python-deps /app/\.venv /app/\.venv",
             # The diagram reader's bundle, its licence notices and its SBOM.
             r"COPY --from=node /reader/dist /app/diagram_reader/dist",
+            # The image decoder, at the path that katra.images reads, and
+            # the licence files of its crates.
+            (
+                r"COPY --from=decoder /decoder/out"
+                r" /app/image_decoder/target/x86_64-unknown-linux-musl/release"
+            ),
             # The application code.
             r"COPY \. /app",
         ),
@@ -203,6 +231,7 @@ CONTEXT = frozenset(
         "domains",
         "examples/orders.md",
         "frameworks",
+        "image_decoder",
         "prompts",
         "src",
         "webapp",
@@ -215,6 +244,7 @@ CONTEXT = frozenset(
 EXCLUDED_AGAIN = (
     "diagram_reader/node_modules",
     "diagram_reader/dist",
+    "image_decoder/target",
     "**/__pycache__",
 )
 
@@ -481,19 +511,19 @@ def _changed(old: str, new: str) -> str:
         pytest.param(
             'CMD ["python", "-m", "webapp.main"]',
             'CMD ["python", "-m", "webapp.main"]\nFROM scratch AS extra',
-            "4 stages, and the list names 3",
+            "5 stages, and the list names 4",
             id="a new stage",
         ),
         pytest.param(
             "COPY . /app",
             "RUN mkdir /app/cache\nCOPY . /app",
-            "stage image: 7 layers, and the list names 6",
+            "stage image: 8 layers, and the list names 7",
             id="a new layer",
         ),
         pytest.param(
             "COPY . /app",
             "COPY src /app/src\nCOPY webapp /app/webapp",
-            "stage image: layer 6 is not on the list: COPY src /app/src",
+            "stage image: layer 7 is not on the list: COPY src /app/src",
             id="the code in two layers",
         ),
         pytest.param(
@@ -957,6 +987,33 @@ STATE_VOLUMES = {
     "katra-config": "/home/katra/.config/katra",
 }
 
+#: The memory limit of the container, in GiB, with no swap above it. The image
+#: job fails where the peak memory of the app or of its run-time checks goes
+#: above half of it.
+MEMORY_GIB = 2
+
+#: The limit on the tasks (processes and threads) of the container. The image
+#: job fails where the peak task count of the app or of its run-time checks
+#: goes above half of it.
+PIDS_LIMIT = 1024
+
+#: The run-time settings of the container, as the ``docker run`` flag and the
+#: lines of ``compose.yaml`` of each: a root file system that nothing in the
+#: container can write, no capability, no gain of privileges through a setuid
+#: binary, a tmpfs for ``/tmp``, and the limits.
+RUN_SETTINGS = {
+    "--read-only": ("    read_only: true",),
+    "--cap-drop ALL": ("    cap_drop:", "      - ALL"),
+    "--security-opt no-new-privileges:true": (
+        "    security_opt:",
+        "      - no-new-privileges:true",
+    ),
+    "--tmpfs /tmp": ("    tmpfs:", "      - /tmp"),
+    f"--memory {MEMORY_GIB}g": (f"    mem_limit: {MEMORY_GIB}g",),
+    f"--memory-swap {MEMORY_GIB}g": (f"    memswap_limit: {MEMORY_GIB}g",),
+    f"--pids-limit {PIDS_LIMIT}": (f"    pids_limit: {PIDS_LIMIT}",),
+}
+
 #: Each line of ``compose.yaml`` that is not blank and not a comment. The one
 #: port publishes on the loopback address of the host only (ADR 0141).
 COMPOSE = (
@@ -968,12 +1025,41 @@ COMPOSE = (
     '      - "127.0.0.1:8000:8000"',
     "    volumes:",
     *(f"      - {name}:{path}" for name, path in STATE_VOLUMES.items()),
+    *(line for lines in RUN_SETTINGS.values() for line in lines),
     "volumes:",
     *(line for name in STATE_VOLUMES for line in (f"  {name}:", f"    name: {name}")),
 )
 
+#: The lines of the Kubernetes pod of the guide that equal the run-time
+#: settings, with the user of the image, the group of the volumes, the
+#: default seccomp profile of the runtime, which Docker gives each container
+#: (ADR 0165), and the mount of each persistent volume on the directory above
+#: its state directory.
+KUBERNETES_SETTINGS = (
+    "runAsNonRoot: true",
+    "runAsUser: 10001",
+    "fsGroup: 10001",
+    "fsGroupChangePolicy: OnRootMismatch",
+    "seccompProfile:",
+    "type: RuntimeDefault",
+    "readOnlyRootFilesystem: true",
+    "allowPrivilegeEscalation: false",
+    'drop: ["ALL"]',
+    f"memory: {MEMORY_GIB}Gi",
+    *(f"mountPath: {path.rsplit('/', 1)[0]}" for path in STATE_VOLUMES.values()),
+    "mountPath: /tmp",
+    "medium: Memory",
+)
 
-def test_the_compose_file_publishes_on_loopback_only():
+#: Kubernetes has no limit on the tasks of one container: the kubelet sets a
+#: limit for each pod.
+KUBERNETES_TASK_LIMIT = (
+    "The kubelet setting `podPidsLimit` sets the limit for each pod: set it"
+    f" to {PIDS_LIMIT}."
+)
+
+
+def test_the_compose_file_holds_the_fixed_lines():
     lines = [
         line
         for line in _text(REPO_ROOT / "compose.yaml").splitlines()
@@ -983,5 +1069,96 @@ def test_the_compose_file_publishes_on_loopback_only():
     assert lines == list(COMPOSE)
 
 
+def _docker_runs(text: str) -> list[str]:
+    """Each ``docker run`` command of ``text``, with each line that ends in
+    ``\\`` joined to the next line and each run of white space as one space."""
+    joined = re.sub(r"\\\n", " ", text)
+    return [
+        " ".join(command.split()) for command in re.findall(r"docker run .*", joined)
+    ]
+
+
+@pytest.mark.parametrize("path", [".github/workflows/image.yml", "docs/First-Run.md"])
+def test_each_docker_run_command_has_the_run_settings_of_the_compose_file(path):
+    """The image job runs the image with the settings of ``compose.yaml``, and
+    the guide gives them to each ``docker run`` command."""
+    commands = _docker_runs(_text(REPO_ROOT / path))
+    missing = {
+        command: [flag for flag in RUN_SETTINGS if f" {flag} " not in command]
+        for command in commands
+    }
+
+    assert commands
+    assert {command: flags for command, flags in missing.items() if flags} == {}
+
+
+def test_the_guide_gives_the_run_settings_for_kubernetes():
+    """The one YAML block of the guide holds each line of the pod, and the
+    sentence after it gives the task limit."""
+    text = _text(REPO_ROOT / "docs/First-Run.md")
+    (block,) = re.findall(r"```yaml\n(.*?)```", text, re.DOTALL)
+    lines = {line.strip().removeprefix("- ") for line in block.splitlines()}
+
+    assert [line for line in KUBERNETES_SETTINGS if line not in lines] == []
+    assert KUBERNETES_TASK_LIMIT in " ".join(text.split())
+
+
 def test_the_compose_file_keeps_each_state_directory_of_the_image():
     assert set(STATE_VOLUMES.values()) <= set(_IMAGE_USER.split())
+
+
+#: The methods of boto3 and botocore that start a client of an AWS service,
+#: and so load the model of the service.
+_CLIENT_METHODS = frozenset({"client", "resource", "create_client"})
+
+
+def _service_name(node: ast.Call) -> str | None:
+    """The service of a call that starts a client: the first argument or the
+    keyword ``service_name``, as a constant string."""
+    named = [word.value for word in node.keywords if word.arg == "service_name"]
+    match [*node.args[:1], *named]:
+        case [ast.Constant(value=str() as service)]:
+            return service
+    return None
+
+
+def _aws_services() -> set[str]:
+    """Each AWS service that the app starts a client for, in each shape:
+    ``<x>.client("<service>")``, ``<x>.resource(service_name="<service>")``
+    and ``<x>.create_client("<service>")``."""
+    return {
+        service
+        for path in source_files(*PYTHON)
+        for node in ast.walk(parse(path))
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr in _CLIENT_METHODS
+        and (service := _service_name(node)) is not None
+    }
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        'session.client("kms")',
+        'session.client(service_name="kms")',
+        'boto3.resource("kms")',
+        'session.create_client("kms", region_name="x")',
+    ],
+)
+def test_the_scan_reads_each_shape_of_a_client_call(call):
+    node = ast.parse(call, mode="eval").body
+
+    assert isinstance(node, ast.Call)
+    assert _service_name(node) == "kms"
+
+
+def test_the_image_keeps_the_model_of_each_aws_service_that_the_app_calls():
+    """A client of an AWS service loads its botocore model, so the image
+    keeps the folder of each service that the app makes a client for
+    (ADR 0161)."""
+    match read_cuts(REPO_ROOT / "pyproject.toml")["botocore/data"]:
+        case {"keep": dict() as keep}:
+            assert {"s3", "rds"} <= _aws_services() <= set(keep)
+        case entry:
+            pytest.fail(f"botocore/data has no keep table: {entry!r}")

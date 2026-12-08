@@ -33,6 +33,7 @@ TABLES = {
     "owner_files",
     "passkeys",
     "principals",
+    "readings",
     "restriction_accounts",
     "restriction_teams",
     "sessions",
@@ -69,6 +70,8 @@ DELETE_RULES = {
     ("jobs", "owner_id", "accounts"): "CASCADE",
     ("job_events", "job_id", "jobs"): "CASCADE",
     ("owner_files", "owner_id", "accounts"): "CASCADE",
+    ("readings", "owner_id", "accounts"): "CASCADE",
+    ("readings", "owner_file_id", "owner_files"): "CASCADE",
     ("controls", "owner_id", "accounts"): "CASCADE",
 }
 
@@ -363,6 +366,7 @@ def test_the_migration_keeps_a_copy_of_each_closed_set():
     import importlib.util
     from typing import get_args
 
+    from katra import sql_store
     from katra.account_model import (
         AccountKind,
         LinkMethod,
@@ -371,6 +375,8 @@ def test_the_migration_keeps_a_copy_of_each_closed_set():
         TokenAuthMethod,
     )
     from katra.audit import AuditEvent, AuditOutcome
+    from katra.owner_files import FileFormat
+    from katra.readings import ReadingState
 
     path = (
         Path(__file__).resolve().parents[1]
@@ -387,3 +393,105 @@ def test_the_migration_keeps_a_copy_of_each_closed_set():
     assert migration.TOKEN_AUTH_METHODS == get_args(TokenAuthMethod)
     assert migration.AUDIT_OUTCOMES == get_args(AuditOutcome)
     assert migration.AUDIT_EVENTS == get_args(AuditEvent)
+    assert migration.READING_STATES == get_args(ReadingState)
+    assert migration.FILE_FORMATS == get_args(FileFormat)
+    [image_size] = [
+        constraint
+        for constraint in sql_store.owner_files.constraints
+        if constraint.name == "owner_file_image_size"
+    ]
+    assert str(image_size.sqltext) == migration.IMAGE_SIZE
+
+
+def owner_file(db, file_id="f1", **columns) -> None:
+    insert(
+        db,
+        "owner_files",
+        {
+            "id": file_id,
+            "owner_id": "a1",
+            "name": file_id,
+            "kind": "diagram",
+            "format": "image/png",
+            "source_width": 4032,
+            "source_height": 3024,
+            "sha256": "0",
+            "size_bytes": 1,
+            "created_at": NOW,
+        }
+        | columns,
+    )
+
+
+def reading(db, reading_id="r1", **columns) -> None:
+    values = {
+        "id": reading_id,
+        "owner_id": "a1",
+        "owner_file_id": "f1",
+        "state": "draft",
+        "dfd": "{}",
+        "read_dfd": "{}",
+        "png_sha256": "0",
+        "model": "m",
+        "source_width": 1,
+        "source_height": 1,
+        "sent_width": 1,
+        "sent_height": 1,
+        "reserved_tokens": 0,
+        "created_at": NOW,
+    }
+    insert(db, "readings", values | columns)
+
+
+def test_the_delete_of_an_owner_file_deletes_its_readings(db):
+    """ADR 0164: the delete of the file and of its readings is one statement."""
+    account(db)
+    owner_file(db)
+    reading(db)
+    reading(db, "r2", state="confirmed", confirmed_by="a1", confirmed_at=NOW)
+    db.execute("DELETE FROM owner_files WHERE id = 'f1'")
+    assert db.execute("SELECT count(*) FROM readings").fetchone() == (0,)
+
+
+@pytest.mark.parametrize(
+    "columns",
+    [
+        {"source_width": None},
+        {"format": "text/plain", "kind": "transcript"},
+        {
+            "format": "text/plain",
+            "kind": "transcript",
+            "source_width": 4032,
+            "source_height": None,
+        },
+    ],
+)
+def test_only_an_image_file_holds_the_size_of_its_upload(db, columns):
+    account(db)
+    with pytest.raises(sqlite3.IntegrityError, match="owner_file_image_size"):
+        owner_file(db, **columns)
+
+
+@pytest.mark.parametrize(
+    ("columns", "why"),
+    [
+        ({"state": "kept"}, "reading_state"),
+        ({"owner_file_id": None}, "reading_file_or_name"),
+        ({"name": "Whiteboard"}, "reading_file_or_name"),
+        ({"state": "confirmed"}, "reading_confirm"),
+        ({"confirmed_by": "a1", "confirmed_at": NOW}, "reading_confirm"),
+    ],
+)
+def test_a_reading_row_holds_its_rules(db, columns, why):
+    account(db)
+    owner_file(db)
+    with pytest.raises(sqlite3.IntegrityError, match=why):
+        reading(db, **columns)
+
+
+def test_a_file_holds_one_reading_of_each_state(db):
+    account(db)
+    owner_file(db)
+    reading(db)
+    with pytest.raises(sqlite3.IntegrityError, match="UNIQUE"):
+        reading(db, "r2")

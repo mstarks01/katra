@@ -225,7 +225,7 @@ class _UpstreamPin:
     """How a gateway's request names the upstream providers it may reach.
 
     Three field names in the request body, because a gateway spells them its
-    own way: ``field`` is the routing object, ``only`` its allowlist, and
+    own way: ``field`` is the routing object, ``only`` its allow list, and
     ``fallbacks`` the flag that would let the gateway leave the list when every
     named upstream is busy. :meth:`Vendor.upstream_kwargs` reads it,
     and it always sets the flag off: a pin the gateway may abandon is not a
@@ -405,7 +405,7 @@ class _SourceSegment:
 
 # Floating forms, rejected for every vendor and family. This half stays an
 # **open-world denylist** by decision: for families whose vendor publishes no
-# canonical form there is nothing to match against, and an allowlist of known
+# canonical form there is nothing to match against, and an allow list of known
 # builds breaks outright the moment a vendor retires one — that risk runs
 # against three catalogs. The reproducibility guarantee does not rest here; it
 # rests on the *served* build read back from every response.
@@ -526,7 +526,7 @@ def _resource_form(model: str) -> str | None:
 # carried a date (``-YYYYMMDD`` direct, ``@YYYYMMDD`` on Vertex) and the bare
 # name *was* a floating alias, which is why one pattern cannot serve both.
 #
-# A shape, not a list of builds: an allowlist fails on the next release, and a
+# A shape, not a list of builds: an allow list fails on the next release, and a
 # shape does not. A Claude model released tomorrow already satisfies it.
 #
 # The pattern still rejects a dated pre-4.6 identifier such as
@@ -589,7 +589,7 @@ _CLAUDE_ID = re.compile(rf"claude-{_CLAUDE_MODERN}")
 # A scope segment, as Bedrock spells one: ``us.``, ``eu.``, ``global.``. Matched
 # as a **shape** and never enumerated — the pinned cost map already carries
 # seven, three arrived after Claude 3.x, one carries a hyphen, and ``global``
-# names no region at all. An allowlist fails on the next release, and a shape
+# names no region at all. An allow list fails on the next release, and a shape
 # does not. A shape admits ``xx.anthropic.claude-opus-5``, which then
 # fails at the AWS API: the same class as a misspelled model name, and a shape
 # check never proved a model exists.
@@ -973,7 +973,7 @@ class Vendor:
     #: The request-side half of :attr:`routes_to_one_provider`. A vendor that
     #: routes to one provider has no upstream to choose, so it answers
     #: ``None``, and a ``[upstreams]`` key for it is a load error. An
-    #: aggregator answers with the body fields that carry the allowlist.
+    #: aggregator answers with the body fields that carry the allow list.
     #: OpenRouter takes ``provider.only`` with ``provider.allow_fallbacks``
     #: (its provider routing reference, read 2026-09-12), and litellm merges an
     #: ``extra_body`` kwarg into the request body it sends there — measured on
@@ -1691,7 +1691,7 @@ VENDORS: dict[VendorName, Vendor] = {
             },
             after="/",
         ),
-        # OpenRouter's provider routing object. ``only`` is the allowlist of
+        # OpenRouter's provider routing object. ``only`` is the allow list of
         # provider slugs, and ``allow_fallbacks`` off keeps the gateway inside
         # it. Endpoint variants take the slug with a tag: ``openai/flex``.
         upstream_pin=_UpstreamPin(

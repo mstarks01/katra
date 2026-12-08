@@ -5,7 +5,8 @@ mode: the local app calls the models you configure.
 
 ## 1. Install
 
-You need Python 3.11 or newer, [uv](https://docs.astral.sh/uv/) and Node 22.12 or newer.
+You need Python 3.11 or newer, [uv](https://docs.astral.sh/uv/), Node 22.13 or newer
+and Rust from [rustup](https://rustup.rs).
 
 ```sh
 git clone https://github.com/mstarks01/katra.git
@@ -14,10 +15,23 @@ uv sync
 ```
 
 The app reads Mermaid diagrams with Mermaid's own parsers, which need
-Node 22.12 or newer. At its first start, the app installs the parsers' locked
-packages and builds the reader from them, so that start needs a network
-connection. Where the install fails, the app logs a warning that names the
-command to run.
+Node 22.13 or newer. The parsers run in a sandbox that runs only on x86_64
+Linux; on another host, the app refuses each job with a diagram Source. At its
+first start, the app installs the parsers' locked packages and builds the
+reader from them, so that start needs a network connection. Where the
+install fails, the app logs a warning that names the command to run.
+
+The app reads diagram images with a small Rust program in `image_decoder/`.
+At each start where Rust is installed, the app builds it with
+`cargo build --release --locked`. Cargo builds only what changed, so this is
+quick where the program is up to date. The first build installs the Rust
+release that `image_decoder/rust-toolchain.toml` pins, so it needs rustup and a
+network connection, and it can take some minutes. A distribution's `cargo`
+package does not read that file, so its build fails; the app uses rustup's
+cargo first where both are installed. Where the build fails and no program is
+built, the app starts with image upload off, and the log, the Files page and
+the analysis form say why. Where a program is built and a new build fails, the
+app runs the program it has and logs why.
 
 ## 2. Select models and provide credentials
 
@@ -59,6 +73,8 @@ Start the app as [step 3](#3-start-the-local-app) states, and open
 diagnostic page, and that page links to the Settings page.
 
 1. In **Models**, choose a vendor and type a model for each tier.
+   The `base` model reads the diagram images, so its list holds only the
+   models that read images, and the save refuses another model there.
 2. In **Credentials**, type the key of each vendor that a tier uses. The page
    shows a key field for each vendor that you choose.
 3. Click **Check and save**.
@@ -353,6 +369,8 @@ docker build -t katra-web .
 docker run -p 127.0.0.1:8000:8000 \
   -v katra-data:/home/katra/.local/share/katra \
   -v katra-config:/home/katra/.config/katra \
+  --read-only --cap-drop ALL --security-opt no-new-privileges:true \
+  --tmpfs /tmp --memory 2g --memory-swap 2g --pids-limit 1024 \
   katra-web
 ```
 
@@ -403,8 +421,104 @@ docker run -p 127.0.0.1:8000:8000 \
   -v katra-data:/home/katra/.local/share/katra \
   -v "$PWD/katra.key:/run/secrets/katra.key:ro" \
   -e KATRA_SECRET_KEY_FILE=/run/secrets/katra.key \
+  --read-only --cap-drop ALL --security-opt no-new-privileges:true \
+  --tmpfs /tmp --memory 2g --memory-swap 2g --pids-limit 1024 \
   katra-web
 ```
+
+The container runs with these run-time settings. `compose.yaml` and each
+`docker run` command above give the same settings:
+
+| Setting | `docker run` flag | Why |
+| --- | --- | --- |
+| A read-only root file system | `--read-only` | The app writes only to the two volumes and to `/tmp`, so a fault in the app cannot change the code of the image. |
+| No Linux capability | `--cap-drop ALL` | The app needs no capability: it listens on port 8000, above 1024. |
+| No gain of privileges | `--security-opt no-new-privileges:true` | A setuid binary does not give a process more privileges. |
+| A tmpfs for temporary files | `--tmpfs /tmp` | Python's temporary files and the temporary files of SQLite go to `/tmp`, in memory. |
+| A memory limit of 2 GiB, with no swap | `--memory 2g --memory-swap 2g` | When the container goes above the limit, the kernel stops a process in it. So the container cannot take the memory of the host. |
+| A limit of 1024 tasks | `--pids-limit 1024` | A process cannot start more processes and threads than this. |
+
+The app writes to these places at run time, and to no other place:
+
+- the data directory, `/home/katra/.local/share/katra`: the SQLite job store,
+  its `-wal` and `-shm` files, and the `objects` folder of the `filesystem`
+  object store;
+- the settings directory, `/home/katra/.config/katra`: `secret.key`;
+- `/tmp`: the temporary files of Python and of SQLite, and the job store of
+  the `memory` store.
+
+The diagram reader writes no file, and the image sets
+`PYTHONDONTWRITEBYTECODE=1`, so Python writes no bytecode cache. If
+`XDG_DATA_HOME`, `XDG_CONFIG_HOME`, `KATRA_SETTINGS_DIR`, `KATRA_DATABASE_URL`
+or `KATRA_OBJECT_ROOT` puts a file of the app at a different path, mount a
+volume at that path.
+
+The diagram reader runs in a sandbox (ADR 0165). Node's permission model lets
+it read only `/app/diagram_reader/dist`, and a seccomp filter refuses each
+socket, each new process and each call that acts on the app. The app is not
+dumpable, so no process of its user reads its environment. The sandbox needs
+the `seccomp` system call, which the default seccomp profile of Docker and
+`RuntimeDefault` of Kubernetes allow. The Kubernetes pod below sets
+`RuntimeDefault`. Do not give the container a seccomp profile that refuses the
+call: the app then refuses each job with a diagram Source.
+
+The image job of CI checks that the peak memory and the peak task count of
+the app and of its run-time checks stay at or below half of each limit. At
+the memory limit, the kernel stops one process of the container. If it stops
+a Node process, that diagram read fails. If it stops the app, the container
+stops with exit code 137. If this occurs, give the container more memory.
+
+On Kubernetes, give the container the equal settings. Use a persistent volume
+for each of the two state directories, and an `emptyDir` in memory for `/tmp`.
+Mount each persistent volume on the directory above the state directory. The
+kubelet gives the root of a volume with `fsGroup` the group write permission,
+and the app refuses a settings directory or an object root that the group can
+write. On the directory above, the app makes each state directory itself, with
+mode `0700`. `fsGroupChangePolicy: OnRootMismatch` stops the kubelet from a
+change to the modes of the files in the volume at each start:
+
+```yaml
+spec:
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 10001
+    runAsGroup: 10001
+    fsGroup: 10001
+    fsGroupChangePolicy: OnRootMismatch
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: katra
+      image: katra-web
+      securityContext:
+        readOnlyRootFilesystem: true
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop: ["ALL"]
+      resources:
+        limits:
+          memory: 2Gi
+      volumeMounts:
+        - name: katra-data
+          mountPath: /home/katra/.local/share
+        - name: katra-config
+          mountPath: /home/katra/.config
+        - name: tmp
+          mountPath: /tmp
+  volumes:
+    - name: katra-data
+      persistentVolumeClaim:
+        claimName: katra-data
+    - name: katra-config
+      persistentVolumeClaim:
+        claimName: katra-config
+    - name: tmp
+      emptyDir:
+        medium: Memory
+```
+
+Kubernetes has no task limit for one container. The kubelet setting
+`podPidsLimit` sets the limit for each pod: set it to 1024.
 
 Back the key file up. [The secret key](Configuration.md#the-secret-key) gives
 its rules. Give each other start setting with `-e` or `--env-file`, for
@@ -442,13 +556,15 @@ Then start a new container from the new image, with the same volumes, so that
 it keeps the runs, the accounts and the settings.
 
 The build deletes some package files that the app does not load, such as
-litellm's Rust library and the web UI files of litellm's proxy server and of
-ADK. `[tool.katra.image-cuts]` in [`pyproject.toml`](../pyproject.toml) lists
-each path with its reason
+litellm's Rust library, the web UI files of litellm's proxy server and of
+ADK, the botocore models of the AWS services that katra does not call, and
+the Hugging Face download tools. `[tool.katra.image-cuts]` in
+[`pyproject.toml`](../pyproject.toml) lists each path with its reason
 ([ADR 0161](adr/0161-the-image-deletes-the-package-files-that-the-app-does-not-load.md)).
 The RECORD file of each such package still lists the deleted files, so a tool
 that checks a package against its RECORD file, and some image scanners, can
-report them as missing.
+report them as missing. The `hf`, `huggingface-cli`, `tiny-agents` and `tqdm`
+commands of the image do not run.
 
 `docker stop` sends `SIGTERM`, and the app stops. A job that runs at that time
 does not continue: the next start fails it with a message, and keeps each

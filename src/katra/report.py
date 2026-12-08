@@ -52,9 +52,10 @@ from katra.charges import MAX_CALL_CHARGE_USD, UPSTREAM_MAX_CHARS
 from katra.claims import FrameworkAnalysis, FrameworkName, SharedElementName
 from katra.evidence import ground_issues
 from katra.frameworks import block_type_for
-from katra.ladder import SchemaPath, SchemaRefusal
+from katra.ladder import MAX_REASKS, SchemaPath, SchemaRefusal
 from katra.model_tiers import ReviewIndependence
 from katra.parsing import Sha256Hex
+from katra.readings import ImageFacts
 from katra.report_marks import claim_sources
 from katra.sources import (
     MAX_LABEL_CHARS,
@@ -468,7 +469,7 @@ class NodeRun(BaseModel):
     duration_ms: int = Field(ge=0)
     usage: TokenUsage | None = None
     attempts: int = Field(default=1, ge=1)
-    reasks: int = Field(default=0, ge=0, le=1)
+    reasks: int = Field(default=0, ge=0, le=MAX_REASKS)
     schema_path: SchemaPath | None = None
     schema_fallback: SchemaRefusal | None = None
     answer_unwrapped: bool = False
@@ -740,6 +741,11 @@ class SourceRef(BaseModel):
     kind: str = Field(min_length=1, max_length=50)
     label: str = Field(min_length=1, max_length=MAX_LABEL_CHARS)
     sha256: Sha256Hex
+    #: The image that a model read into this Source's diagram text, and the
+    #: model, or ``None`` for a text a person wrote (ADR 0164). It names no
+    #: Account, so a shared report names none. The default keeps the schema
+    #: version, and the aggregate digest does not read it.
+    image: ImageFacts | None = None
 
 
 def _stored_system_name(value: str) -> str:
@@ -809,6 +815,7 @@ class InputRef(BaseModel):
                 kind=source.kind,
                 label=source.label,
                 sha256=text_digest(source.text),
+                image=None if source.reading is None else source.reading.image,
             )
             for source in sources
         ]
@@ -872,6 +879,13 @@ class Report(BaseModel):
     # the shared model rather than any framework's claims. Recomputable from
     # ``system_model`` by design.
     shared_element_names: list[SharedElementName] = Field(default_factory=list)
+    # The ID of each element and data flow that the analyst added to a
+    # confirmed reading of the job, which the model did not read
+    # (:func:`~katra.report_marks.analyst_added`). About the shared model,
+    # like ``shared_element_names``. The readings stay out of the report, so
+    # a load checks only that each ID names an element of the model. The
+    # default keeps the schema version, as ``SourceRef.image`` does (ADR 0164).
+    analyst_added: list[str] = Field(default_factory=list)
     # Each stated control of the model that no word of its cited source
     # echoes (:func:`~katra.basis.unbased_controls`): a mark beside the
     # attribute, never a refusal (ADR 0157). About the shared model, like
@@ -1085,6 +1099,13 @@ class Report(BaseModel):
             " value the embedded system model does not state, or one it assumes"
             for flag in self.unbased_attributes or ()
             if not flag.stated_in(self.system_model)
+        ]
+        known = {element.id for element in self.system_model.elements()}
+        issues += [
+            f"analyst_added names {element_id!r}, which is not an element of"
+            " the embedded system model"
+            for element_id in self.analyst_added
+            if element_id not in known
         ]
         element_count = len(self.system_model.elements())
         if self.elements_analyzed != element_count:

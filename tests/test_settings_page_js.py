@@ -37,7 +37,7 @@ const rows = [
     key_saved: false, vendor: "anthropic", modes: ["api_key"] },
 ];
 const settings = { revision: 1, rows, modes: { anthropic: ["api_key"], openai: ["api_key"] },
-  vendor_rows: ["tiers.base.vendor"], override_vendors: [], nodes: { file: null, refusal: null, rows: [] }, models: {}, iam: [], unknown: [],
+  vendor_rows: ["tiers.base.vendor"], override_vendors: [], nodes: { file: null, refusal: null, rows: [] }, models: {}, image_models: {}, image_row: null, iam: [], unknown: [],
   error: null, reset: null, reset_words: "reset the secrets", ...__PAGE__ };
 const ids = Object.fromEntries([
   "settings", "settings-rows", "model-lists", "settings-search", "changes-list",
@@ -121,6 +121,32 @@ eval(scriptText + `
   assert.strictEqual(document.getElementById("discard-changes").disabled, false);
   discard();
   assert.strictEqual(document.getElementById("changes-column").hidden, true);
+})().catch((error) => { console.error(error); process.exitCode = 1; });
+`);
+""")
+
+
+def test_a_refused_save_shows_the_page_words_for_a_message_of_another_shape():
+    """A refused save lists each error of the answer through
+    ``refusalMessage``: an ``errors`` value that is not a list gives the
+    refusal's own message, and an error whose message is not a string gives
+    the page's own words."""
+    _run(r"""
+let answer;
+globalThis.fetch = async () => answer;
+eval(scriptText + `
+(async () => {
+  const shown = () => text(document.getElementById("save-errors"));
+  answer = { ok: false, status: 400, json: async () => ({ errors: "bad", message: "The save is refused." }) };
+  change(rowOf("tiers.base.vendor"), "openai");
+  await save();
+  assert(shown().includes("The save is refused."), shown());
+  answer = { ok: false, status: 400, json: async () => ({ errors: [{ message: 5 }] }) };
+  change(rowOf("tiers.base.vendor"), "anthropic");
+  change(rowOf("tiers.base.vendor"), "openai");
+  await save();
+  assert(shown().includes("A setting is not valid."), shown());
+  assert(!shown().includes("5"), shown());
 })().catch((error) => { console.error(error); process.exitCode = 1; });
 `);
 """)

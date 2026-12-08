@@ -2,43 +2,60 @@
 
 The image job of CI runs ``python -m tests.image_checks`` in a container of
 the image, with this folder mounted at ``/app/tests`` and no network. A
-listed path is a key of ``[tool.katra.image-cuts]`` in ``pyproject.toml``:
-a path under ``site-packages`` that the build deletes. The first check finds
-each listed path that is still installed. The run-time checks run the paths
-of the app that a deleted listed path can break. The two AWS requests go to a
-stub transport, so no request leaves the process.
+listed path is a path under ``site-packages`` that the build deletes, as
+:mod:`image_cuts` reads it from ``[tool.katra.image-cuts]`` in
+``pyproject.toml``. The first check finds each listed path that is still
+installed. The run-time checks run the paths of the app that a deleted listed
+path can break. Each AWS request and each Bedrock request goes to a stub
+transport, so no request leaves the process. The sandbox check runs a probe
+in the place of the diagram reader, through the command of
+:func:`~katra.diagrams.read_diagram` (ADR 0165).
 ``tests/test_image_checks.py`` runs the run-time checks on the installed
-packages of the test suite.
+packages of the test suite, and ``tests/test_reader_sandbox.py`` runs the
+sandbox check.
 """
 
 from __future__ import annotations
 
 import asyncio
+import json
+import os
+import socket
+import struct
 import sys
 import sysconfig
 import tempfile
-import tomllib
+import zlib
 from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 import httpx
 from botocore.awsrequest import AWSRequest, AWSResponse
+from botocore.endpoint import Endpoint
+from sqlalchemy.engine import make_url
 
+from image_cuts import installed_cuts, read_cuts
+from katra import deployment
 from katra.conformance import REFERENCE_MODELS
-from katra.diagrams import DiagramStructure, read_diagram
+from katra.diagrams import BUNDLE, DiagramRefusal, DiagramStructure, read_diagram
 from katra.graph import CRITIC_ROLE, FrameworkNodes, Lane
+from katra.images import DecodedImage, decode_image
 from katra.jobs import JobRecord, PipelineCompleted
 from katra.objects import (
     OBJECT_BUCKET_VAR,
     OBJECT_CREDENTIALS_VAR,
     OBJECT_REGION_VAR,
     OBJECT_STORE_VAR,
-    S3_KEY_FILES,
+    OBJECT_STORES,
 )
 from katra.s3_objects import S3ObjectStore
 from katra.sources import Source
-from katra.vendors import vendor_for
+from katra.sql_store import DATABASE_IAM
+from katra.store_settings import DATABASE_REGION_VAR
+from katra.vendors import CredentialMode, vendor_for
 from tests.factories import (
     DESCRIPTION_TEXT,
     PROJECT_ROOT,
@@ -52,23 +69,37 @@ from tests.factories import (
     valid_model,
 )
 
-#: The region of the two AWS requests. Neither request leaves the process.
+#: The region of the AWS requests. No request leaves the process.
 _REGION = "us-east-1"
+
+#: The answer of STS to ``AssumeRoleWithWebIdentity``: temporary credentials.
+_ASSUMED_ROLE = (
+    b'<AssumeRoleWithWebIdentityResponse xmlns="https://sts.amazonaws.com/doc/2011-06-15/">'
+    b"<AssumeRoleWithWebIdentityResult><Credentials>"
+    b"<AccessKeyId>ASIAIMAGECHECK</AccessKeyId>"
+    b"<SecretAccessKey>image-check</SecretAccessKey>"
+    b"<SessionToken>image-check</SessionToken>"
+    b"<Expiration>2099-01-01T00:00:00Z</Expiration>"
+    b"</Credentials></AssumeRoleWithWebIdentityResult>"
+    b"</AssumeRoleWithWebIdentityResponse>"
+)
 
 
 class ImageCheckFailed(RuntimeError):
     """A check in the image found a fault."""
 
 
-def listed_paths() -> dict[str, str]:
-    """Each listed path, with its reason."""
-    with (PROJECT_ROOT / "pyproject.toml").open("rb") as file:
-        return tomllib.load(file)["tool"]["katra"]["image-cuts"]
+def listed_paths() -> dict[str, object]:
+    """The table of the listed paths, by its key."""
+    return read_cuts(PROJECT_ROOT / "pyproject.toml")
 
 
 def installed_listed_paths(site: Path) -> list[str]:
     """Each listed path that is still installed under ``site``."""
-    return [path for path in listed_paths() if (site / path).exists()]
+    return [
+        path.relative_to(site).as_posix()
+        for path in installed_cuts(site, listed_paths())
+    ]
 
 
 def check_that_no_listed_path_is_installed() -> None:
@@ -119,6 +150,138 @@ def read_a_diagram() -> None:
         raise ImageCheckFailed(f"the diagram reader answered {reading!r}")
 
 
+def png_chunk(kind: bytes, body: bytes) -> bytes:
+    """One PNG chunk: its length, its type, ``body`` and its CRC."""
+    return (
+        struct.pack(">I", len(body))
+        + kind
+        + body
+        + struct.pack(">I", zlib.crc32(kind + body))
+    )
+
+
+def decode_an_image() -> None:
+    """The decoder writes a white PNG of 2 × 1 px as a PNG of the same size,
+    in its sandbox (#2589)."""
+    png = (
+        b"\x89PNG\r\n\x1a\n"
+        + png_chunk(b"IHDR", struct.pack(">IIBBBBB", 2, 1, 8, 2, 0, 0, 0))
+        + png_chunk(b"IDAT", zlib.compress(b"\x00" + b"\xff" * 6))
+        + png_chunk(b"IEND", b"")
+    )
+    decoded = decode_image(png)
+    if not isinstance(decoded, DecodedImage) or decoded.sent_size != (2, 1):
+        raise ImageCheckFailed(f"the image decoder answered {decoded!r}")
+
+
+#: A probe in the place of the diagram reader. It reads a JSON object on
+#: stdin: the path of a secret, a loopback port and the process ID of the
+#: service. It tries each reach, and prints the error code of each one, or
+#: ``reached``, as the reason of a refusal.
+_PROBE = """\
+import fs from "node:fs";
+import net from "node:net";
+import os from "node:os";
+import dgram from "node:dgram";
+import { createRequire } from "node:module";
+const require = createRequire(import.meta.url);
+const { secret, port, service } = JSON.parse(fs.readFileSync(0, "utf8"));
+const reaches = {};
+const attempt = async (name, reach) => {
+  try {
+    await reach();
+    reaches[name] = "reached";
+  } catch (error) {
+    reaches[name] = String(error.info?.code ?? error.code ?? error.message);
+  }
+};
+await attempt("read its own bundle", () => fs.readFileSync(import.meta.filename));
+await attempt("read secret.key", () => fs.readFileSync(secret));
+await attempt("read the environment of the service",
+  () => fs.readFileSync(`/proc/${service}/environ`));
+await attempt("write a file",
+  () => fs.writeFileSync(`${import.meta.dirname}/probe.txt`, "probe"));
+await attempt("start a process",
+  () => require("node:child_process").execFileSync("/bin/sh", ["-c", "true"]));
+await attempt("start a worker", () => new Promise((resolve, reject) => {
+  const worker = new (require("node:worker_threads").Worker)("0", { eval: true });
+  worker.on("exit", resolve);
+  worker.on("error", reject);
+}));
+await attempt("open a TCP socket", () => new Promise((resolve, reject) => {
+  const socket = net.connect(port, "127.0.0.1", () => {
+    socket.end();
+    resolve();
+  });
+  socket.on("error", reject);
+}));
+await attempt("open a UDP socket", () => new Promise((resolve, reject) => {
+  const socket = dgram.createSocket("udp4");
+  socket.on("error", reject);
+  socket.bind(0, "127.0.0.1", () => {
+    socket.close();
+    resolve();
+  });
+}));
+await attempt("signal itself", () => process.kill(process.pid, 0));
+await attempt("signal the service", () => process.kill(service, 0));
+await attempt("set the priority of the service",
+  () => os.setPriority(service, os.getPriority(service)));
+console.log(JSON.stringify({ refused: JSON.stringify(reaches) }));
+process.exit(0);
+"""
+
+#: What the probe reaches in the sandbox, by the error code of each refusal.
+#: Node's permission model refuses each file outside the bundle's directory,
+#: each process and each worker with ``ERR_ACCESS_DENIED``. The seccomp filter
+#: refuses each socket with ``EACCES``, and a signal to the service and a
+#: change of its priority with ``EPERM``.
+_SANDBOX_REACHES = {
+    "read its own bundle": "reached",
+    "read secret.key": "ERR_ACCESS_DENIED",
+    "read the environment of the service": "ERR_ACCESS_DENIED",
+    "write a file": "ERR_ACCESS_DENIED",
+    "start a process": "ERR_ACCESS_DENIED",
+    "start a worker": "ERR_ACCESS_DENIED",
+    "open a TCP socket": "EACCES",
+    "open a UDP socket": "EACCES",
+    "signal itself": "reached",
+    "signal the service": "EPERM",
+    "set the priority of the service": "EPERM",
+}
+
+
+def check_that_the_reader_reaches_nothing_outside_its_bundle() -> None:
+    """The probe runs through :func:`read_diagram` in the place of the
+    bundle, beside a ``secret.key`` of the service user and a loopback port
+    that the service listens on, and reaches only its own bundle and itself."""
+    with (
+        tempfile.TemporaryDirectory() as folder,
+        socket.create_server(("127.0.0.1", 0)) as listener,
+    ):
+        root = Path(folder)
+        (root / BUNDLE).parent.mkdir()
+        (root / BUNDLE).write_text(_PROBE, encoding="utf-8")
+        secret = root / "secret.key"
+        secret.write_text("image-check", encoding="utf-8")
+        secret.chmod(0o600)
+        ask = {
+            "secret": str(secret),
+            "port": listener.getsockname()[1],
+            "service": os.getpid(),
+        }
+        with mock.patch.object(deployment, "DEFAULT_DIAGRAM_READER_DIR", root):
+            reading = read_diagram(json.dumps(ask))
+    if not isinstance(reading, DiagramRefusal):
+        raise ImageCheckFailed(f"the probe gave {reading!r}")
+    try:
+        reaches = json.loads(reading.refused)
+    except json.JSONDecodeError:
+        raise ImageCheckFailed(f"the probe gave {reading.refused!r}") from None
+    if reaches != _SANDBOX_REACHES:
+        raise ImageCheckFailed(f"the probe reached {reaches}")
+
+
 def _converse_answer(request: httpx.Request) -> httpx.Response:
     """A Bedrock Converse answer of one word, if litellm signed the request."""
     if not request.headers.get("authorization", "").startswith("AWS4-HMAC-SHA256"):
@@ -155,38 +318,108 @@ def send_a_bedrock_request() -> None:
         raise ImageCheckFailed(f"litellm read the Bedrock answer as {answer!r}")
 
 
-class _EmptyBody:
-    """The raw body of an answer with no content, as botocore reads it."""
+def count_the_tokens_of_each_reference_model() -> None:
+    """litellm counts the tokens of one message for each reference model, by
+    its router name and by its own name, with no download."""
+    # Deferred, for the reason in :func:`send_a_bedrock_request`.
+    import litellm
+
+    messages = [{"role": "user", "content": "Count these words."}]
+    for vendor, models in REFERENCE_MODELS.items():
+        for model in models:
+            for name in (vendor_for(vendor).prefix + model, model):
+                if litellm.token_counter(model=name, messages=messages) < 1:
+                    raise ImageCheckFailed(f"litellm counted no token for {name}")
+
+
+class _Body:
+    """The raw body of an answer, as botocore reads it."""
+
+    def __init__(self, data: bytes) -> None:
+        self._data = data
 
     def stream(self, **kwargs: Any) -> Iterator[bytes]:
-        yield b""
+        yield self._data
 
 
-def _answer_s3(request: AWSRequest, **kwargs: Any) -> AWSResponse:
-    """An empty ``200`` answer, if botocore signed the request."""
+def _answer_aws(endpoint: Endpoint, request: AWSRequest) -> AWSResponse:
+    """The answer of the stub transport to each botocore request: temporary
+    credentials from STS, and an empty ``200`` to each other request that
+    botocore signed."""
+    if request.url.startswith("https://sts."):
+        return AWSResponse(request.url, 200, {}, _Body(_ASSUMED_ROLE))
     if not request.headers.get("Authorization", b"").startswith(b"AWS4-HMAC-SHA256"):
-        raise ImageCheckFailed("botocore sent an S3 request with no signature")
-    return AWSResponse(request.url, 200, {}, _EmptyBody())
+        raise ImageCheckFailed(f"botocore sent {request.url} with no signature")
+    return AWSResponse(request.url, 200, {}, _Body(b""))
 
 
-def send_an_s3_request() -> None:
-    """The ``s3`` object store builds its client from the settings and puts
-    one object through a stub transport."""
-    with tempfile.TemporaryDirectory() as folder:
+@contextmanager
+def _stub_web_identity(folder: Path) -> Iterator[None]:
+    """A web identity of the platform, as an EKS pod gets it, in place of
+    each AWS setting of the environment, and the stub transport for each
+    botocore request."""
+    token = folder / "web-identity-token"
+    token.write_text("image-check", encoding="utf-8")
+    env = {
+        name: value for name, value in os.environ.items() if not name.startswith("AWS_")
+    }
+    env |= {
+        "AWS_ROLE_ARN": "arn:aws:iam::123456789012:role/image-check",
+        "AWS_WEB_IDENTITY_TOKEN_FILE": str(token),
+        "AWS_CONFIG_FILE": str(folder / "config"),
+        "AWS_SHARED_CREDENTIALS_FILE": str(folder / "credentials"),
+        "AWS_REGION": _REGION,
+    }
+    with (
+        mock.patch.dict(os.environ, env, clear=True),
+        mock.patch.object(Endpoint, "_send", _answer_aws),
+    ):
+        yield
+
+
+def _put_an_object(mode: CredentialMode) -> None:
+    """The ``s3`` object store builds its client from the settings in the
+    credential mode ``mode``, with a file for each setting that the mode
+    reads, and puts one object through the stub transport."""
+    with tempfile.TemporaryDirectory() as folder, _stub_web_identity(Path(folder)):
         env = {
             OBJECT_STORE_VAR: "s3",
-            OBJECT_CREDENTIALS_VAR: "api_key",
+            OBJECT_CREDENTIALS_VAR: mode,
             OBJECT_BUCKET_VAR: "katra-image-check",
             OBJECT_REGION_VAR: _REGION,
         }
-        for argument, var in S3_KEY_FILES.items():
-            key_file = Path(folder, argument)
+        for var in OBJECT_STORES["s3"].mode_reads.get(mode, ()):
+            key_file = Path(folder, var)
             key_file.write_text("image-check", encoding="utf-8")
             key_file.chmod(0o600)
             env[var] = str(key_file)
         store = S3ObjectStore.from_env(env)
-    store._client.meta.events.register("before-send.s3", _answer_s3)
-    asyncio.run(store.put("image-check", b"image-check"))
+        asyncio.run(store.put("image-check", b"image-check"))
+
+
+def send_an_s3_request() -> None:
+    """The ``api_key`` mode loads the s3 model."""
+    _put_an_object(CredentialMode.API_KEY)
+
+
+def send_an_s3_request_on_the_platform_identity() -> None:
+    """The ``iam`` mode loads the s3 model, and the sts model, through which
+    botocore exchanges the web identity for credentials."""
+    _put_an_object(CredentialMode.IAM)
+
+
+def make_an_rds_token() -> None:
+    """The ``rds`` IAM token of the database loads the rds model and the sts
+    model, and botocore signs the token in the process."""
+    url = make_url("postgresql+asyncpg://katra@db.image-check.internal:5432/katra")
+    token = DATABASE_IAM["rds"].token
+
+    async def sign() -> str:
+        return await token(url, {DATABASE_REGION_VAR: _REGION})()
+
+    with tempfile.TemporaryDirectory() as folder, _stub_web_identity(Path(folder)):
+        if "X-Amz-Signature=" not in asyncio.run(sign()):
+            raise ImageCheckFailed("botocore made an rds token with no signature")
 
 
 #: Each path of the app that a deleted listed path can break, by the name that
@@ -194,14 +427,25 @@ def send_an_s3_request() -> None:
 RUN_TIME_CHECKS: dict[str, Callable[[], None]] = {
     "a scripted job completes": run_a_scripted_job,
     "the diagram reader reads a flowchart": read_a_diagram,
+    "the image decoder decodes a PNG": decode_an_image,
     "litellm sends a Bedrock request": send_a_bedrock_request,
+    "litellm counts the tokens of each reference model": (
+        count_the_tokens_of_each_reference_model
+    ),
     "the s3 object store sends a request": send_an_s3_request,
+    "the s3 object store sends a request on the platform identity": (
+        send_an_s3_request_on_the_platform_identity
+    ),
+    "the database gets an rds token": make_an_rds_token,
 }
 
 #: Each check, by the name that the output prints, in the order it runs.
 CHECKS: dict[str, Callable[[], None]] = {
     "no listed path is installed": check_that_no_listed_path_is_installed,
     **RUN_TIME_CHECKS,
+    "the diagram reader reaches nothing outside its bundle": (
+        check_that_the_reader_reaches_nothing_outside_its_bundle
+    ),
 }
 
 

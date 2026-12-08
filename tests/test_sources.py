@@ -10,6 +10,7 @@ rule. One case in ``test_execution`` proves the executor actually calls this.
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import get_args
 
@@ -21,6 +22,7 @@ from katra.diagrams import DiagramRefusal
 from katra.markdown_loader import MarkdownLoader
 from katra.mermaid import model_mermaid
 from katra.prompts import compose_extract_prompt, compose_repair_prompt
+from katra.readings import dfd_text
 from katra.sources import (
     _REGISTERS,
     DEFAULT_DESCRIPTION_LABEL,
@@ -33,10 +35,11 @@ from katra.sources import (
     SourceKind,
     diagram_header,
     is_read_diagram_type,
+    numbered_label,
     render_sources,
     total_bytes,
 )
-from tests.factories import valid_model
+from tests.factories import reading_source, valid_model
 
 
 def lines_outside_fences(document: str) -> list[str]:
@@ -425,3 +428,69 @@ class TestTheDiagramType:
 
     def test_the_export_of_a_model_passes(self):
         Source(kind="diagram", label="Model", text=model_mermaid(valid_model()))
+
+
+class TestASourceFromAReading:
+    """ADR 0162: a confirmed reading is a typed field of its ``diagram``
+    Source."""
+
+    def test_the_typed_dfd_follows_the_text_in_a_fence_of_its_own(self):
+        source = reading_source()
+        document = render_sources([source], {source.label: source.reading.dfd})
+        outside = " ".join(" ".join(lines_outside_fences(document)).split())
+        assert dfd_text(source.reading.dfd) in document
+        assert "Customer" not in outside
+        assert "a person confirmed" in outside
+        assert "Mermaid's parser" not in outside
+
+    def test_the_reading_register_says_how_to_read_a_difference(self):
+        source = reading_source()
+        document = render_sources([source], {source.label: source.reading.dfd})
+        outside = " ".join(" ".join(lines_outside_fences(document)).split())
+        assert "unknown" in outside
+        assert "Assumption on the element that names the label" in outside
+
+    def test_the_byte_total_counts_the_text_and_the_typed_dfd(self):
+        source = reading_source()
+        assert source.size_bytes() == len(source.text.encode()) + len(
+            dfd_text(source.reading.dfd).encode()
+        )
+
+    def test_only_a_diagram_carries_a_reading(self):
+        reading = reading_source().reading
+        with pytest.raises(ValidationError, match="diagram"):
+            Source(kind="description", label="Notes", text="x", reading=reading)
+
+
+def test_the_prompt_names_the_columns_of_each_row_of_a_reading():
+    """The line above a reading's rows and the rows read one layout."""
+    source = reading_source()
+    document = " ".join(
+        render_sources([source], {source.label: source.reading.dfd}).split()
+    )
+    rows = json.loads(dfd_text(source.reading.dfd))
+    assert "[name, technology, type, trust boundary]" in document
+    assert "[source, destination, direction, data, protocol]" in document
+    assert rows["elements"][1] == [
+        "Web App",
+        "Cloud Run",
+        "process",
+        "Internal Network",
+    ]
+    assert rows["data_flows"][0] == ["Customer", "Web App", "one_way", "Login", "HTTPS"]
+    assert "trust zone]" not in document
+
+
+class TestANumberedLabel:
+    def test_a_free_name_is_its_own_label(self):
+        assert numbered_label("net.png", {"notes.txt"}) == "net.png"
+
+    def test_a_taken_name_gets_the_first_free_number(self):
+        assert numbered_label("net.png", {"net.png", "net.png (2)"}) == "net.png (3)"
+
+    def test_a_name_at_the_label_limit_is_cut_to_keep_its_number(self):
+        name = "n" * MAX_LABEL_CHARS
+        label = numbered_label(name, {name})
+        assert len(label) == MAX_LABEL_CHARS
+        assert label.endswith(" (2)")
+        Source(kind="diagram", label=label, text="flowchart LR")

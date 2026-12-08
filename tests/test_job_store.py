@@ -21,6 +21,7 @@ from uuid import uuid4
 import pytest
 from botocore.exceptions import ClientError, EndpointConnectionError
 from pydantic import ValidationError
+from sqlalchemy import delete, select
 from sqlalchemy.pool import NullPool
 
 from katra import jobs, sql_store, store_backends
@@ -79,6 +80,7 @@ from katra.objects import (
     object_key,
 )
 from katra.owner_files import OwnerFile
+from katra.readings import DIRECT_READING_LIFETIME, DfdEnd, TypedDfd, new_reading_id
 from katra.report import SCHEMA_VERSION, NodeRun, TokenUsage
 from katra.sources import Source, text_digest
 from katra.sql_store import DATABASES, SqlJobStore
@@ -86,10 +88,16 @@ from katra.store_backends import JOB_STORES, build_store
 from katra.store_settings import StoreConfigError
 from tests import test_resume
 from tests.factories import (
+    IMAGE_PNG,
     SEEDING_BUDGET,
     StubPipelineRunner,
     admit,
+    dfd_element,
+    dfd_flow,
+    held_image,
+    held_reading,
     memory_store,
+    reading_row,
     sample_report,
     sample_selection,
     seed_account,
@@ -888,6 +896,75 @@ class TestTheTokenBounds:
         assert outcome.global_tokens == spent_tokens(
             [(300, None), (500, 40), (200, 70)]
         )
+
+
+def reserve_reading(store, tokens: int, owner: str = "alice", **ids):
+    """Reserve ``tokens`` for a new reading of ``owner``, and give the owner an
+    account where it has none."""
+    reading_id = ids.get("reading_id", new_reading_id())
+
+    async def reserving_reading():
+        await seed_account(store, owner)
+        return await store.reserve_reading(reading_id, owner, tokens, budget=POLICY)
+
+    return reading_id, asyncio.run(reserving_reading())
+
+
+class TestAReadingSpendsFromTheTokenWindow:
+    """A reading reserves its tokens in the step that admits a job, and a job
+    reads the same window (ADR 0164)."""
+
+    def test_a_reading_over_the_owner_s_window_is_refused_and_keeps_no_row(self, store):
+        _, admission = reserve_reading(store, POLICY.max_tokens_per_window + 1)
+        assert admission.outcome == "over_owner_budget"
+        assert reserve(store, new_record(reserved=1000)).outcome == "admitted"
+
+    def test_a_job_after_a_reading_counts_the_reading_s_tokens(self, store):
+        _, admission = reserve_reading(store, 600)
+        assert admission.outcome == "admitted"
+        assert reserve(store, new_record(reserved=600)).outcome == "over_owner_budget"
+
+    def test_a_reading_after_a_job_counts_the_job_s_tokens(self, store):
+        reserve(store, new_record(reserved=600))
+        assert reserve_reading(store, 600)[1].outcome == "over_owner_budget"
+
+    def test_the_measured_usage_replaces_the_reservation(self, store):
+        reading_id, _ = reserve_reading(store, 900)
+        asyncio.run(store.settle_reading(reading_id, measured=10, status="completed"))
+        assert reserve(store, new_record(reserved=900)).outcome == "admitted"
+
+    def test_a_failed_reading_that_measured_nothing_keeps_its_reservation(self, store):
+        reading_id, _ = reserve_reading(store, 900)
+        asyncio.run(store.settle_reading(reading_id, measured=None, status="failed"))
+        assert reserve(store, new_record(reserved=900)).outcome == "over_owner_budget"
+
+    def test_the_global_window_counts_the_readings_of_every_owner(self, store):
+        reserve_reading(store, 900, "bob")
+        reserve_reading(store, 900, "carol")
+        assert reserve(store, new_record(reserved=900)).outcome == "over_global_budget"
+
+    def test_a_reading_starts_no_job_of_the_rate_limit(self, store):
+        for _ in range(POLICY.max_jobs_per_window):
+            reserve_reading(store, 1)
+        assert reserve(store, new_record(reserved=1)).outcome == "admitted"
+
+    def test_an_id_that_a_row_holds_is_a_duplicate(self, store):
+        reading_id, _ = reserve_reading(store, 1)
+        assert reserve_reading(store, 1, reading_id=reading_id)[1].outcome == (
+            "duplicate"
+        )
+
+    def test_a_settle_of_no_reservation_raises(self, store):
+        with pytest.raises(LookupError):
+            asyncio.run(
+                store.settle_reading(new_reading_id(), measured=1, status="completed")
+            )
+
+    def test_a_reservation_that_nothing_settles_keeps_its_tokens(self, store):
+        """A crash between the reservation and the settle leaves a row that
+        has ended and keeps its reservation inside its window."""
+        reserve_reading(store, 900)
+        assert reserve(store, new_record(reserved=900)).outcome == "over_owner_budget"
 
 
 class TestOrderingAndAtomicity:
@@ -2013,6 +2090,11 @@ class LifespanStore(InMemoryJobStore):
     def __init__(self) -> None:
         super().__init__()
         self.account_tables = memory_store().account_tables
+        self.reading_sweeps: list[datetime] = []
+
+    async def sweep_readings(self, now: datetime) -> int:
+        self.reading_sweeps.append(now)
+        return 0
 
 
 class SweepSpy(LifespanStore):
@@ -2050,6 +2132,12 @@ class TestTheSweepLoop:
         store = SweepSpy()
         asyncio.run(passes_in_lifespan(store, 1))
         assert store.passes == 1
+
+    def test_each_pass_sweeps_the_readings_of_direct_uploads(self, monkeypatch):
+        monkeypatch.delenv("KATRA_RETENTION_DAYS", raising=False)
+        store = SweepSpy()
+        asyncio.run(passes_in_lifespan(store, 1))
+        assert len(store.reading_sweeps) == 1
 
     def test_a_failed_pass_is_logged_and_the_next_pass_runs(self, monkeypatch, caplog):
         monkeypatch.delenv("KATRA_RETENTION_DAYS", raising=False)
@@ -2960,7 +3048,28 @@ class TestOwnerFiles:
     def test_the_kind_gives_the_format(self, kind, file_format):
         file = OwnerFile.create(owner_id="alice", name="A file", kind=kind, text="x")
         assert file.format == file_format
-        assert "format" not in file.model_dump()
+
+    @pytest.mark.parametrize("kind", ["description", "transcript"])
+    @pytest.mark.parametrize("file_format", ["text/vnd.mermaid", "image/png"])
+    def test_a_text_kind_holds_only_its_format(self, kind, file_format):
+        file = OwnerFile.create(owner_id="alice", name="A file", kind=kind, text="x")
+        with pytest.raises(ValidationError, match="is not"):
+            file.model_validate(file.model_dump() | {"format": file_format})
+
+    def test_an_image_is_a_diagram_in_png(self):
+        image = OwnerFile.create_image(
+            owner_id="alice", name="A", png=IMAGE_PNG, source_size=(4032, 3024)
+        )
+        assert (image.kind, image.format, image.is_image) == (
+            "diagram",
+            "image/png",
+            True,
+        )
+        assert image.source_size == (4032, 3024)
+        with pytest.raises(ValidationError, match="is not"):
+            image.model_validate(image.model_dump() | {"kind": "transcript"})
+        with pytest.raises(ValidationError, match="size of its upload"):
+            image.model_validate(image.model_dump() | {"source_width": None})
 
     def test_a_kind_that_no_format_allows_is_refused(self):
         with pytest.raises(ValidationError, match="no upload format allows"):
@@ -3726,3 +3835,361 @@ class TestTheQuotaReadBeforeTheDiagramRead:
             asyncio.run(admit(store, record))
         assert _quota(store, new_record()).outcome == "over_rate"
         assert reserve(store, new_record(reserved=500)).outcome == "over_rate"
+
+
+class TestReadings:
+    """ADR 0164: a reading is a row of its Account, with or without an Owner
+    File."""
+
+    NOW = datetime(2026, 12, 6, 12, tzinfo=UTC)
+
+    @pytest.fixture
+    def store(self, work_store):
+        return work_store
+
+    def confirmed(self, store, row, owner="alice", now=None):
+        return asyncio.run(store.confirmed_reading(row.id, owner, now or self.NOW))
+
+    def test_a_direct_reading_reads_back_with_its_image_name(self, store):
+        row = held_reading(store, created_at=self.NOW)
+        assert self.confirmed(store, row) == (row, "Whiteboard")
+
+    def test_a_files_reading_takes_the_file_name(self, store):
+        file = held_image(store)
+        row = held_reading(store, owner_file_id=file.id, created_at=self.NOW)
+        assert self.confirmed(store, row) == (row, file.name)
+
+    def test_a_draft_and_another_owners_reading_read_as_missing(self, store):
+        draft = held_reading(store, state="draft", created_at=self.NOW)
+        foreign = held_reading(store, "bob", created_at=self.NOW)
+        assert self.confirmed(store, draft) is None
+        assert self.confirmed(store, foreign) is None
+        assert self.confirmed(store, foreign, owner="bob") is not None
+
+    def test_a_direct_reading_expires_after_a_day_and_a_files_reading_does_not(
+        self, store
+    ):
+        file = held_image(store)
+        direct = held_reading(store, created_at=self.NOW)
+        kept = held_reading(store, owner_file_id=file.id, created_at=self.NOW)
+        later = self.NOW + DIRECT_READING_LIFETIME
+        assert self.confirmed(store, direct, now=later - timedelta(seconds=1))
+        assert self.confirmed(store, direct, now=later) is None
+        assert self.confirmed(store, kept, now=later + timedelta(days=30))
+
+    def test_the_delete_of_a_file_deletes_its_readings(self, store):
+        file = held_image(store)
+        row = held_reading(store, owner_file_id=file.id, created_at=self.NOW)
+        held_reading(store, state="draft", owner_file_id=file.id)
+        assert asyncio.run(store.delete_file(file.id, "alice")) is True
+        assert self.confirmed(store, row) is None
+        again = held_image(store, name="Again")
+        held_reading(store, owner_file_id=again.id)
+        held_reading(store, state="draft", owner_file_id=again.id)
+
+    def files(self, store, file, owner="alice"):
+        return asyncio.run(store.file_readings(file.id, owner))
+
+    def test_a_file_holds_one_confirmed_reading_and_one_draft(self, store):
+        file = held_image(store)
+        kept = held_reading(store, owner_file_id=file.id)
+        held_reading(store, state="draft", owner_file_id=file.id)
+        # A second "read again" replaces the draft in one transaction.
+        later = held_reading(store, state="draft", owner_file_id=file.id)
+        assert self.files(store, file) == [kept, later]
+
+    def test_the_store_adds_only_a_draft_of_the_model_s_read(self, store):
+        """A row keeps its draft of the model's read as its ``read_dfd``, so
+        the store adds a row only as a draft."""
+        file = held_image(store)
+        for row in (
+            reading_row("alice"),
+            reading_row("alice", owner_file_id=file.id),
+        ):
+            with pytest.raises(ValueError, match="only a draft"):
+                asyncio.run(store.add_reading(row))
+        assert self.files(store, file) == []
+
+    def test_a_reading_names_only_an_image_file(self, store):
+        file, _ = add(store)
+        with pytest.raises(ValueError, match="no image Owner File"):
+            held_reading(store, owner_file_id=file.id)
+
+    def test_an_image_file_keeps_its_png_and_holds_no_text(self, store):
+        file = held_image(store)
+        text, _ = add(store, name="Notes")
+        assert asyncio.run(store.file_png(file.id, "alice")) == (file, IMAGE_PNG)
+        assert asyncio.run(store.file_text(file.id, "alice")) is None
+        assert asyncio.run(store.file_png(text.id, "alice")) is None
+        assert asyncio.run(store.file_png(file.id, "bob")) is None
+        assert asyncio.run(store.image_file(file.id, "alice")) == file
+        assert asyncio.run(store.image_file(text.id, "alice")) is None
+        assert asyncio.run(store.image_file(file.id, "bob")) is None
+
+    def test_an_edit_writes_only_a_draft_of_the_owner(self, store):
+        file = held_image(store)
+        kept = held_reading(store, owner_file_id=file.id)
+        draft = held_reading(store, state="draft", owner_file_id=file.id)
+        dfd = draft.dfd.model_copy(update={"data_flows": ()})
+        edit = store.edit_reading
+        assert asyncio.run(edit(draft.id, file.id, "bob", dfd)) is None
+        assert asyncio.run(edit(kept.id, file.id, "alice", dfd)) is None
+        assert asyncio.run(edit(draft.id, "file-" + "0" * 32, "alice", dfd)) is None
+        edited = asyncio.run(edit(draft.id, file.id, "alice", dfd))
+        assert edited == draft.model_copy(update={"dfd": dfd})
+        assert self.files(store, file) == [kept, edited]
+
+    def test_the_confirm_of_a_draft_deletes_the_old_row(self, store):
+        file = held_image(store)
+        old = held_reading(store, owner_file_id=file.id, created_at=self.NOW)
+        draft = held_reading(store, state="draft", owner_file_id=file.id)
+        # Until the confirm, the confirmed row's ID still builds a Source.
+        assert self.confirmed(store, old) is not None
+        row = asyncio.run(
+            store.confirm_reading(
+                draft.id,
+                file.id,
+                "alice",
+                draft.dfd,
+                confirmed_by="carol",
+                now=self.NOW,
+            )
+        )
+        assert row is not None
+        assert (row.state, row.confirmed_by, row.confirmed_at) == (
+            "confirmed",
+            "carol",
+            self.NOW,
+        )
+        assert self.confirmed(store, old) is None
+        assert self.confirmed(store, row) == (row, file.name)
+        assert self.files(store, file) == [row]
+
+    def test_the_store_decides_each_origin_from_the_draft_of_the_read(self, store):
+        """An edit and a confirm send ``added`` for each read item and
+        ``read`` for a new one. Each written row holds the origins that the
+        draft of the model's read gives, also after an earlier edit."""
+        file = held_image(store)
+        draft = held_reading(store, state="draft", owner_file_id=file.id)
+        data = draft.dfd.model_dump(mode="json")
+        for key in ("trust_boundaries", "elements", "data_flows"):
+            data[key] = [item | {"origin": "added"} for item in data[key]]
+        data["elements"].append(dfd_element("Cache", "data_store", None))
+        data["data_flows"].append(dfd_flow("Web App", "Cache", "Sessions"))
+        sent = TypedDfd.model_validate(data)
+        expected = (
+            ["read", "read"],
+            ["read", "read", "read", "added"],
+            ["read", "read", "added"],
+        )
+
+        def origins(row):
+            assert row is not None
+            dfd = row.dfd
+            return tuple(
+                [item.origin for item in items]
+                for items in (dfd.trust_boundaries, dfd.elements, dfd.data_flows)
+            )
+
+        edited = asyncio.run(store.edit_reading(draft.id, file.id, "alice", sent))
+        assert origins(edited) == expected
+        assert (
+            origins(asyncio.run(store.edit_reading(draft.id, file.id, "alice", sent)))
+            == expected
+        )
+        done = asyncio.run(
+            store.confirm_reading(
+                draft.id, file.id, "alice", sent, confirmed_by="alice", now=self.NOW
+            )
+        )
+        assert origins(done) == expected
+        again = asyncio.run(
+            store.confirm_reading(
+                draft.id, file.id, "alice", sent, confirmed_by="alice", now=self.NOW
+            )
+        )
+        assert origins(again) == expected
+        direct = held_reading(store, state="draft")
+        assert (
+            origins(asyncio.run(store.edit_reading(direct.id, None, "alice", sent)))
+            == expected
+        )
+
+    def test_a_confirm_refuses_an_open_end_and_another_owner(self, store):
+        file = held_image(store)
+        draft = held_reading(store, state="draft", owner_file_id=file.id)
+        flow = draft.dfd.data_flows[0]
+        boundary = draft.dfd.trust_boundaries[0].name
+        opened = draft.dfd.model_copy(
+            update={
+                "data_flows": (
+                    flow.model_copy(
+                        update={"source": DfdEnd(kind="trust_boundary", name=boundary)}
+                    ),
+                    *draft.dfd.data_flows[1:],
+                )
+            }
+        )
+
+        def confirm(dfd, owner="alice"):
+            return asyncio.run(
+                store.confirm_reading(
+                    draft.id, file.id, owner, dfd, confirmed_by=owner, now=self.NOW
+                )
+            )
+
+        with pytest.raises(ValueError, match="point each end at an element"):
+            confirm(opened)
+        assert confirm(draft.dfd, owner="bob") is None
+        assert self.files(store, file) == [draft]
+
+    def confirm(self, store, row, file):
+        return store.confirm_reading(
+            row.id, file.id, "alice", row.dfd, confirmed_by="alice", now=self.NOW
+        )
+
+    def test_a_confirm_of_a_replaced_draft_finds_no_row(self, store):
+        """A "read again" replaces the draft before its confirm: the confirm
+        reads as missing, and the confirmed reading stays."""
+        file = held_image(store)
+        kept = held_reading(store, owner_file_id=file.id)
+        draft = held_reading(store, state="draft", owner_file_id=file.id)
+        later = held_reading(store, state="draft", owner_file_id=file.id)
+        assert asyncio.run(self.confirm(store, draft, file)) is None
+        assert self.files(store, file) == [kept, later]
+
+    def test_a_confirm_beside_a_read_again_ends_with_one_of_them_first(self, store):
+        """The confirm locks its row, so on each store the two writes end in
+        the state of the confirm first or of the "read again" first. On
+        PostgreSQL the server lane runs the two writes on two connections; on
+        SQLite the writes run one after the other."""
+        file = held_image(store)
+        kept = held_reading(store, owner_file_id=file.id)
+        draft = held_reading(store, state="draft", owner_file_id=file.id)
+        again = reading_row("alice", state="draft", owner_file_id=file.id)
+
+        async def both():
+            return await asyncio.gather(
+                self.confirm(store, draft, file), store.add_reading(again)
+            )
+
+        done, _ = asyncio.run(both())
+        held = self.files(store, file)
+        if done is None:
+            assert held == [kept, again]
+        else:
+            assert [(row.id, row.state) for row in held] == [
+                (draft.id, "confirmed"),
+                (again.id, "draft"),
+            ]
+
+    def test_a_confirm_waits_for_the_lock_that_the_delete_of_the_file_takes(
+        self, store
+    ):
+        """The confirm takes the file row's lock first, the lock that the
+        delete of the file takes first. So a confirm beside a delete of the
+        file waits for it, and then finds no file, with no deadlock."""
+        if store._engine.dialect.name != "postgresql":
+            pytest.skip(
+                "SQLite runs one write transaction at a time, so no write waits"
+                " on a row lock there; the PostgreSQL server lane runs this test"
+            )
+        file = held_image(store)
+        held_reading(store, owner_file_id=file.id)
+        draft = held_reading(store, state="draft", owner_file_id=file.id)
+
+        async def scenario():
+            locked = asyncio.Event()
+            release = asyncio.Event()
+
+            async def delete_the_file():
+                async with store._transaction(writes=True) as connection:
+                    await connection.execute(
+                        select(sql_store.owner_files.c.id)
+                        .where(sql_store.owner_files.c.id == file.id)
+                        .with_for_update()
+                    )
+                    locked.set()
+                    await release.wait()
+                    await connection.execute(
+                        delete(sql_store.owner_files).where(
+                            sql_store.owner_files.c.id == file.id
+                        )
+                    )
+
+            holder = asyncio.create_task(delete_the_file())
+            await asyncio.wait_for(locked.wait(), timeout=10)
+            confirm = asyncio.create_task(self.confirm(store, draft, file))
+            await asyncio.sleep(0.5)
+            waited = not confirm.done()
+            release.set()
+            await asyncio.wait_for(holder, timeout=10)
+            return waited, await asyncio.wait_for(confirm, timeout=10)
+
+        waited, confirmed = asyncio.run(scenario())
+        assert waited
+        assert confirmed is None
+        assert self.files(store, file) == []
+
+    def test_a_row_gone_after_the_lock_rolls_the_confirm_back(self, store, monkeypatch):
+        """Where the update finds no row, the confirm reads as missing and the
+        delete of the confirmed row rolls back."""
+        file = held_image(store)
+        kept = held_reading(store, owner_file_id=file.id)
+        draft = held_reading(store, state="draft", owner_file_id=file.id)
+        removed = sql_store.delete
+
+        class Both:
+            """A delete of the confirmed row that also takes the draft, as a
+            write that the lock did not hold out would."""
+
+            def __init__(self, table):
+                self.statement = removed(table)
+
+            def where(self, *_):
+                return self.statement.where(
+                    sql_store.readings.c.owner_file_id == file.id
+                )
+
+        monkeypatch.setattr(sql_store, "delete", Both)
+        assert asyncio.run(self.confirm(store, draft, file)) is None
+        monkeypatch.undo()
+        assert self.files(store, file) == [kept, draft]
+
+    def test_a_discard_deletes_only_a_draft(self, store):
+        file = held_image(store)
+        kept = held_reading(store, owner_file_id=file.id)
+        draft = held_reading(store, state="draft", owner_file_id=file.id)
+        discard = store.discard_reading
+        assert asyncio.run(discard(draft.id, file.id, "bob")) is False
+        assert asyncio.run(discard(kept.id, file.id, "alice")) is False
+        assert asyncio.run(discard(draft.id, file.id, "alice")) is True
+        assert self.files(store, file) == [kept]
+
+    def test_a_reading_names_only_a_file_of_its_owner(self, store):
+        file = held_image(store, "bob")
+        with pytest.raises(ValueError, match="no image Owner File"):
+            held_reading(store, owner_file_id=file.id)
+
+    def test_an_image_name_follows_the_rule_of_a_name(self, store):
+        row = reading_row("alice", state="draft").model_copy(
+            update={"name": "white\u202eboard"}
+        )
+        asyncio.run(seed_account(store, "alice"))
+        with pytest.raises(ValueError, match="formatting"):
+            asyncio.run(store.add_reading(row))
+
+    def test_the_sweep_deletes_each_direct_reading_past_its_day(self, store):
+        file = held_image(store)
+        old = held_reading(store, created_at=self.NOW - DIRECT_READING_LIFETIME)
+        young = held_reading(store, created_at=self.NOW)
+        kept = held_reading(
+            store,
+            owner_file_id=file.id,
+            created_at=self.NOW - DIRECT_READING_LIFETIME,
+        )
+        assert asyncio.run(store.sweep_readings(self.NOW)) == 1
+        far = self.NOW - timedelta(days=1)
+        assert self.confirmed(store, old, now=far) is None
+        assert self.confirmed(store, young) is not None
+        assert self.confirmed(store, kept) is not None

@@ -18,9 +18,16 @@ write the wrong word.
 read is a :class:`DiagramStructure`. One they cannot read, through a syntax
 error or another diagram type, is a :class:`DiagramRefusal`, and extraction
 reads that diagram as text. A missing bundle, a missing file beside it, a
-missing Node, or a Node that cannot run, raises :class:`DiagramReaderMissing`,
-because reading the diagram another way would make the same job run two ways
-on two deployments. Its message names the install and the build.
+missing Node, a Node older than :data:`NODE_FLOOR`, a Node that cannot run,
+or a sandbox that cannot start raises :class:`DiagramReaderMissing`, because
+reading the diagram another way would make the same job run two ways on two
+deployments. Its message names the install and the build.
+
+**Node runs in a sandbox** (ADR 0165). The seccomp launcher
+:mod:`katra.sandbox` refuses each socket, each new process and each call that
+acts on another process. Node's permission model lets the reader read only the
+directory of its bundle, and start no child process, worker, addon or WASI
+instance.
 """
 
 from __future__ import annotations
@@ -28,6 +35,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import subprocess
 from contextlib import suppress
 from pathlib import Path
@@ -35,10 +43,13 @@ from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
+from katra import sandbox, sandbox_runner
 from katra.errors import refusal_text
+from katra.readings import TypedDfd
 
 __all__ = [
     "BUNDLE",
+    "NODE_FLOOR",
     "READ_TIMEOUT_SECONDS",
     "Arrow",
     "DiagramEdges",
@@ -62,12 +73,31 @@ __all__ = [
 READ_TIMEOUT_SECONDS = 20
 READ_MEMORY_MB = 256
 
+#: The most bytes of the reader's stdout for each byte of the diagram, and the
+#: bytes that the limit adds for any diagram. The largest reading measured is
+#: 18.3 bytes for each byte of the diagram: a flowchart of 102,396 bytes with
+#: one short node ID on each line gives 1,878,824 bytes. A refusal holds at
+#: most 500 characters, at most 3,020 bytes as JSON.
+_STDOUT_PER_BYTE = 32
+_STDOUT_BASE = 4_096
+
+#: The most bytes of the reader's stderr. A correct reader writes there only
+#: the message of a missing file, or Node's message of an option that it
+#: does not know or of the end of its memory.
+_STDERR_LIMIT = 65_536
+
 #: The reader's bundle, under the reader's directory. ``npm run build`` writes
 #: it.
 BUNDLE = Path("dist", "read.mjs")
 
 #: The exit code ``read.mjs`` gives when a file of the reader is missing.
 _MISSING_FILE = 3
+
+#: The exit code Node gives for a command-line option that it does not know.
+_BAD_OPTION = 9
+
+#: The first Node release that knows the ``--permission`` flag.
+NODE_FLOOR = "22.13"
 
 #: The longest the install of the locked packages, or the build, may take.
 INSTALL_TIMEOUT_SECONDS = 300
@@ -169,7 +199,10 @@ class DiagramRefusal(_Reading):
     cause: RefusalCause
 
 
-DiagramReading = DiagramStructure | DiagramRefusal
+#: What extraction and the gate read beside a diagram's text: the structure
+#: Mermaid's parser read, the reason it read none, or the typed DFD of a
+#: confirmed image reading, for which the parser does not run (ADR 0162).
+DiagramReading = DiagramStructure | DiagramRefusal | TypedDfd
 
 #: Where a label's detail starts: its first colon or opening bracket.
 _DETAIL = re.compile(r"[:(\[]")
@@ -185,65 +218,91 @@ def node_names(label: str) -> tuple[str, ...]:
 
 class DiagramReaderMissing(RuntimeError):
     """An install fault: the reader's bundle, a file beside it or Node is not
-    installed, or Node cannot run."""
+    installed, Node is too old, or Node or its sandbox cannot run."""
 
 
 def read_diagram(text: str) -> DiagramReading:
     """The structure of one diagram, or why it has none.
 
     Raises :class:`DiagramReaderMissing` where the reader's bundle, a file
-    beside it or Node is missing, or where Node cannot run. A reading that runs past
-    :data:`READ_TIMEOUT_SECONDS`, or that Node ends with no JSON object on its
-    last line, is a refusal: the fault is in the diagram, and extraction can
-    still read its text. A structure of a shape that :class:`DiagramStructure`
+    beside it or Node is missing, where Node is older than
+    :data:`NODE_FLOOR`, where Node cannot run, or where the sandbox cannot
+    start. A reading that runs past :data:`READ_TIMEOUT_SECONDS`, that
+    writes past its output limit, or that Node ends with no JSON object on
+    its last line, is a refusal: the fault is in the diagram, and extraction
+    can still read its text. A structure of a shape that :class:`DiagramStructure`
     refuses raises its :class:`~pydantic.ValidationError`.
     """
     # Imported here: the deployment module reaches the gate, which reads the
     # types above, so a module-level import closes a cycle.
     from katra.deployment import DEFAULT_DIAGRAM_READER_DIR
 
-    script = DEFAULT_DIAGRAM_READER_DIR / BUNDLE
+    # Node checks each read at the real path of the file, so the script and
+    # the directory that Node may read are real paths.
+    script = (DEFAULT_DIAGRAM_READER_DIR / BUNDLE).resolve()
     install = " && ".join(" ".join(step) for step in _install_steps())
     if not script.is_file():
         raise DiagramReaderMissing(
             f"the diagram reader is not installed: {script} does not exist;"
             f" run: {install}"
         )
-    try:
-        done = subprocess.run(
-            ["node", f"--max-old-space-size={READ_MEMORY_MB}", str(script)],
-            input=text,
-            capture_output=True,
-            text=True,
-            timeout=READ_TIMEOUT_SECONDS,
-            cwd=script.parent,
-            # Node gets PATH alone, so that the system finds Node. Node sees
-            # no secret of the service, and no NODE_OPTIONS loads code before
-            # the reader.
-            env={"PATH": os.environ.get("PATH", os.defpath)},
-            check=False,
-        )
-    except FileNotFoundError as exc:
+    path = os.environ.get("PATH", os.defpath)
+    node = shutil.which("node", path=path)
+    if node is None:
         raise DiagramReaderMissing(
             f"a diagram Source needs Node to read it; install Node, then run: {install}"
-        ) from exc
+        )
+    data = text.encode()
+    limits = _limits(data)
+    try:
+        done = sandbox_runner.run(
+            "diagram-reader",
+            [
+                node,
+                "--permission",
+                f"--allow-fs-read={script.parent}/",
+                f"--max-old-space-size={READ_MEMORY_MB}",
+                str(script),
+            ],
+            data,
+            limits,
+            # Node gets PATH alone: it sees no secret of the service, and no
+            # NODE_OPTIONS loads code before the reader.
+            env={"PATH": path},
+            cwd=script.parent,
+        )
     except OSError as exc:
         raise DiagramReaderMissing(
-            f"Node cannot run the diagram reader ({exc.strerror}); check the"
-            " install of Node"
+            f"the diagram reader cannot start ({exc.strerror}); check the"
+            " install of Python and Node"
         ) from exc
     except subprocess.TimeoutExpired:
         return DiagramRefusal(
             refused=f"the reading took longer than {READ_TIMEOUT_SECONDS} s",
             cause="timeout",
         )
+    except sandbox_runner.OutputTooLarge:
+        return DiagramRefusal(
+            refused=f"the reader wrote more than {limits.stdout:,} bytes on stdout"
+            f" or {limits.stderr:,} bytes on stderr, and no reading",
+            cause="reader",
+        )
+    stdout = done.stdout.decode(errors="replace")
+    stderr = done.stderr.decode(errors="replace").strip()
     if done.returncode == _MISSING_FILE:
         raise DiagramReaderMissing(
             f"a file of the diagram reader is missing; run: {install}"
         )
+    if done.returncode == sandbox.FAULT_EXIT:
+        raise DiagramReaderMissing(stderr)
+    if done.returncode == _BAD_OPTION:
+        raise DiagramReaderMissing(
+            f"the diagram reader needs Node {NODE_FLOOR} or newer: {node}"
+            f" refused its options; {stderr}"
+        )
     try:
-        found = json.loads(done.stdout.strip().splitlines()[-1])
-    except (IndexError, json.JSONDecodeError):
+        found = json.loads(stdout.strip().splitlines()[-1])
+    except (IndexError, json.JSONDecodeError, RecursionError):
         found = None
     if not isinstance(found, dict):
         return DiagramRefusal(
@@ -255,6 +314,15 @@ def read_diagram(text: str) -> DiagramReading:
     return DiagramRefusal(
         refused=str(found.get("refused", "the reader gave no reading")),
         cause="reader",
+    )
+
+
+def _limits(data: bytes) -> sandbox_runner.RunLimits:
+    """The limits of one reading of the diagram ``data``."""
+    return sandbox_runner.RunLimits(
+        READ_TIMEOUT_SECONDS,
+        _STDOUT_BASE + _STDOUT_PER_BYTE * len(data),
+        _STDERR_LIMIT,
     )
 
 

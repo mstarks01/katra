@@ -1,24 +1,47 @@
 # The container image of the web app (ADR 0141).
 #
 # tests/test_container_image.py holds the stages and the layers of this file
-# to a fixed list. The final stage has six layers: the base image, the system
+# to a fixed list. The final stage has seven layers: the base image, the system
 # packages, the Node runtime, the Python dependencies, the diagram reader's
-# bundle and the application code. A change to the code rebuilds only the last layer.
-# The build stages install the locked dependencies. The final stage installs
-# nothing and copies only the result of the build stages.
+# bundle, the image decoder and the application code. A change to the code
+# rebuilds only the last layer. The build stages install the locked
+# dependencies. The final stage installs nothing and copies only the result of
+# the build stages.
 
 # The diagram reader as one bundle (ADR 0121, ADR 0160). npm checks each
 # locked package against the hash in the lock file, and no package runs an
 # install script. `npm run build` writes dist/: the bundle, its licence
 # notices and the file that jsdom resolves beside it. npm writes a CycloneDX
 # SBOM of the locked production packages into dist/ too.
-FROM node:22.12.0-bookworm-slim@sha256:35531c52ce27b6575d69755c73e65d4468dba93a25644eed56dc12879cae9213 AS node
+FROM node:22.23.5-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb AS node
 WORKDIR /reader
 COPY diagram_reader/package.json diagram_reader/package-lock.json ./
 RUN npm ci --ignore-scripts && npm cache clean --force
 COPY diagram_reader/build.mjs diagram_reader/elk-stub.mjs diagram_reader/read.mjs ./
 RUN npm run build \
     && npm sbom --sbom-format cyclonedx --omit dev > dist/sbom.cdx.json
+
+# The image decoder (#2589): a static binary on the Rust `image` crate, with
+# the PNG, JPEG, WebP, GIF, BMP and TIFF decoders only. rust-toolchain.toml
+# pins the Rust release and adds the static musl target, and
+# .cargo/config.toml selects that target. Cargo checks each locked crate
+# against the hash in Cargo.lock. The static binary holds the code of its
+# crates, of the Rust standard library and of musl libc, so the stage puts the
+# licence files of each fetched crate and the copyright file of the Rust
+# standard library, which covers musl, in out/licences/, beside the binary.
+FROM rust:1.100.1-slim-bookworm@sha256:e7e97f5b70b6b2ddad4aa07a235d2cf56863618ea254483aebf9e93fbac6f3bc AS decoder
+WORKDIR /decoder
+COPY image_decoder/Cargo.toml image_decoder/Cargo.lock image_decoder/rust-toolchain.toml ./
+COPY image_decoder/.cargo/config.toml .cargo/
+COPY image_decoder/src/main.rs image_decoder/src/lockdown.rs src/
+RUN cargo build --release --locked --bin katra-image-decoder \
+    && mkdir -p out/licences \
+    && cp target/x86_64-unknown-linux-musl/release/katra-image-decoder out/ \
+    && mkdir -p out/licences/rust-std \
+    && cp -r "$(rustc --print sysroot)/share/doc/rust/COPYRIGHT-library.html" \
+        "$(rustc --print sysroot)/share/doc/rust/licenses" out/licences/rust-std/ \
+    && cd "$CARGO_HOME/registry/src" \
+    && find . -mindepth 3 -maxdepth 3 -iname 'licen[cs]e*' -exec cp --parents {} /decoder/out/licences/ \;
 
 # The locked Python dependencies of the web app: the `web` group, and each
 # extra that KATRA_EXTRAS names, separated by spaces: `bedrock` for the
@@ -27,20 +50,19 @@ RUN npm run build \
 # The empty directories let the build backend record the `katra`
 # distribution, whose version the execution identity reads. The code comes
 # into the final stage in the last layer.
-# Then the build deletes each listed path of `[tool.katra.image-cuts]` in
-# pyproject.toml: package files that the app does not load (ADR 0161). `rm`
-# stops the build when a listed path does not exist.
+# Then src/image_cuts.py deletes each listed path of `[tool.katra.image-cuts]`
+# in pyproject.toml: package files that the app does not load (ADR 0161). It
+# stops the build when a listed path or a kept folder does not exist.
 FROM python:3.13-slim-bookworm@sha256:f0fa218d5b06f9b9235024fa061cde2cb141f726de52134471053d2d9b5324a3 AS python-deps
 COPY --from=ghcr.io/astral-sh/uv:0.11.29@sha256:eb2843a1e56fd9e30c7276ce1a52cba86e64c7b385f5e3279a0e08e02dd058fc /uv /usr/local/bin/uv
 ARG KATRA_EXTRAS=""
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never
 WORKDIR /app
-COPY pyproject.toml uv.lock LICENSE LICENSE-CC-BY-SA-4.0.txt NOTICE ./
+COPY pyproject.toml uv.lock LICENSE LICENSE-CC-BY-SA-4.0.txt NOTICE src/image_cuts.py ./
 RUN mkdir -p src/katra config diagram_reader domains frameworks prompts \
     && for extra in $KATRA_EXTRAS; do set -- "$@" --extra "$extra"; done \
     && uv sync --frozen --no-cache --no-default-groups --group web "$@" \
-    && .venv/bin/python -c 'import sysconfig, tomllib; site = sysconfig.get_path("purelib"); cuts = tomllib.load(open("pyproject.toml", "rb"))["tool"]["katra"]["image-cuts"]; print(*(f"{site}/{cut}" for cut in cuts), sep="\n")' > /tmp/cuts \
-    && xargs -d '\n' rm -r -- < /tmp/cuts
+    && .venv/bin/python image_cuts.py
 
 # The image. The base image already holds libstdc++6 and libgcc-s1, which the
 # Node runtime needs, so this layer installs no package. It makes the user of
@@ -55,6 +77,7 @@ RUN groupadd --system --gid 10001 katra \
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY --from=python-deps /app/.venv /app/.venv
 COPY --from=node /reader/dist /app/diagram_reader/dist
+COPY --from=decoder /decoder/out /app/image_decoder/target/x86_64-unknown-linux-musl/release
 COPY . /app
 
 # The image listens on each address of the container and keeps the default

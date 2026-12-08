@@ -71,6 +71,7 @@ from katra.questions import question_fallback
 from katra.report_changes import report_changes
 from katra.report_conditions import conditions, corrected_findings
 from katra.report_marks import (
+    ADDED_BY_ANALYST,
     NO_EVIDENCE_LINE,
     refused_count_line,
     rest_only_lines,
@@ -82,6 +83,7 @@ from katra.report_marks import (
 )
 from katra.sources import ANSWERS_LABEL
 from katra.system_model import ELEMENT_TYPE_NOUNS
+from katra.visible_text import visible_values
 from webapp.cell import Cell
 from webapp.login import recent_login_fields, shown
 from webapp.page import (
@@ -163,6 +165,12 @@ def unit_rows(report: Report) -> dict[str, list[dict[str, str]]]:
     return rows
 
 
+def _page_json(value: object) -> str:
+    """``value`` as :func:`~webapp.page.script_json` writes it, with each
+    string :func:`~katra.visible_text.visible`."""
+    return script_json(visible_values(value))
+
+
 def render_report(
     report: Report,
     state: AnswerState,
@@ -199,7 +207,12 @@ def render_report(
     page the first-run route sends people to. The payload goes through
     :func:`~webapp.page.script_json`, the same function every other value
     landing in a script block goes through, rather than through a rule this
-    file keeps for itself.
+    file keeps for itself. Each string of a payload that the page only shows
+    goes through :func:`~katra.visible_text.visible` first, so the page shows
+    each character of :data:`~katra.visible_text.SHOWN_AS_CODE_POINT`, such
+    as an invisible character or an emoji, as its code point.
+    The questions and the answers stay exact, because the page posts their
+    values back to the answer and correction routes.
 
     A viewer that lost its payload placeholder raises at
     :func:`~webapp.page.render` rather than serving a report of nothing.
@@ -215,20 +228,21 @@ def render_report(
             "recent_login.js",
             "answer_editor.js",
             "question_list.js",
+            "model_diagram.js",
             "report_view.js",
         ),
         workspace_style=WORKSPACE_STYLE,
         sidebar=SIDEBAR,
         theme=THEME_SCRIPT,
-        answer_limits=script_json(dict(ANSWER_LIMITS)),
-        facet_answers=script_json(list(FACET_ANSWERS)),
-        report=script_json(report.model_dump(mode="json")),
-        controls=script_json([entry.model_dump(mode="json") for entry in controls]),
-        controls_summary=script_json(section_summary(controls)),
-        ruling_lists=script_json(dict(RULING_LISTS)),
-        report_marks=script_json(_marks_payload(report)),
-        units=script_json(unit_rows(report)),
-        fixes=script_json(
+        answer_limits=_page_json(dict(ANSWER_LIMITS)),
+        facet_answers=_page_json(list(FACET_ANSWERS)),
+        report=_page_json(report.model_dump(mode="json")),
+        controls=_page_json([entry.model_dump(mode="json") for entry in controls]),
+        controls_summary=_page_json(section_summary(controls)),
+        ruling_lists=_page_json(dict(RULING_LISTS)),
+        report_marks=_page_json(_marks_payload(report)),
+        units=_page_json(unit_rows(report)),
+        fixes=_page_json(
             fixes_by_framework(
                 report.analyses,
                 report.system_model,
@@ -236,14 +250,14 @@ def render_report(
             )
         ),
         fact_questions=script_json(asked["fact_questions"]),
-        question_fallback=script_json(question_fallback(report.analyses).to_json()),
+        question_fallback=_page_json(question_fallback(report.analyses).to_json()),
         link_questions=script_json(asked["link_questions"]),
-        final=script_json(asked["final"]),
-        settled_kinds=script_json(sorted(SETTLED_UNRECONCILED_KINDS)),
-        asks=script_json(state.asks),
-        resumed_by=script_json(asked["resumed_by"]),
-        parent_run=script_json(parent),
-        recent_login=script_json(recent_login),
+        final=_page_json(asked["final"]),
+        settled_kinds=_page_json(sorted(SETTLED_UNRECONCILED_KINDS)),
+        asks=_page_json(state.asks),
+        resumed_by=_page_json(asked["resumed_by"]),
+        parent_run=_page_json(parent),
+        recent_login=_page_json(recent_login),
         corrections=script_json(
             _corrections_payload(
                 report,
@@ -264,10 +278,10 @@ def render_report(
             if not state.final and state.resumed_by is None
             else {}
         ),
-        provenance=script_json(
+        provenance=_page_json(
             _provenance_payload(report, state.answers.facts, state.shown, state.skipped)
         ),
-        changes=script_json(
+        changes=_page_json(
             {
                 "findings": [
                     change.to_json() | {"line": change_line(change)}
@@ -277,24 +291,24 @@ def render_report(
             if previous is not None
             else {}
         ),
-        severity_order=script_json(list(SEVERITY_ORDER)),
-        verdict_labels=script_json(dict(VERDICT_LABELS)),
-        unit_verdict_words=script_json(dict(UNIT_VERDICT_WORDS)),
-        report_words=script_json(island_tables(REPORT_WORDS)),
-        element_type_nouns=script_json(dict(ELEMENT_TYPE_NOUNS)),
-        assumed_zones=script_json(sorted(report.system_model.assumed_zone_elements())),
-        mermaid=script_json(styled_mermaid(report.system_model)),
-        element_hues=script_json(element_hues(report.system_model)),
-        lanes=script_json(
+        severity_order=_page_json(list(SEVERITY_ORDER)),
+        verdict_labels=_page_json(dict(VERDICT_LABELS)),
+        unit_verdict_words=_page_json(dict(UNIT_VERDICT_WORDS)),
+        report_words=_page_json(island_tables(REPORT_WORDS)),
+        element_type_nouns=_page_json(dict(ELEMENT_TYPE_NOUNS)),
+        assumed_zones=_page_json(sorted(report.system_model.assumed_zone_elements())),
+        mermaid=_page_json(styled_mermaid(report.system_model)),
+        element_hues=_page_json(element_hues(report.system_model)),
+        lanes=_page_json(
             {name: package.id_rule.lane_field for name, package in PACKAGES.items()}
         ),
-        gaps=script_json(
+        gaps=_page_json(
             [
                 gap.to_json()
                 for gap in gaps(report.system_model, report.assertion_catalog)
             ]
         ),
-        names=script_json(
+        names=_page_json(
             reference_labels(
                 report.system_model,
                 report.assertion_catalog,
@@ -309,8 +323,9 @@ def _marks_payload(report: Report) -> dict[str, object]:
     By framework, the payload holds the "Based on" line of each claim, the
     marks of the quotes that left each claim's grounds, the count of those
     quotes, and the Sources that some findings rest on alone. It also holds
-    the mark of each stated control that no Source states, and the mark of a
-    ruling that quotes no evidence line.
+    the mark of each stated control that no Source states, the mark of a
+    ruling that quotes no evidence line, and the words of the mark on each
+    element that the analyst added.
     """
     sources = {
         block.framework: sources_by_claim(
@@ -320,6 +335,7 @@ def _marks_payload(report: Report) -> dict[str, object]:
     }
     return {
         "no_evidence_line": NO_EVIDENCE_LINE,
+        "analyst_added": ADDED_BY_ANALYST,
         "sources": {
             framework: {claim: sources_line(entry) for claim, entry in found.items()}
             for framework, found in sources.items()

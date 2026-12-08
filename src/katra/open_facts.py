@@ -23,6 +23,7 @@ from dataclasses import dataclass
 from katra.analysis import ControlAttribute, held_state, held_text
 from katra.assertions import (
     REGISTRY,
+    Assertion,
     AssertionCatalog,
     PredicateName,
     answered,
@@ -151,18 +152,31 @@ def reference_labels(
 def _assertion_statement(
     identity: str, names: Mapping[str, str], catalog: AssertionCatalog
 ) -> str:
-    """A stated assertion row as words: its subject, its meaning and its value.
-
-    A reference value names a subject, so it reads as that subject's label.
-    """
-    subjects = {subject.id: subject.label for subject in catalog.subjects}
+    """A stated assertion row as words: its subject, its meaning and its value
+    (:func:`value_label`)."""
+    subjects = subject_labels(catalog)
     row = next(entry for entry in catalog.entries if assertion_id(entry) == identity)
     predicate = table_entry(REGISTRY, row.predicate)
     subject = subjects.get(row.subject) or names.get(row.subject, row.subject)
-    value = row.value
-    if predicate.value == "reference":
-        value = subjects.get(value) or names.get(value, value)
+    value = value_label(row, names, subjects)
     return f"{subject}: {predicate.meaning} \u2014 {value}"
+
+
+def subject_labels(catalog: AssertionCatalog) -> dict[str, str]:
+    """Each subject of ``catalog``, by its ID, as its label."""
+    return {subject.id: subject.label for subject in catalog.subjects}
+
+
+def value_label(
+    row: Assertion, names: Mapping[str, str], subjects: Mapping[str, str]
+) -> str:
+    """A row's value as words. A reference value names a subject, so it reads
+    as that subject's label in ``subjects``, or as the element's name in
+    ``names``; any other value reads as itself. A stated row's words and the
+    lines of a conflict between Sources both read it."""
+    if table_entry(REGISTRY, row.predicate).value != "reference":
+        return row.value
+    return subjects.get(row.value) or names.get(row.value, row.value)
 
 
 #: The question an attribute asks where the plain form reads badly: of one
@@ -243,7 +257,7 @@ def assertion_label(
     asked = read_assertion_id(identity)
     if catalog is None or asked is None:
         return UNWORDED_ASSERTION
-    subjects = {subject.id: subject.label for subject in catalog.subjects}
+    subjects = subject_labels(catalog)
     for entry in catalog.entries:
         name = parse_predicate(entry.predicate)
         if name is None:

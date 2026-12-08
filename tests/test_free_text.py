@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import json
 import sys
-import unicodedata
 from pathlib import Path
 
 import pytest
@@ -26,7 +25,7 @@ from katra.free_text import free_text_fault, free_text_faults
 from katra.jobs import PipelineCompleted
 from katra.open_facts import group_of
 from katra.questions import fact_questions
-from katra.sources import FORMATTING_CATEGORIES
+from katra.sources import refused_in_a_name
 from katra.validation import QUOTING_FIELDS, parse_and_validate
 from tests.factories import (
     DEFAULT_DESCRIPTION_LABEL,
@@ -60,13 +59,17 @@ BASELINES = Path(__file__).resolve().parent.parent / "evals" / "baselines"
             rejected_because="evidence",
             reason="Mitigated by the \u202egateway\u202c.",
         ),
+        ProposedVerdict(
+            rejected_because="evidence",
+            reason="Locked \U0001f512 behind the gateway.",
+        ),
     ],
-    ids=["address-in-a-subject", "bidi-in-a-reason"],
+    ids=["address-in-a-subject", "bidi-in-a-reason", "emoji-in-a-reason"],
 )
 def test_a_ruling_the_free_text_rule_refuses_goes_to_the_re_ask(verdict):
-    """A critic ruling that holds an address or a bidi control never reaches
-    the report or a Fact Question: the review sends it to the bounded re-ask,
-    and the report holds the re-ask's ruling and one mark."""
+    """A critic ruling that holds an address, a bidi control or an emoji never
+    reaches the report or a Fact Question: the review sends it to the bounded
+    re-ask, and the report holds the re-ask's ruling and one mark."""
     replies = happy_replies()
     replies[CRITIC] = claims_json(sample_ruling("S-01", verdict=verdict))
     replies[RECRITIC] = claims_json(sample_ruling("S-01"))
@@ -84,6 +87,7 @@ def test_a_ruling_the_free_text_rule_refuses_goes_to_the_re_ask(verdict):
     assert not any("evil.example" in label for label in labels)
     assert "evil.example" not in report.model_dump_json()
     assert "\u202e" not in report.model_dump_json()
+    assert "\U0001f512" not in report.model_dump_json()
     assert [mark.kind for mark in block(report).unreconciled_rulings] == [
         "refused-text"
     ]
@@ -97,10 +101,50 @@ def test_a_ruling_the_free_text_rule_refuses_goes_to_the_re_ask(verdict):
         "Two\nlines",
         "A tab\there",
         "Private \ue000 use",
+        "Ideographic\U000e0100selector",
+        "Locked \U0001f512",
+        "Skin tone \U0001f44d\U0001f3fd",
+        "Red \u2764\ufe0f heart",
+        "Keycap 1\ufe0f\u20e3",
+        "Text style \u26a0\ufe0e",
+        "Vault \u2194 DB",
+        "Done \u2714",
+        "Bin \U0001f5d1",
+        "Hangul\u3164filler",
+        "Grapheme\u034fjoiner",
     ],
 )
-def test_the_allowlist_refuses_control_and_format_characters(text):
+def test_the_allow_list_refuses_control_and_format_characters(text):
     assert "holds the character" in free_text_fault(text)
+
+
+@pytest.mark.parametrize(
+    ("text", "code"),
+    [
+        ("Vault \u2194 DB", "U+2194"),
+        ("Done \u2714", "U+2714"),
+        ("Stop \u203c", "U+203C"),
+        ("Note \u2139", "U+2139"),
+        ("Locked \U0001f512", "U+1F512"),
+    ],
+)
+def test_the_reason_of_an_emoji_names_it_by_code_point_and_offers_a_plain_sign(
+    text, code
+):
+    """A model reads the reason in its re-ask. The reason says that the
+    service treats the character as an emoji, and never holds the character."""
+    reason = free_text_fault(text)
+    assert f"holds the character {code}, which the service treats as an emoji" in (
+        reason
+    )
+    assert "\u2192 (U+2192)" in reason
+    assert text[-1] not in reason
+
+
+def test_the_reason_of_another_character_names_its_category():
+    reason = free_text_fault("Zero\u200bwidth")
+    assert reason.startswith("holds the character U+200B (category Cf);")
+    assert "treats as an emoji" not in reason
 
 
 @pytest.mark.parametrize(
@@ -129,6 +173,7 @@ def test_an_address_is_refused(text):
         "The chat uses socket.io over the `flow:a>b>chat` flow.",
         "Rotate keys every 90 days; use TLS 1.3 (RFC 8446) — not 1.0.",
         "Café résumé naïve 日本語 ≤ ≥ → ✓",
+        "Acme\u00ae Cloud\u2122 \u00a9 2026, step #1 * 2",
         "A no-break\u00a0space",
         "Annotate with @Transactional.",
         "Callback URLs can start with http:// as well as https://.",
@@ -139,15 +184,15 @@ def test_honest_text_passes(text):
     assert free_text_fault(text) is None
 
 
-def test_the_allowlist_refuses_each_character_a_label_refuses():
+def test_the_allow_list_refuses_each_character_a_label_refuses():
     """The label rule of :mod:`katra.sources` refuses each control and
-    formatting character and each line terminator; the free-text rule
-    refuses each of them too."""
+    formatting character, each character that a report shows as its code
+    point, and each line terminator; the free-text rule refuses each of them
+    too."""
     refused_by_labels = [
         char
         for char in map(chr, range(sys.maxunicode + 1))
-        if unicodedata.category(char) in FORMATTING_CATEGORIES
-        or f"a{char}b".splitlines() != [f"a{char}b"]
+        if refused_in_a_name(char) or f"a{char}b".splitlines() != [f"a{char}b"]
     ]
 
     assert [char for char in refused_by_labels if free_text_fault(char) is None] == []
@@ -239,6 +284,14 @@ def test_a_lane_batch_with_an_address_fails_its_schema():
         ThreatProposals.model_validate_json(claims_json(phishing))
 
 
+def test_a_lane_batch_with_an_emoji_fails_its_schema():
+    """The node's schema re-ask names the place of the emoji."""
+    pictured = sample_proposal(title="Locked \U0001f512 store")
+
+    with pytest.raises(ValidationError, match=r"claims\.0\.title"):
+        ThreatProposals.model_validate_json(claims_json(pictured))
+
+
 def test_a_batch_read_back_from_state_is_not_judged_again():
     phishing = sample_proposal(
         mitigations=[Mitigation(summary="Verify the fix", detail=PHISHING)]
@@ -272,6 +325,18 @@ def _named(name: str) -> dict:
 
 def test_an_extracted_name_with_a_bidi_override_goes_to_the_repair():
     model, issues = parse_and_validate(_named("Web \u202eApp"), normalize_ids=True)
+
+    refused = [issue for issue in issues if issue.code == "refused-text"]
+    assert model is not None
+    assert [(issue.element_id, issue.field) for issue in refused] == [
+        (model.processes[0].id, "name")
+    ]
+
+
+def test_an_extracted_name_with_an_ideographic_selector_goes_to_the_repair():
+    """A report shows the selector as its code point, so the gate refuses the
+    name, names the element, and the repair stays on it."""
+    model, issues = parse_and_validate(_named("Web App\U000e0100"), normalize_ids=True)
 
     refused = [issue for issue in issues if issue.code == "refused-text"]
     assert model is not None

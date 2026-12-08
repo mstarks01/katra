@@ -40,7 +40,7 @@ from collections.abc import (
     Mapping,
     Sequence,
 )
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from functools import partial
 from time import monotonic
@@ -93,6 +93,7 @@ from katra.job_controls import (
 from katra.links import MAX_HELD_LINKS
 from katra.owner_files import FileAdmission, OwnerFile
 from katra.prompt_bounds import PromptBounds
+from katra.readings import ReadingRow, TypedDfd, is_reading_id
 from katra.report import (
     SCHEMA_VERSION,
     FrameworkSelection,
@@ -1272,6 +1273,14 @@ class WorkStore(JobStore, Protocol):
         """
         ...
 
+    async def add_image(
+        self, file: OwnerFile, png: bytes, *, limit: int
+    ) -> FileAdmission:
+        """Keep the image Owner File ``file`` and its decoded PNG ``png``, as
+        :meth:`add_file` keeps a text (ADR 0164). ``file.sha256`` must be the
+        digest of ``png``."""
+        ...
+
     async def owned_files(self, owner_id: str) -> list[OwnerFile]:
         """Every Owner File of the owner, the newest first."""
         ...
@@ -1283,15 +1292,159 @@ class WorkStore(JobStore, Protocol):
 
         ``None`` too where the file is another owner's, so an ID tells
         nothing about another owner. A text whose digest does not match its
-        row raises.
+        row raises. An image file holds no text, so it gives ``None`` too.
         """
         ...
 
+    async def image_file(self, file_id: str, owner_id: str) -> OwnerFile | None:
+        """The row of the owned image file, or ``None``, with no read of its
+        PNG. Another owner's file and a text file give ``None`` too."""
+        ...
+
+    async def file_png(
+        self, file_id: str, owner_id: str
+    ) -> tuple[OwnerFile, bytes] | None:
+        """The owned image file and its PNG, or ``None``, as
+        :meth:`file_text` reads a text file. A text file gives ``None``."""
+        ...
+
     async def delete_file(self, file_id: str, owner_id: str) -> bool:
-        """Delete the owned Owner File and its text, and keep nothing.
+        """Delete the owned Owner File, its text or its image, and its readings,
+        and keep nothing.
 
         False where the owner holds no such file. A job that used the file
         keeps its own copy, so a delete changes no job.
+        """
+        ...
+
+    async def add_reading(self, row: ReadingRow) -> None:
+        """Keep the reading row ``row`` (ADR 0164).
+
+        The image name of a direct upload becomes a Source label. So this
+        raises :class:`ValueError` where a Source refuses the name as a label.
+        It also raises where ``row`` is not a draft, because the store keeps
+        the row's typed DFD as its draft of the model's read, which decides
+        each ``origin`` (:meth:`edit_reading`). It raises where the owner holds
+        no account and where ``row`` names no image Owner File of its owner.
+        A file holds one confirmed reading and one draft at most: a draft of a
+        file takes the place of the file's draft in the same transaction,
+        because a second "read again" replaces the draft, and only a confirm
+        makes a confirmed reading.
+        """
+        ...
+
+    async def file_readings(self, file_id: str, owner_id: str) -> list[ReadingRow]:
+        """The reading rows of the owned file ``file_id``, the confirmed row
+        first. Another owner's file has none."""
+        ...
+
+    async def edit_reading(
+        self, reading_id: str, file_id: str | None, owner_id: str, dfd: TypedDfd
+    ) -> ReadingRow | None:
+        """Write the edited ``dfd`` to the owned draft ``reading_id`` of the
+        file ``file_id``, or of a direct upload where ``file_id`` is
+        ``None``, and give the row. ``None`` where no such draft is held, so
+        another owner's ID reads as a missing one.
+
+        The store keeps the draft that :func:`~katra.readings.flatten` wrote
+        from the model's read, and decides the ``origin`` of each item from it
+        (:func:`~katra.reading_origins.decided_origins`). The origin that
+        ``dfd`` sends is ignored.
+        """
+        ...
+
+    async def confirm_reading(
+        self,
+        reading_id: str,
+        file_id: str | None,
+        owner_id: str,
+        dfd: TypedDfd,
+        *,
+        confirmed_by: str,
+        now: datetime,
+    ) -> ReadingRow | None:
+        """Confirm the owned reading ``reading_id`` of the file ``file_id``,
+        or of a direct upload where ``file_id`` is ``None``, as ``dfd`` by
+        the account ``confirmed_by`` at ``now``, and give the row (ADR 0164).
+        ``None`` where no such reading is held.
+
+        The confirm of a draft deletes the file's confirmed row in the same
+        transaction. The store decides the ``origin`` of each item, as
+        :meth:`edit_reading` does. Raises
+        :class:`~katra.readings.NotConfirmable` where the reading is held and
+        ``dfd`` is not confirmable (:func:`~katra.readings.confirmed`).
+        """
+        ...
+
+    async def discard_reading(
+        self, reading_id: str, file_id: str, owner_id: str
+    ) -> bool:
+        """Delete the owned draft ``reading_id`` of the file ``file_id``.
+        False where no such draft is held."""
+        ...
+
+    async def direct_reading(
+        self, reading_id: str, owner_id: str, now: datetime
+    ) -> ReadingRow | None:
+        """The owner's direct upload's reading ``reading_id``, a draft or a
+        confirmed one, or ``None``. ``None`` too for a reading of an Owner
+        File, another owner's reading, and a row at ``now`` past
+        :data:`~katra.readings.DIRECT_READING_LIFETIME`, so an ID tells
+        nothing about another owner."""
+        ...
+
+    async def remove_direct_reading(
+        self, reading_id: str, owner_id: str, now: datetime
+    ) -> bool:
+        """Delete the owner's direct upload's reading ``reading_id`` in any
+        state (ADR 0164). False where no such row is held, and for a row past
+        :data:`~katra.readings.DIRECT_READING_LIFETIME` at ``now``. A reading
+        of an Owner File goes only with a discard, a confirm or its file."""
+        ...
+
+    async def confirmed_reading(
+        self, reading_id: str, owner_id: str, now: datetime
+    ) -> tuple[ReadingRow, str] | None:
+        """The owner's confirmed reading and the label of its Source, or
+        ``None``.
+
+        The label is the name of the reading's Owner File, or the name of the
+        image of a direct upload. ``None`` too for a draft, another owner's
+        reading, and a direct upload's reading at ``now`` past
+        :data:`~katra.readings.DIRECT_READING_LIFETIME`, so an ID tells
+        nothing about another owner.
+        """
+        ...
+
+    async def sweep_readings(self, now: datetime) -> int:
+        """Delete each direct upload's reading that is past
+        :data:`~katra.readings.DIRECT_READING_LIFETIME` at ``now``, and give
+        how many. A Files reading lasts as long as its Owner File."""
+        ...
+
+    async def reserve_reading(
+        self, reading_id: str, owner_id: str, tokens: int, *, budget: BudgetPolicy
+    ) -> Admission:
+        """Check ``tokens`` against the owner's token window and keep the usage
+        row of the reading ``reading_id``, as one step (ADR 0164).
+
+        The step takes the lock of :meth:`reserve`, so a reading and a job
+        cannot both pass the window together. :func:`check_tokens` decides,
+        over the owner's jobs and readings and the account's Limit Override.
+        A disabled account gets ``account_disabled`` and an ID that a row
+        already holds gets ``duplicate``. Only an ``admitted`` outcome keeps
+        the row, from :func:`reading_usage`.
+        """
+        ...
+
+    async def settle_reading(
+        self, reading_id: str, *, measured: int | None, status: JobStatus
+    ) -> None:
+        """End the usage row of the reading ``reading_id`` with ``status``.
+
+        ``measured`` replaces the reservation where the call measured its
+        tokens. ``None`` keeps the reservation, as a failed call that measured
+        nothing keeps it. A row that does not exist raises :class:`LookupError`.
         """
         ...
 
@@ -1434,11 +1587,17 @@ def check_save(
 
 @dataclass(frozen=True)
 class UsageRow:
-    """What admission still reads of a deleted job (ADR 0066).
+    """What admission still reads of a deleted job (ADR 0066), or the tokens
+    of one image reading (ADR 0164).
 
     A delete removes a job's content and keeps this row, so an owner cannot
     delete jobs to reset the rate limit, the token budgets or the rule that a
     job takes one follow-up. No read serves it, and the job reads as missing.
+
+    A reading writes a row under its reading ID when it reserves its tokens,
+    and a delete of the reading keeps the row, so a delete does not reset the
+    token budgets either. :func:`counts_as_a_job` keeps such a row out of the
+    rate limit: a reading spends tokens and starts no job.
     """
 
     job_id: str
@@ -1450,11 +1609,36 @@ class UsageRow:
     parent_id: str | None
 
 
+def reading_usage(reading_id: str, owner_id: str, tokens: int) -> UsageRow:
+    """The usage row of a reading that reserves ``tokens`` now (ADR 0164).
+
+    It is ``failed`` and unmeasured until the reading settles it, so the row
+    of a reading that a crash stops keeps its reservation, ends with no
+    restart scan, and counts only inside its window, as each terminal row
+    does.
+    """
+    return UsageRow(
+        job_id=reading_id,
+        owner_id=owner_id,
+        created_at=datetime.now(UTC),
+        reserved_tokens=tokens,
+        measured_tokens=None,
+        status="failed",
+        parent_id=None,
+    )
+
+
+def counts_as_a_job(job: Envelope | UsageRow) -> bool:
+    """Whether the rate limit counts ``job``: every job, and no usage row of
+    an image reading. Both stores reach it through :func:`check_bounds`."""
+    return not (isinstance(job, UsageRow) and is_reading_id(job.job_id))
+
+
 def holds_a_slot(job: Envelope | UsageRow) -> bool:
     """Whether ``job`` holds one of its owner's in-flight slots: it has not
-    :func:`ended`. A usage row holds none, because a store deletes only a job
-    that has ended. A store also keeps a job whose child holds a slot
-    (ADR 0107)."""
+    :func:`ended`. A usage row holds none: a store deletes only a job that has
+    ended, and the row of an image reading counts tokens and holds no slot. A
+    store also keeps a job whose child holds a slot (ADR 0107)."""
     return not isinstance(job, UsageRow) and not ended(job)
 
 
@@ -1539,30 +1723,54 @@ def check_bounds(
     if active >= ceiling:
         return applied(outcome="at_ceiling", active=active)
 
-    started = sum(1 for job in held if job.created_at >= since)
+    started = sum(1 for job in held if job.created_at >= since and counts_as_a_job(job))
     if started >= budget.max_jobs_per_window:
         return applied(outcome="over_rate", active=active)
 
+    tokens = check_tokens(
+        record.reserved_tokens, held, other_tokens=other_tokens, budget=budget
+    )
+    return replace(
+        tokens,
+        active=active,
+        ceiling=ceiling,
+        waits=tokens.outcome == "admitted" and running + waiting >= places,
+    )
+
+
+def check_tokens(
+    tokens: int,
+    held: Iterable[Envelope | UsageRow],
+    *,
+    other_tokens: int,
+    budget: BudgetPolicy,
+) -> Admission:
+    """Check ``tokens`` against the owner's and the install's token budgets,
+    over the owner's jobs and readings ``held``.
+
+    **The one reader of the token bounds.** :func:`check_bounds` asks it for
+    a job, and a store asks it for an image reading inside the same atomic
+    step as a job's admission (ADR 0164). ``other_tokens`` is what every other
+    owner spent inside the window. The owner's budget comes first, so a
+    refusal names the bound that the owner can change.
+    """
+    since = budget.window_start()
+    applied = partial(
+        Admission, active=0, max_owner_tokens=budget.max_tokens_per_window
+    )
     owner_tokens = spent_tokens(
         (job.reserved_tokens, job.measured_tokens)
         for job in held
         if job.created_at >= since
     )
-    if owner_tokens + record.reserved_tokens > budget.max_tokens_per_window:
-        return applied(
-            outcome="over_owner_budget", active=active, owner_tokens=owner_tokens
-        )
-
+    if owner_tokens + tokens > budget.max_tokens_per_window:
+        return applied(outcome="over_owner_budget", owner_tokens=owner_tokens)
     global_tokens = owner_tokens + other_tokens
     outcome: AdmissionOutcome = "admitted"
-    if global_tokens + record.reserved_tokens > budget.global_max_tokens_per_window:
+    if global_tokens + tokens > budget.global_max_tokens_per_window:
         outcome = "over_global_budget"
     return applied(
-        outcome=outcome,
-        active=active,
-        owner_tokens=owner_tokens,
-        global_tokens=global_tokens,
-        waits=outcome == "admitted" and running + waiting >= places,
+        outcome=outcome, owner_tokens=owner_tokens, global_tokens=global_tokens
     )
 
 

@@ -12,9 +12,10 @@ from pathlib import Path
 
 import pytest
 
-from katra import deployment
+from katra import deployment, execution, sandbox, sandbox_runner
 from katra.diagrams import (
     BUNDLE,
+    NODE_FLOOR,
     Arrow,
     DiagramEdges,
     DiagramPart,
@@ -28,10 +29,12 @@ from katra.diagrams import (
 from katra.execution import seed_state
 from katra.graph import STATE_DIAGRAM_READINGS, STATE_INPUT_TEXT
 from katra.mermaid import model_mermaid
+from katra.readings import dfd_text
 from katra.resilience import load_resilience
 from katra.sources import Source, render_sources
+from katra.system_model import UNKNOWN, Assumption
 from katra.validation import validate
-from tests.factories import valid_model
+from tests.factories import reading_source, valid_model, valid_reading
 from tests.test_sources import DIAGRAM_HEADERS, lines_outside_fences
 from webapp.main import prepare_diagram_reader
 
@@ -45,16 +48,28 @@ ARCHITECTURE = """architecture-beta
 """
 
 
-def _ran(stdout: str = "", code: int = 0, raises: BaseException | None = None):
-    """A fake ``subprocess.run`` that raises ``raises``, or ends with ``code``
-    and prints ``stdout``."""
+def _ran(
+    stdout: str = "",
+    code: int = 0,
+    raises: BaseException | None = None,
+    stderr: str = "",
+):
+    """A fake :func:`katra.sandbox_runner.run` that raises ``raises``, or
+    ends with ``code`` and prints ``stdout`` and ``stderr``."""
 
-    def run(argv, **kwargs):
+    def run(parser, argv, data, limits, **kwargs):
         if raises is not None:
             raise raises
-        return subprocess.CompletedProcess(argv, code, stdout=stdout, stderr="")
+        return subprocess.CompletedProcess(
+            argv, code, stdout=stdout.encode(), stderr=stderr.encode()
+        )
 
     return run
+
+
+def _failed_npm(argv, **kwargs):
+    """A fake ``subprocess.run`` of npm that cannot start."""
+    raise PermissionError(13, "Permission denied")
 
 
 #: A structure of the probe's flowchart, as ``read.mjs`` prints it.
@@ -101,8 +116,8 @@ def edges(reading: DiagramStructure) -> list[tuple[str, str, str, str, int | Non
 
 
 #: Each outcome of :func:`read_diagram` on the probe's flowchart that is not a
-#: structure: the fake ``subprocess.run`` that gives it, and what the fault
-#: names.
+#: structure: the fake :func:`katra.sandbox_runner.run` that gives it, and what
+#: the fault names.
 FAULTS = {
     "refused": (_ran(stdout=json.dumps({"refused": "boom"})), "refused a valid"),
     "a crash with no output": (_ran(code=1), "no reading"),
@@ -113,9 +128,16 @@ FAULTS = {
         _ran(stdout=json.dumps({"structure": {"kind": "flowchart"}})),
         "wrong shape",
     ),
-    "a missing node": (_ran(raises=FileNotFoundError("node")), "install Node"),
     "a missing file of the reader": (_ran(code=3), "npm run build"),
-    "a node that cannot run": (
+    "a node older than the floor": (
+        _ran(code=9, stderr="node: bad option: --permission"),
+        f"Node {NODE_FLOOR} or newer",
+    ),
+    "a sandbox that cannot start": (
+        _ran(code=sandbox.FAULT_EXIT, stderr="the sandbox of the reader cannot start"),
+        "the sandbox of the reader cannot start",
+    ),
+    "a reader that cannot start": (
         _ran(raises=PermissionError(13, "Permission denied")),
         "Permission denied",
     ),
@@ -240,7 +262,10 @@ class TestTheReader:
         assert names(reading) == ["A & B <b>", "C & D &#"]
         assert [edge[2] for edge in edges(reading)] == ['x "y"']
 
-    def test_the_docs_and_ci_state_the_node_floor_of_the_lock(self):
+    def test_the_docs_and_ci_state_the_node_floor(self):
+        """The floor is the higher of the floor of the lock and
+        :data:`NODE_FLOOR`, the first release with ``--permission``. CI and
+        the image run the release of ``.node-version``, at or above it."""
         lock = json.loads(Path("diagram_reader/package-lock.json").read_text())
         ranges = [
             engines["node"]
@@ -249,7 +274,10 @@ class TestTheReader:
         ]
         floors = [re.fullmatch(r">=\s*v?(\d+(?:\.\d+)*)", r) for r in ranges]
         assert all(floors), "a Node range in the lock is not a plain >= floor"
-        floor = max((*map(int, f.group(1).split(".")), 0, 0)[:3] for f in floors)
+        floor = max(
+            (*map(int, version.split(".")), 0, 0)[:3]
+            for version in (NODE_FLOOR, *(f.group(1) for f in floors))
+        )
         stated = {
             version
             for doc in ("README.md", "docs/First-Run.md", "docs/HTTP-API.md")
@@ -259,7 +287,8 @@ class TestTheReader:
         }
         assert stated == {".".join(map(str, floor[:2]))}
         ci = Path("diagram_reader/.node-version").read_text().strip()
-        assert ci == ".".join(map(str, floor))
+        assert re.fullmatch(r"\d+\.\d+\.\d+", ci)
+        assert tuple(map(int, ci.split("."))) >= floor
 
     def test_mermaid_and_the_reader_share_one_parser(self):
         lock = json.loads(Path("diagram_reader/package-lock.json").read_text())
@@ -359,8 +388,43 @@ class TestTheReader:
         reading = read_diagram("flowchart LR\n  a --> b\n")
         assert reading == DiagramRefusal(refused="PATH", cause="reader")
 
-    def test_a_missing_node_raises_with_the_install_step(self, monkeypatch):
-        monkeypatch.setattr(subprocess, "run", _ran(raises=FileNotFoundError("node")))
+    @staticmethod
+    def _reader(tmp_path, monkeypatch, script: str) -> None:
+        """Put ``script`` in the place of the reader's bundle."""
+        (tmp_path / BUNDLE).parent.mkdir()
+        (tmp_path / BUNDLE).write_text(script)
+        monkeypatch.setattr(deployment, "DEFAULT_DIAGRAM_READER_DIR", tmp_path)
+
+    def test_a_reader_that_writes_past_its_output_limit_gives_no_reading(
+        self, tmp_path, monkeypatch
+    ):
+        """The service keeps no more of the reader's stdout than the largest
+        reading of the diagram, so a last line past the limit is no
+        reading."""
+        self._reader(
+            tmp_path,
+            monkeypatch,
+            'process.stdout.write("x".repeat(1_000_000) + "\\n");\n'
+            'console.log(JSON.stringify({ refused: "the last line" }));\n',
+        )
+        reading = read_diagram("flowchart LR\n  a --> b\n")
+        assert reading.cause == "reader"
+        assert reading.refused.endswith("and no reading")
+
+    def test_a_last_line_too_deep_to_parse_gives_no_reading(
+        self, tmp_path, monkeypatch
+    ):
+        """A JSON line nested deeper than the parser reads is no reading. The
+        line of 20,000 brackets is inside the output limit of a diagram of
+        1,013 bytes."""
+        self._reader(tmp_path, monkeypatch, 'console.log("[".repeat(20_000));\n')
+        reading = read_diagram("flowchart LR\n" + "  a --> b\n" * 100)
+        assert reading == DiagramRefusal(
+            refused="the reader ended with code 0 and no reading", cause="reader"
+        )
+
+    def test_a_missing_node_raises_with_the_install_step(self, tmp_path, monkeypatch):
+        monkeypatch.setenv("PATH", str(tmp_path))
         with pytest.raises(DiagramReaderMissing, match="install Node"):
             read_diagram("flowchart LR\n  a --> b\n")
 
@@ -373,15 +437,15 @@ class TestTheReader:
             read_diagram("flowchart LR\n  a --> b\n")
         assert "install Node" not in str(raised.value)
 
-    def test_a_node_that_cannot_run_is_an_install_fault(self, monkeypatch):
+    def test_a_reader_that_cannot_start_is_an_install_fault(self, monkeypatch):
         denied = PermissionError(13, "Permission denied")
-        monkeypatch.setattr(subprocess, "run", _ran(raises=denied))
+        monkeypatch.setattr(sandbox_runner, "run", _ran(raises=denied))
         with pytest.raises(DiagramReaderMissing, match="Permission denied"):
             read_diagram("flowchart LR\n  a --> b\n")
 
     @pytest.mark.parametrize("line", ["[1, 2]", '"structure"', "3", "null"])
     def test_a_last_line_that_is_no_json_object_is_no_reading(self, line, monkeypatch):
-        monkeypatch.setattr(subprocess, "run", _ran(stdout=line))
+        monkeypatch.setattr(sandbox_runner, "run", _ran(stdout=line))
         reading = read_diagram("flowchart LR\n  a --> b\n")
         assert reading == DiagramRefusal(
             refused="the reader ended with code 0 and no reading", cause="reader"
@@ -391,7 +455,7 @@ class TestTheReader:
         self, monkeypatch
     ):
         monkeypatch.setattr(
-            subprocess, "run", _ran(raises=subprocess.TimeoutExpired("node", 20))
+            sandbox_runner, "run", _ran(raises=subprocess.TimeoutExpired("node", 20))
         )
         assert read_diagram("flowchart LR\n  a --> b\n").cause == "timeout"
 
@@ -400,7 +464,7 @@ class TestTheReader:
         """Each outcome of :func:`read_diagram` but a structure, as a fake
         ``node`` gives it."""
         run, named = FAULTS[outcome]
-        monkeypatch.setattr(subprocess, "run", run)
+        monkeypatch.setattr(sandbox_runner, "run", run)
         assert named in reader_fault()
 
     def test_the_startup_check_names_a_missing_reader(self, tmp_path, monkeypatch):
@@ -467,7 +531,10 @@ class TestTheReader:
         ids=["missing", "not executable", "other OSError", "timeout", "failed"],
     )
     def test_the_install_does_nothing_where_npm_cannot_run(self, error, monkeypatch):
-        monkeypatch.setattr(subprocess, "run", _ran(raises=error))
+        def npm(argv, **kwargs):
+            raise error
+
+        monkeypatch.setattr(subprocess, "run", npm)
         install_reader()
 
     @pytest.mark.parametrize("outcome", sorted(FAULTS))
@@ -475,12 +542,8 @@ class TestTheReader:
         """ADR 0122: where the second reading also fails, the app logs a
         warning and still starts. A failed npm run is ignored too."""
         run, named = FAULTS[outcome]
-        npm = PermissionError(13, "Permission denied")
-
-        def node_or_npm(argv, **kwargs):
-            return _ran(raises=npm)(argv) if argv[0] == "npm" else run(argv, **kwargs)
-
-        monkeypatch.setattr(subprocess, "run", node_or_npm)
+        monkeypatch.setattr(sandbox_runner, "run", run)
+        monkeypatch.setattr(subprocess, "run", _failed_npm)
         with caplog.at_level(logging.WARNING, logger="webapp"):
             prepare_diagram_reader()
         assert [record.levelname for record in caplog.records] == ["WARNING"]
@@ -489,14 +552,16 @@ class TestTheReader:
     def test_the_app_installs_nothing_where_the_reader_runs(self, monkeypatch, caplog):
         calls = []
 
-        def node_or_npm(argv, **kwargs):
-            calls.append(argv[0])
-            return _ran(stdout=json.dumps({"structure": STRUCTURE}))(argv)
+        def node(parser, argv, data, limits, **kwargs):
+            calls.append(parser)
+            reading = _ran(stdout=json.dumps({"structure": STRUCTURE}))
+            return reading(parser, argv, data, limits)
 
-        monkeypatch.setattr(subprocess, "run", node_or_npm)
+        monkeypatch.setattr(sandbox_runner, "run", node)
+        monkeypatch.setattr(subprocess, "run", _failed_npm)
         with caplog.at_level(logging.INFO, logger="webapp"):
             prepare_diagram_reader()
-        assert calls == ["node"]
+        assert calls == ["diagram-reader"]
         assert not caplog.records
 
 
@@ -597,6 +662,19 @@ class TestTheGate:
         assert _codes(_structure(_edge("w", "c"))) == ["diagram-edge-missing"]
         assert _codes(_structure(_edge("w", "c", "backward"))) == []
 
+    @pytest.mark.parametrize(
+        ("ends", "arrow"), [(("w", "c"), "forward"), (("c", "w"), "backward")]
+    )
+    def test_a_missing_edge_names_its_flow_in_the_arrow_s_direction(self, ends, arrow):
+        """A forward edge from the web app and a backward edge to it both stand
+        for a flow from the web app to the customer. The issue names that flow
+        in its own direction."""
+        issues = validate(
+            valid_model(), diagrams={"Model": _structure(_edge(*ends, arrow))}
+        )
+        [issue] = issues
+        assert "no data flow from 'web app' to 'Customer'" in issue.message
+
     @pytest.mark.parametrize("arrow", ["both", "none"])
     def test_an_edge_with_two_arrows_or_none_takes_either_direction(self, arrow):
         assert _codes(_structure(_edge("w", "c", arrow))) == []
@@ -605,3 +683,145 @@ class TestTheGate:
         assert _codes(_structure(_edge("c", "g"))) == []
         refused = DiagramRefusal(refused="syntax error", cause="reader")
         assert validate(valid_model(), diagrams={"Model": refused}) == []
+
+
+def _reading_codes(model, reading=None) -> list[str]:
+    reading = reading or valid_reading()
+    return [i.code for i in validate(model, diagrams={"Whiteboard": reading})]
+
+
+class TestTheGateOfAReading:
+    """ADR 0162: beyond ADR 0121, the gate checks the type of each element
+    and the zone of each placed element against a confirmed reading."""
+
+    def test_a_model_that_agrees_with_the_reading_passes(self):
+        assert _reading_codes(valid_model()) == []
+
+    def test_an_element_and_a_flow_of_the_reading_must_be_in_the_model(self):
+        model = valid_model().model_copy(deep=True)
+        model.data_flows = model.data_flows[:1]
+        assert _reading_codes(model) == ["diagram-edge-missing"]
+
+    def test_a_type_that_differs_goes_to_the_repair_pass(self):
+        elements = list(valid_reading().elements)
+        elements[0] = elements[0].model_copy(update={"type": "process"})
+        reading = valid_reading().model_copy(update={"elements": tuple(elements)})
+        issues = validate(valid_model(), diagrams={"Whiteboard": reading})
+        assert [i.code for i in issues] == ["reading-type-differs"]
+        assert issues[0].element_id == "entity:customer"
+        assert issues[0].is_diagram
+
+    def test_an_unknown_type_is_not_checked(self):
+        elements = list(valid_reading().elements)
+        elements[0] = elements[0].model_copy(update={"type": "unknown"})
+        reading = valid_reading().model_copy(update={"elements": tuple(elements)})
+        assert _reading_codes(valid_model(), reading) == []
+
+    @pytest.mark.parametrize(
+        ("basis", "recorded"),
+        [
+            ("Call notes calls the customer a person", True),
+            ("the customer logs in from a browser", False),
+        ],
+    )
+    def test_an_assumption_that_names_another_source_records_a_type_conflict(
+        self, basis, recorded
+    ):
+        elements = list(valid_reading().elements)
+        elements[0] = elements[0].model_copy(update={"type": "process"})
+        reading = valid_reading().model_copy(update={"elements": tuple(elements)})
+        model = valid_model().model_copy(deep=True)
+        model.assumptions = [
+            Assumption(
+                assumption="The reading draws a process.",
+                element_id="entity:customer",
+                attribute="kind",
+                basis=basis,
+            )
+        ]
+        codes = [
+            issue.code
+            for issue in validate(
+                model,
+                sources={"Call notes": "a person", "Whiteboard": "flowchart LR"},
+                diagrams={"Whiteboard": reading},
+            )
+        ]
+        assert ("reading-type-differs" not in codes) is recorded
+
+    def test_a_zone_that_differs_goes_to_the_repair_pass(self):
+        model = valid_model().model_copy(deep=True)
+        model.data_stores[0].trust_zone = "boundary:internet"
+        issues = validate(model, diagrams={"Whiteboard": valid_reading()})
+        assert [(i.code, i.element_id, i.field) for i in issues] == [
+            ("reading-zone-differs", "store:orders-db", "trust_zone")
+        ]
+
+    @pytest.mark.parametrize(
+        ("sources", "codes"),
+        [
+            ({"Call notes": "x", "Whiteboard": "flowchart LR"}, []),
+            ({"Whiteboard": "flowchart LR"}, ["reading-zone-differs"]),
+        ],
+    )
+    def test_an_unknown_zone_records_a_conflict_only_beside_another_source(
+        self, sources, codes
+    ):
+        model = valid_model().model_copy(deep=True)
+        model.data_stores[0].trust_zone = UNKNOWN
+        issues = validate(
+            model, sources=sources, diagrams={"Whiteboard": valid_reading()}
+        )
+        assert [issue.code for issue in issues if issue.is_diagram] == codes
+
+    @pytest.mark.parametrize(
+        ("label", "other", "basis", "recorded"),
+        [
+            ("x.png (2)", "x.png", "x.png (2) draws a process", False),
+            ("x.png", "x.png (2)", "x.png (2) calls it a person", True),
+        ],
+    )
+    def test_a_label_inside_another_label_is_read_as_that_label(
+        self, label, other, basis, recorded
+    ):
+        """An Assumption names another Source only by that Source's label, also
+        where one label holds the other, as "x.png (2)" holds "x.png"."""
+        elements = list(valid_reading().elements)
+        elements[0] = elements[0].model_copy(update={"type": "process"})
+        reading = valid_reading().model_copy(update={"elements": tuple(elements)})
+        model = valid_model().model_copy(deep=True)
+        model.assumptions = [
+            Assumption(
+                assumption="The reading draws a process.",
+                element_id="entity:customer",
+                attribute="kind",
+                basis=basis,
+            )
+        ]
+        issues = validate(
+            model,
+            sources={label: "flowchart LR", other: "flowchart LR"},
+            diagrams={label: reading},
+        )
+        codes = [issue.code for issue in issues]
+        assert ("reading-type-differs" not in codes) is recorded
+
+    def test_an_element_the_reading_does_not_place_has_no_zone_checked(self):
+        elements = list(valid_reading().elements)
+        elements[2] = elements[2].model_copy(update={"trust_boundary": None})
+        reading = valid_reading().model_copy(update={"elements": tuple(elements)})
+        model = valid_model().model_copy(deep=True)
+        model.data_stores[0].trust_zone = "boundary:internet"
+        assert _reading_codes(model, reading) == []
+
+    def test_the_parser_does_not_run_for_a_reading(self, monkeypatch):
+        def refuse(text):
+            raise AssertionError("the parser ran")
+
+        monkeypatch.setattr(execution, "read_diagram", refuse)
+        source = reading_source()
+        state = seed_state([source])
+        assert state[STATE_DIAGRAM_READINGS] == {
+            source.label: source.reading.dfd.model_dump(mode="json")
+        }
+        assert dfd_text(source.reading.dfd) in state[STATE_INPUT_TEXT]

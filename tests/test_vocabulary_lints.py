@@ -124,6 +124,25 @@ UNIONS = (UnionType, Union)
 #: suppression: the constant still has to stay a subset, which
 #: :func:`test_no_declaration_outlives_its_subset` checks.
 PARTIAL: dict[tuple[str, str], str] = {
+    ("katra.sandbox", "READER_DENIED"): (
+        "the system calls that the reader's filter refuses outright; the filter"
+        " reads clone, each call of PROCESS_TARGETS, fcntl and ioctl by an"
+        " argument"
+    ),
+    ("katra.sandbox", "DECODER_ALLOWED"): (
+        "the system calls that the decoder makes, which its filter lets"
+        " through; the filter refuses each other call"
+    ),
+    ("katra.sandbox", "_PROCESS_COMMANDS"): (
+        "the system calls whose refused commands act on another process; each"
+        " other call that the filter reads takes no such command"
+    ),
+    ("katra.sandbox", "PROCESS_TARGETS"): (
+        "the system calls that name the process that they act on by an argument"
+        " that the filter reads; each other call that the filter reads makes a"
+        " socket, a process, a namespace or a mount, names its target where the"
+        " filter cannot read it, or sets the owner of a file's signals"
+    ),
     ("katra.graph", "_SHARED_TIER_NODES"): (
         "the shared nodes that call a model; every other shared node runs code"
         " only and has no tier"
@@ -260,8 +279,8 @@ PARTIAL: dict[tuple[str, str], str] = {
         " that runs or ends in one is absent by construction"
     ),
     ("katra.validation", "DIAGRAM_CODES"): (
-        "the codes the rule that reads a diagram's structure writes, which is"
-        " fewer than the codes every gate rule writes"
+        "the codes the rules that read a diagram's structure or a reading"
+        " write, which is fewer than the codes every gate rule writes"
     ),
     ("evals.harness.bundle", "KEPT_WHEN_FAILED"): (
         "the case files a failed case may carry, which a report and the files"
@@ -664,6 +683,10 @@ _CATALOG_ROW_IDS = (
 #: its members as a type. :func:`test_no_open_declaration_outlives_its_table`
 #: refuses an entry that names no such table.
 OPEN: dict[tuple[str, str], str] = {
+    ("evals.harness.reading_set", "_UNSTATED"): (
+        "the fields that each System Model element class adds, keyed by the"
+        " class; pydantic and not a Literal states the field names"
+    ),
     ("katra.source_requests", "METADATA_ADDRESSES"): (
         "IP addresses of the cloud metadata services, which a resolver gives"
         " as free text, so no value in the code carries them as a type"
@@ -675,6 +698,11 @@ OPEN: dict[tuple[str, str], str] = {
     ("katra.frameworks.asvs.catalog", "DOCUMENTATION_REQUIREMENTS"): (
         "requirement IDs of the catalog the package loads, which the catalog and"
         " not a Literal states; a test holds them to its documentation sections"
+    ),
+    ("katra.emoji", "EMOJI"): (
+        "code points read from the pinned emoji-data.txt at import, so the file"
+        " and not a Literal states them; ALLOWED_EMOJI is the Literal of the"
+        " characters that the set leaves out"
     ),
     ("katra.compact", "OMITTABLE_FIELDS"): (
         "field names read off a pydantic model at import, so the model and not"
@@ -763,6 +791,9 @@ OPEN: dict[tuple[str, str], str] = {
     ),
     ("katra.vendors", "_FLOATING_WORDS"): (
         "words that filter the parts of a model identifier that a deployment writes"
+    ),
+    ("katra.visible_text", "SHOWN_AS_CODE_POINT"): (
+        "code points from the Unicode data that filter each character of text"
     ),
     ("evals.build_review_docs", "HAND_WRITTEN"): (
         "case directory names, which the corpus holds as data and not as a type"

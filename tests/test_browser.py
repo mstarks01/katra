@@ -34,7 +34,7 @@ from katra.assertions import ABSENT, Assertion, AssertionCatalog, Subject
 from katra.basis import unbased_attributes
 from katra.jobs import Checkpoint, PipelineAwaiting, PipelineCompleted
 from katra.owner_files import NOT_UTF_8
-from katra.report_marks import UNBASED_ATTRIBUTE
+from katra.report_marks import ADDED_BY_ANALYST, UNBASED_ATTRIBUTE
 from katra.sources import DEFAULT_DESCRIPTION_LABEL
 from katra.system_model import (
     Assumption,
@@ -45,6 +45,7 @@ from katra.system_model import (
 from tests import test_webapp_questions as web
 from tests.factories import DESCRIPTION_TEXT
 from tests.test_webapp import CARRIED
+from webapp.page import WORKSPACE_STYLE
 from webapp.progress import STEP_WORDS
 
 tiers = web.tiers
@@ -1732,6 +1733,40 @@ def test_a_tier_model_suggests_the_models_of_the_vendor_just_chosen(browser, tmp
     assert "Not in the model list" in note
 
 
+def test_the_model_of_read_image_suggests_only_the_models_that_read_images(
+    browser, tmp_path
+):
+    """The tier that read_image runs on suggests image models alone, for the
+    vendor just chosen too; the other tier suggests every tool model."""
+    from katra.model_gate import image_models, tool_models
+    from tests.test_settings_env import hand_written, settings_app
+
+    app, _ = settings_app(tmp_path, hand_written(KATRA_MODEL_BASE_MODEL="not-one"))
+    base, strong = (
+        'tr[data-key="tiers.base.model"]',
+        'tr[data-key="tiers.strong.model"]',
+    )
+    for url in serve(app):
+        page, errors = opened(browser, url + "/settings")
+        page.wait_for_selector(base)
+        lists = [page.locator(f"{base} input").get_attribute("list")]
+        page.select_option('tr[data-key="tiers.base.vendor"] select', "openai")
+        lists.append(page.locator(f"{base} input").get_attribute("list"))
+        offered = page.locator(f"#{lists[-1]} option").evaluate_all(
+            "(options) => options.map((option) => option.value)"
+        )
+        other = page.locator(f"{strong} input").get_attribute("list")
+        note = page.locator(base).inner_text()
+        page.close()
+    assert errors == [], f"the settings page raised: {errors}"
+    assert lists[-1] == "image-models-openai"
+    assert all(name.startswith("image-models-") for name in lists)
+    assert other.startswith("models-")
+    assert offered == list(image_models("openai"))
+    assert set(offered) < set(tool_models("openai"))
+    assert "The save checks whether it reads images" in note
+
+
 def test_a_saved_vendor_that_names_an_object_key_still_draws_the_table(
     browser, tmp_path
 ):
@@ -2382,12 +2417,13 @@ def test_each_arrow_answers_and_closes_its_own_row(browser, matched):
     context.close()
 
 
-def _drawn(browser, report):
-    """A rendered report's About section in a browser, and its script errors."""
+def _drawn(browser, report, **options):
+    """A rendered report's About section in a browser, and its script errors.
+    Each Playwright page option in ``options`` goes to the new page."""
     from tests.factories import report_state
     from webapp.report_page import render_report
 
-    page = browser.new_page()
+    page = browser.new_page(**options)
     errors: list[str] = []
     page.on("pageerror", lambda error: errors.append(str(error)))
     html = render_report(
@@ -2408,9 +2444,9 @@ def _drawn(browser, report):
 
 
 #: Each drawn element's box and the box of the zone it is drawn in.
-_PLACED = """() => [...document.querySelectorAll('#model-diagram g.element')].map(g => {
+_PLACED = """() => [...document.querySelectorAll('#model-diagram > svg g.element')].map(g => {
   const zone = g.dataset.zone;
-  const band = [...document.querySelectorAll('#model-diagram g.zone')]
+  const band = [...document.querySelectorAll('#model-diagram > svg g.zone')]
     .find(z => z.dataset.zone === zone).querySelector('rect').getBBox();
   const box = g.querySelector('rect').getBBox();
   return { id: g.dataset.element, zone, inside: box.x >= band.x
@@ -2447,7 +2483,7 @@ def test_the_diagram_draws_each_element_in_its_zone_and_each_flow_once(browser):
     page, errors = _drawn(browser, report)
     placed = page.evaluate(_PLACED)
     flows = page.evaluate(
-        "[...document.querySelectorAll('#model-diagram path.flow')]"
+        "[...document.querySelectorAll('#model-diagram > svg path.flow')]"
         ".map(p => [p.dataset.flow, p.classList.contains('crosses')])"
     )
     page.close()
@@ -2460,9 +2496,11 @@ def test_the_diagram_draws_each_element_in_its_zone_and_each_flow_once(browser):
     assert sorted(flows) == sorted([f.id, f.id in crossing] for f in model.data_flows)
 
 
-def test_the_diagram_places_no_element_in_a_zone_the_model_does_not_state(browser):
-    """Placement is stated, never inferred: an element with no stated zone is
-    drawn outside every zone, and an inferred zone says so (#1884)."""
+def _unplaced_report():
+    """The sample report with its data store in no stated trust boundary and
+    its process in an inferred one, so that it has a data flow that crosses a
+    trust boundary and one that may cross one. It returns the report, the
+    store and the process."""
     from katra.system_model import Assumption
     from tests.factories import sample_report
 
@@ -2486,18 +2524,28 @@ def test_the_diagram_places_no_element_in_a_zone_the_model_does_not_state(browse
     report = report.model_copy(
         update={"system_model": model, "boundary_crossings": model.boundary_crossings()}
     )
+    return report, store, process
+
+
+def test_the_diagram_places_no_element_in_a_zone_the_model_does_not_state(browser):
+    """Placement is stated, never inferred: an element with no stated zone is
+    drawn outside every zone, and an inferred zone says so (#1884)."""
+    report, store, process = _unplaced_report()
     page, errors = _drawn(browser, report)
     placed = {p["id"]: p for p in page.evaluate(_PLACED)}
-    unplaced = page.locator("#model-diagram g.zone.unplaced").text_content()
+    unplaced = page.evaluate(
+        "[...document.querySelectorAll('#model-diagram > svg g.zone.unplaced tspan')]"
+        ".map(t => t.textContent).join(' ')"
+    )
     dotted = page.evaluate(
-        "[...document.querySelectorAll('#model-diagram path.flow.undecided')]"
+        "[...document.querySelectorAll('#model-diagram > svg path.flow.undecided')]"
         ".map(p => p.dataset.flow)"
     )
     page.close()
 
     assert errors == []
     assert placed[store.id]["zone"] == "" and placed[store.id]["inside"]
-    assert unplaced == "Zone not stated"
+    assert unplaced == "No trust boundary stated"
     assert "zone assumed" in placed[process.id]["text"]
     assert sorted(dotted) == sorted(
         c.flow_id for c in report.boundary_crossings if not c.decided
@@ -2528,11 +2576,11 @@ def test_the_diagram_s_flows_and_labels_stay_clear_on_every_archived_model(brows
           const boxes = s => [...document.querySelectorAll(s)].map(n => n.getBBox());
           const meet = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width
             && a.y < b.y + b.height && b.y < a.y + a.height;
-          const labels = boxes('#model-diagram .flow-label-box');
-          const elements = [...document.querySelectorAll('#model-diagram g.element')]
+          const labels = boxes('#model-diagram > svg .flow-label-box');
+          const elements = [...document.querySelectorAll('#model-diagram > svg g.element')]
             .map(g => ({ id: g.dataset.element, box: g.querySelector('rect').getBBox() }));
           const flows = Object.fromEntries(model.data_flows.map(f => [f.id, f]));
-          const over = [...document.querySelectorAll('#model-diagram path.flow')].flatMap(path => {
+          const over = [...document.querySelectorAll('#model-diagram > svg path.flow')].flatMap(path => {
             const f = flows[path.dataset.flow];
             const length = path.getTotalLength();
             return elements.filter(e => e.id !== f.source && e.id !== f.destination)
@@ -2555,6 +2603,1549 @@ def test_the_diagram_s_flows_and_labels_stay_clear_on_every_archived_model(brows
             found[Path(path).name] = faults
 
     assert found == {}
+
+
+#: The text of each legend item, the computed paint of its swatch and of its
+#: arrowhead, and the computed paint of the first drawn node of the same
+#: classes and of the drawn arrowhead of the same classes, or null.
+_LEGEND = """() => {
+  const paint = n => n && (({ fill, stroke, strokeDasharray }) => ({ fill, stroke, strokeDasharray }))(
+    getComputedStyle(n));
+  const twin = n => n && [...document.querySelectorAll(`#model-diagram > svg .${n.classList[0]}`)]
+    .find(drawn => drawn.getAttribute('class') === n.getAttribute('class'));
+  return [...document.querySelectorAll('#model-diagram .legend li')].map(li => {
+    const swatch = li.querySelector('svg :is(.element-box, .element-fill, .flow, .zone-box)');
+    const head = li.querySelector('svg .arrowhead');
+    return { text: li.textContent, swatch: [paint(swatch), paint(head)],
+      drawn: [paint(twin(swatch)), paint(twin(head))] };
+  });
+}"""
+
+#: The text of each legend item, in its order.
+_LEGEND_TEXTS = [
+    "External entity",
+    "Process",
+    "Data store",
+    "Type not sure",
+    "Data flow",
+    "Crosses a trust boundary",
+    "May cross a trust boundary, because one is not stated",
+    "Trust boundary",
+]
+
+
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_the_legend_replaces_the_caption_and_paints_as_the_drawing(browser, scheme):
+    """The caption under the report's diagram is the legend and the Mermaid
+    link. The legend names each element shape and each data flow line. Each
+    line and trust boundary swatch, and each arrowhead, takes the paint of the
+    drawing's own node of its classes in each theme. An element swatch is
+    grey, since an element's colour names the element."""
+    from tests.factories import sample_report
+
+    compared = set()
+    for report in (sample_report(), _unplaced_report()[0]):
+        page, errors = _drawn(browser, report, color_scheme=scheme)
+        items = page.evaluate(_LEGEND)
+        caption = page.evaluate(
+            "[...document.querySelector('#model-diagram figcaption').children]"
+            ".flatMap(n => n.matches('ul') ? [...n.children].map(li => li.textContent)"
+            " : [n.textContent])"
+        )
+        page.close()
+
+        assert errors == []
+        assert [item["text"] for item in items] == _LEGEND_TEXTS
+        assert caption == [*_LEGEND_TEXTS, "Download as Mermaid"]
+        drawn = [item for item in items[4:] if item["drawn"][0]]
+        assert all(item["swatch"] == item["drawn"] for item in drawn), drawn
+        compared |= {item["text"] for item in drawn}
+
+    assert compared == set(_LEGEND_TEXTS[4:])
+
+
+def _diagram_page(browser):
+    """A blank page that loads ``model_diagram.js`` into a figure with the
+    report's drawing style, and its script errors."""
+    from katra.system_model import ELEMENT_TYPE_NOUNS
+    from webapp.page import client_script
+
+    style = re.search(
+        r"<style[^>]*>(.*?)</style>",
+        (Path(__file__).parents[1] / "webapp/report_view.html").read_text(),
+        re.DOTALL,
+    )[1].replace("<!--workspace_style-->", WORKSPACE_STYLE)
+    page = browser.new_page()
+    errors: list[str] = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.set_content(
+        f"<!doctype html><style>{style}</style>"
+        '<figure class="model-diagram" id="d"></figure>'
+        f"<script>{client_script('model_diagram.js')}\n"
+        f"const OPTIONS = {{ typeNouns: {json.dumps(dict(ELEMENT_TYPE_NOUNS))},"
+        " crossings: [], flowLabels: {}, assumed: new Set(), paint: n => n,"
+        " ariaLabel: () => 'A drawing' };</script>"
+    )
+    return page, errors
+
+
+def _element(id_: str, zone: str) -> dict:
+    """An element named by its ID, in the trust boundary ``zone``."""
+    return {"id": id_, "name": id_, "trust_zone": zone}
+
+
+#: A model of three trust boundaries, one with two elements in a row and one
+#: with no element, an element with no stated trust boundary, an element of
+#: no sure type, and a data flow of each direction.
+_OPTIONS_MODEL = {
+    "trust_boundaries": [
+        {"id": "boundary:a", "name": "A"},
+        {"id": "boundary:b", "name": "B"},
+        {"id": "boundary:c", "name": "C"},
+    ],
+    "external_entities": [
+        _element("entity:user", "boundary:a"),
+        _element("entity:partner", "boundary:a"),
+    ],
+    "processes": [_element("process:api", "boundary:b")],
+    "data_stores": [_element("store:loose", "unknown")],
+    "unknowns": [_element("box:1", "boundary:b")],
+    "data_flows": [
+        {
+            "id": "f1",
+            "name": "one",
+            "source": "entity:user",
+            "destination": "process:api",
+        },
+        {
+            "id": "f2",
+            "name": "two",
+            "source": "process:api",
+            "destination": "box:1",
+            "direction": "two",
+        },
+        {
+            "id": "f3",
+            "name": "none",
+            "source": "process:api",
+            "destination": "store:loose",
+            "direction": "none",
+        },
+    ],
+}
+
+
+def test_the_export_image_of_a_case_repeats_its_bytes(browser):
+    """``evals/build_reading_exports.py`` draws a corpus case with no script
+    error, as a PNG, and the same case gives the same bytes again."""
+    from evals import build_reading_exports
+    from evals.harness.reference import development_cases, load_corpus
+
+    case = development_cases(load_corpus(build_reading_exports.CORPUS))[0]
+    first = build_reading_exports.render(browser, case)
+    assert first.startswith(b"\x89PNG\r\n\x1a\n")
+    assert build_reading_exports.render(browser, case) == first
+
+
+def test_the_drawing_takes_each_option_of_the_shared_module(browser):
+    """``model_diagram.js`` draws an empty trust boundary on request, puts the
+    columns in a given order with the unnamed ones after it and "No trust
+    boundary stated" last, and draws the arrowheads of each direction."""
+    page, errors = _diagram_page(browser)
+    drawn = page.evaluate(
+        """(model) => {
+      const draw = extra => {
+        const host = document.getElementById('d');
+        host.replaceChildren(modelDiagram.draw(model, { ...OPTIONS, ...extra }));
+        return {
+          zones: [...host.querySelectorAll('g.zone')].map(g => g.dataset.zone),
+          widths: [...host.querySelectorAll('g.zone > rect')].map(r => r.getAttribute('width')),
+          unplaced: [...host.querySelectorAll('g.zone.unplaced tspan')].map(t => t.textContent).join(' '),
+          width: Number(host.querySelector('svg').getAttribute('viewBox').split(' ')[2]),
+          heads: Object.fromEntries([...host.querySelectorAll('path.flow')].map(p =>
+            [p.dataset.flow, [p.hasAttribute('marker-start'), p.hasAttribute('marker-end')]])),
+          unsure: host.querySelectorAll('g.element.unknown polygon').length,
+        };
+      };
+      return {
+        plain: draw({}),
+        options: draw({ emptyBoundaries: true, columnOrder: ['boundary:b', 'boundary:a'] }),
+      };
+    }""",
+        _OPTIONS_MODEL,
+    )
+    page.close()
+
+    assert errors == []
+    plain, options = drawn["plain"], drawn["options"]
+    assert plain["zones"][-1] == "" and "boundary:c" not in plain["zones"]
+    assert len(set(plain["widths"])) > 1
+    assert options["zones"] == ["boundary:b", "boundary:a", "boundary:c", ""]
+    assert options["unplaced"] == "No trust boundary stated"
+    assert options["heads"] == {
+        "f1": [False, True],
+        "f2": [True, True],
+        "f3": [False, False],
+    }
+    assert options["unsure"] == 1
+
+
+def _large_model() -> dict:
+    """24 elements in six trust boundaries, four in each, with a data flow
+    down each trust boundary and across each pair of next trust boundaries."""
+    kinds = ("external_entities", "processes", "processes", "data_stores")
+    model: dict = {field: [] for field in ("data_flows", "trust_boundaries", *kinds)}
+    for zone in range(6):
+        model["trust_boundaries"].append(
+            {"id": f"boundary:{zone}", "name": f"Zone {zone}"}
+        )
+        for at, field in enumerate(kinds):
+            model[field].append(_element(f"e{zone}-{at}", f"boundary:{zone}"))
+            if at:
+                model["data_flows"].append(
+                    {
+                        "id": f"f{zone}-{at}",
+                        "name": "calls",
+                        "source": f"e{zone}-{at - 1}",
+                        "destination": f"e{zone}-{at}",
+                    }
+                )
+        if zone:
+            model["data_flows"].append(
+                {
+                    "id": f"x{zone}",
+                    "name": "crosses",
+                    "source": f"e{zone - 1}-1",
+                    "destination": f"e{zone}-1",
+                }
+            )
+    return model
+
+
+#: The median time of one redraw, in milliseconds, after a warm-up.
+_REDRAW = """(model) => {
+  const host = document.getElementById('d');
+  const redraw = () => {
+    host.replaceChildren(modelDiagram.draw(model, OPTIONS));
+    host.getBoundingClientRect();
+  };
+  for (let i = 0; i < 20; i++) redraw();
+  const times = Array.from({ length: 201 }, () => {
+    const start = performance.now();
+    redraw();
+    return performance.now() - start;
+  }).sort((a, b) => a - b);
+  return times[100];
+}"""
+
+
+def _heap(session) -> tuple[float, float]:
+    """The used JS heap and the count of DOM nodes, after two garbage
+    collections: one collection can leave the last drawing's nodes."""
+    session.send("HeapProfiler.collectGarbage")
+    session.send("HeapProfiler.collectGarbage")
+    metrics = {
+        m["name"]: m["value"] for m in session.send("Performance.getMetrics")["metrics"]
+    }
+    return metrics["JSHeapUsedSize"], metrics["Nodes"]
+
+
+def test_a_redraw_of_24_elements_is_fast_and_keeps_memory_flat(browser):
+    """A redraw of 24 elements takes less than 16 ms, and the JS heap and the
+    DOM stay flat over 1,500 redraws."""
+    page, errors = _diagram_page(browser)
+    model = _large_model()
+    median = page.evaluate(_REDRAW, model)
+    session = page.context.new_cdp_session(page)
+    session.send("Performance.enable")
+    redraws = """([model, n]) => {
+      const host = document.getElementById('d');
+      for (let i = 0; i < n; i++) host.replaceChildren(modelDiagram.draw(model, OPTIONS));
+    }"""
+    page.evaluate(redraws, [model, 300])
+    heap_before, nodes_before = _heap(session)
+    page.evaluate(redraws, [model, 1500])
+    heap_after, nodes_after = _heap(session)
+    page.close()
+
+    assert errors == []
+    assert median < 16, f"median redraw {median:.2f} ms"
+    memory = (
+        f"DOM nodes {nodes_before:.0f} -> {nodes_after:.0f}, "
+        f"JS heap {heap_before / 1e6:.2f} -> {heap_after / 1e6:.2f} MB"
+    )
+    assert nodes_after <= nodes_before, memory
+    assert heap_after < heap_before * 1.1, memory
+
+
+# --- the reading editor ------------------------------------------------------
+
+#: A small picture for the thumbnail of the reading editor.
+_IMAGE = (
+    "data:image/svg+xml,"
+    "%3Csvg xmlns='http://www.w3.org/2000/svg' width='640' height='420'%3E"
+    "%3Crect width='640' height='420' fill='%23fff'/%3E"
+    "%3Crect x='40' y='60' width='160' height='80' fill='none' stroke='%23000'/%3E"
+    "%3Crect x='400' y='260' width='160' height='80' fill='none' stroke='%23000'/%3E"
+    "%3Cpath d='M200 100 L400 300' stroke='%23000'/%3E%3C/svg%3E"
+)
+
+
+def _image_read():
+    """The model's read of a diagram image: three trust boundaries, one of
+    them with a made-up name and a plain group inside it, an empty trust
+    boundary, an element of no sure type with a made-up name, an element
+    with no trust boundary, and a data flow end at a trust boundary of two
+    elements and at the empty trust boundary."""
+    from katra.readings import ImageRead, ReadEdge, ReadEnd, ReadGroup, ReadNode
+
+    def node(name, type_, group, stated=True):
+        return ReadNode(
+            name=name, technology="", type=type_, group=group, name_stated=stated
+        )
+
+    def zone(name, kind="trust_zone", parent=None, stated=True):
+        return ReadGroup(name=name, kind=kind, parent=parent, name_stated=stated)
+
+    def edge(source, target, direction, data, protocol=""):
+        return ReadEdge(
+            source=ReadEnd(kind=source[0], name=source[1]),
+            target=ReadEnd(kind=target[0], name=target[1]),
+            direction=direction,
+            data=data,
+            protocol=protocol,
+        )
+
+    return ImageRead(
+        outcome="dfd",
+        groups=(
+            zone("Internet"),
+            zone("DMZ"),
+            zone("Core", stated=False),
+            zone("Cluster", kind="group", parent="Core"),
+            zone("Partner"),
+        ),
+        nodes=(
+            node("Browser", "external_entity", "Internet"),
+            node("Web app", "process", "DMZ"),
+            node("Box 1", "unknown", "DMZ", stated=False),
+            node("Worker", "process", "Cluster"),
+            node("Orders", "data_store", "Cluster"),
+            node("Admin", "external_entity", None),
+        ),
+        edges=(
+            edge(
+                ("node", "Browser"), ("node", "Web app"), "one_way", "orders", "HTTPS"
+            ),
+            edge(("node", "Web app"), ("group", "Cluster"), "one_way", "jobs"),
+            edge(("node", "Worker"), ("node", "Orders"), "two_ways", "rows", "SQL"),
+            edge(("node", "Web app"), ("group", "Partner"), "none", "feed"),
+            edge(("node", "Admin"), ("node", "Web app"), "one_way", "settings"),
+        ),
+    )
+
+
+def _reading() -> dict:
+    """The draft reading of :func:`_image_read`, as the server flattens it."""
+    from katra.readings import flatten
+
+    return flatten(_image_read()).model_dump(mode="json")
+
+
+def _editor_page(
+    browser, reading: dict, *, color_scheme="light", width=1200, has_touch=False
+):
+    """A blank page that mounts the reading editor on ``reading`` with the
+    service's nouns and limits, its script errors, and the readings that
+    ``onChange`` and ``onConfirm`` got in ``changes`` and ``confirmed``."""
+    from katra.model_size import MAX_ELEMENTS
+    from katra.readings import DATA_MAX_CHARS, NAME_MAX_CHARS
+    from katra.system_model import ELEMENT_TYPE_NOUNS
+    from webapp.page import client_script
+
+    page = browser.new_page(
+        color_scheme=color_scheme,
+        viewport={"width": width, "height": 900},
+        has_touch=has_touch,
+    )
+    errors: list[str] = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    options = {
+        "typeNouns": dict(ELEMENT_TYPE_NOUNS),
+        "limits": {
+            "items": MAX_ELEMENTS,
+            "name": NAME_MAX_CHARS,
+            "data": DATA_MAX_CHARS,
+        },
+        "imageUrl": _IMAGE,
+    }
+    page.set_content(
+        f"<!doctype html><style>{WORKSPACE_STYLE}"
+        " main { padding: 16px; }</style><main id='host'></main>"
+        f"<script>{client_script('model_diagram.js')}\n"
+        f"{client_script('reading_editor.js')}\n"
+        "window.changes = []; window.confirmed = [];"
+        "window.mount = (reading) => {"
+        " if (window.editor) window.editor.destroy();"
+        " window.editor = mountReadingEditor(document.getElementById('host'),"
+        f" reading, {{ ...{json.dumps(options)},"
+        " onChange: r => changes.push(r), onConfirm: r => confirmed.push(r) }); };"
+        "</script>"
+    )
+    page.evaluate("(reading) => mount(reading)", reading)
+    return page, errors
+
+
+def _last_change(page):
+    """The last reading that ``onChange`` got, validated as a TypedDfd."""
+    from katra.readings import TypedDfd
+
+    return TypedDfd.model_validate(page.evaluate("changes.at(-1)"))
+
+
+def _element_at(name: str) -> str:
+    return f'g.element[aria-label^="{name},"]'
+
+
+def _zone_at(name: str) -> str:
+    return f'g.zone[aria-label^="Trust boundary {name}"]'
+
+
+def _centre(page, selector: str) -> tuple[float, float]:
+    box = page.locator(selector).first.bounding_box()
+    return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+
+
+def _drag(page, start, end) -> None:
+    page.mouse.move(*start)
+    page.mouse.down()
+    page.mouse.move(*end, steps=10)
+    page.mouse.up()
+
+
+def _columns(page) -> list[str]:
+    return page.evaluate(
+        "[...document.querySelectorAll('g.zone')].map(z =>"
+        " z.getAttribute('aria-label') || 'unplaced')"
+    )
+
+
+def test_the_reading_editor_selects_and_edits_each_label(browser):
+    """A click selects an item and a second click clears it. A double-click
+    edits a label: an element's name and type, a trust boundary's name, a
+    data flow's data and protocol. Each edit gives back a TypedDfd, and a
+    name that the person states is no longer made up."""
+    page, errors = _editor_page(browser, _reading())
+
+    page.click(_element_at("Web app"))
+    picked = page.locator("g.element.picked").count()
+    panel = page.locator(".reading-selected h3").inner_text()
+    page.click(_element_at("Web app"))
+    cleared = page.locator(".reading-selected").is_hidden()
+
+    page.dblclick(_element_at("Box 1"))
+    page.fill(".reading-label-edit input", "Load balancer")
+    page.select_option(".reading-label-edit select", "process")
+    page.click(".reading-label-edit button")
+    element = _last_change(page).elements[2]
+
+    page.dblclick(f"{_zone_at('Core')} .zone-label")
+    page.fill(".reading-label-edit input", "Back end")
+    page.keyboard.press("Enter")
+    boundary = _last_change(page).trust_boundaries[2]
+
+    page.dblclick("text.flow-label >> nth=0")
+    page.fill(".reading-label-edit input[aria-label=Data]", "carts")
+    page.fill(".reading-label-edit input[aria-label=Protocol]", "TLS")
+    page.keyboard.press("Enter")
+    flow = _last_change(page).data_flows[0]
+    page.close()
+
+    assert errors == []
+    assert (picked, panel, cleared) == (1, "Selected element", True)
+    assert (element.name, element.type, element.name_stated) == (
+        "Load balancer",
+        "process",
+        True,
+    )
+    assert (boundary.name, boundary.name_stated) == ("Back end", True)
+    assert (flow.data, flow.protocol) == ("carts", "TLS")
+
+
+def test_the_reading_editor_moves_elements_columns_and_data_flow_ends(browser):
+    """A drag moves an element into another trust boundary, and a drag of a
+    trust boundary moves its column. A selected data flow shows a handle at
+    each end, and a drag of a handle onto an element moves that end. A drag
+    from a connection point of an element to another element adds a data
+    flow that the person added. Each edit gives back a TypedDfd."""
+    page, errors = _editor_page(browser, _reading())
+
+    _drag(
+        page, _centre(page, _element_at("Box 1")), _centre(page, _zone_at("Internet"))
+    )
+    moved = {e.name: e.trust_boundary for e in _last_change(page).elements}["Box 1"]
+
+    before = _columns(page)
+    header = page.locator(f"{_zone_at('Internet')} .zone-label").bounding_box()
+    last = page.locator("g.zone.unplaced > rect").bounding_box()
+    _drag(page, (header["x"] + 4, header["y"] + 4), (last["x"] - 20, header["y"] + 4))
+    after = _columns(page)
+
+    page.click("text.flow-label >> nth=0")
+    handles = page.locator("circle.end-handle").count()
+    _drag(
+        page,
+        _centre(page, 'circle.end-handle[data-end="destination"]'),
+        _centre(page, _element_at("Orders")),
+    )
+    pointed = _last_change(page).data_flows[0]
+
+    page.click("text.flow-label >> nth=0")
+    page.hover(_element_at("Browser"))
+    ports = page.locator("circle.port").count()
+    _drag(
+        page, _centre(page, "circle.port >> nth=2"), _centre(page, _element_at("Admin"))
+    )
+    page.keyboard.press("Escape")
+    added = _last_change(page).data_flows[-1]
+    page.close()
+
+    assert errors == []
+    assert moved == "Internet"
+    assert before.index("Trust boundary Internet") < len(before) - 2
+    assert after[-2:] == ["Trust boundary Internet", "unplaced"]
+    assert sorted(after) == sorted(before)
+    assert handles == 2
+    assert (pointed.source.name, pointed.destination.name) == ("Browser", "Orders")
+    assert ports == 4
+    assert (added.source.name, added.destination.name, added.origin) == (
+        "Browser",
+        "Admin",
+        "added",
+    )
+
+
+def test_the_reading_editor_adds_and_deletes_items(browser):
+    """The buttons "+ Trust boundary" and "+ Element" add an item that the
+    person added, open its name editor where the drawing shows it, and
+    scroll to it. A new trust boundary goes last before "No trust boundary
+    stated", and a new element goes into the selected trust boundary. The Delete
+    key removes the selected item, and a data flow with it, and the marks of
+    the edge-end rules follow the data flows that stay."""
+    page, errors = _editor_page(browser, _reading(), width=700)
+
+    page.click("text=+ Trust boundary")
+    editing = page.evaluate("document.activeElement.value")
+    page.keyboard.type("Vendor")
+    page.keyboard.press("Enter")
+    boundary = _last_change(page).trust_boundaries[-1]
+    columns = _columns(page)
+
+    page.click("text=+ Element")
+    box = page.locator(".reading-label-edit").bounding_box()
+    page.keyboard.type("Cache")
+    page.keyboard.press("Enter")
+    element = _last_change(page).elements[-1]
+    rows = page.locator(".reading-check li").all_inner_texts()
+    cache = next(row for row in rows if row.startswith("Cache"))
+
+    page.click(_element_at("Browser"))
+    page.keyboard.press("Delete")
+    after = _last_change(page)
+    page.close()
+
+    assert errors == []
+    assert editing == "New trust boundary"
+    assert (boundary.name, boundary.origin, boundary.name_stated) == (
+        "Vendor",
+        "added",
+        True,
+    )
+    assert columns[-2:] == ["Trust boundary Vendor", "unplaced"]
+    assert 0 <= box["y"] <= 900 - box["height"]
+    assert (element.name, element.origin, element.trust_boundary) == (
+        "Cache",
+        "added",
+        "Vendor",
+    )
+    assert cache.endswith("Choose a type.")
+    assert "The model" not in cache
+    assert "Browser" not in {e.name for e in after.elements}
+    assert len(after.data_flows) == 4
+    assert {
+        (after.data_flows[mark.flow].data, mark.end, mark.drawn_at)
+        for mark in after.end_marks
+    } == {("jobs", "destination", "Core"), ("feed", "destination", "Partner")}
+
+
+def test_the_reading_editor_works_from_the_keyboard(browser):
+    """Each item of the drawing is a stop of the keyboard: Space selects it
+    and clears it, Enter opens its label editor, and Delete removes it. The
+    "Selected" editor moves an element into another trust boundary, moves a
+    column, points a data flow end and adds a data flow, so no edit needs a
+    pointer."""
+    page, errors = _editor_page(browser, _reading())
+
+    page.focus(_element_at("Worker"))
+    page.keyboard.press(" ")
+    selected = page.locator(".reading-selected h3").inner_text()
+    page.keyboard.press(" ")
+    cleared = page.locator(".reading-selected").is_hidden()
+    page.keyboard.press("Enter")
+    page.keyboard.type("Queue worker")
+    page.keyboard.press("Enter")
+    renamed = _last_change(page).elements[3].name
+
+    page.select_option('.reading-selected select[data-field="boundary"]', label="DMZ")
+    zone = _last_change(page).elements[3].trust_boundary
+    page.select_option('.reading-selected select[data-field="connect"]', label="Orders")
+    page.keyboard.press("Escape")
+    connected = _last_change(page).data_flows[-1]
+
+    before = _columns(page).index("Trust boundary DMZ")
+    page.focus(_zone_at("DMZ"))
+    page.keyboard.press(" ")
+    page.click('.reading-selected button[data-field="right"]')
+    columns = _columns(page)
+
+    page.click(".reading-check button >> text=/to Core/")
+    page.select_option(
+        '.reading-selected select[data-field="destination"]', label="Orders"
+    )
+    pointed = _last_change(page)
+
+    page.focus(_element_at("Admin"))
+    page.keyboard.press(" ")
+    page.keyboard.press("Delete")
+    deleted = _last_change(page)
+    page.close()
+
+    assert errors == []
+    assert (selected, cleared, renamed, zone) == (
+        "Selected element",
+        True,
+        "Queue worker",
+        "DMZ",
+    )
+    assert (connected.source.name, connected.destination.name) == (
+        "Queue worker",
+        "Orders",
+    )
+    assert columns.index("Trust boundary DMZ") == before + 1
+    assert pointed.open_ends() == 0
+    assert "Admin" not in {e.name for e in deleted.elements}
+
+
+def test_the_reading_editor_lists_what_to_check(browser):
+    """The list "To check" holds each made-up name, each type the model could
+    not tell, the element and each data flow end of the edge-end rules, and
+    the data flow that the gate does not check, and a click selects the item.
+    An element that the edge-end rules added asks for a type: the model drew
+    no element there."""
+    page, errors = _editor_page(browser, _reading())
+    rows = page.locator(".reading-check li").all_inner_texts()
+    labels = page.locator(".reading-check li button").all_inner_texts()
+    page.click(".reading-check button >> text=/Partner/ >> nth=0")
+    selected = page.locator(".reading-selected h3").inner_text()
+    page.close()
+
+    assert errors == []
+    assert labels == [
+        "Trust boundary Core",
+        "Box 1",
+        "Partner",
+        "Data flow Web app to Core",
+        "Data flow Web app to Partner",
+    ]
+    assert "The model made up this name." in rows[0]
+    assert "The model could not tell the type." in rows[1]
+    assert "The reading added this element" in rows[2]
+    assert "Choose a type." in rows[2] and "could not tell" not in rows[2]
+    assert "end is the trust boundary Core, not an element, so the gate" in rows[3]
+    assert "The image drew the destination end at the trust boundary Partner" in rows[4]
+    assert selected == "Selected element"
+
+
+def _wide_reading(items: int) -> dict:
+    """A reading of ``items`` elements with no trust boundary."""
+    from katra.readings import TypedDfd
+
+    return TypedDfd.model_validate(
+        {
+            "trust_boundaries": [],
+            "elements": [
+                {
+                    "name": f"E{n}",
+                    "technology": "",
+                    "type": "process",
+                    "trust_boundary": None,
+                    "name_stated": True,
+                    "origin": "read",
+                }
+                for n in range(items)
+            ],
+            "data_flows": [],
+            "end_marks": [],
+            "added_elements": [],
+            "open_groups": [],
+        }
+    ).model_dump(mode="json")
+
+
+def test_confirm_is_refused_where_the_server_refuses_the_reading(browser):
+    """The editor refuses Confirm on the rule of
+    :func:`~katra.readings.require_confirmable`, which the server applies
+    again: while a data flow end is not an element, and while the reading
+    holds more items than a System Model may. A reading that the rule
+    admits goes to ``onConfirm``."""
+    from katra.model_size import MAX_ELEMENTS
+    from katra.readings import TypedDfd, require_confirmable
+
+    def server_admits(reading: dict) -> bool:
+        try:
+            require_confirmable(TypedDfd.model_validate(reading))
+        except ValueError:
+            return False
+        return True
+
+    page, errors = _editor_page(browser, _reading())
+    seen = []
+    for reading in (
+        _reading(),
+        _wide_reading(MAX_ELEMENTS + 1),
+        _wide_reading(MAX_ELEMENTS),
+    ):
+        page.evaluate("(reading) => mount(reading)", reading)
+        seen.append((page.is_enabled("text=Confirm"), server_admits(reading)))
+    page.evaluate("(reading) => mount(reading)", _reading())
+    reason = page.locator(".reading-confirm .reading-refusal").inner_text()
+    page.click(".reading-check button >> text=/Core/ >> nth=1")
+    page.select_option(
+        '.reading-selected select[data-field="destination"]', label="Worker"
+    )
+    page.click("text=Confirm")
+    confirmed = page.evaluate("confirmed")
+    page.close()
+
+    assert errors == []
+    assert seen == [(False, False), (False, False), (True, True)]
+    assert "Point each such end at an element" in reason
+    assert len(confirmed) == 1
+    require_confirmable(TypedDfd.model_validate(confirmed[-1]))
+
+
+def test_a_name_stays_made_up_until_the_person_changes_it(browser):
+    """A made-up name stays made up where the person saves the label editor
+    with the same name, as when only the type changes; a new name is
+    stated."""
+    page, errors = _editor_page(browser, _reading())
+    page.dblclick(_element_at("Box 1"))
+    page.select_option(".reading-label-edit select", "process")
+    page.click(".reading-label-edit button")
+    kept = _last_change(page).elements[2]
+    page.dblclick(_element_at("Box 1"))
+    page.fill(".reading-label-edit input", "Proxy")
+    page.keyboard.press("Enter")
+    renamed = _last_change(page).elements[2]
+    page.close()
+
+    assert errors == []
+    assert (kept.name, kept.type, kept.name_stated) == ("Box 1", "process", False)
+    assert (renamed.name, renamed.name_stated) == ("Proxy", True)
+
+
+def test_a_refused_label_keeps_its_editor_open(browser):
+    """The label editor keeps a refused name, an empty one or one that
+    another element holds, open with the reason. While it is open, no other
+    edit starts: a click or a double-click on another item selects nothing
+    and opens no second editor, a drag adds no data flow and moves no
+    element, and the delete button, a row of "To check" and a key outside
+    the label editor do nothing."""
+    page, errors = _editor_page(browser, _reading())
+    seen = []
+    for name, reason in (("", "Give a name."), ("Web app", "Another item")):
+        page.dblclick(_element_at("Box 1"))
+        page.fill(".reading-label-edit input", name)
+        page.keyboard.press("Enter")
+        page.dblclick(_element_at("Browser"))
+        page.hover(_element_at("Browser"))
+        _drag(
+            page,
+            _centre(page, "circle.port >> nth=2"),
+            _centre(page, _element_at("Admin")),
+        )
+        _drag(
+            page,
+            _centre(page, _element_at("Web app")),
+            _centre(page, _zone_at("Internet")),
+        )
+        page.click(".reading-selected .danger")
+        page.click(".reading-check button >> nth=0")
+        page.dispatch_event(_element_at("Admin"), "keydown", {"key": "Delete"})
+        seen.append(
+            (
+                page.locator(".reading-label-edit").count(),
+                page.input_value(".reading-label-edit input"),
+                reason in page.locator(".reading-label-edit").inner_text(),
+                page.input_value('.reading-selected input[data-field="name"]'),
+            )
+        )
+        page.keyboard.press("Escape")
+    changes = page.evaluate("changes.length")
+    page.close()
+
+    assert errors == []
+    assert seen == [(1, "", True, "Box 1"), (1, "Web app", True, "Box 1")]
+    assert changes == 0
+
+
+def test_a_drag_saves_a_valid_label_and_goes_on(browser):
+    """A label editor with a valid name lets a drag start: the editor saves
+    the name when the focus leaves it, and the drag adds its data flow."""
+    page, errors = _editor_page(browser, _reading())
+    page.dblclick(_element_at("Box 1"))
+    page.fill(".reading-label-edit input", "Proxy")
+    page.hover(_element_at("Browser"))
+    _drag(
+        page,
+        _centre(page, "circle.port >> nth=2"),
+        _centre(page, _element_at("Admin")),
+    )
+    page.keyboard.press("Escape")
+    after = _last_change(page)
+    page.close()
+
+    assert errors == []
+    assert "Proxy" in {e.name for e in after.elements}
+    assert (
+        after.data_flows[-1].source.name,
+        after.data_flows[-1].destination.name,
+    ) == (
+        "Browser",
+        "Admin",
+    )
+
+
+def test_a_click_saves_a_valid_label_and_acts(browser):
+    """A label editor with a valid name saves it on a click elsewhere, and
+    the click still acts: a row of "To check" and an item of the drawing
+    each select their item. A new height of the "Selected" editor does not
+    scroll the drawing away from the pointer between two clicks."""
+    page, errors = _editor_page(browser, _reading())
+    picked = []
+    steps = (
+        ("Browser", "Shop", ".reading-check button >> nth=0"),
+        ("Shop", "Store", _element_at("Worker")),
+    )
+    for name, new_name, target in steps:
+        page.dblclick(_element_at(name))
+        page.fill(".reading-label-edit input", new_name)
+        page.click(target)
+        picked.append(
+            (
+                page.locator(".reading-label-edit").count(),
+                page.locator(".reading-selected h3").inner_text(),
+                page.input_value('.reading-selected input[data-field="name"]'),
+            )
+        )
+    names = {e.name for e in _last_change(page).elements}
+    page.close()
+
+    assert errors == []
+    assert picked == [
+        (0, "Selected trust boundary", "Core"),
+        (0, "Selected element", "Worker"),
+    ]
+    assert "Store" in names
+
+
+def test_a_double_tap_edits_a_label_on_a_touch_screen(browser):
+    """A tap selects an item, and a later tap clears it. A second tap within
+    500 ms on the same item edits its label, as a double-click does, and the
+    label editor keeps the focus also where the tap is not under it. The next
+    press elsewhere closes the label editor."""
+    page, errors = _editor_page(browser, _reading(), has_touch=True)
+    page.tap(_element_at("Web app"))
+    selected = page.locator(".reading-selected h3").inner_text()
+    page.wait_for_timeout(600)
+    page.tap(_element_at("Web app"))
+    cleared = page.locator(".reading-selected").is_hidden()
+    page.wait_for_timeout(600)
+    page.tap(_element_at("Web app"))
+    page.tap(_element_at("Web app"))
+    editing = page.input_value(".reading-label-edit input")
+    page.keyboard.press("Escape")
+    zone = page.locator(f"{_zone_at('Internet')} > rect").bounding_box()
+    below = (zone["x"] + 20, zone["y"] + zone["height"] - 20)
+    page.wait_for_timeout(600)
+    page.touchscreen.tap(*below)
+    page.touchscreen.tap(*below)
+    page.wait_for_timeout(300)
+    zone_editing = [
+        page.locator(".reading-label-edit").count(),
+        page.evaluate("document.activeElement.value"),
+    ]
+    page.mouse.click(*_centre(page, _element_at("Worker")))
+    page.wait_for_timeout(600)
+    # A double tap whose touch sends no mousedown, then a mouse press: the
+    # press closes the label editor.
+    page.evaluate(
+        """([x, y]) => {
+          const at = document.elementFromPoint(x, y);
+          const send = type => at.dispatchEvent(new PointerEvent(type, {
+            bubbles: true, pointerType: "touch", button: 0, clientX: x, clientY: y }));
+          for (let n = 0; n < 2; n++) { send("pointerdown"); send("pointerup"); }
+        }""",
+        list(below),
+    )
+    tapped = page.locator(".reading-label-edit").count()
+    page.mouse.click(*_centre(page, _element_at("Worker")))
+    closed = page.locator(".reading-label-edit").count()
+    page.wait_for_timeout(600)
+    # A pen double tap, then the mousedown that the pen sends after the
+    # release: the editor cancels it and stays open.
+    pen = page.evaluate(
+        """([x, y, worker]) => {
+          const at = document.elementFromPoint(x, y);
+          const send = type => at.dispatchEvent(new PointerEvent(type, {
+            bubbles: true, pointerType: "pen", button: 0, clientX: x, clientY: y }));
+          for (let n = 0; n < 2; n++) { send("pointerdown"); send("pointerup"); }
+          const late = document.querySelector(worker).dispatchEvent(new MouseEvent(
+            "mousedown", { bubbles: true, cancelable: true, detail: 1, clientX: x, clientY: y }));
+          return [late, document.querySelectorAll(".reading-label-edit").length];
+        }""",
+        [*below, _element_at("Worker")],
+    )
+    page.close()
+
+    assert errors == []
+    assert (selected, cleared, editing) == ("Selected element", True, "Web app")
+    assert zone_editing == [1, "Internet"]
+    assert (tapped, closed) == (1, 0)
+    assert pen == [False, 1]
+
+
+def test_a_click_with_no_pointer_selects_its_item(browser):
+    """A click that no pointer sends, as from a screen reader, selects its
+    item, and a second one clears it."""
+    page, errors = _editor_page(browser, _reading())
+    page.dispatch_event(_element_at("Worker"), "click")
+    selected = page.input_value('.reading-selected input[data-field="name"]')
+    page.dispatch_event(_element_at("Worker"), "click")
+    cleared = page.locator(".reading-selected").is_hidden()
+    page.close()
+
+    assert errors == []
+    assert (selected, cleared) == ("Worker", True)
+
+
+def test_delete_removes_the_selected_item_only_from_the_drawing(browser):
+    """Delete and Backspace remove the selected item while the focus is in
+    the drawing, and do nothing while the focus is on a button."""
+    page, errors = _editor_page(browser, _reading())
+    page.click(_element_at("Admin"))
+    page.focus(".reading-thumb")
+    page.keyboard.press("Delete")
+    page.focus(".reading-tools button >> nth=1")
+    page.keyboard.press("Backspace")
+    page.focus('.reading-selected button[data-field="left"], .reading-selected .danger')
+    page.keyboard.press("Delete")
+    kept = page.evaluate("changes.length")
+    page.focus(_element_at("Admin"))
+    page.keyboard.press("Backspace")
+    after = _last_change(page)
+    page.click(_element_at("Worker"))
+    page.keyboard.press("Delete")
+    last = _last_change(page)
+    page.close()
+
+    assert errors == []
+    assert kept == 0
+    assert "Admin" not in {e.name for e in after.elements}
+    assert "Worker" not in {e.name for e in last.elements}
+
+
+def test_the_reading_editor_refuses_a_value_it_does_not_know(browser):
+    """A type, a direction, an end kind, a drawn kind or an origin with no row in the editor throws
+    when the editor mounts, also where the value names a property that each
+    object has."""
+    page, errors = _editor_page(browser, _reading())
+    refusals = []
+    for field, at, key, value in (
+        ("elements", 0, "type", "toString"),
+        ("data_flows", 0, "direction", "constructor"),
+        ("end_marks", 0, "drawn_kind", "toString"),
+        ("data_flows", 0, "source", {"kind": "toString", "name": "Browser"}),
+        ("elements", 0, "origin", "toString"),
+    ):
+        reading = _reading()
+        reading[field][at][key] = value
+        refusals.append(
+            page.evaluate(
+                "(r) => { try { mount(r); return null; } catch (e) { return e.message; } }",
+                reading,
+            )
+        )
+    page.close()
+
+    assert errors == []
+    assert all("which the editor does not know" in (r or "") for r in refusals), (
+        refusals
+    )
+
+
+def test_a_data_flow_to_its_own_element_keeps_its_ends_in_the_editor(browser):
+    """The "From" and "To" choices of a data flow from an element to itself
+    show that element, though a new end may not point at the element of the
+    other end."""
+    reading = _reading()
+    reading["data_flows"].append(
+        {
+            "source": {"kind": "element", "name": "Worker"},
+            "destination": {"kind": "element", "name": "Worker"},
+            "direction": "one_way",
+            "data": "retries",
+            "protocol": "",
+            "origin": "read",
+        }
+    )
+    page, errors = _editor_page(browser, reading)
+    page.click("text.flow-label >> text=retries")
+    shown = [
+        page.eval_on_selector(
+            f'.reading-selected select[data-field="{side}"]',
+            "s => s.selectedOptions[0].textContent",
+        )
+        for side in ("source", "destination")
+    ]
+    page.close()
+
+    assert errors == []
+    assert shown == ["Worker", "Worker"]
+
+
+def test_the_reading_editor_marks_a_crossing_as_the_model_does(browser):
+    """Each drawn data flow carries the crossing that
+    :meth:`~katra.system_model.SystemModel.boundary_crossings` gives for the
+    same elements, zones and data flows: it crosses a trust boundary, it may
+    cross one, or it crosses none."""
+    from katra.readings import TypedDfd
+    from katra.system_model import UNKNOWN
+    from tests.factories import valid_model
+
+    reading = _reading()
+    page, errors = _editor_page(browser, reading)
+    drawn = page.evaluate(
+        "[...document.querySelectorAll('.reading-drawing path.flow')].map(p =>"
+        " [p.querySelector('title').textContent.split(': ').at(-1),"
+        " p.getAttribute('class')])"
+    )
+    page.close()
+
+    dfd = TypedDfd.model_validate(reading)
+    flows = [
+        f
+        for f in dfd.data_flows
+        if f.source.kind == "element" and f.destination.kind == "element"
+    ]
+    template = valid_model()
+    ids = {e.name: f"process:e{n}" for n, e in enumerate(dfd.elements)}
+
+    def zone(name):
+        return UNKNOWN if name is None else f"boundary:{name}"
+
+    model = template.model_copy(
+        update={
+            "external_entities": [],
+            "data_stores": [],
+            "assumptions": [],
+            "processes": [
+                template.processes[0].model_copy(
+                    update={
+                        "id": ids[e.name],
+                        "name": e.name,
+                        "trust_zone": zone(e.trust_boundary),
+                    }
+                )
+                for e in dfd.elements
+            ],
+            "trust_boundaries": [
+                template.trust_boundaries[0].model_copy(
+                    update={"id": zone(b.name), "name": b.name}
+                )
+                for b in dfd.trust_boundaries
+            ],
+            "data_flows": [
+                template.data_flows[0].model_copy(
+                    update={
+                        "id": f"flow{n}",
+                        "source": ids[f.source.name],
+                        "destination": ids[f.destination.name],
+                    }
+                )
+                for n, f in enumerate(flows)
+            ],
+        }
+    )
+    kinds = {
+        c.flow_id: "crosses" if c.decided else "undecided"
+        for c in model.boundary_crossings()
+    }
+    expected = {
+        f"{f.source.name} to {f.destination.name}": (
+            f"flow {kinds.get(f'flow{n}', '')}".strip()
+        )
+        for n, f in enumerate(flows)
+    }
+
+    assert errors == []
+    assert dict(drawn) == expected
+    assert set(expected.values()) == {"flow", "flow crosses", "flow undecided"}
+
+
+def test_the_reading_editor_shows_the_image_as_a_thumbnail(browser):
+    """The image is a 64 × 42 px thumbnail at the start of the toolbar. It
+    enlarges on hover and on a click, and a second click closes it."""
+    page, errors = _editor_page(browser, _reading())
+    first = page.evaluate(
+        "document.querySelector('.reading-tools').firstElementChild.className"
+    )
+    small = page.locator(".reading-thumb-small").bounding_box()
+    large = page.locator(".reading-thumb-large")
+    page.hover(".reading-thumb")
+    hovered = large.is_visible()
+    page.mouse.move(5, 890)
+    left = large.is_visible()
+    page.click(".reading-thumb")
+    page.mouse.move(5, 890)
+    pinned = large.is_visible()
+    page.click(".reading-thumb")
+    closed = large.is_visible()
+    page.close()
+
+    assert errors == []
+    assert first == "reading-thumb"
+    assert (small["width"], small["height"]) == (64, 42)
+    assert (hovered, left, pinned, closed) == (True, False, True, False)
+
+
+def test_escape_and_a_click_outside_close_the_pinned_image(browser):
+    """A click pins the large image open. Escape closes it, and so does a
+    click outside the thumbnail."""
+    page, errors = _editor_page(browser, _reading())
+    large = page.locator(".reading-thumb-large")
+    page.click(".reading-thumb")
+    page.mouse.move(5, 890)
+    pinned = large.is_visible()
+    page.click(".reading-thumb")
+    page.click(".reading-thumb")
+    page.keyboard.press("Escape")
+    page.mouse.move(5, 890)
+    after_escape = large.is_visible()
+    page.click(".reading-thumb")
+    page.mouse.move(5, 890)
+    pinned_again = large.is_visible()
+    page.mouse.click(5, 890)
+    after_click = (
+        large.is_visible(),
+        page.get_attribute(".reading-thumb", "aria-expanded"),
+    )
+    page.close()
+
+    assert errors == []
+    assert (pinned, after_escape, pinned_again) == (True, False, True)
+    assert after_click == (False, "false")
+
+
+def test_escape_in_a_label_editor_leaves_the_pinned_image_open(browser):
+    """With a label editor open, Escape closes only that editor: the pinned
+    image stays open."""
+    page, errors = _editor_page(browser, _reading())
+    page.click(".reading-thumb")
+    page.focus(_element_at("Web app"))
+    page.keyboard.press("Enter")
+    page.wait_for_selector(".reading-label-edit input")
+    page.keyboard.press("Escape")
+    editors = page.locator(".reading-label-edit").count()
+    page.mouse.move(5, 890)
+    pinned = page.locator(".reading-thumb-large").is_visible()
+    page.close()
+
+    assert errors == []
+    assert (editors, pinned) == (0, True)
+
+
+def test_a_focused_data_flow_shows_its_focus_along_its_line(browser):
+    """After Enter in a data flow's label editor, the focus returns to the
+    data flow. Its focus mark follows the line: the browser's box outline
+    does not show."""
+    page, errors = _editor_page(browser, _reading())
+    page.dblclick("text.flow-label >> nth=0")
+    page.fill(".reading-label-edit input[aria-label=Data]", "carts")
+    page.keyboard.press("Enter")
+    focus = page.evaluate(
+        """() => {
+          const node = document.activeElement;
+          const style = getComputedStyle(node);
+          return [node.classList.contains('flow-hit'), style.outlineStyle, style.stroke];
+        }"""
+    )
+    page.close()
+
+    assert errors == []
+    assert focus[:2] == [True, "none"]
+    assert focus[2] != "rgba(0, 0, 0, 0)"
+
+
+def test_the_reading_editor_draws_an_image_file_on_a_canvas(browser):
+    """A page that holds the image file gives it to the editor, which draws
+    it on a canvas, so the page policy needs no blob: or data: image."""
+    from katra.system_model import ELEMENT_TYPE_NOUNS
+    from webapp.page import client_script
+
+    page = browser.new_page()
+    errors: list[str] = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    options = {
+        "typeNouns": dict(ELEMENT_TYPE_NOUNS),
+        "limits": {"items": 24, "name": 200, "data": 1000},
+    }
+    page.set_content(
+        f"<!doctype html><style>{WORKSPACE_STYLE}</style><main id='host'></main>"
+        f"<script>{client_script('model_diagram.js')}\n"
+        f"{client_script('reading_editor.js')}\n"
+        "window.mount = async (reading, png) => {"
+        " const bytes = Uint8Array.from(atob(png), c => c.charCodeAt(0));"
+        " mountReadingEditor(document.getElementById('host'), reading,"
+        f" {{ ...{json.dumps(options)}, imageFile: new Blob([bytes]),"
+        " confirmNote: 'A note above Confirm.',"
+        " onChange: () => {}, onConfirm: () => {} }); };"
+        "</script>"
+    )
+    page.evaluate("([r, png]) => mount(r, png)", [_reading(), TINY_PNG])
+    page.wait_for_function(
+        "document.querySelector('canvas.reading-thumb-small').width === 4"
+    )
+    small = page.locator("canvas.reading-thumb-small").bounding_box()
+    note = page.inner_text(".reading-confirm-note")
+    images = page.locator(".reading-editor img").count()
+    page.close()
+
+    assert errors == []
+    assert (small["width"], small["height"]) == (64, 42)
+    assert note == "A note above Confirm."
+    assert images == 0
+
+
+def test_the_reading_editor_draws_each_column_as_wide_as_its_elements(browser):
+    """A network diagram: a LAN of four workstations in a row, a DMZ of two
+    elements in a column, and a chain with no trust boundary. Each column is
+    as wide as its elements need, so the drawing fits a wide editor with no
+    scrollbar and no space added around the narrow columns."""
+    from katra.readings import (
+        ImageRead,
+        ReadEdge,
+        ReadEnd,
+        ReadGroup,
+        ReadNode,
+        flatten,
+    )
+
+    def node(name, group):
+        return ReadNode(
+            name=name, technology="", type="process", group=group, name_stated=True
+        )
+
+    def edge(source, target):
+        return ReadEdge(
+            source=ReadEnd(kind="node", name=source),
+            target=ReadEnd(kind="node", name=target),
+            direction="one_way",
+            data="",
+            protocol="",
+        )
+
+    pcs = [f"LAN Workstation {n}" for n in range(1, 5)]
+    read = ImageRead(
+        outcome="dfd",
+        groups=tuple(
+            ReadGroup(name=name, kind="trust_zone", parent=None, name_stated=True)
+            for name in ("DMZ Segment", "LAN Segment")
+        ),
+        nodes=(
+            node("Internet", None),
+            node("Router", None),
+            node("Firewall", None),
+            node("DMZ Server", "DMZ Segment"),
+            node("DMZ Switch", "DMZ Segment"),
+            node("LAN Switch", "LAN Segment"),
+            *(node(pc, "LAN Segment") for pc in pcs),
+        ),
+        edges=(
+            edge("Internet", "Router"),
+            edge("Router", "Firewall"),
+            edge("DMZ Server", "DMZ Switch"),
+            *(edge("LAN Switch", pc) for pc in pcs),
+        ),
+    )
+    page, errors = _editor_page(
+        browser, flatten(read).model_dump(mode="json"), width=1600
+    )
+    figure = page.locator("figure.reading-drawing")
+    fits = figure.evaluate("f => f.scrollWidth <= f.clientWidth")
+    widths = page.evaluate(
+        """() => [...document.querySelectorAll('figure.reading-drawing g.zone')].map(g =>
+      Number(g.querySelector('rect').getAttribute('width')))"""
+    )
+    page.close()
+
+    assert errors == []
+    assert fits
+    one, four = 2 * 14 + 128, 2 * 14 + 4 * 128 + 3 * 18
+    assert sorted(widths) == [one, one, four]
+
+
+def test_the_check_list_names_an_unplaced_element_between_trust_boundaries(browser):
+    """An element in no trust boundary whose data flows reach two or more
+    gets a note in the list to check that names each once, in the reading's
+    order; a flow either way, and a flow end at a trust boundary, count. A
+    placed element that reaches two, and an unplaced one that reaches one,
+    get none."""
+
+    def zone(name):
+        return {"name": name, "name_stated": True, "origin": "read"}
+
+    def element(name, boundary):
+        return {
+            "name": name,
+            "technology": "",
+            "type": "process",
+            "trust_boundary": boundary,
+            "name_stated": True,
+            "origin": "read",
+        }
+
+    def flow(source, destination, source_kind="element", destination_kind="element"):
+        return {
+            "source": {"kind": source_kind, "name": source},
+            "destination": {"kind": destination_kind, "name": destination},
+            "direction": "two_ways",
+            "data": "",
+            "protocol": "",
+            "origin": "read",
+        }
+
+    reading = {
+        "trust_boundaries": [zone("DMZ"), zone("LAN"), zone("Management")],
+        "elements": [
+            element("Firewall", None),
+            element("Backup", None),
+            element("DMZ Switch", "DMZ"),
+            element("DMZ Server", "DMZ"),
+            element("LAN Switch", "LAN"),
+            element("Admin PC", "Management"),
+        ],
+        "data_flows": [
+            flow("Firewall", "DMZ Switch"),
+            flow("DMZ Server", "Firewall"),
+            flow("Firewall", "LAN Switch"),
+            flow("Management", "Firewall", source_kind="trust_boundary"),
+            flow("LAN Switch", "DMZ Switch"),
+            flow("LAN Switch", "Admin PC"),
+            flow("Backup", "Admin PC"),
+        ],
+        "end_marks": [],
+        "added_elements": [],
+        "open_groups": [],
+    }
+    page, errors = _editor_page(browser, reading)
+    rows = page.locator(".reading-check li").all_inner_texts()
+    page.close()
+
+    assert errors == []
+    noted = [row for row in rows if "sits between them" in row]
+    assert noted == [
+        (
+            "Firewall Its data flows reach more than one trust boundary: DMZ, LAN"
+            " and Management. If it sits between them, as a firewall does, put it in"
+            ' a trust boundary of its own, or keep it in "No trust boundary stated".'
+        )
+    ]
+
+
+def test_the_reading_editor_uses_the_stride_terms(browser):
+    """The editor names an element, a data flow and a trust boundary in the
+    STRIDE terms, an element with no trust boundary is under "No trust
+    boundary stated", and the legend of the drawing is under the drawing."""
+    page, errors = _editor_page(browser, _reading())
+    page.click(_element_at("Web app"))
+    text = page.locator("#host").inner_text()
+    drawn = " ".join(page.locator("g.zone.unplaced tspan").all_text_contents())
+    swatch = page.locator(".reading-legend svg").first.bounding_box()
+    page.close()
+
+    assert errors == []
+    assert "No trust boundary stated" in drawn
+    assert (swatch["width"], swatch["height"]) == (40, 24)
+    for term in ("Selected element", "Trust boundary", "Add a data flow to"):
+        assert term in text, term
+    for word in ("zone", "node", "edge", "part "):
+        assert word not in text.lower(), word
+
+
+def test_destroy_removes_the_document_listeners_of_the_editor(browser):
+    """``destroy`` removes the two document listeners that the editor adds,
+    for Escape and for a click outside the pinned image, adds no window
+    listener, and empties its container."""
+    page, errors = _editor_page(browser, _reading())
+    session = page.context.new_cdp_session(page)
+
+    def listeners(target: str) -> int:
+        found = session.send("Runtime.evaluate", {"expression": target})
+        return len(
+            session.send(
+                "DOMDebugger.getEventListeners",
+                {"objectId": found["result"]["objectId"]},
+            )["listeners"]
+        )
+
+    def counts() -> dict[str, int]:
+        return {target: listeners(target) for target in ("window", "document")}
+
+    page.evaluate("editor.destroy()")
+    destroyed = counts()
+    empty = page.evaluate("document.getElementById('host').childElementCount")
+    page.evaluate("(reading) => mount(reading)", _reading())
+    mounted = counts()
+    page.evaluate("editor.destroy()")
+    again = counts()
+    page.close()
+
+    assert errors == []
+    assert empty == 0
+    assert mounted == {
+        "window": destroyed["window"],
+        "document": destroyed["document"] + 2,
+    }
+    assert again == destroyed
+
+
+def _large_reading() -> dict:
+    """:func:`_large_model` as a reading: 24 elements in six trust
+    boundaries."""
+    from katra.readings import TypedDfd
+
+    model = _large_model()
+    types = {
+        "external_entities": "external_entity",
+        "processes": "process",
+        "data_stores": "data_store",
+    }
+    names = {e["id"]: e["id"] for field in types for e in model[field]}
+    zones = {b["id"]: b["name"] for b in model["trust_boundaries"]}
+    return TypedDfd.model_validate(
+        {
+            "trust_boundaries": [
+                {"name": name, "name_stated": True, "origin": "read"}
+                for name in zones.values()
+            ],
+            "elements": [
+                {
+                    "name": e["id"],
+                    "technology": "",
+                    "type": type_,
+                    "trust_boundary": zones[e["trust_zone"]],
+                    "name_stated": True,
+                    "origin": "read",
+                }
+                for field, type_ in types.items()
+                for e in model[field]
+            ],
+            "data_flows": [
+                {
+                    "source": {"kind": "element", "name": names[f["source"]]},
+                    "destination": {"kind": "element", "name": names[f["destination"]]},
+                    "direction": "one_way",
+                    "data": f["name"],
+                    "protocol": "",
+                    "origin": "read",
+                }
+                for f in model["data_flows"]
+            ],
+            "end_marks": [],
+            "added_elements": [],
+            "open_groups": [],
+        }
+    ).model_dump(mode="json")
+
+
+#: The median time of one redraw of the editor and of its drawing alone, in
+#: milliseconds, after a warm-up. A click on "Move right" or "Move left" of
+#: the selected trust boundary draws the editor again.
+_EDITOR_REDRAW = """(n) => {
+  if (!window.drawing) {
+    const draw = modelDiagram.draw;
+    window.drawing = 0;
+    modelDiagram.draw = (...args) => {
+      const start = performance.now();
+      const out = draw(...args);
+      window.drawing = performance.now() - start;
+      return out;
+    };
+  }
+  const redraw = () => {
+    const move = document.querySelector('.reading-selected button[data-field="right"]:not([disabled])')
+      || document.querySelector('.reading-selected button[data-field="left"]');
+    const start = performance.now();
+    move.click();
+    return [performance.now() - start, window.drawing];
+  };
+  for (let i = 0; i < 20; i++) redraw();
+  const times = Array.from({ length: n }, redraw);
+  const median = list => list.sort((a, b) => a - b)[Math.floor(list.length / 2)];
+  return { total: median(times.map(t => t[0])), drawing: median(times.map(t => t[1])),
+    editor: median(times.map(t => t[0] - t[1])) };
+}"""
+
+
+#: The largest share of the drawing time that the work of the editor can take
+#: in one redraw. A slow runner slows the editor and the drawing together, so
+#: the share stays near 0.46 at full speed and near 0.5 with the CPU 4 or 6
+#: times slower (CDP `Emulation.setCPUThrottlingRate`). 0.75 is 1.45 times the
+#: largest share measured, 0.515.
+_EDITOR_SHARE_OF_DRAWING = 0.75
+
+
+def test_a_redraw_of_the_editor_is_fast_and_keeps_memory_flat(browser):
+    """A redraw of the editor on a reading of 24 elements keeps the drawing
+    under 16 ms, keeps the work of the editor below
+    `_EDITOR_SHARE_OF_DRAWING` of the drawing time, and keeps the JS heap and
+    the DOM flat over 1,500 redraws."""
+    page, errors = _editor_page(browser, _large_reading())
+    page.focus(_zone_at("Zone 2"))
+    page.keyboard.press(" ")
+    times = page.evaluate(_EDITOR_REDRAW, 201)
+    session = page.context.new_cdp_session(page)
+    session.send("Performance.enable")
+    page.evaluate(_EDITOR_REDRAW, 300)
+    heap_before, nodes_before = _heap(session)
+    page.evaluate(_EDITOR_REDRAW, 1500)
+    heap_after, nodes_after = _heap(session)
+    page.close()
+
+    timing = (
+        f"median redraw {times['total']:.2f} ms: drawing {times['drawing']:.2f} ms,"
+        f" editor {times['editor']:.2f} ms"
+    )
+    memory = (
+        f"DOM nodes {nodes_before:.0f} -> {nodes_after:.0f}, "
+        f"JS heap {heap_before / 1e6:.2f} -> {heap_after / 1e6:.2f} MB"
+    )
+    assert errors == []
+    assert times["drawing"] < 16, timing
+    assert times["editor"] < _EDITOR_SHARE_OF_DRAWING * times["drawing"], timing
+    assert nodes_after <= nodes_before, memory
+    assert heap_after < heap_before * 1.1, memory
 
 
 def upload_to_files(page, name: str, text: str) -> None:
@@ -2790,6 +4381,35 @@ def test_a_chosen_file_goes_into_the_analysis_and_shows_when_it_opens_again(page
     page.wait_for_selector("#files-used", state="visible")
     assert page.inner_text("#files-used-list") == "network.mmd (diagram)"
     assert page.is_hidden("#chosen-files")
+
+
+def test_files_used_writes_each_reading_label_as_text(page):
+    """ "Files used" writes the label of a reading and its note as text, so a
+    label that holds markup runs no script."""
+    from tests.test_webapp import posted
+
+    run = page.evaluate(
+        """async (body) => (await (await fetch("/analyze", {method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify(body)})).json()).run""",
+        posted("A web app talks to a database.") | {"questions": True},
+    )
+    hostile = '<img src=x onerror="window.ran=1">Whiteboard'
+
+    def with_a_reading(route):
+        response = route.fetch()
+        reopened = response.json()
+        reopened["files_used"] = [{"label": hostile, "note": "Read from an image"}]
+        route.fulfill(response=response, json=reopened)
+
+    page.route(f"**/workspace/runs/{run}", with_a_reading)
+    page.goto(f"/?run={run}")
+    page.wait_for_selector("#asked", state="visible")
+    page.click("#description-nav")
+    page.wait_for_selector("#files-used", state="visible")
+    assert page.inner_text("#files-used-list") == f"{hostile} (Read from an image)"
+    assert page.locator("#files-used-list img").count() == 0
+    assert page.evaluate("window.ran") is None
 
 
 def test_a_file_deleted_before_the_submission_shows_as_missing(page):
@@ -5892,6 +7512,7 @@ KEPT_ENTRY = {
     "ask": True,
     "answersFrom": "",
     "ownerFiles": [],
+    "diagrams": [],
     "controls": None,
     "uploads": {},
     "dropped": [],
@@ -7350,6 +8971,315 @@ def test_the_setup_asks_which_source_logs_other_people_in(browser, tiers, second
     assert errors == [], f"the page raised: {errors}"
 
 
+@pytest.fixture
+def login_pages(browser, tiers):
+    """A page of the app with no Session, after a finished setup, and the
+    script errors of the page."""
+    from tests.factories import in_thread, seed_login
+
+    app = web.app_for(tiers, web.PausingRunner(catalog=False), catalog=False)
+    in_thread(seed_login(app.state.access.tables.accounts, "administrator"))
+    served = serve(app, log_in=False)
+    context = _new_context(browser, next(served))
+    page = context.new_page()
+    errors: list[str] = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    yield page, errors
+    context.close()
+    next(served, None)
+
+
+def _answer(route, body: object, status: int = 200) -> None:
+    route.fulfill(status=status, content_type="application/json", body=json.dumps(body))
+
+
+@pytest.mark.parametrize(
+    "body", [{}, {"source": "Corp"}, {"source": 5, "next": "/x"}, None]
+)
+def test_an_invitation_answer_of_another_shape_is_not_valid(login_pages, body):
+    """An invitation answer with no string ``source`` and ``next`` offers no
+    button: the page says that the invitation is not valid."""
+    page, errors = login_pages
+    page.route("**/invitation/oidc", lambda route: _answer(route, body))
+    page.goto("/invitation#code=" + "a" * 43)
+    page.wait_for_function("() => document.getElementById('error').textContent")
+
+    assert errors == []
+    assert page.inner_text("#error") == "The invitation is not valid."
+    assert page.text_content("#invitation-provider-go") == ""
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"account": 5, "passkeys": []},
+        {"account": "bob"},
+        {"account": "bob", "passkeys": "x"},
+    ],
+)
+def test_a_link_code_answer_of_another_shape_stops_the_page(login_pages, body):
+    """A Link Code answer with no string ``account`` or no list of passkeys
+    stops the page with a line, and Create a passkey stays off."""
+    page, errors = login_pages
+    page.route("**/link/options", lambda route: _answer(route, body))
+    page.goto("/link#code=" + "a" * 43)
+    page.wait_for_function("() => document.getElementById('error').textContent")
+
+    assert errors == []
+    assert page.inner_text("#error") == (
+        "The service did not answer as expected. Open the link again."
+    )
+    assert page.is_disabled("#link button[type=submit]")
+
+
+@pytest.mark.parametrize(
+    ("body", "buttons"),
+    [
+        ({"sources": "x"}, 0),
+        ({}, 0),
+        (None, 0),
+        ({"sources": [{"id": "corp", "name": "Corp", "available": True}]}, 1),
+    ],
+)
+def test_the_login_page_draws_a_provider_only_for_a_list_of_sources(
+    login_pages, body, buttons
+):
+    """An answer whose ``sources`` is not a list draws no provider button,
+    and the page raises no error. A list draws one button for each source."""
+    page, errors = login_pages
+    # Count each body that the page reads, so the test reads the page after
+    # the script read the answer.
+    page.add_init_script(
+        """(() => {
+          const read = Response.prototype.json;
+          window.bodiesRead = 0;
+          Response.prototype.json = function () {
+            return read.call(this).finally(() => { window.bodiesRead += 1; });
+          };
+        })()"""
+    )
+    page.route("**/login/sources", lambda route: _answer(route, body))
+    page.goto("/login")
+    page.wait_for_function("() => window.bodiesRead >= 1")
+    page.evaluate("() => new Promise((done) => setTimeout(done, 0))")
+
+    assert errors == []
+    assert page.locator("#providers button").count() == buttons
+
+
+@pytest.mark.parametrize(
+    ("status", "body", "line"),
+    [
+        (403, {"message": "Log in again."}, "Log in again."),
+        (200, {"sources": []}, "The change failed."),
+        (200, {"sources": "x"}, "The change failed."),
+    ],
+)
+def test_the_oidc_choice_of_the_setup_reads_the_list_of_sources_by_its_shape(
+    browser, tiers, status, body, line
+):
+    """The OIDC choice of the setup reads the list of identity sources: a
+    refusal shows the service's message, and a list with no passkey source
+    shows the page's own line. The passkey source stays on."""
+    from dataclasses import replace
+    from urllib.parse import urlsplit
+
+    from tests.factories import memory_store
+    from tests.test_login import CODE
+    from tests.test_webapp import startup_for
+    from webapp.main import create_app
+    from webapp.workspace import Workspace
+
+    app = create_app(
+        startup_for(tiers),
+        Workspace(store=memory_store()),
+        env={**os.environ, "KATRA_SETUP_CODE": CODE},
+    )
+    served = serve(app, log_in=False)
+    base = next(served)
+    network = app.state.access.network
+    app.state.access.network = replace(
+        network, origin=replace(network.origin, port=urlsplit(base).port)
+    )
+    context = _new_context(browser, base)
+    opened = context.new_page()
+    errors: list[str] = []
+    opened.on("pageerror", lambda error: errors.append(str(error)))
+    try:
+        cdp = context.new_cdp_session(opened)
+        cdp.send("WebAuthn.enable")
+        cdp.send(
+            "WebAuthn.addVirtualAuthenticator",
+            {
+                "options": {
+                    "protocol": "ctap2",
+                    "transport": "internal",
+                    "hasResidentKey": True,
+                    "hasUserVerification": True,
+                    "isUserVerified": True,
+                }
+            },
+        )
+        opened.goto(f"/setup#code={CODE}")
+        opened.fill("#name", "Ada")
+        opened.get_by_role("button", name="Make a passkey").click()
+        opened.wait_for_selector("#second:not([hidden])")
+        opened.get_by_role("button", name="Skip").click()
+        opened.wait_for_selector("#people-source:not([hidden])")
+        opened.route(
+            "**/identity-sources/list",
+            lambda route: _answer(route, body, status),
+        )
+        opened.get_by_role("button", name="An OIDC provider").click()
+        opened.wait_for_function("() => document.getElementById('error').textContent")
+        shown = opened.inner_text("#error")
+        path = urlsplit(opened.url).path
+    finally:
+        context.close()
+        next(served, None)
+
+    assert errors == []
+    assert (shown, path) == (line, "/setup")
+
+
+UNEXPECTED_ANSWER = "The service did not answer as expected."
+
+
+@pytest.mark.parametrize(
+    ("body", "path", "provider"),
+    [
+        ({"next": "/"}, "/", "/"),
+        ({"next": "/account#end-others"}, "/account#end-others", "/account#end-others"),
+        (
+            {"next": "https://idp.example/authorize?state=s"},
+            None,
+            "https://idp.example/authorize?state=s",
+        ),
+        ({"next": "//idp.example/authorize"}, None, None),
+        ({"next": "/\\idp.example/authorize"}, None, None),
+        ({"next": "https:///authorize"}, None, "https://authorize/"),
+        ({"next": "https:authorize"}, None, "https://authorize/"),
+        ({"next": "https:/authorize"}, None, "https://authorize/"),
+        ({"next": "https:evil.example"}, None, "https://evil.example/"),
+        ({"next": "http://idp.example/authorize"}, None, None),
+        ({"next": "javascript:alert(1)"}, None, None),
+        ({"next": "/\t/evil.example"}, None, None),
+        ({"next": "/\n/evil.example"}, None, None),
+        ({"next": "/\r\\evil.example"}, None, None),
+        ({"next": "https:// x"}, None, None),
+        ({"next": "https://\t"}, None, None),
+        ({"next": "account"}, None, None),
+        ({"next": 5}, None, None),
+        ({}, None, None),
+        (None, None, None),
+        ("/", None, None),
+    ],
+)
+def test_next_of_reads_each_shape_of_a_next_answer(login_pages, body, path, provider):
+    """``nextOf`` gives the URL that the parser reads from a ``next``: a path
+    of this site, as an absolute URL of its origin, and an https URL only
+    where the answer starts a login through a provider. It gives null for
+    each other shape."""
+    page, errors = login_pages
+    page.goto("/login")
+
+    read = page.evaluate(
+        "(body) => [nextOf(body), nextOf(body, {provider: true})]", body
+    )
+    origin = page.evaluate("() => location.origin")
+
+    def url(value):
+        return origin + value if value and value.startswith("/") else value
+
+    assert errors == []
+    assert read == [url(path), url(provider)]
+
+
+@pytest.mark.parametrize(
+    "body",
+    [{}, {"next": 5}, {"next": "//idp.example"}, {"next": "javascript:alert(1)"}],
+)
+def test_a_provider_answer_with_a_next_of_another_shape_stays_on_the_login_page(
+    login_pages, body
+):
+    """A provider login whose answer names no path and no https URL in
+    ``next`` opens no page: the login page shows its line."""
+    from urllib.parse import urlsplit
+
+    page, errors = login_pages
+    sources = {"sources": [{"id": "corp", "name": "Corp", "available": True}]}
+    page.route("**/login/sources", lambda route: _answer(route, sources))
+    page.route("**/login/sources/corp", lambda route: _answer(route, body))
+    page.goto("/login")
+    page.get_by_role("button", name="Log in with Corp").click()
+    page.wait_for_function("() => document.getElementById('error').textContent")
+
+    assert errors == []
+    assert page.inner_text("#error") == UNEXPECTED_ANSWER
+    assert urlsplit(page.url).path == "/login"
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        {},
+        {"challenge": 5},
+        {"challenge": "abc", "allowCredentials": "x"},
+        {"challenge": "abc", "allowCredentials": [{"id": 5}]},
+    ],
+)
+def test_login_options_of_another_shape_stop_the_passkey_login(login_pages, options):
+    """WebAuthn options with no base64url ``challenge``, or with a list of
+    credentials of another shape, make no browser call: the login page shows
+    its line."""
+    page, errors = login_pages
+    page.route("**/login/options", lambda route: _answer(route, options))
+    page.goto("/login")
+    page.get_by_role("button", name="Log in with a passkey").click()
+    page.wait_for_function("() => document.getElementById('error').textContent")
+
+    assert errors == []
+    assert page.inner_text("#error") == UNEXPECTED_ANSWER
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        {"challenge": "abc"},
+        {
+            "challenge": "abc",
+            "rp": {"name": "Katra"},
+            "user": {"id": 5, "name": "ada", "displayName": "Ada"},
+            "pubKeyCredParams": [],
+        },
+        {
+            "challenge": "abc",
+            "rp": {"name": "Katra"},
+            "user": {"id": "dXNlcg", "name": "ada", "displayName": "Ada"},
+        },
+    ],
+)
+def test_invitation_options_of_another_shape_stop_the_registration(
+    login_pages, options
+):
+    """Registration options with no ``rp``, no ``user`` of the needed shape or
+    no ``pubKeyCredParams`` make no browser call: the Invitation page shows
+    its line."""
+    page, errors = login_pages
+    page.route(
+        "**/invitation/oidc", lambda route: _answer(route, {"passkey": True}, 409)
+    )
+    page.route("**/invitation/options", lambda route: _answer(route, options))
+    page.goto("/invitation#code=" + "a" * 43)
+    page.wait_for_selector("#invitation:not([hidden])")
+    page.fill("#name", "Ada")
+    page.get_by_role("button", name="Make a passkey").click()
+    page.wait_for_function("() => document.getElementById('error').textContent")
+
+    assert errors == []
+    assert page.inner_text("#error") == UNEXPECTED_ANSWER
+
+
 #: The factory model's login flow, whose stated protocol "HTTPS" no word of
 #: the description states.
 LOGIN = "flow:entity:customer>process:web-app>login"
@@ -7421,3 +9351,1262 @@ def test_an_assumed_protocol_shows_no_mark(browser, tiers):
     assumed = model.model_copy(update={"assumptions": [*model.assumptions, entry]})
     text, marks = _login_protocol_cell(browser, tiers, assumed)
     assert (text, marks) == ("HTTPS", [])
+
+
+class AddingRunner(web.PausingRunner):
+    """Completes a job whose report marks the web app and the login flow as
+    items that the analyst added."""
+
+    def __init__(self) -> None:
+        super().__init__(catalog=False)
+
+    async def run(self, job, on_node):
+        outcome = await super().run(job, on_node)
+        if not isinstance(outcome, PipelineCompleted):
+            return outcome
+        report = outcome.report.model_copy(
+            update={"analyst_added": ["process:web-app", LOGIN]}
+        )
+        return PipelineCompleted(report=report)
+
+
+def test_each_item_the_analyst_added_shows_as_text(browser, tiers):
+    """About the analysis lists each element and data flow that the analyst
+    added to a confirmed reading, under the words of the mark."""
+    for base in serve(web.app_for(tiers, AddingRunner(), catalog=False)):
+        context = _new_context(browser, base)
+        page = context.new_page()
+        page.goto("/")
+        pause(page)
+        page.click("#continue")
+        page.wait_for_url("**/report/**")
+        page.get_by_role("link", name="About the analysis").click()
+        page.wait_for_url("**?view=about")
+        title = page.text_content("#added-title")
+        items = page.locator("#added li").all_text_contents()
+        context.close()
+    assert title == f"{ADDED_BY_ANALYST} (2)"
+    assert items[0] == "Web App"
+    assert "Customer" in items[1] and "Web App" in items[1]
+
+
+#: A PNG of 4 × 2 white pixels, for a thumbnail that the browser decodes.
+TINY_PNG = (
+    "iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAIAAADwyuo0AAAADklEQVR4nGP4jwQYkDkANvEX6SAX"
+    "xcIAAAAASUVORK5CYII="
+)
+
+
+@pytest.fixture
+def image_form(browser, tiers, monkeypatch):
+    """A page on the form of the app over the scripted model of
+    ``read_image`` and a fixed decode, and the script errors of the page."""
+    from katra import image_reading
+    from katra.image_reading import ImageModel
+    from tests.test_image_reading import DECODED, SAMPLING, SELECTION, scripted
+    from tests.test_webapp import stub_settings
+    from webapp.cell import Startup
+    from webapp.main import create_app
+
+    monkeypatch.setattr(image_reading, "decode_image", lambda _: DECODED)
+    reader = ImageModel(model=scripted(), selection=SELECTION, sampling=SAMPLING)
+    app = create_app(
+        Startup(
+            settings=stub_settings(images=reader),
+            carried_frameworks=CARRIED,
+            tiers=tiers,
+            error=None,
+        )
+    )
+    served = serve(app)
+    context = _new_context(browser, next(served))
+    page = context.new_page()
+    errors: list[str] = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.goto("/")
+    yield page, errors
+    context.close()
+    next(served, None)
+
+
+def _add_images(page, *names: str) -> None:
+    """Choose the images ``names`` at once through "Upload from computer"."""
+    import base64
+
+    page.click("#upload")
+    with page.expect_file_chooser() as chosen:
+        page.click("#upload-computer")
+    chosen.value.set_files(
+        [
+            {
+                "name": name,
+                "mimeType": "image/png",
+                "buffer": base64.b64decode(TINY_PNG),
+            }
+            for name in names
+        ]
+    )
+
+
+def test_the_form_reads_each_image_and_waits_for_its_review(image_form):
+    """Each image gets its own row and state. "Prepare analysis" waits, with a
+    hint, until each row is confirmed or removed, and the submission names
+    the confirmed reading."""
+    page, errors = image_form
+    page.fill("#analysis-name", "Image analysis")
+    open_frameworks(page)
+    page.locator('input[name="framework"]').first.check()
+    close_frameworks(page)
+    _add_images(page, "front.png", "back.png")
+    page.wait_for_selector("#diagram-rows li:has-text('back.png · Needs review')")
+    page.wait_for_selector("#diagram-rows li:has-text('front.png · Needs review')")
+    waiting = (page.is_disabled("#go"), page.inner_text("#diagram-wait"))
+    page.click("#diagram-rows li:has-text('front.png') >> text=Review")
+    page.wait_for_selector("#diagram-review canvas.reading-thumb-small")
+    heading = page.inner_text("#diagram-review-name")
+    notes = page.locator("#diagram-review .reading-confirm-note").count()
+    page.click("#diagram-review .reading-confirm button")
+    page.wait_for_selector("#diagram-rows li:has-text('front.png · Confirmed')")
+    one_left = page.inner_text("#diagram-wait")
+    with page.expect_request("**/workspace/readings/*") as removed:
+        page.click("#diagram-rows li:has-text('back.png') >> text=Remove")
+    page.wait_for_selector("#go:enabled")
+    with page.expect_request("**/analyze") as posted:
+        page.click("#go")
+    sent = posted.value.post_data_json
+    page.wait_for_selector("#asked", state="attached")
+
+    assert errors == []
+    assert waiting == (True, "2 diagrams are not ready: 2 to review.")
+    assert (heading, notes) == ("front.png", 0)
+    assert one_left == "1 diagram is not ready: 1 to review."
+    assert removed.value.method == "DELETE"
+    assert len(sent["readings"]) == 1
+    assert "sources" not in sent or all(s["kind"] != "diagram" for s in sent["sources"])
+
+
+def test_a_kept_diagram_that_is_gone_shows_as_missing(image_form):
+    """After a login, the form reads each kept reading ID again: a confirmed
+    one comes back as Confirmed, and an ID that the service no longer holds
+    shows as Missing, and holds back "Prepare analysis"."""
+    page, errors = image_form
+    _add_images(page, "kept.png")
+    page.wait_for_selector("#diagram-rows li:has-text('Needs review')")
+    page.click("#diagram-rows >> text=Review")
+    page.click("#diagram-review .reading-confirm button")
+    page.wait_for_selector("#diagram-rows li:has-text('Confirmed')")
+    kept = page.evaluate("formDiagrams.kept()")
+    gone = {**kept[0], "name": "gone.png", "readingId": "reading-" + "0" * 32}
+    entry = {**KEPT_ENTRY, "diagrams": [kept[0], gone]}
+    page.evaluate(
+        "(entry) => sessionStorage.setItem('katra-kept-form', JSON.stringify(entry))",
+        entry,
+    )
+    page.reload()
+    page.wait_for_selector("#diagram-rows li:has-text('gone.png · Missing')")
+    page.wait_for_selector("#diagram-rows li:has-text('kept.png · Confirmed')")
+    held_back = (page.is_disabled("#go"), page.inner_text("#diagram-wait"))
+
+    assert errors == []
+    assert held_back == (True, "1 diagram is not ready: 1 missing.")
+
+
+def test_a_files_image_is_reviewed_on_the_form_and_its_confirm_writes_to_files(
+    image_form,
+):
+    """A Files image with a draft only enters the list as Review. Its review
+    shows the line about later analyses above Confirm, and the confirm makes
+    the Files reading confirmed."""
+    page, errors = image_form
+    added = page.evaluate(
+        """(data) => fetch('/workspace/files/images', {method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({name: 'Network', data})}).then((r) => r.json())""",
+        TINY_PNG,
+    )
+    page.click("#upload")
+    page.click("#upload-files")
+    page.wait_for_selector("#files-dialog[open] #files-rows label")
+    page.check("#files-rows input[type=checkbox]")
+    page.click("#files-select")
+    page.wait_for_selector("#diagram-rows li:has-text('Network · Needs review')")
+    page.click("#diagram-rows >> text=Review")
+    note = page.locator("#diagram-review .reading-confirm-note").inner_text()
+    page.click("#diagram-review .reading-confirm button")
+    page.wait_for_selector("#diagram-rows li:has-text('Network · Confirmed')")
+    listed = page.evaluate("fetch('/workspace/files').then((r) => r.json())")
+
+    assert errors == []
+    assert note.startswith("Confirm changes the reading in Files")
+    assert listed[0]["readings"] == {
+        "confirmed": added["reading"]["id"],
+        "draft": None,
+    }
+
+
+def _files_image(page, name: str) -> dict:
+    """Upload ``TINY_PNG`` to Files as the image ``name``, and give the
+    service's answer."""
+    return page.evaluate(
+        """([name, data]) => fetch('/workspace/files/images', {method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({name, data})}).then((r) => r.json())""",
+        [name, TINY_PNG],
+    )
+
+
+def test_a_confirm_on_the_files_review_page_shows_the_confirmed_reading(
+    image_form,
+):
+    """Confirm on the review page of a Files image says so, states that
+    analyses use the reading, and hides "Discard the draft"."""
+    page, errors = image_form
+    added = _files_image(page, "Network")
+    page.goto(f"/files/{added['id']}/reading")
+    page.wait_for_selector("#reading-host g.element")
+    draft = (
+        page.inner_text("#reading-state"),
+        page.is_visible("#discard-draft"),
+    )
+    page.click("#reading-host .reading-confirm button")
+    page.wait_for_selector("#reading-notice:not([hidden])")
+    page.wait_for_selector("#discard-draft", state="hidden")
+    notice = page.inner_text("#reading-notice")
+    state = page.inner_text("#reading-state")
+    problem = page.is_visible("#reading-problem")
+
+    assert errors == []
+    assert draft == (
+        "This reading is a draft. Confirm it before an analysis can use it.",
+        True,
+    )
+    assert notice == (
+        "The reading is confirmed. Each later analysis that uses this file uses it."
+    )
+    assert state.startswith("This reading is confirmed, and analyses use it.")
+    assert problem is False
+
+
+def test_a_save_answer_keeps_the_label_editor_that_the_person_opened(
+    image_form,
+):
+    """The answer of a save that arrives while a label editor is open leaves
+    that editor open, with its text and the focus."""
+    page, errors = image_form
+    _two_rows_in_review(page)
+    page.evaluate(HELD_FIRST_REQUEST, "PUT")
+    _rename(page, "Browser", "Shopper")
+    page.evaluate("fireSaves()")
+    page.dblclick(_element_at("API"))
+    page.wait_for_selector(".reading-label-edit input")
+    page.evaluate("window.releaseFirst()")
+    page.wait_for_function("() => window.answered >= 1")
+    page.wait_for_timeout(100)
+    editors = page.locator(".reading-label-edit").count()
+    text = page.input_value(".reading-label-edit input")
+    focused = page.evaluate(
+        "Boolean(document.activeElement.closest('.reading-label-edit'))"
+    )
+
+    assert errors == []
+    assert (editors, text, focused) == (1, "API", True)
+
+
+def test_cancel_during_the_read_of_a_files_image_keeps_the_page(image_form):
+    """Cancel during the read of an image closes the dialog, and the page
+    stays on Files. The service still keeps the file, and the page says so
+    when the read ends."""
+    import base64
+
+    page, errors = image_form
+    page.goto("/files")
+    held: list = []
+    page.route("**/workspace/files/images", lambda route: held.append(route))
+    with page.expect_file_chooser() as chosen:
+        page.click("#upload-file-button")
+    chosen.value.set_files(
+        {
+            "name": "net.png",
+            "mimeType": "image/png",
+            "buffer": base64.b64decode(TINY_PNG),
+        }
+    )
+    page.wait_for_selector("#upload-dialog[open]")
+    page.click("#upload-save")
+    for _ in range(100):
+        if held:
+            break
+        page.wait_for_timeout(20)
+    page.click("#upload-cancel")
+    waiting = page.inner_text("#files-notice")
+    with page.expect_response("**/workspace/files/images"):
+        held[0].continue_()
+    page.wait_for_selector("#files-list td.name")
+    page.wait_for_timeout(200)
+
+    assert errors == []
+    assert page.is_hidden("#upload-dialog")
+    assert waiting == (
+        "The service still reads “net.png”. The page stays here. When the read"
+        " ends, the page says whether the file is in Files."
+    )
+    assert page.url.endswith("/files")
+    assert page.inner_text("#files-list td.name") == "net.png"
+    assert page.inner_text("#files-notice") == (
+        "“net.png” is in Files. Select Review to check its reading."
+    )
+
+
+def test_a_refused_image_shows_on_its_row_and_the_wait_line_counts_each_state(
+    image_form,
+):
+    """An image over the size limit shows as a Failed row with the reason,
+    not at the foot of the form. The line under "Prepare analysis" counts the
+    rows of each state that holds it back."""
+    import base64
+
+    from katra.images import MAX_IMAGE_BYTES, TOO_LARGE_FILE
+
+    page, errors = image_form
+    page.click("#upload")
+    with page.expect_file_chooser() as chosen:
+        page.click("#upload-computer")
+    chosen.value.set_files(
+        [
+            {
+                "name": "big.png",
+                "mimeType": "image/png",
+                "buffer": b"\0" * (MAX_IMAGE_BYTES + 1),
+            },
+            {
+                "name": "ok.png",
+                "mimeType": "image/png",
+                "buffer": base64.b64decode(TINY_PNG),
+            },
+        ]
+    )
+    page.wait_for_selector("#diagram-rows li:has-text('ok.png · Needs review')")
+    big = page.inner_text("#diagram-rows li:has-text('big.png')")
+    wait = page.inner_text("#diagram-wait")
+    foot = page.is_visible("#problem")
+
+    assert errors == []
+    assert big.startswith(f"Diagram: big.png · Failed: {TOO_LARGE_FILE}")
+    assert wait == "2 diagrams are not ready: 1 to review, 1 failed."
+    assert foot is False
+
+
+def test_a_files_image_deleted_before_prepare_shows_its_row_as_missing(
+    image_form,
+):
+    """Where the service refuses the analysis because a Files image is gone,
+    the form reads Files again, and the row of that image shows as Missing."""
+    page, errors = image_form
+    added = _files_image(page, "Network")
+    page.fill("#analysis-name", "Image analysis")
+    open_frameworks(page)
+    page.locator('input[name="framework"]').first.check()
+    close_frameworks(page)
+    page.click("#upload")
+    page.click("#upload-files")
+    page.wait_for_selector("#files-dialog[open] #files-rows label")
+    page.check("#files-rows input[type=checkbox]")
+    page.click("#files-select")
+    page.click("#diagram-rows >> text=Review")
+    page.click("#diagram-review .reading-confirm button")
+    page.wait_for_selector("#diagram-rows li:has-text('Network · Confirmed')")
+    page.evaluate(
+        "(id) => fetch('/workspace/files/' + id, {method: 'DELETE'})", added["id"]
+    )
+    with page.expect_response("**/analyze"):
+        page.click("#go")
+    page.wait_for_selector("#diagram-rows li:has-text('Network · Missing')")
+
+    assert errors == []
+    assert page.is_disabled("#go")
+
+
+def _read_ended_after_an_escape(image_form, answer) -> tuple[str, bool, bool]:
+    """Press Escape during the read of an image on the Files page, then
+    give the held upload ``answer(route)``. The problem line, whether the
+    notice of the read is hidden, and whether the page stays on Files."""
+    import base64
+
+    page, errors = image_form
+    page.goto("/files")
+    held: list = []
+    page.route("**/workspace/files/images", lambda route: held.append(route))
+    with page.expect_file_chooser() as chosen:
+        page.click("#upload-file-button")
+    chosen.value.set_files(
+        {
+            "name": "net.png",
+            "mimeType": "image/png",
+            "buffer": base64.b64decode(TINY_PNG),
+        }
+    )
+    page.wait_for_selector("#upload-dialog[open]")
+    page.click("#upload-save")
+    for _ in range(100):
+        if held:
+            break
+        page.wait_for_timeout(20)
+    page.keyboard.press("Escape")
+    page.wait_for_selector("#files-notice:not([hidden])")
+    answer(held[0])
+    page.wait_for_selector("#files-problem:not([hidden])")
+    assert errors == []
+    assert page.is_hidden("#upload-dialog")
+    return (
+        page.inner_text("#files-problem"),
+        page.is_hidden("#files-notice"),
+        page.url.endswith("/files"),
+    )
+
+
+@pytest.mark.parametrize("status", [422, 502])
+def test_a_refused_read_after_an_escape_says_the_file_is_not_in_files(
+    image_form, status
+):
+    """Escape during the read of an image closes the dialog as Cancel does.
+    Where the service then refuses the image, with any status, it keeps no
+    file: the page says so, with the reason, and clears the line of the
+    read."""
+    seen = _read_ended_after_an_escape(
+        image_form,
+        lambda route: route.fulfill(
+            status=status,
+            content_type="application/json",
+            body=json.dumps({"message": "The model could not read the image."}),
+        ),
+    )
+
+    assert seen == (
+        (
+            "“net.png” is not in Files. The model could not read the image. To try"
+            " again, upload the image again."
+        ),
+        True,
+        True,
+    )
+
+
+def test_a_lost_answer_after_an_escape_says_the_page_does_not_know(image_form):
+    """Where the answer of a read after an Escape is lost, the page says that
+    it does not know whether the file is in Files, and reads the list
+    again."""
+    page, _ = image_form
+
+    def lost(route) -> None:
+        # A file that the list of the page does not show yet.
+        page.evaluate(
+            """() => fetch('/workspace/files', {method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({name: 'notes', kind: 'transcript',
+              format: 'text/plain', text: 'Ana: hi'})})"""
+        )
+        route.abort()
+
+    seen = _read_ended_after_an_escape(image_form, lost)
+    page.wait_for_selector("#files-list td.name")
+    listed = page.inner_text("#files-list td.name")
+
+    assert seen == (
+        (
+            "The page does not know whether “net.png” is in Files. The connection"
+            " was interrupted. Check Files before you upload again."
+        ),
+        True,
+        True,
+    )
+    assert listed == "notes"
+
+
+def test_a_lost_answer_with_the_dialog_open_reads_the_list_again(image_form):
+    """Where the answer of a read is lost while the dialog stays open, the
+    dialog says so, and the page reads the list again."""
+    import base64
+
+    page, errors = image_form
+    page.goto("/files")
+    page.wait_for_selector("#files-empty", state="visible")
+
+    def lost(route) -> None:
+        # A file that the list of the page does not show yet.
+        page.evaluate(
+            """() => fetch('/workspace/files', {method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({name: 'notes', kind: 'transcript',
+              format: 'text/plain', text: 'Ana: hi'})})"""
+        )
+        route.abort()
+
+    page.route("**/workspace/files/images", lost)
+    with page.expect_file_chooser() as chosen:
+        page.click("#upload-file-button")
+    chosen.value.set_files(
+        {
+            "name": "net.png",
+            "mimeType": "image/png",
+            "buffer": base64.b64decode(TINY_PNG),
+        }
+    )
+    page.wait_for_selector("#upload-dialog[open]")
+    page.click("#upload-save")
+    page.wait_for_selector("#upload-problem:not([hidden])")
+    page.wait_for_selector("#files-list td.name")
+
+    assert errors == []
+    assert page.inner_text("#upload-problem") == (
+        "The page does not know whether “net.png” is in Files. The connection"
+        " was interrupted. Check Files before you upload again."
+    )
+    assert page.inner_text("#files-list td.name") == "notes"
+
+
+#: Answers of an image upload that are not the service's: a proxy's error
+#: page, and a JSON body whose message is empty or not a string.
+NOT_THE_SERVICE = {
+    "proxy": {"status": 502, "content_type": "text/html", "body": "<h1>Bad</h1>"},
+    "empty": {
+        "status": 502,
+        "content_type": "application/json",
+        "body": '{"message": ""}',
+    },
+    "number": {
+        "status": 502,
+        "content_type": "application/json",
+        "body": '{"message": 5}',
+    },
+}
+
+
+@pytest.mark.parametrize("shape", sorted(NOT_THE_SERVICE))
+@pytest.mark.parametrize("escaped", [True, False])
+def test_an_answer_not_from_the_service_says_the_page_does_not_know(
+    image_form, shape, escaped
+):
+    """An answer of an image upload that is not the service's refusal does
+    not say whether the service kept the file. The page says that it does
+    not know, in the dialog or, after an Escape, above the list, and reads
+    the list again."""
+    import base64
+
+    page, errors = image_form
+    page.goto("/files")
+    page.wait_for_selector("#files-empty", state="visible")
+    held: list = []
+    page.route("**/workspace/files/images", lambda route: held.append(route))
+    with page.expect_file_chooser() as chosen:
+        page.click("#upload-file-button")
+    chosen.value.set_files(
+        {
+            "name": "net.png",
+            "mimeType": "image/png",
+            "buffer": base64.b64decode(TINY_PNG),
+        }
+    )
+    page.wait_for_selector("#upload-dialog[open]")
+    page.click("#upload-save")
+    for _ in range(100):
+        if held:
+            break
+        page.wait_for_timeout(20)
+    if escaped:
+        page.keyboard.press("Escape")
+        page.wait_for_selector("#files-notice:not([hidden])")
+    # A file that the list of the page does not show yet.
+    page.evaluate(
+        """() => fetch('/workspace/files', {method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({name: 'notes', kind: 'transcript',
+          format: 'text/plain', text: 'Ana: hi'})})"""
+    )
+    held[0].fulfill(**NOT_THE_SERVICE[shape])
+    line = "#files-problem" if escaped else "#upload-problem"
+    page.wait_for_selector(f"{line}:not([hidden])")
+    page.wait_for_selector("#files-list td.name")
+
+    assert errors == []
+    assert page.inner_text(line) == (
+        "The page does not know whether “net.png” is in Files. The answer did"
+        " not come from the service. Check Files before you upload again."
+    )
+    assert page.inner_text("#files-list td.name") == "notes"
+
+
+def test_an_answer_with_no_id_closes_the_dialog_and_gives_save_back(image_form):
+    """A read whose answer names no file closes the dialog, says that the
+    file is in Files, and leaves Save on for the next upload."""
+    import base64
+
+    page, errors = image_form
+    page.goto("/files")
+    page.route(
+        "**/workspace/files/images",
+        lambda route: route.fulfill(
+            status=201,
+            content_type="application/json",
+            body=json.dumps({"name": "net.png"}),
+        ),
+    )
+    with page.expect_file_chooser() as chosen:
+        page.click("#upload-file-button")
+    chosen.value.set_files(
+        {
+            "name": "net.png",
+            "mimeType": "image/png",
+            "buffer": base64.b64decode(TINY_PNG),
+        }
+    )
+    page.wait_for_selector("#upload-dialog[open]")
+    page.click("#upload-save")
+    page.wait_for_selector("#files-notice:not([hidden])")
+    notice = page.inner_text("#files-notice")
+    upload_to_files(page, "notes.txt", "Ana: hi")
+    page.wait_for_selector("#upload-dialog[open]")
+
+    assert errors == []
+    assert notice == "“net.png” is in Files. Select Review to check its reading."
+    assert page.is_enabled("#upload-save")
+
+
+def _prepare_ready(page) -> None:
+    page.fill("#analysis-name", "Image analysis")
+    open_frameworks(page)
+    page.locator('input[name="framework"]').first.check()
+    close_frameworks(page)
+
+
+def test_a_gone_reading_closes_its_open_review(image_form):
+    """Where the service refuses the analysis while the review of a direct
+    row is open, and that row's reading is gone, the review closes and the
+    row shows as Missing."""
+    page, errors = image_form
+    _prepare_ready(page)
+    _add_images(page, "net.png")
+    page.wait_for_selector("#diagram-rows li:has-text('net.png · Needs review')")
+    page.click("#diagram-rows >> text=Review")
+    page.click("#diagram-review .reading-confirm button")
+    page.wait_for_selector("#diagram-rows li:has-text('net.png · Confirmed')")
+    page.click("#diagram-rows li:has-text('net.png') >> text=Open")
+    page.wait_for_selector("#diagram-review-host .reading-editor")
+    page.evaluate(
+        "(id) => fetch('/workspace/readings/' + id, {method: 'DELETE'})",
+        page.evaluate("formDiagrams.readingIds()[0]"),
+    )
+    with page.expect_response("**/analyze"):
+        page.click("#go")
+    page.wait_for_selector("#diagram-rows li:has-text('net.png · Missing')")
+
+    assert errors == []
+    assert page.is_hidden("#diagram-review")
+    assert page.locator("#diagram-review-host .reading-editor").count() == 0
+
+
+def test_a_gone_files_image_closes_its_open_review(image_form):
+    """Where Files no longer holds the image of a row whose review is open,
+    the next read of Files closes the review, and the row shows as
+    Missing."""
+    page, errors = image_form
+    added = _files_image(page, "Network")
+    _prepare_ready(page)
+    page.click("#upload")
+    page.click("#upload-files")
+    page.wait_for_selector("#files-dialog[open] #files-rows label")
+    page.check("#files-rows input[type=checkbox]")
+    page.click("#files-select")
+    page.click("#diagram-rows >> text=Review")
+    page.click("#diagram-review .reading-confirm button")
+    page.wait_for_selector("#diagram-rows li:has-text('Network · Confirmed')")
+    page.click("#diagram-rows li:has-text('Network') >> text=Open")
+    page.wait_for_selector("#diagram-review-host .reading-editor")
+    page.evaluate(
+        "(id) => fetch('/workspace/files/' + id, {method: 'DELETE'})", added["id"]
+    )
+    with page.expect_response("**/analyze"):
+        page.click("#go")
+    page.wait_for_selector("#diagram-rows li:has-text('Network · Missing')")
+
+    assert errors == []
+    assert page.is_hidden("#diagram-review")
+
+
+def test_a_direct_reading_gone_before_prepare_shows_its_row_as_missing(
+    image_form,
+):
+    """Where the service refuses the analysis, the form asks again for the
+    reading of each direct row, and a row whose reading is gone shows as
+    Missing."""
+    page, errors = image_form
+    page.fill("#analysis-name", "Image analysis")
+    open_frameworks(page)
+    page.locator('input[name="framework"]').first.check()
+    close_frameworks(page)
+    _add_images(page, "net.png")
+    page.wait_for_selector("#diagram-rows li:has-text('net.png · Needs review')")
+    page.click("#diagram-rows >> text=Review")
+    page.click("#diagram-review .reading-confirm button")
+    page.wait_for_selector("#diagram-rows li:has-text('net.png · Confirmed')")
+    page.evaluate(
+        "(id) => fetch('/workspace/readings/' + id, {method: 'DELETE'})",
+        page.evaluate("formDiagrams.readingIds()[0]"),
+    )
+    with page.expect_response("**/analyze"):
+        page.click("#go")
+    page.wait_for_selector("#diagram-rows li:has-text('net.png · Missing')")
+
+    assert errors == []
+    assert page.is_disabled("#go")
+
+
+def test_the_files_dialog_adds_images_only_while_the_analysis_has_room(image_form):
+    """The Files dialog adds a ticked image only while the analysis takes
+    another source, and says why it left the rest out."""
+    page, errors = image_form
+    for name in ("First", "Second"):
+        page.evaluate(
+            """([name, data]) => fetch('/workspace/files/images', {method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({name, data})})""",
+            [name, TINY_PNG],
+        )
+    page.fill("#description", "A web app talks to a database.")
+    # The description takes one source, and one place stays free.
+    room = page.evaluate("formDiagrams.maxSources") - 2
+    _add_images(page, *[f"{n}.png" for n in range(room)])
+    page.wait_for_function(
+        f"document.querySelectorAll('#diagram-rows li.diagram-row').length === {room}"
+    )
+    page.click("#upload")
+    page.click("#upload-files")
+    page.wait_for_selector("#files-dialog[open] #files-rows label")
+    for tick in page.locator("#files-rows input[type=checkbox]").all():
+        tick.check()
+    page.click("#files-select")
+    rows = page.locator("#diagram-rows li.diagram-row").count()
+    problem = page.inner_text("#problem")
+
+    assert errors == []
+    assert rows == room + 1
+    assert problem.startswith("An analysis takes at most")
+
+
+def test_the_files_dialog_adds_text_files_only_while_the_analysis_has_room(
+    image_form,
+):
+    """The text files of the Files dialog take the one room rule of the
+    form: a ticked file goes in only while the analysis takes another
+    source."""
+    page, errors = image_form
+    for name in ("first.vtt", "second.vtt"):
+        page.evaluate(
+            """(name) => fetch('/workspace/files', {method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({name, kind: 'transcript', format: 'text/plain',
+            text: 'Ana: hi'})})""",
+            name,
+        )
+    page.fill("#description", "A web app talks to a database.")
+    # The description takes one source, and one place stays free.
+    room = page.evaluate("formDiagrams.maxSources") - 2
+    _add_images(page, *[f"{n}.png" for n in range(room)])
+    page.wait_for_function(
+        f"document.querySelectorAll('#diagram-rows li.diagram-row').length === {room}"
+    )
+    page.click("#upload")
+    page.click("#upload-files")
+    page.wait_for_selector("#files-dialog[open] #files-rows label")
+    for tick in page.locator("#files-rows input[type=checkbox]").all():
+        tick.check()
+    page.click("#files-select")
+    chosen = page.locator("#chosen-files li").count()
+    problem = page.inner_text("#problem")
+
+    assert errors == []
+    assert chosen == 1
+    assert problem.startswith("An analysis takes at most")
+
+
+def test_one_choice_keeps_one_file_of_each_kind_and_names_it(page):
+    """Of two transcripts in one choice, the form keeps the first one, and
+    says which one it keeps."""
+    page.click("#upload")
+    with page.expect_file_chooser() as chosen:
+        page.click("#upload-computer")
+    chosen.value.set_files(
+        [
+            {"name": "first.txt", "mimeType": "text/plain", "buffer": b"Ana: hi"},
+            {"name": "second.txt", "mimeType": "text/plain", "buffer": b"Bo: hi"},
+        ]
+    )
+    page.wait_for_selector("#transcript-note:not([hidden])")
+    page.wait_for_selector("#problem:not([hidden])")
+    kept = page.inner_text("#transcript-name")
+    problem = page.inner_text("#problem")
+
+    assert kept == "first.txt"
+    assert problem == "The form takes one uploaded transcript. It keeps first.txt."
+
+
+def test_a_row_whose_reading_went_opens_no_review(image_form):
+    """A row whose reading is gone shows as Missing, and its Review opens
+    no editor on the reading that it held."""
+    page, errors = image_form
+    _add_images(page, "gone.png")
+    page.wait_for_selector("#diagram-rows li:has-text('gone.png · Needs review')")
+    page.evaluate(
+        """() => fetch('/workspace/readings/' + formDiagrams.readingIds()[0],
+        {method: 'DELETE'})"""
+    )
+    page.click("#diagram-rows >> text=Review")
+    page.wait_for_selector("#diagram-rows li:has-text('gone.png · Missing')")
+    shown = page.is_visible("#diagram-review")
+    editors = page.locator("#diagram-review .reading-editor").count()
+
+    assert errors == []
+    assert (shown, editors) == (False, 0)
+
+
+def test_a_remove_during_the_read_of_the_file_sends_no_image(image_form):
+    """A Remove while the page still reads the image file sends the image
+    to no route."""
+    page, errors = image_form
+    posts: list[str] = []
+    page.on(
+        "request",
+        lambda request: (
+            posts.append(request.url)
+            if request.method == "POST" and request.url.endswith("/workspace/readings")
+            else None
+        ),
+    )
+    page.evaluate(
+        """() => { const read = FileReader.prototype.readAsDataURL;
+        window.heldReads = [];
+        FileReader.prototype.readAsDataURL = function (file) {
+          window.heldReads.push(() => read.call(this, file)); }; }"""
+    )
+    _add_images(page, "held.png")
+    page.wait_for_selector("#diagram-rows li:has-text('held.png · Reading')")
+    page.wait_for_function("window.heldReads.length === 1")
+    page.click("#diagram-rows li:has-text('held.png') >> text=Remove")
+    page.evaluate("() => window.heldReads.forEach((go) => go())")
+    page.wait_for_timeout(500)
+    rows = page.locator("#diagram-rows li.diagram-row").count()
+
+    assert errors == []
+    assert (rows, posts) == (0, [])
+
+
+def test_the_review_shows_the_origin_that_the_server_decides(image_form):
+    """After each save, the review shows the ``origin`` of the saved row,
+    which the server decides from the draft of the model's read. A renamed
+    read element shows as added by the person; a read element that the
+    person deletes and adds again shows as read."""
+    page, errors = image_form
+    added = "You added this item."
+    _add_images(page, "net.png")
+    page.wait_for_selector("#diagram-rows li:has-text('net.png · Needs review')")
+    page.click("#diagram-rows li:has-text('net.png') >> text=Review")
+    page.wait_for_selector("#diagram-review canvas.reading-thumb-small")
+
+    def saved(action) -> None:
+        with page.expect_response(
+            lambda answer: answer.request.method == "PUT" and answer.ok
+        ):
+            action()
+
+    def pick(name: str) -> None:
+        # A click on the selected item clears the selection.
+        page.click(_element_at(name))
+        if page.locator(".reading-selected").is_hidden():
+            page.click(_element_at(name))
+        page.wait_for_selector(f'g.element.picked[aria-label^="{name},"]')
+        page.locator(".reading-selected").wait_for()
+
+    def rename() -> None:
+        page.dblclick(_element_at("Browser"))
+        page.fill(".reading-label-edit input", "Shopper")
+        page.keyboard.press("Enter")
+
+    saved(rename)
+    pick("Shopper")
+    page.locator(".reading-selected .reading-note", has_text=added).wait_for()
+    renamed_notes = page.locator(".reading-selected .reading-note").all_inner_texts()
+
+    def delete() -> None:
+        page.click(_element_at("API"))
+        page.keyboard.press("Delete")
+
+    def add_again() -> None:
+        page.click("text=+ Element")
+        page.keyboard.type("API")
+        page.keyboard.press("Enter")
+
+    saved(delete)
+    saved(add_again)
+    pick("API")
+    page.wait_for_function(
+        "(words) => ![...document.querySelectorAll("
+        "'.reading-selected .reading-note')].some(p => p.textContent === words)",
+        arg=added,
+    )
+    again_notes = page.locator(".reading-selected .reading-note").all_inner_texts()
+
+    assert errors == []
+    assert added in renamed_notes
+    assert added not in again_notes
+
+
+#: The time that the review waits after an edit before it saves the draft:
+#: ``SAVE_DELAY_MS`` of ``reading_review.js``.
+SAVE_DELAY_MS = 600
+
+#: A page script that holds each timer of the review's save delay until the
+#: test calls ``fireSaves()``, so the test decides when an unsaved edit saves.
+HELD_SAVE_TIMERS = """() => {
+  const later = window.setTimeout;
+  const stop = window.clearTimeout;
+  const held = new Map();
+  let next = 1e9;
+  window.setTimeout = (fn, ms, ...rest) => {
+    if (ms !== SAVE_DELAY_MS) return later(fn, ms, ...rest);
+    held.set(++next, fn);
+    return next;
+  };
+  window.clearTimeout = (id) => (held.delete(id) ? undefined : stop(id));
+  window.fireSaves = () => {
+    const due = [...held.values()];
+    held.clear();
+    due.forEach((fn) => fn());
+  };
+}""".replace("SAVE_DELAY_MS", str(SAVE_DELAY_MS))
+
+
+def test_the_held_save_delay_is_the_delay_of_the_review():
+    """The page script of the tests holds the timers of the delay that
+    ``reading_review.js`` states."""
+    script = (
+        Path(__file__).parents[1] / "webapp" / "static" / "reading_review.js"
+    ).read_text(encoding="utf-8")
+    stated = re.search(r"const SAVE_DELAY_MS = (\d+);", script)
+
+    assert stated is not None
+    assert int(stated.group(1)) == SAVE_DELAY_MS
+
+
+#: A page script that holds the first request of the method that it takes
+#: until the test calls ``releaseFirst()``, and counts the requests of that
+#: method that the page sends (``sent``) and the answers whose body the page
+#: read (``answered``). The page reads each body with ``json()``. It also
+#: counts the reads of a reading that the page sends (``reads``).
+HELD_FIRST_REQUEST = """(method) => {
+  const send = window.fetch;
+  window.sent = 0;
+  window.answered = 0;
+  window.reads = 0;
+  window.fetch = (url, init = {}) => {
+    if ((init.method || 'GET') === 'GET' && url.includes('/readings')) window.reads += 1;
+    if (init.method !== method) return send(url, init);
+    window.sent += 1;
+    const go = () => send(url, init).then((answer) => {
+      const json = answer.json.bind(answer);
+      answer.json = () => json().finally(() => { window.answered += 1; });
+      return answer;
+    });
+    if (window.sent > 1) return go();
+    return new Promise((resolve) => { window.releaseFirst = () => resolve(go()); });
+  };
+}"""
+
+
+def _open_review(page, name: str) -> None:
+    page.click(f"#diagram-rows li:has-text('{name}') >> text=Review")
+    page.wait_for_selector("#diagram-review canvas.reading-thumb-small")
+    page.wait_for_function(
+        "(name) => document.getElementById('diagram-review-name').textContent === name",
+        arg=name,
+    )
+
+
+def _rename(page, old: str, new: str) -> None:
+    page.dblclick(_element_at(old))
+    page.fill(".reading-label-edit input", new)
+    page.keyboard.press("Enter")
+    page.wait_for_selector(_element_at(new))
+
+
+def _stored_names(page, index: int) -> list[str]:
+    """The element names of the draft that the service stores for the image
+    row ``index``."""
+    return page.evaluate(
+        """(index) => fetch('/workspace/readings/' + formDiagrams.readingIds()[index])
+        .then((r) => r.json()).then((row) => row.dfd.elements.map((e) => e.name))""",
+        index,
+    )
+
+
+def _refuse_requests(page, method: str, pattern: str) -> None:
+    """Answer each ``method`` request to ``pattern`` with a refusal that is
+    not the service's JSON."""
+    page.route(
+        pattern,
+        lambda route: (
+            route.fulfill(status=500, body="down")
+            if route.request.method == method
+            else route.continue_()
+        ),
+    )
+
+
+def _two_rows_in_review(page) -> None:
+    _add_images(page, "a.png", "b.png")
+    page.wait_for_selector("#diagram-rows li:has-text('a.png · Needs review')")
+    page.wait_for_selector("#diagram-rows li:has-text('b.png · Needs review')")
+    page.evaluate(HELD_SAVE_TIMERS)
+    _open_review(page, "a.png")
+
+
+def test_a_close_of_the_review_sends_the_unsaved_edit(image_form):
+    """An unsaved edit goes to the service at once when the
+    person opens another row's review, and that review opens after the save."""
+    page, errors = image_form
+    _two_rows_in_review(page)
+    _rename(page, "Browser", "Shopper")
+    _open_review(page, "b.png")
+    problem = page.inner_text("#diagram-review-problem")
+
+    assert errors == []
+    assert "Shopper" in _stored_names(page, 0)
+    assert problem == ""
+
+
+def test_a_failed_save_at_the_close_of_the_review_says_so(image_form):
+    """Where the save of the unsaved edit fails at the close of the review,
+    the next review says which row's edit the service did not keep."""
+    page, errors = image_form
+    _two_rows_in_review(page)
+    _refuse_requests(page, "PUT", "**/workspace/readings/*")
+    _rename(page, "Browser", "Shopper")
+    _open_review(page, "b.png")
+    page.wait_for_selector("#diagram-review-problem:not([hidden])", timeout=5_000)
+    problem = page.inner_text("#diagram-review-problem")
+
+    assert errors == []
+    assert (
+        problem
+        == "Your last edit of a.png is not saved. The service did not save the edit."
+    )
+
+
+def test_a_save_waits_for_the_save_in_flight_and_the_newest_edit_stays(
+    image_form,
+):
+    """The review sends one save at a time: an edit made while a save is in
+    flight goes after that save's answer, so the service stores the newest
+    edit even where the network holds the older save."""
+    page, errors = image_form
+    _two_rows_in_review(page)
+    page.evaluate(HELD_FIRST_REQUEST, "PUT")
+    _rename(page, "Browser", "First")
+    page.evaluate("fireSaves()")
+    _rename(page, "First", "Second")
+    page.evaluate("fireSaves()")
+    sent_while_held = page.evaluate("window.sent")
+    page.evaluate("window.releaseFirst()")
+    page.wait_for_function("() => window.answered >= 2")
+    sent = page.evaluate("window.sent")
+    stored = _stored_names(page, 0)
+
+    assert errors == []
+    assert (sent_while_held, sent) == (1, 2)
+    assert "Second" in stored
+
+
+def test_a_close_during_a_save_sends_the_unsaved_edit_after_it(image_form):
+    """An edit made while a save is in flight goes after that save when the
+    person opens another row's review, and that review opens after both."""
+    page, errors = image_form
+    _two_rows_in_review(page)
+    page.evaluate(HELD_FIRST_REQUEST, "PUT")
+    _rename(page, "Browser", "First")
+    page.evaluate("fireSaves()")
+    _rename(page, "First", "Second")
+    page.click("#diagram-rows li:has-text('b.png') >> text=Review")
+    page.evaluate("window.releaseFirst()")
+    page.wait_for_selector("#diagram-review canvas.reading-thumb-small")
+    answered_at_the_open = page.evaluate("window.answered")
+    heading = page.inner_text("#diagram-review-name")
+    stored = _stored_names(page, 0)
+
+    assert errors == []
+    assert (heading, answered_at_the_open) == ("b.png", 2)
+    assert "Second" in stored
+
+
+def test_two_opens_during_a_save_mount_one_review(image_form):
+    """Two clicks on one row's Review during the save of the closed review's
+    edit mount one review."""
+    page, errors = image_form
+    _two_rows_in_review(page)
+    page.evaluate(HELD_FIRST_REQUEST, "PUT")
+    _rename(page, "Browser", "Shopper")
+    page.click("#diagram-rows li:has-text('b.png') >> text=Review")
+    page.click("#diagram-rows li:has-text('b.png') >> text=Review")
+    page.evaluate("window.releaseFirst()")
+    page.wait_for_selector("#diagram-review canvas.reading-thumb-small")
+    page.wait_for_function("() => window.answered === 1")
+    reads = page.evaluate("window.reads")
+    editors = page.locator("#diagram-review-host .reading-editor").count()
+
+    assert errors == []
+    assert (reads, editors) == (1, 1)
+
+
+def test_a_remove_during_the_open_of_a_review_mounts_no_review(image_form):
+    """A Remove of a row while its review waits for the save of the closed
+    review's edit mounts no review for the removed row."""
+    page, errors = image_form
+    _two_rows_in_review(page)
+    page.evaluate(HELD_FIRST_REQUEST, "PUT")
+    _rename(page, "Browser", "Shopper")
+    page.click("#diagram-rows li:has-text('b.png') >> text=Review")
+    page.click("#diagram-rows li:has-text('b.png') >> text=Remove")
+    page.evaluate("window.releaseFirst()")
+    # From the read of the save's body to the open's ask for the reading,
+    # each step is a microtask, so the count of reads is final once the
+    # answer is counted.
+    page.wait_for_function("() => window.answered === 1")
+    reads = page.evaluate("window.reads")
+    editors = page.locator("#diagram-review-host .reading-editor").count()
+    rows = page.locator("#diagram-rows li.diagram-row").count()
+
+    assert errors == []
+    assert (reads, editors, rows) == (0, 0, 1)
+
+
+def test_a_remove_during_the_open_still_shows_the_failed_save(image_form):
+    """Where the save at the close of a review fails while the person
+    removes the row whose review opens, the line about the save shows."""
+    page, errors = image_form
+    _two_rows_in_review(page)
+    page.evaluate(HELD_FIRST_REQUEST, "PUT")
+    _refuse_requests(page, "PUT", "**/workspace/readings/*")
+    _rename(page, "Browser", "Shopper")
+    page.click("#diagram-rows li:has-text('b.png') >> text=Review")
+    page.click("#diagram-rows li:has-text('b.png') >> text=Remove")
+    page.evaluate("window.releaseFirst()")
+    page.wait_for_selector("#diagram-review-problem:visible", timeout=5_000)
+    problem = page.inner_text("#diagram-review-problem")
+
+    assert errors == []
+    assert (
+        problem
+        == "Your last edit of a.png is not saved. The service did not save the edit."
+    )
+
+
+def test_a_failed_read_of_a_files_reading_keeps_the_failed_save_line(image_form):
+    """Where the save at the close of a review fails and the read of the
+    next row's Files reading fails too, the line keeps both messages."""
+    page, errors = image_form
+    page.evaluate(
+        """(data) => fetch('/workspace/files/images', {method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({name: 'Network', data})})""",
+        TINY_PNG,
+    )
+    page.click("#upload")
+    page.click("#upload-files")
+    page.wait_for_selector("#files-dialog[open] #files-rows label")
+    page.check("#files-rows input[type=checkbox]")
+    page.click("#files-select")
+    page.wait_for_selector("#diagram-rows li:has-text('Network · Needs review')")
+    _add_images(page, "a.png")
+    page.wait_for_selector("#diagram-rows li:has-text('a.png · Needs review')")
+    page.evaluate(HELD_SAVE_TIMERS)
+    _open_review(page, "a.png")
+    _refuse_requests(page, "PUT", "**/workspace/readings/*")
+    _refuse_requests(page, "GET", "**/workspace/files/*/readings")
+    _rename(page, "Browser", "Shopper")
+    page.click("#diagram-rows li:has-text('Network') >> text=Review")
+    page.wait_for_function(
+        "() => document.getElementById('diagram-review-problem')"
+        ".textContent.includes('Could not load')"
+    )
+    problem = page.inner_text("#diagram-review-problem")
+
+    assert errors == []
+    assert problem == (
+        "Your last edit of a.png is not saved. The service did not save the"
+        " edit. Could not load the reading. Try again."
+    )
+
+
+def test_a_confirm_that_answers_after_a_close_leaves_the_next_review_open(
+    image_form,
+):
+    """A confirm whose answer comes after the person opened another row's
+    review marks its own row confirmed. That review opens after the confirm,
+    and it stays open."""
+    page, errors = image_form
+    _two_rows_in_review(page)
+    page.evaluate(HELD_FIRST_REQUEST, "POST")
+    page.click("#diagram-review .reading-confirm button")
+    page.wait_for_function("() => window.sent === 1")
+    page.click("#diagram-rows li:has-text('b.png') >> text=Review")
+    page.evaluate("window.releaseFirst()")
+    page.wait_for_selector("#diagram-rows li:has-text('a.png · Confirmed')")
+    page.wait_for_function("() => window.answered === 1")
+    page.wait_for_selector("#diagram-review canvas.reading-thumb-small")
+    shown = page.is_visible("#diagram-review")
+    heading = page.inner_text("#diagram-review-name")
+    editors = page.locator("#diagram-review .reading-editor").count()
+    problem = page.inner_text("#diagram-review-problem")
+
+    assert errors == []
+    assert (shown, heading, editors, problem) == (True, "b.png", 1, "")
+
+
+def test_an_open_waits_for_the_save_of_an_earlier_close(image_form):
+    """A review that opens while the save of an earlier close is in flight
+    reads its reading after that save, so it shows the saved edit."""
+    page, errors = image_form
+    _two_rows_in_review(page)
+    page.evaluate(HELD_FIRST_REQUEST, "PUT")
+    _rename(page, "Browser", "Shopper")
+    page.click("#diagram-rows li:has-text('b.png') >> text=Review")
+    page.click("#diagram-rows li:has-text('a.png') >> text=Review")
+    reads_while_held = page.evaluate("window.reads")
+    page.evaluate("window.releaseFirst()")
+    page.wait_for_selector("#diagram-review canvas.reading-thumb-small")
+    shown = page.locator(_element_at("Shopper")).count()
+
+    assert errors == []
+    assert (reads_while_held, shown) == (0, 1)
+
+
+def test_a_confirm_that_answers_after_its_row_opens_again_keeps_that_review(
+    image_form,
+):
+    """A row whose review opens again while its confirm is in flight opens
+    after the confirm, on the confirmed reading, and the answer of the
+    confirm leaves that review open."""
+    page, errors = image_form
+    _two_rows_in_review(page)
+    page.evaluate(HELD_FIRST_REQUEST, "POST")
+    page.click("#diagram-review .reading-confirm button")
+    page.wait_for_function("() => window.sent === 1")
+    page.click("#diagram-rows li:has-text('b.png') >> text=Review")
+    page.click("#diagram-rows li:has-text('a.png') >> text=Review")
+    reads_while_held = page.evaluate("window.reads")
+    page.evaluate("window.releaseFirst()")
+    page.wait_for_selector("#diagram-rows li:has-text('a.png · Confirmed')")
+    page.wait_for_function("() => window.answered === 1")
+    page.wait_for_selector("#diagram-review canvas.reading-thumb-small", timeout=5_000)
+    heading = page.inner_text("#diagram-review-name")
+    editors = page.locator("#diagram-review-host .reading-editor").count()
+
+    assert errors == []
+    assert (reads_while_held, heading, editors) == (0, "a.png", 1)

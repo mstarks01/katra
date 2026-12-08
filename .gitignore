@@ -19,3 +19,6 @@ htmlcov/
 *.key
 *.p12
 *.jks
+
+# The build output of the image decoder.
+image_decoder/target/

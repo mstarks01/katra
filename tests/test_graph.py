@@ -86,6 +86,7 @@ from tests.factories import (
     REPORTING_JOB,
     carrying,
     package_answering,
+    reading_source,
     repo_package_loaders,
     repo_tiers,
     sample_draft,
@@ -521,6 +522,36 @@ def test_prepare_resolves_the_proposal_once_and_parks_the_record(
     assert record.issues == []
     assert output["assertion_count"] == 1
     assert output["assertions_refused"] == 0
+
+
+def test_prepare_writes_the_zone_rows_of_a_confirmed_reading(
+    domain_loader, package_loaders
+):
+    """The seeded reading of a ``diagram`` Source gives a ``network-membership``
+    row for each zone it places (ADR 0162)."""
+    whiteboard = reading_source()
+    assert whiteboard.reading is not None
+    ctx = FakeContext(
+        **{
+            graph.STATE_ASSERTION_PROPOSAL: proposal(),
+            graph.STATE_SOURCE_TEXTS: {whiteboard.label: whiteboard.text},
+            graph.STATE_DIAGRAM_READINGS: {
+                whiteboard.label: whiteboard.reading.dfd.model_dump(mode="json")
+            },
+        }
+    )
+    prepare_with_assertions(ctx, valid_model(), domain_loader, package_loaders)
+
+    record = AssertionRecord.model_validate(ctx.state[graph.STATE_ASSERTION_CATALOG])
+    assert sorted(
+        (row.subject, row.value)
+        for row in record.catalog.entries
+        if row.origin == "reading"
+    ) == [
+        ("entity:customer", "boundary:internet"),
+        ("process:web-app", "boundary:internal-network"),
+        ("store:orders-db", "boundary:internal-network"),
+    ]
 
 
 def test_prepare_offers_the_settled_row_to_every_lane(domain_loader, package_loaders):

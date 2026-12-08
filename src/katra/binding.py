@@ -41,10 +41,14 @@ Constructor kwargs reach ``acompletion`` through ``_additional_args`` before
 ``drop_params``, here or through ``LITELLM_DROP_PARAMS``, because LiteLLM's
 default is fail-closed and the sampling fingerprint's honesty depends on it.
 
-Seven build-time gates fire per binding, so a misconfiguration fails before any
+Eight build-time gates fire per binding, so a misconfiguration fails before any
 paid call rather than dying on node one of a paid-for job:
 
 * the supported-param check (:mod:`katra.model_gate`);
+* the image-request check below, for the binding of ``read_image`` where its
+  model reads images (:func:`~katra.model_gate.reads_images`). It builds the request of ``read_image`` through the
+  binding's own translator, offline, and refuses a request that does not hold
+  exactly one ``image_url`` part in a user message;
 * the output-ceiling check below, which the supported-param check cannot make.
   Every vendor accepts ``max_output_tokens``, and only the serving model objects
   to a value above what it will produce;
@@ -74,8 +78,10 @@ misconfiguration.
 
 from __future__ import annotations
 
+import asyncio
 import os
 from collections.abc import Callable, Mapping
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from functools import partial
 from typing import TYPE_CHECKING, Any, Self
@@ -98,9 +104,11 @@ from katra.model_gate import (
     check_supported,
     input_ceiling,
     output_ceiling,
+    reads_images,
     takes_thinking,
 )
 from katra.model_tiers import (
+    READ_IMAGE_NODE,
     Binding,
     ModelTierConfig,
     ReviewIndependence,
@@ -111,7 +119,7 @@ from katra.prompt_cache import (
     cache_marking_client_class,
     cache_write_reporting_llm_class,
 )
-from katra.provider import ExecutedLlm, InProcessExecutor
+from katra.provider import ExecutedLlm, InProcessExecutor, ProviderCallFailed
 from katra.refusal_categories import (
     refusal_capturing_client_class,
     refusal_reporting_llm_class,
@@ -518,8 +526,9 @@ class _Layers:
     marking: dict[type, type]
 
     @classmethod
-    def build(cls) -> Self:
-        """Compose the layers once for one build."""
+    def build(cls, base: type | None = None) -> Self:
+        """Compose the layers once for one build, over the client class
+        ``base``, or ADK's own client."""
         # Deferred so that importing this module never runs the ADK LiteLLM import
         # for callers that only want the helpers; by this point ``model_gate`` has
         # already pinned the cost map, so the ordering guarantee holds either way.
@@ -538,9 +547,10 @@ class _Layers:
         # The refusal layer is under a tier's client only where its vendor row
         # states a body shape that the layer reads. A refusal on any other tier
         # gives "refusal category not read" on the error.
-        refusal_client = refusal_capturing_client_class(LiteLLMClient)
+        base = base or LiteLLMClient
+        refusal_client = refusal_capturing_client_class(base)
         plain_clients: dict[RefusalShape, type] = {
-            shape: refusal_client if layered else LiteLLMClient
+            shape: refusal_client if layered else base
             for shape, layered in _CARRIES_REFUSAL_LAYER.items()
         }
         charge_clients = {
@@ -595,12 +605,45 @@ def _adapter(
     )
     rungs = rungs_for(vendor, selection.model, tier_sampling, source)
     require_sdk(selection.vendor)
+    build = partial(
+        _executor,
+        rungs,
+        selection=selection,
+        tier_sampling=tier_sampling,
+        tiers=tiers,
+        resilience=resilience,
+        env=env,
+    )
+    if binding == tiers.binding_of(READ_IMAGE_NODE) and reads_images(
+        vendor, selection.model
+    ):
+        _check_image_request(build, selection, tier_sampling, source)
+    # The tier's configuration — the credential, the seed, the reasoning
+    # effort, the request timeout — stays on the translator, which is the
+    # provider side of the seam. What crosses is one call's own request.
+    return ExecutedLlm(
+        model=selection.route, executor=build(layers), retry_policy=policy
+    )
+
+
+def _executor(
+    rungs: tuple[Rung, ...],
+    layers: _Layers,
+    *,
+    selection: TierSelection,
+    tier_sampling: TierSampling,
+    tiers: ModelTierConfig,
+    resilience: ResilienceConfig,
+    env: Mapping[str, str],
+) -> InProcessExecutor:
+    """One binding's executor: a translator for each of ``rungs``, with the
+    client that ``layers`` gives the binding's vendor."""
+    vendor = selection.vendor_entry
     charged = vendor.reports_charge or not vendor.routes_to_one_provider
     clients = layers.charge_clients if charged else layers.plain_clients
     client_cls = clients[vendor.refusal_shape]
     if vendor.caches_prompt_prefix(selection.model):
         client_cls = layers.marking[client_cls]
-
     translators = {
         rung: _translator(
             layers.translating,
@@ -616,17 +659,108 @@ def _adapter(
         )
         for rung in rungs
     }
-    # The tier's configuration — the credential, the seed, the reasoning
-    # effort, the request timeout — stays on the translator, which is the
-    # provider side of the seam. What crosses is one call's own request.
-    return ExecutedLlm(
-        model=selection.route,
-        executor=InProcessExecutor(
-            Ladder(rungs),
-            translators,
-            SCHEMA_RULES[vendor.schema_rule(selection.model)],
-        ),
-        retry_policy=policy,
+    return InProcessExecutor(
+        Ladder(rungs), translators, SCHEMA_RULES[vendor.schema_rule(selection.model)]
+    )
+
+
+#: A 1 x 1 PNG: the image of the offline check of an image request.
+_PROBE_PNG = (
+    b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01"
+    b"\x08\x00\x00\x00\x00:~\x9bU\x00\x00\x00\nIDATx\x9cc\xf8\x0f\x00\x01\x01"
+    b"\x01\x00\xb18\xf6\x14\x00\x00\x00\x00IEND\xaeB`\x82"
+)
+
+
+class _RequestSeen(Exception):
+    """The probe client stopped a request before LiteLLM sent it."""
+
+    def __init__(self, messages: Any) -> None:
+        super().__init__("the probe client sends nothing")
+        self.messages = messages
+
+
+def _probe_client() -> type:
+    """ADK's client, with a call that keeps the messages and sends nothing."""
+    from google.adk.models.lite_llm import LiteLLMClient
+
+    class ProbeClient(LiteLLMClient):
+        async def acompletion(self, model: Any, messages: Any, tools: Any, **_: Any):
+            raise _RequestSeen(messages)
+
+    return ProbeClient
+
+
+def _check_image_request(
+    build: Callable[[_Layers], InProcessExecutor],
+    selection: TierSelection,
+    tier_sampling: TierSampling,
+    source: str,
+) -> None:
+    """Refuse a binding whose ``read_image`` request loses its image, offline.
+
+    The request goes through each rung of the binding's own executor and
+    translator, with a client below the layers that keeps the messages that
+    LiteLLM gets and sends nothing. The messages must hold exactly one
+    ``image_url`` part, in a user message, with a ``data:image/png;base64,``
+    URL that holds data. ADK drops an image part with no MIME type or no data,
+    and LiteLLM drops an image in a system message for some vendors, with no
+    error. The check runs in a thread with its own event loop, because a
+    build can run inside the loop of the app.
+    """
+    from katra.image_requests import PNG_MIME_TYPE, image_request
+    from katra.provider import GenerationRequest
+
+    if tier_sampling.max_output_tokens is None:
+        raise ModelGateError(
+            f"{source}: a row that reads images needs max_output_tokens, so that"
+            " a reading reserves a bound of its output"
+        )
+    executor = build(_Layers.build(_probe_client()))
+    request = GenerationRequest.project(
+        selection.route, image_request(_PROBE_PNG, tier_sampling)
+    )
+
+    async def seen(step: int) -> Any:
+        try:
+            await executor.generate_on(request, step)
+        except ProviderCallFailed as failed:
+            if isinstance(failed.failure.cause, _RequestSeen):
+                return failed.failure.cause.messages
+            raise
+        raise ModelGateError(f"{source}: the probe client sent a request")
+
+    prefix = f"data:{PNG_MIME_TYPE};base64,"
+    with ThreadPoolExecutor(max_workers=1) as thread:
+        for step, rung in enumerate(executor.ladder.rungs):
+            messages = thread.submit(asyncio.run, seen(step)).result()
+            found = [
+                (message.get("role"), part.get("image_url", {}).get("url", ""))
+                for message in messages
+                for part in _parts(message)
+                if part.get("type") == "image_url"
+            ]
+            whole = [
+                url
+                for role, url in found
+                if role == "user" and url.startswith(prefix) and url[len(prefix) :]
+            ]
+            if len(found) != 1 or len(whole) != 1:
+                raise ModelGateError(
+                    f"{source}: the {rung} request that LiteLLM gets for an image"
+                    f" holds {len(found)} image_url part(s), and {len(whole)} with"
+                    " PNG data in a user message; it must hold exactly one. Choose"
+                    " a model for read_image whose request keeps the image"
+                )
+
+
+def _parts(message: Any) -> list[Any]:
+    """The content parts of one LiteLLM message: none for a text message."""
+    content = message.get("content")
+    return (
+        [part for part in content if isinstance(part, dict)]
+        if isinstance(content, list)
+        else []
     )
 
 

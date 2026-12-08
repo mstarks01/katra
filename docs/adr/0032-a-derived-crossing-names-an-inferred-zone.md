@@ -112,7 +112,7 @@ migration rewrites all 78 so the archive holds one shape.
 **A merged Baseline outlives the PR that laid it down, and the contribution
 gate now says so.** `submit.detect_kind` read a touch of `evals/baselines/` as a
 baseline submission, so this PR's migration failed "nothing outside this kind's
-allowlist changed" for every code file beside it, with no diff that could pass.
+allow list changed" for every code file beside it, with no diff that could pass.
 That is the shape the kind's `derived` entry already records for the comparison
 table. `Kind` gains a `selects` member with no default, and the baseline kind
 answers it with "this diff adds a sweep", read by the one reader

@@ -21,6 +21,7 @@ import subprocess
 import tempfile
 from collections.abc import Sequence
 from dataclasses import asdict, replace
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, get_args
 
@@ -69,16 +70,21 @@ from tests.factories import (
     admit,
     assert_each_route_checks_the_job_id,
     assert_job_ids_read_as_missing,
+    held_image,
+    kept_reading,
     memory_store,
+    reading_row,
+    reading_source,
     report_state,
     sample_selection,
     secret_env,
     seed_account,
 )
 from webapp.accounts_page import MAX_ACCOUNTS_BODY_BYTES
-from webapp.cell import Settings, Startup
+from webapp.cell import Settings, Startup, images_off
 from webapp.files_page import FilesLimits, file_refusals
 from webapp.identity_sources import MAX_SOURCE_BODY_BYTES
+from webapp.image_files import IMAGE_BODY_LIMIT
 from webapp.login import MAX_LOGIN_BODY_BYTES, ROUTES
 from webapp.main import create_app
 from webapp.oidc_login import MAX_START_BODY_BYTES
@@ -108,7 +114,7 @@ def tiers():
 
 
 # What the offline lane's install "carries", and so what its picker offers and
-# its allow-list admits. Both packages, because one of them declares a required
+# its allow list admits. Both packages, because one of them declares a required
 # option and the other declares none — which is the whole of what the picker
 # has to tell apart.
 CARRIED: tuple[FrameworkName, ...] = ("stride", "asvs")
@@ -120,12 +126,16 @@ CARRIED: tuple[FrameworkName, ...] = ("stride", "asvs")
 COMPLETE_OPTIONS: dict[FrameworkName, dict] = {"stride": {}, "asvs": {"level": 2}}
 
 
-def stub_settings(runner=None, catalog: bool = False) -> Settings:
+#: The cell of a service whose model reads no image.
+MODEL_OFF = images_off(decoder_built=True, model_reads=False)
+
+
+def stub_settings(runner=None, catalog: bool = False, images=MODEL_OFF) -> Settings:
     """The deployment's settings over a stub runner, as ``build_startup`` reads
     them off a real one.
 
     The runner serves every selection, so the whole selection path —
-    allow-list, options validation, one report block per picked framework —
+    allow list, options validation, one report block per picked framework —
     runs with no model and no cost. The selection's own resolver is what
     refuses a missing option, so that refusal is exercised here rather than
     mocked out.
@@ -141,6 +151,7 @@ def stub_settings(runner=None, catalog: bool = False) -> Settings:
         carries_catalog=catalog,
         max_owner_files=WEBAPP_MAX_OWNER_FILES,
         control_limits=WEBAPP_CONTROL_LIMITS,
+        images=images,
     )
 
 
@@ -203,7 +214,7 @@ def posted(text: str, frameworks: Sequence[FrameworkName] = CARRIED) -> dict:
 
     Every carried framework by default, which is the state the form ships in.
     Each one carries the complete options for its package, so a body from here
-    is one the allow-list and the options models both accept.
+    is one the allow list and the options models both accept.
     """
     return {
         "sources": [
@@ -400,7 +411,7 @@ def test_every_write_route_refuses_a_request_that_is_not_same_origin(client):
         for method in sorted(getattr(route, "methods", None) or ())
         if ROUTES[(method, route.path)].needs_same_origin(method)
     ]
-    assert len(writes) == 59, writes
+    assert len(writes) == 68, writes
     for method, path in writes:
         response = client.request(
             method, path, json={}, headers={"Sec-Fetch-Site": "cross-site"}
@@ -438,6 +449,9 @@ NO_BODY = {
     ("DELETE", "/teams/{team_id}"),
     ("DELETE", "/teams/{team_id}/members/{owner_id}"),
     ("DELETE", "/workspace/files/{file_id}"),
+    ("POST", "/workspace/files/{file_id}/readings"),
+    ("DELETE", "/workspace/files/{file_id}/readings/{reading_id}"),
+    ("DELETE", "/workspace/readings/{reading_id}"),
     ("DELETE", "/workspace/runs/{run_id}"),
 }
 
@@ -448,7 +462,8 @@ def _body_routes(client) -> list[tuple[str, str, int]]:
 
     A route of a run names a run of the client's own account, because the
     guard answers a missing run before the route reads its body. A route of
-    a Control is left to ``tests/test_webapp_controls.py`` for that reason.
+    a Control is left to ``tests/test_webapp_controls.py`` for that reason, and
+    a route of a reading to ``tests/test_webapp_images.py``.
     """
     limits = {
         "/settings": MAX_SAVE_BYTES,
@@ -477,6 +492,8 @@ def _body_routes(client) -> list[tuple[str, str, int]]:
         "/account/confirm/oidc": MAX_START_BODY_BYTES,
         "/accounts/{owner_id}/limits": MAX_ACCOUNTS_BODY_BYTES,
         "/accounts/{owner_id}": MAX_ACCOUNTS_BODY_BYTES,
+        "/workspace/files/images": IMAGE_BODY_LIMIT,
+        "/workspace/readings": IMAGE_BODY_LIMIT,
     }
     routes = [
         (method, route.path)
@@ -485,6 +502,7 @@ def _body_routes(client) -> list[tuple[str, str, int]]:
         if method in {"POST", "PUT", "DELETE"}
         and (method, route.path) not in NO_BODY
         and "{control_id}" not in route.path
+        and "{reading_id}" not in route.path
     ]
     run = run_to_completion(client) if any("{run_id}" in p for _, p in routes) else ""
     return [
@@ -498,7 +516,7 @@ def _body_routes(client) -> list[tuple[str, str, int]]:
 
 
 def test_each_body_route_is_counted(client):
-    assert len(_body_routes(client)) == 32
+    assert len(_body_routes(client)) == 34
 
 
 def test_each_write_route_refuses_a_body_that_is_not_json(client):
@@ -687,11 +705,11 @@ def test_a_source_with_the_reserved_label_is_refused(client, kind):
 
 
 def test_a_framework_this_install_does_not_carry_is_refused(tiers):
-    """The allow-list's real job, which the closed type does not do for it.
+    """The allow list's real job, which the closed type does not do for it.
 
     A name this repo cannot spell is refused by ``FrameworkName`` before this
     app sees it. A name it *can* spell, on an install that does not carry it,
-    reaches the allow-list — and only the allow-list refuses it. So this drives
+    reaches the allow list — and only the allow list refuses it. So this drives
     an install narrowed to one package and posts the other.
     """
     narrow, withheld = CARRIED[0], CARRIED[1]
@@ -721,7 +739,7 @@ def test_a_framework_this_install_does_not_carry_is_refused(tiers):
 
     # The decisive one. Dropping the check rather than refusing on it leaves
     # this a 200 that quietly runs `narrow` alone — a submission answered by a
-    # selection nobody made, which is the failure the allow-list exists to stop.
+    # selection nobody made, which is the failure the allow list exists to stop.
     assert submit(narrow, withheld).status_code == 422
 
 
@@ -735,7 +753,7 @@ def test_a_framework_this_install_does_not_carry_is_refused(tiers):
     ],
 )
 def test_a_submission_this_install_cannot_serve_is_refused(client, frameworks, status):
-    """Deny by default (A01): the allow-list runs before an engine exists. A
+    """Deny by default (A01): the allow list runs before an engine exists. A
     selection refusal is a 422, as on ``/v1`` (ADR 0148); a body of another
     shape is a 400."""
     body = posted("A web app talks to a database.")
@@ -856,6 +874,7 @@ def test_each_run_route_answers_a_malformed_id_as_a_missing_run_before_the_store
                 "evidence_id",
                 "owner_id",
                 "key_id",
+                "reading_id",
                 "invitation_id",
                 "link_code_id",
                 "passkey_id",
@@ -1867,11 +1886,17 @@ PAGE_SCRIPTS = {
     "webapp/main.py": (
         "sidebar.js",
         "service_answer.js",
+        "passkey.js",
+        "recent_login.js",
         "workspace.js",
         "answer_editor.js",
         "question_list.js",
         "text_file.js",
         "form_controls.js",
+        "model_diagram.js",
+        "reading_editor.js",
+        "reading_review.js",
+        "form_diagrams.js",
         "first_run.js",
     ),
     "webapp/deployment_settings.py": ("sidebar.js", "service_answer.js", "settings.js"),
@@ -1901,6 +1926,14 @@ PAGE_SCRIPTS = {
         "service_answer.js",
         "files.js",
     ),
+    "webapp/image_files.py": (
+        "sidebar.js",
+        "service_answer.js",
+        "model_diagram.js",
+        "reading_editor.js",
+        "reading_review.js",
+        "file_reading.js",
+    ),
     "webapp/controls_page.py": (
         "sidebar.js",
         "text_file.js",
@@ -1910,10 +1943,14 @@ PAGE_SCRIPTS = {
     "webapp/report_page.py": (
         "sidebar.js",
         "service_answer.js",
+        "passkey.js",
+        "recent_login.js",
         "answer_editor.js",
         "question_list.js",
+        "model_diagram.js",
         "report_view.js",
     ),
+    "webapp/login.py": ("service_answer.js", "passkey.js"),
     "webapp/page.py": "theme.js",
     "webapp/offline_sitting.py": "offline_sitting.js",
     "webapp/report_view.html": (
@@ -1932,47 +1969,258 @@ EVAL_PAGES = frozenset(
 )
 
 
-def test_each_workspace_script_reads_a_refusal_through_message_of():
-    """A plain error page is not JSON, so a refusal's message has a fallback.
-    The lint finds a read of the parsed answer's message in one expression,
-    with no fallback; ``messageOf`` of service_answer.js is the read with
-    one."""
-    unguarded = re.compile(
-        r"\.json\(\)\)\??\.message"
-        r"|\.json\(\)\.catch\(\(\) => \(\{\}\)\)\)\??\.message"
+#: Each name whose ``.message`` a page script may read itself, and why. Each
+#: other read of a ``.message`` is a read of a body of this service, which
+#: ``refusalMessage`` of service_answer.js reads.
+OWN_MESSAGE_READS = {
+    "error": "an Error that a ``catch`` of the page binds",
+    "err": "an Error that a ``catch`` of the page binds",
+    "row": "the message that form_diagrams.js keeps on a row of its own list",
+}
+
+#: The names that hold an Error only where a ``catch`` binds them.
+CAUGHT_NAMES = frozenset({"error", "err"})
+
+#: A read of a ``.message``, with the name or the call that it reads from.
+MESSAGE_READ = re.compile(r"([\w\]\)]+)\??\.message\b")
+
+
+def _bound_by_catch(script: str, name: str, at: int) -> bool:
+    """Whether the last binding of ``name`` before ``at`` in ``script`` is a
+    ``catch``: ``catch (name)`` or a ``.catch(`` handler with the parameter
+    ``name``. These other bindings hold a value that is not an Error that the
+    page caught, and the set is closed:
+
+    - a ``const``, ``let`` or ``var`` of the name, also in a list whose
+      earlier items hold no parenthesis, brace or bracket;
+    - a ``const``, ``let`` or ``var`` that destructures an object or an
+      array into the name, also with a default;
+    - a parameter of a ``function``, also a destructured one;
+    - a parameter of an arrow function, in a list, destructured or bare.
+
+    A call argument and a key of an object do not bind the name."""
+    word = rf"(?<![\w.$:]){name}\b(?!\s*:)"
+    caught = re.compile(rf"catch\s*\(\s*{name}\s*\)|\.catch\(\s*\(?\s*{name}\b")
+    other = re.compile(
+        rf"(?:const|let|var)\s+(?:[^;(){{}}\[\]]*,\s*)?{word}"
+        rf"|(?:const|let|var)\s*[{{\[][^;=]*{word}\s*[,}}\]=]"
+        rf"|function\s*\w*\s*\([^)]*{word}\b"
+        rf"|\([^()]*{word}[^()]*\)\s*=>"
+        rf"|(?<![\w.$]){name}(?=\s*=>)"
     )
+    spans = [match.span() for match in caught.finditer(script, 0, at)]
+    bindings = [(start, True) for start, _ in spans] + [
+        (match.start(), False)
+        for match in other.finditer(script, 0, at)
+        if not any(start <= match.start() < end for start, end in spans)
+    ]
+    return bool(bindings) and max(bindings)[1]
+
+
+def _message_reads(script: str) -> list[str]:
+    """Each read of a ``.message`` in ``script`` that is not one of
+    :data:`OWN_MESSAGE_READS`, and each read of ``error.message`` or
+    ``err.message`` whose name a ``catch`` does not bind."""
+    return [
+        match.group(1)
+        for match in MESSAGE_READ.finditer(script)
+        if match.group(1) not in OWN_MESSAGE_READS
+        or (
+            match.group(1) in CAUGHT_NAMES
+            and not _bound_by_catch(script, match.group(1), match.start())
+        )
+    ]
+
+
+def test_the_message_lint_finds_a_body_read_through_an_error_name():
+    """A body that a script names ``error`` is not an Error, so the lint finds
+    its message; an Error that a ``catch`` binds passes."""
+    caught = (
+        "try { go(); } catch (error) {"
+        " log(error); log(error, 1); report({ error });"
+        " xs.forEach((errors) => errors.length);"
+        " const { reading, error: failed } = answer;"
+        " for (const row of rows) { send(row, error); }"
+        " shown(error.message); }"
+    )
+    caught_err = "try { go(); } catch (err) { xs.forEach((error) => log(error)); show(err.message); }"
+    handler = "go().catch((err) => shown(err.message));"
+    bodies = [
+        'errors.map((error) => h("li", {}, error.message))',
+        caught + " const { error } = await jsonOf(answer); show(error.message);",
+        caught + " const { error = null } = body; show(error.message);",
+        caught + " const [error] = items; show(error.message);",
+        caught + " let first, error = body; show(error.message);",
+        caught + " const first = 1, error = body; show(error.message);",
+        caught + " rows.map(({ error }) => error.message);",
+        caught + " function shown(error) { show(error.message); }",
+    ]
+
+    assert [_message_reads(each) for each in (caught, caught_err, handler)] == [[]] * 3
+    assert [_message_reads(body)[-1:] for body in bodies] == [["error"]] * len(bodies)
+
+
+def test_each_workspace_script_reads_a_message_through_refusal_message():
+    """A plain error page is not JSON, and a JSON body can hold an empty or a
+    non-string message, so a message of this service has one reader:
+    ``refusalMessage`` of service_answer.js, which ``messageOf`` calls. The
+    lint finds each other read of a ``.message`` in each script of the
+    workspace."""
     served = {
         name
         for page, scripts in PAGE_SCRIPTS.items()
         if page not in EVAL_PAGES
         for name in ((scripts,) if isinstance(scripts, str) else scripts)
-    }
-    found = {name: unguarded.findall(page_javascript(name)) for name in served}
+    } - {"service_answer.js"}
+    found = {name: _message_reads(page_javascript(name)) for name in served}
     assert {name: hits for name, hits in found.items() if hits} == {}
 
 
-#: Every client script the apps serve, as :data:`PAGE_SCRIPTS` names them.
+def test_the_login_pages_read_each_answer_through_service_answer():
+    """The login pages load service_answer.js before their own script, so
+    their script reads each answer through ``jsonOf`` and each message
+    through ``messageOf`` or ``refusalMessage``: it holds no ``.json()`` and
+    no other read of a ``.message``."""
+    from webapp.login import _PASSKEY_SCRIPT
+    from webapp.page import client_script
+
+    own = _PASSKEY_SCRIPT.split(client_script("passkey.js"), 1)[1]
+    assert (re.findall(r"\.json\(\)", own), _message_reads(own)) == ([], [])
+
+
+def test_each_script_reads_next_through_next_of():
+    """Each client script and the login pages' own script read the ``next``
+    of an answer only through ``nextOf`` of service_answer.js."""
+    found = {
+        name: NEXT_READ.findall(script)
+        for name, script in _client_and_login_scripts().items()
+        if name != "service_answer.js"
+    }
+    assert {name: hits for name, hits in found.items() if hits} == {}
+
+
+#: A call of the browser's WebAuthn API.
+CREDENTIAL_CALL = re.compile(r"navigator\s*\.\s*credentials\s*\.\s*(?:create|get)\b")
+
+#: The passkey steps of passkey.js whose bodies may call the browser's
+#: WebAuthn API, each after ``expected`` reads its options.
+PASSKEY_STEPS = ("created", "asserted")
+
+
+def _without_function(script: str, name: str) -> str:
+    """``script`` with the body of ``async function <name>`` removed."""
+    start = script.index("{", script.index(f"async function {name}("))
+    depth = 0
+    for end, char in enumerate(script[start:], start):
+        depth += {"{": 1, "}": -1}.get(char, 0)
+        if depth == 0:
+            return script[:start] + script[end + 1 :]
+    raise AssertionError(f"the body of {name} does not close")
+
+
+def _credential_calls(scripts: dict[str, str]) -> dict[str, int]:
+    """Each script that calls the browser's WebAuthn API outside the passkey
+    steps of passkey.js, with the count of its calls."""
+    found = {}
+    for name, script in scripts.items():
+        if name == "passkey.js":
+            for step in PASSKEY_STEPS:
+                script = _without_function(script, step)
+        if calls := len(CREDENTIAL_CALL.findall(script)):
+            found[name] = calls
+    return found
+
+
+def _client_and_login_scripts() -> dict[str, str]:
+    """Each client script, and the login pages' own script as ``login.py``."""
+    from webapp.login import _PASSKEY_SCRIPT
+    from webapp.page import client_script
+
+    own = _PASSKEY_SCRIPT.split(client_script("passkey.js"), 1)[1]
+    return {name: page_javascript(name) for name in STATIC_SCRIPTS} | {"login.py": own}
+
+
+def test_only_the_passkey_steps_call_the_browser_webauthn_api():
+    """``created`` and ``asserted`` of passkey.js are the only callers of
+    ``navigator.credentials.create`` and ``navigator.credentials.get``, so
+    ``expected`` reads each set of WebAuthn options before the browser call."""
+    scripts = _client_and_login_scripts()
+
+    assert _credential_calls(scripts) == {}
+    assert len(CREDENTIAL_CALL.findall(scripts["passkey.js"])) == len(PASSKEY_STEPS)
+
+
+def test_the_webauthn_lint_finds_a_second_call():
+    """A browser call outside the passkey steps, in passkey.js or in another
+    script, fails the lint."""
+    scripts = _client_and_login_scripts()
+    planted = {
+        "passkey.js": scripts["passkey.js"]
+        + "\nconst again = () => navigator.credentials.get({publicKey: {}});",
+        "own_account.js": "navigator.credentials . create({publicKey: {}});",
+    }
+
+    assert _credential_calls(planted) == {"passkey.js": 1, "own_account.js": 1}
+
+
+#: A read of the ``next`` of an answer. A spread such as ``...next`` is not one.
+NEXT_READ = re.compile(r"(?<!\.\.)\??\.next\b")
+
+
+#: Each client component that no page loads, with the test that mounts it.
+#: A page that loads one names it in :data:`PAGE_SCRIPTS`.
+COMPONENT_SCRIPTS = {
+    "reading_editor.js": "tests/test_browser.py",
+}
+
+#: Every client script the apps serve or mount, as :data:`PAGE_SCRIPTS` and
+#: :data:`COMPONENT_SCRIPTS` name them.
 #: :func:`~tests.test_reader_lints.test_every_client_script_belongs_to_a_page`
 #: holds the set to the files in ``webapp/static``.
 STATIC_SCRIPTS = sorted(
     {
-        name
-        for value in PAGE_SCRIPTS.values()
-        for name in ((value,) if isinstance(value, str) else value)
+        *COMPONENT_SCRIPTS,
+        *(
+            name
+            for value in PAGE_SCRIPTS.values()
+            for name in ((value,) if isinstance(value, str) else value)
+        ),
     }
 )
 
+
+@pytest.mark.parametrize("script", sorted(COMPONENT_SCRIPTS))
+def test_a_component_script_is_mounted_by_its_test(script):
+    """A component that no page loads is mounted by the test it names, so
+    the script is live code."""
+    test = (PROJECT_ROOT / COMPONENT_SCRIPTS[script]).read_text(encoding="utf-8")
+    assert f"client_script('{script}')" in test
+
+
+def test_the_reading_editor_knows_each_value_of_a_reading():
+    """``reading_editor.js`` has a row for each element type, each
+    direction, each kind of a data flow end, each kind of an open end and
+    each origin of :mod:`katra.readings`, and a value with no row throws when
+    the editor mounts."""
+    from katra.readings import Direction, DrawnKind, ElementType, EndKind, Origin
+
+    tables = {
+        "TYPES": ElementType,
+        "DIRECTIONS": Direction,
+        "ENDS": EndKind,
+        "DRAWN": DrawnKind,
+        "ORIGINS": Origin,
+    }
+    for table, values in tables.items():
+        assert _table_keys("reading_editor.js", table) == set(get_args(values))
+
+
 #: Each script that calls ``.json()``, with the count of its calls and the
 #: count of them that have no ``.catch(`` directly on them. ``jsonOf`` of
-#: service_answer.js is the one read, and each page loads that script.
-#: passkey.js reads its own answers, since the login pages load no
-#: service_answer.js.
+#: service_answer.js is the one read, and each page that reads a refusal
+#: loads that script.
 JSON_READS: dict[str, tuple[int, int]] = {
     "service_answer.js": (1, 0),
-    "passkey.js": (1, 0),
-    # "Log out" reads the answer's next page on each page, also the plain
-    # page of a member, which loads no service_answer.js.
-    "sidebar.js": (1, 0),
 }
 
 
@@ -2578,9 +2826,7 @@ class TestOwnerFilesInAnAnalysis:
         run = started.json()["run"]
         client.get(f"/events/{run}")
         page = client.get(f"/workspace/runs/{run}").json()
-        assert page["owner_files"] == [
-            {"id": file.id, "label": "Kickoff call", "kind": "transcript"}
-        ]
+        assert page["files_used"] == [{"label": "Kickoff call", "note": "transcript"}]
         assert page["description"] == "A web app."
 
     def test_a_file_that_is_gone_is_refused_with_one_sentence(self, tiers):
@@ -2599,6 +2845,179 @@ class TestOwnerFilesInAnAnalysis:
         assert (
             client.post("/analyze", json=body, headers=SAME_ORIGIN).status_code == 400
         )
+
+
+class TestReadingsInAnAnalysis:
+    """ADRs 0162, 0164: ``/analyze`` builds a ``diagram`` Source from the ID
+    of a confirmed reading, and refuses a submitted typed DFD."""
+
+    def client_with_a_reading(self, tiers) -> tuple[TestClient, Any, str]:
+        store = memory_store()
+        asyncio.run(seed_account(store, WEB_OWNER))
+        row = reading_row(WEB_OWNER)
+        asyncio.run(kept_reading(store, row))
+        app = create_app(startup_for(tiers), workspace=Workspace(store=store))
+        return TestClient(app, base_url=LOOPBACK), store, row.id
+
+    def test_the_server_builds_the_source_from_the_reading_id(self, tiers):
+        client, store, reading_id = self.client_with_a_reading(tiers)
+        body = posted("A web app.") | {"readings": [reading_id]}
+        started = client.post("/analyze", json=body, headers=SAME_ORIGIN)
+        assert started.status_code == 200, started.text
+        run = started.json()["run"]
+        sources = asyncio.run(store.sources(run, WEB_OWNER))
+        assert [(s.kind, s.label) for s in sources] == [
+            ("description", "Pasted description"),
+            ("diagram", "Whiteboard"),
+        ]
+        assert sources[1].reading is not None
+        client.get(f"/events/{run}")
+        page = client.get(f"/workspace/runs/{run}").json()
+        assert page["description"] == "A web app."
+
+    def test_a_reopened_analysis_lists_each_reading_from_its_own_copy(self, tiers):
+        """A reading of a Files image and a reading of a direct upload both
+        show under "Files used", and a later new reading or delete in Files
+        changes nothing there (ADR 0119)."""
+        client, store, direct_id = self.client_with_a_reading(tiers)
+        image = held_image(store, WEB_OWNER, name="Network diagram")
+        filed = reading_row(WEB_OWNER, owner_file_id=image.id)
+        asyncio.run(kept_reading(store, filed))
+        body = posted("A web app.") | {"readings": [filed.id, direct_id]}
+        started = client.post("/analyze", json=body, headers=SAME_ORIGIN)
+        assert started.status_code == 200, started.text
+        run = started.json()["run"]
+        client.get(f"/events/{run}")
+        listed = [
+            {"label": "Network diagram", "note": "Read from an image"},
+            {"label": "Whiteboard", "note": "Read from an image"},
+        ]
+        assert client.get(f"/workspace/runs/{run}").json()["files_used"] == listed
+
+        draft = reading_row(WEB_OWNER, state="draft", owner_file_id=image.id)
+        asyncio.run(store.add_reading(draft))
+        again = asyncio.run(
+            store.confirm_reading(
+                draft.id,
+                image.id,
+                WEB_OWNER,
+                draft.dfd,
+                confirmed_by=WEB_OWNER,
+                now=datetime.now(UTC),
+            )
+        )
+        assert again is not None
+        assert client.get(f"/workspace/runs/{run}").json()["files_used"] == listed
+        assert asyncio.run(store.delete_file(image.id, WEB_OWNER))
+
+        page = client.get(f"/workspace/runs/{run}").json()
+        assert page["files_used"] == listed
+        assert page["description"] == "A web app."
+
+    def test_a_submitted_typed_dfd_is_refused(self, tiers):
+        client, _, _ = self.client_with_a_reading(tiers)
+        forged = reading_source().model_dump(mode="json")
+        body = posted("A web app.")
+        body["sources"].append(forged)
+        refused = client.post("/analyze", json=body, headers=SAME_ORIGIN)
+        assert refused.status_code == 400
+        assert "reading" in refused.json()["message"]
+
+    @pytest.mark.parametrize(
+        "readings", [["file-" + "0" * 32], ["reading-" + "0" * 32 + "x"], "reading-0"]
+    )
+    def test_a_malformed_id_is_refused_by_the_body(self, tiers, readings):
+        client, _, _ = self.client_with_a_reading(tiers)
+        body = posted("A web app.") | {"readings": readings}
+        assert (
+            client.post("/analyze", json=body, headers=SAME_ORIGIN).status_code == 400
+        )
+
+
+class TestEmojiAtUpload:
+    """Each upload path that stores a source removes each emoji first, and
+    the answer counts the emoji for the page (#2600)."""
+
+    PICTURED = "Ana: the API \U0001f512 uses mTLS \U0001f44d\U0001f3fd."
+    PLAIN = "Ana: the API  uses mTLS ."
+
+    def client_and_store(self, tiers):
+        store = memory_store()
+        asyncio.run(seed_account(store, WEB_OWNER))
+        app = create_app(startup_for(tiers), workspace=Workspace(store=store))
+        return TestClient(app, base_url=LOOPBACK), store
+
+    def test_a_file_upload_stores_the_text_with_no_emoji(self, tiers):
+        client, store = self.client_and_store(tiers)
+        added = client.post(
+            "/workspace/files", json=uploaded(text=self.PICTURED), headers=SAME_ORIGIN
+        )
+        assert added.status_code == 201, added.text
+        view = added.json()
+        assert view["removed_emoji"] == 2
+        _, text = asyncio.run(store.file_text(view["id"], WEB_OWNER))
+        assert text == self.PLAIN
+        assert view["size_bytes"] == len(self.PLAIN.encode())
+
+    def test_a_file_of_only_emoji_is_refused_as_no_text(self, tiers):
+        client, _ = self.client_and_store(tiers)
+        refused = client.post(
+            "/workspace/files",
+            json=uploaded(text="\U0001f512 \U0001f44d"),
+            headers=SAME_ORIGIN,
+        )
+        assert refused.status_code == 400
+        assert "no text" in refused.json()["message"]
+        assert client.get("/workspace/files").json() == []
+
+    def test_an_analysis_stores_its_sources_with_no_emoji(self, tiers):
+        client, _ = self.client_and_store(tiers)
+        started = client.post(
+            "/analyze", json=posted(self.PICTURED), headers=SAME_ORIGIN
+        )
+        assert started.status_code == 200, started.text
+        assert started.json()["removed_emoji"] == 2
+        run = started.json()["run"]
+        client.get(f"/events/{run}")
+        assert client.get(f"/workspace/runs/{run}").json()["description"] == (
+            self.PLAIN
+        )
+
+    def test_a_copy_of_an_owner_file_loses_its_emoji(self, tiers):
+        """A file that the store holds with an emoji, from before the removal,
+        reaches the job with no emoji."""
+        client, store = self.client_and_store(tiers)
+        file = OwnerFile.create(
+            owner_id=WEB_OWNER,
+            name="Kickoff call",
+            kind="transcript",
+            text=self.PICTURED,
+        )
+        assert asyncio.run(store.add_file(file, self.PICTURED, limit=100)) == "added"
+        body = posted("A web app.") | {"owner_files": [file.id]}
+
+        started = client.post("/analyze", json=body, headers=SAME_ORIGIN)
+
+        assert started.status_code == 200, started.text
+        assert started.json()["removed_emoji"] == 2
+        record = asyncio.run(store.get(started.json()["run"]))
+        assert [source.text for source in record.sources if source.owner_file_id] == [
+            self.PLAIN
+        ]
+
+    def test_an_analysis_with_no_emoji_counts_none(self, client):
+        started = client.post(
+            "/analyze", json=posted("A web app."), headers=SAME_ORIGIN
+        )
+        assert started.json()["removed_emoji"] == 0
+
+    def test_a_source_of_only_emoji_is_refused(self, tiers):
+        client, _ = self.client_and_store(tiers)
+        refused = client.post(
+            "/analyze", json=posted("\U0001f512\U0001f44d"), headers=SAME_ORIGIN
+        )
+        assert refused.status_code == 400
+        assert "holds only emoji" in refused.json()["message"]
 
 
 def uploaded(name: str = "Kickoff call.vtt", **changes) -> dict:
@@ -2626,7 +3045,16 @@ class TestTheFilesRoutes:
         added = client.post("/workspace/files", json=uploaded(), headers=SAME_ORIGIN)
         assert added.status_code == 201, added.text
         view = added.json()
-        assert set(view) == {"id", "name", "kind", "format", "size_bytes", "created_at"}
+        assert view.pop("removed_emoji") == 0
+        assert set(view) == {
+            "id",
+            "name",
+            "kind",
+            "format",
+            "format_label",
+            "size_bytes",
+            "created_at",
+        }
         assert client.get("/workspace/files").json() == [view]
         gone = client.delete(f"/workspace/files/{view['id']}", headers=SAME_ORIGIN)
         assert gone.status_code == 204

@@ -421,7 +421,7 @@ def test_the_compact_delta_names_the_format_it_describes():
 
 @pytest.mark.parametrize("field", OMITTABLE_FIELDS)
 def test_the_compact_delta_names_every_field_that_may_be_left_out(field):
-    """The allowlist a model reads is the allowlist the schema enforces.
+    """The allow list a model reads is the allow list the schema enforces.
 
     A field that gained a default and never reached this text would be a field
     the route pays for on every emission and nobody asked to drop.

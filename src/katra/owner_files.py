@@ -4,20 +4,33 @@ section, for use in any analysis of that owner (ADR 0118).
 The text of an Owner File is an object under
 :func:`~katra.objects.file_key`, and one row names it. The row holds
 what a page lists and what a job copies: the name, the kind, the SHA-256 of
-the object, its size and the time of the upload. The kind gives the format. A
-job copies the text as a :class:`~katra.sources.Source`, so a
+the object, its size and the time of the upload. A text file's kind gives its
+format. A job copies the text as a :class:`~katra.sources.Source`, so a
 delete of the Owner File changes no job (ADR 0119).
+
+An image Owner File holds the PNG that the decoder wrote from a diagram
+image, never the upload itself. Its kind is ``diagram`` and its format is
+:data:`IMAGE_FORMAT`. A job takes its confirmed **Reading**, never its
+object (ADR 0164).
 """
 
 from __future__ import annotations
 
+import hashlib
 import re
 from collections.abc import Collection
 from datetime import UTC, datetime
 from typing import Literal, Self
 from uuid import uuid4
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
 
 from katra.parsing import Sha256Hex
 from katra.sources import (
@@ -29,12 +42,27 @@ from katra.sources import (
     Source,
     SourceFormat,
     SourceKind,
+    as_label,
     is_read_diagram_type,
     plain_name,
     text_digest,
 )
 
 OWNER_FILE_ID_PATTERN = re.compile(OWNER_FILE_ID)
+
+#: The format of an image Owner File: the PNG that the decoder writes.
+ImageFormat = Literal["image/png"]
+IMAGE_FORMAT: ImageFormat = "image/png"
+#: What an Owner File is written in: a text format of the upload table, or
+#: the PNG of an image.
+FileFormat = Literal[SourceFormat, ImageFormat]
+
+#: How a page names each format of an Owner File: the label of each row of
+#: :data:`FORMATS`, and the image.
+FORMAT_LABELS: dict[FileFormat, str] = {
+    **{name: row.label for name, row in FORMATS.items()},
+    IMAGE_FORMAT: "PNG image",
+}
 
 #: What one :meth:`~katra.jobs.WorkStore.add_file` call did.
 #: ``name_in_use`` and ``over_limit`` refuse the upload.
@@ -51,6 +79,12 @@ class OwnerFile(BaseModel):
     #: The Source label that a job gives the copy, so it obeys the label rule.
     name: str = Field(min_length=1, max_length=MAX_LABEL_CHARS)
     kind: SourceKind
+    format: FileFormat
+    #: The width and the height of an image's upload, before the decoder
+    #: shrank it: the size that a "read again" of the image reports. A text
+    #: file holds neither.
+    source_width: int | None = Field(ge=1)
+    source_height: int | None = Field(ge=1)
     sha256: Sha256Hex
     size_bytes: int = Field(ge=0)
     created_at: datetime
@@ -67,11 +101,35 @@ class OwnerFile(BaseModel):
             raise ValueError(f"no upload format allows the {value} kind")
         return value
 
+    @model_validator(mode="after")
+    def _format_of_the_kind(self) -> Self:
+        # A text file's kind gives its format, and an image is a diagram.
+        held = (
+            self.kind == "diagram"
+            if self.is_image
+            else KIND_FORMATS[self.kind] == self.format
+        )
+        if not held:
+            raise ValueError(f"a {self.kind} file is not {self.format}")
+        sized = (self.source_width is not None, self.source_height is not None)
+        if sized != (self.is_image, self.is_image):
+            raise ValueError(
+                "an image file holds the size of its upload; a text file holds none"
+            )
+        return self
+
     @property
-    def format(self) -> SourceFormat:
-        """What the file is written in: the one :data:`FORMATS` row whose kinds
-        hold its kind."""
-        return KIND_FORMATS[self.kind]
+    def source_size(self) -> tuple[int, int] | None:
+        """The width and the height of an image's upload, or ``None`` for a
+        text file."""
+        if self.source_width is None or self.source_height is None:
+            return None
+        return self.source_width, self.source_height
+
+    @property
+    def is_image(self) -> bool:
+        """Whether the file holds the PNG of a diagram image."""
+        return self.format == IMAGE_FORMAT
 
     @classmethod
     def create(
@@ -88,8 +146,33 @@ class OwnerFile(BaseModel):
             owner_id=owner_id,
             name=name,
             kind=kind,
+            # The kind's own check refuses a kind that no format allows.
+            format=KIND_FORMATS.get(kind, "text/plain"),
+            source_width=None,
+            source_height=None,
             sha256=text_digest(text),
             size_bytes=len(text.encode("utf-8")),
+            created_at=datetime.now(UTC),
+        )
+
+    @classmethod
+    def create_image(
+        cls, *, owner_id: str, name: str, png: bytes, source_size: tuple[int, int]
+    ) -> Self:
+        """The row of a new image upload whose decoded PNG is ``png``, with a
+        new ID. ``source_size`` is the size of the upload before the shrink.
+        The store checks the digest against its own rule,
+        :func:`~katra.jobs.object_digest`, which this module cannot import."""
+        return cls(
+            id=f"file-{uuid4().hex}",
+            owner_id=owner_id,
+            name=name,
+            kind="diagram",
+            format=IMAGE_FORMAT,
+            source_width=source_size[0],
+            source_height=source_size[1],
+            sha256=hashlib.sha256(png).hexdigest(),
+            size_bytes=len(png),
             created_at=datetime.now(UTC),
         )
 
@@ -196,10 +279,7 @@ def upload_refusal(
     if refusal is not None:
         return refusal
     if name in page_labels:
-        return (
-            f"The page uses the name “{name}” for its own sources. Give this file a"
-            " different name."
-        )
+        return _reserved_name(name)
     if kind == "diagram" and not is_read_diagram_type(text):
         return (
             "This Mermaid file is not a diagram type that the service reads."
@@ -208,8 +288,33 @@ def upload_refusal(
     try:
         Source(kind=kind, label=name, text=text)
     except ValidationError:
-        return (
-            f"Give the file a name of at most {MAX_LABEL_CHARS} characters, on one"
-            " line, with no control or formatting characters."
-        )
+        return NAME_RULE
+    return None
+
+
+def _reserved_name(name: str) -> str:
+    """The refusal of a name that the page gives one of its own Sources."""
+    return (
+        f"The page uses the name “{name}” for its own sources. Give this file a"
+        " different name."
+    )
+
+
+#: The refusal of a name that a Source refuses as a label.
+NAME_RULE = (
+    f"Give the file a name of at most {MAX_LABEL_CHARS} characters, on one"
+    " line, with no control, formatting, invisible or emoji characters."
+)
+
+
+def image_name_refusal(name: str, *, page_labels: Collection[str]) -> str | None:
+    """Why the name of an image upload to Files is refused, or ``None``: the
+    name rules of :func:`upload_refusal`, for a file whose job Source is the
+    ``diagram`` Source of its confirmed reading."""
+    if name in page_labels:
+        return _reserved_name(name)
+    try:
+        as_label(name)
+    except ValidationError:
+        return NAME_RULE
     return None

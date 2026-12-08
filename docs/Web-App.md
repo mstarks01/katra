@@ -222,10 +222,11 @@ reach them, so a flow inside a zone runs down its column and a flow between
 zones runs across. A coloured arrow crosses a trust boundary. A dotted arrow
 may cross one, because a zone is not stated. Each flow's name sits on its
 arrow. An element whose zone the model does not state is drawn outside every
-zone, in a column named **Zone not stated**, and an element whose zone the
-service inferred says "zone assumed". Each element's box takes the colour of
-its tag. Hover over an element or a flow to see
-its whole name. **Download as Mermaid**, in the caption, saves the same model
+zone, in the last column, named **No trust boundary stated**, and an element
+whose zone the service inferred says "zone assumed". Each element's box takes
+the colour of its tag. Hover over an element or a flow to see its whole name.
+A legend under the diagram shows each element shape and each data flow line.
+**Download as Mermaid**, under the legend, saves the same model
 as a Mermaid flowchart (`system-model.mmd`) to paste into a document that
 renders Mermaid. A comment on its first line states which shape names which
 element type. Each trust zone is a subgraph labelled "Trust zone", each arrow
@@ -406,19 +407,126 @@ transcripts and Mermaid diagrams that you add to any of your analyses
   Sources, such as "Uploaded transcript", a name you already use, and an
   upload over the count limit.
 - **Delete.** A dialog says that each analysis that used the file keeps its
-  own copy. `DELETE /workspace/files/{file_id}` removes the row and the text,
-  and keeps nothing.
+  own copy of the text or of the confirmed reading.
+  `DELETE /workspace/files/{file_id}` removes the row, the text or the image,
+  and the readings of the file, and keeps nothing.
+- **Upload a diagram image.** Where the model of `read_image` reads images
+  (ADR 0166), the page also takes a PNG, JPEG, WebP, GIF, BMP or TIFF image
+  of 10 MB or less (`MAX_IMAGE_BYTES` in `katra.images`). Otherwise the page
+  says why it takes no image, and `POST /workspace/files/images` refuses one. The page
+  sends the name and the image's bytes as base64 in JSON. The server refuses a
+  HEIC file by its first bytes and asks for a JPEG or a PNG export. It decodes
+  the image in the sandbox, keeps the decoded PNG as the file, and reads it at
+  once into a draft **Reading**, so the upload takes as long as one model call.
+  Where the reading fails, the server keeps no file, and the dialog shows the
+  reason. The answer opens the review of the new file. Cancel or Escape during
+  the read closes the dialog. The server goes on with the read, and the page
+  stays on Files. When the read ends, the page names the file in Files, or says
+  why the file is not there. Where the answer is lost, or is not a refusal with
+  the service's message, the page says, in the dialog or above the list, that it
+  does not know whether the file is in Files, and reads the list again. The list
+  shows the format "PNG image" and the state of the file's readings, with a
+  "Review" link.
+- **Review a reading.** `/files/{file_id}/reading` mounts the reading editor on
+  the file's draft, or on its confirmed reading where the file holds no draft.
+  The thumbnail is the PNG that `GET /workspace/files/{file_id}/image` serves. A
+  click on the thumbnail pins the large image open. Escape and a click outside
+  the thumbnail close it. The page saves each edit of a draft, one save at a
+  time, so the service keeps the newest edit. An edit of a confirmed reading
+  goes with its confirm. The server checks each reading again, and the page
+  shows its refusal, such as an emoji in a name or a data flow that ends at a
+  trust boundary. "Read again" writes a new draft beside the confirmed reading,
+  and a second "Read again" replaces that draft. "Read again" discards the draft
+  and its unsaved edit. "Read again" decodes the stored PNG, so the reading
+  takes the size of the upload from the file, and the page still shows "shrunk
+  from W × H to W × H". An administrator's "Read again" on another account's
+  file reserves that account's tokens and takes that account's one place in the
+  image decode. The confirm of a draft deletes the confirmed reading that it
+  replaces, and a discard deletes the draft. A draft stays until you confirm it,
+  discard it or delete the image. The delete of an image deletes its readings
+  (ADR 0164).
 
 The plus button in the description box opens a menu with two items. "Upload
-from computer" reads a file from your computer. "Select
-from Files" opens a dialog with a checklist of your files and a "Manage
-files" link. The box shows each chosen file as a chip with a Remove button. The
-submission sends the chosen IDs in `owner_files`, and the server copies each
-file's text into the job as a Source with the file's name as its label
-(ADR 0119). A later delete or a new upload changes no job and no report. When
-a chosen file is gone, the submission is refused and the form shows the file
-as "Missing". An analysis that you open again lists "Files used" from its own
-copies.
+from computer" reads a file from your computer. "Select from Files" opens a
+dialog with a checklist of your files and a "Manage files" link. The box shows
+each chosen file as a chip with a Remove button. The submission sends the
+chosen IDs in `owner_files`, and the server copies each file's text into the
+job as a Source with the file's name as its label (ADR 0119). A diagram image
+from Files goes to the list of diagrams (see below). A later delete or a new
+upload changes no job and no report. When a chosen file is gone, the
+submission is refused and the form shows the file as "Missing". An analysis
+that you open again lists "Files used" from its own Sources: the label and the
+kind of each copied file, and the label of each diagram reading with the words
+"Read from an image". A later edit or delete in Files changes nothing there.
+
+### Diagrams on the form
+
+One list under the description box holds each diagram of the analysis: the
+Mermaid upload, each image of the direct upload, and each image from Files.
+"Upload from computer" takes several images at once, where the model of
+`read_image` reads images. Each image is 10 MB or less
+(`MAX_IMAGE_BYTES`), and the list holds at most `max_sources` sources with the
+other sources of the form.
+
+- **The direct upload.** `POST /workspace/readings` takes the name and the
+  bytes of one image as base64, and answers `202` with the new reading ID at
+  once. The server reads the image on its own, and the form asks
+  `GET /workspace/readings/{reading_id}` for its state until the call ends.
+  One account's readings run one at a time, and an account holds at most
+  `max_sources` readings that run, wait or failed; the next upload gets a
+  `429`. The direct upload keeps no file:
+  the reading row holds the image name and lasts one day (ADR 0164).
+- **The states.** Each image row shows *Reading*, *Failed* with the reason,
+  *Review* or *Confirmed*. An image over 10 MB gets a *Failed* row with the
+  size refusal, and the page sends nothing. A Files image enters the list
+  with the state of its Files reading; with a draft and a confirmed reading,
+  the form uses the confirmed one.
+- **The review.** "Review" opens the reading editor under the list, one row at
+  a time and in any order. "Open" opens a confirmed row again. The edits and
+  the confirm of a direct row go to `PUT /workspace/readings/{reading_id}` and
+  `POST /workspace/readings/{reading_id}/confirm`. Those of a Files row go to
+  the routes of the Files review, and a line above Confirm says that the
+  confirm changes the reading in Files for later analyses. The thumbnail of a
+  direct row is the file that the page holds, drawn on a canvas. When the
+  person opens another row's review, the page sends the unsaved edit of a
+  draft at once. An edit of a confirmed reading goes only with its confirm,
+  so the close drops it. Each review opens after the saves and the confirms
+  that the closed reviews still send. Where that save fails, a line names the
+  row whose last edit the service did not keep.
+- **Remove.** Each row has Remove in every state. On a direct row,
+  `DELETE /workspace/readings/{reading_id}` deletes the reading at once. From
+  then on, no route of the form answers the reading. Where the call still
+  runs, the server deletes any row that the call writes at the end, before the
+  next reading of the account starts; where that
+  delete fails, the row stays until the sweep of its lifetime. Remove never
+  deletes an Owner File or its readings.
+- **A busy decode.** An account decodes one image at a time. A reading of the
+  form that starts while a Files upload or a "Read again" of the same account
+  decodes waits and tries again, for half again the longest decode
+  (`BUSY_TRIES`, `BUSY_WAIT_SECONDS`, `DECODE_TIMEOUT_SECONDS`). A try that
+  meets the refusal spends nothing.
+- **The wait.** "Prepare analysis" stays disabled while a row is *Reading*,
+  *Review*, *Failed* or *Missing*. A line counts the rows of each such state,
+  such as "3 diagrams are not ready: 1 reading, 1 to review, 1 failed."
+- **A refusal.** Where the service refuses the submission, the form reads
+  Files again and asks again for the reading of each direct row. The row of
+  a gone Files image or of a gone reading shows *Missing*, and an open review
+  of that row closes.
+- **A login.** The form that the page keeps over a login holds each row's
+  reading ID and never an image. After the login, the form reads each ID
+  again. A reading that expired, that was deleted or that another account
+  holds shows as *Missing*, with the same answer as an ID that never was.
+
+The submission also takes `readings`: the IDs of confirmed readings of diagram
+images, in the order of the list. The server writes each one into the job as a
+`diagram` Source, with the Mermaid text that it writes from the typed DFD, and
+refuses a submitted Source that carries a typed DFD of its own (ADRs 0162,
+0164). A reading ID that is missing, not confirmed, another account's, or
+older than one day for a reading with no file gets the refusal of a missing
+file. Each Source takes the file name as its label. A repeated name gets a
+number in the order of the list, across Files rows and direct rows, such as
+"net.png (2)" (`katra.sources.numbered_label`). The report shows "Read from an image", the
+image's digest and the model beside the Source's label.
 
 ## The Controls page
 
@@ -1292,10 +1400,11 @@ Each policy grants only what its own page does:
 | Page | Grants beyond `default-src 'none'` |
 | --- | --- |
 | Report | `script-src`/`style-src` nonce, plus `connect-src 'self'` for `/answer/{run}` and `/correct/{run}`. It loads nothing. |
-| Form | the same, for `/example`, `/analyze`, `/answer/{run}`, `/amend/{run}`, `/events/{run}`, `/workspace/runs`, `/workspace/files` and `/workspace/controls`. |
+| Form | the same, for `/example`, `/analyze`, `/answer/{run}`, `/amend/{run}`, `/events/{run}`, `/workspace/runs`, `/workspace/files`, `/workspace/readings` and `/workspace/controls`, and `img-src 'self'` for the PNG of a Files image. No `data:` or `blob:` image: the thumbnail of a direct upload is a canvas. |
 | Diagnostic | `style-src` nonce only — it runs no script, so it is granted none. |
 | Settings | `script-src`/`style-src` nonce, plus `connect-src 'self'` for `/settings` and `/settings/secrets`. It draws its table from the data in the page. |
 | Files | `script-src`/`style-src` nonce, plus `connect-src 'self'` for `/workspace/files`. |
+| Review of a reading | `script-src`/`style-src` nonce, `connect-src 'self'` for `/workspace/files/{file_id}/readings`, and `img-src 'self'` for the PNG of the image. No `data:` or `blob:` image. |
 | Controls | `script-src`/`style-src` nonce, plus `connect-src 'self'` for `/workspace/controls`. |
 
 `base-uri` and `form-action` are `'none'` everywhere; the form posts through
@@ -1459,7 +1568,7 @@ A waiting job also lists `early_questions`: the open facts of its model, the
 most likely needed first, before any finding exists. Each entry is
 `{key, kind, label, reasons, frameworks, choices, form, suggestions, facets,
 asks, max_length, decisions, group, group_heading, element, parent, gates,
-excerpt, reason, rank}`. `kind`, `form`, `suggestions`, `facets`, `asks` and
+conflict, excerpt, reason, rank}`. `kind`, `form`, `suggestions`, `facets`, `asks` and
 `max_length` have the meaning that they have for
 [the report's open facts](#the-reports-open-facts). An early question asks
 every facet of its question. `frameworks` names the selected frameworks that
@@ -1470,6 +1579,24 @@ It is empty where the question names no element. `group` is the question kind
 or the attribute. `group_heading` is its question with no element named, so a
 page can ask each question once and list the elements under it by their
 `element` name. The list keeps its order in a group and across the groups.
+
+`conflict` is `null` unless the Sources state different values for the
+field ([ADR 0163](adr/0163-an-answer-is-the-adjudication-of-a-conflict.md)).
+It is then `{lead, question, values, reading_words, note, compared}`. `lead`
+is the sentence "Your sources state this differently.", and `question` is the
+question of the field about the element. Each entry of `values` is `{value,
+label, said}`: the value as a choice takes it, its label, and each Source that
+states it as `{source, quote}`. A confirmed reading has a `quote` of `null`;
+show `reading_words`, "the confirmed diagram reading", in its place. Show each
+quote as the text of its own element, so a quote that holds a quotation mark
+shows as written. The values come first among the `choices`. The question
+comes before each field question with no conflict in its framework's turn, it
+passes the floor, and it needs no prior rate. Where the deployment sets
+`KATRA_ASSERTIONS` off, no rows compare the Sources. A zone question about an
+element that a confirmed reading places then has `compared` false, `lead`
+`null`, no `values`, and the `note` "This deployment does not compare sources,
+so their values are not shown." It keeps its place in the list, and the floor
+applies. Show each string as text.
 
 `reasons` gives the effect sentence of each rule that reads the fact on the
 element: what an answer informs. Where no rule reads the fact, it gives one
@@ -1690,7 +1817,7 @@ on two facts comes before a low finding that waits on one
     "What limits bound the requests the Web App accepts?";
   - `subject`: a question that the reviewer wrote in its own words, because
     no listed question fitted. A subject is one line, with no double quote and
-    no control or formatting character. The service refuses a key that names
+    no control, formatting or invisible character. The service refuses a key that names
     another subject;
   - `capability`: a closed fact about the whole application, such as a
     browser frontend.

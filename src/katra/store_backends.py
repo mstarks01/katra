@@ -390,6 +390,13 @@ async def remove_orphans(store: JobStore, stop: asyncio.Event) -> None:
     logger.info("the orphan sweep removed %d object(s)", removed)
 
 
+async def expire_readings(store: WorkStore) -> None:
+    """One pass of the reading sweep: delete each direct upload's reading row
+    past its lifetime (ADR 0164), and log the count."""
+    removed = await store.sweep_readings(datetime.now(UTC))
+    logger.info("the reading sweep removed %d reading(s)", removed)
+
+
 #: How often the sweeps run. A job outlives its retention period by one
 #: interval at most.
 SWEEP_SECONDS = 3600
@@ -399,8 +406,8 @@ async def _sweep(
     store: WorkStore, days: int | None, audit_days: int, stop: asyncio.Event
 ) -> None:
     """Run the sweeps now and then each :data:`SWEEP_SECONDS`, until ``stop``
-    is set: the retention sweep where ``days`` is set, the audit sweep, then
-    the orphan sweep.
+    is set: the retention sweep where ``days`` is set, the audit sweep, the
+    reading sweep, then the orphan sweep.
 
     A failed sweep is logged, and the next sweep runs. The loop reads ``stop``
     before each sweep, and each sweep reads it before each delete. So a pass
@@ -418,6 +425,11 @@ async def _sweep(
                 await expire_audit(store.account_tables, audit_days)
             except Exception:
                 logger.exception("the audit sweep failed")
+        if not stop.is_set():
+            try:
+                await expire_readings(store)
+            except Exception:
+                logger.exception("the reading sweep failed")
         if stop.is_set():
             break
         try:

@@ -25,6 +25,7 @@ import contextlib
 import hashlib
 import inspect
 import json
+import secrets
 import shutil
 import tempfile
 import threading
@@ -117,6 +118,7 @@ from katra.jobs import (
 )
 from katra.links import LinkAnswer
 from katra.markdown_loader import MarkdownLoader
+from katra.mermaid import reading_mermaid
 from katra.model_tiers import (
     ModelTierConfig,
     charges_env_var_for,
@@ -127,6 +129,7 @@ from katra.pipeline import AdkPipelineRunner
 from katra.principals import Identity
 from katra.prompt_bounds import PromptBounds
 from katra.provider import InProcessExecutor
+from katra.readings import ImageFacts, ReadingRow, ReadingState, Size, TypedDfd
 from katra.report import (
     FrameworkSelection,
     InputRef,
@@ -1918,3 +1921,156 @@ def refuse_to_make_a_key(path):
     """A ``generate_key`` that the operating system refuses, as where the
     directory of ``secret.key`` cannot be written."""
     raise PermissionError(13, "Permission denied", str(path))
+
+
+async def kept_reading(store: Any, row: ReadingRow) -> ReadingRow:
+    """Keep ``row`` in ``store`` as the service does: the store adds only a
+    draft, so a confirmed ``row`` goes in as a draft and then its confirm."""
+    if row.state == "draft":
+        await store.add_reading(row)
+        return row
+    assert row.confirmed_by is not None and row.confirmed_at is not None
+    draft = row.model_copy(
+        update={"state": "draft", "confirmed_by": None, "confirmed_at": None}
+    )
+    await store.add_reading(draft)
+    held = await store.confirm_reading(
+        row.id,
+        row.owner_file_id,
+        row.owner_id,
+        row.dfd,
+        confirmed_by=row.confirmed_by,
+        now=row.confirmed_at,
+    )
+    assert held == row
+    return row
+
+
+def held_reading(store: Any, owner: str = "alice", **made: Any) -> ReadingRow:
+    """Add a reading row of ``owner`` to ``store``, with an account where it
+    holds none (:func:`reading_row`, :func:`kept_reading`)."""
+    row = reading_row(owner, **made)
+    asyncio.run(seed_account(store, owner))
+    return asyncio.run(kept_reading(store, row))
+
+
+#: The bytes of an image Owner File: a store keeps them and checks their
+#: digest, and no test decodes them.
+IMAGE_PNG = b"\x89PNG\r\n\x1a\nan image file of a test"
+
+
+def held_image(store: Any, owner: str = "alice", name: str = "Network diagram") -> Any:
+    """Add an image Owner File of ``owner`` to ``store``, with an account
+    where it holds none, and give its row."""
+    from katra.owner_files import OwnerFile
+
+    file = OwnerFile.create_image(
+        owner_id=owner, name=name, png=IMAGE_PNG, source_size=(4032, 3024)
+    )
+    asyncio.run(seed_account(store, owner))
+    assert asyncio.run(store.add_image(file, IMAGE_PNG, limit=100)) == "added"
+    return file
+
+
+#: The digest of the image of :func:`valid_reading`.
+READING_IMAGE_SHA256 = "ab" * 32
+
+
+def dfd_element(name: str, type: str, zone: str | None, technology: str = "") -> dict:
+    """An element of a reading, as JSON, that the reading read."""
+    return {
+        "name": name,
+        "technology": technology,
+        "type": type,
+        "trust_boundary": zone,
+        "name_stated": True,
+        "origin": "read",
+    }
+
+
+def dfd_flow(
+    source: str, destination: str, data: str, protocol: str = "", direction="one_way"
+) -> dict:
+    """A data flow of a reading between two elements, as JSON, that the
+    reading read."""
+    return {
+        "source": {"kind": "element", "name": source},
+        "destination": {"kind": "element", "name": destination},
+        "direction": direction,
+        "data": data,
+        "protocol": protocol,
+        "origin": "read",
+    }
+
+
+def valid_reading() -> TypedDfd:
+    """A confirmed reading of the system :func:`valid_model` holds: each
+    element with its type and its trust boundary, and each data flow."""
+    element, flow = dfd_element, dfd_flow
+    boundary = {"name_stated": True, "origin": "read"}
+    return TypedDfd.model_validate(
+        {
+            "trust_boundaries": [
+                {"name": "Internet"} | boundary,
+                {"name": "Internal Network"} | boundary,
+            ],
+            "elements": [
+                element("Customer", "external_entity", "Internet"),
+                element("Web App", "process", "Internal Network", "Cloud Run"),
+                element("Orders DB", "data_store", "Internal Network"),
+            ],
+            "data_flows": [
+                flow("Customer", "Web App", "Login", "HTTPS"),
+                flow("Web App", "Orders DB", "Store Order", "Postgres"),
+            ],
+            "end_marks": [],
+            "added_elements": [],
+            "open_groups": [],
+        }
+    )
+
+
+def reading_row(
+    owner_id: str,
+    *,
+    state: ReadingState = "confirmed",
+    owner_file_id: str | None = None,
+    created_at: datetime | None = None,
+    sent_size: tuple[int, int] = (2576, 1932),
+) -> ReadingRow:
+    """A reading row of ``owner_id`` that holds :func:`valid_reading`: a
+    direct upload's row, unless it names ``owner_file_id``."""
+    created = created_at or datetime.now(UTC)
+    held = state == "confirmed"
+    return ReadingRow(
+        id="reading-" + secrets.token_hex(16),
+        owner_id=owner_id,
+        owner_file_id=owner_file_id,
+        name=None if owner_file_id else "Whiteboard",
+        state=state,
+        dfd=valid_reading(),
+        image=ImageFacts(
+            sha256=READING_IMAGE_SHA256,
+            model="vision-model",
+            source_size=Size(width=4032, height=3024),
+            sent_size=Size(width=sent_size[0], height=sent_size[1]),
+        ),
+        reserved_tokens=1600,
+        created_at=created,
+        confirmed_by=owner_id if held else None,
+        confirmed_at=created if held else None,
+    )
+
+
+def reading_source(label: str = "Whiteboard", dfd: TypedDfd | None = None) -> Source:
+    """A ``diagram`` Source that a confirmed :func:`reading_row` builds, with
+    ``dfd`` in the place of :func:`valid_reading` where it is given."""
+    reading = reading_row("owner").source_reading()
+    if dfd is not None:
+        reading = reading.model_copy(update={"dfd": dfd})
+    return Source(
+        kind="diagram",
+        label=label,
+        text=reading_mermaid(reading.dfd),
+        reading=reading,
+    )

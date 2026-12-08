@@ -51,6 +51,9 @@ VENDOR = "vertex"
 CRITIC = "claude-opus-5"
 CRITIC_VENDOR = "anthropic"
 
+#: Each node of the ``base`` tier.
+BASE_NODES = tuple(node for node, tier in NODE_TIERS.items() if tier == "base")
+
 
 def config_toml(
     base=BASE,
@@ -97,7 +100,7 @@ def config_path(tmp_path):
 
 class TestNodeInventory:
     def test_llm_nodes_are_the_service_nodes_plus_three_keys_per_framework(self):
-        """The four shared nodes, then each package's own three.
+        """The four shared nodes and read_image, then each package's own three.
 
         Six ``analyze/<category>`` keys collapsed to one ``analyze/<framework>``
         in v5: a lane is a framework's internal fact, and every lane runs the
@@ -105,7 +108,13 @@ class TestNodeInventory:
         because an operator may point one package's critic at a different vendor
         from another's.
         """
-        assert LLM_NODES[:4] == ("extract", "repair", "assert", "capabilities")
+        assert LLM_NODES[:5] == (
+            "extract",
+            "repair",
+            "assert",
+            "capabilities",
+            "read_image",
+        )
         assert FRAMEWORK_NODES == (
             "analyze/asvs",
             "critic/asvs",
@@ -114,7 +123,7 @@ class TestNodeInventory:
             "critic/stride",
             "recritic/stride",
         )
-        assert LLM_NODES[4:] == FRAMEWORK_NODES
+        assert LLM_NODES[5:] == FRAMEWORK_NODES
 
     def test_every_framework_the_build_can_spell_has_its_three_nodes(self):
         """``LLM_NODES`` derives from ``FrameworkName``, which names what this
@@ -164,7 +173,7 @@ class TestRepoConfig:
         ``build_tier_adapters`` binds no adapter for it and it needs no pair."""
         tables = "".join(
             f'\n[nodes."{node}"]\nvendor = "anthropic"\nmodel = "{CRITIC}"\n'
-            for node in ("extract", "repair", "assert", "capabilities")
+            for node in BASE_NODES
         )
         path = self.written(REPO_CONFIG.read_text(encoding="utf-8") + tables)
         selected = {key: v for key, v in self.SELECTED.items() if "BASE" not in key}
@@ -203,7 +212,7 @@ class TestRepoConfig:
 
     def test_shipped_config_tier_assignment(self):
         config = load_model_tiers(REPO_CONFIG, env=self.SELECTED)
-        for node in ("extract", "repair", "assert", "capabilities"):
+        for node in BASE_NODES:
             assert config.binding_of(node) == "base"
         for node in FRAMEWORK_NODES:
             assert config.binding_of(node) == "strong"
@@ -417,7 +426,7 @@ class TestPinValidation:
     """ "Pinned" is per-family: a denylist, plus a shape where one is published.
 
     The denylist half stays deliberately weak, and the guarantee lives on the
-    served-build readback rather than here: an allowlist of numbered builds
+    served-build readback rather than here: an allow list of numbered builds
     breaks when a vendor retires a build, and that risk runs against three
     catalogs. Claude's half is a *shape*, not a list of builds, so a model
     released tomorrow already satisfies it.
@@ -802,10 +811,7 @@ class TestDeclaredCredentialMode:
         Both readers are :attr:`ModelTierConfig.bound_vendors`, so the loader
         cannot demand what the build does not need.
         """
-        overrides = {
-            node: (VENDOR, STRONG)
-            for node in ("extract", "repair", "assert", "capabilities")
-        }
+        overrides = {node: (VENDOR, STRONG) for node in BASE_NODES}
         tiers = load_model_tiers(
             config_path(
                 config_toml(
@@ -833,7 +839,7 @@ class TestDeclaredCredentialMode:
             (),
             ("extract",),
             ("critic/stride",),
-            ("extract", "repair", "assert", "capabilities"),
+            BASE_NODES,
             FRAMEWORK_NODES[:2] + FRAMEWORK_NODES[3:5],
         ],
     )

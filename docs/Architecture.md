@@ -484,17 +484,20 @@ implementation and it runs the translator in this process, under this
 process's credentials. What the seam buys is that the boundary is written down:
 a request carries no credential and nothing executable, so an implementation
 that ran elsewhere has a contract to meet rather than a dependency's type
-graph to reason about. Containment is the deployment work below, and this
-repository still ships none of it.
+graph to reason about. Containment is the deployment work below, and no file
+of this repository does it.
 
 **State the consequence plainly: a compromise of that dependency is a compromise
 of this application.** A malicious release, or arbitrary code execution inside
 it, would reach the process's environment — including every provider credential
 this deployment declared — its filesystem, and its outbound network. Nothing in
-this repository contains that, because containment is deployment work and this
-repository ships no deployment packaging: no image, no container definition, no
-egress policy. An operator running this service in production owns that
-boundary. What it should look like is set out in
+this repository contains that. The repository ships a `Dockerfile`, a
+`compose.yaml` and the run settings of the container
+([Run the app in a container](First-Run.md#run-the-app-in-a-container)).
+LiteLLM runs in the web app process in that container, with the provider
+credentials. No setting of the image or the container isolates LiteLLM, and
+no setting controls egress. An operator running this service in production
+owns that boundary. What it should look like is set out in
 [#502](https://github.com/mstarks01/katra/issues/502).
 
 What the repository *does* bound is the seam — the set of values this service
@@ -504,7 +507,7 @@ hands the translator, and where each comes from:
 | --- | --- |
 | the model route | `Vendor.route()` — a registry entry, in code |
 | the credential kwargs | the vendor's own table, read from declared `KATRA_*` variables |
-| the decoding params | `sampling.toml` plus an explicit env allowlist |
+| the decoding params | `sampling.toml` plus an explicit env allow list |
 | `num_retries=0` | a literal |
 
 **No provider endpoint crosses it at all.** Nothing sets `api_base`, `base_url`
@@ -521,7 +524,7 @@ express one, or if a new value starts crossing the seam.
 **No TLS setting crosses it either.** LiteLLM resolves certificate verification
 from a call kwarg, then from `SSL_VERIFY` in the process environment, then from
 its own `litellm.ssl_verify`. The package sets none of the four kwargs that
-reach that resolution, and neither `sampling.toml` nor the env allowlist can
+reach that resolution, and neither `sampling.toml` nor the env allow list can
 express one. `tests/test_translator_seam.py` also drives LiteLLM's own
 resolver, because the environment is a path no kwarg lint can see.
 
@@ -555,8 +558,7 @@ The in-memory defaults are enough to get a report in process. The `JobStore`
 backend is a deploy-time choice (`KATRA_JOB_STORE`, which stops startup on an
 unset or unknown value rather than quietly falling back), and the `sql` store
 keeps jobs across a restart. Out of scope for the current work: a store shared
-by more than one instance, a session backend, deployment
-packaging (container, Cloud Run), and observability.
+by more than one instance, a session backend, and observability.
 
 ## Where the code lives
 

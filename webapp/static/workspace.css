@@ -1737,3 +1737,101 @@ a.analysis-row:hover {
 
 /* With no framework open to the account, the form offers no submit (ADR 0148). */
 #no-framework + .entry-actions #go { display: none; }
+
+/* The drawing of model_diagram.js, on the report page and in the reading
+   editor. It reads the colours --plane, --surface-2, --ink, --ink-2,
+   --hairline and --sev-high, which the report's .viz-root and the
+   .reading-editor each set. */
+/* The system model drawn. It scales to the column, and below its least
+   readable width it scrolls inside its own box rather than the page. */
+.model-diagram { margin: 0 0 18px; overflow-x: auto; }
+.model-diagram svg { display: block; width: 100%; height: auto; margin: 0 auto; }
+.model-diagram figcaption { margin-top: 6px; }
+/* The legend of model_diagram.js: each swatch takes the drawing's classes,
+   in grey, since an element's colour names the element and not its kind. */
+.model-diagram .legend { list-style: none; margin: 0 0 6px; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 18px; }
+.model-diagram .legend li { display: flex; align-items: center; gap: 6px; }
+.model-diagram .legend svg { width: 40px; height: 24px; flex: none; margin: 0; }
+.model-diagram .legend .element { --tag-fill-s: 0%; --tag-line-s: 0%; filter: none; }
+.model-diagram .zone-box { fill: var(--surface-2); stroke: var(--muted); stroke-width: 1; stroke-dasharray: 6 4; }
+.model-diagram .unplaced .zone-box { fill: none; stroke-dasharray: 2 4; }
+.model-diagram .zone-label { fill: var(--ink-2); font-size: 12px; font-weight: 600; letter-spacing: .02em; }
+.model-diagram .element { filter: drop-shadow(0 1px 1.5px rgba(0,0,0,.12)); }
+/* Each element in the colour of its tag; its shape still says its kind. */
+.model-diagram .element { --h: 0; }
+.model-diagram .element-box, .model-diagram .element-fill {
+  fill: hsl(var(--h) var(--tag-fill-s) var(--tag-fill-l)); }
+.model-diagram .element-box, .model-diagram .element-line {
+  stroke: hsl(var(--h) var(--tag-line-s) var(--tag-line-l)); stroke-width: 1.2; }
+.model-diagram .process .element-box { stroke-width: 1.6; }
+.model-diagram .entity .element-box { stroke-width: 1.6; }
+.model-diagram .element-line { fill: none; stroke-width: 1.6; }
+.model-diagram .element-fill { stroke: none; }
+.model-diagram .element-label { fill: var(--ink); font-size: 12.5px; font-weight: 500; text-anchor: middle; }
+.model-diagram .element-label .assumed { fill: var(--muted); font-size: 11px; font-weight: 400; font-style: italic; }
+.model-diagram .flow { fill: none; stroke: var(--muted); stroke-width: 1.4; }
+.model-diagram .flow.crosses { stroke: var(--sev-high); stroke-width: 2; }
+.model-diagram .flow.undecided { stroke: var(--ink-2); stroke-width: 1.6; stroke-dasharray: 2 3; }
+.model-diagram .arrowhead { fill: var(--muted); }
+.model-diagram .arrowhead.crosses { fill: var(--sev-high); }
+.model-diagram .flow-label-box { fill: var(--plane); stroke: var(--hairline); stroke-width: 1; }
+.model-diagram .flow-label-box.crosses { stroke: var(--sev-high); }
+.model-diagram .flow-label { fill: var(--ink-2); font-size: 11px; text-anchor: middle; }
+@media print { .model-diagram { overflow: visible; } .model-diagram svg { min-width: 0 !important; } }
+
+/* The reading editor (reading_editor.js): the drawing of model_diagram.js in
+   the page's own colours, and the handles that edit it. */
+.reading-editor {
+  --plane:var(--canvas); --surface-2:var(--soft); --ink:var(--text); --ink-2:var(--muted);
+  --hairline:var(--line); --sev-high:var(--error)
+}
+.reading-tools { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:0 0 8px }
+.reading-hint, .reading-note { color:var(--muted); font-size:.85rem; margin:0 }
+.reading-refusal { color:var(--error); margin:4px 0 0 }
+.reading-thumb { position:relative; padding:2px; border:1px solid var(--line); border-radius:6px;
+  background:var(--canvas); cursor:zoom-in; line-height:0 }
+.reading-thumb-small { display:block; width:64px; height:42px; object-fit:contain }
+.reading-thumb-large { display:none; position:absolute; top:calc(100% + 6px); left:0; z-index:20;
+  width:min(900px, 80vw); padding:6px; border-radius:8px; background:var(--canvas);
+  box-shadow:0 10px 30px rgba(0,0,0,.3) }
+.reading-thumb-large img, .reading-thumb-large canvas { display:block; width:100%; height:auto }
+.reading-thumb-none { display:flex; align-items:center; justify-content:center; font-size:.75rem; color:var(--muted) }
+.reading-thumb:hover .reading-thumb-large, .reading-thumb:focus-visible .reading-thumb-large,
+.reading-thumb.open .reading-thumb-large { display:block }
+.reading-thumb.shut .reading-thumb-large { display:none }
+.reading-thumb.open { cursor:zoom-out }
+/* A wide drawing scrolls inside its own box; the label editor scrolls with it. */
+.reading-drawing { position:relative; margin:0 }
+.reading-drawing g.element, .reading-drawing g.zone { cursor:pointer }
+.reading-drawing [tabindex]:focus-visible { outline:2px solid var(--accent); outline-offset:2px }
+.reading-drawing .made-up .element-label, .reading-drawing .made-up > .zone-label { font-style:italic }
+.reading-drawing .flow-hit { fill:none; stroke:transparent; stroke-width:12; cursor:pointer }
+/* The focus mark of a data flow follows its line, not the box of the line. */
+.reading-drawing .flow-hit:focus-visible { outline:none; stroke:var(--accent); stroke-opacity:.4 }
+.reading-drawing .flow-label-box, .reading-drawing .flow-label { cursor:pointer }
+.reading-drawing .element.picked .element-box, .reading-drawing .element.picked .element-line,
+.reading-drawing .element.connect-target .element-box, .reading-drawing .element.connect-target .element-line {
+  stroke:var(--accent); stroke-width:3 }
+.reading-drawing .flow.picked { stroke:var(--accent); stroke-width:3 }
+.reading-drawing .flow-label-box.picked { stroke:var(--accent); stroke-width:2 }
+.reading-drawing .zone.picked .zone-box { stroke:var(--accent); stroke-width:2.5 }
+.reading-drawing .zone.drop .zone-box { fill:color-mix(in srgb, var(--accent) 18%, transparent); stroke:var(--accent) }
+.reading-drawing .port { fill:var(--canvas); stroke:var(--accent); stroke-width:2; cursor:crosshair }
+.reading-drawing .port:hover { fill:var(--accent) }
+.reading-drawing .end-handle { fill:var(--accent); stroke:var(--canvas); stroke-width:2; cursor:move }
+.reading-drawing .draft-line { stroke:var(--accent); stroke-width:2; stroke-dasharray:5 4; pointer-events:none }
+.reading-drawing .insert-line { stroke:var(--accent); stroke-width:4; stroke-linecap:round; pointer-events:none }
+.reading-drawing .element.lifted { opacity:.7; filter:drop-shadow(0 8px 12px rgba(0,0,0,.3)); pointer-events:none }
+.reading-drawing .zone.lifted { opacity:.75; pointer-events:none }
+.reading-drawing.dragging { cursor:grabbing; user-select:none }
+.reading-label-edit { position:absolute; z-index:15; display:flex; flex-wrap:wrap; gap:4px; padding:4px;
+  border-radius:6px; background:var(--canvas); box-shadow:0 4px 14px rgba(0,0,0,.25) }
+.reading-label-edit input { flex:1; min-width:0 }
+.reading-selected, .reading-check { margin:12px 0 }
+.reading-selected h3, .reading-check h3 { font-size:.95rem; margin:0 0 6px }
+.reading-field { display:flex; flex-direction:column; gap:2px; margin:0 0 8px; max-width:32rem }
+.reading-field span { font-size:.85rem; color:var(--muted) }
+.reading-actions { display:flex; flex-wrap:wrap; gap:8px }
+.reading-check ul { margin:0; padding-left:1.2rem }
+.reading-check button.on { font-weight:600 }
+.reading-confirm { display:flex; flex-wrap:wrap; align-items:baseline; gap:12px; margin:12px 0 0 }

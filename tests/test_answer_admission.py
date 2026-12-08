@@ -504,6 +504,7 @@ class TestTheAdaptiveList:
             frameworks=("stride",),
             gates=(),
             framework_bands=(),
+            conflict=None,
             group="capacity-limits",
         )
         shown, blocked, held_back = recommended([wide], frozenset(), {}, {})
@@ -544,6 +545,7 @@ class TestTheAdaptiveList:
             frameworks=(framework,),
             gates=(),
             framework_bands=(),
+            conflict=None,
             group=attribute,
         )
 
@@ -594,6 +596,7 @@ class TestTheAdaptiveList:
                 frameworks=("stride",),
                 gates=(),
                 framework_bands=(),
+                conflict=None,
                 group="capacity-limits",
             )
 
@@ -626,6 +629,7 @@ class TestTheAdaptiveList:
                 frameworks=(framework,),
                 gates=(),
                 framework_bands=(),
+                conflict=None,
                 group="capacity-limits",
             )
 
@@ -1463,6 +1467,7 @@ class TestTheFrameworksTakeTurns:
                 parent=None,
                 frameworks=("asvs",),
                 gates=gates,
+                conflict=None,
                 group=key,
             )
 
@@ -1502,7 +1507,11 @@ class TestTheFrameworksTakeTurns:
 
         def question(key, *frameworks):
             return SimpleNamespace(
-                key=(key,), frameworks=frameworks, decisions=1, parent=None
+                key=(key,),
+                frameworks=frameworks,
+                decisions=1,
+                parent=None,
+                conflict=None,
             )
 
         shared = question("shared", "asvs", "stride")

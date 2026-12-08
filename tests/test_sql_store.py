@@ -314,10 +314,10 @@ class TestTheStartupRefusals:
             ),
             (
                 (
-                    "ALTER TABLE owner_files ADD COLUMN format VARCHAR(64) NOT NULL"
-                    " DEFAULT 'text/plain'"
+                    "ALTER TABLE owner_files ADD COLUMN encoding VARCHAR(64) NOT NULL"
+                    " DEFAULT 'utf-8'"
                 ),
-                "an unknown owner_files.format column",
+                "an unknown owner_files.encoding column",
             ),
         ],
     )

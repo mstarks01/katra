@@ -181,6 +181,30 @@ _CONTROL_ROUTES: tuple[tuple[str, str, Verb], ...] = (
 )
 
 
+#: The method, the path and the verb of each route of an image file and the
+#: review of its readings (ADR 0164).
+_IMAGE_FILE_ROUTES: tuple[tuple[str, str, Verb], ...] = (
+    ("GET", "/workspace/files/{file_id}/image", "read"),
+    ("GET", "/files/{file_id}/reading", "read"),
+    ("GET", "/workspace/files/{file_id}/readings", "read"),
+    ("POST", "/workspace/files/{file_id}/readings", "change"),
+    ("PUT", "/workspace/files/{file_id}/readings/{reading_id}", "change"),
+    ("POST", "/workspace/files/{file_id}/readings/{reading_id}/confirm", "change"),
+    ("DELETE", "/workspace/files/{file_id}/readings/{reading_id}", "change"),
+)
+
+
+#: The method and the path of each route of a reading of the analysis form
+#: (ADR 0164).
+_FORM_READING_ROUTES: tuple[tuple[str, str], ...] = (
+    ("POST", "/workspace/readings"),
+    ("GET", "/workspace/readings/{reading_id}"),
+    ("PUT", "/workspace/readings/{reading_id}"),
+    ("POST", "/workspace/readings/{reading_id}/confirm"),
+    ("DELETE", "/workspace/readings/{reading_id}"),
+)
+
+
 #: The method, the path and the verb of each route of the Teams page.
 _TEAM_ROUTES: tuple[tuple[str, str, Verb], ...] = (
     ("GET", "/teams", "read"),
@@ -256,6 +280,13 @@ ROUTES: dict[tuple[str, str], RouteRow] = {
     ("GET", "/"): RouteRow(credential="session", family="work", verb="create"),
     ("GET", "/example"): RouteRow(credential="session", family="work", verb="create"),
     ("POST", "/analyze"): RouteRow(credential="session", family="work", verb="create"),
+    # The readings of the analysis form are part of the creation of a job.
+    # Each one is the caller's own: the store reads it under the caller's
+    # account (ADR 0164).
+    **{
+        (method, path): RouteRow(credential="session", family="work", verb="create")
+        for method, path in _FORM_READING_ROUTES
+    },
     ("GET", "/settings"): RouteRow(
         credential="session", family="settings", verb="read"
     ),
@@ -368,6 +399,19 @@ ROUTES: dict[tuple[str, str], RouteRow] = {
         target="file_id",
         kind="file",
     ),
+    ("POST", "/workspace/files/images"): RouteRow(
+        credential="session", family="files", verb="create"
+    ),
+    **{
+        (method, path): RouteRow(
+            credential="session",
+            family="files",
+            verb=verb,
+            target="file_id",
+            kind="file",
+        )
+        for method, path, verb in _IMAGE_FILE_ROUTES
+    },
     ("GET", "/controls"): RouteRow(
         credential="session", family="controls", verb="create"
     ),
@@ -521,7 +565,7 @@ async def _session_caller(request: Request) -> Caller:
 
 #: The refusal of a missing target, by its kind. The table answers for every
 #: name of :data:`~katra.account_model.TargetKind`.
-_NOT_FOUND: dict[TargetKind, str] = {
+NOT_FOUND: dict[TargetKind, str] = {
     "job": "This analysis is no longer available.",
     "control": "This Control is no longer in Controls.",
     "file": "This file is no longer in Files.",
@@ -659,7 +703,7 @@ def _answer_to(refusal: Refusal, target: Target | None) -> Answer:
     """The page's answer to a refusal of :func:`~katra.authorization.authorize`."""
     if isinstance(refusal, NotFound):
         kind: TargetKind = "account" if target is None else target.kind
-        return Answer(JSONResponse({"message": _NOT_FOUND[kind]}, status_code=404))
+        return Answer(JSONResponse({"message": NOT_FOUND[kind]}, status_code=404))
     if isinstance(refusal, ReauthRequired):
         return _refusal(401, "reauth-required")
     return Answer(
@@ -1613,9 +1657,16 @@ _LOGIN_PAGE = (
 
 _PASSKEY_SCRIPT = (
     '"use strict";\n'
-    + client_scripts("passkey.js")
+    + client_scripts("service_answer.js", "passkey.js")
     + r"""
 const shown = (message) => { document.getElementById("error").textContent = message || ""; };
+// Opens the place that `body` names, or throws the page's line for a `next`
+// of another shape. `provider` allows the https URL of an identity provider.
+const goTo = (body, provider = false) => {
+  const next = nextOf(body, {provider});
+  if (next === null) throw new Error(UNEXPECTED_ANSWER);
+  location.assign(next);
+};
 const setup = document.getElementById("setup");
 if (setup) {
   const fragment = new URLSearchParams(location.hash.slice(1));
@@ -1650,12 +1701,16 @@ if (setup) {
   // page adds the provider. An administrator's passkeys still log in.
   document.getElementById("people-oidc").addEventListener("click", async () => {
     try {
-      const listed = await (await fetch("/identity-sources/list")).json();
-      const passkeySource = listed.sources.find((source) => source.kind === "passkey");
+      const listedAnswer = await fetch("/identity-sources/list");
+      if (!listedAnswer.ok) throw new Error(await messageOf(listedAnswer, "The change failed."));
+      const listed = await jsonOf(listedAnswer);
+      const passkeySource = Array.isArray(listed?.sources)
+        ? listed.sources.find((source) => source.kind === "passkey") : null;
+      if (!passkeySource) throw new Error("The change failed.");
       const answer = await fetch(`/identity-sources/${encodeURIComponent(passkeySource.id)}/status`,
         {method: "PUT", headers: {"Content-Type": "application/json"},
           body: JSON.stringify({enabled: false})});
-      if (!answer.ok) throw new Error((await answer.json()).message);
+      if (!answer.ok) throw new Error(await messageOf(answer, "The change failed."));
       location.assign("/identity-sources");
     } catch (error) { shown(error.message || "The change failed."); }
   });
@@ -1671,14 +1726,19 @@ if (invitation) {
     if (!code) return;
     const answer = await fetch("/invitation/oidc", {method: "POST",
       headers: {"Content-Type": "application/json"}, body: JSON.stringify({code})});
-    const data = await answer.json().catch(() => ({}));
+    const data = (await jsonOf(answer)) || {};
     if (answer.status === 409 && data.passkey) { invitation.hidden = false; return; }
-    if (!answer.ok) { shown(data.message || "The invitation is not valid."); return; }
+    if (!answer.ok) { shown(refusalMessage(data) ?? "The invitation is not valid."); return; }
+    const next = nextOf(data, {provider: true});
+    if (typeof data.source !== "string" || next === null) {
+      shown("The invitation is not valid.");
+      return;
+    }
     document.getElementById("invitation-provider-rule").textContent =
       `An administrator invited you. Log in through ${data.source} to make your account.`;
     const go = document.getElementById("invitation-provider-go");
     go.textContent = `Log in through ${data.source}`;
-    go.addEventListener("click", () => location.assign(data.next));
+    go.addEventListener("click", () => location.assign(next));
     document.getElementById("invitation-provider").hidden = false;
   })();
   invitation.addEventListener("submit", async (event) => {
@@ -1687,8 +1747,7 @@ if (invitation) {
     try {
       const options = await passkeys.post("/invitation/options",
         {code, name: document.getElementById("name").value});
-      const reply = await passkeys.post("/invitation/passkey", {credential: await passkeys.created(options)});
-      location.assign(reply.next);
+      goTo(await passkeys.post("/invitation/passkey", {credential: await passkeys.created(options)}));
     } catch (error) { shown(error.message); }
   });
 }
@@ -1701,6 +1760,10 @@ if (link) {
     if (!code) { shown("The link holds no Link Code. Open the link that you got."); return; }
     try { started = await passkeys.post("/link/options", {code}); }
     catch (error) { shown(error.message); return; }
+    if (typeof started?.account !== "string" || !Array.isArray(started.passkeys)) {
+      shown(`${UNEXPECTED_ANSWER} Open the link again.`);
+      return;
+    }
     document.getElementById("link-account").textContent =
       `This Link Code adds a passkey to the account ${started.account}.`;
     const list = document.getElementById("link-passkeys");
@@ -1722,11 +1785,10 @@ if (link) {
     shown("");
     const remove = [...link.querySelectorAll("input:checked")].map((box) => box.value);
     try {
-      const reply = await passkeys.post("/link/passkey",
+      goTo(await passkeys.post("/link/passkey",
         {credential: await passkeys.created(started.options,
           "Log in with it, or use another device."),
-        remove});
-      location.assign(reply.next);
+        remove}));
     } catch (error) { shown(error.message); }
   });
 }
@@ -1735,8 +1797,9 @@ if (providers) {
   // The identity providers first, and the passkey button below (user story 8).
   (async () => {
     const answer = await fetch("/login/sources");
-    if (!answer.ok) return;
-    (await answer.json()).sources.forEach((source) => {
+    const listed = answer.ok ? await jsonOf(answer) : null;
+    if (!Array.isArray(listed?.sources)) return;
+    listed.sources.forEach((source) => {
       const button = document.createElement("button");
       button.type = "button";
       button.textContent = source.available
@@ -1744,7 +1807,7 @@ if (providers) {
       button.disabled = !source.available;
       button.addEventListener("click", async () => {
         shown("");
-        try { location.assign((await passkeys.post(`/login/sources/${encodeURIComponent(source.id)}`)).next); }
+        try { goTo(await passkeys.post(`/login/sources/${encodeURIComponent(source.id)}`), true); }
         catch (error) { shown(error.message); }
       });
       providers.append(button, document.createElement("br"));
@@ -1756,8 +1819,7 @@ if (login) {
   login.addEventListener("click", async () => {
     shown("");
     try {
-      const reply = await passkeys.logIn();
-      location.assign(reply.next);
+      goTo(await passkeys.logIn());
     } catch (error) { shown(error.message); }
   });
 }

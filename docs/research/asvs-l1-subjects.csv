@@ -49,10 +49,10 @@ V8.2.1,identity,the consumer's function-level permissions,always,no
 V8.2.2,identity,the consumer's data-item permissions,always,no
 V8.3.1,trust-layer,which side enforces authorization,always,partial
 V9.1.1,control-config,the token signature verification,tech:self-contained-tokens,no
-V9.1.2,control-config,the token algorithm allowlist,tech:self-contained-tokens,no
+V9.1.2,control-config,the token algorithm allow list,tech:self-contained-tokens,no
 V9.1.3,control-config,the token key material source,tech:self-contained-tokens,no
 V9.2.1,control-config,the token validity time span,tech:self-contained-tokens,no
-V10.4.1,component,the OAuth authorization server's redirect URI allowlist,tech:oauth,no
+V10.4.1,component,the OAuth authorization server's redirect URI allow list,tech:oauth,no
 V10.4.2,control-config,the authorization code's single use,tech:oauth,no
 V10.4.3,control-config,the authorization code's lifetime,tech:oauth,no
 V10.4.4,identity,the OAuth client's permitted grants,tech:oauth,no

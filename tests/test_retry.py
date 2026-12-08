@@ -883,9 +883,9 @@ def test_adk_still_labels_a_request_with_its_node():
     """``provider._node_of`` reads this label, so a rename in ADK is a failure here."""
     from google.adk.flows.llm_flows import base_llm_flow
 
-    from katra.provider import _NODE_LABEL
+    from katra.provider import NODE_LABEL
 
-    assert base_llm_flow._ADK_AGENT_NAME_LABEL_KEY == _NODE_LABEL
+    assert base_llm_flow._ADK_AGENT_NAME_LABEL_KEY == NODE_LABEL
 
 
 class TestTheFinishReasonContract:

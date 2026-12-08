@@ -32,6 +32,7 @@ its file, rather than drifting the way a guide's sentence drifts.
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 import tomllib
@@ -171,6 +172,16 @@ THIRD_PARTY: dict[str, ThirdPartyWork] = {
         # `provenance` both do; no upstream sentence survives to be found.
         upstream_text=None,
     ),
+    "Unicode emoji data, Emoji Version 15.1": ThirdPartyWork(
+        upstream_license="Unicode-3.0",
+        # A permissive licence that asks for its notice with each copy, which
+        # NOTICE carries. The file is the upstream file, unchanged.
+        files_carry="Unicode-3.0",
+        governed=("src/katra/emoji-data.txt",),
+        # Code-point data and comment lines; this repo quotes none of them
+        # anywhere else, and `tests/test_emoji.py` holds the file to its digest.
+        upstream_text=None,
+    ),
 }
 
 #: SPDX fragments that put a condition on the code this repo distributes.
@@ -182,8 +193,9 @@ THIRD_PARTY: dict[str, ThirdPartyWork] = {
 COPYLEFT = ("AGPL", "GPL", "SSPL", "EUPL", "OSL-", "CPAL", "CDDL")
 
 #: A locked dependency under a copyleft licence, and why it is carried anyway.
-#: A key is a distribution's name in ``uv.lock``, or a package's path in
-#: ``diagram_reader/package-lock.json``.
+#: A key is a distribution's name in ``uv.lock``, a package's path in
+#: ``diagram_reader/package-lock.json``, or ``<name>-<version>`` of a crate in
+#: ``image_decoder/Cargo.lock``.
 #:
 #: **Empty, and that is the state rather than an omission.** Nothing this repo
 #: locks is copyleft today. A legitimate entry exists -- a development tool is
@@ -648,6 +660,52 @@ def test_each_npm_license_from_text_names_a_package_that_states_none():
     needless = [path for path in NPM_LICENSE_FROM_TEXT if stated.get(path, "?")]
 
     assert not needless, f"locked no more, or state a licence now: {needless}"
+
+
+#: The crates of the image decoder.
+_CARGO_LOCK = REPO_ROOT / "image_decoder" / "Cargo.lock"
+
+
+def _crate_licenses() -> dict[str, str]:
+    """The licence that each locked crate of the image decoder states in its
+    ``Cargo.toml``, by ``<name>-<version>``.
+
+    ``Cargo.lock`` states no licence, so the source is the crate that Cargo
+    fetched into ``$CARGO_HOME/registry/src``. Fails where a crate is not
+    fetched, so a checkout without them does not pass the lint.
+    """
+    lock = tomllib.loads(_CARGO_LOCK.read_text(encoding="utf-8"))
+    home = Path(os.environ.get("CARGO_HOME", Path.home() / ".cargo"))
+    licenses = {}
+    for package in lock["package"]:
+        if "source" not in package:  # The decoder's own crate.
+            continue
+        crate = f"{package['name']}-{package['version']}"
+        found = sorted(home.glob(f"registry/src/*/{crate}/Cargo.toml"))
+        if not found:
+            pytest.fail(
+                f"the crate {crate} is not fetched; run: cd image_decoder"
+                " && cargo fetch --locked"
+            )
+        manifest = tomllib.loads(found[0].read_text(encoding="utf-8"))
+        licenses[crate] = str(manifest["package"].get("license", ""))
+    return licenses
+
+
+def test_no_locked_crate_is_copyleft_and_each_states_a_license():
+    """The container image ships the image decoder, a static binary that
+    holds the code of its crates, so a copyleft crate puts a condition on the
+    image. The lint holds a build crate to the same rule."""
+    licenses = _crate_licenses()
+
+    assert not _copyleft(licenses), (
+        f"copyleft in the image decoder's crates: {_copyleft(licenses)}. The"
+        " container image ships each of them, so a copyleft crate is a"
+        " licensing decision."
+    )
+    assert all(licenses.values()), (
+        f"locked, and state no licence: {[c for c, s in licenses.items() if not s]}"
+    )
 
 
 @pytest.mark.parametrize(
