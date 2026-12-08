@@ -3245,16 +3245,26 @@ def test_the_reading_editor_works_from_the_keyboard(browser):
 
 
 def test_the_reading_editor_lists_what_to_check(browser):
-    """The list "To check" holds each made-up name, each type the model could
-    not tell, the element and each data flow end of the edge-end rules, and
-    the data flow that the gate does not check, and a click selects the item.
-    An element that the edge-end rules added asks for a type: the model drew
-    no element there."""
+    """The list "To check" holds each made-up name, each element of type
+    ``unknown``, the element and each data flow end of the edge-end rules,
+    and the data flow that the gate does not check, and a click selects the
+    item. An element of type ``unknown`` that the edge-end rules added asks
+    the person to choose a type or delete it: the model drew no element
+    there. The row of each other element of type ``unknown`` asks for a type
+    and names no cause, also after a type change back to ``unknown``."""
     page, errors = _editor_page(browser, _reading())
     rows = page.locator(".reading-check li").all_inner_texts()
     labels = page.locator(".reading-check li button").all_inner_texts()
     page.click(".reading-check button >> text=/Partner/ >> nth=0")
     selected = page.locator(".reading-selected h3").inner_text()
+    page.select_option('.reading-selected select[data-field="type"]', "process")
+    typed = page.locator(".reading-check li").all_inner_texts()
+    page.select_option('.reading-selected select[data-field="type"]', "unknown")
+    back = next(
+        row
+        for row in page.locator(".reading-check li").all_inner_texts()
+        if row.startswith("Partner")
+    )
     page.close()
 
     assert errors == []
@@ -3266,12 +3276,15 @@ def test_the_reading_editor_lists_what_to_check(browser):
         "Data flow Web app to Partner",
     ]
     assert "The model made up this name." in rows[0]
-    assert "The model could not tell the type." in rows[1]
+    assert "Choose a type." in rows[1] and "could not tell" not in rows[1]
     assert "The reading added this element" in rows[2]
-    assert "Choose a type." in rows[2] and "could not tell" not in rows[2]
+    assert "Choose a type, or delete it." in rows[2]
+    assert "could not tell" not in rows[2]
     assert "end is the trust boundary Core, not an element, so the gate" in rows[3]
     assert "The image drew the destination end at the trust boundary Partner" in rows[4]
     assert selected == "Selected element"
+    assert not any("The reading added" in row for row in typed)
+    assert back == "Partner Choose a type."
 
 
 def _wide_reading(items: int) -> dict:
@@ -3303,9 +3316,10 @@ def _wide_reading(items: int) -> dict:
 def test_confirm_is_refused_where_the_server_refuses_the_reading(browser):
     """The editor refuses Confirm on the rule of
     :func:`~katra.readings.require_confirmable`, which the server applies
-    again: while a data flow end is not an element, and while the reading
-    holds more items than a System Model may. A reading that the rule
-    admits goes to ``onConfirm``."""
+    again: while a data flow end is not an element, while an element that the
+    edge-end rules added waits for the person, and while the reading holds
+    more items than a System Model may. A reading that the rule admits goes
+    to ``onConfirm``."""
     from katra.model_size import MAX_ELEMENTS
     from katra.readings import TypedDfd, require_confirmable
 
@@ -3331,6 +3345,13 @@ def test_confirm_is_refused_where_the_server_refuses_the_reading(browser):
     page.select_option(
         '.reading-selected select[data-field="destination"]', label="Worker"
     )
+    waiting = (
+        page.is_enabled("text=Confirm"),
+        server_admits(_last_change(page).model_dump(mode="json")),
+        page.locator(".reading-confirm .reading-refusal").inner_text(),
+    )
+    page.click(".reading-check button >> text=Partner")
+    page.select_option('.reading-selected select[data-field="type"]', "process")
     page.click("text=Confirm")
     confirmed = page.evaluate("confirmed")
     page.close()
@@ -3338,8 +3359,114 @@ def test_confirm_is_refused_where_the_server_refuses_the_reading(browser):
     assert errors == []
     assert seen == [(False, False), (False, False), (True, True)]
     assert "Point each such end at an element" in reason
+    assert waiting[:2] == (False, False)
+    assert "The reading added Partner." in waiting[2]
     assert len(confirmed) == 1
     require_confirmable(TypedDfd.model_validate(confirmed[-1]))
+
+
+def _one_added(kind: str) -> dict:
+    """The draft reading of a line from API to an empty group ``Partner`` of
+    ``kind``, where the edge-end rules add the element ``Partner``."""
+    from katra.readings import ImageRead, flatten
+
+    return flatten(
+        ImageRead.model_validate(
+            {
+                "outcome": "dfd",
+                "nodes": [
+                    {
+                        "name": "API",
+                        "technology": "",
+                        "type": "process",
+                        "group": None,
+                        "name_stated": True,
+                    }
+                ],
+                "groups": [
+                    {
+                        "name": "Partner",
+                        "kind": kind,
+                        "parent": None,
+                        "name_stated": True,
+                    }
+                ],
+                "edges": [
+                    {
+                        "source": {"kind": "node", "name": "API"},
+                        "target": {"kind": "group", "name": "Partner"},
+                        "direction": "one_way",
+                        "data": "feed",
+                        "protocol": "",
+                    }
+                ],
+            }
+        )
+    ).model_dump(mode="json")
+
+
+def _accept(page):
+    page.click('.reading-selected button[data-field="accept"]')
+
+
+def _panel_type(page):
+    page.select_option('.reading-selected select[data-field="type"]', "process")
+
+
+def _label_type(page):
+    page.dblclick(_element_at("Partner"))
+    page.select_option(".reading-label-edit select", "process")
+    page.click(".reading-label-edit button")
+
+
+def _delete(page):
+    page.click(".reading-selected button.danger")
+
+
+@pytest.mark.parametrize(
+    ("kind", "clear"),
+    [
+        ("network", _accept),
+        ("trust_zone", _panel_type),
+        ("trust_zone", _label_type),
+        ("trust_zone", _delete),
+    ],
+    ids=["accept", "type", "label type", "delete"],
+)
+def test_each_way_to_clear_an_added_mark_enables_confirm(browser, kind, clear):
+    """Accept, a type change and a delete each drop the mark of an added
+    element, and the page enables Confirm where
+    :func:`~katra.readings.require_confirmable` admits the reading it sends.
+    An added element of type ``unknown`` offers no Accept: the person
+    chooses a type or deletes it."""
+    from katra.readings import NotConfirmable, TypedDfd, require_confirmable
+
+    def server_admits(reading: TypedDfd) -> bool:
+        try:
+            require_confirmable(reading)
+        except NotConfirmable:
+            return False
+        return True
+
+    page, errors = _editor_page(browser, _one_added(kind))
+    page.click(".reading-check button >> text=Partner")
+    before = page.is_enabled("text=Confirm")
+    offers = page.locator('.reading-selected button[data-field="accept"]').count()
+    row = page.locator(".reading-check li").first.inner_text()
+    clear(page)
+    sent = _last_change(page)
+    after = (page.is_enabled("text=Confirm"), server_admits(sent))
+    page.close()
+
+    assert errors == []
+    assert before is False
+    assert offers == (1 if kind == "network" else 0)
+    if kind == "network":
+        assert "Accept it, change its type, or delete it." in row
+    else:
+        assert "Choose a type, or delete it." in row
+    assert sent.added_elements == ()
+    assert after == (True, True)
 
 
 def test_a_name_stays_made_up_until_the_person_changes_it(browser):
