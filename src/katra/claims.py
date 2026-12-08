@@ -63,6 +63,7 @@ from katra.capabilities import (
 from katra.free_text import free_text_faults
 from katra.grounding import MovedKind, meaning_moved
 from katra.question_kinds import ALL_FACET_IDS, MAX_FACETS, QUESTION_KINDS
+from katra.question_lines import QuestionLine
 from katra.sources import MAX_LABEL_CHARS
 from katra.system_model import (
     ELEMENT_ID_MAX_CHARS,
@@ -323,6 +324,9 @@ AttributeName = Annotated[str, BeforeValidator(_bare_attribute)]
 #: question kind and capability. Read off :attr:`UnknownRef.key`, which is the
 #: one reader of it.
 UnknownKey = tuple[str, str, str, str, str, str]
+#: The longest question that :attr:`UnknownRef.subject` holds.
+SUBJECT_MAX_CHARS = 300
+
 #: The five ways :class:`UnknownRef` names an open fact.
 Spelling = Literal["question", "attribute", "assertion", "subject", "capability"]
 
@@ -388,7 +392,7 @@ class UnknownRef(BaseModel):
         max_length=100,
         json_schema_extra={"enum": ["", *all_attribute_names()]},
     )
-    subject: str = Field(default="", max_length=300)
+    subject: str = Field(default="", max_length=SUBJECT_MAX_CHARS)
     #: The third spelling: one open row of the job's **Assertion** catalog, by
     #: its computed identity.
     #:
@@ -453,6 +457,12 @@ class UnknownRef(BaseModel):
         holds no field for, so it is its own kind rather than this one.
         """
         return self.kind == "attribute"
+
+    @property
+    def names_only_an_element(self) -> bool:
+        """Whether this reference names an element and no attribute: the
+        ``attribute`` spelling with its ``attribute`` field empty."""
+        return "attribute" in self.spellings and not self.attribute
 
     @property
     def spellings(self) -> tuple[Spelling, ...]:
@@ -1258,6 +1268,20 @@ class Claim(BaseModel):
         """
         del draft
         return ""
+
+    @classmethod
+    def question_line(cls, draft: Claim) -> QuestionLine | None:
+        """The one question a ``needs-info`` ruling on this draft asks, or ``None``.
+
+        A framework whose claims carry a catalog unit holds one question line
+        per unit, and the review seam words each open fact that is not a
+        field, an assertion, a question kind or a capability from that line
+        (:func:`~katra.critic.review_issues`). The neutral answer is
+        ``None``: a framework with no closed set of units keeps the critic's
+        free-text ``subject``.
+        """
+        del draft
+        return None
 
     def unknown_grounds(self) -> list[UnknownRef]:
         """The open facts this claim's own grounds cite, in ground order, once each.

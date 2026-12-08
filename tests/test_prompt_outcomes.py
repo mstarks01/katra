@@ -346,6 +346,19 @@ def a_needs_info_threat_reads_low():
 
 
 @decides
+def an_element_question_that_reaches_no_one_element_comes_back_to_the_critic():
+    from tests.factories import asvs_claim_id
+    from tests.test_asvs_question_lines import ELEMENT, _review
+
+    problems = _review(
+        ELEMENT, UnknownRef(), elements=("entity:customer", "process:web-app")
+    )
+
+    assert [problem.kind for problem in problems.problems] == ["unresolved-unknown"]
+    assert problems.repairable == {asvs_claim_id(ELEMENT)}
+
+
+@decides
 def a_documentation_or_open_fact_question_is_settled_by_prose():
     from katra.evidence import evidence_catalog
     from katra.frameworks.asvs.record import RequirementProposal

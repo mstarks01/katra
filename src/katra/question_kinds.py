@@ -53,7 +53,8 @@ __all__ = [
 ]
 
 
-#: How a question kind is answered. Each is a kind of
+#: How a question kind or a question line is answered: yes or no, the parts
+#: of a fixed list, or free text. Each is a kind of
 #: :data:`~katra.answer_forms.FormKind`, and a test holds the two together.
 KindAnswer = Literal["choice", "facets", "text"]
 

@@ -80,6 +80,7 @@ from katra.system_model import CapabilityStatement, Process, SystemModel
 from tests.factories import (
     PROJECT_ROOT,
     StubPipelineRunner,
+    asvs_claim_id,
     asvs_draft,
     stand_in_engine,
     valid_model,
@@ -1473,7 +1474,7 @@ class TestARejectionThatDoesNotRuleLeavesItsRequirementListed:
         from katra.frameworks.asvs.record import RequirementRuling
 
         return RequirementRuling(
-            id=f"v5.0.0-{requirement[1:]}",
+            id=asvs_claim_id(requirement),
             framework="asvs",
             framework_version="5.0.0",
             chapter="encoding-and-sanitization",
@@ -1617,7 +1618,7 @@ class TestTheScopeLineNamesTheUnitsAtTheLevel:
         assert units == tuple(
             requirement.id for requirement in requirements_for(1, "authentication")
         )
-        assert all(requirement_of(f"v5.0.0-{u[1:]}") == u for u in units)
+        assert all(requirement_of(asvs_claim_id(u)) == u for u in units)
 
     def test_a_higher_level_lists_more_and_never_fewer(self):
         one = set(ASVS.record.units_for({"level": 1}, "session-management"))
