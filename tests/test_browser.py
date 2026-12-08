@@ -4013,6 +4013,7 @@ def test_the_check_list_names_a_process_that_may_also_store_data(browser):
             element("Feedback", "LAN"),
             element("DBA Console", "LAN"),
             element("Profile Server", "LAN"),
+            element("Mail", "LAN", technology="server mailer"),
             element("Reports", "LAN", kind="data_store", technology="MySQL"),
             element("S3 Bucket", None, kind="external_entity"),
             element("Mail Server", "Mail Host"),

@@ -593,18 +593,19 @@ function mountReadingEditor(container, reading, {
   // whole word in any case. A process whose name or technology holds one may
   // also store data, as a database server does. A word raises the lead and
   // never rules one out: a process with no such word may store data too.
-  const STORE_WORDS = new RegExp(`\\b(?:${[
+  const STORE_WORDS = [
     "PostgreSQL", "Postgres", "MySQL", "MariaDB", "SQL Server", "MSSQL", "Oracle", "MongoDB", "DynamoDB",
     "Redis", "Elasticsearch", "OpenSearch", "SQLite", "Cassandra", "SMB", "NFS", "MinIO", "S3",
     "file server", "file share", "mail server", "database", "DB",
-  ].join("|")})\\b`, "i");
+  ];
+  const STORE_WORD = new RegExp(`\\b(?:${STORE_WORDS.join("|")})\\b`, "i");
   // Whether a data flow either way joins the element `e` to a data store in
   // its own trust boundary, or to an unplaced one where `e` is unplaced: the
   // person split the store off.
   const storeBeside = e => flows.some(f => [[f.source, f.destination], [f.destination, f.source]].some(
     ([mine, other]) => mine.kind === "element" && mine.key === e.key && other.kind === "element"
       && elementBy(other.key).type === "data_store" && elementBy(other.key).boundary === e.boundary));
-  const mayStore = e => e.type === "process" && [e.name, e.technology].some(text => STORE_WORDS.test(text))
+  const mayStore = e => e.type === "process" && [e.name, e.technology].some(text => STORE_WORD.test(text))
     && !storeBeside(e);
 
   // Each item to check: each name the model made up, each type it could not
