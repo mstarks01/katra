@@ -455,9 +455,10 @@ class Fallback:
     """How the critic named the open facts that have no place in the model.
 
     ``typed`` names a kind from the question table and an element, or asks
-    a package's question line; ``free_text`` fell back to a ``subject``. The share that fell back is what says whether
-    the table is enough (``QA-2026-09-26-03-E8``): a low, steady share means it
-    is, and the fallback texts name the kinds it lacks.
+    a package's question line; ``free_text`` fell back to a ``subject``. The
+    share that fell back is what says whether the table is enough
+    (``QA-2026-09-26-03-E8``): a low, steady share means it is, and the
+    fallback texts name the kinds it lacks.
     """
 
     typed: int

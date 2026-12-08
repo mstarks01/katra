@@ -2,10 +2,10 @@
 
 A lane writes titles, descriptions, justifications and mitigations. A critic
 writes reasons and, where its package holds no question line, the free-text
-subject of a question. An extraction writes
-element names, descriptions and notes. A source can instruct the model, so
-each of these texts is untrusted, and the pages show it to the submitter, to an
-administrator and to an integrator.
+subject of a question. An extraction writes element names, descriptions and
+notes. A source can instruct the model, so each of these texts is untrusted,
+and the pages show it to the submitter, to an administrator and to an
+integrator.
 
 The rule has two parts, and :func:`free_text_fault` is the one reader of both:
 

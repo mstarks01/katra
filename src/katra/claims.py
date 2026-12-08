@@ -459,6 +459,12 @@ class UnknownRef(BaseModel):
         return self.kind == "attribute"
 
     @property
+    def names_only_an_element(self) -> bool:
+        """Whether this reference names an element and no attribute: the
+        ``attribute`` spelling with its ``attribute`` field empty."""
+        return "attribute" in self.spellings and not self.attribute
+
+    @property
     def spellings(self) -> tuple[Spelling, ...]:
         """Which of the five spellings this reference uses. A sound one uses one.
 

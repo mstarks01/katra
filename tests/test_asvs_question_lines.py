@@ -8,6 +8,7 @@ several.
 
 from __future__ import annotations
 
+import json
 from typing import Any, cast
 
 import pytest
@@ -16,6 +17,7 @@ from katra.answer_forms import YES_NO
 from katra.claims import SUBJECT_MAX_CHARS, ProposedVerdict, UnknownRef
 from katra.critic import assemble_claims, review_issues
 from katra.frameworks import FrameworkPackageError, schemas_for
+from katra.frameworks.asvs import questions
 from katra.frameworks.asvs.catalog import REQUIREMENTS
 from katra.frameworks.asvs.questions import QUESTION_LINES, line_of
 from katra.frameworks.asvs.record import RequirementRulingProposal
@@ -144,6 +146,46 @@ def test_the_table_keys_are_the_catalog_requirement_ids():
     assert list(QUESTION_LINES) == [requirement.id for requirement in REQUIREMENTS]
 
 
+def test_the_maintainer_reviewed_every_line_and_the_table_says_so():
+    """Provenance in a field the code reads, never in a sentence."""
+    assert {line.reviewed_by for line in QUESTION_LINES.values()} == {"mstarks01"}
+
+
+def _table(table: object, tmp_path, monkeypatch) -> None:
+    """Point the loader at a file that holds ``table``."""
+    path = tmp_path / "questions.json"
+    path.write_text(json.dumps(table), encoding="utf-8")
+    monkeypatch.setattr(questions, "_PATH", path)
+
+
+def _entries() -> dict[str, object]:
+    return json.loads(questions._PATH.read_text(encoding="utf-8"))
+
+
+def test_the_loader_refuses_a_table_that_misses_a_requirement(tmp_path, monkeypatch):
+    entries = _entries()
+    del entries[ELEMENT]
+    _table(entries, tmp_path, monkeypatch)
+    with pytest.raises(FrameworkPackageError, match=rf"missing \['{ELEMENT}'\]"):
+        questions._load()
+
+
+def test_the_loader_refuses_a_table_that_names_an_extra_requirement(
+    tmp_path, monkeypatch
+):
+    entries = _entries()
+    entries["V99.9.9"] = entries[ELEMENT]
+    _table(entries, tmp_path, monkeypatch)
+    with pytest.raises(FrameworkPackageError, match=r"extra \['V99.9.9'\]"):
+        questions._load()
+
+
+def test_the_loader_refuses_a_table_that_is_not_an_object(tmp_path, monkeypatch):
+    _table(list(_entries().values()), tmp_path, monkeypatch)
+    with pytest.raises(FrameworkPackageError, match="holds one object"):
+        questions._load()
+
+
 def test_a_line_leaves_the_element_words_a_hundred_characters():
     assert SUBJECT_MAX_CHARS - LINE_MAX_CHARS >= 100
 
@@ -152,7 +194,7 @@ def test_a_line_leaves_the_element_words_a_hundred_characters():
 def test_a_subject_the_critic_wrote_never_reaches_the_question(requirement):
     problems = _review(requirement, UnknownRef(subject=MODEL_WORDS))
     assert not problems
-    assert _asked(problems) == [QUESTION_LINES[requirement].asked_of("")]
+    assert _asked(problems) == [QUESTION_LINES[requirement].asked_of(SYSTEM_WORDS)]
 
 
 def test_an_either_line_without_an_element_asks_about_the_application():
@@ -291,7 +333,7 @@ def test_an_either_line_names_two_or_three_claim_elements_in_order(elements, wor
 def test_an_either_line_reads_the_application_past_three_elements():
     elements = (CUSTOMER, WEB_APP, ORDERS_DB, LOGIN)
     problems = _review(EITHER, UnknownRef(), elements=elements)
-    assert _asked(problems) == [QUESTION_LINES[EITHER].asked_of("")]
+    assert _asked(problems) == [QUESTION_LINES[EITHER].asked_of(SYSTEM_WORDS)]
 
 
 def test_an_either_line_reads_the_application_where_the_list_is_too_long():
@@ -307,7 +349,7 @@ def test_an_either_line_reads_the_application_where_the_list_is_too_long():
         }
     )
     problems = _review(EITHER, UnknownRef(), model=model, elements=(CUSTOMER, WEB_APP))
-    assert _asked(problems) == [QUESTION_LINES[EITHER].asked_of("")]
+    assert _asked(problems) == [QUESTION_LINES[EITHER].asked_of(SYSTEM_WORDS)]
 
 
 def test_an_element_line_on_a_claim_of_several_elements_goes_to_the_re_ask():
@@ -318,4 +360,4 @@ def test_an_element_line_on_a_claim_of_several_elements_goes_to_the_re_ask():
 
 def test_a_system_line_ignores_the_claim_s_elements():
     problems = _review(SYSTEM, UnknownRef(), elements=(ORDERS_DB,))
-    assert _asked(problems) == [QUESTION_LINES[SYSTEM].asked_of("")]
+    assert _asked(problems) == [QUESTION_LINES[SYSTEM].worded()]

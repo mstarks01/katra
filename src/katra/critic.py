@@ -74,7 +74,7 @@ from katra.job_controls import (
 )
 from katra.open_facts import element_names, place_words, places_words
 from katra.question_kinds import parse_question_kind
-from katra.question_lines import PLACEHOLDER, QuestionLine
+from katra.question_lines import PLACEHOLDER, SYSTEM_WORDS, QuestionLine
 from katra.references import snap
 from katra.sources import quotable
 from katra.system_model import ModelIndex, SystemModel, attribute_names
@@ -174,7 +174,7 @@ def _one_form(ref: UnknownRef) -> UnknownRef:
     spellings = set(ref.spellings)
     if spellings == {"question", "subject"}:
         return ref.model_copy(update={"subject": ""})
-    if spellings == {"attribute", "subject"} and not ref.attribute:
+    if spellings == {"attribute", "subject"} and ref.names_only_an_element:
         return ref.model_copy(update={"element_id": ""})
     return ref
 
@@ -539,12 +539,12 @@ def _unresolved_unknown_ref_issues(
 
 def _asks_the_line(ref: UnknownRef) -> bool:
     """Whether an entry asks its draft's question line: at most an element and
-    a subject, with no attribute and no facet (:attr:`~katra.claims.UnknownRef.spellings`)."""
-    return (
-        set(ref.spellings) <= {"attribute", "subject"}
-        and not ref.attribute
-        and not ref.facets
+    a subject, with no attribute and no facet."""
+    others = set(ref.spellings) - {"subject"}
+    names_at_most_an_element = not others or (
+        others == {"attribute"} and ref.names_only_an_element
     )
+    return names_at_most_an_element and not ref.facets
 
 
 def _place_words(
@@ -568,8 +568,8 @@ def _cut(words: str, room: int) -> str:
     return words if len(words) <= room else f"{words[: room - 1]}…"
 
 
-#: The most elements a line question names in one place phrase, from its
-#: claim, where the critic names none (the maintainer's ruling of 2026-12-04).
+#: The most elements of its claim that a line question names in one place
+#: phrase, where the critic names none.
 MAX_LISTED_ELEMENTS = 3
 
 
@@ -596,23 +596,22 @@ def _line_question(
     element only, so it cannot ask about none or about several. An ``either``
     line names two to :data:`MAX_LISTED_ELEMENTS` targets in one place phrase
     (:func:`~katra.open_facts.places_words`) where the phrase fits the room
-    and the quote rule, and reads "the application" otherwise.
+    and the quote rule, and reads :data:`~katra.question_lines.SYSTEM_WORDS`
+    otherwise.
     """
     room = SUBJECT_MAX_CHARS - len(line.worded()) + len(PLACEHOLDER)
     if line.scope == "system":
-        return line.asked_of("")
+        return line.worded()
     if len(targets) == 1:
         return line.asked_of(_place_words(targets[0], names, model, room))
     if line.scope == "element":
         return None
-    words = places_words(targets, names, model)
-    fits = (
-        len(targets) <= MAX_LISTED_ELEMENTS
-        and len(words) <= room
-        and quotable(words)
-        and free_text_fault(words) is None
-    )
-    return line.asked_of(words if targets and fits else "")
+    words = SYSTEM_WORDS
+    if 1 < len(targets) <= MAX_LISTED_ELEMENTS:
+        listed = places_words(targets, names, model)
+        if len(listed) <= room and quotable(listed) and free_text_fault(listed) is None:
+            words = listed
+    return line.asked_of(words)
 
 
 def _asked_from_lines(

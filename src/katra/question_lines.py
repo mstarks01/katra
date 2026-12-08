@@ -1,10 +1,11 @@
 """A question line: the one question a framework asks for one unit of its catalog.
 
 A framework whose claims carry a catalog unit can hold one fixed question per
-unit. A ``needs-info`` ruling on such a claim then asks that question about one
-element, or about the whole application, and the critic chooses only which.
-Code writes the words, so no model text reaches the person who answers
-(:meth:`~katra.claims.Claim.question_line`).
+unit (:meth:`~katra.claims.Claim.question_line`). A ``needs-info`` ruling on
+such a claim asks that question about one element, about two or three elements
+of the claim, or about the whole application. The critic can choose the
+element, and it writes no words of the question. Code writes the question from
+the line and the names of the elements, which come from the extraction.
 """
 
 from __future__ import annotations
@@ -15,8 +16,9 @@ from typing import Literal, get_args
 
 from katra.question_kinds import KindAnswer
 
-#: What a question line asks about. ``element`` needs one element of the
-#: model, ``system`` names none, and ``either`` takes one or none.
+#: What a question line asks about. ``element`` names one element of the
+#: model, and ``system`` names none. ``either`` names one, two or three
+#: elements, or reads :data:`SYSTEM_WORDS` where it names none.
 QuestionScope = Literal["element", "system", "either"]
 
 #: The answers a ``choice`` line takes. A person can also answer "I don't
@@ -116,14 +118,9 @@ class QuestionLine:
             return f"the line is longer than {LINE_MAX_CHARS} characters"
         return None
 
-    def asked_of(self, place: str) -> str | None:
-        """The question about ``place``, an element's words, or ``""`` for none.
+    def asked_of(self, place: str) -> str:
+        """The question with ``place`` at its placeholder.
 
-        ``None`` where the line is about one element and ``place`` names none.
-        A ``system`` line names no element, so it ignores ``place``.
+        A ``system`` line holds no placeholder, so it ignores ``place``.
         """
-        if self.scope == "system":
-            return self.worded()
-        if not place and self.scope == "element":
-            return None
-        return self.worded().replace(PLACEHOLDER, place or SYSTEM_WORDS)
+        return self.worded().replace(PLACEHOLDER, place)
