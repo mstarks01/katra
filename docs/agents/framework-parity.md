@@ -60,7 +60,11 @@ framework-named class, function or value outside a package must be in a
 `DECLARED` file or in `OPEN_BY_DECISION`, which records a name somebody chose to
 keep and why. A page may not name a framework at all: the name reaches a person
 through the report, or through a table keyed by framework where the wording
-genuinely differs. `webapp/review.py`'s `QUESTIONS` is that table — STRIDE rules
+genuinely differs. The page scan reads the markup in each `webapp/` module, each
+template, and each string and template literal in each client script under
+`webapp/static/`. It skips comments, so a comment may name a framework. A
+client script holds no table keyed by framework, so no string in it may name
+one. `webapp/review.py`'s `QUESTIONS` is that table — STRIDE rules
 on whether an attack is credible and ASVS on whether a requirement applies, so
 one heading could not ask both.
 
