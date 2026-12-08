@@ -124,13 +124,18 @@ def usage_by_node(nodes: Iterable[NodeRun]) -> dict[str, TokenUsage]:
         if running is None:
             totals[node.node] = node.usage.model_copy()
             continue
-        totals[node.node] = TokenUsage(
-            **{
-                field: getattr(running, field) + getattr(node.usage, field)
-                for field in TokenUsage.model_fields
-            }
-        )
+        totals[node.node] = usage_sum(running, node.usage)
     return totals
+
+
+def usage_sum(first: TokenUsage, second: TokenUsage) -> TokenUsage:
+    """The two records added field by field."""
+    return TokenUsage(
+        **{
+            field: getattr(first, field) + getattr(second, field)
+            for field in TokenUsage.model_fields
+        }
+    )
 
 
 class NodeLatency(BaseModel):
