@@ -330,7 +330,7 @@ class Unit:
 class FrameworkPackage:
     """One security framework as an object the service can run.
 
-    Fifteen members, plus text under one root by convention.
+    Sixteen members, plus text under one root by convention.
 
     ``name``
         The closed :data:`~katra.claims.FrameworkName`. A package
@@ -409,6 +409,11 @@ class FrameworkPackage:
         unit of the scope list a draft can be refused on: a framework with no
         catalog has no scope unit, and it still offers its lanes as Control
         units.
+    ``lanes_by_element_type``
+        Whether the type of an element selects which of this package's lanes
+        apply to the element. The reading editor of the analysis form shows
+        the threat categories of each element type while a package with this
+        property is selected.
     """
 
     name: FrameworkName
@@ -426,6 +431,7 @@ class FrameworkPackage:
     rank: Callable[[Claim], Band]
     units: tuple[Unit, ...]
     control_unit_of: Callable[[Claim], str]
+    lanes_by_element_type: bool
 
     def __post_init__(self) -> None:
         if issues := _unit_issues(self):

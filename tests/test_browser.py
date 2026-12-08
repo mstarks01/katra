@@ -2953,11 +2953,18 @@ def _reading() -> dict:
 
 
 def _editor_page(
-    browser, reading: dict, *, color_scheme="light", width=1200, has_touch=False
+    browser,
+    reading: dict,
+    *,
+    color_scheme="light",
+    width=1200,
+    has_touch=False,
+    categories=False,
 ):
     """A blank page that mounts the reading editor on ``reading`` with the
-    service's nouns and limits, its script errors, and the readings that
-    ``onChange`` and ``onConfirm`` got in ``changes`` and ``confirmed``."""
+    service's nouns and limits and the ``categories`` choice, its script
+    errors, and the readings that ``onChange`` and ``onConfirm`` got in
+    ``changes`` and ``confirmed``."""
     from katra.model_size import MAX_ELEMENTS
     from katra.readings import DATA_MAX_CHARS, NAME_MAX_CHARS
     from katra.system_model import ELEMENT_TYPE_NOUNS
@@ -2978,6 +2985,7 @@ def _editor_page(
             "data": DATA_MAX_CHARS,
         },
         "imageUrl": _IMAGE,
+        "categories": categories,
     }
     page.set_content(
         f"<!doctype html><style>{WORKSPACE_STYLE}"
@@ -4082,8 +4090,10 @@ def test_the_stride_squares_compare_a_type_with_the_type_at_selection(browser):
     names them. A status region outside the panel, the same node through
     each draw, holds the note for a screen reader. The type at selection
     stays through each re-render and resets when the person selects another
-    element or no element."""
-    page, errors = _editor_page(browser, _reading())
+    element or no element. ``showCategories(false)`` removes the squares and
+    empties the status region, and ``showCategories(true)`` shows them
+    again."""
+    page, errors = _editor_page(browser, _reading(), categories=True)
     spoken = []
 
     def live():
@@ -4123,7 +4133,14 @@ def test_the_stride_squares_compare_a_type_with_the_type_at_selection(browser):
     unknown = shown("Box 1")
     unknown_as_store = shown(None, "data_store")
     store_as_entity = shown("Orders", "external_entity")
+    page.evaluate("editor.showCategories(false)")
+    hidden = (page.locator(".reading-categories").count(), live())
+    page.evaluate("editor.showCategories(true)")
+    shown_again = page.evaluate(_STRIDE_SQUARES)
     page.close()
+
+    assert hidden == (0, ["first", "status", "polite", False, 1, ""])
+    assert shown_again == store_as_entity
 
     assert errors == []
     assert [said for said, _ in spoken] == [
@@ -9924,6 +9941,63 @@ def test_a_confirm_on_the_files_review_page_shows_the_confirmed_reading(
     )
     assert state.startswith("This reading is confirmed, and analyses use it.")
     assert problem is False
+
+
+def _categories_shown(page) -> tuple[int, str]:
+    """The count of square sets in the open reading editor, and the text of
+    its status region."""
+    return (
+        page.locator(".reading-categories").count(),
+        page.locator(".reading-editor [aria-live]").inner_text(),
+    )
+
+
+def test_the_files_review_page_shows_no_threat_categories(image_form):
+    """The review of a Files image shows no threat categories for a selected
+    element, and its status region stays empty after a type change."""
+    page, errors = image_form
+    added = _files_image(page, "Network")
+    page.goto(f"/files/{added['id']}/reading")
+    page.click("#reading-host g.element >> nth=0")
+    page.wait_for_selector("#reading-host .reading-selected:not([hidden])")
+    page.select_option('#reading-host [data-field="type"]', "unknown")
+    shown = _categories_shown(page)
+
+    assert errors == []
+    assert shown == (0, "")
+
+
+def test_the_form_review_shows_the_threat_categories_while_a_framework_asks(
+    image_form,
+):
+    """The review on the analysis form shows the threat categories of the
+    selected element only while a ticked framework carries
+    ``data-element-categories``. A tick or an untick changes the open panel
+    at once."""
+    page, errors = image_form
+    _add_images(page, "net.png")
+    page.wait_for_selector("#diagram-rows li:has-text('net.png · Needs review')")
+    page.click("#diagram-rows >> text=Review")
+    page.click("#diagram-review-host g.element >> nth=0")
+    page.wait_for_selector("#diagram-review-host .reading-selected:not([hidden])")
+    steps = {"none ticked": _categories_shown(page)}
+    open_frameworks(page)
+    asking = page.locator('input[name="framework"][data-element-categories]')
+    others = page.locator('input[name="framework"]:not([data-element-categories])')
+    others.first.check()
+    steps["other ticked"] = _categories_shown(page)
+    asking.first.check()
+    steps["asking ticked"] = _categories_shown(page)
+    asking.first.uncheck()
+    steps["asking unticked"] = _categories_shown(page)
+
+    assert errors == []
+    assert steps == {
+        "none ticked": (0, ""),
+        "other ticked": (0, ""),
+        "asking ticked": (1, ""),
+        "asking unticked": (0, ""),
+    }
 
 
 def test_a_save_answer_keeps_the_label_editor_that_the_person_opened(

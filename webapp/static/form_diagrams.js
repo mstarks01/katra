@@ -44,6 +44,10 @@ const formDiagrams = (() => {
   let changed = () => {};
   let mermaid = () => false;
 
+  // Whether the form selects a framework whose element types select its
+  // lanes: the review then shows the threat categories of each element type.
+  const categories = () => Boolean(document.querySelector(
+    '#frameworks input[name="framework"][data-element-categories]:checked'));
   const hasImageName = (name) => IMAGES.extensions.some((extension) => name.toLowerCase().endsWith(extension));
   const isImage = (name) => IMAGES.reads_images && hasImageName(name);
   const directUrl = (row) => `/workspace/readings/${encodeURIComponent(row.readingId)}`;
@@ -226,6 +230,7 @@ const formDiagrams = (() => {
       imageUrl: files ? `${filesBase(row)}/image` : null,
       imageFile: files ? null : row.file,
       confirmNote: files ? FILES_NOTE : null,
+      categories: categories(),
       problem: say("diagram-review-problem"),
       notice: say("diagram-review-notice"),
       busy: () => {},
@@ -240,6 +245,10 @@ const formDiagrams = (() => {
     });
     review = mounted;
   };
+
+  // A tick or an untick of a framework shows or hides the categories in the
+  // open review.
+  el("frameworks")?.addEventListener("change", () => review?.showCategories(categories()));
 
   // ---- the changes of the list ----
 

@@ -228,4 +228,6 @@ STRIDE = FrameworkPackage(
         for lane in STRIDE_CATEGORIES
     ),
     control_unit_of=_control_unit_of,
+    # STRIDE-per-element: an element's type gives it its categories.
+    lanes_by_element_type=True,
 )

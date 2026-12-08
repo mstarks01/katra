@@ -6,8 +6,9 @@
 // text.
 //
 //   const review = mountReadingReview(host, row, {
-//     url, typeNouns, limits, imageUrl, imageFile, confirmNote,
+//     url, typeNouns, limits, imageUrl, imageFile, confirmNote, categories,
 //     problem, notice, busy, confirmed });
+//   review.showCategories(on);
 //   review.close().then((error) => ...);
 //   review.destroy();
 //
@@ -15,6 +16,8 @@
 // - url: the address of the row: an edit is PUT url, a confirm POST url/confirm;
 // - imageUrl or imageFile: the image for the thumbnail of the editor;
 // - confirmNote: a line above the Confirm button, or null;
+// - categories: whether the editor shows the threat categories of the type of
+//   the selected element; showCategories(on) changes it. Off by default;
 // - problem(text) and notice(text): show a line, or clear it with "";
 // - busy(state): called with true while a confirm runs, and false after it;
 // - confirmed(row): called with the confirmed row.
@@ -42,7 +45,7 @@ async function readingRequest(method, url, body, fallback) {
 }
 
 function mountReadingReview(host, row, {
-  url, typeNouns, limits, imageUrl, imageFile, confirmNote, problem, notice, busy, confirmed,
+  url, typeNouns, limits, imageUrl, imageFile, confirmNote, categories = false, problem, notice, busy, confirmed,
 }) {
   // The time that the review waits after an edit before it saves the draft.
   const SAVE_DELAY_MS = 600;
@@ -140,9 +143,10 @@ function mountReadingReview(host, row, {
   };
 
   const editor = mountReadingEditor(host, row.dfd, {
-    typeNouns, limits, imageUrl, imageFile, confirmNote, onChange, onConfirm,
+    typeNouns, limits, imageUrl, imageFile, confirmNote, categories, onChange, onConfirm,
   });
   return {
+    showCategories: editor.showCategories,
     // Close the review and send the unsaved edit of a draft at once. The
     // promise gives the error of the last save, or "", once the saves and a
     // confirm in flight end.

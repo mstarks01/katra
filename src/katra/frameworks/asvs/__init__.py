@@ -1,6 +1,6 @@
 """The ASVS framework package: a published standard, as a package.
 
-It has fifteen members and a text root at ``frameworks/asvs/``, exactly as STRIDE
+It has sixteen members and a text root at ``frameworks/asvs/``, exactly as STRIDE
 does. What differs is what stands behind them. STRIDE is a method, so its
 ``version`` names this repository's ruleset and it carries no catalog. ASVS is a
 published standard, so ``version`` names the standard's own release, and the 345
@@ -247,4 +247,6 @@ ASVS = FrameworkPackage(
     rank=_rank,
     units=_units(),
     control_unit_of=_control_unit_of,
+    # A chapter applies by what the system is, not by an element's type.
+    lanes_by_element_type=False,
 )

@@ -575,6 +575,9 @@ def _framework_fields(frameworks: Sequence[FrameworkName]) -> str:
     :func:`~katra.selection.resolve_selection` allow list over the same
     frameworks is what rules on the answer, in
     :meth:`~katra.job_answers.JobAnswers.submit`.
+
+    The box of a package whose element types select its lanes carries
+    ``data-element-categories``, which the reading editor of the form reads.
     """
     rows = []
     for name in frameworks:
@@ -582,9 +585,14 @@ def _framework_fields(frameworks: Sequence[FrameworkName]) -> str:
             _option_control(name, field, annotation)
             for field, annotation in _option_fields(name)
         )
+        categories = (
+            " data-element-categories"
+            if package_for(name).lanes_by_element_type
+            else ""
+        )
         rows.append(
             f'<div class="pick"><label><input type="checkbox" name="framework"'
-            f' value="{escape(name)}"> <b>{escape(name)}</b></label>'
+            f' value="{escape(name)}"{categories}> <b>{escape(name)}</b></label>'
             f'<span class="opts">{options}</span></div>'
         )
     return "\n".join(rows)
