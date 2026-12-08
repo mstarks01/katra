@@ -145,6 +145,24 @@ class TestTheFlatten:
             ("Laptop", None),
         ]
 
+    def test_a_line_to_an_empty_network_cloud_ends_at_an_element_in_it(self):
+        """The instruction reads a cloud such as the Internet as a trust zone,
+        also where it holds no item. A line to the empty zone ends at the
+        element that the flatten makes in it, of a type the person sets."""
+        dfd = flatten(
+            read(
+                [node("Router")],
+                [group("Internet")],
+                [edge("group:Internet", "node:Router", direction="two_ways")],
+            )
+        )
+        assert [b.name for b in dfd.trust_boundaries] == ["Internet"]
+        assert [(e.name, e.type, e.trust_boundary) for e in dfd.elements] == [
+            ("Router", "process", None),
+            ("Internet", "unknown", "Internet"),
+        ]
+        assert ends(dfd) == [(element_end("Internet"), element_end("Router"))]
+
     def test_each_item_records_that_it_was_read(self):
         dfd = flatten(read([node("A", group="Z")], [group("Z")]))
         assert {e.origin for e in (*dfd.elements, *dfd.trust_boundaries)} == {"read"}

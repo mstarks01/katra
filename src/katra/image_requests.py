@@ -71,13 +71,16 @@ Otherwise set `outcome` to `dfd`, and write these items.
 2. The `type` of a node: `external_entity` for a person, a client or a system
    outside the drawn system, `process` for a component that does work,
    `data_store` for a database, a queue, a bucket or a file store, else
-   `unknown`. A firewall, a load balancer or a WAF drawn as a box is a
-   `process`.
+   `unknown`. A server, a host, a switch, a router, a firewall, a load
+   balancer or a WAF drawn as an icon, or as a box that holds no other item,
+   is a `process`.
 3. A group for each box or area that holds other items. Its `kind` is
    `trust_zone` where the image draws or names a trust boundary, a network
    zone, a VPC, a subnet, a DMZ, a cloud account or a host. Every other group is
    a `group`. A group inside a group names that group as its `parent`. A trust
    boundary drawn as a line is two `trust_zone` groups, one on each side.
+   A cloud shape that stands for a network, such as the Internet or a WAN, is
+   a `trust_zone` group with the cloud's name, also where it holds no item.
 4. The `group` of a node is the innermost group that holds it, or null.
 5. An edge for each line or arrow between two items. Each end names a node or
    a group by its name. Its `direction` is `one_way` for one arrowhead (from
