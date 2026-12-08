@@ -2,7 +2,7 @@
 
 The checks are #320's and #322's, run where the contributor is: the delta
 names only the login, the vote file only appends, nobody raises their own
-standing, and nothing outside the allowlist rides along. The end-to-end tests
+standing, and nothing outside the allow list rides along. The end-to-end tests
 use a throwaway origin and a `gh` shim on PATH, because the one thing this
 module must never do in a test is reach GitHub.
 """
@@ -728,7 +728,7 @@ class TestOnlyAnAddedSweepIsABaselineSubmission:
 
     A migration that catches the archive up to a record change rewrites the
     reports and the manifest digests of a Baseline nobody is contributing. Read
-    as a submission, it fails "nothing outside this kind's allowlist changed"
+    as a submission, it fails "nothing outside this kind's allow list changed"
     for every code file beside it, with no diff that could pass — the same
     shape the comparison table's ``derived`` entry records.
     """

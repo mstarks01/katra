@@ -507,7 +507,7 @@ hands the translator, and where each comes from:
 | --- | --- |
 | the model route | `Vendor.route()` — a registry entry, in code |
 | the credential kwargs | the vendor's own table, read from declared `KATRA_*` variables |
-| the decoding params | `sampling.toml` plus an explicit env allowlist |
+| the decoding params | `sampling.toml` plus an explicit env allow list |
 | `num_retries=0` | a literal |
 
 **No provider endpoint crosses it at all.** Nothing sets `api_base`, `base_url`
@@ -524,7 +524,7 @@ express one, or if a new value starts crossing the seam.
 **No TLS setting crosses it either.** LiteLLM resolves certificate verification
 from a call kwarg, then from `SSL_VERIFY` in the process environment, then from
 its own `litellm.ssl_verify`. The package sets none of the four kwargs that
-reach that resolution, and neither `sampling.toml` nor the env allowlist can
+reach that resolution, and neither `sampling.toml` nor the env allow list can
 express one. `tests/test_translator_seam.py` also drives LiteLLM's own
 resolver, because the environment is a path no kwarg lint can see.
 

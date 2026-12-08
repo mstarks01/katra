@@ -5,7 +5,7 @@
 - **Effort**: [#116 — remove remaining Vertex/Gemini/Ping bias and establish
   vendor-neutral conformance](https://github.com/mstarks01/katra/issues/116)
 - **Amended by**: [ADR 0140](0140-authlib-runs-the-protocol-steps-and-katra-checks-the-tokens.md), which fixes the algorithm
-  allowlist.
+  allow list.
 
 ## Context
 
@@ -42,7 +42,7 @@ Vertex at all. All of this is implementation, not bias.
 | `docs/First-Run.md` | Vertex had its own section; Anthropic and OpenAI shared one | three sections, alphabetical, equal detail, each with a complete config block |
 | `docs/HTTP-API.md` | Ping led the IdP table | alphabetical, and stated to be illustrative rather than exhaustive |
 | `tests/test_auth.py`, `tests/test_pipeline*.py` | fixtures used `ping.example.com` and `ping\|user-1` | `idp.example.com`, `idp\|user-1` |
-| `src/katra/auth.py` | RS256 was unconfigurable — see below | `KATRA_OIDC_ALGORITHMS`, over an allowlist |
+| `src/katra/auth.py` | RS256 was unconfigurable — see below | `KATRA_OIDC_ALGORITHMS`, over an allow list |
 
 ### Already resolved — no change needed
 
@@ -129,7 +129,7 @@ ceilings differ by eight times across the profiled pairs. Vendor neutrality is
 same build-time refusal naming the same tier, the same fingerprint rule, the same
 report schema — and it is not capability parity.
 
-### RS256 was a historical assumption; it is now a configured allowlist
+### RS256 was a historical assumption; it is now a configured allow list
 
 The audit's question was whether RS256-only was policy, limitation, or
 inheritance. It was inheritance with a twist: `OidcSettings.algorithms` existed
@@ -138,7 +138,7 @@ its own existence, and unreachable. A standards-compliant IdP signing ES256 coul
 not be pointed at this service at all.
 
 `KATRA_OIDC_ALGORITHMS` now configures it, and the security content is entirely
-in what it refuses. The allowlist admits the asymmetric families
+in what it refuses. The allow list admits the asymmetric families
 (`RS*`, `PS*`, `ES*`, `EdDSA`) and configuration selects from it rather than
 extending it, because two candidates must never be reachable:
 
@@ -155,7 +155,7 @@ RS256 stays the default, so a deployment that sets nothing verifies exactly what
 it verified before.
 
 > **Amended by [ADR 0140](0140-authlib-runs-the-protocol-steps-and-katra-checks-the-tokens.md).** No variable sets the
-> algorithm allowlist, and no code reads `KATRA_OIDC_ALGORITHMS`. The allowlist
+> algorithm allow list, and no code reads `KATRA_OIDC_ALGORITHMS`. The allow list
 > is the constant `ACCEPTED_ALGORITHMS` in `src/katra/auth.py`, and it holds
 > `RS256` only. The `/v1` verifier and the web login read that constant. The
 > table row for `src/katra/auth.py` above and this section name the variable;

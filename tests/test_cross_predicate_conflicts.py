@@ -118,7 +118,7 @@ class TestTwoSourceRows:
 
 class TestNoConflict:
     def test_a_mechanism_beside_no_credential(self):
-        """One-way: a mechanism such as an address allowlist presents none."""
+        """One-way: a mechanism such as an address allow list presents none."""
         held = catalog(MECHANISM, CREDENTIAL.model_copy(update={"value": ABSENT}))
 
         assert conflicts(held) == ()

@@ -77,7 +77,7 @@
   showFrameworks();
   window.addEventListener("pageshow", showFrameworks);
 
-  // What the server allow-lists. Each choice's value is the JSON of the choice
+  // What the server allows. Each choice's value is the JSON of the choice
   // itself, so a level posts as the number its options model declares rather
   // than as the string a form control would otherwise send.
   const selection = () =>

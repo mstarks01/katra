@@ -2205,7 +2205,7 @@ def _cross_conflicts(
 #: its control missing while a row of the second states it present. A stated
 #: table, not an inferred one (the maintainer's ruling of 2026-11-23 on #2307
 #: N2). An authentication mechanism pairs one way with a presented credential
-#: and with a second factor: a mechanism such as an address allowlist presents
+#: and with a second factor: a mechanism such as an address allow list presents
 #: no credential and asks no second factor. Each extracted verification
 #: predicate and the question part that asks the same control are paired both
 #: ways.

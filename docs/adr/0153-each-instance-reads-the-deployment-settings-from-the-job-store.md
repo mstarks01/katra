@@ -237,5 +237,5 @@ Run can still stop an instance at any time, and the instance then fails its
 running jobs at the `SIGTERM`.
 
 The `/healthz` route accepts any `Host` header, because it is exempt from the
-`Host` allowlist (ADR 0146). Cloud Run does not document the header that its
+`Host` allow list (ADR 0146). Cloud Run does not document the header that its
 probe sends.

@@ -397,7 +397,7 @@ name that matches it is allowed to proceed to the capability checks. Passing
 the name check does not prove that the provider still serves the model.
 
 A loose rule is the right one for the rest because it runs against every
-registered vendor's catalog at once. An allowlist of numbered builds breaks each
+registered vendor's catalog at once. An allow list of numbered builds breaks each
 time a vendor retires one. Claude's half matches a shape rather than
 enumerating builds, so a model released
 tomorrow already satisfies it. The name check is only a proxy either way.

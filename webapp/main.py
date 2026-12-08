@@ -36,7 +36,7 @@ The security posture is deliberate throughout:
   text, rather than which model does the analysing. It does change what a
   submission can spend, because each selected framework runs its own nodes. The
   job limits of each account bound that.
-* The picker is an allowlist, checked server-side (A01). A submitted name must
+* The picker is an allow list, checked server-side (A01). A submitted name must
   be one this install carries, and a submitted option must satisfy that
   package's own options model, both before an engine exists. The form's
   checkboxes decide nothing: the one submission
@@ -572,7 +572,7 @@ def _framework_fields(frameworks: Sequence[FrameworkName]) -> str:
     an empty options model has no fields to walk.
 
     Every box starts unticked so the submitter chooses the analyses to run. The
-    :func:`~katra.selection.resolve_selection` allow-list over the same
+    :func:`~katra.selection.resolve_selection` allow list over the same
     frameworks is what rules on the answer, in
     :meth:`~katra.job_answers.JobAnswers.submit`.
     """

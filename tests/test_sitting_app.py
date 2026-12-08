@@ -599,7 +599,7 @@ class TestThePosture:
         """A cap on the list bounds how many lines arrive, not how long one is.
 
         Every one of them is written into the reading document, which the
-        submit allow-list then carries into a pull request.
+        submit allow list then carries into a pull request.
         """
         app, _, _ = client
         long_line = "x" * 501

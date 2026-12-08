@@ -32,7 +32,7 @@ record only when its one submission file merges.
 
 Nothing is hosted here and no credential is held. The app binds to loopback.
 Every writing endpoint carries the origin check and the page token, and
-request-controlled case ids resolve through the offered-case allow-list.
+request-controlled case ids resolve through the offered-case allow list.
 """
 
 from __future__ import annotations

@@ -426,7 +426,7 @@ class TestPinValidation:
     """ "Pinned" is per-family: a denylist, plus a shape where one is published.
 
     The denylist half stays deliberately weak, and the guarantee lives on the
-    served-build readback rather than here: an allowlist of numbered builds
+    served-build readback rather than here: an allow list of numbered builds
     breaks when a vendor retires a build, and that risk runs against three
     catalogs. Claude's half is a *shape*, not a list of builds, so a model
     released tomorrow already satisfies it.

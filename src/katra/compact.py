@@ -397,7 +397,7 @@ _ENDPOINT_GROUPS: tuple[ElementGroup, ...] = tuple(
 
 #: Every field a compact element may leave out, in declaration order.
 #:
-#: Read off the schema rather than listed, so the allowlist #938 asks for is the
+#: Read off the schema rather than listed, so the allow list #938 asks for is the
 #: one the code enforces. A field is here exactly when it carries a default, and
 #: every default here is the one :class:`~katra.system_model._Element`
 #: carries — so an omission means on this route what it means on the other.
