@@ -228,6 +228,7 @@ def add_admin_page_routes(app: FastAPI, cell: Cell, gate: Access) -> None:
                     _FRAMEWORK_ACCESS_PAGE,
                     "passkey.js",
                     "recent_login.js",
+                    "confirm_dialog.js",
                     "framework_access.js",
                 ),
                 request,

@@ -563,7 +563,7 @@ function discard() {
 function resetBox() {
   const RESET_WORDS = SETTINGS.reset_words;
   const input = h("input", { type: "text", "aria-label": `Type ${RESET_WORDS} to confirm`, autocomplete: "off" });
-  const button = h("button", { type: "button" }, "Reset the lost secrets");
+  const button = h("button", { type: "button", class: "danger" }, "Reset the lost secrets");
   const said = h("div", { role: "status" });
   button.disabled = true;
   input.addEventListener("input", () => {

@@ -91,6 +91,13 @@
 
   el("discard-draft").addEventListener("click", async () => {
     if (busy || !shown || shown.state !== "draft") return;
+    const sure = await confirmAction({
+      title: "Discard the draft?",
+      body: "The delete removes the draft reading and each edit in it.",
+      keep: "A confirmed reading of the file stays in use.",
+      action: "Discard the draft",
+    });
+    if (!sure || busy || !shown || shown.state !== "draft") return;
     if (review) review.destroy();
     review = null;
     setBusy(true);

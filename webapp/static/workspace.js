@@ -116,6 +116,13 @@ const workspace = (() => {
   // still ends; resolves to whether it ended and the page's message for it,
   // a lost connection included. Both Stop buttons stop here, and the run
   // stays in `stopping` until the answer comes.
+  // The question before a stop: a stopped run cannot start again.
+  const askStop = (run) => confirmAction({
+    title: `Stop “${run.name}”?`,
+    body: "The run ends at once and makes no report, and it cannot start again. The tokens that it used stay counted.",
+    keep: "A stopped follow-up gives its questions back, so you can answer them again.",
+    action: "Stop the analysis",
+  });
   const stopRun = async (run) => {
     let response;
     stopping.add(run.run);
@@ -249,6 +256,7 @@ const workspace = (() => {
             stopButton.setAttribute("aria-label", "Stop " + run.name);
             stopButton.disabled = stopping.has(run.run);
             stopButton.onclick = async () => {
+              if (!await askStop(run)) return;
               stopButton.disabled = true;
               const {text} = await stopRun(run);
               await library();
@@ -355,6 +363,7 @@ const workspace = (() => {
     library();
   });
   el("stop-run").addEventListener("click", async () => {
+    if (!await askStop(current)) return;
     el("stop-run").disabled = true;
     const {ended, text} = await stopRun(current);
     el("stop-run").disabled = false;

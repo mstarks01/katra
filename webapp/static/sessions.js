@@ -76,9 +76,24 @@
     return data;
   };
 
-  el("end-others").addEventListener("click", () => end(
-    `/accounts/${encodeURIComponent(ownerId)}/sessions`, ended));
-  el("end-install").addEventListener("click", () => end("/sessions", ended));
+  el("end-others").addEventListener("click", async () => {
+    const sure = await confirmAction({
+      title: "End each other session?",
+      body: "Each browser of your account but this one must log in again.",
+      keep: "This session stays, and each job keeps running.",
+      action: "End the sessions",
+    });
+    if (sure) await end(`/accounts/${encodeURIComponent(ownerId)}/sessions`, ended);
+  });
+  el("end-install").addEventListener("click", async () => {
+    const sure = await confirmAction({
+      title: "End each session of the install?",
+      body: "Each person and each browser must log in again, on each account.",
+      keep: "This session stays, and each job keeps running.",
+      action: "End the sessions",
+    });
+    if (sure) await end("/sessions", ended);
+  });
   (async () => {
     const data = await load();
     if (!data) return;

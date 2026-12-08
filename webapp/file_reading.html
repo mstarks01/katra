@@ -6,8 +6,6 @@
 <title>Review a reading · Katra</title>
 <script nonce="__CSP_NONCE__"><!--theme--></script>
 <style nonce="__CSP_NONCE__"><!--workspace_style-->
-  .reading-head { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; }
-  .reading-actions { display:flex; gap:8px; flex-wrap:wrap; }
   .notice { border-left:3px solid var(--accent); background:var(--soft); padding:10px 14px; margin:12px 0; border-radius:4px; }
   #reading-host { margin-top:12px; }
 </style>
@@ -21,9 +19,9 @@
   <div class="workspace-body">
     <main id="main">
       <p><a href="/files">Back to Files</a></p>
-      <div class="reading-head">
+      <div class="page-head">
         <h1>Review the reading of <span id="file-name"><!--file_name--></span></h1>
-        <div class="reading-actions">
+        <div class="head-actions">
           <button type="button" id="read-again">Read again</button>
           <button type="button" id="discard-draft" class="danger" hidden>Discard the draft</button>
         </div>

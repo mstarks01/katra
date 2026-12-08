@@ -195,7 +195,15 @@
     const deleted = await jsonOf(answer);
     location.assign(deleted?.session_ended ? "/login" : "/accounts");
   });
-  el("sessions-end").addEventListener("click", () => write("DELETE", "sessions", undefined, "sessions-problem"));
+  el("sessions-end").addEventListener("click", async () => {
+    const sure = await confirmAction({
+      title: `End each session of ${el("account-name").textContent}?`,
+      body: "Each browser of the account must log in again.",
+      keep: "Each job of the account keeps running.",
+      action: "End the sessions",
+    });
+    if (sure) await write("DELETE", "sessions", undefined, "sessions-problem");
+  });
 
   el("role-save").addEventListener("click", () => change("role", {role: el("role").value}, "role-problem"));
   el("limits-save").addEventListener("click", () => {

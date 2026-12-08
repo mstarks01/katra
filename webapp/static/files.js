@@ -70,7 +70,7 @@
       when.append(added);
       const remove = document.createElement("button");
       remove.type = "button";
-      remove.className = "quiet";
+      remove.className = "danger";
       remove.textContent = "Delete";
       remove.setAttribute("aria-label", `Delete ${file.name}`);
       remove.addEventListener("click", () => deleteFile(file));

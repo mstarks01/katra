@@ -399,7 +399,7 @@ details.standard { margin:5px 0 2px; font-size:14px; } details.standard summary 
 <h2>Notes</h2><p id="markCounts" class="note"></p><p class="hint">Counts are calculated automatically. Use notes only for context the structured choices do not capture.</p>
 <textarea id="notes" maxlength="<!--noteschars-->" placeholder="optional context or explanation"></textarea>
 <p><button class="primary" id="finish" disabled>Record review</button><span id="saveStatus" class="save-status" role="status"></span></p><p id="finishHint" class="hint" role="status"></p>
-<p><button id="resetReview" type="button">Reset review answers</button></p><p class="hint">Reset clears Part 2 marks, missed issues, notes, and any recorded result for this case. Your independent Part 1 list remains locked because the model findings have already been revealed.</p>
+<p><button id="resetReview" type="button" class="danger">Reset review answers</button></p><p class="hint">Reset clears Part 2 marks, missed issues, notes, and any recorded result for this case. Your independent Part 1 list remains locked because the model findings have already been revealed.</p>
 </section>
 <section id="done" class="hidden"><h2 id="doneTitle">Recorded</h2><p id="summary" class="note"></p><p class="note">This case is recorded locally. Continue to the next case when you are ready. At the end you can keep the results local or choose to contribute them.</p></section>
 <p class="walk bottom"><button id="previousBottom">← Previous</button><span id="progressBottom" class="progress"></span><button id="nextBottom">Next →</button></p>

@@ -677,7 +677,7 @@
     el("save-control").focus();
   };
   const editor = () => h("fieldset", { class: "editor", disabled: saving },
-    h("h2", {}, editing === "new" ? "New Control" : `Edit “${draft.name}”`),
+    h("h2", {}, editing === "new" ? "Create a Control" : `Edit “${draft.name}”`),
     h("div", {}, h("label", { class: "field-label", for: "control-name" }, "Name"),
       h("input", { type: "text", id: "control-name", maxlength: limits.name_chars, value: draft.name,
         on: { input: (event) => { draft.name = event.target.value; } } })),

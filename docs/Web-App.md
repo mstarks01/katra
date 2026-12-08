@@ -446,7 +446,7 @@ transcripts and Mermaid diagrams that you add to any of your analyses
   from W × H to W × H". An administrator's "Read again" on another account's
   file reserves that account's tokens and takes that account's one place in the
   image decode. The confirm of a draft deletes the confirmed reading that it
-  replaces, and a discard deletes the draft. A draft stays until you confirm it,
+  replaces. "Discard the draft" asks you to confirm, then deletes the draft. A draft stays until you confirm it,
   discard it or delete the image. The delete of an image deletes its readings
   (ADR 0164).
 
@@ -814,8 +814,8 @@ the delete come last.
   codes, with an Audit Record for each (ADR 0144). A person's Link Code adds
   a passkey, so a person who logs in through an OIDC source gets none, and
   the page does not show the card. A disabled account gets no Link Code.
-- **Sessions.** "End each session" ends each session of the account. It
-  needs a login in the last 15 minutes. An end of a session stops no job.
+- **Sessions.** "End each session" asks you to confirm, then ends each
+  session of the account. It needs a login in the last 15 minutes. An end of a session stops no job.
 - **Disable.** A disable ends each session of the account and refuses its
   logins and its `/v1` credentials at the next request. Running jobs finish,
   each queued job fails, paused jobs stay paused, and the work stays.
@@ -1001,14 +1001,15 @@ An add, a rename and a removal each need a login in the last 15 minutes. A
 removal ends each session that the passkey started; the sessions of your
 other passkeys stay. The service refuses the removal of a passkey after which
 your account cannot log in, such as your only passkey. After an add or a
-removal, the page offers to end your other sessions.
+removal, the page offers to end your other sessions: "Keep them" or "End the
+other sessions".
 
 **Sessions** lists each session of your account with its browser label, such
 as "Firefox on Windows", its login time and its last use, and marks this
 session. "End" asks you to confirm, then ends one session. "End each other
-session" ends each
-session but this one. An administrator also sees "End each session of the
-install", which ends each session but the administrator's own. Each end needs
+session" asks you to confirm, then ends each session but this one. An
+administrator also sees "End each session of the install". It asks you to
+confirm, then ends each session but the administrator's own. Each end needs
 a login in the last 15 minutes, and an end stops no job (ADR 0139).
 
 Each administrator change also needs a login in the last 15 minutes (ADR
@@ -1106,6 +1107,7 @@ These rules apply:
 - An empty audience leaves the framework to administrators. A Team delete,
   an account delete and the removal of the last entry leave the framework
   restricted. Only "Remove the restriction" opens it to every account again.
+  It asks you to confirm, and it deletes the audience.
 - A member sees only the frameworks that the member can run, in the picker
   and in the Controls editor, with no note about the others. A submission
   that names another framework gets one `422`. Its message lists only the
@@ -1478,7 +1480,7 @@ The status and framework selects filter it more.
   keeps the system name that you submitted
   ([ADR 0106](adr/0106-a-workspace-title-is-the-workspaces-own-name-and-the-report-keeps-its-system-name.md)).
 - **Stop** shows on an analysis that is in progress, and the progress panel
-  shows **Stop analysis**. A stop ends the run at once, and the analysis shows
+  shows **Stop analysis**. Each asks you to confirm. A stop ends the run at once, and the analysis shows
   **Stopped**. The run makes no report, and the tokens it used stay counted.
   A stopped follow-up gives its questions back to the paused run, so you can
   answer them again. A run that ends before the stop reaches it ends as it

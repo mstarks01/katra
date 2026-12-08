@@ -1936,6 +1936,7 @@ PAGE_SCRIPTS = {
         "model_diagram.js",
         "reading_editor.js",
         "reading_review.js",
+        "confirm_dialog.js",
         "file_reading.js",
     ),
     "webapp/controls_page.py": (
@@ -2245,10 +2246,13 @@ def test_each_script_reads_json_through_json_of():
 
 
 #: A call of the browser's own ``confirm``: a bare call, or a call through
-#: ``window``. A method of another object, such as ``passkeys.confirm``, and
-#: the declaration of a function of that name are not the browser's.
+#: ``window``, ``globalThis`` or ``self``, by a dot or by a quoted key. A
+#: method of another object, such as ``passkeys.confirm``, and the
+#: declaration of a function of that name are not the browser's.
 NATIVE_CONFIRM = re.compile(
-    r"(?<![\w.$])(?<!function )confirm\s*\(|\bwindow\s*\.\s*confirm\s*\("
+    r"(?<![\w.$\]])(?<!function )confirm\s*\("
+    r"|\b(?:window|globalThis|self)\s*"
+    r"(?:\.\s*confirm|\[\s*([\"'])confirm\1\s*\])\s*\("
 )
 
 
@@ -2258,13 +2262,20 @@ def test_the_confirm_lint_finds_each_spelling_of_the_native_call():
         "if (!confirm (a)) return;",
         "window.confirm(a)",
         "window . confirm(a)",
+        "globalThis.confirm(a)",
+        "self.confirm(a)",
+        'window["confirm"](a)',
+        "window['confirm'](a)",
+        "globalThis[ 'confirm' ](a)",
     ]
     others = [
         "await passkeys.confirm();",
+        "this.confirm(a)",
         "async function confirm() {}",
         "confirmAction({title})",
         "sendConfirm(dfd)",
         "return {post, confirm, add};",
+        'rows["confirm"](a)',
     ]
 
     assert [bool(NATIVE_CONFIRM.search(call)) for call in calls] == [True] * len(calls)
@@ -2274,9 +2285,11 @@ def test_the_confirm_lint_finds_each_spelling_of_the_native_call():
 def test_no_script_calls_the_native_confirm():
     """A page asks before an action that deletes or ends something saved
     through ``confirmAction`` of confirm_dialog.js. The browser's own
-    ``confirm`` has another look, and a page cannot name its buttons."""
+    ``confirm`` has another look, and a page cannot name its buttons. The
+    lint reads each client script and the login pages' own script."""
     found = {
-        name: NATIVE_CONFIRM.findall(page_javascript(name)) for name in STATIC_SCRIPTS
+        name: [match[0] for match in NATIVE_CONFIRM.finditer(script)]
+        for name, script in _client_and_login_scripts().items()
     }
     assert {name: calls for name, calls in found.items() if calls} == {}
 
