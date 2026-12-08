@@ -135,7 +135,7 @@ def stamp(now: datetime | None = None) -> str:
     return (now or datetime.now(UTC)).astimezone(UTC).strftime("%Y-%m-%dT%H%M%SZ")
 
 
-def _printable(text: str) -> str:
+def printable(text: str) -> str:
     """``text`` with each character a terminal could act on written as its
     escape."""
     return "".join(
@@ -152,7 +152,7 @@ class EnvelopeError(RuntimeError):
     """
 
     def __init__(self, reason: str) -> None:
-        super().__init__(_printable(reason))
+        super().__init__(printable(reason))
 
 
 class CaseAnswers(BaseModel):

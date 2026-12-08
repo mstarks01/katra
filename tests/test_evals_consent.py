@@ -99,6 +99,7 @@ def artifact_document(usage, seed=1, cases=("01-a-case",)):
         "artifact_version": ARTIFACT_VERSION,
         "mode": "end-to-end",
         "cases": list(cases),
+        "mode_output": [{"case": case} for case in cases],
         "trusted": False,
         "structural_failures": [],
         "repo_commit": {"commit": "c" * 40, "clean": True},
@@ -1054,6 +1055,38 @@ class TestAnAcceptedAmountIsAnAmountOfMoney:
         offer = consent.Estimate(label="recorded", amount_usd=50.00, lines=())
 
         assert consent._accept_from_flag(offer, "50.00") == 50.00
+
+
+class TestABorrowedMeanCountsTheCasesThatRan:
+    def test_a_case_that_a_framework_selection_skipped_is_not_counted(
+        self, tmp_path, priced
+    ):
+        """A ``--framework`` sweep lists a skipped case in ``cases``, and the
+        skipped case spends nothing."""
+        directory = tmp_path / "baseline"
+        directory.mkdir()
+        document = artifact_document(EVEN_USAGE, cases=("01-a-case", "02-b-case"))
+        document["mode_output"] = [{"case": "01-a-case"}]
+        (directory / "sweep.json").write_text(json.dumps(document), encoding="utf-8")
+        routes = {node: ROUTES[tier] for node, tier in TIER_NODES.items()}
+
+        repriced = consent._reprice(directory, "sweep.json", routes)
+
+        assert repriced is not None
+        assert repriced[1] == 1
+
+    @pytest.mark.parametrize("mode_output", [None, [1], [{}]])
+    def test_a_lender_whose_mode_output_does_not_read_is_not_priced(
+        self, tmp_path, priced, mode_output
+    ):
+        directory = tmp_path / "baseline"
+        directory.mkdir()
+        document = artifact_document(EVEN_USAGE)
+        document["mode_output"] = mode_output
+        (directory / "sweep.json").write_text(json.dumps(document), encoding="utf-8")
+        routes = {node: ROUTES[tier] for node, tier in TIER_NODES.items()}
+
+        assert consent._reprice(directory, "sweep.json", routes) is None
 
 
 class TestABorrowedArtifactStaysInsideItsBaseline:

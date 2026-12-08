@@ -90,6 +90,7 @@ from evals.harness import (
     shared_answers,
     standings,
     submit,
+    token_usage,
     verb_pricing,
     writing,
 )
@@ -3170,6 +3171,12 @@ COMMANDS: dict[str, Command] = {
         " graph nodes each one owns (no credentials)",
         run=audit.command_phases,
         arguments=audit.phase_arguments,
+    ),
+    "usage": Command(
+        help="the mean tokens per case of finished sweeps, grouped by mode,"
+        " frameworks and tier models (no credentials)",
+        run=token_usage.command_usage,
+        arguments=token_usage.arguments,
     ),
     "corpus-preflight": Command(
         help="name every reference claim added since --base that lands on an"
