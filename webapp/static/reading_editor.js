@@ -569,12 +569,12 @@ function mountReadingEditor(container, reading, {
     const now = letters(e.type);
     const lost = Object.keys(STRIDE).filter(l => before.includes(l) && !now.includes(l));
     const gained = Object.keys(STRIDE).filter(l => !before.includes(l) && now.includes(l));
-    const named = list => list.map(l => `${l} (${STRIDE[l]})`).join(", ");
+    const named = list => listed(list.map(l => `${l} (${STRIDE[l]})`));
     const square = l => html("span", { title: STRIDE[l], "data-letter": l, class: ["stride-square",
       stride.includes(l) ? "on" : conditional.includes(l) ? "conditional" : lost.includes(l) ? "lost" : null,
       gained.includes(l) ? "gained" : null].filter(Boolean).join(" ") }, l);
     const text = lost.length && gained.length
-      ? `${as}, this element no longer gets ${named(lost)}, and now also gets ${named(gained)}.`
+      ? `${as}, this element no longer gets ${named(lost)}; it now also gets ${named(gained)}.`
       : lost.length ? `${as}, this element no longer gets ${named(lost)}.`
         : gained.length ? `${as}, this element also gets ${named(gained)}.` : "";
     strideNote = text;

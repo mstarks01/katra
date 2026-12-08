@@ -4122,6 +4122,7 @@ def test_the_stride_squares_compare_a_type_with_the_type_at_selection(browser):
     again = shown("Browser")
     unknown = shown("Box 1")
     unknown_as_store = shown(None, "data_store")
+    store_as_entity = shown("Orders", "external_entity")
     page.close()
 
     assert errors == []
@@ -4151,8 +4152,8 @@ def test_the_stride_squares_compare_a_type_with_the_type_at_selection(browser):
         "Threat categories to consider for a data store. R applies when it holds logs."
     )
     assert as_store["note"] == (
-        "As a data store, this element no longer gets S (spoofing),"
-        " E (elevation of privilege)."
+        "As a data store, this element no longer gets S (spoofing)"
+        " and E (elevation of privilege)."
     )
     assert as_entity["squares"] == {
         "S": "on",
@@ -4168,8 +4169,8 @@ def test_the_stride_squares_compare_a_type_with_the_type_at_selection(browser):
     )
     assert as_entity["note"] == (
         "As an external entity, this element no longer gets T (tampering),"
-        " I (information disclosure), D (denial of service),"
-        " E (elevation of privilege)."
+        " I (information disclosure), D (denial of service)"
+        " and E (elevation of privilege)."
     )
     assert as_unknown == {
         "label": "Threat categories: none; lost: S, T, R, I, D, E",
@@ -4182,7 +4183,7 @@ def test_the_stride_squares_compare_a_type_with_the_type_at_selection(browser):
         "note": (
             'With the type "Type not sure", this element no longer gets S (spoofing),'
             " T (tampering), R (repudiation), I (information disclosure),"
-            " D (denial of service), E (elevation of privilege)."
+            " D (denial of service) and E (elevation of privilege)."
         ),
     }
     assert entity["squares"] == {
@@ -4206,9 +4207,9 @@ def test_the_stride_squares_compare_a_type_with_the_type_at_selection(browser):
         "E": "",
     }
     assert entity_as_store["note"] == (
-        "As a data store, this element no longer gets S (spoofing),"
-        " and now also gets T (tampering), I (information disclosure),"
-        " D (denial of service)."
+        "As a data store, this element no longer gets S (spoofing);"
+        " it now also gets T (tampering), I (information disclosure)"
+        " and D (denial of service)."
     )
     assert entity_as_process["squares"] == {
         "S": "on",
@@ -4220,7 +4221,7 @@ def test_the_stride_squares_compare_a_type_with_the_type_at_selection(browser):
     }
     assert entity_as_process["note"] == (
         "As a process, this element also gets T (tampering), I (information disclosure),"
-        " D (denial of service), E (elevation of privilege)."
+        " D (denial of service) and E (elevation of privilege)."
     )
     assert panel_hidden
     assert again["squares"] == dict.fromkeys("STRIDE", "on")
@@ -4245,7 +4246,20 @@ def test_the_stride_squares_compare_a_type_with_the_type_at_selection(browser):
     }
     assert unknown_as_store["note"] == (
         "As a data store, this element also gets T (tampering), R (repudiation),"
-        " I (information disclosure), D (denial of service)."
+        " I (information disclosure) and D (denial of service)."
+    )
+    assert store_as_entity["squares"] == {
+        "S": "gained on",
+        "T": "lost",
+        "R": "on",
+        "I": "lost",
+        "D": "lost",
+        "E": "",
+    }
+    assert store_as_entity["note"] == (
+        "As an external entity, this element no longer gets T (tampering),"
+        " I (information disclosure) and D (denial of service);"
+        " it now also gets S (spoofing)."
     )
 
 
