@@ -2,7 +2,7 @@
  "V1.1.1": {
   "scope": "either",
   "form": "choice",
-  "line": "Does {element} decode or unescape each input to its canonical form one time, before any validation or sanitization step?",
+  "line": "Does {element} decode or unescape input to its canonical form one time, only where it expects encoded data, and before any validation or sanitization step?",
   "follow_up": null,
   "reviewed_by": null
  },
@@ -249,7 +249,7 @@
  "V1.5.2": {
   "scope": "either",
   "form": "choice",
-  "line": "When {element} deserializes untrusted data, does it limit the object types the data can create, for example by an allowlist or a data-only format?",
+  "line": "When {element} deserializes untrusted data, does it limit the object types the data can create, and avoid deserializers known to be unsafe?",
   "follow_up": {
    "question": "How does it limit those types?",
    "opens_on": "yes"
@@ -266,22 +266,25 @@
  "V2.1.1": {
   "scope": "system",
   "form": "choice",
-  "line": "Does the documentation define the expected structure and format for each input data item that the application accepts?",
+  "line": "Do your documents define the expected structure and format for each input data item that the application accepts?",
   "follow_up": null,
   "reviewed_by": null
  },
  "V2.1.2": {
   "scope": "system",
   "form": "choice",
-  "line": "Does the documentation define rules that check that combined data items agree with each other, such as a postcode that matches its city?",
+  "line": "Do your documents define rules that check that combined data items agree with each other, such as a postcode that matches its city?",
   "follow_up": null,
   "reviewed_by": null
  },
  "V2.1.3": {
   "scope": "system",
-  "form": "text",
-  "line": "Which per-user and application-wide business limits does the documentation define, such as order counts or amounts per day?",
-  "follow_up": null,
+  "form": "choice",
+  "line": "Do your documents define per-user and application-wide business limits, such as order counts or amounts per day?",
+  "follow_up": {
+   "question": "Which limits do they define?",
+   "opens_on": "yes"
+  },
   "reviewed_by": null
  },
  "V2.2.1": {
@@ -315,7 +318,7 @@
  "V2.3.2": {
   "scope": "either",
   "form": "text",
-  "line": "Where does {element} enforce each documented business limit on the server?",
+  "line": "Where does {element} enforce, on the server, each business limit in your documents?",
   "follow_up": null,
   "reviewed_by": null
  },
@@ -432,8 +435,11 @@
  "V3.4.1": {
   "scope": "either",
   "form": "choice",
-  "line": "Does {element} send Strict-Transport-Security on every reply, with max-age of one year or more and includeSubDomains?",
-  "follow_up": null,
+  "line": "Does {element} send Strict-Transport-Security on every reply, with a max-age of one year or more?",
+  "follow_up": {
+   "question": "Which directives does the header carry, such as includeSubDomains?",
+   "opens_on": "yes"
+  },
   "reviewed_by": null
  },
  "V3.4.2": {
@@ -588,7 +594,7 @@
  "V3.7.5": {
   "scope": "system",
   "form": "choice",
-  "line": "When a browser lacks a security feature that the application needs, does the application act as its documents say, for example with a warning or a block?",
+  "line": "When a browser lacks a security feature that the application needs, does the application act as your documents say, for example with a warning or a block?",
   "follow_up": null,
   "reviewed_by": null
  },
@@ -718,9 +724,12 @@
  },
  "V5.1.1": {
   "scope": "either",
-  "form": "text",
-  "line": "For each upload feature of {element}, what do your documents give as the allowed file types, extensions and size limits, and the way files are made safe, such as the handling of a malicious file?",
-  "follow_up": null,
+  "form": "choice",
+  "line": "For each upload feature of {element}, do your documents give the allowed file types, extensions and sizes, and how files are made safe?",
+  "follow_up": {
+   "question": "What do they say happens to a malicious file?",
+   "opens_on": "yes"
+  },
   "reviewed_by": null
  },
  "V5.2.1": {
@@ -826,7 +835,7 @@
  "V6.1.2": {
   "scope": "system",
   "form": "choice",
-  "line": "Do you keep a written list of words tied to your organisation, products and projects that users may not put in a password?",
+  "line": "Do your documents hold a list of words tied to your organisation, products and projects that users may not put in a password?",
   "follow_up": null,
   "reviewed_by": null
  },
@@ -930,7 +939,7 @@
  "V6.3.1": {
   "scope": "either",
   "form": "choice",
-  "line": "Does {element} apply the controls against password guessing and stolen-login reuse that your security documents describe, such as throttling or lockout?",
+  "line": "Does {element} apply the controls against password guessing and stolen-login reuse that your documents describe, such as throttling or lockout?",
   "follow_up": {
    "question": "Which controls does it apply?",
    "opens_on": "yes"
@@ -1263,7 +1272,7 @@
  "V7.3.1": {
   "scope": "either",
   "form": "choice",
-  "line": "Does {element} make the user sign in again after an idle time that a documented risk decision sets?",
+  "line": "Does {element} make the user sign in again after an idle time that a risk decision in your documents sets?",
   "follow_up": {
    "question": "What is that idle time?",
    "opens_on": "yes"
@@ -1339,7 +1348,7 @@
  "V7.6.1": {
   "scope": "either",
   "form": "choice",
-  "line": "Do the session lifetime and logout of {element} and its identity provider behave as documented, with a new login when needed, such as after a maximum time?",
+  "line": "Do the session lifetime and logout of {element} and its identity provider match your documents, with a new login when needed, such as after a maximum time?",
   "follow_up": {
    "question": "When does it require a new login?",
    "opens_on": "yes"
@@ -1356,14 +1365,14 @@
  "V8.1.1": {
   "scope": "system",
   "form": "choice",
-  "line": "Do the authorization documents state which roles or permissions may call each function and see each kind of record, and which record attributes limit that?",
+  "line": "Do your documents state which roles or permissions may call each function and see each kind of record, and which record attributes limit that?",
   "follow_up": null,
   "reviewed_by": null
  },
  "V8.1.2": {
   "scope": "system",
   "form": "choice",
-  "line": "Do the authorization documents state, per field, who may read it and who may change it, including any rules that depend on other values such as the record state?",
+  "line": "Do your documents state, per field, who may read it and who may change it, including any rules that depend on other values such as the record state?",
   "follow_up": null,
   "reviewed_by": null
  },
@@ -1379,9 +1388,12 @@
  },
  "V8.1.4": {
   "scope": "system",
-  "form": "text",
-  "line": "Where do the documents describe how context signals feed login and access decisions, with the risk thresholds and the result of each, such as allow, challenge, deny or step-up?",
-  "follow_up": null,
+  "form": "choice",
+  "line": "Do your documents describe how context signals feed login and access decisions, with the risk thresholds and the result of each?",
+  "follow_up": {
+   "question": "Which thresholds and results do they define?",
+   "opens_on": "yes"
+  },
   "reviewed_by": null
  },
  "V8.2.1": {
@@ -1425,7 +1437,7 @@
  "V8.3.2": {
   "scope": "either",
   "form": "choice",
-  "line": "Does {element} stop honoring a removed role or permission at once?",
+  "line": "Does {element} apply each change to roles or permissions at once?",
   "follow_up": {
    "question": "What alerts on or reverts actions taken before that change applies?",
    "opens_on": "no"
@@ -1787,7 +1799,7 @@
  "V11.1.1": {
   "scope": "system",
   "form": "choice",
-  "line": "Do written rules define how the application creates, stores, shares, rotates and retires its cryptographic keys, by a standard such as NIST SP 800-57?",
+  "line": "Do your documents define how the application creates, stores, shares, rotates and retires its cryptographic keys, by a standard such as NIST SP 800-57?",
   "follow_up": {
    "question": "Which standard do they follow?",
    "opens_on": "yes"
@@ -1796,22 +1808,28 @@
  },
  "V11.1.2": {
   "scope": "system",
-  "form": "text",
-  "line": "Where is the current list of every key, algorithm and certificate the application uses, with the allowed uses and data types for each key?",
-  "follow_up": null,
+  "form": "choice",
+  "line": "Do your documents hold a current list of every key, algorithm and certificate the application uses, with the allowed uses of each key?",
+  "follow_up": {
+   "question": "Where is that list kept?",
+   "opens_on": "yes"
+  },
   "reviewed_by": null
  },
  "V11.1.3": {
   "scope": "system",
-  "form": "text",
-  "line": "Which tool or process finds every place where the application encrypts, hashes or signs data?",
-  "follow_up": null,
+  "form": "choice",
+  "line": "Does a tool or process find every place where the application encrypts, hashes or signs data?",
+  "follow_up": {
+   "question": "Which tool or process does it?",
+   "opens_on": "yes"
+  },
   "reviewed_by": null
  },
  "V11.1.4": {
   "scope": "system",
   "form": "choice",
-  "line": "Does the team keep a current key and algorithm list plus a written plan to move to newer schemes, such as post-quantum ones?",
+  "line": "Do your documents hold a current key and algorithm list plus a plan to move to newer schemes, such as post-quantum ones?",
   "follow_up": null,
   "reviewed_by": null
  },
@@ -1839,7 +1857,7 @@
  "V11.2.4": {
   "scope": "either",
   "form": "choice",
-  "line": "Does {element} compare secrets, MACs and tokens with constant-time functions only, with no early exit on the first mismatch?",
+  "line": "Does {element} run its cryptographic operations in constant time, with no early exit in comparisons, calculations or returns?",
   "follow_up": null,
   "reviewed_by": null
  },
@@ -2065,9 +2083,12 @@
  },
  "V13.1.1": {
   "scope": "system",
-  "form": "text",
-  "line": "Where does the team document every inbound and outbound connection, every external service, and any destination a user can supply?",
-  "follow_up": null,
+  "form": "choice",
+  "line": "Do your documents list every inbound and outbound connection, every external service, and any destination a user can supply?",
+  "follow_up": {
+   "question": "Where are they listed?",
+   "opens_on": "yes"
+  },
   "reviewed_by": null
  },
  "V13.1.2": {
@@ -2082,17 +2103,20 @@
  },
  "V13.1.3": {
   "scope": "either",
-  "form": "text",
-  "line": "What timeouts, retry limits, back-off and cleanup rules are documented for {element} and its external dependencies?",
-  "follow_up": null,
+  "form": "choice",
+  "line": "Do your documents give timeouts, retry limits, back-off and cleanup rules for {element} and its external dependencies?",
+  "follow_up": {
+   "question": "Which rules do they give?",
+   "opens_on": "yes"
+  },
   "reviewed_by": null
  },
  "V13.1.4": {
   "scope": "system",
   "form": "choice",
-  "line": "Does the documentation name the secrets critical to security, with a rotation schedule for each one?",
+  "line": "Do your documents name the secrets critical to security, with a rotation schedule for each one?",
   "follow_up": {
-   "question": "Which secrets does it name?",
+   "question": "Which secrets do they name?",
    "opens_on": "yes"
   },
   "reviewed_by": null
@@ -2141,7 +2165,7 @@
  "V13.2.6": {
   "scope": "element",
   "form": "choice",
-  "line": "Does the code behind {element} follow the documented settings of each connection, such as pool size, timeouts, retries and over-limit behaviour?",
+  "line": "Does the code behind {element} follow the settings in your documents for each connection, such as pool size, timeouts, retries and over-limit behaviour?",
   "follow_up": null,
   "reviewed_by": null
  },
@@ -2175,7 +2199,7 @@
  "V13.3.4": {
   "scope": "either",
   "form": "choice",
-  "line": "Do the secrets that {element} uses expire and rotate on the documented schedule?",
+  "line": "Do the secrets that {element} uses expire and rotate on the schedule in your documents?",
   "follow_up": null,
   "reviewed_by": null
  },
@@ -2241,7 +2265,7 @@
  "V14.1.2": {
   "scope": "system",
   "form": "choice",
-  "line": "Does each protection level for sensitive data come with written rules for encryption, integrity, retention, logging and access?",
+  "line": "Does each protection level for sensitive data come with rules in your documents for encryption, integrity, retention, logging and access?",
   "follow_up": null,
   "reviewed_by": null
  },
@@ -2338,7 +2362,7 @@
  "V15.1.2": {
   "scope": "system",
   "form": "choice",
-  "line": "Do you keep a list, such as an SBOM, of every third-party library, and pull each one only from approved, maintained repositories?",
+  "line": "Do your documents hold a list, such as an SBOM, of every third-party library, and do you pull each one only from approved, maintained repositories?",
   "follow_up": null,
   "reviewed_by": null
  },
@@ -2626,7 +2650,7 @@
  "V17.2.1": {
   "scope": "element",
   "form": "choice",
-  "line": "Is the private key of the DTLS certificate of {element} stored and rotated under your documented key-management policy?",
+  "line": "Is the private key of the DTLS certificate of {element} stored and rotated under the key-management policy in your documents?",
   "follow_up": null,
   "reviewed_by": null
  },
