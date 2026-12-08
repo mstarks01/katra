@@ -2091,19 +2091,76 @@ def test_the_login_pages_read_each_answer_through_service_answer():
 def test_each_script_reads_next_through_next_of():
     """Each client script and the login pages' own script read the ``next``
     of an answer only through ``nextOf`` of service_answer.js."""
+    found = {
+        name: NEXT_READ.findall(script)
+        for name, script in _client_and_login_scripts().items()
+        if name != "service_answer.js"
+    }
+    assert {name: hits for name, hits in found.items() if hits} == {}
+
+
+#: A call of the browser's WebAuthn API.
+CREDENTIAL_CALL = re.compile(r"navigator\s*\.\s*credentials\s*\.\s*(?:create|get)\b")
+
+#: The passkey steps of passkey.js whose bodies may call the browser's
+#: WebAuthn API, each after ``expected`` reads its options.
+PASSKEY_STEPS = ("created", "asserted")
+
+
+def _without_function(script: str, name: str) -> str:
+    """``script`` with the body of ``async function <name>`` removed."""
+    start = script.index("{", script.index(f"async function {name}("))
+    depth = 0
+    for end, char in enumerate(script[start:], start):
+        depth += {"{": 1, "}": -1}.get(char, 0)
+        if depth == 0:
+            return script[:start] + script[end + 1 :]
+    raise AssertionError(f"the body of {name} does not close")
+
+
+def _credential_calls(scripts: dict[str, str]) -> dict[str, int]:
+    """Each script that calls the browser's WebAuthn API outside the passkey
+    steps of passkey.js, with the count of its calls."""
+    found = {}
+    for name, script in scripts.items():
+        if name == "passkey.js":
+            for step in PASSKEY_STEPS:
+                script = _without_function(script, step)
+        if calls := len(CREDENTIAL_CALL.findall(script)):
+            found[name] = calls
+    return found
+
+
+def _client_and_login_scripts() -> dict[str, str]:
+    """Each client script, and the login pages' own script as ``login.py``."""
     from webapp.login import _PASSKEY_SCRIPT
     from webapp.page import client_script
 
     own = _PASSKEY_SCRIPT.split(client_script("passkey.js"), 1)[1]
-    scripts = {name: page_javascript(name) for name in STATIC_SCRIPTS} | {
-        "login.py": own
+    return {name: page_javascript(name) for name in STATIC_SCRIPTS} | {"login.py": own}
+
+
+def test_only_the_passkey_steps_call_the_browser_webauthn_api():
+    """``created`` and ``asserted`` of passkey.js are the only callers of
+    ``navigator.credentials.create`` and ``navigator.credentials.get``, so
+    ``expected`` reads each set of WebAuthn options before the browser call."""
+    scripts = _client_and_login_scripts()
+
+    assert _credential_calls(scripts) == {}
+    assert len(CREDENTIAL_CALL.findall(scripts["passkey.js"])) == len(PASSKEY_STEPS)
+
+
+def test_the_webauthn_lint_finds_a_second_call():
+    """A browser call outside the passkey steps, in passkey.js or in another
+    script, fails the lint."""
+    scripts = _client_and_login_scripts()
+    planted = {
+        "passkey.js": scripts["passkey.js"]
+        + "\nconst again = () => navigator.credentials.get({publicKey: {}});",
+        "own_account.js": "navigator.credentials . create({publicKey: {}});",
     }
-    found = {
-        name: NEXT_READ.findall(script)
-        for name, script in scripts.items()
-        if name != "service_answer.js"
-    }
-    assert {name: hits for name, hits in found.items() if hits} == {}
+
+    assert _credential_calls(planted) == {"passkey.js": 1, "own_account.js": 1}
 
 
 #: A read of the ``next`` of an answer. A spread such as ``...next`` is not one.

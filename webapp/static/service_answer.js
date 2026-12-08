@@ -16,14 +16,21 @@ const messageOf = async (answer, fallback) => refusalMessage(await jsonOf(answer
 const UNEXPECTED_ANSWER = "The service did not answer as expected.";
 
 // The place that an answer of this service sends the page to, or null. The
-// service names a path of this site: a string that starts with one "/" and
-// not with "//" or "/\", which a browser reads as another host. An answer
+// browser's URL parser decides, as `location.assign` parses the same string:
+// the parser removes each tab, line feed and carriage return before it
+// parses, and it reads a "\" as a "/". The service names a path of this site:
+// a string that starts with "/" and parses to this page's origin. An answer
 // that starts a login through an identity provider names the provider's
-// https URL; `provider` allows that shape too. Every page reads `next`
+// https URL; `provider` allows a string that parses on its own, with no base,
+// to an https URL with a host too. A string that does not parse is null.
+// Chromium parses "https:// x" to the host "%20x", where the URL Standard
+// refuses it, so a host with a "%" is null too. Every page reads `next`
 // through it.
 const nextOf = (body, {provider = false} = {}) => {
   const next = body?.next;
   if (typeof next !== "string") return null;
-  if (/^\/(?![/\\])/.test(next)) return next;
-  return provider && /^https:\/\/[^/\\]/i.test(next) ? next : null;
+  const parsed = (text, base) => { try { return new URL(text, base); } catch { return null; } };
+  if (next.startsWith("/") && parsed(next, location.origin)?.origin === location.origin) return next;
+  const url = provider ? parsed(next) : null;
+  return url?.protocol === "https:" && url.host !== "" && !url.host.includes("%") ? next : null;
 };
