@@ -3237,11 +3237,13 @@ def test_the_reading_editor_works_from_the_keyboard(browser):
 
 
 def test_the_reading_editor_lists_what_to_check(browser):
-    """The list "To check" holds each made-up name, each type the model could
-    not tell, the element and each data flow end of the edge-end rules, and
-    the data flow that the gate does not check, and a click selects the item.
-    An element of type ``unknown`` that the edge-end rules added asks the
-    person to choose a type or delete it: the model drew no element there."""
+    """The list "To check" holds each made-up name, each element of type
+    ``unknown``, the element and each data flow end of the edge-end rules,
+    and the data flow that the gate does not check, and a click selects the
+    item. An element of type ``unknown`` that the edge-end rules added asks
+    the person to choose a type or delete it: the model drew no element
+    there. The row of each other element of type ``unknown`` asks for a type
+    and names no cause, also after a type change back to ``unknown``."""
     page, errors = _editor_page(browser, _reading())
     rows = page.locator(".reading-check li").all_inner_texts()
     labels = page.locator(".reading-check li button").all_inner_texts()
@@ -3249,6 +3251,12 @@ def test_the_reading_editor_lists_what_to_check(browser):
     selected = page.locator(".reading-selected h3").inner_text()
     page.select_option('.reading-selected select[data-field="type"]', "process")
     typed = page.locator(".reading-check li").all_inner_texts()
+    page.select_option('.reading-selected select[data-field="type"]', "unknown")
+    back = next(
+        row
+        for row in page.locator(".reading-check li").all_inner_texts()
+        if row.startswith("Partner")
+    )
     page.close()
 
     assert errors == []
@@ -3260,7 +3268,7 @@ def test_the_reading_editor_lists_what_to_check(browser):
         "Data flow Web app to Partner",
     ]
     assert "The model made up this name." in rows[0]
-    assert "The model could not tell the type." in rows[1]
+    assert "Choose a type." in rows[1] and "could not tell" not in rows[1]
     assert "The reading added this element" in rows[2]
     assert "Choose a type, or delete it." in rows[2]
     assert "could not tell" not in rows[2]
@@ -3268,6 +3276,7 @@ def test_the_reading_editor_lists_what_to_check(browser):
     assert "The image drew the destination end at the trust boundary Partner" in rows[4]
     assert selected == "Selected element"
     assert not any("The reading added" in row for row in typed)
+    assert back == "Partner Choose a type."
 
 
 def _wide_reading(items: int) -> dict:

@@ -685,8 +685,8 @@ function mountReadingEditor(container, reading, {
   const mayStore = e => e.type === "process" && [e.name, e.technology].some(text => STORE_WORD.test(text))
     && !storeBeside(e);
 
-  // Each item to check: each name the model made up, each type it could not
-  // tell, each element and each data flow end of the edge-end rules, each
+  // Each item to check: each name the model made up, each element of type
+  // unknown, each element and each data flow end of the edge-end rules, each
   // element in no trust boundary between two or more, each process that may
   // also store data, and each data flow that the gate does not check.
   const checks = () => {
@@ -698,8 +698,7 @@ function mountReadingEditor(container, reading, {
       const between = e.boundary === null ? joined(e) : [];
       const why = [
         e.name_stated ? null : "The model made up this name.",
-        e.type !== "unknown" || added.has(e.key) ? null
-          : e.origin !== ORIGINS.added ? "The model could not tell the type." : "Choose a type.",
+        e.type !== "unknown" || added.has(e.key) ? null : "Choose a type.",
         added.has(e.key) ? `The reading added this element, because a ${FLOW} ends at an empty ${BOUNDARY} or group of this name.`
           + (e.type === "unknown" ? " Choose a type, or delete it." : " Accept it, change its type, or delete it.") : null,
         between.length < 2 ? null
