@@ -14,6 +14,7 @@ can close the ``<script>`` block turns the route's payoff page into stored XSS.
 from __future__ import annotations
 
 import asyncio
+import html
 import json
 import re
 import shutil
@@ -625,18 +626,26 @@ def test_the_offline_lanes_tables_cover_the_whole_registry():
     )
 
 
-def test_a_framework_box_asks_for_categories_by_its_package():
-    """The form's box of a package whose element types select its lanes
-    carries ``data-element-categories``, and no other box does."""
+def test_a_framework_box_carries_the_category_table_of_its_package():
+    """The form's box of a package with element categories carries the
+    package's table in ``data-element-categories``, and no other box does."""
     from katra.frameworks import PACKAGES
-    from webapp.main import _framework_fields
+    from webapp.main import _categories_json, _framework_fields
 
     names = sorted(PACKAGES)
-    marked = re.findall(
-        r'value="([^"]+)" data-element-categories>', _framework_fields(names)
-    )
+    marked = {
+        name: json.loads(html.unescape(value))
+        for name, value in re.findall(
+            r'value="([^"]+)" data-element-categories="([^"]*)">',
+            _framework_fields(names),
+        )
+    }
 
-    assert marked == [name for name in names if PACKAGES[name].lanes_by_element_type]
+    assert marked == {
+        name: json.loads(json.dumps(_categories_json(table)))
+        for name in names
+        if (table := PACKAGES[name].element_categories) is not None
+    }
 
 
 def test_every_complete_option_set_really_is_complete():

@@ -2970,11 +2970,11 @@ def _editor_page(
     color_scheme="light",
     width=1200,
     has_touch=False,
-    categories=False,
+    categories=(),
 ):
     """A blank page that mounts the reading editor on ``reading`` with the
-    service's nouns and limits and the ``categories`` choice, its script
-    errors, and the readings that ``onChange`` and ``onConfirm`` got in
+    service's nouns and limits and the tables of threat categories in
+    ``categories``, its script errors, and the readings that ``onChange`` and ``onConfirm`` got in
     ``changes`` and ``confirmed``."""
     from katra.model_size import MAX_ELEMENTS
     from katra.readings import DATA_MAX_CHARS, NAME_MAX_CHARS
@@ -2996,7 +2996,7 @@ def _editor_page(
             "data": DATA_MAX_CHARS,
         },
         "imageUrl": _IMAGE,
-        "categories": categories,
+        "categories": list(categories),
     }
     page.set_content(
         f"<!doctype html><style>{WORKSPACE_STYLE}"
@@ -3964,7 +3964,7 @@ def test_the_reading_editor_draws_an_image_file_on_a_canvas(browser):
         " const bytes = Uint8Array.from(atob(png), c => c.charCodeAt(0));"
         " mountReadingEditor(document.getElementById('host'), reading,"
         f" {{ ...{json.dumps(options)}, imageFile: new Blob([bytes]),"
-        " confirmNote: 'A note above Confirm.', categories: false,"
+        " confirmNote: 'A note above Confirm.', categories: [],"
         " onChange: () => {}, onConfirm: () => {} }); };"
         "</script>"
     )
@@ -4197,15 +4197,16 @@ def test_the_check_list_names_a_process_that_may_also_store_data(browser):
     ]
 
 
-_STRIDE_SQUARES = """() => {
-  const box = document.querySelector('.category-squares');
-  const note = document.querySelector('.category-change');
+_SQUARES = """(row) => {
+  const block = document.querySelectorAll('.reading-categories')[row ?? 0];
+  const box = block.querySelector('.category-squares');
+  const note = block.querySelector('.category-change');
   return {
     label: box.getAttribute('aria-label'),
     squares: Object.fromEntries([...box.children].map(square => [square.textContent,
       [...square.classList].filter(name => name !== 'category-square').sort().join(' ')])),
     titles: [...box.children].map(square => square.title),
-    hint: document.querySelector('.reading-categories .reading-note').textContent,
+    hint: block.querySelector('.reading-note').textContent,
     note: note ? note.textContent : null,
   };
 }"""
@@ -4228,10 +4229,13 @@ def test_the_stride_squares_compare_a_type_with_the_type_at_selection(browser):
     names them. A status region outside the panel, the same node through
     each draw, holds the note for a screen reader. The type at selection
     stays through each re-render and resets when the person selects another
-    element or no element. ``showCategories(false)`` removes the squares and
-    empties the status region, and ``showCategories(true)`` shows them
-    again."""
-    page, errors = _editor_page(browser, _reading(), categories=True)
+    element or no element. ``showCategories([])`` removes the squares and
+    empties the status region, and ``showCategories`` with the table shows
+    them again. The editor reads the categories from the table of the
+    package that the server sends, and the hint of the unknown type names
+    the type as the type picker does."""
+    table = _stride_table()
+    page, errors = _editor_page(browser, _reading(), categories=[table])
     spoken = []
 
     def live():
@@ -4250,7 +4254,7 @@ def test_the_stride_squares_compare_a_type_with_the_type_at_selection(browser):
             page.click(_element_at(name))
         if kind:
             page.select_option('#host [data-field="type"]', kind)
-        squares = page.evaluate(_STRIDE_SQUARES)
+        squares = page.evaluate(_SQUARES)
         spoken.append((live(), squares["note"]))
         return squares
 
@@ -4269,12 +4273,16 @@ def test_the_stride_squares_compare_a_type_with_the_type_at_selection(browser):
     live_hidden = live()
     again = shown("Browser")
     unknown = shown("Box 1")
+    picked = page.evaluate(
+        """() => { const picker = document.querySelector('#host [data-field="type"]');
+          return picker.options[picker.selectedIndex].text; }"""
+    )
     unknown_as_store = shown(None, "data_store")
     store_as_entity = shown("Orders", "external_entity")
-    page.evaluate("editor.showCategories(false)")
+    page.evaluate("editor.showCategories([])")
     hidden = (page.locator(".reading-categories").count(), live())
-    page.evaluate("editor.showCategories(true)")
-    shown_again = page.evaluate(_STRIDE_SQUARES)
+    page.evaluate("(table) => editor.showCategories([table])", table)
+    shown_again = page.evaluate(_SQUARES)
     page.close()
 
     assert hidden == (0, ["first", "status", "polite", False, 1, ""])
@@ -4381,6 +4389,7 @@ def test_the_stride_squares_compare_a_type_with_the_type_at_selection(browser):
     assert panel_hidden
     assert again["squares"] == dict.fromkeys("STRIDE", "on")
     assert again["note"] is None
+    assert f'"{picked}"' in unknown["hint"]
     assert unknown == {
         "label": "Threat categories: none",
         "squares": dict.fromkeys("STRIDE", ""),
@@ -4416,6 +4425,69 @@ def test_the_stride_squares_compare_a_type_with_the_type_at_selection(browser):
         " I (information disclosure) and D (denial of service);"
         " it now also gets S (spoofing)."
     )
+
+
+def _stride_table() -> dict:
+    """The table of element categories of the STRIDE package, as the server
+    sends it."""
+    from katra.frameworks import PACKAGES
+    from webapp.main import _categories_json
+
+    table = PACKAGES["stride"].element_categories
+    assert table is not None
+    return _categories_json(table)
+
+
+def _other_table() -> dict:
+    """A table of element categories with letters of no carried package."""
+    return {
+        "categories": [
+            {"letter": "X", "name": "exposure"},
+            {"letter": "Y", "name": "yield"},
+        ],
+        "types": {
+            "external_entity": {"letters": ["X"], "conditional": [], "hint": "Hint E."},
+            "process": {"letters": ["X", "Y"], "conditional": [], "hint": "Hint P."},
+            "data_store": {"letters": [], "conditional": ["Y"], "hint": "Hint S."},
+            "unknown": {"letters": [], "conditional": [], "hint": "Hint U."},
+        },
+    }
+
+
+def test_the_squares_show_the_letters_of_each_table_the_server_sends(browser):
+    """The editor shows the categories, the names and the hints of the table
+    it gets, with no letter of its own, and one row of squares for each
+    table, in the order of the tables."""
+    page, errors = _editor_page(
+        browser, _reading(), categories=[_other_table(), _stride_table()]
+    )
+    page.click(_element_at("Web app"))
+    rows = page.locator(".reading-categories").count()
+    process = page.evaluate(_SQUARES, 0)
+    page.select_option('#host [data-field="type"]', "data_store")
+    as_store = page.evaluate(_SQUARES, 0)
+    stride_as_store = page.evaluate(_SQUARES, 1)
+    spoken = page.locator("[aria-live]").inner_text()
+    page.close()
+
+    assert errors == []
+    assert rows == 2
+    assert process == {
+        "label": "Threat categories: X, Y",
+        "squares": {"X": "on", "Y": "on"},
+        "titles": ["exposure", "yield"],
+        "hint": "Hint P.",
+        "note": None,
+    }
+    assert as_store == {
+        "label": "Threat categories: none; conditional: Y; lost: X",
+        "squares": {"X": "lost", "Y": "conditional"},
+        "titles": ["exposure", "yield"],
+        "hint": "Hint S.",
+        "note": "As a data store, this element no longer gets X (exposure).",
+    }
+    assert stride_as_store["squares"]["S"] == "lost"
+    assert spoken == f"{as_store['note']} {stride_as_store['note']}"
 
 
 def test_the_reading_editor_uses_the_stride_terms(browser):

@@ -44,10 +44,12 @@ const formDiagrams = (() => {
   let changed = () => {};
   let mermaid = () => false;
 
-  // Whether the form selects a framework whose element types select its
-  // lanes: the review then shows the threat categories of each element type.
-  const categories = () => Boolean(document.querySelector(
-    '#frameworks input[name="framework"][data-element-categories]:checked'));
+  // The table of threat categories of each ticked framework that has one,
+  // which the server writes on its box: the review shows the categories of
+  // each element type from these tables.
+  const categories = () => [...document.querySelectorAll(
+    '#frameworks input[name="framework"][data-element-categories]:checked')]
+    .map(box => JSON.parse(box.dataset.elementCategories));
   const hasImageName = (name) => IMAGES.extensions.some((extension) => name.toLowerCase().endsWith(extension));
   const isImage = (name) => IMAGES.reads_images && hasImageName(name);
   const directUrl = (row) => `/workspace/readings/${encodeURIComponent(row.readingId)}`;

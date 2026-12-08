@@ -494,9 +494,10 @@ other sources of the form.
   so the close drops it. Each review opens after the saves and the confirms
   that the closed reviews still send. Where that save fails, a line names the
   row whose last edit the service did not keep.
-  While the form selects a framework whose element types select its lanes,
-  six squares under the type of the selected element show the threat
-  categories to consider for that type. After a type change, the squares and
+  While the form selects a framework whose package declares element
+  categories, a row of squares under the type of the selected element shows
+  the threat categories to consider for that type, from the table of that
+  package. Each such framework that the form selects adds its own row. After a type change, the squares and
   a note show the categories that the element lost or gained since the person
   selected it. A tick or an untick of a framework shows or hides the squares
   in the open review.
