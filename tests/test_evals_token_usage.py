@@ -189,11 +189,12 @@ class TestEachShape:
         write(tmp_path, "empty.json", sweep(node_usage={}))
         write(tmp_path, "no-cases.json", sweep(cases=()))
         write(tmp_path, "list.json", [1, 2])
+        write(tmp_path, "report.json", {"claims": []})
 
         assert usage(tmp_path) == 0
 
         assert last_line(capsys) == (
-            "Sweep records read: 0. Other files skipped: 4."
+            "Sweep records read: 0. Other files skipped: 5."
             " Files refused by the loader: 0. Matches outside the root refused: 0."
         )
 
@@ -201,7 +202,6 @@ class TestEachShape:
         "document",
         [
             pytest.param("{", id="not-json"),
-            pytest.param(json.dumps({"claims": []}), id="no-version"),
             pytest.param("[" * 100_000 + "]" * 100_000, id="deeply-nested"),
             pytest.param(json.dumps(sweep(mode=None)), id="null-mode"),
             pytest.param(json.dumps(sweep(artifact_version=2)), id="old-version"),

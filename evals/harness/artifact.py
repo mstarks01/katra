@@ -286,6 +286,11 @@ class NotAnArtifact(ProvenanceError):
     """A JSON file whose value is not an object, so it is not a sweep artifact."""
 
 
+class UnversionedArtifact(ProvenanceError):
+    """A JSON object with no ``artifact_version``: a file that no sweep of a
+    versioned schema wrote."""
+
+
 def load_artifact(path: Path | str) -> EvalArtifact:
     """Read a sweep artifact's provenance, or refuse it.
 
@@ -309,7 +314,8 @@ def load_artifact(path: Path | str) -> EvalArtifact:
 
     version = raw.get("artifact_version")
     if not is_version(version, ARTIFACT_VERSION):
-        raise ProvenanceError(
+        refusal = ProvenanceError if "artifact_version" in raw else UnversionedArtifact
+        raise refusal(
             f"{path}: unsupported artifact_version {version!r}; expected"
             f" {ARTIFACT_VERSION}. An artifact without one records no"
             " served identities and cannot be promoted — re-run the sweep"

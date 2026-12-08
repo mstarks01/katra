@@ -20,7 +20,12 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Literal, get_args
 
-from evals.harness.artifact import EvalArtifact, NotAnArtifact, load_artifact
+from evals.harness.artifact import (
+    EvalArtifact,
+    NotAnArtifact,
+    UnversionedArtifact,
+    load_artifact,
+)
 from evals.harness.baseline import usage_of
 from evals.harness.envelope import printable
 from evals.harness.instruments import usage_sum
@@ -161,7 +166,9 @@ def read_record(path: Path) -> Record | None:
     """The sweep record at ``path``, or ``None`` where it holds no ``node_usage``.
 
     Raises :class:`~evals.harness.artifact.NotAnArtifact` for a JSON value that
-    is not an object, and an error of :data:`FILE_ERRORS` for a record that the
+    is not an object, :class:`~evals.harness.artifact.UnversionedArtifact` for
+    an object with no ``artifact_version``, and an error of :data:`FILE_ERRORS`
+    for a record that the
     loader or a block reader refuses.
     """
     artifact = load_artifact(path)
@@ -257,7 +264,7 @@ def command_usage(args: argparse.Namespace) -> int:
     for path in paths:
         try:
             record = read_record(path)
-        except NotAnArtifact:
+        except (NotAnArtifact, UnversionedArtifact):
             other += 1
             continue
         except FILE_ERRORS:

@@ -19,7 +19,11 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from evals.harness.artifact import ARTIFACT_VERSION, load_artifact
+from evals.harness.artifact import (
+    ARTIFACT_VERSION,
+    UnversionedArtifact,
+    load_artifact,
+)
 from evals.harness.certify import plan_promotion
 from evals.harness.provenance import (
     NodeExecution,
@@ -331,7 +335,9 @@ class TestLoadingFailsClosed:
         del payload["artifact_version"]
         path.write_text(json.dumps(payload), encoding="utf-8")
 
-        with pytest.raises(ProvenanceError, match="artifact_version"):
+        with pytest.raises(
+            UnversionedArtifact, match="unsupported artifact_version None.*re-run"
+        ):
             load_artifact(path)
 
     def test_a_future_artifact_version_is_refused_rather_than_guessed_at(
@@ -341,8 +347,11 @@ class TestLoadingFailsClosed:
             tmp_path, provenance(sampling), artifact_version=ARTIFACT_VERSION + 1
         )
 
-        with pytest.raises(ProvenanceError, match="unsupported artifact_version"):
+        with pytest.raises(
+            ProvenanceError, match="unsupported artifact_version"
+        ) as err:
             load_artifact(path)
+        assert not isinstance(err.value, UnversionedArtifact)
 
     @pytest.mark.parametrize("value", [float(ARTIFACT_VERSION), True])
     def test_a_version_that_is_not_an_integer_is_refused(
