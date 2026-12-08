@@ -11,6 +11,7 @@ import tomllib
 from fnmatch import fnmatchcase
 from itertools import permutations
 from pathlib import Path
+from typing import get_args
 
 import pytest
 
@@ -142,17 +143,24 @@ def test_a_path_that_holds_no_code_needs_no_read(path):
 
 
 def test_a_body_with_every_class_passes():
-    assert check.missing(f"Intro.\n\n{FULL_SECTION}\n\n## Checks\n\nAll pass.") == []
+    assert (
+        check.missing(
+            f"Intro.\n\n{FULL_SECTION}\n\n## Checks\n\nAll pass.",
+            check.HEADING,
+            check.CLASSES,
+        )
+        == []
+    )
 
 
 def test_a_body_with_no_heading_names_the_heading():
     body = FULL_SECTION.replace(check.HEADING, "## Review")
-    assert check.missing(body) == [check.HEADING]
+    assert check.missing(body, check.HEADING, check.CLASSES) == [check.HEADING]
 
 
 def test_a_body_that_leaves_out_a_class_names_it():
     body = FULL_SECTION.replace("A shape not listed", "A shape")
-    assert check.missing(body) == ["A shape not listed"]
+    assert check.missing(body, check.HEADING, check.CLASSES) == ["A shape not listed"]
 
 
 LAST = f"5. **{check.CLASSES[-1]}**: none."
@@ -161,22 +169,22 @@ LAST = f"5. **{check.CLASSES[-1]}**: none."
 @pytest.mark.parametrize("heading", ["## Docs", "# Docs"])
 def test_a_class_under_the_next_heading_does_not_count(heading):
     body = FULL_SECTION.replace(LAST, f"{heading}\n\n{LAST}")
-    assert check.missing(body) == [check.CLASSES[-1]]
+    assert check.missing(body, check.HEADING, check.CLASSES) == [check.CLASSES[-1]]
 
 
 def test_a_subheading_inside_the_section_keeps_the_section_open():
     body = FULL_SECTION.replace(LAST, f"### Last\n\n{LAST}")
-    assert check.missing(body) == []
+    assert check.missing(body, check.HEADING, check.CLASSES) == []
 
 
 def test_a_name_wrapped_over_two_lines_counts():
     body = FULL_SECTION.replace("A bound predicted, not", "A bound predicted,\r\nnot")
-    assert check.missing(body) == []
+    assert check.missing(body, check.HEADING, check.CLASSES) == []
 
 
 def test_a_lone_carriage_return_ends_a_line():
     body = FULL_SECTION.replace(LAST, f"## Docs\r{LAST}")
-    assert check.missing(body) == [check.CLASSES[-1]]
+    assert check.missing(body, check.HEADING, check.CLASSES) == [check.CLASSES[-1]]
 
 
 @pytest.mark.parametrize(
@@ -189,24 +197,30 @@ def test_a_lone_carriage_return_ends_a_line():
     ids=["comment", "backtick-fence", "tilde-fence"],
 )
 def test_a_section_that_does_not_render_does_not_count(hide):
-    assert check.missing(f"Intro.\n\n{hide(FULL_SECTION)}") == [check.HEADING]
+    assert check.missing(
+        f"Intro.\n\n{hide(FULL_SECTION)}", check.HEADING, check.CLASSES
+    ) == [check.HEADING]
 
 
 def test_a_class_inside_a_comment_does_not_count():
     body = FULL_SECTION.replace(LAST, f"<!-- {LAST} -->")
-    assert check.missing(body) == [check.CLASSES[-1]]
+    assert check.missing(body, check.HEADING, check.CLASSES) == [check.CLASSES[-1]]
 
 
 def test_an_empty_entry_is_named():
     body = FULL_SECTION.replace(
         f"**{check.CLASSES[1]}**: none.", f"**{check.CLASSES[1]}**:"
     )
-    assert check.missing(body) == [f"text after {check.CLASSES[1]}"]
+    assert check.missing(body, check.HEADING, check.CLASSES) == [
+        f"text after {check.CLASSES[1]}"
+    ]
 
 
 def test_the_names_on_one_line_are_not_a_read():
     body = f"{check.HEADING}\n\n" + ", ".join(check.CLASSES) + ": none."
-    assert check.missing(body) == [f"text after {name}" for name in check.CLASSES[:-1]]
+    assert check.missing(body, check.HEADING, check.CLASSES) == [
+        f"text after {name}" for name in check.CLASSES[:-1]
+    ]
 
 
 def test_a_before_the_code_section_with_every_class_passes():
@@ -540,6 +554,60 @@ def test_a_module_change_with_no_prompt_read_is_refused(repo):
     read = f"{check.PROMPT_HEADING}\n\n- prompts/extract-compact.md: still true."
     assert _run(repo, base, head, FULL_BODY) == 1
     assert _run(repo, base, head, f"{FULL_BODY}\n\n{read}") == 0
+
+
+def _skeleton(repo: Path, *commits: str) -> str:
+    return subprocess.run(
+        [sys.executable, str(SCRIPT), "--skeleton", *commits],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+
+
+def test_a_skeleton_passes_once_filled_and_fails_with_a_row_left_out(repo):
+    """The skeleton names each entry the check asks for, and its placeholders
+    fail the check until the author replaces them."""
+    _commit(repo, "prompts/extract-compact.md")
+    base = run_command(["git", "rev-parse", "HEAD"], repo).strip()
+    head = _commit(repo, "src/katra/compact.py")
+    body = _skeleton(repo, base, head)
+    filled = body.replace(check.PLACEHOLDER, "none found.")
+    lines = filled.splitlines()
+    rows = [index for index, line in enumerate(lines) if line.startswith("- ")]
+    assert len(rows) == len(check.RECURRING) + len(check.CLASSES) + 1
+    assert _run(repo, base, head, body) == 1
+    assert _run(repo, base, head, filled) == 0
+    blank = body.splitlines()
+    for row in rows:
+        assert _run(repo, base, head, "\n".join(lines[:row] + lines[row + 1 :])) == 1
+        unfilled = lines[:row] + [blank[row]] + lines[row + 1 :]
+        assert _run(repo, base, head, "\n".join(unfilled)) == 1
+
+
+def test_each_heading_has_a_section():
+    assert set(check.SECTIONS) == set(get_args(check.Heading))
+
+
+@pytest.mark.parametrize("argv", [["--skeleton", "x"], ["x"], []])
+def test_a_wrong_argument_list_prints_the_usage(repo, argv):
+    ran = subprocess.run(
+        [sys.executable, str(SCRIPT), *argv],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert (ran.returncode, ran.stderr) == (1, f"{check.USAGE}\n")
+
+
+def test_a_skeleton_with_no_commits_has_no_prompt_read(repo):
+    body = _skeleton(repo)
+    assert check.PROMPT_HEADING not in body
+    filled = body.replace(check.PLACEHOLDER, "none found.")
+    assert check.missing(filled, check.HEADING, check.CLASSES) == []
+    assert check.missing(filled, check.BEFORE_HEADING, check.RECURRING) == []
 
 
 #: The rows of held wording in model text, read once for every test here and

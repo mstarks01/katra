@@ -15,6 +15,9 @@ with a row in the table :data:`HELD` names each held phrase of that file in
 the same section.
 
     five_class_read.py <base sha> <head sha>   reads the body from PR_BODY
+    five_class_read.py --skeleton [<base sha> <head sha>]
+        prints a body with each section and a placeholder entry for each name;
+        with the two commits, it adds the prompt read that the change needs
 """
 
 from __future__ import annotations
@@ -25,12 +28,15 @@ import subprocess
 import sys
 import tomllib
 from collections import defaultdict
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from fnmatch import fnmatchcase
 from pathlib import Path
-from typing import Any, Literal, get_args
+from typing import Any, Literal, NamedTuple, get_args
 
-HEADING = "## Five-class read"
+#: The heading of a section that the body of a change can need.
+Heading = Literal["## Before the code", "## Five-class read", "## Prompt read"]
+
+HEADING: Heading = "## Five-class read"
 
 #: The five defect classes, as the class table of ``docs/agents/code-review.md``
 #: names them, in its order.
@@ -43,7 +49,7 @@ DefectClass = Literal[
 ]
 CLASSES: tuple[DefectClass, ...] = get_args(DefectClass)
 
-BEFORE_HEADING = "## Before the code"
+BEFORE_HEADING: Heading = "## Before the code"
 
 #: A class that comes back in fixes, as the table "The classes that come back
 #: in fixes" of ``docs/agents/code-review.md`` names it.
@@ -85,7 +91,7 @@ CODE_PATHS = (
     "uv.lock",
 )
 
-PROMPT_HEADING = "## Prompt read"
+PROMPT_HEADING: Heading = "## Prompt read"
 
 #: The table that pairs each prompt with the modules that decide what it says,
 #: beside this script. :func:`main` reads the base branch's copy, as the
@@ -117,6 +123,63 @@ RULES: dict[HeldRule, str] = {
         " not establish that a flow crosses a boundary"
     ),
 }
+
+
+class Section(NamedTuple):
+    """A section that the body of a change holds."""
+
+    #: The names the section lists, where :attr:`from_change` is false.
+    names: tuple[str, ...]
+    #: What the check prints when the body holds the section.
+    holds: str
+    #: What the check prints when the body lacks it, with ``{lacking}`` for
+    #: what :func:`missing` names and ``{names}`` for the names it lists.
+    lacks: str
+    #: Whether the section lists the names that :func:`to_read` gives for the
+    #: change in place of :attr:`names`.
+    from_change: bool = False
+
+
+#: Each section that a change to a code path can need, by heading, in the order
+#: of the body. :func:`needed` reads it for the check and for the skeleton.
+SECTIONS: dict[Heading, Section] = {
+    BEFORE_HEADING: Section(
+        RECURRING,
+        "The body holds the step before the code.",
+        "The pull request changes a code path, and its body lacks: {lacking}."
+        f" Add a {BEFORE_HEADING!r} section with one entry for each class of"
+        ' "The classes that come back in fixes" in docs/agents/code-review.md:'
+        " the search you ran and its result.",
+    ),
+    HEADING: Section(
+        CLASSES,
+        "The body holds a five-class read.",
+        "The pull request changes a code path, and its body lacks: {lacking}."
+        f" Add a {HEADING!r} section with one entry for each class of"
+        " docs/agents/code-review.md.",
+    ),
+    PROMPT_HEADING: Section(
+        (),
+        "The body holds a prompt read.",
+        "The pull request changes a module that decides what a prompt says, or"
+        " a file with held wording, and its body lacks: {lacking}."
+        f" Add a {PROMPT_HEADING!r} section with one entry for each of {{names}}."
+        " The entry for a held phrase says what the pull request did with it:"
+        " changed it by a measured change, with the ledger row, or kept it"
+        f" ({HELD.name}).",
+        from_change=True,
+    ),
+}
+
+
+def needed(prompts: Sequence[str]) -> dict[Heading, Sequence[str]]:
+    """Each section of :data:`SECTIONS` with a name to list, against its names.
+    ``prompts`` fills each section whose names come from the change."""
+    filled = {
+        heading: prompts if section.from_change else section.names
+        for heading, section in SECTIONS.items()
+    }
+    return {heading: names for heading, names in filled.items() if names}
 
 
 def readers(table: Mapping[str, Any]) -> dict[str, tuple[str, ...]]:
@@ -185,6 +248,20 @@ _FENCE = re.compile(r" {0,3}(`{3,}|~{3,})")
 _NEXT_MARKER = re.compile(r"(?:\d+[.)]|[-+])\s*$")
 
 
+#: The text of each entry in a skeleton. :func:`missing` does not read an HTML
+#: comment, so it names each entry that still holds only this text.
+PLACEHOLDER = "<!-- the search or the read, and its result -->"
+
+
+def skeleton(sections: Mapping[Heading, Iterable[str]]) -> str:
+    """A body with each heading of ``sections`` and, under it, an entry that
+    holds :data:`PLACEHOLDER` for each of its names."""
+    return "\n\n".join(
+        "\n".join([heading, "", *(f"- {name}: {PLACEHOLDER}" for name in names)])
+        for heading, names in sections.items()
+    )
+
+
 def changes_code(paths: Iterable[str]) -> bool:
     """Whether a path in ``paths`` matches one of :data:`CODE_PATHS`."""
     return any(fnmatchcase(path, pattern) for path in paths for pattern in CODE_PATHS)
@@ -225,9 +302,7 @@ def section(body: str, heading: str) -> str | None:
     return "\n".join(rest[:end])
 
 
-def missing(
-    body: str, heading: str = HEADING, names: Iterable[str] = CLASSES
-) -> list[str]:
+def missing(body: str, heading: str, names: Iterable[str]) -> list[str]:
     """What the body lacks: the heading, each name its section does not name,
     and each name with no text between it and the next entry.
 
@@ -269,7 +344,15 @@ def changed_paths(base: str, head: str) -> list[str]:
     """Each path the pull request changes, from the merge base of the two
     commits. A rename lists both its old and its new path."""
     listed = subprocess.run(
-        ["git", "diff", "--name-only", "--no-renames", "-z", f"{base}...{head}"],
+        [
+            "git",
+            "diff",
+            "--name-only",
+            "--no-renames",
+            "-z",
+            "--end-of-options",
+            f"{base}...{head}",
+        ],
         capture_output=True,
         text=True,
         check=True,
@@ -282,7 +365,7 @@ def table_text(base: str, table: Path) -> str:
     check with an error that names the table."""
     path = f".github/scripts/{table.name}"
     shown = subprocess.run(
-        ["git", "show", f"{base}:{path}"],
+        ["git", "show", "--end-of-options", f"{base}:{path}"],
         capture_output=True,
         text=True,
         check=False,
@@ -295,57 +378,52 @@ def table_text(base: str, table: Path) -> str:
     return shown.stdout
 
 
+def to_read(base: str, paths: Iterable[str]) -> list[str]:
+    """Each prompt and each held phrase that a change to ``paths`` names in a
+    prompt read, from the base branch's copy of both tables."""
+    paths = list(paths)
+    return prompts_to_read(
+        paths, readers(tomllib.loads(table_text(base, TABLE)))
+    ) + held_phrases(paths, tomllib.loads(table_text(base, HELD)))
+
+
+#: What the check prints for a wrong argument list.
+USAGE = (
+    "usage: five_class_read.py <base sha> <head sha>"
+    " | five_class_read.py --skeleton [<base sha> <head sha>]"
+)
+
+
 def main(argv: list[str]) -> int:
-    base, head = argv
+    skeleton_only = argv[:1] == ["--skeleton"]
+    commits = argv[1:] if skeleton_only else argv
+    if len(commits) not in ((0, 2) if skeleton_only else (2,)):
+        raise SystemExit(USAGE)
+    if not commits:
+        print(skeleton(needed(())))
+        return 0
+    base, head = commits
     paths = changed_paths(base, head)
+    if skeleton_only:
+        print(skeleton(needed(to_read(base, paths))))
+        return 0
     if not changes_code(paths):
         print("The pull request changes no code path, so it needs no five-class read.")
         return 0
     body = os.environ.get("PR_BODY", "")
     status = 0
-    lacking = missing(body)
-    if lacking:
-        print(
-            "The pull request changes a code path, and its body lacks: "
-            + "; ".join(lacking)
-            + f". Add a {HEADING!r} section with one entry for each class of"
-            " docs/agents/code-review.md.",
-            file=sys.stderr,
-        )
-        status = 1
-    else:
-        print("The body holds a five-class read.")
-    unasked = missing(body, BEFORE_HEADING, RECURRING)
-    if unasked:
-        print(
-            "The pull request changes a code path, and its body lacks: "
-            + "; ".join(unasked)
-            + f". Add a {BEFORE_HEADING!r} section with one entry for each class"
-            ' of "The classes that come back in fixes" in'
-            " docs/agents/code-review.md: the search you ran and its result.",
-            file=sys.stderr,
-        )
-        status = 1
-    else:
-        print("The body holds the step before the code.")
-    to_read = prompts_to_read(
-        paths, readers(tomllib.loads(table_text(base, TABLE)))
-    ) + held_phrases(paths, tomllib.loads(table_text(base, HELD)))
-    unread = missing(body, PROMPT_HEADING, to_read) if to_read else []
-    if unread:
-        print(
-            "The pull request changes a module that decides what a prompt says,"
-            " or a file with held wording, and its body lacks: "
-            + "; ".join(unread)
-            + f". Add a {PROMPT_HEADING!r} section with one entry for each of"
-            f" {', '.join(to_read)}. The entry for a held phrase says what the"
-            " pull request did with it: changed it by a measured change, with"
-            f" the ledger row, or kept it ({HELD.name}).",
-            file=sys.stderr,
-        )
-        status = 1
-    elif to_read:
-        print("The body holds a prompt read.")
+    for heading, names in needed(to_read(base, paths)).items():
+        lacking = missing(body, heading, names)
+        if lacking:
+            print(
+                SECTIONS[heading].lacks.format(
+                    lacking="; ".join(lacking), names=", ".join(names)
+                ),
+                file=sys.stderr,
+            )
+            status = 1
+        else:
+            print(SECTIONS[heading].holds)
     return status
 
 
