@@ -14,7 +14,6 @@ only thing that differs from what this install actually carries.
 from __future__ import annotations
 
 from dataclasses import fields, replace
-from typing import get_args
 
 import pytest
 
@@ -31,7 +30,6 @@ from katra.frameworks import (
     validate_package,
 )
 from katra.markdown_loader import MarkdownLoader, MarkdownNotFoundError
-from katra.readings import ElementType
 from tests.factories import (
     PROJECT_ROOT,
     package_answering,
@@ -311,13 +309,6 @@ def _categories_by_type(by_type: dict[str, TypeCategories]) -> ElementCategories
     return ElementCategories(categories=table.categories, by_type=by_type)  # type: ignore[arg-type]
 
 
-def test_each_table_covers_each_element_type_and_no_other():
-    """Each carried table holds a row for each element type of a reading."""
-    for package in PACKAGES.values():
-        table = package.element_categories
-        assert table is None or set(table.by_type) == set(get_args(ElementType))
-
-
 @pytest.mark.parametrize(
     ("change", "named"),
     [
@@ -327,8 +318,12 @@ def test_each_table_covers_each_element_type_and_no_other():
             lambda rows: rows.update(process=TypeCategories(("Q",), (), "Hint.")),
             "Q",
         ),
+        (
+            lambda rows: rows.update(process=TypeCategories(("S",), ("S",), "Hint.")),
+            "process names a letter twice",
+        ),
     ],
-    ids=["missing type", "extra type", "undeclared letter"],
+    ids=["missing type", "extra type", "undeclared letter", "letter twice"],
 )
 def test_an_ill_formed_category_table_fails_when_the_package_is_built(change, named):
     stride = PACKAGES["stride"]
@@ -338,3 +333,13 @@ def test_an_ill_formed_category_table_fails_when_the_package_is_built(change, na
 
     with pytest.raises(FrameworkPackageError, match=named):
         replace(stride, element_categories=_categories_by_type(rows))
+
+
+def test_a_category_declared_twice_fails_when_the_package_is_built():
+    stride = PACKAGES["stride"]
+    table = stride.element_categories
+    assert table is not None
+    twice = replace(table, categories=(*table.categories, table.categories[0]))
+
+    with pytest.raises(FrameworkPackageError, match="categories repeat S"):
+        replace(stride, element_categories=twice)

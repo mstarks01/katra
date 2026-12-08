@@ -37,6 +37,7 @@ from katra.frameworks.stride.record import (
     STRIDE_CATEGORIES,
     STRIDE_VERSION,
     DraftThreat,
+    StrideCategory,
 )
 from katra.frameworks.stride.rules import PREDICATE_READERS, RULES
 from katra.system_model import ELEMENT_TYPE_NOUNS, SystemModel
@@ -211,6 +212,11 @@ def _element_categories() -> ElementCategories:
         ELEMENT_TYPE_NOUNS[prefix] for prefix in ("entity", "process", "store", "flow")
     )
     consider = "Threat categories to consider for"
+
+    def letters(*lanes: StrideCategory) -> tuple[str, ...]:
+        return tuple(CATEGORY_LETTERS[lane] for lane in lanes)
+
+    logs = letters("repudiation")
     return ElementCategories(
         categories=tuple(
             ThreatCategory(letter=CATEGORY_LETTERS[lane], name=lane.replace("-", " "))
@@ -219,19 +225,21 @@ def _element_categories() -> ElementCategories:
         by_type=MappingProxyType(
             {
                 "external_entity": TypeCategories(
-                    letters=("S", "R"),
+                    letters=letters("spoofing", "repudiation"),
                     conditional=(),
                     hint=f"{consider} an {entity}. Its other threats go on its {flow}s.",
                 ),
                 "process": TypeCategories(
-                    letters=tuple(CATEGORY_LETTERS[lane] for lane in STRIDE_CATEGORIES),
+                    letters=letters(*STRIDE_CATEGORIES),
                     conditional=(),
                     hint=f"{consider} a {process}.",
                 ),
                 "data_store": TypeCategories(
-                    letters=("T", "I", "D"),
-                    conditional=("R",),
-                    hint=f"{consider} a {store}. R applies when it holds logs.",
+                    letters=letters(
+                        "tampering", "information-disclosure", "denial-of-service"
+                    ),
+                    conditional=logs,
+                    hint=f"{consider} a {store}. {logs[0]} applies when it holds logs.",
                 ),
                 "unknown": TypeCategories(
                     letters=(),
