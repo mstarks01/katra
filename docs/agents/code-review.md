@@ -116,6 +116,10 @@ that design. Before the merge of each pull request that changes a code path,
 a second reader reads the diff against the standards. That reader is a
 sub-task or a person who did not write the diff.
 
+A pull request that changes only corpus files (`evals/corpus/`,
+`evals/review/submissions/`) or only Markdown prose needs no second reader.
+A change under `tests/` is a code path, so it needs the second reader.
+
 Give the reader only these inputs:
 
 - the diff of the pull request head, and the files it touches;
