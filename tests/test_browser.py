@@ -9157,7 +9157,10 @@ UNEXPECTED_ANSWER = "The service did not answer as expected."
         ),
         ({"next": "//idp.example/authorize"}, None, None),
         ({"next": "/\\idp.example/authorize"}, None, None),
-        ({"next": "https:///authorize"}, None, "https:///authorize"),
+        ({"next": "https:///authorize"}, None, "https://authorize/"),
+        ({"next": "https:authorize"}, None, "https://authorize/"),
+        ({"next": "https:/authorize"}, None, "https://authorize/"),
+        ({"next": "https:evil.example"}, None, "https://evil.example/"),
         ({"next": "http://idp.example/authorize"}, None, None),
         ({"next": "javascript:alert(1)"}, None, None),
         ({"next": "/\t/evil.example"}, None, None),
@@ -9173,18 +9176,23 @@ UNEXPECTED_ANSWER = "The service did not answer as expected."
     ],
 )
 def test_next_of_reads_each_shape_of_a_next_answer(login_pages, body, path, provider):
-    """``nextOf`` gives a ``next`` that is a path of this site, and an https
-    URL only where the answer starts a login through a provider. It gives
-    null for each other shape."""
+    """``nextOf`` gives the URL that the parser reads from a ``next``: a path
+    of this site, as an absolute URL of its origin, and an https URL only
+    where the answer starts a login through a provider. It gives null for
+    each other shape."""
     page, errors = login_pages
     page.goto("/login")
 
     read = page.evaluate(
         "(body) => [nextOf(body), nextOf(body, {provider: true})]", body
     )
+    origin = page.evaluate("() => location.origin")
+
+    def url(value):
+        return origin + value if value and value.startswith("/") else value
 
     assert errors == []
-    assert read == [path, provider]
+    assert read == [url(path), url(provider)]
 
 
 @pytest.mark.parametrize(
