@@ -72,7 +72,7 @@ Otherwise set `outcome` to `dfd`, and write these items.
    outside the drawn system, `process` for a component that does work,
    `data_store` for a database, a queue, a bucket or a file store, else
    `unknown`. A server, a host, a switch, a router, a firewall, a load
-   balancer or a WAF drawn as a box is a `process`.
+   balancer or a WAF drawn as a box that holds no other item is a `process`.
 3. A group for each box or area that holds other items. Its `kind` is
    `trust_zone` where the image draws or names a trust boundary, a network
    zone, a VPC, a subnet, a DMZ, a cloud account or a host. Every other group is
