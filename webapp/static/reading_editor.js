@@ -599,10 +599,10 @@ function mountReadingEditor(container, reading, {
     "file server", "file share", "mail server", "database", "DB",
   ];
   const STORE_WORD = new RegExp(`\\b(?:${STORE_WORDS.join("|")})\\b`, "i");
-  // Whether a data flow either way joins the element `e` to a data store in
-  // its own trust boundary, or to an unplaced one where `e` is unplaced: the
-  // person split the store off.
-  const storeBeside = e => flows.some(f => [[f.source, f.destination], [f.destination, f.source]].some(
+  // Whether a data flow either way joins the element `e` in a trust boundary
+  // to a data store in that same trust boundary: the person split the store
+  // off. An unplaced data store is on no stated host, so it is never beside.
+  const storeBeside = e => e.boundary !== null && flows.some(f => [[f.source, f.destination], [f.destination, f.source]].some(
     ([mine, other]) => mine.kind === "element" && mine.key === e.key && other.kind === "element"
       && elementBy(other.key).type === "data_store" && elementBy(other.key).boundary === e.boundary));
   const mayStore = e => e.type === "process" && [e.name, e.technology].some(text => STORE_WORD.test(text))

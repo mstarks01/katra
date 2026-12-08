@@ -3976,10 +3976,10 @@ def test_the_check_list_names_an_unplaced_element_between_trust_boundaries(brows
 def test_the_check_list_names_a_process_that_may_also_store_data(browser):
     """A process whose name or technology holds a word of a data store
     product or role, as a whole word in any case, gets a note in the list to
-    check that it may also store data. A process that a data flow either way
-    joins to a data store in its own trust boundary, or to an unplaced one
-    where it is unplaced, gets none, and so does an element of another
-    type."""
+    check that it may also store data. A process in a trust boundary that a
+    data flow either way joins to a data store in the same trust boundary
+    gets none, and so does an element of another type. An unplaced process
+    keeps the note beside an unplaced data store."""
 
     def zone(name):
         return {"name": name, "name_stated": True, "origin": "read"}
@@ -4047,7 +4047,7 @@ def test_the_check_list_names_a_process_that_may_also_store_data(browser):
     )
     noted = [row for row in rows if "may also store data" in row]
     assert noted == [
-        f"{name}{note}" for name in ("Orders DB", "Billing", "File Server")
+        f"{name}{note}" for name in ("Orders DB", "Billing", "File Server", "Cache DB")
     ]
 
 
