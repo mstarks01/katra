@@ -4060,8 +4060,7 @@ _STRIDE_SQUARES = """() => {
       [...square.classList].filter(name => name !== 'stride-square').sort().join(' ')])),
     titles: [...box.children].map(square => square.title),
     hint: document.querySelector('.reading-stride .reading-note').textContent,
-    note: note.textContent || null,
-    live: note.getAttribute('aria-live'),
+    note: note ? note.textContent : null,
   };
 }"""
 
@@ -4080,18 +4079,36 @@ def test_the_stride_squares_compare_a_type_with_the_type_at_selection(browser):
     categories of its type, with R dashed for a data store. After a type
     change, a category of the type at selection that the new type lacks is
     marked and a category that it adds is ringed, and a polite live note
-    names them. The type at selection stays through each re-render and
-    resets when the person selects another element or no element."""
+    names them. A status region outside the panel, the same node through
+    each draw, holds the note for a screen reader. The type at selection
+    stays through each re-render and resets when the person selects another
+    element or no element."""
     page, errors = _editor_page(browser, _reading())
+    spoken = []
+
+    def live():
+        return page.evaluate(
+            """() => {
+              const node = document.querySelector('[aria-live]');
+              if (!node) return null;
+              return [node.mark, node.getAttribute('role'),
+                node.getAttribute('aria-live'), Boolean(node.closest('.reading-selected')),
+                document.querySelectorAll('[aria-live]').length, node.textContent];
+            }"""
+        )
 
     def shown(name, kind=None):
         if name:
             page.click(_element_at(name))
         if kind:
             page.select_option('#host [data-field="type"]', kind)
-        return page.evaluate(_STRIDE_SQUARES)
+        squares = page.evaluate(_STRIDE_SQUARES)
+        spoken.append((live(), squares["note"]))
+        return squares
 
-    process = shown("Web app")
+    page.click(_element_at("Web app"))
+    page.evaluate("document.querySelector('[aria-live]').mark = 'first'")
+    process = shown(None)
     as_store = shown(None, "data_store")
     as_entity = shown(None, "external_entity")
     as_unknown = shown(None, "unknown")
@@ -4101,19 +4118,23 @@ def test_the_stride_squares_compare_a_type_with_the_type_at_selection(browser):
     page.focus(_element_at("Browser"))
     page.keyboard.press("Escape")
     panel_hidden = page.locator(".reading-selected").is_hidden()
+    live_hidden = live()
     again = shown("Browser")
     unknown = shown("Box 1")
     unknown_as_store = shown(None, "data_store")
     page.close()
 
     assert errors == []
+    assert [said for said, _ in spoken] == [
+        ["first", "status", "polite", False, 1, note or ""] for _, note in spoken
+    ]
+    assert live_hidden == ["first", "status", "polite", False, 1, ""]
     assert process == {
         "label": "STRIDE categories: S, T, R, I, D, E",
         "squares": dict.fromkeys("STRIDE", "on"),
         "titles": _STRIDE_TITLES,
         "hint": "STRIDE categories to consider for a process.",
         "note": None,
-        "live": "polite",
     }
     assert as_store["label"] == (
         "STRIDE categories: T, I, D; conditional: R; lost: S, E"
@@ -4163,7 +4184,6 @@ def test_the_stride_squares_compare_a_type_with_the_type_at_selection(browser):
             " T (tampering), R (repudiation), I (information disclosure),"
             " D (denial of service), E (elevation of privilege) for this element."
         ),
-        "live": "polite",
     }
     assert entity["squares"] == {
         "S": "on",
@@ -4214,7 +4234,6 @@ def test_the_stride_squares_compare_a_type_with_the_type_at_selection(browser):
             " categories. Choose a type."
         ),
         "note": None,
-        "live": "polite",
     }
     assert unknown_as_store["squares"] == {
         "S": "",

@@ -149,7 +149,9 @@ function mountReadingEditor(container, reading, {
   // the squares compare its type with this one. A re-render keeps it, and a
   // new selection sets it again.
   let typeAtSelection = null;
-  const strideNote = html("p", { class: "stride-change", "aria-live": "polite" });
+  // The note of a type change for the selected element, which `strideOf`
+  // writes at each draw of the panel and `showPanels` gives the live region.
+  let strideNote = "";
 
   const elementBy = key => elements.find(e => e.key === key);
   const boundaryBy = key => boundaries.find(b => b.key === key);
@@ -328,7 +330,11 @@ function mountReadingEditor(container, reading, {
   const confirmReason = html("p", { class: "reading-refusal", id: `reading-refusal-${Math.random().toString(36).slice(2)}` });
   const confirmButton = html("button", { type: "button", class: "primary", "aria-describedby": confirmReason.id,
     on: { click: () => { if (!refusal()) onConfirm(edited()); } } }, "Confirm");
-  const root = html("div", { class: "reading-editor" }, tools, figure, legend, selectedPanel, checkPanel,
+  // The live region of the note of a type change. It stays in one place in
+  // the editor, outside the panel that each draw builds again, so a screen
+  // reader reads each new text.
+  const strideLive = html("p", { class: "sr-only stride-live", role: "status", "aria-live": "polite" });
+  const root = html("div", { class: "reading-editor" }, tools, figure, legend, selectedPanel, strideLive, checkPanel,
     confirmNote ? html("p", { class: "hint reading-confirm-note" }, confirmNote) : null,
     html("div", { class: "reading-confirm" }, confirmButton, confirmReason));
   container.replaceChildren(root);
@@ -571,11 +577,7 @@ function mountReadingEditor(container, reading, {
       ? `${as}, STRIDE no longer lists ${named(lost)} for this element, and now also lists ${named(gained)}.`
       : lost.length ? `${as}, STRIDE no longer lists ${named(lost)} for this element.`
         : gained.length ? `${as}, STRIDE also lists ${named(gained)}.` : "";
-    // The note is one node for the life of the editor, so a screen reader
-    // reads each new text of its live region. Each draw of the panel moves it
-    // into the new panel and sets its text only where the text changes.
-    strideNote.className = `stride-change${lost.length ? " lost" : gained.length ? " gained" : ""}`;
-    if (strideNote.textContent !== text) strideNote.textContent = text;
+    strideNote = text;
     const label = [
       `STRIDE categories: ${stride.split("").join(", ") || "none"}`,
       conditional && `conditional: ${conditional.split("").join(", ")}`,
@@ -584,7 +586,8 @@ function mountReadingEditor(container, reading, {
     ].filter(Boolean).join("; ");
     return html("div", { class: "reading-stride" },
       html("div", { class: "stride-squares", role: "img", "aria-label": label }, Object.keys(STRIDE).map(square)),
-      html("p", { class: "reading-note" }, hint), strideNote);
+      html("p", { class: "reading-note" }, hint),
+      text ? html("p", { class: `stride-change ${lost.length ? "lost" : "gained"}` }, text) : null);
   };
 
   const editorOf = item => {
@@ -714,8 +717,10 @@ function mountReadingEditor(container, reading, {
       ? document.activeElement.dataset.field : null;
     if (selected?.kind !== "element") typeAtSelection = null;
     else if (typeAtSelection?.key !== selected.key) typeAtSelection = { key: selected.key, type: elementBy(selected.key).type };
+    strideNote = "";
     selectedPanel.hidden = !selected;
     selectedPanel.replaceChildren(...(selected ? editorOf(selected) : []));
+    if (strideLive.textContent !== strideNote) strideLive.textContent = strideNote;
     if (focused) {
       const again = selectedPanel.querySelector(`[data-field="${CSS.escape(focused)}"]`);
       if (again) again.focus({ preventScroll: true });
