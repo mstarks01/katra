@@ -7,7 +7,7 @@
 <script nonce="__CSP_NONCE__"><!--theme--></script>
 <style nonce="__CSP_NONCE__"><!--workspace_style-->
   .notice { border-left:3px solid var(--accent); background:var(--soft); padding:10px 14px; margin:12px 0; border-radius:4px; }
-  .controls-table-wrap { overflow-x:auto; margin-top:16px; }
+  .controls-table-wrap { margin-top:16px; }
   table.controls { display:table; width:100%; min-width:640px; border-collapse:collapse; font-size:14px; }
   table.controls th, table.controls td { min-width:0; text-align:left; padding:12px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
   table.controls th:first-child, table.controls td:first-child { width:32px; padding-left:0; }
@@ -103,7 +103,7 @@
       <div id="editor"></div>
       <div class="analysis-filters"><div><label class="field-label" for="controls-search">Find a Control</label><input type="search" id="controls-search" placeholder="Search by name, what it protects or a unit"></div><div><label class="field-label" for="controls-kind">Protects</label><select id="controls-kind"><option value="">All kinds</option></select></div><div><label class="field-label" for="controls-framework">Framework</label><select id="controls-framework"><option value="">All frameworks</option></select></div></div>
       <div class="analysis-actions"><button type="button" id="delete-selected" class="danger" disabled>Delete selected</button></div>
-      <div class="controls-table-wrap">
+      <div class="controls-table-wrap table-scroll">
         <table class="controls" id="controls-table" hidden>
           <thead><tr><th scope="col"><input type="checkbox" id="select-shown" aria-label="Select all shown Controls"></th><th scope="col" class="name-cell" data-sort="name" aria-sort="none"><button type="button">Name</button></th><th scope="col" class="wide-only">Protects</th><th scope="col" class="wide-only">Covers</th><th scope="col" class="wide-only">Evidence</th><th scope="col" data-sort="updated" aria-sort="descending"><button type="button">Updated</button></th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
           <tbody id="controls-list"></tbody>

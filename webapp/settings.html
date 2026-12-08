@@ -7,7 +7,6 @@
 <script nonce="__CSP_NONCE__"><!--theme--></script>
 <style nonce="__CSP_NONCE__"><!--workspace_style-->
   .settings-search { max-width:24rem; margin-bottom:16px; }
-  .table-wrap { overflow-x:auto; }
   table.settings { display:table; width:100%; border-collapse:collapse; font-size:13px; }
   table.settings th, table.settings td { text-align:left; padding:8px; vertical-align:top;
     border-bottom:1px solid var(--line); overflow-wrap:anywhere; }
@@ -54,7 +53,7 @@
       <div class="settings-layout">
         <div>
           <input type="search" id="settings-search" class="settings-search" placeholder="Name of a setting">
-          <div class="table-wrap">
+          <div class="table-scroll">
             <table class="settings">
               <thead><tr><th scope="col">Setting</th><th scope="col">Value</th><th scope="col">Source</th></tr></thead>
               <tbody id="settings-rows"></tbody>
