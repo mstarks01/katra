@@ -973,7 +973,7 @@ def _client_script_loads() -> list[tuple[str, list[str]]]:
 
 
 def test_each_page_that_loads_sidebar_js_loads_service_answer_js():
-    """"Log out" in sidebar.js reads the ``next`` of its answer through
+    """ "Log out" in sidebar.js reads the ``next`` of its answer through
     ``nextOf``, so each call of ``client_scripts`` that names sidebar.js
     names service_answer.js too."""
     loads = _client_script_loads()

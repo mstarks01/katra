@@ -9150,8 +9150,11 @@ UNEXPECTED_ANSWER = "The service did not answer as expected."
     [
         ({"next": "/"}, "/", "/"),
         ({"next": "/account#end-others"}, "/account#end-others", "/account#end-others"),
-        ({"next": "https://idp.example/authorize?state=s"}, None,
-         "https://idp.example/authorize?state=s"),
+        (
+            {"next": "https://idp.example/authorize?state=s"},
+            None,
+            "https://idp.example/authorize?state=s",
+        ),
         ({"next": "//idp.example/authorize"}, None, None),
         ({"next": "/\\idp.example/authorize"}, None, None),
         ({"next": "https:///authorize"}, None, None),
@@ -9180,7 +9183,8 @@ def test_next_of_reads_each_shape_of_a_next_answer(login_pages, body, path, prov
 
 
 @pytest.mark.parametrize(
-    "body", [{}, {"next": 5}, {"next": "//idp.example"}, {"next": "javascript:alert(1)"}]
+    "body",
+    [{}, {"next": 5}, {"next": "//idp.example"}, {"next": "javascript:alert(1)"}],
 )
 def test_a_provider_answer_with_a_next_of_another_shape_stays_on_the_login_page(
     login_pages, body
