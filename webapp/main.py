@@ -560,6 +560,10 @@ _NO_FRAMEWORK = (
 #: hidden submit still submits by the Enter key; a disabled one does not.
 _SUBMIT_OFF = " disabled"
 
+#: The attribute of the box of a framework whose element types select its
+#: lanes. The diagram review of the form (``form_diagrams.js``) reads it.
+_ELEMENT_CATEGORIES = " data-element-categories"
+
 
 def _framework_fields(frameworks: Sequence[FrameworkName]) -> str:
     """The picker: a checkbox per framework that the caller can run, and a
@@ -587,9 +591,7 @@ def _framework_fields(frameworks: Sequence[FrameworkName]) -> str:
             for field, annotation in _option_fields(name)
         )
         categories = (
-            " data-element-categories"
-            if package_for(name).lanes_by_element_type
-            else ""
+            _ELEMENT_CATEGORIES if package_for(name).lanes_by_element_type else ""
         )
         rows.append(
             f'<div class="pick"><label><input type="checkbox" name="framework"'
