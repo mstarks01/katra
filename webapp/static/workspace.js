@@ -120,7 +120,6 @@ const workspace = (() => {
   const askStop = (run) => confirmAction({
     title: `Stop “${run.name}”?`,
     body: "The run ends at once and makes no report, and it cannot start again. The tokens that it used stay counted.",
-    keep: "A stopped follow-up gives its questions back, so you can answer them again.",
     action: "Stop the analysis",
   });
   const stopRun = async (run) => {
@@ -363,9 +362,11 @@ const workspace = (() => {
     library();
   });
   el("stop-run").addEventListener("click", async () => {
-    if (!await askStop(current)) return;
+    // The question waits for the person, so the run is fixed before it.
+    const run = current;
+    if (!await askStop(run)) return;
     el("stop-run").disabled = true;
-    const {ended, text} = await stopRun(current);
+    const {ended, text} = await stopRun(run);
     el("stop-run").disabled = false;
     // The list may show this run's Stop, held off while the stop ran.
     if (!el("library-panel").hidden) await library();
