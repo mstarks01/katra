@@ -531,7 +531,7 @@ def framework_named_identifiers() -> dict[str, set[str]]:
 #: The tree of :data:`~tests.source_tree.PYTHON` a browser gets its words from:
 #: markup assigned to a module-level name, the ``title=`` an app is constructed
 #: with, the standalone templates, and the string and template literals of each
-#: client script under ``webapp/static``.
+#: client script.
 PAGES = "webapp"
 
 #: A comment inside a page's own script or style. Skipped for the reason the
@@ -647,8 +647,12 @@ def script_strings(source: str) -> list[tuple[int, str]]:
         elif char == "}" and holes and holes[-1] == 0:
             holes.pop()
             index = template_text(index + 1)
+        elif source.startswith(("++", "--"), index):
+            index, previous = index + 2, "operand"
         elif word := _WORD.match(source, index):
-            index, previous = word.end(), word.group()
+            # A property name after a ``.`` is never a keyword.
+            name = "operand" if previous == "." else word.group()
+            index, previous = word.end(), name
         else:
             if holes and char in "{}":
                 holes[-1] += 1 if char == "{" else -1
@@ -1225,6 +1229,10 @@ const double = "double \"quoted\"";
 const quote = /["'`]\/[/]/g.test(single) ? 6 / 2 : 1;
 const template = `before ${double.replace(/'/, "inner")} after
 second line ${ { key: `nested` }.key }`;
+let n = i++ / 2 + "after an increment" + x / 3;
+const halved = obj.in / 2; const y = "after a property" / 1;
+const ratio = (a) / b + "after a paren" + [a][0] / 2 + "after a bracket" + c / 3;
+function f() { return /"/.test(single) ? "kept" : 0; }
 """
 
 
@@ -1238,6 +1246,11 @@ def test_the_script_lexer_reads_each_shape():
         (7, " after"),
         (8, "second line "),
         (8, "nested"),
+        (9, "after an increment"),
+        (10, "after a property"),
+        (11, "after a paren"),
+        (11, "after a bracket"),
+        (12, "kept"),
     ]
 
 
