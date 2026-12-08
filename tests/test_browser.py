@@ -4133,7 +4133,7 @@ def test_the_stride_squares_compare_a_type_with_the_type_at_selection(browser):
         "label": "STRIDE categories: S, T, R, I, D, E",
         "squares": dict.fromkeys("STRIDE", "on"),
         "titles": _STRIDE_TITLES,
-        "hint": "STRIDE categories to consider for a process.",
+        "hint": "Threat categories to consider for a process.",
         "note": None,
     }
     assert as_store["label"] == (
@@ -4148,7 +4148,7 @@ def test_the_stride_squares_compare_a_type_with_the_type_at_selection(browser):
         "E": "lost",
     }
     assert as_store["hint"] == (
-        "STRIDE categories to consider for a data store. R applies when it holds logs."
+        "Threat categories to consider for a data store. R applies when it holds logs."
     )
     assert as_store["note"] == (
         "As a data store, STRIDE no longer lists S (spoofing),"
@@ -4163,7 +4163,7 @@ def test_the_stride_squares_compare_a_type_with_the_type_at_selection(browser):
         "E": "lost",
     }
     assert as_entity["hint"] == (
-        "STRIDE categories to consider for an external entity."
+        "Threat categories to consider for an external entity."
         " Its other threats go on its data flows."
     )
     assert as_entity["note"] == (
@@ -4176,7 +4176,7 @@ def test_the_stride_squares_compare_a_type_with_the_type_at_selection(browser):
         "squares": dict.fromkeys("STRIDE", "lost"),
         "titles": _STRIDE_TITLES,
         "hint": (
-            'With the type "Type not sure", this element gets no STRIDE'
+            'With the type "Type not sure", this element gets no threat'
             " categories. Choose a type."
         ),
         "note": (
@@ -4230,7 +4230,7 @@ def test_the_stride_squares_compare_a_type_with_the_type_at_selection(browser):
         "squares": dict.fromkeys("STRIDE", ""),
         "titles": _STRIDE_TITLES,
         "hint": (
-            'With the type "Type not sure", this element gets no STRIDE'
+            'With the type "Type not sure", this element gets no threat'
             " categories. Choose a type."
         ),
         "note": None,

@@ -64,16 +64,16 @@ function mountReadingEditor(container, reading, {
   const TYPES = {
     "external_entity": { field: "external_entities", kind: "entity", stride: "SR", conditional: "",
       as: `As an ${kindNouns.entity}`,
-      hint: `STRIDE categories to consider for an ${kindNouns.entity}. Its other threats go on its ${kindNouns.flow}s.` },
+      hint: `Threat categories to consider for an ${kindNouns.entity}. Its other threats go on its ${kindNouns.flow}s.` },
     "process": { field: "processes", kind: "process", stride: "STRIDE", conditional: "",
       as: `As a ${kindNouns.process}`,
-      hint: `STRIDE categories to consider for a ${kindNouns.process}.` },
+      hint: `Threat categories to consider for a ${kindNouns.process}.` },
     "data_store": { field: "data_stores", kind: "store", stride: "TID", conditional: "R",
       as: `As a ${kindNouns.store}`,
-      hint: `STRIDE categories to consider for a ${kindNouns.store}. R applies when it holds logs.` },
+      hint: `Threat categories to consider for a ${kindNouns.store}. R applies when it holds logs.` },
     "unknown": { field: "unknowns", kind: "unknown", stride: "", conditional: "",
       as: notSure,
-      hint: `${notSure}, this element gets no STRIDE categories. Choose a type.` },
+      hint: `${notSure}, this element gets no threat categories. Choose a type.` },
   };
   // The STRIDE categories, by letter, in the order of the squares.
   const STRIDE = {
@@ -333,7 +333,7 @@ function mountReadingEditor(container, reading, {
   // The live region of the note of a type change. It stays in one place in
   // the editor, outside the panel that each draw builds again, so a screen
   // reader reads each new text.
-  const strideLive = html("p", { class: "sr-only stride-live", role: "status", "aria-live": "polite" });
+  const strideLive = html("p", { class: "sr-only", role: "status", "aria-live": "polite" });
   const root = html("div", { class: "reading-editor" }, tools, figure, legend, selectedPanel, strideLive, checkPanel,
     confirmNote ? html("p", { class: "hint reading-confirm-note" }, confirmNote) : null,
     html("div", { class: "reading-confirm" }, confirmButton, confirmReason));
