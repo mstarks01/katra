@@ -4051,6 +4051,218 @@ def test_the_check_list_names_a_process_that_may_also_store_data(browser):
     ]
 
 
+_STRIDE_SQUARES = """() => {
+  const box = document.querySelector('.stride-squares');
+  const note = document.querySelector('.stride-change');
+  return {
+    label: box.getAttribute('aria-label'),
+    squares: Object.fromEntries([...box.children].map(square => [square.textContent,
+      [...square.classList].filter(name => name !== 'stride-square').sort().join(' ')])),
+    titles: [...box.children].map(square => square.title),
+    hint: document.querySelector('.reading-stride .reading-note').textContent,
+    note: note ? note.textContent : null,
+  };
+}"""
+
+_STRIDE_TITLES = [
+    "spoofing",
+    "tampering",
+    "repudiation",
+    "information disclosure",
+    "denial of service",
+    "elevation of privilege",
+]
+
+
+def test_the_stride_squares_compare_a_type_with_the_type_at_selection(browser):
+    """Under the type of the selected element, six squares fill the STRIDE
+    categories of its type, with R dashed for a data store. After a type
+    change, a category of the type at selection that the new type lacks is
+    marked and a category that it adds is ringed, and a polite live note
+    names them. A status region outside the panel, the same node through
+    each draw, holds the note for a screen reader. The type at selection
+    stays through each re-render and resets when the person selects another
+    element or no element."""
+    page, errors = _editor_page(browser, _reading())
+    spoken = []
+
+    def live():
+        return page.evaluate(
+            """() => {
+              const node = document.querySelector('[aria-live]');
+              if (!node) return null;
+              return [node.mark, node.getAttribute('role'),
+                node.getAttribute('aria-live'), Boolean(node.closest('.reading-selected')),
+                document.querySelectorAll('[aria-live]').length, node.textContent];
+            }"""
+        )
+
+    def shown(name, kind=None):
+        if name:
+            page.click(_element_at(name))
+        if kind:
+            page.select_option('#host [data-field="type"]', kind)
+        squares = page.evaluate(_STRIDE_SQUARES)
+        spoken.append((live(), squares["note"]))
+        return squares
+
+    page.click(_element_at("Web app"))
+    page.evaluate("document.querySelector('[aria-live]').mark = 'first'")
+    process = shown(None)
+    as_store = shown(None, "data_store")
+    as_entity = shown(None, "external_entity")
+    as_unknown = shown(None, "unknown")
+    entity = shown("Browser")
+    entity_as_store = shown(None, "data_store")
+    entity_as_process = shown(None, "process")
+    page.focus(_element_at("Browser"))
+    page.keyboard.press("Escape")
+    panel_hidden = page.locator(".reading-selected").is_hidden()
+    live_hidden = live()
+    again = shown("Browser")
+    unknown = shown("Box 1")
+    unknown_as_store = shown(None, "data_store")
+    store_as_entity = shown("Orders", "external_entity")
+    page.close()
+
+    assert errors == []
+    assert [said for said, _ in spoken] == [
+        ["first", "status", "polite", False, 1, note or ""] for _, note in spoken
+    ]
+    assert live_hidden == ["first", "status", "polite", False, 1, ""]
+    assert process == {
+        "label": "Threat categories: S, T, R, I, D, E",
+        "squares": dict.fromkeys("STRIDE", "on"),
+        "titles": _STRIDE_TITLES,
+        "hint": "Threat categories to consider for a process.",
+        "note": None,
+    }
+    assert as_store["label"] == (
+        "Threat categories: T, I, D; conditional: R; lost: S, E"
+    )
+    assert as_store["squares"] == {
+        "S": "lost",
+        "T": "on",
+        "R": "conditional",
+        "I": "on",
+        "D": "on",
+        "E": "lost",
+    }
+    assert as_store["hint"] == (
+        "Threat categories to consider for a data store. R applies when it holds logs."
+    )
+    assert as_store["note"] == (
+        "As a data store, this element no longer gets S (spoofing)"
+        " and E (elevation of privilege)."
+    )
+    assert as_entity["squares"] == {
+        "S": "on",
+        "T": "lost",
+        "R": "on",
+        "I": "lost",
+        "D": "lost",
+        "E": "lost",
+    }
+    assert as_entity["hint"] == (
+        "Threat categories to consider for an external entity."
+        " Its other threats go on its data flows."
+    )
+    assert as_entity["note"] == (
+        "As an external entity, this element no longer gets T (tampering),"
+        " I (information disclosure), D (denial of service)"
+        " and E (elevation of privilege)."
+    )
+    assert as_unknown == {
+        "label": "Threat categories: none; lost: S, T, R, I, D, E",
+        "squares": dict.fromkeys("STRIDE", "lost"),
+        "titles": _STRIDE_TITLES,
+        "hint": (
+            'With the type "Type not sure", this element gets no threat'
+            " categories. Choose a type."
+        ),
+        "note": (
+            'With the type "Type not sure", this element no longer gets S (spoofing),'
+            " T (tampering), R (repudiation), I (information disclosure),"
+            " D (denial of service) and E (elevation of privilege)."
+        ),
+    }
+    assert entity["squares"] == {
+        "S": "on",
+        "T": "",
+        "R": "on",
+        "I": "",
+        "D": "",
+        "E": "",
+    }
+    assert entity["note"] is None
+    assert entity_as_store["label"] == (
+        "Threat categories: T, I, D; conditional: R; lost: S; gained: T, I, D"
+    )
+    assert entity_as_store["squares"] == {
+        "S": "lost",
+        "T": "gained on",
+        "R": "conditional",
+        "I": "gained on",
+        "D": "gained on",
+        "E": "",
+    }
+    assert entity_as_store["note"] == (
+        "As a data store, this element no longer gets S (spoofing);"
+        " it now also gets T (tampering), I (information disclosure)"
+        " and D (denial of service)."
+    )
+    assert entity_as_process["squares"] == {
+        "S": "on",
+        "T": "gained on",
+        "R": "on",
+        "I": "gained on",
+        "D": "gained on",
+        "E": "gained on",
+    }
+    assert entity_as_process["note"] == (
+        "As a process, this element also gets T (tampering), I (information disclosure),"
+        " D (denial of service) and E (elevation of privilege)."
+    )
+    assert panel_hidden
+    assert again["squares"] == dict.fromkeys("STRIDE", "on")
+    assert again["note"] is None
+    assert unknown == {
+        "label": "Threat categories: none",
+        "squares": dict.fromkeys("STRIDE", ""),
+        "titles": _STRIDE_TITLES,
+        "hint": (
+            'With the type "Type not sure", this element gets no threat'
+            " categories. Choose a type."
+        ),
+        "note": None,
+    }
+    assert unknown_as_store["squares"] == {
+        "S": "",
+        "T": "gained on",
+        "R": "conditional gained",
+        "I": "gained on",
+        "D": "gained on",
+        "E": "",
+    }
+    assert unknown_as_store["note"] == (
+        "As a data store, this element also gets T (tampering), R (repudiation),"
+        " I (information disclosure) and D (denial of service)."
+    )
+    assert store_as_entity["squares"] == {
+        "S": "gained on",
+        "T": "lost",
+        "R": "on",
+        "I": "lost",
+        "D": "lost",
+        "E": "",
+    }
+    assert store_as_entity["note"] == (
+        "As an external entity, this element no longer gets T (tampering),"
+        " I (information disclosure) and D (denial of service);"
+        " it now also gets S (spoofing)."
+    )
+
+
 def test_the_reading_editor_uses_the_stride_terms(browser):
     """The editor names an element, a data flow and a trust boundary in the
     STRIDE terms, an element with no trust boundary is under "No trust
