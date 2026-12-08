@@ -38,6 +38,26 @@ to the architecture review, not to the fix. Before an architecture review, read
 the section "For the architecture review" of that tag's message, and start from
 those modules. See `docs/agents/code-review.md`.
 
+### Merge gate
+
+Before you merge a pull request, do two reads of its pushed head. Write a
+marker for each read, each in its own command, only after the read:
+
+- **Security review.** For a change under `src/` or `webapp/`, run the
+  `security-review` skill on the head. Push a fix for each finding, or show
+  with evidence that the finding is false. Then run
+  `touch ~/.claude/state/security-reviewed/pr-<n>-<full head sha>`.
+- **Standards read.** For a change to a code path, a sub-task that did not
+  write the diff reads it, as `docs/agents/code-review.md` says. Fix or answer
+  each finding. Then run
+  `touch ~/.claude/state/standards-read/pr-<n>-<full head sha>`.
+
+A new head needs two new reads. A line comparison or a `git range-diff` after
+a rebase is not a read. After CI passes, merge with
+`gh pr merge <n> --squash --match-head-commit <sha>`, never with `--auto`. The
+local hook `~/.claude/hooks/require-security-review.sh` refuses a merge that
+has no marker for the head.
+
 ### Triage labels
 
 The five canonical roles, each label string equal to its name: `needs-triage`, `needs-info`,
