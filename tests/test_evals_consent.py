@@ -1075,6 +1075,19 @@ class TestABorrowedMeanCountsTheCasesThatRan:
         assert repriced is not None
         assert repriced[1] == 1
 
+    @pytest.mark.parametrize("mode_output", [None, [1], [{}]])
+    def test_a_lender_whose_mode_output_does_not_read_is_not_priced(
+        self, tmp_path, priced, mode_output
+    ):
+        directory = tmp_path / "baseline"
+        directory.mkdir()
+        document = artifact_document(EVEN_USAGE)
+        document["mode_output"] = mode_output
+        (directory / "sweep.json").write_text(json.dumps(document), encoding="utf-8")
+        routes = {node: ROUTES[tier] for node, tier in TIER_NODES.items()}
+
+        assert consent._reprice(directory, "sweep.json", routes) is None
+
 
 class TestABorrowedArtifactStaysInsideItsBaseline:
     """`artifact` comes off a committed manifest, and a join is not a bound."""

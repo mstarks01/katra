@@ -19,18 +19,22 @@ TIERS = {
     "strong": {"vendor": "anthropic", "model": "claude-sonnet-5"},
 }
 
-#: ``{node: (prompt, cached, completion)}``, summed over two cases.
+#: Each node's usage summed over two cases, a distinct value in each column.
 USAGE = {
-    "analyze_stride_spoofing": (1000, 500, 200),
-    "analyze_stride_tampering": (3000, 1500, 400),
-    "critic_stride": (500, 250, 100),
+    node: dict(zip(token_usage.COLUMNS, counts, strict=True))
+    for node, counts in {
+        "analyze_stride_spoofing": (1000, 500, 200, 60, 1260),
+        "analyze_stride_tampering": (3000, 1500, 400, 140, 3540),
+        "critic_stride": (500, 250, 100, 40, 640),
+    }.items()
 }
 
 
 def sweep(cases: tuple[str, ...] = ("01-a", "02-b"), **fields: Any) -> dict[str, Any]:
     """One record the loader admits, in analysis mode on the STRIDE package."""
-    record = artifact_document(USAGE, cases=cases)
+    record = artifact_document({}, cases=cases)
     record |= {
+        "node_usage": USAGE,
         "mode": "analysis",
         "models": {"tiers_config_version": 9, "tiers": TIERS},
     }
@@ -45,7 +49,9 @@ def write(root: Path, name: str, record: object) -> Path:
 
 
 def read(path: Path) -> token_usage.SweepUsage:
-    sweep = token_usage.read_sweep(path)
+    record = token_usage.read_record(path)
+    assert record is not None, f"{path} holds no node_usage"
+    sweep = token_usage.sweep_usage(record)
     assert sweep is not None, f"{path} reads as no sweep record"
     return sweep
 
@@ -75,11 +81,10 @@ class TestTheReport:
         assert "records 1, cases 2," in out
         assert "(UTC file modification times, not run times)" in out
         lanes = next(line for line in out.splitlines() if "analyze_stride_*" in line)
-        # Two lanes of 4000 prompt tokens in all, over two cases. The fixture
-        # records no reasoning or total tokens.
-        assert lanes.split()[1:] == ["2,000", "1,000", "300", "0", "0"]
+        # Two lanes of 4000 prompt tokens in all, over two cases.
+        assert lanes.split()[1:] == ["2,000", "1,000", "300", "100", "2,400"]
         everything = next(line for line in out.splitlines() if "all nodes" in line)
-        assert everything.split()[2:] == ["2,250", "1,125", "350", "0", "0"]
+        assert everything.split()[2:] == ["2,250", "1,125", "350", "120", "2,720"]
 
     def test_two_groups_print_the_newest_last(self, tmp_path, capsys) -> None:
         old = write(tmp_path, "old.json", sweep(mode="extraction"))
@@ -133,7 +138,7 @@ class TestTheRootIsTheBound:
 
         assert last_line(capsys) == (
             "Sweep records read: 0. Other files skipped: 0."
-            " Records refused by the loader: 0. Matches outside the root refused: 1."
+            " Files refused by the loader: 0. Matches outside the root refused: 1."
         )
 
     def test_an_absolute_pattern_is_refused_in_one_line(self, tmp_path, capsys) -> None:
@@ -184,19 +189,19 @@ class TestEachShape:
         write(tmp_path, "empty.json", sweep(node_usage={}))
         write(tmp_path, "no-cases.json", sweep(cases=()))
         write(tmp_path, "list.json", [1, 2])
-        write(tmp_path, "report.json", {"claims": []})
 
         assert usage(tmp_path) == 0
 
         assert last_line(capsys) == (
-            "Sweep records read: 0. Other files skipped: 5."
-            " Records refused by the loader: 0. Matches outside the root refused: 0."
+            "Sweep records read: 0. Other files skipped: 4."
+            " Files refused by the loader: 0. Matches outside the root refused: 0."
         )
 
     @pytest.mark.parametrize(
         "document",
         [
             pytest.param("{", id="not-json"),
+            pytest.param(json.dumps({"claims": []}), id="no-version"),
             pytest.param("[" * 100_000 + "]" * 100_000, id="deeply-nested"),
             pytest.param(json.dumps(sweep(mode=None)), id="null-mode"),
             pytest.param(json.dumps(sweep(artifact_version=2)), id="old-version"),
@@ -223,7 +228,7 @@ class TestEachShape:
 
         assert last_line(capsys) == (
             "Sweep records read: 1. Other files skipped: 0."
-            " Records refused by the loader: 1. Matches outside the root refused: 0."
+            " Files refused by the loader: 1. Matches outside the root refused: 0."
         )
 
     def test_a_node_outside_every_framework_keeps_its_name(self) -> None:

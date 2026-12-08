@@ -626,6 +626,7 @@ def _reprice(
         if not resolved.is_relative_to(directory.resolve()):
             return None
         artifact = load_artifact(resolved)
+        ran = len(artifact.ran_cases())
     except RESOLVE_ERRORS:
         return None
 
@@ -646,7 +647,7 @@ def _reprice(
         calls.append((route, route, usage))
     if not calls:
         return None
-    return price_calls(calls, rates=rates).total_usd, len(artifact.ran_cases())
+    return price_calls(calls, rates=rates).total_usd, ran
 
 
 def _render(estimate: Estimate) -> str:

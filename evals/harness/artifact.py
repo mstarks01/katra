@@ -264,7 +264,15 @@ class EvalArtifact:
         ``cases`` also lists each case that a ``--framework`` selection
         skipped, and a skipped case spends nothing.
         """
-        return frozenset(str(payload["case"]) for payload in self.block("mode_output"))
+        payloads = self.block("mode_output")
+        if not isinstance(payloads, list) or not all(
+            isinstance(payload, Mapping) and "case" in payload for payload in payloads
+        ):
+            raise ProvenanceError(
+                f"{self.path}: mode_output is not a list of entries that each"
+                " name a case"
+            )
+        return frozenset(str(payload["case"]) for payload in payloads)
 
     def failed_cases(self) -> frozenset[str]:
         """The cases this sweep ran and wrote no report for, from ``mode_output``."""
@@ -275,8 +283,7 @@ _MODE: TypeAdapter[SweepMode] = TypeAdapter(SweepMode)
 
 
 class NotAnArtifact(ProvenanceError):
-    """A JSON file that is not a sweep artifact: not an object, or an object
-    with no ``artifact_version``."""
+    """A JSON file whose value is not an object, so it is not a sweep artifact."""
 
 
 def load_artifact(path: Path | str) -> EvalArtifact:
@@ -299,8 +306,6 @@ def load_artifact(path: Path | str) -> EvalArtifact:
 
     if not isinstance(raw, dict):
         raise NotAnArtifact(f"{path}: not an eval artifact (expected a JSON object)")
-    if "artifact_version" not in raw:
-        raise NotAnArtifact(f"{path}: not an eval artifact (no artifact_version)")
 
     version = raw.get("artifact_version")
     if not is_version(version, ARTIFACT_VERSION):

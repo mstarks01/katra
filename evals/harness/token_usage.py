@@ -20,7 +20,7 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Literal, get_args
 
-from evals.harness.artifact import NotAnArtifact, load_artifact
+from evals.harness.artifact import EvalArtifact, NotAnArtifact, load_artifact
 from evals.harness.baseline import usage_of
 from evals.harness.envelope import printable
 from evals.harness.instruments import usage_sum
@@ -36,9 +36,10 @@ DEFAULT_PATTERN = "**/*.json"
 #: The value printed where a record does not hold the field.
 UNRECORDED = "unrecorded"
 
-#: What one file can raise past the loader: the loader's own refusal, a
-#: nesting too deep to parse, and a block of the wrong shape.
-FILE_ERRORS = (*RESOLVE_ERRORS, TypeError, KeyError, AttributeError)
+#: What one record can raise from the loader and its block readers: the
+#: loader's own refusal, a nesting too deep to parse, and a ``node_usage`` of
+#: the wrong shape.
+FILE_ERRORS = (*RESOLVE_ERRORS, TypeError, AttributeError)
 
 #: The token counts printed, each a :class:`~katra.report.TokenUsage` field.
 Column = Literal[
@@ -147,30 +148,43 @@ def models_label(models: object) -> str:
     return "; ".join(parts)
 
 
-def read_sweep(path: Path) -> SweepUsage | None:
-    """The usage of the sweep record at ``path``, or ``None`` for another record.
+@dataclass(frozen=True)
+class Record:
+    """One sweep record as the loader and its block readers give it."""
 
-    ``None`` where the artifact holds no ``node_usage``, an empty one, or ran
-    no case. Raises :class:`~evals.harness.artifact.NotAnArtifact` for a file
-    that is not a sweep record, and an error of :data:`FILE_ERRORS` for a
-    record the loader or a block reader refuses.
+    artifact: EvalArtifact
+    nodes: Mapping[str, TokenUsage]
+    ran: int
+
+
+def read_record(path: Path) -> Record | None:
+    """The sweep record at ``path``, or ``None`` where it holds no ``node_usage``.
+
+    Raises :class:`~evals.harness.artifact.NotAnArtifact` for a JSON value that
+    is not an object, and an error of :data:`FILE_ERRORS` for a record that the
+    loader or a block reader refuses.
     """
     artifact = load_artifact(path)
     if not artifact.carries("node_usage"):
         return None
-    nodes = usage_of(artifact)
-    ran = len(artifact.ran_cases())
-    if not nodes or not ran:
+    return Record(artifact, usage_of(artifact), len(artifact.ran_cases()))
+
+
+def sweep_usage(record: Record) -> SweepUsage | None:
+    """The usage figures of ``record``, or ``None`` where it has none or ran no
+    case."""
+    if not record.nodes or not record.ran:
         return None
+    artifact = record.artifact
     frameworks = (
         artifact.block("frameworks") if artifact.carries("frameworks") else None
     )
     models = artifact.block("models") if artifact.carries("models") else None
     return SweepUsage(
         key=(artifact.mode, frameworks_label(frameworks), models_label(models)),
-        cases=ran,
-        day=datetime.fromtimestamp(path.stat().st_mtime, UTC).date(),
-        nodes=nodes,
+        cases=record.ran,
+        day=datetime.fromtimestamp(artifact.path.stat().st_mtime, UTC).date(),
+        nodes=record.nodes,
     )
 
 
@@ -242,13 +256,14 @@ def command_usage(args: argparse.Namespace) -> int:
     refused = 0
     for path in paths:
         try:
-            sweep = read_sweep(path)
+            record = read_record(path)
         except NotAnArtifact:
             other += 1
             continue
         except FILE_ERRORS:
             refused += 1
             continue
+        sweep = None if record is None else sweep_usage(record)
         if sweep is None:
             other += 1
         else:
@@ -258,7 +273,7 @@ def command_usage(args: argparse.Namespace) -> int:
         lines += [*render_group(key, group), ""]
     lines.append(
         f"Sweep records read: {len(sweeps)}. Other files skipped: {other}."
-        f" Records refused by the loader: {refused}."
+        f" Files refused by the loader: {refused}."
         f" Matches outside the root refused: {outside}."
     )
     print("\n".join(lines))
