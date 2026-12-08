@@ -151,7 +151,7 @@
  "V1.3.6": {
   "scope": "either",
   "form": "choice",
-  "line": "Does {element} check each untrusted destination against an allowlist of schemes, hosts, paths and ports before it calls it?",
+  "line": "Before {element} calls an untrusted destination, does it check it against an allowlist of schemes, hosts, paths and ports and strip unsafe characters?",
   "follow_up": {
    "question": "Where is that allowlist set?",
    "opens_on": "yes"
