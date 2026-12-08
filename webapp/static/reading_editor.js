@@ -52,6 +52,9 @@ function mountReadingEditor(container, reading, {
   };
   const capital = text => text.charAt(0).toUpperCase() + text.slice(1);
 
+  // The noun of each drawing kind, which the type picker also shows.
+  const kindNouns = modelDiagram.kindNouns(typeNouns);
+  const notSure = `With the type "${capital(kindNouns.unknown)}"`;
   // Each element type of a reading (katra.readings.ElementType): the System
   // Model field that the drawing reads, the drawing's kind, and the letters of
   // the STRIDE categories that STRIDE-per-element gives the type. A
@@ -60,17 +63,17 @@ function mountReadingEditor(container, reading, {
   // squares. The hint names the categories to consider, never a finding.
   const TYPES = {
     "external_entity": { field: "external_entities", kind: "entity", stride: "SR", conditional: "",
-      as: `As an ${typeNouns.entity}`,
-      hint: `STRIDE categories to consider for an ${typeNouns.entity}. Its other threats go on its ${typeNouns.flow}s.` },
+      as: `As an ${kindNouns.entity}`,
+      hint: `STRIDE categories to consider for an ${kindNouns.entity}. Its other threats go on its ${kindNouns.flow}s.` },
     "process": { field: "processes", kind: "process", stride: "STRIDE", conditional: "",
-      as: `As a ${typeNouns.process}`,
-      hint: `STRIDE categories to consider for a ${typeNouns.process}.` },
+      as: `As a ${kindNouns.process}`,
+      hint: `STRIDE categories to consider for a ${kindNouns.process}.` },
     "data_store": { field: "data_stores", kind: "store", stride: "TID", conditional: "R",
-      as: `As a ${typeNouns.store}`,
-      hint: `STRIDE categories to consider for a ${typeNouns.store}. R applies when it holds logs.` },
+      as: `As a ${kindNouns.store}`,
+      hint: `STRIDE categories to consider for a ${kindNouns.store}. R applies when it holds logs.` },
     "unknown": { field: "unknowns", kind: "unknown", stride: "", conditional: "",
-      as: "As an element of no sure type",
-      hint: "An unknown element gets no STRIDE categories. Choose a type." },
+      as: notSure,
+      hint: `${notSure}, this element gets no STRIDE categories. Choose a type.` },
   };
   // The STRIDE categories, by letter, in the order of the squares.
   const STRIDE = {
@@ -84,7 +87,6 @@ function mountReadingEditor(container, reading, {
     "two_ways": { drawn: "two", words: "Both ways" },
     "none": { drawn: "none", words: "No direction" },
   };
-  const kindNouns = modelDiagram.kindNouns(typeNouns);
   const typeWords = type => capital(kindNouns[TYPES[type].kind]);
   const BOUNDARY = typeNouns.boundary;
   const FLOW = typeNouns.flow;
@@ -147,6 +149,7 @@ function mountReadingEditor(container, reading, {
   // the squares compare its type with this one. A re-render keeps it, and a
   // new selection sets it again.
   let typeAtSelection = null;
+  const strideNote = html("p", { class: "stride-change", "aria-live": "polite" });
 
   const elementBy = key => elements.find(e => e.key === key);
   const boundaryBy = key => boundaries.find(b => b.key === key);
@@ -564,14 +567,24 @@ function mountReadingEditor(container, reading, {
     const square = l => html("span", { title: STRIDE[l], "data-letter": l, class: ["stride-square",
       stride.includes(l) ? "on" : conditional.includes(l) ? "conditional" : lost.includes(l) ? "lost" : null,
       gained.includes(l) ? "gained" : null].filter(Boolean).join(" ") }, l);
-    const note = lost.length
-      ? html("p", { class: "stride-change lost" }, `${as}, STRIDE no longer lists ${named(lost)} for this element.`)
-      : gained.length ? html("p", { class: "stride-change gained" }, `${as}, STRIDE also lists ${named(gained)}.`)
-        : null;
+    const text = lost.length && gained.length
+      ? `${as}, STRIDE no longer lists ${named(lost)} for this element, and now also lists ${named(gained)}.`
+      : lost.length ? `${as}, STRIDE no longer lists ${named(lost)} for this element.`
+        : gained.length ? `${as}, STRIDE also lists ${named(gained)}.` : "";
+    // The note is one node for the life of the editor, so a screen reader
+    // reads each new text of its live region. Each draw of the panel moves it
+    // into the new panel and sets its text only where the text changes.
+    strideNote.className = `stride-change${lost.length ? " lost" : gained.length ? " gained" : ""}`;
+    if (strideNote.textContent !== text) strideNote.textContent = text;
+    const label = [
+      `STRIDE categories: ${stride.split("").join(", ") || "none"}`,
+      conditional && `conditional: ${conditional.split("").join(", ")}`,
+      lost.length && `lost: ${lost.join(", ")}`,
+      gained.length && `gained: ${gained.join(", ")}`,
+    ].filter(Boolean).join("; ");
     return html("div", { class: "reading-stride" },
-      html("div", { class: "stride-squares", role: "img",
-        "aria-label": `STRIDE categories: ${stride.split("").join(", ") || "none"}` }, Object.keys(STRIDE).map(square)),
-      html("p", { class: "reading-note" }, hint), note);
+      html("div", { class: "stride-squares", role: "img", "aria-label": label }, Object.keys(STRIDE).map(square)),
+      html("p", { class: "reading-note" }, hint), strideNote);
   };
 
   const editorOf = item => {

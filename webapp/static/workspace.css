@@ -1843,6 +1843,7 @@ a.analysis-row:hover {
 .stride-square.lost { border:1.5px solid var(--error); color:var(--error); background:var(--error-bg) }
 .stride-square.gained { box-shadow:0 0 0 2px var(--accent) }
 .stride-change { font-size:.85rem; margin:6px 0 0; padding:6px 8px; border-radius:6px }
+.stride-change:empty { margin:0; padding:0 }
 .stride-change.lost { background:var(--error-bg); color:var(--error) }
 .stride-change.gained { background:var(--soft); color:var(--text) }
 .reading-actions { display:flex; flex-wrap:wrap; gap:8px }
