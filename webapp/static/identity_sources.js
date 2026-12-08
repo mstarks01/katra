@@ -26,6 +26,20 @@
     item.addEventListener("click", act);
     return item;
   };
+  // A button that puts ``text`` on the clipboard, for a value that the
+  // administrator registers at the provider.
+  const copyButton = (text) => {
+    const item = button("Copy", async () => {
+      try {
+        await navigator.clipboard.writeText(text);
+        item.textContent = "Copied";
+      } catch {
+        item.textContent = "Copy failed: select the text";
+      }
+    });
+    item.className = "copy";
+    return item;
+  };
   const sourcePath = (source) => `/identity-sources/${encodeURIComponent(source.id)}`;
 
   // Send one write; a refusal shows its message in the page's problem box.
@@ -44,12 +58,15 @@
 
   const facts = (source) => {
     const list = node("dl");
-    const add = (term, value) => {
+    const add = (term, value, copied = false) => {
       if (value === null || value === undefined || value === "") return;
-      list.append(node("dt", term), node("dd", value));
+      const shown = node("dd", value);
+      if (copied) shown.append(copyButton(value));
+      list.append(node("dt", term), shown);
     };
     add("Issuer", source.issuer);
     add("Client ID", source.client_id);
+    add("Client authentication", source.token_endpoint_auth_method);
     add("Client secret", source.secret_set ? `set, changed ${day(source.secret_changed_at)}` : "");
     add("API audience", source.api_audience);
     add("Who can log in", source.kind === "passkey" ? "people with an Invitation"
@@ -59,7 +76,7 @@
     add("Group mapping", mapped.map(([group, role]) => `${group} = ${role}`).join("; "));
     add("MFA rule", source.mfa_rule ? `${source.mfa_rule.claim} in ${source.mfa_rule.values.join(", ")}` : "");
     if (source.kind === "oidc" && source.client_id) {
-      add("Back-channel logout URI", `${location.origin}/logout/backchannel/${source.id}`);
+      add("Back-channel logout URI", `${location.origin}/logout/backchannel/${source.id}`, true);
     }
     const tested = source.test_login;
     if (tested) {
@@ -97,9 +114,12 @@
   };
 
   const draw = () => {
-    el("redirect-rule").textContent = "Register this redirect URI at each provider: "
-      + `${data.redirect_uri}. Each change on this page needs a login in the last `
-      + `${data.recent_login_minutes} minutes.`;
+    el("redirect-rule").replaceChildren(
+      "Register this redirect URI at each provider: ",
+      node("code", data.redirect_uri),
+      copyButton(data.redirect_uri),
+      ` Each change on this page needs a login in the last ${data.recent_login_minutes} minutes.`,
+    );
     el("sources").replaceChildren(...data.sources.map(card));
   };
 
@@ -136,11 +156,11 @@
     el("mfa-fields").hidden = !source;
     el("source-name").value = source?.name || "";
     el("source-issuer").value = "";
+    el("source-client-file").value = "";
     el("source-client-id").value = source?.client_id || "";
     el("source-secret").value = "";
     el("secret-rule").textContent = source?.secret_set
       ? "The secret is set. Leave the field empty to keep it." : "Katra never shows the secret again.";
-    el("source-method").value = source?.token_endpoint_auth_method || "client_secret_basic";
     el("source-audience").value = source?.api_audience || "";
     el("source-admits").value = source?.admits || "invitation";
     el("source-group-claim").value = source?.group_claim || "";
@@ -163,13 +183,16 @@
       name: text("source-name"),
       client_id: text("source-client-id") || null,
       client_secret: el("source-secret").value,
-      token_endpoint_auth_method: el("source-method").value,
       api_audience: text("source-audience") || null,
       admits: el("source-admits").value,
       group_claim: text("source-group-claim") || null,
       group_roles: roles,
     };
-    if (!editing) body.issuer = text("source-issuer");
+    const file = editing ? "" : text("source-client-file");
+    // The server reads the issuer, the client ID and the secret from a file,
+    // and refuses a body that also gives one of the three.
+    if (file) body.client_file = file;
+    if (!editing && text("source-issuer")) body.issuer = text("source-issuer");
     const claim = el("source-mfa-claim").value;
     const values = text("source-mfa-values").split(",").map((v) => v.trim()).filter(Boolean);
     if (editing && claim) body.mfa_rule = {claim, values};

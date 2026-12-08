@@ -9,6 +9,7 @@ provider of :mod:`tests.oidc_provider`, logged in as the seeded administrator
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -26,6 +27,7 @@ from tests.oidc_provider import CLIENT_ID, CLIENT_SECRET, ISSUER, FakeProvider
 from tests.test_login import rows, write
 from tests.test_machine_accounts import SAME_ORIGIN, SECURE, events
 from tests.test_webapp import startup_for, tiers  # noqa: F401
+from webapp.client_files import GOOGLE_ISSUER
 from webapp.main import create_app
 from webapp.workspace import Workspace
 
@@ -59,7 +61,6 @@ def source_body(**changes) -> dict:
         "issuer": ISSUER,
         "client_id": CLIENT_ID,
         "client_secret": CLIENT_SECRET,
-        "token_endpoint_auth_method": "client_secret_basic",
     }
     body.update(changes)
     return {name: value for name, value in body.items() if value is not None}
@@ -216,13 +217,71 @@ class TestTheSave:
         assert oidc_rows(store) == []
 
     def test_client_secret_post_sends_the_secret_in_the_body(self, web, provider):
-        client, _ = web
+        client, store = web
         provider.par = True
-        made = add_source(client, token_endpoint_auth_method="client_secret_post")
+        provider.metadata_changes = {
+            "token_endpoint_auth_methods_supported": ["client_secret_post"]
+        }
+        made = add_source(client)
         assert made.status_code == 201, made.text
         [par] = [request for request in provider.seen if request.url.path == "/par"]
         assert "authorization" not in par.headers
         assert b"client_secret=" in par.content
+        assert oidc_rows(store)[0].token_endpoint_auth_method == "client_secret_post"
+
+    @pytest.mark.parametrize(
+        ("stated", "stored"),
+        [
+            (None, "client_secret_basic"),
+            (["client_secret_basic"], "client_secret_basic"),
+            (["private_key_jwt", "client_secret_post"], "client_secret_post"),
+            (
+                ["client_secret_post", "client_secret_basic"],
+                "client_secret_basic",
+            ),
+        ],
+    )
+    def test_the_save_takes_the_client_method_from_discovery(
+        self, web, provider, stated, stored
+    ):
+        """The save stores the first method of ``TokenAuthMethod`` that the
+        provider states, and ``client_secret_basic`` where it states no list
+        (ADR 0168)."""
+        client, store = web
+        provider.metadata_changes = {"token_endpoint_auth_methods_supported": stated}
+        assert add_source(client).status_code == 201
+        assert oidc_rows(store)[0].token_endpoint_auth_method == stored
+
+    @pytest.mark.parametrize("stated", [["private_key_jwt"], [], "client_secret_basic"])
+    def test_a_provider_with_no_method_of_katra_refuses_a_web_client(
+        self, web, provider, stated
+    ):
+        client, store = web
+        provider.metadata_changes = {"token_endpoint_auth_methods_supported": stated}
+        made = add_source(client)
+        assert made.status_code == 422, made.text
+        assert "client authentication" in made.json()["message"]
+        assert oidc_rows(store) == []
+
+    def test_a_source_that_only_checks_v1_tokens_needs_no_client_method(
+        self, web, provider
+    ):
+        client, store = web
+        provider.metadata_changes = {
+            "token_endpoint_auth_methods_supported": ["private_key_jwt"]
+        }
+        made = add_source(
+            client, client_id=None, client_secret=None, api_audience="katra-api"
+        )
+        assert made.status_code == 201, made.text
+        assert oidc_rows(store)[0].token_endpoint_auth_method is None
+
+    def test_a_body_that_names_a_client_method_is_refused(self, web):
+        """Code decides the method, so a body that names one is refused."""
+        client, store = web
+        made = add_source(client, token_endpoint_auth_method="client_secret_post")
+        assert made.status_code == 400
+        assert oidc_rows(store) == []
 
     def test_a_source_that_only_checks_v1_tokens_is_off_at_the_save(self, web):
         """The administrator turns it on with one click and no test login."""
@@ -231,7 +290,6 @@ class TestTheSave:
             client,
             client_id=None,
             client_secret=None,
-            token_endpoint_auth_method=None,
             api_audience="katra-api",
         )
         assert made.status_code == 201, made.text
@@ -278,6 +336,100 @@ class TestTheSave:
         assert oidc_rows(store) == []
 
 
+def google_file(**changes) -> str:
+    """The OAuth client JSON of a Google web application, with the client of
+    :class:`~tests.oidc_provider.FakeProvider`."""
+    web = {
+        "client_id": CLIENT_ID,
+        "project_id": "katra-test",
+        "auth_uri": "https://accounts.google.com/o/oauth2/auth",
+        "token_uri": "https://oauth2.googleapis.com/token",
+        "client_secret": CLIENT_SECRET,
+        "redirect_uris": [f"{SECURE}/login/callback"],
+    } | changes
+    return json.dumps({"web": web})
+
+
+def file_body(text: str, **changes) -> dict:
+    return {"name": "Google", "client_file": text} | changes
+
+
+class TestAClientFile:
+    """The add form reads the issuer, the client ID and the secret from the
+    provider's Client File (ADR 0168)."""
+
+    def test_a_google_file_makes_the_source(self, web, provider, settings_dir):
+        client, store = web
+        provider.issuer = GOOGLE_ISSUER
+        made = client.post(
+            "/identity-sources", json=file_body(google_file()), headers=SAME_ORIGIN
+        )
+        assert made.status_code == 201, made.text
+        [row] = oidc_rows(store)
+        assert (row.issuer, row.client_id, row.enabled) == (
+            GOOGLE_ISSUER,
+            CLIENT_ID,
+            False,
+        )
+        keys = load_keys({SETTINGS_DIR_VAR: str(settings_dir)})
+        assert keys.current is not None
+        plain = decrypt(keys.current, row.id, CLIENT_SECRET_FIELD, row.client_secret)
+        assert plain == CLIENT_SECRET
+
+    @pytest.mark.parametrize(
+        "typed",
+        [
+            {"issuer": ISSUER},
+            {"client_id": CLIENT_ID},
+            {"client_secret": CLIENT_SECRET},
+        ],
+    )
+    def test_a_file_beside_a_typed_value_is_refused(self, web, provider, typed):
+        client, store = web
+        provider.issuer = GOOGLE_ISSUER
+        made = client.post(
+            "/identity-sources",
+            json=file_body(google_file(), **typed),
+            headers=SAME_ORIGIN,
+        )
+        assert made.status_code == 400
+        assert "client file" in made.json()["message"]
+        assert oidc_rows(store) == []
+        assert provider.seen == []
+
+    def test_a_file_of_another_shape_is_refused_without_its_secret(self, web):
+        client, store = web
+        text = json.dumps(
+            {"installed": {"client_id": "x", "client_secret": "s3cr3t-v"}}
+        )
+        made = client.post(
+            "/identity-sources", json=file_body(text), headers=SAME_ORIGIN
+        )
+        assert made.status_code == 400
+        assert "Katra reads three client files" in made.json()["message"]
+        assert "s3cr3t-v" not in made.text
+        assert oidc_rows(store) == []
+
+    def test_the_file_values_pass_the_checks_of_a_typed_field(self, web):
+        """A Keycloak file on an ``http`` server gives an ``http`` issuer,
+        which the issuer field refuses."""
+        client, store = web
+        text = json.dumps(
+            {
+                "realm": "staff",
+                "auth-server-url": "http://keycloak.test/",
+                "resource": CLIENT_ID,
+                "credentials": {"secret": CLIENT_SECRET},
+            }
+        )
+        made = client.post(
+            "/identity-sources", json=file_body(text), headers=SAME_ORIGIN
+        )
+        assert made.status_code == 400
+        assert "https URL" in made.json()["message"]
+        assert oidc_rows(store) == []
+
+
 class TestAnEdit:
     def test_an_empty_secret_field_keeps_the_secret(self, web):
         client, store = web
@@ -293,6 +445,34 @@ class TestAnEdit:
         assert after.name == "Renamed"
         assert after.client_secret == before.client_secret
         assert "identity_source_changed" in events(store)
+
+    def test_an_edit_takes_the_client_method_from_discovery_again(self, web, provider):
+        client, store = web
+        add_source(client)
+        [row] = oidc_rows(store)
+        provider.metadata_changes = {
+            "token_endpoint_auth_methods_supported": ["client_secret_post"]
+        }
+        changed = client.put(
+            f"/identity-sources/{row.id}",
+            json=source_body(client_secret="", issuer=None),
+            headers=SAME_ORIGIN,
+        )
+        assert changed.status_code == 200, changed.text
+        assert oidc_rows(store)[0].token_endpoint_auth_method == "client_secret_post"
+
+    def test_an_edit_takes_no_client_file(self, web):
+        """The issuer never changes, so an edit has no file to read."""
+        client, store = web
+        add_source(client)
+        [row] = oidc_rows(store)
+        changed = client.put(
+            f"/identity-sources/{row.id}",
+            json={"name": "Renamed", "client_file": google_file()},
+            headers=SAME_ORIGIN,
+        )
+        assert changed.status_code == 400
+        assert oidc_rows(store)[0].name == "Company login"
 
     def test_the_issuer_never_changes(self, web):
         client, store = web
@@ -311,7 +491,6 @@ class TestAnEdit:
             client,
             client_id=None,
             client_secret=None,
-            token_endpoint_auth_method=None,
             api_audience="katra-api",
         )
         assert made.status_code == 201, made.text
@@ -433,7 +612,6 @@ class TestThePages:
                 {
                     "client_id": None,
                     "client_secret": None,
-                    "token_endpoint_auth_method": None,
                     "api_audience": "katra-api",
                 },
                 0,

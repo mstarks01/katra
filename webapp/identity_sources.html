@@ -15,6 +15,7 @@
   .source-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:8px; }
   .tag { display:inline-block; font-size:12px; font-weight:600; padding:2px 8px; border-radius:999px; background:var(--soft); margin:2px 4px 2px 0; }
   .tag.warn { color:var(--error); }
+  .copy { margin-left:8px; font-size:12px; padding:2px 8px; }
   dialog.source { max-width:36rem; width:100%; }
   dialog.source input[type=text], dialog.source input[type=password], dialog.source textarea, dialog.source select { width:100%; }
   dialog.source textarea { min-height:5rem; font-family:ui-monospace, monospace; }
@@ -42,6 +43,9 @@
         <label class="field-label" for="source-name">Name</label>
         <input type="text" id="source-name" autocomplete="off" maxlength="100">
         <div id="issuer-field">
+          <label class="field-label" for="source-client-file">Client file (optional)</label>
+          <textarea id="source-client-file" autocomplete="off" spellcheck="false"></textarea>
+          <p class="muted">Paste the OAuth client JSON of a Google web application, the OIDC adapter JSON of a Keycloak confidential client, or the output of <code>az ad app credential reset</code>. Katra then reads the issuer URL, the client ID and the client secret from the file, and you leave those three fields empty.</p>
           <label class="field-label" for="source-issuer">Issuer URL</label>
           <input type="text" id="source-issuer" autocomplete="off" placeholder="https://login.example.com">
           <p class="muted">The issuer never changes after the save. A provider with a new issuer URL is a new source.</p>
@@ -51,8 +55,6 @@
         <label class="field-label" for="source-secret">Client secret</label>
         <input type="password" id="source-secret" autocomplete="new-password">
         <p class="muted" id="secret-rule">Katra never shows the secret again.</p>
-        <label class="field-label" for="source-method">Client authentication</label>
-        <select id="source-method"><option value="client_secret_basic">client_secret_basic</option><option value="client_secret_post">client_secret_post</option></select>
         <label class="field-label" for="source-audience">API audience for <code>/v1</code> tokens (optional)</label>
         <input type="text" id="source-audience" autocomplete="off">
         <label class="field-label" for="source-admits">Who can log in</label>

@@ -97,10 +97,13 @@ class Endpoints(BaseModel):
 
 @dataclass(frozen=True)
 class Discovered:
-    """What the discovery check of a source found."""
+    """What the discovery check of a source found. ``method`` is the client
+    authentication of :func:`client_method`, or ``None`` where the provider
+    states no method that Katra supports."""
 
     endpoints: Endpoints
     jwks_url: str
+    method: TokenAuthMethod | None
 
 
 @dataclass(frozen=True)
@@ -109,8 +112,8 @@ class Client:
     memory, for one request."""
 
     client_id: str
+    method: TokenAuthMethod
     secret: str = ""
-    method: TokenAuthMethod = "client_secret_basic"
 
 
 def _https(document: Mapping[str, Any], name: str) -> str:
@@ -132,6 +135,29 @@ def _signing_key_held(jwks: Mapping[str, Any]) -> bool:
         and key.get("use") in ("sig", None)
         and key.get("alg") in ("RS256", None)
         for key in keys
+    )
+
+
+#: The client authentication of a provider that states no list: the default
+#: of OpenID Connect Discovery 1.0.
+DEFAULT_CLIENT_METHOD: TokenAuthMethod = "client_secret_basic"
+
+
+def client_method(stated: object) -> TokenAuthMethod | None:
+    """The client authentication that Katra uses at a provider whose
+    discovery document states ``stated`` as
+    ``token_endpoint_auth_methods_supported`` (ADR 0168).
+
+    It is the first method of :data:`~katra.account_model.TokenAuthMethod`
+    that the provider states, or :data:`DEFAULT_CLIENT_METHOD` where the
+    provider states no list. ``None`` means that the provider states no
+    method that Katra supports."""
+    if stated is None:
+        return DEFAULT_CLIENT_METHOD
+    if not isinstance(stated, list):
+        return None
+    return next(
+        (method for method in get_args(TokenAuthMethod) if method in stated), None
     )
 
 
@@ -176,7 +202,11 @@ def discover(requests: SourceRequests, issuer: str) -> Discovered:
         iss_parameter=document.get("authorization_response_iss_parameter_supported")
         is True,
     )
-    return Discovered(endpoints=endpoints, jwks_url=jwks_url)
+    return Discovered(
+        endpoints=endpoints,
+        jwks_url=jwks_url,
+        method=client_method(document.get("token_endpoint_auth_methods_supported")),
+    )
 
 
 def _oauth(requests: SourceRequests, client: Client, redirect_uri: str) -> OAuth2Client:

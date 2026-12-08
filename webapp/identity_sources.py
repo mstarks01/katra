@@ -27,7 +27,7 @@ import asyncio
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, get_args
 from uuid import uuid4
 
 from fastapi import FastAPI, Request
@@ -74,6 +74,7 @@ from katra.source_requests import SourceRequests
 from katra.sources import plain_name
 from webapp import oidc
 from webapp.accounts_page import answer_change
+from webapp.client_files import read_client_file
 from webapp.login import access, recent_login_fields, session_of, set_login_cookie
 from webapp.page import json_message, model_body
 
@@ -126,13 +127,10 @@ def source_client(row: SourceRow, keys: LoadedKeys) -> oidc.Client | None:
     """The client of Katra at the OIDC source ``row``, or ``None`` where the
     source has no web client or its secret does not decrypt."""
     secret = plain_secret(row, keys)
-    if row.client_id is None or secret is None:
+    method = row.token_endpoint_auth_method
+    if row.client_id is None or method is None or secret is None:
         return None
-    return oidc.Client(
-        client_id=row.client_id,
-        secret=secret,
-        method=row.token_endpoint_auth_method or "client_secret_basic",
-    )
+    return oidc.Client(client_id=row.client_id, method=method, secret=secret)
 
 
 _Text = Annotated[str, Field(min_length=1, max_length=256), AfterValidator(plain_name)]
@@ -156,7 +154,6 @@ class _SourceBody(BaseModel):
     client_id: _Text | None = None
     #: Empty or absent on an edit keeps the stored secret.
     client_secret: Annotated[str, Field(max_length=4096)] | None = None
-    token_endpoint_auth_method: TokenAuthMethod = "client_secret_basic"
     api_audience: _Text | None = None
     admits: Admits = "invitation"
     group_claim: _Text | None = None
@@ -176,23 +173,26 @@ class _SourceBody(BaseModel):
             raise ValueError("a group mapping needs a claim and at least one group")
         return self
 
-    def settings(self) -> SourceSettings:
-        """The settings of the body. A source with a group mapping is always
-        open (ADR 0137)."""
+    def settings(self, method: TokenAuthMethod | None) -> SourceSettings:
+        """The settings of the body, with the client authentication
+        ``method`` that discovery gave. A source with a group mapping is
+        always open (ADR 0137)."""
         return SourceSettings(
             name=self.name,
             client_id=self.client_id,
-            token_endpoint_auth_method=(
-                None if self.client_id is None else self.token_endpoint_auth_method
-            ),
+            token_endpoint_auth_method=method,
             api_audience=self.api_audience,
             admits="open" if self.group_claim else self.admits,
             group_claim=self.group_claim,
             group_roles=dict(self.group_roles),
-            mfa_rule=None
-            if self.mfa_rule is None
-            else MfaRule(self.mfa_rule.claim, tuple(self.mfa_rule.values)),
+            mfa_rule=self.mfa(),
         )
+
+    def mfa(self) -> MfaRule | None:
+        """The MFA rule of the body."""
+        if self.mfa_rule is None:
+            return None
+        return MfaRule(self.mfa_rule.claim, tuple(self.mfa_rule.values))
 
 
 def _https_url(value: str) -> str:
@@ -202,9 +202,34 @@ def _https_url(value: str) -> str:
 
 
 class _NewSource(_SourceBody):
+    """A new OIDC source. A ``client_file`` gives the issuer, the client ID
+    and the client secret, and the body then holds none of the three
+    (ADR 0168)."""
+
     issuer: Annotated[
         str, Field(min_length=9, max_length=2048), AfterValidator(_https_url)
     ]
+
+    @model_validator(mode="before")
+    @classmethod
+    def _from_client_file(cls, raw: object) -> object:
+        if not isinstance(raw, dict) or "client_file" not in raw:
+            return raw
+        typed = ("issuer", "client_id", "client_secret")
+        if any(raw.get(name) for name in typed):
+            raise ValueError(
+                "a body with a client file holds no issuer, client ID or secret"
+            )
+        text = raw["client_file"]
+        if not isinstance(text, str):
+            raise ValueError("the client file must be text")  # noqa: TRY004 - pydantic reads only a ValueError
+        found = read_client_file(text)
+        rest = {name: value for name, value in raw.items() if name != "client_file"}
+        return rest | {
+            "issuer": found.issuer,
+            "client_id": found.client_id,
+            "client_secret": found.client_secret,
+        }
 
 
 #: The answer to each refusal of the store.
@@ -237,6 +262,11 @@ _SOURCE_REFUSED: dict[SourceRefusal, tuple[int, str]] = {
 }
 
 _NEEDS_SECRET = "A source with a client ID needs its secret."
+_NO_CLIENT_METHOD = (
+    "The provider states no client authentication that Katra supports: "
+    + " or ".join(get_args(TokenAuthMethod))
+    + "."
+)
 _UNREADABLE = "The client secret of this source cannot be read. Give the secret again."
 
 
@@ -250,15 +280,29 @@ class _Refused(Exception):
         self.answer = json_message(status, message)
 
 
+@dataclass(frozen=True)
+class _Checked:
+    """What the checks of a save found: the discovery and, for a source with
+    a web login, Katra's client with the method that discovery gave."""
+
+    found: oidc.Discovered
+    client: oidc.Client | None
+
+
 async def _discovered_source(
-    request: Request, issuer: str, client: oidc.Client | None
-) -> oidc.Discovered:
+    request: Request, issuer: str, client_id: str | None, secret: str
+) -> _Checked:
     """The discovery check and, for a web client, the pushed authorization
-    request (ADR 0144), in a thread: each is a network call."""
+    request (ADR 0144), in a thread: each is a network call. The client
+    authentication is the method that discovery gives (ADR 0168)."""
     state = oidc_state(request)
+    client = None
     try:
         found = await asyncio.to_thread(oidc.discover, state.requests, issuer)
-        if client is not None:
+        if client_id is not None:
+            if found.method is None:
+                raise _Refused(422, _NO_CLIENT_METHOD)
+            client = oidc.Client(client_id, method=found.method, secret=secret)
             await asyncio.to_thread(
                 oidc.push_authorization,
                 state.requests,
@@ -268,7 +312,7 @@ async def _discovered_source(
             )
     except oidc.SourceCheckFailed as failed:
         raise _Refused(422, str(failed)) from None
-    return found
+    return _Checked(found, client)
 
 
 async def _sealed(request: Request, source_id: str, secret: str) -> bytes:
@@ -373,17 +417,11 @@ def add_identity_source_routes(app: FastAPI) -> None:
             )
         if body.client_id is not None and not body.client_secret:
             return json_message(400, _NEEDS_SECRET)
-        settings = body.settings()
-        client = (
-            None
-            if body.client_id is None
-            else oidc.Client(
-                body.client_id,
-                body.client_secret or "",
-                body.token_endpoint_auth_method,
-            )
+        checked = await _discovered_source(
+            request, body.issuer, body.client_id, body.client_secret or ""
         )
-        found = await _discovered_source(request, body.issuer, client)
+        client, found = checked.client, checked.found
+        settings = body.settings(None if client is None else client.method)
         source_id = str(uuid4())
         sealed = (
             None if client is None else await _sealed(request, source_id, client.secret)
@@ -414,13 +452,13 @@ def add_identity_source_routes(app: FastAPI) -> None:
         row = await gate.tables.identity_sources.identity_source(source_id)
         if row is None or row.kind != "oidc" or row.issuer is None:
             return json_message(404, _SOURCE_REFUSED["no-source"][1])
-        settings = body.settings()
-        if settings.mfa_rule is not None and settings.mfa_rule != row.mfa_rule:
+        rule = body.mfa()
+        if rule is not None and rule != row.mfa_rule:
             tested = await _test_claims(request)
             proven = (
                 tested is not None
                 and tested[0] == source_id
-                and mfa_met(settings.mfa_rule, tested[1].amr, tested[1].acr)
+                and mfa_met(rule, tested[1].amr, tested[1].acr)
             )
             if not proven:
                 return json_message(
@@ -435,14 +473,11 @@ def add_identity_source_routes(app: FastAPI) -> None:
             secret = plain_secret(row, oidc_state(request).keys())
             if secret is None:
                 return json_message(409, _UNREADABLE)
-        client = (
-            None
-            if body.client_id is None
-            else oidc.Client(
-                body.client_id, secret or "", body.token_endpoint_auth_method
-            )
+        checked = await _discovered_source(
+            request, row.issuer, body.client_id, secret or ""
         )
-        found = await _discovered_source(request, row.issuer, client)
+        client, found = checked.client, checked.found
+        settings = body.settings(None if client is None else client.method)
         sealed = (
             await _sealed(request, source_id, body.client_secret)
             if body.client_secret

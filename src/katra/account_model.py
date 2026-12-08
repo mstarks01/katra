@@ -108,7 +108,8 @@ Role = Literal["administrator", "member"]
 AccountKind = Literal["person", "machine"]
 #: How a Principal joined its account: the CHECK ``principal_link_method``.
 LinkMethod = Literal["setup", "invitation", "link_code", "open_source"]
-#: How a source authenticates Katra at its token endpoint (ADR 0150).
+#: How a source authenticates Katra at its token endpoint (ADR 0150). The
+#: save takes the first one that the provider states (ADR 0168).
 TokenAuthMethod = Literal["client_secret_basic", "client_secret_post"]
 #: Whom a source admits (ADR 0137).
 Admits = Literal["invitation", "open"]
