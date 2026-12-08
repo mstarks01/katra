@@ -3,8 +3,9 @@
 // gives back the edited reading. It knows nothing of the page that mounts it.
 //
 //   const editor = mountReadingEditor(container, reading, {
-//     typeNouns, limits, imageUrl, imageFile, confirmNote, onChange, onConfirm });
+//     typeNouns, limits, imageUrl, imageFile, confirmNote, categories, onChange, onConfirm });
 //   editor.takeOrigins(saved);
+//   editor.showCategories(on);
 //   editor.destroy();
 //
 // - reading: a TypedDfd of katra.readings, as JSON;
@@ -17,6 +18,9 @@
 //   on a canvas, because the page policy allows no blob: or data: image.
 //   With neither, the thumbnail says that the page holds no image;
 // - confirmNote: a line above the Confirm button, or null;
+// - categories: whether the panel of a selected element shows the threat
+//   categories of its type, with their hint and the note of a type change.
+//   showCategories(on) changes it;
 // - onChange(reading): called with the edited TypedDfd after each edit;
 // - onConfirm(reading): called with the TypedDfd when the person confirms it.
 //   The server checks the reading again and stays the authority.
@@ -30,10 +34,10 @@
 // Every name in a reading is untrusted. Each one goes in as textContent or as
 // an attribute value through setAttribute, never as markup.
 function mountReadingEditor(container, reading, {
-  typeNouns, limits, imageUrl = null, imageFile = null, confirmNote = null, onChange, onConfirm,
+  typeNouns, limits, imageUrl = null, imageFile = null, confirmNote = null, categories, onChange, onConfirm,
 }) {
-  if (!typeNouns || !limits || !onChange || !onConfirm) {
-    throw new Error("mountReadingEditor needs typeNouns, limits, onChange and onConfirm.");
+  if (!typeNouns || !limits || typeof categories !== "boolean" || !onChange || !onConfirm) {
+    throw new Error("mountReadingEditor needs typeNouns, limits, categories, onChange and onConfirm.");
   }
   const SVG_NS = "http://www.w3.org/2000/svg";
   const html = (tag, attributes = {}, ...children) => {
@@ -152,6 +156,8 @@ function mountReadingEditor(container, reading, {
   // The note of a type change for the selected element, which `strideOf`
   // writes at each draw of the panel and `showPanels` gives the live region.
   let strideNote = "";
+  // Whether the panel of a selected element shows the squares.
+  let showsCategories = categories;
 
   const elementBy = key => elements.find(e => e.key === key);
   const boundaryBy = key => boundaries.find(b => b.key === key);
@@ -611,7 +617,7 @@ function mountReadingEditor(container, reading, {
         field("Technology", input("technology", e.technology, limits.name, value => { e.technology = value; change(); })),
         field("Type", choice("type", Object.keys(TYPES).map(type => ({ value: type, text: typeWords(type) })), e.type,
           value => { setType(e, value); change(); })),
-        strideOf(e),
+        ...(showsCategories ? [strideOf(e)] : []),
         field(capital(BOUNDARY), choice("boundary", [...boundaryOptions,
           ...boundaries.map(b => ({ value: b.key, text: b.name }))], e.boundary || "",
         value => { e.boundary = value || null; change(); })),
@@ -1075,6 +1081,12 @@ function mountReadingEditor(container, reading, {
   render();
 
   return {
+    // Show or hide the squares, the hint and the note of a type change.
+    showCategories(on) {
+      if (on === showsCategories) return;
+      showsCategories = on;
+      steady(showPanels);
+    },
     takeOrigins(saved) {
       const lists = [
         [boundaries, saved.trust_boundaries],

@@ -625,6 +625,20 @@ def test_the_offline_lanes_tables_cover_the_whole_registry():
     )
 
 
+def test_a_framework_box_asks_for_categories_by_its_package():
+    """The form's box of a package whose element types select its lanes
+    carries ``data-element-categories``, and no other box does."""
+    from katra.frameworks import PACKAGES
+    from webapp.main import _framework_fields
+
+    names = sorted(PACKAGES)
+    marked = re.findall(
+        r'value="([^"]+)" data-element-categories>', _framework_fields(names)
+    )
+
+    assert marked == [name for name in names if PACKAGES[name].lanes_by_element_type]
+
+
 def test_every_complete_option_set_really_is_complete():
     """Each entry satisfies its own package's options model, not this lane's idea of it.
 

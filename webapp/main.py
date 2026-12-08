@@ -560,6 +560,10 @@ _NO_FRAMEWORK = (
 #: hidden submit still submits by the Enter key; a disabled one does not.
 _SUBMIT_OFF = " disabled"
 
+#: The attribute of the box of a framework whose element types select its
+#: lanes. The diagram review of the form (``form_diagrams.js``) reads it.
+_ELEMENT_CATEGORIES = " data-element-categories"
+
 
 def _framework_fields(frameworks: Sequence[FrameworkName]) -> str:
     """The picker: a checkbox per framework that the caller can run, and a
@@ -575,6 +579,10 @@ def _framework_fields(frameworks: Sequence[FrameworkName]) -> str:
     :func:`~katra.selection.resolve_selection` allow list over the same
     frameworks is what rules on the answer, in
     :meth:`~katra.job_answers.JobAnswers.submit`.
+
+    The box of a package whose element types select its lanes carries
+    ``data-element-categories``, which the diagram review of the form
+    (``form_diagrams.js``) reads.
     """
     rows = []
     for name in frameworks:
@@ -582,9 +590,12 @@ def _framework_fields(frameworks: Sequence[FrameworkName]) -> str:
             _option_control(name, field, annotation)
             for field, annotation in _option_fields(name)
         )
+        categories = (
+            _ELEMENT_CATEGORIES if package_for(name).lanes_by_element_type else ""
+        )
         rows.append(
             f'<div class="pick"><label><input type="checkbox" name="framework"'
-            f' value="{escape(name)}"> <b>{escape(name)}</b></label>'
+            f' value="{escape(name)}"{categories}> <b>{escape(name)}</b></label>'
             f'<span class="opts">{options}</span></div>'
         )
     return "\n".join(rows)
