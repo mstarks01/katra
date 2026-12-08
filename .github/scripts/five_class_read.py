@@ -15,6 +15,9 @@ with a row in the table :data:`HELD` names each held phrase of that file in
 the same section.
 
     five_class_read.py <base sha> <head sha>   reads the body from PR_BODY
+    five_class_read.py --skeleton [<base sha> <head sha>]
+        prints a body with each section and an empty entry for each name; with
+        the two commits, it adds the prompt read that the change needs
 """
 
 from __future__ import annotations
@@ -185,6 +188,20 @@ _FENCE = re.compile(r" {0,3}(`{3,}|~{3,})")
 _NEXT_MARKER = re.compile(r"(?:\d+[.)]|[-+])\s*$")
 
 
+#: The text of each entry in a skeleton. :func:`missing` does not read an HTML
+#: comment, so it names each entry that still holds only this text.
+PLACEHOLDER = "<!-- the search or the read, and its result -->"
+
+
+def skeleton(sections: Iterable[tuple[str, Iterable[str]]]) -> str:
+    """A body with each heading of ``sections`` and, under it, an entry that
+    holds :data:`PLACEHOLDER` for each of its names."""
+    return "\n\n".join(
+        "\n".join([heading, "", *(f"- {name}: {PLACEHOLDER}" for name in names)])
+        for heading, names in sections
+    )
+
+
 def changes_code(paths: Iterable[str]) -> bool:
     """Whether a path in ``paths`` matches one of :data:`CODE_PATHS`."""
     return any(fnmatchcase(path, pattern) for path in paths for pattern in CODE_PATHS)
@@ -295,7 +312,27 @@ def table_text(base: str, table: Path) -> str:
     return shown.stdout
 
 
+def to_read(base: str, paths: Iterable[str]) -> list[str]:
+    """Each prompt and each held phrase that a change to ``paths`` names in a
+    prompt read, from the base branch's copy of both tables."""
+    paths = list(paths)
+    return prompts_to_read(
+        paths, readers(tomllib.loads(table_text(base, TABLE)))
+    ) + held_phrases(paths, tomllib.loads(table_text(base, HELD)))
+
+
 def main(argv: list[str]) -> int:
+    if argv[:1] == ["--skeleton"]:
+        sections: list[tuple[str, Iterable[str]]] = [
+            (BEFORE_HEADING, RECURRING),
+            (HEADING, CLASSES),
+        ]
+        if argv[1:]:
+            base, head = argv[1:]
+            if prompts := to_read(base, changed_paths(base, head)):
+                sections.append((PROMPT_HEADING, prompts))
+        print(skeleton(sections))
+        return 0
     base, head = argv
     paths = changed_paths(base, head)
     if not changes_code(paths):
@@ -328,23 +365,21 @@ def main(argv: list[str]) -> int:
         status = 1
     else:
         print("The body holds the step before the code.")
-    to_read = prompts_to_read(
-        paths, readers(tomllib.loads(table_text(base, TABLE)))
-    ) + held_phrases(paths, tomllib.loads(table_text(base, HELD)))
-    unread = missing(body, PROMPT_HEADING, to_read) if to_read else []
+    prompts = to_read(base, paths)
+    unread = missing(body, PROMPT_HEADING, prompts) if prompts else []
     if unread:
         print(
             "The pull request changes a module that decides what a prompt says,"
             " or a file with held wording, and its body lacks: "
             + "; ".join(unread)
             + f". Add a {PROMPT_HEADING!r} section with one entry for each of"
-            f" {', '.join(to_read)}. The entry for a held phrase says what the"
+            f" {', '.join(prompts)}. The entry for a held phrase says what the"
             " pull request did with it: changed it by a measured change, with"
             f" the ledger row, or kept it ({HELD.name}).",
             file=sys.stderr,
         )
         status = 1
-    elif to_read:
+    elif prompts:
         print("The body holds a prompt read.")
     return status
 

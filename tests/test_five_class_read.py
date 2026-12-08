@@ -542,6 +542,41 @@ def test_a_module_change_with_no_prompt_read_is_refused(repo):
     assert _run(repo, base, head, f"{FULL_BODY}\n\n{read}") == 0
 
 
+def _skeleton(repo: Path, *commits: str) -> str:
+    return subprocess.run(
+        [sys.executable, str(SCRIPT), "--skeleton", *commits],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+
+
+def test_a_skeleton_passes_once_filled_and_fails_with_a_row_left_out(repo):
+    """The skeleton names each entry the check asks for, and its placeholders
+    fail the check until the author replaces them."""
+    _commit(repo, "prompts/extract-compact.md")
+    base = run_command(["git", "rev-parse", "HEAD"], repo).strip()
+    head = _commit(repo, "src/katra/compact.py")
+    body = _skeleton(repo, base, head)
+    filled = body.replace(check.PLACEHOLDER, "none found.")
+    lines = filled.splitlines()
+    rows = [index for index, line in enumerate(lines) if line.startswith("- ")]
+    assert len(rows) == len(check.RECURRING) + len(check.CLASSES) + 1
+    assert _run(repo, base, head, body) == 1
+    assert _run(repo, base, head, filled) == 0
+    for row in rows:
+        assert _run(repo, base, head, "\n".join(lines[:row] + lines[row + 1 :])) == 1
+
+
+def test_a_skeleton_with_no_commits_has_no_prompt_read(repo):
+    body = _skeleton(repo)
+    assert check.PROMPT_HEADING not in body
+    filled = body.replace(check.PLACEHOLDER, "none found.")
+    assert check.missing(filled) == []
+    assert check.missing(filled, check.BEFORE_HEADING, check.RECURRING) == []
+
+
 #: The rows of held wording in model text, read once for every test here and
 #: for the wording lints of ``tests/test_history_prose_lints.py``.
 HELD_TABLE = tomllib.loads(check.HELD.read_text(encoding="utf-8"))

@@ -98,6 +98,9 @@ Each entry gives the class, the search you ran, and the result. Give one of
 these results: "existing reader: `path:symbol`", "none found" or "not touched
 by this change". CI requires the section on each pull request that changes a
 code path, and reads it the way it reads `## Five-class read`.
+`python3 .github/scripts/five_class_read.py --skeleton origin/main HEAD` prints
+both sections, and the prompt read that the change needs, with an empty entry
+for each name.
 `.github/scripts/five_class_read.py` holds the class names, and
 `tests/test_five_class_read.py` holds them to the table.
 
