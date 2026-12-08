@@ -1062,8 +1062,13 @@ summary:hover {
   min-height:34px;
   padding:5px 10px
 }
+/* A scroll box is the containing block of its absolutely placed children,
+   so a hidden label scrolls with the table and does not widen the page. */
+.table-scroll {
+  position:relative;
+  overflow-x:auto
+}
 .analysis-table-wrap {
-  overflow-x:auto;
   margin-top:20px
 }
 #analysis-list {
@@ -1151,6 +1156,7 @@ summary:hover {
   margin-top:22px
 }
 table {
+  position:relative;
   display:block;
   width:100%;
   overflow-x:auto;

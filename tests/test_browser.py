@@ -4757,14 +4757,9 @@ def test_the_files_page_filters_by_name_kind_and_format(page):
     assert names() == ["network.mmd"]
 
 
-def _widths(page, wrap: str) -> dict:
-    """The widths of the page and of the table box ``wrap``."""
-    return page.evaluate(
-        """(wrap) => { const box = document.querySelector(wrap);
-          return { page: document.documentElement.scrollWidth, screen: innerWidth,
-                   table: box.scrollWidth, box: box.clientWidth }; }""",
-        wrap,
-    )
+def _scrolls_in_its_box(page, box: str) -> bool:
+    """Whether the table box ``box`` is narrower than its content."""
+    return page.eval_on_selector(box, "box => box.scrollWidth > box.clientWidth")
 
 
 def test_a_phone_scrolls_the_files_table_inside_its_box(page):
@@ -4777,9 +4772,8 @@ def test_a_phone_scrolls_the_files_table_inside_its_box(page):
     page.wait_for_selector("#upload-dialog[open]")
     page.click("#upload-save")
     page.wait_for_selector("#files-list tr")
-    widths = _widths(page, ".files-table-wrap")
-    assert widths["table"] > widths["box"], widths
-    assert widths["page"] <= widths["screen"], widths
+    assert _scrolls_in_its_box(page, ".files-table-wrap")
+    assert _fits_the_screen(page)
 
 
 def choose_from_files(page):
@@ -5471,9 +5465,8 @@ def test_a_screen_narrower_than_the_controls_table_scrolls_it_inside_its_box(pag
     so it scrolls in its box, and the page stays at the width of the screen."""
     page.set_viewport_size({"width": 700, "height": 844})
     _two_kept_controls(page)
-    widths = _widths(page, ".controls-table-wrap")
-    assert widths["table"] > widths["box"], widths
-    assert widths["page"] <= widths["screen"], widths
+    assert _scrolls_in_its_box(page, ".controls-table-wrap")
+    assert _fits_the_screen(page)
 
 
 def test_a_narrow_screen_names_each_row_as_the_wide_chip_does(page):

@@ -6,7 +6,7 @@
 <title>Accounts · Katra</title>
 <script nonce="__CSP_NONCE__"><!--theme--></script>
 <style nonce="__CSP_NONCE__"><!--workspace_style-->
-  .table-wrap { overflow-x:auto; margin-top:16px; }
+  .table-wrap { margin-top:16px; }
   table.accounts { display:table; width:100%; border-collapse:collapse; font-size:14px; }
   table.accounts th, table.accounts td { text-align:left; padding:8px; border-bottom:1px solid var(--line); vertical-align:top; }
   table.accounts td.name { overflow-wrap:anywhere; }
@@ -57,7 +57,7 @@
         <button type="button" id="filter-person" aria-pressed="false">People</button>
         <button type="button" id="filter-machine" aria-pressed="false">Machine Accounts</button>
       </div>
-      <div class="table-wrap">
+      <div class="table-wrap table-scroll">
         <table class="accounts">
           <thead><tr><th scope="col">Name</th><th scope="col">Kind</th><th scope="col">Role</th><th scope="col">Marks</th><th scope="col">API Keys</th></tr></thead>
           <tbody id="accounts-list"></tbody>
