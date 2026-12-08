@@ -1881,13 +1881,14 @@ def test_the_event_stream_still_streams_under_the_header_middleware(client):
 #: here rather than derived: a page added without an entry fails the sweep
 #: below, which is the point.
 PAGE_SCRIPTS = {
-    "webapp/sitting.py": ("service_answer.js", "sitting.js"),
+    "webapp/sitting.py": ("service_answer.js", "confirm_dialog.js", "sitting.js"),
     "webapp/review.py": ("service_answer.js", "review_queue.js", "review_finding.js"),
     "webapp/main.py": (
         "sidebar.js",
         "service_answer.js",
         "passkey.js",
         "recent_login.js",
+        "confirm_dialog.js",
         "workspace.js",
         "answer_editor.js",
         "question_list.js",
@@ -1907,6 +1908,7 @@ PAGE_SCRIPTS = {
         "account.js",
         "passkey.js",
         "recent_login.js",
+        "confirm_dialog.js",
         "audit.js",
         "teams.js",
         "framework_access.js",
@@ -1917,6 +1919,7 @@ PAGE_SCRIPTS = {
         "service_answer.js",
         "passkey.js",
         "recent_login.js",
+        "confirm_dialog.js",
         "own_account.js",
         "sessions.js",
     ),
@@ -1924,6 +1927,7 @@ PAGE_SCRIPTS = {
         "sidebar.js",
         "text_file.js",
         "service_answer.js",
+        "confirm_dialog.js",
         "files.js",
     ),
     "webapp/image_files.py": (
@@ -1938,6 +1942,7 @@ PAGE_SCRIPTS = {
         "sidebar.js",
         "text_file.js",
         "service_answer.js",
+        "confirm_dialog.js",
         "controls.js",
     ),
     "webapp/report_page.py": (
@@ -2237,6 +2242,43 @@ def test_each_script_reads_json_through_json_of():
         if reads:
             found[name] = (reads, bare)
     assert found == JSON_READS
+
+
+#: A call of the browser's own ``confirm``: a bare call, or a call through
+#: ``window``. A method of another object, such as ``passkeys.confirm``, and
+#: the declaration of a function of that name are not the browser's.
+NATIVE_CONFIRM = re.compile(
+    r"(?<![\w.$])(?<!function )confirm\s*\(|\bwindow\s*\.\s*confirm\s*\("
+)
+
+
+def test_the_confirm_lint_finds_each_spelling_of_the_native_call():
+    calls = [
+        'confirm("x")',
+        "if (!confirm (a)) return;",
+        "window.confirm(a)",
+        "window . confirm(a)",
+    ]
+    others = [
+        "await passkeys.confirm();",
+        "async function confirm() {}",
+        "confirmAction({title})",
+        "sendConfirm(dfd)",
+        "return {post, confirm, add};",
+    ]
+
+    assert [bool(NATIVE_CONFIRM.search(call)) for call in calls] == [True] * len(calls)
+    assert [NATIVE_CONFIRM.search(other) for other in others] == [None] * len(others)
+
+
+def test_no_script_calls_the_native_confirm():
+    """A page asks before an action that deletes or ends something saved
+    through ``confirmAction`` of confirm_dialog.js. The browser's own
+    ``confirm`` has another look, and a page cannot name its buttons."""
+    found = {
+        name: NATIVE_CONFIRM.findall(page_javascript(name)) for name in STATIC_SCRIPTS
+    }
+    assert {name: calls for name, calls in found.items() if calls} == {}
 
 
 #: A ``<script>`` block a page template is allowed to fill itself. Each one

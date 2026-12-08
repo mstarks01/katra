@@ -73,6 +73,7 @@ from webapp.login import (
     count_login_start,
     limited,
     live_session,
+    panel_head,
     refused_attempt_counted,
     session_of,
     session_owner,
@@ -107,30 +108,30 @@ MAX_LOGOUT_BYTES = 16 * 1024
 #: The most bytes of the body of a login start: one code or one page path.
 MAX_START_BODY_BYTES = 16 * 1024
 
-#: What the refusal page and the logged-out page do: no script, no style and
-#: no fetch, so each gets ``default-src 'none'`` and ``frame-ancestors 'none'``.
-_PLAIN_PAGE = Grants()
+#: What the refusal page and the logged-out page do: an inline style and
+#: nothing else. Neither page runs a script or fetches, so each policy holds
+#: no ``script-src`` and no ``connect-src``, and keeps
+#: ``frame-ancestors 'none'``.
+_PLAIN_PAGE = Grants(style=True)
 
-_REFUSAL_PAGE = """<!doctype html>
-<html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Katra did not log you in</title></head><body>
-<main><h1>Katra did not log you in</h1>
-<p>Katra could not log you in through this provider. If you need access, ask an
+_REFUSAL_PAGE = (
+    panel_head("Katra did not log you in")
+    + """<h1>Katra did not log you in</h1>
+<p class="muted">Katra could not log you in through this provider. If you need access, ask an
 administrator of Katra.</p>
 <p><a href="/login">Back to the login page</a></p></main>
 </body></html>
 """
+)
 
-_LOGGED_OUT_PAGE = """<!doctype html>
-<html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>You logged out</title></head><body>
-<main><h1>You logged out of Katra</h1>
+_LOGGED_OUT_PAGE = (
+    panel_head("You logged out")
+    + """<h1>You logged out of Katra</h1>
 <!--provider-->
 <p><a href="/login">Log in again</a></p></main>
 </body></html>
 """
+)
 
 
 def _refusal_page(status: int = 403, *, ends_login: bool = True) -> HTMLResponse:

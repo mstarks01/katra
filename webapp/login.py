@@ -102,6 +102,7 @@ from katra.rate_limit import LimitedRoute, RateLimiter, client_address
 from webapp.page import (
     NOT_VALID,
     SIDEBAR,
+    WORKSPACE_STYLE,
     Grants,
     RenderedPage,
     client_scripts,
@@ -1563,37 +1564,53 @@ _GRANTS = Grants(script=True, style=True, connect=True)
 #: The ``maxlength`` of the name field of the setup and the Invitation pages.
 _NAME_CHARS = str(MAX_ACCOUNT_NAME_CHARS)
 
-_PAGE_HEAD = """<!doctype html>
+#: The head of a page of one centred panel, up to the open panel and the
+#: product name: the login pages here and the two plain pages of an OIDC
+#: login. ``<!--title-->`` names the page.
+_PANEL_HEAD = (
+    """<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title><!--title--></title>
-<style nonce="__CSP_NONCE__">
-body{font:16px/1.5 system-ui,sans-serif;max-width:32rem;margin:4rem auto;padding:0 1rem}
-label{display:block;margin:1rem 0 .25rem}input{width:100%;padding:.5rem;font:inherit}
-button{margin-top:1rem;padding:.5rem 1rem;font:inherit}[hidden]{display:none}
-.error{color:#b00020}
-</style></head><body>
+<style nonce="__CSP_NONCE__">"""
+    + WORKSPACE_STYLE
+    + """</style></head><body class="login-page">
+<main class="login-panel">
+<p class="login-name">Katra</p>
 """
+)
+
+
+def panel_head(title: str) -> str:
+    """The head of a page of one centred panel, named ``title``. The page
+    closes the ``<main>`` that the head opens."""
+    return _PANEL_HEAD.replace("<!--title-->", title)
+
 
 _SETUP_PAGE = (
-    _PAGE_HEAD.replace("<!--title-->", "Set up Katra")
-    + """<main>
+    panel_head("Set up Katra")
+    + """<p id="setup-step" class="step-count" aria-live="polite">Step 1 of 3</p>
+<ol id="setup-steps" class="step-bar">
+<li class="on" aria-current="step"><span class="sr-only">Your passkey</span></li>
+<li><span class="sr-only">A second passkey</span></li>
+<li><span class="sr-only">How other people log in</span></li>
+</ol>
 <h1>Set up Katra</h1>
 <form id="setup">
-<label for="code">Setup code</label><input id="code" name="code" autocomplete="off" required>
-<label for="name">Your name</label><input id="name" name="name" maxlength="<!--name_chars-->" required>
-<button type="submit">Make a passkey</button>
+<label class="field-label" for="code">Setup code</label><input id="code" name="code" autocomplete="off" required>
+<label class="field-label" for="name">Your name</label><input id="name" name="name" maxlength="<!--name_chars-->" required>
+<button type="submit" class="primary">Make a passkey</button>
 </form>
 <section id="second" hidden>
 <p>Your account is ready. Add a second passkey on another device, so that a lost device does not lock you out.</p>
-<button id="add-second" type="button">Add a second passkey</button>
+<button id="add-second" type="button" class="primary">Add a second passkey</button>
 <button id="skip" type="button">Skip</button>
 </section>
 <section id="people-source" hidden>
 <p>Which source logs other people in?</p>
 <button id="people-passkey" type="button">Passkeys, with an Invitation for each person</button>
 <button id="people-oidc" type="button">An OIDC provider</button>
-<p>Your passkeys keep working also when an OIDC provider logs other people in.</p>
+<p class="hint">Your passkeys keep working also when an OIDC provider logs other people in.</p>
 </section>
 <p id="error" class="error" role="alert"></p>
 </main>
@@ -1603,17 +1620,16 @@ _SETUP_PAGE = (
 )
 
 _INVITATION_PAGE = (
-    _PAGE_HEAD.replace("<!--title-->", "Join Katra")
-    + """<main>
-<h1>Join Katra</h1>
+    panel_head("Join Katra")
+    + """<h1>Join Katra</h1>
 <section id="invitation-provider" hidden>
 <p id="invitation-provider-rule"></p>
-<button id="invitation-provider-go" type="button"></button>
+<button id="invitation-provider-go" type="button" class="primary"></button>
 </section>
 <form id="invitation" hidden>
-<p>An administrator invited you. Give your name, then make a passkey on this device.</p>
-<label for="name">Your name</label><input id="name" name="name" maxlength="<!--name_chars-->" required>
-<button type="submit">Make a passkey</button>
+<p class="muted">An administrator invited you. Give your name, then make a passkey on this device.</p>
+<label class="field-label" for="name">Your name</label><input id="name" name="name" maxlength="<!--name_chars-->" required>
+<button type="submit" class="primary">Make a passkey</button>
 </form>
 <p id="error" class="error" role="alert"></p>
 </main>
@@ -1623,17 +1639,16 @@ _INVITATION_PAGE = (
 )
 
 _LINK_PAGE = (
-    _PAGE_HEAD.replace("<!--title-->", "Add a passkey to your account")
-    + """<main>
-<h1>Add a passkey to your account</h1>
+    panel_head("Add a passkey to your account")
+    + """<h1>Add a passkey to your account</h1>
 <form id="link">
-<p id="link-account"></p>
+<p id="link-account" class="muted"></p>
 <fieldset id="link-old" hidden>
 <legend>Your other passkeys</legend>
-<p>Katra removes each checked passkey when the new one is saved, and ends each session that it started.</p>
+<p class="hint">Katra removes each checked passkey when the new one is saved, and ends each session that it started.</p>
 <div id="link-passkeys"></div>
 </fieldset>
-<button type="submit" disabled>Create a passkey</button>
+<button type="submit" class="primary" disabled>Create a passkey</button>
 </form>
 <p id="error" class="error" role="alert"></p>
 </main>
@@ -1643,11 +1658,10 @@ _LINK_PAGE = (
 )
 
 _LOGIN_PAGE = (
-    _PAGE_HEAD.replace("<!--title-->", "Log in to Katra")
-    + """<main>
-<h1>Log in to Katra</h1>
+    panel_head("Log in to Katra")
+    + """<h1>Log in to Katra</h1>
 <div id="providers"></div>
-<button id="login" type="button">Log in with a passkey</button>
+<button id="login" type="button" class="primary">Log in with a passkey</button>
 <p id="error" class="error" role="alert"></p>
 </main>
 <script nonce="__CSP_NONCE__"><!--script--></script>
@@ -1669,6 +1683,16 @@ const goTo = (body, provider = false) => {
 };
 const setup = document.getElementById("setup");
 if (setup) {
+  // Step `number` of the three of the setup: the count, which a screen
+  // reader announces, and the bar.
+  const step = (number) => {
+    document.getElementById("setup-step").textContent = `Step ${number} of 3`;
+    [...document.getElementById("setup-steps").children].forEach((item, at) => {
+      item.classList.toggle("on", at < number);
+      if (at === number - 1) item.setAttribute("aria-current", "step");
+      else item.removeAttribute("aria-current");
+    });
+  };
   const fragment = new URLSearchParams(location.hash.slice(1));
   if (fragment.get("code")) {
     document.getElementById("code").value = fragment.get("code");
@@ -1684,12 +1708,14 @@ if (setup) {
       await passkeys.post("/setup/passkey", {code, credential: await passkeys.created(options)});
       setup.hidden = true;
       document.getElementById("second").hidden = false;
+      step(2);
     } catch (error) { shown(error.message); }
   });
   // After the passkeys, the setup asks which source logs other people in.
   const askPeople = () => {
     document.getElementById("second").hidden = true;
     document.getElementById("people-source").hidden = false;
+    step(3);
   };
   document.getElementById("add-second").addEventListener("click", async () => {
     try { await passkeys.add(); askPeople(); }

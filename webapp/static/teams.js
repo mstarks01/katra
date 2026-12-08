@@ -5,8 +5,6 @@
   const el = (id) => document.getElementById(id);
   const send = {"Content-Type": "application/json"};
   let data = {teams: [], accounts: []};
-  // The Team whose delete waits for a confirmation.
-  let deleting = null;
 
   const show = (text) => {
     el("teams-problem").textContent = text;
@@ -77,31 +75,23 @@
     box.append(node("h3", "Framework access"), node("p", team.frameworks.length
       ? `The audience of ${team.frameworks.join(", ")} names this Team.`
       : "No framework restriction names this Team.", "muted"));
-    if (deleting === team.id) {
-      const confirm = node("div", undefined, "confirm");
-      confirm.setAttribute("role", "alert");
-      confirm.append(node("strong", `Delete ${team.name}?`), node("p", team.frameworks.length
+    const actions = node("div", undefined, "actions");
+    actions.append(button("Delete the Team", () => deleteTeam(team), "danger"));
+    box.append(actions);
+    return box;
+  };
+
+  const deleteTeam = async (team) => {
+    const sure = await confirmAction({
+      title: `Delete “${team.name}”?`,
+      body: team.frameworks.length
         ? `The delete takes the Team out of the audience of ${team.frameworks.join(", ")}. `
           + "A framework whose audience becomes empty stays restricted, and only administrators can run it."
-        : "The delete changes no framework audience."), node("p", "The accounts and their work stay."));
-      const actions = node("div", undefined, "actions");
-      actions.append(button("Delete the Team", () => {
-        deleting = null;
-        change(`/teams/${path(team.id)}`, {method: "DELETE"}, "The Team was not deleted.");
-      }), button("Cancel", () => {
-        deleting = null;
-        draw();
-      }));
-      confirm.append(actions);
-      box.append(confirm);
-    } else {
-      box.append(node("div", undefined, "actions"));
-      box.lastChild.append(button("Delete the Team…", () => {
-        deleting = team.id;
-        draw();
-      }));
-    }
-    return box;
+        : "The delete changes no framework audience.",
+      keep: "The accounts and their work stay.",
+      action: "Delete the Team",
+    });
+    if (sure) await change(`/teams/${path(team.id)}`, {method: "DELETE"}, "The Team was not deleted.");
   };
 
   const draw = () => {

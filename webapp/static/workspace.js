@@ -88,25 +88,18 @@ const workspace = (() => {
     if (!data) throw new Error(problem);
     return data;
   };
-  // Ask once with the native dialog; resolves true on Delete.
-  const confirmDelete = (text) => new Promise((resolve) => {
-    const dialog = el("confirm-delete");
-    el("confirm-delete-text").textContent = text;
-    const done = (answer) => { dialog.onclose = null; dialog.close(); resolve(answer); };
-    el("confirm-delete-go").onclick = () => done(true);
-    el("confirm-delete-cancel").onclick = () => done(false);
-    dialog.onclose = () => resolve(false);
-    dialog.showModal();
-  });
   // One DELETE per analysis; a refusal does not stop the others. A refusal
   // for an old login stops them, because the server refuses each of them
   // too (ADR 0139); the banner offers the login.
   const deleteRuns = async (runs) => {
     const reports = runs.reduce((total, run) => total + run.reports.length, 0);
-    const text = runs.length === 1
-      ? "Delete “" + runs[0].name + "” and its " + counted(reports, "report", "reports") + "? You cannot undo this."
-      : "Delete " + counted(runs.length, "analysis", "analyses") + " and their " + counted(reports, "report", "reports") + "? You cannot undo this.";
-    if (!await confirmDelete(text)) return;
+    const one = runs.length === 1;
+    const sure = await confirmAction({
+      title: one ? `Delete “${runs[0].name}”?` : `Delete ${counted(runs.length, "analysis", "analyses")}?`,
+      body: `The delete removes ${one ? "the analysis and its" : "the analyses and their"} ${counted(reports, "report", "reports")}.`,
+      action: one ? "Delete the analysis" : "Delete the analyses",
+    });
+    if (!sure) return;
     const refused = [];
     for (const run of runs) {
       const response = await fetch("/workspace/runs/" + encodeURIComponent(run.run), {method: "DELETE"});

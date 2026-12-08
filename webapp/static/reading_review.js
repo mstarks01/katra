@@ -115,10 +115,10 @@ function mountReadingReview(host, row, {
   let confirmation = Promise.resolve();
 
   const onConfirm = (dfd) => {
-    if (!confirming) confirmation = confirm(dfd);
+    if (!confirming) confirmation = sendConfirm(dfd);
   };
 
-  const confirm = async (dfd) => {
+  const sendConfirm = async (dfd) => {
     stopSave();
     const sent = saves;
     confirming = true;

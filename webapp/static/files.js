@@ -18,7 +18,6 @@
   };
   let files = [];
   let pending = null;
-  let deleting = null;
 
   const show = (box, text) => {
     el(box).textContent = text;
@@ -74,11 +73,7 @@
       remove.className = "quiet";
       remove.textContent = "Delete";
       remove.setAttribute("aria-label", `Delete ${file.name}`);
-      remove.addEventListener("click", () => {
-        deleting = file;
-        el("delete-question").textContent = `Delete “${file.name}”?`;
-        el("delete-dialog").showModal();
-      });
+      remove.addEventListener("click", () => deleteFile(file));
       const actions = document.createElement("td");
       if (file.format === images.format) {
         const review = document.createElement("a");
@@ -310,15 +305,14 @@
     }
   };
 
-  el("delete-cancel").addEventListener("click", () => {
-    deleting = null;
-    el("delete-dialog").close();
-  });
-  el("delete-go").addEventListener("click", async () => {
-    const file = deleting;
-    deleting = null;
-    el("delete-dialog").close();
-    if (!file) return;
+  const deleteFile = async (file) => {
+    const sure = await confirmAction({
+      title: `Delete “${file.name}”?`,
+      body: "The delete removes the file from Files.",
+      keep: "Each analysis that already used it keeps its own copy of the text or of the confirmed reading, and its reports do not change.",
+      action: "Delete the file",
+    });
+    if (!sure) return;
     try {
       const removed = await fetch(`/workspace/files/${encodeURIComponent(file.id)}`, { method: "DELETE" });
       if (!removed.ok && removed.status !== 404) {
@@ -332,7 +326,7 @@
     show("files-problem", "");
     show("files-notice", `“${file.name}” is deleted. The analyses that used it keep their copy.`);
     await load();
-  });
+  };
 
   el("files-search").addEventListener("input", draw);
   el("files-kind").addEventListener("change", draw);

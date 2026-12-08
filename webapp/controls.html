@@ -6,7 +6,6 @@
 <title>Controls · Katra</title>
 <script nonce="__CSP_NONCE__"><!--theme--></script>
 <style nonce="__CSP_NONCE__"><!--workspace_style-->
-  .controls-head { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; }
   .notice { border-left:3px solid var(--accent); background:var(--soft); padding:10px 14px; margin:12px 0; border-radius:4px; }
   .controls-table-wrap { overflow-x:auto; margin-top:16px; }
   table.controls { display:table; width:100%; min-width:640px; border-collapse:collapse; font-size:14px; }
@@ -92,9 +91,9 @@
   </aside>
   <div class="workspace-body">
     <main id="main">
-      <div class="controls-head">
+      <div class="page-head">
         <h1>Controls</h1>
-        <span><button type="button" id="new-control" class="primary">New Control</button></span>
+        <span><button type="button" id="new-control" class="primary">Create a Control</button></span>
       </div>
       <p class="muted">A Control records a protection your systems already have. An analysis that applies a Control keeps its own copy, so a later edit or delete changes no report.</p>
       <p id="controls-count" class="hint"></p>
@@ -111,10 +110,6 @@
         </table>
       </div>
       <p id="controls-empty" class="muted" hidden></p>
-      <dialog id="delete-dialog" aria-labelledby="delete-question">
-        <p id="delete-question"></p>
-        <div class="dialog-actions"><button type="button" id="delete-cancel">Cancel</button><button type="button" id="delete-go" class="danger">Delete</button></div>
-      </dialog>
       <dialog id="leave-dialog" aria-labelledby="leave-question">
         <p id="leave-question"></p>
         <p class="hint">Save the changes, discard them, or stay on this Control.</p>

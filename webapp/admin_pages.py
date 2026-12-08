@@ -148,6 +148,7 @@ def add_admin_page_routes(app: FastAPI, cell: Cell, gate: Access) -> None:
                     _IDENTITY_SOURCES_PAGE,
                     "passkey.js",
                     "recent_login.js",
+                    "confirm_dialog.js",
                     "identity_sources.js",
                 ),
                 request,
@@ -161,7 +162,11 @@ def add_admin_page_routes(app: FastAPI, cell: Cell, gate: Access) -> None:
         return response(
             shown(
                 await admin_page(
-                    _ACCOUNTS_PAGE, "passkey.js", "recent_login.js", "accounts.js"
+                    _ACCOUNTS_PAGE,
+                    "passkey.js",
+                    "recent_login.js",
+                    "confirm_dialog.js",
+                    "accounts.js",
                 ),
                 request,
             )
@@ -189,6 +194,7 @@ def add_admin_page_routes(app: FastAPI, cell: Cell, gate: Access) -> None:
                     _ACCOUNT_PAGE,
                     "passkey.js",
                     "recent_login.js",
+                    "confirm_dialog.js",
                     "account.js",
                     owner=escape(owner_id),
                 ),
@@ -202,7 +208,11 @@ def add_admin_page_routes(app: FastAPI, cell: Cell, gate: Access) -> None:
         return response(
             shown(
                 await admin_page(
-                    _TEAMS_PAGE, "passkey.js", "recent_login.js", "teams.js"
+                    _TEAMS_PAGE,
+                    "passkey.js",
+                    "recent_login.js",
+                    "confirm_dialog.js",
+                    "teams.js",
                 ),
                 request,
             )

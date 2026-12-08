@@ -11,7 +11,9 @@
   .row { display:flex; flex-wrap:wrap; align-items:center; gap:6px 14px; padding:8px 0; border-top:1px solid var(--line); font-size:14px; overflow-wrap:anywhere; }
   .actions { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
   .actions input[type=text] { flex:1 1 16rem; min-width:0; }
-  .confirm { border-left:3px solid var(--error); padding:10px 14px; display:flex; flex-direction:column; gap:8px; }
+  .page-head .head-actions { flex:0 1 30rem; min-width:0; flex-wrap:nowrap; }
+  .page-head .head-actions input { flex:1 1 8rem; width:auto; min-width:0; }
+  .page-head .head-actions button { white-space:nowrap; }
 </style>
 </head>
 <body>
@@ -23,14 +25,16 @@
   <div class="workspace-body">
     <main id="main">
       <!--banners-->
-      <h1>Teams</h1>
+      <div class="page-head">
+        <h1>Teams</h1>
+        <div class="head-actions">
+          <label class="sr-only" for="team-name">Name of a new Team</label>
+          <input type="text" id="team-name" autocomplete="off" placeholder="Name of a new Team">
+          <button type="button" id="team-create" class="primary">Create a Team</button>
+        </div>
+      </div>
       <p class="muted">A Team is a list of accounts in Katra. It does not come from an identity source. Framework access uses Teams to choose who can run a restricted framework.</p>
       <div id="teams-problem" class="problem" role="alert" hidden></div>
-      <div class="actions">
-        <label class="sr-only" for="team-name">Name of a new Team</label>
-        <input type="text" id="team-name" autocomplete="off" placeholder="Name of a new Team">
-        <button type="button" id="team-create" class="primary">Create a Team</button>
-      </div>
       <div id="teams"></div>
     </main>
   </div>

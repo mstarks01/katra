@@ -544,12 +544,12 @@ it.
   covers, the evidence and the last update. The Name and Updated columns
   sort. The facts a Control states show on a line under its name. A line
   above the table gives the count against `max_controls`, such as "4 of 50
-  Controls", and "New Control" is disabled at the limit. On a screen 640 px
+  Controls", and "Create a Control" is disabled at the limit. On a screen 640 px
   wide or less, each row keeps its select box, its name and facts, what it
   protects, the last update, "Edit" and "Delete". A "Details" line under the
   name opens what it covers and the evidence, and stays open when the table
   redraws.
-- **The editor.** "New Control", "Edit" or a click on a name opens the editor
+- **The editor.** "Create a Control", "Edit" or a click on a name opens the editor
   above the table: the name, then four cards in this order: "What it protects",
   "What it does", "What it covers" and "Evidence". Each card shows its place,
   such as "1 of 4", says when it is optional or required, and keeps its
@@ -610,7 +610,7 @@ it.
   version no longer holds, and it adds each file that the other save added,
   because a save deletes each file that it does not list. "Open the saved
   version" discards your changes. When the editor has changes
-  that you did not save, another Control or "New Control" opens a dialog with
+  that you did not save, another Control or "Create a Control" opens a dialog with
   "Stay", "Discard changes" and "Save and open". The browser also asks before
   you leave the page with such changes, or during a save.
 - **The counts.** A Control holds at most 20 aliases, 50 rows and
@@ -745,7 +745,8 @@ send it to the person. The link works once, for 7 days, and the service keeps
 only a digest of its code. The person opens the link, gives their own name and
 makes a passkey, and the service makes the account in the same step. The
 **Invitations** list shows each open Invitation with the account that made
-it, and "Revoke" deletes one at once, with no recent login. A change of the
+it. "Revoke" asks you to confirm, then deletes the Invitation with no recent
+login. A change of the
 role of an account, its disable and its delete revoke each open Invitation and
 each open Link Code that the account made, in the same step. A
 used, revoked or expired link gets the same refusal (ADR 0137). An Invitation
@@ -765,8 +766,8 @@ Each Machine Account row holds its **API Keys**, at most 2. "Create an API
 Key" asks for a life of 30, 90 or 365 days, with 90 selected, and needs a login
 in the last 15 minutes. The page then shows the new key once, with "Copy";
 the service keeps only a digest and the last 4 characters as a hint. "Revoke"
-deletes a key at once, with no recent login, and the next request with it gets
-the answer of an unknown key.
+asks you to confirm, then deletes the key with no recent login. The next
+request with the key gets the answer of an unknown key.
 A banner lists each valid key that expires in the next 14 days, and the row of
 an expired key says that it expired (ADR 0151). The
 [HTTP API guide](HTTP-API.md#api-keys) gives the answers of `/v1` to a key.
@@ -794,8 +795,8 @@ the delete come last.
 - **Role.** "Save the role" gives the account the `administrator` or the
   `member` role. It needs a login in the last 15 minutes, and it applies at
   the account's next request. A Machine Account always has the `member` role.
-- **Identities and passkeys.** "Remove" removes a passkey of the account at
-  once, and ends each session that the passkey started. The administrator
+- **Identities and passkeys.** "Remove" asks you to confirm, then removes a
+  passkey of the account and ends each session that the passkey started. The administrator
   guard below applies, and no other rule does: an administrator can remove
   the last passkey of an account (ADR 0151). Where the removal ends your own
   session, the page goes to the login.
@@ -808,8 +809,8 @@ the delete come last.
   ([HTTP API guide](HTTP-API.md#link-an-oidc-identity)). Only the answer for a
   Machine Account holds the bare code. The code works once,
   for 7 days, and the service keeps only a digest of it. Each open code shows
-  the account that made it. "Revoke" deletes an open code with no recent
-  login, and a disable or a delete of the account revokes each of its open
+  the account that made it. "Revoke" asks you to confirm, then deletes an open
+  code with no recent login, and a disable or a delete of the account revokes each of its open
   codes, with an Audit Record for each (ADR 0144). A person's Link Code adds
   a passkey, so a person who logs in through an OIDC source gets none, and
   the page does not show the card. A disabled account gets no Link Code.
@@ -915,8 +916,9 @@ Until then `/v1` refuses its tokens with `source-off`.
 tokens. A source that logs people in turns
 on only while no other one is on, so turn the passkey source off first. A
 turn-off ends each session that came through the source and can no longer
-log in; the sessions of a passkey administrator account stay. **Remove**
-removes an OIDC source with its Principals and its Invitations, and an account
+log in; the sessions of a passkey administrator account stay. **Delete** asks
+you to confirm, then deletes an OIDC source with its Principals and its
+Invitations. Each session that came through the source ends, and an account
 that it bound keeps its last role. The service refuses each change after
 which no administrator can log in (ADR 0143).
 
@@ -993,7 +995,8 @@ the browser and the system, "Phone" for a passkey on a phone, and "Security
 key" for a USB or NFC key. "Rename" gives it your own name (#2425 D3).
 
 "Add a passkey" registers a passkey on this device, and then opens its rename
-with the name that Katra gave it. "Remove" removes one.
+with the name that Katra gave it. "Remove" asks you to confirm, then removes
+one.
 An add, a rename and a removal each need a login in the last 15 minutes. A
 removal ends each session that the passkey started; the sessions of your
 other passkeys stay. The service refuses the removal of a passkey after which
@@ -1002,7 +1005,8 @@ removal, the page offers to end your other sessions.
 
 **Sessions** lists each session of your account with its browser label, such
 as "Firefox on Windows", its login time and its last use, and marks this
-session. "End" ends one session, and "End each other session" ends each
+session. "End" asks you to confirm, then ends one session. "End each other
+session" ends each
 session but this one. An administrator also sees "End each session of the
 install", which ends each session but the administrator's own. Each end needs
 a login in the last 15 minutes, and an end stops no job (ADR 0139).
@@ -1081,8 +1085,9 @@ framework to an audience of Teams and accounts (ADR 0148).
 no member, and each Team card renames the Team, adds and removes accounts, and
 names the frameworks whose audience holds the Team. A Team can hold a person
 and a Machine Account, and an account can be in more than one Team. "Delete
-the Team…" lists each framework whose audience the delete changes before it
-deletes. The accounts and their work stay.
+the Team" opens a dialog that lists each framework whose audience the delete
+changes. The delete runs only when you confirm it. The accounts and their work
+stay.
 
 **Framework access** shows one card for each framework that the install
 carries. "Restrict…" opens the form of the audience, and "Add to the

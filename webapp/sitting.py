@@ -441,7 +441,7 @@ def create_app(session: Session) -> FastAPI:
     page = _PAGE.replace("<!--noteschars-->", str(base.NOTES_MAX_CHARS)).replace(
         "<!--authorchars-->", str(AUTHOR_MAX_CHARS)
     )
-    script = client_scripts("service_answer.js", "sitting.js")
+    script = client_scripts("service_answer.js", "confirm_dialog.js", "sitting.js")
     app = base.create_app(session, page, script)
     app.title = "Review"
 

@@ -66,10 +66,16 @@
       ways.append(row);
       principal.passkeys.forEach((passkey) => {
         const line = node("div", undefined, "row");
-        const remove = node("button", "Remove");
+        const remove = node("button", "Remove", "danger");
         remove.type = "button";
-        remove.addEventListener("click", () => write(
-          "DELETE", `passkeys/${encodeURIComponent(passkey.id)}`, undefined, "ways-problem"));
+        remove.addEventListener("click", async () => {
+          const sure = await confirmAction({
+            title: `Remove the passkey “${passkey.name}”?`,
+            body: "The passkey no longer logs in to this account, and each session that it started ends.",
+            action: "Remove the passkey",
+          });
+          if (sure) await write("DELETE", `passkeys/${encodeURIComponent(passkey.id)}`, undefined, "ways-problem");
+        });
         line.append(node("span", `Passkey: ${passkey.name}`),
           node("span", `made ${day(passkey.created_at)}, last use ${day(passkey.last_used_at)}`, "muted"),
           remove);
@@ -93,10 +99,16 @@
     codes.replaceChildren();
     account.link_codes.forEach((code) => {
       const line = node("div", undefined, "row");
-      const revoke = node("button", "Revoke");
+      const revoke = node("button", "Revoke", "danger");
       revoke.type = "button";
-      revoke.addEventListener("click", () => write(
-        "DELETE", `link-codes/${encodeURIComponent(code.id)}`, undefined, "link-problem"));
+      revoke.addEventListener("click", async () => {
+        const sure = await confirmAction({
+          title: "Revoke the Link Code?",
+          body: "The Link Code stops working.",
+          action: "Revoke the Link Code",
+        });
+        if (sure) await write("DELETE", `link-codes/${encodeURIComponent(code.id)}`, undefined, "link-problem");
+      });
       line.append(node("span", `Open Link Code, made by ${code.made_by ?? "no account"}`
         + ` on ${day(code.created_at)}, expires ${day(code.expires_at)}`), revoke);
       codes.append(line);
