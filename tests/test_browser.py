@@ -4052,14 +4052,14 @@ def test_the_check_list_names_a_process_that_may_also_store_data(browser):
 
 
 _STRIDE_SQUARES = """() => {
-  const box = document.querySelector('.stride-squares');
-  const note = document.querySelector('.stride-change');
+  const box = document.querySelector('.category-squares');
+  const note = document.querySelector('.category-change');
   return {
     label: box.getAttribute('aria-label'),
     squares: Object.fromEntries([...box.children].map(square => [square.textContent,
-      [...square.classList].filter(name => name !== 'stride-square').sort().join(' ')])),
+      [...square.classList].filter(name => name !== 'category-square').sort().join(' ')])),
     titles: [...box.children].map(square => square.title),
-    hint: document.querySelector('.reading-stride .reading-note').textContent,
+    hint: document.querySelector('.reading-categories .reading-note').textContent,
     note: note ? note.textContent : null,
   };
 }"""
