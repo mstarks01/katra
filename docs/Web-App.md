@@ -871,10 +871,15 @@ source that only checks `/v1` tokens has no such limit. Each change on the
 page needs a login in the last 15 minutes.
 
 **Add an OIDC source** asks for a name, the issuer URL, the client ID, the
-client secret, the client authentication (`client_secret_basic` or
-`client_secret_post`) and an optional API audience for `/v1` tokens. Register
-the redirect URI that the page shows, `<Public Origin>/login/callback`, at the
-provider. The save loads the discovery document and checks that it names the
+client secret and an optional API audience for `/v1` tokens. In place of the
+issuer, the client ID and the secret, you can paste the provider's **Client
+File**: the OAuth client JSON of a Google web application, the OIDC adapter
+JSON of a Keycloak confidential client, or the output of
+`az ad app credential reset` (ADR 0168). Register the redirect URI that the
+page shows, `<Public Origin>/login/callback`, at the provider. The **Copy**
+button beside it puts it on the clipboard. The save takes the client
+authentication from the discovery document: `client_secret_basic` where the
+provider states it or states no list, else `client_secret_post`. The save loads the discovery document and checks that it names the
 issuer exactly, offers PKCE with `S256`, and publishes an `RS256` signing key.
 Where the document names a pushed authorization request endpoint, the save
 sends one such request, which checks the client ID, the secret and the

@@ -8775,6 +8775,53 @@ def _passkey_source_off(app) -> None:
         pool.submit(asyncio.run, run()).result()
 
 
+def test_the_add_form_sends_a_client_file_and_copies_the_redirect_uri(browser, tiers):
+    """The Copy button puts the redirect URI on the clipboard, and the add
+    form sends a pasted Client File in place of the issuer (ADR 0168)."""
+    app = web.app_for(tiers, web.PausingRunner(catalog=False), catalog=False)
+    served = serve(app)
+    base = next(served)
+    context = _new_context(
+        browser, base, permissions=["clipboard-read", "clipboard-write"]
+    )
+    opened = context.new_page()
+    errors: list[str] = []
+    opened.on("pageerror", lambda error: errors.append(str(error)))
+    sent: list[dict] = []
+
+    def keep(route):
+        if route.request.method != "POST":
+            route.continue_()
+            return
+        sent.append(route.request.post_data_json)
+        route.fulfill(status=201, json={"id": "source-new"})
+
+    try:
+        opened.goto("/identity-sources")
+        opened.wait_for_selector("#redirect-rule code")
+        uri = opened.inner_text("#redirect-rule code")
+        assert uri.endswith("/login/callback")
+        opened.locator("#redirect-rule").get_by_role("button", name="Copy").click()
+        opened.wait_for_selector('#redirect-rule button:text-is("Copied")')
+        assert opened.evaluate("navigator.clipboard.readText()") == uri
+
+        opened.route("**/identity-sources", keep)
+        opened.get_by_role("button", name="Add an OIDC source").click()
+        opened.fill("#source-name", "Google")
+        opened.fill("#source-client-file", '{"web": {}}')
+        opened.get_by_role("button", name="Check and save").click()
+        opened.wait_for_function("() => !document.getElementById('source-dialog').open")
+    finally:
+        context.close()
+        next(served, None)
+
+    assert errors == []
+    [body] = sent
+    assert body["client_file"] == '{"web": {}}'
+    assert "issuer" not in body
+    assert "token_endpoint_auth_method" not in body
+
+
 def test_the_identity_sources_page_draws_each_source_as_text(
     browser, tiers, monkeypatch
 ):
