@@ -565,8 +565,23 @@ def test_a_skeleton_passes_once_filled_and_fails_with_a_row_left_out(repo):
     assert len(rows) == len(check.RECURRING) + len(check.CLASSES) + 1
     assert _run(repo, base, head, body) == 1
     assert _run(repo, base, head, filled) == 0
+    blank = body.splitlines()
     for row in rows:
         assert _run(repo, base, head, "\n".join(lines[:row] + lines[row + 1 :])) == 1
+        unfilled = lines[:row] + [blank[row]] + lines[row + 1 :]
+        assert _run(repo, base, head, "\n".join(unfilled)) == 1
+
+
+@pytest.mark.parametrize("argv", [["--skeleton", "x"], ["x"], []])
+def test_a_wrong_argument_list_prints_the_usage(repo, argv):
+    ran = subprocess.run(
+        [sys.executable, str(SCRIPT), *argv],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert (ran.returncode, ran.stderr) == (1, f"{check.USAGE}\n")
 
 
 def test_a_skeleton_with_no_commits_has_no_prompt_read(repo):
