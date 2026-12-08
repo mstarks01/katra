@@ -1660,6 +1660,13 @@ _PASSKEY_SCRIPT = (
     + client_scripts("service_answer.js", "passkey.js")
     + r"""
 const shown = (message) => { document.getElementById("error").textContent = message || ""; };
+// Opens the place that `body` names, or throws the page's line for a `next`
+// of another shape. `provider` allows the https URL of an identity provider.
+const goTo = (body, provider = false) => {
+  const next = nextOf(body, {provider});
+  if (next === null) throw new Error(UNEXPECTED_ANSWER);
+  location.assign(next);
+};
 const setup = document.getElementById("setup");
 if (setup) {
   const fragment = new URLSearchParams(location.hash.slice(1));
@@ -1722,7 +1729,8 @@ if (invitation) {
     const data = (await jsonOf(answer)) || {};
     if (answer.status === 409 && data.passkey) { invitation.hidden = false; return; }
     if (!answer.ok) { shown(refusalMessage(data) ?? "The invitation is not valid."); return; }
-    if (typeof data.source !== "string" || typeof data.next !== "string") {
+    const next = nextOf(data, {provider: true});
+    if (typeof data.source !== "string" || next === null) {
       shown("The invitation is not valid.");
       return;
     }
@@ -1730,7 +1738,7 @@ if (invitation) {
       `An administrator invited you. Log in through ${data.source} to make your account.`;
     const go = document.getElementById("invitation-provider-go");
     go.textContent = `Log in through ${data.source}`;
-    go.addEventListener("click", () => location.assign(data.next));
+    go.addEventListener("click", () => location.assign(next));
     document.getElementById("invitation-provider").hidden = false;
   })();
   invitation.addEventListener("submit", async (event) => {
@@ -1739,8 +1747,7 @@ if (invitation) {
     try {
       const options = await passkeys.post("/invitation/options",
         {code, name: document.getElementById("name").value});
-      const reply = await passkeys.post("/invitation/passkey", {credential: await passkeys.created(options)});
-      location.assign(reply.next);
+      goTo(await passkeys.post("/invitation/passkey", {credential: await passkeys.created(options)}));
     } catch (error) { shown(error.message); }
   });
 }
@@ -1754,7 +1761,7 @@ if (link) {
     try { started = await passkeys.post("/link/options", {code}); }
     catch (error) { shown(error.message); return; }
     if (typeof started?.account !== "string" || !Array.isArray(started.passkeys)) {
-      shown("The service did not answer as expected. Open the link again.");
+      shown(`${UNEXPECTED_ANSWER} Open the link again.`);
       return;
     }
     document.getElementById("link-account").textContent =
@@ -1778,11 +1785,10 @@ if (link) {
     shown("");
     const remove = [...link.querySelectorAll("input:checked")].map((box) => box.value);
     try {
-      const reply = await passkeys.post("/link/passkey",
+      goTo(await passkeys.post("/link/passkey",
         {credential: await passkeys.created(started.options,
           "Log in with it, or use another device."),
-        remove});
-      location.assign(reply.next);
+        remove}));
     } catch (error) { shown(error.message); }
   });
 }
@@ -1801,7 +1807,7 @@ if (providers) {
       button.disabled = !source.available;
       button.addEventListener("click", async () => {
         shown("");
-        try { location.assign((await passkeys.post(`/login/sources/${encodeURIComponent(source.id)}`)).next); }
+        try { goTo(await passkeys.post(`/login/sources/${encodeURIComponent(source.id)}`), true); }
         catch (error) { shown(error.message); }
       });
       providers.append(button, document.createElement("br"));
@@ -1813,8 +1819,7 @@ if (login) {
   login.addEventListener("click", async () => {
     shown("");
     try {
-      const reply = await passkeys.logIn();
-      location.assign(reply.next);
+      goTo(await passkeys.logIn());
     } catch (error) { shown(error.message); }
   });
 }

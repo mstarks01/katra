@@ -393,7 +393,7 @@ def create_app(
                 else render(
                     _NOT_READY_PAGE,
                     _NOT_READY_GRANTS,
-                    script=client_scripts("sidebar.js"),
+                    script=client_scripts("sidebar.js", "service_answer.js"),
                     workspace_style=WORKSPACE_STYLE,
                     sidebar=SIDEBAR,
                     theme=THEME_SCRIPT,

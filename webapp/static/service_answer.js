@@ -11,3 +11,19 @@ const refusalMessage = (body) => (typeof body?.message === "string" && body.mess
 // The message of a refused request to this service, or `fallback` where the
 // answer is not the service's JSON, such as a plain error page of a proxy.
 const messageOf = async (answer, fallback) => refusalMessage(await jsonOf(answer)) ?? fallback;
+
+// The line of a page for an answer of another shape than the service sends.
+const UNEXPECTED_ANSWER = "The service did not answer as expected.";
+
+// The place that an answer of this service sends the page to, or null. The
+// service names a path of this site: a string that starts with one "/" and
+// not with "//" or "/\", which a browser reads as another host. An answer
+// that starts a login through an identity provider names the provider's
+// https URL; `provider` allows that shape too. Every page reads `next`
+// through it.
+const nextOf = (body, {provider = false} = {}) => {
+  const next = body?.next;
+  if (typeof next !== "string") return null;
+  if (/^\/(?![/\\])/.test(next)) return next;
+  return provider && /^https:\/\/[^/\\]/i.test(next) ? next : null;
+};

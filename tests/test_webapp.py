@@ -2088,6 +2088,28 @@ def test_the_login_pages_read_each_answer_through_service_answer():
     assert (re.findall(r"\.json\(\)", own), _message_reads(own)) == ([], [])
 
 
+def test_each_script_reads_next_through_next_of():
+    """Each client script and the login pages' own script read the ``next``
+    of an answer only through ``nextOf`` of service_answer.js."""
+    from webapp.login import _PASSKEY_SCRIPT
+    from webapp.page import client_script
+
+    own = _PASSKEY_SCRIPT.split(client_script("passkey.js"), 1)[1]
+    scripts = {name: page_javascript(name) for name in STATIC_SCRIPTS} | {
+        "login.py": own
+    }
+    found = {
+        name: NEXT_READ.findall(script)
+        for name, script in scripts.items()
+        if name != "service_answer.js"
+    }
+    assert {name: hits for name, hits in found.items() if hits} == {}
+
+
+#: A read of the ``next`` of an answer. A spread such as ``...next`` is not one.
+NEXT_READ = re.compile(r"(?<!\.\.)\??\.next\b")
+
+
 #: Each client component that no page loads, with the test that mounts it.
 #: A page that loads one names it in :data:`PAGE_SCRIPTS`.
 COMPONENT_SCRIPTS = {

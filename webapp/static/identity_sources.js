@@ -116,8 +116,9 @@
   const testLogin = async (source) => {
     const answer = await write("POST", `${sourcePath(source)}/test-login`);
     if (!answer) return;
-    const started = await jsonOf(answer);
-    if (started?.next) location.assign(started.next);
+    const next = nextOf(await jsonOf(answer), {provider: true});
+    if (next === null) show("sources-problem", UNEXPECTED_ANSWER);
+    else location.assign(next);
   };
   const setEnabled = async (source, enabled) => {
     if (await write("PUT", `${sourcePath(source)}/status`, {enabled})) await load();
