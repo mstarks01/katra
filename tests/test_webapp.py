@@ -2164,9 +2164,6 @@ def test_the_reading_editor_knows_each_value_of_a_reading():
 #: loads that script.
 JSON_READS: dict[str, tuple[int, int]] = {
     "service_answer.js": (1, 0),
-    # "Log out" reads the answer's next page on each page, also the plain
-    # page of a member, which loads no service_answer.js.
-    "sidebar.js": (1, 0),
 }
 
 
