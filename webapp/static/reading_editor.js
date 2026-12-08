@@ -71,6 +71,7 @@ function mountReadingEditor(container, reading, {
   const typeWords = type => capital(kindNouns[TYPES[type].kind]);
   const BOUNDARY = typeNouns.boundary;
   const FLOW = typeNouns.flow;
+  const STORE = typeNouns.store;
   const UNPLACED = modelDiagram.unplacedName(typeNouns);
   // Who wrote an item of a reading (katra.readings.Origin): the reading, or
   // the person in the review.
@@ -588,10 +589,28 @@ function mountReadingEditor(container, reading, {
   const listed = names => (names.length < 3 ? names.join(" and ")
     : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`);
 
+  // The words that name a product or a role that keeps data, matched as a
+  // whole word in any case. A process whose name or technology holds one may
+  // also store data, as a database server does. A word raises the lead and
+  // never rules one out: a process with no such word may store data too.
+  const STORE_WORDS = new RegExp(`\\b(?:${[
+    "PostgreSQL", "Postgres", "MySQL", "MariaDB", "SQL Server", "MSSQL", "Oracle", "MongoDB", "DynamoDB",
+    "Redis", "Elasticsearch", "OpenSearch", "SQLite", "Cassandra", "SMB", "NFS", "MinIO", "S3",
+    "file server", "file share", "mail server", "database", "DB",
+  ].join("|")})\\b`, "i");
+  // Whether a data flow either way joins the element `e` to a data store in
+  // its own trust boundary, or to an unplaced one where `e` is unplaced: the
+  // person split the store off.
+  const storeBeside = e => flows.some(f => [[f.source, f.destination], [f.destination, f.source]].some(
+    ([mine, other]) => mine.kind === "element" && mine.key === e.key && other.kind === "element"
+      && elementBy(other.key).type === "data_store" && elementBy(other.key).boundary === e.boundary));
+  const mayStore = e => e.type === "process" && [e.name, e.technology].some(text => STORE_WORDS.test(text))
+    && !storeBeside(e);
+
   // Each item to check: each name the model made up, each type it could not
   // tell, each element and each data flow end of the edge-end rules, each
-  // element in no trust boundary between two or more, and each data flow
-  // that the gate does not check.
+  // element in no trust boundary between two or more, each process that may
+  // also store data, and each data flow that the gate does not check.
   const checks = () => {
     const rows = [];
     boundaries.filter(b => !b.name_stated).forEach(b =>
@@ -607,6 +626,8 @@ function mountReadingEditor(container, reading, {
         between.length < 2 ? null
           : `Its ${FLOW}s reach more than one ${BOUNDARY}: ${listed(between.map(b => b.name))}. If it sits between them,`
             + ` as a firewall does, put it in a ${BOUNDARY} of its own, or keep it in "${UNPLACED}".`,
+        mayStore(e) ? `It may also store data. If it does, add a ${STORE} beside it, and put both in a ${BOUNDARY}`
+          + " for the host." : null,
       ].filter(Boolean);
       if (why.length) rows.push({ item: { kind: "element", key: e.key }, label: e.name, why });
     });

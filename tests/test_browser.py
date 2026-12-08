@@ -3973,6 +3973,83 @@ def test_the_check_list_names_an_unplaced_element_between_trust_boundaries(brows
     ]
 
 
+def test_the_check_list_names_a_process_that_may_also_store_data(browser):
+    """A process whose name or technology holds a word of a data store
+    product or role, as a whole word in any case, gets a note in the list to
+    check that it may also store data. A process that a data flow either way
+    joins to a data store in its own trust boundary, or to an unplaced one
+    where it is unplaced, gets none, and so does an element of another
+    type."""
+
+    def zone(name):
+        return {"name": name, "name_stated": True, "origin": "read"}
+
+    def element(name, boundary, kind="process", technology=""):
+        return {
+            "name": name,
+            "technology": technology,
+            "type": kind,
+            "trust_boundary": boundary,
+            "name_stated": True,
+            "origin": "read",
+        }
+
+    def flow(source, destination, destination_kind="element"):
+        return {
+            "source": {"kind": "element", "name": source},
+            "destination": {"kind": destination_kind, "name": destination},
+            "direction": "one_way",
+            "data": "",
+            "protocol": "",
+            "origin": "read",
+        }
+
+    reading = {
+        "trust_boundaries": [zone("LAN"), zone("Mail Host"), zone("Cache Host")],
+        "elements": [
+            element("Orders DB", "LAN"),
+            element("Billing", "LAN", technology="postgresql 16"),
+            element("File Server", "LAN"),
+            element("Feedback", "LAN"),
+            element("DBA Console", "LAN"),
+            element("Profile Server", "LAN"),
+            element("Reports", "LAN", kind="data_store", technology="MySQL"),
+            element("S3 Bucket", None, kind="external_entity"),
+            element("Mail Server", "Mail Host"),
+            element("Mailboxes", "Mail Host", kind="data_store"),
+            element("Redis", "Cache Host"),
+            element("Snapshots", "Cache Host", kind="data_store"),
+            element("Archive", "Cache Host", kind="data_store"),
+            element("Cache DB", None),
+            element("Cache Files", None, kind="data_store"),
+        ],
+        "data_flows": [
+            flow("Orders DB", "LAN", destination_kind="trust_boundary"),
+            flow("Billing", "Orders DB"),
+            flow("File Server", "Archive"),
+            flow("Mail Server", "Mailboxes"),
+            flow("Snapshots", "Redis"),
+            flow("Cache DB", "Cache Files"),
+        ],
+        "end_marks": [],
+        "added_elements": [],
+        "open_groups": [],
+    }
+    page, errors = _editor_page(browser, reading)
+    rows = page.locator(".reading-check li").all_inner_texts()
+    page.close()
+
+    assert errors == []
+    note = (
+        " It may also store data. If it does, add a data store beside it, and"
+        " put both in a trust boundary for the host."
+    )
+    noted = [row for row in rows if "may also store data" in row]
+    assert noted == [
+        f"{name}{note}" for name in ("Orders DB", "Billing", "File Server")
+    ]
+
+
 def test_the_reading_editor_uses_the_stride_terms(browser):
     """The editor names an element, a data flow and a trust boundary in the
     STRIDE terms, an element with no trust boundary is under "No trust
