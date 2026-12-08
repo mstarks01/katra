@@ -1831,6 +1831,20 @@ a.analysis-row:hover {
 .reading-selected h3, .reading-check h3 { font-size:.95rem; margin:0 0 6px }
 .reading-field { display:flex; flex-direction:column; gap:2px; margin:0 0 8px; max-width:32rem }
 .reading-field span { font-size:.85rem; color:var(--muted) }
+/* The STRIDE squares under the type of the selected element: filled for a
+   category of the type, dashed for a conditional one, marked for a category
+   that a type change took away, and ringed for one that it added. */
+.reading-stride { margin:-4px 0 8px; max-width:32rem }
+.stride-squares { display:flex; gap:3px; margin:0 0 4px }
+.stride-square { width:22px; height:22px; box-sizing:border-box; display:grid; place-items:center; border-radius:3px;
+  font:600 12px/1 ui-monospace,"SFMono-Regular",Menlo,monospace; border:1px solid var(--line); color:var(--line) }
+.stride-square.on { background:var(--accent); border-color:var(--accent); color:var(--on-accent) }
+.stride-square.conditional { border:1.5px dashed var(--accent); color:var(--accent) }
+.stride-square.lost { border:1.5px solid var(--error); color:var(--error); background:var(--error-bg) }
+.stride-square.gained { box-shadow:0 0 0 2px var(--accent) }
+.stride-change { font-size:.85rem; margin:6px 0 0; padding:6px 8px; border-radius:6px }
+.stride-change.lost { background:var(--error-bg); color:var(--error) }
+.stride-change.gained { background:var(--soft); color:var(--text) }
 .reading-actions { display:flex; flex-wrap:wrap; gap:8px }
 .reading-check ul { margin:0; padding-left:1.2rem }
 .reading-check button.on { font-weight:600 }

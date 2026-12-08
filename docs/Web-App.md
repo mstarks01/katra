@@ -429,6 +429,10 @@ transcripts and Mermaid diagrams that you add to any of your analyses
   "Review" link.
 - **Review a reading.** `/files/{file_id}/reading` mounts the reading editor on
   the file's draft, or on its confirmed reading where the file holds no draft.
+  Under the type of the selected element, six squares show the STRIDE
+  categories to consider for that type. After a type change, the squares and
+  a note show the categories that the element lost or gained since the person
+  selected it.
   The thumbnail is the PNG that `GET /workspace/files/{file_id}/image` serves. A
   click on the thumbnail pins the large image open. Escape and a click outside
   the thumbnail close it. The page saves each edit of a draft, one save at a

@@ -53,12 +53,29 @@ function mountReadingEditor(container, reading, {
   const capital = text => text.charAt(0).toUpperCase() + text.slice(1);
 
   // Each element type of a reading (katra.readings.ElementType): the System
-  // Model field that the drawing reads, and the drawing's kind.
+  // Model field that the drawing reads, the drawing's kind, and the letters of
+  // the STRIDE categories that STRIDE-per-element gives the type. A
+  // conditional letter applies only in a stated case, which the hint names.
+  // `as` starts the note of a type change, and `hint` is the line under the
+  // squares. The hint names the categories to consider, never a finding.
   const TYPES = {
-    "external_entity": { field: "external_entities", kind: "entity" },
-    "process": { field: "processes", kind: "process" },
-    "data_store": { field: "data_stores", kind: "store" },
-    "unknown": { field: "unknowns", kind: "unknown" },
+    "external_entity": { field: "external_entities", kind: "entity", stride: "SR", conditional: "",
+      as: `As an ${typeNouns.entity}`,
+      hint: `STRIDE categories to consider for an ${typeNouns.entity}. Its other threats go on its ${typeNouns.flow}s.` },
+    "process": { field: "processes", kind: "process", stride: "STRIDE", conditional: "",
+      as: `As a ${typeNouns.process}`,
+      hint: `STRIDE categories to consider for a ${typeNouns.process}.` },
+    "data_store": { field: "data_stores", kind: "store", stride: "TID", conditional: "R",
+      as: `As a ${typeNouns.store}`,
+      hint: `STRIDE categories to consider for a ${typeNouns.store}. R applies when it holds logs.` },
+    "unknown": { field: "unknowns", kind: "unknown", stride: "", conditional: "",
+      as: "As an element of no sure type",
+      hint: "An unknown element gets no STRIDE categories. Choose a type." },
+  };
+  // The STRIDE categories, by letter, in the order of the squares.
+  const STRIDE = {
+    S: "spoofing", T: "tampering", R: "repudiation", I: "information disclosure",
+    D: "denial of service", E: "elevation of privilege",
   };
   // Each direction of a reading (katra.readings.Direction): the drawing's
   // direction, and its words.
@@ -126,6 +143,10 @@ function mountReadingEditor(container, reading, {
   // drawing's order, until the person drags a column.
   let order = null;
   let selected = null;
+  // The selected element and the type it had when the person selected it:
+  // the squares compare its type with this one. A re-render keeps it, and a
+  // new selection sets it again.
+  let typeAtSelection = null;
 
   const elementBy = key => elements.find(e => e.key === key);
   const boundaryBy = key => boundaries.find(b => b.key === key);
@@ -527,6 +548,32 @@ function mountReadingEditor(container, reading, {
     item.origin === ORIGINS.added ? "You added this item." : null,
   ].filter(Boolean).map(text => html("p", { class: "reading-note" }, text));
 
+  // The STRIDE squares of the element `e`: a filled square for each category
+  // of its type, a dashed one for a conditional category, a marked one for a
+  // category that the type at selection had and this type has not, and a
+  // ring on a category that this type adds. A note names the lost or the
+  // gained categories.
+  const strideOf = e => {
+    const letters = type => TYPES[type].stride + TYPES[type].conditional;
+    const { stride, conditional, as, hint } = TYPES[e.type];
+    const before = letters(typeAtSelection.type);
+    const now = letters(e.type);
+    const lost = Object.keys(STRIDE).filter(l => before.includes(l) && !now.includes(l));
+    const gained = Object.keys(STRIDE).filter(l => !before.includes(l) && now.includes(l));
+    const named = list => list.map(l => `${l} (${STRIDE[l]})`).join(", ");
+    const square = l => html("span", { title: STRIDE[l], "data-letter": l, class: ["stride-square",
+      stride.includes(l) ? "on" : conditional.includes(l) ? "conditional" : lost.includes(l) ? "lost" : null,
+      gained.includes(l) ? "gained" : null].filter(Boolean).join(" ") }, l);
+    const note = lost.length
+      ? html("p", { class: "stride-change lost" }, `${as}, STRIDE no longer lists ${named(lost)} for this element.`)
+      : gained.length ? html("p", { class: "stride-change gained" }, `${as}, STRIDE also lists ${named(gained)}.`)
+        : null;
+    return html("div", { class: "reading-stride" },
+      html("div", { class: "stride-squares", role: "img",
+        "aria-label": `STRIDE categories: ${stride.split("").join(", ") || "none"}` }, Object.keys(STRIDE).map(square)),
+      html("p", { class: "reading-note" }, hint), note);
+  };
+
   const editorOf = item => {
     if (item.kind === "element") {
       const e = elementBy(item.key);
@@ -535,6 +582,7 @@ function mountReadingEditor(container, reading, {
         field("Technology", input("technology", e.technology, limits.name, value => { e.technology = value; change(); })),
         field("Type", choice("type", Object.keys(TYPES).map(type => ({ value: type, text: typeWords(type) })), e.type,
           value => { e.type = value; change(); })),
+        strideOf(e),
         field(capital(BOUNDARY), choice("boundary", [...boundaryOptions,
           ...boundaries.map(b => ({ value: b.key, text: b.name }))], e.boundary || "",
         value => { e.boundary = value || null; change(); })),
@@ -651,6 +699,8 @@ function mountReadingEditor(container, reading, {
   const showPanels = () => {
     const focused = root.contains(document.activeElement) && selectedPanel.contains(document.activeElement)
       ? document.activeElement.dataset.field : null;
+    if (selected?.kind !== "element") typeAtSelection = null;
+    else if (typeAtSelection?.key !== selected.key) typeAtSelection = { key: selected.key, type: elementBy(selected.key).type };
     selectedPanel.hidden = !selected;
     selectedPanel.replaceChildren(...(selected ? editorOf(selected) : []));
     if (focused) {
