@@ -37,7 +37,7 @@
     const state = key.expired ? "expired" : key.expiring ? "expiring" : "";
     line.append(node("span", expiry, state));
     line.append(`, ${used} `);
-    const revoke = node("button", "Revoke");
+    const revoke = node("button", "Revoke", "danger");
     revoke.type = "button";
     revoke.addEventListener("click", () => revokeKey(key));
     line.append(revoke);
@@ -112,7 +112,7 @@
       line.append(node("strong", invitation.note || "No note"), node("span", invitation.role),
         node("span", `made by ${invitation.made_by ?? "no account"}`, "muted"),
         node("span", `expires ${day(invitation.expires_at)}`, "muted"));
-      const revoke = node("button", "Revoke");
+      const revoke = node("button", "Revoke", "danger");
       revoke.type = "button";
       revoke.addEventListener("click", () => revokeInvitation(invitation));
       line.append(revoke);
@@ -166,6 +166,12 @@
   };
 
   const revokeKey = async (key) => {
+    const sure = await confirmAction({
+      title: `Revoke the API Key “${key.label}” of ${named(key.owner_id)}?`,
+      body: "The program that sends this key can no longer call Katra with it.",
+      action: "Revoke the key",
+    });
+    if (!sure) return;
     show("accounts-problem", "");
     const answer = await fetch(
       `/accounts/${encodeURIComponent(key.owner_id)}/api-keys/${encodeURIComponent(key.id)}`,
@@ -177,6 +183,12 @@
   };
 
   const revokeInvitation = async (invitation) => {
+    const sure = await confirmAction({
+      title: `Revoke the Invitation “${invitation.note || "No note"}”?`,
+      body: "The link of the Invitation stops working.",
+      action: "Revoke the Invitation",
+    });
+    if (!sure) return;
     show("accounts-problem", "");
     const answer = await fetch(`/accounts/invitations/${encodeURIComponent(invitation.id)}`,
       {method: "DELETE"});

@@ -6,7 +6,6 @@
 <title>Controls · Katra</title>
 <script nonce="__CSP_NONCE__"><!--theme--></script>
 <style nonce="__CSP_NONCE__"><!--workspace_style-->
-  .controls-head { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; }
   .notice { border-left:3px solid var(--accent); background:var(--soft); padding:10px 14px; margin:12px 0; border-radius:4px; }
   .controls-table-wrap { overflow-x:auto; margin-top:16px; }
   table.controls { display:table; width:100%; min-width:640px; border-collapse:collapse; font-size:14px; }
@@ -92,9 +91,9 @@
   </aside>
   <div class="workspace-body">
     <main id="main">
-      <div class="controls-head">
+      <div class="page-head">
         <h1>Controls</h1>
-        <span><button type="button" id="new-control" class="primary">New Control</button></span>
+        <span><button type="button" id="new-control" class="primary">Create a Control</button></span>
       </div>
       <p class="muted">A Control records a protection your systems already have. An analysis that applies a Control keeps its own copy, so a later edit or delete changes no report.</p>
       <p id="controls-count" class="hint"></p>
@@ -103,7 +102,7 @@
       <div id="controls-problem" class="problem" role="alert" hidden></div>
       <div id="editor"></div>
       <div class="analysis-filters"><div><label class="field-label" for="controls-search">Find a Control</label><input type="search" id="controls-search" placeholder="Search by name, what it protects or a unit"></div><div><label class="field-label" for="controls-kind">Protects</label><select id="controls-kind"><option value="">All kinds</option></select></div><div><label class="field-label" for="controls-framework">Framework</label><select id="controls-framework"><option value="">All frameworks</option></select></div></div>
-      <div class="analysis-actions"><button type="button" id="delete-selected" disabled>Delete selected</button></div>
+      <div class="analysis-actions"><button type="button" id="delete-selected" class="danger" disabled>Delete selected</button></div>
       <div class="controls-table-wrap">
         <table class="controls" id="controls-table" hidden>
           <thead><tr><th scope="col"><input type="checkbox" id="select-shown" aria-label="Select all shown Controls"></th><th scope="col" class="name-cell" data-sort="name" aria-sort="none"><button type="button">Name</button></th><th scope="col" class="wide-only">Protects</th><th scope="col" class="wide-only">Covers</th><th scope="col" class="wide-only">Evidence</th><th scope="col" data-sort="updated" aria-sort="descending"><button type="button">Updated</button></th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
@@ -111,10 +110,6 @@
         </table>
       </div>
       <p id="controls-empty" class="muted" hidden></p>
-      <dialog id="delete-dialog" aria-labelledby="delete-question">
-        <p id="delete-question"></p>
-        <div class="dialog-actions"><button type="button" id="delete-cancel">Cancel</button><button type="button" id="delete-go" class="danger">Delete</button></div>
-      </dialog>
       <dialog id="leave-dialog" aria-labelledby="leave-question">
         <p id="leave-question"></p>
         <p class="hint">Save the changes, discard them, or stay on this Control.</p>

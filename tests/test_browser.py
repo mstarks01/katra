@@ -189,6 +189,13 @@ def _new_context(browser, served: str, **options):
     return context
 
 
+def confirmation(page):
+    """The open confirmation dialog of ``page`` (confirm_dialog.js)."""
+    dialog = page.locator("dialog.confirm-dialog[open]")
+    dialog.wait_for()
+    return dialog
+
+
 @pytest.fixture
 def page(browser, served):
     """A fresh page on the app's form; every script error fails the test."""
@@ -1273,11 +1280,12 @@ def test_the_analyses_list_renames_filters_and_deletes(page):
     page.check("#select-shown")
     assert page.inner_text("#delete-selected") == "Delete selected (2)"
     page.click("#delete-selected")
-    assert "2 analyses" in page.inner_text("#confirm-delete-text")
-    page.click("#confirm-delete-cancel")
+    dialog = confirmation(page)
+    assert dialog.locator("h2").inner_text() == "Delete 2 analyses?"
+    dialog.get_by_role("button", name="Cancel").click()
     assert page.locator("#analysis-rows tr").count() == 2
     page.click("#delete-selected")
-    page.click("#confirm-delete-go")
+    confirmation(page).get_by_role("button", name="Delete the analyses").click()
     page.wait_for_selector("#analysis-empty", state="visible")
     assert page.inner_text("#workspace-message") == "Deleted 2 analyses."
 
@@ -1301,6 +1309,7 @@ def test_the_stop_buttons_stop_a_running_analysis(browser, hanging):
     submitted(page, "Hangs")
     page.goto("/?view=analyses")
     page.click('[aria-label="Stop Hangs"]')
+    confirmation(page).get_by_role("button", name="Stop the analysis").click()
     page.wait_for_selector("#analysis-rows .badge:text-is('Stopped')")
     assert page.inner_text("#workspace-message") == "Stopped “Hangs”."
     assert page.locator('[aria-label="Stop Hangs"]').count() == 0
@@ -1310,6 +1319,7 @@ def test_the_stop_buttons_stop_a_running_analysis(browser, hanging):
     page.click("#analysis-rows a:text-is('Hangs again')")
     page.wait_for_selector("#stop-run", state="visible")
     page.click("#stop-run")
+    confirmation(page).get_by_role("button", name="Stop the analysis").click()
     page.wait_for_selector("#analysis-state:text-is('Stopped')")
     assert page.inner_text("#workspace-message").startswith("You stopped the analysis.")
     context.close()
@@ -1325,6 +1335,7 @@ def test_a_redraw_during_a_stop_keeps_its_button_off(browser, hanging):
     held: list = []
     page.route("**/stop", lambda route: held.append(route))
     page.click('[aria-label="Stop Hangs"]')
+    confirmation(page).get_by_role("button", name="Stop the analysis").click()
     for _ in range(100):
         if held:
             break
@@ -4695,9 +4706,9 @@ def test_the_files_page_keeps_lists_and_deletes_a_file_as_text(page):
     assert "Files keeps only" in page.inner_text("#files-problem")
 
     page.click("#files-list button")
-    page.wait_for_selector("#delete-dialog[open]")
-    assert "keeps its own copy" in page.inner_text("#delete-dialog")
-    page.click("#delete-go")
+    dialog = confirmation(page)
+    assert "keeps its own copy" in dialog.inner_text()
+    dialog.get_by_role("button", name="Delete the file").click()
     page.wait_for_selector("#files-empty:not([hidden])")
     assert "keep their copy" in page.inner_text("#files-notice")
 
@@ -5023,7 +5034,7 @@ def test_a_delete_during_a_save_leaves_the_table_usable(page):
     page.route("**/workspace/controls/*", lambda route: held.append(route))
     page.click('button[aria-label="Edit A"]')
     page.click('button[aria-label="Delete A"]')
-    page.click("#delete-go")
+    confirmation(page).locator("button.danger").click()
     page.click("#save-control")
     page.wait_for_function("document.querySelector('fieldset.editor').disabled")
     deleting, saving = sorted(held, key=lambda route: route.request.method)
@@ -5206,7 +5217,7 @@ def test_a_delete_answer_that_is_not_json_says_the_service_could_not_delete(page
         lambda route: route.fulfill(status=502, body="Bad Gateway"),
     )
     page.click('button[aria-label="Delete A"]')
-    page.click("#delete-go")
+    confirmation(page).locator("button.danger").click()
     page.wait_for_selector(
         "#controls-problem:has-text('The service could not delete the Control.')"
     )
@@ -5594,7 +5605,7 @@ def test_a_delete_moves_focus_to_the_next_row(page):
     second = page.locator("#controls-list td.name-cell a").nth(1).inner_text()
     page.focus(f'button[aria-label="Delete {first}"]')
     page.keyboard.press("Enter")
-    page.click("#delete-go")
+    confirmation(page).locator("button.danger").click()
     page.wait_for_selector("#controls-notice:has-text('is deleted')")
     page.wait_for_function(
         "name => document.activeElement?.getAttribute('aria-label') === 'Select ' + name",
@@ -5623,7 +5634,7 @@ def test_a_delete_with_new_control_off_moves_focus_to_search(page):
     assert page.is_disabled("#new-control")
     page.focus('button[aria-label="Delete Only"]')
     page.keyboard.press("Enter")
-    page.click("#delete-go")
+    confirmation(page).locator("button.danger").click()
     page.wait_for_selector("#controls-notice:has-text('is deleted')")
     page.wait_for_function("() => document.activeElement?.id === 'controls-search'")
 
@@ -5648,7 +5659,7 @@ def test_focus_moved_during_a_delete_stays(page):
     held = _hold(page, "**/workspace/controls/*")
     page.focus('button[aria-label="Delete A"]')
     page.keyboard.press("Enter")
-    page.click("#delete-go")
+    confirmation(page).locator("button.danger").click()
     _wait_for(page, held)
     page.focus("#controls-search")
     with page.expect_response("**/workspace/controls/*"):
@@ -6115,12 +6126,14 @@ def test_a_delete_and_a_multi_delete_ask_first(page):
         add_row(page, "stride", "spoofing")
         save_control(page)
     page.click("#controls-list tr:has-text('Three') button:text('Delete')")
-    page.wait_for_selector("#delete-dialog[open]")
-    assert page.inner_text("#delete-question") == (
-        "Delete “Three”? Each analysis that already applied it keeps its own copy,"
-        " and its reports do not change. You cannot undo this."
+    dialog = confirmation(page)
+    assert dialog.locator("h2").inner_text() == "Delete “Three”?"
+    assert (
+        "Each analysis that already applied it keeps its own copy,"
+        " and its reports do not change." in dialog.inner_text()
     )
-    page.click("#delete-go")
+    assert "You cannot undo this." in dialog.inner_text()
+    dialog.get_by_role("button", name="Delete the Control", exact=True).click()
     page.wait_for_selector("#controls-list tr:has-text('Three')", state="detached")
     assert page.inner_text("#controls-notice") == (
         "“Three” is deleted. The analyses that applied it keep their copy."
@@ -6128,9 +6141,9 @@ def test_a_delete_and_a_multi_delete_ask_first(page):
     page.check("#select-shown")
     assert page.inner_text("#delete-selected") == "Delete selected (2)"
     page.click("#delete-selected")
-    page.wait_for_selector("#delete-dialog[open]")
-    assert page.inner_text("#delete-question").startswith("Delete 2 Controls?")
-    page.click("#delete-go")
+    dialog = confirmation(page)
+    assert dialog.locator("h2").inner_text() == "Delete 2 Controls?"
+    dialog.get_by_role("button", name="Delete the Controls").click()
     page.wait_for_selector("#controls-empty:not([hidden])")
     assert page.inner_text("#controls-notice") == (
         "2 Controls are deleted. The analyses that applied them keep their copy."
@@ -7068,8 +7081,8 @@ def test_a_row_applied_to_some_findings_shows_partly_applied(browser, tiers):
 @pytest.fixture(params=["recorded"])
 def sitting_page(browser, tmp_path, request, monkeypatch):
     """A page on a review sitting with two cases: each recorded with a mark
-    on every finding, blank, or signed by a central review. The page's
-    confirm dialogs are accepted."""
+    on every finding, blank, or signed by a central review. A native dialog
+    of the browser fails the test."""
     from tests.test_sitting_feedback import (
         CASE,
         OTHER,
@@ -7096,7 +7109,7 @@ def sitting_page(browser, tmp_path, request, monkeypatch):
         opened = context.new_page()
         errors: list[str] = []
         opened.on("pageerror", lambda error: errors.append(str(error)))
-        opened.on("dialog", lambda dialog: dialog.accept())
+        opened.on("dialog", lambda dialog: errors.append(f"dialog: {dialog.message}"))
         opened.goto("/")
         opened.wait_for_selector("#cases li button")
         for case in (CASE, OTHER) if request.param == "recorded" else ():
@@ -7138,6 +7151,7 @@ def test_a_reset_that_answers_after_another_case_opens_clears_only_its_case(
     page.route("**/api/reset", lambda route: held.append(route))
     _open_case(page, case)
     page.click("#resetReview")
+    confirmation(page).get_by_role("button", name="Reset the answers").click()
     for _ in range(100):
         if held:
             break
@@ -7303,6 +7317,7 @@ def test_a_stop_that_fails_to_send_says_so(browser, hanging):
     page.goto("/?view=analyses")
     page.route("**/stop", lambda route: route.abort())
     page.click('[aria-label="Stop Hangs"]')
+    confirmation(page).get_by_role("button", name="Stop the analysis").click()
     page.wait_for_selector("#workspace-message:has-text('Not stopped')")
     page.wait_for_selector('[aria-label="Stop Hangs"]:enabled')
     context.close()
@@ -7318,6 +7333,7 @@ def test_a_stop_from_the_analysis_that_fails_to_send_says_so(browser, hanging):
     page.wait_for_selector("#stop-run", state="visible")
     page.route("**/stop", lambda route: route.abort())
     page.click("#stop-run")
+    confirmation(page).get_by_role("button", name="Stop the analysis").click()
     page.wait_for_selector("#workspace-message:has-text('Not stopped')")
     assert page.is_enabled("#stop-run")
     context.close()
@@ -7373,6 +7389,7 @@ def test_the_list_keeps_stop_off_while_the_header_stops_the_run(browser, hanging
     page.wait_for_selector("#stop-run", state="visible")
     held = _hold(page, "**/stop")
     page.click("#stop-run")
+    confirmation(page).get_by_role("button", name="Stop the analysis").click()
     _wait_for(page, held)
     page.click("#library-nav")
     page.wait_for_selector('[aria-label="Stop Hangs"]')
@@ -7402,6 +7419,7 @@ def _press_case(page, case: str) -> None:
 
 def _reset(page, case: str) -> None:
     page.click("#resetReview")
+    confirmation(page).get_by_role("button", name="Reset the answers").click()
 
 
 def _drop(page, case: str) -> None:
@@ -7636,7 +7654,7 @@ def test_an_older_files_answer_leaves_the_newer_list(page):
         ),
     )
     page.locator("#files-list button").first.click()
-    page.click("#delete-go")
+    confirmation(page).locator("button.danger").click()
     _wait_for(page, held)
     _upload(page, "third.txt")
     page.wait_for_selector("#files-list td.name >> text=third.txt")
@@ -7699,6 +7717,7 @@ def test_a_late_stop_answer_keeps_the_ticks_the_sort_and_a_rename(browser, hangi
     page.click('[data-sort="name"]')
     held = _hold(page, "**/stop")
     page.click('[aria-label="Stop Hangs"]')
+    confirmation(page).get_by_role("button", name="Stop the analysis").click()
     _wait_for(page, held)
     page.click('[aria-label="Rename Hangs"]')
     page.fill('[aria-label="New name for Hangs"]', "Hangs no")
@@ -7730,6 +7749,7 @@ def test_a_rename_that_loses_its_connection_says_so_and_the_list_draws(
 def test_a_rename_that_ends_leaves_a_later_rename_open(browser, hanging):
     context, page = _hanging_list(browser, hanging)
     page.click('[aria-label="Stop Hangs"]')
+    confirmation(page).get_by_role("button", name="Stop the analysis").click()
     page.wait_for_selector("#analysis-rows .badge:text-is('Stopped')")
     page.goto("/")
     submitted(page, "Other")
@@ -8680,11 +8700,78 @@ def test_the_sessions_page_ends_another_session(account_pages):
         "() => document.querySelectorAll('#sessions-list .row').length === 2"
     )
     assert page.locator("#sessions-list").get_by_text("This session").count() == 1
-    page.locator("#sessions-list").get_by_role("button", name="End").click()
+    end = page.locator("#sessions-list").get_by_role("button", name="End")
+    end.click()
+    dialog = confirmation(page)
+    assert dialog.get_by_role("button").all_inner_texts() == [
+        "Cancel",
+        "End the session",
+    ]
+    assert page.evaluate("document.activeElement.textContent") == "Cancel"
+    dialog.get_by_role("button", name="Cancel").click()
+    assert dialog.is_hidden()
+    assert page.evaluate("document.activeElement.textContent") == "End"
+    assert page.locator("#sessions-list .row").count() == 2
+    end.click()
+    confirmation(page)
+    page.keyboard.press("Escape")
+    assert dialog.is_hidden()
+    assert page.evaluate("document.activeElement.textContent") == "End"
+    assert page.locator("#sessions-list .row").count() == 2
+    page.get_by_role("button", name="End each other session").click()
+    assert confirmation(page).locator("h2").inner_text() == "End each other session?"
+    dialog.get_by_role("button", name="Cancel").click()
+    assert page.locator("#sessions-list .row").count() == 2
+    end.click()
+    confirmation(page).get_by_role("button", name="End the session").click()
     page.wait_for_function(
         "() => document.querySelectorAll('#sessions-list .row').length === 1"
     )
     assert page.inner_text("#sessions-done") == "Katra ended the session."
+
+
+def test_each_question_of_the_confirmation_resolves_once(account_pages):
+    """A second question while one is open answers the first with false and
+    shows the second. A question that opens before the close event of an
+    answered one keeps its own answer: the late close event answers neither."""
+    page, _, _ = account_pages
+    page.goto("/sessions")
+    page.wait_for_selector("#sessions-list .row")
+    page.evaluate(
+        """() => {
+          window.answers = {};
+          const ask = (key) => confirmAction({title: key, body: key, action: `Go ${key}`})
+            .then((answer) => { window.answers[key] = answer; });
+          ask("first");
+          ask("second");
+        }"""
+    )
+    dialog = confirmation(page)
+    page.wait_for_function("() => 'first' in window.answers")
+    assert page.evaluate("window.answers") == {"first": False}
+    assert dialog.locator("h2").inner_text() == "second"
+    dialog.get_by_role("button", name="Go second").click()
+    page.wait_for_function("() => 'second' in window.answers")
+    page.evaluate(
+        """() => {
+          const ask = (key) => confirmAction({title: key, body: key, action: `Go ${key}`})
+            .then((answer) => { window.answers[key] = answer; });
+          ask("third");
+          document.querySelector("#confirm-action .danger").click();
+          ask("fourth");
+        }"""
+    )
+    page.wait_for_function("() => 'third' in window.answers")
+    page.wait_for_timeout(100)
+    assert page.evaluate("window.answers") == {
+        "first": False,
+        "second": True,
+        "third": True,
+    }
+    assert confirmation(page).locator("h2").inner_text() == "fourth"
+    page.keyboard.press("Escape")
+    page.wait_for_function("() => 'fourth' in window.answers")
+    assert page.evaluate("window.answers.fourth") is False
 
 
 def test_an_administrator_makes_and_revokes_a_link_code_and_ends_sessions(
@@ -8704,13 +8791,16 @@ def test_an_administrator_makes_and_revokes_a_link_code_and_ends_sessions(
     )
     page.wait_for_selector("#link-codes .row")
     page.locator("#link-codes").get_by_role("button", name="Revoke").click()
+    confirmation(page).get_by_role("button", name="Revoke the Link Code").click()
     page.wait_for_function("() => !document.querySelector('#link-codes .row')")
     assert page.inner_text("#sessions").startswith("1 open session.")
     page.get_by_role("button", name="End each session").click()
+    confirmation(page).get_by_role("button", name="End the sessions").click()
     page.wait_for_function(
         "() => document.querySelector('#sessions').textContent.startsWith('0 open')"
     )
-    page.get_by_role("button", name="Remove").click()
+    page.locator("#ways").get_by_role("button", name="Remove").click()
+    confirmation(page).get_by_role("button", name="Remove the passkey").click()
     page.wait_for_function("() => !document.querySelector('#ways .row + .row')")
 
 
@@ -8889,7 +8979,72 @@ def test_an_administrator_s_removal_of_the_passkey_of_the_session_goes_to_login(
     page.locator("#ways .row", has_text="Passkey: Seeded").get_by_role(
         "button", name="Remove"
     ).click()
+    confirmation(page).get_by_role("button", name="Remove the passkey").click()
     page.wait_for_url("**/login")
+
+
+def test_an_administrator_s_passkey_removal_asks_first(account_pages):
+    """The Remove of a passkey on an account page opens the confirmation.
+    Cancel and Escape send no request, and the passkey stays; the action
+    removes it."""
+    from tests.factories import in_thread, seed_login
+
+    page, _, accounts = account_pages
+    in_thread(seed_login(accounts, "bob", role="member"))
+    deletes: list[str] = []
+    page.on(
+        "request",
+        lambda request: (
+            deletes.append(request.url) if request.method == "DELETE" else None
+        ),
+    )
+    page.goto("/accounts/bob")
+    page.wait_for_selector("#ways .row + .row")
+    remove = page.locator("#ways").get_by_role("button", name="Remove")
+    assert remove.get_attribute("class") == "danger"
+    remove.click()
+    dialog = confirmation(page)
+    assert dialog.locator("h2").inner_text().startswith("Remove the passkey “")
+    dialog.get_by_role("button", name="Cancel").click()
+    remove.click()
+    confirmation(page)
+    page.keyboard.press("Escape")
+    assert dialog.is_hidden()
+    assert deletes == []
+    assert page.locator("#ways .row + .row").count() == 1
+    remove.click()
+    confirmation(page).get_by_role("button", name="Remove the passkey").click()
+    page.wait_for_function("() => !document.querySelector('#ways .row + .row')")
+    assert len(deletes) == 1
+
+
+def test_an_identity_source_delete_asks_in_the_shared_dialog(account_pages):
+    """The Delete of an OIDC source is a danger button that opens the
+    confirmation with the name of the source. Cancel leaves the source, and
+    "Delete the source" deletes it. The page opens no native dialog."""
+    page, app, _ = account_pages
+    _source_row(app, "Okta staff")
+    natives: list[str] = []
+    page.on("dialog", lambda dialog: natives.append(dialog.message))
+    page.goto("/identity-sources")
+    source = page.locator("#sources li#source-hostile")
+    source.wait_for()
+    delete = source.get_by_role("button", name="Delete")
+    assert delete.get_attribute("class") == "danger"
+    delete.click()
+    dialog = confirmation(page)
+    assert dialog.locator("h2").inner_text() == "Delete “Okta staff”?"
+    assert dialog.get_by_role("button").all_inner_texts() == [
+        "Cancel",
+        "Delete the source",
+    ]
+    dialog.get_by_role("button", name="Cancel").click()
+    assert dialog.is_hidden()
+    assert source.is_visible()
+    delete.click()
+    confirmation(page).get_by_role("button", name="Delete the source").click()
+    source.wait_for(state="detached")
+    assert natives == []
 
 
 def test_a_new_passkey_opens_its_rename_with_the_suggested_name(account_pages):
@@ -9032,6 +9187,9 @@ def test_an_administrator_restricts_a_framework_on_its_card(page):
     card.get_by_text("The audience is empty").wait_for()
     assert card.locator(".tag").inner_text() == "Restricted"
     card.get_by_role("button", name="Remove the restriction").click()
+    dialog = confirmation(page)
+    assert dialog.locator("h2").inner_text() == f"Remove the restriction of {name}?"
+    dialog.get_by_role("button", name="Remove the restriction").click()
     card.get_by_text("Open to every account").wait_for()
 
 
@@ -9056,9 +9214,11 @@ def test_the_teams_page_lists_the_frameworks_that_a_delete_changes(page):
     )
     assert status == 200
     page.reload()
-    team.get_by_role("button", name="Delete the Team…").click()
-    assert name in team.locator(".confirm").inner_text()
-    team.get_by_role("button", name="Delete the Team", exact=True).click()
+    team.get_by_role("button", name="Delete the Team").click()
+    dialog = confirmation(page)
+    assert dialog.locator("h2").inner_text() == "Delete “Payments”?"
+    assert name in dialog.inner_text()
+    dialog.get_by_role("button", name="Delete the Team").click()
     page.get_by_text("No Team exists yet.").wait_for()
     page.goto("/framework-access")
     card = page.locator("#frameworks section", has=page.locator("h2", has_text=name))
@@ -9361,6 +9521,17 @@ def test_the_identity_sources_page_draws_each_source_as_text(
     assert errors == [], f"the page raised: {errors}"
 
 
+def _setup_step(page) -> tuple[str, int, str]:
+    """The step count of the setup page, the number of the lit segments of
+    its bar, and the name of the step that the bar marks as current."""
+    bar = page.locator("#setup-steps")
+    return (
+        page.inner_text("#setup-step"),
+        bar.locator("li.on").count(),
+        bar.locator("li[aria-current=step]").text_content(),
+    )
+
+
 @pytest.mark.parametrize("second", [False, True])
 def test_the_setup_asks_which_source_logs_other_people_in(browser, tiers, second):
     """After "Skip" or a second passkey, the setup asks which source logs
@@ -9421,9 +9592,11 @@ def test_the_setup_asks_which_source_logs_other_people_in(browser, tiers, second
             },
         )
         opened.goto(f"/setup#code={CODE}")
+        assert _setup_step(opened) == ("Step 1 of 3", 1, "Your passkey")
         opened.fill("#name", "Ada")
         opened.get_by_role("button", name="Make a passkey").click()
         opened.wait_for_selector("#second:not([hidden])")
+        assert _setup_step(opened) == ("Step 2 of 3", 2, "A second passkey")
         assert opened.locator("#people-source").is_hidden()
         if second:
             # The authenticator forgets the first passkey, so the second
@@ -9436,6 +9609,7 @@ def test_the_setup_asks_which_source_logs_other_people_in(browser, tiers, second
         else:
             opened.get_by_role("button", name="Skip").click()
         opened.wait_for_selector("#people-source:not([hidden])")
+        assert _setup_step(opened) == ("Step 3 of 3", 3, "How other people log in")
         assert "Which source logs other people in?" in opened.inner_text(
             "#people-source"
         )
@@ -9470,6 +9644,23 @@ def login_pages(browser, tiers):
     yield page, errors
     context.close()
     next(served, None)
+
+
+def test_the_logged_out_page_draws_the_panel_and_runs_no_script(login_pages):
+    """The logged-out page carries the app's style in one centred panel, and
+    no script."""
+    page, errors = login_pages
+    answer = page.goto("/logged-out")
+    assert "style-src 'nonce-" in answer.headers["content-security-policy"]
+    assert "script-src" not in answer.headers["content-security-policy"]
+    panel = page.locator("main.login-panel")
+    assert panel.get_by_role("heading").inner_text() == "You logged out of Katra"
+    assert (
+        page.evaluate("getComputedStyle(document.querySelector('main')).borderRadius")
+        == "10px"
+    )
+    assert page.locator("script").count() == 0
+    assert errors == []
 
 
 def _answer(route, body: object, status: int = 200) -> None:
@@ -10036,6 +10227,22 @@ def _files_image(page, name: str) -> dict:
         body: JSON.stringify({name, data})}).then((r) => r.json())""",
         [name, TINY_PNG],
     )
+
+
+def test_a_discard_of_a_draft_reading_asks_first(image_form):
+    """ "Discard the draft" opens the confirmation. Cancel keeps the draft,
+    and "Discard the draft" in the dialog deletes it."""
+    page, errors = image_form
+    added = _files_image(page, "Network")
+    page.goto(f"/files/{added['id']}/reading")
+    page.wait_for_selector("#reading-host g.element")
+    page.click("#discard-draft")
+    confirmation(page).get_by_role("button", name="Cancel").click()
+    assert page.is_visible("#discard-draft")
+    page.click("#discard-draft")
+    confirmation(page).get_by_role("button", name="Discard the draft").click()
+    page.wait_for_selector("#discard-draft", state="hidden")
+    assert errors == []
 
 
 def test_a_confirm_on_the_files_review_page_shows_the_confirmed_reading(

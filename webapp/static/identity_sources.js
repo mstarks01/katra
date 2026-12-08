@@ -20,8 +20,8 @@
     if (className) item.className = className;
     return item;
   };
-  const button = (text, act) => {
-    const item = node("button", text);
+  const button = (text, act, className) => {
+    const item = node("button", text, className);
     item.type = "button";
     item.addEventListener("click", act);
     return item;
@@ -107,7 +107,7 @@
       () => setEnabled(source, !source.enabled)));
     if (source.kind === "oidc") {
       actions.append(button("Edit", () => openForm(source)));
-      actions.append(button("Remove", () => remove(source)));
+      actions.append(button("Delete", () => remove(source), "danger"));
     }
     item.append(head, tags, facts(source), actions);
     return item;
@@ -144,8 +144,12 @@
     if (await write("PUT", `${sourcePath(source)}/status`, {enabled})) await load();
   };
   const remove = async (source) => {
-    const sure = confirm(`Remove ${source.name}? Each session that came through it ends,`
-      + " and each account that it bound keeps its last role.");
+    const sure = await confirmAction({
+      title: `Delete “${source.name}”?`,
+      body: "Each session that came through it ends.",
+      keep: "Each account that it bound keeps its last role.",
+      action: "Delete the source",
+    });
     if (sure && await write("DELETE", sourcePath(source))) await load();
   };
 

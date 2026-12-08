@@ -6,7 +6,6 @@
 <title>Files · Katra</title>
 <script nonce="__CSP_NONCE__"><!--theme--></script>
 <style nonce="__CSP_NONCE__"><!--workspace_style-->
-  .files-head { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; }
   .files-table-wrap { overflow-x:auto; margin-top:16px; }
   table.files { display:table; width:100%; border-collapse:collapse; font-size:14px; }
   table.files th, table.files td { text-align:left; padding:8px; border-bottom:1px solid var(--line); vertical-align:middle; }
@@ -27,7 +26,7 @@
   </aside>
   <div class="workspace-body">
     <main id="main">
-      <div class="files-head">
+      <div class="page-head">
         <h1>Files</h1>
         <span><button type="button" id="upload-file-button" class="primary">Upload a file</button><input type="file" id="file-input" accept="<!--upload_accept-->" hidden></span>
       </div>
@@ -54,11 +53,6 @@
         <p id="upload-fixed-kind" hidden></p>
         <div id="upload-problem" class="problem" role="alert" hidden></div>
         <div class="dialog-actions"><button type="button" id="upload-cancel">Cancel</button><button type="button" id="upload-save" class="primary">Save to Files</button></div>
-      </dialog>
-      <dialog id="delete-dialog" aria-labelledby="delete-question">
-        <p id="delete-question"></p>
-        <p>This removes it from Files. Each analysis that already used it keeps its own copy of the text or of the confirmed reading, and its reports do not change. You cannot undo a delete.</p>
-        <div class="dialog-actions"><button type="button" id="delete-cancel">Cancel</button><button type="button" id="delete-go" class="danger">Delete</button></div>
       </dialog>
     </main>
   </div>

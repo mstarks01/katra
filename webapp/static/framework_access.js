@@ -102,8 +102,14 @@
     add.disabled = !pick.options.length;
     adding.append(pick, add);
     if (restriction) {
-      adding.append(button("Remove the restriction", () => change(name, {method: "DELETE"},
-        "The restriction was not removed.")));
+      adding.append(button("Remove the restriction", async () => {
+        const sure = await confirmAction({
+          title: `Remove the restriction of ${name}?`,
+          body: `${name} opens to every account. A new restriction needs each Team and each account of the audience again.`,
+          action: "Remove the restriction",
+        });
+        if (sure) await change(name, {method: "DELETE"}, "The restriction was not removed.");
+      }, "danger"));
     } else {
       adding.append(button("Cancel", () => {
         restricting.delete(name);

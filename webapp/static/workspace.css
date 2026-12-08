@@ -1005,7 +1005,9 @@ summary:hover {
 .danger:hover {
   background:var(--error-bg)
 }
-#confirm-delete {
+/* The one confirmation of an action that deletes or ends something saved
+   (confirm_dialog.js). */
+.confirm-dialog {
   max-width:min(440px,calc(100vw - 32px));
   border:1px solid var(--line);
   border-radius:10px;
@@ -1013,13 +1015,43 @@ summary:hover {
   color:var(--text);
   padding:20px
 }
-#confirm-delete::backdrop {
+.confirm-dialog::backdrop {
   background:rgb(0 0 0 / .35)
+}
+.confirm-dialog h2 {
+  margin-bottom:8px;
+  overflow-wrap:anywhere
+}
+.confirm-dialog p {
+  margin-bottom:12px
+}
+.confirm-dialog .dialog-actions {
+  margin-top:20px
 }
 .dialog-actions {
   display:flex;
+  flex-wrap:wrap;
   justify-content:flex-end;
   gap:10px
+}
+/* The heading of a page, with the action that creates an item of its list at
+   the right end. The action goes under the heading on a narrow screen. */
+.page-head {
+  display:flex;
+  flex-wrap:wrap;
+  justify-content:space-between;
+  align-items:center;
+  gap:12px;
+  margin-bottom:12px
+}
+.page-head h1 {
+  margin:0
+}
+.head-actions {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:8px
 }
 .row-actions {
   display:flex;
@@ -1849,3 +1881,85 @@ a.analysis-row:hover {
 .reading-check ul { margin:0; padding-left:1.2rem }
 .reading-check button.on { font-weight:600 }
 .reading-confirm { display:flex; flex-wrap:wrap; align-items:baseline; gap:12px; margin:12px 0 0 }
+/* A page of one centred panel: the login pages and the two plain pages of an
+   OIDC login. */
+.login-page {
+  min-height:100dvh;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  padding:32px 16px;
+  background:var(--sidebar)
+}
+.login-panel {
+  width:100%;
+  max-width:440px;
+  padding:32px;
+  border:1px solid var(--line);
+  border-radius:10px;
+  background:var(--canvas)
+}
+.login-name {
+  margin-bottom:20px;
+  color:var(--accent);
+  font-size:14px;
+  font-weight:600
+}
+.login-panel button {
+  width:100%;
+  margin-top:12px
+}
+.login-panel form>button[type=submit] {
+  margin-top:20px
+}
+.login-panel .field-label:first-of-type {
+  margin-top:8px
+}
+.login-panel fieldset {
+  margin:0 0 8px;
+  border:1px solid var(--line);
+  border-radius:7px
+}
+.login-panel fieldset label {
+  display:flex;
+  gap:8px;
+  align-items:center;
+  padding:4px 0;
+  overflow-wrap:anywhere
+}
+.login-panel .hint {
+  margin:12px 0 0
+}
+.login-panel .error {
+  margin:16px 0 0;
+  color:var(--error)
+}
+.login-panel .error:empty {
+  margin:0
+}
+.step-count {
+  margin-bottom:8px;
+  color:var(--muted);
+  font-size:13px
+}
+.step-bar {
+  display:flex;
+  gap:6px;
+  margin:0 0 20px;
+  padding:0;
+  list-style:none
+}
+.step-bar li {
+  flex:1;
+  height:4px;
+  border-radius:2px;
+  background:var(--line)
+}
+.step-bar li.on {
+  background:var(--accent)
+}
+@media(max-width:480px) {
+  .login-panel {
+    padding:24px 20px
+  }
+}

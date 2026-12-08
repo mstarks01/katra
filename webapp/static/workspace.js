@@ -88,25 +88,18 @@ const workspace = (() => {
     if (!data) throw new Error(problem);
     return data;
   };
-  // Ask once with the native dialog; resolves true on Delete.
-  const confirmDelete = (text) => new Promise((resolve) => {
-    const dialog = el("confirm-delete");
-    el("confirm-delete-text").textContent = text;
-    const done = (answer) => { dialog.onclose = null; dialog.close(); resolve(answer); };
-    el("confirm-delete-go").onclick = () => done(true);
-    el("confirm-delete-cancel").onclick = () => done(false);
-    dialog.onclose = () => resolve(false);
-    dialog.showModal();
-  });
   // One DELETE per analysis; a refusal does not stop the others. A refusal
   // for an old login stops them, because the server refuses each of them
   // too (ADR 0139); the banner offers the login.
   const deleteRuns = async (runs) => {
     const reports = runs.reduce((total, run) => total + run.reports.length, 0);
-    const text = runs.length === 1
-      ? "Delete “" + runs[0].name + "” and its " + counted(reports, "report", "reports") + "? You cannot undo this."
-      : "Delete " + counted(runs.length, "analysis", "analyses") + " and their " + counted(reports, "report", "reports") + "? You cannot undo this.";
-    if (!await confirmDelete(text)) return;
+    const one = runs.length === 1;
+    const sure = await confirmAction({
+      title: one ? `Delete “${runs[0].name}”?` : `Delete ${counted(runs.length, "analysis", "analyses")}?`,
+      body: `The delete removes ${one ? "the analysis and its" : "the analyses and their"} ${counted(reports, "report", "reports")}.`,
+      action: one ? "Delete the analysis" : "Delete the analyses",
+    });
+    if (!sure) return;
     const refused = [];
     for (const run of runs) {
       const response = await fetch("/workspace/runs/" + encodeURIComponent(run.run), {method: "DELETE"});
@@ -123,6 +116,12 @@ const workspace = (() => {
   // still ends; resolves to whether it ended and the page's message for it,
   // a lost connection included. Both Stop buttons stop here, and the run
   // stays in `stopping` until the answer comes.
+  // The question before a stop: a stopped run cannot start again.
+  const askStop = (run) => confirmAction({
+    title: `Stop “${run.name}”?`,
+    body: "The run ends at once and makes no report, and it cannot start again. The tokens that it used stay counted.",
+    action: "Stop the analysis",
+  });
   const stopRun = async (run) => {
     let response;
     stopping.add(run.run);
@@ -256,6 +255,7 @@ const workspace = (() => {
             stopButton.setAttribute("aria-label", "Stop " + run.name);
             stopButton.disabled = stopping.has(run.run);
             stopButton.onclick = async () => {
+              if (!await askStop(run)) return;
               stopButton.disabled = true;
               const {text} = await stopRun(run);
               await library();
@@ -362,8 +362,11 @@ const workspace = (() => {
     library();
   });
   el("stop-run").addEventListener("click", async () => {
+    // The question waits for the person, so the run is fixed before it.
+    const run = current;
+    if (!await askStop(run)) return;
     el("stop-run").disabled = true;
-    const {ended, text} = await stopRun(current);
+    const {ended, text} = await stopRun(run);
     el("stop-run").disabled = false;
     // The list may show this run's Stop, held off while the stop ran.
     if (!el("library-panel").hidden) await library();

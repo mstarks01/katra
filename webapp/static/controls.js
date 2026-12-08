@@ -72,7 +72,6 @@
   let controls = [];
   let editing = null;
   let draft = null;
-  let deleting = [];
   const chosen = new Set();
   // The rows whose "Details" are open on a narrow screen. A redraw keeps
   // them open.
@@ -143,7 +142,7 @@
     draw();
     el("control-name").focus();
   };
-  // Opening another Control or New Control over a changed draft asks the
+  // Opening another Control or Create a Control over a changed draft asks the
   // owner to save it, discard it or stay. Opening the open one again keeps
   // its draft.
   let leaving = null;
@@ -164,7 +163,7 @@
     el("leave-dialog").showModal();
   };
   // Closing the editor from inside it moves focus to the edited Control's
-  // Edit button, to New Control, or to the search field when New Control is
+  // Edit button, to Create a Control, or to the search field when Create a Control is
   // off.
   const stopEdit = () => {
     const was = editing;
@@ -678,7 +677,7 @@
     el("save-control").focus();
   };
   const editor = () => h("fieldset", { class: "editor", disabled: saving },
-    h("h2", {}, editing === "new" ? "New Control" : `Edit “${draft.name}”`),
+    h("h2", {}, editing === "new" ? "Create a Control" : `Edit “${draft.name}”`),
     h("div", {}, h("label", { class: "field-label", for: "control-name" }, "Name"),
       h("input", { type: "text", id: "control-name", maxlength: limits.name_chars, value: draft.name,
         on: { input: (event) => { draft.name = event.target.value; } } })),
@@ -708,13 +707,6 @@
       ? a.name.localeCompare(b.name, undefined, { sensitivity: "base", numeric: true })
       : a.updated_at.localeCompare(b.updated_at));
     return shown.sort((a, b) => (sort.descending ? -order(a, b) : order(a, b)));
-  };
-  const confirmDelete = (picked) => {
-    deleting = picked;
-    el("delete-question").textContent = picked.length === 1
-      ? `Delete “${picked[0].name}”? Each analysis that already applied it keeps its own copy, and its reports do not change. You cannot undo this.`
-      : `Delete ${picked.length} Controls? Each analysis that already applied them keeps its own copy, and its reports do not change. You cannot undo this.`;
-    el("delete-dialog").showModal();
   };
   const row = (control) => {
     const facts = factTexts(control);
@@ -845,18 +837,19 @@
     });
   }
   el("delete-selected").addEventListener("click", () => confirmDelete(controls.filter((control) => chosen.has(control.id))));
-  el("delete-cancel").addEventListener("click", () => {
-    deleting = [];
-    el("delete-dialog").close();
-  });
-  el("delete-go").addEventListener("click", async () => {
-    const picked = deleting;
-    deleting = [];
-    el("delete-dialog").close();
-    // After a delete, focus goes to the row now in the first deleted row's
-    // place, the row before it, New Control, or the search field when New
-    // Control is off. Focus the owner moved elsewhere during the delete
-    // stays where it is.
+  // After a delete, focus goes to the row now in the first deleted row's
+  // place, the row before it, Create a Control, or the search field when
+  // Create a Control is off. Focus the owner moved elsewhere during the
+  // delete stays where it is.
+  const confirmDelete = async (picked) => {
+    const single = picked.length === 1;
+    const sure = await confirmAction({
+      title: single ? `Delete “${picked[0].name}”?` : `Delete ${picked.length} Controls?`,
+      body: `The delete removes ${single ? "the Control" : "the Controls"} from your list.`,
+      keep: `Each analysis that already applied ${single ? "it" : "them"} keeps its own copy, and its reports do not change.`,
+      action: single ? "Delete the Control" : "Delete the Controls",
+    });
+    if (!sure) return;
     const opener = document.activeElement;
     const at = shownControls().findIndex((control) => picked.some((one) => one.id === control.id));
     try {
@@ -874,14 +867,14 @@
       show("controls-problem", "The connection was interrupted. Check Controls before you delete again.");
       return;
     }
-    show("controls-notice", picked.length === 1
+    show("controls-notice", single
       ? `“${picked[0].name}” is deleted. The analyses that applied it keep their copy.`
       : `${picked.length} Controls are deleted. The analyses that applied them keep their copy.`);
     await load();
     const rows = shownControls();
     if (document.activeElement !== document.body && document.activeElement !== opener) return;
     focusFirst(`select-${rows[at]?.id}`, `select-${rows[at - 1]?.id}`, "new-control", "controls-search");
-  });
+  };
 
   load();
 })();

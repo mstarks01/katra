@@ -382,6 +382,7 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
                         "model_diagram.js",
                         "reading_editor.js",
                         "reading_review.js",
+                        "confirm_dialog.js",
                         "file_reading.js",
                     ),
                     workspace_style=WORKSPACE_STYLE,

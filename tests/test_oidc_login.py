@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import time
 from datetime import UTC, datetime
 from typing import get_args
@@ -1619,6 +1620,30 @@ class TestTheLoggedOutPage:
         out = client.post("/logout", headers=SAME_ORIGIN)
         page = client.get(out.json()["next"])
         assert f"{ISSUER}/logout?client_id=katra-web" in page.text
+
+    def test_the_plain_pages_carry_a_style_and_no_script(self, web, provider):
+        """The refusal page and the logged-out page carry the app's style
+        under the nonce of their policy. The policy grants no script and no
+        fetch, and the pages carry no script."""
+        client, store = web
+        source_id = source_for_people(client, store, provider)
+        refused = person_login(client, provider, source_id, "stranger")
+        logged_out = client.get("/logged-out")
+        for page in (refused, logged_out):
+            directives = dict(
+                part.split(" ", 1)
+                for part in page.headers["Content-Security-Policy"].split("; ")
+            )
+            nonce = re.fullmatch(r"'nonce-([\w-]+)'", directives.pop("style-src"))
+            assert nonce is not None
+            assert directives == {
+                "default-src": "'none'",
+                "base-uri": "'none'",
+                "form-action": "'none'",
+                "frame-ancestors": "'none'",
+            }
+            assert f'<style nonce="{nonce[1]}">' in page.text
+            assert "<script" not in page.text
 
 
 def turn_off_after(monkeypatch, target, name: str, store, source_id: str) -> list[str]:

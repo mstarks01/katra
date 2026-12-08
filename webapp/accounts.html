@@ -6,7 +6,6 @@
 <title>Accounts · Katra</title>
 <script nonce="__CSP_NONCE__"><!--theme--></script>
 <style nonce="__CSP_NONCE__"><!--workspace_style-->
-  .accounts-head { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; }
   .table-wrap { overflow-x:auto; margin-top:16px; }
   table.accounts { display:table; width:100%; border-collapse:collapse; font-size:14px; }
   table.accounts th, table.accounts td { text-align:left; padding:8px; border-bottom:1px solid var(--line); vertical-align:top; }
@@ -18,7 +17,7 @@
   .new-key { display:flex; flex-wrap:wrap; gap:8px; margin-top:8px; }
   .new-key input { flex:1 1 24rem; min-width:0; font-family:ui-monospace, monospace; font-size:13px; }
   dialog.machine input[type=text], dialog.invite input[type=text] { width:100%; }
-  .head-actions, .filters { display:flex; flex-wrap:wrap; gap:8px; }
+  .filters { display:flex; flex-wrap:wrap; gap:8px; }
   .filters { margin-top:12px; }
   .filters button[aria-pressed=true] { border-color:var(--accent); font-weight:600; }
   .tag { display:inline-block; font-size:12px; font-weight:600; padding:2px 8px; border-radius:999px; background:var(--soft); margin:2px 4px 2px 0; }
@@ -36,11 +35,11 @@
     <main id="main">
       <!--banners-->
       <div id="expiring-keys" class="notice" role="status" hidden></div>
-      <div class="accounts-head">
+      <div class="page-head">
         <h1>Accounts</h1>
         <div class="head-actions">
-          <button type="button" id="invite-button" class="primary">Invite a person</button>
           <button type="button" id="machine-button">Create a Machine Account</button>
+          <button type="button" id="invite-button" class="primary">Invite a person</button>
         </div>
       </div>
       <p class="muted">A Machine Account lets a program, such as a CI pipeline, submit jobs through <code>/v1</code>. It has the member role and no web login. The program sends an API Key as <code>Authorization: Bearer</code>.</p>

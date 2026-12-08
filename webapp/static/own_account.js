@@ -19,8 +19,8 @@
     if (className) item.className = className;
     return item;
   };
-  const button = (text, act) => {
-    const item = node("button", text);
+  const button = (text, act, className) => {
+    const item = node("button", text, className);
     item.type = "button";
     item.addEventListener("click", act);
     return item;
@@ -60,6 +60,12 @@
   };
 
   const remove = async (passkey) => {
+    const sure = await confirmAction({
+      title: `Remove the passkey “${passkey.name}”?`,
+      body: "The passkey no longer logs you in, and each session that it started ends.",
+      action: "Remove the passkey",
+    });
+    if (!sure) return;
     show("passkeys-problem", "");
     const answer = await fetch(
       `/accounts/${encodeURIComponent(account.owner_id)}/passkeys/${encodeURIComponent(passkey.id)}`,
@@ -95,7 +101,7 @@
       row.append(node("strong", passkey.name),
         node("span", `added ${day(passkey.created_at)}, last used ${day(passkey.last_used_at)}`, "muted"));
       if (passkey.current) row.append(node("span", "started this session", "muted"));
-      row.append(button("Rename", () => rename(row, passkey)), button("Remove", () => remove(passkey)));
+      row.append(button("Rename", () => rename(row, passkey)), button("Remove", () => remove(passkey), "danger"));
       list.append(row);
     });
     el("add-passkey").disabled = account.passkeys.length >= account.max_passkeys;

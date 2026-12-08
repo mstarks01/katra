@@ -27,7 +27,7 @@
   .changes-panel li + li { margin-top:8px; }
   .changes-panel .pending-note { display:block; margin-top:4px; }
   .changes-panel .discard-edit { margin-top:4px; padding:2px 0; }
-  .changes-panel .actions { display:flex; gap:8px; flex-wrap:wrap; }
+  .changes-panel .actions { display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end; }
   .choices { border:0; padding:0; margin:0; display:flex; gap:12px; flex-wrap:wrap; }
   table.settings input[type=text], table.settings input[type=number], table.settings select { width:100%; max-width:22rem; }
   table.settings input[aria-invalid=true] { border-color:var(--error); background:var(--error-bg); }
@@ -67,8 +67,8 @@
             <h2 id="changes-heading">Unsaved changes</h2>
             <ul id="changes-list"></ul>
             <div class="actions">
-              <button type="button" id="save-changes" class="primary" disabled>Check and save</button>
               <button type="button" id="discard-changes" disabled>Discard</button>
+              <button type="button" id="save-changes" class="primary" disabled>Check and save</button>
             </div>
           </aside>
           <div id="save-errors" class="problem" role="alert" hidden></div>

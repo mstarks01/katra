@@ -506,7 +506,11 @@ def add_control_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
                     _CONTROLS_PAGE,
                     _CONTROLS_GRANTS,
                     script=client_scripts(
-                        "sidebar.js", "text_file.js", "service_answer.js", "controls.js"
+                        "sidebar.js",
+                        "text_file.js",
+                        "service_answer.js",
+                        "confirm_dialog.js",
+                        "controls.js",
                     ),
                     workspace_style=WORKSPACE_STYLE,
                     sidebar=SIDEBAR,

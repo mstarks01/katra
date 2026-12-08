@@ -149,7 +149,11 @@ def add_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
                     _FILES_PAGE,
                     _FILES_GRANTS,
                     script=client_scripts(
-                        "sidebar.js", "text_file.js", "service_answer.js", "files.js"
+                        "sidebar.js",
+                        "text_file.js",
+                        "service_answer.js",
+                        "confirm_dialog.js",
+                        "files.js",
                     ),
                     workspace_style=WORKSPACE_STYLE,
                     sidebar=SIDEBAR,

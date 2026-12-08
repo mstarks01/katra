@@ -462,11 +462,12 @@ _STYLE = """
   .quote { border-left: 3px solid #7a3; padding: .3rem .6rem; margin: .4rem 0;
            font-size: .85rem; }
   .ask { font-weight: 600; margin: 1.5rem 0 .75rem; }
-  button { font: inherit; padding: .55rem 1.1rem; margin: 0 .5rem .5rem 0;
+  button, .button { font: inherit; padding: .55rem 1.1rem; margin: 0 .5rem .5rem 0;
            border-radius: 5px; border: 1px solid var(--line); background: none;
            color: inherit; cursor: pointer; }
-  button:hover { border-color: currentColor; }
-  button.primary { font-weight: 600; }
+  .button { display: inline-block; text-decoration: none; }
+  button:hover, .button:hover { border-color: currentColor; }
+  .primary { font-weight: 600; }
   #reasons { display: none; margin-top: 1rem; border-top: 1px solid var(--line);
              padding-top: 1rem; }
   #reasons.open { display: block; }
@@ -494,7 +495,7 @@ that name and kept forever.</p>
   <h2>Waiting for you</h2>
   <p id="counts">Loading…</p>
   <p id="cases" class="meta"></p>
-  <p><a href="/review"><button class="primary">Start reviewing</button></a></p>
+  <p><a class="button primary" href="/review">Start reviewing</a></p>
 </div>
 <div class="panel" style="margin-top:1rem">
   <h2>The ledger so far</h2>

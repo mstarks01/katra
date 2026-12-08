@@ -640,7 +640,13 @@ $("resetReview").addEventListener("click", async () => {
   const id = current;
   const mine = turn;
   if (!id) return;
-  if (!confirm("Reset your Part 2 answers for this case? Your independent list will stay locked.")) return;
+  const sure = await confirmAction({
+    title: "Reset your Part 2 answers for this case?",
+    body: "The reset clears each Part 2 answer of this case.",
+    keep: "Your independent list will stay locked.",
+    action: "Reset the answers",
+  });
+  if (!sure) return;
   const {problem} = await answerOf(post("/api/reset", {case: id}), "Not reset. Try again.");
   if (movedOn(id, mine)) { if (!problem) await loadRail(); return; }
   if (problem) { $("saveStatus").textContent = problem; return; }

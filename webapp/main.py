@@ -490,6 +490,7 @@ def create_app(
                         "service_answer.js",
                         "passkey.js",
                         "recent_login.js",
+                        "confirm_dialog.js",
                         "workspace.js",
                         "answer_editor.js",
                         "question_list.js",
