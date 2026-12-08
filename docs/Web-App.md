@@ -882,6 +882,8 @@ document and checks that it names the issuer exactly, offers PKCE with `S256`,
 and publishes an `RS256` signing key. The save takes the client authentication
 from the same document: `client_secret_basic` where the provider states it or
 states no list, else `client_secret_post`. The source card shows the method.
+Where the provider sets the client authentication for each client, as PingOne
+and Okta do, set the client to Client Secret Basic, or the test login fails.
 Where the document names a pushed authorization request endpoint, the save
 sends one such request, which checks the client ID, the secret and the
 redirect URI together. A failed check names the check and changes nothing
