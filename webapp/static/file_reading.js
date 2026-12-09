@@ -101,7 +101,7 @@
     show("reading-notice", "");
     draw(view.readings);
     if (view.state === "failed") {
-      show("reading-problem", view.message || "The service did not read the image.");
+      show("reading-problem", refusalMessage(view) ?? "The service did not read the image.");
       return;
     }
     show("reading-notice", after);
