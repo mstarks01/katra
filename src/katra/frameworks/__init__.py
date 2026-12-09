@@ -59,7 +59,7 @@ from katra.model_tiers import (
     is_lane_slug,
     lane_key,
 )
-from katra.readings import ElementType
+from katra.readings import KnownElementType
 from katra.system_model import SystemModel
 
 __all__ = [
@@ -359,11 +359,13 @@ class ElementCategories:
 
     ``categories`` holds each category in the order of the squares, and
     ``by_type`` holds the categories of each
-    :data:`~katra.readings.ElementType`, with no type missing and no other key.
+    :data:`~katra.readings.KnownElementType`, with no type missing and no other
+    key. An element of the type ``unknown`` gets no categories, and the reading
+    editor writes its hint.
     """
 
     categories: tuple[ThreatCategory, ...]
-    by_type: Mapping[ElementType, TypeCategories]
+    by_type: Mapping[KnownElementType, TypeCategories]
 
 
 @dataclass(frozen=True)
@@ -454,9 +456,9 @@ class FrameworkPackage:
         :class:`ElementCategories` table, or ``None`` where the type of an
         element selects none of this package's lanes. The reading editor of
         the analysis form shows the squares of each table of a selected
-        package. The package refuses to build where the table misses an
-        element type, names another key, or names a letter it does not
-        declare.
+        package. The package refuses to build where the table misses a known
+        element type, names another key such as ``unknown``, or names a
+        letter it does not declare.
     """
 
     name: FrameworkName
@@ -541,19 +543,21 @@ def _unit_issues(package: FrameworkPackage) -> list[str]:
 
 
 def _category_issues(table: ElementCategories | None) -> list[str]:
-    """The table covers each element type, and each type names only declared,
-    distinct letters."""
+    """The table covers each known element type and no other key, and each
+    type names only declared, distinct letters."""
     if table is None:
         return []
     letters = Counter(category.letter for category in table.categories)
     issues: list[str] = []
     if repeated := sorted(letter for letter, count in letters.items() if count > 1):
         issues.append(f"categories repeat {', '.join(repeated)}")
-    types = set(get_args(ElementType))
+    types = set(get_args(KnownElementType))
     if missing := sorted(types - table.by_type.keys()):
         issues.append(f"no categories for the types {', '.join(missing)}")
     if extra := sorted(table.by_type.keys() - types):
-        issues.append(f"categories for unknown types {', '.join(extra)}")
+        issues.append(
+            f"categories for keys that are not a known type: {', '.join(extra)}"
+        )
     for element_type, row in table.by_type.items():
         named = [*row.letters, *row.conditional]
         if stray := sorted(set(named) - letters.keys()):

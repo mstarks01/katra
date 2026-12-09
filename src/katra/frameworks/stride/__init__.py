@@ -205,8 +205,7 @@ def _control_unit_of(claim: Claim) -> str:
 def _element_categories() -> ElementCategories:
     """STRIDE-per-element: the categories that each element type gets.
 
-    A data store gets R only where it holds logs. The hint for the unknown
-    type names the type the way the type picker of the reading editor does.
+    A data store gets R only where it holds logs.
     """
     entity, process, store, flow = (
         ELEMENT_TYPE_NOUNS[prefix] for prefix in ("entity", "process", "store", "flow")
@@ -240,12 +239,6 @@ def _element_categories() -> ElementCategories:
                     ),
                     conditional=logs,
                     hint=f"{consider} a {store}. {logs[0]} applies when it holds logs.",
-                ),
-                "unknown": TypeCategories(
-                    letters=(),
-                    conditional=(),
-                    hint='With the type "Type not sure", this element gets no'
-                    " threat categories. Choose a type.",
                 ),
             }
         ),

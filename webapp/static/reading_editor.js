@@ -22,8 +22,10 @@
 //   element shows, one row of squares for each, with the hint and the note
 //   of a type change; an empty list shows none. Each table is the
 //   ElementCategories of a framework package, as JSON:
-//   { categories: [{ letter, name }], types: { <ElementType>: { letters,
-//   conditional, hint } } }. showCategories(tables) changes it;
+//   { categories: [{ letter, name }], types: { <KnownElementType>: { letters,
+//   conditional, hint } } }. An element of the type "unknown" gets no
+//   category, and the editor writes its hint. showCategories(tables)
+//   changes it;
 // - onChange(reading): called with the edited TypedDfd after each edit;
 // - onConfirm(reading): called with the TypedDfd when the person confirms it.
 //   The server checks the reading again and stays the authority.
@@ -62,6 +64,10 @@ function mountReadingEditor(container, reading, {
   // The noun of each drawing kind, which the type picker also shows.
   const kindNouns = modelDiagram.kindNouns(typeNouns);
   const notSure = `With the type "${capital(kindNouns.unknown)}"`;
+  // The categories of an element of the type "unknown", in each table: none,
+  // and a hint that names the type as the type picker does.
+  const NO_CATEGORIES = { letters: [], conditional: [],
+    hint: `${notSure}, this element gets no threat categories. Choose a type.` };
   // Each element type of a reading (katra.readings.ElementType): the System
   // Model field that the drawing reads, the drawing's kind, and `as`, which
   // starts the note of a type change.
@@ -568,8 +574,9 @@ function mountReadingEditor(container, reading, {
   const categoriesOf = (table, e) => {
     const all = table.categories.map(c => c.letter);
     const names = Object.fromEntries(table.categories.map(c => [c.letter, c.name]));
-    const letters = type => [...table.types[type].letters, ...table.types[type].conditional];
-    const { letters: on, conditional, hint } = table.types[e.type];
+    const rowOf = type => (type === "unknown" ? NO_CATEGORIES : table.types[type]);
+    const letters = type => [...rowOf(type).letters, ...rowOf(type).conditional];
+    const { letters: on, conditional, hint } = rowOf(e.type);
     const before = letters(typeAtSelection.type);
     const now = letters(e.type);
     const lost = all.filter(l => before.includes(l) && !now.includes(l));

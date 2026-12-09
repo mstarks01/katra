@@ -315,6 +315,10 @@ def _categories_by_type(by_type: dict[str, TypeCategories]) -> ElementCategories
         (lambda rows: rows.pop("data_store"), "data_store"),
         (lambda rows: rows.update(trust_boundary=rows["process"]), "trust_boundary"),
         (
+            lambda rows: rows.update(unknown=TypeCategories((), (), "Hint.")),
+            "not a known type: unknown",
+        ),
+        (
             lambda rows: rows.update(process=TypeCategories(("Q",), (), "Hint.")),
             "Q",
         ),
@@ -323,7 +327,13 @@ def _categories_by_type(by_type: dict[str, TypeCategories]) -> ElementCategories
             "process names a letter twice",
         ),
     ],
-    ids=["missing type", "extra type", "undeclared letter", "letter twice"],
+    ids=[
+        "missing type",
+        "extra type",
+        "unknown type",
+        "undeclared letter",
+        "letter twice",
+    ],
 )
 def test_an_ill_formed_category_table_fails_when_the_package_is_built(change, named):
     stride = PACKAGES["stride"]
