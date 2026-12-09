@@ -1,22 +1,27 @@
 """The diagram images of the Files section and of the analysis form, and the
-review of their readings (ADR 0164).
+reading and the review of each one (ADR 0164).
 
-An image upload keeps the decoded PNG as an Owner File and reads it at once
-into a draft **Reading**. The review page mounts the reading editor on the
-draft, or on the confirmed reading where the file holds no draft. The edits,
-the confirm, the discard and "read again" write to the rows of the file.
+An image upload decodes the image at once, so a bad file fails at upload,
+and makes no model call. A Files upload keeps the decoded PNG as an Owner
+File. A direct upload of the analysis form keeps no file: the process holds
+its decoded PNG under a new reading ID, until the reading writes its row.
 
-Each route names the file in its path, so the guard checks the file's Account
-before the route runs (ADR 0149). A route that names a reading also names its
-file, and the store answers a reading of another file or another owner as a
-missing one.
+The model reads an image only on the analyst's action: a start route reads
+where the one start rule (:data:`START_READS`) reads from the image's state.
+The review page of a file starts its first reading when it opens. Each
+reading runs on the loop of the app, and the page asks for its state. The
+review mounts the reading editor on the draft, or on the confirmed reading
+where the file holds no draft. The edits, the confirm, the discard and "read
+again" write to the rows of the file.
 
-The direct upload of the analysis form keeps no file. Its route answers with
-the new reading's ID at once, and the reading runs on the loop of the app, so
-the form can show the state of each image and remove one whose call still
-runs. The routes of the form name a reading alone; the store reads it under
-the caller's account, and answers another account's reading, a reading of a
-file and an expired one as a missing one.
+Each route of a file names the file in its path, so the guard checks the
+file's Account before the route runs (ADR 0149). A route that names a reading
+also names its file, and the store answers a reading of another file or
+another owner as a missing one.
+
+The routes of the form name a reading alone; they read it under the caller's
+account, and answer another account's reading, a reading of a file and an
+expired one as a missing one.
 """
 
 from __future__ import annotations
@@ -26,12 +31,12 @@ import base64
 import binascii
 import logging
 import math
-from collections.abc import AsyncIterator, Callable, Coroutine
+from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import TypedDict
+from typing import Literal, TypedDict, TypeVar
 
 import anyio.to_thread
 from fastapi import FastAPI, Request
@@ -41,11 +46,10 @@ from pydantic import BaseModel, ConfigDict
 from katra.authorization import caller_of, granted_owner
 from katra.errors import refusal_text
 from katra.image_reading import (
-    ImageModel,
     ImageReaderMissing,
-    KeepFile,
     ReadingRefusal,
     RefusalCause,
+    decode_upload,
     read_image,
 )
 from katra.images import (
@@ -115,24 +119,24 @@ _NO_SUCH_READING = (
 #: a missing, an expired, a foreign one, or a reading of a file.
 MISSING_DIAGRAM = "This diagram is missing. Remove it, then add the image again."
 
-#: The answer to an upload of the form past the readings that an owner can
-#: hold: each one that runs, waits for its turn or failed.
+#: The answer to an upload of the form past the images that an owner can
+#: hold: each one that is stored, reads, waits for its turn or failed.
 FORM_READINGS_FULL = (
-    "You have as many images that read or failed as an analysis takes. Remove"
-    " one, or wait for one to end."
+    "You have as many images on the form as an analysis takes. Remove one to"
+    " add another."
 )
 
-#: How long a reading of the form waits before it tries again, while a Files
-#: upload or a "Read again" of the same account holds the account's one place
-#: in the decode, and how many times it tries: half again the longest decode.
-#: A decode that waits in the queue of the decoder pool first can hold the
-#: place longer; the reading then fails with the busy message.
+#: How long an upload or a reading waits before it tries again, while another
+#: upload or reading of the same account holds the account's one place in the
+#: decode, and how many times it tries: half again the longest decode. A
+#: decode that waits in the queue of the decoder pool first can hold the
+#: place longer; the upload or the reading then fails with the busy message.
 BUSY_WAIT_SECONDS = 0.5
 BUSY_TRIES = math.ceil(1.5 * DECODE_TIMEOUT_SECONDS / BUSY_WAIT_SECONDS)
 
-#: The answer of a reading of the form that failed with no refusal. The log
-#: holds the type of the fault.
-_READING_FAULT = "The service could not read the image. Remove it and try again."
+#: The answer of a reading that failed with no refusal. The log holds the
+#: type of the fault.
+_READING_FAULT = "The service could not read the image. Try again."
 
 
 #: The answer where the decoder cannot run. The log holds the fault.
@@ -248,44 +252,86 @@ def form_image_fields(current: Current) -> dict[str, object]:
     }
 
 
-def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
-    """Add the image upload, the image and the routes of the review of its
-    readings to ``app``."""
+#: The state of a stored diagram image (ADR 0164): ``unread`` where no
+#: reading runs and none ended, ``reading`` while its call runs or waits for
+#: its turn, ``failed`` where the last reading wrote no row, and ``read``
+#: where the store holds its reading row.
+ImageState = Literal["unread", "reading", "failed", "read"]
+#: What a start asks for: the first reading of an image, or a new draft
+#: beside the reading that an Owner File holds ("Read again").
+StartKind = Literal["first", "again"]
 
-    async def read(
-        data: bytes,
-        reader: ImageModel,
-        current: Current,
-        request: Request,
-        *,
-        owner_file_id: str | None,
-        keep_file: KeepFile | None,
-        source_size: tuple[int, int] | None,
-    ) -> ReadingRow | ReadingRefusal | Response:
-        """The reading of ``data`` by ``reader`` for the grant's owner, or the
-        answer of a service whose decoder cannot run."""
+#: **The one start rule** of a reading: the states of an image that each
+#: kind of start reads from. No other state starts a model call, so a second
+#: start, a reload of a page and a reading that runs never read again.
+START_READS: dict[StartKind, frozenset[ImageState]] = {
+    "first": frozenset({"unread", "failed"}),
+    "again": frozenset({"unread", "failed", "read"}),
+}
+
+_Outcome = TypeVar("_Outcome")
+
+
+async def _when_free(
+    attempt: Callable[[], Awaitable[_Outcome | ReadingRefusal]],
+) -> _Outcome | ReadingRefusal:
+    """The outcome of ``attempt()``, tried again while it meets the busy
+    refusal of a decode: another upload or reading of the same account holds
+    the account's one place in the decode. It tries up to :data:`BUSY_TRIES`
+    times. The refusal comes before any reservation, so a try that meets it
+    spends nothing."""
+    outcome = await attempt()
+    for _ in range(BUSY_TRIES - 1):
+        if not (isinstance(outcome, ReadingRefusal) and outcome.cause == "busy"):
+            break
+        await asyncio.sleep(BUSY_WAIT_SECONDS)
+        outcome = await attempt()
+    return outcome
+
+
+@dataclass(frozen=True)
+class _ReadTarget:
+    """What one reading reads: the stored PNG, the size of its upload, the
+    ID of the new row, and the Owner File or the image name that it names."""
+
+    reading_id: str
+    png: bytes
+    source_size: tuple[int, int]
+    owner_file_id: str | None
+    name: str | None
+
+
+def file_state(entry: _HeldImage | None, rows: list[ReadingRow]) -> ImageState:
+    """The state of an image file: the state of its held entry while its
+    reading runs or after it failed, else ``read`` where the store holds a
+    reading row of it, else ``unread``."""
+    if entry is not None:
+        return entry.state
+    return "read" if rows else "unread"
+
+
+def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
+    """Add the image uploads, the image, the start of each reading and the
+    routes of the review of the readings to ``app``."""
+
+    async def decode(data: bytes, owner: str) -> DecodedImage | Response:
+        """The decoded PNG of an upload, or the answer of its refusal. The
+        decode makes no model call."""
         try:
-            return await read_image(
-                data,
-                reading_id=new_reading_id(),
-                owner_id=granted_owner(request),
-                owner_file_id=owner_file_id,
-                name=None,
-                reader=reader,
-                store=store,
-                budget=current.answers.budget,
-                keep_file=keep_file,
-                source_size=source_size,
-            )
+            outcome = await _when_free(lambda: decode_upload(data, owner))
         except ImageReaderMissing:
             # image_reading logged the fault, quoted as one value.
             return json_message(503, _NO_DECODER)
+        if isinstance(outcome, ReadingRefusal):
+            return _refused(outcome)
+        return outcome
 
     @app.post("/workspace/files/images")
     async def upload_image(request: Request) -> Response:
         """Keep an uploaded diagram image in the caller's Files as its decoded
-        PNG, and read it at once into a draft reading (ADR 0164). The answer
-        names the file, so the page opens its review."""
+        PNG (ADR 0164). The decode refuses a bad image at once. The upload
+        makes no model call: the review page of the file starts the
+        reading."""
         current = cell.read()
         upload = await model_body(
             request,
@@ -297,59 +343,28 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
                 refusal_text,
             ),
         )
-        reader = current.images
-        if isinstance(reader, ImagesOff):
-            return json_message(409, reader.reason)
+        if isinstance(current.images, ImagesOff):
+            return json_message(409, current.images.reason)
         data = await _image_bytes(upload)
         if isinstance(data, Response):
             return data
         owner = granted_owner(request)
-        kept: OwnerFile | None = None
-
-        async def keep(image: DecodedImage) -> str | ReadingRefusal:
-            nonlocal kept
-            file = OwnerFile.create_image(
-                owner_id=owner,
-                name=upload.name,
-                png=image.png,
-                source_size=image.source_size,
-            )
-            match await store.add_image(file, image.png, limit=current.max_owner_files):
-                case "added":
-                    kept = file
-                    return file.id
-                case "name_in_use":
-                    return ReadingRefusal(name_in_use(upload.name), "file")
-                case "over_limit":
-                    return ReadingRefusal(over_limit(current.max_owner_files), "file")
-
-        outcome: ReadingRow | ReadingRefusal | Response | None = None
-        try:
-            outcome = await read(
-                data,
-                reader,
-                current,
-                request,
-                owner_file_id=None,
-                keep_file=keep,
-                source_size=None,
-            )
-        finally:
-            # A file whose reading failed goes, so an upload keeps a file only
-            # with its reading. The delete runs to its end on a cancel too.
-            if kept is not None and not isinstance(outcome, ReadingRow):
-                with anyio.CancelScope(shield=True):
-                    await store.delete_file(kept.id, owner)
-        if isinstance(outcome, ReadingRefusal):
-            return _refused(outcome)
-        if not isinstance(outcome, ReadingRow):
-            return outcome
-        if kept is None:
-            raise RuntimeError("the reading of an upload names no kept file")
-        return JSONResponse(
-            {"id": kept.id, "name": kept.name, "reading": reading_view(outcome)},
-            status_code=201,
+        decoded = await decode(data, owner)
+        if isinstance(decoded, Response):
+            return decoded
+        file = OwnerFile.create_image(
+            owner_id=owner,
+            name=upload.name,
+            png=decoded.png,
+            source_size=decoded.source_size,
         )
+        match await store.add_image(file, decoded.png, limit=current.max_owner_files):
+            case "added":
+                return JSONResponse({"id": file.id, "name": file.name}, status_code=201)
+            case "name_in_use":
+                return json_message(409, name_in_use(upload.name))
+            case "over_limit":
+                return json_message(409, over_limit(current.max_owner_files))
 
     @app.get("/workspace/files/{file_id}/image")
     async def file_image(file_id: str, request: Request) -> Response:
@@ -367,7 +382,8 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
 
     @app.get("/files/{file_id}/reading", response_class=HTMLResponse)
     async def reading_page(file_id: str, request: Request) -> Response:
-        """The review page of the readings of an image file."""
+        """The review page of the readings of an image file. The page starts
+        the first reading of a stored image."""
         file = await store.image_file(file_id, granted_owner(request))
         if file is None:
             return json_message(404, _NO_SUCH_FILE)
@@ -395,42 +411,61 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
             )
         )
 
+    readings = _HeldImages()
+
+    async def file_view(file_id: str, owner: str) -> dict[str, object]:
+        """The state of an image file's reading, the message of a reading
+        that failed, and its reading rows: none, or its confirmed reading and
+        its draft."""
+        rows = await store.file_readings(file_id, owner)
+        entry = readings.of(file_id, owner)
+        return {
+            "state": file_state(entry, rows),
+            "message": None if entry is None else entry.failure_message,
+            "readings": [reading_view(row) for row in rows],
+        }
+
     @app.get("/workspace/files/{file_id}/readings")
     async def file_readings(file_id: str, request: Request) -> Response:
-        """The readings of an image file: none, or its confirmed reading and
-        its draft."""
+        """The state of the reading of an image file, and its rows."""
         owner = granted_owner(request)
         if await store.image_file(file_id, owner) is None:
             return json_message(404, _NO_SUCH_FILE)
+        return JSONResponse(await file_view(file_id, owner))
+
+    async def start_file_reading(
+        file_id: str, request: Request, kind: StartKind
+    ) -> Response:
+        """Start a reading of the image file ``file_id`` where the start rule
+        (:data:`START_READS`) reads from its state, and answer with the state
+        at once (202), or with the state alone where it does not (200)."""
+        owner = granted_owner(request)
+        if await store.image_file(file_id, owner) is None:
+            return json_message(404, _NO_SUCH_FILE)
+        current = cell.read()
+        if isinstance(current.images, ImagesOff):
+            return json_message(409, current.images.reason)
+        # The rows first. The state check and the start then run with no
+        # await between them, so two starts never both pass.
         rows = await store.file_readings(file_id, owner)
-        return JSONResponse([reading_view(row) for row in rows])
+        if file_state(readings.of(file_id, owner), rows) not in START_READS[kind]:
+            return JSONResponse(await file_view(file_id, owner))
+        readings.start(
+            file_id, owner, lambda: run_reading(file_id, owner, kind), image=None
+        )
+        return JSONResponse(await file_view(file_id, owner), status_code=202)
+
+    @app.post("/workspace/files/{file_id}/read")
+    async def read_file(file_id: str, request: Request) -> Response:
+        """Start the first reading of a stored image file: the review page
+        asks for it when it opens on a file with no reading."""
+        return await start_file_reading(file_id, request, "first")
 
     @app.post("/workspace/files/{file_id}/readings")
     async def read_again(file_id: str, request: Request) -> Response:
         """Read the image again into a draft beside the confirmed reading. A
         draft that the file holds goes in the same transaction (ADR 0164)."""
-        current = cell.read()
-        reader = current.images
-        if isinstance(reader, ImagesOff):
-            return json_message(409, reader.reason)
-        found = await store.file_png(file_id, granted_owner(request))
-        if found is None:
-            return json_message(404, _NO_SUCH_FILE)
-        file, png = found
-        outcome = await read(
-            png,
-            reader,
-            current,
-            request,
-            owner_file_id=file_id,
-            keep_file=None,
-            source_size=file.source_size,
-        )
-        if isinstance(outcome, ReadingRefusal):
-            return _refused(outcome)
-        if not isinstance(outcome, ReadingRow):
-            return outcome
-        return JSONResponse(reading_view(outcome), status_code=201)
+        return await start_file_reading(file_id, request, "again")
 
     async def reading_body(request: Request) -> _ReadingBody:
         """The edited typed DFD of an edit or a confirm."""
@@ -509,41 +544,36 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
             return json_message(404, _NO_SUCH_READING)
         return Response(status_code=204)
 
-    form_readings = _FormReadings()
-
-    async def run_form_reading(
-        reading_id: str, data: bytes, name: str, owner: str
-    ) -> None:
-        """Read the image of a direct upload into the row ``reading_id``.
-        One owner's readings of the form run one at a time, in the order of
-        their uploads. ``read_image`` decodes the image and calls the model in
-        one call, and it refuses a second decode of an owner, so the turn
-        covers the whole call: a second reading of the form then never meets
-        that refusal. A reading that the form removed during its call deletes
-        any row that it wrote before its turn ends, so the owner's next
-        reading starts after the delete. No route of the form answers the
-        reading while the entry is held. Where that delete fails, the entry
-        goes and the row stays until the sweep of its lifetime, so its owner
-        can read it again at its ID."""
-        entry = form_readings.held[reading_id]
+    async def run_reading(key: str, owner: str, kind: StartKind) -> None:
+        """Read the held image ``key``: a direct upload's reading ID, or an
+        Owner File's ID. One owner's readings run one at a time, in the order
+        of their starts. ``read_image`` decodes the image and calls the model
+        in one call, and it refuses a second decode of an owner, so the turn
+        covers the whole call. A reading that the form removed during its
+        call deletes any row that it wrote before its turn ends, so the
+        owner's next reading starts after the delete. No route of the form
+        answers the reading while the entry is held. Where that delete fails,
+        the entry goes and the row stays until the sweep of its lifetime."""
+        entry = readings.held[key]
         outcome: ReadingRow | str | None = _READING_FAULT
         try:
-            async with form_readings.turn(owner):
+            async with readings.turn(owner):
                 try:
-                    outcome = await read_form_image(
-                        entry, reading_id, data, name, owner
-                    )
+                    outcome = await read_held(entry, key, owner, kind)
+                except Exception as exc:  # noqa: BLE001 -- no request waits
+                    logger.error("a reading failed (%s)", type(exc).__name__)
                 finally:
                     if entry.removed and isinstance(outcome, ReadingRow):
-                        await delete_removed(reading_id, owner)
+                        await delete_removed(key, owner)
         finally:
             # A cancel, or a fault of the call, still ends the entry, so it
             # does not hold a place of the owner for ever. The release of the
             # turn does not suspend, so no request runs between the check of
             # the delete and the end of the entry: a remove sees the entry or
             # finds the row.
+            entry.running = False
             if entry.removed or not isinstance(outcome, str):
-                del form_readings.held[reading_id]
+                del readings.held[key]
             else:
                 entry.failure_message = outcome
 
@@ -559,19 +589,51 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
                 "the delete of a removed reading failed (%s)", type(exc).__name__
             )
 
-    async def read_form_image(
-        entry: _FormReading, reading_id: str, data: bytes, name: str, owner: str
-    ) -> ReadingRow | str | None:
-        """The row of a direct upload's reading in its turn, or the message of
-        its failure. ``None`` for a reading that the form removed before its
-        turn, which spends nothing.
+    async def file_target(
+        file_id: str, owner: str, kind: StartKind
+    ) -> _ReadTarget | str | None:
+        """What the reading of an Owner File reads, in its turn. ``None``
+        where the start rule no longer reads from the file's state: a reading
+        of the file ended between the start and the turn. The message of a
+        file that is gone."""
+        rows = await store.file_readings(file_id, owner)
+        if file_state(None, rows) not in START_READS[kind]:
+            return None
+        found = await store.file_png(file_id, owner)
+        if found is None:
+            return _NO_SUCH_FILE
+        file, png = found
+        if file.source_size is None:
+            raise ValueError(f"the image file {file.id} holds no size of its upload")
+        return _ReadTarget(
+            reading_id=new_reading_id(),
+            png=png,
+            source_size=file.source_size,
+            owner_file_id=file.id,
+            name=None,
+        )
 
-        A Files upload of the same account can hold the account's one place
-        in the decode. The reading then waits and tries again, up to
-        :data:`BUSY_TRIES` times. The refusal comes before the reservation,
-        so a try that meets it spends nothing."""
-        busy = _READING_FAULT
-        for _ in range(BUSY_TRIES):
+    async def read_held(
+        entry: _HeldImage, key: str, owner: str, kind: StartKind
+    ) -> ReadingRow | str | None:
+        """The row of the reading of ``entry`` in its turn, or the message of
+        its failure. ``None`` for a reading that spends nothing: the form
+        removed it before its turn, or a file holds a reading now."""
+        target: _ReadTarget | str | None
+        if entry.image is None:
+            target = await file_target(key, owner, kind)
+        else:
+            target = _ReadTarget(
+                reading_id=key,
+                png=entry.image.decoded.png,
+                source_size=entry.image.decoded.source_size,
+                owner_file_id=None,
+                name=entry.image.name,
+            )
+        if not isinstance(target, _ReadTarget):
+            return target
+
+        async def attempt() -> ReadingRow | str | None | ReadingRefusal:
             if entry.removed:
                 return None
             current = cell.read()
@@ -579,37 +641,30 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
             if isinstance(reader, ImagesOff):
                 return reader.reason
             try:
-                outcome = await read_image(
-                    data,
-                    reading_id=reading_id,
+                return await read_image(
+                    target.png,
+                    reading_id=target.reading_id,
                     owner_id=owner,
-                    owner_file_id=None,
-                    name=name,
+                    owner_file_id=target.owner_file_id,
+                    name=target.name,
                     reader=reader,
                     store=store,
                     budget=current.answers.budget,
-                    keep_file=None,
-                    source_size=None,
+                    source_size=target.source_size,
                 )
             except ImageReaderMissing:
                 # image_reading logged the fault, quoted as one value.
                 return _NO_DECODER
-            except Exception as exc:  # noqa: BLE001 -- no request waits
-                logger.error("a reading of the form failed (%s)", type(exc).__name__)
-                return _READING_FAULT
-            if not isinstance(outcome, ReadingRefusal):
-                return outcome
-            if outcome.cause != "busy":
-                return outcome.message
-            busy = outcome.message
-            await asyncio.sleep(BUSY_WAIT_SECONDS)
-        return busy
+
+        outcome = await _when_free(attempt)
+        return outcome.message if isinstance(outcome, ReadingRefusal) else outcome
 
     @app.post("/workspace/readings")
-    async def start_form_reading(request: Request) -> Response:
-        """Start the reading of an image that the analysis form uploads, and
-        answer with its reading ID at once (ADR 0164). The form asks for the
-        state of the reading at ``GET /workspace/readings/{reading_id}``."""
+    async def add_form_image(request: Request) -> Response:
+        """Keep an image that the analysis form uploads, decoded, under a new
+        reading ID (ADR 0164). The decode refuses a bad image at once. The
+        upload makes no model call: ``POST
+        /workspace/readings/{reading_id}/read`` starts the reading."""
         current = cell.read()
         upload = await model_body(
             request,
@@ -627,45 +682,82 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
         data = await _image_bytes(upload)
         if isinstance(data, Response):
             return data
+        limit = current.answers.limits.max_sources
+        # The count before the decode spares the decode of an image that the
+        # admission refuses; the admission counts again and holds in one step.
+        if not readings.has_room(owner, limit):
+            return json_message(429, FORM_READINGS_FULL)
+        decoded = await decode(data, owner)
+        if isinstance(decoded, Response):
+            return decoded
         reading_id = new_reading_id()
-        # Each held reading keeps its image until its turn ends, so an owner
-        # holds no more than an analysis takes. The admission counts and holds
-        # in one step, so two requests cannot both pass on one count.
-        if not form_readings.admit(
-            reading_id,
-            owner,
-            current.answers.limits.max_sources,
-            lambda: run_form_reading(reading_id, data, upload.name, owner),
+        if not readings.admit(
+            reading_id, owner, _StoredImage(name=upload.name, decoded=decoded), limit
         ):
             return json_message(429, FORM_READINGS_FULL)
-        return JSONResponse({"id": reading_id}, status_code=202)
+        return JSONResponse({"id": reading_id, "state": "unread"}, status_code=201)
+
+    def held_image(reading_id: str, owner: str) -> _HeldImage | None:
+        """The owner's held direct upload ``reading_id``, or ``None``: a
+        file's entry is never a direct upload's."""
+        if not is_reading_id(reading_id):
+            return None
+        entry = readings.of(reading_id, owner)
+        return None if entry is None or entry.image is None else entry
 
     async def held_direct(reading_id: str, request: Request) -> ReadingRow | None:
         """The caller's direct upload's reading ``reading_id``, or ``None``.
-        ``None`` too while the form holds an entry of the reading: its call
-        runs, it failed, or the form removed it. It does not ask the store."""
+        ``None`` too while the form holds an entry of the image: it is
+        stored, its call runs, it failed, or the form removed it. It does
+        not ask the store."""
         owner = granted_owner(request)
-        if not is_reading_id(reading_id) or form_readings.of(reading_id, owner):
+        if not is_reading_id(reading_id) or readings.of(reading_id, owner):
             return None
         return await store.direct_reading(reading_id, owner, datetime.now(UTC))
 
-    @app.get("/workspace/readings/{reading_id}")
-    async def form_reading(reading_id: str, request: Request) -> Response:
-        """The state of a reading of the form: ``reading`` while its call
-        runs, ``failed`` with its message, or the reading row."""
-        entry = form_readings.of(reading_id, granted_owner(request))
+    async def direct_view(reading_id: str, request: Request) -> Response:
+        """The state of a direct upload: ``unread``, ``reading``, ``failed``
+        with its message, or the reading row."""
+        entry = held_image(reading_id, granted_owner(request))
         if entry is not None:
             if entry.removed:
                 return json_message(404, MISSING_DIAGRAM)
-            if entry.failure_message is None:
-                return JSONResponse({"id": reading_id, "state": "reading"})
-            return JSONResponse(
-                {"id": reading_id, "state": "failed", "message": entry.failure_message}
-            )
+            view: dict[str, object] = {"id": reading_id, "state": entry.state}
+            if entry.failure_message is not None:
+                view["message"] = entry.failure_message
+            return JSONResponse(view)
         row = await held_direct(reading_id, request)
         if row is None:
             return json_message(404, MISSING_DIAGRAM)
         return JSONResponse(reading_view(row))
+
+    @app.get("/workspace/readings/{reading_id}")
+    async def form_reading(reading_id: str, request: Request) -> Response:
+        """The state of a direct upload of the form."""
+        return await direct_view(reading_id, request)
+
+    @app.post("/workspace/readings/{reading_id}/read")
+    async def read_form_image(reading_id: str, request: Request) -> Response:
+        """Start the reading of a direct upload where the start rule
+        (:data:`START_READS`) reads from its state: a stored image, or one
+        whose reading failed. The answer is the state, at once (202) where
+        the reading starts."""
+        owner = granted_owner(request)
+        entry = held_image(reading_id, owner)
+        if entry is None or entry.removed:
+            return await direct_view(reading_id, request)
+        current = cell.read()
+        if isinstance(current.images, ImagesOff):
+            return json_message(409, current.images.reason)
+        if entry.state not in START_READS["first"]:
+            return await direct_view(reading_id, request)
+        readings.start(
+            reading_id,
+            owner,
+            lambda: run_reading(reading_id, owner, "first"),
+            image=entry.image,
+        )
+        return JSONResponse({"id": reading_id, "state": entry.state}, status_code=202)
 
     @app.put("/workspace/readings/{reading_id}")
     async def edit_form_reading(reading_id: str, request: Request) -> Response:
@@ -684,18 +776,18 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
 
     @app.delete("/workspace/readings/{reading_id}")
     async def remove_form_reading(reading_id: str, request: Request) -> Response:
-        """Remove a reading of the form at once (ADR 0164): its row, or its
-        failure. A reading whose call runs deletes its row at the end. A
-        reading of an Owner File stays."""
+        """Remove a direct upload of the form at once (ADR 0164): its stored
+        image, its failure or its row. A reading whose call runs deletes its
+        row at the end. A reading of an Owner File stays."""
         owner = granted_owner(request)
-        entry = form_readings.of(reading_id, owner)
+        entry = held_image(reading_id, owner)
         if entry is not None:
             if entry.removed:
                 return json_message(404, MISSING_DIAGRAM)
-            if entry.failure_message is None:
+            if entry.running:
                 entry.removed = True
             else:
-                del form_readings.held[reading_id]
+                del readings.held[reading_id]
             return Response(status_code=204)
         if not is_reading_id(reading_id) or not await store.remove_direct_reading(
             reading_id, owner, datetime.now(UTC)
@@ -704,63 +796,119 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
         return Response(status_code=204)
 
 
+@dataclass(frozen=True)
+class _StoredImage:
+    """The decoded image of a direct upload, and its name."""
+
+    name: str
+    decoded: DecodedImage
+
+
 @dataclass
-class _FormReading:
-    """A reading of the form whose call runs, or that failed with no row."""
+class _HeldImage:
+    """An image that the store holds no reading row of: a direct upload
+    from its upload to its row, and an Owner File while its reading runs or
+    after it failed."""
 
     owner_id: str
-    started_at: datetime
-    #: Whether the form removed the reading during its call.
+    held_at: datetime
+    #: The image of a direct upload. ``None`` for an Owner File, whose PNG
+    #: the store holds.
+    image: _StoredImage | None
+    #: Whether the reading's call runs or waits for its turn.
+    running: bool = False
+    #: Whether the form removed the image during its call.
     removed: bool = False
-    #: The message of a reading that failed, for the form.
+    #: The message of the reading that failed, for the page.
     failure_message: str | None = None
+
+    @property
+    def state(self) -> Literal["unread", "reading", "failed"]:
+        """The :data:`ImageState` of the entry. An entry is never ``read``:
+        it goes when its reading writes a row."""
+        if self.running:
+            return "reading"
+        if self.failure_message is not None:
+            return "failed"
+        return "unread"
 
 
 @dataclass
-class _FormReadings:
-    """The readings of the form that have no row: each one whose call runs,
-    and each one that failed, until the form removes it or
-    :data:`~katra.readings.DIRECT_READING_LIFETIME` passes. A process holds
-    its own, as it holds the jobs that it runs."""
+class _HeldImages:
+    """The held images of each owner, by a direct upload's reading ID or by
+    an Owner File's ID, until the form removes one, its reading writes a
+    row, or :data:`~katra.readings.DIRECT_READING_LIFETIME` passes on one
+    whose reading does not run. A process holds its own, as it holds the
+    jobs that it runs."""
 
-    held: dict[str, _FormReading] = field(default_factory=dict)
+    held: dict[str, _HeldImage] = field(default_factory=dict)
     _turns: dict[str, tuple[asyncio.Lock, int]] = field(default_factory=dict)
     _tasks: set[asyncio.Task[None]] = field(default_factory=set)
 
-    def admit(
-        self,
-        reading_id: str,
-        owner_id: str,
-        limit: int,
-        run: Callable[[], Coroutine[object, object, None]],
-    ) -> bool:
-        """Hold the reading ``reading_id`` of ``owner_id`` and run ``run()``,
-        where the owner holds fewer than ``limit`` readings: each one that
-        runs, waits for its turn or failed. A failure older than the lifetime
-        of a reading goes first. The step holds no ``await``, so no other
-        request runs between the count and the hold."""
-        now = datetime.now(UTC)
+    def _sweep(self, now: datetime) -> None:
+        """Drop each entry past the lifetime of a reading whose reading does
+        not run."""
         for old in [
             key
             for key, entry in self.held.items()
-            if entry.failure_message is not None
-            and now >= entry.started_at + DIRECT_READING_LIFETIME
+            if not entry.running and now >= entry.held_at + DIRECT_READING_LIFETIME
         ]:
             del self.held[old]
-        if sum(entry.owner_id == owner_id for entry in self.held.values()) >= limit:
+
+    def has_room(self, owner_id: str, limit: int) -> bool:
+        """Whether ``owner_id`` holds fewer than ``limit`` direct uploads:
+        each one that is stored, reads, waits for its turn or failed. A
+        failure or a stored image older than the lifetime of a reading goes
+        first."""
+        self._sweep(datetime.now(UTC))
+        held = sum(
+            entry.owner_id == owner_id and entry.image is not None
+            for entry in self.held.values()
+        )
+        return held < limit
+
+    def admit(
+        self, reading_id: str, owner_id: str, image: _StoredImage, limit: int
+    ) -> bool:
+        """Hold the direct upload ``image`` of ``owner_id`` as
+        ``reading_id``, where :meth:`has_room` allows it. The step holds no
+        ``await``, so no other request runs between the count and the
+        hold."""
+        if not self.has_room(owner_id, limit):
             return False
-        self.held[reading_id] = _FormReading(owner_id=owner_id, started_at=now)
+        self.held[reading_id] = _HeldImage(
+            owner_id=owner_id, held_at=datetime.now(UTC), image=image
+        )
+        return True
+
+    def start(
+        self,
+        key: str,
+        owner_id: str,
+        run: Callable[[], Coroutine[object, object, None]],
+        *,
+        image: _StoredImage | None,
+    ) -> None:
+        """Mark the image ``key`` of ``owner_id`` as read and run ``run()``.
+        An Owner File gets its entry here. The caller checked the start rule
+        with no ``await`` before this step."""
+        now = datetime.now(UTC)
+        self._sweep(now)
+        entry = self.held.get(key)
+        if entry is None:
+            entry = _HeldImage(owner_id=owner_id, held_at=now, image=image)
+            self.held[key] = entry
+        entry.running = True
+        entry.failure_message = None
         task = asyncio.get_running_loop().create_task(run())
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
-        return True
 
-    def of(self, reading_id: str, owner_id: str) -> _FormReading | None:
-        """The held reading ``reading_id`` of ``owner_id``, or ``None``:
-        another owner's reading reads as a missing one. A removed entry is
-        given, so that each route answers it as missing and never asks the
-        store."""
-        entry = self.held.get(reading_id)
+    def of(self, key: str, owner_id: str) -> _HeldImage | None:
+        """The held image ``key`` of ``owner_id``, or ``None``: another
+        owner's image reads as a missing one. A removed entry is given, so
+        that each route answers it as missing and never asks the store."""
+        entry = self.held.get(key)
         if entry is None or entry.owner_id != owner_id:
             return None
         return entry

@@ -1,11 +1,19 @@
-// The review page of an image file in Files (ADR 0164). It mounts the review
-// of reading_review.js on the file's draft, or on its confirmed reading where
-// the file holds no draft.
+// The review page of an image file in Files (ADR 0164). The page starts the
+// first reading of a stored image when it opens, shows "Reading" until the
+// reading ends, and then mounts the review of reading_review.js on the
+// file's draft, or on its confirmed reading where the file holds no draft.
+// A file that holds a reading keeps it: the page reads it again only on
+// "Read again". Each state of the file's reading (unread, reading, failed,
+// read) comes from the server.
 (() => {
   const el = (id) => document.getElementById(id);
   const file = JSON.parse(el("reading_file").textContent);
-  const base = `/workspace/files/${encodeURIComponent(file.id)}/readings`;
-  const imageUrl = `/workspace/files/${encodeURIComponent(file.id)}/image`;
+  const fileBase = `/workspace/files/${encodeURIComponent(file.id)}`;
+  const base = `${fileBase}/readings`;
+  const imageUrl = `${fileBase}/image`;
+  // How long the page waits between two asks for the state of a reading.
+  const ASK_EVERY_MS = 1500;
+  const READING_WORDS = "The model reads the image. This can take a minute.";
 
   const show = (box, text) => {
     el(box).textContent = text;
@@ -13,6 +21,7 @@
   };
   let review = null;
   let shown = null;
+  let hasConfirmed = false;
   let busy = false;
 
   // The words of each state of the file's readings.
@@ -44,6 +53,7 @@
     const confirmed = rows.find((row) => row.state === "confirmed") || null;
     const draft = rows.find((row) => row.state === "draft") || null;
     shown = draft || confirmed;
+    hasConfirmed = Boolean(confirmed);
     el("reading-state").textContent = stateWords(draft, confirmed);
     el("reading-facts").textContent = shown ? factWords(shown) : "";
     el("discard-draft").hidden = !draft;
@@ -63,30 +73,62 @@
     });
   };
 
+  // The notice that the next draw shows, once the reading ends.
+  let after = "";
+
+  // Show the state of the file's reading. A stored image starts its first
+  // reading; a reading in progress asks again after ASK_EVERY_MS.
+  const showState = async (view) => {
+    if (view.state === "unread") {
+      const started = await readingRequest("POST", `${fileBase}/read`, undefined, "The service did not start the reading.");
+      if (started.error) {
+        show("reading-problem", started.error);
+        draw([]);
+        return;
+      }
+      await showState(started.body);
+      return;
+    }
+    if (view.state === "reading") {
+      setBusy(true);
+      show("reading-problem", "");
+      show("reading-notice", READING_WORDS);
+      if (!review) draw(view.readings);
+      setTimeout(load, ASK_EVERY_MS);
+      return;
+    }
+    setBusy(false);
+    show("reading-notice", "");
+    draw(view.readings);
+    if (view.state === "failed") {
+      show("reading-problem", view.message || "The service did not read the image.");
+      return;
+    }
+    show("reading-notice", after);
+    after = "";
+  };
+
   const load = async () => {
     const listed = await readingRequest("GET", base, undefined, "Could not load the readings. Reload the page.");
     if (listed.error) {
       show("reading-problem", listed.error);
       return;
     }
-    show("reading-notice", "");
-    draw(listed.body || []);
+    await showState(listed.body);
   };
 
   el("read-again").addEventListener("click", async () => {
     if (busy) return;
     setBusy(true);
     show("reading-problem", "");
-    show("reading-notice", "The model reads the image. This can take a minute.");
     const read = await readingRequest("POST", base, undefined, "The service did not read the image again.");
-    setBusy(false);
     if (read.error) {
-      show("reading-notice", "");
+      setBusy(false);
       show("reading-problem", read.error);
       return;
     }
-    await load();
-    show("reading-notice", "The new reading is a draft. The confirmed reading stays in use until you confirm the draft.");
+    if (hasConfirmed) after = "The new reading is a draft. The confirmed reading stays in use until you confirm the draft.";
+    await showState(read.body);
   });
 
   el("discard-draft").addEventListener("click", async () => {

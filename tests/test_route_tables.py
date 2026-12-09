@@ -508,6 +508,7 @@ INSTALL_PERMISSIONS = {
     ("POST", "/analyze"): "work.create",
     ("POST", "/workspace/readings"): "work.create",
     ("GET", "/workspace/readings/{reading_id}"): "work.create",
+    ("POST", "/workspace/readings/{reading_id}/read"): "work.create",
     ("PUT", "/workspace/readings/{reading_id}"): "work.create",
     ("POST", "/workspace/readings/{reading_id}/confirm"): "work.create",
     ("DELETE", "/workspace/readings/{reading_id}"): "work.create",

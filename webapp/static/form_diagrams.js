@@ -7,9 +7,9 @@
 // reading_review.js, and can open a confirmed row again. "Prepare analysis"
 // waits until each image row is confirmed or removed.
 //
-// A direct upload's image goes to the service, which reads it on its own and
-// gives the reading ID at once; the list asks for the state of the reading
-// until the call ends. A Files image enters the list with the state of its
+// A direct upload's image goes to the service, which checks and keeps it
+// under a reading ID. The list then starts its reading, and asks for the
+// state of the reading until the call ends. A Files image enters the list with the state of its
 // Files reading, and its confirm writes to the Files row. The submission
 // sends the reading ID of each image row in the order of the list, and the
 // server labels each one. Every name and message lands as text.
@@ -104,10 +104,19 @@ const formDiagrams = (() => {
 
   // ---- the state of each reading ----
 
-  // A direct row: ask the service for the state of its reading.
+  // A direct row: ask the service for the state of its reading. A stored
+  // image starts its reading.
   const askDirect = async (row) => {
-    const asked = await readingRequest("GET", directUrl(row), undefined, "");
+    let asked = await readingRequest("GET", directUrl(row), undefined, "");
     if (!rows.includes(row)) return;
+    if (!asked.error && asked.body.state === "unread") {
+      asked = await readingRequest("POST", `${directUrl(row)}/read`, undefined, "The service did not start the reading.");
+      if (!rows.includes(row)) return;
+      if (asked.error && asked.status !== 404) {
+        setState(row, "failed", asked.error);
+        return;
+      }
+    }
     if (asked.status === 404) setState(row, "missing");
     else if (asked.error) return;
     else if (asked.body.state === "reading") setState(row, "reading");
@@ -128,7 +137,7 @@ const formDiagrams = (() => {
     } else if (file.readings.draft) {
       row.readingId = file.readings.draft;
       setState(row, "review");
-    } else setState(row, "failed", "This image has no reading. Select Read again in Files.");
+    } else setState(row, "failed", "This image has no reading. Open its review in Files to read it.");
   };
 
   const ask = async () => {
@@ -181,7 +190,7 @@ const formDiagrams = (() => {
     const listed = await readingRequest("GET", `${filesBase(row)}/readings`, undefined,
       "Could not load the reading. Try again.");
     if (listed.error) return { reading: null, error: listed.error };
-    return { reading: (listed.body || []).find((each) => each.id === row.readingId) || null, error: "" };
+    return { reading: listed.body.readings.find((each) => each.id === row.readingId) || null, error: "" };
   };
 
   // The count of the reviews that the person opened: only the last open may
@@ -310,7 +319,10 @@ const formDiagrams = (() => {
       return;
     }
     if (started.error) setState(row, "failed", started.error);
-    else row.readingId = started.body.id;
+    else {
+      row.readingId = started.body.id;
+      await askDirect(row);
+    }
     draw();
     schedule();
   };

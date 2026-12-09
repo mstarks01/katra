@@ -188,6 +188,7 @@ _IMAGE_FILE_ROUTES: tuple[tuple[str, str, Verb], ...] = (
     ("GET", "/workspace/files/{file_id}/image", "read"),
     ("GET", "/files/{file_id}/reading", "read"),
     ("GET", "/workspace/files/{file_id}/readings", "read"),
+    ("POST", "/workspace/files/{file_id}/read", "change"),
     ("POST", "/workspace/files/{file_id}/readings", "change"),
     ("PUT", "/workspace/files/{file_id}/readings/{reading_id}", "change"),
     ("POST", "/workspace/files/{file_id}/readings/{reading_id}/confirm", "change"),
@@ -200,6 +201,7 @@ _IMAGE_FILE_ROUTES: tuple[tuple[str, str, Verb], ...] = (
 _FORM_READING_ROUTES: tuple[tuple[str, str], ...] = (
     ("POST", "/workspace/readings"),
     ("GET", "/workspace/readings/{reading_id}"),
+    ("POST", "/workspace/readings/{reading_id}/read"),
     ("PUT", "/workspace/readings/{reading_id}"),
     ("POST", "/workspace/readings/{reading_id}/confirm"),
     ("DELETE", "/workspace/readings/{reading_id}"),

@@ -43,7 +43,7 @@
     if (readings.draft && readings.confirmed) return "Confirmed, with a draft to review";
     if (readings.draft) return "Draft to review";
     if (readings.confirmed) return "Confirmed";
-    return "No reading";
+    return "Not read yet. Open Review to read it";
   };
 
   const draw = () => {
@@ -167,13 +167,13 @@
     show("upload-problem", "");
     el("upload-dialog").showModal();
   });
-  // The image upload whose read runs, and its name. A Cancel during the
-  // read closes the dialog, but the service goes on with the read: the page
-  // then stays on Files and says what the read gave.
+  // The image upload whose check runs, and its name. A Cancel during the
+  // check closes the dialog, but the service goes on with the check: the page
+  // then says what the check gave.
   let reading = null;
   const cancelUpload = () => {
     if (reading && reading.sending === pending) {
-      show("files-notice", `The service still reads “${reading.name}”. The page stays here. When the read ends, the page says whether the file is in Files.`);
+      show("files-notice", `The service still checks “${reading.name}”. When the check ends, the page says whether the file is in Files.`);
       el("upload-save").disabled = false;
     }
     pending = null;
@@ -242,7 +242,7 @@
       el("upload-name").maxLength = limits.name_chars;
       el("upload-kinds").hidden = true;
       el("upload-fixed-kind").hidden = false;
-      el("upload-fixed-kind").textContent = "Kind: Diagram. A model reads the image when you save it, and you then review the reading.";
+      el("upload-fixed-kind").textContent = "Kind: Diagram. A model reads the image when you open its review.";
       show("upload-problem", "");
       el("upload-dialog").showModal();
     });
@@ -251,13 +251,13 @@
     });
     reader.readAsDataURL(file);
   };
-  // The answer opens the review of the new file, unless the person
-  // cancelled the dialog during the read: the page then stays on Files.
+  // The upload checks and keeps the image and makes no model call. The page
+  // stays on Files: the review of the file starts its reading.
   const saveImage = async (sending, name) => {
     reading = { sending, name };
     show("upload-problem", "");
-    el("upload-fixed-kind").textContent = "The model reads the image. This can take a minute.";
-    // A line of the read's outcome: in the dialog while it stays open, and
+    el("upload-fixed-kind").textContent = "The service checks the image.";
+    // A line of the check's outcome: in the dialog while it stays open, and
     // above the list after a Cancel. A refusal with the service's message
     // (`known`) means that the service kept no file. Any other answer, or a
     // lost one, does not say, so the page says that it does not know and
@@ -285,22 +285,18 @@
         return;
       }
       const body = await jsonOf(saved);
-      if (pending === sending && body?.id) {
-        window.location.assign(`/files/${encodeURIComponent(body.id)}/reading`);
-        return;
-      }
       if (pending === sending) {
         pending = null;
         el("upload-dialog").close();
         el("upload-save").disabled = false;
       }
-      show("files-notice", `“${body?.name ?? name}” is in Files. Select Review to check its reading.`);
+      show("files-notice", `“${body?.name ?? name}” is in Files. Select Review to read it.`);
       await load();
     } catch {
       fault("The connection was interrupted. Check Files before you upload again.", false);
     } finally {
       if (reading && reading.sending === sending) reading = null;
-      // A Cancel during the read gave Save back to the next upload.
+      // A Cancel during the check gave Save back to the next upload.
       if (pending === sending) el("upload-save").disabled = false;
     }
   };
