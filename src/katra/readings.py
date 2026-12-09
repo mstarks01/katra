@@ -69,6 +69,7 @@ __all__ = [
     "GroupKind",
     "ImageFacts",
     "ImageRead",
+    "KnownElementType",
     "NotConfirmable",
     "OpenGroup",
     "ReadingRow",
@@ -84,8 +85,10 @@ __all__ = [
     "require_confirmable",
 ]
 
+#: The type of an element that the image shows.
+KnownElementType = Literal["external_entity", "process", "data_store"]
 #: The type of an element, or ``unknown`` where the image shows none.
-ElementType = Literal["external_entity", "process", "data_store", "unknown"]
+ElementType = Literal[KnownElementType, "unknown"]
 #: What a group of the image is: a trust zone, a network that a cloud shape
 #: stands for (such as the Internet), or a plain group that changes no
 #: analysis.

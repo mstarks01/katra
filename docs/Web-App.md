@@ -497,8 +497,10 @@ other sources of the form.
   While the form selects a framework whose package declares element
   categories, a row of squares under the type of the selected element shows
   the threat categories to consider for that type, from the table of that
-  package. Each such framework that the form selects adds its own row. After a type change, the squares and
-  a note show the categories that the element lost or gained since the person
+  package. Each such framework that the form selects adds its own row. For
+  an element whose type the reading does not know, each row shows no
+  category, and the editor writes the hint. After a type change, the squares
+  and a note show the categories that the element lost or gained since the person
   selected it. A tick or an untick of a framework shows or hides the squares
   in the open review.
 - **Remove.** Each row has Remove in every state. On a direct row,

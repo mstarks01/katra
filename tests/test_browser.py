@@ -4232,8 +4232,7 @@ def test_the_stride_squares_compare_a_type_with_the_type_at_selection(browser):
     element or no element. ``showCategories([])`` removes the squares and
     empties the status region, and ``showCategories`` with the table shows
     them again. The editor reads the categories from the table of the
-    package that the server sends, and the hint of the unknown type names
-    the type as the type picker does."""
+    package that the server sends."""
     table = _stride_table()
     page, errors = _editor_page(browser, _reading(), categories=[table])
     spoken = []
@@ -4273,10 +4272,6 @@ def test_the_stride_squares_compare_a_type_with_the_type_at_selection(browser):
     live_hidden = live()
     again = shown("Browser")
     unknown = shown("Box 1")
-    picked = page.evaluate(
-        """() => { const picker = document.querySelector('#host [data-field="type"]');
-          return picker.options[picker.selectedIndex].text; }"""
-    )
     unknown_as_store = shown(None, "data_store")
     store_as_entity = shown("Orders", "external_entity")
     page.evaluate("editor.showCategories([])")
@@ -4389,7 +4384,6 @@ def test_the_stride_squares_compare_a_type_with_the_type_at_selection(browser):
     assert panel_hidden
     assert again["squares"] == dict.fromkeys("STRIDE", "on")
     assert again["note"] is None
-    assert f'"{picked}"' in unknown["hint"]
     assert unknown == {
         "label": "Threat categories: none",
         "squares": dict.fromkeys("STRIDE", ""),
@@ -4449,7 +4443,6 @@ def _other_table() -> dict:
             "external_entity": {"letters": ["X"], "conditional": [], "hint": "Hint E."},
             "process": {"letters": ["X", "Y"], "conditional": [], "hint": "Hint P."},
             "data_store": {"letters": [], "conditional": ["Y"], "hint": "Hint S."},
-            "unknown": {"letters": [], "conditional": [], "hint": "Hint U."},
         },
     }
 
@@ -4488,6 +4481,38 @@ def test_the_squares_show_the_letters_of_each_table_the_server_sends(browser):
     }
     assert stride_as_store["squares"]["S"] == "lost"
     assert spoken == f"{as_store['note']} {stride_as_store['note']}"
+
+
+def test_the_editor_writes_the_hint_of_an_unknown_element_from_the_picker(browser):
+    """A table holds no row for the type ``unknown``. For an element of that
+    type, each table shows no category, and the editor writes the hint with
+    the label of the type picker."""
+    page, errors = _editor_page(browser, _reading(), categories=[_other_table()])
+    page.click(_element_at("Box 1"))
+    picked = page.evaluate(
+        """() => { const picker = document.querySelector('#host [data-field="type"]');
+          return picker.options[picker.selectedIndex].text; }"""
+    )
+    unknown = page.evaluate(_SQUARES, 0)
+    page.click(_element_at("Web app"))
+    page.select_option('#host [data-field="type"]', "unknown")
+    process_as_unknown = page.evaluate(_SQUARES, 0)
+    page.close()
+
+    hint = f'With the type "{picked}", this element gets no threat categories.'
+    assert errors == []
+    assert unknown == {
+        "label": "Threat categories: none",
+        "squares": {"X": "", "Y": ""},
+        "titles": ["exposure", "yield"],
+        "hint": f"{hint} Choose a type.",
+        "note": None,
+    }
+    assert process_as_unknown["squares"] == {"X": "lost", "Y": "lost"}
+    assert process_as_unknown["note"] == (
+        f'With the type "{picked}", this element no longer gets X (exposure)'
+        " and Y (yield)."
+    )
 
 
 def test_the_reading_editor_uses_the_stride_terms(browser):
