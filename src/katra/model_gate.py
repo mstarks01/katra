@@ -51,6 +51,7 @@ from katra.offline import OFFLINE_ENV
 from katra.vendors import SchemaRule, Vendor, VendorName, vendor_for
 
 if TYPE_CHECKING:
+    from katra.model_tiers import Binding
     from katra.sampling import SamplingParam
 
 logger = logging.getLogger(__name__)
@@ -69,7 +70,9 @@ class SamplingRefused(ModelGateError):
     setting with the two.
     """
 
-    def __init__(self, binding: str, param: SamplingParam | None, message: str) -> None:
+    def __init__(
+        self, binding: Binding, param: SamplingParam | None, message: str
+    ) -> None:
         super().__init__(message)
         self.binding = binding
         self.param = param

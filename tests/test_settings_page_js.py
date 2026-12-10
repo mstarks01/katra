@@ -220,3 +220,91 @@ assert.strictEqual(error({}, ""), "Enter a number.");
 assert.strictEqual(error({ unset: "None" }, ""), null);
 `);
 """)
+
+
+#: The page data of a save-error test: two rows that the tier grid draws, and
+#: a review-independence row that no part draws.
+_TWO_ROWS = """{ rows: [
+  { key: "tiers.base.vendor", section: "models", part: "tiers", label: "Base tier vendor", value: "anthropic",
+    shipped: "anthropic", source: "page", mark: "changes", options: ["anthropic", "openai"] },
+  { key: "tiers.base.model", section: "models", part: "tiers", label: "Base tier model", value: "claude-opus-5",
+    shipped: null, source: "page", mark: "changes" },
+  { key: "tiers.review_independence", section: "models", part: "nodes", label: "Review independence",
+    value: "shared", source: "file", mark: "changes", options: ["shared", "distinct_model"] },
+] }"""
+
+
+def _refused_save(errors: str, checks: str) -> None:
+    """Run a save that the app refuses with ``errors``, then ``checks``."""
+    _run(
+        r"""
+globalThis.fetch = async () => ({ ok: false, status: 422, json: async () => ({ errors: __ERRORS__ }) });
+eval(scriptText + `
+(async () => {
+  const shown = () => text(document.getElementById("save-errors"));
+  change(rowOf("tiers.base.vendor"), "openai");
+  await save();
+  __CHECKS__
+})().catch((error) => { console.error(error); process.exitCode = 1; });
+`);
+""".replace("__ERRORS__", errors).replace("__CHECKS__", checks),
+        _TWO_ROWS,
+    )
+
+
+def test_the_page_has_words_for_each_shared_side():
+    """``sharedWords`` holds one entry for each ``SharedSide`` of the loader."""
+    from typing import get_args
+
+    from katra.model_tiers import SharedSide
+
+    sides = sorted(get_args(SharedSide))
+    _run(
+        "eval(scriptText + `assert.deepStrictEqual(Object.keys(sharedWords).sort(), "
+        + f"{sides!r}".replace("'", '"')
+        + ");`);"
+    )
+
+
+def test_one_line_for_each_framework_whatever_its_nodes_share():
+    """A framework whose two analysis nodes share different sides with its
+    critic still gets one line, with the words of each side."""
+    _run(r"""
+eval(scriptText + `
+const lines = breachLines([
+  { framework: "stride", analysis: "analyze/stride", critic: "critic/stride", shared: "source_vendor" },
+  { framework: "stride", analysis: "analyze/stride/spoofing", critic: "critic/stride", shared: "unknown_source_vendor" },
+  { framework: "asvs", analysis: "analyze/asvs", critic: "critic/asvs", shared: "model" },
+]);
+assert.deepStrictEqual(lines, [
+  "analyze/stride and critic/stride run models from one source vendor. analyze/stride/spoofing and critic/stride may share a source vendor: the source vendor of one model is not known. Give critic/stride an override, or set review independence to shared.",
+  "analyze/asvs and critic/asvs run on one model. Give critic/asvs an override, or set review independence to shared.",
+]);
+assert.deepStrictEqual(rowLines({ message: "The loader's words.", breaches: [{ framework: "asvs", analysis: "a", critic: "c", shared: "a new side" }] }), ["The loader's words."]);
+`);
+""")
+
+
+def test_the_box_counts_the_rows_and_links_to_the_first():
+    _refused_save(
+        '[{ key: "tiers.base.model", message: "The model refuses it." },'
+        ' { key: "tiers.base.vendor", message: "The vendor refuses it." }]',
+        r"""assert.strictEqual(shown(), "The settings were not saved.Fix 2 rows. The first: Base tier vendor.");
+  const link = document.getElementById("save-errors").children[1].children[1];
+  assert.strictEqual(link.href, "#setting-tiers-base-vendor");""",
+    )
+
+
+def test_a_refusal_with_no_drawn_row_shows_in_full():
+    """A refusal that names no row, or a row that the draw did not show,
+    shows its whole message in the box beside the count of the rows."""
+    _refused_save(
+        '[{ key: "tiers.base.model", message: "The model refuses it." },'
+        ' { key: null, message: "The store refuses it." },'
+        ' { key: "tiers.review_independence", message: "The loader refuses it." }]',
+        r"""const said = shown();
+  assert(said.includes("Fix 1 row: Base tier model."), said);
+  assert(said.includes("The store refuses it."), said);
+  assert(said.includes("The loader refuses it."), said);
+  assert(!said.includes("The model refuses it."), said);""",
+    )

@@ -25,6 +25,7 @@ from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, Any, Literal
 
 if TYPE_CHECKING:
+    from katra.model_tiers import Binding
     from katra.sampling import TierSampling
     from katra.vendors import Vendor
 
@@ -157,7 +158,7 @@ def refusal_of(exc: BaseException) -> SchemaRefusal | None:
 
 
 def rungs_for(
-    vendor: Vendor, model: str, sampling: TierSampling, binding: str
+    vendor: Vendor, model: str, sampling: TierSampling, binding: Binding
 ) -> tuple[Rung, ...]:
     """The rungs this tier can send its node schema on, best first.
 

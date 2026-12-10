@@ -874,21 +874,23 @@ const sharedWords = {
   unknown_source_vendor: (sides) => `${sides} may share a source vendor: the source vendor of one model is not known.`,
 };
 
-// One short line for each framework and what its nodes share, from the
-// breaches that the loader found (katra.model_tiers.Breach).
+// One short line for each framework, from the breaches that the loader found
+// (katra.model_tiers.Breach): what its nodes share, by side, and the fix.
 function breachLines(breaches) {
-  const groups = Map.groupBy(breaches, (breach) => `${breach.framework} ${breach.shared}`);
-  return [...groups.values()].map((group) => {
-    const { critic, shared } = group[0];
-    const analyses = group.map((breach) => breach.analysis);
-    const sides = `${analyses.join(", ")} and ${critic}`;
-    return `${sharedWords[shared](sides)} Give ${critic} an override, or set review independence to shared.`;
+  return [...Map.groupBy(breaches, (breach) => breach.framework).values()].map((group) => {
+    const { critic } = group[0];
+    const said = [...Map.groupBy(group, (breach) => breach.shared)].map(([shared, same]) =>
+      sharedWords[shared](`${same.map((breach) => breach.analysis).join(", ")} and ${critic}`));
+    return `${said.join(" ")} Give ${critic} an override, or set review independence to shared.`;
   });
 }
 
-// The lines that a refusal shows on its row.
+// The lines that a refusal shows on its row. A breach of a side that the page
+// has no words for shows the loader's message.
 const rowLines = (entry) =>
-  Array.isArray(entry.breaches) && entry.breaches.length ? breachLines(entry.breaches) : [refusalMessage(entry) ?? "A setting is not valid."];
+  Array.isArray(entry.breaches) && entry.breaches.length && entry.breaches.every((breach) => breach.shared in sharedWords)
+    ? breachLines(entry.breaches)
+    : [refusalMessage(entry) ?? "A setting is not valid."];
 
 // The keys of the rows that show an error, in the order of the last draw,
 // which gives each drawn row a state line.

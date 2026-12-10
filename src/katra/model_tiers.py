@@ -145,7 +145,8 @@ class Shared:
 
 @dataclass(frozen=True)
 class Breach:
-    """One analysis node whose critic review independence refuses.
+    """An analysis node and its critic that review independence refuses as a
+    pair.
 
     A page words the breach from the fields. ``message`` is the loader's own
     text, for a log and the command line.
@@ -801,7 +802,7 @@ class ModelTierConfig(BaseModel):
         because an aggregator's vendor key says nothing about which model
         answered. ``gpt-5.6`` beside ``openai/gpt-5.6`` is two strings and one
         model, and ``openai`` beside ``openrouter`` can be one source vendor.
-        So each policy reads the model ID. See :meth:`_independence_detail`.
+        So each policy reads the model ID. See :meth:`_shared_under_policy`.
         """
         if self.review_independence == "shared":
             return []
@@ -815,7 +816,7 @@ class ModelTierConfig(BaseModel):
             critic_node = tier_key("critic", name)
             vendor_var, model_var = node_env_vars_for(critic_node)
             for analysis in analyses:
-                shared = self._independence_detail(self.resolve_model(analysis), critic)
+                shared = self._shared_under_policy(self.resolve_model(analysis), critic)
                 if shared is None:
                     continue
                 message = (
@@ -832,7 +833,7 @@ class ModelTierConfig(BaseModel):
                 )
         return breaches
 
-    def _independence_detail(
+    def _shared_under_policy(
         self, analyze: TierSelection, critic: TierSelection
     ) -> Shared | None:
         """What these two share that the policy refuses, or ``None``.
