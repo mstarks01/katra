@@ -221,7 +221,6 @@
     el("save-bar").hidden = false;
   }
 
-
   // The confirmation of a save that the check passed: each change with its
   // value now and after the save. The check gives the audience now of each
   // restriction; then each stored key that the save deletes, which the

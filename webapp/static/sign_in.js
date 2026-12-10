@@ -376,7 +376,6 @@
     el("save-bar").hidden = false;
   }
 
-
   // The confirmation of a save that the check passed: each change as old →
   // new, then each stored key that the save deletes, which the person ticks.
   function confirmSave(checked) {
