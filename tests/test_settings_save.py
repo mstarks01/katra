@@ -135,20 +135,22 @@ class App:
     def stored(self):
         return asyncio.run(self.store.settings.read())
 
-    def audit(self) -> list[tuple[str, dict]]:
-        """Each Audit Record of the store: its event and its detail."""
+    def records(self) -> list[AuditRow]:
+        """Each Audit Record of the store, in the order of the chain."""
 
         async def read():
             async with self.store._transaction() as connection:
                 return (
                     await connection.execute(
-                        select(
-                            audit_records_table.c.event, audit_records_table.c.detail
-                        ).order_by(audit_records_table.c.seq)
+                        select(audit_records_table).order_by(audit_records_table.c.seq)
                     )
                 ).all()
 
-        return [(row.event, json.loads(row.detail)) for row in asyncio.run(read())]
+        return [stored_row(row._mapping) for row in asyncio.run(read())]
+
+    def audit(self) -> list[tuple[str, dict]]:
+        """Each Audit Record of the store: its event and its detail."""
+        return [(row.entry.event, dict(row.entry.detail)) for row in self.records()]
 
     def changed(self) -> list[dict]:
         return [
@@ -1509,18 +1511,9 @@ class TestTheLastChange:
     only to a caller who may read the Audit page (ADR 0145)."""
 
     @staticmethod
-    def records(app: App) -> list[AuditRow]:
-        """Each Audit Record of the store, in the order of the chain."""
-
-        async def read():
-            async with app.store._transaction() as connection:
-                return (
-                    await connection.execute(
-                        select(audit_records_table).order_by(audit_records_table.c.seq)
-                    )
-                ).all()
-
-        return [stored_row(row._mapping) for row in asyncio.run(read())]
+    def saves(app: App) -> list[AuditRow]:
+        """Each ``settings_changed`` Audit Record of the store."""
+        return [r for r in app.records() if r.entry.event == "settings_changed"]
 
     def test_a_save_shows_its_account_and_time_on_the_row(self, tmp_path):
         app = App(tmp_path, rows=hand_written(KATRA_RETRY_ATTEMPTS="2"))
@@ -1529,8 +1522,7 @@ class TestTheLastChange:
 
         rows = rows_of(app.client)
 
-        records = self.records(app)
-        record = [r for r in records if r.entry.event == "settings_changed"][-1]
+        record = self.saves(app)[-1]
         assert rows["tiers.base.model"]["changed_by"] == {
             "account": record.entry.actor.name,
             "time": record.time.astimezone(UTC).isoformat(),
@@ -1551,7 +1543,23 @@ class TestTheLastChange:
         data = save(app.client, {"tiers.base.model": OTHER_MODEL}).json()["settings"]
 
         row = next(row for row in data["rows"] if row["key"] == "tiers.base.model")
-        assert row["changed_by"]["seq"] == self.records(app)[-2].seq
+        assert row["changed_by"]["seq"] == self.saves(app)[-1].seq
+
+    def test_a_row_older_than_the_records_read_shows_no_change(
+        self, tmp_path, monkeypatch
+    ):
+        from webapp import deployment_settings
+
+        monkeypatch.setattr(deployment_settings, "LAST_CHANGES_READ", 1)
+        app = App(tmp_path)
+        save(app.client, {"resilience.attempts": "2"})
+        save(app.client, {"tiers.base.model": OTHER_MODEL})
+
+        rows = rows_of(app.client)
+
+        assert rows["resilience.attempts"]["source"] == "page"
+        assert "changed_by" not in rows["resilience.attempts"]
+        assert rows["tiers.base.model"]["changed_by"]["seq"] == self.saves(app)[-1].seq
 
     def test_a_row_that_the_environment_sets_shows_no_change(self, tmp_path):
         app = App(tmp_path)
@@ -1568,7 +1576,7 @@ class TestTheLastChange:
 
         app.client.get("/settings")
 
-        last = self.records(app)[-1]
+        last = app.records()[-1]
         assert (last.entry.event, last.entry.detail) == (
             "audit_read",
             {"route": "/settings", "filter": {"event": "settings_changed"}},
@@ -1584,7 +1592,7 @@ class TestTheLastChange:
         monkeypatch.setitem(
             PERMISSIONS, "audit.read", PermissionRow(roles=frozenset(), effect="read")
         )
-        before = len(self.records(app))
+        before = len(app.records())
 
         page = app.client.get("/settings")
         saved = save(app.client, {"tiers.base.model": BASE_MODEL})
@@ -1592,5 +1600,5 @@ class TestTheLastChange:
         assert page.status_code == saved.status_code == 200
         for rows in (page_data(page)["rows"], saved.json()["settings"]["rows"]):
             assert not [row for row in rows if "changed_by" in row]
-        later = self.records(app)[before:]
+        later = app.records()[before:]
         assert "audit_read" not in [r.entry.event for r in later]

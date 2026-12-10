@@ -393,12 +393,13 @@ def last_changes(records: Iterable[AuditRow]) -> dict[str, AuditRow]:
     return latest
 
 
-def _changed_by(record: AuditRow) -> dict[str, str | int | None]:
+def _changed_by(record: AuditRow) -> dict[str, str | int]:
     """The last change of a row as the page shows it: the name of the account
-    as it was at the save, the time and the record's place in the chain."""
+    as it was at the save, else its ID, else "Katra" as the Audit page says,
+    the time and the record's place in the chain."""
     actor = record.entry.actor
     return {
-        "account": actor.name or actor.owner_id,
+        "account": actor.name or actor.owner_id or "Katra",
         "time": record.time.astimezone(UTC).isoformat(),
         "seq": record.seq,
     }

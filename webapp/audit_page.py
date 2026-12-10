@@ -215,7 +215,8 @@ async def record_read(
     *,
     outcome: AuditOutcome = "allowed",
 ) -> None:
-    """Write the ``audit_read`` Audit Record of a request to the Audit page,
+    """Write the ``audit_read`` Audit Record of a request to the Audit page, or
+    of a request whose Settings page data holds the last changes of its rows,
     with the route path and ``detail``. A write that fails raises, so the
     request gets no answer (ADR 0145: no row, no action)."""
     caller = caller_of(request)

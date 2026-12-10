@@ -225,7 +225,8 @@ PERMISSIONS: dict[Permission, PermissionRow] = {
     "accounts.status.change": PermissionRow(roles=_ADMIN, effect="change"),
     # The account delete, which deletes the work (ADRs 0143, 0154).
     "accounts.delete": PermissionRow(roles=_ADMIN, effect="change"),
-    # The Audit page: its list, its export and its chain check (ADR 0145).
+    # The Audit page: its list, its export and its chain check, and the last
+    # change of each row on the Settings page (ADR 0145).
     "audit.read": PermissionRow(roles=_ADMIN, effect="read"),
     # A Framework Restriction and its audience, and a Team and its members
     # (ADR 0148).
