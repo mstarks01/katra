@@ -131,17 +131,25 @@ def _gemini(kwargs: Mapping[str, str]) -> httpx.Request:
     )
 
 
-def _bedrock(kwargs: Mapping[str, str]) -> httpx.Request:
-    # ``credential_kwargs`` holds the region to ``REGION``, so it cannot
-    # change the host.
-    region = kwargs["aws_region_name"]
-    return _bearer_get(
-        f"https://bedrock.{region}.amazonaws.com/foundation-models", kwargs
+#: The DNS suffix of each Bedrock host that the access test builds.
+_AWS_SUFFIX = "amazonaws.com"
+
+
+def _bedrock_models_url(kwargs: Mapping[str, str]) -> str:
+    """The ListFoundationModels URL of the saved region. ``credential_kwargs``
+    holds the region to ``REGION``, so it cannot change the host."""
+    return (
+        f"https://bedrock.{kwargs['aws_region_name']}.{_AWS_SUFFIX}/foundation-models"
     )
 
 
+def _bedrock(kwargs: Mapping[str, str]) -> httpx.Request:
+    return _bearer_get(_bedrock_models_url(kwargs), kwargs)
+
+
 #: The result of each error class of a login step, in order: the first class
-#: that the error, or the error that it wraps, is an instance of.
+#: that the error, or an error in the chain of errors that it wraps, is an
+#: instance of.
 _LoginResults = tuple[tuple[type[BaseException], AccessResult], ...]
 
 
@@ -151,11 +159,16 @@ def _login_failed(
     """The failure of the login step of ``platform`` with ``exc``, from
     ``results``, and ``other`` where no class matches. The log holds the type
     and the message of ``exc``."""
+    chain: list[BaseException] = []
+    link: BaseException | None = exc
+    while link is not None and link not in chain:
+        chain.append(link)
+        link = link.__cause__
     result: AccessResult = next(
         (
             found
             for kind, found in results
-            if isinstance(exc, kind) or isinstance(exc.__cause__, kind)
+            if any(isinstance(each, kind) for each in chain)
         ),
         "other",
     )
@@ -180,12 +193,14 @@ def _google_token() -> str:
         logger.warning("the Google login library did not load: %s", exc)
         raise _LoginFailed("no_library") from exc
     # The transport wraps each ``requests`` error, a timeout too, in a
-    # ``TransportError``. A file that the chain cannot open is an ``OSError``.
+    # ``TransportError``, and the credentials of the metadata server wrap that
+    # in a ``RefreshError``. So the transport rows come before the refresh
+    # row. A file that the chain cannot open is an ``OSError``.
     results: _LoginResults = (
         (transport.requests.exceptions.Timeout, "timeout"),
         (exceptions.DefaultCredentialsError, "no_login"),
-        (exceptions.RefreshError, "login_refused"),
         (exceptions.TransportError, "no_network"),
+        (exceptions.RefreshError, "login_refused"),
         (OSError, "no_login"),
     )
     session = transport.Request()
@@ -207,21 +222,22 @@ async def _vertex(kwargs: Mapping[str, str]) -> httpx.Request:
     # location to ``REGION``, so neither can change the host or the path.
     # litellm's own rule gives the host, so the test reaches the host that a
     # run reaches: ``global``, a multi-region location and a region each have
-    # their own.
+    # their own. litellm refuses a location that ``REGION`` admits but that
+    # does not start with a letter, as a run does, and no login runs.
     project = kwargs["vertex_project"]
     location = kwargs["vertex_location"]
+    try:
+        host = get_vertex_base_url(location)
+    except ValueError as exc:
+        logger.warning("litellm refused the Vertex location: %s", exc)
+        raise _LoginFailed("not_found") from exc
     token = await asyncio.to_thread(_google_token)
     return httpx.Request(
         "GET",
-        f"{get_vertex_base_url(location)}/v1/projects/{project}"
-        f"/locations/{location}/models",
+        f"{host}/v1/projects/{project}/locations/{location}/models",
         params={"pageSize": "1"},
         headers={"Authorization": f"Bearer {token}"},
     )
-
-
-#: The DNS suffix of each Bedrock host that the access test builds.
-_AWS_SUFFIX = "amazonaws.com"
 
 
 def _aws_headers(url: str, region: str) -> dict[str, str]:
@@ -285,11 +301,8 @@ def _aws_headers(url: str, region: str) -> dict[str, str]:
 
 
 async def _bedrock_iam(kwargs: Mapping[str, str]) -> httpx.Request:
-    # ``credential_kwargs`` holds the region to ``REGION``, so it cannot
-    # change the host.
-    region = kwargs["aws_region_name"]
-    url = f"https://bedrock.{region}.{_AWS_SUFFIX}/foundation-models"
-    headers = await asyncio.to_thread(_aws_headers, url, region)
+    url = _bedrock_models_url(kwargs)
+    headers = await asyncio.to_thread(_aws_headers, url, kwargs["aws_region_name"])
     return httpx.Request("GET", url, headers=headers)
 
 

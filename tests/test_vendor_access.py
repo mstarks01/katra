@@ -217,6 +217,17 @@ def wrapped(error: Exception) -> exceptions.TransportError:
     return transport
 
 
+def metadata_refusal(error: Exception) -> exceptions.RefreshError:
+    """``error`` as the credentials of the metadata server raise it: a
+    ``RefreshError`` from a ``TransportError`` from the transport's own
+    ``TransportError``."""
+    outer = exceptions.TransportError("the metadata server failed")
+    outer.__cause__ = wrapped(error)
+    refusal = exceptions.RefreshError(outer)
+    refusal.__cause__ = outer
+    return refusal
+
+
 def vertex_access(answer: Callable[[httpx.Request], httpx.Response]):
     return access_of("vertex", answer, CredentialMode.IAM, env=VERTEX_ENV)
 
@@ -244,6 +255,18 @@ class TestTheVertexLogin:
         assert request.headers["Authorization"] == f"Bearer {TOKEN}"
         assert not request.content
         assert TOKEN not in caplog.text
+
+    @pytest.mark.parametrize("location", ["1abc", "-"])
+    def test_a_location_that_a_run_refuses_asks_no_login(self, monkeypatch, location):
+        """``REGION`` admits the location, and litellm's host rule refuses it."""
+        seen = fake_login(monkeypatch)
+        env = {**VERTEX_ENV, "KATRA_VERTEX_LOCATION": location}
+
+        result, sent = access_of(
+            "vertex", lambda _: httpx.Response(200), CredentialMode.IAM, env=env
+        )
+
+        assert (result, sent, seen["scopes"]) == ("not_found", [], [])
 
     @pytest.mark.parametrize("location", ["global", "us", "eu", "europe-west4"])
     def test_each_location_uses_the_host_of_a_run(self, monkeypatch, location):
@@ -296,6 +319,14 @@ class TestTheVertexLogin:
                 wrapped(
                     google_requests.requests.exceptions.ConnectionError("no route")
                 ),
+                "no_network",
+            ),
+            (
+                metadata_refusal(google_requests.requests.exceptions.ReadTimeout()),
+                "timeout",
+            ),
+            (
+                metadata_refusal(google_requests.requests.exceptions.ConnectionError()),
                 "no_network",
             ),
         ],
