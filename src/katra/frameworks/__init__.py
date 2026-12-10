@@ -379,9 +379,9 @@ class FrameworkPackage:
         The closed :data:`~katra.claims.FrameworkName`. A package
         cannot invent a name.
     ``display_name``
-        The name a page shows for the framework, in the words of
-        ``PRODUCT.md``. URLs, form values, stored rows and the API keep
-        ``name``.
+        The short name a page shows for the framework, with no version.
+        ``PRODUCT.md`` describes each framework. URLs, form values, stored
+        rows and the API keep ``name``.
     ``version``
         Required and non-empty. A framework identifier with no version is
         uninterpretable one release later, which is why every :class:`Claim`

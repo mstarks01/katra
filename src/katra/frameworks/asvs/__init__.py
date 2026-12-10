@@ -213,7 +213,7 @@ def _control_unit_of(claim: Claim) -> str:
 
 ASVS = FrameworkPackage(
     name="asvs",
-    display_name=f"OWASP ASVS {ASVS_VERSION}",
+    display_name="OWASP ASVS",
     version=ASVS_VERSION,
     lanes=LANES,
     rules=RULES,

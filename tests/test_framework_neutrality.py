@@ -928,18 +928,26 @@ def test_the_pattern_covers_the_whole_registry():
     )
 
 
-def test_every_package_has_a_display_name():
-    """Each carried package states the name a page shows, and no two share one.
+def test_every_package_has_a_short_display_name():
+    """Each carried package states a short name for a page, and no two share one.
 
     The field is required, so a package with none does not construct. An empty
     or repeated name would still let a page show nothing, or two sections
-    under one heading.
+    under one heading. A short name has at most two words and no version, so
+    it fits a menu, a label and a narrow column; the report shows the version.
     """
     names = [package.display_name for package in PACKAGES.values()]
     unnamed = sorted(
         name for name, package in PACKAGES.items() if not package.display_name.strip()
     )
+    long = sorted(
+        name
+        for name, package in PACKAGES.items()
+        if len(package.display_name.split()) > 2
+        or package.version in package.display_name
+    )
     assert not unnamed, f"these packages state no display name: {unnamed}"
+    assert not long, f"these display names are not short: {long}"
     assert len(set(names)) == len(names), f"two packages share a display name: {names}"
 
 
