@@ -357,6 +357,15 @@
     },
     hasMermaid: () => UPLOADS.diagram.text !== null,
     start: () => submitForm(),
+    // Forward and a reload of the step run the checks of "Prepare analysis"
+    // too, and show their reason on the form.
+    ready: () => {
+      const reason = entryProblem();
+      if (reason) fail(reason);
+      return !reason;
+    },
+    ended: () => toLogin(),
+    onLeave: () => dropKept(stepKey),
   });
   // Nodes and strings, never markup. replaceChildren() inserts a string as a
   // text node, so a source label or a validator message that spells markup
@@ -393,30 +402,16 @@
     running = true;
     gate();
 
-    const name = document.getElementById("analysis-name").value.trim();
-    if (!name) {
-      fail("Enter an analysis name.");
-      document.getElementById("analysis-name").focus();
+    const reason = entryProblem();
+    if (reason) {
+      fail(reason);
+      if (reason === NO_NAME) document.getElementById("analysis-name").focus();
       return;
     }
-    const frameworks = selection();
-    if (!frameworks.length) {
-      fail("Please select a framework.");
-      return;
-    }
-    if (updateDescriptionRemaining() < 0) {
-      fail("The description and the files are too long. Remove a file or shorten the description.");
-      return;
-    }
-    if (formDiagrams.waiting()) {
-      fail("Remove each diagram that failed or is missing, or wait for its check, before you prepare the analysis.");
-      return;
-    }
-
     // A job with Controls pauses even with the questions off: the service
     // continues it at once (ADR 0125).
     if (!formControls.ready()) {
-      fail("Your Controls are not known yet. Wait for them to load, retry, or continue without Controls.");
+      fail(CONTROLS_UNKNOWN);
       return;
     }
     // A form with an image goes to the review step first. The step starts
@@ -431,12 +426,32 @@
     await submitForm();
   });
 
+  const NO_NAME = "Enter an analysis name.";
+  const CONTROLS_UNKNOWN = "Your Controls are not known yet. Wait for them to load, retry, or continue without Controls.";
+  // The reason that the form cannot go to the review step or to the
+  // analysis, or null: the checks of "Prepare analysis".
+  const entryProblem = () => {
+    if (!document.getElementById("analysis-name").value.trim()) return NO_NAME;
+    if (!selection().length) return "Please select a framework.";
+    if (updateDescriptionRemaining() < 0) {
+      return "The description and the files are too long. Remove a file or shorten the description.";
+    }
+    if (formDiagrams.waiting()) {
+      return "Remove each diagram that failed or is missing, or wait for its check, before you prepare the analysis.";
+    }
+    return null;
+  };
+
   // Send the form to /analyze. The promise gives whether the analysis
   // started.
   const submitForm = async () => {
     problem.hidden = true;
     running = true;
     gate();
+    if (!formControls.ready()) {
+      fail(CONTROLS_UNKNOWN);
+      return false;
+    }
     const name = document.getElementById("analysis-name").value.trim();
     const frameworks = selection();
     const controls = formControls.chosen();
@@ -2041,13 +2056,12 @@
         // A reload of the review step opens the step again on the kept form.
         // Each image reads its state, so no image is read twice.
         const kept = await restoreForm(stepKey);
-        if (kept && !kept.dropped.length) {
+        if (kept && !kept.dropped.length && formDiagrams.reopenStep()) {
           keepForm(stepKey);
-          formDiagrams.reopenStep();
           return;
         }
         history.replaceState(null, "", "/");
-        if (kept) {
+        if (kept?.dropped.length) {
           // The tab storage had no room for an upload: the form shows which.
           problem.textContent = kept.dropped.map((label) => `This page could not keep the ${label.toLowerCase()}. Add it again.`).join(" ");
           problem.hidden = false;

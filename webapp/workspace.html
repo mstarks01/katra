@@ -40,9 +40,9 @@
         </form>
       </section>
       <section id="review-panel" hidden aria-labelledby="review-heading">
-        <h1 id="review-heading">Check the diagrams</h1>
+        <h1 id="review-heading" tabindex="-1">Check the diagrams</h1>
         <p class="hint">A model reads each image. Check each reading against its image, correct it, then confirm it. The analysis starts when each diagram is confirmed or removed. Only a confirmed reading goes into the analysis.</p>
-        <ul id="review-rows" class="chosen-files" aria-label="Diagrams to check"></ul>
+        <ul id="review-rows" class="chosen-files" aria-label="Diagrams to check" aria-live="polite"></ul>
         <section id="diagram-review" class="diagram-review" aria-labelledby="diagram-review-name" hidden><h2 id="diagram-review-name"></h2><p id="diagram-review-notice" class="hint" role="status" hidden></p><p id="diagram-review-problem" class="field-error" role="alert" hidden></p><div id="diagram-review-host"></div></section>
         <div class="entry-actions"><button type="button" id="review-back" class="quiet">Back to the form</button><button type="button" id="review-start" class="primary" hidden>Start the analysis</button></div>
       </section>

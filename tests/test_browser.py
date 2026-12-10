@@ -10279,7 +10279,7 @@ def test_the_form_reads_each_image_only_in_the_review_step(image_form):
         " === 'back.png'"
     )
     with page.expect_request("**/analyze") as posted:
-        page.click("#review-rows li:has-text('back.png') >> text=Remove")
+        page.click("#review-rows li:has-text('back.png') >> button:text-is('Remove')")
     sent = posted.value.post_data_json
     page.wait_for_selector("#review-panel", state="hidden")
 
@@ -10320,8 +10320,8 @@ def test_a_reload_of_the_step_keeps_each_confirm_and_reads_nothing_again(
     page.wait_for_selector("#diagram-review .reading-confirm button")
     page.click("#diagram-review .reading-confirm button")
     page.wait_for_selector("#review-rows li:has-text('a.png · Confirmed')")
-    page.reload()
     reads = _reading_starts(page)
+    page.reload()
     page.wait_for_selector("#review-panel:not([hidden])")
     page.wait_for_selector("#review-rows li:has-text('a.png · Confirmed')")
     page.wait_for_selector("#review-rows li:has-text('b.png · To check')")
@@ -10331,6 +10331,179 @@ def test_a_reload_of_the_step_keeps_each_confirm_and_reads_nothing_again(
     assert page.url.endswith("/?step=review")
     assert reads == []
     assert page.input_value("#analysis-name") == "Image analysis"
+
+
+def test_a_401_in_the_step_keeps_the_form_over_the_login(image_form):
+    """A 401 of any request of the step goes to the login as the start of
+    the analysis does: the page keeps the form, its name and each confirmed
+    image."""
+    page, errors = image_form
+    _add_images(page, "a.png", "b.png")
+    _to_step(page)
+    page.wait_for_selector("#review-rows li:has-text('b.png · To check')")
+    page.click("#diagram-review .reading-confirm button")
+    page.wait_for_selector("#review-rows li:has-text('a.png · Confirmed')")
+    page.route(
+        "**/workspace/readings/*/confirm",
+        lambda route: route.fulfill(
+            status=401,
+            content_type="application/json",
+            body=json.dumps({"reason": "session-ended", "message": "Log in."}),
+        ),
+    )
+    with page.expect_navigation(url="**/login**"):
+        page.click("#diagram-review .reading-confirm button")
+    kept = json.loads(
+        page.evaluate("sessionStorage.getItem('katra-kept-form')") or "null"
+    )
+
+    assert errors == []
+    assert kept is not None
+    assert kept["name"] == "Image analysis"
+    assert [row["name"] for row in kept["diagrams"]] == ["a.png", "b.png"]
+    assert page.evaluate("sessionStorage.getItem('katra-step-form')") is None
+
+
+def test_the_step_moves_the_focus_and_a_poll_keeps_it(image_form):
+    """The step takes the focus on its heading, and the form takes it back on
+    "Prepare analysis". A poll of a reading keeps the focus on a button of
+    the list, and the list is a live region."""
+    page, errors = image_form
+    _add_images(page, "a.png", "b.png")
+    page.wait_for_selector("#diagram-rows li:has-text('b.png · Stored')")
+    page.evaluate(READING_FOREVER)
+    _to_step(page)
+    opened = page.evaluate("document.activeElement.id")
+    page.wait_for_selector("#review-rows li:has-text('a.png · Reading')")
+    page.focus("#review-rows li:has-text('b.png') >> button:text-is('Remove')")
+    page.wait_for_timeout(3_500)
+    kept = page.evaluate("document.activeElement.textContent")
+    live = page.get_attribute("#review-rows", "aria-live")
+    page.click("#review-back")
+    page.wait_for_selector("#description-panel:not([hidden])")
+    back = page.evaluate("document.activeElement.id")
+
+    assert errors == []
+    assert (opened, kept, live, back) == ("review-heading", "Remove", "polite", "go")
+
+
+#: A page script that answers each ask for the state of a direct upload
+#: with ``reading``, so the step polls rows that show Reading.
+READING_FOREVER = """() => {
+  const send = window.fetch;
+  window.fetch = (url, init = {}) => {
+    const asked = String(url).includes('/workspace/readings/') && (init.method || 'GET') === 'GET';
+    if (!asked) return send(url, init);
+    const id = String(url).split('/').pop();
+    return Promise.resolve(new Response(JSON.stringify({ id, state: 'reading' }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } }));
+  };
+}"""
+
+
+def test_forward_runs_the_checks_of_prepare_analysis(image_form):
+    """Forward into the step runs the checks of "Prepare analysis": with a
+    row that failed at upload, the page stays on the form."""
+    from katra.images import MAX_IMAGE_BYTES
+
+    page, errors = image_form
+    _add_images(page, "a.png")
+    _to_step(page)
+    page.go_back()
+    page.wait_for_selector("#description-panel:not([hidden])")
+    page.click("#upload")
+    with page.expect_file_chooser() as chosen:
+        page.click("#upload-computer")
+    chosen.value.set_files(
+        [
+            {
+                "name": "big.png",
+                "mimeType": "image/png",
+                "buffer": b"\0" * (MAX_IMAGE_BYTES + 1),
+            }
+        ]
+    )
+    page.wait_for_selector("#diagram-rows li:has-text('big.png · Failed')")
+    page.go_forward()
+    page.wait_for_timeout(300)
+
+    assert errors == []
+    assert page.is_hidden("#review-panel")
+    assert not page.url.endswith("step=review")
+
+
+def test_a_kept_row_asks_again_after_a_lost_answer(image_form):
+    """A kept row whose first ask for its state is lost asks again, and
+    shows its state."""
+    page, errors = image_form
+    _add_images(page, "kept.png")
+    page.wait_for_selector("#diagram-rows li:has-text('kept.png · Stored')")
+    kept = page.evaluate("formDiagrams.kept()")
+    entry = {**KEPT_ENTRY, "diagrams": kept}
+    page.evaluate(
+        "(entry) => sessionStorage.setItem('katra-kept-form', JSON.stringify(entry))",
+        entry,
+    )
+    lost: list[str] = []
+
+    def lose_once(route) -> None:
+        if lost:
+            route.continue_()
+            return
+        lost.append(route.request.url)
+        route.abort()
+
+    page.route("**/workspace/readings/*", lose_once)
+    page.reload()
+    page.wait_for_selector("#diagram-rows li:has-text('kept.png · Stored')")
+
+    assert errors == []
+    assert len(lost) == 1
+
+
+def test_a_move_to_another_panel_closes_the_step(image_form):
+    """A move to another panel of the page leaves the step: an image added on
+    the form afterwards is not read."""
+    page, errors = image_form
+    _add_images(page, "a.png")
+    _to_step(page)
+    page.wait_for_selector("#review-rows li:has-text('a.png · To check')")
+    page.evaluate("workspace.show('description-panel')")
+    in_step = page.evaluate("formDiagrams.inStep()")
+    reads = _reading_starts(page)
+    _add_images(page, "b.png")
+    page.wait_for_selector("#diagram-rows li:has-text('b.png · Stored')")
+    page.wait_for_timeout(500)
+
+    assert errors == []
+    assert in_step is False
+    assert reads == []
+    assert not page.url.endswith("step=review")
+
+
+def test_a_failed_files_reading_shows_as_failed_on_the_form(image_form):
+    """A Files image whose last reading failed shows as Failed on the form,
+    with its reason, and not as Stored."""
+    page, errors = image_form
+    added = _files_image(page, "Network", read=False)
+    page.route(
+        f"**/workspace/files/{added['id']}/readings",
+        lambda route: route.fulfill(
+            status=200,
+            content_type="application/json",
+            body=json.dumps(
+                {"state": "failed", "message": "No diagram.", "readings": []}
+            ),
+        ),
+    )
+    page.click("#upload")
+    page.click("#upload-files")
+    page.wait_for_selector("#files-dialog[open] #files-rows label")
+    page.check("#files-rows input[type=checkbox]")
+    page.click("#files-select")
+    page.wait_for_selector("#diagram-rows li:has-text('Network · Failed: No diagram.')")
+
+    assert errors == []
 
 
 def test_back_from_the_step_keeps_each_confirm(image_form):
@@ -10396,7 +10569,7 @@ def test_a_failed_reading_in_the_step_offers_read_again_and_remove(image_form):
     _to_step(page)
     page.wait_for_selector("#review-rows li:has-text('net.png · Failed')")
     line = page.inner_text("#review-rows li:has-text('net.png')")
-    page.click("#review-rows li:has-text('net.png') >> text=Read again")
+    page.click("#review-rows li:has-text('net.png') >> button:text-is('Read again')")
     page.wait_for_selector("#diagram-review .reading-confirm button")
 
     assert errors == []
@@ -11180,7 +11353,7 @@ def test_a_row_whose_reading_went_opens_no_review(image_form):
         """() => fetch('/workspace/readings/' + formDiagrams.readingIds()[0],
         {method: 'DELETE'})"""
     )
-    page.click("#review-rows >> text=Check")
+    page.click("#review-rows >> button:text-is('Check')")
     page.wait_for_selector("#review-rows li:has-text('gone.png · Missing')")
     shown = page.is_visible("#diagram-review")
     editors = page.locator("#diagram-review .reading-editor").count()
@@ -11211,7 +11384,7 @@ def test_a_remove_during_the_read_of_the_file_sends_no_image(image_form):
     _add_images(page, "held.png")
     page.wait_for_selector("#diagram-rows li:has-text('held.png · Checking')")
     page.wait_for_function("window.heldReads.length === 1")
-    page.click("#diagram-rows li:has-text('held.png') >> text=Remove")
+    page.click("#diagram-rows li:has-text('held.png') >> button:text-is('Remove')")
     page.evaluate("() => window.heldReads.forEach((go) => go())")
     page.wait_for_timeout(500)
     rows = page.locator("#diagram-rows li.diagram-row").count()
@@ -11342,7 +11515,7 @@ HELD_FIRST_REQUEST = """(method) => {
 
 
 def _open_review(page, name: str) -> None:
-    page.click(f"#review-rows li:has-text('{name}') >> text=Check")
+    page.click(f"#review-rows li:has-text('{name}') >> button:text-is('Check')")
     page.wait_for_selector("#diagram-review canvas.reading-thumb-small")
     page.wait_for_function(
         "(name) => document.getElementById('diagram-review-name').textContent === name",
@@ -11454,7 +11627,7 @@ def test_a_close_during_a_save_sends_the_unsaved_edit_after_it(image_form):
     _rename(page, "Browser", "First")
     page.evaluate("fireSaves()")
     _rename(page, "First", "Second")
-    page.click("#review-rows li:has-text('b.png') >> text=Check")
+    page.click("#review-rows li:has-text('b.png') >> button:text-is('Check')")
     page.evaluate("window.releaseFirst()")
     page.wait_for_selector("#diagram-review canvas.reading-thumb-small")
     answered_at_the_open = page.evaluate("window.answered")
@@ -11473,8 +11646,8 @@ def test_two_opens_during_a_save_mount_one_review(image_form):
     _two_rows_in_review(page)
     page.evaluate(HELD_FIRST_REQUEST, "PUT")
     _rename(page, "Browser", "Shopper")
-    page.click("#review-rows li:has-text('b.png') >> text=Check")
-    page.click("#review-rows li:has-text('b.png') >> text=Check")
+    page.click("#review-rows li:has-text('b.png') >> button:text-is('Check')")
+    page.click("#review-rows li:has-text('b.png') >> button:text-is('Check')")
     page.evaluate("window.releaseFirst()")
     page.wait_for_selector("#diagram-review canvas.reading-thumb-small")
     page.wait_for_function("() => window.answered === 1")
@@ -11493,8 +11666,8 @@ def test_a_remove_during_the_open_of_a_review_mounts_no_review(image_form):
     _two_rows_in_review(page)
     page.evaluate(HELD_FIRST_REQUEST, "PUT")
     _rename(page, "Browser", "Shopper")
-    page.click("#review-rows li:has-text('b.png') >> text=Check")
-    page.click("#review-rows li:has-text('b.png') >> text=Remove")
+    page.click("#review-rows li:has-text('b.png') >> button:text-is('Check')")
+    page.click("#review-rows li:has-text('b.png') >> button:text-is('Remove')")
     page.evaluate("window.releaseFirst()")
     page.wait_for_function("() => window.answered === 1")
     page.wait_for_selector("#diagram-review canvas.reading-thumb-small")
@@ -11514,8 +11687,8 @@ def test_a_remove_during_the_open_still_shows_the_failed_save(image_form):
     page.evaluate(HELD_FIRST_REQUEST, "PUT")
     _refuse_requests(page, "PUT", "**/workspace/readings/*")
     _rename(page, "Browser", "Shopper")
-    page.click("#review-rows li:has-text('b.png') >> text=Check")
-    page.click("#review-rows li:has-text('b.png') >> text=Remove")
+    page.click("#review-rows li:has-text('b.png') >> button:text-is('Check')")
+    page.click("#review-rows li:has-text('b.png') >> button:text-is('Remove')")
     page.evaluate("window.releaseFirst()")
     page.wait_for_selector("#diagram-review-problem:visible", timeout=5_000)
     problem = page.inner_text("#diagram-review-problem")
@@ -11547,7 +11720,7 @@ def test_a_failed_read_of_a_files_reading_keeps_the_failed_save_line(image_form)
     _refuse_requests(page, "PUT", "**/workspace/readings/*")
     _refuse_requests(page, "GET", "**/workspace/files/*/readings")
     _rename(page, "Browser", "Shopper")
-    page.click("#review-rows li:has-text('Network') >> text=Check")
+    page.click("#review-rows li:has-text('Network') >> button:text-is('Check')")
     page.wait_for_function(
         "() => document.getElementById('diagram-review-problem')"
         ".textContent.includes('Could not load')"
@@ -11572,7 +11745,7 @@ def test_a_confirm_that_answers_after_a_close_leaves_the_next_review_open(
     page.evaluate(HELD_FIRST_REQUEST, "POST")
     page.click("#diagram-review .reading-confirm button")
     page.wait_for_function("() => window.sent === 1")
-    page.click("#review-rows li:has-text('b.png') >> text=Check")
+    page.click("#review-rows li:has-text('b.png') >> button:text-is('Check')")
     page.evaluate("window.releaseFirst()")
     page.wait_for_selector("#review-rows li:has-text('a.png · Confirmed')")
     page.wait_for_function("() => window.answered === 1")
@@ -11593,8 +11766,8 @@ def test_an_open_waits_for_the_save_of_an_earlier_close(image_form):
     _two_rows_in_review(page)
     page.evaluate(HELD_FIRST_REQUEST, "PUT")
     _rename(page, "Browser", "Shopper")
-    page.click("#review-rows li:has-text('b.png') >> text=Check")
-    page.click("#review-rows li:has-text('a.png') >> text=Check")
+    page.click("#review-rows li:has-text('b.png') >> button:text-is('Check')")
+    page.click("#review-rows li:has-text('a.png') >> button:text-is('Check')")
     reads_while_held = page.evaluate("window.reads")
     page.evaluate("window.releaseFirst()")
     page.wait_for_selector("#diagram-review canvas.reading-thumb-small")
@@ -11615,8 +11788,8 @@ def test_a_confirm_that_answers_after_its_row_opens_again_keeps_that_review(
     page.evaluate(HELD_FIRST_REQUEST, "POST")
     page.click("#diagram-review .reading-confirm button")
     page.wait_for_function("() => window.sent === 1")
-    page.click("#review-rows li:has-text('b.png') >> text=Check")
-    page.click("#review-rows li:has-text('a.png') >> text=Check")
+    page.click("#review-rows li:has-text('b.png') >> button:text-is('Check')")
+    page.click("#review-rows li:has-text('a.png') >> button:text-is('Check')")
     reads_while_held = page.evaluate("window.reads")
     page.evaluate("window.releaseFirst()")
     page.wait_for_selector("#review-rows li:has-text('a.png · Confirmed')")

@@ -674,7 +674,7 @@ for (const id of ["analyze","description","problem","go","load","ask",
                   "controls-done","frameworks","frameworks-toggle","frameworks-panel",
                   "frameworks-summary","main","diagram-rows","diagram-wait","diagram-review",
                   "diagram-review-name","diagram-review-notice","diagram-review-problem",
-                  "diagram-review-host","diagram_images","review-panel","review-rows",
+                  "diagram-review-host","diagram_images","review-panel","review-rows","review-heading",
                   "review-back","review-start"])
   ids[id] = new Node(id);
 ids.questions.append(ids.list);
