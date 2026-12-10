@@ -47,7 +47,7 @@ from typing import Any, Literal, TypedDict, get_args
 from katra import resilience
 from katra.account_model import TIMEOUT_RANGES
 from katra.claims import FRAMEWORK_NAMES
-from katra.config_files import MAX_VALUE_CHARS, data_dir, read_toml
+from katra.config_files import MAX_VALUE_CHARS, data_dir, env_flag, read_toml
 from katra.deployment import (
     CONFIG_PATHS,
     PASS_FLAGS,
@@ -74,11 +74,7 @@ from katra.model_tiers import (
     tier_of_node,
     upstreams_env_var_for,
 )
-from katra.network import (
-    TLS_CERT_FILE_VAR,
-    TLS_KEY_FILE_VAR,
-    network_defaults,
-)
+from katra.network import TLS_KEY_FILE_VAR, network_defaults, tls_files
 from katra.network import env_variables as network_variables
 from katra.objects import OBJECT_ROOT_VAR, OBJECT_STORE_VAR, object_reads
 from katra.sampling import ReasoningEffort
@@ -118,6 +114,7 @@ from webapp.settings_page import (
     SETTINGS,
     Setting,
     sampling_key,
+    tier_label,
     tier_setting_key,
 )
 
@@ -269,6 +266,10 @@ def settings_view(
             row |= {"secret": True, "key_saved": row.get("key_saved", False)}
             row.pop("value")
             row.pop("shipped", None)
+        if var is not None and var in _FLAG_DEFAULTS:
+            row["value"] = _flag_form(var, row["value"])
+            if "shipped" in row:
+                row["shipped"] = _flag_form(var, row["shipped"])
         rows.append(row)
     nodes = _node_models(files, merged)
     return {
@@ -297,7 +298,7 @@ def settings_view(
         ],
         "tiers": [
             {
-                "label": f"{tier.capitalize()} tier",
+                "label": tier_label(tier),
                 "vendor": tier_setting_key(tier, "vendor"),
                 "model": tier_setting_key(tier, "model"),
                 "thinking": sampling_key(tier, CHANGED_SAMPLING),
@@ -354,7 +355,7 @@ def _environment_keys(merged: Mapping[str, str]) -> list[str]:
     each network row but the TLS key file where ``merged`` sets neither a
     certificate file nor a key file."""
     shown = _store_rows(merged) | set(network_variables())
-    if not (merged.get(TLS_CERT_FILE_VAR) or merged.get(TLS_KEY_FILE_VAR)):
+    if not any(tls_files(merged)):
         shown.discard(TLS_KEY_FILE_VAR)
     return [key for key, setting in SETTINGS.items() if setting.variable in shown]
 
@@ -376,6 +377,21 @@ class NumericEntry(TypedDict):
 def _resilience_entry(field: str, parser: Callable[[str], float]) -> NumericEntry:
     least, above, most = resilience.numeric_bounds(field)
     return {"numeric": _numeric(parser), "min": least, "above": above, "max": most}
+
+
+#: The default of each on/off setting, by its variable.
+_FLAG_DEFAULTS: Mapping[str, bool] = {
+    **PASS_FLAGS,
+    REQUIRE_CERTIFIED_VAR: REQUIRE_CERTIFIED_DEFAULT,
+}
+
+
+def _flag_form(var: str, value: str | None) -> str | None:
+    """An on/off value as ``"true"`` or ``"false"``, as :func:`env_flag` reads
+    it, so the page's switch shows the state that applies."""
+    if value is None:
+        return None
+    return _override_form(env_flag({var: value}, var, default=_FLAG_DEFAULTS[var]))
 
 
 def _controls() -> dict[str, Mapping[str, object]]:
@@ -414,7 +430,7 @@ def _controls() -> dict[str, Mapping[str, object]]:
     switches = {
         key: {"switch": True}
         for key, setting in SETTINGS.items()
-        if setting.variable in (*PASS_FLAGS, REQUIRE_CERTIFIED_VAR)
+        if setting.variable in _FLAG_DEFAULTS
     }
     return {
         **numeric,
@@ -566,6 +582,7 @@ def _node_row(tiers: ModelTierConfig, node: str) -> dict[str, Any]:
         "vendor": selection.vendor,
         "model": selection.model,
         "source": source,
+        "source_label": "An override" if source == "override" else tier_label(source),
         "follows": None if follows == node else follows,
     }
 
@@ -621,10 +638,8 @@ def _base(setting: Setting, files: _Files, defaults: Mapping[str, str]) -> dict:
             return _sourced("file", _override_form(value))
     var = setting.variable
     default: str | None = None
-    if var in PASS_FLAGS:
-        default = _override_form(PASS_FLAGS[var])
-    elif var == REQUIRE_CERTIFIED_VAR:
-        default = _override_form(REQUIRE_CERTIFIED_DEFAULT)
+    if var is not None and var in _FLAG_DEFAULTS:
+        default = _override_form(_FLAG_DEFAULTS[var])
     elif var is not None:
         default = defaults.get(var)
     return _sourced("default", default)

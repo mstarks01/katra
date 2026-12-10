@@ -28,6 +28,7 @@ from webapp.page import (
     response,
     script_json,
 )
+from webapp.settings_page import SECTIONS
 
 #: An administration page calls its own JSON routes, such as
 #: ``/accounts/list`` and the routes that make a Machine Account.
@@ -47,16 +48,13 @@ _FRAMEWORK_ACCESS_PAGE = (Path(__file__).parent / "framework_access.html").read_
 
 #: The Settings menu that each administration page shows at the left of its
 #: content: each group with its entries, as a label and the path it opens.
-#: The Deployment entries open the sections of the Settings page.
+#: The Deployment entries open the sections of the Settings page, from
+#: :data:`~webapp.settings_page.SECTIONS`.
 ADMIN_MENU: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = (
     (
         "Deployment",
-        (
-            ("Models", "/settings#models"),
-            ("Vendor access", "/settings#access"),
-            ("Analysis", "/settings#analysis"),
-            ("Limits", "/settings#limits"),
-            ("Environment", "/settings#environment"),
+        tuple(
+            (section.heading, f"/settings#{name}") for name, section in SECTIONS.items()
         ),
     ),
     (

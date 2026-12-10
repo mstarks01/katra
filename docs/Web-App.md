@@ -1483,13 +1483,15 @@ entry, under **Files**, **Controls** and **Your account**. A member sees no
 Settings entry (ADR 0149).
 
 Each administration page shows the Settings menu at the left of its content.
-The menu has three groups. **Deployment** holds **Models**, **Vendor
-access**, **Analysis**, **Limits** and **Environment**, which open the
-Settings page. **People and access** holds **Accounts**,
-**Teams**, **Identity sources** and **Framework access**. **Records** holds
-**Audit**. The menu marks the page that is open, except on the Settings
-page, and the sidebar marks Settings. On a narrow screen the menu is above the content.
-`ADMIN_MENU` in `webapp/admin_pages.py` holds the menu.
+The menu has three groups. **Deployment** holds one entry for each section
+of the Settings page: **Models**, **Vendor access**, **Analysis**,
+**Limits**, **Sessions** and **Environment**. **People and access** holds
+**Accounts**, **Teams**, **Identity sources** and **Framework access**.
+**Records** holds **Audit**. The menu marks the page that is open. On the
+Settings page it marks the section in view, and it shows the count of unsaved
+changes of each section. The sidebar marks Settings. On a narrow screen the
+menu is above the content. `ADMIN_MENU` in `webapp/admin_pages.py` holds the
+menu, and it takes the Deployment entries from `SECTIONS`.
 
 "Log out" and the theme switch are at
 the foot of the sidebar on each page. The switch has two buttons, "Light

@@ -91,8 +91,9 @@ SECTIONS: dict[Section, PageSection] = {
 
 #: How the page draws a part of a section: the grid of the tiers, the rows of
 #: each vendor that a tier uses, rows under a sub-heading, rows in a closed
-#: disclosure, or one bordered list of values that the page only shows.
-PartKind = Literal["tiers", "vendors", "heading", "disclosure", "facts"]
+#: disclosure, rows and the model of each LLM node in a closed disclosure, or
+#: one bordered list of values that the page only shows.
+PartKind = Literal["tiers", "vendors", "heading", "disclosure", "nodes", "facts"]
 
 #: Each part of a section, by its id.
 PartName = Literal[
@@ -126,7 +127,7 @@ PARTS: dict[PartName, Part] = {
     "tiers": Part("models", "tiers"),
     "nodes": Part(
         "models",
-        "disclosure",
+        "nodes",
         "Advanced: node overrides",
         "The model of each LLM node, and review independence. Only the model"
         " tier file sets an override.",
@@ -290,6 +291,11 @@ def _tiers_file(*keys: str) -> tuple[deployment.ConfigPathName, tuple[str, ...]]
     return "model_tiers", keys
 
 
+def tier_label(tier: str) -> str:
+    """The name of a tier on the page, such as ``Base tier``."""
+    return f"{tier.capitalize()} tier"
+
+
 def tier_setting_key(tier: str, field: str) -> str:
     """The settings key of one tier's vendor or model row, as every page spells it."""
     return f"tiers.{tier}.{field}"
@@ -299,13 +305,12 @@ def _model_settings() -> list[tuple[str, Setting]]:
     entries = []
     for tier in TIER_NAMES:
         vendor_var, model_var = env_vars_for(tier)
-        name = tier.capitalize()
         entries += [
             _changes(
                 tier_setting_key(tier, field),
                 var,
                 "tiers",
-                f"{name} tier {field}",
+                f"{tier_label(tier)} {field}",
                 _tiers_file("tiers", tier, field),
             )
             for field, var in (("vendor", vendor_var), ("model", model_var))
@@ -386,7 +391,7 @@ def _sampling_settings() -> list[tuple[str, Setting]]:
     for tier in TIER_NAMES:
         for param in sampling.OFFERED_PARAMS:
             variable = sampling.env_var_for(tier, param)
-            label = f"{tier.capitalize()} tier {param.replace('_', ' ')}"
+            label = f"{tier_label(tier)} {param.replace('_', ' ')}"
             file_key: tuple[deployment.ConfigPathName, tuple[str, ...]] = (
                 "sampling",
                 ("tiers", tier, param),
@@ -395,7 +400,7 @@ def _sampling_settings() -> list[tuple[str, Setting]]:
                 setting = Setting(
                     variable,
                     "tiers",
-                    f"{tier.capitalize()} tier thinking level",
+                    f"{tier_label(tier)} thinking level",
                     "changes",
                     "",
                     file_key,

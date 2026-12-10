@@ -225,6 +225,8 @@ function switchControl(labelId, on, flip, locked) {
   return h("div", { class: "switch-field" }, button, word);
 }
 
+// The server sends an on/off value as "true" or "false"
+// (`_flag_form` in webapp/settings_view.py).
 const onOff = (value) => (value === "true" ? "On" : "Off");
 
 function flagSwitch(row) {
@@ -456,6 +458,22 @@ function tierCell(row) {
   return cell;
 }
 
+// A closed disclosure of the rows of a part, with their shared reason stated
+// once. The page keeps it open across a new draw once the person opens it.
+function disclosure(part, section) {
+  const details = h("details", { class: "advanced", "data-part": part.id }, h("summary", {}, part.title, h("small", {}, part.summary)));
+  details.open = openParts.has(part.id);
+  details.addEventListener("toggle", () => {
+    if (currentFilter()) return;
+    if (details.open) openParts.add(part.id);
+    else openParts.delete(part.id);
+  });
+  const rows = partRows(part);
+  const shared = sharedReason(rows);
+  details.append(h("div", { class: "advanced-body" }, shared ? hint(shared) : null, listed(rows, section, details, shared)));
+  return details;
+}
+
 // Each kind of part (settings_page.PartKind) draws its rows.
 const parts = {
   "tiers": (part, section) => {
@@ -488,19 +506,10 @@ const parts = {
     if (!rows.length) return [];
     return [part.title ? h("p", { class: "settings-sub" }, part.title) : null, ...listed(rows, section)];
   },
-  "disclosure": (part, section) => {
-    const details = h("details", { class: "advanced", "data-part": part.id }, h("summary", {}, part.title, h("small", {}, part.summary)));
-    details.open = openParts.has(part.id);
-    details.addEventListener("toggle", () => {
-      if (currentFilter()) return;
-      if (details.open) openParts.add(part.id);
-      else openParts.delete(part.id);
-    });
-    const rows = partRows(part);
-    const shared = sharedReason(rows);
-    const body = h("div", { class: "advanced-body" }, shared ? hint(shared) : null, listed(rows, section, details, shared));
-    if (part.id === "nodes") body.append(...nodeRows(section, details));
-    details.append(body);
+  "disclosure": (part, section) => disclosure(part, section),
+  "nodes": (part, section) => {
+    const details = disclosure(part, section);
+    details.lastChild.append(...nodeRows(section, details));
     return details;
   },
   "facts": (part, section) => {
@@ -568,7 +577,7 @@ function nodeRows(section, details) {
         "tr",
         { "data-node": row.node },
         h("th", { scope: "row" }, h("code", {}, row.node)),
-        h("td", {}, row.source === "override" ? "An override" : `${row.source[0].toUpperCase()}${row.source.slice(1)} tier`,
+        h("td", {}, row.source_label,
           row.follows ? hint(" Follows ", h("code", {}, row.follows), ".") : null),
         h("td", {}, `${row.vendor} · `, h("code", {}, row.model)),
       );

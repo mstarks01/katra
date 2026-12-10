@@ -761,6 +761,9 @@ OPEN: dict[tuple[str, str], str] = {
         " Literal; the table is the registry that"
         " account_model.env_variables reads"
     ),
+    ("webapp.settings_view", "_FLAG_DEFAULTS"): (
+        "variable names, as in PASS_FLAGS, which it extends with the certified switch"
+    ),
     ("katra.deployment", "PASS_FLAGS"): (
         "variable names, which the lint of one spelling keeps out of a"
         " Literal; the table is the registry that"

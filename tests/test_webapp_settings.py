@@ -462,8 +462,8 @@ class TestWhatTheSelectionShows:
 
 
 def test_the_page_places_each_resilience_field_and_each_menu_anchor():
-    """``LIMITS`` places each field of ``resilience.ENV_OVERRIDES``, and each
-    Deployment entry of the Settings menu opens a section of the page."""
+    """``LIMITS`` places each field of ``resilience.ENV_OVERRIDES``, and the
+    Deployment entries of the Settings menu open each section of the page."""
     from katra import resilience
     from webapp.admin_pages import ADMIN_MENU
 
@@ -474,8 +474,19 @@ def test_the_page_places_each_resilience_field_and_each_menu_anchor():
         for _, path in entries
         if path.startswith("/settings#")
     }
-    assert anchors <= SECTIONS.keys()
+    assert anchors == SECTIONS.keys()
     assert {part.section for part in PARTS.values()} == SECTIONS.keys()
+
+
+@pytest.mark.parametrize(
+    ("value", "shown"), [("1", "true"), ("TRUE", "true"), ("0", "false")]
+)
+def test_a_switch_shows_the_state_that_the_loader_reads(tmp_path, value, shown):
+    """A process value of an on/off setting reaches the page as ``"true"`` or
+    ``"false"``, as ``env_flag`` reads it."""
+    rows = rows_of(client_for(tmp_path, hand_written(), KATRA_REQUIRE_CERTIFIED=value))
+
+    assert rows["certification.require_certified"]["value"] == shown
 
 
 def store_rows(keys: list[str]) -> list[str]:
@@ -567,6 +578,7 @@ class TestTheNodeRows:
             "vendor": "openai",
             "model": "gpt-4.1-mini",
             "source": "base",
+            "source_label": "Base tier",
             "follows": None,
         }
         assert rows["critic/stride"] == {
@@ -574,6 +586,7 @@ class TestTheNodeRows:
             "vendor": "vertex",
             "model": "gemini-2.5-pro",
             "source": "strong",
+            "source_label": "Strong tier",
             "follows": None,
         }
         assert rows["recritic/stride"]["follows"] == "critic/stride"
@@ -622,6 +635,7 @@ class TestTheNodeRows:
             "vendor": "openai",
             "model": "gpt-4.1",
             "source": "override",
+            "source_label": "An override",
             "follows": None,
         }
 
