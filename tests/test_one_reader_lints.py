@@ -2458,15 +2458,12 @@ class _OneReader:
 
 
 def _tests_a_nodes_table(node: ast.AST) -> bool:
-    """A membership test on the ``nodes`` table of a sampling or model tier
-    config: ``binding in sampling.nodes``."""
+    """A membership test on a ``nodes`` attribute of any owner, such as
+    ``binding in sampling.nodes``."""
     return (
         isinstance(node, ast.Compare)
         and any(isinstance(op, (ast.In, ast.NotIn)) for op in node.ops)
-        and any(
-            _is_attribute(compared, "nodes", "self", "sampling", "config")
-            for compared in node.comparators
-        )
+        and any(_is_attribute(compared, "nodes") for compared in node.comparators)
     )
 
 
@@ -3953,6 +3950,10 @@ ONE_READERS: dict[str, _OneReader] = {
         _tests_a_nodes_table,
         ("src/katra/sampling.py", "tier_block_of"),
         {
+            ("evals/harness/audit.py", "phase_of"): (
+                "it tests the node set of an audit phase in PHASES, which"
+                " attributes a node to a phase and reads no config"
+            ),
             ("src/katra/model_tiers.py", "binding_of"): (
                 "it tests the override table of the model tier config, which"
                 " says whether a node runs on its own binding, not which"
