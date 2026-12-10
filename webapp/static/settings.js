@@ -593,7 +593,7 @@ const parts = {
     return order.map((vendor) => {
       const own = rows.filter((row) => row.vendor === vendor);
       const setup = chosenMode(vendor) === "iam" ? SETTINGS.iam.find((entry) => entry.vendor === vendor) : null;
-      const block = h("div", { class: "vendor-block" }, h("p", { class: "settings-sub" }, `${vendorName(vendor)} · used by ${usersOf(vendor)}`), listed(own, section), setup ? iamRow(setup, section) : null);
+      const block = h("div", { class: "vendor-block" }, h("p", { class: "settings-sub" }, `${vendorName(vendor)} · used by ${usersOf(vendor)}`), listed(own, section), setup ? iamRow(setup, section) : null, accessRow(vendor));
       return block;
     });
   },
@@ -636,6 +636,55 @@ function usersOf(vendor) {
   const tiers = SETTINGS.tiers.filter((tier) => pending(rowOf(tier.vendor)) === vendor).map((tier) => `the ${tier.label}`);
   if (overrideVendors().includes(vendor) || SETTINGS.lane_vendors.includes(vendor)) tiers.push("a node override");
   return tiers.join(" and ");
+}
+
+// The last result of the access test of each vendor, by vendor, so a new draw
+// keeps it.
+const accessResults = new Map();
+
+// The credential mode of a vendor in the saved settings: its only one, else
+// the saved value of its mode row.
+function savedMode(vendor) {
+  const modes = SETTINGS.modes[vendor];
+  return modes.length === 1 ? modes[0] : rowOf(`credentials.${vendor}.mode`).value;
+}
+
+// The "Test access" button of a vendor and the result of its last test. The
+// test reads the saved credentials, so the note says that an unsaved change
+// does not count, and a vendor whose saved mode is `iam` has no test.
+function accessRow(vendor) {
+  const available = SETTINGS.access_tests.includes(vendor) && savedMode(vendor) !== "iam";
+  const button = h("button", { type: "button", id: `test-${vendor}` }, "Test access");
+  const shown = accessResults.get(vendor);
+  const result = h("span", { class: "help access-result", id: `test-result-${vendor}`, role: "status", "data-result": shown ? shown.result : "" }, shown ? shown.text : null);
+  if (!available) {
+    button.disabled = true;
+    result.textContent = SETTINGS.access_unavailable;
+  }
+  button.addEventListener("click", async () => {
+    button.disabled = true;
+    result.textContent = "Testing…";
+    result.setAttribute("data-result", "");
+    let answer;
+    try {
+      const response = await fetch(`/settings/vendors/${encodeURIComponent(vendor)}/test`, { method: "POST" });
+      const body = await jsonOf(response);
+      const words = refusalMessage(body);
+      answer = response.ok && typeof body?.result === "string" && words ? { result: body.result, text: words } : { result: "refused", text: words ?? UNEXPECTED_ANSWER };
+    } catch {
+      answer = { result: "refused", text: "The app did not answer. Check that it runs, then try again." };
+    }
+    accessResults.set(vendor, answer);
+    result.textContent = answer.text;
+    result.setAttribute("data-result", answer.result);
+    button.disabled = false;
+  });
+  return h(
+    "div",
+    { class: "setting" },
+    h("div", {}, h("span", { class: "setting-name" }, "Access"), h("span", { class: "help" }, "The test asks the vendor for its list of models or the facts of the key, and runs no model. It uses the saved settings, not the unsaved changes.")),
+    h("div", { class: "access-test" }, button, result),
+  );
 }
 
 function iamRow(setup, section) {

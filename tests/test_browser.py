@@ -1851,6 +1851,36 @@ def test_the_sampling_and_override_fields_fit_at_390_px(browser, tmp_path):
     assert cut == []
 
 
+@pytest.mark.parametrize("width", [1280, 390])
+def test_the_access_test_shows_its_result_beside_its_button(browser, tmp_path, width):
+    """Each vendor of Vendor access has a "Test access" button. A press shows
+    the words of the result beside the button: offline mode sends no request
+    and says so. A vendor in the ``iam`` mode shows that the test is not
+    available, and its button is off. The section has no horizontal scroll."""
+    from tests.test_settings_env import hand_written, settings_app
+    from webapp.settings_page import ACCESS_WORDS
+
+    app, _ = settings_app(tmp_path, hand_written())
+    for url in serve(app):
+        page, errors = opened(browser, url + "/settings")
+        page.set_viewport_size({"width": width, "height": 900})
+        page.locator("#test-openai").click()
+        result = page.locator("#test-result-openai")
+        result.filter(has_text="Offline mode").wait_for()
+        said = result.inner_text()
+        vertex_off = page.locator("#test-vertex").is_disabled()
+        vertex_said = page.locator("#test-result-vertex").inner_text()
+        wide = page.evaluate(
+            "document.documentElement.scrollWidth > document.documentElement.clientWidth"
+        )
+        page.close()
+    assert errors == [], f"the settings page raised: {errors}"
+    assert said == ACCESS_WORDS["offline"]
+    assert vertex_off
+    assert "not available" in vertex_said
+    assert not wide
+
+
 def test_the_settings_page_shows_the_binding_that_the_loader_gives(browser, tmp_path):
     """The pair that each node row shows, and whether it shows an override,
     equal what ``binding_of`` gives for the same settings: a file override, a

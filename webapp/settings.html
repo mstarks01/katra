@@ -44,6 +44,10 @@
   .facts .not-set-line { color:var(--muted); font-size:13px; padding:10px 0; border-top:1px solid var(--line); margin:0; }
   .command { display:flex; align-items:center; gap:8px; background:var(--sidebar); border:1px solid var(--line);
     border-radius:7px; padding:4px 4px 4px 12px; }
+  .access-test { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+  .access-test .access-result { margin-top:0; }
+  .access-result[data-result="works"] { color:var(--accent); }
+  .access-result:is([data-result="refused_key"],[data-result="no_network"],[data-result="timeout"],[data-result="other"],[data-result="refused"]) { color:var(--error); }
   .command code { flex:1; min-width:0; overflow-wrap:anywhere; }
   .saved-key { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
   .setting-state { display:flex; align-items:center; gap:4px 8px; flex-wrap:wrap; font-size:13px; color:var(--muted); margin-top:6px; }

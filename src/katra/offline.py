@@ -5,10 +5,13 @@ check that silently reaches a provider spends money nobody approved. Turn
 :data:`OFFLINE_ENV` on and every call that would leave this process for a
 provider raises :class:`LiveInferenceRefused` first.
 
-**One reader.** The one call site asks :func:`refuse_live_inference` where a
-request leaves for a provider:
+**One reader.** :func:`live_call_refusal` is the one reader of the switch,
+and :func:`refuse_live_inference` raises its refusal. Each site asks one of
+them where a request leaves for a provider:
 :class:`~katra.provider.InProcessExecutor`, which every graph node,
-every retry attempt and every single-node replay crosses.
+every retry attempt and every single-node replay crosses; the read of a
+vendor's list of models (:func:`~katra.model_gate.listed_image_models`); and
+the access test of a vendor (:func:`~katra.vendor_access.check_access`).
 
 A scripted model, an archived response or a transport a test supplies never
 reaches that site, so offline mode admits them unchanged. A replay that has
@@ -39,22 +42,32 @@ class LiveInferenceRefused(RuntimeError):
     """
 
 
-def refuse_live_inference(route: str) -> None:
-    """Raise if offline mode is on, naming the route the call would have taken.
+def live_call_refusal(route: str) -> str | None:
+    """Why this process refuses a live call to ``route``, or ``None``.
 
-    Also raise where the process sets a variable that the service does not read
-    (:func:`~katra.config_files.retired_settings`): it can be an offline switch
-    under a name that no code reads, so the call fails closed.
+    Offline mode refuses it. A variable that the service does not read
+    (:func:`~katra.config_files.retired_settings`) also refuses it: it can be
+    an offline switch under a name that no code reads, so the call fails
+    closed.
     """
     retired = retired_settings(os.environ)
     if retired:
-        raise LiveInferenceRefused(
+        return (
             f"a setting that the service does not read refused a live call to"
             f" {route!r}. Give each one the prefix KATRA_: {', '.join(retired)}"
         )
     if env_flag(os.environ, OFFLINE_ENV):
-        raise LiveInferenceRefused(
+        return (
             f"offline mode ({OFFLINE_ENV} is set) refused a live call to"
             f" {route!r}. Supply a recorded or scripted response, or unset"
             f" {OFFLINE_ENV} for a paid run the user approved."
         )
+    return None
+
+
+def refuse_live_inference(route: str) -> None:
+    """Raise :class:`LiveInferenceRefused` where :func:`live_call_refusal`
+    refuses a live call to ``route``, with its reason."""
+    refusal = live_call_refusal(route)
+    if refusal is not None:
+        raise LiveInferenceRefused(refusal)

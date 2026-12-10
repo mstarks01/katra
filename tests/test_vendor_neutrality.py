@@ -75,6 +75,7 @@ from pydantic import BaseModel
 from katra import model_gate  # noqa: F401
 from katra.account_model import CredentialKind
 from katra.store_settings import DatabaseCredentialMode
+from katra.vendor_access import ACCESS_CALLS
 from katra.vendors import (
     VENDOR_NAMES,
     VENDORS,
@@ -169,6 +170,13 @@ DECLARED: dict[str, str] = {
         " vendor that publishes no such list (ADR 0166). OPENROUTER_MODELS_URL"
         " and _openrouter_image_models are the one reader in it, and each names"
         " the vendor whose list it reads."
+    ),
+    "src/katra/vendor_access.py": (
+        "ACCESS_CALLS is a table keyed by vendor: the request of each vendor"
+        " that tests an API key and runs no model, with a comment that names"
+        " the vendor page that states it, and None for each vendor whose row"
+        " allows no API key."
+        " Each URL names the vendor's own host, which no other vendor serves."
     ),
     "src/katra/conformance.py": (
         "REFERENCE_MODELS is a table keyed by vendor: the pair the offline"
@@ -358,15 +366,16 @@ def test_the_scan_finds_the_tables_we_already_know_about(tables):
 
     The failure one level up from the one this module fixes: a check that reads
     a registry is worth what its reader finds, and a reflective reader that
-    silently matched no table would report a clean tree forever. These three
+    silently matched no table would report a clean tree forever. These four
     are the tables that remain keyed by vendor: the registry itself, which
     nests every other per-vendor fact as a required field, the reference
-    matrix, and the token rule of an image.
+    matrix, the token rule of an image, and the access call of each vendor.
     """
     expected = {
         "katra.vendors.VENDORS",
         "katra.conformance.REFERENCE_MODELS",
         "katra.image_requests.IMAGE_TOKENS",
+        "katra.vendor_access.ACCESS_CALLS",
     }
     assert expected <= set(tables), (
         f"the scan no longer finds: {sorted(expected - set(tables))}."
@@ -519,6 +528,23 @@ def test_every_vendor_has_a_display_name():
     assert len(set(names.values())) == len(names), (
         f"two vendors share a display name: {names}"
     )
+
+
+def test_each_vendor_with_an_api_key_has_an_access_call():
+    """:data:`~katra.vendor_access.ACCESS_CALLS` holds a call for each vendor
+    whose row allows the ``api_key`` mode, and ``None`` for each other one:
+    the call reads a saved key, and a vendor with no key mode has none.
+
+    ``.get``, so a row missing from the table is reported here rather than
+    raising.
+    """
+    wrong = sorted(
+        name
+        for name in VENDOR_NAMES
+        if (ACCESS_CALLS.get(name) is None)
+        is (CredentialMode.API_KEY in VENDORS[name].credential_modes)
+    )
+    assert not wrong, f"the access call of these vendors does not fit the row: {wrong}"
 
 
 def test_every_vendor_answers_whether_it_reports_a_charge():

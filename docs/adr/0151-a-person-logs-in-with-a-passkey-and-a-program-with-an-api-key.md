@@ -186,6 +186,13 @@ in the log lines, and the build spec documents a log query that finds it.
 > an account must hold a login, and it must first store about 1,000 answers
 > before one check costs that much.
 
+> **Amended by [#2680](https://github.com/mstarks01/katra/issues/2680).**
+> A sixth row, `vendor_tests`, counts each access test of a vendor on the
+> Settings page by one account, by its owner ID. Each test sends one request
+> to a vendor with a saved key. The row allows 10 tests in 60 seconds. A test
+> past the bound gets `429` with a `Retry-After`, and the row writes no Audit
+> Record.
+
 **The passkey source meets ASVS 6.3.3 at level 2.** The person holds the
 device, and the device checks the person's PIN, fingerprint or face before it
 signs. The service stores no password, so the password rows of ASVS 6.2 do not

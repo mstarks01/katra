@@ -8,7 +8,8 @@ that each row of :data:`LIMITS` names: refused attempts for the ``login`` and
 ``v1`` rows, each options call for the ``login_options`` row, and each
 refusal of a known caller for the ``access`` row. The ``answer_posts`` row
 counts each answer, amendment and correction post of an account, by its
-owner ID (:attr:`Limit.counts`). An
+owner ID (:attr:`Limit.counts`), and the ``vendor_tests`` row each access
+test of a vendor of an account. An
 IPv6 address counts by its ``/64``, because one host holds the whole prefix.
 The table lives in process memory and holds at most :data:`MAX_KEYS`
 keys for each route; a full table drops the key whose last call is the
@@ -32,9 +33,12 @@ from katra.network import TrustedProxies, parse_address
 #: The routes that a row of :data:`LIMITS` guards: the refused logins,
 #: Setup Codes and passkey responses; the refused ``/v1`` credentials; the
 #: login options, which each add a login record; the refusals of a known
-#: caller, which each add an Audit Record up to the bound of the row; and the
-#: answer, amendment and correction posts of one account.
-LimitedRoute = Literal["login", "v1", "login_options", "access", "answer_posts"]
+#: caller, which each add an Audit Record up to the bound of the row; the
+#: answer, amendment and correction posts of one account; and the access tests
+#: of a vendor by one account.
+LimitedRoute = Literal[
+    "login", "v1", "login_options", "access", "answer_posts", "vendor_tests"
+]
 
 
 @dataclass(frozen=True)
@@ -61,6 +65,8 @@ LIMITS: dict[LimitedRoute, Limit] = {
     # not their CPU: one answer check at the ceiling of the held answers
     # takes about 1.2 s.
     "answer_posts": Limit(calls=120, window_seconds=60.0, counts="account"),
+    # Each access test sends one request to a vendor with a saved key.
+    "vendor_tests": Limit(calls=10, window_seconds=60.0, counts="account"),
 }
 
 #: How many keys the table of each route holds.

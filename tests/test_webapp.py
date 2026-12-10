@@ -406,13 +406,14 @@ def test_every_write_route_refuses_a_request_that_is_not_same_origin(client):
             method,
             route.path.replace("{run_id}", "job-missing")
             .replace("{file_id}", "file-" + "0" * 32)
-            .replace("{control_id}", "control-" + "0" * 32),
+            .replace("{control_id}", "control-" + "0" * 32)
+            .replace("{vendor}", "openai"),
         )
         for route in client.app.routes
         for method in sorted(getattr(route, "methods", None) or ())
         if ROUTES[(method, route.path)].needs_same_origin(method)
     ]
-    assert len(writes) == 75, writes
+    assert len(writes) == 76, writes
     for method, path in writes:
         response = client.request(
             method, path, json={}, headers={"Sec-Fetch-Site": "cross-site"}
@@ -435,6 +436,7 @@ NO_BODY = {
     ("POST", "/audit/check"),
     ("PUT", "/teams/{team_id}/members/{owner_id}"),
     ("POST", "/identity-sources/{source_id}/test-login"),
+    ("POST", "/settings/vendors/{vendor}/test"),
     ("POST", "/login/sources/{source_id}"),
     ("POST", "/logout/backchannel/{source_id}"),
     ("DELETE", "/accounts/invitations/{invitation_id}"),
@@ -911,6 +913,7 @@ def test_each_run_route_answers_a_malformed_id_as_a_missing_run_before_the_store
                 "session_id",
                 "team_id",
                 "source_id",
+                "vendor",
             ),
         )
 

@@ -45,6 +45,7 @@ from katra.model_tiers import (
     node_env_vars_for,
     upstreams_env_var_for,
 )
+from katra.vendor_access import AccessResult
 from katra.vendors import VENDOR_NAMES, VENDORS, VendorName
 
 #: What the page does with a setting.
@@ -284,6 +285,30 @@ IAM_SETUP: dict[VendorName, IamSetup | None] = {
     ),
     "gemini": None,
     "openrouter": None,
+}
+
+#: The words of each result of an access test of a vendor, as the page shows
+#: them beside the "Test access" button.
+ACCESS_WORDS: dict[AccessResult, str] = {
+    "works": "The access works. The vendor accepted the saved credentials.",
+    "refused_key": "The vendor refused the saved key. Check the key, then save it again.",
+    "no_network": "The app could not reach the vendor. Check the network of this machine.",
+    "timeout": "The vendor did not answer in time. Try again later.",
+    "other": "The vendor gave an error. The log of the app has the status code.",
+    "offline": (
+        "Offline mode (KATRA_OFFLINE) or a setting that the service does not"
+        " read refused the call, so the test sent no request. The log of the"
+        " app names the cause."
+    ),
+    "not_available": (
+        "The test is not available for this vendor in the iam mode: the test"
+        " reads a saved key."
+    ),
+    "not_saved": "The saved settings hold no credentials for this vendor. Save them, then test.",
+    "not_loaded": (
+        "The saved settings did not load, so the test cannot read them. Correct"
+        " the error at the top of the page."
+    ),
 }
 
 _UNCERTIFIED = "A change makes each run uncertified until a sweep measures it."
