@@ -20,6 +20,9 @@
   let teamNames = new Map();
   // The typed name of each Team whose name is open to edit, by Team ID.
   const editing = new Map();
+  // The dialog whose write the server refused for an old login: the dialog
+  // closes, and its values wait for the confirm.
+  let refusedDialog = null;
 
   const show = (box, text) => {
     el(box).textContent = text;
@@ -531,20 +534,24 @@
   };
 
   const inviteDialog = el("invite-dialog");
-  el("invite-button").addEventListener("click", () => {
+  const openInvite = () => {
+    refusedDialog = null;
     leaveGuard.setSaved(el("invite-note"), "");
     leaveGuard.setSaved(el("invite-role"), "member");
     show("invite-problem", "");
     inviteDialog.showModal();
-  });
+  };
+  el("invite-button").addEventListener("click", openInvite);
   el("invite-cancel").addEventListener("click", () => inviteDialog.close());
   const invite = async () => {
     const note = el("invite-note").value.trim();
     const body = note ? {role: el("invite-role").value, note} : {role: el("invite-role").value};
     const answer = await fetch("/accounts/invitations",
       {method: "POST", headers: send, body: JSON.stringify(body)});
+    refusedDialog = null;
     if (await recentLogin.refused(answer, () => reopen(inviteDialog, invite))) {
       inviteDialog.close();
+      refusedDialog = inviteDialog;
       return;
     }
     if (!answer.ok) {
@@ -565,17 +572,21 @@
   el("invite-save").addEventListener("click", invite);
 
   const machineDialog = el("machine-dialog");
-  el("machine-button").addEventListener("click", () => {
+  const openMachine = () => {
+    refusedDialog = null;
     leaveGuard.setSaved(el("machine-name"), "");
     show("machine-problem", "");
     machineDialog.showModal();
-  });
+  };
+  el("machine-button").addEventListener("click", openMachine);
   el("machine-cancel").addEventListener("click", () => machineDialog.close());
   const makeMachine = async () => {
     const answer = await fetch("/accounts/machines",
       {method: "POST", headers: send, body: JSON.stringify({name: el("machine-name").value})});
+    refusedDialog = null;
     if (await recentLogin.refused(answer, () => reopen(machineDialog, makeMachine))) {
       machineDialog.close();
+      refusedDialog = machineDialog;
       return;
     }
     if (!answer.ok) {
@@ -592,6 +603,56 @@
   leaveGuard.watch(() => leaveGuard.openEdits(inviteDialog, [el("invite-role"), el("invite-note")])
     + leaveGuard.openEdits(machineDialog, [el("machine-name")])
     + leaveGuard.editedCount([el("team-name"), ...el("teams").querySelectorAll("input")]));
-  // A page with recent-login writes asks for the login at open (ADR 0139).
-  load().then(() => recentLogin.atOpen(data));
+  // Each dialog with a write, by its ID: the step that opens it, its fields
+  // and its save button. The dialog that waits is an open one, or one whose
+  // write was refused.
+  const dialogs = {
+    "invite-dialog": {open: openInvite, fields: ["invite-role", "invite-note"], save: "invite-save"},
+    "machine-dialog": {open: openMachine, fields: ["machine-name"], save: "machine-save"},
+  };
+  const waitingDialog = () => [inviteDialog, machineDialog].find((dialog) => dialog.open) ?? refusedDialog;
+  // Open a kept dialog again with its values, and give the focus to its save.
+  const putDialog = (kept) => {
+    if (typeof kept !== "object" || kept === null || !Object.hasOwn(dialogs, kept.id)) return;
+    const dialog = dialogs[kept.id];
+    dialog.open();
+    for (const id of dialog.fields) {
+      if (typeof kept.values?.[id] === "string") el(id).value = kept.values[id];
+    }
+    el(dialog.save).focus();
+  };
+
+  // A page with recent-login writes asks for the login at open (ADR 0139),
+  // and keeps its unsaved values across a provider login. The page puts the
+  // values back, and the person sends the write again.
+  load().then(() => {
+    recentLogin.atOpen(data);
+    recentLogin.keep({
+      account: data.login_account,
+      revision: () => null,
+      edits: () => {
+        const dialog = waitingDialog();
+        const teamName = el("team-name").value;
+        if (!dialog && !teamName && !editing.size) return null;
+        return {
+          tab: tabNames.find((name) => el(`tab-${name}`).getAttribute("aria-selected") === "true"),
+          teamName,
+          renames: [...editing],
+          dialog: dialog ? {id: dialog.id, values: Object.fromEntries(dialogs[dialog.id].fields.map((id) => [id, el(id).value]))} : null,
+        };
+      },
+      apply: (kept) => {
+        if (tabNames.includes(kept.tab)) selectTab(kept.tab);
+        if (typeof kept.teamName === "string") el("team-name").value = kept.teamName;
+        for (const entry of Array.isArray(kept.renames) ? kept.renames : []) {
+          if (Array.isArray(entry) && typeof entry[1] === "string" && teams.some((team) => team.id === entry[0])) editing.set(entry[0], entry[1]);
+        }
+        drawTeams();
+        putDialog(kept.dialog);
+        leaveGuard.update();
+        return [];
+      },
+      resume: null,
+    });
+  });
 })();

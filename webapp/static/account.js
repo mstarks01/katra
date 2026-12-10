@@ -245,6 +245,27 @@
   // The unsaved changes: the role and each limit that differs from the
   // account's.
   leaveGuard.watch(() => leaveGuard.editedCount([el("role"), ...Object.values(limitFields).map(el)]));
-  // A page with recent-login writes asks for the login at open (ADR 0139).
-  load().then((account) => account && recentLogin.atOpen(account));
+  // A page with recent-login writes asks for the login at open (ADR 0139),
+  // and keeps the typed role and limits across a provider login. The page
+  // puts them back, and the person saves them again.
+  load().then((account) => {
+    if (!account) return;
+    recentLogin.atOpen(account);
+    recentLogin.keep({
+      account: account.login_account,
+      revision: () => null,
+      edits: () => {
+        const typed = formFields().filter((field) => leaveGuard.editedCount([field]));
+        return typed.length ? Object.fromEntries(typed.map((field) => [field.id, field.value])) : null;
+      },
+      apply: (kept) => {
+        for (const field of formFields()) {
+          if (typeof kept[field.id] === "string") field.value = kept[field.id];
+        }
+        leaveGuard.update();
+        return [];
+      },
+      resume: null,
+    });
+  });
 })();

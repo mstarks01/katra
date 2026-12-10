@@ -1,16 +1,26 @@
-// The recent-login banner of a page with a write that needs a login in the
+// The recent-login prompt of a page with a write that needs a login in the
 // last few minutes (ADR 0139). The page shows it at open when the server says
 // that the window ends soon, and after a write that the server refused with
-// `reauth-required`. Its button logs in with a passkey of the session's
-// account and opens the page again, or sends a session of an OIDC source
-// through its provider, which opens the page again. Where the refused write
-// names its retry, a passkey confirm runs the retry in place of the new
-// open, so the page keeps what the person typed. A browser can refuse a
-// passkey dialog that no click started, so the page never opens the dialog
-// by itself.
+// `reauth-required`. The prompt sits in the save dock of a page that has one,
+// and else at the top of the main column, where it sticks in the window. A
+// refusal moves the focus to its button. The button logs in with a passkey of
+// the session's account, or sends a session of an OIDC source through its
+// provider, which opens the page again. A browser can refuse a passkey dialog
+// that no click started, so the page never opens the dialog by itself.
+//
+// A passkey confirm keeps the page as it is: it runs the refused write again
+// where the page gave one, and gives the focus back. A provider confirm opens
+// the page again, so before it leaves, the page keeps its spot in
+// `sessionStorage` (`keep`): the unsaved edits, the scroll position, and
+// whether the refused write was the page's save. The entry names the page,
+// the account and the revision of the edits. The next open of the page by
+// that account puts the edits back, scrolls to the spot and starts the save
+// again, which shows its confirmation; an entry of another revision puts
+// nothing back. Each open of the page removes each entry of the page. A page
+// never puts a typed key in its edits.
 const recentLogin = (() => {
   const banner = document.createElement("div");
-  banner.className = "problem";
+  banner.className = "problem recent-login";
   banner.setAttribute("role", "status");
   banner.hidden = true;
   const text = document.createElement("p");
@@ -20,31 +30,88 @@ const recentLogin = (() => {
   button.textContent = "Confirm your login";
   const problem = document.createElement("p");
   banner.append(text, button, problem);
-  document.getElementById("main").prepend(banner);
-  // The write to send again after a passkey confirm, or null.
+  const dock = document.getElementById("save-dock");
+  if (dock) dock.prepend(banner);
+  else document.getElementById("main").prepend(banner);
+  // The write to send again after a passkey confirm, or null, and the element
+  // that held the focus when the server refused it.
   let retry = null;
+  let focused = null;
+  // The page's spot (`keep`), or null.
+  let spot = null;
+  const PREFIX = "katra.recent-login:";
+  const pageKey = () => `${PREFIX}${location.pathname}:`;
+
+  // Keep the spot of the page before a provider login. True where the entry
+  // is stored, so the page may leave with no warning.
+  const keepSpot = () => {
+    if (!spot) return false;
+    try {
+      sessionStorage.setItem(pageKey() + spot.account, JSON.stringify({
+        account: spot.account,
+        revision: spot.revision(),
+        edits: spot.edits(),
+        scroll: scrollY,
+        resume: retry !== null && retry === spot.resume,
+      }));
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  // Open the provider's URL. A page with a kept spot leaves with no warning
+  // of unsaved changes, because the next open puts them back.
+  const leave = (url) => {
+    if (keepSpot() && typeof leaveGuard !== "undefined") leaveGuard.leave(url);
+    else location.assign(url);
+  };
+
   button.addEventListener("click", async () => {
     problem.textContent = "";
     try {
-      await passkeys.confirm();
-      if (!retry) {
-        location.reload();
-        return;
-      }
+      await passkeys.confirm(leave);
       banner.hidden = true;
       const again = retry;
+      const back = focused;
       retry = null;
-      await again();
+      focused = null;
+      if (back?.isConnected && !back.disabled) back.focus({preventScroll: true});
+      if (again) await again();
     } catch (error) {
       problem.textContent = error.message;
     }
   });
-  const offer = (words) => {
+  // Show `words`, with the button where the person must log in.
+  const offer = (words, withButton = true) => {
     text.textContent = words;
+    button.hidden = !withButton;
+    problem.textContent = "";
     banner.hidden = false;
   };
-  const needed = () => offer(
-    "This change needs a recent login. Confirm your login, then try again.");
+  const needed = () => {
+    focused = document.activeElement;
+    offer("This change needs a recent login. Confirm your login, then try again.");
+    // A dialog that the refused write closes gives the focus back to its
+    // opener, so the focus moves after the caller's next step.
+    setTimeout(() => button.focus({preventScroll: true}));
+  };
+
+  // The entry of this page and `account`, read once. Each entry of the page
+  // goes, so another account never reads it and none stays behind.
+  const takeEntry = (account) => {
+    try {
+      const mine = pageKey() + account;
+      const entry = sessionStorage.getItem(mine);
+      for (const key of Object.keys(sessionStorage)) {
+        if (key.startsWith(pageKey())) sessionStorage.removeItem(key);
+      }
+      const read = entry === null ? null : JSON.parse(entry);
+      return read !== null && typeof read === "object" && read.account === account ? read : null;
+    } catch {
+      return null;
+    }
+  };
+
   return {
     // Offer the login after a write that the server refused for an old login.
     needed,
@@ -66,6 +133,38 @@ const recentLogin = (() => {
       retry = again;
       needed();
       return true;
+    },
+    // Keep the spot of the page across a provider login, and put back the
+    // spot that this account kept before. The page calls it once, after its
+    // data loads.
+    // - `account`: the account of the session (`login_account` of the page
+    //   data).
+    // - `revision()`: the revision that the edits rest on, or null for a page
+    //   with none.
+    // - `edits()`: the unsaved edits as JSON data, with no typed key.
+    // - `apply(edits)`: put back the edits of an entry, whose values the page
+    //   checks again; it gives the label of each key to type again.
+    // - `resume`: the page's save. The open starts it again where the save
+    //   was the refused write and no key waits to be typed again.
+    keep(given) {
+      if (typeof given.account !== "string") return;
+      spot = given;
+      const entry = takeEntry(given.account);
+      if (!entry) return;
+      if (entry.revision !== given.revision()) {
+        if (entry.edits == null) return;
+        offer("The saved values of this page changed while you logged in again, so"
+          + " Katra did not put back your unsaved changes. Make them again.", false);
+        return;
+      }
+      const retype = entry.edits == null ? [] : given.apply(entry.edits);
+      if (Number.isFinite(entry.scroll)) scrollTo(0, entry.scroll);
+      if (retype.length) {
+        offer(`Type again: ${retype.join(", ")}. Katra does not keep a typed key while`
+          + " you log in again. Then save.", false);
+      } else if (entry.resume === true && given.resume) {
+        given.resume();
+      }
     },
   };
 })();

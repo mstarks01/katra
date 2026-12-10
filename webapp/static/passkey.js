@@ -85,14 +85,14 @@ const passkeys = (() => {
   // allows only for the passkeys of this session's account. A passkey of
   // another account throws before the login, so this session stays. A
   // session of an OIDC source goes through its provider, which then opens
-  // this page again.
-  async function confirm() {
+  // this page again: `leave` opens the provider's URL.
+  async function confirm(leave) {
     const options = await post("/account/confirm/options");
     if (options.provider) {
       const started = await post("/account/confirm/oidc", {page: location.pathname});
       const next = nextOf(started, {provider: true});
       if (next === null) throw new Error(UNEXPECTED_ANSWER);
-      location.assign(next);
+      leave(next);
       return new Promise(() => {});
     }
     const allowed = (expected(options, "get").allowCredentials || []).map((c) => c.id);

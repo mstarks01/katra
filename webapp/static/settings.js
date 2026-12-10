@@ -17,6 +17,9 @@ const rowErrors = new Map();
 // Each node whose "Runs on" is "An override" while its vendor row has no
 // value yet, because its tier selects no pair to start from.
 const chosenOverrides = new Set();
+// Each key row whose typed key the page did not keep across a provider login
+// (recent_login.js), until a key is typed in it again.
+const retype = new Set();
 let saving = false;
 
 // What the last draw made: the state line of each row, the number field of
@@ -125,6 +128,7 @@ function change(row, value) {
   const unchanged = value === null ? row.source !== "page" : value === (row.value ?? "");
   if (unchanged) changes.delete(row.key);
   else changes.set(row.key, value);
+  retype.delete(row.key);
   document.getElementById("save-errors").hidden = true;
   document.getElementById("save-status").hidden = true;
   showState(row);
@@ -350,7 +354,7 @@ function keyInput(row) {
 // for a new key. The page never shows a key.
 function keyControl(row) {
   const locked = row.source === "process" || row.mark !== "changes";
-  if (row.key_saved && !changes.has(row.key)) {
+  if (row.key_saved && !changes.has(row.key) && !retype.has(row.key)) {
     const saved = h("span", { class: "chip changed" }, "Key saved");
     if (locked) return saved;
     const replace = h("button", { type: "button", id: `replace-${idOf(row.key)}`, "aria-label": `Replace the key: ${row.label}` }, "Replace the key");
@@ -463,6 +467,7 @@ function stateLine(row) {
 function notes(row, shared = null) {
   return [
     rowErrors.has(row.key) ? h("p", { class: "problem", role: "alert" }, rowErrors.get(row.key).map((line) => h("span", { class: "problem-line" }, line))) : null,
+    retype.has(row.key) ? h("p", { class: "problem" }, "Type the key again. Katra does not keep a typed key while you log in again.") : null,
     modelNote(row),
     thinkingNote(row),
     row.note && row.note !== shared ? hint(row.note) : null,
@@ -1171,6 +1176,7 @@ function discard() {
   if (saving) return;
   changes.clear();
   removals.clear();
+  retype.clear();
   invalidNumbers.clear();
   chosenOverrides.clear();
   document.getElementById("save-errors").hidden = true;
@@ -1302,3 +1308,41 @@ if (document.getElementById("admin-menu")) {
 }
 // A page with recent-login writes asks for the login at open (ADR 0139).
 recentLogin.atOpen(SETTINGS);
+// A typed key stays out of the kept spot: its row asks for the key again. A
+// removal of a key holds no key, so it stays. The page puts back only a
+// change of a row that it can change, a removal of a line that the store
+// holds, and an override of a node that it lists.
+const changeable = (row) => Boolean(row) && row.mark === "changes" && row.source !== "process";
+const typedKey = ([key, value]) => rowOf(key).secret && value !== null;
+recentLogin.keep({
+  account: SETTINGS.login_account,
+  revision: () => SETTINGS.revision,
+  edits: () => (unsavedCount() || retype.size ? {
+    changes: [...changes].filter((entry) => !typedKey(entry)),
+    removals: [...removals],
+    overrides: [...chosenOverrides],
+    retype: [...new Set([...retype, ...[...changes].filter(typedKey).map(([key]) => key)])],
+  } : null),
+  apply: (kept) => {
+    const list = (value) => (Array.isArray(value) ? value : []);
+    for (const entry of list(kept.changes)) {
+      if (!Array.isArray(entry)) continue;
+      const [key, value] = entry;
+      const row = typeof key === "string" ? rowOf(key) : null;
+      if (changeable(row) && (typeof value === "string" || value === null) && !typedKey(entry)) changes.set(key, value);
+    }
+    for (const key of list(kept.removals)) {
+      if (SETTINGS.unknown.some((row) => row.key === key)) removals.add(key);
+    }
+    for (const node of list(kept.overrides)) {
+      if (nodeOf(node)) chosenOverrides.add(node);
+    }
+    for (const key of list(kept.retype)) {
+      const row = typeof key === "string" ? rowOf(key) : null;
+      if (changeable(row) && row.secret) retype.add(key);
+    }
+    render();
+    return [...retype].map((key) => rowOf(key).label);
+  },
+  resume: save,
+});

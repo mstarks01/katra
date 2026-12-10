@@ -107,7 +107,7 @@ def test_the_report_page_reads_each_table_from_its_island():
         previous=None,
         parent=None,
         controls=(),
-        recent_login={},
+        recent_login=None,
     ).html
     sent = _island(page, "report_words")
     script = page_javascript("report_view.js")
@@ -186,7 +186,7 @@ def test_the_report_page_carries_the_facet_answers():
         previous=None,
         parent=None,
         controls=(),
-        recent_login={},
+        recent_login=None,
     ).html
     assert _island(page, "facet_answers") == list(FACET_ANSWERS)
 

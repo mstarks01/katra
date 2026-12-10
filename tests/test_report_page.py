@@ -105,7 +105,7 @@ def page_script() -> str:
         previous=None,
         parent=None,
         controls=(),
-        recent_login={},
+        recent_login=None,
     ).html
     # The head's theme script, then the page's code slot.
     _, script = re.findall(r"<script nonce=\"[^\"]*\">(.*?)</script>", html, re.DOTALL)
@@ -160,7 +160,7 @@ def page(answered=(), shown=(), final=False, skipped=()):
         previous=None,
         parent=None,
         controls=(),
-        recent_login={},
+        recent_login=None,
     ).html
 
 
@@ -220,7 +220,7 @@ def two_findings():
         previous=None,
         parent=None,
         controls=(),
-        recent_login={},
+        recent_login=None,
     ).html
 
 
@@ -281,7 +281,7 @@ def test_findings_that_rest_on_one_missing_control_share_a_group(monkeypatch):
             previous=None,
             parent=None,
             controls=(),
-            recent_login={},
+            recent_login=None,
         ).html
     )["analyses"]
     assert (
@@ -309,7 +309,7 @@ def test_conditional_and_dismissed_findings_each_keep_their_own_row():
             previous=None,
             parent=None,
             controls=(),
-            recent_login={},
+            recent_login=None,
         ).html
     )["analyses"]
     assert "Conditional findings · 1" in text
@@ -374,7 +374,7 @@ def test_a_corrected_finding_is_marked_on_its_card():
         previous=None,
         parent=None,
         controls=(),
-        recent_login={},
+        recent_login=None,
     ).html
     assert "Corrected after this report" in run_report_page(html)["analyses"]
 
@@ -396,7 +396,7 @@ def test_an_owner_s_answer_is_marked_as_unchecked():
         previous=None,
         parent=None,
         controls=(),
-        recent_login={},
+        recent_login=None,
     ).html
     text = run_report_page(html)["analyses"]
     assert "your answer; the service did not check it" in text
@@ -425,7 +425,7 @@ def test_a_quote_no_check_read_is_marked_as_unchecked(checked):
         previous=None,
         parent=None,
         controls=(),
-        recent_login={},
+        recent_login=None,
     ).html
     text = run_report_page(html)["analyses"]
     quote = threat.grounds[0]
@@ -450,7 +450,7 @@ def test_an_owner_s_answer_keeps_its_label_in_an_unchecked_block():
         previous=None,
         parent=None,
         controls=(),
-        recent_login={},
+        recent_login=None,
     ).html
     text = run_report_page(html)["analyses"]
     assert "your answer; the service did not check it" in text
@@ -543,7 +543,7 @@ def test_a_description_names_an_element_by_its_name():
             previous=None,
             parent=None,
             controls=(),
-            recent_login={},
+            recent_login=None,
         ).html
     )["analyses"]
 
@@ -593,7 +593,7 @@ def test_a_description_names_an_evidence_reference_by_its_label():
             previous=None,
             parent=None,
             controls=(),
-            recent_login={},
+            recent_login=None,
         ).html
     )["analyses"]
 
@@ -683,7 +683,7 @@ def test_a_follow_up_says_how_each_finding_moved():
         before,
         parent=None,
         controls=(),
-        recent_login={},
+        recent_login=None,
     ).html
     text = run_report_page(html)["analyses"]
 
@@ -759,7 +759,7 @@ def test_every_ground_kind_renders_its_label_and_its_reference():
             previous=None,
             parent=None,
             controls=(),
-            recent_login={},
+            recent_login=None,
         ).html
     )["analyses"]
 
@@ -918,7 +918,7 @@ def test_a_count_of_one_reads_in_the_singular():
             previous=None,
             parent=None,
             controls=(),
-            recent_login={},
+            recent_login=None,
         ).html
     )
     assert "1 confirmed finding: 1 high." in parts["analyses"]
@@ -955,7 +955,7 @@ def test_the_export_lists_the_link_answers_and_the_corrections_the_page_shows():
         previous=None,
         parent=None,
         controls=(),
-        recent_login={},
+        recent_login=None,
     ).html
     printed = run_report_page(follow_up)["export-questions"]
     assert "Answers this report readbatch loaderAnswer: none of these" in printed
@@ -971,7 +971,7 @@ def test_the_export_lists_the_link_answers_and_the_corrections_the_page_shows():
         previous=None,
         parent=None,
         controls=(),
-        recent_login={},
+        recent_login=None,
     ).html
     printed = run_report_page(final)["export-questions"]
     assert "Answer: I don't know" in printed
@@ -989,7 +989,7 @@ def test_the_page_carries_the_zones_the_service_assumed():
             previous=None,
             parent=None,
             controls=(),
-            recent_login={},
+            recent_login=None,
         ).html,
     )
     assert json.loads(assumed) == sorted(report.system_model.assumed_zone_elements())
@@ -1056,7 +1056,7 @@ def test_the_pipeline_shows_each_fingerprint_once_with_its_steps():
             previous=None,
             parent=None,
             controls=(),
-            recent_login={},
+            recent_login=None,
         ).html
     )["nodes"]
     assert "StepModelTime" in nodes
@@ -1127,7 +1127,7 @@ def read_from_an_image(sent_size=(2576, 1932)):
         previous=None,
         parent=None,
         controls=(),
-        recent_login={},
+        recent_login=None,
     ).html
     return run_report_page(html, search="?view=about")["report-facts"]
 

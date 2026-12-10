@@ -1029,7 +1029,7 @@ def test_the_injection_point_escapes_every_angle_bracket():
         previous=None,
         parent=None,
         controls=(),
-        recent_login={},
+        recent_login=None,
     ).html
 
     payload = re.search(
@@ -1572,7 +1572,7 @@ def test_no_free_text_field_reaches_the_page_as_markup():
         previous=None,
         parent=None,
         controls=(),
-        recent_login={},
+        recent_login=None,
     ).html
 
     assert MARKUP_PAYLOAD not in page
@@ -1658,7 +1658,7 @@ def test_a_submitted_nonce_placeholder_is_not_substituted():
         previous=None,
         parent=None,
         controls=(),
-        recent_login={},
+        recent_login=None,
     )
 
     nonce = re.search(r"script-src 'nonce-([^']+)'", rendered.csp).group(1)
@@ -1686,7 +1686,7 @@ def test_the_page_carries_the_link_questions_its_catalog_raises():
         previous=None,
         parent=None,
         controls=(),
-        recent_login={},
+        recent_login=None,
     )
 
     catalog = report.assertion_catalog
@@ -2741,7 +2741,7 @@ class TestTheReportPageGetsARowPerUnit:
             previous=None,
             parent=None,
             controls=(),
-            recent_login={},
+            recent_login=None,
         ).html
 
         payload = re.search(

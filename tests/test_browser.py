@@ -3590,7 +3590,7 @@ def _drawn(browser, report, **options):
         previous=None,
         parent=None,
         controls=(),
-        recent_login={},
+        recent_login=None,
     ).html
     page.route(
         "http://report.test/report/r1",
@@ -10107,6 +10107,388 @@ def test_a_refused_settings_save_keeps_the_changes_and_saves_after_the_confirm(
 
     page.wait_for_selector("#save-status", state="visible")
     assert "next analysis uses the new settings" in page.inner_text("#save-status")
+
+
+def _save_half_way_down(page) -> int:
+    """Scroll half way down the page, where a save that closes the save bar
+    does not move the page, and press the save from the keyboard, so that no
+    click of the test scrolls the page. Give the scroll."""
+    scrolled = page.evaluate(
+        """() => {
+            scrollTo(0, (document.documentElement.scrollHeight - innerHeight) / 2);
+            document.getElementById("save-changes").focus({preventScroll: true});
+            return scrollY;
+        }"""
+    )
+    page.keyboard.press("Enter")
+    return scrolled
+
+
+def test_a_refused_settings_save_shows_the_login_prompt_in_view(account_pages):
+    """A save from low on the Settings page that the server refuses for an
+    old login shows the prompt in the save dock, inside the window, and gives
+    its button the focus. The passkey confirm sends the save again and leaves
+    the page where it was."""
+    page, _, accounts = account_pages
+    _a_passkey_in_the_browser(page, accounts)
+    _logged_in_minutes_ago(accounts, 20)
+    timeout = '[data-key="resilience.max_active_jobs"]'
+    page.goto("/settings")
+    page.wait_for_selector(f"{timeout} input")
+    page.locator(f"{timeout} input").fill("4")
+    scrolled = _save_half_way_down(page)
+    page.get_by_text("This change needs a recent login.").wait_for()
+    shown = in_view(page, ".recent-login")
+    _confirm_from_the_keyboard(page)
+    confirmation(page).get_by_role("button", name="Save", exact=True).click()
+    page.wait_for_selector("#save-status", state="visible")
+
+    assert scrolled > 0
+    assert shown
+    assert page.evaluate("() => scrollY") == scrolled
+
+
+def test_a_refused_dialog_write_shows_the_login_prompt_in_view(account_pages):
+    """A page with no save dock holds the prompt at the top of the window, so
+    a refusal shows it wherever the page is."""
+    page, _, accounts = account_pages
+    _logged_in_minutes_ago(accounts, 20)
+    page.set_viewport_size({"width": 800, "height": 300})
+    page.goto("/accounts")
+    page.wait_for_selector("#accounts-list tr")
+    page.click("#machine-button")
+    page.fill("#machine-name", "Robot")
+    page.click("#machine-save")
+    page.get_by_text("This change needs a recent login.").wait_for()
+    page.evaluate("() => scrollTo(0, document.documentElement.scrollHeight)")
+
+    page.wait_for_function(
+        "() => document.activeElement?.textContent === 'Confirm your login'"
+    )
+    assert in_view(page, ".recent-login")
+
+
+def _confirm_from_the_keyboard(page) -> None:
+    """Press "Confirm your login", which the refusal gave the focus."""
+    page.wait_for_function(
+        "() => document.activeElement?.textContent === 'Confirm your login'"
+    )
+    page.keyboard.press("Enter")
+
+
+#: The authorization URL of the provider that the confirm of an OIDC
+#: session opens in these tests.
+_PROVIDER = "https://idp.test/authorize"
+
+
+def _a_provider_session(page) -> None:
+    """Answer the confirm as for a session of an OIDC source: the page sends
+    the person to :data:`_PROVIDER`."""
+    page.route(
+        "**/account/confirm/options", lambda route: _answer(route, {"provider": True})
+    )
+    page.route(
+        "**/account/confirm/oidc",
+        lambda route: _answer(route, {"next": _PROVIDER + "?state=s"}),
+    )
+
+
+def _the_provider_returns(page, accounts, path: str) -> None:
+    """The provider logs the person in and sends the browser back to
+    ``path``, as the callback of the login does."""
+
+    from urllib.parse import urlsplit
+
+    def back(route):
+        _logged_in_minutes_ago(accounts, 0)
+        app = urlsplit(page.url)
+        route.fulfill(
+            status=303, headers={"location": f"{app.scheme}://{app.netloc}{path}"}
+        )
+
+    page.route(_PROVIDER + "**", back)
+
+
+def _the_provider_stays(page) -> None:
+    """The provider answers 204, so the browser stays on the page, and a
+    test reads what the page kept before it left."""
+    page.route(_PROVIDER + "**", lambda route: route.fulfill(status=204, body=""))
+
+
+_SPOT = """() => Object.fromEntries(Object.keys(sessionStorage)
+    .filter((key) => key.startsWith("katra.recent-login:"))
+    .map((key) => [key, sessionStorage.getItem(key)]))"""
+
+
+@pytest.fixture
+def key_pages(browser, tmp_path):
+    """A page of the app logged in as the administrator ``operator``, over a
+    store whose strong tier runs on Anthropic with a saved key that the
+    Settings page can replace, the app, and the store of its accounts. Each
+    script error fails the test."""
+    from tests.test_settings_env import hand_written, settings_app
+
+    app, _ = settings_app(
+        tmp_path,
+        hand_written(
+            KATRA_MODEL_STRONG_VENDOR="anthropic",
+            KATRA_MODEL_STRONG_MODEL="claude-opus-5",
+        ),
+    )
+    served = serve(app)
+    context = _new_context(browser, next(served))
+    opened = context.new_page()
+    errors: list[str] = []
+    opened.on("pageerror", lambda error: errors.append(str(error)))
+    yield opened, app, app.state.access.tables.accounts
+    context.close()
+    next(served, None)
+    assert errors == [], f"the page raised: {errors}"
+
+
+#: The Settings row of the vendor key that the tests of a kept spot type.
+_KEY_ROW = '[data-key="credentials.anthropic.api_key"]'
+
+
+def _settings_edits(page) -> int:
+    """Type a timeout and a vendor key on the Settings page, scroll down and
+    save. Give the scroll."""
+    timeout = '[data-key="resilience.max_active_jobs"]'
+    page.goto("/settings")
+    page.wait_for_selector(f"{timeout} input")
+    page.locator(f"{timeout} input").fill("4")
+    page.locator(_KEY_ROW).get_by_role("button", name="Replace the key").click()
+    page.locator(f"{_KEY_ROW} input").fill("sk-typed-secret-value")
+    scrolled = _save_half_way_down(page)
+    page.get_by_text("This change needs a recent login.").wait_for()
+    return scrolled
+
+
+def test_a_provider_confirm_keeps_no_typed_key(key_pages):
+    """Before the provider login the page keeps the timeout, the scroll and
+    the refused save, under the page and the account, and keeps no typed
+    key."""
+    page, _, accounts = key_pages
+    _logged_in_minutes_ago(accounts, 20)
+    _a_provider_session(page)
+    _the_provider_stays(page)
+    scrolled = _settings_edits(page)
+    _confirm_from_the_keyboard(page)
+    page.wait_for_function(f"() => Object.keys(({_SPOT})()).length === 1")
+
+    [(name, text)] = page.evaluate(_SPOT).items()
+    kept = json.loads(text)
+    assert name == "katra.recent-login:/settings:operator"
+    assert "sk-typed-secret-value" not in text
+    assert kept["account"] == "operator"
+    assert kept["resume"] is True
+    assert kept["scroll"] == scrolled
+    assert kept["edits"]["changes"] == [["resilience.max_active_jobs", "4"]]
+    assert kept["edits"]["retype"] == ["credentials.anthropic.api_key"]
+
+
+def test_a_provider_confirm_puts_back_the_edits_and_asks_to_save(key_pages):
+    """The provider opens the page again: the page puts back the timeout,
+    scrolls to the spot, marks the vendor key to type again and does not
+    save. After the key is typed again, the save shows its confirmation, and
+    the confirmed save writes both."""
+    page, _, accounts = key_pages
+    _logged_in_minutes_ago(accounts, 20)
+    _a_provider_session(page)
+    _the_provider_returns(page, accounts, "/settings")
+    scrolled = _settings_edits(page)
+    _confirm_from_the_keyboard(page)
+
+    page.get_by_text("Type again:").wait_for()
+    row = page.locator(_KEY_ROW)
+    timeout = page.locator('[data-key="resilience.max_active_jobs"] input')
+    put_back = timeout.input_value()
+    marked = row.inner_text()
+    at = page.evaluate("() => scrollY")
+    no_dialog = page.locator("dialog.confirm-dialog[open]").count() == 0
+    kept = page.evaluate(_SPOT)
+    row.locator("input").fill("sk-typed-again")
+    page.click("#save-changes")
+    confirmation(page).get_by_role("button", name="Save", exact=True).click()
+    page.wait_for_selector("#save-status", state="visible")
+
+    assert put_back == "4"
+    assert "Type the key again." in marked
+    assert at == scrolled
+    assert no_dialog
+    assert kept == {}
+
+
+def test_a_provider_confirm_starts_the_save_again_from_the_check(account_pages):
+    """With no typed key, the page that the provider opens again puts back
+    the change, scrolls to the spot and starts the save again: the person
+    sees and accepts the confirmation."""
+    page, _, accounts = account_pages
+    _logged_in_minutes_ago(accounts, 20)
+    _a_provider_session(page)
+    _the_provider_returns(page, accounts, "/settings")
+    timeout = '[data-key="resilience.max_active_jobs"]'
+    page.goto("/settings")
+    page.wait_for_selector(f"{timeout} input")
+    page.locator(f"{timeout} input").fill("4")
+    scrolled = _save_half_way_down(page)
+    _confirm_from_the_keyboard(page)
+
+    dialog = confirmation(page)
+    asked = dialog.inner_text()
+    at = page.evaluate("() => scrollY")
+    dialog.get_by_role("button", name="Save", exact=True).click()
+    page.wait_for_selector("#save-status", state="visible")
+
+    assert "Save 1 change?" in asked
+    assert at == scrolled
+    assert page.locator(f"{timeout} input").input_value() == "4"
+
+
+def test_a_kept_spot_of_another_revision_puts_back_nothing(key_pages):
+    """A save between the leave and the return makes another settings
+    revision: the page puts back nothing and says that the edits must be made
+    again."""
+    page, _, accounts = key_pages
+    _logged_in_minutes_ago(accounts, 20)
+    _a_provider_session(page)
+    _the_provider_stays(page)
+    _settings_edits(page)
+    _confirm_from_the_keyboard(page)
+    page.wait_for_function(f"() => Object.keys(({_SPOT})()).length === 1")
+    page.evaluate(
+        """() => {
+            const [key] = Object.keys(sessionStorage);
+            const kept = JSON.parse(sessionStorage.getItem(key));
+            sessionStorage.setItem(key, JSON.stringify({...kept, revision: kept.revision + 1}));
+        }"""
+    )
+    _logged_in_minutes_ago(accounts, 0)
+    page.goto("/settings")
+    page.get_by_text("Make them again.").wait_for()
+
+    timeout = page.locator('[data-key="resilience.max_active_jobs"] input')
+    assert timeout.input_value() != "4"
+    assert page.locator("#save-bar").is_hidden()
+    assert page.evaluate(_SPOT) == {}
+
+
+def test_another_account_gets_no_kept_spot(key_pages):
+    """The kept spot names its account: another administrator who opens the
+    page in the same browser gets nothing, and the entry goes."""
+    page, app, accounts = key_pages
+    _logged_in_minutes_ago(accounts, 20)
+    _a_provider_session(page)
+    _the_provider_stays(page)
+    _settings_edits(page)
+    _confirm_from_the_keyboard(page)
+    page.wait_for_function(f"() => Object.keys(({_SPOT})()).length === 1")
+    log_in_as(app, "other")
+    page.goto("/settings")
+    page.wait_for_selector('[data-key="resilience.max_active_jobs"] input')
+
+    assert (
+        page.locator('[data-key="resilience.max_active_jobs"] input').input_value()
+        != "4"
+    )
+    assert page.locator("#save-bar").is_hidden()
+    assert page.locator(".recent-login").is_hidden()
+    assert page.evaluate(_SPOT) == {}
+
+
+def _a_refused_restriction(page) -> None:
+    page.goto("/frameworks")
+    page.wait_for_selector("#frameworks section")
+    _restriction(page)
+    page.click("#save-changes")
+
+
+def _a_restriction_asks_to_save(page) -> None:
+    confirmation(page)
+    assert page.locator("#frameworks input[value=some]").first.is_checked()
+
+
+def _a_refused_source(page) -> None:
+    page.goto("/sign-in")
+    page.wait_for_selector("#sources li")
+    page.click("#add-button")
+    page.fill("#source-name", "Corporate login")
+    page.fill("#source-client-id", "katra-web")
+    page.fill("#source-secret", "a-typed-client-secret")
+    page.click("#source-save")
+
+
+def _the_source_form_asks_for_the_secret(page) -> None:
+    page.wait_for_selector("#source-dialog[open]")
+    assert page.input_value("#source-name") == "Corporate login"
+    assert page.input_value("#source-client-id") == "katra-web"
+    assert page.input_value("#source-secret") == ""
+    assert page.get_attribute("#source-secret", "aria-invalid") == "true"
+    assert "Type the client secret again" in page.inner_text("#source-problem")
+
+
+def _a_refused_machine_account(page) -> None:
+    page.goto("/accounts")
+    page.wait_for_selector("#accounts-list tr")
+    page.click("#machine-button")
+    page.fill("#machine-name", "build bot")
+    page.click("#machine-save")
+
+
+def _the_machine_dialog_waits_for_its_save(page) -> None:
+    page.wait_for_selector("#machine-dialog[open]")
+    assert page.input_value("#machine-name") == "build bot"
+    assert page.evaluate("document.activeElement.id") == "machine-save"
+
+
+#: Each page with unsaved values that a provider login keeps, with its path,
+#: the step that makes a write that the server refuses, and the check of the
+#: page that the provider opens again.
+KEPT_PAGES = {
+    "Frameworks": ("/frameworks", _a_refused_restriction, _a_restriction_asks_to_save),
+    "Sign-in": ("/sign-in", _a_refused_source, _the_source_form_asks_for_the_secret),
+    "Accounts and Teams": (
+        "/accounts",
+        _a_refused_machine_account,
+        _the_machine_dialog_waits_for_its_save,
+    ),
+}
+
+
+@pytest.mark.parametrize("kept", KEPT_PAGES)
+def test_each_page_puts_back_its_values_after_a_provider_confirm(account_pages, kept):
+    """The page that the provider opens again puts back the unsaved values
+    of the refused write, and removes the kept entry."""
+    path, refuse, check = KEPT_PAGES[kept]
+    page, _, accounts = account_pages
+    _logged_in_minutes_ago(accounts, 20)
+    _a_provider_session(page)
+    _the_provider_returns(page, accounts, path)
+    refuse(page)
+    page.get_by_text("This change needs a recent login.").wait_for()
+    _confirm_from_the_keyboard(page)
+
+    check(page)
+    assert page.evaluate(_SPOT) == {}
+
+
+def test_the_source_form_keeps_no_client_secret(account_pages):
+    """Before the provider login the Sign-in page keeps the form of the
+    refused source save without its client secret."""
+    page, _, accounts = account_pages
+    _logged_in_minutes_ago(accounts, 20)
+    _a_provider_session(page)
+    _the_provider_stays(page)
+    _a_refused_source(page)
+    page.get_by_text("This change needs a recent login.").wait_for()
+    _confirm_from_the_keyboard(page)
+    page.wait_for_function(f"() => Object.keys(({_SPOT})()).length === 1")
+
+    [text] = page.evaluate(_SPOT).values()
+    form = json.loads(text)["edits"]["form"]
+    assert "a-typed-client-secret" not in text
+    assert form["fields"]["source-name"] == "Corporate login"
+    assert form["retype"] == ["source-secret"]
 
 
 def _final_report_of_bob(page, app, accounts) -> str:

@@ -85,7 +85,7 @@ from katra.sources import ANSWERS_LABEL
 from katra.system_model import ELEMENT_TYPE_NOUNS
 from katra.visible_text import visible_values
 from webapp.cell import Cell
-from webapp.login import recent_login_fields, shown
+from webapp.login import RecentLoginFields, recent_login_fields, shown
 from webapp.page import (
     SIDEBAR,
     THEME_SCRIPT,
@@ -177,7 +177,7 @@ def render_report(
     previous: Report | None,
     parent: str | None,
     controls: Sequence[SectionEntry],
-    recent_login: dict[str, int | bool],
+    recent_login: RecentLoginFields | None,
 ) -> RenderedPage:
     """``report_view.html``, carrying this run's report.
 
@@ -192,8 +192,8 @@ def render_report(
     the same Question Set the answer route admits against.
 
     ``recent_login`` holds the fields of :func:`~webapp.login.recent_login_fields`
-    where a save of the page needs a recent login, and is empty where it
-    needs none.
+    where a save of the page needs a recent login, and is ``None`` where it
+    needs none; the page then reads an empty object.
 
     The template is a self-contained renderer for the report schema — no build
     step, no framework, its own inline CSS and JS. It sits in the workspace
@@ -257,7 +257,7 @@ def render_report(
         asks=_page_json(state.asks),
         resumed_by=_page_json(asked["resumed_by"]),
         parent_run=_page_json(parent),
-        recent_login=_page_json(recent_login),
+        recent_login=_page_json(recent_login or {}),
         corrections=script_json(
             _corrections_payload(
                 report,
@@ -528,15 +528,15 @@ def _section(record: JobRecord, report: Report) -> list[SectionEntry]:
     )
 
 
-def _recent_login(request: Request, owner_id: str) -> dict[str, int | bool]:
+def _recent_login(request: Request, owner_id: str) -> RecentLoginFields | None:
     """The recent-login fields of the page (ADR 0139) where a save of the
-    page needs a recent login, else none. A save to the job of ``owner_id``
+    page needs a recent login, else ``None``. A save to the job of ``owner_id``
     needs the ``work.change`` permission that :func:`scoped_permission`
     picks, and the row of that permission decides."""
     caller = caller_of(request)
     permission = scoped_permission(caller, "work", "change", owner_id)
     if not PERMISSIONS[permission].recent_login:
-        return {}
+        return None
     return recent_login_fields(caller)
 
 
@@ -544,7 +544,7 @@ def _page(
     answerable: Answerable,
     report: Report,
     previous: Report | None,
-    recent_login: dict[str, int | bool],
+    recent_login: RecentLoginFields | None,
 ) -> RenderedPage:
     """The report page of ``answerable``'s job. ``previous`` is the report of
     the job whose answers started this one, where the page may show it.

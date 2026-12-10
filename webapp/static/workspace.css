@@ -924,6 +924,13 @@ summary:hover {
 .problem:empty {
   display:none
 }
+/* The recent-login prompt of a page with no save dock sticks to the top of
+   the window, so it shows wherever the refused write started. */
+#main > .recent-login {
+  position:sticky;
+  top:0;
+  z-index:3
+}
 #progress-panel {
   max-width:700px;
   margin:40px auto
