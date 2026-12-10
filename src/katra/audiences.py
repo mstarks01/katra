@@ -14,10 +14,10 @@ and a Team that a change finds stays until the change commits.
 A restriction is keyed by the framework name as a plain string. The store
 never compares the name with the frameworks that the install carries, so a
 record of a framework that the install no longer carries stays and loads.
-Only a ``None`` change of :func:`write_access` deletes a restriction: a Team
+Only a ``None`` change of :func:`write_restrictions` deletes a restriction: a Team
 delete, an account delete or an empty audience leaves it in place.
 
-:func:`write_access` writes the changes of the access rules in the
+:func:`write_restrictions` writes the changes of the restrictions in the
 transaction of its caller, so the save of the Frameworks page writes them in
 the transaction of the carried frameworks (ADR 0171).
 """
@@ -41,13 +41,13 @@ from katra.audit_records import append
 #: Why the store refuses a change of a Team or an audience.
 AudienceRefusal = Literal["no-team", "no-account", "name-in-use"]
 
-#: The changes of the access rules of one save, by framework name: the new
+#: The changes of the restrictions of one save, by framework name: the new
 #: audience of a restriction, or ``None`` to remove the restriction.
-AccessChanges = Mapping[str, Audience | None]
+RestrictionChanges = Mapping[str, Audience | None]
 
 
-class AccessRefused(Exception):
-    """A change of an access rule that the store refuses. It ends the
+class RestrictionRefused(Exception):
+    """A change of a restriction that the store refuses. It ends the
     transaction of the change, so the transaction writes nothing."""
 
     def __init__(self, refusal: AudienceRefusal) -> None:
@@ -89,8 +89,8 @@ async def _missing(
     return found != set(wanted)
 
 
-async def _access_refusal(
-    connection: AsyncConnection, changes: AccessChanges
+async def _restriction_refusal(
+    connection: AsyncConnection, changes: RestrictionChanges
 ) -> AudienceRefusal | None:
     """Why ``changes`` cannot apply: an audience names a Team or an account
     that the store does not hold."""
@@ -105,8 +105,8 @@ async def _access_refusal(
     return None
 
 
-async def write_access(
-    connection: AsyncConnection, changes: AccessChanges, actor: Actor
+async def write_restrictions(
+    connection: AsyncConnection, changes: RestrictionChanges, actor: Actor
 ) -> list[AuditRow]:
     """Apply ``changes`` in the transaction of ``connection``, and give the
     Audit Record of each restriction that changes.
@@ -115,13 +115,13 @@ async def write_access(
     empty audience leaves the framework to administrators. ``None`` removes
     the restriction, which opens the framework to every account again: the
     one action that does so (ADR 0148). A change that leaves a framework as it
-    is writes nothing. It raises :class:`AccessRefused` where an audience
+    is writes nothing. It raises :class:`RestrictionRefused` where an audience
     names a Team or an account that the store does not hold, so the caller's
     transaction writes nothing.
     """
     await lock_install(connection)
-    if refusal := await _access_refusal(connection, changes):
-        raise AccessRefused(refusal)
+    if refusal := await _restriction_refusal(connection, changes):
+        raise RestrictionRefused(refusal)
     restrictions = await _restrictions(connection)
     rows = []
     for framework in sorted(changes):
@@ -252,21 +252,23 @@ class AudienceStore:
             for row in found
         ]
 
-    async def access_refusal(self, changes: AccessChanges) -> AudienceRefusal | None:
+    async def restriction_refusal(
+        self, changes: RestrictionChanges
+    ) -> AudienceRefusal | None:
         """Why the store refuses ``changes``, or ``None``. It writes
         nothing: the check of a save on the Frameworks page reads it."""
         async with self._transaction() as connection:
-            return await _access_refusal(connection, changes)
+            return await _restriction_refusal(connection, changes)
 
-    async def change_access(
-        self, changes: AccessChanges, actor: Actor
+    async def change_restrictions(
+        self, changes: RestrictionChanges, actor: Actor
     ) -> list[AuditRow] | AudienceRefusal:
-        """Write ``changes`` in one transaction (:func:`write_access`), or
+        """Write ``changes`` in one transaction (:func:`write_restrictions`), or
         give the refusal and write nothing."""
         try:
             async with self._transaction(writes=True) as connection:
-                return await write_access(connection, changes, actor)
-        except AccessRefused as exc:
+                return await write_restrictions(connection, changes, actor)
+        except RestrictionRefused as exc:
             return exc.refusal
 
     async def make_team(

@@ -1,5 +1,5 @@
 """The one save of the Frameworks page (ADR 0171): the carried frameworks and
-the access rules save together, or neither saves.
+the restrictions save together, or neither saves.
 
 Each test builds the app on a ``memory`` store that holds the settings rows
 (:class:`~tests.test_settings_save.App`), and reads the HTTP surface and the
@@ -44,15 +44,15 @@ def events(app) -> list[str]:
     return [event for event, _ in app.audit()]
 
 
-def test_each_framework_of_the_registry_has_a_section():
-    """The page draws one section for each entry of its data, and its data
-    has one entry for each framework of ``PACKAGES``, so a new framework
-    with no entry fails here (framework parity)."""
-    assert frameworks_page.FRAMEWORK_NAMES == tuple(PACKAGES)
+def carried_by_the_cell(app) -> tuple[str, ...]:
+    """The carried frameworks of the Deployment that the cell holds."""
+    return tuple(app.app.state.cell.read().answers.carried_frameworks)
 
 
 class TestTheData:
     def test_it_lists_each_framework_and_the_carried_setting(self, tmp_path):
+        """Framework parity: the data has one entry for each framework of
+        ``PACKAGES``, and the page draws one section for each entry."""
         app = App(tmp_path)
         data = listed(app.client)
         assert [entry["name"] for entry in data["frameworks"]] == list(PACKAGES)
@@ -80,7 +80,7 @@ class TestOneSave:
         app = App(tmp_path)
         before = app.stored().revision
 
-        saved = post(app.client, carried=[KEPT], access={KEPT: EMPTY})
+        saved = post(app.client, carried=[KEPT], restrictions={KEPT: EMPTY})
 
         assert saved.status_code == 200, saved.text
         stored = app.stored()
@@ -88,6 +88,7 @@ class TestOneSave:
         assert stored.revision == before + 1
         assert restrictions(app) == {KEPT: Audience(frozenset(), frozenset())}
         assert events(app)[-2:] == ["settings_changed", "restriction_changed"]
+        assert carried_by_the_cell(app) == (KEPT,)
         data = saved.json()["frameworks"]
         assert data["carried"]["value"] == KEPT
         assert data["revision"] == before + 1
@@ -103,13 +104,14 @@ class TestOneSave:
         refused = post(
             app.client,
             carried=[KEPT],
-            access={KEPT: {"teams": ["no-team"], "accounts": []}},
+            restrictions={KEPT: {"teams": ["no-team"], "accounts": []}},
         )
 
         assert refused.status_code == 422, refused.text
         assert app.stored() == stored
         assert restrictions(app) == {}
         assert events(app) == written
+        assert carried_by_the_cell(app) == tuple(PACKAGES)
 
     def test_a_failure_after_the_restriction_write_rolls_back_both(
         self, tmp_path, monkeypatch
@@ -119,34 +121,50 @@ class TestOneSave:
         written = events(app)
 
         async def fails_after_the_write(connection, changes, actor):
-            await audience_rows.write_access(connection, changes, actor)
+            await audience_rows.write_restrictions(connection, changes, actor)
             raise RuntimeError("the second write failed")
 
-        monkeypatch.setattr(frameworks_page, "write_access", fails_after_the_write)
+        monkeypatch.setattr(
+            frameworks_page, "write_restrictions", fails_after_the_write
+        )
         with pytest.raises(RuntimeError, match="the second write failed"):
-            post(app.client, carried=[KEPT], access={KEPT: EMPTY})
+            post(app.client, carried=[KEPT], restrictions={KEPT: EMPTY})
 
         assert app.stored() == stored
         assert restrictions(app) == {}
         assert events(app) == written
+        assert carried_by_the_cell(app) == tuple(PACKAGES)
 
     def test_a_refused_carried_set_writes_no_restriction(self, tmp_path):
         app = App(tmp_path)
-        refused = post(app.client, carried=[], access={KEPT: EMPTY})
+        refused = post(app.client, carried=[], restrictions={KEPT: EMPTY})
         assert refused.status_code == 422, refused.text
         assert restrictions(app) == {}
         assert CARRIED_VAR not in app.stored().values
 
     def test_a_stale_revision_writes_nothing(self, tmp_path):
         app = App(tmp_path)
-        stale = post(app.client, revision=0, carried=[KEPT], access={KEPT: EMPTY})
+        loaded = listed(app.client)["revision"]
+        assert (
+            post(app.client, restrictions={}, carried=[DROPPED, KEPT]).status_code
+            == 200
+        )
+        stored = app.stored()
+        written = events(app)
+
+        stale = post(
+            app.client, revision=loaded, carried=[KEPT], restrictions={KEPT: EMPTY}
+        )
+
         assert stale.status_code == 409, stale.text
+        assert app.stored() == stored
         assert restrictions(app) == {}
+        assert events(app) == written
 
     def test_an_access_change_alone_keeps_the_settings_revision(self, tmp_path):
         app = App(tmp_path)
         before = app.stored()
-        saved = post(app.client, access={KEPT: EMPTY})
+        saved = post(app.client, restrictions={KEPT: EMPTY})
         assert saved.status_code == 200, saved.text
         assert app.stored() == before
         assert events(app)[-1] == "restriction_changed"
@@ -155,7 +173,7 @@ class TestOneSave:
         app = App(tmp_path)
         revision = listed(app.client)["revision"]
         age_the_sessions(app.store)
-        refused = post(app.client, revision=revision, access={KEPT: EMPTY})
+        refused = post(app.client, revision=revision, restrictions={KEPT: EMPTY})
         assert refused.status_code == 401, refused.text
         assert refused.json()["reason"] == "reauth-required"
         assert restrictions(app) == {}
@@ -164,7 +182,7 @@ class TestOneSave:
 class TestTheCheck:
     def test_it_lists_both_kinds_of_change_and_writes_nothing(self, tmp_path):
         app = App(tmp_path)
-        post(app.client, access={DROPPED: EMPTY})
+        post(app.client, restrictions={DROPPED: EMPTY})
         stored = app.stored()
         written = events(app)
 
@@ -172,25 +190,37 @@ class TestTheCheck:
             app.client,
             "/frameworks/check",
             carried=[KEPT],
-            access={KEPT: EMPTY, DROPPED: None},
+            restrictions={KEPT: EMPTY, DROPPED: None},
         )
 
         assert checked.status_code == 200, checked.text
         answer = checked.json()
-        assert answer["access"] == [
-            {"framework": KEPT, "before": None, "after": EMPTY},
-            {"framework": DROPPED, "before": EMPTY, "after": None},
-        ]
+        assert answer == {
+            "deletions": [],
+            "restrictions": [
+                {"framework": KEPT, "before": None, "after": EMPTY},
+                {"framework": DROPPED, "before": EMPTY, "after": None},
+            ],
+        }
         assert answer["deletions"] == []
         assert app.stored() == stored
         assert events(app) == written
+
+    def test_it_leaves_out_a_change_that_the_store_holds(self, tmp_path):
+        app = App(tmp_path)
+        post(app.client, restrictions={KEPT: EMPTY})
+        checked = post(
+            app.client, "/frameworks/check", restrictions={KEPT: EMPTY, DROPPED: None}
+        )
+        assert checked.status_code == 200, checked.text
+        assert checked.json()["restrictions"] == []
 
     def test_it_refuses_a_team_that_the_store_does_not_hold(self, tmp_path):
         app = App(tmp_path)
         refused = post(
             app.client,
             "/frameworks/check",
-            access={KEPT: {"teams": ["no-team"], "accounts": []}},
+            restrictions={KEPT: {"teams": ["no-team"], "accounts": []}},
         )
         assert refused.status_code == 422, refused.text
         assert "No Team has this ID." in refused.json()["message"]

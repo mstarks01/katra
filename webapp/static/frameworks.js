@@ -10,7 +10,7 @@
   // Each unsaved change, by framework name: the new carried state, and the
   // new audience ({teams, accounts}) or null for "Every account".
   const carriedChanges = new Map();
-  const accessChanges = new Map();
+  const restrictionChanges = new Map();
   let saving = false;
 
   function h(tag, attrs = {}, ...children) {
@@ -31,13 +31,16 @@
   // The saved values, and the values with the unsaved changes applied.
   const savedCarried = (name) => (data.carried.value ?? "").split(",").includes(name);
   const carried = (name) => (carriedChanges.has(name) ? carriedChanges.get(name) : savedCarried(name));
-  const savedAccess = (name) => data.frameworks.find((framework) => framework.name === name).restriction;
-  const access = (name) => (accessChanges.has(name) ? accessChanges.get(name) : savedAccess(name));
+  const savedRestriction = (name) => data.frameworks.find((framework) => framework.name === name).restriction;
+  const restrictionOf = (name) => (restrictionChanges.has(name) ? restrictionChanges.get(name) : savedRestriction(name));
   // The process environment sets the carried frameworks, so the page only
   // shows them.
   const locked = () => data.carried.source === "process";
 
-  const sameList = (one, two) => one.length === two.length && [...one].sort().every((item, at) => item === [...two].sort()[at]);
+  const sameList = (one, two) => {
+    const [left, right] = [[...one].sort(), [...two].sort()];
+    return left.length === right.length && left.every((item, at) => item === right[at]);
+  };
   const sameAudience = (one, two) =>
     one === two || (one != null && two != null && sameList(one.teams, two.teams) && sameList(one.accounts, two.accounts));
 
@@ -48,8 +51,8 @@
     return row.web_login ? row.name : `${row.name} (Machine Account)`;
   };
   const carriedWord = (on) => (on ? "Carried" : "Not carried");
-  // The words of an access rule: every account, or the audience.
-  function accessWords(audience) {
+  // The words of a restriction: every account, or the audience.
+  function restrictionWords(audience) {
     if (audience == null) return "Every account";
     const entries = [...audience.teams.map((id) => `Team ${teamName(id)}`), ...audience.accounts.map(accountName)];
     return entries.length ? `Only ${entries.join(", ")}` : "Only administrators";
@@ -58,13 +61,13 @@
   function setCarried(name, on) {
     if (on === savedCarried(name)) carriedChanges.delete(name);
     else carriedChanges.set(name, on);
-    // A framework that is not carried shows no access rule, so its edit ends.
-    if (!on) accessChanges.delete(name);
+    // A framework that is not carried shows no "Who can run it", so its edit ends.
+    if (!on) restrictionChanges.delete(name);
     changed();
   }
-  function setAccess(name, audience) {
-    if (sameAudience(audience, savedAccess(name))) accessChanges.delete(name);
-    else accessChanges.set(name, audience);
+  function setRestriction(name, audience) {
+    if (sameAudience(audience, savedRestriction(name))) restrictionChanges.delete(name);
+    else restrictionChanges.set(name, audience);
     changed();
   }
   // Draw again, and keep the focus on the control that had it.
@@ -117,12 +120,12 @@
     for (const id of audience.teams) {
       chips.append(h("span", { class: "audience-entry" }, `Team ${teamName(id)}`,
         linkButton("✕", `Remove the Team ${teamName(id)} from who can run ${name}`, () =>
-          setAccess(name, { ...audience, teams: audience.teams.filter((one) => one !== id) }))));
+          setRestriction(name, { ...audience, teams: audience.teams.filter((one) => one !== id) }))));
     }
     for (const ownerId of audience.accounts) {
       chips.append(h("span", { class: "audience-entry" }, accountName(ownerId),
         linkButton("✕", `Remove ${accountName(ownerId)} from who can run ${name}`, () =>
-          setAccess(name, { ...audience, accounts: audience.accounts.filter((one) => one !== ownerId) }))));
+          setRestriction(name, { ...audience, accounts: audience.accounts.filter((one) => one !== ownerId) }))));
     }
     const pick = h("select", { id: `pick-${name}`, "aria-label": `A Team or an account that can run ${name}` });
     for (const team of data.teams.filter((one) => !audience.teams.includes(one.id))) {
@@ -135,7 +138,7 @@
     add.addEventListener("click", () => {
       const at = pick.value.indexOf(":");
       const [kind, id] = [pick.value.slice(0, at), pick.value.slice(at + 1)];
-      setAccess(name, kind === "team"
+      setRestriction(name, kind === "team"
         ? { ...audience, teams: [...audience.teams, id] }
         : { ...audience, accounts: [...audience.accounts, id] });
     });
@@ -147,19 +150,19 @@
   }
 
   function whoCanRun(name) {
-    const audience = access(name);
+    const audience = restrictionOf(name);
     const group = h(
       "div",
       { role: "radiogroup", "aria-labelledby": `who-label-${name}` },
-      radio(name, "every", "Every account", audience == null, () => setAccess(name, null)),
+      radio(name, "every", "Every account", audience == null, () => setRestriction(name, null)),
       radio(name, "some", "Only some Teams and accounts", audience != null,
-        () => setAccess(name, savedAccess(name) ?? { teams: [], accounts: [] })),
+        () => setRestriction(name, savedRestriction(name) ?? { teams: [], accounts: [] })),
       audience == null ? null : audienceField(name, audience),
-      h("div", { class: "setting-state" }, accessChanges.has(name)
-        ? unsaved(accessWords(savedAccess(name)), `who can run ${name}`, () => {
-          accessChanges.delete(name);
+      h("div", { class: "setting-state" }, restrictionChanges.has(name)
+        ? unsaved(restrictionWords(savedRestriction(name)), `who can run ${name}`, () => {
+          restrictionChanges.delete(name);
           changed();
-          el(`${savedAccess(name) == null ? "every" : "some"}-${name}`).focus();
+          el(`${savedRestriction(name) == null ? "every" : "some"}-${name}`).focus();
         })
         : []),
     );
@@ -181,14 +184,14 @@
     );
   }
 
-  const unsavedCount = () => carriedChanges.size + accessChanges.size;
+  const unsavedCount = () => carriedChanges.size + restrictionChanges.size;
 
   // The save bar: it shows while a change waits, and names each change as a
   // link to its framework.
   function panel() {
     const items = [
       ...[...carriedChanges].map(([name, on]) => [name, `${name}: ${carriedWord(on)}`]),
-      ...[...accessChanges].map(([name, audience]) => [name, `${name}: ${accessWords(audience)}`]),
+      ...[...restrictionChanges].map(([name, audience]) => [name, `${name}: ${restrictionWords(audience)}`]),
     ];
     el("changes-list").replaceChildren(...items.map(([name, text]) => h("li", {}, h("a", { href: `#framework-${name}` }, text))));
     const count = unsavedCount();
@@ -201,8 +204,8 @@
 
   function draw() {
     el("frameworks").replaceChildren(...data.frameworks.map(section));
-    el("access-problem").hidden = data.carried.source !== "refused";
-    el("access-problem").textContent = data.carried.source === "refused"
+    el("frameworks-problem").hidden = data.carried.source !== "refused";
+    el("frameworks-problem").textContent = data.carried.source === "refused"
       ? `The carried frameworks cannot be read: ${data.carried.refusal}` : "";
     panel();
   }
@@ -224,12 +227,12 @@
 
   // The confirmation of a save that the check passed: each change with its
   // value now and after the save. The check gives the audience now of each
-  // access rule; then each stored key that the save deletes, which the
+  // restriction; then each stored key that the save deletes, which the
   // person ticks before the save runs.
   function confirmSave(checked) {
     const items = [
       ...[...carriedChanges].map(([name, on]) => `${name}: ${carriedWord(!on)} → ${carriedWord(on)}`),
-      ...checked.access.map((entry) => `${entry.framework}: ${accessWords(entry.before)} → ${accessWords(entry.after)}`),
+      ...checked.restrictions.map((entry) => `${entry.framework}: ${restrictionWords(entry.before)} → ${restrictionWords(entry.after)}`),
     ].map((text) => h("li", {}, text));
     const deletes = checked.deletions.length > 0;
     return confirmAction({
@@ -263,7 +266,7 @@
     panel();
     let cancelled = false;
     try {
-      const body = { revision: data.revision, access: Object.fromEntries(accessChanges), confirmed_deletions: [] };
+      const body = { revision: data.revision, restrictions: Object.fromEntries(restrictionChanges), confirmed_deletions: [] };
       if (carriedChanges.size) body.carried = data.frameworks.map((framework) => framework.name).filter(carried);
       const checkResponse = await post("/frameworks/check", body);
       if (!checkResponse || await recentLogin.refused(checkResponse, save)) return;
@@ -272,7 +275,7 @@
         showErrors(checked, checkResponse.status);
         return;
       }
-      if (!Array.isArray(checked?.access) || !Array.isArray(checked?.deletions)) {
+      if (!Array.isArray(checked?.restrictions) || !Array.isArray(checked?.deletions)) {
         showErrors({ message: "The page could not read the answer of the check. Try again." });
         return;
       }
@@ -291,7 +294,7 @@
       }
       data = payload.frameworks;
       carriedChanges.clear();
-      accessChanges.clear();
+      restrictionChanges.clear();
       el("save-status").textContent = "Saved. A change applies when a run starts.";
       el("save-status").hidden = false;
     } finally {
@@ -306,7 +309,7 @@
   function discard() {
     if (saving) return;
     carriedChanges.clear();
-    accessChanges.clear();
+    restrictionChanges.clear();
     el("save-errors").hidden = true;
     draw();
   }
@@ -315,8 +318,8 @@
     const answer = await fetch("/frameworks/list");
     const read = answer.ok ? await jsonOf(answer) : null;
     if (!read) {
-      el("access-problem").textContent = await messageOf(answer, "The frameworks could not be read.");
-      el("access-problem").hidden = false;
+      el("frameworks-problem").textContent = await messageOf(answer, "The frameworks could not be read.");
+      el("frameworks-problem").hidden = false;
       return;
     }
     data = read;

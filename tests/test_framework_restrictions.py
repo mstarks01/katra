@@ -117,11 +117,11 @@ def as_member(client, store, owner_id: str = MEMBER) -> None:
 
 
 def save_access(client, access: dict):
-    """A save of the Frameworks page that changes only access rules."""
+    """A save of the Frameworks page that changes only restrictions."""
     revision = client.get("/frameworks/list").json()["revision"]
     return client.post(
         "/frameworks",
-        json={"revision": revision, "access": access},
+        json={"revision": revision, "restrictions": access},
         headers=SAME_ORIGIN,
     )
 
@@ -134,7 +134,7 @@ def restrict(client, name=RESTRICTED, teams=(), accounts=()):
     return answer.json()["frameworks"]
 
 
-def cards(client) -> list[dict]:
+def sections(client) -> list[dict]:
     """The entry of each framework of the Frameworks page."""
     return client.get("/frameworks/list").json()["frameworks"]
 
@@ -221,10 +221,12 @@ class TestTheFourPermissions:
 
 
 class TestARestriction:
-    def test_it_writes_an_audit_record_and_shows_on_its_card(self, web):
+    def test_it_writes_an_audit_record_and_shows_in_its_section(self, web):
         client, store = web
         restrict(client)
-        assert [(card["name"], card["restriction"]) for card in cards(client)] == [
+        assert [
+            (entry["name"], entry["restriction"]) for entry in sections(client)
+        ] == [
             (name, {"teams": [], "accounts": []} if name == RESTRICTED else None)
             for name in PACKAGES
         ]
@@ -504,7 +506,7 @@ def waiting(store, owner_id: str, surface: Surface) -> JobRecord:
 def restrict_to(store, owner_id: str) -> None:
     """Restrict ``OPEN`` to the account ``owner_id``."""
     audience = Audience(teams=frozenset(), accounts=frozenset({owner_id}))
-    asyncio.run(store.audiences.change_access({OPEN: audience}, Actor()))
+    asyncio.run(store.audiences.change_restrictions({OPEN: audience}, Actor()))
 
 
 class TestAQueuedJob:
@@ -650,8 +652,8 @@ class TestARestrictionThatOutlivesItsFramework:
         with TestClient(app, base_url=SECURE) as client:
             restrict(client)
         with TestClient(app_over(tiers, store, (OPEN,)), base_url=SECURE) as client:
-            listed = cards(client)
-            assert [card["name"] for card in listed] == list(PACKAGES)
+            listed = sections(client)
+            assert [entry["name"] for entry in listed] == list(PACKAGES)
             assert RESTRICTED in asyncio.run(store.audiences.restrictions())
         with TestClient(app_over(tiers, store), base_url=SECURE) as client:
             as_member(client, store)
@@ -660,7 +662,7 @@ class TestARestrictionThatOutlivesItsFramework:
     def test_a_name_that_no_package_spells_still_loads(self):
         store = memory_store()
         empty = Audience(teams=frozenset(), accounts=frozenset())
-        asyncio.run(store.audiences.change_access({UNKNOWN: empty}, Actor()))
+        asyncio.run(store.audiences.change_restrictions({UNKNOWN: empty}, Actor()))
         assert asyncio.run(store.audiences.restrictions()) == {UNKNOWN: empty}
 
 
@@ -734,8 +736,8 @@ class TestATeam:
         restrict(client, teams=[team])
         deleted = client.delete(f"/teams/{team}", headers=SAME_ORIGIN)
         assert deleted.status_code == 204, deleted.text
-        [card] = [card for card in cards(client) if card["name"] == RESTRICTED]
-        assert card["restriction"] == {"teams": [], "accounts": []}
+        [entry] = [entry for entry in sections(client) if entry["name"] == RESTRICTED]
+        assert entry["restriction"] == {"teams": [], "accounts": []}
         [detail] = details(store, "team_deleted")
         assert detail["frameworks"] == [RESTRICTED]
         as_member(client, store)
@@ -771,7 +773,7 @@ class TestTwoChangesAtOnce:
                 ]
                 set_both = await asyncio.gather(
                     *(
-                        audiences.change_access({RESTRICTED: audience}, Actor())
+                        audiences.change_restrictions({RESTRICTED: audience}, Actor())
                         for audience in each
                     )
                 )
@@ -1527,7 +1529,7 @@ class TestV1:
     def test_a_machine_account_outside_the_audience_gets_the_422(self):
         store = memory_store("alice")
         empty = Audience(teams=frozenset(), accounts=frozenset())
-        asyncio.run(store.audiences.change_access({RESTRICTED: empty}, Actor()))
+        asyncio.run(store.audiences.change_restrictions({RESTRICTED: empty}, Actor()))
         client = self.client(store)
         refused = client.post(
             "/v1/jobs",
@@ -1545,7 +1547,9 @@ class TestV1:
         team_id, _ = made
         asyncio.run(store.audiences.add_member(team_id, "alice", Actor()))
         audience = Audience(teams=frozenset({team_id}), accounts=frozenset())
-        asyncio.run(store.audiences.change_access({RESTRICTED: audience}, Actor()))
+        asyncio.run(
+            store.audiences.change_restrictions({RESTRICTED: audience}, Actor())
+        )
         client = self.client(store)
         started = client.post(
             "/v1/jobs",

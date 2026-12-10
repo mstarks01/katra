@@ -9180,7 +9180,7 @@ def test_a_member_s_hostile_fields_run_no_script_on_an_administrator_s_pages(
               await fetch(`/teams/${team}/members/bob`, {method: "PUT"});
               const {revision} = await (await fetch("/frameworks/list")).json();
               return (await fetch("/frameworks", {method: "POST", headers: send,
-                body: JSON.stringify({revision, access: {[framework]: {
+                body: JSON.stringify({revision, restrictions: {[framework]: {
                 teams: [team], accounts: ["bob"]}}})})).status;
             }""",
             [HOSTILE, CARRIED[-1]],
@@ -10042,13 +10042,13 @@ def test_an_add_of_a_passkey_already_on_the_device_gets_a_plain_message(
     )
 
 
-#: A save of the Frameworks page that changes the access rule of one
+#: A save of the Frameworks page that changes the restriction of one
 #: framework, from a page of the app; it gives the status of the answer.
 SAVE_ACCESS = """async ([framework, audience]) => {
   const {revision} = await (await fetch("/frameworks/list")).json();
   return (await fetch("/frameworks", {method: "POST",
     headers: {"Content-Type": "application/json"},
-    body: JSON.stringify({revision, access: {[framework]: audience}})})).status;
+    body: JSON.stringify({revision, restrictions: {[framework]: audience}})})).status;
 }"""
 
 
@@ -10075,7 +10075,7 @@ def test_the_frameworks_page_has_a_section_for_each_framework(page):
 
 
 def test_a_carried_switch_shows_and_hides_who_can_run_it(page):
-    """A framework that is not carried shows one line and no access rule; Undo
+    """A framework that is not carried shows one line and no restriction; Undo
     gives the switch back its saved state and the focus."""
     name = CARRIED[-1]
     _frameworks(page)
@@ -10120,7 +10120,7 @@ def test_only_some_teams_and_accounts_shows_the_picker_and_undo_drops_it(page):
 
 
 def test_one_save_confirms_both_kinds_of_change_and_writes_them(page):
-    """The save bar holds the carried switch and the access rule, and the
+    """The save bar holds the carried switch and the restriction, and the
     confirmation names each change as old → new (ADR 0171)."""
     dropped, kept = CARRIED[0], CARRIED[-1]
     _frameworks(page)
@@ -10236,7 +10236,7 @@ def test_a_member_with_no_framework_open_gets_no_submit_and_no_new_row(browser, 
     )
     empty = Audience(teams=frozenset(), accounts=frozenset())
     for name in CARRIED:
-        in_thread(gate.audiences.change_access({name: empty}, Actor()))
+        in_thread(gate.audiences.change_restrictions({name: empty}, Actor()))
     context = _new_context(browser, url)
     page = context.new_page()
     errors: list[str] = []

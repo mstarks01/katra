@@ -363,8 +363,8 @@ def _values(
 def setting_value(
     process_env: Mapping[str, str], stored: StoredSettings, key: str
 ) -> dict[str, Any]:
-    """The value of the setting ``key`` as the Settings page shows it, with
-    its source, the shipped value or the refusal of its file, and the
+    """The value of the setting ``key`` in the form of a row of the Settings
+    page (:func:`_value`), with its source, the shipped value or the refusal of its file, and the
     variable that the process environment sets. The Frameworks page reads
     the carried frameworks here."""
     page = _known(stored.values)

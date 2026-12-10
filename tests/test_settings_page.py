@@ -268,9 +268,9 @@ class TestTheExamples:
 
     def test_each_free_text_field_has_one(self):
         """A key field, a choice, a field whose empty state has a meaning
-        (``unset``) and a row that another page shows have none. A setting that no value passes has none: the
-        upstreams of a vendor that routes to one provider and the
-        charges of a vendor with one charge mode."""
+        (``unset``) and a row that another page shows have none. A setting
+        that no value passes has none: the upstreams of a vendor that routes
+        to one provider and the charges of a vendor with one charge mode."""
         no_example = {
             f"upstreams.{name}"
             for name, vendor in VENDORS.items()

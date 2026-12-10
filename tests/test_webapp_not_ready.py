@@ -135,6 +135,22 @@ class TestAnAdministrator:
         assert [entry["name"] for entry in listed.json()["frameworks"]] == list(
             PACKAGES
         )
+        body = {"revision": listed.json()["revision"]}
+        saved = empty.post(
+            "/frameworks",
+            json=body | {"restrictions": {name: None for name in PACKAGES}},
+            headers=SAME_ORIGIN,
+        )
+        checked = empty.post(
+            "/frameworks/check",
+            json=body | {"carried": list(PACKAGES)},
+            headers=SAME_ORIGIN,
+        )
+        assert saved.status_code == 200, saved.text
+        # The check of the carried frameworks builds the Deployment, and
+        # answers with the refusal of the build, never "not ready".
+        assert checked.status_code in (200, 422), checked.text
+        assert "not-ready" not in checked.text
 
     def test_the_form_page_gives_the_diagnostic(self, empty):
         page = html(empty, "/")

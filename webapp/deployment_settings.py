@@ -268,10 +268,11 @@ class DeploymentSettings:
 
     async def setting(self, key: str) -> tuple[int, dict[str, Any]]:
         """The settings revision, and the value of the Deployment Setting
-        ``key`` with its source, as the Settings page shows it
-        (:func:`~webapp.settings_view.setting_value`)."""
+        ``key`` with its source (:func:`~webapp.settings_view.setting_value`)."""
         stored = await self._rows.read()
-        return stored.revision, setting_value(self._process_env, stored, key)
+        # The value can read a shipped TOML file, so a thread reads it.
+        value = await asyncio.to_thread(setting_value, self._process_env, stored, key)
+        return stored.revision, value
 
     async def reset_lost_secrets(self, actor: Actor) -> bool:
         """Clear each vendor key and each client secret, and the stored key

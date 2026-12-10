@@ -1165,7 +1165,7 @@ engine is empty. The path `/framework-access` also opens this page.
 Each change on the Frameworks page waits in the save bar, with "Unsaved", the
 saved value and Undo. "Check and save" runs a check that writes nothing, then
 shows each change as old → new. The save writes the carried frameworks and
-each access rule in one transaction, or writes nothing (ADR 0171). A save that
+each restriction in one transaction, or writes nothing (ADR 0171). A save that
 changes the carried frameworks also needs the permission to change the
 Settings, and it runs the check of a Settings save. The process environment
 can set the carried frameworks: then the switches are locked and show the
@@ -1623,7 +1623,7 @@ menu, and it takes the Deployment entries from `SECTIONS`.
 An administration page asks before you leave it with unsaved changes. The
 unsaved changes are the changed rows and removals of the Settings page, the
 name of a new Team, a changed Team name, a changed role or limit on the page of
-one account, each changed switch and access rule of the Frameworks page, and
+one account, each changed switch and restriction of the Frameworks page, and
 the changed
 fields of an open form: an OIDC source, an Invitation or a Machine Account.
 While a change waits, a link to another page of the app and "Log out" open the

@@ -5,14 +5,14 @@ Deployment carries it, and who can run it. Its data reads the store and the
 settings rows, never the cell, so the page works while the Deployment does
 not load (ADR 0152).
 
-One save holds the carried frameworks and the access rules. The check
+One save holds the carried frameworks and the restrictions. The check
 (``POST /frameworks/check``) writes nothing and gives each change with its
 value now. The save (``POST /frameworks``) writes the carried frameworks and
-the access rules in one transaction, or writes nothing. A save that changes
+the restrictions in one transaction, or writes nothing. A save that changes
 the carried frameworks also needs ``settings.change``, and runs the check and
 the swap of each Settings save (:mod:`webapp.settings_save`). Each part writes
 its own Audit Record: ``settings_changed``, and ``restriction_changed`` or
-``restriction_removed`` for each framework whose access rule changes.
+``restriction_removed`` for each framework whose restriction changes.
 """
 
 from __future__ import annotations
@@ -26,11 +26,11 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from katra.account_model import Audience
 from katra.audiences import (
-    AccessChanges,
-    AccessRefused,
     AudienceRefusal,
+    RestrictionChanges,
+    RestrictionRefused,
     audience_detail,
-    write_access,
+    write_restrictions,
 )
 from katra.audit import emit
 from katra.authorization import caller_of
@@ -71,8 +71,8 @@ class _Audience(BaseModel):
 
 class _FrameworksSave(BaseModel):
     """One save of the Frameworks page. ``carried`` is the new carried set,
-    or ``None`` where the save does not change it. ``access`` holds the new
-    audience of each framework whose access rule changes, or ``None`` for
+    or ``None`` where the save does not change it. ``restrictions`` holds the new
+    audience of each framework whose restriction changes, or ``None`` for
     "every account". ``revision`` is the settings revision that the page
     loaded, and ``confirmed_deletions`` names the stored keys that the
     administrator confirms the save deletes, as on the Settings page."""
@@ -81,17 +81,17 @@ class _FrameworksSave(BaseModel):
 
     revision: int
     carried: list[FrameworkName] | None = None
-    access: dict[FrameworkName, _Audience | None] = Field(default_factory=dict)
-    confirmed_deletions: list[str] = Field(default_factory=list, max_length=64)
+    restrictions: dict[FrameworkName, _Audience | None] = Field(default_factory=dict)
+    confirmed_deletions: list[str] = Field(default_factory=list)
 
-    def access_changes(self) -> AccessChanges:
+    def restriction_changes(self) -> RestrictionChanges:
         return {
             name: None
             if audience is None
             else Audience(
                 teams=frozenset(audience.teams), accounts=frozenset(audience.accounts)
             )
-            for name, audience in self.access.items()
+            for name, audience in self.restrictions.items()
         }
 
     def settings_save(self) -> Save | None:
@@ -110,13 +110,13 @@ class _FrameworksSave(BaseModel):
 
 _BODY_RULE = (
     "Send a 'revision' number, an optional 'carried' list of framework names,"
-    " an 'access' object of framework names, each with null or a 'teams' list"
+    " a 'restrictions' object of framework names, each with null or a 'teams' list"
     f" and an 'accounts' list of at most {MAX_AUDIENCE_ENTRIES} IDs, and a"
     " 'confirmed_deletions' list."
 )
 
 
-def _refused_access(refusal: AudienceRefusal) -> Response:
+def _refused_restriction(refusal: AudienceRefusal) -> Response:
     _, message = REFUSED[refusal]
     return json_message(422, f"The frameworks were not saved. {message}")
 
@@ -164,23 +164,25 @@ def add_frameworks_routes(app: FastAPI, settings: DeploymentSettings) -> None:
     @app.get("/frameworks/list")
     async def frameworks_list(request: Request) -> Response:
         """One entry for each framework of the registry with its restriction
-        or ``None``, the carried frameworks as the Settings page shows them
-        with the settings revision, and the Teams and accounts that an
+        or ``None``, the value of the carried frameworks with its source
+        (:func:`~webapp.settings_view.setting_value`) and the settings
+        revision, and the Teams and accounts that an
         audience can hold."""
         return JSONResponse(await page_data(request))
 
     @app.post("/frameworks/check")
     async def check_frameworks(request: Request) -> Response:
-        """Check a save and write nothing: the audience now of each framework
-        whose access rule the save changes, and the effects of a change of
-        the carried frameworks, as the check of a Settings save gives them.
+        """Check a save and write nothing: the audience now and after the save
+        of each framework whose restriction the save changes, and each stored
+        key that a change of the carried frameworks deletes, as the check of a
+        Settings save gives it.
         A refused check is a 422, and a settings revision that moved is a
         409."""
         body = await read_save(request)
         audiences = access(request).audiences
-        changes = body.access_changes()
-        if refusal := await audiences.access_refusal(changes):
-            return _refused_access(refusal)
+        changes = body.restriction_changes()
+        if refusal := await audiences.restriction_refusal(changes):
+            return _refused_restriction(refusal)
         checked = Checked((), {}, ())
         if (save := body.settings_save()) is not None:
             match await settings.check(save):
@@ -190,44 +192,49 @@ def add_frameworks_routes(app: FastAPI, settings: DeploymentSettings) -> None:
                     return refused_save(found)
                 case Checked() as checked:
                     pass
-        restrictions = await audiences.restrictions()
-        answer = checked_answer(checked)
+        stored = await audiences.restrictions()
         return JSONResponse(
-            answer
-            | {
-                "access": [
+            {
+                "deletions": checked_answer(checked)["deletions"],
+                # A change that the store already holds writes nothing.
+                "restrictions": [
                     {
                         "framework": name,
-                        "before": audience_detail(restrictions.get(name)),
+                        "before": audience_detail(stored.get(name)),
                         "after": audience_detail(after),
                     }
                     for name, after in changes.items()
-                ]
+                    if stored.get(name) != after
+                ],
             }
         )
 
     @app.post("/frameworks")
     async def save_frameworks(request: Request) -> Response:
-        """Write a save: the carried frameworks and each access rule, in one
+        """Write a save: the carried frameworks and each restriction, in one
         transaction, or nothing (ADR 0171). A save that changes the carried
         frameworks runs the check and the swap of a Settings save, and its
         refusals and its 409 are the same. The response holds the new page
         data."""
         body = await read_save(request)
         actor = caller_of(request).actor
-        changes = body.access_changes()
+        changes = body.restriction_changes()
         save = body.settings_save()
         if save is None:
-            made = await access(request).audiences.change_access(changes, actor)
+            made = await access(request).audiences.change_restrictions(changes, actor)
             if not isinstance(made, list):
-                return _refused_access(made)
+                return _refused_restriction(made)
             emit(made)
             return JSONResponse({"frameworks": await page_data(request)})
-        also = partial(write_access, changes=changes, actor=actor) if changes else None
+        also = (
+            partial(write_restrictions, changes=changes, actor=actor)
+            if changes
+            else None
+        )
         try:
             outcome = await settings.apply(save, actor, also)
-        except AccessRefused as exc:
-            return _refused_access(exc.refusal)
+        except RestrictionRefused as exc:
+            return _refused_restriction(exc.refusal)
         except SecretKeyNotMade as exc:
             return json_message(500, str(exc))
         match outcome:

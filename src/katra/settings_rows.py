@@ -17,7 +17,7 @@ The rules this module keeps:
   reads the stored key ID in its transaction and refuses with
   :class:`KeyMismatch` where it is not the ID of the encrypting key.
 * **A save writes its other rows in its own transaction.** The save of the
-  Frameworks page writes the carried frameworks and the access rules
+  Frameworks page writes the carried frameworks and the restrictions
   together, or neither (ADR 0171).
 * **A key change and a reset each run in one transaction** and write one
   Audit Record.

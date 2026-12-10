@@ -1,4 +1,4 @@
-# 171. The Frameworks page saves the carried set and the access rules in one transaction
+# 171. The Frameworks page saves the carried set and the restrictions in one transaction
 
 - **Status**: accepted
 - **Date**: 2026-12-10
@@ -28,7 +28,7 @@ would leave a state that the administrator never confirmed.
 
 ## Decision
 
-**One save writes the carried set and each access rule in one transaction,
+**One save writes the carried set and each restriction in one transaction,
 or writes nothing.** `POST /frameworks` takes the settings revision that the
 page loaded, the new carried set or no carried change, and the new access
 rule of each framework that changes: an audience, or `null` for "every
@@ -37,7 +37,7 @@ save, under the lock of the cell (`webapp.settings_save.apply_save`). The
 transaction of `SettingsRows.save` then writes the settings row, the revision
 and the `settings_changed` record, and after them each restriction and its
 `restriction_changed` or `restriction_removed` record
-(`katra.audiences.write_access`). A refusal in the second write raises, and
+(`katra.audiences.write_restrictions`). A refusal in the second write raises, and
 the whole transaction rolls back; the swap does not run. A save of access
 rules alone writes them in one transaction of the audience store, and keeps
 the settings revision.
@@ -49,7 +49,7 @@ no revision, so another open Settings page does not get a needless conflict.
 **The check writes nothing and gives each change with its value now.**
 `POST /frameworks/check` checks each audience against the stored Teams and
 accounts, runs the check of a Settings save for a carried change, and gives
-the audience now of each access rule that changes, with the effects of the
+the audience now of each restriction that changes, with the effects of the
 Settings check. The page shows each change as old → new before the save.
 
 **A carried change also needs `settings.change`.** The route row of the save
@@ -68,13 +68,13 @@ Deployment is empty. This amends ADR 0152, where the framework page answered
 name of `FRAMEWORK_NAMES`, carried or not. A save refuses a framework name
 that the registry does not hold. A restriction of a framework that the
 deployment does not carry stays, as ADR 0148 decides, and the page shows no
-access rule for that framework.
+"Who can run it" for that framework.
 
 **"Every account" removes the restriction.** It is the one action that opens
 a restricted framework again, in place of "Remove the restriction". The save
 confirmation shows it as "Only … → Every account".
 
-**An access rule has no revision.** A save names the settings revision, so a
+**A restriction has no revision.** A save names the settings revision, so a
 carried change over a newer settings save is a `409`. Two saves of one access
 rule keep the last one, as the separate writes did before.
 
@@ -88,5 +88,5 @@ Code decides each part of this rule. No model decides any part of it.
 - **The restrictions as settings rows.** Rejected: a restriction is keyed by a
   framework name that can outlive the registry (ADR 0148), and the audience
   references Teams and accounts by foreign key.
-- **A revision for the access rules.** Rejected for now: no earlier page had
+- **A revision for the restrictions.** Rejected for now: no earlier page had
   one, and the page reads the audience now in the check.
