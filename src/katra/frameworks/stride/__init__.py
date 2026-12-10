@@ -247,7 +247,7 @@ def _element_categories() -> ElementCategories:
 
 STRIDE = FrameworkPackage(
     name="stride",
-    display_name="STRIDE threat modeling",
+    display_name="STRIDE",
     version=STRIDE_VERSION,
     lanes=STRIDE_CATEGORIES,
     rules=RULES,

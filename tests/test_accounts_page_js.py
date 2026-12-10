@@ -67,7 +67,7 @@ const listed = {
 };
 const teamed = {
   teams: [
-    { id: "t1", name: "AppSec", members: ["person"], frameworks: [{ name: "asvs", display_name: "OWASP ASVS 5.0.0" }] },
+    { id: "t1", name: "AppSec", members: ["person"], frameworks: [{ name: "asvs", display_name: "OWASP ASVS" }] },
     { id: "t2", name: "<b>Ops</b>", members: ["person", "bot"], frameworks: [] },
   ],
 };
@@ -168,7 +168,7 @@ setImmediate(() => {
   const facts = (team) => team.children[2].children;
   const [link] = facts(appsec)[3].children;
   assert.deepStrictEqual([link.tag, link.textContent, link.href],
-    ["a", "OWASP ASVS 5.0.0", "/frameworks#framework-asvs"]);
+    ["a", "OWASP ASVS", "/frameworks#framework-asvs"]);
   assert.strictEqual(facts(ops)[3].children[0].textContent, "No restriction names this Team.");
   const [name] = ops.children[0].children;
   assert.deepStrictEqual([name.tag, name.textContent], ["h2", "<b>Ops</b>"]);

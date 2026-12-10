@@ -1223,7 +1223,7 @@ changes. The delete runs only when you confirm it. The accounts and their work
 stay.
 
 Each page shows a framework by the display name of its Framework Package,
-such as "STRIDE threat modeling" and "OWASP ASVS 5.0.0". URLs, anchors, form
+such as "STRIDE" and "OWASP ASVS". The name holds no version. URLs, anchors, form
 values, stored rows and the API keep the registry name, such as `stride`.
 
 **Frameworks** (`/frameworks`) shows one section for each framework of the
