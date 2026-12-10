@@ -322,10 +322,11 @@
     draw();
   }
 
-  // The save bar covers the bottom of the window, so the page keeps its
-  // height clear when it scrolls a framework into view.
-  const saveBar = el("save-bar");
-  new ResizeObserver(() => document.documentElement.style.setProperty("--save-bar-height", `${saveBar.offsetHeight}px`)).observe(saveBar);
+  // The save dock (the save status and the save bar) covers the bottom of
+  // the window, so the page keeps its height clear when it scrolls a
+  // framework into view.
+  const saveDock = el("save-dock");
+  new ResizeObserver(() => document.documentElement.style.setProperty("--save-dock-height", `${saveDock.offsetHeight}px`)).observe(saveDock);
   el("save-changes").addEventListener("click", save);
   el("discard-changes").addEventListener("click", discard);
   leaveGuard.watch(unsavedCount);

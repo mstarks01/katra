@@ -126,6 +126,7 @@ function change(row, value) {
   if (unchanged) changes.delete(row.key);
   else changes.set(row.key, value);
   document.getElementById("save-errors").hidden = true;
+  document.getElementById("save-status").hidden = true;
   showState(row);
   showWarnings();
   panel();
@@ -1254,6 +1255,7 @@ function banners() {
           button.addEventListener("click", () => {
             removals.add(row.key);
             button.disabled = true;
+            document.getElementById("save-status").hidden = true;
             panel();
           });
           return h("li", {}, h("code", {}, row.key), " ", button);
@@ -1284,11 +1286,11 @@ function markSectionInView() {
   }
 }
 
-// The save bar covers the bottom of the window, so the page keeps its height
-// clear when it scrolls a row into view: a row that a link or the focus
-// reaches stays above the bar.
-const saveBar = document.getElementById("save-bar");
-new ResizeObserver(() => document.documentElement.style.setProperty("--save-bar-height", `${saveBar.offsetHeight}px`)).observe(saveBar);
+// The save dock (the save status and the save bar) covers the bottom of the
+// window, so the page keeps its height clear when it scrolls a row into view:
+// a row that a link or the focus reaches stays above the dock.
+const saveDock = document.getElementById("save-dock");
+new ResizeObserver(() => document.documentElement.style.setProperty("--save-dock-height", `${saveDock.offsetHeight}px`)).observe(saveDock);
 document.getElementById("settings-search").addEventListener("input", () => fill());
 document.getElementById("save-changes").addEventListener("click", save);
 document.getElementById("discard-changes").addEventListener("click", discard);
