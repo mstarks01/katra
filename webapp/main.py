@@ -575,7 +575,7 @@ def _categories_json(table: ElementCategories) -> dict[str, object]:
 def _categories_attribute(table: ElementCategories | None) -> str:
     """The ``data-element-categories`` attribute of the box of a package, with
     the package's table as JSON, or nothing where the package has no table.
-    The diagram review of the form (``form_diagrams.js``) reads it."""
+    The review step of the form (``form_diagrams.js``) reads it."""
     if table is None:
         return ""
     return f' data-element-categories="{escape(json.dumps(_categories_json(table)))}"'

@@ -1,36 +1,54 @@
-// The diagram images of the analysis form (ADR 0164).
+// The diagram images of the analysis form, and the review step (ADR 0164).
 //
 // One list holds every diagram of the form: the Mermaid upload, each image of
-// the direct upload, and each image from Files. Each image row has a state:
-// Reading, Failed, Review or Confirmed, or Missing where its reading is gone.
-// The person opens the review of one row at a time, in any order, through
-// reading_review.js, and can open a confirmed row again. "Prepare analysis"
-// waits until each image row is confirmed or removed.
+// the direct upload, and each image from Files. The form shows one status
+// line for each image and no editor. A direct upload goes to the service,
+// which checks and keeps the image and makes no model call.
 //
-// A direct upload's image goes to the service, which checks and keeps it
-// under a reading ID. The list then starts its reading, and asks for the
-// state of the reading until the call ends. A Files image enters the list with the state of its
-// Files reading, and its confirm writes to the Files row. The submission
-// sends the reading ID of each image row in the order of the list, and the
-// server labels each one. Every name and message lands as text.
+// "Prepare analysis" on a form that holds an image opens the review step: a
+// full view of the page with its own history entry, so the Back button
+// returns to the form. The step starts the reading of each image that is not
+// read, shows "Reading" for each one, then the reading editor of each image
+// in turn, through reading_review.js. When each image is confirmed or
+// removed, the step starts the analysis. The step asks the service for the
+// state of each image when it opens, and starts only the reading of an image
+// that is not read, so a reload or a second open never reads an image twice.
+// The server analyses only confirmed readings.
+//
+// A Files image enters the list with the state of its Files reading, and its
+// confirm writes to the Files row. The submission sends the reading ID of
+// each image row in the order of the list, and the server labels each one.
+// Every name and message lands as text.
 const formDiagrams = (() => {
   const el = (id) => document.getElementById(id);
   const IMAGES = JSON.parse(el("diagram_images").textContent);
-  // How long the list waits between two asks for the state of a reading.
+  // How long the page waits between two asks for the state of a reading.
   const ASK_EVERY_MS = 1500;
+  // The words of each state of an image row:
+  // - checking: the upload is in flight;
+  // - refused: the service refused the upload, with its reason;
+  // - unread: the service holds the image, and no reading started;
+  // - reading: the reading runs;
+  // - failed: the reading failed, with its reason;
+  // - review: the reading is a draft to check;
+  // - confirmed: the reading is confirmed;
+  // - missing: the service no longer holds the image or its reading.
   const STATE_WORDS = {
+    checking: "Checking the image.",
+    refused: "Failed",
+    unread: "Stored. A model reads it after you select Prepare analysis.",
     reading: "Reading the image. This can take a minute.",
-    review: "Needs review",
-    confirmed: "Confirmed",
     failed: "Failed",
+    review: "To check",
+    confirmed: "Confirmed",
     missing: "Missing: this diagram expired or was deleted. Add the image again.",
   };
   // The states that hold back "Prepare analysis", each with its words in the
-  // line under it, in the order of that line.
+  // line under it, in the order of that line. The review step takes each
+  // other state.
   const WAIT_WORDS = {
-    reading: "reading",
-    review: "to review",
-    failed: "failed",
+    checking: "being checked",
+    refused: "failed",
     missing: "missing",
   };
   const WAITING = new Set(Object.keys(WAIT_WORDS));
@@ -43,6 +61,21 @@ const formDiagrams = (() => {
   let timer = null;
   let changed = () => {};
   let mermaid = () => false;
+  // The start of the analysis, which first_run.js gives. Its promise gives
+  // whether the analysis started.
+  let startAnalysis = async () => false;
+  // Whether the form passes the checks of "Prepare analysis", which
+  // first_run.js gives: every way into the step runs them.
+  let canEnter = () => false;
+  // What a 401 of the service starts: the login, with the form kept.
+  let sessionEnded = () => {};
+  // What the leave of the step runs on the form.
+  let left = () => {};
+  // Whether the review step shows, whether it started the analysis, and
+  // whether the person confirmed or removed an image in it.
+  let stepOpen = false;
+  let started = false;
+  let acted = false;
 
   // The table of threat categories of each ticked framework that has one,
   // which the server writes on its box: the review shows the categories of
@@ -62,28 +95,65 @@ const formDiagrams = (() => {
     node.addEventListener("click", onClick);
     return node;
   };
+  // A request of the list. A 401 goes to the login, as the start of the
+  // analysis does, so the form and each confirm stay kept.
+  const request = async (method, url, body, fallback) => {
+    const answer = await readingRequest(method, url, body, fallback);
+    if (answer.status === 401) sessionEnded();
+    return answer;
+  };
+  const wordsOf = (row) => (row.message ? `${STATE_WORDS[row.state]}: ${row.message}` : STATE_WORDS[row.state]);
 
-  // ---- the list ----
+  // ---- the list of the form ----
 
   // How many image rows hold back "Prepare analysis".
   const waitingCount = () => rows.filter((row) => WAITING.has(row.state)).length;
 
-  const draw = () => {
-    const list = el("diagram-rows");
-    const lines = rows.map((row) => {
-      const line = document.createElement("li");
-      line.className = "hint diagram-row";
-      const words = row.state === "failed" ? `Failed: ${row.message}` : STATE_WORDS[row.state];
-      line.append(`Diagram: ${row.name} · ${words} `);
-      if (row.state === "review" || row.state === "confirmed") {
-        line.append(button(row.state === "review" ? "Review" : "Open", () => openReview(row)), " ");
+  // Draw a line for each row into `list`, after the nodes `lead`. Each row
+  // keeps its line, and a line changes only where its words or its buttons
+  // change, so a poll keeps the focus on a button. `describe(row)` gives the
+  // words and the buttons, as [label, onClick] pairs.
+  const syncLines = (list, lead, lines, describe) => {
+    for (const row of [...lines.keys()]) if (!rows.includes(row)) lines.delete(row);
+    const nodes = rows.map((row) => {
+      const { text, actions } = describe(row);
+      let line = lines.get(row);
+      if (!line) {
+        const node = document.createElement("li");
+        node.className = "hint diagram-row";
+        const words = document.createElement("span");
+        const buttons = document.createElement("span");
+        node.append(words, buttons);
+        line = { node, words, buttons, text: null, labels: null };
+        lines.set(row, line);
       }
-      line.append(button("Remove", () => remove(row)));
-      return line;
+      if (line.text !== text) {
+        line.words.textContent = text;
+        line.text = text;
+      }
+      const labels = actions.map(([label]) => label).join("|");
+      if (line.labels !== labels) {
+        line.buttons.replaceChildren(...actions.flatMap(([label, onClick]) => [" ", button(label, onClick)]));
+        line.labels = labels;
+      }
+      return line.node;
     });
+    const wanted = [...lead, ...nodes];
+    const current = [...list.children];
+    if (wanted.length !== current.length || wanted.some((node, at) => node !== current[at])) {
+      list.replaceChildren(...wanted);
+    }
+  };
+  const formLines = new Map();
+  const stepLines = new Map();
+
+  const drawForm = () => {
     // The Mermaid upload's row stays first.
-    list.replaceChildren(el("diagram-note"), ...lines);
-    list.hidden = !rows.length && !mermaid();
+    syncLines(el("diagram-rows"), [el("diagram-note")], formLines, (row) => ({
+      text: `Diagram: ${row.name} · ${wordsOf(row)}`,
+      actions: [["Remove", () => remove(row)]],
+    }));
+    el("diagram-rows").hidden = !rows.length && !mermaid();
     const waiting = waitingCount();
     const counts = Object.entries(WAIT_WORDS)
       .map(([state, words]) => [rows.filter((row) => row.state === state).length, words])
@@ -92,6 +162,28 @@ const formDiagrams = (() => {
     const hint = el("diagram-wait");
     hint.textContent = `${waiting === 1 ? "1 diagram is" : `${waiting} diagrams are`} not ready: ${counts.join(", ")}.`;
     hint.hidden = !waiting;
+  };
+
+  // ---- the list of the review step ----
+
+  const drawStep = () => {
+    syncLines(el("review-rows"), [], stepLines, (row) => ({
+      text: `${row.name} · ${wordsOf(row)}`,
+      actions: [
+        ...(row.state === "failed" ? [["Read again", () => read(row, "retry")]] : []),
+        ...(row.state === "review" ? [["Check", () => openReview(row)]] : []),
+        ...(row.state === "confirmed" ? [["Open", () => openReview(row)]] : []),
+        ["Remove", () => remove(row)],
+      ],
+    }));
+    // Each image is confirmed, and no confirm or remove of the step started
+    // the analysis: the person starts it.
+    el("review-start").hidden = started || !rows.length || rows.some((row) => row.state !== "confirmed");
+  };
+
+  const draw = () => {
+    drawForm();
+    if (stepOpen) drawStep();
     changed();
   };
 
@@ -104,22 +196,12 @@ const formDiagrams = (() => {
 
   // ---- the state of each reading ----
 
-  // A direct row: ask the service for the state of its reading. A stored
-  // image starts its reading.
-  const askDirect = async (row) => {
-    let asked = await readingRequest("GET", directUrl(row), undefined, "");
-    if (!rows.includes(row)) return;
-    if (!asked.error && asked.body.state === "unread") {
-      asked = await readingRequest("POST", `${directUrl(row)}/read`, undefined, "The service did not start the reading.");
-      if (!rows.includes(row)) return;
-      if (asked.error && asked.status !== 404) {
-        setState(row, "failed", asked.error);
-        return;
-      }
-    }
+  // Apply the service's answer about a direct row: its state, or its row.
+  // A lost answer keeps the state.
+  const fromDirect = (row, asked) => {
     if (asked.status === 404) setState(row, "missing");
     else if (asked.error) return;
-    else if (asked.body.state === "reading") setState(row, "reading");
+    else if (asked.body.state === "unread" || asked.body.state === "reading") setState(row, asked.body.state);
     else if (asked.body.state === "failed") setState(row, "failed", refusalMessage(asked.body) ?? "The service did not read this image.");
     else {
       row.reading = asked.body;
@@ -127,27 +209,88 @@ const formDiagrams = (() => {
     }
   };
 
-  // A Files row: the state of the file's readings, as the Files list gives
-  // it. With a confirmed reading and a draft, the form uses the confirmed one.
-  const fromFile = (row, file) => {
-    if (!file) setState(row, "missing");
-    else if (file.readings.confirmed) {
-      row.readingId = file.readings.confirmed;
-      setState(row, "confirmed");
-    } else if (file.readings.draft) {
-      row.readingId = file.readings.draft;
-      setState(row, "review");
-    } else setState(row, "failed", "This image has no reading. Open its review in Files to read it.");
+  // Apply the service's answer about a Files row. With a confirmed reading,
+  // the form uses it, also beside a draft or a reading that runs.
+  const fromFileView = (row, asked) => {
+    if (asked.status === 404) setState(row, "missing");
+    else if (asked.error) return;
+    else {
+      const view = asked.body;
+      const confirmed = view.readings.find((each) => each.state === "confirmed");
+      const reading = confirmed || view.readings.find((each) => each.state === "draft");
+      if (!confirmed && view.state === "failed") setState(row, "failed", refusalMessage(view) ?? "The service did not read this image.");
+      else if (!confirmed && (view.state === "unread" || view.state === "reading")) setState(row, view.state);
+      else {
+        row.readingId = reading.id;
+        row.reading = reading;
+        setState(row, reading.state === "confirmed" ? "confirmed" : "review");
+      }
+    }
   };
 
-  const ask = async () => {
-    timer = null;
-    await Promise.all(rows.filter((row) => row.source === "direct" && row.state === "reading").map(askDirect));
+  // Ask the service for the state of a row.
+  const askRow = async (row) => {
+    if (row.source === "direct") {
+      if (!row.readingId) return;
+      fromDirect(row, await request("GET", directUrl(row), undefined, ""));
+    } else fromFileView(row, await request("GET", `${filesBase(row)}/readings`, undefined, ""));
+  };
+
+  // The address of each start of a reading of a row: the first reading, or
+  // "Read again" after a failure.
+  const startUrl = (row, kind) => {
+    const first = kind === "first";
+    if (row.source === "direct") return first ? `${directUrl(row)}/read` : `${directUrl(row)}/read-again`;
+    return first ? `${filesBase(row)}/read` : `${filesBase(row)}/read-again`;
+  };
+
+  // Start the reading of a row. The service reads only from the states that
+  // its start rule gives for `kind`, and answers each other state as it is.
+  const read = async (row, kind) => {
+    const url = startUrl(row, kind);
+    setState(row, "reading");
+    draw();
+    const asked = await request("POST", url, undefined, "The service did not start the reading.");
+    if (!rows.includes(row)) return;
+    if (asked.error && asked.status !== 404) setState(row, "failed", asked.error);
+    else if (row.source === "direct") fromDirect(row, asked);
+    else fromFileView(row, asked);
     draw();
     schedule();
   };
+
+  // Ask again for each row whose reading runs, and in the step start each
+  // reading that the service says is not started.
+  const ask = async () => {
+    timer = null;
+    await Promise.all(rows.filter(asks).map(askRow));
+    await settle();
+  };
+  // A row whose reading runs, and a kept row whose state a lost answer left
+  // unknown, ask again. An upload in flight has nothing to ask for.
+  const asks = (row) => row.state === "reading"
+    || (row.state === "checking" && (row.source === "files" || row.readingId !== null));
   const schedule = () => {
-    if (!timer && rows.some((row) => row.state === "reading")) timer = setTimeout(ask, ASK_EVERY_MS);
+    if (!timer && rows.some(asks)) timer = setTimeout(ask, ASK_EVERY_MS);
+  };
+
+  // After a change of state: in the step, start each unread reading, open
+  // the next draft to check, and start the analysis once each image is
+  // confirmed or removed.
+  const settle = async () => {
+    draw();
+    schedule();
+    if (!stepOpen || started) return;
+    for (const row of rows.filter((each) => each.state === "unread")) read(row, "first");
+    const done = rows.every((row) => row.state === "confirmed");
+    if (done && acted) {
+      await finish();
+      return;
+    }
+    if (!open) {
+      const next = rows.find((row) => row.state === "review");
+      if (next) openReview(next);
+    }
   };
 
   // ---- the review ----
@@ -184,10 +327,10 @@ const formDiagrams = (() => {
   // from the file's readings.
   const readingOf = async (row) => {
     if (row.source === "direct") {
-      await askDirect(row);
+      await askRow(row);
       return { reading: row.reading || null, error: "" };
     }
-    const listed = await readingRequest("GET", `${filesBase(row)}/readings`, undefined,
+    const listed = await request("GET", `${filesBase(row)}/readings`, undefined,
       "Could not load the reading. Try again.");
     if (listed.error) return { reading: null, error: listed.error };
     return { reading: listed.body.readings.find((each) => each.id === row.readingId) || null, error: "" };
@@ -245,21 +388,92 @@ const formDiagrams = (() => {
       problem: say("diagram-review-problem"),
       notice: say("diagram-review-notice"),
       busy: () => {},
+      sessionEnded,
       confirmed: (done) => {
         row.readingId = done.id;
         row.reading = done;
         setState(row, "confirmed");
+        acted = true;
         // Only the review that sent the confirm closes.
         if (review === mounted) closeReview();
-        draw();
+        settle();
       },
     });
     review = mounted;
   };
 
-  // A tick or an untick of a framework shows or hides the categories in the
-  // open review.
-  el("frameworks")?.addEventListener("change", () => review?.showCategories(categories()));
+  // ---- the review step ----
+
+  // Start the analysis once. A refusal leaves the step for the form, which
+  // shows the reason.
+  const finish = async () => {
+    if (started) return;
+    started = true;
+    drawStep();
+    await closeReview(true);
+    if (await startAnalysis()) {
+      stepOpen = false;
+      return;
+    }
+    started = false;
+    leave();
+  };
+
+  // Open the review step, where the form passes the checks of "Prepare
+  // analysis". `push` gives the step its own history entry; a reload or a
+  // Forward is already on it. The promise gives whether the step opened.
+  const openStep = (push) => {
+    if (!rows.length || waitingCount() || !canEnter()) {
+      if (!push && history.state?.step === "review") history.replaceState(null, "", "/");
+      return false;
+    }
+    stepOpen = true;
+    started = false;
+    acted = false;
+    if (push) history.pushState({ step: "review" }, "", "/?step=review");
+    if (typeof workspace !== "undefined") workspace.show("review-panel");
+    draw();
+    el("review-heading").focus();
+    // The step reads each state from the service first, then starts each
+    // reading that is not started.
+    Promise.all(rows.map(askRow)).then(settle);
+    return true;
+  };
+
+  // Leave the review step for the panel `next`, by any way: Back, "Back to
+  // the form", a tab of the page, the start of the analysis or a refused
+  // analysis. The review sends its unsaved edit. To the form, the page goes
+  // back to the entry before the step, so no two entries in a row are the
+  // form, and "Prepare analysis" takes the focus. Another panel writes its
+  // own address over the step's entry and keeps the focus.
+  const leave = (next = "description-panel") => {
+    if (!stepOpen) return;
+    stepOpen = false;
+    closeReview(true);
+    const onStep = history.state?.step === "review";
+    if (next === "description-panel") {
+      if (onStep) history.back();
+      if (typeof workspace !== "undefined") workspace.show(next);
+      el("go").focus();
+    } else if (onStep) history.replaceState(null, "", "/");
+    draw();
+    left();
+  };
+
+  el("review-back").addEventListener("click", () => {
+    if (history.state?.step === "review") history.back();
+    else leave();
+  });
+  el("review-start").addEventListener("click", () => {
+    acted = true;
+    settle();
+  });
+  // Back leaves the step; Forward opens it again on the same rows.
+  window.addEventListener("popstate", (event) => {
+    if (event.state?.step === "review") {
+      if (!stepOpen && !started) openStep(false);
+    } else leave();
+  });
 
   // ---- the changes of the list ----
 
@@ -276,10 +490,13 @@ const formDiagrams = (() => {
   const remove = (row) => {
     if (open === row) closeReview();
     rows.splice(rows.indexOf(row), 1);
-    // A direct row's reading goes at once; the service deletes the result
-    // of a call that still runs. A Files row leaves its file as it is.
-    if (row.source === "direct" && row.readingId) readingRequest("DELETE", directUrl(row), undefined, "");
-    draw();
+    // A direct row's image and reading go at once; the service deletes the
+    // result of a call that still runs. A Files row leaves its file as it is.
+    if (row.source === "direct" && row.readingId) request("DELETE", directUrl(row), undefined, "");
+    if (stepOpen) {
+      acted = true;
+      settle();
+    } else draw();
   };
 
   // The bytes of an image as base64: a data URL is "data:<type>;base64,<data>".
@@ -290,49 +507,53 @@ const formDiagrams = (() => {
     reader.readAsDataURL(file);
   });
 
-  // An image over the size limit gets a Failed row with the reason, so the
+  // An image over the size limit gets a refused row with the reason, so the
   // refusal shows beside the image's name.
   const addDirect = async (file) => {
-    const row = { key: nextKey++, source: "direct", name: file.name, file, readingId: null, reading: null };
+    const row = { key: nextKey++, source: "direct", name: file.name, file, fileId: null, readingId: null, reading: null };
     rows.push(row);
     if (file.size > IMAGES.max_bytes) {
-      setState(row, "failed", IMAGES.too_large);
+      setState(row, "refused", IMAGES.too_large);
       draw();
       return;
     }
-    setState(row, "reading");
+    setState(row, "checking");
     draw();
     let data;
     try {
       data = await base64Of(file);
     } catch {
-      setState(row, "failed", "The page could not read this image. Add it again.");
+      setState(row, "refused", "The page could not read this image. Add it again.");
       draw();
       return;
     }
     // A Remove during the read of the file sends nothing.
     if (!rows.includes(row)) return;
-    const started = await readingRequest("POST", "/workspace/readings", { name: file.name, data },
+    const added = await request("POST", "/workspace/readings", { name: file.name, data },
       "The service did not take the image. Remove it and try again.");
     if (!rows.includes(row)) {
-      if (started.body) readingRequest("DELETE", `/workspace/readings/${encodeURIComponent(started.body.id)}`, undefined, "");
+      if (added.body) request("DELETE", `/workspace/readings/${encodeURIComponent(added.body.id)}`, undefined, "");
       return;
     }
-    if (started.error) setState(row, "failed", started.error);
+    if (added.error) setState(row, "refused", added.error);
     else {
-      row.readingId = started.body.id;
-      await askDirect(row);
+      row.readingId = added.body.id;
+      setState(row, "unread");
     }
     draw();
-    schedule();
   };
 
   return {
     // `onChange` runs after each change of the list. `hasMermaid` says
     // whether the form holds a Mermaid upload, whose row heads the list.
-    init({ onChange, hasMermaid }) {
+    // `start` starts the analysis, and its promise gives whether it started.
+    init({ onChange, hasMermaid, start, ready, ended, onLeave }) {
       changed = onChange;
       mermaid = hasMermaid;
+      startAnalysis = start;
+      canEnter = ready;
+      sessionEnded = ended;
+      left = onLeave;
     },
     isImage,
     // Why the form takes no image, for an image name where it takes none.
@@ -340,6 +561,12 @@ const formDiagrams = (() => {
     redraw: draw,
     count: () => rows.length,
     waiting: waitingCount,
+    // Open the review step, with its own history entry.
+    openStep: () => openStep(true),
+    // Open the review step on the history entry that a reload kept.
+    reopenStep: () => openStep(false),
+    inStep: () => stepOpen,
+    leave,
     // The reading ID of each image row, in the order of the list.
     readingIds: () => rows.map((row) => row.readingId),
     // Add each image of a direct upload, one row each, while the analysis
@@ -363,12 +590,10 @@ const formDiagrams = (() => {
     // The one room rule of the form's sources, for the text files too.
     within,
     fileIds: () => rows.filter((row) => row.source === "files").map((row) => row.fileId),
-    // Ask again for the reading of each direct row that holds one, so a
-    // reading that the service no longer holds shows as Missing.
+    // Ask again for the state of each row, so a reading that the service no
+    // longer holds shows as Missing.
     async recheck() {
-      await Promise.all(rows.filter((row) => row.source === "direct" && row.readingId).map(askDirect));
-      // A review stays on no row whose reading is gone.
-      if (open && open.state === "missing") closeReview();
+      await Promise.all(rows.map(askRow));
       draw();
     },
     // Read the state of each Files row again from the Files list `files`.
@@ -379,24 +604,38 @@ const formDiagrams = (() => {
         // the review then closes, and the row shows Missing.
         if (open === row && file) continue;
         if (open === row) closeReview();
-        fromFile(row, file);
+        if (!file) setState(row, "missing");
+        else if (file.readings.confirmed) {
+          row.readingId = file.readings.confirmed;
+          setState(row, "confirmed");
+        } else if (file.readings.draft) {
+          row.readingId = file.readings.draft;
+          setState(row, "review");
+        } else {
+          // The list does not say whether the last reading failed, so the
+          // row asks the file's state.
+          setState(row, "checking");
+          askRow(row).then(settle);
+        }
       }
       draw();
     },
-    // What the form keeps of the list over a login: each row's source, name
-    // and IDs, never an image.
+    // What the form keeps of the list over a login or a reload of the step:
+    // each row's source, name and IDs, never an image.
     kept: () => rows.map(({ source, name, fileId, readingId }) => ({ source, name, fileId, readingId })),
-    // Restore the kept rows. Each direct row asks for its reading again, so
-    // an expired, deleted or foreign one shows as Missing. `files` reads
-    // the Files list again for the Files rows.
-    restore(kept, files) {
+    // Restore the kept rows. Each row asks for its state again, so an
+    // expired, deleted or foreign one shows as Missing.
+    restore(kept) {
       for (const each of kept) {
         rows.push({ key: nextKey++, ...each, file: null, reading: null });
-        setState(rows.at(-1), each.source === "direct" ? "reading" : "missing");
+        // A direct row that the service never took has nothing to ask for.
+        setState(rows.at(-1), each.source === "direct" && !each.readingId ? "missing" : "checking");
       }
       draw();
-      schedule();
-      if (kept.some((each) => each.source === "files")) files();
+      return Promise.all(rows.map(askRow)).then(() => {
+        draw();
+        schedule();
+      });
     },
     // The shape of one kept row, so a kept form of another shape is dropped.
     isKept: (each) => each && (each.source === "direct" || each.source === "files")

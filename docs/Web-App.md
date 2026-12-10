@@ -487,28 +487,52 @@ other sources of the form.
   bytes of one image as base64. The server refuses an account whose token
   window does not take a reading, and decodes the image at once, so a bad
   image fails at upload. It answers `201` with the new reading ID and the
-  state `unread`. The upload makes no model call. The form then starts the
-  reading with `POST /workspace/readings/{reading_id}/read`, and asks
-  `GET /workspace/readings/{reading_id}` for its state until the call ends:
-  `unread`, `reading`, `failed` with its message, or the reading row. A start
-  reads only from `unread`, so a second start reads nothing.
-  `POST /workspace/readings/{reading_id}/read-again` reads a failed image
-  again. The store keeps the decoded image as an object, and its state, until
-  its reading writes a row, so a restart keeps it. One
-  account's readings run one at a time, and an account holds at most
-  `max_sources` images that are stored, read, wait or failed; the next upload
-  gets a `429`. A stored image or a failure goes after one day. The direct
-  upload keeps no file: the reading row holds the image name and lasts one
-  day (ADR 0164).
-- **The states.** Each image row shows *Reading*, *Failed* with the reason,
-  *Review* or *Confirmed*. An image over 10 MB gets a *Failed* row with the
-  size refusal, and the page sends nothing. A Files image enters the list
-  with the state of its Files reading; with a draft and a confirmed reading,
-  the form uses the confirmed one. A Files image with no reading shows
-  *Failed*, and the line says to open its review in Files.
-- **The review.** "Review" opens the reading editor under the list, one row at
-  a time and in any order. "Open" opens a confirmed row again. The edits and
-  the confirm of a direct row go to `PUT /workspace/readings/{reading_id}` and
+  state `unread`. The upload makes no model call, and a Remove or a form that
+  you leave costs no model call. The store keeps the decoded image as an
+  object, and its state, until its reading writes a row, so a restart keeps
+  it. An account holds at most `max_sources` images that are stored, read,
+  wait or failed; the next upload gets a `429`. A stored image or a failure
+  goes after one day. The direct upload keeps no file: the reading row holds
+  the image name and lasts one day (ADR 0164).
+- **The form.** The form shows no editor. Each image row shows one status
+  line: *Stored*, *Failed* with the reason, *To check* or *Confirmed*. An
+  image over 10 MB, or an image that the service refuses, gets a *Failed* row
+  with the reason. A Files image enters the list with the state of its Files
+  reading; with a draft and a confirmed reading, the form uses the confirmed
+  one. A Files image with no reading shows *Stored*.
+- **The wait.** "Prepare analysis" does not wait for a review. It stays
+  disabled only while an upload is in its check, or a row is *Failed* at
+  upload or *Missing*. A line counts the rows of each such state, such as
+  "2 diagrams are not ready: 1 failed, 1 missing."
+- **The review step.** "Prepare analysis" on a form with an image opens the
+  review step, a full view of the page at `/?step=review` with its own
+  history entry. A form with no image starts the analysis at once. The step
+  asks for the state of each image, and starts the reading of each image
+  that is not read: `POST /workspace/readings/{reading_id}/read` for a direct
+  row, and `POST /workspace/files/{file_id}/read` for a Files row. A first
+  start reads only from `unread`, so the service never reads one image
+  twice. Each row shows *Reading* until its reading ends. The step then opens
+  the reading editor of each row to check, in turn. "Check" and "Open" open a
+  row out of turn. A failed reading shows its reason, with "Read again" and
+  "Remove". "Read again" sends
+  `POST /workspace/readings/{reading_id}/read-again` for a direct row and
+  `POST /workspace/files/{file_id}/read-again` for a Files row; each reads
+  only an image that is `unread` or `failed`. The analysis starts (`POST /analyze`) when you confirm the last
+  image or remove it, and the questions follow as on a form with no image.
+  Where each image is confirmed already when the step opens, "Start the
+  analysis" starts it. Where the service refuses the analysis, the step
+  returns to the form, which shows the reason.
+- **Back and reload.** "Back to the form" and the Back button of the browser
+  return to the form, which keeps each confirm. Each way back to the form,
+  also a refused analysis, goes back to the history entry before the step,
+  so the next Back leaves the form, and "Prepare analysis" takes the focus. A
+  move to another panel leaves the step and the focus to that panel. The page keeps the form in
+  the storage of the tab while the step shows, so a reload of the step opens
+  the same step. Each row asks for its state again, so a reload keeps each
+  confirm and starts no second reading. After a reload, the thumbnail of a
+  direct row shows "No image", because the page no longer holds the file.
+- **The review.** The edits and the confirm of a direct row go to
+  `PUT /workspace/readings/{reading_id}` and
   `POST /workspace/readings/{reading_id}/confirm`. Those of a Files row go to
   the routes of the Files review, and a line above Confirm says that the
   confirm changes the reading in Files for later analyses. The thumbnail of a
@@ -525,27 +549,22 @@ other sources of the form.
   an element whose type the reading does not know, each row shows no
   category, and the editor writes the hint. After a type change, the squares
   and a note show the categories that the element lost or gained since the person
-  selected it. A tick or an untick of a framework shows or hides the squares
-  in the open review.
-- **Remove.** Each row has Remove in every state. On a direct row,
-  `DELETE /workspace/readings/{reading_id}` deletes the reading at once. From
-  then on, no route of the form answers the reading. Where the call still
-  runs, the server deletes any row that the call writes at the end, before the
-  next reading of the account starts; where that
-  delete fails, the row stays until the sweep of its lifetime. Remove never
-  deletes an Owner File or its readings.
+  selected it.
+- **Remove.** Each row has Remove in every state, on the form and in the
+  step. On a direct row, `DELETE /workspace/readings/{reading_id}` deletes
+  the image or the reading at once. From then on, no route of the form
+  answers the reading. Where the call still runs, the server deletes any row
+  that the call writes at the end, before the next reading of the account
+  starts; where that delete fails, the row stays until the sweep of its
+  lifetime. Remove never deletes an Owner File or its readings.
 - **A busy decode.** An account decodes one image at a time. An upload or a
   reading that starts while another upload or reading of the same account
   decodes waits and tries again, for half again the longest decode
   (`BUSY_TRIES`, `BUSY_WAIT_SECONDS`, `DECODE_TIMEOUT_SECONDS`). A try that
   meets the refusal spends nothing.
-- **The wait.** "Prepare analysis" stays disabled while a row is *Reading*,
-  *Review*, *Failed* or *Missing*. A line counts the rows of each such state,
-  such as "3 diagrams are not ready: 1 reading, 1 to review, 1 failed."
 - **A refusal.** Where the service refuses the submission, the form reads
-  Files again and asks again for the reading of each direct row. The row of
-  a gone Files image or of a gone reading shows *Missing*, and an open review
-  of that row closes.
+  Files again and asks again for the state of each row. The row of a gone
+  Files image or of a gone reading shows *Missing*.
 - **A login.** The form that the page keeps over a login holds each row's
   reading ID and never an image. After the login, the form reads each ID
   again. A reading that expired, that was deleted or that another account

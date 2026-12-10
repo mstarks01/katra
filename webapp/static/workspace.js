@@ -1,7 +1,7 @@
 // Workspace navigation renders server data as text; answer rules stay in first_run.js.
 const workspace = (() => {
   const el = (id) => document.getElementById(id);
-  const panels = ["description-panel", "progress-panel", "asked", "reports-panel", "library-panel"];
+  const panels = ["description-panel", "review-panel", "progress-panel", "asked", "reports-panel", "library-panel"];
   let current = null;
   let generation = 0;
   // The runs whose stop is in flight: a redraw keeps their Stop button off.
@@ -21,6 +21,8 @@ const workspace = (() => {
     }
   };
   const show = (id) => {
+    // A move to another panel by any way leaves the review step of the form.
+    if (id !== "review-panel" && typeof formDiagrams !== "undefined") formDiagrams.leave(id);
     panels.forEach((name) => { el(name).hidden = name !== id; });
     mark(id);
   };

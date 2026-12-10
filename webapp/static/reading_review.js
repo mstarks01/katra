@@ -7,8 +7,7 @@
 //
 //   const review = mountReadingReview(host, row, {
 //     url, typeNouns, limits, imageUrl, imageFile, confirmNote, categories,
-//     problem, notice, busy, confirmed });
-//   review.showCategories(tables);
+//     problem, notice, busy, confirmed, sessionEnded });
 //   review.close().then((error) => ...);
 //   review.destroy();
 //
@@ -17,11 +16,13 @@
 // - imageUrl or imageFile: the image for the thumbnail of the editor;
 // - confirmNote: a line above the Confirm button, or null;
 // - categories: the tables of threat categories that the editor shows for
-//   the type of the selected element, as mountReadingEditor takes them;
-//   showCategories(tables) changes them. None by default;
+//   the type of the selected element, as mountReadingEditor takes them.
+//   None by default;
 // - problem(text) and notice(text): show a line, or clear it with "";
 // - busy(state): called with true while a confirm runs, and false after it;
-// - confirmed(row): called with the confirmed row.
+// - confirmed(row): called with the confirmed row;
+// - sessionEnded(): called on a 401 of a save or a confirm, so the page can
+//   keep its form and go to the login. Nothing by default.
 //
 // close() sends the unsaved edit of a draft at once, and its promise gives
 // the error of that save, or "", once that save and a confirm in flight end.
@@ -47,6 +48,7 @@ async function readingRequest(method, url, body, fallback) {
 
 function mountReadingReview(host, row, {
   url, typeNouns, limits, imageUrl, imageFile, confirmNote, categories = [], problem, notice, busy, confirmed,
+  sessionEnded = () => {},
 }) {
   // The time that the review waits after an edit before it saves the draft.
   const SAVE_DELAY_MS = 600;
@@ -80,6 +82,7 @@ function mountReadingReview(host, row, {
       unsaved = null;
       const sent = ++saves;
       const saved = await readingRequest("PUT", url, { dfd }, "The service did not save the edit.");
+      if (saved.status === 401) sessionEnded();
       // A confirm or a destroy stopped the saves.
       if (sent !== saves) return "";
       error = saved.error || "";
@@ -128,6 +131,7 @@ function mountReadingReview(host, row, {
     confirming = true;
     busy(true);
     const done = await readingRequest("POST", `${url}/confirm`, { dfd }, "The service did not confirm the reading.");
+    if (done.status === 401) sessionEnded();
     confirming = false;
     busy(false);
     if (closed) {
@@ -147,7 +151,6 @@ function mountReadingReview(host, row, {
     typeNouns, limits, imageUrl, imageFile, confirmNote, categories, onChange, onConfirm,
   });
   return {
-    showCategories: editor.showCategories,
     // Close the review and send the unsaved edit of a draft at once. The
     // promise gives the error of the last save, or "", once the saves and a
     // confirm in flight end.
