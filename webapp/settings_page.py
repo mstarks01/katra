@@ -732,8 +732,8 @@ def warned_keys(
         certified = certified_bindings(
             newest.certification, lambda node: tiers.binding_of(nodes[node]), nodes
         )
-        ran = set(nodes.values())
-        bindings = {node: tiers.binding_of(node) for node in ran}
+        held = set(nodes.values())
+        bindings = {node: tiers.binding_of(node) for node in held}
     except (KeyError, ModelConfigError):
         return frozenset()
     result = newest.certification
@@ -744,7 +744,7 @@ def warned_keys(
             case "tier":
                 return scope.name in certified
             case "node":
-                return scope.name in ran and bindings[scope.name] in certified
+                return scope.name in held and bindings[scope.name] in certified
             case "pass":
                 moves = deployment.PASS_MOVES_IDENTITY[scope.name]
                 return whole and moves(newest.frameworks)

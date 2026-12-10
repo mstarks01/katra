@@ -1042,7 +1042,7 @@ class TestTheCheck:
             "tiers.review_independence",
         ],
     )
-    def test_a_change_warns_where_its_row_uncertifies(self, tmp_path, key):
+    def test_a_change_warns_where_its_row_has_a_scope(self, tmp_path, key):
         """After a certified run, ``uncertified`` holds each change whose
         row has a scope in :data:`~webapp.settings_page.SCOPES`, and the
         row's note shows for the same rows."""

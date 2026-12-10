@@ -1283,7 +1283,8 @@ class WorkStore(JobStore, Protocol):
         ``None`` where no completed job holds a certification, or where the
         certification or the selection of the newest one does not parse or is
         ``null``, as on a record of another schema version. A newer completed
-        job with no certification does not hide an older one that has one. A resumed job holds the certification that
+        job with no certification does not hide an older one that has one. A
+        resumed job holds the certification that
         :func:`~katra.certification.combined` made, and the read gives it
         unchanged."""
         ...
