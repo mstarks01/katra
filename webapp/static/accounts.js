@@ -214,8 +214,8 @@
 
   const inviteDialog = el("invite-dialog");
   el("invite-button").addEventListener("click", () => {
-    el("invite-note").value = "";
-    el("invite-role").value = "member";
+    leaveGuard.setSaved(el("invite-note"), "");
+    leaveGuard.setSaved(el("invite-role"), "member");
     show("invite-problem", "");
     inviteDialog.showModal();
   });
@@ -256,7 +256,7 @@
 
   const dialog = el("machine-dialog");
   el("machine-button").addEventListener("click", () => {
-    el("machine-name").value = "";
+    leaveGuard.setSaved(el("machine-name"), "");
     show("machine-problem", "");
     dialog.showModal();
   });
@@ -277,9 +277,8 @@
   });
 
   // The unsaved changes: each changed field of an open dialog.
-  const dialogFields = [[inviteDialog, ["invite-role", "invite-note"]], [dialog, ["machine-name"]]];
-  leaveGuard.watch(() => dialogFields.reduce((sum, [box, ids]) => sum + (box.open ? leaveGuard.edited(ids.map(el)) : 0), 0));
-  dialogFields.forEach(([box]) => box.addEventListener("close", leaveGuard.update));
+  leaveGuard.watch(() => leaveGuard.openEdits(inviteDialog, [el("invite-role"), el("invite-note")])
+    + leaveGuard.openEdits(dialog, [el("machine-name")]));
   // A page with recent-login writes asks for the login at open (ADR 0139).
   load().then(() => recentLogin.atOpen(data));
 })();

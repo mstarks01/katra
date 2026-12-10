@@ -1607,17 +1607,18 @@ menu is above the content. `ADMIN_MENU` in `webapp/admin_pages.py` holds the
 menu, and it takes the Deployment entries from `SECTIONS`.
 
 An administration page asks before you leave it with unsaved changes. The
-unsaved changes are the pending changes of the Settings page, the name of a new
-Team, a changed Team name, a changed role or limit on the page of one account,
-a restriction that has no audience entry yet, and the changed fields of an open
-form: an OIDC source, an Invitation or a Machine Account. While a change waits,
-a link to another page of the app and "Log out" open the confirmation "Leave
-this page?" with "Stay" and "Leave". "Stay" keeps the page and gives the focus
-back to the link. A reload, a closed tab or a link out of the app shows the
-browser's own warning. A link that only scrolls the page, such as a section of
-the Settings menu or a change in the save bar, never asks. After a save or a
-discard, a link leaves at once. `webapp/static/leave_guard.js` holds the rule,
-and each page gives it the count of its unsaved changes.
+unsaved changes are the changed rows and removals of the Settings page, the
+name of a new Team, a changed Team name, a changed role or limit on the page of
+one account, a restriction that has no audience entry yet, and the changed
+fields of an open form: an OIDC source, an Invitation or a Machine Account.
+While a change waits, a link to another page of the app and "Log out" open the
+confirmation "Leave this page?" with "Stay" and "Leave". "Stay" keeps the page
+and gives the focus back to the link. A reload, a closed tab or a link out of
+the app shows the browser's own warning. A link that only scrolls the page,
+such as a section of the Settings menu or a change in the save bar, never asks.
+After a save or a discard, a link leaves at once.
+`webapp/static/leave_guard.js` holds the rule, and each page gives it the count
+of its unsaved changes.
 
 "Log out" and the theme switch are at
 the foot of the sidebar on each page. The switch has two buttons, "Light

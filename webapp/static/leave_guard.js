@@ -1,9 +1,10 @@
 // The warning before a person leaves an administration page that holds unsaved
 // changes. A page calls `leaveGuard.watch(count)` once, where `count()` gives
 // the number of its unsaved changes, and `leaveGuard.update()` after each
-// change of that number that no input or change event carries. A page whose
-// changes are form fields fills each field with `keep` and counts the fields
-// with `edited`.
+// change of that number that no input, change or dialog close event carries. A
+// page whose changes are form fields puts each saved value with `setSaved` and
+// counts the fields with `editedCount`, or with `openEdits` for a form in a
+// dialog.
 // While the count is over 0, a click on a link to another page of the app asks
 // in the shared confirmation (confirm_dialog.js), and the browser warns before
 // a reload, a closed tab or a link out of the app (`beforeunload`). The page
@@ -68,17 +69,22 @@ const leaveGuard = (() => {
   });
   document.addEventListener("input", update);
   document.addEventListener("change", update);
+  // A close event does not bubble, so the document hears it as it goes down.
+  document.addEventListener("close", update, true);
 
-  // How many of `fields` differ from the value that `keep` put in them: an
-  // input or a textarea against its default value, a select against its
+  // How many of `fields` differ from the value that `setSaved` put in them:
+  // an input or a textarea against its default value, a select against its
   // default option.
-  const edited = (fields) => fields.filter((field) => {
+  const editedCount = (fields) => fields.filter((field) => {
     if (!(field instanceof HTMLSelectElement)) return field.value !== field.defaultValue;
     const initial = [...field.options].find((option) => option.defaultSelected) ?? field.options[0];
     return field.value !== (initial?.value ?? "");
   }).length;
+  // How many of `fields` differ from their saved value while `dialog` is open.
+  // A closed dialog holds no change.
+  const openEdits = (dialog, fields) => (dialog.open ? editedCount(fields) : 0);
   // Put `value` in `field` as the value that holds no change.
-  const keep = (field, value) => {
+  const setSaved = (field, value) => {
     field.value = value;
     if (field instanceof HTMLSelectElement) {
       for (const option of field.options) option.defaultSelected = option.selected;
@@ -96,8 +102,8 @@ const leaveGuard = (() => {
     unsavedText,
     ask,
     leave,
-    edited,
-    keep,
+    editedCount,
+    openEdits,
+    setSaved,
   };
 })();
-

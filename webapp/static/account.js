@@ -53,7 +53,7 @@
     el("work-jobs").href = `/?view=analyses&account=${encodeURIComponent(account.owner_id)}`;
     el("role-fixed").hidden = account.web_login;
     el("role-form").hidden = !account.web_login;
-    leaveGuard.keep(el("role"), account.role);
+    leaveGuard.setSaved(el("role"), account.role);
     const recent = `a login in the last ${account.recent_login_minutes} minutes`;
     el("role-rule").textContent = `A role change needs ${recent}. It applies at the account's next request.`;
     const ways = el("ways");
@@ -83,7 +83,7 @@
       });
     });
     Object.entries(limitFields).forEach(([key, id]) => {
-      leaveGuard.keep(el(id), account.limits[key] ?? "");
+      leaveGuard.setSaved(el(id), account.limits[key] ?? "");
     });
     el("sessions").textContent = `${account.sessions} open ${account.sessions === 1 ? "session" : "sessions"}.`
       + ` An end of a session stops no job. An end needs ${recent}.`;
@@ -213,7 +213,7 @@
   });
   // The unsaved changes: the role and each limit that differs from the
   // account's.
-  leaveGuard.watch(() => leaveGuard.edited([el("role"), ...Object.values(limitFields).map(el)]));
+  leaveGuard.watch(() => leaveGuard.editedCount([el("role"), ...Object.values(limitFields).map(el)]));
   // A page with recent-login writes asks for the login at open (ADR 0139).
   load().then((account) => account && recentLogin.atOpen(account));
 })();

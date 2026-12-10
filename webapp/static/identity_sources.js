@@ -175,7 +175,7 @@
     el("source-heading").textContent = source ? `Edit ${source.name}` : "Add an OIDC source";
     el("issuer-field").hidden = Boolean(source);
     el("mfa-fields").hidden = !source;
-    Object.entries(openingValues(source)).forEach(([id, value]) => leaveGuard.keep(el(id), value));
+    Object.entries(openingValues(source)).forEach(([id, value]) => leaveGuard.setSaved(el(id), value));
     el("secret-rule").textContent = source?.secret_set
       ? "The secret is set. Leave the field empty to keep it." : "Katra never shows the secret again.";
     show("source-problem", "");
@@ -230,8 +230,6 @@
   });
 
   // The unsaved changes: each changed field of the open form.
-  leaveGuard.watch(() => (el("source-dialog").open
-    ? leaveGuard.edited(Object.keys(openingValues(null)).map(el)) : 0));
-  el("source-dialog").addEventListener("close", leaveGuard.update);
+  leaveGuard.watch(() => leaveGuard.openEdits(el("source-dialog"), Object.keys(openingValues(null)).map(el)));
   load().then(() => recentLogin.atOpen(data));
 })();
