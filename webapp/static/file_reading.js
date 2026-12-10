@@ -4,7 +4,8 @@
 // file's draft, or on its confirmed reading where the file holds no draft.
 // A file that holds a reading keeps it: the page reads it again only on
 // "Read again". Each state of the file's reading (unread, reading, failed,
-// read) comes from the server.
+// read) comes from the server. A failed reading shows "Read again" only where
+// the server's `retry` field is true.
 (() => {
   const el = (id) => document.getElementById(id);
   const file = JSON.parse(el("reading_file").textContent);
@@ -14,6 +15,7 @@
   // How long the page waits between two asks for the state of a reading.
   const ASK_EVERY_MS = 1500;
   const READING_WORDS = "The model reads the image. This can take a minute.";
+  const NO_RETRY_WORDS = "This image has no reading. A second reading gives the same result, so delete the file in Files or upload another image.";
 
   const show = (box, text) => {
     el(box).textContent = text;
@@ -105,7 +107,9 @@
     setBusy(false);
     show("reading-notice", "");
     draw(view.readings);
+    el("read-again").hidden = failed && view.retry !== true;
     if (view.state === "failed") {
+      if (view.retry !== true) el("reading-state").textContent = NO_RETRY_WORDS;
       show("reading-problem", refusalMessage(view) ?? "The service did not read the image.");
       return;
     }

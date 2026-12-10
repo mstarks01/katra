@@ -34,6 +34,8 @@ from tests.factories import (
 )
 from tests.test_image_reading import (
     DECODED,
+    FAILING_MODELS,
+    NO_RETRY,
     SAMPLING,
     SELECTION,
     HeldModel,
@@ -182,7 +184,7 @@ class TestTheDirectUpload:
             assert len(model.requests) == 1
 
     def test_a_failed_reading_reads_again_only_on_read_again(self, tiers, decode):
-        model = scripted({"outcome": "no_dfd", "reason": "unreadable"})
+        model = FAILING_MODELS["schema"]()
         with Form(tiers, model) as app:
             failed = app.settled(app.start())
             assert failed["state"] == "failed"
@@ -197,13 +199,19 @@ class TestTheDirectUpload:
 
     def test_an_unread_image_and_a_failure_outlive_a_restart(self, tiers, decode):
         """The store keeps the decoded PNG of an upload and the failure of a
-        reading, so a restart keeps each image of the form and its state."""
+        reading with its cause, so a restart keeps each image of the form, its
+        state and whether "Read again" may read it."""
         model = scripted({"outcome": "no_dfd", "reason": "unreadable"})
         with Form(tiers, model) as app:
             unread = app.upload("a.png")
             failed = app.start("b.png")
             assert app.settled(failed)["state"] == "failed"
             app.restart()
+            assert app.get(failed).json()["retry"] is False
+            refused = app.client.post(
+                f"/workspace/readings/{failed}/read-again", headers=SAME_ORIGIN
+            )
+            assert (refused.status_code, refused.json()["state"]) == (200, "failed")
             states = [app.get(each).json()["state"] for each in (unread, failed)]
             kept = app.call(
                 app.store.direct_image_png, unread, WEB_OWNER, datetime.now(UTC)
@@ -212,6 +220,24 @@ class TestTheDirectUpload:
             assert kept is not None and kept[1] == DECODED.png
             assert app.read(unread).status_code == 202
             assert app.settled(unread)["state"] == "failed"
+
+    @pytest.mark.parametrize("cause", sorted(FAILING_MODELS))
+    def test_read_again_runs_only_where_a_retry_can_succeed(self, tiers, decode, cause):
+        """A failed reading says in ``retry`` whether "Read again" may read
+        it. The server refuses each other retry start, and makes no model
+        call."""
+        model = FAILING_MODELS[cause]()
+        with Form(tiers, model) as app:
+            failed = app.settled(app.start())
+            again = app.client.post(
+                f"/workspace/readings/{failed['id']}/read-again", headers=SAME_ORIGIN
+            )
+            after = app.settled(failed["id"])
+            retry = cause not in NO_RETRY
+            assert (failed["state"], failed["retry"]) == ("failed", retry)
+            assert again.status_code == (202 if retry else 200)
+            assert (after["state"], after["retry"]) == ("failed", retry)
+            assert len(model.requests) == (2 if retry else 1)
 
     def test_a_file_id_is_no_direct_reading(self, tiers, decode):
         """The routes of the form never answer the held entry of a file."""

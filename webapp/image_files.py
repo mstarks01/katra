@@ -9,7 +9,7 @@ row or one day passes. The store also keeps the failure of each last
 reading, so a restart keeps the state of each image.
 
 The model reads an image only on the analyst's action: a start route reads
-where the one start rule (:data:`START_READS`) reads from the image's state.
+where the one start rule (:func:`starts`) reads from the image's state.
 The review page of a file starts its first reading when it opens. Each
 reading runs on the loop of the app, and the page asks for its state. The
 review mounts the reading editor on the draft, or on the confirmed reading
@@ -38,7 +38,7 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Literal, TypedDict, TypeVar
+from typing import Literal, TypedDict, TypeVar, cast
 
 import anyio.to_thread
 from fastapi import FastAPI, Request
@@ -47,13 +47,7 @@ from pydantic import BaseModel, ConfigDict
 
 from katra.authorization import caller_of, granted_owner
 from katra.errors import refusal_text
-from katra.image_reading import (
-    ImageReaderMissing,
-    ReadingRefusal,
-    RefusalCause,
-    decode_upload,
-    read_image,
-)
+from katra.image_reading import ImageReaderMissing, decode_upload, read_image
 from katra.images import (
     DECODE_TIMEOUT_SECONDS,
     IMAGE_EXTENSIONS,
@@ -76,7 +70,9 @@ from katra.readings import (
     NAME_MAX_CHARS,
     DirectImage,
     NotConfirmable,
+    ReadingRefusal,
     ReadingRow,
+    RefusalCause,
     Size,
     TypedDfd,
     is_reading_id,
@@ -137,26 +133,32 @@ FORM_READINGS_FULL = (
 BUSY_WAIT_SECONDS = 0.5
 BUSY_TRIES = math.ceil(1.5 * DECODE_TIMEOUT_SECONDS / BUSY_WAIT_SECONDS)
 
-#: The answer of a reading that failed with no refusal. The log holds the
+#: The failure of a reading that failed with no refusal. The log holds the
 #: type of the fault.
-_READING_FAULT = "The service could not read the image. Try again."
+_READING_FAULT = ReadingRefusal(
+    "The service could not read the image. Try again.", "fault"
+)
 
 
 #: The answer where the decoder cannot run. The log holds the fault.
 _NO_DECODER = "The service cannot read images now. Ask the operator."
 
 #: The HTTP status of each refusal of a reading. The table answers for every
-#: cause of :data:`~katra.image_reading.RefusalCause`.
+#: cause of :data:`~katra.readings.RefusalCause`.
 REFUSAL_STATUS: dict[RefusalCause, int] = {
     "model": 409,
+    "off": 409,
     "busy": 409,
     "image": 422,
     "file": 409,
     "window": 429,
     "vendor": 502,
+    "refused": 422,
+    "truncated": 502,
     "no_dfd": 422,
     "schema": 502,
     "store": 409,
+    "fault": 500,
 }
 
 
@@ -266,15 +268,34 @@ ImageState = Literal["unread", "reading", "failed", "read"]
 #: reading that an Owner File holds ("Read again" of a read file).
 StartKind = Literal["first", "retry", "again"]
 
-#: **The one start rule** of a reading: the states of an image that each
-#: kind of start reads from. No other state starts a model call, so a second
-#: start, a reload of a page and a reading that runs never read again, and
-#: only "Read again" reads a failed image again.
+#: The states of an image that each kind of start reads from. No other
+#: state starts a model call, so a second start, a reload of a page and a
+#: reading that runs never read again, and only "Read again" reads a failed
+#: image again. :func:`starts` is its one reader.
 START_READS: dict[StartKind, frozenset[ImageState]] = {
     "first": frozenset({"unread"}),
     "retry": frozenset({"unread", "failed"}),
     "again": frozenset({"unread", "failed", "read"}),
 }
+
+
+def starts(kind: StartKind, state: ImageState, failure: ReadingRefusal | None) -> bool:
+    """**The one start rule** of a reading: whether a start of ``kind``
+    reads an image in ``state`` whose last reading failed with ``failure``.
+    A failed image reads again only where its failure can give another
+    outcome (:attr:`~katra.readings.ReadingRefusal.retry`), so a second model
+    call never repeats a known outcome."""
+    if state not in START_READS[kind]:
+        return False
+    return state != "failed" or (failure is not None and failure.retry)
+
+
+def failure_view(failure: ReadingRefusal) -> dict[str, object]:
+    """The fields of a failed reading in the answer of its state: the
+    message, and whether "Read again" may read the image again. The page
+    shows "Read again" only where ``retry`` is true."""
+    return {"message": failure.message, "retry": failure.retry}
+
 
 _Outcome = TypeVar("_Outcome")
 
@@ -308,7 +329,7 @@ class _ReadTarget:
     name: str | None
 
 
-def stored_state(failure: str | None, *, read: bool) -> ImageState:
+def stored_state(failure: ReadingRefusal | None, *, read: bool) -> ImageState:
     """The state of an image whose reading does not run: ``read`` where the
     store holds a reading row of it, else ``failed`` where it holds the
     failure of its last reading, else ``unread``."""
@@ -433,10 +454,12 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
 
     readings = _RunningReadings()
 
-    async def file_view(file_id: str, owner: str) -> dict[str, object]:
-        """The state of an image file's reading, the message of a reading
-        that failed, and its reading rows: none, or its confirmed reading and
-        its draft."""
+    async def file_status(
+        file_id: str, owner: str
+    ) -> tuple[ImageState, ReadingRefusal | None, list[ReadingRow]]:
+        """The state of an image file's reading, the failure of its last
+        reading, and its reading rows: none, or its confirmed reading and its
+        draft."""
         # The running reading first: a reading keeps its outcome in the
         # store before its entry ends, so a read of the store after the check
         # never misses that outcome.
@@ -446,9 +469,19 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
         state: ImageState = (
             "reading" if running else stored_state(failure, read=bool(rows))
         )
+        return state, failure, rows
+
+    def file_view(
+        state: ImageState, failure: ReadingRefusal | None, rows: list[ReadingRow]
+    ) -> dict[str, object]:
+        """The answer of the state that ``file_status`` gives. The message and
+        ``retry`` of a failed reading are ``None`` in each other state."""
+        shown: dict[str, object] = {"message": None, "retry": None}
+        if state == "failed" and failure is not None:
+            shown = failure_view(failure)
         return {
             "state": state,
-            "message": failure if state == "failed" else None,
+            **shown,
             "readings": [reading_view(row) for row in rows],
         }
 
@@ -458,13 +491,13 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
         owner = granted_owner(request)
         if await store.image_file(file_id, owner) is None:
             return json_message(404, _NO_SUCH_FILE)
-        return JSONResponse(await file_view(file_id, owner))
+        return JSONResponse(file_view(*await file_status(file_id, owner)))
 
     async def start_file_reading(
         file_id: str, request: Request, kind: StartKind
     ) -> Response:
         """Start a reading of the image file ``file_id`` where the start rule
-        (:data:`START_READS`) reads from its state, and answer with the state
+        (:func:`starts`) reads from its state, and answer with the state
         at once (202), or with the state alone where it does not (200)."""
         owner = granted_owner(request)
         if await store.image_file(file_id, owner) is None:
@@ -472,18 +505,17 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
         current = cell.read()
         if isinstance(current.images, ImagesOff):
             return json_message(409, current.images.reason)
-        view = await file_view(file_id, owner)
+        state, failure, rows = await file_status(file_id, owner)
         # The check of the running reading and the start run with no await
         # between them, so two starts never both pass. The turn checks the
         # stored state again, so a start that races the end of a reading
         # spends nothing.
-        if (
-            readings.of(file_id, owner) is not None
-            or view["state"] not in (START_READS[kind])
-        ):
-            return JSONResponse(view)
+        if readings.of(file_id, owner) is not None or not starts(kind, state, failure):
+            return JSONResponse(file_view(state, failure, rows))
         readings.start(file_id, owner, lambda: run_reading(file_id, owner, kind))
-        return JSONResponse(await file_view(file_id, owner), status_code=202)
+        return JSONResponse(
+            file_view(*await file_status(file_id, owner)), status_code=202
+        )
 
     @app.post("/workspace/files/{file_id}/read")
     async def read_file(file_id: str, request: Request) -> Response:
@@ -592,7 +624,7 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
         while it runs. Where that delete fails, the row stays until the sweep
         of its lifetime."""
         entry = readings.running[key]
-        outcome: ReadingRow | str | None = _READING_FAULT
+        outcome: ReadingRow | ReadingRefusal | None = _READING_FAULT
         try:
             async with readings.turn(owner):
                 try:
@@ -609,7 +641,10 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
             del readings.running[key]
 
     async def keep_outcome(
-        entry: _Running, key: str, owner: str, outcome: ReadingRow | str | None
+        entry: _Running,
+        key: str,
+        owner: str,
+        outcome: ReadingRow | ReadingRefusal | None,
     ) -> None:
         """Keep the outcome of the reading of ``key`` in the store: the
         failure of its image, or the end of its stored image once its row is
@@ -619,9 +654,9 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
         with anyio.CancelScope(shield=True):
             if entry.file:
                 await store.set_file_read_failure(
-                    key, owner, outcome if isinstance(outcome, str) else None
+                    key, owner, outcome if isinstance(outcome, ReadingRefusal) else None
                 )
-            elif isinstance(outcome, str) and not entry.removed:
+            elif isinstance(outcome, ReadingRefusal) and not entry.removed:
                 await store.fail_direct_image(key, owner, outcome)
             elif isinstance(outcome, ReadingRow):
                 if not entry.removed:
@@ -642,20 +677,20 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
 
     async def read_target(
         key: str, owner: str, kind: StartKind, *, file: bool
-    ) -> _ReadTarget | str | None:
+    ) -> _ReadTarget | ReadingRefusal | None:
         """What the reading of ``key`` reads, in its turn. ``None`` where the
         start rule no longer reads from the stored state, or the image is
         gone: a reading of the image ended between the start and the turn,
-        or the form removed it. The message of a file that is gone."""
+        or the form removed it. The refusal of a file that is gone."""
         now = datetime.now(UTC)
         if file:
             rows = await store.file_readings(key, owner)
             failure = await store.file_read_failure(key, owner)
-            if stored_state(failure, read=bool(rows)) not in START_READS[kind]:
+            if not starts(kind, stored_state(failure, read=bool(rows)), failure):
                 return None
             found = await store.file_png(key, owner)
             if found is None:
-                return _NO_SUCH_FILE
+                return ReadingRefusal(_NO_SUCH_FILE, "file")
             owner_file, png = found
             if owner_file.source_size is None:
                 raise ValueError(
@@ -670,9 +705,8 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
             )
         held = await store.direct_image_png(key, owner, now)
         read = await store.direct_reading(key, owner, now) is not None
-        if (
-            held is None
-            or stored_state(held[0].failure, read=read) not in (START_READS[kind])
+        if held is None or not starts(
+            kind, stored_state(held[0].failure, read=read), held[0].failure
         ):
             return None
         image, png = held
@@ -686,21 +720,21 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
 
     async def read_held(
         entry: _Running, key: str, owner: str, kind: StartKind
-    ) -> ReadingRow | str | None:
-        """The row of the reading of ``key`` in its turn, or the message of
+    ) -> ReadingRow | ReadingRefusal | None:
+        """The row of the reading of ``key`` in its turn, or the refusal of
         its failure. ``None`` for a reading that spends nothing: the form
         removed it before its turn, or its image holds a reading now."""
         target = await read_target(key, owner, kind, file=entry.file)
         if not isinstance(target, _ReadTarget):
             return target
 
-        async def attempt() -> ReadingRow | str | None | ReadingRefusal:
+        async def attempt() -> ReadingRow | ReadingRefusal | None:
             if entry.removed:
                 return None
             current = cell.read()
             reader = current.images
             if isinstance(reader, ImagesOff):
-                return reader.reason
+                return ReadingRefusal(reader.reason, "off")
             try:
                 return await read_image(
                     target.png,
@@ -715,10 +749,9 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
                 )
             except ImageReaderMissing:
                 # image_reading logged the fault, quoted as one value.
-                return _NO_DECODER
+                return ReadingRefusal(_NO_DECODER, "off")
 
-        outcome = await _when_free(attempt)
-        return outcome.message if isinstance(outcome, ReadingRefusal) else outcome
+        return await _when_free(attempt)
 
     @app.post("/workspace/readings")
     async def add_form_image(request: Request) -> Response:
@@ -796,7 +829,7 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
             "state": stored_state(image.failure, read=False),
         }
         if image.failure is not None:
-            view["message"] = image.failure
+            view |= failure_view(image.failure)
         return view
 
     def direct_answer(
@@ -819,7 +852,7 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
         reading_id: str, request: Request, kind: StartKind
     ) -> Response:
         """Start the reading of a direct upload where the start rule
-        (:data:`START_READS`) reads from its state. The answer is the state,
+        (:func:`starts`) reads from its state. The answer is the state,
         at once (202) where the reading starts."""
         owner = granted_owner(request)
         state = await direct_state(reading_id, request)
@@ -828,11 +861,12 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
         current = cell.read()
         if isinstance(current.images, ImagesOff):
             return json_message(409, current.images.reason)
+        image = await store.direct_image(reading_id, owner, datetime.now(UTC))
+        failure = None if image is None else image.failure
         # The check of the running reading and the start run with no await
         # between them, so two starts never both pass.
-        if (
-            readings.of(reading_id, owner) is not None
-            or state["state"] not in (START_READS[kind])
+        if readings.of(reading_id, owner) is not None or not starts(
+            kind, cast(ImageState, state["state"]), failure
         ):
             return direct_answer(await direct_state(reading_id, request))
         readings.start(reading_id, owner, lambda: run_reading(reading_id, owner, kind))

@@ -93,7 +93,13 @@ from katra.job_controls import (
 from katra.links import MAX_HELD_LINKS
 from katra.owner_files import FileAdmission, OwnerFile
 from katra.prompt_bounds import PromptBounds
-from katra.readings import DirectImage, ReadingRow, TypedDfd, is_reading_id
+from katra.readings import (
+    DirectImage,
+    ReadingRefusal,
+    ReadingRow,
+    TypedDfd,
+    is_reading_id,
+)
 from katra.report import (
     SCHEMA_VERSION,
     FrameworkSelection,
@@ -1446,9 +1452,10 @@ class WorkStore(JobStore, Protocol):
         ...
 
     async def fail_direct_image(
-        self, image_id: str, owner_id: str, message: str
+        self, image_id: str, owner_id: str, failure: ReadingRefusal
     ) -> None:
-        """Keep ``message`` as the failure of the owner's direct image."""
+        """Keep ``failure`` as the failure of the owner's direct image: its
+        message and its cause."""
         ...
 
     async def remove_direct_image(self, image_id: str, owner_id: str) -> bool:
@@ -1456,16 +1463,18 @@ class WorkStore(JobStore, Protocol):
         holds no such image."""
         ...
 
-    async def file_read_failure(self, file_id: str, owner_id: str) -> str | None:
-        """The message of the failed last reading of the owned file, or
+    async def file_read_failure(
+        self, file_id: str, owner_id: str
+    ) -> ReadingRefusal | None:
+        """The refusal of the failed last reading of the owned file, or
         ``None``."""
         ...
 
     async def set_file_read_failure(
-        self, file_id: str, owner_id: str, message: str | None
+        self, file_id: str, owner_id: str, failure: ReadingRefusal | None
     ) -> None:
-        """Keep ``message`` as the failure of the owned file's last reading,
-        or clear it where ``message`` is ``None``."""
+        """Keep ``failure`` as the failure of the owned file's last reading,
+        or clear it where ``failure`` is ``None``."""
         ...
 
     async def reading_window(

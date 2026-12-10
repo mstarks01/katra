@@ -200,8 +200,10 @@ from katra.readings import (
     DIRECT_READING_LIFETIME,
     DirectImage,
     ImageFacts,
+    ReadingRefusal,
     ReadingRow,
     ReadingState,
+    RefusalCause,
     Size,
     TypedDfd,
     confirmed,
@@ -841,8 +843,9 @@ readings = Table(
 #: The ``direct_images`` table (ADR 0164): one row for each image of the
 #: analysis form that holds no reading row yet. The object under
 #: :func:`~katra.objects.direct_image_key` holds its decoded PNG. ``failure``
-#: holds the message of its last reading where that reading failed. A row
-#: lasts :data:`~katra.readings.DIRECT_READING_LIFETIME`.
+#: and ``failure_cause`` hold the message and the cause of its last reading
+#: where that reading failed. A row lasts
+#: :data:`~katra.readings.DIRECT_READING_LIFETIME`.
 direct_images = Table(
     "direct_images",
     METADATA,
@@ -854,11 +857,18 @@ direct_images = Table(
     Column("source_height", Integer, nullable=False),
     Column("created_at", _UtcTime, nullable=False, index=True),
     Column("failure", Text),
+    Column("failure_cause", String(16)),
+    CheckConstraint(
+        _one_of("failure_cause", get_args(RefusalCause)), name="direct_image_cause"
+    ),
+    CheckConstraint(
+        "(failure IS NULL) = (failure_cause IS NULL)", name="direct_image_failure"
+    ),
 )
 
-#: The ``file_read_failures`` table (ADR 0164): the message of the last
-#: reading of an image Owner File where that reading failed. The delete of
-#: the file deletes it.
+#: The ``file_read_failures`` table (ADR 0164): the message and the cause of
+#: the last reading of an image Owner File where that reading failed. The
+#: delete of the file deletes it.
 file_read_failures = Table(
     "file_read_failures",
     METADATA,
@@ -870,6 +880,8 @@ file_read_failures = Table(
     ),
     _account_key(),
     Column("message", Text, nullable=False),
+    Column("cause", String(16), nullable=False),
+    CheckConstraint(_one_of("cause", get_args(RefusalCause)), name="file_read_cause"),
 )
 
 
@@ -884,8 +896,20 @@ def _direct_image(columns: Mapping[str, Any]) -> DirectImage:
             width=columns["source_width"], height=columns["source_height"]
         ),
         created_at=columns["created_at"],
-        failure=columns["failure"],
+        failure=(
+            None
+            if columns["failure"] is None
+            else ReadingRefusal(columns["failure"], columns["failure_cause"])
+        ),
     )
+
+
+def _failure_values(failure: ReadingRefusal | None) -> dict[str, str | None]:
+    """The ``failure`` and ``failure_cause`` columns of a direct image whose
+    last reading failed with ``failure``."""
+    if failure is None:
+        return {"failure": None, "failure_cause": None}
+    return {"failure": failure.message, "failure_cause": failure.cause}
 
 
 def _reading_values(row: ReadingRow) -> dict[str, Any]:
@@ -3658,7 +3682,7 @@ class SqlJobStore:
                             source_width=image.source_size.width,
                             source_height=image.source_size.height,
                             created_at=image.created_at,
-                            failure=image.failure,
+                            **_failure_values(image.failure),
                         )
                     )
                     outcome = "added"
@@ -3712,10 +3736,10 @@ class SqlJobStore:
         return image, data
 
     async def fail_direct_image(
-        self, image_id: str, owner_id: str, message: str
+        self, image_id: str, owner_id: str, failure: ReadingRefusal
     ) -> None:
-        """Keep ``message`` as the failure of the owner's direct image. A
-        removed image keeps nothing."""
+        """Keep ``failure`` as the failure of the owner's direct image: its
+        message and its cause. A removed image keeps nothing."""
         async with self._transaction(writes=True) as connection:
             await connection.execute(
                 update(direct_images)
@@ -3723,7 +3747,7 @@ class SqlJobStore:
                     direct_images.c.id == image_id,
                     direct_images.c.owner_id == owner_id,
                 )
-                .values(failure=message)
+                .values(**_failure_values(failure))
             )
 
     async def remove_direct_image(self, image_id: str, owner_id: str) -> bool:
@@ -3742,22 +3766,29 @@ class SqlJobStore:
         await self._remove([direct_image_key(owner_id, image_id)])
         return True
 
-    async def file_read_failure(self, file_id: str, owner_id: str) -> str | None:
-        """The message of the failed last reading of the owned file, or
+    async def file_read_failure(
+        self, file_id: str, owner_id: str
+    ) -> ReadingRefusal | None:
+        """The refusal of the failed last reading of the owned file, or
         ``None``."""
         async with self._transaction() as connection:
-            return await connection.scalar(
-                select(file_read_failures.c.message).where(
-                    file_read_failures.c.owner_file_id == file_id,
-                    file_read_failures.c.owner_id == owner_id,
+            found = (
+                await connection.execute(
+                    select(
+                        file_read_failures.c.message, file_read_failures.c.cause
+                    ).where(
+                        file_read_failures.c.owner_file_id == file_id,
+                        file_read_failures.c.owner_id == owner_id,
+                    )
                 )
-            )
+            ).one_or_none()
+        return None if found is None else ReadingRefusal(found.message, found.cause)
 
     async def set_file_read_failure(
-        self, file_id: str, owner_id: str, message: str | None
+        self, file_id: str, owner_id: str, failure: ReadingRefusal | None
     ) -> None:
-        """Keep ``message`` as the failure of the owned file's last reading,
-        or clear it where ``message`` is ``None``. A deleted file keeps
+        """Keep ``failure`` as the failure of the owned file's last reading,
+        or clear it where ``failure`` is ``None``. A deleted file keeps
         nothing."""
         held = (
             file_read_failures.c.owner_file_id == file_id,
@@ -3765,7 +3796,7 @@ class SqlJobStore:
         )
         async with self._transaction(writes=True) as connection:
             await connection.execute(delete(file_read_failures).where(*held))
-            if message is None:
+            if failure is None:
                 return
             owned = await connection.scalar(
                 select(owner_files.c.id).where(
@@ -3775,7 +3806,10 @@ class SqlJobStore:
             if owned is not None:
                 await connection.execute(
                     insert(file_read_failures).values(
-                        owner_file_id=file_id, owner_id=owner_id, message=message
+                        owner_file_id=file_id,
+                        owner_id=owner_id,
+                        message=failure.message,
+                        cause=failure.cause,
                     )
                 )
 

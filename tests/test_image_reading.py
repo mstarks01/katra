@@ -12,9 +12,9 @@ import dataclasses
 import json
 import math
 import threading
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Callable
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, get_args
 
 import pytest
 from google.adk.models.base_llm import BaseLlm
@@ -27,7 +27,7 @@ from katra import image_reading
 from katra.binding import build_tier_adapters
 from katra.budgets import BYTES_PER_TOKEN, BudgetPolicy, tokens_of
 from katra.conformance import REFERENCE_MODELS
-from katra.image_reading import ImageModel, ReadingRefusal, decode_upload, read_image
+from katra.image_reading import ImageModel, decode_upload, read_image
 from katra.image_requests import (
     IMAGE_TOKENS,
     call_tokens,
@@ -45,7 +45,15 @@ from katra.model_tiers import (
     load_model_tiers,
 )
 from katra.provider import REASK_ERRORS_MAX_BYTES, GenerationRequest
-from katra.readings import ImageRead, ReadingRow, is_reading_id, new_reading_id
+from katra.readings import (
+    RETRY_CAN_SUCCEED,
+    ImageRead,
+    ReadingRefusal,
+    ReadingRow,
+    RefusalCause,
+    is_reading_id,
+    new_reading_id,
+)
 from katra.resilience import load_resilience
 from katra.retry import RefusedCompletionError, TruncatedCompletionError
 from katra.sampling import TierSampling, load_sampling
@@ -127,6 +135,32 @@ class ScriptedModel(BaseLlm):
 
 def scripted(answer: object = A_DFD, **fields: Any) -> ScriptedModel:
     return ScriptedModel(model="scripted", answer=json.dumps(answer), **fields)
+
+
+class SilentModel(ScriptedModel):
+    """A model that gives no answer."""
+
+    async def generate_content_async(
+        self, llm_request: LlmRequest, stream: bool = False
+    ) -> AsyncGenerator[LlmResponse, None]:
+        self.requests.append(llm_request)
+        return
+        yield
+
+
+#: A model that fails each reading with the cause of its key: the causes
+#: that a model call gives.
+FAILING_MODELS: dict[RefusalCause, Callable[[], ScriptedModel]] = {
+    "no_dfd": lambda: scripted({"outcome": "no_dfd", "reason": "unreadable"}),
+    "refused": lambda: scripted(error=RefusedCompletionError("stopped", "", "cyber")),
+    "truncated": lambda: scripted(error=TruncatedCompletionError("cut", "{")),
+    "vendor": lambda: scripted(error=ValueError("the service is busy")),
+    "schema": lambda: scripted({"outcome": "maybe"}),
+}
+
+#: The causes after which a second reading gives the same outcome and costs
+#: a second model call, so "Read again" may not run.
+NO_RETRY = frozenset({"image", "file", "refused", "truncated", "no_dfd"})
 
 
 @pytest.fixture
@@ -614,23 +648,30 @@ class TestTheReading:
 
 class TestARefusalFailsTheReading:
     @pytest.mark.parametrize(
-        ("error", "words"),
+        ("error", "cause", "words"),
         [
             (
                 RefusedCompletionError("stopped", "", "cyber"),
+                "refused",
                 "refused to read the image (refusal category: cyber)",
             ),
-            (TruncatedCompletionError("cut", "{"), "output limit"),
-            (ValueError("the vendor said: no images"), "did not read the image"),
+            (TruncatedCompletionError("cut", "{"), "truncated", "output limit"),
+            (
+                ValueError("the vendor said: no images"),
+                "vendor",
+                "did not read the image",
+            ),
         ],
     )
     def test_a_vendor_refusal_gives_a_reason_and_keeps_the_reservation(
-        self, decode, store, error, words
+        self, decode, store, error, cause, words
     ):
+        """A refusal of the model, a reading past the output limit and any
+        other failure of the call each have a cause of their own."""
         refusal = run(scripted(error=error), store)
 
         assert isinstance(refusal, ReadingRefusal)
-        assert refusal.cause == "vendor"
+        assert refusal.cause == cause
         assert words in refusal.message
         assert "no images" not in refusal.message
         (usage,) = usage_of(store)
@@ -748,3 +789,31 @@ class TestTheModelRow:
 
         with pytest.raises(ValueError, match=r"base \(run by read_image\)"):
             ModelTierConfig.model_validate(raw)
+
+
+class TestTheRetryRule:
+    def test_each_cause_has_one_retry_answer(self):
+        """The retry table answers for each cause of the closed set."""
+        assert set(RETRY_CAN_SUCCEED) == set(get_args(RefusalCause))
+
+    def test_a_retry_runs_only_where_it_can_give_another_outcome(self):
+        """A second reading may run after a busy decoder, a failed call or an
+        empty answer of the model service, an answer outside the schema, a
+        store fault or a spent window. It may not run after the model's own
+        answer about the image, its refusal, a reading past the output limit,
+        or a bad or missing image."""
+        refused = {cause for cause, retry in RETRY_CAN_SUCCEED.items() if not retry}
+        assert refused == NO_RETRY
+
+    @pytest.mark.parametrize("cause", sorted(FAILING_MODELS))
+    def test_each_failing_model_fails_with_its_cause(self, decode, store, cause):
+        refusal = run(FAILING_MODELS[cause](), store)
+
+        assert isinstance(refusal, ReadingRefusal)
+        assert (refusal.cause, refusal.retry) == (cause, cause not in NO_RETRY)
+
+    def test_an_empty_answer_may_read_again(self, decode, store):
+        refusal = run(SilentModel(model="silent"), store)
+
+        assert refusal == ReadingRefusal("The model gave no answer.", "vendor")
+        assert refusal.retry

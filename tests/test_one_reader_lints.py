@@ -2957,6 +2957,24 @@ ONE_READERS: dict[str, _OneReader] = {
         {},
         "",
     ),
+    "the states that each start of a reading reads from (ADR 0164)": _OneReader(
+        lambda node: (
+            _is_name(node, "START_READS")
+            and isinstance(getattr(node, "ctx", None), ast.Load)
+        ),
+        ("webapp/image_files.py", "starts"),
+        {},
+        "",
+    ),
+    "whether a failed reading may read again (ADR 0164)": _OneReader(
+        lambda node: (
+            _is_name(node, "RETRY_CAN_SUCCEED")
+            and isinstance(getattr(node, "ctx", None), ast.Load)
+        ),
+        ("src/katra/readings.py", "retry"),
+        {},
+        "",
+    ),
     "the recent-login window (ADR 0139)": _OneReader(
         lambda node: (
             _is_name(node, "RECENT_LOGIN")
