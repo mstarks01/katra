@@ -426,9 +426,9 @@ def _node_settings() -> list[tuple[str, Setting]]:
 
 def _model_settings() -> list[tuple[str, Setting]]:
     """The vendor and the model of each tier, the node rows, and the rows of
-    each vendor. A tier's vendor and model make the route that each of its
-    nodes requests, and the route is in each fingerprint, so a change to
-    either makes each run uncertified."""
+    each vendor. A tier's vendor and model make the route of each of its
+    nodes. The route is in each fingerprint, so a change to either row makes
+    each run uncertified."""
     entries = []
     for tier in TIER_NAMES:
         vendor_var, model_var = env_vars_for(tier)

@@ -29,9 +29,7 @@ from katra.model_tiers import (
     LLM_NODES,
     REVIEW_INDEPENDENCE_VAR,
     TIER_NAMES,
-    VARIABLE_OVERRIDE_NODES,
     ReviewIndependence,
-    env_vars_for,
     load_model_tiers,
     node_env_vars_for,
     tier_key,
@@ -156,21 +154,12 @@ class TestThePageModule:
                 assert "uncertified" in setting.note
 
     def test_each_row_that_chooses_the_model_of_a_node_uncertifies(self):
-        """Each tier pair and each node pair of the loader chooses the route
-        that a node requests, and the route is in each fingerprint. Each other
-        variable of the loader chooses no model, so a new variable fails here
-        until it takes a side."""
-        choosing = {
-            *(var for tier in TIER_NAMES for var in env_vars_for(tier)),
-            *(
-                var
-                for node in VARIABLE_OVERRIDE_NODES
-                for var in node_env_vars_for(node)
-            ),
-        }
+        """A variable that chooses the vendor or the model of a node chooses
+        the route in each fingerprint, so its row uncertifies. Each other
+        variable of the loader chooses no model, so its row does not."""
+        choosing = set(model_tiers.selection_env_variables())
         by_variable = {setting.variable: setting for setting in SETTINGS.values()}
 
-        assert choosing <= set(by_variable)
         for var in model_tiers.env_variables():
             assert by_variable[var].uncertifies == (var in choosing), var
 
