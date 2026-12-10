@@ -1142,7 +1142,15 @@ reads a record. A request whose record does not write gets no answer. The
 
 The list opens on the records of the last 24 hours. The filters above it
 select a start time, an end time, an event, an outcome (`allowed` or
-`refused`) and an account ID. The event filter lists the events in groups by
+`refused`), an account ID and a record number. The page's URL holds the
+filter in the same keys as `/audit/records`: `since`, `until`, `event`,
+`outcome`, `account` and `record`, for example `/audit?record=42`. The page
+opens with the filter of its URL in the form, and sends that query to
+`/audit/records`, which checks a value of the URL as it checks a value of the
+form. A new filter from the form replaces the URL, so a copy of the link opens
+the same list. A record number filter shows that one record, with no default
+start time, and a line above the list names it with a "Clear the filter"
+link. The event filter lists the events in groups by
 subject, such as "Sign-in and sessions", "Teams" and "Audit Records".
 `EVENT_GROUPS` in `webapp/audit_page.py` gives the group of each event, and
 `EVENT_LABELS` gives the label that the filter and the list show for each
@@ -1333,7 +1341,7 @@ A value from a shipped TOML file or from a default has no line.
 A value that a save of the page sets also shows "Changed by <account>, <date>"
 under its name. The page takes the account and the date from the newest
 `settings_changed` Audit Record that names the variable of the row, and the
-text links to the Audit page. The page reads the newest 500 of these records,
+text links to that one record on the Audit page (`/audit?record=<number>`). The page reads the newest 500 of these records,
 in one read for each load of the page. Only a caller whose role holds
 `audit.read` gets the text, and the read writes an `audit_read` Audit Record
 first, as a read of the Audit page does. A value that the process

@@ -1575,8 +1575,8 @@ def saved_by_ada(store) -> int:
 
 def test_the_settings_page_shows_who_changed_a_row_last(browser, tmp_path):
     """A row that a save set shows "Changed by" with the account and the day
-    of the save's Audit Record, as a link to the Audit page. A row that a
-    default sets shows none."""
+    of the save's Audit Record, as a link to that one record on the Audit
+    page. A row that a default sets shows none."""
     from tests.test_settings_env import hand_written, settings_app
 
     app, store = settings_app(tmp_path, hand_written())
@@ -1594,11 +1594,15 @@ def test_the_settings_page_shows_who_changed_a_row_last(browser, tmp_path):
         day = page.evaluate(
             "new Date().toLocaleDateString(undefined, { dateStyle: 'medium' })"
         )
+        links.first.click()
+        page.wait_for_selector("#audit-one:not([hidden])")
+        opened_records = _listed_records(page)
         page.close()
     assert errors == [], f"the settings page raised: {errors}"
     assert sorted(keys) == ["resilience.attempts", "tiers.base.model"]
     assert texts == [f"Changed by Ada Admin, {day}"] * 2
-    assert hrefs == {"/audit"}
+    assert hrefs == {f"/audit?record={seq}"}
+    assert opened_records == [seq]
     assert titles == {f"Audit Record {seq}"}
 
 
@@ -9556,6 +9560,98 @@ def test_the_audit_page_lists_filters_and_checks_the_chain(browser, tiers):
         page.close()
         next(served, None)
     assert errors == [], f"the audit page raised: {errors}"
+
+
+def _listed_records(page) -> list[int]:
+    """The record numbers of the Audit page's list, after its read."""
+    page.wait_for_load_state("networkidle")
+    return [
+        int(text)
+        for text in page.eval_on_selector_all(
+            "#audit-list tr td:first-child span",
+            "spans => spans.map(span => span.textContent)",
+        )
+    ]
+
+
+def test_the_audit_page_reads_its_filter_from_the_url(browser, tiers):
+    """The Audit page opens with the filter of its URL in the form, and lists
+    the records that the same filter from the form lists. A filter from the
+    form replaces the URL, so Back leaves the page. A URL value that the
+    server refuses shows the message of the same value from the form, and
+    stays text. A record filter shows its one record, with a line that names
+    it and a link that clears it."""
+    from urllib.parse import quote
+
+    from katra.audit import Actor, AuditEntry
+    from tests.factories import in_thread
+
+    app = web.app_for(tiers, web.PausingRunner(catalog=False), catalog=False)
+    served = serve(app)
+    url = next(served)
+    written = [
+        row
+        for name in ("Ada", "Bea")
+        for row in in_thread(
+            app.state.access.tables.audit_records.audit(
+                AuditEntry(
+                    event="login_refused", outcome="refused", actor=Actor(name=name)
+                )
+            )
+        )
+    ]
+    page, errors = opened(browser, url + "/accounts")
+    try:
+        page.goto(url + "/audit")
+        page.wait_for_selector("#audit-list tr td")
+        page.select_option("#filter-event", "login_refused")
+        with page.expect_response(lambda answer: "/audit/records?" in answer.url):
+            page.click("#audit-filters button[type=submit]")
+        from_form = _listed_records(page)
+        link = page.url
+        page.go_back()
+        left_for = page.url
+
+        page.goto(link)
+        from_url = _listed_records(page)
+        event_shown = page.input_value("#filter-event")
+
+        page.goto(url + "/audit?record=" + quote(HOSTILE))
+        page.wait_for_selector("#audit-problem:not([hidden])")
+        url_refusal = page.inner_text("#audit-problem")
+        record_field = page.input_value("#filter-record")
+        page.goto(url + "/audit")
+        page.wait_for_selector("#audit-list tr td")
+        page.fill("#filter-record", HOSTILE)
+        page.click("#audit-filters button[type=submit]")
+        page.wait_for_selector("#audit-problem:not([hidden])")
+        form_refusal = page.inner_text("#audit-problem")
+        ran = page.evaluate("window.ran")
+
+        one = written[0].seq
+        page.goto(url + f"/audit?record={one}")
+        page.wait_for_selector("#audit-one:not([hidden])")
+        only = _listed_records(page)
+        named = page.inner_text("#audit-one")
+        page.click("#audit-one a")
+        page.wait_for_url(url + "/audit")
+        page.wait_for_selector("#audit-list tr td")
+        cleared = page.is_hidden("#audit-one")
+    finally:
+        page.close()
+        next(served, None)
+    assert errors == [], f"the audit page raised: {errors}"
+    assert from_form == [row.seq for row in reversed(written)]
+    assert "event=login_refused" in link
+    assert left_for == url + "/accounts"
+    assert (from_url, event_shown) == (from_form, "login_refused")
+    assert url_refusal == form_refusal
+    assert "record number" in url_refusal
+    assert (record_field, ran) == (HOSTILE, None)
+    assert only == [one]
+    assert f"Audit Record {one} only" in named
+    assert "Clear the filter" in named
+    assert cleared
 
 
 # ---- The account page, the Sessions page and Link Codes (#2439) -------------

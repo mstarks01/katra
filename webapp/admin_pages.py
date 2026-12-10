@@ -235,9 +235,10 @@ def add_admin_page_routes(app: FastAPI, cell: Cell, gate: Access) -> None:
 
     @app.get("/audit", response_class=HTMLResponse)
     async def audit_page(request: Request) -> Response:
-        """The Audit page: the Audit Records of the last 24 hours, its filters,
-        the export and the chain check (ADR 0145). The page reads the rows
-        from ``/audit/records``."""
+        """The Audit page: the Audit Records of the filter in its URL, its
+        filters, the export and the chain check (ADR 0145). The page sends
+        its URL query to ``/audit/records``, which checks it and reads the
+        rows."""
         await record_read(request)
         groups = script_json(event_groups())
         return response(

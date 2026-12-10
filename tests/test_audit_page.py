@@ -8,7 +8,9 @@ The ``web`` fixture logs the client in as the seeded administrator
 from __future__ import annotations
 
 import json
+import re
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import pytest
 from sqlalchemy import select
@@ -25,6 +27,9 @@ from tests.test_webapp import tiers  # noqa: F401
 
 #: The web app over a new store, logged in as the administrator ``operator``.
 web = test_machine_accounts.web
+
+#: The folder of the web app's pages and scripts.
+WEBAPP = Path(__file__).resolve().parents[1] / "webapp"
 
 #: Each route of the Audit page, with its method.
 AUDIT_ROUTES = [
@@ -126,6 +131,25 @@ class TestTheList:
         } == {"a1"}
         assert records(client, since=since, outcome="refused")["records"] == []
 
+    def test_a_record_filter_selects_its_one_record_at_any_age(self, web, monkeypatch):
+        client, store = web
+        [old] = written_at(
+            store, monkeypatch, datetime.now(UTC) - timedelta(days=3), ENTRY
+        )
+        written(store, ENTRY)
+        listed = records(client, record=str(old.seq))
+        assert [row["seq"] for row in listed["records"]] == [old.seq]
+        assert listed["since"] is None
+        assert records(client, record="2147483647")["records"] == []
+
+    def test_a_record_filter_writes_its_read(self, web):
+        client, store = web
+        [row] = written(store, ENTRY)
+        records(client, record=str(row.seq))
+        assert reads(store) == [
+            {"route": "/audit/records", "filter": {"record": row.seq}}
+        ]
+
     def test_a_row_shows_its_fields_and_hashes(self, web):
         client, store = web
         [row] = written(store, ENTRY)
@@ -167,6 +191,18 @@ class TestTheList:
             {"account": "a b"},
             {"extra": "1"},
             {"event": ["login", "logout"]},
+            {"record": ""},
+            {"record": "abc"},
+            {"record": "0"},
+            {"record": "-1"},
+            {"record": "+1"},
+            {"record": " 1"},
+            {"record": "01"},
+            {"record": "1.0"},
+            {"record": "1_000"},
+            {"record": "\u0661"},
+            {"record": "2147483648"},
+            {"record": ["1", "2"]},
         ],
     )
     def test_a_filter_that_is_not_valid_is_refused(self, web, query):
@@ -175,6 +211,17 @@ class TestTheList:
         assert answer.status_code == 400
         assert "message" in answer.json()
         assert reads(store) == [{"route": "/audit/records", "reason": "bad-filter"}]
+
+    def test_the_form_has_a_field_for_each_key_of_the_query(self):
+        """``FIELDS`` in ``audit.js`` maps each key of the server's query to
+        its form field, so the form shows and sends each filter of a URL."""
+        from webapp.audit_page import _Query
+
+        script = (WEBAPP / "static/audit.js").read_text(encoding="utf-8")
+        page = (WEBAPP / "audit.html").read_text(encoding="utf-8")
+        fields = dict(re.findall(r'\["(\w+)", "(filter-[\w-]+)"', script))
+        assert set(fields) == set(_Query.model_fields)
+        assert all(f'id="{field}"' in page for field in fields.values())
 
 
 class TestTheExport:
@@ -197,6 +244,13 @@ class TestTheExport:
             for row in held
         ]
         assert lines[1]["unmapped"]["prev_hash"] == lines[0]["unmapped"]["hash"]
+
+    def test_the_export_gives_the_one_record_of_a_record_filter(self, web):
+        client, store = web
+        [row, _] = written(store, ENTRY, ENTRY)
+        answer = client.get("/audit/export.jsonl", params={"record": row.seq})
+        [line] = answer.text.splitlines()
+        assert json.loads(line)["unmapped"]["hash"] == row.hash
 
     def test_the_export_reads_the_rows_in_batches(self, web, monkeypatch):
         import webapp.audit_page

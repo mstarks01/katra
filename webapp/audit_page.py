@@ -4,7 +4,8 @@ and the chain check (ADR 0145).
 The permission ``audit.read`` guards each route. Each request writes an
 ``audit_read`` Audit Record before it reads a row (:func:`record_read`), and
 a request whose row does not write gets no answer. The list and the export
-read one filter. With no ``since``, it starts 24 hours ago. The export gives
+read one filter, from the query that the form or the page's URL states. With
+no ``since`` and no ``record``, it starts 24 hours ago. The export gives
 each row as one JSON line through the ``ocsf`` encoder, with the chain
 hashes.
 """
@@ -13,6 +14,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Literal, get_args
@@ -23,7 +25,9 @@ from pydantic import (
     AfterValidator,
     AwareDatetime,
     BaseModel,
+    BeforeValidator,
     ConfigDict,
+    Field,
     ValidationError,
 )
 
@@ -48,6 +52,13 @@ DEFAULT_SPAN = timedelta(hours=24)
 MAX_LISTED = 500
 #: The most rows that one read of the export reads.
 EXPORT_BATCH = 500
+#: The largest sequence number that the ``seq`` column holds in each store:
+#: the largest 32-bit integer, because the column is an ``integer`` in
+#: PostgreSQL.
+MAX_RECORD = 2**31 - 1
+#: A record filter as text: an Audit Record's sequence number in ASCII
+#: digits, with no sign, no leading zero, no space and no separator.
+_RECORD_TEXT = re.compile(r"[1-9][0-9]{0,9}")
 
 
 #: Each group of the event filter on the Audit page, in the order of the page.
@@ -199,6 +210,12 @@ def _account_id(value: str) -> str:
     return value
 
 
+def _record_text(value: object) -> object:
+    if not isinstance(value, str) or not _RECORD_TEXT.fullmatch(value):
+        raise ValueError("not a record number")
+    return value
+
+
 class _Query(BaseModel):
     """The filter of the list and of the export, as the query states it."""
 
@@ -209,6 +226,9 @@ class _Query(BaseModel):
     event: AuditEvent | None = None
     outcome: AuditOutcome | None = None
     account: Annotated[str, AfterValidator(_account_id)] | None = None
+    record: (
+        Annotated[int, BeforeValidator(_record_text), Field(le=MAX_RECORD)] | None
+    ) = None
 
 
 async def record_read(
@@ -243,12 +263,16 @@ async def _filter(request: Request) -> AuditFilter | None:
     except (ValidationError, ValueError):
         await record_read(request, {"reason": "bad-filter"}, outcome="refused")
         return None
+    since = given.since
+    if since is None and given.record is None:
+        since = datetime.now(UTC) - DEFAULT_SPAN
     where = AuditFilter(
-        since=given.since or datetime.now(UTC) - DEFAULT_SPAN,
+        since=since,
         until=given.until,
         event=given.event,
         outcome=given.outcome,
         owner_id=given.account,
+        seq=given.record,
     )
     await record_read(
         request, {"filter": given.model_dump(mode="json", exclude_none=True)}
@@ -260,7 +284,8 @@ def _bad_filter() -> Response:
     return json_message(
         400,
         "Give each filter once: since and until as a time with its zone, an"
-        " event and an outcome from their lists, and an account ID.",
+        " event and an outcome from their lists, an account ID, and a record"
+        " number.",
     )
 
 
@@ -308,7 +333,7 @@ def add_audit_routes(app: FastAPI) -> None:
         )
         return JSONResponse(
             {
-                "since": where.since.isoformat(),
+                "since": None if where.since is None else where.since.isoformat(),
                 "records": [_audit_row_fields(row) for row in found[-MAX_LISTED:]],
                 "more": len(found) > MAX_LISTED,
             }

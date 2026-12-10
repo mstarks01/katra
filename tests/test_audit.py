@@ -462,11 +462,12 @@ class TestTheSweepOfTheLifespan:
         async def swept(store):
             rows = await store.account_tables.audit_records.audit_rows(
                 AuditFilter(
-                    since=datetime(1970, 1, 1, tzinfo=UTC),
+                    since=None,
                     until=None,
                     event=None,
                     outcome=None,
                     owner_id=None,
+                    seq=None,
                 ),
                 10,
             )
