@@ -241,7 +241,7 @@ const formDiagrams = (() => {
   const startUrl = (row, kind) => {
     const first = kind === "first";
     if (row.source === "direct") return first ? `${directUrl(row)}/read` : `${directUrl(row)}/read-again`;
-    return first ? `${filesBase(row)}/read` : `${filesBase(row)}/readings`;
+    return first ? `${filesBase(row)}/read` : `${filesBase(row)}/read-again`;
   };
 
   // Start the reading of a row. The service reads only from the states that
@@ -440,18 +440,24 @@ const formDiagrams = (() => {
     return true;
   };
 
-  // Leave the review step for the form, by any way: Back, "Back to the
-  // form", a tab of the page or a refused analysis. The review sends its
-  // unsaved edit, and the form takes the focus.
-  const leave = () => {
+  // Leave the review step for the panel `next`, by any way: Back, "Back to
+  // the form", a tab of the page, the start of the analysis or a refused
+  // analysis. The review sends its unsaved edit. To the form, the page goes
+  // back to the entry before the step, so no two entries in a row are the
+  // form, and "Prepare analysis" takes the focus. Another panel writes its
+  // own address over the step's entry and keeps the focus.
+  const leave = (next = "description-panel") => {
     if (!stepOpen) return;
     stepOpen = false;
     closeReview(true);
-    if (history.state?.step === "review") history.replaceState(null, "", "/");
-    if (typeof workspace !== "undefined") workspace.show("description-panel");
+    const onStep = history.state?.step === "review";
+    if (next === "description-panel") {
+      if (onStep) history.back();
+      if (typeof workspace !== "undefined") workspace.show(next);
+      el("go").focus();
+    } else if (onStep) history.replaceState(null, "", "/");
     draw();
     left();
-    el("go").focus();
   };
 
   el("review-back").addEventListener("click", () => {

@@ -10470,6 +10470,7 @@ def test_a_move_to_another_panel_closes_the_step(image_form):
     page.wait_for_selector("#review-rows li:has-text('a.png · To check')")
     page.evaluate("workspace.show('description-panel')")
     in_step = page.evaluate("formDiagrams.inStep()")
+    page.wait_for_function("() => !location.search.includes('step=review')")
     reads = _reading_starts(page)
     _add_images(page, "b.png")
     page.wait_for_selector("#diagram-rows li:has-text('b.png · Stored')")
@@ -10479,6 +10480,54 @@ def test_a_move_to_another_panel_closes_the_step(image_form):
     assert in_step is False
     assert reads == []
     assert not page.url.endswith("step=review")
+
+
+@pytest.mark.parametrize("way", ["button", "panel", "refused"])
+def test_back_after_the_step_leaves_the_form(image_form, way):
+    """Each way back to the form from the step leaves one form entry in the
+    history: the next Back leaves the page, and does not stay on the form."""
+    page, errors = image_form
+    _add_images(page, "net.png")
+    _to_step(page)
+    page.wait_for_selector("#diagram-review-host .reading-editor")
+    if way == "button":
+        page.click("#review-back")
+    elif way == "panel":
+        page.evaluate("workspace.show('description-panel')")
+    else:
+        reading = page.evaluate("formDiagrams.readingIds()[0]")
+        _delete_before_the_analysis(page, f"/workspace/readings/{reading}")
+        with page.expect_response("**/analyze"):
+            page.click("#diagram-review .reading-confirm button")
+    page.wait_for_selector("#description-panel:not([hidden])")
+    page.wait_for_function("() => !location.search.includes('step=review')")
+    focused = page.evaluate("document.activeElement.id")
+    page.go_back()
+
+    assert errors == []
+    assert focused == "go"
+    assert page.url == "about:blank"
+
+
+def test_a_move_to_another_panel_leaves_the_focus_to_that_panel(image_form):
+    """A move from the step to a panel that is not the form leaves the step
+    and does not put the focus on the hidden form."""
+    page, errors = image_form
+    _add_images(page, "net.png")
+    _to_step(page)
+    page.wait_for_selector("#diagram-review-host .reading-editor")
+    page.evaluate(
+        """() => { window.goFocus = 0;
+        document.getElementById('go').addEventListener('focus',
+          () => { window.goFocus += 1; }); }"""
+    )
+    page.evaluate("workspace.show('library-panel')")
+    focuses = page.evaluate("window.goFocus")
+    in_step = page.evaluate("formDiagrams.inStep()")
+
+    assert errors == []
+    assert in_step is False
+    assert focuses == 0
 
 
 def test_a_failed_files_reading_shows_as_failed_on_the_form(image_form):

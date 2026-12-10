@@ -516,13 +516,17 @@ other sources of the form.
   row out of turn. A failed reading shows its reason, with "Read again" and
   "Remove". "Read again" sends
   `POST /workspace/readings/{reading_id}/read-again` for a direct row and
-  `POST /workspace/files/{file_id}/readings` for a Files row. The analysis starts (`POST /analyze`) when you confirm the last
+  `POST /workspace/files/{file_id}/read-again` for a Files row; each reads
+  only an image that is `unread` or `failed`. The analysis starts (`POST /analyze`) when you confirm the last
   image or remove it, and the questions follow as on a form with no image.
   Where each image is confirmed already when the step opens, "Start the
   analysis" starts it. Where the service refuses the analysis, the step
   returns to the form, which shows the reason.
 - **Back and reload.** "Back to the form" and the Back button of the browser
-  return to the form, which keeps each confirm. The page keeps the form in
+  return to the form, which keeps each confirm. Each way back to the form,
+  also a refused analysis, goes back to the history entry before the step,
+  so the next Back leaves the form, and "Prepare analysis" takes the focus. A
+  move to another panel leaves the step and the focus to that panel. The page keeps the form in
   the storage of the tab while the step shows, so a reload of the step opens
   the same step. Each row asks for its state again, so a reload keeps each
   confirm and starts no second reading. After a reload, the thumbnail of a

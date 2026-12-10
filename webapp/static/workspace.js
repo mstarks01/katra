@@ -22,7 +22,7 @@ const workspace = (() => {
   };
   const show = (id) => {
     // A move to another panel by any way leaves the review step of the form.
-    if (id !== "review-panel" && typeof formDiagrams !== "undefined") formDiagrams.leave();
+    if (id !== "review-panel" && typeof formDiagrams !== "undefined") formDiagrams.leave(id);
     panels.forEach((name) => { el(name).hidden = name !== id; });
     mark(id);
   };
