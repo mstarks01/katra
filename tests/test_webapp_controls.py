@@ -25,6 +25,7 @@ from katra.controls import (
     scope_phrase,
 )
 from katra.fact_answers import FactAnswer
+from katra.frameworks import framework_names
 from katra.graph import (
     PAUSE_NODE,
     STATE_CONTROL_LINES,
@@ -275,6 +276,10 @@ class TestTheOffer:
         for entry in offer.values():
             scope = ControlScope.model_validate(entry["scope"])
             assert entry["scope_phrase"] == scope_phrase(scope)
+            assert entry["rows"]
+            assert entry["framework_names"] == framework_names(
+                row["framework"] for row in entry["rows"]
+            )
         assert {name: entry["match"] for name, entry in offer.items()} == {
             "Encrypted": "matched-by-name",
             "WAF": "matched-by-alias",

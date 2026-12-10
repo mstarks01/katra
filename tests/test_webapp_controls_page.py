@@ -144,6 +144,10 @@ class TestCreate:
             15,
         )
         assert "text" not in file
+        assert control["framework_names"] == {
+            row["framework"]: PACKAGES[row["framework"]].display_name
+            for row in control["rows"]
+        }
         assert listed(owner) == [control]
         text = asyncio.run(
             owner.store.read_evidence(control["id"], file["id"], owner.owner_id())

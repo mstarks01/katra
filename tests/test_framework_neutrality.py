@@ -960,6 +960,17 @@ def test_a_page_shows_the_name_itself_for_a_framework_this_build_does_not_carry(
     assert framework_display_name("linddun") == "linddun"
 
 
+def test_each_map_of_names_reads_the_display_name_of_each_framework():
+    """A page map names a carried framework by its display name, and a
+    framework this build does not carry by the name itself."""
+    from katra.frameworks import framework_names
+
+    assert framework_names(["stride", "linddun"]) == {
+        "stride": PACKAGES["stride"].display_name,
+        "linddun": "linddun",
+    }
+
+
 def test_every_package_has_a_scripted_fixture():
     """The offline run of the real graph covers every pair of packages.
 
