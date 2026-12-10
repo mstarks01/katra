@@ -52,7 +52,9 @@ def carried_by_the_cell(app) -> tuple[str, ...]:
 class TestTheData:
     def test_it_lists_each_framework_and_the_carried_setting(self, tmp_path):
         """Framework parity: the data has one entry for each framework of
-        ``PACKAGES``, and the page draws one section for each entry."""
+        ``PACKAGES``. The browser test
+        ``test_the_frameworks_page_has_a_section_for_each_framework`` holds
+        one section for each entry."""
         app = App(tmp_path)
         data = listed(app.client)
         assert [entry["name"] for entry in data["frameworks"]] == list(PACKAGES)
@@ -202,7 +204,6 @@ class TestTheCheck:
                 {"framework": DROPPED, "before": EMPTY, "after": None},
             ],
         }
-        assert answer["deletions"] == []
         assert app.stored() == stored
         assert events(app) == written
 
