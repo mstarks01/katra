@@ -15,6 +15,7 @@ from typing import Any, Literal
 from katra.answer_state import EmptyListReason
 from katra.claims import (
     VERDICT_LABELS,
+    FrameworkName,
     GroundKind,
     ScopeState,
     SeverityLevel,
@@ -22,12 +23,18 @@ from katra.claims import (
     VerdictStatus,
 )
 from katra.fact_answers import FactStatus
-from katra.frameworks import PreconditionResult
+from katra.frameworks import PACKAGES, PreconditionResult, framework_names
 from katra.job_state import (
     PageStatus,
 )
 from katra.report_changes import Change, FindingChange
 from katra.sources import SourceKind
+
+#: The name a page shows for each framework. A URL, a form value, stored data
+#: and the ``/v1`` API keep the registry name.
+FRAMEWORK_NAMES: Mapping[FrameworkName, str] = MappingProxyType(
+    framework_names(PACKAGES)
+)
 
 #: Why an open fact is still open, as the owner reads it under a finding.
 WHY_OPEN: Mapping[FactStatus, str] = MappingProxyType(
@@ -186,6 +193,7 @@ ReportTable = Literal[
     "severity",
     "recommendations",
     "source_notes",
+    "framework_names",
 ]
 
 #: Every table the report page reads, by its key in the ``report_words`` island.
@@ -199,6 +207,7 @@ REPORT_WORDS: Mapping[ReportTable, Mapping[Any, object]] = MappingProxyType(
         "severity": SEVERITY_LABELS,
         "recommendations": RECOMMENDATION_HEADINGS,
         "source_notes": SOURCE_NOTES,
+        "framework_names": FRAMEWORK_NAMES,
     }
 )
 
@@ -264,7 +273,9 @@ PROGRESS_PANEL_WORDS: Mapping[ProgressPanelLine, str] = MappingProxyType(
 )
 
 #: The keys of the ``form_words`` island, as the form scripts read them.
-FormTable = Literal["page_status", "gate_notes", "empty_list", "progress_panel"]
+FormTable = Literal[
+    "page_status", "gate_notes", "empty_list", "progress_panel", "framework_names"
+]
 
 #: Every table the form page reads, by its key in the ``form_words`` island.
 FORM_WORDS: Mapping[FormTable, Mapping[Any, object]] = MappingProxyType(
@@ -273,6 +284,7 @@ FORM_WORDS: Mapping[FormTable, Mapping[Any, object]] = MappingProxyType(
         "gate_notes": GATE_NOTES,
         "empty_list": EMPTY_LIST_REASONS,
         "progress_panel": PROGRESS_PANEL_WORDS,
+        "framework_names": FRAMEWORK_NAMES,
     }
 )
 

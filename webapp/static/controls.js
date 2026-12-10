@@ -12,6 +12,8 @@
   // A new row offers only the frameworks that the owner can run (ADR 0148).
   // An old row of another framework stays, with its labels from `units`.
   const OFFERED = PAGE.runnable;
+  // A page shows a framework by its display name and sends its registry name.
+  const frameworkName = (name) => PAGE.framework_names[name];
 
   // Builds an element. A string child becomes a text node, so no value here
   // is ever parsed as markup.
@@ -61,7 +63,7 @@
     : "None";
   const unitOf = (row) => units[row.framework]?.units.find((unit) => unit.id === row.unit);
   // A row by its framework and unit, and the same with the unit's title.
-  const unitRef = (row) => `${row.framework} ${row.unit}`;
+  const unitRef = (row) => `${frameworkName(row.framework)} ${row.unit}`;
   const unitText = (row) => {
     const label = unitOf(row)?.label;
     return label ? `${unitRef(row)} · ${label}` : unitRef(row);
@@ -418,7 +420,7 @@
     // application. The note names each framework as the rows do.
     const { tree, count } = OFFERED.length ? unitTree(pending.framework) : { tree: null, count: "" };
     const unplaced = draft.scope.type === "application" || !draft.scope.type ? []
-      : [...new Set(draft.rows.filter((row) => !units[row.framework]?.names_an_element).map((row) => row.framework))];
+      : [...new Set(draft.rows.filter((row) => !units[row.framework]?.names_an_element).map((row) => frameworkName(row.framework)))];
     return card("What it covers", required ? "3 of 4 · required" : "3 of 4 · optional", "Each row names one unit this Control covers. The analysis judges each row against the findings on its unit: it rules out a finding that the Control covers, and refuses a row that does not cover the finding.",
       required ? h("p", { class: "hint" }, draft.scope.type === "application"
         ? "Add at least one unit. The analysis judges each one against its findings."
@@ -434,7 +436,7 @@
           h("select", { id: "row-framework", on: { change: (event) => {
             pending.framework = event.target.value;
             drawTree();
-          } } }, ...OFFERED.map((name) => h("option", { value: name, selected: name === pending.framework }, `${name} ${units[name].version}`)))),
+          } } }, ...OFFERED.map((name) => h("option", { value: name, selected: name === pending.framework }, `${frameworkName(name)} ${units[name].version}`)))),
         h("div", {}, h("label", { class: "field-label", for: "unit-find" }, "Find a unit"),
           h("input", { type: "search", id: "unit-find", placeholder: "ID or words", autocomplete: "off", value: pending.find,
             on: { input: (event) => {
@@ -692,14 +694,14 @@
 
   // ---- The table ----------------------------------------------------------
   el("controls-kind").append(...PAGE.scope_types.map((row) => h("option", { value: row.type }, row.label)));
-  el("controls-framework").append(...FRAMEWORKS.map((name) => h("option", { value: name }, name)));
+  el("controls-framework").append(...FRAMEWORKS.map((name) => h("option", { value: name }, frameworkName(name))));
 
   const shownControls = () => {
     const text = el("controls-search").value.toLocaleLowerCase();
     const kind = el("controls-kind").value;
     const framework = el("controls-framework").value;
     const shown = controls.filter((control) =>
-      [control.name, scopeText(control.scope_phrase), ...control.scope.aliases, ...control.rows.map(unitText), ...control.evidence.map((file) => file.name)]
+      [control.name, scopeText(control.scope_phrase), ...control.scope.aliases, ...control.rows.map(unitText), ...control.rows.map((row) => row.framework), ...control.evidence.map((file) => file.name)]
         .some((value) => value.toLocaleLowerCase().includes(text))
       && (!kind || control.scope.type === kind)
       && (!framework || control.rows.some((row) => row.framework === framework)));

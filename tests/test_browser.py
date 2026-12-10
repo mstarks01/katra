@@ -2947,7 +2947,8 @@ def test_the_frameworks_menu_names_the_choice_and_closes(page):
     page.check('input[name="framework"][value="stride"]')
     page.check('input[name="framework"][value="asvs"]')
     page.select_option('select[data-option="level"]', "2")
-    assert toggle.inner_text() == "STRIDE, ASVS level 2"
+    stride, asvs = (PACKAGES[name].display_name for name in ("stride", "asvs"))
+    assert toggle.inner_text() == f"{stride}, {asvs} level 2"
     page.keyboard.press("Escape")
     assert page.is_hidden("#frameworks-panel")
     assert toggle.get_attribute("aria-expanded") == "false"
@@ -2964,7 +2965,77 @@ def test_a_click_on_a_framework_name_ticks_it_and_keeps_the_menu_open(page):
     page.click('.pick:has(input[value="stride"]) b')
     assert page.is_checked('input[name="framework"][value="stride"]')
     assert page.is_visible("#frameworks-panel")
-    assert page.inner_text("#frameworks-toggle") == "STRIDE"
+    assert page.inner_text("#frameworks-toggle") == PACKAGES["stride"].display_name
+
+
+#: The name each page shows for each framework.
+DISPLAY_NAMES = {name: package.display_name for name, package in PACKAGES.items()}
+
+
+def registry_labels(text: str) -> list[str]:
+    """Each registry name that ``text`` shows as a word, of a framework whose
+    display name is another word."""
+    return [
+        name
+        for name, shown in DISPLAY_NAMES.items()
+        if name != shown and re.search(rf"\b{re.escape(name)}\b", text)
+    ]
+
+
+def test_each_analyst_page_names_each_framework_by_its_display_name(page):
+    """The job form, the questions, the report and the Analyses page show the
+    display name of each framework, and send its registry name. A search and
+    the filter of the Analyses page read both names."""
+    offered = [
+        box.get_attribute("value")
+        for box in page.locator('input[name="framework"]').all()
+    ]
+    shown = [DISPLAY_NAMES[name] for name in offered]
+    assert page.locator(".pick b").all_text_contents() == shown
+    assert registry_labels(page.inner_text("body")) == []
+    sent = []
+    page.on(
+        "request",
+        lambda request: (
+            request.url.endswith("/analyze") and sent.append(request.post_data_json)
+        ),
+    )
+    pause(page)
+    assert [pick["name"] for pick in sent[0]["frameworks"]] == offered
+    assert page.inner_text("#analysis-frameworks").split(" · ") == shown
+    assert registry_labels(page.inner_text("body")) == []
+    page.click("#continue")
+    page.wait_for_url("**/report/**")
+    headings = page.locator("#analyses section.analysis > h2").all_inner_texts()
+    assert [heading.split(" · ")[0] for heading in headings] == shown
+    assert registry_labels(page.inner_text("body")) == []
+    # A second run of one framework, which a search or the filter of each
+    # other framework drops.
+    from tests.test_webapp import posted
+
+    alone = offered[-1]
+    body = posted("A web app talks to a database.", frameworks=(alone,))
+    status = page.evaluate(
+        """async (body) => (await fetch("/analyze", {method: "POST",
+        headers: {"Content-Type": "application/json"}, body})).status""",
+        json.dumps(body | {"name": "One framework"}),
+    )
+    assert status == 200
+    idle(page)
+    page.goto("/?view=analyses")
+    page.wait_for_selector("#analysis-rows tr >> nth=1")
+    choices = page.locator("#analysis-framework option").all_inner_texts()
+    assert choices == ["All frameworks", *shown]
+    assert registry_labels(page.inner_text("body")) == []
+    for name in offered:
+        runs = 2 if name == alone else 1
+        for text in (name, DISPLAY_NAMES[name]):
+            page.fill("#analysis-search", text)
+            assert page.locator("#analysis-rows tr").count() == runs, text
+        page.fill("#analysis-search", "")
+        page.select_option("#analysis-framework", name)
+        assert page.locator("#analysis-rows tr").count() == runs, name
+        page.select_option("#analysis-framework", "")
 
 
 def test_the_new_analysis_title_is_on_the_line_of_frameworks(page):
@@ -6538,7 +6609,7 @@ def test_a_second_stale_save_lists_only_what_changed_since_keep(page):
     page.click("#save-control")
     page.wait_for_selector("#stale-note")
     assert page.locator("#stale-fields li").all_inner_texts() == [
-        "Rows: stride tampering"
+        f"Rows: {DISPLAY_NAMES['stride']} tampering"
     ]
 
 
@@ -6566,7 +6637,10 @@ def test_a_narrow_screen_shows_each_row_without_a_side_scroll(page):
     assert row.locator("td.wide-only").first.is_hidden()
     assert page.is_visible("th[data-sort='updated'] button")
     page.click("summary[aria-label='Details of A']")
-    assert "stride spoofing" in row.locator(".row-more dl").inner_text()
+    assert (
+        f"{PACKAGES['stride'].display_name} spoofing"
+        in row.locator(".row-more dl").inner_text()
+    )
     row.locator("input[type=checkbox]").check()
     assert row.locator(".row-more").get_attribute("open") == ""
     page.click('button[aria-label="Edit A"]')
@@ -6603,7 +6677,9 @@ def test_a_narrow_screen_names_each_row_as_the_wide_chip_does(page):
         return row.locator(".row-more dd").first.inner_text()
 
     assert covers("F") == "None"
-    assert covers("V") == "asvs V1 · Encoding and Sanitization"
+    assert (
+        covers("V") == f"{PACKAGES['asvs'].display_name} V1 · Encoding and Sanitization"
+    )
 
 
 def test_a_stale_save_names_the_scope_in_the_words_of_the_service(page):
@@ -6629,6 +6705,51 @@ def test_a_wide_screen_shows_the_columns_and_no_details(page):
     assert page.locator("#controls-list td.wide-only").first.is_visible()
 
 
+def test_the_controls_page_names_each_framework_by_its_display_name(page):
+    """The rows, the filter and the framework choice of the editor show the
+    display name, and the search and the filter read both names."""
+    page.goto("/controls")
+    spoofing = {"framework": "stride", "unit": "spoofing", "version": "1.0"}
+    encoding = {"framework": "asvs", "unit": "V1", "version": "5.0.0"}
+    keep_control(page, "Both", {"type": "application"}, rows=[spoofing, encoding])
+    keep_control(page, "Stride", {"type": "application"}, rows=[spoofing])
+    page.reload()
+    page.wait_for_selector("#controls-list tr")
+    filter_names = page.locator("#controls-framework option").all_inner_texts()
+    assert sorted(filter_names[1:]) == sorted(DISPLAY_NAMES.values())
+    both = page.locator("#controls-list tr", has=page.locator("a:text-is('Both')"))
+    chips = both.locator("td.wide-only .chip").all_inner_texts()
+    assert chips == [
+        f"{DISPLAY_NAMES[row['framework']]} {row['unit']}"
+        for row in (spoofing, encoding)
+    ]
+    assert registry_labels(page.inner_text("body")) == []
+    names = ("Both", "Stride")
+
+    def listed() -> list[str]:
+        return [
+            name
+            for name in names
+            if page.locator(f"#controls-list a:text-is('{name}')").count()
+        ]
+
+    for text in ("asvs", DISPLAY_NAMES["asvs"]):
+        page.fill("#controls-search", text)
+        assert listed() == ["Both"], text
+    page.fill("#controls-search", "")
+    page.select_option("#controls-framework", "asvs")
+    assert listed() == ["Both"]
+    page.select_option("#controls-framework", "stride")
+    assert listed() == ["Both", "Stride"]
+    page.select_option("#controls-framework", "")
+    new_control(page, "Rows")
+    choices = page.locator("#row-framework option").all_inner_texts()
+    assert sorted(choice.rsplit(" ", 1)[0] for choice in choices) == sorted(
+        DISPLAY_NAMES.values()
+    )
+    assert registry_labels(page.inner_text("body")) == []
+
+
 def test_the_editor_keeps_its_picks_and_focus_across_a_redraw(page):
     page.goto("/controls")
     new_control(page, "Rows")
@@ -6642,7 +6763,8 @@ def test_the_editor_keeps_its_picks_and_focus_across_a_redraw(page):
     assert page.evaluate("document.activeElement.id") == "unit-add-asvs-V11.2.1"
     page.keyboard.press("Enter")
     rows = page.locator("#rows-list li").all_inner_texts()
-    assert [row.split()[:2] for row in rows] == [["asvs", "V11.2"], ["asvs", "V11.2.1"]]
+    asvs = PACKAGES["asvs"].display_name
+    assert [row.split(" · ")[0] for row in rows] == [f"{asvs} V11.2", f"{asvs} V11.2.1"]
     page.select_option("#evidence-class", "code")
     page.fill("#alias-input", "half typed")
     tick(page, "Encrypts its data at rest.", "AES-256")
@@ -7137,8 +7259,8 @@ def test_the_controls_page_saves_each_card_and_shows_values_as_text(page):
     )
     assert cells.nth(2).inner_text() == "The data store “Orders DB”"
     assert cells.nth(3).inner_text().split("\n") == [
-        "asvs V11.2",
-        "stride information-disclosure",
+        f"{PACKAGES['asvs'].display_name} V11.2",
+        f"{PACKAGES['stride'].display_name} information-disclosure",
     ]
     assert cells.nth(4).inner_text() == "<b>rds</b>.tf (Code)"
     assert page.locator("#controls-list img, #controls-list b").count() == 0
@@ -7186,7 +7308,9 @@ def test_the_editor_warns_of_a_row_that_a_part_cannot_reach(page):
     add_row(page, "stride", "spoofing")
     assert page.locator("#rows-reach").count() == 0
     add_row(page, "asvs", "V2.4.1")
-    assert page.inner_text("#rows-reach").startswith("Many findings of asvs")
+    assert page.inner_text("#rows-reach").startswith(
+        f"Many findings of {DISPLAY_NAMES['asvs']}"
+    )
 
     # The description of a card opens from its "?".
     about = page.locator(".q-card:has(h3:text-is('What it does')) .question-help")
@@ -8193,7 +8317,7 @@ def test_a_row_applied_to_some_findings_shows_partly_applied(browser, tiers):
         row = page.locator("#controls-section details.control-row", has_text="spoofing")
         summary = row.locator("summary").inner_text()
         assert "partly applied" in summary
-        assert "stride spoofing (version 1.0)" in summary
+        assert f"{PACKAGES['stride'].display_name} spoofing (version 1.0)" in summary
         assert "Ruled out: 2 · Refused: 1" in summary
         row.locator("summary").click()
         assert row.locator(".ruling-heading").all_inner_texts() == [
@@ -8212,7 +8336,8 @@ def test_a_row_applied_to_some_findings_shows_partly_applied(browser, tiers):
         old.locator("summary").click()
         assert old.locator("p.meta").all_inner_texts() == [
             (
-                "Left out: this row names version 0.9 of stride, and the analysis"
+                f"Left out: this row names version 0.9 of {PACKAGES['stride'].display_name},"
+                " and the analysis"
                 " ran version 1.0, so the critic did not judge it."
             )
         ]
@@ -8282,6 +8407,15 @@ def _open_case(page, case: str) -> None:
         ".every((s) => s.value)",
         arg=case,
     )
+
+
+def test_the_sitting_names_each_framework_by_its_display_name(sitting_page):
+    page, _, (case, _) = sitting_page
+    _open_case(page, case)
+    labels = page.locator("#frameworkPicker label").all_inner_texts()
+    assert labels
+    assert set(labels) <= set(DISPLAY_NAMES.values())
+    assert registry_labels(" ".join(labels)) == []
 
 
 def test_a_reset_that_answers_after_another_case_opens_clears_only_its_case(

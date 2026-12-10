@@ -30,6 +30,7 @@ from evals.harness import envelope as envelopes
 from evals.harness import sitting as sittings
 from evals.harness.reference import CorpusError, load_case
 from katra.actions import ACTION_VERBS, family_of
+from katra.frameworks import framework_display_name
 from webapp.page import client_script
 from webapp.sitting import _PAGE, build_session, create_app
 from webapp.sitting import main as app_main
@@ -383,8 +384,12 @@ class TestTheOwnListRuleIsEnforced:
         app.post(
             "/api/own-list", json={"case": CASE, "items": ["someone spoofs a shopper"]}
         )
-        sets = app.get(f"/api/part-two?case={CASE}").json()["frameworks"]
+        served = app.get(f"/api/part-two?case={CASE}").json()
+        sets = served["frameworks"]
         assert "stride" in sets
+        assert served["framework_names"] == {
+            name: framework_display_name(name) for name in sets
+        }
         records = [
             record for group in sets["stride"]["groups"] for record in group["records"]
         ]

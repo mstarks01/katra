@@ -37,6 +37,8 @@ const workspace = (() => {
   // (webapp.page_words.FORM_WORDS).
   const FORM_WORDS = JSON.parse(document.getElementById("form_words").textContent);
   const labels = FORM_WORDS.page_status;
+  // A page shows a framework by its display name and sends its registry name.
+  const frameworkNames = FORM_WORDS.framework_names;
   const message = (text) => { el("workspace-message").textContent = text; };
   // What a queued analysis shows while it waits for a free place (ADR 0142).
   const WAITING = "This analysis waits for a free place. It starts when a running analysis ends.";
@@ -67,7 +69,7 @@ const workspace = (() => {
     el("description-remaining").hidden = true;
     el("analysis-title").textContent = data.name;
     el("analysis-state").textContent = labels[data.status];
-    el("analysis-frameworks").textContent = data.frameworks.join(" · ");
+    el("analysis-frameworks").textContent = data.frameworks.map((name) => frameworkNames[name]).join(" · ");
     el("questions-nav").disabled = !(data.status === "awaiting-answers" || (data.status === "running" && data.pauses));
     el("stop-run").hidden = data.status !== "running";
     if (!el("progress-panel").hidden) mark("progress-panel");
@@ -208,7 +210,7 @@ const workspace = (() => {
         select.value = values.includes(chosen) ? chosen : "";
       };
       fill(el("analysis-status"), Object.keys(labels), (status) => labels[status]);
-      fill(el("analysis-framework"), [...document.querySelectorAll("input[name=framework]")].map((box) => box.value), (name) => name);
+      fill(el("analysis-framework"), [...document.querySelectorAll("input[name=framework]")].map((box) => box.value), (name) => frameworkNames[name]);
       let shown = [];
       const render = () => {
         el("analysis-rows").replaceChildren();
@@ -216,7 +218,7 @@ const workspace = (() => {
         const status = el("analysis-status").value;
         const framework = el("analysis-framework").value;
         shown = data.filter((run) =>
-          [run.name, run.system_name, ...run.frameworks].some((value) => value?.toLocaleLowerCase().includes(text))
+          [run.name, run.system_name, ...run.frameworks, ...run.frameworks.map((name) => frameworkNames[name])].some((value) => value?.toLocaleLowerCase().includes(text))
           && (!status || run.status === status)
           && (!framework || run.frameworks.includes(framework)));
         shown.sort((left, right) => {

@@ -622,7 +622,8 @@ class TestTheUnreachedRows:
         assert (row.outcome, row.meaning) == (
             "left-out",
             (
-                "Left out: this row names version 0.9 of stride, and the analysis"
+                f"Left out: this row names version 0.9 of {PACKAGES['stride'].display_name},"
+                " and the analysis"
                 " ran version 0.8, so the critic did not judge it."
             ),
         )

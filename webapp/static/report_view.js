@@ -105,6 +105,9 @@
   const WORDS = JSON.parse(document.getElementById("report_words").textContent);
   // Why an open fact is still open, as the owner reads it.
   const WHY_OPEN = WORDS.why_open;
+  // A page shows a framework by its display name, and an anchor keeps its
+  // registry name.
+  const frameworkName = (name) => WORDS.framework_names[name];
   // The words of each mark beside a judgement that code cannot prove, from the service
   // (katra.report_marks). None of them is a warning.
   const MARK_WORDS = JSON.parse(document.getElementById("report_marks").textContent);
@@ -714,7 +717,7 @@
 
       const body = el("div", "unit-body");
       if (row.text) {
-        body.append(el("div", "lbl", `What ${block.framework} ${block.framework_version} asks`));
+        body.append(el("div", "lbl", `What ${frameworkName(block.framework)} ${block.framework_version} asks`));
         body.append(el("p", "req", row.text));
       }
       if (applies[row.unit]) {
@@ -797,7 +800,7 @@
     const marks = marksOf(block);
     const section = el("section", "analysis");
     if (R.analyses.length > 1) {
-      section.append(el("h2", null, `${block.framework} · v${block.framework_version}`));
+      section.append(el("h2", null, `${frameworkName(block.framework)} · v${block.framework_version}`));
     }
     // A requirement ruled out by review is an answer about the requirement,
     // and sits on its unit's row; a draft dismissed for arguing badly is not.
@@ -1511,7 +1514,7 @@
     // element was examined. No field here supports the statement that every
     // element was examined.
     ["Elements in the model", String(R.elements_analyzed)],
-    ["Frameworks", R.analyses.map(b => `${b.framework} ${b.framework_version}`).join(", ")],
+    ["Frameworks", R.analyses.map(b => `${frameworkName(b.framework)} ${b.framework_version}`).join(", ")],
     ["Sources", R.input.sources.map(sourceLabel).join(", ")],
     ["Report schema", R.schema_version],
     ["Critic re-asks", String(R.job.revise_rounds)],
@@ -1533,7 +1536,7 @@
   // it raised nothing about, and what the service dropped or repaired.
   function frameworkNotes(block, marks) {
     const notes = el("section", "analysis");
-    notes.append(el("h3", null, `${block.framework} · v${block.framework_version}`));
+    notes.append(el("h3", null, `${frameworkName(block.framework)} · v${block.framework_version}`));
     notes.append(el("div", "disclaimer-block", block.disclaimer));
     // What this framework considered and raised nothing about, grouped by
     // state, and the deferred group again by the evidence that would settle

@@ -56,7 +56,7 @@ from katra.controls import (
 )
 from katra.errors import refusal_text
 from katra.fact_answers import FactAnswer
-from katra.frameworks import PACKAGES, FrameworkPackage
+from katra.frameworks import PACKAGES, FrameworkPackage, framework_names
 from katra.job_controls import current_row
 from katra.jobs import WorkStore
 from katra.owner_files import NO_TEXT, NOT_PLAIN_TEXT, NOT_UTF_8
@@ -260,16 +260,20 @@ def controls_full(limits: ControlLimits) -> str:
 def page_data(
     limits: ControlLimits,
     runnable: Sequence[FrameworkName],
-    rows: Iterable[ControlRow],
+    rows: Sequence[ControlRow],
 ) -> dict[str, object]:
     """Everything the Controls page reads of the service. ``units`` holds
     the units of ``runnable``, the frameworks that the owner can run, which a
     new row offers, and each unit that ``rows``, the rows of the owner's
     Controls, name, so an old row of a framework that the owner lost keeps
-    its labels (ADR 0148)."""
+    its labels (ADR 0148). ``framework_names`` holds the name the page shows
+    for each of those frameworks."""
     return {
         "units": units(runnable, rows),
         "runnable": list(runnable),
+        "framework_names": framework_names(
+            {*runnable, *(row.framework for row in rows)}
+        ),
         "scope_types": scope_types(),
         "evidence_classes": [
             {"id": evidence_class, "label": label}
@@ -410,11 +414,15 @@ def save_refusal(exc: ValueError) -> str:
 
 def control_view(control: Control) -> dict[str, object]:
     """What the page shows of a Control: the document, its last save, whether
-    each row names the version this service carries, and no evidence text."""
+    each row names the version this service carries, the name the page shows
+    for the framework of each row, and no evidence text."""
     return control.document.model_dump(mode="json") | {
         "updated_at": control.updated_at.isoformat(),
         "scope_phrase": scope_phrase(control.document.scope),
         "current_rows": [current_row(row) for row in control.document.rows],
+        "framework_names": framework_names(
+            {row.framework for row in control.document.rows}
+        ),
     }
 
 

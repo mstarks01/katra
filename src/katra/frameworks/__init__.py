@@ -34,7 +34,7 @@ from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
 from types import MappingProxyType
-from typing import Any, Literal, cast, get_args
+from typing import Any, Literal, TypeVar, cast, get_args
 
 from pydantic import BaseModel
 
@@ -84,6 +84,7 @@ __all__ = [
     "UnitGrain",
     "check_unit",
     "framework_display_name",
+    "framework_names",
     "lane_of",
     "package_for",
     "run_precondition",
@@ -792,6 +793,16 @@ def framework_display_name(framework: str) -> str:
     if framework not in PACKAGES:
         return framework
     return PACKAGES[cast(FrameworkName, framework)].display_name
+
+
+#: A framework name: a :data:`FrameworkName`, or the ``str`` of a stored row.
+_Name = TypeVar("_Name", bound=str)
+
+
+def framework_names(frameworks: Iterable[_Name]) -> dict[_Name, str]:
+    """Each of ``frameworks`` against the name a page shows for it, from
+    :func:`framework_display_name`."""
+    return {framework: framework_display_name(framework) for framework in frameworks}
 
 
 def check_unit(framework: str, unit_id: str) -> None:

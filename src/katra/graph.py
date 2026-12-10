@@ -2829,7 +2829,7 @@ def _refusal(
     refusal = _REFUSALS.get(result or "satisfied")
     if refusal is None:
         return None
-    return Refusal(refusal.state, refusal.reason.format(framework=package.name))
+    return Refusal(refusal.state, refusal.reason.format(framework=package.display_name))
 
 
 # --- Assembly ---------------------------------------------------------------

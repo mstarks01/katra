@@ -16,6 +16,7 @@ import pytest
 
 from katra.claims import UnknownRef
 from katra.fact_answers import FactAnswer
+from katra.frameworks import framework_display_name
 from katra.mermaid import reading_mermaid
 from katra.report import InputRef
 from katra.sources import Source
@@ -30,6 +31,7 @@ from tests.factories import (
     sample_threat,
     valid_model,
 )
+from webapp.report_export import report_csv, report_markdown
 from webapp.report_page import render_report
 
 _SHIM = r"""
@@ -1145,3 +1147,14 @@ def test_an_image_the_service_did_not_shrink_says_no_size():
     facts = read_from_an_image(sent_size=(4032, 3024))
     assert "by vision-model)" in facts
     assert "shrunk" not in facts
+
+
+def test_the_markdown_export_names_a_framework_by_its_display_name():
+    """The Markdown heading of each framework shows its display name, and the
+    CSV file keeps the registry name."""
+    report = sample_report()
+    text = report_markdown("Order Service", report, [])
+    rows = report_csv(report, [])
+    for block in report.analyses:
+        assert f"## {framework_display_name(block.framework)} " in text
+        assert f"\n{block.framework}," in rows
