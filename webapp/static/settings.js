@@ -50,6 +50,18 @@ let pointerHeld = false;
 document.addEventListener("pointerdown", () => { pointerHeld = true; }, true);
 document.addEventListener("pointerup", () => { pointerHeld = false; }, true);
 document.addEventListener("pointercancel", () => { pointerHeld = false; }, true);
+
+// Run `then` one task after the pointer that is down ends: on its release, or
+// on its cancel, as a native drag sends.
+function afterPointer(then) {
+  const done = () => {
+    document.removeEventListener("pointerup", done, true);
+    document.removeEventListener("pointercancel", done, true);
+    setTimeout(then);
+  };
+  document.addEventListener("pointerup", done, true);
+  document.addEventListener("pointercancel", done, true);
+}
 const anchorOf = (key) => `setting-${idOf(key)}`;
 
 // The value that a row shows: the unsaved change where one exists.
@@ -153,7 +165,7 @@ function textControl(row) {
   // the focused control and the click lands on the control that it pressed.
   if (suggests(row)) input.addEventListener("change", () => {
     if (document.activeElement === input) fill();
-    else if (pointerHeld) document.addEventListener("pointerup", () => setTimeout(fill), { once: true, capture: true });
+    else if (pointerHeld) afterPointer(fill);
     else setTimeout(fill);
   });
   return input;
@@ -296,10 +308,12 @@ function takesNoLevel(row) {
 function noLevelControl(row) {
   const said = hint("This model takes no thinking level.");
   if (pending(row) == null) return said;
-  const remove = h("button", { type: "button", class: "link-button" }, "Remove the level");
+  const remove = h("button", { type: "button", class: "link-button", id: `remove-level-${idOf(row.key)}` }, "Remove the level");
+  // The removal of an unsaved level leaves no Undo, so the focus then goes
+  // to the tier's model field.
   remove.addEventListener("click", () => {
     changeAndDraw(row, null);
-    document.getElementById(`undo-${idOf(row.key)}`)?.focus();
+    (document.getElementById(`undo-${idOf(row.key)}`) ?? document.getElementById(`field-${idOf(row.model_key)}`))?.focus();
   });
   return [said, remove];
 }
