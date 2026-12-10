@@ -1309,13 +1309,25 @@ and the parts of each section, and each setting names its part.
   display name. Each vendor has a "Test access" button. The test sends one
   request with the saved credentials, never the unsaved changes: Anthropic,
   OpenAI and Gemini list their models, Amazon Bedrock lists its foundation
-  models, and OpenRouter gives the facts of the key. No request runs a model.
-  The words beside the button say that the access works, that the vendor
-  refused the key, that the app could not reach the vendor, that the vendor
-  did not answer in 5 seconds, or that the vendor gave another error. The
-  page never shows the vendor's answer, and the log holds only its status
-  code. In the saved `iam` mode the test is not available, because it reads a
-  saved key. Under `KATRA_OFFLINE`, or while the process sets a variable that
+  models, and OpenRouter gives the facts of the key. In the `iam` mode the
+  test gets its credentials from the login chain of the platform: Vertex AI
+  reads Google's Application Default Credentials and lists the models of the
+  saved project and location, and Amazon Bedrock reads the standard AWS chain
+  (an attached role, `AWS_PROFILE` or SSO) and lists the foundation models of
+  the saved region. The app reads the login chain only when an administrator
+  presses the button, never in a save or a check. No request runs a model.
+  The words beside the button say what the test found and what to do: the
+  access works; the vendor does not accept the key (401); the vendor accepted
+  the key, but the key has no access (403); the login chain found no
+  credentials; the login expired or the vendor refused it; the vendor refused
+  the permission; the vendor does not know the saved project, location or
+  region; the login library did not load; the app could not reach the vendor;
+  the vendor did not answer in 5 seconds; or the vendor gave another error. A
+  login result shows the login command of the vendor, `gcloud auth
+  application-default login` or `aws sso login`. The page never shows the
+  vendor's answer, a key, a token, an account, an ARN or a credential path.
+  The log holds the status code or the type of the error, and for a login
+  error its message. Under `KATRA_OFFLINE`, or while the process sets a variable that
   the service does not read, the test sends no request and says so. Each test
   writes a `vendor_access_tested` Audit Record, and one account can run 10
   tests in a minute.

@@ -656,14 +656,26 @@ function savedMode(vendor) {
   return modes.length === 1 ? modes[0] : rowOf(`credentials.${vendor}.mode`).value;
 }
 
+// The words of one result of an access test: what the test found, its
+// remedy, and the command that the remedy names, in a `code` element.
+function accessWords(answer) {
+  const words = [answer.text];
+  if (answer.remedy) words.push(" ", answer.remedy);
+  if (answer.command) words.push(" ", h("code", {}, answer.command));
+  return words;
+}
+
+// The text of a field of the answer of an access test, or null.
+const textOf = (value) => (typeof value === "string" && value ? value : null);
+
 // The "Test access" button of a vendor and the result of its last test. The
 // test reads the saved credentials, so the note says that an unsaved change
-// does not count, and a vendor whose saved mode is `iam` has no test.
+// does not count, and a saved credential mode with no test has no button.
 function accessRow(vendor) {
-  const available = SETTINGS.access_tests.includes(vendor) && savedMode(vendor) !== "iam";
+  const available = (SETTINGS.access_tests[vendor] ?? []).includes(savedMode(vendor));
   const button = h("button", { type: "button", id: `test-${vendor}` }, "Test access");
   const shown = accessResults.get(vendor);
-  const result = h("span", { class: "help access-result", id: `test-result-${vendor}`, role: "status", "data-result": shown ? shown.result : "" }, shown ? shown.text : null);
+  const result = h("span", { class: "help access-result", id: `test-result-${vendor}`, role: "status", "data-result": shown ? shown.result : "" }, ...(shown ? accessWords(shown) : []));
   if (!available) {
     button.disabled = true;
     result.textContent = SETTINGS.access_unavailable;
@@ -677,12 +689,14 @@ function accessRow(vendor) {
       const response = await fetch(`/settings/vendors/${encodeURIComponent(vendor)}/test`, { method: "POST" });
       const body = await jsonOf(response);
       const words = refusalMessage(body);
-      answer = response.ok && typeof body?.result === "string" && words ? { result: body.result, text: words } : { result: "refused", text: words ?? UNEXPECTED_ANSWER };
+      answer = response.ok && typeof body?.result === "string" && words
+        ? { result: body.result, text: words, remedy: textOf(body.remedy), command: textOf(body.command) }
+        : { result: "refused", text: words ?? UNEXPECTED_ANSWER };
     } catch {
       answer = { result: "refused", text: "The app did not answer. Check that it runs, then try again." };
     }
     accessResults.set(vendor, answer);
-    result.textContent = answer.text;
+    result.replaceChildren(...accessWords(answer));
     result.setAttribute("data-result", answer.result);
     button.disabled = false;
   });

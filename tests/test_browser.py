@@ -1872,9 +1872,9 @@ def test_the_sampling_and_override_fields_fit_at_390_px(browser, tmp_path):
 @pytest.mark.parametrize("width", [1280, 390])
 def test_the_access_test_shows_its_result_beside_its_button(browser, tmp_path, width):
     """Each vendor of Vendor access has a "Test access" button. A press shows
-    the words of the result beside the button: offline mode sends no request
-    and says so. A vendor in the ``iam`` mode shows that the test is not
-    available, and its button is off. The section has no horizontal scroll."""
+    the words and the remedy of the result beside the button: offline mode
+    sends no request and says so. The ``iam`` mode of Vertex AI has a test, so
+    its button is on. The section has no horizontal scroll."""
     from tests.test_settings_env import hand_written, settings_app
     from webapp.settings_page import ACCESS_WORDS
 
@@ -1886,17 +1886,51 @@ def test_the_access_test_shows_its_result_beside_its_button(browser, tmp_path, w
         result = page.locator("#test-result-openai")
         result.filter(has_text="Offline mode").wait_for()
         said = result.inner_text()
-        vertex_off = page.locator("#test-vertex").is_disabled()
-        vertex_said = page.locator("#test-result-vertex").inner_text()
+        vertex_on = page.locator("#test-vertex").is_enabled()
         wide = page.evaluate(
             "document.documentElement.scrollWidth > document.documentElement.clientWidth"
         )
         page.close()
+    words = ACCESS_WORDS["offline"]
     assert errors == [], f"the settings page raised: {errors}"
-    assert said == ACCESS_WORDS["offline"]
-    assert vertex_off
-    assert "not available" in vertex_said
+    assert said == f"{words.said} {words.remedy}"
+    assert vertex_on
     assert not wide
+
+
+@pytest.mark.parametrize("width", [1280, 390])
+def test_the_vertex_access_test_shows_the_login_command(
+    browser, tmp_path, width, monkeypatch, supplied_transport
+):
+    """A press of "Test access" on the Vertex AI row with no Google login
+    shows the result, its remedy and the login command beside the button. A
+    fake ``google.auth.default`` finds no login, so no request leaves."""
+    import google.auth
+    from google.auth.exceptions import DefaultCredentialsError
+
+    from tests.test_settings_env import hand_written, settings_app
+    from webapp.settings_page import access_answer
+
+    def no_login(**kwargs):
+        raise DefaultCredentialsError("no login on this machine")
+
+    monkeypatch.setattr(google.auth, "default", no_login)
+    app, _ = settings_app(tmp_path, hand_written())
+    for url in serve(app):
+        page, errors = opened(browser, url + "/settings")
+        page.set_viewport_size({"width": width, "height": 900})
+        page.locator("#test-vertex").click()
+        result = page.locator("#test-result-vertex")
+        result.locator("code").wait_for()
+        said = result.inner_text()
+        state = result.get_attribute("data-result")
+        command = result.locator("code").inner_text()
+        page.close()
+    answer = access_answer("vertex", "no_login")
+    assert errors == [], f"the settings page raised: {errors}"
+    assert state == "no_login"
+    assert said == f"{answer['message']} {answer['remedy']} {answer['command']}"
+    assert command == "gcloud auth application-default login"
 
 
 def test_the_settings_page_shows_the_binding_that_the_loader_gives(browser, tmp_path):
