@@ -1,7 +1,8 @@
 // The Audit page (ADR 0145): the Audit Records of the filter, newest first,
 // the export of the same filter as JSON Lines, and the chain check. The list
-// opens on the last 24 hours. Each value the server sends reaches the page as
-// a text node, never as markup.
+// opens on the filter of the page's URL, or on the last 24 hours. Each value
+// the server sends, and each value of the URL, reaches the page as a text
+// node, never as markup.
 (() => {
   const el = (id) => document.getElementById(id);
   const node = (tag, text, className) => {
@@ -29,20 +30,52 @@
     el("filter-event").append(group);
   });
 
-  // The query of the filter. A time field holds a local time, which goes to
-  // the server as UTC.
+  // The field of each key of the query. A time field holds a local time,
+  // which the query states as UTC.
+  const FIELDS = [
+    ["since", "filter-since", "time"],
+    ["until", "filter-until", "time"],
+    ["event", "filter-event"],
+    ["outcome", "filter-outcome"],
+    ["account", "filter-account"],
+    ["record", "filter-record"],
+  ];
+  const localTime = (date) => {
+    const local = new Date(date);
+    local.setMinutes(local.getMinutes() - local.getTimezoneOffset());
+    return local.toISOString().slice(0, 19);
+  };
+
+  // The start time that the page shows where the filter sets none: the
+  // server's default. The query leaves it out while the field still holds
+  // it, so the server decides the default for each filter.
+  let defaultSince = "";
+
+  // The query of the filter in the form.
   const query = () => {
     const params = new URLSearchParams();
-    for (const [name, id] of [["since", "filter-since"], ["until", "filter-until"]]) {
-      const value = el(id).value;
-      if (value) params.set(name, new Date(value).toISOString());
-    }
-    for (const [name, id] of [["event", "filter-event"], ["outcome", "filter-outcome"], ["account", "filter-account"]]) {
+    for (const [name, id, kind] of FIELDS) {
       const value = el(id).value.trim();
-      if (value) params.set(name, value);
+      if (!value || (id === "filter-since" && value === defaultSince)) continue;
+      params.set(name, kind === "time" ? new Date(value).toISOString() : value);
     }
     return params.toString();
   };
+
+  // The form shows the filter of the URL. The page sends the URL's query
+  // itself to the server, which checks it as it checks the form's query, so
+  // a value that a field cannot hold is refused and not dropped.
+  const opened = new URLSearchParams(location.search);
+  for (const [name, id, kind] of FIELDS) {
+    const value = opened.get(name);
+    if (value === null) continue;
+    if (kind !== "time") {
+      el(id).value = value;
+      continue;
+    }
+    const time = new Date(value);
+    if (!Number.isNaN(time.getTime())) el(id).value = localTime(time);
+  }
 
   const who = (row) => {
     if (row.name || row.owner_id) return `${row.name ?? ""} ${row.email ? `<${row.email}> ` : ""}(${row.owner_id ?? "no account"})`.trim();
@@ -75,8 +108,7 @@
     return tr;
   };
 
-  const load = async () => {
-    const filter = query();
+  const load = async (filter) => {
     el("audit-export").href = `/audit/export.jsonl${filter ? `?${filter}` : ""}`;
     const answer = await fetch(`/audit/records${filter ? `?${filter}` : ""}`);
     if (!answer.ok) {
@@ -89,11 +121,13 @@
       return;
     }
     show("audit-problem", "");
-    if (!el("filter-since").value) {
-      const since = new Date(data.since);
-      since.setMinutes(since.getMinutes() - since.getTimezoneOffset());
-      el("filter-since").value = since.toISOString().slice(0, 19);
+    if (!el("filter-since").value && data.since) {
+      defaultSince = localTime(data.since);
+      el("filter-since").value = defaultSince;
     }
+    const record = new URLSearchParams(filter).get("record");
+    el("audit-one-text").textContent = record ? `The list shows Audit Record ${record} only.` : "";
+    el("audit-one").hidden = !record;
     const list = el("audit-list");
     list.replaceChildren(...data.records.slice().reverse().map(line));
     if (!data.records.length) {
@@ -106,9 +140,13 @@
     show("audit-more", data.more ? `The list shows the newest ${data.records.length} records. The export holds each record of the filter.` : "");
   };
 
+  // A new filter replaces the URL, so a copy of the link opens the same
+  // list, and Back leaves the page.
   el("audit-filters").addEventListener("submit", (event) => {
     event.preventDefault();
-    load();
+    const filter = query();
+    history.replaceState(null, "", `${location.pathname}${filter ? `?${filter}` : ""}`);
+    load(filter);
   });
 
   el("audit-check").addEventListener("click", async () => {
@@ -133,5 +171,5 @@
     }
   });
 
-  load();
+  load(opened.toString());
 })();

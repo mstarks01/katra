@@ -167,7 +167,9 @@ async def _first_break(read: Reader) -> _ChainRead:
 
 def _filtered(records: Any, where: AuditFilter) -> list[ColumnElement[bool]]:
     """The terms of ``where`` on the ``audit_records`` table."""
-    terms = [records.c.time >= where.since]
+    terms: list[ColumnElement[bool]] = []
+    if where.since is not None:
+        terms.append(records.c.time >= where.since)
     if where.until is not None:
         terms.append(records.c.time < where.until)
     if where.event is not None:
@@ -176,6 +178,8 @@ def _filtered(records: Any, where: AuditFilter) -> list[ColumnElement[bool]]:
         terms.append(records.c.outcome == where.outcome)
     if where.owner_id is not None:
         terms.append(records.c.owner_id == where.owner_id)
+    if where.seq is not None:
+        terms.append(records.c.seq == where.seq)
     return terms
 
 

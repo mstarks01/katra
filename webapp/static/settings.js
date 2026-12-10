@@ -464,7 +464,8 @@ function notes(row, shared = null) {
 }
 
 // The last save of a row: the account and the day of the newest
-// settings_changed Audit Record that names it, as a link to the Audit page.
+// settings_changed Audit Record that names it, as a link to that one record
+// on the Audit page.
 // The server sends it only for a row that a save sets, and only to a caller
 // who may read the Audit page.
 function changedBy(row) {
@@ -472,7 +473,7 @@ function changedBy(row) {
   if (!change) return null;
   const day = new Date(change.time).toLocaleDateString(undefined, { dateStyle: "medium" });
   return h("small", { class: "changed-by" },
-    h("a", { href: "/audit", title: `Audit Record ${change.seq}` }, `Changed by ${change.account}, `, h("time", { datetime: change.time }, day)));
+    h("a", { href: `/audit?record=${encodeURIComponent(change.seq)}`, title: `Audit Record ${change.seq}` }, `Changed by ${change.account}, `, h("time", { datetime: change.time }, day)));
 }
 
 // The help under a row's name: why the page only shows it. A block of rows

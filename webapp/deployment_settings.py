@@ -8,7 +8,7 @@ import asyncio
 import logging
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from contextlib import suppress
-from datetime import UTC, datetime
+from datetime import UTC
 from pathlib import Path
 from typing import Any
 
@@ -84,11 +84,12 @@ _SETTINGS_PAGE = (Path(__file__).parent / "settings.html").read_text(encoding="u
 LAST_CHANGES_READ = 500
 #: The filter of the last changes: each ``settings_changed`` Audit Record.
 _SETTINGS_CHANGED = AuditFilter(
-    since=datetime.min.replace(tzinfo=UTC),
+    since=None,
     until=None,
     event="settings_changed",
     outcome=None,
     owner_id=None,
+    seq=None,
 )
 
 RELOAD_MESSAGE = (

@@ -159,6 +159,10 @@ def _audit(page) -> None:
     page.wait_for_selector("#audit-list tr td")
 
 
+def _audit_one_record(page) -> None:
+    page.wait_for_selector("#audit-one:not([hidden])")
+
+
 def _loaded(page) -> None:
     page.wait_for_load_state("networkidle")
 
@@ -186,6 +190,7 @@ STATES: dict[str, tuple[str, Callable[[Page], None]]] = {
     "frameworks": ("/frameworks", _loaded),
     "frameworks, restriction": ("/frameworks", _frameworks_restriction),
     "audit": ("/audit", _audit),
+    "audit, one record": ("/audit?record=1", _audit_one_record),
 }
 
 

@@ -44,8 +44,10 @@
         <label>Event <select id="filter-event"><option value="">Each event</option></select></label>
         <label>Outcome <select id="filter-outcome"><option value="">Each outcome</option><option value="allowed">allowed</option><option value="refused">refused</option></select></label>
         <label>Account ID <input type="text" id="filter-account" autocomplete="off"></label>
+        <label>Record <input type="text" id="filter-record" inputmode="numeric" autocomplete="off"></label>
         <button type="submit" class="primary">Show the records</button>
       </form>
+      <p id="audit-one" class="notice" role="status" hidden><span id="audit-one-text"></span> <a href="/audit">Clear the filter</a></p>
       <p id="audit-more" class="muted" hidden></p>
       <div class="table-wrap table-scroll" role="region" aria-label="Audit Records" tabindex="0">
         <table class="audit">

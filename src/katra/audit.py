@@ -114,14 +114,15 @@ class AuditEntry:
 @dataclass(frozen=True)
 class AuditFilter:
     """The rows that the Audit page lists and exports: each row from
-    ``since``, before ``until`` where it is set, and of the event, the
-    outcome and the account where each is set."""
+    ``since`` and before ``until``, of the event, the outcome and the account,
+    and with the sequence number ``seq``, where each is set."""
 
-    since: datetime
+    since: datetime | None
     until: datetime | None
     event: AuditEvent | None
     outcome: AuditOutcome | None
     owner_id: str | None
+    seq: int | None
 
 
 @dataclass(frozen=True)
