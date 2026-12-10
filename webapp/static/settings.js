@@ -656,7 +656,7 @@ function accessRow(vendor) {
   const available = SETTINGS.access_tests.includes(vendor) && savedMode(vendor) !== "iam";
   const button = h("button", { type: "button", id: `test-${vendor}` }, "Test access");
   const shown = accessResults.get(vendor);
-  const result = h("span", { class: "help access-result", id: `test-result-${vendor}`, role: "status", "data-result": shown ? shown.result : "" }, shown ? shown.message : null);
+  const result = h("span", { class: "help access-result", id: `test-result-${vendor}`, role: "status", "data-result": shown ? shown.result : "" }, shown ? shown.text : null);
   if (!available) {
     button.disabled = true;
     result.textContent = SETTINGS.access_unavailable;
@@ -668,13 +668,14 @@ function accessRow(vendor) {
     let answer;
     try {
       const response = await fetch(`/settings/vendors/${encodeURIComponent(vendor)}/test`, { method: "POST" });
-      const body = await response.json();
-      answer = response.ok ? body : { result: "refused", message: body.message || "The test did not run." };
+      const body = await jsonOf(response);
+      const words = refusalMessage(body);
+      answer = response.ok && typeof body?.result === "string" && words ? { result: body.result, text: words } : { result: "refused", text: words ?? UNEXPECTED_ANSWER };
     } catch {
-      answer = { result: "refused", message: "The app did not answer. Check that it runs, then try again." };
+      answer = { result: "refused", text: "The app did not answer. Check that it runs, then try again." };
     }
     accessResults.set(vendor, answer);
-    result.textContent = answer.message;
+    result.textContent = answer.text;
     result.setAttribute("data-result", answer.result);
     button.disabled = false;
   });

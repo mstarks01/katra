@@ -3022,6 +3022,20 @@ ONE_READERS: dict[str, _OneReader] = {
         {},
         "",
     ),
+    "whether this process refuses a live call to a provider": _OneReader(
+        lambda node: (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "env_flag"
+            and any(
+                isinstance(arg, ast.Name) and arg.id == "OFFLINE_ENV"
+                for arg in node.args
+            )
+        ),
+        ("src/katra/offline.py", "live_call_refusal"),
+        {},
+        "",
+    ),
     "the client of a request to an identity source (ADR 0140)": _OneReader(
         _makes_an_http_client,
         ("src/katra/source_requests.py", "client"),
