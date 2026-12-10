@@ -24,6 +24,7 @@ from botocore import exceptions as aws
 from botocore.credentials import ReadOnlyCredentials
 from google.auth import exceptions
 from google.auth.transport import requests as google_requests
+from litellm.llms.vertex_ai.common_utils import get_vertex_base_url
 
 from katra import vendor_access
 from katra.rate_limit import LIMITS
@@ -208,6 +209,14 @@ def fake_login(monkeypatch, credentials=None, error: Exception | None = None):
     return seen
 
 
+def wrapped(error: Exception) -> exceptions.TransportError:
+    """``error`` in a ``TransportError``, as the Google transport wraps each
+    ``requests`` error."""
+    transport = exceptions.TransportError(error)
+    transport.__cause__ = error
+    return transport
+
+
 def vertex_access(answer: Callable[[httpx.Request], httpx.Response]):
     return access_of("vertex", answer, CredentialMode.IAM, env=VERTEX_ENV)
 
@@ -236,15 +245,17 @@ class TestTheVertexLogin:
         assert not request.content
         assert TOKEN not in caplog.text
 
-    def test_the_global_location_uses_the_global_host(self, monkeypatch):
+    @pytest.mark.parametrize("location", ["global", "us", "eu", "europe-west4"])
+    def test_each_location_uses_the_host_of_a_run(self, monkeypatch, location):
         fake_login(monkeypatch)
-        env = {**VERTEX_ENV, "KATRA_VERTEX_LOCATION": "global"}
+        env = {**VERTEX_ENV, "KATRA_VERTEX_LOCATION": location}
 
         _, [request] = access_of(
             "vertex", lambda _: httpx.Response(200), CredentialMode.IAM, env=env
         )
 
-        assert request.url.host == "aiplatform.googleapis.com"
+        assert f"https://{request.url.host}" == get_vertex_base_url(location)
+        assert request.url.path.endswith(f"/locations/{location}/models")
 
     @pytest.mark.parametrize(
         ("error", "expected"),
@@ -267,7 +278,7 @@ class TestTheVertexLogin:
         result, sent = vertex_access(lambda _: httpx.Response(200))
 
         assert (result, sent) == (expected, [])
-        assert type(error).__name__ in caplog.text
+        assert f"{type(error).__name__}: {error}" in caplog.text
 
     @pytest.mark.parametrize(
         ("error", "expected"),
@@ -275,7 +286,18 @@ class TestTheVertexLogin:
             (exceptions.RefreshError(f"invalid_grant for {ACCOUNT}"), "login_refused"),
             (exceptions.ReauthFailError("reauth needed"), "login_refused"),
             (exceptions.TransportError("no route to host"), "no_network"),
-            (exceptions.TimeoutError("the token did not come"), "timeout"),
+            (
+                wrapped(
+                    google_requests.requests.exceptions.ReadTimeout("no token in time")
+                ),
+                "timeout",
+            ),
+            (
+                wrapped(
+                    google_requests.requests.exceptions.ConnectionError("no route")
+                ),
+                "no_network",
+            ),
         ],
     )
     def test_a_refresh_that_fails_sends_nothing(self, monkeypatch, error, expected):
@@ -365,15 +387,32 @@ class FakeAwsCredentials:
 def fake_aws(monkeypatch, credentials=None, error: Exception | None = None):
     """Make the botocore session give ``credentials``, ``None`` where
     ``credentials`` is ``False``, or raise ``error``, with the one Bedrock
-    region ``us-east-1``. The return counts the loads of the chain."""
+    region ``us-east-1``, and ``us-iso-east-1`` in a partition of another DNS
+    suffix. The return holds each load of the chain and each
+    default client configuration that the session gets."""
     loads: list[None] = []
+    configs: list = []
+
+    class Loader:
+        def load_data(self, name):
+            assert name == "endpoints"
+            return {
+                "partitions": [
+                    {"partition": "aws", "dnsSuffix": "amazonaws.com"},
+                    {"partition": "aws-iso", "dnsSuffix": "c2s.ic.gov"},
+                ]
+            }
 
     class Session:
-        def get_available_partitions(self):
-            return ["aws"]
+        def set_default_client_config(self, config):
+            configs.append(config)
+
+        def get_component(self, name):
+            assert name == "data_loader"
+            return Loader()
 
         def get_available_regions(self, service, partition):
-            return ["us-east-1"] if service == "bedrock" else []
+            return {"aws": ["us-east-1"], "aws-iso": ["us-iso-east-1"]}[partition]
 
         def get_credentials(self):
             loads.append(None)
@@ -384,7 +423,7 @@ def fake_aws(monkeypatch, credentials=None, error: Exception | None = None):
             return FakeAwsCredentials() if credentials is None else credentials
 
     monkeypatch.setattr(botocore.session, "Session", Session)
-    return loads
+    return loads, configs
 
 
 def bedrock_access(answer: Callable[[httpx.Request], httpx.Response], env=None):
@@ -399,7 +438,7 @@ class TestTheBedrockLogin:
     chain, and the status of the list of foundation models."""
 
     def test_a_working_login_works(self, monkeypatch, caplog):
-        fake_aws(monkeypatch)
+        _, configs = fake_aws(monkeypatch)
 
         result, [request] = bedrock_access(lambda _: httpx.Response(200, json={}))
 
@@ -413,12 +452,19 @@ class TestTheBedrockLogin:
         )
         assert AWS_SECRET not in str(request.headers)
         assert not request.content
+        [config] = configs
+        assert config.connect_timeout == vendor_access.ACCESS_TIMEOUT_SECONDS
+        assert config.read_timeout == vendor_access.ACCESS_TIMEOUT_SECONDS
+        assert config.retries == {"total_max_attempts": 1}
 
-    def test_a_region_with_no_bedrock_endpoint_sends_nothing(self, monkeypatch):
-        loads = fake_aws(monkeypatch)
+    @pytest.mark.parametrize("region", ["us-nowhere-1", "us-iso-east-1"])
+    def test_a_region_with_no_bedrock_host_sends_nothing(self, monkeypatch, region):
+        """A region that botocore does not name for Bedrock, or names in a
+        partition whose hosts do not end in ``amazonaws.com``."""
+        loads, _ = fake_aws(monkeypatch)
 
         result, sent = bedrock_access(
-            lambda _: httpx.Response(200), env={"KATRA_BEDROCK_REGION": "us-nowhere-1"}
+            lambda _: httpx.Response(200), env={"KATRA_BEDROCK_REGION": region}
         )
 
         assert (result, sent, loads) == ("not_found", [], [])
@@ -443,8 +489,14 @@ class TestTheBedrockLogin:
                 aws.ClientError({"Error": {"Code": "AccessDenied"}}, "AssumeRole"),
                 "login_refused",
             ),
+            (
+                aws.CredentialRetrievalError(provider="process", error_msg="exit 1"),
+                "login_refused",
+            ),
             (aws.EndpointConnectionError(endpoint_url="https://sts"), "no_network"),
+            (aws.HTTPClientError(error="a reset"), "no_network"),
             (aws.ConnectTimeoutError(endpoint_url="https://sts"), "timeout"),
+            (aws.ReadTimeoutError(endpoint_url="https://sts"), "timeout"),
             (aws.InvalidConfigError(error_msg="a bad file"), "other"),
         ],
     )
@@ -490,7 +542,7 @@ class TestTheBedrockLogin:
 
 def test_offline_mode_asks_no_login(monkeypatch):
     seen = fake_login(monkeypatch)
-    loads = fake_aws(monkeypatch)
+    loads, _ = fake_aws(monkeypatch)
 
     vertex = vertex_access(lambda _: httpx.Response(200))
     bedrock = bedrock_access(lambda _: httpx.Response(200))
@@ -515,6 +567,10 @@ def test_each_iam_call_has_its_setup_and_each_remedy(vendor):
         if words.setup is not None:
             assert answer["remedy"] == getattr(setup, words.setup)
         assert answer["command"] == (setup.command if words.command else None)
+
+
+def test_each_credential_mode_has_its_refusals():
+    assert set(vendor_access._REFUSALS) == set(CredentialMode)
 
 
 def test_a_key_vendor_shows_no_login_command():

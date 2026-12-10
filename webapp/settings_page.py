@@ -264,6 +264,9 @@ class IamSetup:
     command: str
     #: The remedy where the login chain finds no credentials (``no_login``).
     login: str
+    #: The remedy where the login expired or the vendor refused it
+    #: (``login_refused``).
+    refused: str
     #: The remedy where the vendor refuses the permission
     #: (``permission_refused``).
     permission: str
@@ -285,6 +288,7 @@ IAM_SETUP: dict[VendorName, IamSetup | None] = {
             "Run this command as the user that runs the app, or attach a"
             " service account, then test again:"
         ),
+        refused="Log in again with this command, then test again:",
         permission=(
             "Give the account the Vertex AI User role (roles/aiplatform.user) on"
             " the project, and enable the Vertex AI API (aiplatform.googleapis.com)"
@@ -304,9 +308,14 @@ IAM_SETUP: dict[VendorName, IamSetup | None] = {
             "Attach a role, or check AWS_PROFILE for the user that runs the app."
             " For SSO, run this command, then test again:"
         ),
+        refused=(
+            "Check that the role or the profile is still valid. For SSO, log in"
+            " again with this command, then test again:"
+        ),
         permission=(
             "Give the role the permission bedrock:ListFoundationModels in the"
-            " saved region."
+            " saved region. AWS also refuses temporary credentials that expired,"
+            " so check them too."
         ),
         place="Check the region, then save it again.",
     ),
@@ -322,9 +331,9 @@ class AccessWords:
     of :class:`IamSetup` that ``setup`` names, and ``command`` shows the login
     command of the vendor after the remedy."""
 
-    said: str
+    message: str
     remedy: str | None = None
-    setup: Literal["login", "permission", "place"] | None = None
+    setup: Literal["login", "refused", "permission", "place"] | None = None
     command: bool = False
 
 
@@ -375,11 +384,11 @@ ACCESS_WORDS: dict[AccessResult, AccessWords] = {
     ),
     "login_refused": AccessWords(
         "The login of the app expired, or the vendor refused it.",
-        "Log in again with this command, then test again:",
+        setup="refused",
         command=True,
     ),
     "permission_refused": AccessWords(
-        "The vendor accepted the login, but refused the permission.",
+        "The vendor refused this request with the login of the app.",
         setup="permission",
     ),
     "not_found": AccessWords(
@@ -404,7 +413,7 @@ def access_answer(vendor: VendorName, result: AccessResult) -> dict[str, str | N
         remedy = getattr(setup, words.setup)
     return {
         "result": result,
-        "message": words.said,
+        "message": words.message,
         "remedy": remedy,
         "command": setup.command if words.command and setup is not None else None,
     }

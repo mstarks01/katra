@@ -665,9 +665,6 @@ function accessWords(answer) {
   return words;
 }
 
-// The text of a field of the answer of an access test, or null.
-const textOf = (value) => (typeof value === "string" && value ? value : null);
-
 // The "Test access" button of a vendor and the result of its last test. The
 // test reads the saved credentials, so the note says that an unsaved change
 // does not count, and a saved credential mode with no test has no button.
@@ -690,7 +687,7 @@ function accessRow(vendor) {
       const body = await jsonOf(response);
       const words = refusalMessage(body);
       answer = response.ok && typeof body?.result === "string" && words
-        ? { result: body.result, text: words, remedy: textOf(body.remedy), command: textOf(body.command) }
+        ? { result: body.result, text: words, remedy: nonEmptyText(body.remedy), command: nonEmptyText(body.command) }
         : { result: "refused", text: words ?? UNEXPECTED_ANSWER };
     } catch {
       answer = { result: "refused", text: "The app did not answer. Check that it runs, then try again." };

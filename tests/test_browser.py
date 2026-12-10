@@ -1893,7 +1893,7 @@ def test_the_access_test_shows_its_result_beside_its_button(browser, tmp_path, w
         page.close()
     words = ACCESS_WORDS["offline"]
     assert errors == [], f"the settings page raised: {errors}"
-    assert said == f"{words.said} {words.remedy}"
+    assert said == f"{words.message} {words.remedy}"
     assert vertex_on
     assert not wide
 

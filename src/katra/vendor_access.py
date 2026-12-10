@@ -10,8 +10,15 @@ administrator starts.
 
 :func:`check_access` sends the call with the saved credentials and gives one
 :data:`AccessResult`. It never reads the body of the answer. It logs the status
-code or the type of the error, and for a login error its message, never a
-key or a token.
+code or the type of the error. For a login error it logs the message that
+the login library writes, which can name an account, an ARN, an account ID
+or a credential path, so it goes only to the server log, never to the page.
+
+The deadline of a test stops the wait for a login step, not its thread. Each
+network step of the step has the same bound: the Google refresh through its
+transport, and each AWS client of the chain through the default client
+configuration of the session. A ``credential_process`` of an AWS profile has
+no bound.
 """
 
 from __future__ import annotations
@@ -22,6 +29,7 @@ from collections.abc import Awaitable, Callable, Mapping
 from typing import Literal
 
 import httpx
+from litellm.llms.vertex_ai.common_utils import get_vertex_base_url
 
 from katra.offline import live_call_refusal
 from katra.vendors import CredentialMode, ProviderAuthError, VendorName, vendor_for
@@ -132,28 +140,55 @@ def _bedrock(kwargs: Mapping[str, str]) -> httpx.Request:
     )
 
 
+#: The result of each error class of a login step, in order: the first class
+#: that the error, or the error that it wraps, is an instance of.
+_LoginResults = tuple[tuple[type[BaseException], AccessResult], ...]
+
+
+def _login_failed(
+    platform: str, results: _LoginResults, exc: Exception
+) -> _LoginFailed:
+    """The failure of the login step of ``platform`` with ``exc``, from
+    ``results``, and ``other`` where no class matches. The log holds the type
+    and the message of ``exc``."""
+    result: AccessResult = next(
+        (
+            found
+            for kind, found in results
+            if isinstance(exc, kind) or isinstance(exc.__cause__, kind)
+        ),
+        "other",
+    )
+    logger.warning(
+        "the %s login of the access test failed: %s: %s",
+        platform,
+        type(exc).__name__,
+        exc,
+    )
+    return _LoginFailed(result)
+
+
 def _google_token() -> str:
     """A token from Google's Application Default Credentials, after one
     refresh. It blocks, so the caller runs it in a thread. Each failure raises
-    :class:`_LoginFailed` with its result, and the log holds the type and the
-    message of the error, which google-auth writes without a token."""
+    :class:`_LoginFailed` with its result."""
     try:
         import google.auth
         from google.auth import exceptions
-        from google.auth.transport.requests import Request
+        from google.auth.transport import requests as transport
     except ImportError as exc:
         logger.warning("the Google login library did not load: %s", exc)
         raise _LoginFailed("no_library") from exc
-    # The first class that the error is an instance of gives its result. A
-    # file that the chain cannot open is an ``OSError``.
-    results: tuple[tuple[type[Exception], AccessResult], ...] = (
+    # The transport wraps each ``requests`` error, a timeout too, in a
+    # ``TransportError``. A file that the chain cannot open is an ``OSError``.
+    results: _LoginResults = (
+        (transport.requests.exceptions.Timeout, "timeout"),
         (exceptions.DefaultCredentialsError, "no_login"),
         (exceptions.RefreshError, "login_refused"),
         (exceptions.TransportError, "no_network"),
-        (exceptions.TimeoutError, "timeout"),
         (OSError, "no_login"),
     )
-    session = Request()
+    session = transport.Request()
     try:
         credentials, _ = google.auth.default(scopes=[CLOUD_PLATFORM_SCOPE])
         # Each step of the refresh waits at most the bound of the test.
@@ -163,55 +198,49 @@ def _google_token() -> str:
             )
         )
     except (exceptions.GoogleAuthError, OSError, ValueError) as exc:
-        result: AccessResult = next(
-            (found for kind, found in results if isinstance(exc, kind)), "other"
-        )
-        logger.warning(
-            "the Google login of the access test failed: %s: %s",
-            type(exc).__name__,
-            exc,
-        )
-        raise _LoginFailed(result) from exc
+        raise _login_failed("Google", results, exc) from exc
     return str(credentials.token)
 
 
 async def _vertex(kwargs: Mapping[str, str]) -> httpx.Request:
     # ``credential_kwargs`` holds the project to ``VERTEX_PROJECT`` and the
     # location to ``REGION``, so neither can change the host or the path.
+    # litellm's own rule gives the host, so the test reaches the host that a
+    # run reaches: ``global``, a multi-region location and a region each have
+    # their own.
     project = kwargs["vertex_project"]
     location = kwargs["vertex_location"]
-    host = (
-        "aiplatform.googleapis.com"
-        if location == "global"
-        else f"{location}-aiplatform.googleapis.com"
-    )
     token = await asyncio.to_thread(_google_token)
     return httpx.Request(
         "GET",
-        f"https://{host}/v1/projects/{project}/locations/{location}/models",
+        f"{get_vertex_base_url(location)}/v1/projects/{project}"
+        f"/locations/{location}/models",
         params={"pageSize": "1"},
         headers={"Authorization": f"Bearer {token}"},
     )
+
+
+#: The DNS suffix of each Bedrock host that the access test builds.
+_AWS_SUFFIX = "amazonaws.com"
 
 
 def _aws_headers(url: str, region: str) -> dict[str, str]:
     """The SigV4 headers of a GET of ``url`` in ``region``, signed with the
     credentials of the standard AWS chain: an attached role, ``AWS_PROFILE``
     or SSO. It blocks, so the caller runs it in a thread. A region that the
-    endpoint data of botocore does not name for Bedrock is ``not_found``, and
-    no request leaves. Each failure raises :class:`_LoginFailed` with its result,
-    and the log holds the type and the message of the error, which botocore
-    writes without a key."""
+    endpoint data of botocore does not name for Bedrock in a partition whose
+    hosts end in :data:`_AWS_SUFFIX` is ``not_found``, and no request leaves.
+    Each failure raises :class:`_LoginFailed` with its result."""
     try:
         import botocore.session
         from botocore import exceptions
         from botocore.auth import SigV4Auth
         from botocore.awsrequest import AWSRequest
+        from botocore.config import Config
     except ImportError as exc:
         logger.warning("the AWS login library did not load: %s", exc)
         raise _LoginFailed("no_library") from exc
-    # The first class that the error is an instance of gives its result.
-    results: tuple[tuple[type[Exception], AccessResult], ...] = (
+    results: _LoginResults = (
         (exceptions.NoCredentialsError, "no_login"),
         (exceptions.PartialCredentialsError, "no_login"),
         (exceptions.ProfileNotFound, "no_login"),
@@ -226,10 +255,19 @@ def _aws_headers(url: str, region: str) -> dict[str, str]:
     )
     try:
         session = botocore.session.Session()
+        session.set_default_client_config(
+            Config(
+                connect_timeout=ACCESS_TIMEOUT_SECONDS,
+                read_timeout=ACCESS_TIMEOUT_SECONDS,
+                retries={"total_max_attempts": 1},
+            )
+        )
+        partitions = session.get_component("data_loader").load_data("endpoints")
         known = {
             name
-            for partition in session.get_available_partitions()
-            for name in session.get_available_regions("bedrock", partition)
+            for partition in partitions["partitions"]
+            if partition["dnsSuffix"] == _AWS_SUFFIX
+            for name in session.get_available_regions("bedrock", partition["partition"])
         }
         if region not in known:
             logger.warning("botocore names no Bedrock endpoint in %r", region)
@@ -242,15 +280,7 @@ def _aws_headers(url: str, region: str) -> dict[str, str]:
             request
         )
     except (exceptions.BotoCoreError, exceptions.ClientError) as exc:
-        result: AccessResult = next(
-            (found for kind, found in results if isinstance(exc, kind)), "other"
-        )
-        logger.warning(
-            "the AWS login of the access test failed: %s: %s",
-            type(exc).__name__,
-            exc,
-        )
-        raise _LoginFailed(result) from exc
+        raise _login_failed("AWS", results, exc) from exc
     return dict(request.headers.items())
 
 
@@ -258,7 +288,7 @@ async def _bedrock_iam(kwargs: Mapping[str, str]) -> httpx.Request:
     # ``credential_kwargs`` holds the region to ``REGION``, so it cannot
     # change the host.
     region = kwargs["aws_region_name"]
-    url = f"https://bedrock.{region}.amazonaws.com/foundation-models"
+    url = f"https://bedrock.{region}.{_AWS_SUFFIX}/foundation-models"
     headers = await asyncio.to_thread(_aws_headers, url, region)
     return httpx.Request("GET", url, headers=headers)
 

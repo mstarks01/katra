@@ -345,7 +345,7 @@ def settings_view(
             vendor: [mode.value for mode in ACCESS_CALLS[vendor]]
             for vendor in VENDOR_NAMES
         },
-        "access_unavailable": ACCESS_WORDS["not_available"].said,
+        "access_unavailable": ACCESS_WORDS["not_available"].message,
         "vendor_rows": [tier_setting_key(tier, "vendor") for tier in TIER_NAMES],
         "lane_vendors": _lane_vendors(files),
         "nodes": _node_panel(files, merged),
