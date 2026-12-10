@@ -29,13 +29,10 @@ const formControls = (() => {
   // The service's phrase for what a Control protects (scope_phrase), as the
   // start of a line.
   const scopeText = (phrase) => phrase.charAt(0).toUpperCase() + phrase.slice(1);
-  // A page shows a framework by its display name
-  // (webapp.page_words.FRAMEWORK_NAMES). A row read back can name a framework
-  // that this build does not carry, and shows its registry name, as
-  // katra.frameworks.framework_display_name does.
-  const FRAMEWORK_NAMES = JSON.parse(el("form_words").textContent).framework_names;
-  const frameworkName = (name) => FRAMEWORK_NAMES[name] ?? name;
-  const rowText = (row) => `${frameworkName(row.framework)} ${row.unit}`;
+  // A page shows a framework by its display name. Each Control and each
+  // copy carries the name of the framework of each of its rows
+  // (katra.frameworks.framework_names).
+  const rowText = (owner, row) => `${owner.framework_names[row.framework]} ${row.unit}`;
   // The frameworks the form selects now.
   const selected = () => new Set([...document.querySelectorAll('#frameworks input[name="framework"]:checked')]
     .map((box) => box.value));
@@ -49,7 +46,7 @@ const formControls = (() => {
   // offers no tick. Before any framework is chosen, the list judges no Control.
   const fits = (control, frameworks) => !frameworks.size || control.facts.length > 0
     || rowsOf(control, frameworks, true);
-  const coveredBy = (control) => [...new Set(control.rows.map((row) => frameworkName(row.framework)))].join(" and ");
+  const coveredBy = (control) => [...new Set(control.rows.map((row) => control.framework_names[row.framework]))].join(" and ");
   const manage = () => h("a", { href: "/controls" }, "Manage Controls");
   // "A, B and C", or "A, B, C and 4 more" past three names.
   const nameList = (names) => {
@@ -110,7 +107,7 @@ const formControls = (() => {
             : `Only its facts apply here: its rows cover ${coveredBy(control)}.`;
       return h("li", { hidden: !shown(control) }, box, " ", h("label", { for: box.id }, h("b", {}, control.name)),
         h("span", { class: "hint" }, ` · ${scopeText(control.scope_phrase)}`,
-          control.rows.length ? ` · ${control.rows.map(rowText).join(", ")}` : ""),
+          control.rows.length ? ` · ${control.rows.map((row) => rowText(control, row)).join(", ")}` : ""),
         note ? h("span", { class: "hint control-fit" }, ` · ${note}`) : null);
     };
     const fitting = held.filter((control) => fits(control, frameworks));
@@ -322,7 +319,7 @@ const formControls = (() => {
       const chip = resolution.state === "applied"
         ? (resolution.outcome === "application" ? entry.meaning : `matches ${names.get(resolution.element)}: ${entry.meaning}`)
         : `left out: ${entry.meaning}`;
-      const rows = entry.rows.map((row) => (row.ticked ? rowText(row) : `${rowText(row)} (left out: version ${row.version} is not the version this service carries)`));
+      const rows = entry.rows.map((row) => (row.ticked ? rowText(entry, row) : `${rowText(entry, row)} (left out: version ${row.version} is not the version this service carries)`));
       const parts = [
         box, " ",
         h("label", { for: box.id }, h("b", {}, entry.name), " ", h("span", { class: `tag ${resolution.state}` }, chip)),

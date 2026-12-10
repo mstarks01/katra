@@ -2960,18 +2960,33 @@ def test_each_analyst_page_names_each_framework_by_its_display_name(page):
     headings = page.locator("#analyses section.analysis > h2").all_inner_texts()
     assert [heading.split(" · ")[0] for heading in headings] == shown
     assert registry_labels(page.inner_text("body")) == []
+    # A second run of one framework, which a search or the filter of each
+    # other framework drops.
+    from tests.test_webapp import posted
+
+    alone = offered[-1]
+    body = posted("A web app talks to a database.", frameworks=(alone,))
+    status = page.evaluate(
+        """async (body) => (await fetch("/analyze", {method: "POST",
+        headers: {"Content-Type": "application/json"}, body})).status""",
+        json.dumps(body | {"name": "One framework"}),
+    )
+    assert status == 200
+    idle(page)
     page.goto("/?view=analyses")
-    page.wait_for_selector("#analysis-rows tr")
+    page.wait_for_selector("#analysis-rows tr >> nth=1")
     choices = page.locator("#analysis-framework option").all_inner_texts()
     assert choices == ["All frameworks", *shown]
     assert registry_labels(page.inner_text("body")) == []
     for name in offered:
+        runs = 2 if name == alone else 1
         for text in (name, DISPLAY_NAMES[name]):
             page.fill("#analysis-search", text)
-            assert page.locator("#analysis-rows tr").count() == 1, text
+            assert page.locator("#analysis-rows tr").count() == runs, text
         page.fill("#analysis-search", "")
         page.select_option("#analysis-framework", name)
-        assert page.locator("#analysis-rows tr").count() == 1, name
+        assert page.locator("#analysis-rows tr").count() == runs, name
+        page.select_option("#analysis-framework", "")
 
 
 def test_the_new_analysis_title_is_on_the_line_of_frameworks(page):

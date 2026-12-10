@@ -2726,6 +2726,9 @@ def test_a_refused_framework_still_produces_a_block_that_states_the_reason(
     assert [entry.unit for entry in block.scope] == list(STRIDE.lanes)
     assert all(entry.state == "not-applicable" for entry in block.scope)
     assert "does not apply" in block.scope[0].reason
+    assert (
+        f"the {PACKAGES['stride'].display_name} precondition" in block.scope[0].reason
+    )
 
 
 def test_every_precondition_result_is_answered_by_the_refusal_table():

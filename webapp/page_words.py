@@ -23,7 +23,7 @@ from katra.claims import (
     VerdictStatus,
 )
 from katra.fact_answers import FactStatus
-from katra.frameworks import PACKAGES, PreconditionResult, framework_display_name
+from katra.frameworks import PACKAGES, PreconditionResult, framework_names
 from katra.job_state import (
     PageStatus,
 )
@@ -33,7 +33,7 @@ from katra.sources import SourceKind
 #: The name a page shows for each framework. A URL, a form value, stored data
 #: and the ``/v1`` API keep the registry name.
 FRAMEWORK_NAMES: Mapping[FrameworkName, str] = MappingProxyType(
-    {name: framework_display_name(name) for name in PACKAGES}
+    framework_names(PACKAGES)
 )
 
 #: Why an open fact is still open, as the owner reads it under a finding.

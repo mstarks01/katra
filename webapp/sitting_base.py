@@ -57,7 +57,7 @@ from evals.harness import envelope as envelopes
 from evals.harness import sitting as sittings
 from evals.harness.sitting import MIN_OWN_LIST, own_list_is_written
 from katra.errors import MAX_RENDERED_ERRORS
-from katra.frameworks import framework_display_name
+from katra.frameworks import framework_names
 from webapp.page import (
     LOOPBACK_HOSTS,
     WORKSPACE_STYLE,
@@ -365,10 +365,7 @@ def create_app(session: Session, page: str, script: str) -> FastAPI:
             {
                 "case": prepared.case_id,
                 "frameworks": prepared.part_two_blocks,
-                "framework_names": {
-                    name: framework_display_name(name)
-                    for name in prepared.part_two_blocks
-                },
+                "framework_names": framework_names(prepared.part_two_blocks),
                 "marks": [
                     {
                         "fingerprint": target.fingerprint,

@@ -71,6 +71,7 @@ from katra.frameworks import (
     FrameworkName,
     FrameworkPackage,
     framework_display_name,
+    framework_names,
 )
 from katra.links import ControlLines
 from katra.model_size import MAX_ELEMENTS
@@ -512,7 +513,8 @@ def control_offer(
 ) -> list[dict[str, object]]:
     """What the pause shows of each copied Control: its scope as authored,
     its match against ``model`` with the choices and the candidates, its
-    resolution, and its rows with their version check. A choice of a zone
+    resolution, and its rows with their version check and the name a page
+    shows for the framework of each row. A choice of a zone
     lists the candidates of that zone, so the owner can tick them."""
     names = {element.id: element.name for element in model.elements()}
 
@@ -556,6 +558,9 @@ def control_offer(
                 "resolution": resolution.model_dump(mode="json"),
                 "meaning": resolution.meaning,
                 "rows": [row.model_dump(mode="json") for row in copy.rows],
+                "framework_names": framework_names(
+                    {row.framework for row in copy.rows}
+                ),
             }
         )
     return offer

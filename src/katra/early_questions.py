@@ -107,7 +107,12 @@ from katra.fact_answers import (
     fact_kind,
     key_ref,
 )
-from katra.frameworks import PACKAGES, PreconditionResult, run_precondition
+from katra.frameworks import (
+    PACKAGES,
+    PreconditionResult,
+    framework_display_name,
+    run_precondition,
+)
 from katra.memo import Memo, remembered
 from katra.open_facts import (
     element_names,
@@ -164,6 +169,7 @@ PRIOR_REASON = "Findings in earlier analyses often depend on this fact."
 KIND_REASON = "An answer informs which findings about {covers} the analysis reports for {element}."
 
 #: The reason a gate question gives, once for each framework it decides.
+#: ``{framework}`` stands for the display name of the framework.
 GATE_REASON = "Whether the {framework} analysis runs depends on this fact."
 
 #: The reason a conflict question gives where no rule reads its fact and no
@@ -855,7 +861,10 @@ def _gate_questions(
             model,
             catalog,
             names,
-            reasons=tuple(GATE_REASON.format(framework=name) for name in held),
+            reasons=tuple(
+                GATE_REASON.format(framework=framework_display_name(name))
+                for name in held
+            ),
             frameworks=tuple(held),
             gates=tuple(held),
             conflict=disagreements.get(key),

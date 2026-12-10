@@ -580,7 +580,10 @@ class TestTheFrameworkGates:
         ]
         [gate] = asked.early
         assert gate.form.choices == ("web", "non-web")
-        assert gate.reasons == ("Whether the asvs analysis runs depends on this fact.",)
+        asvs = PACKAGES["asvs"].display_name
+        assert gate.reasons == (
+            f"Whether the {asvs} analysis runs depends on this fact.",
+        )
 
     def test_the_questions_that_decide_a_framework_come_before_the_others(self):
         model = _with_interfaces("unknown", protocols="unknown")
