@@ -4985,3 +4985,33 @@ def test_only_the_page_words_spell_the_note_of_a_reading():
         if READ_FROM_AN_IMAGE in path.read_text(encoding="utf-8")
     ]
     assert spelled == ["webapp/page_words.py"]
+
+
+def _keyed_by(node: ast.AST, name: str) -> bool:
+    """Whether ``node`` reads a mapping at the key ``name``: a subscript, or a
+    ``get`` or a ``pop`` with it."""
+    if isinstance(node, ast.Subscript):
+        return _is_name(node.slice, name)
+    return (_calls(node, "get") or _calls(node, "pop")) and any(
+        _is_name(arg, name) for arg in node.args[:1]
+    )
+
+
+def test_the_brand_has_one_reader():
+    """Only ``read_brand`` reads the display name from the settings and the
+    logo from its row (#2723). Each other site of the logo row stores it,
+    writes it, or names it as a key of the page, and each reader of the name
+    or the logo reads the ``Brand`` of the cell."""
+    assert _sites(partial(_keyed_by, name="BRAND_NAME_VAR")) == [
+        ("src/katra/brand.py", "read_brand")
+    ]
+    assert _sites(lambda node: _is_name(node, "LOGO_ROW")) == [
+        ("src/katra/brand.py", MODULE_OWNER),
+        ("src/katra/brand.py", "_stored_logo"),
+        ("src/katra/settings_rows.py", "read"),
+        ("webapp/settings_save.py", MODULE_OWNER),
+        ("webapp/settings_save.py", "_audit_form"),
+        ("webapp/settings_save.py", "apply_save"),
+        ("webapp/settings_save.py", "check_save"),
+        ("webapp/settings_view.py", "_logo_row"),
+    ]

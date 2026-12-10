@@ -1346,7 +1346,7 @@ restriction.
 ## The Settings page
 
 **Settings** shows each Deployment Setting in its section, in this order:
-**Models**, **Vendor access**, **Analysis**, **Limits** and
+**Models**, **Vendor access**, **Analysis**, **Limits**, **Brand** and
 **Environment**. Each section has a heading and one lead sentence, and the
 Settings menu opens each section. The search field filters the rows of all
 sections, and it opens each closed panel that holds a match. The page serves
@@ -1367,6 +1367,21 @@ and the parts of each section, and each setting names its part.
   display name. Each vendor has a "Test access" button. The test sends one
   request with the saved credentials, never the unsaved changes. No request
   runs a model.
+- **Brand** holds the display name and the logo of the deployment. The name
+  takes at most 40 characters: letters, digits, spaces and the punctuation
+  `-_.,:;!?()+/&'@#`. The page trims the spaces at the ends, and an empty
+  name means "Katra". `KATRA_BRAND_NAME` in the process environment sets the
+  name too. The logo row shows the saved logo, a file field and "Restore the
+  default". The logo must be a PNG, WebP or JPEG file of at most 256 KB, at
+  most 512 × 512 px and at least 64 px tall. The page refuses a larger file at
+  once. The check of the save refuses each other file on the row, with the
+  rule. The page cannot show an unsaved file, so the row shows its name until
+  the save. The server decodes the file with the image decoder in its sandbox
+  and stores the decoded PNG, never the uploaded file. `/brand/logo` serves
+  the stored PNG to any caller, as `image/png` with `nosniff`, a policy that
+  allows nothing, and an ETag of its SHA-256. `read_brand` in
+  `src/katra/brand.py` is the one reader of the name and the logo, and the
+  cell holds its result.
   - Anthropic, OpenAI and Gemini list their models. Amazon Bedrock lists its
     foundation models. OpenRouter gives the facts of the key.
   - In the `iam` mode the test reads the login chain of the platform. Vertex
@@ -1580,7 +1595,8 @@ message for each refusal. A message names the setting and the rule, and never
 repeats the value.
 
 When the check passes, a confirmation lists each change with its value now and
-its value after the save. A key shows only "saved", "replaced" or "deleted".
+its value after the save. A key and the logo show only "saved", "replaced" or
+"deleted".
 The server computes the effects of the changes, and the confirmation shows
 only those effects:
 
@@ -1611,7 +1627,8 @@ transaction. The new settings apply at once, with no restart. After the save:
   of that vendor, after you confirm the deletion.
 
 The Audit Record holds the value before and after the save of each setting
-that the page shows, and only "set", "replaced" or "removed" for a key. Each
+that the page shows, and only "set", "replaced" or "removed" for a key and for
+the logo (`brand.logo`). Each
 save writes one log line that names the changed settings and no value. The
 first saved key of an install makes the secret key
 ([Configuration](Configuration.md#the-secret-key)).
@@ -1825,7 +1842,7 @@ Settings entry (ADR 0149).
 Each administration page shows the Settings menu at the left of its content.
 The menu has three groups. **Deployment** holds one entry for each section
 of the Settings page: **Models**, **Vendor access**, **Analysis**,
-**Limits** and **Environment**. **People and access** holds
+**Limits**, **Brand** and **Environment**. **People and access** holds
 **Accounts and Teams**, **Sign-in** and **Frameworks**. The page of one
 account marks **Accounts and Teams**.
 **Records** holds **Audit**. The menu marks the page that is open. On the

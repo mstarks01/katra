@@ -2,7 +2,8 @@
 store (ADRs 0150, 0153, 0154).
 
 Each row of ``deployment_settings`` is keyed by its variable and holds a
-value, or for a vendor key a ciphertext (:mod:`katra.secret_key`). The
+value, or for a vendor key a ciphertext (:mod:`katra.secret_key`). The row
+:data:`~katra.brand.LOGO_ROW` holds the logo, which is not a variable. The
 ``install`` row holds one revision number for all of them and the ID of the
 secret key. :class:`SettingsRows` reads and writes them in the transactions
 of :class:`~katra.sql_store.SqlJobStore`, so a change and its Audit Record
@@ -35,6 +36,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 from katra.account_rows import Transaction, sql_tables
 from katra.audit import SERVICE, Actor, AuditEntry, AuditRow
 from katra.audit_records import append
+from katra.brand import LOGO_ROW
 from katra.secret_key import (
     CIPHERTEXT_FIELD,
     CLIENT_SECRET_FIELD,
@@ -68,6 +70,9 @@ class StoredSettings:
     #: The ciphertext of each row that holds a secret, by its variable.
     ciphertexts: Mapping[str, bytes]
     key_id: str | None
+    #: The row of the logo (:data:`~katra.brand.LOGO_ROW`), which ``values``
+    #: does not hold, or ``None``.
+    logo: str | None
 
 
 async def _locked_install(connection: AsyncConnection) -> Any:
@@ -96,7 +101,8 @@ class SettingsRows:
         return int(revision)
 
     async def read(self) -> StoredSettings:
-        """The rows, the revision and the key ID, from one transaction."""
+        """The rows, the revision and the key ID, from one transaction. The
+        logo row goes to ``logo`` and not to ``values``."""
         t = sql_tables()
         async with self._transaction() as connection:
             head = (
@@ -107,11 +113,16 @@ class SettingsRows:
             found = (await connection.execute(select(t.deployment_settings))).all()
         return StoredSettings(
             revision=head.settings_revision,
-            values={row.key: row.value for row in found if row.value is not None},
+            values={
+                row.key: row.value
+                for row in found
+                if row.value is not None and row.key != LOGO_ROW
+            },
             ciphertexts={
                 row.key: row.ciphertext for row in found if row.ciphertext is not None
             },
             key_id=head.secret_key_id,
+            logo=next((row.value for row in found if row.key == LOGO_ROW), None),
         )
 
     async def save(

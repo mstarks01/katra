@@ -21,6 +21,9 @@ const chosenOverrides = new Set();
 // (recent_login.js), until a key is typed in it again.
 const retype = new Set();
 let saving = false;
+// The base64 of the logo file of the unsaved change of the logo row. The
+// change itself holds the name of the file, or null for the default icon.
+let logoUpload = null;
 
 // What the last draw made: the state line of each row, the number field of
 // each numeric row, each block that the search filters, and the warning of
@@ -165,11 +168,18 @@ function textControl(row) {
   const placeholder = row.example ? `e.g. ${row.example}` : "Not set";
   const attrs = {
     type: "text", id: `field-${idOf(row.key)}`, "aria-label": row.label, value: pending(row) ?? "", placeholder,
-    maxlength: String(SETTINGS.value_chars),
+    maxlength: String(row.max_chars ?? SETTINGS.value_chars),
   };
   if (suggests(row)) attrs.list = listId(row);
   const input = h("input", attrs);
-  input.addEventListener("input", () => change(row, input.value));
+  // A row that trims its value (`trims`) saves no space at an end, and an
+  // empty field of it is a reset to the default.
+  const typed = () => {
+    if (!row.trims) return input.value;
+    const value = input.value.trim();
+    return value === "" ? null : value;
+  };
+  input.addEventListener("input", () => change(row, typed()));
   // A model decides what its tier's thinking row offers, so a finished edit
   // draws the page again: at once on Enter, after the focus moves on Tab, and
   // after the release of a pointer that moved the focus, so that the draw keeps
@@ -377,7 +387,56 @@ function lockedControl(row) {
   return input;
 }
 
+// The text of a logo file, as base64, for the save body.
+async function base64Of(file) {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  let text = "";
+  for (let at = 0; at < bytes.length; at += 0x8000) text += String.fromCharCode(...bytes.subarray(at, at + 0x8000));
+  return btoa(text);
+}
+
+// The logo row: the saved logo, a file field, and "Restore the default". The
+// page refuses a file over the size limit at once; the check of the save
+// applies the rest of the rule (katra.brand.logo_upload) and refuses on the
+// row. The policy of the page shows no image that the app does not serve, so
+// a chosen file shows its name until the save.
+function logoControl(row) {
+  const image = row.image;
+  const ruleId = `rule-${idOf(row.key)}`;
+  const chosen = changes.has(row.key) ? changes.get(row.key) : undefined;
+  const preview = image.path && chosen === undefined
+    ? h("img", { class: "logo-preview", src: image.path, alt: "The saved logo", width: String(image.width), height: String(image.height) })
+    : null;
+  const input = h("input", { type: "file", id: `field-${idOf(row.key)}`, accept: image.accept, "aria-describedby": ruleId });
+  input.addEventListener("change", async () => {
+    const [file] = input.files;
+    if (!file) return;
+    rowErrors.delete(row.key);
+    if (file.size > image.max_bytes) {
+      changes.delete(row.key);
+      logoUpload = null;
+      rowErrors.set(row.key, [`The file is larger than ${Math.floor(image.max_bytes / 1024)} KB. ${image.rule}`]);
+      fill();
+      panel();
+      return;
+    }
+    logoUpload = await base64Of(file);
+    changeAndDraw(row, file.name);
+    document.getElementById(`field-${idOf(row.key)}`)?.focus();
+  });
+  const restore = row.source === "page" && chosen !== null
+    ? h("button", { type: "button", class: "link-button", id: `reset-${idOf(row.key)}` }, "Restore the default")
+    : null;
+  restore?.addEventListener("click", () => {
+    logoUpload = null;
+    changeAndDraw(row, null);
+  });
+  const said = chosen === undefined ? null : h("span", {}, chosen === null ? "The default icon after the save." : `Chosen: ${chosen}`);
+  return h("div", { class: "logo-field" }, preview, input, said, restore, h("small", { class: "hint", id: ruleId }, image.rule));
+}
+
 function control(row) {
+  if (row.image) return logoControl(row);
   if (row.secret) return keyControl(row);
   if (row.switch) return flagSwitch(row);
   if (row.source === "process" && row.mark === "changes") return lockedControl(row);
@@ -440,6 +499,7 @@ function undoButton(row) {
 
 function wasText(row) {
   if (row.secret) return row.key_saved ? "a saved key" : "no key";
+  if (row.image) return row.value ? "a saved logo" : "the default icon";
   return shownText(row, row.value);
 }
 
@@ -1062,6 +1122,7 @@ function showRefusal(response, payload) {
 const keyWords = { set: "saved", replaced: "replaced", removed: "deleted" };
 const valueText = (row, value) => (value == null || value === "" ? row.unset ?? "Not set" : shownText(row, value));
 function changeText(row, value, keyChange) {
+  if (row.image) return Object.hasOwn(keyWords, keyChange) ? `${row.label}: ${keyWords[keyChange]}` : null;
   if (row.secret) return Object.hasOwn(keyWords, keyChange) ? `${row.label}: ${keyWords[keyChange]}` : null;
   return `${row.label}: ${valueText(row, row.value)} → ${valueText(row, value === null ? row.shipped : value)}`;
 }
@@ -1152,7 +1213,10 @@ async function save() {
   rowErrors.clear();
   let cancelled = false;
   try {
-    const body = { revision: SETTINGS.revision, changes: Object.fromEntries(sentChanges), remove: [...sentRemovals] };
+    // The logo goes in its own field: the base64 of the file, or null for
+    // the default icon (webapp/settings_save.py).
+    const body = { revision: SETTINGS.revision, changes: Object.fromEntries([...sentChanges].filter(([key]) => !rowOf(key).image)), remove: [...sentRemovals] };
+    for (const [key, value] of sentChanges) if (rowOf(key).image) body.logo = value === null ? null : logoUpload;
     const checkResponse = await post("/settings/check", body);
     if (!checkResponse || await recentLogin.refused(checkResponse, save)) return;
     const checked = await jsonOf(checkResponse);
@@ -1185,6 +1249,7 @@ async function save() {
       chosenOverrides.clear();
       for (const key of sentChanges.keys()) changes.delete(key);
       for (const key of sentRemovals) removals.delete(key);
+      logoUpload = null;
       invalidNumbers.clear();
       render();
       showSaved(started);
@@ -1346,7 +1411,9 @@ recentLogin.atOpen(SETTINGS);
 // change of a row that it can change, a removal of a line that the store
 // holds, and an override of a node that it lists.
 const changeable = (row) => Boolean(row) && row.mark === "changes" && row.source !== "process";
-const typedKey = ([key, value]) => rowOf(key).secret && value !== null;
+// A chosen logo file stays out of the kept spot too, and the page does not ask
+// for it again.
+const typedKey = ([key, value]) => (rowOf(key).secret || rowOf(key).image) && value !== null;
 recentLogin.keep({
   account: SETTINGS.login_account,
   revision: () => SETTINGS.revision,

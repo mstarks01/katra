@@ -13,6 +13,7 @@ from typing import get_args
 import pytest
 from fastapi.testclient import TestClient
 
+from katra.brand import LOGO_ROW
 from katra.claims import FRAMEWORK_NAMES
 from katra.deployment import (
     DEFAULT_MODEL_TIERS_PATH,
@@ -98,6 +99,8 @@ class TestTheRows:
         excluded = {key for key, s in SETTINGS.items() if s.mark == "excluded"}
         assert excluded
         assert not excluded & rows.keys()
+        # The logo row has no entry: no variable sets it.
+        assert rows.pop(LOGO_ROW)["part"] == "brand"
         for key, row in rows.items():
             assert (row["section"], row["part"], row["label"], row["mark"]) == (
                 PARTS[SETTINGS[key].part].section,
@@ -362,6 +365,7 @@ class TestSecrets:
     def test_each_secret_row_holds_only_its_state(self, tmp_path):
         rows = rows_of(client_for(tmp_path, hand_written()))
 
+        rows.pop(LOGO_ROW)
         secret = [
             row for key, row in rows.items() if SETTINGS[key].variable in secret_vars()
         ]

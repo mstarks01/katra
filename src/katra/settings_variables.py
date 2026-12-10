@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING, Generic, Protocol, TypeVar
 
 from katra import (
     account_model,
+    brand,
     deployment,
     framework_config,
     model_tiers,
@@ -28,6 +29,7 @@ from katra import (
     store_backends,
     vendors,
 )
+from katra.brand import Brand, read_brand
 from katra.config_files import SettingsEnv, value_refusal
 from katra.errors import ConfigError
 from katra.objects import GCS_KEY_FILE_VAR, S3_KEY_FILES
@@ -67,6 +69,7 @@ def deployment_variables() -> tuple[str, ...]:
                 *store_backends.env_variables(),
                 *network.env_variables(),
                 *account_model.env_variables(),
+                *brand.env_variables(),
             )
         )
     )
@@ -169,7 +172,8 @@ class RevisionBuild(Generic[T]):
 
     ``values`` are the values of the rows of the revision. ``env`` is the
     process environment over the rows, or the process environment alone
-    where the rows do not merge. ``built`` is what the
+    where the rows do not merge. ``brand`` is the brand of ``env`` and the
+    stored logo (:func:`~katra.brand.read_brand`). ``built`` is what the
     app's build gave, or ``None`` where it raised. ``error`` is the error of
     the merge or of the build, or ``None`` where the revision built.
     """
@@ -178,6 +182,7 @@ class RevisionBuild(Generic[T]):
     keys: LoadedKeys
     values: Mapping[str, str]
     env: Mapping[str, str]
+    brand: Brand
     built: T | None
     error: ConfigError | None
 
@@ -226,4 +231,12 @@ async def build_revision(
             stored.revision,
             error,
         )
-    return RevisionBuild(stored.revision, keys, stored.values, env, built, error)
+    return RevisionBuild(
+        stored.revision,
+        keys,
+        stored.values,
+        env,
+        read_brand(env, stored.logo),
+        built,
+        error,
+    )

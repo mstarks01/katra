@@ -48,6 +48,15 @@ from typing import Any, Literal, TypedDict, get_args
 
 from katra import resilience
 from katra.account_model import TIMEOUT_RANGES
+from katra.brand import (
+    BRAND_NAME_VAR,
+    DEFAULT_NAME,
+    LOGO_ROW,
+    LOGO_RULE,
+    MAX_LOGO_BYTES,
+    MAX_NAME_CHARS,
+    read_brand,
+)
 from katra.config_files import (
     MAX_VALUE_CHARS,
     NumericBounds,
@@ -123,6 +132,7 @@ from katra.vendors import VENDOR_NAMES, VENDORS, VendorName
 from webapp.cell import CellShape
 from webapp.settings_page import (
     ACCESS_WORDS,
+    BRAND_NAME_KEY,
     EXAMPLES,
     IAM_SETUP,
     PARTS,
@@ -293,6 +303,7 @@ def settings_view(
             if "shipped" in row:
                 row["shipped"] = _flag_form(var, row["shipped"])
         rows.append(row)
+    rows.append(_logo_row(stored, merged))
     return {
         "engine": engine,
         "revision": stored.revision,
@@ -362,6 +373,38 @@ def settings_view(
     }
 
 
+def _logo_row(stored: StoredSettings, merged: Mapping[str, str]) -> dict[str, Any]:
+    """The row of the logo, which no variable sets: its value is the digest
+    of the stored logo (:func:`~katra.brand.read_brand`), or ``None`` for
+    the default icon. ``image`` holds the rule of a logo file, the file types
+    that the upload offers, the most bytes, and the path and the size of the
+    stored logo."""
+    logo = read_brand(merged, stored.logo).logo
+    return {
+        "key": LOGO_ROW,
+        "section": PARTS["brand"].section,
+        "part": "brand",
+        "label": "Logo",
+        "mark": "changes",
+        "reason": "",
+        "note": "",
+        "unit": "",
+        "environment": False,
+        "example": None,
+        **(
+            _sourced("default", None) if logo is None else _sourced("page", logo.digest)
+        ),
+        "image": {
+            "rule": LOGO_RULE,
+            "accept": "image/png,image/webp,image/jpeg",
+            "max_bytes": MAX_LOGO_BYTES,
+            "path": None if logo is None else f"/brand/logo?v={logo.digest[:16]}",
+            "width": None if logo is None else logo.width,
+            "height": None if logo is None else logo.height,
+        },
+    }
+
+
 def _values(
     process_env: Mapping[str, str],
     stored: StoredSettings,
@@ -373,7 +416,12 @@ def _values(
     source (:func:`_value`), over the rows of ``page`` under the process
     environment."""
     process = overrides(process_env)
-    defaults = store_defaults(merged) | network_defaults(merged) | _SAMPLING_DEFAULTS
+    defaults = (
+        store_defaults(merged)
+        | network_defaults(merged)
+        | _SAMPLING_DEFAULTS
+        | {BRAND_NAME_VAR: DEFAULT_NAME}
+    )
     return lambda key: _value(
         SETTINGS[key], process, page, stored.ciphertexts, files, defaults
     )
@@ -545,6 +593,7 @@ def _controls() -> dict[str, Mapping[str, object]]:
     }
     vendor_names = _vendor_names()
     return {
+        BRAND_NAME_KEY: {"trims": True, "max_chars": MAX_NAME_CHARS},
         **numeric,
         **switches,
         **{

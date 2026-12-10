@@ -251,6 +251,7 @@ ROUTES: dict[tuple[str, str], RouteRow] = {
     ("GET", "/login/callback"): RouteRow(credential="login"),
     ("POST", "/logout/backchannel/{source_id}"): RouteRow(credential="logout_token"),
     ("GET", "/logged-out"): RouteRow(credential="none"),
+    ("GET", "/brand/logo"): RouteRow(credential="none"),
     ("POST", "/logout"): RouteRow(credential="session"),
     ("POST", "/account/confirm/options"): RouteRow(credential="session"),
     ("POST", "/account/confirm/oidc"): RouteRow(credential="session"),

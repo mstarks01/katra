@@ -6,14 +6,18 @@ A save is a JSON object of at most :data:`MAX_SAVE_BYTES`::
     {"revision": 7,
      "changes": {"tiers.strong.model": "<value>", "resilience.attempts": null},
      "remove": ["KATRA_OLD_NAME"],
-     "confirmed_deletions": ["KATRA_ANTHROPIC_API_KEY_FILE"]}
+     "confirmed_deletions": ["KATRA_ANTHROPIC_API_KEY_FILE"],
+     "logo": "<base64 of the uploaded file>"}
 
 ``revision`` is the settings revision that the page loaded. ``changes`` names
 each value by its **Deployment Setting** key. A ``null`` value is a reset:
 the save deletes the row, and the shipped value applies. ``remove`` names the
 stored rows that this version does not read. ``confirmed_deletions`` names
 the variable of each stored key that the administrator confirms the save
-deletes. A refusal names the setting and the rule, and never the value.
+deletes. ``logo`` is absent where the save keeps the logo, ``null`` where it
+restores the default icon, and else the base64 of an uploaded file, which the
+save decodes and stores as a PNG (:func:`~katra.brand.logo_upload`). A
+refusal names the setting and the rule, and never the value.
 
 The value of a key setting is the key text. The save encrypts it under the
 secret key (:mod:`katra.secret_key`), and the first ciphertext of an install
@@ -30,13 +34,26 @@ key that it deletes.
 from __future__ import annotations
 
 import asyncio
+import base64
+import binascii
 import logging
+import math
 from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
 from typing import Generic, Literal, Protocol, TypeVar
 
 from katra.account_model import TIMEOUT_RANGES, timeout_refusal
 from katra.audit import Actor, AuditEntry, AuditRow
+from katra.brand import (
+    BRAND_NAME_VAR,
+    LOGO_ROW,
+    MAX_LOGO_BYTES,
+    Brand,
+    logo_row,
+    logo_upload,
+    name_refusal,
+    read_brand,
+)
 from katra.config_files import secret_refusal, value_refusal
 from katra.errors import ConfigError
 from katra.framework_config import FrameworkConfigError
@@ -104,6 +121,16 @@ logger = logging.getLogger(__name__)
 
 #: The largest save body that the server reads.
 MAX_SAVE_BYTES = 64 * 1024
+#: The largest save body of the Settings page, which can also hold the base64
+#: of a logo file.
+MAX_SETTINGS_SAVE_BYTES = MAX_SAVE_BYTES + 4 * math.ceil(MAX_LOGO_BYTES / 3)
+
+#: The key of the logo row on the Settings page, and in a refusal.
+LOGO_KEY = LOGO_ROW
+
+#: What a save does to the logo: it keeps it, restores the default icon, or
+#: stores the uploaded file of these bytes.
+LogoChange = Literal["keep", "restore"] | bytes
 
 #: What a save tells an install whose stored key ID no loaded key matches.
 _KEY_REFUSAL = (
@@ -127,6 +154,7 @@ class Save:
     changes: dict[str, str | None]
     remove: tuple[str, ...]
     confirmed_deletions: frozenset[str]
+    logo: LogoChange = "keep"
 
 
 @dataclass(frozen=True)
@@ -201,7 +229,8 @@ class Checked:
     (:func:`~webapp.settings_page.warned_keys`), ``key_changes``
     what the save does to the row of each key that it changes, in the words
     of its Audit Record, and ``deletions`` each stored key that the save
-    deletes."""
+    deletes. ``key_changes`` also holds the logo row where the save changes
+    it."""
 
     uncertified: tuple[str, ...]
     key_changes: dict[str, HiddenChange]
@@ -233,7 +262,30 @@ def parse_save(body: object) -> Save:
         isinstance(var, str) for var in confirmed
     ):
         raise SaveShapeError("confirmed_deletions is not a list of text")
-    return Save(revision, changes, tuple(dict.fromkeys(remove)), frozenset(confirmed))
+    return Save(
+        revision,
+        changes,
+        tuple(dict.fromkeys(remove)),
+        frozenset(confirmed),
+        _logo_change(body),
+    )
+
+
+def _logo_change(body: dict) -> LogoChange:
+    """The change of the logo that ``body`` holds: no ``logo`` key keeps
+    it, ``null`` restores the default icon, and a text value is the base64
+    of an uploaded file. Each other shape raises :class:`SaveShapeError`."""
+    if "logo" not in body:
+        return "keep"
+    value = body["logo"]
+    if value is None:
+        return "restore"
+    if not isinstance(value, str):
+        raise SaveShapeError("logo is not text or null")
+    try:
+        return base64.b64decode(value, validate=True)
+    except (binascii.Error, ValueError):
+        raise SaveShapeError("logo is not base64") from None
 
 
 def _refusals(
@@ -297,12 +349,15 @@ def _refusals(
 
 def _loader_refusal(var: str, value: str) -> str | None:
     """Why the loader of ``var`` refuses ``value``, or ``None``: the range of
-    a session timeout (:func:`~katra.account_model.timeout_refusal`), or the
+    a session timeout (:func:`~katra.account_model.timeout_refusal`), the
+    name rule of the display name (:func:`~katra.brand.name_refusal`), or the
     parse and the check of a sampling param
     (:func:`~katra.sampling.read_override`). The build checks every other
     setting."""
     if var in TIMEOUT_RANGES:
         return timeout_refusal(var, value)
+    if var == BRAND_NAME_VAR:
+        return name_refusal(value)
     if var in OVERRIDE_PARAMS:
         try:
             read_override(OVERRIDE_PARAMS[var], value)
@@ -524,23 +579,45 @@ def _plan(save: Save, stored: StoredSettings, plain: Mapping[str, str]) -> _Plan
     return _Plan(values, secrets, frozenset(new_secrets))
 
 
-def _audit_form(values: Mapping[str, str], sealed: Collection[str]) -> dict[str, str]:
-    """The rows as :func:`settings_changes` reads them: a key is a marker, so
-    the record says only ``set``, ``replaced`` or ``removed``."""
-    return {**values, **dict.fromkeys(sealed, "kept")}
+def _audit_form(
+    values: Mapping[str, str], sealed: Collection[str], logo: str | None
+) -> dict[str, str]:
+    """The rows as :func:`settings_changes` reads them: a key is a marker,
+    and the page shows no value of the logo row, so the record says only
+    ``set``, ``replaced`` or ``removed`` of each."""
+    rows = {**values, **dict.fromkeys(sealed, "kept")}
+    if logo is not None:
+        rows[LOGO_ROW] = logo
+    return rows
 
 
 @dataclass(frozen=True)
 class _Passed(Generic[BuiltT]):
     """A check that passed: the value that it built, the rows that the save
-    leaves, the keys that it keeps, each stored key that it deletes, and the
-    change of each row for its Audit Record (:func:`settings_changes`)."""
+    leaves, the keys that it keeps, each stored key that it deletes, the
+    change of each row for its Audit Record (:func:`settings_changes`), the
+    logo row that the save leaves, and the brand after the save."""
 
     built: BuiltT
     plan: _Plan
     kept: frozenset[str]
     deletions: tuple[Deletion, ...]
     changes: dict[str, RecordedChange]
+    logo: str | None
+    brand: Brand
+
+
+def _new_logo(change: LogoChange, stored: str | None) -> str | Refusal | None:
+    """The logo row that ``change`` leaves over the stored row ``stored``, or
+    the refusal of an uploaded file on the logo row. It runs the image
+    decoder, so a caller runs it in a thread."""
+    match change:
+        case "keep":
+            return stored
+        case "restore":
+            return None
+    found = logo_upload(change)
+    return Refusal(LOGO_KEY, found) if isinstance(found, str) else logo_row(found)
 
 
 async def _check(
@@ -561,7 +638,11 @@ async def _check(
     a vendor that it does not keep is refused on its row, so the save writes
     each key that it names.
     """
-    if found := _refusals(save, process_env, stored):
+    found = _refusals(save, process_env, stored)
+    logo = await asyncio.to_thread(_new_logo, save.logo, stored.logo)
+    if isinstance(logo, Refusal):
+        return SaveRefused((*found, logo))
+    if found:
         return SaveRefused(tuple(found))
     try:
         plan = _plan(save, stored, stored_secrets(stored.ciphertexts, keys))
@@ -597,12 +678,13 @@ async def _check(
         Deletion(var, variable_label(var), unused.get(var))
         for var in sorted(stored.ciphertexts.keys() - kept)
     )
-    before = _audit_form(stored.values, stored.ciphertexts.keys())
-    after = _audit_form(plan.values, kept - plan.new_secrets) | dict.fromkeys(
+    before = _audit_form(stored.values, stored.ciphertexts.keys(), stored.logo)
+    after = _audit_form(plan.values, kept - plan.new_secrets, logo) | dict.fromkeys(
         kept & plan.new_secrets, "new"
     )
     changes = settings_changes(before, after)
-    return _Passed(built, plan, kept, deletions, changes)
+    brand = read_brand(env, logo)
+    return _Passed(built, plan, kept, deletions, changes, logo, brand)
 
 
 async def check_save(
@@ -631,6 +713,8 @@ async def check_save(
         if (var := SETTINGS[key].variable) in secrets
         and isinstance(change := passed.changes.get(var), str)
     }
+    if isinstance(logo_change := passed.changes.get(LOGO_ROW), str):
+        key_changes[LOGO_KEY] = logo_change
     return Checked(
         tuple(key for key in save.changes if key in warned),
         key_changes,
@@ -657,11 +741,12 @@ async def apply_save(
     keys: LoadedKeys,
     actor: Actor,
     build: Callable[[Mapping[str, str]], BuiltT],
-    swap: Callable[[BuiltT, int], None],
+    swap: Callable[[BuiltT, int, Brand], None],
     also: AlsoWrites | None,
 ) -> SaveOutcome:
     """Check ``save``, write it, and give the value that the check built to
-    ``swap`` with the new revision (ADRs 0093, 0153).
+    ``swap`` with the new revision and the brand after the save (ADRs 0093,
+    0153).
 
     One save at a time holds ``lock``, the lock of the cell, so a request
     that reads the new revision before the swap waits for the swap and
@@ -689,6 +774,8 @@ async def apply_save(
         plan, kept = passed.plan, passed.kept
         changes = passed.changes
         writes = _writes(stored, plan, kept)
+        if passed.logo != stored.logo:
+            writes[LOGO_ROW] = passed.logo
         new_keys = plan.new_secrets & kept
         key = None
         if new_keys:
@@ -726,7 +813,7 @@ async def apply_save(
                 return SaveConflict()
             except KeyMismatch:
                 return SaveRefused((Refusal(None, _KEY_REFUSAL),))
-        swap(passed.built, revision)
+        swap(passed.built, revision, passed.brand)
     return Saved(revision, keys, audit)
 
 
