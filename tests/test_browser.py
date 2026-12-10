@@ -1614,10 +1614,12 @@ def test_the_settings_page_edits_a_sampling_value_in_a_grid_of_the_tiers(
     restores it. A value outside the loader's range shows a field error. An
     empty field shows the value that the shipped file still gives. The
     panel's warning shows only while "Require a certified configuration"
-    applies as on, with the unsaved change."""
-    from tests.test_settings_env import hand_written, settings_app
+    applies as on, with the unsaved change, after a certified run."""
+    from katra.certification import CertifyResult
+    from tests.test_settings_env import hand_written, seed_finished_run, settings_app
 
-    app, _ = settings_app(tmp_path, hand_written())
+    app, store = settings_app(tmp_path, hand_written())
+    seed_finished_run(store, CertifyResult(certified=True))
     temperature = "#setting-sampling-base-temperature"
     for url in serve(app):
         page, errors = opened(browser, url + "/settings")
@@ -2144,6 +2146,46 @@ def test_the_settings_page_saves_a_key_with_the_vendor_that_needs_it(browser, tm
     assert decrypt(KEY, "KATRA_ANTHROPIC_API_KEY_FILE", "ciphertext", sealed) == key
 
 
+@pytest.mark.parametrize("run", ["certified", "uncertified", "no run"])
+def test_the_uncertified_notes_show_or_hide_together(browser, tmp_path, run):
+    """The row notes, the note above the Models grid, the warning of the
+    "Advanced sampling" panel and the effect in the confirmation show only
+    where the newest finished run was certified."""
+    from katra.certification import CertifyResult, UncertifiedNode
+    from tests.test_settings_env import hand_written, seed_finished_run, settings_app
+    from webapp.settings_page import UNCERTIFIED_NOTE
+
+    app, store = settings_app(tmp_path, hand_written())
+    unblessed = tuple(
+        UncertifiedNode(node=node, fingerprint="f" * 64)
+        for node in ("extract", "critic_stride")
+    )
+    if run != "no run":
+        certified = run == "certified"
+        seed_finished_run(
+            store,
+            CertifyResult(
+                certified=certified, uncertified=() if certified else unblessed
+            ),
+        )
+    for url in serve(app):
+        page, errors = opened(browser, url + "/settings")
+        page.wait_for_selector('[data-key="tiers.strong.model"] input')
+        models = page.locator("#models").inner_text()
+        page.get_by_role("switch", name="Require a certified configuration").click()
+        page.get_by_text("Advanced sampling").click()
+        warned = page.locator('[data-part="sampling"] .problem').is_visible()
+        page.fill('[data-key="tiers.strong.model"] input', "gemini-2.5-flash")
+        page.press('[data-key="tiers.strong.model"] input', "Tab")
+        page.click("#save-changes")
+        said = confirmation(page).inner_text()
+        page.close()
+    assert errors == [], f"the settings page raised: {errors}"
+    assert (UNCERTIFIED_NOTE in models) is (run == "certified")
+    assert warned is (run == "certified")
+    assert (UNCERTIFIED_NOTE in said) is (run == "certified")
+
+
 def test_a_settings_save_that_deletes_a_key_waits_for_its_confirmation(
     browser, tmp_path
 ):
@@ -2152,7 +2194,13 @@ def test_a_settings_save_that_deletes_a_key_waits_for_its_confirmation(
     until the administrator ticks the deletion: the action stays off, and
     Cancel and Escape write nothing and give the focus back to "Check and
     save". The dialog keeps the focus while it is open."""
-    from tests.test_settings_env import hand_written, settings_app, stored
+    from katra.certification import CertifyResult
+    from tests.test_settings_env import (
+        hand_written,
+        seed_finished_run,
+        settings_app,
+        stored,
+    )
 
     app, store = settings_app(
         tmp_path,
@@ -2161,6 +2209,7 @@ def test_a_settings_save_that_deletes_a_key_waits_for_its_confirmation(
             KATRA_MODEL_STRONG_MODEL="claude-opus-5",
         ),
     )
+    seed_finished_run(store, CertifyResult(certified=True))
     before = stored(store)
     # A modal dialog makes the rest of the page inert: Tab moves through the
     # dialog and the browser's own controls, which leave the focus on the body.
@@ -2221,7 +2270,7 @@ def test_a_settings_save_that_deletes_a_key_waits_for_its_confirmation(
     assert "Strong tier vendor: Anthropic → Vertex AI" in said
     assert "Strong tier model: claude-opus-5 → gemini-2.5-pro" in said
     assert "Base tier temperature: Model default → 0.5" in said
-    assert said.count("A change makes each run uncertified") == 3
+    assert said.count("A change can make runs uncertified") == 3
     assert (
         "No tier and no override uses Anthropic after this save, so the save"
         " deletes the saved Anthropic API key." in said

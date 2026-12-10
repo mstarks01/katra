@@ -2975,6 +2975,14 @@ ONE_READERS: dict[str, _OneReader] = {
         {},
         "",
     ),
+    "whether a change warns that runs become uncertified (#2706)": _OneReader(
+        lambda node: (
+            _calls(node, "certified_bindings") or _loads_attribute(node, "uncertifies")
+        ),
+        ("webapp/settings_page.py", "warned_keys"),
+        {},
+        "webapp/",
+    ),
     "the recent-login window (ADR 0139)": _OneReader(
         lambda node: (
             _is_name(node, "RECENT_LOGIN")

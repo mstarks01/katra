@@ -158,6 +158,7 @@ from katra.jobs import (
     JobEvent,
     JobRecord,
     JobStatus,
+    NewestCertification,
     Resumption,
     StatusMoved,
     Surface,
@@ -3246,6 +3247,38 @@ class SqlJobStore:
                     raise
             return "name_in_use"
         return "added"
+
+    async def newest_certification(self) -> NewestCertification | None:
+        """:meth:`~katra.jobs.WorkStore.newest_certification`."""
+        async with self._transaction() as connection:
+            found = await connection.execute(
+                select(jobs.c.id, jobs.c.frameworks, jobs.c.certification)
+                .where(
+                    jobs.c.status == "completed",
+                    jobs.c.certification != "null",
+                    jobs.c.started_at.is_not(None),
+                )
+                .order_by(jobs.c.started_at.desc(), jobs.c.id.desc())
+                .limit(1)
+            )
+            row = found.one_or_none()
+        if row is None:
+            return None
+        try:
+            frameworks = _ADAPTERS["frameworks"].validate_json(
+                row.frameworks, context=STORED
+            )
+            certification = _ADAPTERS["certification"].validate_json(
+                row.certification, context=STORED
+            )
+        except ValidationError as error:
+            _unparsed(row.id, error)
+            return None
+        if frameworks is None:
+            return None
+        return NewestCertification(
+            tuple(selection.name for selection in frameworks), certification
+        )
 
     async def owned_files(self, owner_id: str) -> list[OwnerFile]:
         async with self._transaction() as connection:

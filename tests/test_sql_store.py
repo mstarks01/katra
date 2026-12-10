@@ -46,6 +46,7 @@ from katra.jobs import (
     RESTART_FAILURE_MESSAGE,
     Checkpoint,
     JobRecord,
+    JobStatus,
     JobStore,
     PipelineCompleted,
     Resumption,
@@ -74,6 +75,7 @@ from katra.sql_store import (
     usage_rows,
 )
 from katra.sql_store import accounts as accounts_table
+from katra.sql_store import jobs as jobs_table
 from katra.store_backends import JOB_STORES, build_store
 from katra.store_settings import StoreConfigError, holds_password
 from katra.validation import ValidationIssue
@@ -1573,3 +1575,87 @@ class TestTheWorkOfOneAdmission:
 
         assert rows_built == 1
         assert admission.global_tokens == 90 * len(rows)
+
+
+class TestTheNewestCertification:
+    """:meth:`~katra.sql_store.SqlJobStore.newest_certification` reads the
+    certification of the newest completed job that holds one."""
+
+    def finished(
+        self,
+        store: SqlJobStore,
+        certification: CertifyResult | None,
+        minutes: int,
+        status: JobStatus = "completed",
+        frameworks=None,
+    ) -> JobRecord:
+        """A job that started ``minutes`` after the first one and ended
+        ``status``, holding ``certification``."""
+        record = JobRecord.create(
+            caller_role="member",
+            assertion_pass=True,
+            owner_id="alice",
+            sources=[Source.description("a web app storing orders")],
+            frameworks=frameworks or sample_selection(),
+        )
+        record.transition("running")
+        record.certification = certification
+        if status == "completed":
+            record.report = sample_report()
+        record.transition(status)
+        asyncio.run(admit(store, record))
+        started = datetime(2026, 1, 1, tzinfo=UTC) + timedelta(minutes=minutes)
+        self.write(store, record.id, started_at=started)
+        return record
+
+    def write(self, store: SqlJobStore, job_id: str, **values) -> None:
+        async def go() -> None:
+            async with store._transaction(writes=True) as connection:
+                await connection.execute(
+                    jobs_table.update().where(jobs_table.c.id == job_id).values(values)
+                )
+
+        asyncio.run(go())
+
+    def newest(self, store: SqlJobStore):
+        return asyncio.run(store.newest_certification())
+
+    def test_no_completed_job_gives_none(self):
+        assert self.newest(memory_store()) is None
+
+    def test_the_latest_start_wins(self):
+        store = memory_store()
+        self.finished(store, CertifyResult(certified=False), minutes=1)
+        self.finished(store, CertifyResult(certified=True), minutes=2)
+
+        newest = self.newest(store)
+
+        assert newest.certification == CertifyResult(certified=True)
+        assert newest.frameworks == tuple(
+            selection.name for selection in sample_selection()
+        )
+
+    def test_a_job_with_no_certification_is_passed_over(self):
+        store = memory_store()
+        self.finished(store, CertifyResult(certified=True), minutes=1)
+        self.finished(store, None, minutes=2)
+
+        assert self.newest(store).certification.certified
+
+    def test_a_paused_head_is_not_finished(self):
+        store = memory_store()
+        self.finished(store, CertifyResult(certified=False), minutes=1)
+        self.finished(
+            store, CertifyResult(certified=True), minutes=2, status="awaiting-answers"
+        )
+
+        assert not self.newest(store).certification.certified
+
+    def test_a_certification_that_does_not_parse_gives_none(self, caplog):
+        store = memory_store()
+        record = self.finished(store, CertifyResult(certified=True), minutes=1)
+        self.write(store, record.id, certification='{"certified": "maybe"}')
+
+        assert self.newest(store) is None
+        assert "cannot parse" in caplog.text
+        assert "maybe" not in caplog.text

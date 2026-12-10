@@ -29,6 +29,7 @@ from katra.config_files import (
 )
 from katra.deployment import Deployment
 from katra.errors import ConfigError
+from katra.jobs import JobRecord
 from katra.secret_key import (
     LoadedKeys,
     SecretKey,
@@ -37,7 +38,16 @@ from katra.secret_key import (
     stored_secrets,
 )
 from katra.settings_variables import SettingsRowError, overridden, settings_env
-from tests.factories import TEST_CREDENTIAL_ENV, TEST_TIER_ENV, in_thread, memory_store
+from katra.sources import Source
+from tests.factories import (
+    TEST_CREDENTIAL_ENV,
+    TEST_TIER_ENV,
+    admit,
+    in_thread,
+    memory_store,
+    sample_report,
+    sample_selection,
+)
 from tests.test_webapp import LOOPBACK
 from webapp.cell import Startup, build_startup
 from webapp.main import create_app
@@ -327,6 +337,24 @@ def settings_app(
 def stored(store):
     """The settings rows that ``store`` holds."""
     return in_thread(store.settings.read())
+
+
+def seed_finished_run(store, certification) -> None:
+    """Put a completed job of the default selection, holding
+    ``certification``, in ``store``: the newest finished run that the
+    Settings page reads."""
+    record = JobRecord.create(
+        caller_role="member",
+        assertion_pass=True,
+        owner_id="alice",
+        sources=[Source.description("A web app talks to a database.")],
+        frameworks=sample_selection(),
+    )
+    record.transition("running")
+    record.report = sample_report()
+    record.certification = certification
+    record.transition("completed")
+    in_thread(admit(store, record))
 
 
 class TestTheFirstRunApp:

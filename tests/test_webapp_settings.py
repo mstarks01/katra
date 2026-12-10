@@ -129,12 +129,11 @@ class TestTheRows:
         always = {key for key, s in SETTINGS.items() if s.mark != "excluded"} - follows
         assert always <= rows.keys()
 
-    def test_a_thinking_row_offers_each_level_and_carries_its_note(self, tmp_path):
+    def test_a_thinking_row_offers_each_level(self, tmp_path):
         row = rows_of(client_for(tmp_path, hand_written()))["sampling.strong.thinking"]
 
         assert row["mark"] == "changes"
         assert row["options"] == ["low", "medium", "high"]
-        assert row["note"] == SETTINGS["sampling.strong.thinking"].note
 
     def test_a_thinking_row_offers_the_model_default(self, tmp_path):
         row = rows_of(client_for(tmp_path, hand_written()))["sampling.base.thinking"]
@@ -206,7 +205,7 @@ class TestTheRows:
         assert "Thinking level" not in sampling_lines
         assert SETTINGS[data["certified_row"]].variable == REQUIRE_CERTIFIED_VAR
         [part] = [part for part in data["parts"] if part["id"] == "sampling"]
-        assert "withholds its report" in part["certified_warning"]
+        assert "withholds the report" in part["certified_warning"]
 
     def test_the_data_names_each_tier_vendor_row(self, tmp_path):
         """The server states which rows choose a tier's vendor, so the page

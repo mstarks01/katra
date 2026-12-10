@@ -185,8 +185,8 @@ class Deletion:
 @dataclass(frozen=True)
 class Checked:
     """The check of a save passed, and the save wrote nothing. ``uncertified``
-    holds the key of each change that makes each run uncertified
-    (:attr:`~webapp.settings_page.Setting.uncertifies`), ``key_changes``
+    holds the key of each change that warns that runs become uncertified
+    (:func:`~webapp.settings_page.warned_keys`), ``key_changes``
     what the save does to the row of each key that it changes, in the words
     of its Audit Record, and ``deletions`` each stored key that the save
     deletes."""
@@ -542,10 +542,12 @@ async def check_save(
     process_env: Mapping[str, str],
     keys: LoadedKeys,
     build: Callable[[Mapping[str, str]], Built],
+    warned: frozenset[str],
 ) -> CheckOutcome:
     """Run the check of ``save`` (:func:`_check`) on the stored rows, and
     give the effects of its changes. It writes nothing and swaps nothing. The
-    revision must be the one that the page loaded."""
+    revision must be the one that the page loaded. ``warned`` holds the key
+    of each row whose change warns that runs become uncertified."""
     stored = await settings.read()
     if save.revision != stored.revision:
         return SaveConflict()
@@ -560,7 +562,7 @@ async def check_save(
         and isinstance(change := passed.changes.get(var), str)
     }
     return Checked(
-        tuple(key for key in save.changes if SETTINGS[key].uncertifies),
+        tuple(key for key in save.changes if key in warned),
         key_changes,
         passed.deletions,
     )

@@ -118,7 +118,7 @@ def add_sign_in_routes(app: FastAPI, settings: DeploymentSettings) -> None:
         deletes, as the check of a Settings save gives it. A refused check is
         a 422, and a settings revision that moved is a 409."""
         body = await read_save(request)
-        outcome = await settings.check(body.save())
+        outcome = await settings.check(body.save(), caller_of(request).role)
         match outcome:
             case SaveConflict() | SaveRefused():
                 return unsaved_answer(outcome)

@@ -16,15 +16,21 @@ from typing import get_args
 
 import pytest
 
-from katra import model_tiers, network, sampling
+from katra import network, sampling
 from katra.account_model import session_timeouts
+from katra.certification import CertifyResult, UncertifiedNode
 from katra.claims import FRAMEWORK_NAMES
 from katra.deployment import (
+    ASSERTIONS_VAR,
     BLESSED_FINGERPRINTS_VAR,
+    CAPABILITY_READER_VAR,
+    COMPACT_EXTRACTION_VAR,
     CONFIG_PATHS,
     ConfigPathName,
     ConfigPaths,
+    identity_env_variables,
 )
+from katra.jobs import NewestCertification
 from katra.model_tiers import (
     LLM_NODES,
     REVIEW_INDEPENDENCE_VAR,
@@ -46,7 +52,15 @@ from katra.store_settings import (
 from katra.vendors import VENDORS, CredentialMode, vendor_for
 from tests.factories import PROJECT_ROOT, TEST_TIER_ENV, declared_env
 from webapp import settings_page
-from webapp.settings_page import EXAMPLES, IAM_SETUP, PARTS, SETTINGS
+from webapp.settings_page import (
+    EXAMPLES,
+    IAM_SETUP,
+    PARTS,
+    SCOPES,
+    SETTINGS,
+    pass_setting_key,
+    warned_keys,
+)
 from webapp.settings_view import _CONTROLS
 
 pytestmark = pytest.mark.lint
@@ -151,24 +165,29 @@ class TestThePageModule:
                 setting = SETTINGS[f"nodes.{node}.{field}"]
                 assert (setting.variable, setting.part) == (var, "nodes")
                 assert setting.mark == "changes"
-                assert "uncertified" in setting.note
+                assert setting.uncertifies
 
-    def test_each_row_that_chooses_the_model_of_a_node_uncertifies(self):
-        """A variable that chooses the vendor or the model of a node chooses
-        the route in each fingerprint, so its row uncertifies. Each other
-        variable of the loader chooses no model, so its row does not."""
-        choosing = set(model_tiers.selection_env_variables())
+    def test_each_row_whose_variable_moves_the_identity_uncertifies(self):
+        """A variable that chooses a model, sets a sampling value or switches
+        an optional pass can move the Execution Identity, so its row
+        uncertifies. Each other variable of the Deployment does not."""
+        moving = set(identity_env_variables())
         by_variable = {setting.variable: setting for setting in SETTINGS.values()}
 
-        for var in model_tiers.env_variables():
-            assert by_variable[var].uncertifies == (var in choosing), var
+        assert moving <= set(deployment_variables())
+        for var in deployment_variables():
+            assert by_variable[var].uncertifies == (var in moving), var
+
+    def test_each_row_that_uncertifies_has_a_scope(self):
+        uncertifying = {key for key, setting in SETTINGS.items() if setting.uncertifies}
+        assert set(SCOPES) == uncertifying
 
     def test_each_sampling_value_changes_with_a_note(self):
         sampling_keys = {key for key in SETTINGS if key.startswith("sampling.")}
         assert len(sampling_keys) == len(sampling.env_variables())
         for key in sampling_keys:
             assert SETTINGS[key].mark == "changes", key
-            assert "uncertified" in SETTINGS[key].note, key
+            assert SETTINGS[key].uncertifies, key
 
     def test_review_independence_changes_under_the_node_overrides(self):
         setting = SETTINGS["tiers.review_independence"]
@@ -187,9 +206,9 @@ class TestThePageModule:
         }
         assert set(settings_page.SAMPLING_UNSET) == optional
 
-    def test_a_note_comes_only_with_a_row_the_page_changes(self):
+    def test_a_row_that_uncertifies_is_a_row_the_page_changes(self):
         for key, setting in SETTINGS.items():
-            if setting.note:
+            if setting.uncertifies:
                 assert setting.mark == "changes", key
 
     def test_the_config_paths_and_the_blessed_fingerprints_are_excluded(self):
@@ -226,8 +245,9 @@ class TestThePageModule:
             assert (IAM_SETUP[name] is not None) is has_iam, name
 
     def test_the_module_holds_no_rule_of_a_loader(self):
-        """No regex, and no Literal but the mark and the layout of the page:
-        a type, a closed set or a bound stays in its loader."""
+        """No regex, and no Literal but the mark, the layout of the page and
+        the kind of a row's scope: a type, a closed set or a bound stays in
+        its loader."""
         tree = ast.parse(inspect.getsource(settings_page))
         imported = {
             alias.name
@@ -244,7 +264,7 @@ class TestThePageModule:
             and isinstance(node.value.value, ast.Name)
             and node.value.value.id == "Literal"
         ]
-        assert literals == ["Mark", "Section", "PartKind", "PartName"]
+        assert literals == ["Mark", "Section", "PartKind", "PartName", "ScopeKind"]
 
 
 def _passes_its_loader(key: str, example: str) -> None:
@@ -302,3 +322,96 @@ class TestTheExamples:
             and "unset" not in _CONTROLS.get(key, {})
         }
         assert set(EXAMPLES) == free_text - no_example
+
+
+#: The graph node of the critic of a run of STRIDE, on the ``strong`` tier.
+STRONG_NODE = "critic_stride"
+
+
+def _newest(
+    frameworks=("stride",), *, uncertified=(), unexercised=()
+) -> NewestCertification:
+    """The certification of a newest run of ``frameworks``, with each node of
+    ``uncertified`` unblessed."""
+    result = CertifyResult(
+        certified=not uncertified,
+        uncertified=tuple(
+            UncertifiedNode(node=node, fingerprint="f" * 64) for node in uncertified
+        ),
+        unexercised=unexercised,
+    )
+    return NewestCertification(tuple(frameworks), result)
+
+
+def _tiers(**env: str):
+    return load_model_tiers(
+        PROJECT_ROOT / "config" / "model_tiers.toml", env=TEST_TIER_ENV | env
+    )
+
+
+def _rows_of(keys, scope_kind: str, name: str) -> set[str]:
+    return {
+        key
+        for key in keys
+        if SCOPES[key].kind == scope_kind and SCOPES[key].name == name
+    }
+
+
+class TestWarnedKeys:
+    """The one reader of "a change warns that runs become uncertified"."""
+
+    def test_no_run_warns_for_no_row(self):
+        assert warned_keys(None, _tiers()) == frozenset()
+
+    def test_a_certified_run_warns_for_each_row_of_its_selection(self):
+        warned = warned_keys(_newest(), _tiers())
+
+        assert warned == set(SCOPES) - {pass_setting_key(CAPABILITY_READER_VAR)}
+
+    def test_the_capability_reader_warns_for_a_run_that_reads_capabilities(self):
+        warned = warned_keys(_newest(("asvs",)), _tiers())
+
+        assert pass_setting_key(CAPABILITY_READER_VAR) in warned
+
+    def test_an_uncertified_node_stops_the_warning_of_its_binding(self):
+        warned = warned_keys(_newest(uncertified=(STRONG_NODE,)), _tiers())
+
+        assert _rows_of(SCOPES, "tier", "base") <= warned
+        assert not _rows_of(warned, "tier", "strong")
+        assert "nodes.critic/stride.model" not in warned
+        assert "nodes.extract.model" in warned
+        for var in (ASSERTIONS_VAR, COMPACT_EXTRACTION_VAR):
+            assert pass_setting_key(var) not in warned
+
+    def test_an_unexercised_binding_stops_its_warning(self):
+        warned = warned_keys(_newest(unexercised=("base",)), _tiers())
+
+        assert not _rows_of(warned, "tier", "base")
+        assert _rows_of(SCOPES, "tier", "strong") <= warned
+        assert pass_setting_key(ASSERTIONS_VAR) not in warned
+
+    def test_a_node_row_reads_the_binding_that_the_node_runs_on_now(self):
+        """With an override, the critic runs on its own binding, so an
+        unblessed critic leaves the strong tier certified."""
+        vendor, model = node_env_vars_for("critic/stride")
+        tiers = _tiers(**{vendor: "openai", model: "gpt-5.6-sol"})
+
+        warned = warned_keys(_newest(uncertified=(STRONG_NODE,)), tiers)
+
+        assert "nodes.critic/stride.model" not in warned
+        assert _rows_of(SCOPES, "tier", "strong") <= warned
+
+    def test_a_node_of_another_selection_warns_for_no_row(self):
+        warned = warned_keys(_newest(uncertified=("critic_asvs",)), _tiers())
+
+        assert warned == frozenset()
+
+    def test_a_binding_that_the_run_did_not_use_does_not_warn(self):
+        """An ASVS override is no binding of a run of STRIDE."""
+        vendor, model = node_env_vars_for("critic/asvs")
+        tiers = _tiers(**{vendor: "openai", model: "gpt-5.6-sol"})
+
+        warned = warned_keys(_newest(), tiers)
+
+        assert "nodes.critic/asvs.model" not in warned
+        assert "nodes.critic/stride.model" in warned

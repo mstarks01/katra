@@ -129,6 +129,7 @@ from webapp.settings_page import (
     SAMPLING_UNSET,
     SECTIONS,
     SETTINGS,
+    UNCERTIFIED_NOTE,
     PartName,
     Setting,
     node_setting_key,
@@ -222,6 +223,7 @@ def settings_view(
     stored: StoredSettings,
     keys: LoadedKeys,
     error: ConfigError | None,
+    warned: frozenset[str],
 ) -> dict[str, Any]:
     """The page's data: the rows, each with its section and its part, the
     sections and the parts of the page in their order, the label and the
@@ -243,7 +245,9 @@ def settings_view(
     for it.
 
     ``stored`` is the settings rows of one revision, and ``keys`` the keys
-    that this instance loaded. ``reset`` is ``None`` where no secret is lost,
+    that this instance loaded. Each row of ``warned`` has the note of
+    :data:`~webapp.settings_page.UNCERTIFIED_NOTE`
+    (:func:`~webapp.settings_page.warned_keys`), and each other row none. ``reset`` is ``None`` where no secret is lost,
     else the labels of the rows whose keys the reset clears.
     """
     page = _known(stored.values)
@@ -267,7 +271,7 @@ def settings_view(
             "label": setting.label,
             "mark": setting.mark,
             "reason": setting.reason,
-            "note": setting.note,
+            "note": UNCERTIFIED_NOTE if key in warned else "",
             "unit": setting.unit,
             "environment": var in environment,
             "example": EXAMPLES.get(key),

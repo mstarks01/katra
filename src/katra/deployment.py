@@ -54,7 +54,7 @@ carry an API key with it (OWASP A09).
 from __future__ import annotations
 
 import os
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from functools import cached_property
 from pathlib import Path
@@ -89,10 +89,16 @@ from katra.graph import (
     tier_node_by_graph_node,
 )
 from katra.markdown_loader import MarkdownLoader
-from katra.model_tiers import Binding, ModelTierConfig, load_model_tiers
+from katra.model_tiers import (
+    Binding,
+    ModelTierConfig,
+    load_model_tiers,
+    selection_env_variables,
+)
 from katra.pipeline import AdkPipelineRunner
 from katra.resilience import ResilienceConfig, load_resilience
 from katra.sampling import SamplingConfig, load_sampling
+from katra.sampling import env_variables as sampling_env_variables
 from katra.selection import NotCarried, SelectionError, resolve_names
 
 # Two layouts resolve to the same defaults, not fetched at run time either way.
@@ -175,6 +181,38 @@ PASS_FLAGS: dict[str, bool] = {
     CAPABILITY_READER_VAR: True,
     COMPACT_EXTRACTION_VAR: False,
 }
+
+
+def _always(selection: Sequence[FrameworkName]) -> bool:
+    return True
+
+
+#: Each optional pass, by its variable: whether a change to it moves the
+#: **Execution Identity** of a production run of a selection. A pass that
+#: puts an LLM node into the graph, or changes what a node is told, moves the
+#: instruction digest. The assertion pass adds the ``assert`` node to each
+#: graph, and the compact transport changes the ``extract`` prompt. The
+#: capability reader adds its node only for a selection that reads
+#: capabilities. ``tests/test_deployment.py`` holds each entry to the built
+#: graphs of each package.
+PASS_MOVES_IDENTITY: dict[str, Callable[[Sequence[FrameworkName]], bool]] = {
+    ASSERTIONS_VAR: _always,
+    CAPABILITY_READER_VAR: reads_capabilities,
+    COMPACT_EXTRACTION_VAR: _always,
+}
+
+
+def identity_env_variables() -> tuple[str, ...]:
+    """Each variable whose change can move the Execution Identity of a run:
+    each variable that chooses a model, each sampling value, and each optional
+    pass that moves it for some selection. The Settings page reads it for
+    the rows whose change can make runs uncertified."""
+    return (
+        *selection_env_variables(),
+        *sampling_env_variables(),
+        *PASS_MOVES_IDENTITY,
+    )
+
 
 #: The name of each located file or directory: a field of :class:`ConfigPaths`.
 ConfigPathName = Literal[
