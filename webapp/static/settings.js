@@ -126,6 +126,7 @@ function change(row, value) {
   if (unchanged) changes.delete(row.key);
   else changes.set(row.key, value);
   document.getElementById("save-errors").hidden = true;
+  document.getElementById("save-status").hidden = true;
   showState(row);
   showWarnings();
   panel();
@@ -1173,6 +1174,7 @@ function discard() {
   invalidNumbers.clear();
   chosenOverrides.clear();
   document.getElementById("save-errors").hidden = true;
+  document.getElementById("save-status").hidden = true;
   render();
 }
 
@@ -1254,6 +1256,7 @@ function banners() {
           button.addEventListener("click", () => {
             removals.add(row.key);
             button.disabled = true;
+            document.getElementById("save-status").hidden = true;
             panel();
           });
           return h("li", {}, h("code", {}, row.key), " ", button);

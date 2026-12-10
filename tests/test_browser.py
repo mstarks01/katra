@@ -2304,7 +2304,8 @@ def test_a_settings_save_from_the_vertex_rows_shows_its_status_in_view(
 ):
     """A save that passes hides the save bar, and the page shows "Saved" in
     the window: the save dock at the bottom of the window holds it, also
-    after a save from the Vertex AI rows low on the page."""
+    after a save from the Vertex AI rows low on the page. The next edit
+    hides "Saved" and shows the save bar."""
     from tests.test_settings_env import hand_written, settings_app, stored
 
     rows = hand_written(
@@ -2330,21 +2331,28 @@ def test_a_settings_save_from_the_vertex_rows_shows_its_status_in_view(
         shown = in_view(page, "#save-status")
         said = page.inner_text("#save-status")
         bar_hidden = page.locator("#save-bar").is_hidden()
+        page.fill('[data-key="credentials.vertex.location"] input', "europe-west4")
+        page.press('[data-key="credentials.vertex.location"] input', "Tab")
+        after_edit = (
+            page.locator("#save-status").is_hidden(),
+            page.locator("#save-bar").is_visible(),
+        )
         page.close()
     assert errors == [], f"the settings page raised: {errors}"
     assert scrolled > 0
     assert bar_hidden
     assert said.startswith("Saved.")
     assert shown
+    assert after_edit == (True, True)
     assert stored(store).values["KATRA_VERTEX_PROJECT"] == "my-project-123"
 
 
 def test_a_link_in_the_save_bar_brings_its_row_above_the_bar_on_a_phone(
     browser, tmp_path
 ):
-    """At 390 px the save bar covers the bottom of the window. The page keeps
-    the bar's height clear, so a row that a link of the bar or the focus
-    reaches is above the bar."""
+    """At 390 px the save dock covers the bottom of the window. The page keeps
+    the dock's height clear, so a row that a link of the bar or the focus
+    reaches is above the dock."""
     from tests.test_settings_env import hand_written, settings_app
 
     app, _ = settings_app(tmp_path, hand_written())
@@ -2364,7 +2372,7 @@ def test_a_link_in_the_save_bar_brings_its_row_above_the_bar_on_a_phone(
                 document.getElementById("save-dock").getBoundingClientRect().top]""",
             row,
         )
-        # The row sits half under the bar, and then its field takes the focus.
+        # The row sits half under the dock, and then its field takes the focus.
         page.evaluate(
             """(row) => {
                 const dock = document.getElementById("save-dock").offsetHeight;
