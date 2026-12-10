@@ -642,17 +642,24 @@ function usersOf(vendor) {
 // keeps it.
 const accessResults = new Map();
 
+// The credential mode of a vendor in the saved settings: its only one, else
+// the saved value of its mode row.
+function savedMode(vendor) {
+  const modes = SETTINGS.modes[vendor];
+  return modes.length === 1 ? modes[0] : rowOf(`credentials.${vendor}.mode`).value;
+}
+
 // The "Test access" button of a vendor and the result of its last test. The
 // test reads the saved credentials, so the note says that an unsaved change
-// does not count. A vendor in the `iam` mode has no test.
+// does not count, and a vendor whose saved mode is `iam` has no test.
 function accessRow(vendor) {
-  const available = SETTINGS.access_tests.includes(vendor) && chosenMode(vendor) !== "iam";
+  const available = SETTINGS.access_tests.includes(vendor) && savedMode(vendor) !== "iam";
   const button = h("button", { type: "button", id: `test-${vendor}` }, "Test access");
   const shown = accessResults.get(vendor);
   const result = h("span", { class: "help access-result", id: `test-result-${vendor}`, role: "status", "data-result": shown ? shown.result : "" }, shown ? shown.message : null);
   if (!available) {
     button.disabled = true;
-    result.textContent = "The test is not available: in the iam mode the test has no saved key to read.";
+    result.textContent = SETTINGS.access_unavailable;
   }
   button.addEventListener("click", async () => {
     button.disabled = true;

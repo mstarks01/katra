@@ -8,17 +8,20 @@ with ``KATRA_OFFLINE`` on, as every test does.
 from __future__ import annotations
 
 import asyncio
+import re
 from collections.abc import Callable
 from typing import get_args
 
 import httpx
 import pytest
 
+from katra import vendor_access
 from katra.rate_limit import LIMITS
 from katra.settings_variables import settings_env
 from katra.vendor_access import ACCESS_CALLS, AccessResult, check_access
-from katra.vendors import BEDROCK_REGION_VAR, VENDORS, CredentialMode, VendorName
-from tests.test_settings_save import App
+from katra.vendors import VENDORS, CredentialMode, VendorName
+from tests.factories import PROJECT_ROOT
+from tests.test_settings_save import App, hand_written
 from tests.test_webapp import SAME_ORIGIN
 from webapp.settings_page import ACCESS_WORDS
 
@@ -30,10 +33,16 @@ TESTED: list[VendorName] = [name for name, call in ACCESS_CALLS.items() if call]
 
 
 def saved_env(vendor: VendorName):
-    """The settings of a Deployment that saved ``KEY`` for ``vendor``."""
+    """The settings of a Deployment that saved ``KEY`` for ``vendor``, with a
+    region in each variable of the API key mode that is not a secret."""
     row = VENDORS[vendor]
-    rows = {BEDROCK_REGION_VAR: "us-east-1"} if vendor == "bedrock" else {}
-    return settings_env({}, rows, {row.api_key_var: KEY})
+    secrets = row.secret_env_vars(CredentialMode.API_KEY)
+    rows = {
+        var: "us-east-1"
+        for var in row.required_env_vars(CredentialMode.API_KEY)
+        if var not in secrets
+    }
+    return settings_env({}, rows, dict.fromkeys(secrets, KEY))
 
 
 def access_of(
@@ -98,6 +107,16 @@ class TestTheCallOfEachVendor:
         assert access_of(vendor, raising(httpx.ReadTimeout))[0] == "timeout"
 
     @pytest.mark.parametrize("vendor", TESTED)
+    def test_a_slow_answer_stops_at_the_deadline(self, vendor, monkeypatch):
+        monkeypatch.setattr(vendor_access, "ACCESS_TIMEOUT_SECONDS", 0.05)
+
+        async def slow(request: httpx.Request) -> httpx.Response:
+            await asyncio.sleep(5)
+            return httpx.Response(200)
+
+        assert access_of(vendor, slow)[0] == "timeout"
+
+    @pytest.mark.parametrize("vendor", TESTED)
     def test_another_status_is_other_and_the_log_holds_no_body(self, vendor, caplog):
         result, _ = access_of(vendor, lambda _: httpx.Response(500, text=KEY))
 
@@ -127,7 +146,7 @@ class TestTheCallOfEachVendor:
     )
     def test_the_iam_mode_has_no_test(self, vendor):
         result, sent = access_of(
-            vendor, lambda _: httpx.Response(200), CredentialMode.IAM
+            vendor, lambda _: httpx.Response(200), CredentialMode.IAM, env={}
         )
 
         assert (result, sent) == ("not_available", [])
@@ -142,6 +161,16 @@ def test_offline_mode_sends_nothing(vendor):
 
 def test_each_result_has_its_words():
     assert set(ACCESS_WORDS) == set(get_args(AccessResult))
+
+
+def test_the_page_colours_only_results_that_exist():
+    """Each result that the style of the page names is an access result, or
+    ``refused``, which the page gives where the route itself refuses."""
+    style = (PROJECT_ROOT / "webapp" / "settings.html").read_text(encoding="utf-8")
+    named = set(re.findall(r'data-result="([a-z_]+)"', style))
+
+    assert named
+    assert named <= {*get_args(AccessResult), "refused"}
 
 
 def no_send(monkeypatch) -> None:
@@ -199,6 +228,12 @@ class TestTheRoute:
         [request] = sent
         assert request.headers["Authorization"] == "Bearer sk-not-a-real-key"
         assert "sk-not-a-real-key" not in answer.text
+
+    def test_settings_that_do_not_load_send_nothing(self, tmp_path, monkeypatch):
+        no_send(monkeypatch)
+        app = App(tmp_path, rows=hand_written(KATRA_MODEL_BASE_VENDOR="nobody"))
+
+        assert post(app).json()["result"] == "not_loaded"
 
     @pytest.mark.member
     def test_a_member_is_refused_and_sends_nothing(self, tmp_path, monkeypatch):

@@ -45,9 +45,8 @@ from typing import TYPE_CHECKING, Any, Literal
 
 import httpx
 
-from katra.config_files import env_flag
 from katra.errors import ConfigError
-from katra.offline import OFFLINE_ENV
+from katra.offline import live_call_refusal
 from katra.vendors import SchemaRule, Vendor, VendorName, vendor_for
 
 if TYPE_CHECKING:
@@ -451,7 +450,7 @@ def listed_image_models(name: VendorName) -> frozenset[str]:
     :data:`MODEL_LIST_RETRY_SECONDS`.
     """
     reader = IMAGE_MODEL_LISTS[name]
-    if reader is None or env_flag(os.environ, OFFLINE_ENV):
+    if reader is None or live_call_refusal(f"the model list of {name}") is not None:
         return frozenset()
     if name in _listed:
         return _listed[name]

@@ -40,7 +40,7 @@ const rows = [
     value: null, shipped: null, source: "page", mark: "changes", secret: true,
     key_saved: false, vendor: "anthropic", modes: ["api_key"] },
 ];
-const settings = { revision: 1, rows, modes: { anthropic: ["api_key"], openai: ["api_key"] }, access_tests: ["anthropic", "openai"], vendor_names: { anthropic: "Anthropic", openai: "OpenAI" },
+const settings = { revision: 1, rows, modes: { anthropic: ["api_key"], openai: ["api_key"] }, access_tests: ["anthropic", "openai"], access_unavailable: "Not available.", vendor_names: { anthropic: "Anthropic", openai: "OpenAI" },
   vendor_rows: ["tiers.base.vendor"], lane_vendors: [], nodes: { file: null, refusal: null, rows: [] }, models: {}, image_models: {}, image_node: "read_image", review_independence_row: "tiers.review_independence", iam: [], unknown: [],
   error: null, reset: null, reset_words: "reset the secrets", environment_shown: [],
   sections: [{ id: "models", heading: "Models", lead: "" }, { id: "access", heading: "Vendor access", lead: "" }],

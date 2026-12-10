@@ -295,12 +295,20 @@ ACCESS_WORDS: dict[AccessResult, str] = {
     "no_network": "The app could not reach the vendor. Check the network of this machine.",
     "timeout": "The vendor did not answer in time. Try again later.",
     "other": "The vendor gave an error. The log of the app has the status code.",
-    "offline": "Offline mode is on (KATRA_OFFLINE), so the test sent no request.",
+    "offline": (
+        "Offline mode (KATRA_OFFLINE) or a setting that the service does not"
+        " read refused the call, so the test sent no request. The log of the"
+        " app names the cause."
+    ),
     "not_available": (
         "The test is not available for this vendor in the iam mode: the test"
         " reads a saved key."
     ),
     "not_saved": "The saved settings hold no credentials for this vendor. Save them, then test.",
+    "not_loaded": (
+        "The saved settings did not load, so the test cannot read them. Correct"
+        " the error at the top of the page."
+    ),
 }
 
 _UNCERTIFIED = "A change makes each run uncertified until a sweep measures it."

@@ -12,15 +12,14 @@ status code or the type of the error, never a key.
 
 from __future__ import annotations
 
+import asyncio
 import logging
-import os
 from collections.abc import Callable, Mapping
 from typing import Literal
 
 import httpx
 
-from katra.config_files import env_flag
-from katra.offline import OFFLINE_ENV
+from katra.offline import live_call_refusal
 from katra.vendors import CredentialMode, ProviderAuthError, VendorName, vendor_for
 
 logger = logging.getLogger(__name__)
@@ -28,7 +27,8 @@ logger = logging.getLogger(__name__)
 #: Each result of an access test: the vendor answered, refused the key, could
 #: not be reached, did not answer in time, or answered with another status;
 #: offline mode refused the call; the vendor or its saved credential mode has
-#: no access call; or the saved settings hold no credentials for it.
+#: no access call; the saved settings hold no credentials for it; or the saved
+#: settings did not load.
 AccessResult = Literal[
     "works",
     "refused_key",
@@ -38,9 +38,11 @@ AccessResult = Literal[
     "offline",
     "not_available",
     "not_saved",
+    "not_loaded",
 ]
 
-#: The wait for each network step of an access test, in seconds.
+#: The longest wait for the answer of an access test, in seconds: the bound of
+#: each network step and of the whole request.
 ACCESS_TIMEOUT_SECONDS = 5.0
 
 #: The status codes that refuse a key.
@@ -125,11 +127,14 @@ async def check_access(
         kwargs = vendor_for(vendor).credential_kwargs(env, mode)
     except ProviderAuthError:
         return "not_saved"
-    if env_flag(os.environ, OFFLINE_ENV):
+    refusal = live_call_refusal(f"the access test of {vendor}")
+    if refusal is not None:
+        logger.warning("%s", refusal)
         return "offline"
     try:
-        response = await client.send(call(kwargs), stream=True)
-    except httpx.TimeoutException:
+        async with asyncio.timeout(ACCESS_TIMEOUT_SECONDS):
+            response = await client.send(call(kwargs), stream=True)
+    except (httpx.TimeoutException, TimeoutError):
         logger.warning("the access test of %s timed out", vendor)
         return "timeout"
     except httpx.NetworkError as exc:

@@ -1282,8 +1282,9 @@ and the parts of each section, and each setting names its part.
   refused the key, that the app could not reach the vendor, that the vendor
   did not answer in 5 seconds, or that the vendor gave another error. The
   page never shows the vendor's answer, and the log holds only its status
-  code. In the `iam` mode the test is not available, because it reads a saved
-  key. Under `KATRA_OFFLINE` the test sends no request and says so. Each test
+  code. In the saved `iam` mode the test is not available, because it reads a
+  saved key. Under `KATRA_OFFLINE`, or while the process sets a variable that
+  the service does not read, the test sends no request and says so. Each test
   writes a `vendor_access_tested` Audit Record, and one account can run 10
   tests in a minute.
 - **Analysis** holds the optional passes and "Require a certified

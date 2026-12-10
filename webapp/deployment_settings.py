@@ -319,12 +319,15 @@ class DeploymentSettings:
         """Send the access call of ``vendor`` with the credentials of the
         Deployment that the cell holds now: the saved settings, never the
         unsaved changes of a page (:func:`~katra.vendor_access.check_access`).
-        The mode is ``None`` where the saved settings declare none."""
+        The mode is ``None`` where the saved settings declare none, and the
+        test does not run where the saved settings did not load."""
         cell = self._cell
+        tiers = cell.startup.tiers
+        if tiers is None:
+            return "not_loaded"
         mode: CredentialMode | None = None
-        if cell.startup.tiers is not None:
-            with suppress(ValueError):
-                mode = cell.startup.tiers.credential_mode(vendor)
+        with suppress(ValueError):
+            mode = tiers.credential_mode(vendor)
         return await check_access(vendor, cell.env, mode, client)
 
     async def page_data(self) -> dict[str, Any]:
