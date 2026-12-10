@@ -44,9 +44,12 @@ from katra.account_rows import Transaction, lock_install, sql_tables
 from katra.audit import Actor, AuditEntry, AuditEvent, AuditRow
 from katra.audit_records import append
 
+#: Why the store refuses a change of the restrictions: an audience names a
+#: Team or an account that the store does not hold.
+RestrictionRefusal = Literal["no-team", "no-account"]
 #: Why the store refuses a change of a Team or an audience.
 AudienceRefusal = Literal[
-    "no-team", "no-account", "name-in-use", "team-limit", "member-limit"
+    RestrictionRefusal, "name-in-use", "team-limit", "member-limit"
 ]
 
 #: The changes of the restrictions of one save, by framework name: the new
@@ -58,7 +61,7 @@ class RestrictionRefused(Exception):
     """A change of a restriction that the store refuses. It ends the
     transaction of the change, so the transaction writes nothing."""
 
-    def __init__(self, refusal: AudienceRefusal) -> None:
+    def __init__(self, refusal: RestrictionRefusal) -> None:
         super().__init__(refusal)
         self.refusal = refusal
 
@@ -99,7 +102,7 @@ async def _missing(
 
 async def _restriction_refusal(
     connection: AsyncConnection, changes: RestrictionChanges
-) -> AudienceRefusal | None:
+) -> RestrictionRefusal | None:
     """Why ``changes`` cannot apply: an audience names a Team or an account
     that the store does not hold."""
     t = sql_tables()
@@ -262,7 +265,7 @@ class AudienceStore:
 
     async def restriction_refusal(
         self, changes: RestrictionChanges
-    ) -> AudienceRefusal | None:
+    ) -> RestrictionRefusal | None:
         """Why the store refuses ``changes``, or ``None``. It writes
         nothing: the check of a save on the Frameworks page reads it."""
         async with self._transaction() as connection:
@@ -270,7 +273,7 @@ class AudienceStore:
 
     async def change_restrictions(
         self, changes: RestrictionChanges, actor: Actor
-    ) -> list[AuditRow] | AudienceRefusal:
+    ) -> list[AuditRow] | RestrictionRefusal:
         """Write ``changes`` in one transaction (:func:`write_restrictions`), or
         give the refusal and write nothing."""
         try:

@@ -26,8 +26,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from katra.account_model import Audience
 from katra.audiences import (
-    AudienceRefusal,
     RestrictionChanges,
+    RestrictionRefusal,
     RestrictionRefused,
     audience_detail,
     write_restrictions,
@@ -116,7 +116,7 @@ _BODY_RULE = (
 )
 
 
-def _refused_restriction(refusal: AudienceRefusal) -> Response:
+def _refused_restriction(refusal: RestrictionRefusal) -> Response:
     _, message = REFUSED[refusal]
     return json_message(422, f"The frameworks were not saved. {message}")
 
