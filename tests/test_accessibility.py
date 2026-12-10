@@ -132,6 +132,16 @@ def _members_dialog(page) -> None:
     page.locator("#members-dialog[open] #member-suggestions li").first.wait_for()
 
 
+def _invitations(page) -> None:
+    page.evaluate(
+        """async () => fetch("/accounts/invitations", {method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({role: "member", note: "For Ada"})})"""
+    )
+    page.goto("/accounts?tab=invitations")
+    page.wait_for_selector("#invitations tr")
+
+
 def _empty_invitations(page) -> None:
     page.click("#tab-invitations")
     page.locator("#invitations-empty").wait_for()
@@ -184,6 +194,7 @@ STATES: dict[str, tuple[str, Callable[[Page], None]]] = {
     "accounts": ("/accounts", _accounts),
     "accounts, teams tab": ("/accounts?tab=teams", _teams),
     "accounts, add a member dialog": ("/accounts?tab=teams", _members_dialog),
+    "accounts, invitations tab": ("/accounts", _invitations),
     "accounts, empty invitations tab": ("/accounts", _empty_invitations),
     "accounts, invitation form": ("/accounts", _invite_form),
     "accounts, machine account form": ("/accounts", _machine_form),

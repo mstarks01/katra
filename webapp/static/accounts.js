@@ -3,8 +3,9 @@
 // 0146, 0151). Teams: each Team with its name, its first members and the
 // frameworks whose restriction names it (ADR 0148); "Edit" opens the name, and
 // "Add a member" opens a dialog of the members of the Team. Invitations: the
-// open Invitations (ADR 0137). A tab with no row shows only its sentence. Each value the server sends reaches the page as a text node, never
-// as markup. A new key and a new invitation link each show once, in their own
+// open Invitations (ADR 0137). A tab with no row shows only its sentence.
+// Each value the server sends reaches the page as a text node, never as
+// markup. A new key and a new invitation link each show once, in their own
 // field, and the page does not keep them after a reload.
 (() => {
   const el = (id) => document.getElementById(id);
@@ -180,7 +181,7 @@
     }));
   };
 
-  // A refusal of a change of one Team shows on the row of the Team.
+  // A refused name shows on the row of the Team.
   const rowProblem = (team) => `team-problem-${team.id}`;
   const focusRow = (team, part) => el("teams").querySelector(`[data-team="${CSS.escape(team.id)}"] [data-part="${part}"]`)?.focus();
 
