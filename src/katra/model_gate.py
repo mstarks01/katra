@@ -444,8 +444,9 @@ _failures: dict[str, tuple[float, str]] = {}
 def listed_image_models(name: VendorName) -> frozenset[str]:
     """The models that the vendor ``name``'s own list marks as image models.
 
-    Empty where the vendor has no such list, where offline mode is on, and
-    where the read fails, so the check fails closed. A failure logs its
+    Empty where the vendor has no such list, where
+    :func:`~katra.offline.live_call_refusal` refuses the read (offline mode or
+    a retired setting), and where the read fails, so the check fails closed. A failure logs its
     reason and keeps it for :func:`list_failure`, and no new read starts for
     :data:`MODEL_LIST_RETRY_SECONDS`.
     """

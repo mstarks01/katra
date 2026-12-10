@@ -26,7 +26,7 @@ logger = logging.getLogger(__name__)
 
 #: Each result of an access test: the vendor answered, refused the key, could
 #: not be reached, did not answer in time, or answered with another status;
-#: offline mode refused the call; the vendor or its saved credential mode has
+#: offline mode or a retired setting refused the call; the vendor or its saved credential mode has
 #: no access call; the saved settings hold no credentials for it; or the saved
 #: settings did not load.
 AccessResult = Literal[
