@@ -428,17 +428,27 @@ transcripts and Mermaid diagrams that you add to any of your analyses
 - **Review a reading.** The model reads an image only when you open its
   review. `/files/{file_id}/reading` asks
   `GET /workspace/files/{file_id}/readings` for the state of the file's
-  reading: `unread`, `reading`, `failed` with its message, or `read`. On a
+  reading: `unread`, `reading`, `failed` with its message and `retry`, or
+  `read`. On a
   `unread` file, the page starts the first reading with
   `POST /workspace/files/{file_id}/read` and shows "The model reads the
   image" until the reading ends. A reload, or a second tab, starts no second
   reading: the first start reads only from `unread`
-  (`START_READS` in `webapp.image_files`). A failed reading shows its reason,
-  and only "Read again" reads the image again, with
+  (`starts` in `webapp.image_files`). A failed reading shows its reason. Only
+  "Read again" reads the image again, with
   `POST /workspace/files/{file_id}/read-again`, which reads only an image
   that is `unread` or `failed`. So a page that another tab made stale starts
-  no second reading. The store keeps the failure,
-  so a restart keeps this rule. The page then mounts the reading
+  no second reading. The page shows "Read again" only where `retry` is true.
+  `retry` is false where a second reading gives the same result and costs a
+  second model call: the model found no data flow diagram, the model refused
+  the image, the reading passed the output limit, or the image is bad. A
+  decode that fails at read time may read again. The server refuses each
+  start of a reading of the image where `retry` is false, and answers its
+  state with a `200`. Where the last "Read again" of a file that holds a
+  reading failed, the answer gives its message beside the state `read`, and
+  the page shows the reason beside the reading. "Read again" of such a file
+  still reads, whatever the cause. The store keeps the failure and its cause, so a
+  restart keeps this rule. The page then mounts the reading
   editor on the file's draft, or on its confirmed reading where the file
   holds no draft.
   The page shows no threat categories.
@@ -513,8 +523,9 @@ other sources of the form.
   start reads only from `unread`, so the service never reads one image
   twice. Each row shows *Reading* until its reading ends. The step then opens
   the reading editor of each row to check, in turn. "Check" and "Open" open a
-  row out of turn. A failed reading shows its reason, with "Read again" and
-  "Remove". "Read again" sends
+  row out of turn. A failed reading shows its reason and "Remove". It also
+  shows "Read again" where the state answer gives `retry: true`. "Read again"
+  sends
   `POST /workspace/readings/{reading_id}/read-again` for a direct row and
   `POST /workspace/files/{file_id}/read-again` for a Files row; each reads
   only an image that is `unread` or `failed`. The analysis starts (`POST /analyze`) when you confirm the last

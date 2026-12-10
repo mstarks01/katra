@@ -53,6 +53,22 @@ LOGIN_PURPOSES = (
 LINK_METHODS = ("setup", "invitation", "link_code", "open_source")
 TOKEN_AUTH_METHODS = ("client_secret_basic", "client_secret_post")
 READING_STATES = ("draft", "confirmed")
+REFUSAL_CAUSES = (
+    "model",
+    "off",
+    "busy",
+    "image",
+    "decode",
+    "file",
+    "window",
+    "vendor",
+    "refused",
+    "truncated",
+    "no_dfd",
+    "schema",
+    "store",
+    "fault",
+)
 FILE_FORMATS = ("text/plain", "text/vnd.mermaid", "image/png")
 #: An image file holds the size of its upload, and a text file holds none.
 IMAGE_SIZE = (
@@ -629,6 +645,13 @@ def upgrade() -> None:
         sa.Column("source_height", sa.Integer(), nullable=False),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, index=True),
         sa.Column("failure", sa.Text()),
+        sa.Column("failure_cause", sa.String(16)),
+        sa.CheckConstraint(
+            _one_of("failure_cause", REFUSAL_CAUSES), name="direct_image_cause"
+        ),
+        sa.CheckConstraint(
+            "(failure IS NULL) = (failure_cause IS NULL)", name="direct_image_failure"
+        ),
     )
     op.create_table(
         "file_read_failures",
@@ -640,6 +663,8 @@ def upgrade() -> None:
         ),
         _account(),
         sa.Column("message", sa.Text(), nullable=False),
+        sa.Column("cause", sa.String(16), nullable=False),
+        sa.CheckConstraint(_one_of("cause", REFUSAL_CAUSES), name="file_read_cause"),
     )
     op.create_table(
         "controls",

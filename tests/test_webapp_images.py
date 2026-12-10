@@ -13,6 +13,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import copy
+import json
 import logging
 import time
 from typing import Any, Self, get_args
@@ -21,10 +22,15 @@ import pytest
 from fastapi.testclient import TestClient
 
 from katra import image_reading
-from katra.image_reading import ImageModel, RefusalCause
-from katra.images import MAX_IMAGE_BYTES, DecodedImage, ImageDecoderMissing
+from katra.image_reading import ImageModel
+from katra.images import (
+    MAX_IMAGE_BYTES,
+    DecodedImage,
+    ImageDecoderMissing,
+    ImageRefusal,
+)
 from katra.job_answers import OWNER_FILE_GONE
-from katra.readings import DfdEnd
+from katra.readings import DfdEnd, RefusalCause
 from tests import test_webapp
 from tests.factories import (
     WEB_OWNER,
@@ -35,6 +41,8 @@ from tests.factories import (
 )
 from tests.test_image_reading import (
     DECODED,
+    FAILING_MODELS,
+    NO_RETRY,
     SAMPLING,
     SELECTION,
     HeldModel,
@@ -230,6 +238,7 @@ class TestTheUpload:
         assert images.view(added["id"]) == {
             "state": "unread",
             "message": None,
+            "retry": None,
             "readings": [],
         }
         assert images.model.requests == []
@@ -277,25 +286,24 @@ class TestTheUpload:
             assert [f["id"] for f in app.client.get("/workspace/files").json()] == [
                 added["id"]
             ]
-            # The open of the review page reads no failed image again; only
-            # "Read again" does.
+            # The open of the review page reads no failed image again, and
+            # an image with no DFD gives the same outcome on a second read.
             again = app.start(added["id"])
             assert (again.status_code, again.json()["state"]) == (200, "failed")
-            assert len(model.requests) == 1
-            assert (
-                app.client.post(
-                    f"/workspace/files/{added['id']}/readings", headers=SAME_ORIGIN
-                ).status_code
-                == 202
+            new_draft = app.client.post(
+                f"/workspace/files/{added['id']}/readings", headers=SAME_ORIGIN
             )
-            assert app.settled(added["id"])["state"] == "failed"
-            assert len(model.requests) == 2
+            assert (new_draft.status_code, new_draft.json()["state"]) == (
+                200,
+                "failed",
+            )
+            assert len(model.requests) == 1
 
     def test_read_again_of_a_failed_file_reads_only_a_failed_image(self, tiers, decode):
         """ "Read again" of a failed image reads it again, and reads nothing
         where another page read the image since, so a stale page starts no
         second paid reading."""
-        model = scripted({"outcome": "no_dfd", "reason": "unreadable"})
+        model = FAILING_MODELS["schema"]()
         with Images(tiers, model=model) as app:
             added = app.upload()
             app.start(added["id"])
@@ -310,18 +318,107 @@ class TestTheUpload:
             assert (stale.status_code, stale.json()["state"]) == (200, "read")
             assert len(model.requests) == 3
 
-    def test_a_failed_reading_stays_failed_over_a_restart(self, tiers, decode):
-        """The store keeps the failure of a file's reading, so after a restart
-        the open of the review page still reads nothing again."""
-        model = scripted({"outcome": "no_dfd", "reason": "unreadable"})
+    @pytest.mark.parametrize("cause", ["no_dfd", "vendor"])
+    def test_a_failed_reading_stays_failed_over_a_restart(self, tiers, decode, cause):
+        """The store keeps the failure of a file's reading and its cause, so
+        after a restart the open of the review page still reads nothing
+        again, and "Read again" follows the retry rule of the cause."""
+        model = FAILING_MODELS[cause]()
         with Images(tiers, model=model) as app:
             added = app.upload()
             app.start(added["id"])
             assert app.settled(added["id"])["state"] == "failed"
             app.restart()
+            kept = app.view(added["id"])
             opened = app.start(added["id"])
             assert (opened.status_code, opened.json()["state"]) == (200, "failed")
             assert len(model.requests) == 1
+            assert kept["retry"] is (cause not in NO_RETRY)
+
+    @pytest.mark.parametrize("cause", sorted(FAILING_MODELS))
+    def test_read_again_runs_only_where_a_retry_can_succeed(self, tiers, decode, cause):
+        """A failed reading says in ``retry`` whether "Read again" may read
+        it. The server refuses each other start, and makes no model call."""
+        model = FAILING_MODELS[cause]()
+        with Images(tiers, model=model) as app:
+            added = app.upload()
+            app.start(added["id"])
+            failed = app.settled(added["id"])
+            answers = [
+                app.client.post(
+                    f"/workspace/files/{added['id']}/{route}", headers=SAME_ORIGIN
+                )
+                for route in ("read-again", "readings")
+            ]
+            app.settled(added["id"])
+            retry = cause not in NO_RETRY
+            assert (failed["state"], failed["retry"]) == ("failed", retry)
+            if retry:
+                assert answers[0].status_code == 202
+                assert len(model.requests) == 2
+            else:
+                assert [a.status_code for a in answers] == [200, 200]
+                assert [a.json()["retry"] for a in answers] == [False, False]
+                assert len(model.requests) == 1
+
+    def test_a_failed_read_again_of_a_read_file_blocks_no_later_read_again(
+        self, tiers, decode
+    ):
+        """A file that holds a reading keeps the failure of its last "Read
+        again", and the answer shows it beside the reading. "Read again" of a
+        file that holds a reading reads whatever the cause, because the model
+        already found a DFD in the image."""
+        model = scripted()
+        with Images(tiers, model=model) as app:
+            added = app.read_upload()
+            model.answer = json.dumps({"outcome": "no_dfd", "reason": "unreadable"})
+            again = f"/workspace/files/{added['id']}/readings"
+            assert app.client.post(again, headers=SAME_ORIGIN).status_code == 202
+            failed = app.settled(added["id"])
+            model.answer = scripted().answer
+            next_read = app.client.post(again, headers=SAME_ORIGIN)
+            cleared = app.settled(added["id"])
+            assert (failed["state"], failed["retry"]) == ("read", True)
+            assert "no data flow diagram" in failed["message"]
+            assert next_read.status_code == 202
+            assert (cleared["message"], cleared["retry"]) == (None, None)
+            assert len(model.requests) == 3
+
+    def test_a_failed_read_again_that_may_retry_reads_and_then_clears(
+        self, tiers, decode
+    ):
+        model = scripted()
+        with Images(tiers, model=model) as app:
+            added = app.read_upload()
+            model.answer = json.dumps({"outcome": "maybe"})
+            again = f"/workspace/files/{added['id']}/readings"
+            app.client.post(again, headers=SAME_ORIGIN)
+            failed = app.settled(added["id"])
+            model.answer = scripted().answer
+            assert app.client.post(again, headers=SAME_ORIGIN).status_code == 202
+            cleared = app.settled(added["id"])
+            assert (failed["state"], failed["retry"]) == ("read", True)
+            assert (cleared["message"], cleared["retry"]) == (None, None)
+            assert len(model.requests) == 3
+
+    def test_a_decode_that_fails_at_read_time_may_read_again(
+        self, tiers, decode, monkeypatch
+    ):
+        """A decode at read time that fails, such as one past its time limit
+        on a busy host, may read again."""
+        with Images(tiers) as app:
+            added = app.upload()
+            timeout = ImageRefusal("The image took longer than 20 s.", "timeout")
+            monkeypatch.setattr(image_reading, "decode_image", lambda _: timeout)
+            app.start(added["id"])
+            failed = app.settled(added["id"])
+            monkeypatch.setattr(image_reading, "decode_image", lambda _: DECODED)
+            retry = app.client.post(
+                f"/workspace/files/{added['id']}/read-again", headers=SAME_ORIGIN
+            )
+            assert (failed["state"], failed["retry"]) == ("failed", True)
+            assert retry.status_code == 202
+            assert app.settled(added["id"])["state"] == "read"
 
     def test_a_name_in_use_is_refused_before_the_model_call(self, images):
         images.client.post(

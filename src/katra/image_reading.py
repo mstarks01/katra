@@ -33,8 +33,8 @@ but the reading itself:
    step before the call spends nothing, and a call that failed and measured
    nothing keeps the reservation.
 
-Each refusal is a :class:`ReadingRefusal` with a message for the analyst. A
-missing decoder is an install fault, so it raises :class:`ImageReaderMissing`.
+Each refusal is a :class:`~katra.readings.ReadingRefusal` with a message for
+the analyst and a cause. A missing decoder is an install fault, so it raises :class:`ImageReaderMissing`.
 The decoder's own words go to the log only: an exploited decoder can write
 them.
 """
@@ -49,7 +49,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING
 
 from google.adk.models.base_llm import BaseLlm
 from pydantic import ValidationError
@@ -70,6 +70,7 @@ from katra.offline import LiveInferenceRefused
 from katra.readings import (
     ImageFacts,
     ImageRead,
+    ReadingRefusal,
     ReadingRow,
     Size,
     TypedDfd,
@@ -89,7 +90,6 @@ __all__ = [
     "MAX_DECODES",
     "ImageModel",
     "ImageReaderMissing",
-    "ReadingRefusal",
     "decode_upload",
     "read_image",
 ]
@@ -111,20 +111,6 @@ _decoding: set[str] = set()
 
 #: The refusal of a second decode of an owner while the first one runs.
 _BUSY = "An image of yours is in the decode. Wait for it, then send the next one."
-
-#: Why a reading did not give a draft row.
-RefusalCause = Literal[
-    "model", "busy", "image", "file", "window", "vendor", "no_dfd", "schema", "store"
-]
-
-
-@dataclass(frozen=True)
-class ReadingRefusal:
-    """A reading that wrote no row, the message for the analyst, and its
-    cause."""
-
-    message: str
-    cause: RefusalCause
 
 
 class ImageReaderMissing(RuntimeError):
@@ -193,7 +179,9 @@ async def read_image(
     try:
         decoded = await _decode_outcome(decode)
         if isinstance(decoded, ImageRefusal):
-            return ReadingRefusal(decoded.message, "image")
+            # The PNG decoded once at upload, so this is a timeout, a crash
+            # or the memory limit, which a second try can pass.
+            return ReadingRefusal(decoded.message, "decode")
         decoded = dataclasses.replace(decoded, source_size=source_size)
         measured = None
         outcome = await _call(reader, decoded)
@@ -363,14 +351,14 @@ async def _call(
         logger.warning("the model refused an image (category: %s)", category)
         return ReadingRefusal(
             f"The model refused to read the image (refusal category: {category}).",
-            "vendor",
+            "refused",
         )
     except TruncatedCompletionError:
         logger.warning("the reading of an image passed max_output_tokens")
         return ReadingRefusal(
             "The reading is longer than the output limit of the model. Ask the"
             " operator to raise max_output_tokens of read_image.",
-            "vendor",
+            "truncated",
         )
     # The retry loop raises the exception of the provider library, and its
     # types have no common base below Exception. classify names the failure

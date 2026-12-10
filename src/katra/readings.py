@@ -38,6 +38,7 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from operator import attrgetter
 from typing import Annotated, Literal, NamedTuple, Self
@@ -56,6 +57,7 @@ __all__ = [
     "GROUP_RULES",
     "MAX_READ_ITEMS",
     "READING_ID",
+    "RETRY_CAN_SUCCEED",
     "DfdBoundary",
     "DfdElement",
     "DfdEnd",
@@ -73,7 +75,9 @@ __all__ = [
     "KnownElementType",
     "NotConfirmable",
     "OpenGroup",
+    "ReadingRefusal",
     "ReadingRow",
+    "RefusalCause",
     "SourceReading",
     "TypedDfd",
     "confirmed",
@@ -673,10 +677,77 @@ class ImageFacts(_Shape):
     sent_size: Size
 
 
+#: Why a reading wrote no row: a model that reads no image (``model``),
+#: image reading that is off or a decoder that cannot run (``off``), a decode
+#: of the owner that runs (``busy``), a bad image at upload (``image``), a
+#: decode of the stored PNG that failed at read time, such as a timeout, a
+#: crash or the memory limit (``decode``), a file that is gone (``file``), a spent token window (``window``), a failed call or an
+#: empty answer of the model service (``vendor``), a refusal of the model
+#: (``refused``), a reading past the output limit (``truncated``), an image
+#: with no DFD (``no_dfd``), an answer that breaks the schema or a rule of a
+#: reading (``schema``), a store that did not keep the row (``store``), and
+#: a fault of the service (``fault``).
+RefusalCause = Literal[
+    "model",
+    "off",
+    "busy",
+    "image",
+    "decode",
+    "file",
+    "window",
+    "vendor",
+    "refused",
+    "truncated",
+    "no_dfd",
+    "schema",
+    "store",
+    "fault",
+]
+
+#: Whether a second reading of the same image can give another outcome after
+#: each cause (ADR 0164). A cause that gives the same outcome again, at the
+#: cost of a second model call, is False: the model's own answer about the
+#: image, a refusal, an output limit that only the operator can raise, and a
+#: bad or missing image. The stored PNG decoded once at upload, so a decode
+#: that fails at read time may read again. :attr:`ReadingRefusal.retry` is
+#: its one reader.
+RETRY_CAN_SUCCEED: dict[RefusalCause, bool] = {
+    "model": True,
+    "off": True,
+    "busy": True,
+    "image": False,
+    "decode": True,
+    "file": False,
+    "window": True,
+    "vendor": True,
+    "refused": False,
+    "truncated": False,
+    "no_dfd": False,
+    "schema": True,
+    "store": True,
+    "fault": True,
+}
+
+
+@dataclass(frozen=True)
+class ReadingRefusal:
+    """A reading that wrote no row, the message for the analyst, and its
+    cause. The store keeps the refusal of the last reading of an image."""
+
+    message: str
+    cause: RefusalCause
+
+    @property
+    def retry(self) -> bool:
+        """Whether "Read again" may read the image again: the one reader of
+        :data:`RETRY_CAN_SUCCEED`."""
+        return RETRY_CAN_SUCCEED[self.cause]
+
+
 class DirectImage(_Shape):
     """An image of the analysis form that the store holds with no reading
     row (ADR 0164): its decoded PNG is an object, and the row holds its name,
-    the digest and the size of the upload, and the message of its last
+    the digest and the size of the upload, and the refusal of its last
     reading where that reading failed. The ID is the reading ID that its
     reading row takes. The row lasts :data:`DIRECT_READING_LIFETIME`."""
 
@@ -686,7 +757,7 @@ class DirectImage(_Shape):
     sha256: Sha256Hex
     source_size: Size
     created_at: datetime
-    failure: str | None
+    failure: ReadingRefusal | None
 
     def expired(self, now: datetime) -> bool:
         """Whether the row is past its lifetime at ``now``."""

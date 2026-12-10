@@ -47,8 +47,30 @@ analysis form starts the reading of each image of the form. One rule decides eac
 `unread`. "Read again" reads from `failed` too, and "Read again" on a file
 also reads from `read`. No start reads from `reading`, so a second start or a
 reload of a page makes no second model call. The store keeps the failure of
-the last reading of each image, so after a restart a failed image still reads
-again only on "Read again". A removed or abandoned image costs no model call.
+the last reading of each image, with its message and its cause, so after a
+restart a failed image still reads again only on "Read again". A removed or
+abandoned image costs no model call.
+
+**"Read again" reads a failed image only where a retry can succeed.** A table
+keyed by the closed set of failure causes (`RETRY_CAN_SUCCEED` in
+`katra.readings`) gives each cause one answer. A retry can succeed after a
+busy decoder, a decode of the stored PNG that fails at read time (a
+timeout, a crash or the memory limit, because the PNG decoded once at
+upload), a failed call or an empty answer of the model service, an
+answer that breaks the schema or a rule of a reading, a store fault, a fault
+of the service, image reading that is off, and a spent token window. After a
+spent window the start reads again, and the reservation refuses again before
+any model call until the window resets. A retry cannot succeed where the
+model found no data flow diagram, the model refused the image, the reading
+passed the output limit of the model, the image is bad at upload, or the
+file is gone. The start rule reads the table for an image with no reading,
+so the server refuses each start of a reading of such an image. A file that
+holds a reading reads again on "Read again" whatever the cause of its last
+failure, because the model already found a DFD in the image. The store keeps
+that failure until a later reading writes a row, and the Files review page
+shows its reason beside the reading. The answer of the image's state carries
+the start rule's answer as `retry`, and each page shows "Read again" only
+where `retry` is not false.
 
 **A reading is a row in both uploads.** The model call writes a reading row
 for the Account. A Files reading's row names its Owner File, and a direct

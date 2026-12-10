@@ -10974,12 +10974,8 @@ def test_a_form_with_no_image_starts_the_analysis_with_no_step(page):
     assert "step=review" not in page.url
 
 
-def test_a_failed_reading_in_the_step_offers_read_again_and_remove(image_form):
-    """A reading that fails shows its reason in the step, with Read again
-    and Remove. Read again reads the image, and the step goes on."""
-    page, errors = image_form
-    failed = {"state": "failed", "message": "The model found no data flow diagram."}
-
+def _fail_first_reading(page, failed: dict) -> None:
+    """Answer the first start of a reading of the form with ``failed``."""
     answered: list[str] = []
 
     def fail_once(route) -> None:
@@ -10995,6 +10991,19 @@ def test_a_failed_reading_in_the_step_offers_read_again_and_remove(image_form):
         )
 
     page.route("**/workspace/readings/*/read", fail_once)
+
+
+def test_a_failed_reading_in_the_step_offers_read_again_and_remove(image_form):
+    """A reading that fails where a retry can succeed shows its reason in the
+    step, with Read again and Remove. Read again reads the image, and the
+    step goes on."""
+    page, errors = image_form
+    failed = {
+        "state": "failed",
+        "message": "The model's answer does not fit the schema of a reading.",
+        "retry": True,
+    }
+    _fail_first_reading(page, failed)
     _add_images(page, "net.png")
     _to_step(page)
     page.wait_for_selector("#review-rows li:has-text('net.png · Failed')")
@@ -11005,6 +11014,28 @@ def test_a_failed_reading_in_the_step_offers_read_again_and_remove(image_form):
     assert errors == []
     assert line.startswith(f"net.png · Failed: {failed['message']}")
     assert "Remove" in line
+
+
+def test_a_failed_reading_with_no_retry_offers_only_remove(image_form):
+    """A reading whose ``retry`` is false shows its reason in the step and
+    Remove alone: a second reading gives the same outcome."""
+    page, errors = image_form
+    failed = {
+        "state": "failed",
+        "message": "The model found no data flow diagram (unreadable).",
+        "retry": False,
+    }
+    _fail_first_reading(page, failed)
+    _add_images(page, "net.png")
+    _to_step(page)
+    row = "#review-rows li:has-text('net.png')"
+    page.wait_for_selector(f"{row}:has-text('Failed')")
+    line = page.inner_text(row)
+    buttons = page.locator(f"{row} button").all_inner_texts()
+
+    assert errors == []
+    assert line.startswith(f"net.png · Failed: {failed['message']}")
+    assert buttons == ["Remove"]
 
 
 def test_a_kept_diagram_that_is_gone_shows_as_missing(image_form):
@@ -11122,6 +11153,66 @@ def test_the_files_review_page_reads_a_stored_image_once(image_form):
         "read",
         [first["id"]],
     )
+
+
+@pytest.mark.parametrize("retry", [True, False])
+def test_the_files_review_page_offers_read_again_only_where_retry_says(
+    image_form, retry
+):
+    """The review page of a failed Files image shows the reason, and "Read
+    again" only where the ``retry`` field of the answer is true."""
+    page, errors = image_form
+    added = _files_image(page, "Network", read=False)
+    page.route(
+        f"**/workspace/files/{added['id']}/readings",
+        lambda route: route.fulfill(
+            status=200,
+            content_type="application/json",
+            body=json.dumps(
+                {
+                    "state": "failed",
+                    "message": "No diagram.",
+                    "retry": retry,
+                    "readings": [],
+                }
+            ),
+        ),
+    )
+    page.goto(f"/files/{added['id']}/reading")
+    page.wait_for_selector("#reading-problem:has-text('No diagram.')")
+
+    assert errors == []
+    assert page.is_visible("#read-again") is retry
+
+
+def test_the_files_review_page_shows_a_failed_read_again_beside_the_reading(
+    image_form,
+):
+    """A file that holds a reading and whose last "Read again" failed shows
+    the reason beside the reading, and still offers "Read again"."""
+    page, errors = image_form
+    added = _files_image(page, "Network")
+    page.route(
+        f"**/workspace/files/{added['id']}/readings",
+        lambda route: route.fulfill(
+            status=200,
+            content_type="application/json",
+            body=json.dumps(
+                {
+                    "state": "read",
+                    "message": "No diagram.",
+                    "retry": True,
+                    "readings": [added["reading"]],
+                }
+            ),
+        ),
+    )
+    page.goto(f"/files/{added['id']}/reading")
+    page.wait_for_selector("#reading-host g.element")
+    page.wait_for_selector("#reading-problem:has-text('No diagram.')")
+
+    assert errors == []
+    assert page.is_visible("#read-again") is True
 
 
 def test_a_discard_of_a_draft_reading_asks_first(image_form):
