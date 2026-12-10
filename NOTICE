@@ -131,3 +131,25 @@ file names every one of them.
    not be used in advertising or otherwise to promote the sale, use or other
    dealings in these Data Files or Software without prior written
    authorization of the copyright holder.
+
+
+-------------------------------------------------------------------------------
+4. axe-core 4.14.1
+-------------------------------------------------------------------------------
+
+   https://github.com/dequelabs/axe-core
+   Copyright (c) 2015 - 2026 Deque Systems, Inc.
+   Licensed under the Mozilla Public License, version 2.0 (SPDX: MPL-2.0).
+
+   The files below are the files of the npm package axe-core@4.14.1,
+   unchanged. The browser tests run the script to check the administration
+   pages. The script is not part of the wheel or the container image:
+
+     tests/axe/axe.min.js
+     tests/axe/LICENSE
+     tests/axe/LICENSE-3RD-PARTY.txt
+
+   tests/axe/LICENSE is the MPL-2.0 text. The Source Code Form of the script
+   is at the URL above, at the tag v4.14.1. The script holds code of other
+   projects under the MIT and ISC licences, which tests/axe/LICENSE-3RD-PARTY.txt
+   names with their notices.

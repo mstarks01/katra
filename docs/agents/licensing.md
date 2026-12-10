@@ -95,6 +95,15 @@ crate beside the binary in the image, and the copyright file of the Rust
 standard library, which also covers the musl libc that the static binary
 holds.
 
+## When you vendor a file
+
+A vendored file is an upstream file that the repo holds unchanged, such as
+`src/katra/emoji-data.txt` and the axe-core script in `tests/axe/`. Give it a
+`THIRD_PARTY` entry and a `NOTICE` section, and keep the upstream licence
+file beside it. A test holds the file to its SHA-256, so a change to it fails.
+MPL-2.0 is acceptable here for the reason above: it applies to each file, and
+the file stays unchanged.
+
 ## What the lints do not decide
 
 Whether the code licence stays Apache-2.0. That is open by decision and gets
