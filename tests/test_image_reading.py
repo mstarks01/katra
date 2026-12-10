@@ -472,11 +472,17 @@ class TestTheReading:
     def test_an_image_the_decoder_refuses_makes_no_call_and_spends_nothing(
         self, monkeypatch, store
     ):
-        refused = ImageRefusal("HEIC images are not supported.", "heic")
+        """The stored PNG decoded once at upload, so a decode that fails at
+        read time is a timeout, a crash or the memory limit: a cause that
+        may read again, at no model cost."""
+        refused = ImageRefusal("The image took longer than 20 s to decode.", "timeout")
         monkeypatch.setattr(image_reading, "decode_image", lambda _: refused)
         model = scripted()
 
-        assert run(model, store) == ReadingRefusal(refused.message, "image")
+        refusal = run(model, store)
+
+        assert refusal == ReadingRefusal(refused.message, "decode")
+        assert refusal.retry
         (usage,) = usage_of(store)
         assert model.requests == []
         assert (usage.measured_tokens, usage.status) == (0, "completed")

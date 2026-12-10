@@ -4,8 +4,9 @@
 // file's draft, or on its confirmed reading where the file holds no draft.
 // A file that holds a reading keeps it: the page reads it again only on
 // "Read again". Each state of the file's reading (unread, reading, failed,
-// read) comes from the server. A failed reading shows "Read again" only where
-// the server's `retry` field is true.
+// read) comes from the server. The failure of the last reading shows beside
+// the file's readings, and the page then shows "Read again" only where the
+// server's `retry` field is true.
 (() => {
   const el = (id) => document.getElementById(id);
   const file = JSON.parse(el("reading_file").textContent);
@@ -107,12 +108,15 @@
     setBusy(false);
     show("reading-notice", "");
     draw(view.readings);
-    el("read-again").hidden = failed && view.retry !== true;
+    el("read-again").hidden = view.retry === false;
     if (view.state === "failed") {
       if (view.retry !== true) el("reading-state").textContent = NO_RETRY_WORDS;
       show("reading-problem", refusalMessage(view) ?? "The service did not read the image.");
       return;
     }
+    // The last "Read again" of a file that holds a reading failed.
+    const lastFailure = refusalMessage(view);
+    if (lastFailure) show("reading-problem", `The last reading again failed: ${lastFailure}`);
     show("reading-notice", after);
     after = "";
   };

@@ -679,8 +679,9 @@ class ImageFacts(_Shape):
 
 #: Why a reading wrote no row: a model that reads no image (``model``),
 #: image reading that is off or a decoder that cannot run (``off``), a decode
-#: of the owner that runs (``busy``), a bad image (``image``), a file that is
-#: gone (``file``), a spent token window (``window``), a failed call or an
+#: of the owner that runs (``busy``), a bad image at upload (``image``), a
+#: decode of the stored PNG that failed at read time, such as a timeout, a
+#: crash or the memory limit (``decode``), a file that is gone (``file``), a spent token window (``window``), a failed call or an
 #: empty answer of the model service (``vendor``), a refusal of the model
 #: (``refused``), a reading past the output limit (``truncated``), an image
 #: with no DFD (``no_dfd``), an answer that breaks the schema or a rule of a
@@ -691,6 +692,7 @@ RefusalCause = Literal[
     "off",
     "busy",
     "image",
+    "decode",
     "file",
     "window",
     "vendor",
@@ -706,12 +708,15 @@ RefusalCause = Literal[
 #: each cause (ADR 0164). A cause that gives the same outcome again, at the
 #: cost of a second model call, is False: the model's own answer about the
 #: image, a refusal, an output limit that only the operator can raise, and a
-#: bad or missing image. :attr:`ReadingRefusal.retry` is its one reader.
+#: bad or missing image. The stored PNG decoded once at upload, so a decode
+#: that fails at read time may read again. :attr:`ReadingRefusal.retry` is
+#: its one reader.
 RETRY_CAN_SUCCEED: dict[RefusalCause, bool] = {
     "model": True,
     "off": True,
     "busy": True,
     "image": False,
+    "decode": True,
     "file": False,
     "window": True,
     "vendor": True,

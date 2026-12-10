@@ -179,7 +179,9 @@ async def read_image(
     try:
         decoded = await _decode_outcome(decode)
         if isinstance(decoded, ImageRefusal):
-            return ReadingRefusal(decoded.message, "image")
+            # The PNG decoded once at upload, so this is a timeout, a crash
+            # or the memory limit, which a second try can pass.
+            return ReadingRefusal(decoded.message, "decode")
         decoded = dataclasses.replace(decoded, source_size=source_size)
         measured = None
         outcome = await _call(reader, decoded)

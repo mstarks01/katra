@@ -150,6 +150,7 @@ REFUSAL_STATUS: dict[RefusalCause, int] = {
     "off": 409,
     "busy": 409,
     "image": 422,
+    "decode": 503,
     "file": 409,
     "window": 429,
     "vendor": 502,
@@ -282,12 +283,13 @@ START_READS: dict[StartKind, frozenset[ImageState]] = {
 def starts(kind: StartKind, state: ImageState, failure: ReadingRefusal | None) -> bool:
     """**The one start rule** of a reading: whether a start of ``kind``
     reads an image in ``state`` whose last reading failed with ``failure``.
-    A failed image reads again only where its failure can give another
-    outcome (:attr:`~katra.readings.ReadingRefusal.retry`), so a second model
-    call never repeats a known outcome."""
+    An image whose last reading failed reads again only where its failure
+    can give another outcome (:attr:`~katra.readings.ReadingRefusal.retry`),
+    so a second model call never repeats a known outcome. This holds for a
+    file that holds a reading and whose last "Read again" failed too."""
     if state not in START_READS[kind]:
         return False
-    return state != "failed" or (failure is not None and failure.retry)
+    return failure is None or failure.retry
 
 
 def failure_view(failure: ReadingRefusal) -> dict[str, object]:
@@ -475,9 +477,11 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
         state: ImageState, failure: ReadingRefusal | None, rows: list[ReadingRow]
     ) -> dict[str, object]:
         """The answer of the state that ``file_status`` gives. The message and
-        ``retry`` of a failed reading are ``None`` in each other state."""
+        ``retry`` of the failed last reading show beside the file's readings
+        too; they are ``None`` where the last reading wrote a row, and while
+        a reading runs."""
         shown: dict[str, object] = {"message": None, "retry": None}
-        if state == "failed" and failure is not None:
+        if state != "reading" and failure is not None:
             shown = failure_view(failure)
         return {
             "state": state,

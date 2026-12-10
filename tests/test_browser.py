@@ -10966,6 +10966,37 @@ def test_the_files_review_page_offers_read_again_only_where_retry_says(
     assert page.is_visible("#read-again") is retry
 
 
+def test_the_files_review_page_shows_a_failed_read_again_beside_the_reading(
+    image_form,
+):
+    """A file that holds a reading and whose last "Read again" failed shows
+    the reason beside the reading, and hides "Read again" where ``retry`` is
+    false."""
+    page, errors = image_form
+    added = _files_image(page, "Network")
+    page.route(
+        f"**/workspace/files/{added['id']}/readings",
+        lambda route: route.fulfill(
+            status=200,
+            content_type="application/json",
+            body=json.dumps(
+                {
+                    "state": "read",
+                    "message": "No diagram.",
+                    "retry": False,
+                    "readings": [added["reading"]],
+                }
+            ),
+        ),
+    )
+    page.goto(f"/files/{added['id']}/reading")
+    page.wait_for_selector("#reading-host g.element")
+    page.wait_for_selector("#reading-problem:has-text('No diagram.')")
+
+    assert errors == []
+    assert page.is_visible("#read-again") is False
+
+
 def test_a_discard_of_a_draft_reading_asks_first(image_form):
     """ "Discard the draft" opens the confirmation. Cancel keeps the draft,
     and "Discard the draft" in the dialog deletes it."""

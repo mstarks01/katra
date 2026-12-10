@@ -441,9 +441,12 @@ transcripts and Mermaid diagrams that you add to any of your analyses
   no second reading. The page shows "Read again" only where `retry` is true.
   `retry` is false where a second reading gives the same result and costs a
   second model call: the model found no data flow diagram, the model refused
-  the image, the reading passed the output limit, or the image is bad. The
-  server then refuses each start of a reading of the image, and answers its
-  state with a `200`. The store keeps the failure and its cause, so a
+  the image, the reading passed the output limit, or the image is bad. A
+  decode that fails at read time may read again. The server refuses each
+  start of a reading of the image where `retry` is false, and answers its
+  state with a `200`. Where the last "Read again" of a file that holds a
+  reading failed, the answer gives its message and `retry` beside the state
+  `read`, and the page shows the reason beside the reading. The store keeps the failure and its cause, so a
   restart keeps this rule. The page then mounts the reading
   editor on the file's draft, or on its confirmed reading where the file
   holds no draft.

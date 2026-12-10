@@ -58,6 +58,7 @@ REFUSAL_CAUSES = (
     "off",
     "busy",
     "image",
+    "decode",
     "file",
     "window",
     "vendor",

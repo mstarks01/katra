@@ -13,6 +13,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import copy
+import json
 import logging
 import time
 from typing import Any, Self, get_args
@@ -22,7 +23,12 @@ from fastapi.testclient import TestClient
 
 from katra import image_reading
 from katra.image_reading import ImageModel
-from katra.images import MAX_IMAGE_BYTES, DecodedImage, ImageDecoderMissing
+from katra.images import (
+    MAX_IMAGE_BYTES,
+    DecodedImage,
+    ImageDecoderMissing,
+    ImageRefusal,
+)
 from katra.job_answers import OWNER_FILE_GONE
 from katra.readings import DfdEnd, RefusalCause
 from tests import test_webapp
@@ -349,10 +355,67 @@ class TestTheUpload:
             assert (failed["state"], failed["retry"]) == ("failed", retry)
             if retry:
                 assert answers[0].status_code == 202
+                assert len(model.requests) == 2
             else:
                 assert [a.status_code for a in answers] == [200, 200]
                 assert [a.json()["retry"] for a in answers] == [False, False]
                 assert len(model.requests) == 1
+
+    def test_a_failed_read_again_of_a_read_file_follows_the_retry_rule(
+        self, tiers, decode
+    ):
+        """A file that holds a reading keeps the failure of its last "Read
+        again", and the answer shows it beside the reading. Where that
+        failure may not retry, the server refuses the next "Read again" and
+        makes no model call. A later reading clears the failure."""
+        model = scripted()
+        with Images(tiers, model=model) as app:
+            added = app.read_upload()
+            model.answer = json.dumps({"outcome": "no_dfd", "reason": "unreadable"})
+            again = f"/workspace/files/{added['id']}/readings"
+            assert app.client.post(again, headers=SAME_ORIGIN).status_code == 202
+            failed = app.settled(added["id"])
+            refused = app.client.post(again, headers=SAME_ORIGIN)
+            assert (failed["state"], failed["retry"]) == ("read", False)
+            assert "no data flow diagram" in failed["message"]
+            assert (refused.status_code, refused.json()["retry"]) == (200, False)
+            assert len(model.requests) == 2
+
+    def test_a_failed_read_again_that_may_retry_reads_and_then_clears(
+        self, tiers, decode
+    ):
+        model = scripted()
+        with Images(tiers, model=model) as app:
+            added = app.read_upload()
+            model.answer = json.dumps({"outcome": "maybe"})
+            again = f"/workspace/files/{added['id']}/readings"
+            app.client.post(again, headers=SAME_ORIGIN)
+            failed = app.settled(added["id"])
+            model.answer = scripted().answer
+            assert app.client.post(again, headers=SAME_ORIGIN).status_code == 202
+            cleared = app.settled(added["id"])
+            assert (failed["state"], failed["retry"]) == ("read", True)
+            assert (cleared["message"], cleared["retry"]) == (None, None)
+            assert len(model.requests) == 3
+
+    def test_a_decode_that_fails_at_read_time_may_read_again(
+        self, tiers, decode, monkeypatch
+    ):
+        """A decode at read time that fails, such as one past its time limit
+        on a busy host, may read again."""
+        with Images(tiers) as app:
+            added = app.upload()
+            timeout = ImageRefusal("The image took longer than 20 s.", "timeout")
+            monkeypatch.setattr(image_reading, "decode_image", lambda _: timeout)
+            app.start(added["id"])
+            failed = app.settled(added["id"])
+            monkeypatch.setattr(image_reading, "decode_image", lambda _: DECODED)
+            retry = app.client.post(
+                f"/workspace/files/{added['id']}/read-again", headers=SAME_ORIGIN
+            )
+            assert (failed["state"], failed["retry"]) == ("failed", True)
+            assert retry.status_code == 202
+            assert app.settled(added["id"])["state"] == "read"
 
     def test_a_name_in_use_is_refused_before_the_model_call(self, images):
         images.client.post(
