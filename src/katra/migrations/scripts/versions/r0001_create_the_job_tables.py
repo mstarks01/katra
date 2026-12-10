@@ -1,6 +1,7 @@
 """Create the tables of the sql job store: the accounts and their ways in, the
 audit records, the install row, the Deployment Settings, the jobs, their
-events and usage rows, the Owner Files, the readings and the Controls.
+events and usage rows, the Owner Files, the readings, the direct images and
+the failures of a file's reading, and the Controls.
 
 Revision ID: 0001
 Revises:
@@ -619,6 +620,28 @@ def upgrade() -> None:
         ),
     )
     op.create_table(
+        "direct_images",
+        sa.Column("id", sa.String(64), primary_key=True),
+        _account(),
+        sa.Column("name", sa.Text(), nullable=False),
+        sa.Column("sha256", sa.String(64), nullable=False),
+        sa.Column("source_width", sa.Integer(), nullable=False),
+        sa.Column("source_height", sa.Integer(), nullable=False),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, index=True),
+        sa.Column("failure", sa.Text()),
+    )
+    op.create_table(
+        "file_read_failures",
+        sa.Column(
+            "owner_file_id",
+            sa.String(64),
+            sa.ForeignKey("owner_files.id", ondelete="CASCADE"),
+            primary_key=True,
+        ),
+        _account(),
+        sa.Column("message", sa.Text(), nullable=False),
+    )
+    op.create_table(
         "controls",
         sa.Column("id", sa.String(64), primary_key=True),
         _account(),
@@ -632,6 +655,8 @@ def upgrade() -> None:
 def downgrade() -> None:
     for table in (
         "controls",
+        "file_read_failures",
+        "direct_images",
         "readings",
         "owner_files",
         "usage_rows",

@@ -74,13 +74,13 @@ class Form(OpenClient):
             asyncio.run(kept_reading(self.store, row))
         self.model = scripted() if model is None else model
         reader = ImageModel(model=self.model, selection=SELECTION, sampling=SAMPLING)
-        startup = Startup(
+        self.startup = Startup(
             settings=stub_settings(images=reader if reads_images else MODEL_OFF),
             carried_frameworks=CARRIED,
             tiers=tiers,
             error=None,
         )
-        app = create_app(startup, workspace=Workspace(store=self.store))
+        app = create_app(self.startup, workspace=Workspace(store=self.store))
         self.client = TestClient(app, base_url=LOOPBACK)
 
     def upload(self, name: str = "whiteboard.jpg") -> str:
@@ -181,14 +181,37 @@ class TestTheDirectUpload:
             assert (after.status_code, after.json()["state"]) == (200, "draft")
             assert len(model.requests) == 1
 
-    def test_a_failed_reading_reads_again_on_a_start(self, tiers, decode):
+    def test_a_failed_reading_reads_again_only_on_read_again(self, tiers, decode):
         model = scripted({"outcome": "no_dfd", "reason": "unreadable"})
         with Form(tiers, model) as app:
             failed = app.settled(app.start())
             assert failed["state"] == "failed"
-            assert app.read(failed["id"]).status_code == 202
+            first = app.read(failed["id"])
+            assert (first.status_code, first.json()["state"]) == (200, "failed")
+            again = app.client.post(
+                f"/workspace/readings/{failed['id']}/read-again", headers=SAME_ORIGIN
+            )
+            assert again.status_code == 202
             assert app.settled(failed["id"])["state"] == "failed"
             assert len(model.requests) == 2
+
+    def test_an_unread_image_and_a_failure_outlive_a_restart(self, tiers, decode):
+        """The store keeps the decoded PNG of an upload and the failure of a
+        reading, so a restart keeps each image of the form and its state."""
+        model = scripted({"outcome": "no_dfd", "reason": "unreadable"})
+        with Form(tiers, model) as app:
+            unread = app.upload("a.png")
+            failed = app.start("b.png")
+            assert app.settled(failed)["state"] == "failed"
+            app.restart()
+            states = [app.get(each).json()["state"] for each in (unread, failed)]
+            kept = app.call(
+                app.store.direct_image_png, unread, WEB_OWNER, datetime.now(UTC)
+            )
+            assert states == ["unread", "failed"]
+            assert kept is not None and kept[1] == DECODED.png
+            assert app.read(unread).status_code == 202
+            assert app.settled(unread)["state"] == "failed"
 
     def test_a_file_id_is_no_direct_reading(self, tiers, decode):
         """The routes of the form never answer the held entry of a file."""
@@ -446,7 +469,7 @@ class TestTheRemove:
         after the delete, and no reader meets the removed row after it."""
         model = HeldModel(model="held", answer=scripted().answer)
         events: list[str] = []
-        turn = image_files._HeldImages.turn
+        turn = image_files._RunningReadings.turn
 
         @asynccontextmanager
         async def logged_turn(readings, owner_id: str):
@@ -454,7 +477,7 @@ class TestTheRemove:
                 yield
             events.append("turn ended")
 
-        monkeypatch.setattr(image_files._HeldImages, "turn", logged_turn)
+        monkeypatch.setattr(image_files._RunningReadings, "turn", logged_turn)
         with Form(tiers, model) as app:
             delete = app.store.remove_direct_reading
 

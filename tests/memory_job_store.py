@@ -191,6 +191,14 @@ class InMemoryJobStore:
             )
         return admission
 
+    async def reading_window(
+        self, owner_id: str, tokens: int, *, budget: BudgetPolicy
+    ) -> Admission:
+        """Check the token bounds as :meth:`reserve_reading` does, and keep no
+        row."""
+        held, other_tokens = self._window(owner_id, budget.window_start())
+        return check_tokens(tokens, held, other_tokens=other_tokens, budget=budget)
+
     async def reserve_reading(
         self, reading_id: str, owner_id: str, tokens: int, *, budget: BudgetPolicy
     ) -> Admission:

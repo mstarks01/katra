@@ -93,7 +93,7 @@ from katra.job_controls import (
 from katra.links import MAX_HELD_LINKS
 from katra.owner_files import FileAdmission, OwnerFile
 from katra.prompt_bounds import PromptBounds
-from katra.readings import ReadingRow, TypedDfd, is_reading_id
+from katra.readings import DirectImage, ReadingRow, TypedDfd, is_reading_id
 from katra.report import (
     SCHEMA_VERSION,
     FrameworkSelection,
@@ -1417,9 +1417,62 @@ class WorkStore(JobStore, Protocol):
         ...
 
     async def sweep_readings(self, now: datetime) -> int:
-        """Delete each direct upload's reading that is past
-        :data:`~katra.readings.DIRECT_READING_LIFETIME` at ``now``, and give
-        how many. A Files reading lasts as long as its Owner File."""
+        """Delete each direct upload's reading and each direct image that is
+        past :data:`~katra.readings.DIRECT_READING_LIFETIME` at ``now``, and
+        give how many. A Files reading lasts as long as its Owner File."""
+        ...
+
+    async def add_direct_image(
+        self, image: DirectImage, png: bytes, *, limit: int
+    ) -> Literal["added", "over_limit"]:
+        """Keep the image of the analysis form ``image`` and its decoded PNG
+        ``png`` (ADR 0164), where the owner holds fewer than ``limit``
+        direct images. ``image.sha256`` must be the digest of ``png``."""
+        ...
+
+    async def direct_image(
+        self, image_id: str, owner_id: str, now: datetime
+    ) -> DirectImage | None:
+        """The owner's direct image, with no read of its PNG, or ``None``:
+        also for another owner's image and one past its lifetime."""
+        ...
+
+    async def direct_image_png(
+        self, image_id: str, owner_id: str, now: datetime
+    ) -> tuple[DirectImage, bytes] | None:
+        """The owner's direct image and its PNG, or ``None`` as
+        :meth:`direct_image` gives it. A PNG whose digest does not match its
+        row raises."""
+        ...
+
+    async def fail_direct_image(
+        self, image_id: str, owner_id: str, message: str
+    ) -> None:
+        """Keep ``message`` as the failure of the owner's direct image."""
+        ...
+
+    async def remove_direct_image(self, image_id: str, owner_id: str) -> bool:
+        """Delete the owner's direct image and its PNG. False where the owner
+        holds no such image."""
+        ...
+
+    async def file_read_failure(self, file_id: str, owner_id: str) -> str | None:
+        """The message of the failed last reading of the owned file, or
+        ``None``."""
+        ...
+
+    async def set_file_read_failure(
+        self, file_id: str, owner_id: str, message: str | None
+    ) -> None:
+        """Keep ``message`` as the failure of the owned file's last reading,
+        or clear it where ``message`` is ``None``."""
+        ...
+
+    async def reading_window(
+        self, owner_id: str, tokens: int, *, budget: BudgetPolicy
+    ) -> Admission:
+        """Check ``tokens`` against the owner's token window as
+        :meth:`reserve_reading` does, and keep no row."""
         ...
 
     async def reserve_reading(

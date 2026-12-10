@@ -15,7 +15,7 @@ import base64
 import copy
 import logging
 import time
-from typing import Self, get_args
+from typing import Any, Self, get_args
 
 import pytest
 from fastapi.testclient import TestClient
@@ -79,6 +79,16 @@ class OpenClient:
     loop of the app between two requests."""
 
     client: TestClient
+    store: Any
+    startup: Startup
+
+    def restart(self) -> None:
+        """Start a new app over the same store, as a new process does: each
+        reading that runs ends with the app that ran it."""
+        self.client.__exit__(None, None, None)
+        app = create_app(self.startup, workspace=Workspace(store=self.store))
+        self.client = TestClient(app, base_url=LOOPBACK)
+        self.client.__enter__()
 
     def __enter__(self) -> Self:
         self.client.__enter__()
@@ -96,13 +106,13 @@ class Images(OpenClient):
         asyncio.run(seed_account(self.store, WEB_OWNER))
         self.model = scripted() if model is None else model
         reader = ImageModel(model=self.model, selection=SELECTION, sampling=SAMPLING)
-        startup = Startup(
+        self.startup = Startup(
             settings=stub_settings(images=reader if reads_images else MODEL_OFF),
             carried_frameworks=CARRIED,
             tiers=tiers,
             error=None,
         )
-        app = create_app(startup, workspace=Workspace(store=self.store))
+        app = create_app(self.startup, workspace=Workspace(store=self.store))
         self.client = TestClient(app, base_url=LOOPBACK)
 
     def upload(self, **body) -> dict:
@@ -267,10 +277,32 @@ class TestTheUpload:
             assert [f["id"] for f in app.client.get("/workspace/files").json()] == [
                 added["id"]
             ]
-            # A failed reading reads again only on a start.
-            assert app.start(added["id"]).status_code == 202
+            # The open of the review page reads no failed image again; only
+            # "Read again" does.
+            again = app.start(added["id"])
+            assert (again.status_code, again.json()["state"]) == (200, "failed")
+            assert len(model.requests) == 1
+            assert (
+                app.client.post(
+                    f"/workspace/files/{added['id']}/readings", headers=SAME_ORIGIN
+                ).status_code
+                == 202
+            )
             assert app.settled(added["id"])["state"] == "failed"
             assert len(model.requests) == 2
+
+    def test_a_failed_reading_stays_failed_over_a_restart(self, tiers, decode):
+        """The store keeps the failure of a file's reading, so after a restart
+        the open of the review page still reads nothing again."""
+        model = scripted({"outcome": "no_dfd", "reason": "unreadable"})
+        with Images(tiers, model=model) as app:
+            added = app.upload()
+            app.start(added["id"])
+            assert app.settled(added["id"])["state"] == "failed"
+            app.restart()
+            opened = app.start(added["id"])
+            assert (opened.status_code, opened.json()["state"]) == (200, "failed")
+            assert len(model.requests) == 1
 
     def test_a_name_in_use_is_refused_before_the_model_call(self, images):
         images.client.post(
@@ -341,15 +373,15 @@ class TestTheUpload:
             raise ImageDecoderMissing("the sandbox said <secret words>")
 
         monkeypatch.setattr(image_reading, "decode_image", missing)
-        app = Images(tiers)
-        with caplog.at_level(logging.ERROR):
+        with Images(tiers) as app, caplog.at_level(logging.ERROR):
             refused = app.client.post(
                 "/workspace/files/images", json=image_body(), headers=SAME_ORIGIN
             )
+            listed = app.client.get("/workspace/files").json()
         assert refused.status_code == 503
         assert "secret" not in refused.text
         assert "'the sandbox said <secret words>'" in caplog.text
-        assert app.client.get("/workspace/files").json() == []
+        assert listed == []
 
 
 class TestTheImage:

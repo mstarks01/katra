@@ -432,9 +432,10 @@ transcripts and Mermaid diagrams that you add to any of your analyses
   `unread` file, the page starts the first reading with
   `POST /workspace/files/{file_id}/read` and shows "The model reads the
   image" until the reading ends. A reload, or a second tab, starts no second
-  reading: the start reads only from `unread` or `failed`
+  reading: the first start reads only from `unread`
   (`START_READS` in `webapp.image_files`). A failed reading shows its reason,
-  and "Read again" reads the image again. The page then mounts the reading
+  and only "Read again" reads the image again. The store keeps the failure,
+  so a restart keeps this rule. The page then mounts the reading
   editor on the file's draft, or on its confirmed reading where the file
   holds no draft.
   The page shows no threat categories.
@@ -480,14 +481,17 @@ Mermaid upload, each image of the direct upload, and each image from Files.
 other sources of the form.
 
 - **The direct upload.** `POST /workspace/readings` takes the name and the
-  bytes of one image as base64. The server decodes the image at once, so a bad
-  image fails at upload, and answers `201` with the new reading ID and the
+  bytes of one image as base64. The server refuses an account whose token
+  window does not take a reading, and decodes the image at once, so a bad
+  image fails at upload. It answers `201` with the new reading ID and the
   state `unread`. The upload makes no model call. The form then starts the
   reading with `POST /workspace/readings/{reading_id}/read`, and asks
   `GET /workspace/readings/{reading_id}` for its state until the call ends:
   `unread`, `reading`, `failed` with its message, or the reading row. A start
-  reads only from `unread` or `failed`, so a second start reads nothing.
-  The process holds the decoded image until its reading writes a row. One
+  reads only from `unread`, so a second start reads nothing.
+  `POST /workspace/readings/{reading_id}/read-again` reads a failed image
+  again. The store keeps the decoded image as an object, and its state, until
+  its reading writes a row, so a restart keeps it. One
   account's readings run one at a time, and an account holds at most
   `max_sources` images that are stored, read, wait or failed; the next upload
   gets a `429`. A stored image or a failure goes after one day. The direct

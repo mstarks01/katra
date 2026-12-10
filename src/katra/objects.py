@@ -1,10 +1,12 @@
 """The object store: where the ``sql`` job store keeps sources, reports,
-Owner Files and the evidence of Controls (ADRs 0065, 0118 and 0127).
+Owner Files, the images of the analysis form and the evidence of Controls
+(ADRs 0065, 0118, 0127 and 0164).
 
 A job's sources and its report are each one object, under the key that
 :func:`object_key` gives. An Owner File's text is one object, under the key
-that :func:`file_key` gives, and so is one evidence file of a Control, under
-the key that :func:`evidence_key` gives. The job store writes each object once, writes the
+that :func:`file_key` gives, and so is the decoded PNG of an image of the
+analysis form, under the key that :func:`direct_image_key` gives, and one
+evidence file of a Control, under the key that :func:`evidence_key` gives. The job store writes each object once, writes the
 object before the row that names it, and keeps the SHA-256 of each object in
 that row. So this module stores bytes and checks nothing about them, and the
 job store checks the digest on each read.
@@ -32,6 +34,7 @@ from katra.controls import CONTROL_ID_PATTERN, EVIDENCE_ID_PATTERN
 from katra.file_writes import create_file, make_directory
 from katra.jobs import JOB_ID_PATTERN
 from katra.owner_files import OWNER_FILE_ID_PATTERN
+from katra.readings import is_reading_id
 from katra.store_settings import (
     StoreConfigError,
     closed_setting,
@@ -85,6 +88,18 @@ def file_key(owner_id: str, file_id: str) -> str:
     return f"{_owner_part(owner_id)}/{file_id}"
 
 
+def direct_image_key(owner_id: str, image_id: str) -> str:
+    """The key of the decoded PNG of an image of the analysis form:
+    ``<owner-id>/<reading-id>``.
+
+    **The one rule for a direct image key** (ADR 0164). It has two parts, as
+    a file key has, and the prefix of the second part tells the two apart.
+    """
+    if not is_reading_id(image_id):
+        raise ValueError("a reading ID is not a key part")
+    return f"{_owner_part(owner_id)}/{image_id}"
+
+
 def evidence_key(owner_id: str, control_id: str, evidence_id: str) -> str:
     """The key of one evidence file of a Control:
     ``<owner-id>/<control-id>/<evidence-id>``.
@@ -117,6 +132,14 @@ class FileKey:
 
 
 @dataclass(frozen=True)
+class DirectImageKey:
+    """The parts of a key that :func:`direct_image_key` gives."""
+
+    owner_id: str
+    image_id: str
+
+
+@dataclass(frozen=True)
 class ControlKey:
     """The parts of a key that :func:`evidence_key` gives."""
 
@@ -125,10 +148,10 @@ class ControlKey:
     evidence_id: str
 
 
-def key_parts(key: str) -> JobKey | FileKey | ControlKey | None:
+def key_parts(key: str) -> JobKey | FileKey | DirectImageKey | ControlKey | None:
     """The parts of ``key``, typed by its shape, or ``None`` where no builder
-    of :func:`object_key`, :func:`file_key` and :func:`evidence_key` can give
-    ``key``.
+    of :func:`object_key`, :func:`file_key`, :func:`direct_image_key` and
+    :func:`evidence_key` can give ``key``.
 
     The builders check each part, so this function holds no rule of its own.
     """
@@ -142,6 +165,10 @@ def key_parts(key: str) -> JobKey | FileKey | ControlKey | None:
             owner_id, job_id, name = parts
             object_key(owner_id, job_id, cast(ObjectName, name))
             return JobKey(owner_id, job_id, cast(ObjectName, name))
+        if len(parts) == 2 and is_reading_id(parts[1]):
+            owner_id, image_id = parts
+            direct_image_key(owner_id, image_id)
+            return DirectImageKey(owner_id, image_id)
         if len(parts) == 2:
             owner_id, file_id = parts
             file_key(owner_id, file_id)
