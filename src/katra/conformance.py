@@ -161,7 +161,7 @@ REFERENCE_MODELS: dict[str, tuple[str, ...]] = {
     # requests to GPT-5.6 Sol", and its model list carries ``gpt-5.6-sol``,
     # ``-terra``, ``-luna`` and ``-cyber`` with no bare entry among them (read
     # 2026-09-12). The pinned map agrees in the way it can: ``gpt-5.6`` and
-    # ``gpt-5.6-sol`` differ in no key but a ``supports_*`` flag, and the two
+    # ``gpt-5.6-sol`` differ in no key except a ``supports_*`` flag, and the two
     # profile identically. So does
     # ``gpt-4o-2024-08-06``, which a live call confirmed the alias resolves to
     # (see ``vendors._CATCH_ALL``).

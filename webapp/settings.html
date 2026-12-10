@@ -28,7 +28,11 @@
   .advanced > summary { padding:12px 14px; cursor:pointer; font-weight:600; }
   .advanced > summary small { display:block; font-weight:400; color:var(--muted); font-size:13px; }
   .advanced > .advanced-body { padding:0 14px 12px; }
-  .node-table { width:100%; border-collapse:collapse; font-size:14px; }
+  .node-table { width:100%; border-collapse:collapse; font-size:14px; table-layout:fixed; }
+  .node-table thead th:first-child { width:24%; }
+  .node-table thead th:nth-child(2) { width:30%; }
+  .node-table select, .node-table input { width:100%; min-width:0; }
+  .node-table td > div + div { margin-top:8px; }
   .node-table th, .node-table td { text-align:left; padding:8px 8px 8px 0; border-top:1px solid var(--line); vertical-align:top; overflow-wrap:anywhere; }
   .facts { border:1px solid var(--line); border-radius:8px; padding:4px 16px; }
   .facts dl { display:grid; grid-template-columns:12rem minmax(0,1fr); gap:0 20px; margin:0; font-size:14px; }
@@ -73,6 +77,10 @@
     .tier-grid > :not(.setting-name) { border-top:0; }
     .facts dl { grid-template-columns:minmax(0,1fr); }
     .facts dd { border-top:0; padding-top:0; }
+    .node-table, .node-table tbody { display:block; }
+    .node-table thead { display:none; }
+    .node-table tr { display:grid; grid-template-columns:minmax(0,1fr); gap:4px; padding:8px 0; border-top:1px solid var(--line); }
+    .node-table th, .node-table td { border-top:0; padding:0; }
   }
 </style>
 </head>

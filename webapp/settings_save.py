@@ -35,7 +35,12 @@ from katra.audit import Actor, AuditEntry, AuditRow
 from katra.config_files import secret_refusal, value_refusal
 from katra.errors import ConfigError
 from katra.model_gate import NoThinkingLevel, list_failure, reads_images
-from katra.model_tiers import READ_IMAGE_NODE, ModelTierConfig, tier_named
+from katra.model_tiers import (
+    READ_IMAGE_NODE,
+    IndependenceBreach,
+    ModelTierConfig,
+    tier_named,
+)
 from katra.sampling import OVERRIDE_PARAMS, read_override
 from katra.secret_key import (
     CIPHERTEXT_FIELD,
@@ -61,6 +66,7 @@ from katra.settings_variables import (
 )
 from katra.vendors import VENDORS
 from webapp.settings_page import (
+    REVIEW_INDEPENDENCE_KEY,
     SETTINGS,
     sampling_key,
     tier_setting_key,
@@ -190,7 +196,7 @@ def _refusals(
                 )
             )
             continue
-        if setting.mark != "changes" or setting.variable is None:
+        if setting.mark != "changes":
             found.append(Refusal(key, f"{key} is not a setting that this page changes"))
             continue
         var = setting.variable
@@ -243,9 +249,10 @@ def _unused_keys(tiers: ModelTierConfig | None) -> frozenset[str]:
     ``tiers`` selects.
 
     An override's vendor is in use, so a save keeps its key. The page's
-    script reads the same rule in ``deletedKeys``, with the override vendors
-    from ``override_vendors``, to warn before a save, and a test in
-    ``tests/test_browser.py`` checks the two against each other.
+    script reads the same rule in ``deletedKeys``, with the vendor row of
+    each override and the lane vendors from ``lane_vendors``, to warn before
+    a save, and a test in ``tests/test_browser.py`` checks the two against
+    each other.
     """
     used = (
         set()
@@ -289,12 +296,16 @@ def _image_refusal(tiers: ModelTierConfig | None) -> Refusal | None:
 
 
 def _refusal_of(error: ConfigError) -> Refusal:
-    """The refusal of a build error, on the row that it names where one does."""
-    key = (
-        sampling_key(error.tier, "thinking")
-        if isinstance(error, NoThinkingLevel)
-        else None
-    )
+    """The refusal of a build error, on the row that it names where one does:
+    a thinking level on a model that takes none, or a critic that review
+    independence refuses. The message is the loader's own."""
+    match error:
+        case NoThinkingLevel(tier=tier):
+            key: str | None = sampling_key(tier, "thinking")
+        case IndependenceBreach():
+            key = REVIEW_INDEPENDENCE_KEY
+        case _:
+            key = None
     return Refusal(key, str(error))
 
 
@@ -359,8 +370,6 @@ def _plan(save: Save, stored: StoredSettings, plain: Mapping[str, str]) -> _Plan
     new_secrets = set()
     for key, value in save.changes.items():
         var = SETTINGS[key].variable
-        if var is None:
-            raise ValueError(f"{key} has no variable; _refusals() refuses it")
         rows = secrets if var in secrets_of else values
         if value is None:
             rows.pop(var, None)

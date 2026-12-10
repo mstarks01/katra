@@ -829,7 +829,7 @@ class ControlFacts(BaseModel):
     facts: list[ControlFact]
 
     def writes(self) -> list[FactAnswer]:
-        """Each fact this Control writes: every fact but a ``stated`` one."""
+        """Each fact this Control writes: every fact except a ``stated`` one."""
         return [fact.answer for fact in self.facts if fact.state != "stated"]
 
 

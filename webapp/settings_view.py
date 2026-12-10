@@ -27,10 +27,12 @@ revision, which a save sends back (:mod:`webapp.settings_save`), and the
 lost secrets that the reset clears where no loaded key matches the stored key
 ID.
 
-The data also holds one row for each LLM node, which the page only shows: the
-vendor and the model that the node runs on, and whether they come from its
-tier or from an override. :meth:`~katra.model_tiers.ModelTierConfig.binding_of`
-decides each one. Only the model tier file sets an override.
+The data also holds one row for each LLM node (``nodes``): the keys of the
+rows of its tier and of its override, and the node whose setting a re-ask
+follows. The page's script shows, with the unsaved changes applied, whether a
+node runs on its tier or on an override (ADR 0170). A lane override has no
+variable, so its row holds the vendor and the model that the model tier file
+gives it, and the page only shows it.
 
 No row carries a secret. A secret row carries only whether the store or a key
 file holds a key, and this module never opens a key file or decrypts a key. A
@@ -42,7 +44,7 @@ from __future__ import annotations
 import contextlib
 from collections.abc import Collection, Mapping
 from pathlib import Path
-from typing import Any, Literal, TypedDict
+from typing import Any, Literal, TypedDict, get_args
 
 from katra import resilience
 from katra.account_model import TIMEOUT_RANGES
@@ -69,7 +71,8 @@ from katra.model_tiers import (
     LLM_NODES,
     READ_IMAGE_NODE,
     TIER_NAMES,
-    ModelTierConfig,
+    VARIABLE_OVERRIDE_NODES,
+    ReviewIndependence,
     TierName,
     charges_env_var_for,
     credentials_env_var_for,
@@ -77,7 +80,6 @@ from katra.model_tiers import (
     load_model_tiers,
     setting_node,
     tier_key,
-    tier_named,
     tier_of_node,
     upstreams_env_var_for,
 )
@@ -122,11 +124,13 @@ from webapp.settings_page import (
     EXAMPLES,
     IAM_SETUP,
     PARTS,
+    REVIEW_INDEPENDENCE_KEY,
     SAMPLING_UNSET,
     SECTIONS,
     SETTINGS,
     PartName,
     Setting,
+    node_setting_key,
     sampling_key,
     tier_label,
     tier_setting_key,
@@ -138,9 +142,6 @@ RESET_WORDS = "reset the secrets"
 #: Where a row's value comes from. ``refused`` is a file the loader refuses,
 #: which a row shows in place of a value. ``settings.js`` shows each one.
 ValueOrigin = Literal["process", "page", "file", "refused", "default"]
-
-#: Where a node's model comes from: its tier, or an override of its own.
-NodeSource = TierName | Literal["override"]
 
 #: The numbers a numeric row takes. ``settings.js`` checks each one.
 Numeric = Literal["integer", "decimal"]
@@ -228,9 +229,11 @@ def settings_view(
     rows (``environment_shown``), the stored rows that this version does not read, the
     engine's error, the reset of the lost secrets (``reset``), the modes of
     each vendor, the keys of the rows that choose a tier's vendor
-    (``vendor_rows``), the vendors that the overrides select
-    (``override_vendors``), the model of each LLM node (``nodes``), the ``iam``
-    notes and the model suggestions of each vendor. The page's script picks
+    (``vendor_rows``), the vendors that the lane overrides select
+    (``lane_vendors``), the row of each LLM node (``nodes``), the node that
+    reads images (``image_node``), the key of the review independence row
+    (``review_independence_row``), the ``iam`` notes and the model
+    suggestions of each vendor. The page's script picks
     the suggestions of a tier from the vendor that the unsaved changes choose
     for it.
 
@@ -268,7 +271,7 @@ def settings_view(
             "environment": var in environment,
             "example": EXAMPLES.get(key),
             **_CONTROLS.get(key, {}),
-            **(owners.get(var, {}) if var is not None else {}),
+            **owners.get(var, {}),
         }
         if var in secrets:
             # shown_value gives no value of a key setting; the row shows only
@@ -276,12 +279,11 @@ def settings_view(
             row |= {"secret": True, "key_saved": row.get("key_saved", False)}
             row.pop("value")
             row.pop("shipped", None)
-        if var is not None and row.get("switch") and not row.get("multiple"):
+        if row.get("switch") and not row.get("multiple"):
             row["value"] = _flag_form(var, row["value"])
             if "shipped" in row:
                 row["shipped"] = _flag_form(var, row["shipped"])
         rows.append(row)
-    nodes = _node_models(files, merged)
     return {
         "error": None if error is None else str(error),
         "revision": stored.revision,
@@ -326,11 +328,12 @@ def settings_view(
             if (setup := IAM_SETUP[vendor]) is not None
         ],
         "vendor_rows": [tier_setting_key(tier, "vendor") for tier in TIER_NAMES],
-        "override_vendors": _override_vendors(files),
-        "nodes": nodes,
+        "lane_vendors": _lane_vendors(files),
+        "nodes": _node_panel(files, merged),
         "models": {vendor: list(tool_models(vendor)) for vendor in VENDOR_NAMES},
         "image_models": {vendor: list(image_models(vendor)) for vendor in VENDOR_NAMES},
-        "image_row": _image_row(nodes["rows"]),
+        "image_node": READ_IMAGE_NODE,
+        "review_independence_row": REVIEW_INDEPENDENCE_KEY,
         "no_thinking": {
             vendor: list(no_thinking_models(vendor)) for vendor in VENDOR_NAMES
         },
@@ -461,6 +464,11 @@ def _controls() -> dict[str, Mapping[str, object]]:
             f"charges.{vendor}": tuple(VENDORS[vendor].charge_modes)
             for vendor in VENDOR_NAMES
         },
+        **{
+            node_setting_key(node, "vendor"): VENDOR_NAMES
+            for node in VARIABLE_OVERRIDE_NODES
+        },
+        REVIEW_INDEPENDENCE_KEY: get_args(ReviewIndependence),
     }
     numeric: dict[str, NumericEntry] = {
         f"resilience.{field}": _numeric_entry(
@@ -501,6 +509,12 @@ def _controls() -> dict[str, Mapping[str, object]]:
                 "vendor_key": tier_setting_key(tier, "vendor")
             }
             for tier in TIER_NAMES
+        },
+        **{
+            node_setting_key(node, "model"): {
+                "vendor_key": node_setting_key(node, "vendor")
+            }
+            for node in VARIABLE_OVERRIDE_NODES
         },
         **{
             sampling_key(tier, param): _sampling_control(param)
@@ -578,20 +592,25 @@ class _Files:
         return path, value
 
 
-def _override_vendors(files: _Files) -> list[str]:
-    """The vendors that the model tier file's overrides select, sorted.
+def _lane_vendors(files: _Files) -> list[str]:
+    """The vendors that the lane overrides of the model tier file select,
+    sorted.
 
-    The page cannot change an override, so a save keeps the key of each of
-    these vendors, and the page's ``deletedKeys`` reads this list to say so.
-    It reads the raw ``[nodes]`` table, so a file that sets no tier still
-    gives its override vendors. A file that is missing or is not valid TOML
-    gives none.
+    Only the file sets a lane override, so a save keeps the key of each of
+    these vendors, and the page's ``chosenVendors`` reads this list. The rows
+    of each other override carry their own vendor. It reads the raw
+    ``[nodes]`` table, so a file that sets no tier still gives its lane
+    vendors. A file that is missing or is not valid TOML gives none.
     """
     try:
         _, nodes = files.lookup("model_tiers", ("nodes",))
     except ConfigError:
         return []
-    tables = nodes.values() if isinstance(nodes, dict) else ()
+    tables = (
+        table
+        for node, table in (nodes.items() if isinstance(nodes, dict) else ())
+        if framework_of_lane_key(node) is not None
+    )
     return sorted(
         {
             vendor
@@ -603,67 +622,54 @@ def _override_vendors(files: _Files) -> list[str]:
     )
 
 
-def _node_models(files: _Files, merged: Mapping[str, str]) -> dict[str, Any]:
-    """The model tier file (``file``) and one row for each LLM node, read
-    from the settings in ``merged`` by the loader of the startup. ``files``
-    locates the file.
+def _node_panel(files: _Files, merged: Mapping[str, str]) -> dict[str, Any]:
+    """The model tier file (``file``), the refusal of the loader, and one row
+    for each LLM node (:func:`_node_row`), then one row for each lane
+    override, read from the settings in ``merged`` by the loader of the
+    startup, after the ``analyze`` node of its framework.
 
-    Each row holds the node key, the vendor and the model that the node runs
-    on, the source of that model, and the node whose setting a re-ask
-    follows (``follows``). A lane key has a row only where it has an
-    override. Where the loader refuses the file or its path, the data holds
-    the refusal and no rows, and ``file`` is ``None`` where the file does
-    not parse or its path is refused.
+    Where the loader refuses the file or its path, the data holds the refusal
+    and no lane row, and ``file`` is ``None`` where the file does not parse
+    or its path is refused.
     """
     path: Path | None = None
+    lanes: dict[str, list[dict[str, Any]]] = {}
+    refusal = None
     try:
         path, _ = files.lookup("model_tiers", ())
         tiers = load_model_tiers(path, merged)
     except ConfigError as exc:
-        file = None if path is None else str(path)
-        return {"file": file, "refusal": str(exc), "rows": []}
+        refusal = str(exc)
+    else:
+        for node, selection in sorted(tiers.nodes.items()):
+            framework = framework_of_lane_key(node)
+            if framework is not None:
+                lanes.setdefault(tier_key("analyze", framework), []).append(
+                    {"node": node, "lane": selection.model_dump()}
+                )
     return {
-        "file": str(path),
-        "refusal": None,
-        "rows": [_node_row(tiers, node) for node in _node_keys(tiers)],
+        "file": None if path is None else str(path),
+        "refusal": refusal,
+        "rows": [
+            row for node in LLM_NODES for row in (_node_row(node), *lanes.get(node, ()))
+        ],
     }
 
 
-def _image_row(node_rows: list[dict[str, Any]]) -> str | None:
-    """The model row of the tier that ``read_image`` runs on, whose list
-    holds only the models that read images. ``None`` where the file gives
-    ``read_image`` an override: the page sets no override."""
-    overridden = any(
-        row["node"] == READ_IMAGE_NODE and row["source"] == "override"
-        for row in node_rows
-    )
-    return (
-        None if overridden else tier_setting_key(tier_of_node(READ_IMAGE_NODE), "model")
-    )
-
-
-def _node_keys(tiers: ModelTierConfig) -> list[str]:
-    """Each LLM node in the order of ``LLM_NODES``, with each lane override
-    after the ``analyze`` node of its framework."""
-    lanes: dict[str, list[str]] = {}
-    for node in sorted(tiers.nodes):
-        framework = framework_of_lane_key(node)
-        if framework is not None:
-            lanes.setdefault(tier_key("analyze", framework), []).append(node)
-    return [key for node in LLM_NODES for key in (node, *lanes.get(node, ()))]
-
-
-def _node_row(tiers: ModelTierConfig, node: str) -> dict[str, Any]:
-    binding = tiers.binding_of(node)
-    selection = tiers.selection_for(binding)
-    source: NodeSource = tier_named(binding) or "override"
+def _node_row(node: str) -> dict[str, Any]:
+    """The row of one LLM node: the label and the row keys of its tier, the
+    row keys of its override, and the node whose setting a re-ask follows. A
+    re-ask has no override rows: it follows its critic."""
+    tier = tier_of_node(node)
     follows = setting_node(node)
+    own = node in VARIABLE_OVERRIDE_NODES
     return {
         "node": node,
-        "vendor": selection.vendor,
-        "model": selection.model,
-        "source": source,
-        "source_label": "An override" if source == "override" else tier_label(source),
+        "tier_label": tier_label(tier),
+        "tier_vendor_key": tier_setting_key(tier, "vendor"),
+        "tier_model_key": tier_setting_key(tier, "model"),
+        "vendor_key": node_setting_key(node, "vendor") if own else None,
+        "model_key": node_setting_key(node, "model") if own else None,
         "follows": None if follows == node else follows,
     }
 
@@ -683,15 +689,15 @@ def _value(
     variable of each stored key, and ``defaults`` are the store defaults and
     the network defaults of the settings as merged."""
     var = setting.variable
-    if var is not None and var in process:
+    if var in process:
         return _shown(var, process[var], _sourced("process", None, variable=var))
-    if var is not None and var in sealed:
+    if var in sealed:
         return _sourced("page", None, key_saved=True)
     base = _base(setting, files, defaults)
-    if var is not None and var in page:
+    if var in page:
         shipped = None if base["value"] is None else shown_value(var, base["value"])
         return _shown(var, page[var], _sourced("page", None, shipped=shipped))
-    if var is not None and base["value"] is not None:
+    if base["value"] is not None:
         return _shown(var, base["value"], base)
     return base
 
@@ -719,9 +725,9 @@ def _base(setting: Setting, files: _Files, defaults: Mapping[str, str]) -> dict:
             return _sourced("file", _override_form(value))
     var = setting.variable
     default: str | None = None
-    if var is not None and var in _FLAG_DEFAULTS:
+    if var in _FLAG_DEFAULTS:
         default = _override_form(_FLAG_DEFAULTS[var])
-    elif var is not None:
+    else:
         default = defaults.get(var)
     return _sourced("default", default)
 

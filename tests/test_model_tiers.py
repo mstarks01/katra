@@ -18,18 +18,25 @@ from katra.model_tiers import (
     FRAMEWORK_NODES,
     LLM_NODES,
     NODE_TIERS,
+    REVIEW_INDEPENDENCE_VAR,
     SUPPORTED_VERSION,
     TIER_NAMES,
+    VARIABLE_OVERRIDE_NODES,
+    IndependenceBreach,
     ModelConfigError,
     ModelTierConfig,
     TierSelection,
+    env_variables,
     env_vars_for,
     is_binding_name,
     lane_key,
     load_model_tiers,
+    node_env_vars_for,
+    tier_key,
     tiers_in_use,
     validate_model_string,
 )
+from katra.settings_variables import settings_env
 from katra.vendors import (
     VENDOR_NAMES,
     VENDORS,
@@ -420,6 +427,136 @@ class TestEnvOverrides:
             "KATRA_MODEL_STRONG_VENDOR",
             "KATRA_MODEL_STRONG_MODEL",
         )
+
+
+class TestNodeVariables:
+    """The variable pair of a node override and the review independence
+    variable, folded as a tier pair is (ADR 0170)."""
+
+    CRITIC_ENV: ClassVar[dict[str, str]] = dict(
+        zip(node_env_vars_for("critic/stride"), (CRITIC_VENDOR, CRITIC), strict=True)
+    )
+
+    def test_a_variable_pair_sets_an_override_that_the_re_ask_follows(
+        self, config_path
+    ):
+        config = load_model_tiers(config_path(config_toml()), env=self.CRITIC_ENV)
+
+        assert config.nodes == {
+            "critic/stride": TierSelection(vendor=CRITIC_VENDOR, model=CRITIC)
+        }
+        assert config.binding_of("recritic/stride") == "critic/stride"
+        assert config.resolve_model("critic/asvs").model == STRONG
+
+    def test_a_vendor_with_no_model_is_refused(self, config_path):
+        vendor_var, model_var = node_env_vars_for("critic/stride")
+        with pytest.raises(
+            ModelConfigError, match=f"{vendor_var} is set without {model_var}"
+        ):
+            load_model_tiers(
+                config_path(config_toml()), env={vendor_var: CRITIC_VENDOR}
+            )
+
+    def test_a_model_alone_needs_the_vendor_of_a_file_override(self, config_path):
+        _, model_var = node_env_vars_for("critic/stride")
+        alone = {model_var: CRITIC}
+        with pytest.raises(ModelConfigError, match=r"nodes\.critic/stride\.vendor"):
+            load_model_tiers(config_path(config_toml()), env=alone)
+        text = config_toml(
+            overrides={"critic/stride": (CRITIC_VENDOR, "claude-sonnet-5")}
+        )
+        config = load_model_tiers(config_path(text), env=alone)
+        assert config.nodes["critic/stride"].model == CRITIC
+
+    def test_review_independence_comes_from_its_variable(self, config_path):
+        env = {REVIEW_INDEPENDENCE_VAR: "distinct_source_vendor", **self.CRITIC_ENV}
+        env |= dict(
+            zip(node_env_vars_for("critic/asvs"), (CRITIC_VENDOR, CRITIC), strict=True)
+        )
+
+        config = load_model_tiers(config_path(config_toml()), env=env)
+
+        assert config.review_independence == "distinct_source_vendor"
+
+    def test_a_policy_outside_the_closed_set_is_refused(self, config_path):
+        with pytest.raises(ModelConfigError, match="review_independence"):
+            load_model_tiers(
+                config_path(config_toml()), env={REVIEW_INDEPENDENCE_VAR: "strict"}
+            )
+
+    def test_a_breach_from_a_variable_is_an_independence_breach(self, config_path):
+        env = {REVIEW_INDEPENDENCE_VAR: "distinct_model", **self.CRITIC_ENV}
+        with pytest.raises(IndependenceBreach) as refused:
+            load_model_tiers(config_path(config_toml()), env=env)
+        message = str(refused.value)
+        assert "analyze/asvs and critic/asvs are not independent" in message
+        assert "critic/stride are not independent" not in message
+        assert " and ".join(node_env_vars_for("critic/asvs")) in message
+
+    def test_a_breach_beside_another_problem_is_a_plain_error(self, config_path):
+        text = config_toml(independence="distinct_model")
+        text += '[upstreams]\nvertex = ["google"]\n'
+        with pytest.raises(ModelConfigError) as refused:
+            load_model_tiers(config_path(text), env={})
+        assert not isinstance(refused.value, IndependenceBreach)
+        assert "are not independent" in str(refused.value)
+        assert "upstreams.vertex is set" in str(refused.value)
+
+    def test_another_load_error_is_no_independence_breach(self, config_path):
+        with pytest.raises(ModelConfigError) as refused:
+            load_model_tiers(config_path(config_toml(strong="gemini-latest")), env={})
+        assert not isinstance(refused.value, IndependenceBreach)
+
+    def test_the_process_wins_then_the_page_row_then_the_file(self, config_path):
+        vendor_var, model_var = node_env_vars_for("critic/stride")
+        text = config_toml(
+            overrides={
+                "critic/stride": ("openai", "gpt-4.1"),
+                "critic/asvs": (CRITIC_VENDOR, CRITIC),
+            },
+            independence="shared",
+        )
+        path = config_path(text)
+        rows = {
+            vendor_var: CRITIC_VENDOR,
+            model_var: "claude-sonnet-5",
+            REVIEW_INDEPENDENCE_VAR: "distinct_model",
+        }
+        process = {model_var: CRITIC, REVIEW_INDEPENDENCE_VAR: "distinct_source_vendor"}
+
+        on_file = load_model_tiers(path, settings_env({}, {}, {}))
+        on_rows = load_model_tiers(path, settings_env({}, rows, {}))
+        on_both = load_model_tiers(path, settings_env(process, rows, {}))
+
+        assert (on_file.nodes["critic/stride"].model, on_file.review_independence) == (
+            "gpt-4.1",
+            "shared",
+        )
+        assert on_rows.nodes["critic/stride"] == TierSelection(
+            vendor=CRITIC_VENDOR, model="claude-sonnet-5"
+        )
+        assert on_rows.review_independence == "distinct_model"
+        assert on_both.nodes["critic/stride"].model == CRITIC
+        assert on_both.review_independence == "distinct_source_vendor"
+
+    def test_each_node_but_a_re_ask_and_a_lane_has_its_own_pair(self):
+        re_asks = {tier_key("recritic", name) for name in FRAMEWORK_NAMES}
+        assert set(VARIABLE_OVERRIDE_NODES) == set(LLM_NODES) - re_asks
+        pairs = [
+            var for node in VARIABLE_OVERRIDE_NODES for var in node_env_vars_for(node)
+        ]
+        assert len(set(pairs)) == len(pairs)
+        assert set(pairs) <= set(env_variables())
+        assert node_env_vars_for("critic/stride") == (
+            "KATRA_MODEL_NODE_CRITIC_STRIDE_VENDOR",
+            "KATRA_MODEL_NODE_CRITIC_STRIDE_MODEL",
+        )
+        assert REVIEW_INDEPENDENCE_VAR in env_variables()
+
+    def test_a_lane_key_has_no_variable(self, config_path):
+        lane = node_env_vars_for(lane_key("stride", "spoofing"))[0]
+        with pytest.raises(ModelConfigError, match="unrecognised model override"):
+            load_model_tiers(config_path(config_toml()), env={lane: VENDOR})
 
 
 class TestPinValidation:

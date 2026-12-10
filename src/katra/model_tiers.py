@@ -8,7 +8,8 @@ privileged. Which tier a node belongs to is fixed in code, in
 :data:`NODE_TIERS`.
 
 A node can also name its own ``(vendor, model)`` pair: an **override**, under
-``[nodes."<node>"]``. A node with an override runs on that pair, and a node
+``[nodes."<node>"]`` or in the two variables of :func:`node_env_vars_for`. A
+node with an override runs on that pair, and a node
 without one runs on its tier's pair. An independent critic is an override on
 ``critic/<name>``. ``recritic/<name>`` takes no override: it always runs on
 its critic's model, because a re-ask on another model than the pass it
@@ -287,6 +288,7 @@ def is_binding_name(name: str) -> bool:
 _ENV_PREFIX = "KATRA_MODEL_"
 _VENDOR_FIELD = "VENDOR"
 _MODEL_FIELD = "MODEL"
+_NODE_STEM = f"{_ENV_PREFIX}NODE"
 _CREDENTIALS_STEM = f"{_ENV_PREFIX}CREDENTIALS"
 _CHARGES_STEM = f"{_ENV_PREFIX}CHARGES"
 _UPSTREAMS_STEM = f"{_ENV_PREFIX}UPSTREAMS"
@@ -296,14 +298,27 @@ class ModelConfigError(ConfigError):
     """The model-tier configuration is invalid or unusable."""
 
 
-# ``KATRA_MODEL_REVIEW_*`` names a tier that is not in this version. A
-# deployment that sets one gets a message that names the critic override, not
-# the generic refusal.
-_RETIRED_REVIEW_PREFIX = f"{_ENV_PREFIX}REVIEW_"
+class IndependenceBreach(ModelConfigError):
+    """A load that only review independence refuses: a framework's critic
+    sits closer to its analysis than the policy allows. A load that another
+    rule also refuses raises a plain :class:`ModelConfigError`, whose message
+    holds each problem."""
+
+
+# ``KATRA_MODEL_REVIEW_{VENDOR,MODEL}`` names a tier that is not in this
+# version. A deployment that sets one gets a message that names the critic
+# override, not the generic refusal.
+_RETIRED_REVIEW_VARIABLES = (
+    f"{_ENV_PREFIX}REVIEW_{_VENDOR_FIELD}",
+    f"{_ENV_PREFIX}REVIEW_{_MODEL_FIELD}",
+)
+
+#: The variable that sets :attr:`ModelTierConfig.review_independence`.
+REVIEW_INDEPENDENCE_VAR = f"{_ENV_PREFIX}REVIEW_INDEPENDENCE"
 
 
 def retired_review_message(variables: Iterable[str]) -> str:
-    """The refusal for a ``KATRA_MODEL_REVIEW_*`` setting.
+    """The refusal for a ``KATRA_MODEL_REVIEW_{VENDOR,MODEL}`` setting.
 
     The one wording, so the loader and the settings file reader say the same
     thing.
@@ -311,19 +326,36 @@ def retired_review_message(variables: Iterable[str]) -> str:
     return (
         f"{', '.join(variables)}: the review tier is not in this version."
         " For an independent critic, give critic/<framework> an override:"
-        ' a [nodes."critic/<framework>"] table with vendor and model in'
+        f" {' and '.join(node_env_vars_for('critic/<framework>'))}, or a"
+        ' [nodes."critic/<framework>"] table with vendor and model in'
         " config/model_tiers.toml. The re-ask follows its critic."
     )
 
 
 def is_retired_review_variable(name: str) -> bool:
-    """Whether ``name`` is a ``KATRA_MODEL_REVIEW_*`` variable."""
-    return name.startswith(_RETIRED_REVIEW_PREFIX)
+    """Whether ``name`` is a ``KATRA_MODEL_REVIEW_{VENDOR,MODEL}`` variable."""
+    return name in _RETIRED_REVIEW_VARIABLES
 
 
 def env_vars_for(tier: TierName) -> tuple[str, str]:
     """The ``(vendor, model)`` override vars for one tier."""
     stem = f"{_ENV_PREFIX}{tier.upper()}"
+    return f"{stem}_{_VENDOR_FIELD}", f"{stem}_{_MODEL_FIELD}"
+
+
+#: Each node that a variable pair can give an override: each LLM node except
+#: a re-ask, which follows its critic. A lane key has no variable, because the
+#: loader cannot list a package's lanes (:func:`framework_of_lane_key`).
+VARIABLE_OVERRIDE_NODES: tuple[str, ...] = tuple(
+    node for node in LLM_NODES if is_override_key(node)
+)
+
+
+def node_env_vars_for(node: str) -> tuple[str, str]:
+    """The ``(vendor, model)`` override vars for one node: the node key in
+    capitals, with ``_`` for ``/``. ``critic/stride`` gives
+    ``KATRA_MODEL_NODE_CRITIC_STRIDE_VENDOR`` and ``_MODEL``."""
+    stem = f"{_NODE_STEM}_{node.upper().replace('/', '_')}"
     return f"{stem}_{_VENDOR_FIELD}", f"{stem}_{_MODEL_FIELD}"
 
 
@@ -516,12 +548,16 @@ class ModelTierConfig(BaseModel):
             validate_model_string(
                 selection.model, selection.vendor, source=f'nodes."{node}".model'
             )
-        problems = self.independence_breaches()
-        problems += self._credential_mode_problems()
-        problems += self._charge_mode_problems()
-        problems += self._upstream_problems()
+        problems = [
+            *self._credential_mode_problems(),
+            *self._charge_mode_problems(),
+            *self._upstream_problems(),
+        ]
+        breaches = self.independence_breaches()
         if problems:
-            raise ValueError("; ".join(problems))
+            raise ValueError("; ".join([*breaches, *problems]))
+        if breaches:
+            raise IndependenceBreach("; ".join(breaches))
         return self
 
     def _credential_mode_problems(self) -> list[str]:
@@ -738,13 +774,16 @@ class ModelTierConfig(BaseModel):
             for analysis in analyses:
                 detail = self._independence_detail(self.resolve_model(analysis), critic)
                 if detail is not None:
+                    critic_node = tier_key("critic", name)
+                    vendor_var, model_var = node_env_vars_for(critic_node)
                     breaches.append(
                         f"review_independence is {self.review_independence!r}"
-                        f" but {analysis} and critic/{name} are not independent:"
-                        f" {detail}. Give critic/{name} an override in"
-                        f' [nodes."critic/{name}"] whose model differs, or set'
-                        f' review_independence to "shared" and accept a'
-                        f" same-domain review"
+                        f" but {analysis} and {critic_node} are not independent:"
+                        f" {detail}. Give {critic_node} an override whose model"
+                        f" differs ({vendor_var} and {model_var}, or"
+                        f' [nodes."{critic_node}"] in the model tier file), or'
+                        ' set review_independence to "shared" and accept a'
+                        " same-domain review"
                     )
         return breaches
 
@@ -860,6 +899,8 @@ def env_variables() -> tuple[str, ...]:
     """
     return (
         *(var for tier in TIER_NAMES for var in env_vars_for(tier)),
+        *(var for node in VARIABLE_OVERRIDE_NODES for var in node_env_vars_for(node)),
+        REVIEW_INDEPENDENCE_VAR,
         *(credentials_env_var_for(vendor) for vendor in VENDOR_NAMES),
         *(charges_env_var_for(vendor) for vendor in VENDOR_NAMES),
         *(upstreams_env_var_for(vendor) for vendor in VENDOR_NAMES),
@@ -867,7 +908,12 @@ def env_variables() -> tuple[str, ...]:
 
 
 def _apply_env_overrides(raw: dict[str, object], env: Mapping[str, str]) -> None:
-    """Fold ``KATRA_MODEL_{TIER}_{VENDOR,MODEL}`` overrides into the raw tables.
+    """Fold the ``KATRA_MODEL_*`` variables into the raw tables: a pair for
+    each tier, a pair for each node of :data:`VARIABLE_OVERRIDE_NODES`, and
+    :data:`REVIEW_INDEPENDENCE_VAR`.
+
+    A node pair folds into ``[nodes."<node>"]`` exactly as a tier pair folds
+    into ``[tiers.<tier>]``, through :func:`_apply_pair`.
 
     ``_MODEL`` alone is the ops case the file header exists for — retuning a
     tier's model on a deployed revision without an image rebuild. ``_VENDOR``
@@ -891,10 +937,11 @@ def _apply_env_overrides(raw: dict[str, object], env: Mapping[str, str]) -> None
     That namespace check runs before the table is touched, so a typo'd override
     is reported even when the file selects nothing — which, since nothing is
     selected by default, is the state a deployment configured purely by
-    environment starts from. A ``tiers`` table absent from the file is created
-    empty here for the same reason: ``_VENDOR`` + ``_MODEL`` together are a
-    complete selection, and requiring a file edit to make them land would mean
-    no deployment could configure itself from the environment alone.
+    environment starts from. A ``tiers`` or a ``nodes`` table absent from the
+    file is created empty here for the same reason: ``_VENDOR`` + ``_MODEL``
+    together are a complete selection, and requiring a file edit to make them
+    land would mean no deployment could configure itself from the environment
+    alone.
     """
     known = env_variables()
     retired = sorted(var for var in env if is_retired_review_variable(var))
@@ -913,36 +960,75 @@ def _apply_env_overrides(raw: dict[str, object], env: Mapping[str, str]) -> None
     _apply_charge_overrides(raw, env)
     _apply_upstream_overrides(raw, env)
 
-    tiers_raw = raw.setdefault("tiers", {})
-    if not isinstance(tiers_raw, dict):
-        # A malformed ``tiers`` shape: leave it for ModelTierConfig to reject
-        # rather than applying an override against nothing.
-        return
-
-    for tier in TIER_NAMES:
-        vendor_var, model_var = env_vars_for(tier)
-        vendor = env.get(vendor_var)
-        model = env.get(model_var)
-        if vendor is not None and model is None:
-            raise ModelConfigError(
-                f"{vendor_var} is set without {model_var};"
-                " a vendor without its model is not a usable selection"
-            )
-        if vendor is None and model is None:
-            # Touching nothing is what lets an unselected tier stay unselected:
-            # an empty table conjured here would read as a selection to
-            # ``_require_selected_tiers`` and swap its message for a pydantic
-            # dump about two missing fields.
+    _apply_independence_override(raw, env)
+    for table, pairs in (
+        ("tiers", {tier: env_vars_for(tier) for tier in TIER_NAMES}),
+        ("nodes", {node: node_env_vars_for(node) for node in VARIABLE_OVERRIDE_NODES}),
+    ):
+        parent = raw.setdefault(table, {})
+        if not isinstance(parent, dict):
+            # A malformed table: leave it for ModelTierConfig to reject rather
+            # than applying an override against nothing.
             continue
-        table = tiers_raw.setdefault(tier, {})
-        if not isinstance(table, dict):
-            raise ModelConfigError(f"tiers.{tier}: not a table")
-        for var, value in ((vendor_var, vendor), (model_var, model)):
-            if value is None:
-                continue
-            if not value.strip():
-                raise ModelConfigError(f"{var} is set but empty")
-            table[var.rsplit("_", 1)[-1].lower()] = value.strip()
+        for name, variables in pairs.items():
+            _apply_pair(parent, table, name, variables, env)
+
+
+def _apply_pair(
+    parent: dict[str, object],
+    table_name: str,
+    name: str,
+    variables: tuple[str, str],
+    env: Mapping[str, str],
+) -> None:
+    """Fold one ``(vendor, model)`` variable pair into the table ``name`` of
+    ``parent``, the ``tiers`` or the ``nodes`` table (``table_name``).
+
+    **The one fold of a selection pair**, for a tier and for a node override
+    alike. ``_MODEL`` alone retunes the model of a table that the file holds.
+    ``_VENDOR`` alone is refused, because a vendor without its model is not a
+    usable selection.
+    """
+    vendor_var, model_var = variables
+    vendor = env.get(vendor_var)
+    model = env.get(model_var)
+    if vendor is not None and model is None:
+        raise ModelConfigError(
+            f"{vendor_var} is set without {model_var};"
+            " a vendor without its model is not a usable selection"
+        )
+    if vendor is None and model is None:
+        # Touching nothing is what lets an unselected tier stay unselected:
+        # an empty table conjured here would read as a selection to
+        # ``_require_selected_tiers`` and swap its message for a pydantic
+        # dump about two missing fields.
+        return
+    table = parent.setdefault(name, {})
+    if not isinstance(table, dict):
+        raise ModelConfigError(f"{table_name}.{name}: not a table")
+    for var, value in ((vendor_var, vendor), (model_var, model)):
+        if value is None:
+            continue
+        if not value.strip():
+            raise ModelConfigError(f"{var} is set but empty")
+        table[var.rsplit("_", 1)[-1].lower()] = value.strip()
+
+
+def _apply_independence_override(
+    raw: dict[str, object], env: Mapping[str, str]
+) -> None:
+    """Fold :data:`REVIEW_INDEPENDENCE_VAR` into ``review_independence``.
+
+    Written through unvalidated: pydantic refuses a value outside
+    :data:`ReviewIndependence`, and the model's own check refuses a critic
+    that the policy does not allow.
+    """
+    value = env.get(REVIEW_INDEPENDENCE_VAR)
+    if value is None:
+        return
+    if not value.strip():
+        raise ModelConfigError(f"{REVIEW_INDEPENDENCE_VAR} is set but empty")
+    raw["review_independence"] = value.strip()
 
 
 def _apply_credential_overrides(raw: dict[str, object], env: Mapping[str, str]) -> None:
@@ -1173,4 +1259,9 @@ def load_model_tiers(
     try:
         return ModelTierConfig(**raw)
     except ValidationError as exc:
-        raise ModelConfigError(f"{path}: {validation_problems(exc)}") from exc
+        breach = any(
+            isinstance(error.get("ctx", {}).get("error"), IndependenceBreach)
+            for error in exc.errors()
+        )
+        kind = IndependenceBreach if breach else ModelConfigError
+        raise kind(f"{path}: {validation_problems(exc)}") from exc

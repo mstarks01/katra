@@ -736,6 +736,10 @@ OPEN: dict[tuple[str, str], str] = {
         "node names that hold one entry for each role of each framework in the"
         " registry, so a new framework adds a member"
     ),
+    ("katra.model_tiers", "VARIABLE_OVERRIDE_NODES"): (
+        "the node names of NODE_TIERS that can carry an override, so a new"
+        " framework adds a member"
+    ),
     ("katra.sql_store", "_ADAPTERS"): (
         "column names read off the table schema at import, so the schema and"
         " not a Literal states them"

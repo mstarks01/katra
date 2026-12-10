@@ -8,10 +8,12 @@ browser gets them.
 from __future__ import annotations
 
 import logging
+from typing import get_args
 
 import pytest
 from fastapi.testclient import TestClient
 
+from katra.claims import FRAMEWORK_NAMES
 from katra.deployment import (
     DEFAULT_MODEL_TIERS_PATH,
     DEFAULT_RESILIENCE_PATH,
@@ -21,7 +23,14 @@ from katra.deployment import (
 )
 from katra.errors import ConfigError
 from katra.model_gate import tool_models
-from katra.model_tiers import LLM_NODES, TIER_NAMES, env_vars_for, lane_key
+from katra.model_tiers import (
+    LLM_NODES,
+    TIER_NAMES,
+    ReviewIndependence,
+    env_vars_for,
+    lane_key,
+    tier_key,
+)
 from katra.network import TLS_CERT_FILE_VAR, TLS_KEY_FILE_VAR
 from katra.network import env_variables as network_variables
 from katra.secret_key import SecretKey
@@ -220,10 +229,16 @@ class TestTheRows:
             assert set(names) <= set(data["models"][vendor]), vendor
 
     def test_a_shown_only_entry_carries_its_reason(self, tmp_path):
-        row = rows_of(client_for(tmp_path, hand_written()))["tiers.review_independence"]
+        row = rows_of(client_for(tmp_path, hand_written()))["store.job_store"]
 
         assert row["mark"] == "shows"
-        assert row["reason"] == SETTINGS["tiers.review_independence"].reason
+        assert row["reason"] == SETTINGS["store.job_store"].reason
+
+    def test_review_independence_offers_each_policy(self, tmp_path):
+        row = rows_of(client_for(tmp_path, hand_written()))["tiers.review_independence"]
+
+        assert row["options"] == list(get_args(ReviewIndependence))
+        assert (row["value"], row["source"]) == ("shared", "file")
 
 
 class TestTheSource:
@@ -615,10 +630,10 @@ def nodes_of(client) -> dict:
 
 
 class TestTheNodeRows:
-    """One read-only row for each LLM node, with its model and the source of
-    the model (#2352)."""
+    """One row for each LLM node, with the keys of its tier rows and of its
+    override rows (ADR 0170), and one shown-only row for each lane override."""
 
-    def test_each_node_shows_its_tier_model(self, tmp_path):
+    def test_each_node_has_the_keys_of_its_tier_and_its_override(self, tmp_path):
         nodes = nodes_of(client_for(tmp_path, hand_written()))
 
         rows = {row["node"]: row for row in nodes["rows"]}
@@ -627,43 +642,48 @@ class TestTheNodeRows:
         assert nodes["refusal"] is None
         assert rows["extract"] == {
             "node": "extract",
-            "vendor": "openai",
-            "model": "gpt-4.1-mini",
-            "source": "base",
-            "source_label": "Base tier",
+            "tier_label": "Base tier",
+            "tier_vendor_key": "tiers.base.vendor",
+            "tier_model_key": "tiers.base.model",
+            "vendor_key": "nodes.extract.vendor",
+            "model_key": "nodes.extract.model",
             "follows": None,
         }
-        assert rows["critic/stride"] == {
-            "node": "critic/stride",
-            "vendor": "vertex",
-            "model": "gemini-2.5-pro",
-            "source": "strong",
-            "source_label": "Strong tier",
-            "follows": None,
-        }
-        assert rows["recritic/stride"]["follows"] == "critic/stride"
 
-    def test_an_override_shows_on_its_node_and_on_the_re_ask(self, tmp_path):
+    @pytest.mark.parametrize("framework", FRAMEWORK_NAMES)
+    def test_a_re_ask_follows_its_critic_and_has_no_override_rows(
+        self, tmp_path, framework
+    ):
+        rows = {
+            row["node"]: row
+            for row in nodes_of(client_for(tmp_path, hand_written()))["rows"]
+        }
+
+        critic, recritic = (
+            tier_key(role, framework) for role in ("critic", "recritic")
+        )
+        assert rows[critic]["vendor_key"] == f"nodes.{critic}.vendor"
+        assert rows[critic]["follows"] is None
+        assert rows[recritic]["follows"] == critic
+        assert rows[recritic]["vendor_key"] is rows[recritic]["model_key"] is None
+
+    def test_a_file_override_is_the_value_of_its_rows(self, tmp_path):
         tiers = overrides_file(
             tmp_path,
             '\n[nodes."critic/stride"]\nvendor = "anthropic"\n'
             'model = "claude-opus-5"\n',
         )
-        client = client_for(tmp_path, hand_written(), KATRA_TIERS_FILE=str(tiers))
+        rows = rows_of(
+            client_for(tmp_path, hand_written(), KATRA_TIERS_FILE=str(tiers))
+        )
 
-        nodes = nodes_of(client)
-
-        rows = {row["node"]: row for row in nodes["rows"]}
-        assert nodes["file"] == str(tiers)
-        for node in ("critic/stride", "recritic/stride"):
-            assert (rows[node]["vendor"], rows[node]["model"]) == (
-                "anthropic",
-                "claude-opus-5",
-            )
-            assert rows[node]["source"] == "override"
-        assert rows["recritic/stride"]["follows"] == "critic/stride"
-        assert rows["critic/asvs"]["source"] == "strong"
-        assert rows["analyze/stride"]["model"] == "gemini-2.5-pro"
+        vendor, model = (
+            rows["nodes.critic/stride.vendor"],
+            rows["nodes.critic/stride.model"],
+        )
+        assert (vendor["value"], vendor["source"]) == ("anthropic", "file")
+        assert (model["value"], model["source"]) == ("claude-opus-5", "file")
+        assert rows["nodes.critic/asvs.vendor"]["value"] is None
 
     def test_a_lane_shows_only_with_an_override_after_its_analysis(self, tmp_path):
         lane = lane_key("stride", "spoofing")
@@ -677,31 +697,27 @@ class TestTheNodeRows:
         ]
         client = client_for(tmp_path, hand_written(), KATRA_TIERS_FILE=str(tiers))
 
-        rows = nodes_of(client)["rows"]
+        data = page_data(client.get("/settings"))
 
-        nodes = [row["node"] for row in rows]
+        nodes = [row["node"] for row in data["nodes"]["rows"]]
         assert lane not in plain
         assert nodes.index(lane) == nodes.index("analyze/stride") + 1
-        assert rows[nodes.index(lane)] == {
+        assert data["nodes"]["rows"][nodes.index(lane)] == {
             "node": lane,
-            "vendor": "openai",
-            "model": "gpt-4.1",
-            "source": "override",
-            "source_label": "An override",
-            "follows": None,
+            "lane": {"vendor": "openai", "model": "gpt-4.1"},
         }
+        assert data["lane_vendors"] == ["openai"]
 
-    def test_a_file_the_loader_refuses_shows_the_refusal_and_no_rows(self, tmp_path):
+    def test_a_file_the_loader_refuses_shows_the_refusal_and_no_lane(self, tmp_path):
         nodes = nodes_of(client_for(tmp_path))
 
-        assert nodes["rows"] == []
+        assert [row["node"] for row in nodes["rows"]] == list(LLM_NODES)
         assert "no vendor selected" in nodes["refusal"]
         assert nodes["file"] == str(DEFAULT_MODEL_TIERS_PATH)
 
     def test_a_path_the_loader_refuses_names_no_file(self, tmp_path):
         nodes = nodes_of(client_for(tmp_path, hand_written(), KATRA_TIERS_FILE=""))
 
-        assert nodes["rows"] == []
         assert nodes["refusal"]
         assert nodes["file"] is None
 

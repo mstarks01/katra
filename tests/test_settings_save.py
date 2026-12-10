@@ -19,6 +19,7 @@ import threading
 import time
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from typing import ClassVar
 
 import httpx
 import pytest
@@ -27,7 +28,9 @@ from sqlalchemy import select, update
 
 from katra import secret_key
 from katra.certification import CertifyResult
+from katra.claims import FRAMEWORK_NAMES
 from katra.model_gate import tool_models
+from katra.model_tiers import REVIEW_INDEPENDENCE_VAR, node_env_vars_for
 from katra.secret_key import SecretKey, decrypt, encrypt, key_id_of
 from katra.sql_store import audit_records as audit_records_table
 from katra.sql_store import sessions as sessions_table
@@ -398,7 +401,7 @@ class TestARefusedSave:
     def test_the_row_of_read_image_suggests_only_image_models(self, tmp_path):
         data = page_data(App(tmp_path).client.get("/settings"))
 
-        assert data["image_row"] == "tiers.base.model"
+        assert data["image_node"] == "read_image"
         assert data["image_models"]["openai"]
         assert set(data["image_models"]["openai"]) <= set(data["models"]["openai"])
 
@@ -443,7 +446,6 @@ class TestARefusedSave:
     @pytest.mark.parametrize(
         ("key", "named"),
         [
-            ("tiers.review_independence", "tiers.review_independence"),
             ("paths.model_tiers", "paths.model_tiers"),
             ("store.job_store", "store.job_store"),
             ("store.database_url", "store.database_url"),
@@ -740,7 +742,64 @@ BOTH_KEYS = {
 }
 
 
+class TestReviewIndependence:
+    """A save runs the loader, so its review-independence check refuses a
+    critic too close to its analysis, on the row of review independence
+    (ADR 0170)."""
+
+    #: A critic override for each framework on another model and another
+    #: source vendor than the ``strong`` tier.
+    CRITICS: ClassVar[dict[str, str]] = {
+        f"nodes.critic/{framework}.{field}": value
+        for framework in FRAMEWORK_NAMES
+        for field, value in (("vendor", "openai"), ("model", "gpt-5.6-sol"))
+    }
+
+    def test_a_breach_is_refused_on_its_row_with_the_loader_message(self, tmp_path):
+        app = App(tmp_path)
+
+        refused = save(app.client, {"tiers.review_independence": "distinct_model"})
+
+        assert refused.status_code == 422, refused.text
+        [error] = refused.json()["errors"]
+        assert error["key"] == "tiers.review_independence"
+        for framework in FRAMEWORK_NAMES:
+            assert f"critic/{framework} are not independent" in error["message"]
+            assert f"Give critic/{framework} an override" in error["message"]
+        assert app.stored().revision == 1
+
+    def test_a_critic_override_that_fixes_the_breach_saves(self, tmp_path):
+        app = App(tmp_path)
+
+        saved = save(
+            app.client, {"tiers.review_independence": "distinct_model", **self.CRITICS}
+        )
+
+        assert saved.status_code == 200, saved.text
+        stored = app.stored().values
+        assert stored[REVIEW_INDEPENDENCE_VAR] == "distinct_model"
+        for framework in FRAMEWORK_NAMES:
+            vendor_var, model_var = node_env_vars_for(f"critic/{framework}")
+            assert (stored[vendor_var], stored[model_var]) == ("openai", "gpt-5.6-sol")
+        rows = rows_of(app.client)
+        assert rows["nodes.critic/stride.model"]["source"] == "page"
+
+
 class TestAnOverrideVendor:
+    def test_a_save_keeps_the_key_of_a_page_override_vendor(self, tmp_path):
+        app = App(tmp_path, rows=_hand_written())
+
+        saved = save(
+            app.client,
+            {
+                "nodes.critic/stride.vendor": "anthropic",
+                "nodes.critic/stride.model": "claude-opus-5",
+            },
+        )
+
+        assert saved.status_code == 200, saved.text
+        assert set(app.stored().ciphertexts) == {ANTHROPIC, OPENAI}
+
     def test_a_save_keeps_the_key_of_a_vendor_only_an_override_uses(self, tmp_path):
         tiers = tmp_path / "model_tiers.toml"
         tiers.write_text(
