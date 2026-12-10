@@ -232,10 +232,10 @@ def add_admin_page_routes(app: FastAPI, cell: Cell, gate: Access) -> None:
         the export and the chain check (ADR 0145). The page reads the rows
         from ``/audit/records``."""
         await record_read(request)
-        events = script_json(event_groups())
+        groups = script_json(event_groups())
         return response(
             shown(
-                await admin_page(_AUDIT_PAGE, "/audit", "audit.js", events=events),
+                await admin_page(_AUDIT_PAGE, "/audit", "audit.js", groups=groups),
                 request,
             )
         )

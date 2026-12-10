@@ -1046,15 +1046,14 @@ reads a record. A request whose record does not write gets no answer.
 
 The list opens on the records of the last 24 hours. The filters above it
 select a start time, an end time, an event, an outcome (`allowed` or
-`refused`) and an account ID. The event filter lists the events in groups
-by subject, such as "Sign-in and sessions", "Teams" and "Audit Records".
+`refused`) and an account ID. The event filter lists the events in groups by
+subject, such as "Sign-in and sessions", "Teams" and "Audit records".
 `EVENT_GROUPS` in `webapp/audit_page.py` gives the group of each event. The
-list shows the newest 500 records of the
-filter, and a line says when the filter holds more. Each row shows the record
-number and the start of its hash, the time, the event, the outcome, the
-account as it was at the event, the client address, the target and the
-detail. A record names the person by the name and the email that the account
-had at the event.
+list shows the newest 500 records of the filter, and a line says when the
+filter holds more. Each row shows the record number and the start of its
+hash, the time, the event, the outcome, the account as it was at the event,
+the client address, the target and the detail. A record names the person by
+the name and the email that the account had at the event.
 
 **Export as JSON Lines** downloads each record of the filter, with no limit,
 as one OCSF 1.10.0 event on each line. It is the same event that the service

@@ -17,7 +17,7 @@
 
   // The event filter: one group of options for each subject, in the order
   // that the server sends.
-  JSON.parse(el("audit-events").textContent).forEach(([label, events]) => {
+  JSON.parse(el("audit-event-groups").textContent).forEach(([label, events]) => {
     const group = node("optgroup");
     group.label = label;
     events.forEach((event) => {
