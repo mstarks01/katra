@@ -276,6 +276,10 @@
     await load();
   });
 
+  // The unsaved changes: each changed field of an open dialog.
+  const dialogFields = [[inviteDialog, ["invite-role", "invite-note"]], [dialog, ["machine-name"]]];
+  leaveGuard.watch(() => dialogFields.reduce((sum, [box, ids]) => sum + (box.open ? leaveGuard.edited(ids.map(el)) : 0), 0));
+  dialogFields.forEach(([box]) => box.addEventListener("close", leaveGuard.update));
   // A page with recent-login writes asks for the login at open (ADR 0139).
   load().then(() => recentLogin.atOpen(data));
 })();

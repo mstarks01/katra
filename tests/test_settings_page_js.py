@@ -61,7 +61,11 @@ globalThis.ResizeObserver = class { observe() {} };
 // `asked`, and the person confirms it.
 const asked = [];
 globalThis.confirmAction = async (question) => { asked.push(question); return true; };
+// The listeners of leave_guard.js on the window and the document.
+globalThis.addEventListener = () => {};
+globalThis.removeEventListener = () => {};
 globalThis.document = {
+  addEventListener: () => {},
   getElementById: (id) => ids[id],
   createElement: (tag) => new Node(tag),
   createTextNode: (text) => { const item = new Node("text"); item.textContent = text; return item; },
@@ -88,6 +92,7 @@ def _run(body: str, page: str = "{}") -> None:
             str(SETTINGS_SCRIPT.with_name("service_answer.js")),
             str(SETTINGS_SCRIPT.with_name("passkey.js")),
             str(SETTINGS_SCRIPT.with_name("recent_login.js")),
+            str(SETTINGS_SCRIPT.with_name("leave_guard.js")),
             str(SETTINGS_SCRIPT),
         ],
         capture_output=True,

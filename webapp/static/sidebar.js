@@ -27,12 +27,17 @@
     });
   };
 
-  // "Log out" ends the Session, and the login page opens (ADR 0139).
+  // "Log out" ends the Session, and the login page opens (ADR 0139). A page
+  // with unsaved changes (leave_guard.js) asks first.
   const logout = document.getElementById("logout");
   if (logout) {
     logout.addEventListener("click", async () => {
+      const guard = typeof leaveGuard === "undefined" ? null : leaveGuard;
+      if (guard && !(await guard.ask())) return;
       const reply = await fetch("/logout", {method: "POST"});
-      location.assign(nextOf(await jsonOf(reply)) ?? "/login");
+      const next = nextOf(await jsonOf(reply)) ?? "/login";
+      if (guard) guard.leave(next);
+      else location.assign(next);
     });
   }
 

@@ -2177,6 +2177,222 @@ def test_a_link_in_the_save_bar_brings_its_row_above_the_bar_on_a_phone(
     assert reached[0] <= reached[1], reached
 
 
+#: A script that each test page runs before its own: it counts the
+#: ``beforeunload`` listeners of the window in ``window.leaveWarnings``.
+COUNT_LEAVE_WARNINGS = """
+window.leaveWarnings = 0;
+const add = EventTarget.prototype.addEventListener;
+const remove = EventTarget.prototype.removeEventListener;
+EventTarget.prototype.addEventListener = function (type, ...rest) {
+  if (this === window && type === "beforeunload") window.leaveWarnings += 1;
+  return add.call(this, type, ...rest);
+};
+EventTarget.prototype.removeEventListener = function (type, ...rest) {
+  if (this === window && type === "beforeunload") window.leaveWarnings -= 1;
+  return remove.call(this, type, ...rest);
+};
+"""
+
+
+def leave_warnings(page) -> int:
+    """How many ``beforeunload`` listeners the window of ``page`` holds."""
+    return page.evaluate("window.leaveWarnings")
+
+
+def _flip_compact_extraction(page) -> None:
+    """Open the Settings page of ``page`` and make one change."""
+    page.goto("/settings")
+    page.get_by_role("switch", name="Compact extraction").click()
+
+
+def test_a_link_off_the_settings_page_asks_while_a_change_waits(browser, tmp_path):
+    """While a change waits, a link to another page asks first, and the window
+    holds one ``beforeunload`` listener. "Stay" keeps the page, the change and
+    the focus on the link; "Leave" leaves. A link of the section menu or the
+    save bar only scrolls, so it never asks. "Log out" asks too, and "Stay"
+    keeps the Session. With no change, and after a discard or a save, a link
+    leaves at once."""
+    from tests.test_settings_env import hand_written, settings_app
+
+    app, _ = settings_app(tmp_path, hand_written())
+    shots = tmp_path / "screens"
+    errors: list[str] = []
+    for url in serve(app):
+        context = _new_context(browser, url, viewport={"width": 1440, "height": 900})
+        context.add_init_script(COUNT_LEAVE_WARNINGS)
+        page = context.new_page()
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        switch = page.get_by_role("switch", name="Compact extraction")
+        accounts = page.locator('#admin-menu a[href="/accounts"]')
+        page.goto("/settings")
+        page.wait_for_selector("#settings-sections [data-key]")
+        quiet = leave_warnings(page)
+        accounts.click()
+        page.wait_for_url("**/accounts")
+        at_once = page.url
+
+        _flip_compact_extraction(page)
+        armed = leave_warnings(page)
+        page.locator('#admin-menu a[href="/settings#limits"]').click()
+        page.locator("#changes-list a").click()
+        scrolled = (page.url, page.locator("dialog.confirm-dialog[open]").count())
+        accounts.click()
+        dialog = confirmation(page)
+        asked = (
+            dialog.locator("h2").inner_text(),
+            dialog.locator("#confirm-action-body").inner_text(),
+            dialog.get_by_role("button").all_inner_texts(),
+        )
+        page.screenshot(path=shots / "leave-1440.png")
+        dialog.get_by_role("button", name="Stay").click()
+        stayed = (
+            page.url,
+            switch.get_attribute("aria-checked"),
+            page.evaluate("document.activeElement.getAttribute('href')"),
+            leave_warnings(page),
+        )
+        page.set_viewport_size({"width": 390, "height": 844})
+        accounts.click()
+        confirmation(page)
+        page.screenshot(path=shots / "leave-390.png")
+        page.keyboard.press("Escape")
+        page.set_viewport_size({"width": 1440, "height": 900})
+        page.click("#logout")
+        confirmation(page).get_by_role("button", name="Stay").click()
+        logged_in_still = page.evaluate(
+            'async () => (await fetch("/accounts/list")).status'
+        )
+
+        page.click("#discard-changes")
+        discarded = leave_warnings(page)
+        accounts.click()
+        page.wait_for_url("**/accounts")
+
+        _flip_compact_extraction(page)
+        save_settings(page)
+        page.wait_for_selector("#save-status", state="visible")
+        saved_warnings = leave_warnings(page)
+        accounts.click()
+        page.wait_for_url("**/accounts")
+
+        _flip_compact_extraction(page)
+        accounts.click()
+        confirmation(page).get_by_role("button", name="Leave").click()
+        page.wait_for_url("**/accounts")
+        left = page.url
+        context.close()
+    assert errors == [], f"the settings page raised: {errors}"
+    assert quiet == 0 and at_once.endswith("/accounts")
+    assert armed == 1
+    assert "/settings#" in scrolled[0]
+    assert scrolled[1] == 0
+    assert asked == (
+        "Leave this page?",
+        "Your 1 unsaved change will be lost.",
+        ["Stay", "Leave"],
+    )
+    assert "/settings#" in stayed[0]
+    assert stayed[1:] == ("true", "/accounts", 1)
+    assert logged_in_still == 200
+    assert discarded == 0
+    assert saved_warnings == 0
+    assert left.endswith("/accounts")
+
+
+def _new_team_name(page) -> None:
+    page.fill("#team-name", "Payments")
+
+
+def _team_rename(page) -> None:
+    page.fill("#team-name", "Payments")
+    page.click("#team-create")
+    page.locator("#teams section input").fill("Billing")
+
+
+def _account_limit(page) -> None:
+    page.fill("#limit-running", "3")
+
+
+def _account_role(page) -> None:
+    page.select_option("#role", "member")
+
+
+def _restriction(page) -> None:
+    page.locator("#frameworks").get_by_role("button", name="Restrict…").first.click()
+
+
+def _source_form(page) -> None:
+    page.click("#add-button")
+    page.fill("#source-name", "Corporate login")
+
+
+def _invitation(page) -> None:
+    page.click("#invite-button")
+    page.fill("#invite-note", "For Ada")
+
+
+def _machine_account(page) -> None:
+    page.click("#machine-button")
+    page.fill("#machine-name", "build bot")
+
+
+#: Each administration page that holds unsaved input, with the step that makes
+#: one change, the step that saves or drops it, and whether a link stays
+#: reachable while the change waits. A change in a modal dialog blocks each
+#: link of the page, so only the browser warning applies there.
+GUARDED_PAGES = {
+    "a new Team name": ("/teams", _new_team_name, "#team-create", True),
+    "a Team rename": ("/teams", _team_rename, "#teams section button", True),
+    "an account limit": ("/accounts/operator", _account_limit, "#limits-save", True),
+    "an account role": ("/accounts/operator", _account_role, "#role-save", True),
+    "a restriction": (
+        "/framework-access",
+        _restriction,
+        "#frameworks button:text-is('Cancel')",
+        True,
+    ),
+    "an OIDC source": ("/identity-sources", _source_form, "#source-cancel", False),
+    "an Invitation": ("/accounts", _invitation, "#invite-cancel", False),
+    "a Machine Account": ("/accounts", _machine_account, "#machine-cancel", False),
+}
+
+
+@pytest.mark.parametrize("change", GUARDED_PAGES)
+def test_each_administration_page_asks_before_it_drops_a_change(
+    browser, served, change
+):
+    """A change on each page in :data:`GUARDED_PAGES` adds the browser warning
+    and makes a link ask; the save or the drop of the change removes both."""
+    path, make, end, reachable = GUARDED_PAGES[change]
+    context = _new_context(browser, served)
+    context.add_init_script(COUNT_LEAVE_WARNINGS)
+    page = context.new_page()
+    errors: list[str] = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    audit = page.locator('#admin-menu a[href="/audit"]')
+    page.goto(path)
+    page.wait_for_load_state("networkidle")
+    quiet = leave_warnings(page)
+    make(page)
+    armed = leave_warnings(page)
+    if reachable:
+        audit.click()
+        dialog = confirmation(page)
+        dialog.get_by_role("button", name="Stay").click()
+        stayed = page.url
+    page.locator(end).first.click()
+    page.wait_for_load_state("networkidle")
+    page.wait_for_function("() => window.leaveWarnings === 0")
+    audit.click()
+    page.wait_for_url("**/audit")
+    context.close()
+    assert errors == [], f"the page raised: {errors}"
+    assert quiet == 0
+    assert armed == 1
+    if reachable:
+        assert stayed.endswith(path)
+
+
 @pytest.mark.parametrize(
     ("vendors", "override"),
     [

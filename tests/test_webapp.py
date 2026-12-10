@@ -1940,6 +1940,7 @@ PAGE_SCRIPTS = {
         "sidebar.js",
         "service_answer.js",
         "confirm_dialog.js",
+        "leave_guard.js",
         "settings.js",
     ),
     "webapp/admin_pages.py": (
@@ -1950,6 +1951,7 @@ PAGE_SCRIPTS = {
         "passkey.js",
         "recent_login.js",
         "confirm_dialog.js",
+        "leave_guard.js",
         "audit.js",
         "teams.js",
         "framework_access.js",

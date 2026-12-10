@@ -43,7 +43,7 @@
     const naming = node("div", undefined, "actions");
     const name = node("input");
     name.type = "text";
-    name.value = team.name;
+    leaveGuard.keep(name, team.name);
     name.maxLength = data.max_name_chars;
     name.setAttribute("aria-label", `Name of ${team.name}`);
     naming.append(name, button("Save the name", () => change(`/teams/${path(team.id)}/name`,
@@ -99,6 +99,7 @@
     const list = el("teams");
     list.replaceChildren(...data.teams.map(card));
     if (!data.teams.length) list.append(node("p", "No Team exists yet.", "muted"));
+    leaveGuard.update();
   };
 
   const load = async () => {
@@ -118,6 +119,9 @@
       () => { el("team-name").value = ""; });
   });
 
+  // The unsaved changes: the name of a new Team, and each changed name of a
+  // Team.
+  leaveGuard.watch(() => leaveGuard.edited([el("team-name"), ...el("teams").querySelectorAll("input")]));
   // A page with recent-login writes asks for the login at open (ADR 0139).
   load().then(() => recentLogin.atOpen(data));
 })();

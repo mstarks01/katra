@@ -800,8 +800,6 @@ function search(sections) {
   document.getElementById("no-match").hidden = !filter || shown.size > 0;
 }
 
-const countText = (count) => (count === 1 ? "1 unsaved change" : `${count} unsaved changes`);
-
 // The count of unsaved changes of each section, on its entry in the Settings
 // menu.
 function menuCounts() {
@@ -820,6 +818,9 @@ function menuCounts() {
     if (count) link.append(h("span", { class: "chip changed" }, String(count), h("span", { class: "sr-only" }, " unsaved")));
   }
 }
+
+// The number of unsaved changes: each changed row and each removal.
+const unsavedCount = () => changes.size + removals.size;
 
 // The save bar: it shows while a change waits, and names each change as a link
 // to its row.
@@ -845,12 +846,13 @@ function panel() {
   }
   const saveable = [...changes.keys()].filter((key) => visible(rowOf(key))).length + removals.size;
   for (const key of removals) list.append(h("li", { "data-key": key }, "Remove the line ", h("code", {}, key)));
-  const count = changes.size + removals.size;
-  document.getElementById("change-count").textContent = countText(count);
+  const count = unsavedCount();
+  document.getElementById("change-count").textContent = leaveGuard.unsavedText(count);
   document.getElementById("save-bar").hidden = count === 0 && document.getElementById("save-errors").hidden;
   document.getElementById("save-changes").disabled = saving || saveable === 0;
   document.getElementById("discard-changes").disabled = saving || count === 0;
   menuCounts();
+  leaveGuard.update();
 }
 
 // What a refusal of review independence shares, in the words of the page.
@@ -1189,6 +1191,7 @@ new ResizeObserver(() => document.documentElement.style.setProperty("--save-bar-
 document.getElementById("settings-search").addEventListener("input", () => fill());
 document.getElementById("save-changes").addEventListener("click", save);
 document.getElementById("discard-changes").addEventListener("click", discard);
+leaveGuard.watch(unsavedCount);
 render();
 if (document.getElementById("admin-menu")) {
   markSectionInView();
