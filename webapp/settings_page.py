@@ -270,7 +270,7 @@ class IamSetup:
     #: The remedy where the vendor refuses the permission
     #: (``permission_refused``).
     permission: str
-    #: The remedy where the vendor does not know the saved place
+    #: The remedy where the saved place does not exist for the vendor
     #: (``not_found``).
     place: str
 
@@ -392,7 +392,7 @@ ACCESS_WORDS: dict[AccessResult, AccessWords] = {
         setup="permission",
     ),
     "not_found": AccessWords(
-        "The vendor does not know the saved project, location or region.",
+        "The saved project, location or region does not exist for this vendor.",
         setup="place",
     ),
     "no_library": AccessWords(

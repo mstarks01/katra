@@ -1322,7 +1322,7 @@ and the parts of each section, and each setting names its part.
   - The words beside the button say what the test found, and then what to do.
     A key vendor gives one result for 401 and another for 403. A login can
     find no credentials, expire, or get a refusal. The vendor can refuse the
-    permission, or not know the saved project, location or region. The login
+    permission. The saved project, location or region can be wrong. The login
     library can fail to load. The app can fail to reach the vendor. The
     vendor can take more than 5 seconds, or give another error.
   - A login result shows the login command of the vendor: `gcloud auth

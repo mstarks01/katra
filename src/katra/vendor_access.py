@@ -81,8 +81,9 @@ _REFUSALS: dict[CredentialMode, Mapping[int, AccessResult]] = {
 CLOUD_PLATFORM_SCOPE = "https://www.googleapis.com/auth/cloud-platform"
 
 
-class _LoginFailed(Exception):
-    """The login step of an ``iam`` call failed, with ``result``."""
+class _NoRequest(Exception):
+    """The call stopped before its request, with ``result``: its login step
+    failed, or the host rule refused the saved place."""
 
     def __init__(self, result: AccessResult) -> None:
         super().__init__(result)
@@ -91,7 +92,7 @@ class _LoginFailed(Exception):
 
 #: The request of an access call, from the credential kwargs of its mode
 #: (:meth:`~katra.vendors.Vendor.credential_kwargs`). A call raises
-#: :class:`_LoginFailed` where its login step fails.
+#: :class:`_NoRequest` where it stops before its request.
 AccessCall = Callable[[Mapping[str, str]], Awaitable[httpx.Request]]
 
 
@@ -153,9 +154,7 @@ def _bedrock(kwargs: Mapping[str, str]) -> httpx.Request:
 _LoginResults = tuple[tuple[type[BaseException], AccessResult], ...]
 
 
-def _login_failed(
-    platform: str, results: _LoginResults, exc: Exception
-) -> _LoginFailed:
+def _login_failed(platform: str, results: _LoginResults, exc: Exception) -> _NoRequest:
     """The failure of the login step of ``platform`` with ``exc``, from
     ``results``, and ``other`` where no class matches. The log holds the type
     and the message of ``exc``."""
@@ -178,20 +177,20 @@ def _login_failed(
         type(exc).__name__,
         exc,
     )
-    return _LoginFailed(result)
+    return _NoRequest(result)
 
 
 def _google_token() -> str:
     """A token from Google's Application Default Credentials, after one
     refresh. It blocks, so the caller runs it in a thread. Each failure raises
-    :class:`_LoginFailed` with its result."""
+    :class:`_NoRequest` with its result."""
     try:
         import google.auth
         from google.auth import exceptions
         from google.auth.transport import requests as transport
     except ImportError as exc:
         logger.warning("the Google login library did not load: %s", exc)
-        raise _LoginFailed("no_library") from exc
+        raise _NoRequest("no_library") from exc
     # The transport wraps each ``requests`` error, a timeout too, in a
     # ``TransportError``, and the credentials of the metadata server wrap that
     # in a ``RefreshError``. So the transport rows come before the refresh
@@ -230,7 +229,7 @@ async def _vertex(kwargs: Mapping[str, str]) -> httpx.Request:
         host = get_vertex_base_url(location)
     except ValueError as exc:
         logger.warning("litellm refused the Vertex location: %s", exc)
-        raise _LoginFailed("not_found") from exc
+        raise _NoRequest("not_found") from exc
     token = await asyncio.to_thread(_google_token)
     return httpx.Request(
         "GET",
@@ -246,7 +245,7 @@ def _aws_headers(url: str, region: str) -> dict[str, str]:
     or SSO. It blocks, so the caller runs it in a thread. A region that the
     endpoint data of botocore does not name for Bedrock in a partition whose
     hosts end in :data:`_AWS_SUFFIX` is ``not_found``, and no request leaves.
-    Each failure raises :class:`_LoginFailed` with its result."""
+    Each failure raises :class:`_NoRequest` with its result."""
     try:
         import botocore.session
         from botocore import exceptions
@@ -255,7 +254,7 @@ def _aws_headers(url: str, region: str) -> dict[str, str]:
         from botocore.config import Config
     except ImportError as exc:
         logger.warning("the AWS login library did not load: %s", exc)
-        raise _LoginFailed("no_library") from exc
+        raise _NoRequest("no_library") from exc
     results: _LoginResults = (
         (exceptions.NoCredentialsError, "no_login"),
         (exceptions.PartialCredentialsError, "no_login"),
@@ -287,7 +286,7 @@ def _aws_headers(url: str, region: str) -> dict[str, str]:
         }
         if region not in known:
             logger.warning("botocore names no Bedrock endpoint in %r", region)
-            raise _LoginFailed("not_found")
+            raise _NoRequest("not_found")
         credentials = session.get_credentials()
         if credentials is None:
             raise exceptions.NoCredentialsError()
@@ -353,7 +352,7 @@ async def check_access(
     try:
         async with asyncio.timeout(ACCESS_TIMEOUT_SECONDS):
             response = await client.send(await call(kwargs), stream=True)
-    except _LoginFailed as exc:
+    except _NoRequest as exc:
         return exc.result
     except (httpx.TimeoutException, TimeoutError):
         logger.warning("the access test of %s timed out", vendor)
