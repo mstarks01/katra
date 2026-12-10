@@ -55,16 +55,38 @@ gh api --method POST repos/mstarks01/katra/issues/<child>/dependencies/blocked_b
 
 ### The live map
 
-[#2665](https://github.com/mstarks01/katra/issues/2665) — **One Settings area for administrators**.
-The map puts the Deployment Settings and the admin pages in one Settings area, in a clear order. Its
-tickets run in order, because most of them change the same Settings files. Read its "Decisions so
-far" before you start a ticket.
+**None.** The last map, [#2665](https://github.com/mstarks01/katra/issues/2665), is under
+Completed maps. Chart a new one only against the bar at the end of this file.
 
 ### Completed maps
 
 A completed map lives as a closed GitHub issue. Its tickets' resolution comments hold the reasoning,
 and the code holds the current state, so read the code first. Each map below settles the rules named
 beside it.
+
+- [#2665](https://github.com/mstarks01/katra/issues/2665) — **One Settings area for administrators**.
+  Its 24 tickets hold the build.
+  - The sidebar has one "Settings" entry for administrators. `ADMIN_MENU` is the one source of the
+    menu on each administration page, in three groups: Deployment, People and access, and Records.
+  - The Deployment pages are one page in sections. Each on/off value is a switch. A tag marks an
+    unsaved value or a value that the environment sets. The job store and network settings stay
+    read-only, because a change needs a restart.
+  - The sampling values, the node overrides and review independence are editable **Deployment
+    Setting**s (ADRs 0169, 0170). A value that the loader or a model refuses shows on its row.
+  - Each save runs a check that writes nothing, then a confirmation of each change as old → new.
+    A page with unsaved changes asks before the administrator leaves it (`leave_guard.js`).
+  - The "uncertified" note shows only when the newest completed job with a **Certification** was
+    certified for the part that a row changes. `warned_keys` is the one reader.
+  - Frameworks is one page with one save (ADR 0171). Sign-in replaces Identity sources and holds
+    the session timeouts. Accounts and Teams is one page with three tabs. A Deployment holds at
+    most 100 **Team**s, and a Team holds at most 500 accounts.
+  - The pages show a display name for each Framework Package, Vendor and audit event. URLs, stored
+    rows and the API keep the registry name.
+  - A row that a save sets shows "Changed by <account>, <date>" from its **Audit Record**. The
+    Audit page reads its filter from its URL. "Test access" sends one request to a Vendor that runs
+    no model (`ACCESS_CALLS`).
+  - Each administration page passes axe-core with the WCAG 2.2 A and AA tags, and CI fails on a
+    violation.
 
 - [#2573](https://github.com/mstarks01/katra/issues/2573) — **Image upload for diagrams**. The spec
   [#2588](https://github.com/mstarks01/katra/issues/2588) holds the build, as the tickets #2589 to #2598.
