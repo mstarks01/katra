@@ -26,6 +26,7 @@ from katra.job_answers import JobAnswers, RunnerFor
 from katra.jobs import WorkStore
 from katra.model_gate import reads_images
 from katra.model_tiers import READ_IMAGE_NODE, ModelTierConfig
+from katra.sampling import SamplingConfig
 from katra.sources import SourceLimits
 
 logger = logging.getLogger("webapp")
@@ -186,6 +187,8 @@ class Startup:
     settings: Settings | None
     carried_frameworks: tuple[FrameworkName, ...]
     tiers: ModelTierConfig | None
+    #: The sampling of the Deployment that ``tiers`` comes from.
+    sampling: SamplingConfig | None
     error: ConfigError | None
 
     def current(self, store: WorkStore, audiences: Restrictions) -> Current | None:
@@ -248,7 +251,14 @@ def build_startup(env: Mapping[str, str]) -> Startup:
     except ConfigError as exc:
         logger.error("the Deployment did not build: %s", exc)
         tiers = deployment.tiers if deployment is not None else None
-        return Startup(settings=None, carried_frameworks=(), tiers=tiers, error=exc)
+        sampling = deployment.sampling if deployment is not None else None
+        return Startup(
+            settings=None,
+            carried_frameworks=(),
+            tiers=tiers,
+            sampling=sampling,
+            error=exc,
+        )
     return Startup(
         settings=Settings(
             runner_for=deployment.runner,
@@ -265,6 +275,7 @@ def build_startup(env: Mapping[str, str]) -> Startup:
         ),
         carried_frameworks=deployment.carried_frameworks,
         tiers=deployment.tiers,
+        sampling=deployment.sampling,
         error=None,
     )
 
@@ -294,4 +305,6 @@ def image_upload(deployment: Deployment) -> ImageModel | ImagesOff:
 
 def not_built(error: ConfigError | None) -> Startup:
     """The start state of a cell that holds no Deployment."""
-    return Startup(settings=None, carried_frameworks=(), tiers=None, error=error)
+    return Startup(
+        settings=None, carried_frameworks=(), tiers=None, sampling=None, error=error
+    )

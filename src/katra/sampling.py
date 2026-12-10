@@ -381,20 +381,29 @@ class SamplingConfig(BaseModel):
         """The resolved sampling params for one tier."""
         return self.tiers[tier]
 
-    def for_binding(self, binding: Binding) -> TierSampling:
-        """The resolved sampling params for one binding.
+    def tier_block_of(self, binding: Binding) -> TierName | None:
+        """The tier whose block sets the sampling of ``binding``, or ``None``
+        for an override with its own block.
 
-        A tier's block for a tier; a node's own block for an override that has
-        one; otherwise the block of the tier the node belongs to.
+        **The one reader of "which block does a binding use".** A tier uses
+        its own block. An override with no block of its own uses the block of
+        the tier the node belongs to, so a change to that tier's sampling also
+        changes the override's runs.
         """
         tier = tier_named(binding)
         if tier is not None:
-            return self.for_tier(tier)
+            return tier
         if not is_override_key(binding):
             raise SamplingConfigError(f"no sampling block for binding {binding!r}")
         if binding in self.nodes:
-            return self.nodes[binding]
-        return self.for_tier(tier_of_node(binding))
+            return None
+        return tier_of_node(binding)
+
+    def for_binding(self, binding: Binding) -> TierSampling:
+        """The resolved sampling params for one binding: the block that
+        :meth:`tier_block_of` names, or the override's own block."""
+        tier = self.tier_block_of(binding)
+        return self.nodes[binding] if tier is None else self.for_tier(tier)
 
 
 SamplingResolver = Callable[[str], TierSampling]

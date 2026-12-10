@@ -2457,6 +2457,16 @@ class _OneReader:
     within: str
 
 
+def _tests_a_nodes_table(node: ast.AST) -> bool:
+    """A membership test on a ``nodes`` attribute of any owner, such as
+    ``binding in sampling.nodes``."""
+    return (
+        isinstance(node, ast.Compare)
+        and any(isinstance(op, (ast.In, ast.NotIn)) for op in node.ops)
+        and any(_is_attribute(compared, "nodes") for compared in node.comparators)
+    )
+
+
 def _divides(node: ast.AST) -> bool:
     return any(
         isinstance(inner, ast.BinOp) and isinstance(inner.op, ast.Div)
@@ -3936,11 +3946,31 @@ ONE_READERS: dict[str, _OneReader] = {
         },
         "",
     ),
+    "the sampling block of each binding": _OneReader(
+        _tests_a_nodes_table,
+        ("src/katra/sampling.py", "tier_block_of"),
+        {
+            ("evals/harness/audit.py", "phase_of"): (
+                "it tests the node set of an audit phase in PHASES, which"
+                " attributes a node to a phase and reads no config"
+            ),
+            ("src/katra/model_tiers.py", "binding_of"): (
+                "it tests the override table of the model tier config, which"
+                " says whether a node runs on its own binding, not which"
+                " sampling block that binding uses"
+            ),
+            ("src/katra/model_tiers.py", "selection_for"): (
+                "it tests the override table of the model tier config for the"
+                " vendor and model of a binding, not its sampling block"
+            ),
+        },
+        "",
+    ),
     "the binding of each node": _OneReader(
         lambda node: _calls(node, "tier_of_node"),
         ("src/katra/model_tiers.py", "binding_of"),
         {
-            ("src/katra/sampling.py", "for_binding"): (
+            ("src/katra/sampling.py", "tier_block_of"): (
                 "it picks the tier block for an override that has no block of"
                 " its own, and binding_of has already given it that binding"
             ),

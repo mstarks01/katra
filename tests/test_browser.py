@@ -12113,6 +12113,7 @@ def image_form(browser, tiers, monkeypatch):
             settings=stub_settings(images=reader),
             carried_frameworks=CARRIED,
             tiers=tiers,
+            sampling=None,
             error=None,
         )
     )

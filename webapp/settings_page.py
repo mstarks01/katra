@@ -50,6 +50,7 @@ from katra.model_tiers import (
     node_env_vars_for,
     upstreams_env_var_for,
 )
+from katra.sampling import SamplingConfig, SamplingConfigError
 from katra.vendor_access import AccessResult
 from katra.vendors import VENDOR_NAMES, VENDORS, VendorName
 
@@ -667,15 +668,17 @@ SETTINGS = _table(
 )
 
 
-#: What a change to a row moves: the binding of a tier, the binding that a
-#: node runs on, or each binding of a run through an optional pass.
-ScopeKind = Literal["tier", "node", "pass"]
+#: What a change to a row moves: the binding of a tier, each binding that
+#: uses a tier's sampling block, the binding that a node runs on, or each
+#: binding of a run through an optional pass.
+ScopeKind = Literal["tier", "sampling", "node", "pass"]
 
 
 @dataclass(frozen=True)
 class Scope:
     """The part of a run that a change to a row moves. ``name`` is a tier, a
-    node key or the variable of an optional pass, as ``kind`` says."""
+    node key or the variable of an optional pass, as ``kind`` says. A
+    ``sampling`` scope names the tier whose block the row sets."""
 
     kind: ScopeKind
     name: str
@@ -683,14 +686,16 @@ class Scope:
 
 def _scopes() -> dict[str, Scope]:
     """The scope of each row whose change moves the Execution Identity: a
-    tier's vendor, model and sampling rows move its binding, a node's override
-    rows move the binding that the node runs on, and a pass switch moves each
-    binding of a run."""
+    tier's vendor and model rows move its binding, a tier's sampling rows
+    move each binding that uses the tier's block, a node's override rows move
+    the binding that the node runs on, and a pass switch moves each binding
+    of a run."""
     scopes: dict[str, Scope] = {}
     for tier in TIER_NAMES:
         keys = [tier_setting_key(tier, field) for field in ("vendor", "model")]
-        keys += [sampling_key(tier, param) for param in sampling.OFFERED_PARAMS]
         scopes |= dict.fromkeys(keys, Scope("tier", tier))
+        keys = [sampling_key(tier, param) for param in sampling.OFFERED_PARAMS]
+        scopes |= dict.fromkeys(keys, Scope("sampling", tier))
     for node in VARIABLE_OVERRIDE_NODES:
         keys = [node_setting_key(node, field) for field in ("vendor", "model")]
         scopes |= dict.fromkeys(keys, Scope("node", node))
@@ -712,19 +717,24 @@ SCOPES = _scopes()
 
 
 def warned_keys(
-    newest: NewestCertification | None, tiers: ModelTierConfig
+    newest: NewestCertification | None,
+    tiers: ModelTierConfig,
+    sampling_config: SamplingConfig,
 ) -> frozenset[str]:
     """The key of each row whose change warns that runs become uncertified.
 
     The page, its row notes and the check of a save read the rule here. A row
     warns where the newest finished run (``newest``) was certified for the
-    scope of the row (:data:`SCOPES`): for the binding of a tier row, for the
-    binding that the node of a node row runs on now, where the run's selection
-    holds the node, and for the whole run for a pass switch whose change moves
-    the identity of that run's selection. No
-    run, no certification, or a node that ``tiers`` cannot resolve gives no
-    warning. ``tiers`` is the model tier config of the saved settings, which
-    resolves each node of the run to its binding."""
+    scope of the row (:data:`SCOPES`): for the binding of a tier row; for the
+    tier's binding or a binding that uses the tier's sampling block
+    (:meth:`~katra.sampling.SamplingConfig.tier_block_of`) for a sampling
+    row; for the binding that the node of a node row runs on now, where the
+    run's selection holds the node; and for the whole run for a pass switch
+    whose change moves the identity of that run's selection. No run, no
+    certification, or a node that ``tiers`` cannot resolve gives no warning.
+    ``tiers`` and ``sampling_config`` are the model tier config and the
+    sampling of the saved settings, which resolve each node of the run to its
+    binding and each binding to its sampling block."""
     if newest is None:
         return frozenset()
     nodes = tier_node_by_graph_node(newest.frameworks)
@@ -734,7 +744,8 @@ def warned_keys(
         )
         held = set(nodes.values())
         bindings = {node: tiers.binding_of(node) for node in held}
-    except (KeyError, ModelConfigError):
+        blocks = {sampling_config.tier_block_of(binding) for binding in certified}
+    except (KeyError, ModelConfigError, SamplingConfigError):
         return frozenset()
     result = newest.certification
     whole = result.certified and result.complete
@@ -743,6 +754,8 @@ def warned_keys(
         match scope.kind:
             case "tier":
                 return scope.name in certified
+            case "sampling":
+                return scope.name in blocks
             case "node":
                 return scope.name in held and bindings[scope.name] in certified
             case "pass":

@@ -983,6 +983,24 @@ class TestTheUncertifiedWarning:
         assert "sampling.base.temperature" not in uncertified
         assert "tiers.strong.model" in uncertified
 
+    def test_a_newest_run_with_no_certification_warns_for_no_row(self, tmp_path):
+        """The older run is certified, and the newer run has no
+        certification, so the state is not certified."""
+        results = [CERTIFIED, None]
+        app = App(
+            tmp_path,
+            builds=Builds(
+                lambda: CertifyingRunner(
+                    results.pop(0) if len(results) > 1 else results[0]
+                )
+            ),
+        )
+        run_to_completion(app.client)
+        save(app.client, {"resilience.attempts": "2"})
+        run_to_completion(app.client)
+
+        assert self.warned(app) == ([], set())
+
 
 class TestTheCheck:
     """The check of a save runs the save's own check, writes nothing, and

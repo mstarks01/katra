@@ -43,7 +43,7 @@ from katra.model_tiers import (
 )
 from katra.objects import GCS_KEY_FILE_VAR, S3_KEY_FILES
 from katra.resilience import load_resilience
-from katra.sampling import SamplingConfigError
+from katra.sampling import SamplingConfigError, load_sampling
 from katra.settings_variables import deployment_variables, secret_vars
 from katra.sql_store import DATABASE_CREDENTIALS, DATABASES
 from katra.store_settings import (
@@ -348,6 +348,14 @@ def _tiers(**env: str):
     )
 
 
+def _sampling(*own: str):
+    """The shipped sampling, where each node override of ``own`` has its own
+    block, a copy of its tier's block."""
+    shipped = load_sampling(PROJECT_ROOT / "config" / "sampling.toml", env={})
+    nodes = {node: shipped.for_binding(node) for node in own}
+    return shipped.model_copy(update={"nodes": nodes})
+
+
 def _rows_of(keys, scope_kind: str, name: str) -> set[str]:
     return {
         key
@@ -360,10 +368,10 @@ class TestWarnedKeys:
     """The one reader of "a change warns that runs become uncertified"."""
 
     def test_no_run_warns_for_no_row(self):
-        assert warned_keys(None, _tiers()) == frozenset()
+        assert warned_keys(None, _tiers(), _sampling()) == frozenset()
 
     def test_a_certified_run_warns_for_each_row_of_its_selection(self):
-        warned = warned_keys(_newest(), _tiers())
+        warned = warned_keys(_newest(), _tiers(), _sampling())
 
         other_nodes = {
             key
@@ -377,24 +385,26 @@ class TestWarnedKeys:
         }
 
     def test_the_capability_reader_warns_for_a_run_that_reads_capabilities(self):
-        warned = warned_keys(_newest(("asvs",)), _tiers())
+        warned = warned_keys(_newest(("asvs",)), _tiers(), _sampling())
 
         assert pass_setting_key(CAPABILITY_READER_VAR) in warned
 
     def test_an_uncertified_node_stops_the_warning_of_its_binding(self):
-        warned = warned_keys(_newest(uncertified=(STRONG_NODE,)), _tiers())
+        warned = warned_keys(_newest(uncertified=(STRONG_NODE,)), _tiers(), _sampling())
 
         assert _rows_of(SCOPES, "tier", "base") <= warned
         assert not _rows_of(warned, "tier", "strong")
+        assert not _rows_of(warned, "sampling", "strong")
         assert "nodes.critic/stride.model" not in warned
         assert "nodes.extract.model" in warned
         for var in (ASSERTIONS_VAR, COMPACT_EXTRACTION_VAR):
             assert pass_setting_key(var) not in warned
 
     def test_an_unexercised_binding_stops_its_warning(self):
-        warned = warned_keys(_newest(unexercised=("base",)), _tiers())
+        warned = warned_keys(_newest(unexercised=("base",)), _tiers(), _sampling())
 
         assert not _rows_of(warned, "tier", "base")
+        assert not _rows_of(warned, "sampling", "base")
         assert _rows_of(SCOPES, "tier", "strong") <= warned
         assert pass_setting_key(ASSERTIONS_VAR) not in warned
 
@@ -404,13 +414,39 @@ class TestWarnedKeys:
         vendor, model = node_env_vars_for("critic/stride")
         tiers = _tiers(**{vendor: "openai", model: "gpt-5.6-sol"})
 
-        warned = warned_keys(_newest(uncertified=(STRONG_NODE,)), tiers)
+        warned = warned_keys(_newest(uncertified=(STRONG_NODE,)), tiers, _sampling())
 
         assert "nodes.critic/stride.model" not in warned
         assert _rows_of(SCOPES, "tier", "strong") <= warned
 
+    def test_a_tier_sampling_row_warns_for_an_inheriting_certified_override(self):
+        """The strong binding is uncertified, and the critic's override, which
+        uses the strong tier's sampling, is certified."""
+        vendor, model = node_env_vars_for("critic/stride")
+        tiers = _tiers(**{vendor: "openai", model: "gpt-5.6-sol"})
+        newest = _newest(uncertified=("analyze_stride_spoofing",))
+
+        warned = warned_keys(newest, tiers, _sampling())
+
+        assert _rows_of(SCOPES, "sampling", "strong") <= warned
+        assert not _rows_of(warned, "tier", "strong")
+        assert "nodes.critic/stride.model" in warned
+
+    def test_an_override_with_its_own_sampling_does_not_warn_for_the_tier(self):
+        vendor, model = node_env_vars_for("critic/stride")
+        tiers = _tiers(**{vendor: "openai", model: "gpt-5.6-sol"})
+        newest = _newest(uncertified=("analyze_stride_spoofing",))
+
+        warned = warned_keys(newest, tiers, _sampling("critic/stride"))
+
+        assert not _rows_of(warned, "sampling", "strong")
+        assert _rows_of(SCOPES, "sampling", "base") <= warned
+        assert "nodes.critic/stride.model" in warned
+
     def test_a_node_of_another_selection_warns_for_no_row(self):
-        warned = warned_keys(_newest(uncertified=("critic_asvs",)), _tiers())
+        warned = warned_keys(
+            _newest(uncertified=("critic_asvs",)), _tiers(), _sampling()
+        )
 
         assert warned == frozenset()
 
@@ -419,7 +455,7 @@ class TestWarnedKeys:
         vendor, model = node_env_vars_for("critic/asvs")
         tiers = _tiers(**{vendor: "openai", model: "gpt-5.6-sol"})
 
-        warned = warned_keys(_newest(), tiers)
+        warned = warned_keys(_newest(), tiers, _sampling())
 
         assert "nodes.critic/asvs.model" not in warned
         assert "nodes.critic/stride.model" in warned

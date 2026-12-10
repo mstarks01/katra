@@ -309,7 +309,7 @@ _SAMPLING_FILE = "config/sampling.toml"
 
 def _sampling_source(binding: Binding, sampling: SamplingConfig) -> str:
     """Where a binding's sampling is set, for an error message."""
-    if binding in sampling.nodes:
+    if sampling.tier_block_of(binding) is None:
         return f'{_SAMPLING_FILE} nodes."{binding}"'
     return _SAMPLING_FILE
 
