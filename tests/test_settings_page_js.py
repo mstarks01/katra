@@ -268,7 +268,9 @@ def test_the_page_has_words_for_each_shared_side():
 
 def test_one_line_for_each_framework_whatever_its_nodes_share():
     """A framework whose two analysis nodes share different sides with its
-    critic still gets one line, with the words of each side."""
+    critic still gets one line, with the words of each side. A side that the
+    page does not know gets general words and never the loader's message,
+    which starts with a server path."""
     _run(r"""
 eval(scriptText + `
 const lines = breachLines([
@@ -280,7 +282,12 @@ assert.deepStrictEqual(lines, [
   "analyze/stride and critic/stride run models from one source vendor. analyze/stride/spoofing and critic/stride may share a source vendor: the source vendor of one model is not known. Give critic/stride an override, or set review independence to shared.",
   "analyze/asvs and critic/asvs run on one model. Give critic/asvs an override, or set review independence to shared.",
 ]);
-assert.deepStrictEqual(rowLines({ message: "The loader's words.", breaches: [{ framework: "asvs", analysis: "a", critic: "c", shared: "a new side" }] }), ["The loader's words."]);
+for (const side of ["a new side", "toString", "__proto__"]) {
+  assert.deepStrictEqual(
+    rowLines({ message: "/srv/config/model_tiers.toml: (root): the loader's words", breaches: [{ framework: "asvs", analysis: "analyze/asvs", critic: "critic/asvs", shared: side }] }),
+    ["analyze/asvs and critic/asvs are not independent. Give critic/asvs an override, or set review independence to shared."],
+  );
+}
 `);
 """)
 
