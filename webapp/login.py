@@ -189,6 +189,7 @@ _IMAGE_FILE_ROUTES: tuple[tuple[str, str, Verb], ...] = (
     ("GET", "/files/{file_id}/reading", "read"),
     ("GET", "/workspace/files/{file_id}/readings", "read"),
     ("POST", "/workspace/files/{file_id}/read", "change"),
+    ("POST", "/workspace/files/{file_id}/read-again", "change"),
     ("POST", "/workspace/files/{file_id}/readings", "change"),
     ("PUT", "/workspace/files/{file_id}/readings/{reading_id}", "change"),
     ("POST", "/workspace/files/{file_id}/readings/{reading_id}/confirm", "change"),

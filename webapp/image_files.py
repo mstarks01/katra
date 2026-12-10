@@ -262,8 +262,8 @@ def form_image_fields(current: Current) -> dict[str, object]:
 #: so a restart keeps it.
 ImageState = Literal["unread", "reading", "failed", "read"]
 #: What a start asks for: the first reading of an image, a reading after a
-#: failure ("Read again" of the analysis form), or a new draft beside the
-#: reading that an Owner File holds ("Read again" of the Files review).
+#: failure ("Read again" of a failed image), or a new draft beside the
+#: reading that an Owner File holds ("Read again" of a read file).
 StartKind = Literal["first", "retry", "again"]
 
 #: **The one start rule** of a reading: the states of an image that each
@@ -491,6 +491,12 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
         the review page asks for it when it opens."""
         return await start_file_reading(file_id, request, "first")
 
+    @app.post("/workspace/files/{file_id}/read-again")
+    async def read_file_again(file_id: str, request: Request) -> Response:
+        """Read an image file again after its reading failed. A file that
+        holds a reading reads nothing here."""
+        return await start_file_reading(file_id, request, "retry")
+
     @app.post("/workspace/files/{file_id}/readings")
     async def read_again(file_id: str, request: Request) -> Response:
         """Read the image again into a draft beside the confirmed reading. A
@@ -596,9 +602,10 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
                     logger.error("a reading failed (%s)", type(exc).__name__)
                     await keep_outcome(entry, key, owner, _READING_FAULT)
         finally:
-            # A cancel, or a fault of the call, still ends the entry. The
-            # release of the turn does not suspend, so no request runs between
-            # the delete of a removed row and the end of the entry.
+            # A cancel, or a fault of the call, still ends the entry. The last
+            # check of ``removed`` in keep_outcome, the release of the turn and
+            # this delete run with no await between them, so a remove during
+            # the run sees the entry, and the run deletes the row it wrote.
             del readings.running[key]
 
     async def keep_outcome(
@@ -606,19 +613,21 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
     ) -> None:
         """Keep the outcome of the reading of ``key`` in the store: the
         failure of its image, or the end of its stored image once its row is
-        kept. Each write runs to its end on a cancel too."""
+        kept. A remove of the image can arrive during each write, so the
+        last step checks ``removed`` again and deletes the row of a removed
+        image. Each write runs to its end on a cancel too."""
         with anyio.CancelScope(shield=True):
-            if entry.removed:
-                if isinstance(outcome, ReadingRow):
-                    await delete_removed(key, owner)
-            elif entry.file:
+            if entry.file:
                 await store.set_file_read_failure(
                     key, owner, outcome if isinstance(outcome, str) else None
                 )
-            elif isinstance(outcome, str):
+            elif isinstance(outcome, str) and not entry.removed:
                 await store.fail_direct_image(key, owner, outcome)
             elif isinstance(outcome, ReadingRow):
-                await store.remove_direct_image(key, owner)
+                if not entry.removed:
+                    await store.remove_direct_image(key, owner)
+                if entry.removed:
+                    await delete_removed(key, owner)
 
     async def delete_removed(reading_id: str, owner: str) -> None:
         """Delete the row of a reading that the form removed during its call.

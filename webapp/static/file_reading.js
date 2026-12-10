@@ -75,10 +75,15 @@
 
   // The notice that the next draw shows, once the reading ends.
   let after = "";
+  // Whether the page shows a failed reading: its "Read again" then reads
+  // only a failed image, so a page that another tab made stale reads no
+  // second time.
+  let failed = false;
 
   // Show the state of the file's reading. A stored image starts its first
   // reading; a reading in progress asks again after ASK_EVERY_MS.
   const showState = async (view) => {
+    failed = view.state === "failed";
     if (view.state === "unread") {
       const started = await readingRequest("POST", `${fileBase}/read`, undefined, "The service did not start the reading.");
       if (started.error) {
@@ -121,7 +126,8 @@
     if (busy) return;
     setBusy(true);
     show("reading-problem", "");
-    const read = await readingRequest("POST", base, undefined, "The service did not read the image again.");
+    const url = failed ? `${fileBase}/read-again` : base;
+    const read = await readingRequest("POST", url, undefined, "The service did not read the image again.");
     if (read.error) {
       setBusy(false);
       show("reading-problem", read.error);

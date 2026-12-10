@@ -412,7 +412,7 @@ def test_every_write_route_refuses_a_request_that_is_not_same_origin(client):
         for method in sorted(getattr(route, "methods", None) or ())
         if ROUTES[(method, route.path)].needs_same_origin(method)
     ]
-    assert len(writes) == 71, writes
+    assert len(writes) == 72, writes
     for method, path in writes:
         response = client.request(
             method, path, json={}, headers={"Sec-Fetch-Site": "cross-site"}
@@ -451,6 +451,7 @@ NO_BODY = {
     ("DELETE", "/teams/{team_id}/members/{owner_id}"),
     ("DELETE", "/workspace/files/{file_id}"),
     ("POST", "/workspace/files/{file_id}/read"),
+    ("POST", "/workspace/files/{file_id}/read-again"),
     ("POST", "/workspace/files/{file_id}/readings"),
     ("POST", "/workspace/readings/{reading_id}/read"),
     ("POST", "/workspace/readings/{reading_id}/read-again"),
