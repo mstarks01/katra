@@ -189,7 +189,8 @@ eval(scriptText + `
   assert.strictEqual(changeText(key, "k", "set"), "Anthropic API key: saved");
   assert.strictEqual(changeText(key, "k", "replaced"), "Anthropic API key: replaced");
   assert.strictEqual(changeText(key, null, "removed"), "Anthropic API key: deleted");
-  assert.strictEqual(changeText(key, "k", "toString"), "Anthropic API key: changed");
+  assert.strictEqual(changeText(key, "k", "toString"), null);
+  assert.strictEqual(changeText(key, null, undefined), null);
   assert(!changeText(key, "a-typed-key", "set").includes("a-typed-key"));
 
   checked = { uncertified: ["tiers.base.vendor"], key_changes: {}, deletions: [

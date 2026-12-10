@@ -390,16 +390,21 @@ def _hidden_change(old: str | None, new: str | None) -> HiddenChange:
     return "replaced"
 
 
+#: What an Audit Record says of one changed row: its value before and after
+#: the save, or only :data:`HiddenChange`.
+RecordedChange = HiddenChange | dict[str, str | None]
+
+
 def settings_changes(
     before: Mapping[str, str], after: Mapping[str, str]
-) -> dict[str, object]:
+) -> dict[str, RecordedChange]:
     """Each variable whose row a save changes, for its Audit Record (ADR
     0145). The record never holds more than the page shows
     (:func:`~webapp.settings_view.shown_value`): it holds the value before
     and after the save (``old`` and ``new``) where the page shows both, and
     else only ``set``, ``replaced`` or ``removed``. So a key, a password in a
     database URL and an unknown row never reach the record."""
-    changes: dict[str, object] = {}
+    changes: dict[str, RecordedChange] = {}
     for var in sorted(before.keys() | after.keys()):
         old, new = before.get(var), after.get(var)
         if old == new:
@@ -458,15 +463,13 @@ def _audit_form(values: Mapping[str, str], sealed: Collection[str]) -> dict[str,
 class _Passed(Generic[BuiltT]):
     """A check that passed: the value that it built, the rows that the save
     leaves, the keys that it keeps, each stored key that it deletes, and the
-    rows before and after the save in the form that
-    :func:`settings_changes` reads."""
+    change of each row for its Audit Record (:func:`settings_changes`)."""
 
     built: BuiltT
     plan: _Plan
     kept: frozenset[str]
     deletions: tuple[Deletion, ...]
-    before: dict[str, str]
-    after: dict[str, str]
+    changes: dict[str, RecordedChange]
 
 
 async def _check(
@@ -526,7 +529,8 @@ async def _check(
     after = _audit_form(plan.values, kept - plan.new_secrets) | dict.fromkeys(
         kept & plan.new_secrets, "new"
     )
-    return _Passed(built, plan, kept, deletions, before, after)
+    changes = settings_changes(before, after)
+    return _Passed(built, plan, kept, deletions, changes)
 
 
 async def check_save(
@@ -548,10 +552,10 @@ async def check_save(
         return passed
     secrets = secret_vars()
     key_changes = {
-        key: _hidden_change(passed.before.get(var), passed.after.get(var))
+        key: change
         for key in save.changes
         if (var := SETTINGS[key].variable) in secrets
-        and passed.before.get(var) != passed.after.get(var)
+        and isinstance(change := passed.changes.get(var), str)
     }
     return Checked(
         tuple(key for key in save.changes if SETTINGS[key].uncertifies),
@@ -606,7 +610,7 @@ async def apply_save(
         if save.confirmed_deletions != deleted:
             return SaveRefused((Refusal(None, _unconfirmed(passed.deletions)),))
         plan, kept = passed.plan, passed.kept
-        changes = settings_changes(passed.before, passed.after)
+        changes = passed.changes
         writes = _writes(stored, plan, kept)
         new_keys = plan.new_secrets & kept
         key = None

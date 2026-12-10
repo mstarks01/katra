@@ -1336,7 +1336,8 @@ save bar names the key setting and never the key.
 against the value rule, and each key against the rule of a secret
 ([File permissions](Configuration.md#file-permissions)). Then it builds a test
 Deployment from the new settings with the loaders that the startup uses. No
-check calls a provider. When a check fails, the app changes nothing, and the page lists one
+check calls a provider. The check refuses a key for a vendor that no tier and
+no override uses after the save, on the row of the key. When a check fails, the app changes nothing, and the page lists one
 message for each refusal. A message names the setting and the rule, and never
 repeats the value.
 

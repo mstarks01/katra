@@ -915,13 +915,13 @@ function showRefusal(response, payload) {
   showErrors(errors);
 }
 
-// What the confirmation of a save shows of a value. A key shows only what the
-// check says the save does to its row (settings_save.HiddenChange), never a
-// value.
+// What the confirmation of a save shows of a value, or null for a key row that
+// the save does not change. A key shows only what the check says the save does
+// to its row (settings_save.HiddenChange), never a value.
 const keyWords = { set: "saved", replaced: "replaced", removed: "deleted" };
 const valueText = (row, value) => (value == null || value === "" ? row.unset ?? "Not set" : shownText(row, value));
 function changeText(row, value, keyChange) {
-  if (row.secret) return `${row.label}: ${Object.hasOwn(keyWords, keyChange) ? keyWords[keyChange] : "changed"}`;
+  if (row.secret) return Object.hasOwn(keyWords, keyChange) ? `${row.label}: ${keyWords[keyChange]}` : null;
   return `${row.label}: ${valueText(row, row.value)} → ${valueText(row, value === null ? row.shipped : value)}`;
 }
 
@@ -939,8 +939,9 @@ const deletionText = (item) => (item.vendor
 // words of "uncertified" are the row's own note.
 function confirmSave(sentChanges, sentRemovals, checked) {
   const uncertified = new Set(checked.uncertified);
-  const items = [...sentChanges].map(([key, value]) => h("li", {}, changeText(rowOf(key), value, checked.key_changes[key]),
-    uncertified.has(key) ? h("small", { class: "hint effect" }, rowOf(key).note) : null));
+  const items = [...sentChanges].map(([key, value]) => [key, changeText(rowOf(key), value, checked.key_changes[key])])
+    .filter(([, text]) => text !== null)
+    .map(([key, text]) => h("li", {}, text, uncertified.has(key) ? h("small", { class: "hint effect" }, rowOf(key).note) : null));
   for (const key of sentRemovals) items.push(h("li", {}, "Remove the line ", h("code", {}, key)));
   const deletes = checked.deletions.length > 0;
   return confirmAction({
