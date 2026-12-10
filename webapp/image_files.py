@@ -294,6 +294,12 @@ def starts(kind: StartKind, state: ImageState, failure: ReadingRefusal | None) -
     return state != "failed" or (failure is not None and failure.retry)
 
 
+def read_again_kind(state: ImageState) -> StartKind:
+    """The start that "Read again" of a Files image in ``state`` sends: a new
+    draft beside the reading of a read file, else a retry."""
+    return "again" if state == "read" else "retry"
+
+
 def failure_view(failure: ReadingRefusal) -> dict[str, object]:
     """The fields of a failed reading in the answer of its state: the
     message, and whether "Read again" may read the image again. The page
@@ -485,10 +491,9 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
         while a reading runs."""
         shown: dict[str, object] = {"message": None, "retry": None}
         if state != "reading" and failure is not None:
-            again: StartKind = "again" if state == "read" else "retry"
             shown = {
                 "message": failure.message,
-                "retry": starts(again, state, failure),
+                "retry": starts(read_again_kind(state), state, failure),
             }
         return {
             "state": state,
