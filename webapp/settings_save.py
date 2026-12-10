@@ -92,7 +92,7 @@ from webapp.settings_page import (
     REVIEW_INDEPENDENCE_KEY,
     SETTINGS,
     node_setting_key,
-    row_anchor,
+    row_path,
     sampling_key,
     section_place,
     tier_setting_key,
@@ -444,7 +444,7 @@ def build_failure(error: ConfigError) -> tuple[str, RepairPlace | None]:
     )
     key = _refusal_of(error).key
     if key is not None:
-        place = ("the setting on the Settings page", f"/settings#{row_anchor(key)}")
+        place = ("the setting on the Settings page", row_path(key))
     return words, place
 
 

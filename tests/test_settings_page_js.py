@@ -33,10 +33,10 @@ class Node {
   addEventListener(name, listener) { this.listeners[name] = listener; }
 }
 const rows = [
-  { key: "tiers.base.vendor", section: "models", part: "tiers", label: "Base tier vendor", value: "anthropic",
+  { key: "tiers.base.vendor", anchor: "setting-tiers-base-vendor", section: "models", part: "tiers", label: "Base tier vendor", value: "anthropic",
     shipped: "anthropic", source: "page", mark: "changes", options: ["anthropic", "openai"],
     labels: { anthropic: "Anthropic", openai: "OpenAI" } },
-  { key: "credentials.anthropic.api_key", section: "access", part: "vendors", label: "Anthropic API key",
+  { key: "credentials.anthropic.api_key", anchor: "setting-credentials-anthropic-api_key", section: "access", part: "vendors", label: "Anthropic API key",
     value: null, shipped: null, source: "page", mark: "changes", secret: true,
     key_saved: false, vendor: "anthropic", modes: ["api_key"] },
 ];
@@ -314,12 +314,12 @@ assert.strictEqual(error({ unset: "None" }, ""), null);
 #: The page data of a save-error test: two rows that the tier grid draws, and
 #: a review-independence row that no part draws.
 _TWO_ROWS = """{ rows: [
-  { key: "tiers.base.vendor", section: "models", part: "tiers", label: "Base tier vendor", value: "anthropic",
+  { key: "tiers.base.vendor", anchor: "setting-tiers-base-vendor", section: "models", part: "tiers", label: "Base tier vendor", value: "anthropic",
     shipped: "anthropic", source: "page", mark: "changes", options: ["anthropic", "openai"],
     labels: { anthropic: "Anthropic", openai: "OpenAI" } },
-  { key: "tiers.base.model", section: "models", part: "tiers", label: "Base tier model", value: "claude-opus-5",
+  { key: "tiers.base.model", anchor: "setting-tiers-base-model", section: "models", part: "tiers", label: "Base tier model", value: "claude-opus-5",
     shipped: null, source: "page", mark: "changes" },
-  { key: "tiers.review_independence", section: "models", part: "nodes", label: "Review independence",
+  { key: "tiers.review_independence", anchor: "setting-tiers-review_independence", section: "models", part: "nodes", label: "Review independence",
     value: "shared", source: "file", mark: "changes", options: ["shared", "distinct_model"] },
 ] }"""
 

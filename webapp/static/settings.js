@@ -1274,7 +1274,7 @@ function banners() {
     banner.append(
       h("b", {}, "Katra is not ready. "),
       `${words} No analysis can run until you correct it.`,
-      ...(place ? [h("div", {}, "Open ", h("a", { id: "repair", href: place.path }, place.words), " and correct it.")] : []),
+      ...(place ? [h("div", {}, "Open ", h("a", { id: "repair-link", href: place.path }, place.words), " and correct it.")] : []),
       h("details", {}, h("summary", {}, "The message of the error"), h("code", {}, SETTINGS.error)),
     );
   }

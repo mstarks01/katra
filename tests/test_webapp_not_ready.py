@@ -33,7 +33,7 @@ from webapp.login import SESSION_COOKIE
 from webapp.main import create_app, diagnostic_page
 from webapp.settings_page import (
     REVIEW_INDEPENDENCE_KEY,
-    row_anchor,
+    row_path,
     sampling_key,
     section_path,
 )
@@ -237,7 +237,7 @@ class TestTheDiagnostic:
         error = ProviderAuthError("vendor 'openai' needs KATRA_OPENAI_API_KEY")
         page = diagnostic_page(not_built(error), {}).html
         assert "A credential of a vendor is missing" in page
-        assert 'id="repair" href="/settings#access"' in page
+        assert 'id="repair-link" href="/settings#access"' in page
         assert "<details" in page and "<details open" not in page
         assert "KATRA_OPENAI_API_KEY" in page.split("<details")[1]
 
@@ -245,9 +245,7 @@ class TestTheDiagnostic:
         error = SamplingRefused("base", "temperature", "the model refuses it")
         _, place = build_failure(error)
         assert place is not None
-        assert place[1] == "/settings#" + row_anchor(
-            sampling_key("base", "temperature")
-        )
+        assert place[1] == row_path(sampling_key("base", "temperature"))
 
     @pytest.mark.parametrize(
         ("error", "path"),
@@ -287,7 +285,7 @@ class TestTheDiagnostic:
         words, place = build_failure(error)
         assert "review independence" in words
         assert place is not None
-        assert place[1] == "/settings#" + row_anchor(REVIEW_INDEPENDENCE_KEY)
+        assert place[1] == row_path(REVIEW_INDEPENDENCE_KEY)
 
     def test_a_variable_shows_its_presence_never_its_value(self, tiers):  # noqa: F811
         error = ProviderAuthError("vendor 'vertex' needs KATRA_VERTEX_PROJECT")

@@ -691,7 +691,7 @@ def diagnostic_page(state: Startup, env: Mapping[str, str]) -> RenderedPage:
     repair = (
         ""
         if place is None
-        else f'<p>Open <a id="repair" href="{escape(place[1])}">'
+        else f'<p>Open <a id="repair-link" href="{escape(place[1])}">'
         f"{escape(place[0])}</a> and correct it.</p>"
     )
     return render(

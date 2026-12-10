@@ -121,6 +121,11 @@ def section_path(name: Section) -> str:
     return f"/settings#{name}"
 
 
+def row_path(key: str) -> str:
+    """The path of the row ``key`` on the Settings page."""
+    return f"/settings#{row_anchor(key)}"
+
+
 def section_place(name: Section) -> tuple[str, str]:
     """The words and the path of a link to the section ``name`` of the
     Settings page."""
