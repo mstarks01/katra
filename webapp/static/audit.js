@@ -128,15 +128,9 @@
     const record = new URLSearchParams(filter).get("record");
     el("audit-one-text").textContent = record ? `The list shows Audit Record ${record} only.` : "";
     el("audit-one").hidden = !record;
-    const list = el("audit-list");
-    list.replaceChildren(...data.records.slice().reverse().map(line));
-    if (!data.records.length) {
-      const empty = node("tr");
-      const cell = node("td", "No record matches the filter.", "muted");
-      cell.colSpan = 8;
-      empty.append(cell);
-      list.append(empty);
-    }
+    el("audit-list").replaceChildren(...data.records.slice().reverse().map(line));
+    el("audit-table").hidden = !data.records.length;
+    el("audit-empty").hidden = Boolean(data.records.length);
     show("audit-more", data.more ? `The list shows the newest ${data.records.length} records. The export holds each record of the filter.` : "");
   };
 

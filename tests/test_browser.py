@@ -10781,6 +10781,39 @@ def test_the_tabs_and_the_teams_fit_a_phone_width(account_pages):
     assert widths[1] <= widths[2]
 
 
+def test_delete_the_team_has_one_place_on_each_team_row(account_pages):
+    """At each width, "Delete the Team" has the same place on each Team row.
+    A long name wraps beside the buttons and does not push them."""
+    page, _, _ = account_pages
+    _make_team(page, "Payments")
+    _make_team(page, "Platform security and incident response")
+    places = """() => [...document.querySelectorAll("#teams .team")].map((row) => {
+      const remove = [...row.querySelectorAll("button")]
+        .find((button) => button.textContent === "Delete the Team");
+      const box = remove.getBoundingClientRect();
+      return [box.left, box.top - row.getBoundingClientRect().top];
+    })"""
+    for width in (1280, 390):
+        page.set_viewport_size({"width": width, "height": 900})
+        short, long = page.evaluate(places)
+        assert short == long, f"at {width} px"
+        assert page.evaluate("document.documentElement.scrollWidth") <= width
+
+
+def test_an_audit_filter_with_no_match_shows_only_its_sentence(account_pages):
+    """A filter that no Audit Record matches hides the table, so no empty
+    header shows and the keyboard does not stop on an empty table."""
+    page, _, _ = account_pages
+    page.goto("/audit?since=2000-01-01T00:00:00Z&until=2000-01-02T00:00:00Z")
+    page.locator("#audit-empty").wait_for()
+    assert page.locator("#audit-table").is_hidden()
+    page.fill("#filter-since", "")
+    page.fill("#filter-until", "")
+    page.click("#audit-filters button[type=submit]")
+    page.locator("#audit-table").wait_for()
+    assert page.locator("#audit-empty").is_hidden()
+
+
 def test_an_empty_tab_shows_only_its_sentence(account_pages):
     """A tab or a filter with no row hides its table, so no empty header shows
     and the keyboard does not stop on an empty table."""

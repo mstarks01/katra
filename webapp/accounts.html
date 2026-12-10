@@ -29,10 +29,11 @@
   .new-team { margin-top:16px; max-width:36rem; }
   .teams { list-style:none; margin:16px 0 0; padding:0; border-top:1px solid var(--line); }
   .team { padding:14px 0; border-bottom:1px solid var(--line); }
-  .team-head { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; }
-  .team-head .team-name { margin:0; font-size:16px; overflow-wrap:anywhere; }
-  .team-head .danger { margin-left:auto; }
-  .team-head .rename { flex:1 1 20rem; max-width:36rem; }
+  .team-head { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:start; gap:8px 12px; }
+  .team-title { display:flex; align-items:baseline; gap:8px 12px; min-width:0; }
+  .team-title .team-name { margin:0; min-width:0; font-size:16px; overflow-wrap:anywhere; }
+  .team-title button { flex:none; }
+  .team-head .rename { max-width:36rem; }
   .team-facts { display:grid; grid-template-columns:7rem minmax(0,1fr); gap:6px 12px; margin:10px 0 0; font-size:14px; }
   .team-facts dt { color:var(--muted); }
   .team-facts dd { margin:0; overflow-wrap:anywhere; }
