@@ -84,8 +84,8 @@ job store, and each key as a ciphertext under the secret key. The first saved
 key makes the secret key, `secret.key` in `~/.config/katra/`, with mode
 `0600`: back the file up. The page never shows a key again. It says "Key
 saved". The next analysis uses the new settings, with no restart. A save that
-leaves no tier on a vendor deletes the key of that vendor, and the page tells
-you before the save. A vendor that needs an optional extra, such as Bedrock,
+leaves no tier on a vendor deletes the key of that vendor. The confirmation of
+the save names the key, and the save runs only after you confirm the deletion. A vendor that needs an optional extra, such as Bedrock,
 needs it before the save: see the section of the vendor below.
 [Configuration](Configuration.md#the-secret-key) gives the rules of the secret
 key.

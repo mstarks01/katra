@@ -1,5 +1,6 @@
 """Offline checks of the Settings script: a pending edit while a save is in
-flight, the reset of the lost secrets, and the keys the script never spells."""
+flight, the confirmation of a save, the reset of the lost secrets, and the
+keys the script never spells."""
 
 from __future__ import annotations
 
@@ -55,6 +56,11 @@ ids.settings.textContent = JSON.stringify(settings);
 const layout = ids["settings-sections"];
 ids["save-errors"].hidden = true;
 globalThis.Node = Node;
+globalThis.ResizeObserver = class { observe() {} };
+// The confirmation of a save (confirm_dialog.js): each question lands in
+// `asked`, and the person confirms it.
+const asked = [];
+globalThis.confirmAction = async (question) => { asked.push(question); return true; };
 globalThis.document = {
   getElementById: (id) => ids[id],
   createElement: (tag) => new Node(tag),
@@ -95,7 +101,8 @@ def test_inactive_edit_stays_visible_and_pending_after_save():
     _run(r"""
 let resolveSave;
 let sent;
-globalThis.fetch = (_url, request) => {
+globalThis.fetch = (url, request) => {
+  if (url === "/settings/check") return Promise.resolve({ ok: true, json: async () => ({ uncertified: [], deletions: [] }) });
   sent = JSON.parse(request.body);
   return new Promise((resolve) => { resolveSave = resolve; });
 };
@@ -111,10 +118,13 @@ eval(scriptText + `
   assert(text(item).includes("stays pending"));
   assert(!text(item).includes("private-key"));
   const pendingSave = save();
+  while (!sent) await new Promise((resolve) => setImmediate(resolve));
+  assert.strictEqual(asked.length, 1);
   assert.strictEqual(layout.inert, true);
   assert.strictEqual(document.getElementById("unknown-lines").inert, true);
   assert.strictEqual(document.getElementById("save-changes").disabled, true);
   assert.deepStrictEqual(sent.changes, { "tiers.base.vendor": "openai" });
+  assert.deepStrictEqual(sent.confirmed_deletions, []);
   resolveSave({ ok: true, json: async () => ({ settings: {
     ...${JSON.stringify(settings)}, revision: 2, rows: ${JSON.stringify(rows)}.map((row) =>
       row.key === "tiers.base.vendor" ? { ...row, value: "openai" } : row),
@@ -154,6 +164,58 @@ eval(scriptText + `
   await save();
   assert(shown().includes("A setting is not valid."), shown());
   assert(!shown().includes("5"), shown());
+})().catch((error) => { console.error(error); process.exitCode = 1; });
+`);
+""")
+
+
+def test_the_confirmation_states_each_change_and_only_the_checked_effects():
+    """The confirmation lists each change as its old and its new value, and a
+    key only as saved, replaced or deleted. It states an effect only where the
+    answer of the check names it: "uncertified" beside its change, and a box
+    to tick for each key that the save deletes. The save names those keys."""
+    _run(r"""
+const sent = [];
+let checked;
+globalThis.fetch = async (url, request) => {
+  sent.push([url, JSON.parse(request.body)]);
+  return url === "/settings/check"
+    ? { ok: true, json: async () => checked }
+    : { ok: false, status: 409, json: async () => ({ message: "Reload the page." }) };
+};
+eval(scriptText + `
+(async () => {
+  const key = rowOf("credentials.anthropic.api_key");
+  assert.strictEqual(changeText(key, "k"), "Anthropic API key: saved");
+  assert.strictEqual(changeText({ ...key, key_saved: true }, "k"), "Anthropic API key: replaced");
+  assert.strictEqual(changeText(key, null), "Anthropic API key: deleted");
+
+  checked = { uncertified: ["tiers.base.vendor"], deletions: [
+    { variable: "KATRA_ANTHROPIC_API_KEY_FILE", label: "anthropic api key", vendor: "anthropic" }] };
+  change(rowOf("tiers.base.vendor"), "openai");
+  await save();
+  const [deleting] = asked;
+  const listed = text(deleting.details[0]);
+  assert(listed.includes("Base tier vendor: anthropic → openai"), listed);
+  assert(listed.includes("Makes each run uncertified"), listed);
+  assert(text(deleting.details[1]).includes("No tier and no override uses anthropic after this save"));
+  assert.deepStrictEqual(deleting.checks, ["Delete the saved anthropic api key"]);
+  assert.strictEqual(deleting.action, "Save and delete");
+  assert.strictEqual(deleting.danger, true);
+  assert.deepStrictEqual(sent.map(([url]) => url), ["/settings/check", "/settings"]);
+  assert.strictEqual(sent[0][1].confirmed_deletions, undefined);
+  assert.deepStrictEqual(sent[1][1].confirmed_deletions, ["KATRA_ANTHROPIC_API_KEY_FILE"]);
+  assert.deepStrictEqual(sent[1][1].changes, sent[0][1].changes);
+
+  checked = { uncertified: [], deletions: [] };
+  await save();
+  const plain = asked[1];
+  assert(!text(plain.details[0]).includes("uncertified"));
+  assert.strictEqual(plain.details.length, 1);
+  assert.deepStrictEqual(plain.checks, []);
+  assert.strictEqual(plain.final, "");
+  assert.strictEqual(plain.action, "Save");
+  assert.strictEqual(plain.danger, false);
 })().catch((error) => { console.error(error); process.exitCode = 1; });
 `);
 """)

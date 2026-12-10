@@ -1011,6 +1011,24 @@ summary:hover {
 .confirm-dialog .dialog-actions {
   margin-top:20px
 }
+.confirm-dialog ul {
+  margin:0 0 12px;
+  padding-left:20px
+}
+.confirm-dialog li {
+  margin-bottom:6px;
+  overflow-wrap:anywhere
+}
+.confirm-checks label {
+  display:flex;
+  align-items:flex-start;
+  gap:8px;
+  margin-bottom:8px;
+  font-weight:600
+}
+.confirm-checks input {
+  margin-top:4px
+}
 .dialog-actions {
   display:flex;
   flex-wrap:wrap;

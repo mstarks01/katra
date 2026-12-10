@@ -175,13 +175,19 @@ def age_the_sessions(store) -> None:
     asyncio.run(age())
 
 
-def save(client, changes=None, remove=(), rev=None):
+def save(client, changes=None, remove=(), rev=None, confirmed=(), path="/settings"):
     body = {
         "revision": revision(client) if rev is None else rev,
         "changes": changes or {},
         "remove": list(remove),
+        "confirmed_deletions": list(confirmed),
     }
-    return client.post("/settings", json=body, headers=SAME_ORIGIN)
+    return client.post(path, json=body, headers=SAME_ORIGIN)
+
+
+def check(client, changes=None, rev=None):
+    """The check of a save of ``changes``, which writes nothing."""
+    return save(client, changes, rev=rev, path="/settings/check")
 
 
 class TestASaveThatPasses:
@@ -845,14 +851,145 @@ class TestAKeySave:
     def test_a_save_that_leaves_no_tier_on_the_vendor_deletes_its_key(self, tmp_path):
         app = App(tmp_path)
 
-        saved = save(
-            app.client,
-            {"tiers.strong.vendor": "vertex", "tiers.strong.model": "gemini-2.5-pro"},
-        )
+        saved = save(app.client, LEAVE_ANTHROPIC, confirmed=[ANTHROPIC])
 
         assert saved.status_code == 200, saved.text
         assert set(app.stored().ciphertexts) == {OPENAI}
         assert app.changed()[-1][ANTHROPIC] == "removed"
+
+    @pytest.mark.parametrize("confirmed", [[], [OPENAI], [ANTHROPIC, OPENAI]])
+    def test_a_save_that_does_not_confirm_exactly_its_deletions_writes_nothing(
+        self, tmp_path, confirmed
+    ):
+        app = App(tmp_path)
+
+        refused = save(app.client, LEAVE_ANTHROPIC, confirmed=confirmed)
+
+        assert refused.status_code == 422, refused.text
+        [error] = refused.json()["errors"]
+        assert error["key"] is None
+        assert "deletes the saved anthropic api key" in error["message"]
+        stored = app.stored()
+        assert stored.revision == 1
+        assert set(stored.ciphertexts) == {ANTHROPIC, OPENAI}
+
+    def test_a_save_that_deletes_no_key_refuses_a_confirmed_deletion(self, tmp_path):
+        app = App(tmp_path)
+
+        refused = save(app.client, {"resilience.attempts": "2"}, confirmed=[OPENAI])
+
+        assert refused.status_code == 422, refused.text
+        assert "deletes no saved key" in refused.text
+        assert app.stored().revision == 1
+
+
+#: The changes that leave no tier and no override on anthropic.
+LEAVE_ANTHROPIC = {
+    "tiers.strong.vendor": "vertex",
+    "tiers.strong.model": "gemini-2.5-pro",
+}
+
+
+class TestTheCheck:
+    """The check of a save runs the save's own check, writes nothing, and
+    gives the effects of the changes."""
+
+    def test_it_writes_nothing_and_builds_no_cell(self, tmp_path):
+        app = App(tmp_path)
+
+        checked = check(app.client, LEAVE_ANTHROPIC)
+
+        assert checked.status_code == 200, checked.text
+        stored = app.stored()
+        assert stored.revision == 1
+        assert set(stored.ciphertexts) == {ANTHROPIC, OPENAI}
+        assert app.changed() == []
+        assert app.client.get("/settings").status_code == 200
+        assert len(app.builds.models) == 2
+
+    def test_each_key_of_a_vendor_that_no_tier_uses_is_a_deletion(self, tmp_path):
+        """A deletion names the vendor that no tier and no override uses
+        after the save (``_unused_keys``)."""
+        app = App(tmp_path)
+
+        checked = check(app.client, LEAVE_ANTHROPIC).json()
+
+        assert checked["deletions"] == [
+            {"variable": ANTHROPIC, "label": "anthropic api key", "vendor": "anthropic"}
+        ]
+
+    def test_a_key_that_an_override_vendor_keeps_is_no_deletion(self, tmp_path):
+        app = App(tmp_path)
+
+        checked = check(
+            app.client,
+            {
+                **LEAVE_ANTHROPIC,
+                "nodes.critic/stride.vendor": "anthropic",
+                "nodes.critic/stride.model": "claude-opus-5",
+            },
+        ).json()
+
+        assert checked["deletions"] == []
+
+    @pytest.mark.parametrize(
+        "key",
+        [
+            "sampling.base.temperature",
+            "sampling.strong.thinking",
+            "nodes.critic/stride.model",
+            "resilience.attempts",
+            "tiers.base.model",
+            "tiers.review_independence",
+        ],
+    )
+    def test_a_change_makes_each_run_uncertified_where_its_setting_says(
+        self, tmp_path, key
+    ):
+        """``uncertified`` holds each change whose
+        :attr:`~webapp.settings_page.Setting.uncertifies` is true, the fact
+        that the row's note reads too."""
+        from webapp.settings_page import SETTINGS
+
+        app = App(tmp_path)
+        values = {
+            "sampling.base.temperature": "0.5",
+            "sampling.strong.thinking": "medium",
+            "nodes.critic/stride.model": "gpt-5.6-sol",
+            "resilience.attempts": "2",
+            "tiers.base.model": OTHER_MODEL,
+            "tiers.review_independence": "shared",
+        }
+        changes = {key: values[key]}
+        if key.startswith("nodes."):
+            changes["nodes.critic/stride.vendor"] = "openai"
+
+        checked = check(app.client, changes)
+
+        assert checked.status_code == 200, checked.text
+        expected = [changed for changed in changes if SETTINGS[changed].uncertifies]
+        assert checked.json()["uncertified"] == expected
+        assert (key in expected) == SETTINGS[key].uncertifies
+        assert bool(SETTINGS[key].note) == SETTINGS[key].uncertifies
+
+    def test_a_refusal_is_the_refusal_of_the_save(self, tmp_path):
+        app = App(tmp_path)
+
+        refused = check(app.client, {"tiers.review_independence": "distinct_model"})
+
+        assert refused.status_code == 422, refused.text
+        [error] = refused.json()["errors"]
+        assert error["key"] == "tiers.review_independence"
+
+    def test_a_stale_revision_is_a_409(self, tmp_path):
+        app = App(tmp_path)
+        old = revision(app.client)
+        assert save(app.client, {"resilience.timeout_ms": "5000"}).status_code == 200
+
+        stale = check(app.client, {"resilience.attempts": "2"}, rev=old)
+
+        assert stale.status_code == 409
+        assert "Reload the page" in stale.json()["message"]
 
 
 #: A key for each vendor that a tier of :func:`hand_written` uses.

@@ -196,6 +196,19 @@ def confirmation(page):
     return dialog
 
 
+def save_settings(page) -> str:
+    """Click "Check and save" on the Settings page, tick each key that the
+    confirmation says the save deletes, and confirm the save. The text of the
+    confirmation."""
+    page.click("#save-changes")
+    dialog = confirmation(page)
+    said = dialog.inner_text()
+    for box in dialog.get_by_role("checkbox").all():
+        box.check()
+    dialog.locator(".dialog-actions button").last.click()
+    return said
+
+
 @pytest.fixture
 def page(browser, served):
     """A fresh page on the app's form; every script error fails the test."""
@@ -1682,7 +1695,6 @@ def test_the_settings_page_sets_a_node_override_and_shows_a_breach(browser, tmp_
         page.get_by_label("critic/stride runs on", exact=True).select_option(
             label="An override"
         )
-        warned = page.locator("#changes-list").inner_text()
         vendor = page.get_by_label("critic/stride vendor", exact=True).input_value()
         model = page.get_by_label("critic/stride model", exact=True).input_value()
         state = page.locator(critic).inner_text()
@@ -1719,7 +1731,6 @@ def test_the_settings_page_sets_a_node_override_and_shows_a_breach(browser, tmp_
     assert "1 node has an override." in summary
     assert "Follows critic/stride." in recritic
     assert "anthropic · used by a node override" in access
-    assert "deletes the saved anthropic api key" in warned
     assert "anthropic api key" not in kept
     assert after_undo == 1 and runs_on == "false"
     assert bar_hidden
@@ -1890,7 +1901,7 @@ def test_the_settings_page_saves_resets_and_refuses_a_stale_tab(browser, tmp_pat
 
         page.locator(f"{timeout} input").fill("5000")
         listed = page.locator("#changes-list a").all_inner_texts()
-        page.click("#save-changes")
+        save_settings(page)
         page.wait_for_selector("#save-status", state="visible")
         status = page.locator("#save-status").inner_text()
         changed = page.locator(timeout).inner_text()
@@ -1902,7 +1913,7 @@ def test_the_settings_page_saves_resets_and_refuses_a_stale_tab(browser, tmp_pat
         stale = other.locator("#save-errors").inner_text()
 
         page.locator(timeout).get_by_role("button", name="Reset to shipped").click()
-        page.click("#save-changes")
+        said = save_settings(page)
         page.wait_for_selector("#save-bar", state="hidden")
         reset = stored(store).values
         page.close()
@@ -1914,6 +1925,7 @@ def test_the_settings_page_saves_resets_and_refuses_a_stale_tab(browser, tmp_pat
     assert "Shipped: 300000" in changed and "Reset to shipped" in changed
     assert written["KATRA_TIMEOUT_MS"] == "5000"
     assert "KATRA_TIMEOUT_MS" not in reset
+    assert "Timeout of one call: 5000 → 300000" in said
     assert "Reload the page" in stale
 
 
@@ -1965,12 +1977,12 @@ def test_a_thinking_row_follows_its_tier_model_and_resets_to_the_default(
         offered = page.locator(f"{strong} select option").all_inner_texts()
 
         page.select_option(f"{strong} select", "high")
-        page.click("#save-changes")
+        save_settings(page)
         page.wait_for_selector("#save-status", state="visible")
         written = stored(store).values
 
         page.select_option(f"{strong} select", "")
-        page.click("#save-changes")
+        save_settings(page)
         page.wait_for_selector(f"{strong} >> text=Unsaved", state="detached")
         removed = stored(store).values
 
@@ -2010,26 +2022,159 @@ def test_the_settings_page_saves_a_key_with_the_vendor_that_needs_it(browser, tm
         page.wait_for_selector(key_row)
         page.select_option(vendor, "openai")
         hidden = page.locator(key_row).count()
-        warned = page.locator("#changes-list").inner_text()
 
         page.select_option(vendor, "anthropic")
         page.locator(key_row).get_by_role("button", name="Replace the key").click()
         page.locator(f"{key_row} input").fill(key)
         listed = page.locator("#changes-list").inner_text()
-        page.click("#save-changes")
+        said = save_settings(page)
         page.wait_for_selector("#save-status", state="visible")
         shown = page.locator(key_row).inner_text()
         html = page.content()
         page.close()
     assert errors == [], f"the settings page raised: {errors}"
     assert hidden == 0
-    assert "deletes the saved anthropic api key" in warned
+    assert "anthropic api key: replaced" in said
+    assert key not in said
     assert listed == "anthropic api key"
     assert "Key saved" in shown
     assert key not in html
     sealed = stored(store).ciphertexts["KATRA_ANTHROPIC_API_KEY_FILE"]
     assert key.encode() not in sealed
     assert decrypt(KEY, "KATRA_ANTHROPIC_API_KEY_FILE", "ciphertext", sealed) == key
+
+
+def test_a_settings_save_that_deletes_a_key_waits_for_its_confirmation(
+    browser, tmp_path
+):
+    """The confirmation lists each change as its old and its new value, with
+    the effect that the check found. A save that deletes a key does not run
+    until the administrator ticks the deletion: the action stays off, and
+    Cancel and Escape write nothing and give the focus back to "Check and
+    save". The dialog keeps the focus while it is open."""
+    from tests.test_settings_env import hand_written, settings_app, stored
+
+    app, store = settings_app(
+        tmp_path,
+        hand_written(
+            KATRA_MODEL_STRONG_VENDOR="anthropic",
+            KATRA_MODEL_STRONG_MODEL="claude-opus-5",
+        ),
+    )
+    before = stored(store)
+    # A modal dialog makes the rest of the page inert: Tab moves through the
+    # dialog and the browser's own controls, which leave the focus on the body.
+    in_dialog = (
+        "() => document.activeElement === document.body"
+        " || document.activeElement.closest('dialog[open]') !== null"
+    )
+    for url in serve(app):
+        page, errors = opened(browser, url + "/settings")
+        page.wait_for_selector('[data-key="tiers.strong.vendor"] select')
+        page.select_option('[data-key="tiers.strong.vendor"] select', "vertex")
+        page.fill('[data-key="tiers.strong.model"] input', "gemini-2.5-pro")
+        page.press('[data-key="tiers.strong.model"] input', "Tab")
+        page.get_by_text("Advanced sampling").click()
+        page.fill('[data-key="sampling.base.temperature"] input', "0.5")
+        page.click("#save-changes")
+        dialog = confirmation(page)
+        said = dialog.inner_text()
+        go = dialog.get_by_role("button", name="Save and delete")
+        off = go.is_disabled()
+        first = page.evaluate("() => document.activeElement.textContent")
+        trapped = []
+        reached = set()
+        for _ in range(6):
+            page.keyboard.press("Tab")
+            trapped.append(page.evaluate(in_dialog))
+            reached.add(page.evaluate("() => document.activeElement.textContent"))
+        dialog.get_by_role("button", name="Cancel").click()
+        page.wait_for_selector("dialog.confirm-dialog[open]", state="detached")
+        back = page.evaluate("() => document.activeElement.id")
+        after_cancel = stored(store)
+
+        page.click("#save-changes")
+        confirmation(page)
+        page.keyboard.press("Escape")
+        page.wait_for_selector("dialog.confirm-dialog[open]", state="detached")
+        back_after_escape = page.evaluate("() => document.activeElement.id")
+
+        page.click("#save-changes")
+        dialog = confirmation(page)
+        dialog.get_by_role(
+            "checkbox", name="Delete the saved anthropic api key"
+        ).check()
+        on = dialog.get_by_role("button", name="Save and delete").is_enabled()
+        dialog.get_by_role("button", name="Save and delete").click()
+        page.wait_for_selector("#save-status", state="visible")
+        page.close()
+    assert errors == [], f"the settings page raised: {errors}"
+    assert "Strong tier vendor: anthropic → vertex" in said
+    assert "Strong tier model: claude-opus-5 → gemini-2.5-pro" in said
+    assert "Base tier temperature: Model default → 0.5" in said
+    assert said.count("Makes each run uncertified") == 1
+    assert (
+        "No tier and no override uses anthropic after this save, so the save"
+        " deletes the saved anthropic api key." in said
+    )
+    assert "You cannot undo the deletion of a key." in said
+    assert off and on
+    assert first == "Cancel"
+    assert all(trapped), trapped
+    assert "Cancel" in reached
+    assert back == back_after_escape == "save-changes"
+    assert after_cancel == before
+    after = stored(store)
+    assert "KATRA_ANTHROPIC_API_KEY_FILE" not in after.ciphertexts
+    assert after.values["KATRA_MODEL_STRONG_VENDOR"] == "vertex"
+
+
+def test_a_link_in_the_save_bar_brings_its_row_above_the_bar_on_a_phone(
+    browser, tmp_path
+):
+    """At 390 px the save bar covers the bottom of the window. The page keeps
+    the bar's height clear, so a row that a link of the bar or the focus
+    reaches is above the bar."""
+    from tests.test_settings_env import hand_written, settings_app
+
+    app, _ = settings_app(tmp_path, hand_written())
+    row = "#setting-resilience-max_active_jobs"
+    for url in serve(app):
+        page, errors = opened(browser, url + "/settings")
+        page.set_viewport_size({"width": 390, "height": 844})
+        page.wait_for_selector(f"{row} input")
+        page.fill(f"{row} input", "4")
+        page.fill('[data-key="tiers.base.model"] input', "gpt-4.1")
+        page.press('[data-key="tiers.base.model"] input', "Tab")
+        page.evaluate("() => window.scrollTo(0, 0)")
+        page.locator("#changes-list a", has_text="Max active jobs").click()
+        page.wait_for_timeout(200)
+        linked = page.evaluate(
+            """(row) => [document.querySelector(row).getBoundingClientRect().bottom,
+                document.getElementById("save-bar").getBoundingClientRect().top]""",
+            row,
+        )
+        # The row sits half under the bar, and then its field takes the focus.
+        page.evaluate(
+            """(row) => {
+                const bar = document.getElementById("save-bar").offsetHeight;
+                const top = document.querySelector(row).getBoundingClientRect().top;
+                window.scrollBy(0, top - (innerHeight - bar / 2));
+                document.activeElement.blur();
+                document.querySelector(`${row} input`).focus();
+            }""",
+            row,
+        )
+        page.wait_for_timeout(200)
+        reached = page.evaluate(
+            """(row) => [document.querySelector(row).getBoundingClientRect().bottom,
+                document.getElementById("save-bar").getBoundingClientRect().top]""",
+            row,
+        )
+        page.close()
+    assert errors == [], f"the settings page raised: {errors}"
+    assert linked[0] <= linked[1], linked
+    assert reached[0] <= reached[1], reached
 
 
 @pytest.mark.parametrize(
@@ -2041,12 +2186,12 @@ def test_the_settings_page_saves_a_key_with_the_vendor_that_needs_it(browser, tm
         ({"base": "openai", "strong": "vertex"}, "anthropic"),
     ],
 )
-def test_the_page_warns_of_each_key_that_the_save_removes(
+def test_the_confirmation_names_each_key_that_the_save_removes(
     browser, tmp_path, vendors, override
 ):
-    """The page and the server each read which saved key a save removes:
-    the warnings before the save name the keys that it removes. An
-    override's vendor keeps its key on both sides."""
+    """The confirmation names the keys that the save removes, from the answer
+    of the check, and the save removes those keys. An override's vendor keeps
+    its key."""
     from tests.test_settings_env import hand_written, settings_app, stored
     from webapp.settings_page import SETTINGS
 
@@ -2075,17 +2220,21 @@ def test_the_page_warns_of_each_key_that_the_save_removes(
         for tier, vendor in vendors.items():
             page.select_option(f'[data-key="tiers.{tier}.vendor"] select', vendor)
             page.fill(f'[data-key="tiers.{tier}.model"] input', models[vendor])
-        warned = {
-            item.get_attribute("data-key")
-            for item in page.locator("#changes-list li.warning").all()
-        }
         page.click("#save-changes")
+        boxes = confirmation(page).get_by_role("checkbox")
+        warned = {
+            box.evaluate("box => box.parentElement.textContent").strip()
+            for box in boxes.all()
+        }
+        for box in boxes.all():
+            box.check()
+        confirmation(page).locator(".dialog-actions button").last.click()
         page.wait_for_selector("#save-status", state="visible")
         page.close()
     gone = before - set(stored(store).ciphertexts)
     removed = {key for key, setting in SETTINGS.items() if setting.variable in gone}
     assert errors == [], f"the settings page raised: {errors}"
-    assert removed == warned
+    assert {f"Delete the saved {SETTINGS[key].label}" for key in removed} == warned
     if override is not None:
         assert f"credentials.{override}.api_key" not in removed
 
@@ -8395,7 +8544,7 @@ def test_a_settings_save_whose_answer_is_not_json_says_to_reload(browser, tmp_pa
             ),
         )
         page.locator(f"{timeout} input").fill("4")
-        page.click("#save-changes")
+        save_settings(page)
         page.wait_for_selector("#save-errors", state="visible", timeout=3000)
         said = page.locator("#save-errors").inner_text()
         page.close()
@@ -9105,6 +9254,8 @@ def test_a_refused_settings_save_keeps_the_changes_and_saves_after_the_confirm(
     page.click("#save-changes")
     page.get_by_text("This change needs a recent login.").wait_for()
     page.get_by_role("button", name="Confirm your login").click()
+    dialog = confirmation(page)
+    dialog.get_by_role("button", name="Save", exact=True).click()
 
     page.wait_for_selector("#save-status", state="visible")
     assert "next analysis uses the new settings" in page.inner_text("#save-status")
