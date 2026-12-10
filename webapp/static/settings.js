@@ -44,6 +44,24 @@ const hint = (...text) => h("small", { class: "hint" }, ...text);
 const rowOf = (key) => SETTINGS.rows.find((row) => row.key === key);
 const editable = (row) => row.mark === "changes" && row.source !== "process" && !row.secret;
 const idOf = (key) => key.replaceAll(".", "-");
+
+// Whether a pointer button is down: a draw waits for its release.
+let pointerHeld = false;
+document.addEventListener("pointerdown", () => { pointerHeld = true; }, true);
+document.addEventListener("pointerup", () => { pointerHeld = false; }, true);
+document.addEventListener("pointercancel", () => { pointerHeld = false; }, true);
+
+// Run `then` one task after the pointer that is down ends: on its release, or
+// on its cancel, as a native drag sends.
+function afterPointer(then) {
+  const done = () => {
+    document.removeEventListener("pointerup", done, true);
+    document.removeEventListener("pointercancel", done, true);
+    setTimeout(then);
+  };
+  document.addEventListener("pointerup", done, true);
+  document.addEventListener("pointercancel", done, true);
+}
 const anchorOf = (key) => `setting-${idOf(key)}`;
 
 // The value that a row shows: the unsaved change where one exists.
@@ -142,8 +160,14 @@ function textControl(row) {
   const input = h("input", attrs);
   input.addEventListener("input", () => change(row, input.value));
   // A model decides what its tier's thinking row offers, so a finished edit
-  // draws the page again.
-  if (suggests(row)) input.addEventListener("change", () => fill());
+  // draws the page again: at once on Enter, after the focus moves on Tab, and
+  // after the release of a pointer that moved the focus, so that the draw keeps
+  // the focused control and the click lands on the control that it pressed.
+  if (suggests(row)) input.addEventListener("change", () => {
+    if (document.activeElement === input) fill();
+    else if (pointerHeld) afterPointer(fill);
+    else setTimeout(fill);
+  });
   return input;
 }
 
@@ -242,7 +266,7 @@ function switchControl(labelId, on, flip, locked) {
   const word = h("span", { "aria-hidden": "true" }, on ? "On" : "Off");
   const button = h(
     "button",
-    { type: "button", class: "switch", role: "switch", "aria-checked": String(on), "aria-labelledby": labelId },
+    { type: "button", class: "switch", id: `switch-${labelId}`, role: "switch", "aria-checked": String(on), "aria-labelledby": labelId },
     h("span", { class: "switch-track" }, h("span", { class: "switch-knob" })),
   );
   button.disabled = locked;
@@ -284,8 +308,13 @@ function takesNoLevel(row) {
 function noLevelControl(row) {
   const said = hint("This model takes no thinking level.");
   if (pending(row) == null) return said;
-  const remove = h("button", { type: "button", class: "link-button" }, "Remove the level");
-  remove.addEventListener("click", () => changeAndDraw(row, null));
+  const remove = h("button", { type: "button", class: "link-button", id: `remove-level-${idOf(row.key)}` }, "Remove the level");
+  // The removal of an unsaved level leaves no Undo, so the focus then goes
+  // to the tier's model field.
+  remove.addEventListener("click", () => {
+    changeAndDraw(row, null);
+    (document.getElementById(`undo-${idOf(row.key)}`) ?? document.getElementById(`field-${idOf(row.model_key)}`))?.focus();
+  });
   return [said, remove];
 }
 
@@ -318,7 +347,7 @@ function keyControl(row) {
   if (row.key_saved && !changes.has(row.key)) {
     const saved = h("span", { class: "chip changed" }, "Key saved");
     if (locked) return saved;
-    const replace = h("button", { type: "button", "aria-label": `Replace the key: ${row.label}` }, "Replace the key");
+    const replace = h("button", { type: "button", id: `replace-${idOf(row.key)}`, "aria-label": `Replace the key: ${row.label}` }, "Replace the key");
     const box = h("div", { class: "saved-key" }, saved, replace);
     replace.addEventListener("click", () => {
       const input = keyInput(row);
@@ -378,13 +407,16 @@ const sources = {
 };
 
 function resetButton(row) {
-  const button = h("button", { type: "button", class: "link-button", "aria-label": `Reset to shipped: ${row.label}` }, "Reset to shipped");
-  button.addEventListener("click", () => changeAndDraw(row, null));
+  const button = h("button", { type: "button", class: "link-button", id: `reset-${idOf(row.key)}`, "aria-label": `Reset to shipped: ${row.label}` }, "Reset to shipped");
+  button.addEventListener("click", () => {
+    changeAndDraw(row, null);
+    document.getElementById(`undo-${idOf(row.key)}`)?.focus();
+  });
   return button;
 }
 
 function undoButton(row) {
-  const button = h("button", { type: "button", class: "link-button", "aria-label": `Undo: ${row.label}` }, "Undo");
+  const button = h("button", { type: "button", class: "link-button", id: `undo-${idOf(row.key)}`, "aria-label": `Undo: ${row.label}` }, "Undo");
   button.addEventListener("click", () => {
     changes.delete(row.key);
     invalidNumbers.delete(row.key);
@@ -514,13 +546,18 @@ function certifiedWarning(part) {
 // across a new draw once the person opens it, and opens it where a refusal of
 // the last save names one of its rows.
 function closedPanel(part, summary = part.summary) {
-  const details = h("details", { class: "advanced", "data-part": part.id }, h("summary", {}, part.title, h("small", {}, summary)));
+  const details = h("details", { class: "advanced", "data-part": part.id }, h("summary", { id: `summary-${part.id}` }, part.title, h("small", {}, summary)));
   details.open = openParts.has(part.id) || partRows(part).some((row) => rowErrors.has(row.key));
-  details.addEventListener("toggle", () => {
+  const keep = (open) => {
     if (currentFilter()) return;
-    if (details.open) openParts.add(part.id);
+    if (open) openParts.add(part.id);
     else openParts.delete(part.id);
-  });
+  };
+  // A click on the summary records the choice before the browser opens the
+  // panel, so a draw in the next task keeps it. The toggle event, one task
+  // later, also records an open by the browser's find in page.
+  details.firstChild.addEventListener("click", () => keep(!details.open));
+  details.addEventListener("toggle", () => keep(details.open));
   details.append(h("div", { class: "advanced-body" }, certifiedWarning(part)));
   return details;
 }
@@ -590,7 +627,7 @@ function usersOf(vendor) {
 }
 
 function iamRow(setup, section) {
-  const copy = h("button", { type: "button" }, "Copy");
+  const copy = h("button", { type: "button", id: `copy-${setup.vendor}` }, "Copy");
   copy.addEventListener("click", async () => {
     try {
       await navigator.clipboard.writeText(setup.command);
@@ -664,7 +701,7 @@ function runsOnControl(node) {
     const where = rowOf(node.vendor_key).source === "process" ? "The process environment sets this override." : "The model tier file sets this override.";
     return [h("span", {}, label(true)), hint(where)];
   }
-  const select = h("select", { "aria-label": `${node.node} runs on` },
+  const select = h("select", { id: `runs-on-${node.node}`, "aria-label": `${node.node} runs on` },
     [false, true].map((override) => h("option", override === now ? { value: String(override), selected: "" } : { value: String(override) }, label(override))));
   select.addEventListener("change", () => {
     const override = select.value === "true";
@@ -677,12 +714,13 @@ function runsOnControl(node) {
   // A choice of "An override" with no pair to start from changes no row yet,
   // so it is not an unsaved change.
   if (now === saved || !rows.some((row) => changes.has(row.key))) return select;
-  const undo = h("button", { type: "button", class: "link-button", "aria-label": `Undo: ${node.node} runs on` }, "Undo");
+  const undo = h("button", { type: "button", class: "link-button", id: `undo-runs-on-${node.node}`, "aria-label": `Undo: ${node.node} runs on` }, "Undo");
   undo.addEventListener("click", () => {
     for (const row of rows) changes.delete(row.key);
     chosenOverrides.delete(node.node);
     panel();
     fill();
+    document.getElementById(select.id)?.focus();
   });
   return [select, h("div", { class: "setting-state" }, h("span", { class: "chip changed" }, "Unsaved"), h("span", {}, `Was ${label(saved)}`), undo)];
 }
@@ -746,8 +784,23 @@ function modelLists() {
 
 const currentFilter = () => document.getElementById("settings-search").value.toLowerCase();
 
+// A draw replaces each control, so the focus goes back to the new control of
+// the same id, and a text field keeps its caret.
+function focusPlace() {
+  const focused = document.activeElement;
+  if (!focused?.id || !document.getElementById("settings-sections").contains(focused)) return null;
+  return { id: focused.id, start: focused.selectionStart, end: focused.selectionEnd };
+}
+function focusAgain(place) {
+  const control = place && document.getElementById(place.id);
+  if (!control) return;
+  control.focus();
+  if (place.start != null && control.selectionStart != null) control.setSelectionRange(place.start, place.end);
+}
+
 // Draw each section and its parts, then apply the search.
 function fill() {
+  const place = focusPlace();
   stateLines.clear();
   numberFields.clear();
   searchable = [];
@@ -757,7 +810,7 @@ function fill() {
       "section",
       { class: "settings-section", id: section.id, "aria-labelledby": `heading-${section.id}` },
       h("h2", { id: `heading-${section.id}` }, section.heading),
-      h("p", { class: "lead" }, section.lead, section.link ? [" ", h("a", { href: section.link.path }, section.link.words)] : null),
+      h("p", { class: "lead" }, section.lead, section.link ? [" ", h("a", { id: `link-${section.id}`, href: section.link.path }, section.link.words)] : null),
     );
     for (const part of SETTINGS.parts.filter((entry) => entry.section === section.id)) {
       element.append(...[parts[part.kind](part, element)].flat().filter(Boolean));
@@ -766,6 +819,7 @@ function fill() {
   });
   document.getElementById("settings-sections").replaceChildren(...sections);
   search(sections);
+  focusAgain(place);
 }
 
 // The search hides each block that does not match, and each section with no

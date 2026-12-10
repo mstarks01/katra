@@ -1999,6 +1999,10 @@ def test_a_thinking_row_follows_its_tier_model_and_resets_to_the_default(
         model = page.locator('[data-key="tiers.strong.model"] input')
         model.fill("gpt-4o-2024-08-06")
         model.press("Tab")
+        # The page draws the rows again after the focus moves.
+        page.locator(strong).get_by_text(
+            "This model takes no thinking level."
+        ).wait_for()
         typed = page.locator(strong).inner_text()
         typed_selects = page.locator(f"{strong} select").count()
         page.close()
@@ -2077,6 +2081,13 @@ def test_a_settings_save_that_deletes_a_key_waits_for_its_confirmation(
         "() => document.activeElement === document.body"
         " || document.activeElement.closest('dialog[open]') !== null"
     )
+    # Escape closes the dialog at once, but its close event, which answers
+    # the question and gives the focus back, comes in a later task. Until
+    # then the focus can sit on the body or on a button of the closed dialog.
+    focus_back = (
+        "() => document.activeElement !== document.body"
+        " && document.activeElement.closest('dialog') === null"
+    )
     for url in serve(app):
         page, errors = opened(browser, url + "/settings")
         page.wait_for_selector('[data-key="tiers.strong.vendor"] select')
@@ -2099,6 +2110,7 @@ def test_a_settings_save_that_deletes_a_key_waits_for_its_confirmation(
             reached.add(page.evaluate("() => document.activeElement.textContent"))
         dialog.get_by_role("button", name="Cancel").click()
         page.wait_for_selector("dialog.confirm-dialog[open]", state="detached")
+        page.wait_for_function(focus_back)
         back = page.evaluate("() => document.activeElement.id")
         after_cancel = stored(store)
 
@@ -2106,6 +2118,7 @@ def test_a_settings_save_that_deletes_a_key_waits_for_its_confirmation(
         confirmation(page)
         page.keyboard.press("Escape")
         page.wait_for_selector("dialog.confirm-dialog[open]", state="detached")
+        page.wait_for_function(focus_back)
         back_after_escape = page.evaluate("() => document.activeElement.id")
 
         page.click("#save-changes")
@@ -2527,6 +2540,116 @@ def test_the_model_of_read_image_suggests_only_the_models_that_read_images(
     assert offered == list(image_models("openai"))
     assert set(offered) < set(tool_models("openai"))
     assert "The save checks whether it reads images" in note
+
+
+def test_a_node_override_suggests_the_models_of_its_own_vendor(browser, tmp_path):
+    """The model field of an override suggests from the vendor that the
+    override chooses; the override of read_image suggests only the models that
+    read images. The field keeps a name that no list holds, with its warning."""
+    from katra.model_gate import image_models
+    from tests.test_settings_env import hand_written, settings_app
+
+    app, _ = settings_app(tmp_path, hand_written())
+    for url in serve(app):
+        page, errors = opened(browser, url + "/settings")
+        page.wait_for_selector("#settings-sections tr[data-node]", state="attached")
+        page.get_by_text("Advanced: node overrides").click()
+        for node in ("critic/stride", "read_image"):
+            page.get_by_label(f"{node} runs on", exact=True).select_option(
+                label="An override"
+            )
+            page.get_by_label(f"{node} vendor", exact=True).select_option("openai")
+        critic = page.get_by_label("critic/stride model", exact=True)
+        reader = page.get_by_label("read_image model", exact=True)
+        lists = (critic.get_attribute("list"), reader.get_attribute("list"))
+        offered = page.locator(f"#{lists[1]} option").evaluate_all(
+            "(options) => options.map((option) => option.value)"
+        )
+        page.get_by_label("critic/stride vendor", exact=True).select_option("gemini")
+        moved = critic.get_attribute("list")
+        reader.fill("a-model-of-my-own")
+        reader.press("Tab")
+        note = page.locator('tr[data-node="read_image"]').get_by_text(
+            "Not in the list of models that read images"
+        )
+        note.wait_for()
+        kept = reader.input_value()
+        page.close()
+    assert errors == [], f"the settings page raised: {errors}"
+    assert lists == ("models-openai", "image-models-openai")
+    assert offered == list(image_models("openai"))
+    assert moved == "models-gemini"
+    assert kept == "a-model-of-my-own"
+
+
+def test_the_model_field_works_by_keyboard(browser, tmp_path):
+    """A model field is a combobox with its name and the list of its vendor.
+    The page draws its rows again after each change, and the focus stays: on
+    the vendor choice after an arrow key, on the model field after Enter, and
+    on the Undo of the model row after Tab."""
+    from tests.test_settings_env import hand_written, settings_app
+
+    app, _ = settings_app(tmp_path, hand_written())
+    focused = "() => document.activeElement.id || document.activeElement.tagName"
+    for url in serve(app):
+        page, errors = opened(browser, url + "/settings")
+        page.wait_for_selector('[data-key="tiers.strong.model"]')
+        page.focus('[data-key="tiers.strong.vendor"] select')
+        page.keyboard.press("ArrowDown")
+        on_vendor = page.evaluate(focused)
+        box = page.get_by_role("combobox", name="Strong tier model", exact=True)
+        listed = box.get_attribute("list")
+        box.focus()
+        page.keyboard.press("Control+a")
+        page.keyboard.type("my-model")
+        page.keyboard.press("ArrowLeft")
+        page.keyboard.press("ArrowLeft")
+        page.keyboard.press("Enter")
+        after_enter = page.evaluate(focused)
+        caret = box.evaluate("(input) => input.selectionStart")
+        page.keyboard.press("End")
+        page.keyboard.type("-2")
+        old = box.element_handle()
+        page.keyboard.press("Tab")
+        page.wait_for_function(
+            "(old) => !old.isConnected && document.activeElement !== document.body",
+            arg=old,
+        )
+        after_tab = page.evaluate("() => document.activeElement.ariaLabel")
+        value = box.input_value()
+        page.close()
+    assert errors == [], f"the settings page raised: {errors}"
+    assert on_vendor == "field-tiers-strong-vendor"
+    assert listed == "models-anthropic"
+    assert after_enter == "field-tiers-strong-model"
+    assert caret == len("my-model") - 2
+    assert after_tab == "Undo: Strong tier model"
+    assert value == "my-model-2"
+
+
+def test_a_click_after_a_model_edit_lands_on_the_control_it_pressed(browser, tmp_path):
+    """The press of a button moves the focus out of an edited model field, and
+    the page draws the rows again only after the release, so the click acts."""
+    from tests.test_settings_env import hand_written, settings_app
+
+    app, _ = settings_app(tmp_path, hand_written())
+    for url in serve(app):
+        page, errors = opened(browser, url + "/settings")
+        page.wait_for_selector('[data-key="tiers.strong.model"]')
+        page.select_option("#field-tiers-strong-vendor", "anthropic")
+        page.fill("#field-tiers-strong-model", "my-model")
+        old = page.locator("#field-tiers-strong-model").element_handle()
+        page.locator("#undo-tiers-strong-vendor").hover()
+        page.mouse.down()
+        page.wait_for_timeout(150)
+        page.mouse.up()
+        page.wait_for_function("(old) => !old.isConnected", arg=old)
+        vendor = page.input_value("#field-tiers-strong-vendor")
+        listed = page.locator("#changes-list").inner_text()
+        page.close()
+    assert errors == [], f"the settings page raised: {errors}"
+    assert vendor == "vertex"
+    assert "Strong tier vendor" not in listed
 
 
 def test_a_saved_vendor_that_names_an_object_key_still_draws_the_table(
