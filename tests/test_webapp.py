@@ -1954,7 +1954,6 @@ PAGE_SCRIPTS = {
         "confirm_dialog.js",
         "leave_guard.js",
         "audit.js",
-        "teams.js",
         "frameworks.js",
         "sign_in.js",
     ),

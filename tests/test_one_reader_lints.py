@@ -4247,8 +4247,9 @@ ONE_READERS: dict[str, _OneReader] = {
         ("src/katra/account_model.py", "account_name"),
         {
             ("webapp/accounts_page.py", "account_list"): (
-                "it sends the bound to the Accounts page, which sets the"
-                " maxlength of the name field; the model still checks the name"
+                "it sends the bound to the Accounts and Teams page, which sets"
+                " the maxlength of each name field; the model still checks the"
+                " name"
             ),
             ("webapp/accounts_page.py", "make_machine"): (
                 "it words the one message for each body that the model"
@@ -4261,10 +4262,6 @@ ONE_READERS: dict[str, _OneReader] = {
             ("webapp/audiences_page.py", "<module>"): (
                 "it words the one message for each Team body that the model"
                 " refuses, with the bound of a name; a Team name takes the rule"
-            ),
-            ("webapp/audiences_page.py", "team_list"): (
-                "it sends the bound to the Teams page, which sets the"
-                " maxlength of the name fields; the model still checks the name"
             ),
         },
         "",
@@ -4679,7 +4676,7 @@ def _compares_an_expiry(node: ast.AST) -> bool:
 
 def test_a_key_s_expiry_has_one_reader():
     """Only ``key_expired`` decides whether an API Key expired, so the ``/v1``
-    check, the check of an open event stream and the Accounts page read one
+    check, the check of an open event stream and the Accounts and Teams page read one
     rule (ADR 0151). ``KeyView.expiring`` compares the expiry with the
     warning time after it asks ``key_expired``. Each login record site reads
     the expiry of a login record, ``invitation_open`` the expiry of an

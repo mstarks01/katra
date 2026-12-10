@@ -15,6 +15,7 @@
   .card.lifecycle { border-color:var(--error); }
   .row { display:flex; flex-wrap:wrap; align-items:center; gap:6px 14px; padding:8px 0; border-top:1px solid var(--line); font-size:14px; overflow-wrap:anywhere; }
   .actions { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  [aria-invalid=true] { border-color:var(--error); background:var(--error-bg); }
 </style>
 </head>
 <body>
@@ -27,7 +28,7 @@
     <!--admin_menu-->
     <main id="main" data-owner="<!--owner-->">
       <!--banners-->
-      <a href="/accounts">← Accounts</a>
+      <a href="/accounts">← Accounts and Teams</a>
       <div id="account-problem" class="problem" role="alert" hidden></div>
       <div id="account" hidden>
         <div class="account-head"><h1 id="account-name"></h1></div>
@@ -42,7 +43,7 @@
           <p id="role-fixed" class="muted" hidden>A Machine Account always has the member role.</p>
           <div id="role-form" class="actions" hidden>
             <label class="field-label" for="role">Role</label>
-            <select id="role"><option value="member">member</option><option value="administrator">administrator</option></select>
+            <select id="role" aria-describedby="role-problem"><option value="member">member</option><option value="administrator">administrator</option></select>
             <button type="button" id="role-save" class="primary">Save the role</button>
           </div>
           <p class="muted" id="role-rule">A role change applies at the account's next request.</p>
@@ -50,10 +51,10 @@
         </section>
         <section class="card" aria-labelledby="limits-heading">
           <h2 id="limits-heading">Limits</h2>
-          <div class="row"><label class="field-label" for="limit-running">Running jobs</label><input id="limit-running" type="number" min="1" max="100" step="1"></div>
-          <div class="row"><label class="field-label" for="limit-jobs">Jobs in each window</label><input id="limit-jobs" type="number" min="1" max="100000" step="1"></div>
-          <div class="row"><label class="field-label" for="limit-tokens">Tokens in each window</label><input id="limit-tokens" type="number" min="1" max="1000000000000" step="1"></div>
-          <div class="row"><label class="field-label" for="limit-kept">Jobs that the web app keeps</label><input id="limit-kept" type="number" min="1" max="1000" step="1"></div>
+          <div class="row"><label class="field-label" for="limit-running">Running jobs</label><input id="limit-running" type="number" aria-describedby="limits-problem" step="1"></div>
+          <div class="row"><label class="field-label" for="limit-jobs">Jobs in each window</label><input id="limit-jobs" type="number" aria-describedby="limits-problem" step="1"></div>
+          <div class="row"><label class="field-label" for="limit-tokens">Tokens in each window</label><input id="limit-tokens" type="number" aria-describedby="limits-problem" step="1"></div>
+          <div class="row"><label class="field-label" for="limit-kept">Jobs that the web app keeps</label><input id="limit-kept" type="number" aria-describedby="limits-problem" step="1"></div>
           <p class="muted">An empty field uses the install value. A value here is a Limit Override on this account only.</p>
           <div class="actions"><button type="button" id="limits-save" class="primary">Save the limits</button></div>
           <div id="limits-problem" class="problem" role="alert" hidden></div>

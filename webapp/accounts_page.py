@@ -1,5 +1,5 @@
-"""The routes of the Accounts page and of the page of one account: the
-Machine Accounts and their API Keys (ADRs 0146, 0151), the Invitations
+"""The routes of the Accounts and Teams page and of the page of one account:
+the Machine Accounts and their API Keys (ADRs 0146, 0151), the Invitations
 (ADR 0137), the role, the disable and the delete (ADR 0143), and the Limit
 Override (ADR 0142).
 
@@ -57,6 +57,20 @@ from webapp.page import json_message, model_body
 MAX_ACCOUNTS_BODY_BYTES = 16 * 1024
 
 _NO_MACHINE = "No Machine Account has this ID."
+
+
+def _limit_ranges() -> dict[str, dict[str, int]]:
+    """The least and the most value of each limit of a :class:`LimitOverride`,
+    from its schema."""
+    ranges = {}
+    for name, field in LimitOverride.model_json_schema()["properties"].items():
+        [held] = [shape for shape in field["anyOf"] if shape["type"] != "null"]
+        ranges[name] = {"min": held["minimum"], "max": held["maximum"]}
+    return ranges
+
+
+#: The range of each limit, which the page of one account puts on its field.
+_LIMIT_RANGES = _limit_ranges()
 
 
 class _NewMachine(BaseModel):
@@ -185,7 +199,7 @@ def add_account_routes(
     fail_queued_of: Callable[[Collection[str]], Awaitable[None]],
     store: WorkStore,
 ) -> None:
-    """Add the JSON routes of the Accounts page to ``app``."""
+    """Add the JSON routes of the Accounts and Teams page to ``app``."""
 
     @app.get("/accounts/list")
     async def account_list(request: Request) -> Response:
@@ -482,6 +496,7 @@ def add_account_routes(
                 "takes_link_code": detail.takes_link_code,
                 "jobs": detail.jobs,
                 "limits": limits.model_dump(),
+                "limit_ranges": _LIMIT_RANGES,
                 **recent_login_fields(caller_of(request)),
                 "principals": [
                     {

@@ -42,7 +42,16 @@
     max_kept_jobs: "limit-kept",
   };
 
-  const draw = (account) => {
+  // Put the account's `value` in `field` as its saved value. A field that
+  // holds a typed change keeps it, unless the write that passed sent the
+  // field (`written`).
+  const putSaved = (field, value, written) => {
+    const typed = leaveGuard.editedCount([field]) ? field.value : null;
+    leaveGuard.setSaved(field, value);
+    if (typed !== null && !written.includes(field)) field.value = typed;
+  };
+
+  const draw = (account, written) => {
     person = account.web_login;
     el("account-name").textContent = account.name;
     const tags = el("account-tags");
@@ -53,7 +62,7 @@
     el("work-jobs").href = `/?view=analyses&account=${encodeURIComponent(account.owner_id)}`;
     el("role-fixed").hidden = account.web_login;
     el("role-form").hidden = !account.web_login;
-    leaveGuard.setSaved(el("role"), account.role);
+    putSaved(el("role"), account.role, written);
     const recent = `a login in the last ${account.recent_login_minutes} minutes`;
     el("role-rule").textContent = `A role change needs ${recent}. It applies at the account's next request.`;
     const ways = el("ways");
@@ -74,7 +83,8 @@
             body: "The passkey no longer logs in to this account, and each session that it started ends.",
             action: "Remove the passkey",
           });
-          if (sure) await write("DELETE", `passkeys/${encodeURIComponent(passkey.id)}`, undefined, "ways-problem");
+          const remove = () => write("DELETE", `passkeys/${encodeURIComponent(passkey.id)}`, undefined, "ways-problem", remove);
+          if (sure) await remove();
         });
         line.append(node("span", `Passkey: ${passkey.name}`),
           node("span", `made ${day(passkey.created_at)}, last use ${day(passkey.last_used_at)}`, "muted"),
@@ -83,7 +93,9 @@
       });
     });
     Object.entries(limitFields).forEach(([key, id]) => {
-      leaveGuard.setSaved(el(id), account.limits[key] ?? "");
+      el(id).min = account.limit_ranges[key].min;
+      el(id).max = account.limit_ranges[key].max;
+      putSaved(el(id), account.limits[key] ?? "", written);
     });
     el("sessions").textContent = `${account.sessions} open ${account.sessions === 1 ? "session" : "sessions"}.`
       + ` An end of a session stops no job. An end needs ${recent}.`;
@@ -107,7 +119,8 @@
           body: "The Link Code stops working.",
           action: "Revoke the Link Code",
         });
-        if (sure) await write("DELETE", `link-codes/${encodeURIComponent(code.id)}`, undefined, "link-problem");
+        const revoke = () => write("DELETE", `link-codes/${encodeURIComponent(code.id)}`, undefined, "link-problem", revoke);
+        if (sure) await revoke();
       });
       line.append(node("span", `Open Link Code, made by ${code.made_by ?? "no account"}`
         + ` on ${day(code.created_at)}, expires ${day(code.expires_at)}`), revoke);
@@ -118,13 +131,16 @@
       : "A disable stops each login and ends each session. Running jobs finish, and each queued job fails. The work stays.")
       + ` A disable and a re-enable need ${recent}.`;
     el("status-button").textContent = account.disabled ? "Re-enable" : "Disable";
-    el("status-button").onclick = () => change("status", {enabled: account.disabled}, "status-problem");
+    const status = () => change("status", {enabled: account.disabled}, "status-problem", status);
+    el("status-button").onclick = status;
     el("delete-rule").textContent = `The account holds ${account.jobs} ${account.jobs === 1 ? "job" : "jobs"}.`
       + ` Type ${account.jobs} to delete them. A delete needs ${recent}, and Katra refuses it`
       + " while a job of the account runs or waits in the queue.";
   };
 
-  const load = async () => {
+  // Read the account and draw it. `written` holds the fields of the write
+  // that passed before the read.
+  const load = async (written = []) => {
     const answer = await fetch(`${path}/detail`);
     if (!answer.ok) {
       show("account-problem", await messageOf(answer, "The account could not be read."));
@@ -136,40 +152,51 @@
       return null;
     }
     el("account").hidden = false;
-    draw(account);
+    draw(account, written);
     leaveGuard.update();
     return account;
   };
 
   const boxes = ["delete-problem", "role-problem", "status-problem", "ways-problem", "limits-problem", "link-problem", "sessions-problem"];
-  // A write of `method` on the account's path `what`. An old login offers
-  // the passkey confirm; any other refusal shows its message in `box`. A
-  // write that ended the caller's own session goes to the login.
-  const write = async (method, what, body, box) => {
+  // The form fields of the page: each refusal of their writes marks them.
+  const formFields = () => [el("role"), ...Object.values(limitFields).map(el)];
+  // A write of `method` on the account's path `what`, which sends the form
+  // `fields`. An old login offers the passkey confirm, which runs `again`. A
+  // write that passed reads the account again, and a write that ended the
+  // caller's own session goes to the login. A refusal keeps each typed value:
+  // it shows its message in `box`, and marks each field of the write that the
+  // browser finds invalid, or each field of the write where it finds none.
+  const write = async (method, what, body, box, again, fields = []) => {
     boxes.forEach((name) => show(name, ""));
+    formFields().forEach((field) => field.removeAttribute("aria-invalid"));
     const sent = body === undefined ? {method} : {method, headers: send, body: JSON.stringify(body)};
     const answer = await fetch(`${path}/${what}`, sent);
-    if (!(await recentLogin.refused(answer)) && !answer.ok) {
+    if (await recentLogin.refused(answer, again)) return answer;
+    if (!answer.ok) {
       show(box, await messageOf(answer, "Katra did not make the change."));
+      const invalid = fields.filter((field) => !field.checkValidity());
+      (invalid.length ? invalid : fields).forEach((field) => field.setAttribute("aria-invalid", "true"));
+      return answer;
     }
-    if (answer.ok && (await jsonOf(answer.clone()))?.session_ended) {
+    if ((await jsonOf(answer.clone()))?.session_ended) {
       leaveGuard.leave("/login");
       return answer;
     }
-    await load();
+    await load(fields);
     return answer;
   };
-  const change = (what, body, box) => write("PUT", what, body, box);
+  const change = (what, body, box, again, fields) => write("PUT", what, body, box, again, fields);
 
-  el("link-make").addEventListener("click", async () => {
+  const makeLink = async () => {
     el("new-link").hidden = true;
-    const answer = await write("POST", "link-codes", undefined, "link-problem");
+    const answer = await write("POST", "link-codes", undefined, "link-problem", makeLink);
     const made = answer.ok ? await jsonOf(answer) : null;
     if (!made) return;
     el("new-link-value").value = person ? made.link : made.code;
     el("new-link-copy").textContent = "Copy";
     el("new-link").hidden = false;
-  });
+  };
+  el("link-make").addEventListener("click", makeLink);
   el("new-link-copy").addEventListener("click", async () => {
     try {
       await navigator.clipboard.writeText(el("new-link-value").value);
@@ -178,9 +205,9 @@
       el("new-link-value").select();
     }
   });
-  // A delete goes to the Accounts list, or to the login where it deleted
-  // the caller's own account.
-  el("delete-button").addEventListener("click", async () => {
+  // A delete goes to the Accounts and Teams page, or to the login where it
+  // deleted the caller's own account.
+  const deleteAccount = async () => {
     boxes.forEach((name) => show(name, ""));
     const typed = el("delete-jobs").value.trim();
     if (!/^[0-9]+$/.test(typed)) {
@@ -188,14 +215,15 @@
       return;
     }
     const answer = await fetch(path, {method: "DELETE", headers: send, body: JSON.stringify({jobs: Number(typed)})});
-    if (await recentLogin.refused(answer)) return;
+    if (await recentLogin.refused(answer, deleteAccount)) return;
     if (!answer.ok) {
       show("delete-problem", await messageOf(answer, "Katra did not delete the account."));
       return;
     }
     const deleted = await jsonOf(answer);
     leaveGuard.leave(deleted?.session_ended ? "/login" : "/accounts");
-  });
+  };
+  el("delete-button").addEventListener("click", deleteAccount);
   el("sessions-end").addEventListener("click", async () => {
     const sure = await confirmAction({
       title: `End each session of ${el("account-name").textContent}?`,
@@ -203,14 +231,17 @@
       keep: "Each job of the account keeps running.",
       action: "End the sessions",
     });
-    if (sure) await write("DELETE", "sessions", undefined, "sessions-problem");
+    const end = () => write("DELETE", "sessions", undefined, "sessions-problem", end);
+    if (sure) await end();
   });
 
-  el("role-save").addEventListener("click", () => change("role", {role: el("role").value}, "role-problem"));
-  el("limits-save").addEventListener("click", () => {
+  const saveRole = () => change("role", {role: el("role").value}, "role-problem", saveRole, [el("role")]);
+  el("role-save").addEventListener("click", saveRole);
+  const saveLimits = () => {
     const limits = Object.fromEntries(Object.entries(limitFields).map(([key, id]) => [key, el(id).value === "" ? null : Number(el(id).value)]));
-    change("limits", limits, "limits-problem");
-  });
+    return change("limits", limits, "limits-problem", saveLimits, Object.values(limitFields).map(el));
+  };
+  el("limits-save").addEventListener("click", saveLimits);
   // The unsaved changes: the role and each limit that differs from the
   // account's.
   leaveGuard.watch(() => leaveGuard.editedCount([el("role"), ...Object.values(limitFields).map(el)]));

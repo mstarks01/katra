@@ -20,7 +20,7 @@ from sqlalchemy import update
 
 from katra import job_answers
 from katra.account_model import Actor
-from katra.budgets import LimitOverride
+from katra.budgets import MAX_KEPT_JOBS, LimitOverride
 from katra.jobs import ACCOUNT_DISABLED_MESSAGE
 from katra.sql_store import accounts as accounts_table
 from katra.sql_store import controls as controls_table
@@ -271,6 +271,12 @@ class TestALimitOverrideOnThePage:
             "max_tokens_per_window": None,
             "max_running_jobs": 5,
             "max_kept_jobs": None,
+        }
+        assert detail["limit_ranges"] == {
+            "max_jobs_per_window": {"min": 1, "max": 100_000},
+            "max_tokens_per_window": {"min": 1, "max": 10**12},
+            "max_running_jobs": {"min": 1, "max": 100},
+            "max_kept_jobs": {"min": 1, "max": MAX_KEPT_JOBS},
         }
         assert "limits_changed" in events(store)
         assert set_limits(client, "bob").json() == {"changed": True}
