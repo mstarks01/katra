@@ -152,6 +152,21 @@ OFFERED_PARAMS: tuple[SamplingParam, ...] = (
 _BOOL_LITERALS = {"true": True, "false": False}
 
 
+#: Each param that a request carries, and its name in LiteLLM's gate.
+#: ``constrain_output`` and ``structured_output`` choose how the schema is
+#: sent, and the format ladder checks them.
+GATE_NAMES: dict[SamplingParam, str] = {
+    "temperature": "temperature",
+    "top_p": "top_p",
+    "seed": "seed",
+    "max_output_tokens": "max_tokens",
+    "candidate_count": "n",
+    "presence_penalty": "presence_penalty",
+    "frequency_penalty": "frequency_penalty",
+    "thinking": "reasoning_effort",
+}
+
+
 class SamplingConfigError(ConfigError):
     """The sampling configuration is invalid or unusable."""
 
@@ -319,17 +334,8 @@ class TierSampling(_TierParams):
         than sent as ``None``: the gate asks "would this provider accept this
         request", and a param the request will not carry is not part of it.
         """
-        params: dict[str, Any] = {
-            "temperature": self.temperature,
-            "top_p": self.top_p,
-            "seed": self.seed,
-            "max_tokens": self.max_output_tokens,
-            "n": self.candidate_count,
-            "presence_penalty": self.presence_penalty,
-            "frequency_penalty": self.frequency_penalty,
-            "reasoning_effort": self.thinking,
-        }
-        return {name: value for name, value in params.items() if value is not None}
+        values = {name: getattr(self, param) for param, name in GATE_NAMES.items()}
+        return {name: value for name, value in values.items() if value is not None}
 
 
 class SamplingConfig(BaseModel):

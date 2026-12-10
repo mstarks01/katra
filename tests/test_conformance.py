@@ -339,7 +339,7 @@ class TestTheMatrixItself:
 
         def build_refuses(vendor: str, model: str) -> bool:
             try:
-                rungs_for(vendor_for(vendor), model, constrained, source="cross-reader")
+                rungs_for(vendor_for(vendor), model, constrained, "strong")
             except ModelGateError:
                 return True
             return False

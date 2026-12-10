@@ -139,7 +139,7 @@ class TestTheRows:
     def test_a_thinking_row_offers_the_model_default(self, tmp_path):
         row = rows_of(client_for(tmp_path, hand_written()))["sampling.base.thinking"]
 
-        assert row["unset"] == "The model's own level"
+        assert row["unset"] == "Model default"
 
     def test_a_thinking_row_names_its_tier_and_the_rows_of_that_tier(self, tmp_path):
         """The server states the tier a thinking row belongs to, and the keys
@@ -163,7 +163,7 @@ class TestTheRows:
         def control(param, fields):
             return [rows[f"sampling.base.{param}"].get(field) for field in fields]
 
-        model_default = "The model's default"
+        model_default = "Model default"
         assert control("temperature", numeric) == ["decimal", 0, None, 2, model_default]
         assert control("top_p", numeric) == ["decimal", None, 0, 1, model_default]
         assert control("seed", numeric) == ["integer", None, None, None, "None"]

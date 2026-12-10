@@ -177,13 +177,13 @@ def _bedrock_schema(response_format: Any) -> dict[str, Any]:
 
 def test_the_bedrock_test_model_takes_both_paths_under_the_pin():
     """Without this, a test of one path could pass on another."""
-    from katra.ladder import _PROBE_TOOL, RUNG_KWARGS, _accepts
+    from katra.ladder import _PROBE_TOOL, RUNG_KWARGS, would_send
 
     forced_tool = {"tools": [_PROBE_TOOL], **RUNG_KWARGS["forced_tool"]}
     bedrock = vendor_for("bedrock")
 
     assert not emulates_structured_output(bedrock, BEDROCK_SONNET_4_6)
-    assert _accepts(bedrock, BEDROCK_SONNET_4_6, forced_tool)
+    assert would_send(bedrock, BEDROCK_SONNET_4_6, forced_tool)
 
 
 def test_the_node_schema_carries_bounds():

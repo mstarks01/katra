@@ -15,7 +15,7 @@ import pytest
 
 from katra.binding import NodeBinding, build_tier_adapters
 from katra.graph import tier_node_by_graph_node
-from katra.model_gate import ModelGateError, NoThinkingLevel
+from katra.model_gate import ModelGateError, SamplingRefused
 from katra.model_tiers import ModelConfigError, load_model_tiers
 from katra.resilience import load_resilience
 from katra.sampling import load_sampling
@@ -194,11 +194,11 @@ class TestAThinkingLevelOnAModelThatTakesNone:
         )
 
     def test_the_build_refuses_it_and_names_the_tier_and_the_variable(self):
-        with pytest.raises(NoThinkingLevel) as refused:
+        with pytest.raises(SamplingRefused) as refused:
             self._binding("gpt-4o")
 
         message = str(refused.value)
-        assert refused.value.tier == "strong"
+        assert (refused.value.binding, refused.value.param) == ("strong", "thinking")
         assert "KATRA_SAMPLING_STRONG_THINKING" in message
         assert "gpt-4o" not in message
         assert "drop_params" not in message

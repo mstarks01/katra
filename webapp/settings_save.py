@@ -34,14 +34,21 @@ from katra.account_model import TIMEOUT_RANGES, timeout_refusal
 from katra.audit import Actor, AuditEntry, AuditRow
 from katra.config_files import secret_refusal, value_refusal
 from katra.errors import ConfigError
-from katra.model_gate import NoThinkingLevel, list_failure, reads_images
+from katra.model_gate import SamplingRefused, list_failure, reads_images
 from katra.model_tiers import (
     READ_IMAGE_NODE,
+    Binding,
+    Breach,
     IndependenceBreach,
     ModelTierConfig,
     tier_named,
 )
-from katra.sampling import OVERRIDE_PARAMS, read_override
+from katra.sampling import (
+    OFFERED_PARAMS,
+    OVERRIDE_PARAMS,
+    SamplingParam,
+    read_override,
+)
 from katra.secret_key import (
     CIPHERTEXT_FIELD,
     SECRET_KEY_FILE_VAR,
@@ -68,6 +75,7 @@ from katra.vendors import VENDORS
 from webapp.settings_page import (
     REVIEW_INDEPENDENCE_KEY,
     SETTINGS,
+    node_setting_key,
     sampling_key,
     tier_setting_key,
 )
@@ -102,10 +110,12 @@ class Save:
 @dataclass(frozen=True)
 class Refusal:
     """Why the save refuses one key. ``key`` is ``None`` for a refusal of the
-    whole save, such as a loader's message."""
+    whole save, such as a loader's message. ``breaches`` holds each breach of
+    review independence, which the page words from its fields."""
 
     key: str | None
     message: str
+    breaches: tuple[Breach, ...] = ()
 
 
 class Built(Protocol):
@@ -295,18 +305,34 @@ def _image_refusal(tiers: ModelTierConfig | None) -> Refusal | None:
     return Refusal(None if tier is None else tier_setting_key(tier, "model"), message)
 
 
+def _sampling_row(binding: Binding, param: SamplingParam | None) -> str | None:
+    """The row of a sampling value that the model of ``binding`` refuses.
+
+    A tier's param has its own row where the page offers the param; else the
+    tier's model row holds the refusal. A node override's sampling is its
+    tier's or the sampling file's, so the node's model row holds it. A
+    binding with no such row, such as a lane override, gives ``None``.
+    """
+    tier = tier_named(binding)
+    if tier is None:
+        key = node_setting_key(binding, "model")
+    elif param in OFFERED_PARAMS:
+        key = sampling_key(tier, param)
+    else:
+        key = tier_setting_key(tier, "model")
+    return key if key in SETTINGS else None
+
+
 def _refusal_of(error: ConfigError) -> Refusal:
     """The refusal of a build error, on the row that it names where one does:
-    a thinking level on a model that takes none, or a critic that review
+    a sampling value that the model refuses, or a critic that review
     independence refuses. The message is the loader's own."""
     match error:
-        case NoThinkingLevel(tier=tier):
-            key: str | None = sampling_key(tier, "thinking")
-        case IndependenceBreach():
-            key = REVIEW_INDEPENDENCE_KEY
-        case _:
-            key = None
-    return Refusal(key, str(error))
+        case SamplingRefused(binding=binding, param=param):
+            return Refusal(_sampling_row(binding, param), str(error))
+        case IndependenceBreach(breaches=breaches):
+            return Refusal(REVIEW_INDEPENDENCE_KEY, str(error), breaches)
+    return Refusal(None, str(error))
 
 
 #: What an Audit Record says of a change whose value the page does not show.

@@ -41,12 +41,13 @@ fallback and no compatibility shim for other schema versions.
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal, Self, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
-from katra.claims import FRAMEWORK_NAMES
+from katra.claims import FRAMEWORK_NAMES, FrameworkName
 from katra.config_files import read_toml, validation_problems
 from katra.errors import ConfigError
 from katra.parsing import is_version
@@ -100,6 +101,13 @@ def tier_named(binding: Binding) -> TierName | None:
     return next((tier for tier in TIER_NAMES if tier == binding), None)
 
 
+def binding_source(binding: Binding) -> str:
+    """Where a binding's selection sits in the config, for an error message."""
+    if tier_named(binding) is not None:
+        return f"tiers.{binding}"
+    return f'nodes."{binding}"'
+
+
 # How far a framework's criticism has to sit from its own analysis. A table
 # rather than a chain of ``if``s, and the values are ordered weakest first so a
 # reader sees that each admits strictly less than the one below it.
@@ -120,6 +128,35 @@ def tier_named(binding: Binding) -> TierName | None:
 # failure; it does not make a second opinion a better one, and a deployment that
 # reads ``distinct_source_vendor`` as "more correct" has read it wrong.
 ReviewIndependence = Literal["shared", "distinct_model", "distinct_source_vendor"]
+
+#: What an analysis and its critic share where review independence refuses
+#: them: one model, one **Source Vendor**, or a model whose source vendor is
+#: not known, so the rule cannot rule it out.
+SharedSide = Literal["model", "source_vendor", "unknown_source_vendor"]
+
+
+@dataclass(frozen=True)
+class Shared:
+    """What two models share under one policy, and the loader's words of it."""
+
+    side: SharedSide
+    detail: str
+
+
+@dataclass(frozen=True)
+class Breach:
+    """An analysis node and its critic that review independence refuses as a
+    pair.
+
+    A page words the breach from the fields. ``message`` is the loader's own
+    text, for a log and the command line.
+    """
+
+    framework: FrameworkName
+    analysis: str
+    critic: str
+    shared: SharedSide
+    message: str
 
 
 # The graph's LLM nodes. Deterministic FunctionNodes (validate, prepare, join,
@@ -300,9 +337,13 @@ class ModelConfigError(ConfigError):
 
 class IndependenceBreach(ModelConfigError):
     """A load that only review independence refuses: a framework's critic
-    sits closer to its analysis than the policy allows. A load that another
-    rule also refuses raises a plain :class:`ModelConfigError`, whose message
-    holds each problem."""
+    sits closer to its analysis than the policy allows. ``breaches`` holds
+    each one. A load that another rule also refuses raises a plain
+    :class:`ModelConfigError`, whose message holds each problem."""
+
+    def __init__(self, message: str, breaches: tuple[Breach, ...]) -> None:
+        super().__init__(message)
+        self.breaches = breaches
 
 
 # ``KATRA_MODEL_REVIEW_{VENDOR,MODEL}`` names a tier that is not in this
@@ -554,10 +595,11 @@ class ModelTierConfig(BaseModel):
             *self._upstream_problems(),
         ]
         breaches = self.independence_breaches()
+        said = [breach.message for breach in breaches]
         if problems:
-            raise ValueError("; ".join([*breaches, *problems]))
+            raise ValueError("; ".join([*said, *problems]))
         if breaches:
-            raise IndependenceBreach("; ".join(breaches))
+            raise IndependenceBreach("; ".join(said), tuple(breaches))
         return self
 
     def _credential_mode_problems(self) -> list[str]:
@@ -738,7 +780,7 @@ class ModelTierConfig(BaseModel):
             else vendor_for(vendor).sole_credential_mode
         )
 
-    def independence_breaches(self) -> list[str]:
+    def independence_breaches(self) -> list[Breach]:
         """Every framework whose criticism is closer to its analysis than policy allows.
 
         **Fails closed at load, which is why there is no runtime warning.** A
@@ -760,7 +802,7 @@ class ModelTierConfig(BaseModel):
         because an aggregator's vendor key says nothing about which model
         answered. ``gpt-5.6`` beside ``openai/gpt-5.6`` is two strings and one
         model, and ``openai`` beside ``openrouter`` can be one source vendor.
-        So each policy reads the model ID. See :meth:`_independence_detail`.
+        So each policy reads the model ID. See :meth:`_shared_under_policy`.
         """
         if self.review_independence == "shared":
             return []
@@ -771,26 +813,30 @@ class ModelTierConfig(BaseModel):
                 tier_key("analyze", name),
                 *(node for node in self.nodes if framework_of_lane_key(node) == name),
             ]
+            critic_node = tier_key("critic", name)
+            vendor_var, model_var = node_env_vars_for(critic_node)
             for analysis in analyses:
-                detail = self._independence_detail(self.resolve_model(analysis), critic)
-                if detail is not None:
-                    critic_node = tier_key("critic", name)
-                    vendor_var, model_var = node_env_vars_for(critic_node)
-                    breaches.append(
-                        f"review_independence is {self.review_independence!r}"
-                        f" but {analysis} and {critic_node} are not independent:"
-                        f" {detail}. Give {critic_node} an override whose model"
-                        f" differs ({vendor_var} and {model_var}, or"
-                        f' [nodes."{critic_node}"] in the model tier file), or'
-                        ' set review_independence to "shared" and accept a'
-                        " same-domain review"
-                    )
+                shared = self._shared_under_policy(self.resolve_model(analysis), critic)
+                if shared is None:
+                    continue
+                message = (
+                    f"review_independence is {self.review_independence!r}"
+                    f" but {analysis} and {critic_node} are not independent:"
+                    f" {shared.detail}. Give {critic_node} an override whose"
+                    f" model differs ({vendor_var} and {model_var}, or"
+                    f' [nodes."{critic_node}"] in the model tier file), or'
+                    ' set review_independence to "shared" and accept a'
+                    " same-domain review"
+                )
+                breaches.append(
+                    Breach(name, analysis, critic_node, shared.side, message)
+                )
         return breaches
 
-    def _independence_detail(
+    def _shared_under_policy(
         self, analyze: TierSelection, critic: TierSelection
-    ) -> str | None:
-        """Why these two are not independent under the policy, or ``None``.
+    ) -> Shared | None:
+        """What these two share that the policy refuses, or ``None``.
 
         ``distinct_model`` compares the model identifiers with any gateway
         segment stripped, through the one reader of that rule
@@ -816,7 +862,7 @@ class ModelTierConfig(BaseModel):
             return source_vendor_breach(analyze.route, critic.route)
         shared_model = family_identifier(analyze.model)
         if shared_model == family_identifier(critic.model):
-            return "both run one model"
+            return Shared("model", "both run one model")
         return None
 
     def binding_of(self, node: str) -> Binding:
@@ -866,9 +912,9 @@ class ModelTierConfig(BaseModel):
         return self.selection_for(self.binding_of(node))
 
 
-def source_vendor_breach(first: str, second: str) -> str | None:
-    """Why the models on routes ``first`` and ``second`` share a **Source
-    Vendor**, or ``None``.
+def source_vendor_breach(first: str, second: str) -> Shared | None:
+    """What the models on routes ``first`` and ``second`` share as to their
+    **Source Vendor**, or ``None``.
 
     The ``distinct_source_vendor`` rule. The vendors that serve the two models
     do not matter: one source vendor through two vendors fails, and two source
@@ -881,13 +927,16 @@ def source_vendor_breach(first: str, second: str) -> str | None:
     for route in (first, second):
         maker = source_vendor_for_route(route)
         if maker is None:
-            return (
+            return Shared(
+                "unknown_source_vendor",
                 f"the source vendor of {route!r} is not known: its model ID"
-                " names no source vendor that its vendor row reads"
+                " names no source vendor that its vendor row reads",
             )
         makers.append(maker)
     if makers[0] == makers[1]:
-        return f"both run models from source vendor {makers[0]!r}"
+        return Shared(
+            "source_vendor", f"both run models from source vendor {makers[0]!r}"
+        )
     return None
 
 
@@ -1259,9 +1308,15 @@ def load_model_tiers(
     try:
         return ModelTierConfig(**raw)
     except ValidationError as exc:
-        breach = any(
-            isinstance(error.get("ctx", {}).get("error"), IndependenceBreach)
-            for error in exc.errors()
+        message = f"{path}: {validation_problems(exc)}"
+        breach = next(
+            (
+                error["ctx"]["error"]
+                for error in exc.errors()
+                if isinstance(error.get("ctx", {}).get("error"), IndependenceBreach)
+            ),
+            None,
         )
-        kind = IndependenceBreach if breach else ModelConfigError
-        raise kind(f"{path}: {validation_problems(exc)}") from exc
+        if breach is not None:
+            raise IndependenceBreach(message, breach.breaches) from exc
+        raise ModelConfigError(message) from exc

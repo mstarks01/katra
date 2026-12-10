@@ -71,9 +71,10 @@ critic/<framework>" and no control.
 **The loader's check stays the one reader of review independence.** A save
 builds the Deployment, so it runs the loader. Where the check refuses the
 critic of a framework and no other rule refuses the load, the loader raises
-`IndependenceBreach`, and the save puts its message on the row of review
-independence. The message names each
-framework and the fix. The page holds no copy of the rule. Code decides the
+`IndependenceBreach`, which holds each breach as data: the framework, the
+analysis node, the critic and what the two share. The save puts the breaches
+on the row of review independence, and the page writes one line for each
+framework from the fields. The page holds no copy of the rule. Code decides the
 breach; no model decides any part of this change.
 
 **The page shows the choice in "Advanced: node overrides".** Each node has

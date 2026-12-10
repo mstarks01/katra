@@ -424,11 +424,11 @@ def _credential_settings() -> list[tuple[str, Setting]]:
 #: the request then carries no value, and the model's own default applies. A
 #: test holds the keys to the params that the loader lets go unset.
 SAMPLING_UNSET: dict[sampling.SamplingParam, str] = {
-    "temperature": "The model's default",
-    "top_p": "The model's default",
+    "temperature": "Model default",
+    "top_p": "Model default",
     "seed": "None",
-    "max_output_tokens": "The model's default",
-    "thinking": "The model's own level",
+    "max_output_tokens": "Model default",
+    "thinking": "Model default",
 }
 
 
