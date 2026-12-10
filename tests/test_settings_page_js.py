@@ -21,7 +21,9 @@ class Node {
   constructor(tag) {
     this.tag = tag; this.children = []; this.textContent = "";
     this.value = ""; this.hidden = false; this.disabled = false; this.listeners = {};
+    this.style = { setProperty: () => {} };
   }
+  getAttribute(name) { return this[name] ?? null; }
   append(...children) { this.children.push(...children); }
   prepend(...children) { this.children.unshift(...children); }
   replaceChildren(...children) { this.children = []; this.append(...children); }
@@ -30,26 +32,31 @@ class Node {
   addEventListener(name, listener) { this.listeners[name] = listener; }
 }
 const rows = [
-  { key: "tiers.base.vendor", group: "Models", label: "Base vendor", value: "anthropic",
-    shipped: "anthropic", source: "page", source_text: "this page", mark: "changes", options: ["anthropic", "openai"] },
-  { key: "credentials.anthropic.api_key", group: "Credentials", label: "Anthropic API key",
-    value: null, shipped: null, source: "page", source_text: "this page", mark: "changes", secret: true,
+  { key: "tiers.base.vendor", section: "models", part: "tiers", label: "Base tier vendor", value: "anthropic",
+    shipped: "anthropic", source: "page", mark: "changes", options: ["anthropic", "openai"] },
+  { key: "credentials.anthropic.api_key", section: "access", part: "vendors", label: "Anthropic API key",
+    value: null, shipped: null, source: "page", mark: "changes", secret: true,
     key_saved: false, vendor: "anthropic", modes: ["api_key"] },
 ];
 const settings = { revision: 1, rows, modes: { anthropic: ["api_key"], openai: ["api_key"] },
   vendor_rows: ["tiers.base.vendor"], override_vendors: [], nodes: { file: null, refusal: null, rows: [] }, models: {}, image_models: {}, image_row: null, iam: [], unknown: [],
-  error: null, reset: null, reset_words: "reset the secrets", ...__PAGE__ };
+  error: null, reset: null, reset_words: "reset the secrets", environment_shown: [],
+  sections: [{ id: "models", heading: "Models", lead: "" }, { id: "access", heading: "Vendor access", lead: "" }],
+  parts: [{ id: "tiers", section: "models", kind: "tiers" }, { id: "vendors", section: "access", kind: "vendors" }],
+  tiers: [{ label: "Base tier", vendor: "tiers.base.vendor" }],
+  grids: { tiers: [{ label: "Vendor", keys: ["tiers.base.vendor"] }, { label: "Model", keys: ["tiers.base.model"] }] },
+  ...__PAGE__ };
 const ids = Object.fromEntries([
-  "settings", "settings-rows", "model-lists", "settings-search", "changes-list",
-  "changes-panel", "changes-column", "save-changes", "discard-changes", "save-errors", "save-status",
+  "settings", "settings-sections", "model-lists", "settings-search", "changes-list", "change-count",
+  "save-bar", "save-changes", "discard-changes", "save-errors", "save-status", "no-match",
   "engine-error", "unknown-lines", "main",
 ].map((id) => [id, new Node(id)]));
 ids.settings.textContent = JSON.stringify(settings);
-const layout = new Node("layout");
+const layout = ids["settings-sections"];
+ids["save-errors"].hidden = true;
 globalThis.Node = Node;
 globalThis.document = {
   getElementById: (id) => ids[id],
-  querySelector: () => layout,
   createElement: (tag) => new Node(tag),
   createTextNode: (text) => { const item = new Node("text"); item.textContent = text; return item; },
 };
@@ -94,10 +101,10 @@ globalThis.fetch = (_url, request) => {
 };
 eval(scriptText + `
 (async () => {
-  assert.strictEqual(document.getElementById("changes-column").hidden, true);
+  assert.strictEqual(document.getElementById("save-bar").hidden, true);
   change(rowOf("credentials.anthropic.api_key"), "private-key");
   change(rowOf("tiers.base.vendor"), "openai");
-  assert.strictEqual(document.getElementById("changes-column").hidden, false);
+  assert.strictEqual(document.getElementById("save-bar").hidden, false);
   const item = document.getElementById("changes-list").children.find(
     (entry) => entry["data-key"] === "credentials.anthropic.api_key");
   assert(item);
@@ -116,11 +123,11 @@ eval(scriptText + `
   assert.strictEqual(layout.inert, false);
   assert.strictEqual(changes.has("tiers.base.vendor"), false);
   assert.strictEqual(changes.get("credentials.anthropic.api_key"), "private-key");
-  assert.strictEqual(document.getElementById("changes-column").hidden, false);
+  assert.strictEqual(document.getElementById("save-bar").hidden, false);
   assert.strictEqual(document.getElementById("save-changes").disabled, true);
   assert.strictEqual(document.getElementById("discard-changes").disabled, false);
   discard();
-  assert.strictEqual(document.getElementById("changes-column").hidden, true);
+  assert.strictEqual(document.getElementById("save-bar").hidden, true);
 })().catch((error) => { console.error(error); process.exitCode = 1; });
 `);
 """)
@@ -187,10 +194,29 @@ assert.deepStrictEqual(sent, [["/settings/secrets", "DELETE", { confirm: "reset 
 
 def test_the_script_spells_no_tier_key():
     """The server states each thinking row's tier, the keys of its tier's
-    vendor and model rows, and the keys of the tier vendor rows, so the script
+    vendor and model rows, the keys of the tier vendor rows and the key of
+    each tier's row on each line of a grid, so the script
     parses no ``sampling.`` or ``tiers.`` key and spells no ``tiers.`` key."""
     script = SETTINGS_SCRIPT.read_text()
 
     assert "sampling\\." not in script
     assert "tiers\\." not in script
     assert "`tiers.${" not in script
+
+
+def test_a_number_error_names_each_shape_of_a_range():
+    """A range has an inclusive floor, an exclusive floor or neither, and a
+    ceiling or none. An empty field of a row that can be unset is a reset."""
+    _run(r"""
+eval(scriptText + `
+const error = (bounds, value) => numberError({ numeric: "decimal", min: null, above: null, max: null, ...bounds }, value);
+assert.strictEqual(error({ min: 0, max: 2 }, "3"), "Enter a number from 0 to 2.");
+assert.strictEqual(error({ above: 0, max: 1 }, "0"), "Enter a number over 0 and up to 1.");
+assert.strictEqual(error({ above: 0 }, "0"), "Enter a number over 0.");
+assert.strictEqual(error({ min: 1 }, "0"), "Enter a number of 1 or more.");
+assert.strictEqual(error({ max: 5 }, "6"), "Enter a number of 5 or less.");
+assert.strictEqual(error({}, "-7"), null);
+assert.strictEqual(error({}, ""), "Enter a number.");
+assert.strictEqual(error({ unset: "None" }, ""), null);
+`);
+""")

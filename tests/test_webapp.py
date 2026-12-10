@@ -1236,6 +1236,14 @@ def test_the_settings_page_shows_each_source():
     assert _table_keys("settings.js", "sources") == set(get_args(ValueOrigin))
 
 
+def test_the_settings_page_draws_each_kind_of_part():
+    """``settings.js`` draws each :data:`~webapp.settings_page.PartKind` and
+    no other."""
+    from webapp.settings_page import PartKind
+
+    assert _table_keys("settings.js", "parts") == set(get_args(PartKind))
+
+
 def _compared(page: str, field: str) -> set[str]:
     """Each string that a page's script compares ``.<field>`` with."""
     return set(re.findall(rf'\.{field} [!=]== "([\w-]+)"', page_javascript(page)))

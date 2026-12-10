@@ -131,18 +131,24 @@ class TestThePageModule:
         assert unnamed == ["tiers.review_independence"]
         assert SETTINGS["tiers.review_independence"].mark == "shows"
 
-    def test_each_tier_thinking_level_changes_with_a_note(self):
-        for tier in TIER_NAMES:
-            setting = SETTINGS[f"sampling.{tier}.thinking"]
-            assert setting.mark == "changes", tier
-            assert "uncertified" in setting.note, tier
-
-    def test_the_other_sampling_and_review_independence_are_shown_only(self):
+    def test_each_sampling_value_changes_with_a_note(self):
         sampling_keys = {key for key in SETTINGS if key.startswith("sampling.")}
         assert len(sampling_keys) == len(sampling.env_variables())
-        thinking = {f"sampling.{tier}.thinking" for tier in TIER_NAMES}
-        for key in {*sampling_keys - thinking, "tiers.review_independence"}:
-            assert SETTINGS[key].mark == "shows", key
+        for key in sampling_keys:
+            assert SETTINGS[key].mark == "changes", key
+            assert "uncertified" in SETTINGS[key].note, key
+
+    def test_review_independence_is_shown_only(self):
+        assert SETTINGS["tiers.review_independence"].mark == "shows"
+
+    def test_each_optional_sampling_param_has_the_words_of_its_empty_field(self):
+        """The loader lets a param go unset where its schema allows ``null``."""
+        optional = {
+            param
+            for param in sampling.OFFERED_PARAMS
+            if sampling.value_schema(param)["optional"]
+        }
+        assert set(settings_page.SAMPLING_UNSET) == optional
 
     def test_a_note_comes_only_with_a_row_the_page_changes(self):
         for key, setting in SETTINGS.items():
@@ -183,8 +189,8 @@ class TestThePageModule:
             assert (IAM_SETUP[name] is not None) is has_iam, name
 
     def test_the_module_holds_no_rule_of_a_loader(self):
-        """No regex, and no Literal but the mark: a type, a closed set or a
-        bound stays in its loader."""
+        """No regex, and no Literal but the mark and the layout of the page:
+        a type, a closed set or a bound stays in its loader."""
         tree = ast.parse(inspect.getsource(settings_page))
         imported = {
             alias.name
@@ -201,7 +207,7 @@ class TestThePageModule:
             and isinstance(node.value.value, ast.Name)
             and node.value.value.id == "Literal"
         ]
-        assert literals == ["Mark"]
+        assert literals == ["Mark", "Section", "PartKind", "PartName"]
 
 
 def _passes_its_loader(key: str, example: str) -> None:
@@ -235,8 +241,9 @@ class TestTheExamples:
         _passes_its_loader(key, EXAMPLES[key])
 
     def test_each_free_text_field_has_one(self):
-        """A key field and a choice have none. A setting that no value passes
-        has none: the upstreams of a vendor that routes to one provider and the
+        """A key field, a choice and a field whose empty state has a meaning
+        (``unset``) have none. A setting that no value passes has none: the
+        upstreams of a vendor that routes to one provider and the
         charges of a vendor with one charge mode."""
         no_example = {
             f"upstreams.{name}"
@@ -254,5 +261,7 @@ class TestTheExamples:
             if setting.mark == "changes"
             and setting.variable not in secret_vars()
             and "options" not in _CONTROLS.get(key, {})
+            and "switch" not in _CONTROLS.get(key, {})
+            and "unset" not in _CONTROLS.get(key, {})
         }
         assert set(EXAMPLES) == free_text - no_example

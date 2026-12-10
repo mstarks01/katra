@@ -1157,8 +1157,8 @@ setting that cannot be a row:
 - `KATRA_SETTINGS_DIR`.
 
 A variable of the process environment overrides the row of its setting. The
-Settings page shows that setting read-only, with the variable as its source,
-and a save refuses it. Use the process environment to repair a value that
+Settings page shows that setting in a disabled field, with the tag "Set by the
+environment" and the variable, and a save refuses it. Use the process environment to repair a value that
 stops the engine. The launcher loads the file of the operator, for example
 `docker run --env-file` or systemd `EnvironmentFile=`. An operator who starts
 Katra from a shell exports each variable.
@@ -1180,8 +1180,8 @@ the setting.
 
 ### The session timeouts
 
-The Settings page sets the two timeouts of a web Session in the "Sessions"
-group (ADR 0139). A save refuses a value outside its range.
+The Settings page sets the two timeouts of a web Session in its "Sessions"
+section (ADR 0139). A save refuses a value outside its range.
 
 | Variable | Range | Default |
 | --- | --- | --- |

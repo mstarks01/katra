@@ -371,23 +371,6 @@ small {
   color:var(--on-accent);
   margin-bottom:12px
 }
-/* The heading of the Administration group: a label, not a link. */
-.sidebar nav>.nav-heading {
-  margin:12px 0 0;
-  padding:12px 12px 4px;
-  border-top:1px solid var(--line);
-  border-radius:0;
-  color:var(--muted);
-  font-size:12px;
-  font-weight:600
-}
-.sidebar nav>.nav-heading:hover {
-  background:transparent;
-  color:var(--muted)
-}
-.sidebar-collapsed .sidebar nav>.nav-heading {
-  padding:0
-}
 .sidebar nav>.new-analysis:hover {
   background:var(--accent);
   color:var(--on-accent);
@@ -1256,9 +1239,6 @@ code {
   .sidebar nav>.new-analysis {
     margin:0
   }
-  .sidebar nav>.nav-heading {
-    display:none
-  }
   .sidebar {
     position:static;
     height:auto
@@ -1967,5 +1947,141 @@ a.analysis-row:hover {
 @media(max-width:480px) {
   .login-panel {
     padding:24px 20px
+  }
+}
+/* An administration page: the Settings menu at the left of the content. On a
+   narrow screen the menu goes above the content. */
+.admin-body {
+  display:grid;
+  grid-template-columns:200px minmax(0,1fr);
+  align-items:start
+}
+.admin-body>main {
+  min-width:0;
+  max-width:100%;
+  margin:0
+}
+.admin-menu {
+  position:sticky;
+  top:0;
+  padding:36px 0 24px 24px
+}
+.admin-menu-group {
+  margin:16px 10px 4px;
+  color:var(--muted);
+  font-size:12px;
+  font-weight:600
+}
+.admin-menu-group:first-child {
+  margin-top:0
+}
+.admin-menu ul {
+  list-style:none;
+  margin:0;
+  padding:0;
+  display:flex;
+  flex-direction:column;
+  gap:2px
+}
+.admin-menu a {
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  gap:8px;
+  min-height:24px;
+  padding:8px 10px;
+  border-radius:7px;
+  color:var(--text);
+  font-size:14px;
+  text-decoration:none
+}
+.admin-menu a:hover {
+  background:var(--soft)
+}
+.admin-menu a[aria-current] {
+  background:var(--soft);
+  color:var(--accent);
+  font-weight:600
+}
+@media(max-width:760px) {
+  .admin-body {
+    grid-template-columns:minmax(0,1fr)
+  }
+  .admin-menu {
+    position:static;
+    padding:16px 16px 0;
+    border-bottom:1px solid var(--line)
+  }
+  .admin-menu ul {
+    flex-direction:row;
+    flex-wrap:wrap
+  }
+}
+/* The on/off switch: a button with role="switch". The hit area is 52 x 44
+   px and the track 44 x 26 px. The track takes the accent colour when on,
+   and a grey with 3:1 contrast on the canvas when off. */
+.switch-field {
+  display:flex;
+  align-items:center;
+  gap:4px;
+  font-size:13px
+}
+button.switch {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  flex:none;
+  width:52px;
+  height:44px;
+  min-height:44px;
+  padding:0;
+  border:0;
+  background:none
+}
+button.switch:hover {
+  background:none
+}
+.switch-track {
+  position:relative;
+  width:44px;
+  height:26px;
+  border-radius:13px;
+  background:light-dark(#858e80,#8a9486);
+  transition:background .18s cubic-bezier(.2,.8,.2,1)
+}
+.switch-knob {
+  position:absolute;
+  top:3px;
+  left:3px;
+  width:20px;
+  height:20px;
+  border-radius:50%;
+  background:light-dark(#fff,#1b1e1b);
+  box-shadow:0 1px 2px rgb(0 0 0 / 25%);
+  transition:transform .18s cubic-bezier(.2,.8,.2,1)
+}
+button.switch[aria-checked=true] .switch-track {
+  background:var(--accent)
+}
+button.switch[aria-checked=true] .switch-knob {
+  transform:translateX(18px)
+}
+button.switch:focus-visible {
+  outline:none
+}
+button.switch:focus-visible .switch-track {
+  outline:2px solid var(--accent);
+  outline-offset:2px
+}
+button.switch:disabled {
+  opacity:1;
+  cursor:not-allowed
+}
+button.switch:disabled .switch-track {
+  opacity:.45
+}
+@media(prefers-reduced-motion:reduce) {
+  .switch-track,.switch-knob {
+    transition:none
   }
 }

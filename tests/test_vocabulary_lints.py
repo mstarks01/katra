@@ -124,6 +124,9 @@ UNIONS = (UnionType, Union)
 #: suppression: the constant still has to stay a subset, which
 #: :func:`test_no_declaration_outlives_its_subset` checks.
 PARTIAL: dict[tuple[str, str], str] = {
+    ("webapp.settings_page", "SAMPLING_UNSET"): (
+        "the params whose loader schema allows null; a test holds the keys to them"
+    ),
     ("katra.sandbox", "READER_DENIED"): (
         "the system calls that the reader's filter refuses outright; the filter"
         " reads clone, each call of PROCESS_TARGETS, fcntl and ioctl by an"
@@ -683,6 +686,14 @@ _CATALOG_ROW_IDS = (
 #: its members as a type. :func:`test_no_open_declaration_outlives_its_table`
 #: refuses an entry that names no such table.
 OPEN: dict[tuple[str, str], str] = {
+    ("katra.sampling", "OVERRIDE_PARAMS"): (
+        "the override variables that env_var_for spells, whose str keys and"
+        " not a Literal state them; each value is a SamplingParam"
+    ),
+    ("webapp.settings_page", "LIMITS"): (
+        "the fields of resilience.ENV_OVERRIDES, whose str keys and not a"
+        " Literal state them; a test holds LIMITS to that table"
+    ),
     ("evals.harness.reading_set", "_UNSTATED"): (
         "the fields that each System Model element class adds, keyed by the"
         " class; pydantic and not a Literal states the field names"
@@ -756,6 +767,9 @@ OPEN: dict[tuple[str, str], str] = {
         "variable names, which the lint of one spelling keeps out of a"
         " Literal; the table is the registry that"
         " account_model.env_variables reads"
+    ),
+    ("webapp.settings_view", "_FLAG_DEFAULTS"): (
+        "variable names, as in PASS_FLAGS, which it extends with the certified switch"
     ),
     ("katra.deployment", "PASS_FLAGS"): (
         "variable names, which the lint of one spelling keeps out of a"

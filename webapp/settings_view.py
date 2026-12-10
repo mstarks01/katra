@@ -10,9 +10,10 @@ of that file shows the refusal in place of a value.
 
 The page shows a store row only where a loader reads it: the store rows
 follow the ``reads`` of the selected job store, object store and database.
-The data carries every store row and the keys of the shown ones
-(``store_shown``). Only the process environment sets a store setting or a
-network setting, so the page only shows it (ADRs 0153, 0154). A vendor row
+It shows the TLS key file only where a certificate file or a key file is
+set. The data carries every store row and network row, and the keys of the
+shown ones (``environment_shown``). Only the process environment sets a store
+setting or a network setting, so the page only shows it (ADRs 0153, 0154). A vendor row
 carries its vendor, and a credential row also the modes that read it, from
 the ``VENDORS`` rows. The page's script shows a vendor row where a tier names
 the vendor and the mode reads the row, with the unsaved
@@ -39,18 +40,26 @@ value that holds a URL password is withheld.
 from __future__ import annotations
 
 import contextlib
-from collections.abc import Callable, Collection, Mapping
+from collections.abc import Collection, Mapping
 from pathlib import Path
-from types import MappingProxyType
-from typing import Any, Literal, TypedDict, get_args
+from typing import Any, Literal, TypedDict
 
 from katra import resilience
 from katra.account_model import TIMEOUT_RANGES
 from katra.claims import FRAMEWORK_NAMES
-from katra.config_files import MAX_VALUE_CHARS, data_dir, read_toml
+from katra.config_files import (
+    MAX_VALUE_CHARS,
+    NumericBounds,
+    data_dir,
+    env_flag,
+    read_toml,
+    schema_bounds,
+)
 from katra.deployment import (
     CONFIG_PATHS,
     PASS_FLAGS,
+    REQUIRE_CERTIFIED_DEFAULT,
+    REQUIRE_CERTIFIED_VAR,
     ConfigPathName,
     config_path,
 )
@@ -72,9 +81,16 @@ from katra.model_tiers import (
     tier_of_node,
     upstreams_env_var_for,
 )
-from katra.network import network_defaults
+from katra.network import TLS_KEY_FILE_VAR, network_defaults, tls_files
+from katra.network import env_variables as network_variables
 from katra.objects import OBJECT_ROOT_VAR, OBJECT_STORE_VAR, object_reads
-from katra.sampling import ReasoningEffort
+from katra.sampling import (
+    OFFERED_PARAMS,
+    OVERRIDE_PARAMS,
+    SamplingParam,
+    read_override,
+    value_schema,
+)
 from katra.secret_key import LoadedKeys
 from katra.settings_rows import StoredSettings
 from katra.settings_variables import (
@@ -103,12 +119,16 @@ from katra.store_settings import (
 )
 from katra.vendors import VENDOR_NAMES, VENDORS
 from webapp.settings_page import (
-    CHANGED_SAMPLING,
     EXAMPLES,
     IAM_SETUP,
+    PARTS,
+    SAMPLING_UNSET,
+    SECTIONS,
     SETTINGS,
+    PartName,
     Setting,
     sampling_key,
+    tier_label,
     tier_setting_key,
 )
 
@@ -118,18 +138,6 @@ RESET_WORDS = "reset the secrets"
 #: Where a row's value comes from. ``refused`` is a file the loader refuses,
 #: which a row shows in place of a value. ``settings.js`` shows each one.
 ValueOrigin = Literal["process", "page", "file", "refused", "default"]
-
-#: The words ``settings.js`` shows for each source. A value from a file shows
-#: the path of the file in their place.
-ORIGIN_WORDS: Mapping[ValueOrigin, str | None] = MappingProxyType(
-    {
-        "process": "process environment",
-        "page": "this page",
-        "file": None,
-        "refused": "refused",
-        "default": "default",
-    }
-)
 
 #: Where a node's model comes from: its tier, or an override of its own.
 NodeSource = TierName | Literal["override"]
@@ -212,8 +220,12 @@ def settings_view(
     keys: LoadedKeys,
     error: ConfigError | None,
 ) -> dict[str, Any]:
-    """The page's data: the rows, the keys of the shown store rows
-    (``store_shown``), the stored rows that this version does not read, the
+    """The page's data: the rows, each with its section and its part, the
+    sections and the parts of the page in their order, the label and the
+    vendor row of each tier (``tiers``), the lines of each grid of the tiers
+    by part (``grids``), the key of "Require a certified configuration"
+    (``certified_row``), the keys of the shown store rows and network
+    rows (``environment_shown``), the stored rows that this version does not read, the
     engine's error, the reset of the lost secrets (``reset``), the modes of
     each vendor, the keys of the rows that choose a tier's vendor
     (``vendor_rows``), the vendors that the overrides select
@@ -230,19 +242,13 @@ def settings_view(
     merged = _merged(process_env, page)
     files = _Files(merged)
     process = overrides(process_env)
+    defaults = store_defaults(merged) | network_defaults(merged) | _SAMPLING_DEFAULTS
     values = {
-        key: _value(
-            setting,
-            process,
-            page,
-            stored.ciphertexts,
-            files,
-            store_defaults(merged) | network_defaults(merged),
-        )
+        key: _value(setting, process, page, stored.ciphertexts, files, defaults)
         for key, setting in SETTINGS.items()
     }
     owners = _vendor_rows()
-    stores = set(store_variables())
+    environment = {*store_variables(), *network_variables()}
     secrets = secret_vars()
     rowless = _rowless()
     rows = []
@@ -252,12 +258,14 @@ def settings_view(
             continue
         row = values[key] | {
             "key": key,
-            "group": setting.group,
+            "section": PARTS[setting.part].section,
+            "part": setting.part,
             "label": setting.label,
             "mark": setting.mark,
             "reason": setting.reason,
             "note": setting.note,
-            "store": var in stores,
+            "unit": setting.unit,
+            "environment": var in environment,
             "example": EXAMPLES.get(key),
             **_CONTROLS.get(key, {}),
             **(owners.get(var, {}) if var is not None else {}),
@@ -268,6 +276,10 @@ def settings_view(
             row |= {"secret": True, "key_saved": row.get("key_saved", False)}
             row.pop("value")
             row.pop("shipped", None)
+        if var is not None and row.get("switch") and not row.get("multiple"):
+            row["value"] = _flag_form(var, row["value"])
+            if "shipped" in row:
+                row["shipped"] = _flag_form(var, row["shipped"])
         rows.append(row)
     nodes = _node_models(files, merged)
     return {
@@ -279,7 +291,31 @@ def settings_view(
         "rows": rows,
         # The longest value the value rule and the secret rule take.
         "value_chars": MAX_VALUE_CHARS,
-        "store_shown": _store_keys(merged),
+        "environment_shown": _environment_keys(merged),
+        "sections": [
+            {"id": section, "heading": shown.heading, "lead": shown.lead}
+            for section, shown in SECTIONS.items()
+        ],
+        "parts": [
+            {
+                "id": part,
+                "section": shown.section,
+                "kind": shown.kind,
+                "title": shown.title,
+                "summary": shown.summary,
+                "certified_warning": shown.certified_warning,
+            }
+            for part, shown in PARTS.items()
+        ],
+        "tiers": [
+            {
+                "label": tier_label(tier),
+                "vendor": tier_setting_key(tier, "vendor"),
+            }
+            for tier in TIER_NAMES
+        ],
+        "grids": _GRIDS,
+        "certified_row": _CERTIFIED_ROW,
         "modes": {
             vendor: [mode.value for mode in VENDORS[vendor].credential_modes]
             for vendor in VENDOR_NAMES
@@ -325,14 +361,18 @@ def _merged(process_env: Mapping[str, str], page: Mapping[str, str]) -> dict[str
     return overridden(process_env, page)
 
 
-def _store_keys(merged: Mapping[str, str]) -> list[str]:
-    """The keys of the store rows that the settings in ``merged`` read."""
-    shown = _store_rows(merged)
+def _environment_keys(merged: Mapping[str, str]) -> list[str]:
+    """The keys of the store rows that the settings in ``merged`` read, and of
+    each network row but the TLS key file where ``merged`` sets neither a
+    certificate file nor a key file."""
+    shown = _store_rows(merged) | set(network_variables())
+    if not any(tls_files(merged)):
+        shown.discard(TLS_KEY_FILE_VAR)
     return [key for key, setting in SETTINGS.items() if setting.variable in shown]
 
 
-def _numeric(parser: Callable[[str], float]) -> Numeric:
-    return "integer" if parser is int else "decimal"
+def _numeric(integer: bool) -> Numeric:
+    return "integer" if integer else "decimal"
 
 
 class NumericEntry(TypedDict):
@@ -345,9 +385,62 @@ class NumericEntry(TypedDict):
     max: float | None
 
 
-def _resilience_entry(field: str, parser: Callable[[str], float]) -> NumericEntry:
-    least, above, most = resilience.numeric_bounds(field)
-    return {"numeric": _numeric(parser), "min": least, "above": above, "max": most}
+def _numeric_entry(integer: bool, bounds: NumericBounds) -> NumericEntry:
+    least, above, most = bounds
+    return {"numeric": _numeric(integer), "min": least, "above": above, "max": most}
+
+
+#: The default of each on/off setting, by its variable.
+_FLAG_DEFAULTS: Mapping[str, bool] = {
+    **PASS_FLAGS,
+    REQUIRE_CERTIFIED_VAR: REQUIRE_CERTIFIED_DEFAULT,
+}
+
+
+def _flag_form(var: str, value: str | None) -> str | None:
+    """An on/off value as ``"true"`` or ``"false"``, as its loader reads it, so
+    the page's switch shows the state that applies: the sampling loader for a
+    sampling override, else :func:`env_flag`. A value that the sampling loader
+    refuses stays as it is, and the engine's error names it."""
+    if value is None:
+        return None
+    if var not in OVERRIDE_PARAMS:
+        return _override_form(env_flag({var: value}, var, default=_FLAG_DEFAULTS[var]))
+    try:
+        return _override_form(read_override(OVERRIDE_PARAMS[var], value))
+    except ValueError:
+        return value
+
+
+def _sampling_defaults() -> dict[str, str]:
+    """The default of each sampling override whose loader gives one where no
+    source sets it, such as ``true`` for ``constrain_output``. An optional
+    param has none: its model's default applies."""
+    return {
+        var: _override_form(default)
+        for var, param in OVERRIDE_PARAMS.items()
+        if (default := value_schema(param).get("default")) is not None
+    }
+
+
+def _sampling_control(param: SamplingParam) -> dict[str, object]:
+    """The control of one sampling param, from the schema of its loader: a
+    choice of its closed set, a switch for a boolean, or a number with its
+    kind and its range. An optional param also gets the words of its empty
+    field (``unset``): the page sends a reset for an empty field."""
+    schema = value_schema(param)
+    control: dict[str, object]
+    if "enum" in schema:
+        control = {"options": list(schema["enum"])}
+    elif schema["type"] == "boolean":
+        control = {"switch": True}
+    elif schema["type"] in ("integer", "number"):
+        control = {**_numeric_entry(schema["type"] == "integer", schema_bounds(schema))}
+    else:
+        raise TypeError(f"{param}: the page has no control for its schema")
+    if schema["optional"]:
+        control["unset"] = SAMPLING_UNSET[param]
+    return control
 
 
 def _controls() -> dict[str, Mapping[str, object]]:
@@ -358,7 +451,6 @@ def _controls() -> dict[str, Mapping[str, object]]:
     ``multiple`` marks a list of names separated by commas. A tier's model row
     carries the key of its vendor row, and a tier's thinking row its tier and
     the keys of both, so the page parses no key."""
-    flag = ("true", "false")
     choices: dict[str, tuple[str, ...]] = {
         **{tier_setting_key(tier, "vendor"): VENDOR_NAMES for tier in TIER_NAMES},
         **{
@@ -369,15 +461,11 @@ def _controls() -> dict[str, Mapping[str, object]]:
             f"charges.{vendor}": tuple(VENDORS[vendor].charge_modes)
             for vendor in VENDOR_NAMES
         },
-        **{
-            key: flag
-            for key, setting in SETTINGS.items()
-            if setting.variable in PASS_FLAGS
-        },
-        "certification.require_certified": flag,
     }
     numeric: dict[str, NumericEntry] = {
-        f"resilience.{field}": _resilience_entry(field, parser)
+        f"resilience.{field}": _numeric_entry(
+            parser is int, resilience.numeric_bounds(field)
+        )
         for field, (_, parser) in resilience.ENV_OVERRIDES.items()
     }
     numeric |= {
@@ -390,14 +478,24 @@ def _controls() -> dict[str, Mapping[str, object]]:
         for key, setting in SETTINGS.items()
         if setting.variable in TIMEOUT_RANGES
     }
+    switches = {
+        key: {"switch": True}
+        for key, setting in SETTINGS.items()
+        if setting.variable in _FLAG_DEFAULTS
+    }
     return {
         **numeric,
+        **switches,
         **{
             key: {"options": list(options)}
             for key, options in choices.items()
             if options
         },
-        "frameworks.carried": {"options": list(FRAMEWORK_NAMES), "multiple": True},
+        "frameworks.carried": {
+            "options": list(FRAMEWORK_NAMES),
+            "multiple": True,
+            "switch": True,
+        },
         **{
             tier_setting_key(tier, "model"): {
                 "vendor_key": tier_setting_key(tier, "vendor")
@@ -405,19 +503,49 @@ def _controls() -> dict[str, Mapping[str, object]]:
             for tier in TIER_NAMES
         },
         **{
-            sampling_key(tier, CHANGED_SAMPLING): {
-                "options": list(get_args(ReasoningEffort)),
-                "unset": "The model's own level",
-                "tier": tier,
-                "vendor_key": tier_setting_key(tier, "vendor"),
-                "model_key": tier_setting_key(tier, "model"),
-            }
+            sampling_key(tier, param): _sampling_control(param)
+            | (_thinking_keys(tier) if param == "thinking" else {})
             for tier in TIER_NAMES
+            for param in OFFERED_PARAMS
         },
     }
 
 
+def _thinking_keys(tier: TierName) -> dict[str, str]:
+    """What a tier's thinking row carries beyond its choice: its tier and the
+    keys of the tier's vendor row and model row, so the page parses no key."""
+    return {
+        "tier": tier,
+        "vendor_key": tier_setting_key(tier, "vendor"),
+        "model_key": tier_setting_key(tier, "model"),
+    }
+
+
 _CONTROLS = _controls()
+
+
+def _grids() -> dict[PartName, list[dict[str, Any]]]:
+    """The lines of each grid of the tiers, by part: the name of each line and
+    the key of its row on each tier, in the order of ``TIER_NAMES``."""
+    grids: dict[PartName, dict[str, list[str]]] = {}
+    for key, setting in SETTINGS.items():
+        if setting.line:
+            grids.setdefault(setting.part, {}).setdefault(setting.line, []).append(key)
+    return {
+        part: [{"label": line, "keys": keys} for line, keys in lines.items()]
+        for part, lines in grids.items()
+    }
+
+
+_GRIDS = _grids()
+
+#: The key of "Require a certified configuration", whose value shows or hides
+#: the warning of a part.
+_CERTIFIED_ROW = next(
+    key
+    for key, setting in SETTINGS.items()
+    if setting.variable == REQUIRE_CERTIFIED_VAR
+)
 
 
 class _Files:
@@ -535,6 +663,7 @@ def _node_row(tiers: ModelTierConfig, node: str) -> dict[str, Any]:
         "vendor": selection.vendor,
         "model": selection.model,
         "source": source,
+        "source_label": "An override" if source == "override" else tier_label(source),
         "follows": None if follows == node else follows,
     }
 
@@ -583,15 +712,15 @@ def _base(setting: Setting, files: _Files, defaults: Mapping[str, str]) -> dict:
     refusal."""
     if setting.file_key is not None:
         try:
-            path, value = files.lookup(*setting.file_key)
+            _, value = files.lookup(*setting.file_key)
         except ConfigError as exc:
             return _sourced("refused", None, refusal=str(exc))
         if value is not None:
-            return _sourced("file", _override_form(value), file=str(path))
+            return _sourced("file", _override_form(value))
     var = setting.variable
     default: str | None = None
-    if var in PASS_FLAGS:
-        default = _override_form(PASS_FLAGS[var])
+    if var is not None and var in _FLAG_DEFAULTS:
+        default = _override_form(_FLAG_DEFAULTS[var])
     elif var is not None:
         default = defaults.get(var)
     return _sourced("default", default)
@@ -604,7 +733,6 @@ def _sourced(
     return {
         "value": value,
         "source": source,
-        "source_text": ORIGIN_WORDS[source],
         **detail,
     }
 
@@ -616,6 +744,10 @@ def _override_form(value: object) -> str:
     if isinstance(value, list):
         return ",".join(str(item) for item in value)
     return str(value)
+
+
+#: The default of each sampling override that has one (:func:`_sampling_defaults`).
+_SAMPLING_DEFAULTS = _sampling_defaults()
 
 
 def shown_value(var: str, value: str) -> str | None:

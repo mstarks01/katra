@@ -36,6 +36,7 @@ from tests.passkeys import Authenticator
 from tests.test_login import log_in, rows, write
 from tests.test_machine_accounts import SAME_ORIGIN, events
 from tests.test_webapp import tiers  # noqa: F401
+from webapp.admin_pages import ADMIN_MENU, admin_menu
 from webapp.login import SESSION_COOKIE
 
 LINK = re.compile(r"http://localhost:\d+/invitation#code=([A-Za-z0-9_-]{43})")
@@ -359,22 +360,56 @@ class TestAMember:
             answer = client.request(method, path, json={}, headers=SAME_ORIGIN)
             assert answer.status_code == 403, (method, path)
 
-    def test_the_side_menu_has_no_administration_group(self, web):
+    def test_the_side_menu_has_no_settings_entry(self, web):
         client, _ = web
         page = client.get("/", headers={"Accept": "text/html"}).text
-        assert '<p class="nav-heading">' not in page
         assert 'href="/accounts"' not in page
         assert 'href="/settings"' not in page
         assert 'href="/files"' in page
 
 
-def test_an_administrator_s_side_menu_has_the_administration_group(web):
+#: Each administration page, with the path of its entry in the Settings menu.
+ADMIN_PAGES = {
+    "/settings": None,
+    "/accounts": "/accounts",
+    "/accounts/operator": "/accounts",
+    "/teams": "/teams",
+    "/identity-sources": "/identity-sources",
+    "/framework-access": "/framework-access",
+    "/audit": "/audit",
+}
+
+
+@pytest.mark.parametrize(("path", "current"), ADMIN_PAGES.items())
+def test_each_administration_page_shows_the_settings_menu(web, path, current):
+    """The page holds the one menu of ``ADMIN_MENU``, with only its own entry
+    marked, and the sidebar holds Settings as its one administration entry."""
     client, _ = web
-    page = client.get("/", headers={"Accept": "text/html"}).text
-    group = page[page.index('<p class="nav-heading">') :]
-    assert "Administration" in group
-    assert 'href="/accounts"' in group
-    assert 'href="/settings"' in group
+    page = client.get(path, headers={"Accept": "text/html"}).text
+    assert admin_menu(current) in page
+    sidebar = page[page.index('<nav id="sidebar-navigation"') :]
+    sidebar = sidebar[: sidebar.index("</nav>")]
+    admin_paths = {
+        entry_path.partition("#")[0]
+        for _, entries in ADMIN_MENU
+        for _, entry_path in entries
+    }
+    assert [p for p in admin_paths if f'href="{p}"' in sidebar] == ["/settings"]
+    assert page.count('aria-current="page"') == (current is not None)
+
+
+def test_each_entry_of_the_settings_menu_has_a_page():
+    """Each entry of ``ADMIN_MENU`` that opens a page of its own is a key of
+    ``ADMIN_PAGES``, and each other entry is a place on the Settings page."""
+    paths = {path for _, entries in ADMIN_MENU for _, path in entries}
+    pages = {path for path in paths if "#" not in path}
+    assert pages == {current for current in ADMIN_PAGES.values() if current}
+    assert {path.partition("#")[0] for path in paths - pages} == {"/settings"}
+
+
+def test_the_settings_menu_refuses_a_path_with_no_entry():
+    with pytest.raises(ValueError, match="/nowhere"):
+        admin_menu("/nowhere")
 
 
 def _demote(client, owner_id: str):

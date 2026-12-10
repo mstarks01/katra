@@ -36,6 +36,7 @@ from katra.config_files import secret_refusal, value_refusal
 from katra.errors import ConfigError
 from katra.model_gate import NoThinkingLevel, list_failure, reads_images
 from katra.model_tiers import READ_IMAGE_NODE, ModelTierConfig, tier_named
+from katra.sampling import OVERRIDE_PARAMS, read_override
 from katra.secret_key import (
     CIPHERTEXT_FIELD,
     SECRET_KEY_FILE_VAR,
@@ -60,7 +61,6 @@ from katra.settings_variables import (
 )
 from katra.vendors import VENDORS
 from webapp.settings_page import (
-    CHANGED_SAMPLING,
     SETTINGS,
     sampling_key,
     tier_setting_key,
@@ -172,7 +172,8 @@ def _refusals(
     marked ``changes``, whose variable is not set in the process environment,
     and its value must pass :func:`~katra.config_files.value_refusal`, or
     :func:`~katra.config_files.secret_refusal` for a key. The value of a
-    session timeout must also be in its range (:func:`_timeout_refusal`).
+    session timeout or of a sampling param must also pass its loader
+    (:func:`_loader_refusal`), so the refusal names its row.
     A removal must name
     a stored row that this version does not read. A refusal names a key the
     caller made up by its position, never by the key.
@@ -200,7 +201,7 @@ def _refusals(
                 " to change this here"
             )
         elif value is not None and (
-            refusal := rule(value) or _timeout_refusal(var, value)
+            refusal := rule(value) or _loader_refusal(var, value)
         ):
             message = f"{setting.label} {refusal}"
         else:
@@ -221,10 +222,20 @@ def _refusals(
     return found
 
 
-def _timeout_refusal(var: str, value: str) -> str | None:
-    """Why ``value`` is no value of ``var`` where ``var`` is a session
-    timeout (:func:`~katra.account_model.timeout_refusal`), or ``None``."""
-    return timeout_refusal(var, value) if var in TIMEOUT_RANGES else None
+def _loader_refusal(var: str, value: str) -> str | None:
+    """Why the loader of ``var`` refuses ``value``, or ``None``: the range of
+    a session timeout (:func:`~katra.account_model.timeout_refusal`), or the
+    parse and the check of a sampling param
+    (:func:`~katra.sampling.read_override`). The build checks every other
+    setting."""
+    if var in TIMEOUT_RANGES:
+        return timeout_refusal(var, value)
+    if var in OVERRIDE_PARAMS:
+        try:
+            read_override(OVERRIDE_PARAMS[var], value)
+        except ValueError as exc:
+            return str(exc)
+    return None
 
 
 def _unused_keys(tiers: ModelTierConfig | None) -> frozenset[str]:
@@ -280,7 +291,7 @@ def _image_refusal(tiers: ModelTierConfig | None) -> Refusal | None:
 def _refusal_of(error: ConfigError) -> Refusal:
     """The refusal of a build error, on the row that it names where one does."""
     key = (
-        sampling_key(error.tier, CHANGED_SAMPLING)
+        sampling_key(error.tier, "thinking")
         if isinstance(error, NoThinkingLevel)
         else None
     )

@@ -328,22 +328,15 @@ def test_the_theme_switch_sets_the_theme_on_every_page(page):
     assert page.evaluate(canvas) == light
 
 
-def test_settings_sits_in_the_administration_group_and_the_theme_at_the_foot(page):
-    """Settings is in the Administration group of the menu (#2426), the
-    theme switch and "Log out" are at the foot of the sidebar, and the foot
-    stays at the bottom of the window as the page scrolls."""
+def test_settings_is_the_last_entry_and_the_theme_at_the_foot(page):
+    """Settings is the one administration entry of the sidebar, the theme
+    switch and "Log out" are at the foot of the sidebar, and the foot stays at
+    the bottom of the window as the page scrolls."""
     page.set_viewport_size({"width": 1280, "height": 800})
     menu_links = page.locator("#sidebar-navigation a")
     hrefs = [link.get_attribute("href") for link in menu_links.all()]
-    assert hrefs[-6:] == [
-        "/accounts",
-        "/identity-sources",
-        "/teams",
-        "/framework-access",
-        "/audit",
-        "/settings",
-    ]
-    assert page.inner_text("#sidebar-navigation .nav-heading") == "Administration"
+    assert hrefs[-1] == "/settings"
+    assert "/accounts" not in hrefs
     foot = page.locator(".sidebar-foot")
     assert foot.get_by_role("link").count() == 0
     assert foot.get_by_role("button", name="Log out").count() == 1
@@ -354,13 +347,32 @@ def test_settings_sits_in_the_administration_group_and_the_theme_at_the_foot(pag
     assert box["y"] > menu["y"] + menu["height"]
     assert 800 - (box["y"] + box["height"]) <= 40
     page.goto("/settings")
-    page.wait_for_selector("#settings-rows tr[data-key]")
+    page.wait_for_selector("#settings-sections [data-key]")
     height = page.evaluate("document.documentElement.scrollHeight")
     assert height > 1600, "a page that scrolls past the window"
     page.evaluate(f"window.scrollTo(0, {height // 2 - 400})")
     box = page.locator(".sidebar-foot").bounding_box()
     assert box and 800 - (box["y"] + box["height"]) <= 40
     assert page.get_attribute("#settings-nav", "aria-current") == "page"
+
+
+def test_an_administration_page_shows_the_settings_menu_beside_its_content(page):
+    """The Settings menu sits at the left of the content and marks its page,
+    and the sidebar marks Settings. On a narrow screen the menu stacks above
+    the content."""
+    page.set_viewport_size({"width": 1280, "height": 800})
+    page.goto("/teams")
+    menu = page.get_by_role("navigation", name="Settings pages")
+    assert menu.locator('[aria-current="page"]').inner_text() == "Teams"
+    assert page.get_attribute("#settings-nav", "aria-current") == "page"
+    beside, content = menu.bounding_box(), page.locator("main").bounding_box()
+    assert beside and content
+    assert beside["x"] + beside["width"] <= content["x"]
+    page.set_viewport_size({"width": 390, "height": 800})
+    above, content = menu.bounding_box(), page.locator("main").bounding_box()
+    assert above and content
+    assert above["y"] + above["height"] <= content["y"]
+    assert page.evaluate("document.documentElement.scrollWidth") <= 390
 
 
 def test_the_report_draws_in_the_chosen_theme(page):
@@ -1409,35 +1421,37 @@ def test_the_settings_page_runs_its_script(browser, tmp_path):
     )
     for url in serve(app):
         page, errors = opened(browser, url + "/settings")
-        page.wait_for_selector("#settings-rows tr[data-key]")
-        assert page.is_hidden("#changes-panel")
+        page.wait_for_selector("#settings-sections [data-key]")
+        assert page.is_hidden("#save-bar")
         current = page.locator('#settings-nav[aria-current="page"]')
         assert current.inner_text() == "Settings"
-        strong = page.locator('tr[data-key="tiers.strong.model"]').inner_text()
-        sources = page.locator('tr[data-key="resilience.max_sources"]').inner_text()
+        strong = page.locator('[data-key="tiers.strong.model"]').inner_text()
+        sources = page.locator('[data-key="resilience.max_sources"]').inner_text()
+        page.get_by_role("button", name="Replace the key").click()
         location, key = (
-            page.locator(f'tr[data-key="{row}"] input').get_attribute("placeholder")
+            page.locator(f'[data-key="{row}"] input').get_attribute("placeholder")
             for row in ("credentials.vertex.location", "credentials.openai.api_key")
         )
-        attempts = page.locator('tr[data-key="resilience.attempts"] input')
+        page.get_by_text("Retries, timeouts and the install").click()
+        attempts = page.locator('[data-key="resilience.attempts"] input')
         bounds = (attempts.get_attribute("min"), attempts.get_attribute("max"))
         attempts.fill("11")
         page.locator("#settings-search").click()
-        over = page.locator('tr[data-key="resilience.attempts"] .field-error')
+        over = page.locator('[data-key="resilience.attempts"] .field-error')
         over_text = over.inner_text()
         attempts.fill("3")
-        ratio = page.locator('tr[data-key="resilience.retry_budget_ratio"] input')
+        ratio = page.locator('[data-key="resilience.retry_budget_ratio"] input')
         ratio.fill("0")
         page.locator("#settings-search").click()
         floor_text = page.locator(
-            'tr[data-key="resilience.retry_budget_ratio"] .field-error'
+            '[data-key="resilience.retry_budget_ratio"] .field-error'
         ).inner_text()
         ratio.fill("0.1")
         text_bound = page.locator(
-            'tr[data-key="credentials.vertex.location"] input'
+            '[data-key="credentials.vertex.location"] input'
         ).get_attribute("maxlength")
         page.fill("#settings-search", "timeout")
-        found = page.locator("#settings-rows tr[data-key]").all_inner_texts()
+        found = page.locator("#settings-sections [data-key]:visible").all_inner_texts()
         page.set_viewport_size({"width": 390, "height": 844})
         fits = page.evaluate(
             "document.documentElement.scrollWidth <= window.innerWidth"
@@ -1445,7 +1459,7 @@ def test_the_settings_page_runs_its_script(browser, tmp_path):
         page.close()
     assert errors == [], f"the settings page raised: {errors}"
     assert "Not in the model list" in strong
-    assert "Shipped: none shipped" in strong
+    assert "Shipped" not in strong
     assert "KATRA_MAX_SOURCES" in sources
     assert location == f"e.g. {EXAMPLES['credentials.vertex.location']}"
     assert key is not None and "e.g." not in key
@@ -1455,6 +1469,136 @@ def test_the_settings_page_runs_its_script(browser, tmp_path):
     assert over_text == "Enter a number from 1 to 10."
     assert floor_text == "Enter a number over 0 and up to 1."
     assert text_bound == "4096"
+
+
+def test_the_settings_page_records_and_undoes_a_change_in_its_save_bar(
+    browser, tmp_path
+):
+    """The save bar shows only while a change waits. A switch flips by
+    keyboard and records a change, which the bar names and the Settings menu
+    counts; Undo restores the row. A row that the process environment sets
+    shows a disabled field. A model that takes no thinking level hides its
+    level, and the TLS key file hides with no certificate file. The search
+    opens a closed disclosure that holds a match."""
+    from tests.test_settings_env import hand_written, settings_app
+
+    app, _ = settings_app(tmp_path, hand_written(), KATRA_MAX_SOURCES="5")
+    for url in serve(app):
+        page, errors = opened(browser, url + "/settings")
+        page.set_viewport_size({"width": 1280, "height": 800})
+        page.wait_for_selector("#settings-sections [data-key]")
+        bar = page.locator("#save-bar")
+        before = bar.is_hidden()
+        base = page.locator('[data-key="sampling.base.thinking"]')
+        no_level = (base.inner_text(), base.locator("select").count())
+        environment = page.locator("#environment").inner_text()
+        sources = page.locator('[data-key="resilience.max_sources"]')
+        locked = (sources.locator("input").is_disabled(), sources.inner_text())
+
+        switch = page.get_by_role("switch", name="Compact extraction")
+        switch.focus()
+        page.keyboard.press("Space")
+        flipped = switch.get_attribute("aria-checked")
+        row = page.locator("#setting-passes-compact_extraction")
+        state = row.inner_text()
+        listed = page.locator("#changes-list a").all_inner_texts()
+        counted = page.locator('#admin-menu a[href="/settings#analysis"]').inner_text()
+        page.evaluate("window.scrollTo(0, 0)")
+        box = bar.bounding_box()
+        row.get_by_role("button", name="Undo").click()
+        undone = page.get_by_role("switch", name="Compact extraction").get_attribute(
+            "aria-checked"
+        )
+        after = bar.is_hidden()
+
+        page.fill("#settings-search", "attempts")
+        opened_details = page.locator('[data-part="retries"]').get_attribute("open")
+        sections = page.locator("#settings-sections > section:visible").count()
+        page.close()
+    assert errors == [], f"the settings page raised: {errors}"
+    assert before and after
+    assert "This model takes no thinking level." in no_level[0]
+    assert no_level[1] == 0
+    assert "Key file" not in environment and "Certificate file" in environment
+    assert locked[0] and "Set by the environment" in locked[1]
+    assert "KATRA_MAX_SOURCES" in locked[1]
+    assert flipped == "true"
+    assert "Unsaved" in state and "Was Off" in state
+    assert listed == ["Compact extraction"]
+    assert counted.split() == ["Analysis", "1", "unsaved"]
+    assert box and 790 <= box["y"] + box["height"] <= 800
+    assert undone == "false"
+    assert opened_details is not None
+    assert sections == 1
+
+
+def test_the_settings_page_edits_a_sampling_value_in_a_grid_of_the_tiers(
+    browser, tmp_path
+):
+    """The closed panel "Advanced sampling" has one column for each tier. A
+    changed value shows the Unsaved tag and its entry in the save bar, and Undo
+    restores it. A value outside the loader's range shows a field error. An
+    empty field shows the value that the shipped file still gives. The
+    panel's warning shows only while "Require a certified configuration"
+    applies as on, with the unsaved change."""
+    from tests.test_settings_env import hand_written, settings_app
+
+    app, _ = settings_app(tmp_path, hand_written())
+    temperature = "#setting-sampling-base-temperature"
+    for url in serve(app):
+        page, errors = opened(browser, url + "/settings")
+        page.set_viewport_size({"width": 1280, "height": 800})
+        page.wait_for_selector("#settings-sections [data-key]")
+        page.get_by_text("Advanced sampling").click()
+        panel = page.locator('[data-part="sampling"]')
+        heads = panel.locator(".tier-head").all_inner_texts()
+        warning = panel.locator(".problem")
+        hidden_before = warning.is_hidden()
+        placeholder = page.locator(f"{temperature} input").get_attribute("placeholder")
+        seed = page.locator('[data-key="sampling.base.seed"] input')
+        seed_placeholder = seed.get_attribute("placeholder")
+        constrain = page.get_by_role("switch", name="Base tier constrain output")
+        constrained = constrain.get_attribute("aria-checked")
+        choices = panel.locator(
+            '[data-key="sampling.strong.structured_output"] option'
+        ).all_inner_texts()
+
+        certified = page.get_by_role("switch", name="Require a certified configuration")
+        certified.click()
+        shown_while_on = warning.is_visible()
+        certified.click()
+        hidden_after = warning.is_hidden()
+
+        page.locator(f"{temperature} input").fill("3")
+        page.locator("#settings-search").click()
+        refused = page.locator(f"{temperature} .field-error").inner_text()
+        page.locator(f"{temperature} input").fill("0.7")
+        state = page.locator(temperature).inner_text()
+        listed = page.locator("#changes-list a").all_inner_texts()
+        page.locator(temperature).get_by_role("button", name="Undo").click()
+        undone = page.locator(f"{temperature} input").input_value()
+        bar_hidden = page.locator("#save-bar").is_hidden()
+        tokens = page.locator("#setting-sampling-base-max_output_tokens")
+        tokens.locator("input").fill("")
+        page.locator("#settings-search").click()
+        cleared = (
+            tokens.locator("input").get_attribute("placeholder"),
+            tokens.inner_text(),
+        )
+        page.close()
+    assert errors == [], f"the settings page raised: {errors}"
+    assert heads == ["", "Base tier", "Strong tier"]
+    assert hidden_before and shown_while_on and hidden_after
+    assert placeholder == "The model's default"
+    assert seed_placeholder == "None"
+    assert constrained == "true"
+    assert choices == ["auto", "native", "tool"]
+    assert refused == "Enter a number from 0 to 2."
+    assert "Unsaved" in state and "Was Not set" in state
+    assert listed == ["Base tier temperature"]
+    assert undone == ""
+    assert bar_hidden
+    assert cleared[0] == "16384" and "Unsaved" not in cleared[1]
 
 
 def test_the_settings_page_shows_the_model_of_each_node(browser, tmp_path):
@@ -1475,40 +1619,45 @@ def test_the_settings_page_shows_the_model_of_each_node(browser, tmp_path):
     app, _ = settings_app(tmp_path, hand_written(), KATRA_TIERS_FILE=str(tiers))
     for url in serve(app):
         page, errors = opened(browser, url + "/settings")
-        page.wait_for_selector("#settings-rows tr[data-node]")
-        shown = page.locator("#settings-rows tr[data-node]").evaluate_all(
+        page.wait_for_selector("#settings-sections tr[data-node]", state="attached")
+        page.get_by_text("Advanced: node overrides").click()
+        shown = page.locator("#settings-sections tr[data-node]").evaluate_all(
             "rows => rows.map(row => row.dataset.node)"
         )
         critic = page.locator('tr[data-node="critic/stride"]').inner_text()
         recritic = page.locator('tr[data-node="recritic/stride"]').inner_text()
         extract = page.locator('tr[data-node="extract"]').inner_text()
-        inputs = page.locator("#settings-rows tr[data-node] :is(input, select)")
+        inputs = page.locator("#settings-sections tr[data-node] :is(input, select)")
         controls = inputs.count()
-        intro = page.locator("#settings-rows tr:has(+ tr[data-node]) td").first
-        where = intro.inner_text()
+        where = page.locator('[data-part="nodes"] .advanced-body > .hint').inner_text()
+        page.get_by_text("Advanced: node overrides").click()
         page.fill("#settings-search", "critic/stride")
-        found = page.locator("#settings-rows tr[data-node]").evaluate_all(
+        opened_by_search = page.locator('[data-part="nodes"]').get_attribute("open")
+        found = page.locator("#settings-sections tr[data-node]:visible").evaluate_all(
             "rows => rows.map(row => row.dataset.node)"
         )
         page.close()
     assert errors == [], f"the settings page raised: {errors}"
     assert shown == list(LLM_NODES)
-    assert "claude-opus-5" in critic and "override" in critic
+    assert "claude-opus-5" in critic and "An override" in critic
     assert "claude-opus-5" in recritic and "Follows critic/stride." in recritic
-    assert "gpt-4.1-mini" in extract and "base tier" in extract
+    assert "gpt-4.1-mini" in extract and "Base tier" in extract
     assert controls == 0
     assert str(tiers) in where and '[nodes."<node>"]' in where
     assert found == ["critic/stride", "recritic/stride"]
+    assert opened_by_search is not None
 
 
 def test_the_settings_page_saves_resets_and_refuses_a_stale_tab(browser, tmp_path):
     from tests.test_settings_env import hand_written, settings_app, stored
 
     app, store = settings_app(tmp_path, hand_written())
-    timeout = 'tr[data-key="resilience.timeout_ms"]'
+    timeout = '[data-key="resilience.timeout_ms"]'
     for url in serve(app):
         page, errors = opened(browser, url + "/settings")
         other, other_errors = opened(browser, url + "/settings")
+        for each in (page, other):
+            each.get_by_text("Retries, timeouts and the install").click()
         page.locator(f"{timeout} input").fill("")
         page.locator("#settings-search").click()
         assert page.locator(f"{timeout} input").get_attribute("aria-invalid") == "true"
@@ -1521,29 +1670,29 @@ def test_the_settings_page_saves_resets_and_refuses_a_stale_tab(browser, tmp_pat
         refused = page.locator("#save-errors").inner_text()
 
         page.locator(f"{timeout} input").fill("5000")
-        listed = page.locator("#changes-list").inner_text()
+        listed = page.locator("#changes-list a").all_inner_texts()
         page.click("#save-changes")
         page.wait_for_selector("#save-status", state="visible")
         status = page.locator("#save-status").inner_text()
         changed = page.locator(timeout).inner_text()
         written = stored(store).values
 
-        other.locator('tr[data-key="resilience.attempts"] input').fill("2")
+        other.locator('[data-key="resilience.attempts"] input').fill("2")
         other.click("#save-changes")
         other.wait_for_selector("#save-errors", state="visible")
         stale = other.locator("#save-errors").inner_text()
 
-        page.locator(f"{timeout} button.reset").click()
+        page.locator(timeout).get_by_role("button", name="Reset to shipped").click()
         page.click("#save-changes")
-        page.wait_for_selector(f"{timeout} >> text=resilience.toml")
+        page.wait_for_selector("#save-bar", state="hidden")
         reset = stored(store).values
         page.close()
         other.close()
     assert errors == other_errors == [], f"the settings page raised: {errors}"
-    assert "Timeout ms" in listed and "5000" in listed
-    assert "Timeout ms: Enter a whole number." in refused
+    assert listed == ["Timeout of one call"]
+    assert "Timeout of one call: Enter a whole number." in refused
     assert "next analysis uses the new settings" in status
-    assert "this page" in changed and "Shipped:" in changed
+    assert "Shipped: 300000" in changed and "Reset to shipped" in changed
     assert written["KATRA_TIMEOUT_MS"] == "5000"
     assert "KATRA_TIMEOUT_MS" not in reset
     assert "Reload the page" in stale
@@ -1555,28 +1704,27 @@ def test_the_store_rows_show_only(browser, tmp_path):
     from tests.test_settings_env import hand_written, settings_app
 
     app, _ = settings_app(tmp_path, hand_written())
-    shown = "#settings-rows tr[data-key^='store.']"
+    shown = "#settings-sections [data-key^='store.']"
     for url in serve(app):
         page, errors = opened(browser, url + "/settings")
         page.wait_for_selector(shown)
         on_default = page.eval_on_selector_all(
             shown, "rows => rows.map(r => r.dataset.key)"
         )
-        controls = page.locator(f"{shown} :is(input, select)").count()
-        said = page.locator('tr[data-key="store.job_store"]').inner_text()
+        controls = page.locator("#environment :is(input, select)").count()
+        said = page.locator("#environment").inner_text()
         page.close()
     assert errors == [], f"the settings page raised: {errors}"
     # With no store setting, the page shows the default SQLite store (ADR 0111).
     assert set(on_default) == {
         "store.job_store",
-        "store.retention_days",
-        "store.audit_retention_days",
         "store.database_url",
         "store.object_store",
         "store.object_root",
     }
     assert controls == 0
-    assert "Shown only" in said
+    assert "Not set: Retention days, Audit retention days," in said
+    assert said.count("only shows them") == 1
 
 
 def test_a_thinking_row_follows_its_tier_model_and_resets_to_the_default(
@@ -1588,8 +1736,8 @@ def test_a_thinking_row_follows_its_tier_model_and_resets_to_the_default(
     from tests.test_settings_env import hand_written, settings_app, stored
 
     app, store = settings_app(tmp_path, hand_written())
-    base = 'tr[data-key="sampling.base.thinking"]'
-    strong = 'tr[data-key="sampling.strong.thinking"]'
+    base = '[data-key="sampling.base.thinking"]'
+    strong = '[data-key="sampling.strong.thinking"]'
     for url in serve(app):
         page, errors = opened(browser, url + "/settings")
         page.wait_for_selector(strong)
@@ -1604,11 +1752,11 @@ def test_a_thinking_row_follows_its_tier_model_and_resets_to_the_default(
 
         page.select_option(f"{strong} select", "")
         page.click("#save-changes")
-        page.wait_for_selector(f"{strong} >> text=default")
+        page.wait_for_selector(f"{strong} >> text=Unsaved", state="detached")
         removed = stored(store).values
 
-        page.select_option('tr[data-key="tiers.strong.vendor"] select', "openai")
-        model = page.locator('tr[data-key="tiers.strong.model"] input')
+        page.select_option('[data-key="tiers.strong.vendor"] select', "openai")
+        model = page.locator('[data-key="tiers.strong.model"] input')
         model.fill("gpt-4o-2024-08-06")
         model.press("Tab")
         typed = page.locator(strong).inner_text()
@@ -1636,8 +1784,8 @@ def test_the_settings_page_saves_a_key_with_the_vendor_that_needs_it(browser, tm
             KATRA_MODEL_STRONG_MODEL="claude-opus-5",
         ),
     )
-    vendor = 'tr[data-key="tiers.strong.vendor"] select'
-    key_row = 'tr[data-key="credentials.anthropic.api_key"]'
+    vendor = '[data-key="tiers.strong.vendor"] select'
+    key_row = '#settings-sections [data-key="credentials.anthropic.api_key"]'
     for url in serve(app):
         page, errors = opened(browser, url + "/settings")
         page.wait_for_selector(key_row)
@@ -1646,6 +1794,7 @@ def test_the_settings_page_saves_a_key_with_the_vendor_that_needs_it(browser, tm
         warned = page.locator("#changes-list").inner_text()
 
         page.select_option(vendor, "anthropic")
+        page.locator(key_row).get_by_role("button", name="Replace the key").click()
         page.locator(f"{key_row} input").fill(key)
         listed = page.locator("#changes-list").inner_text()
         page.click("#save-changes")
@@ -1656,8 +1805,8 @@ def test_the_settings_page_saves_a_key_with_the_vendor_that_needs_it(browser, tm
     assert errors == [], f"the settings page raised: {errors}"
     assert hidden == 0
     assert "deletes the saved anthropic api key" in warned
-    assert "a new key" in listed and key not in listed
-    assert "A key is saved" in shown
+    assert listed == "anthropic api key"
+    assert "Key saved" in shown
     assert key not in html
     sealed = stored(store).ciphertexts["KATRA_ANTHROPIC_API_KEY_FILE"]
     assert key.encode() not in sealed
@@ -1703,10 +1852,10 @@ def test_the_page_warns_of_each_key_that_the_save_removes(
     before = set(stored(store).ciphertexts)
     for url in serve(app):
         page, errors = opened(browser, url + "/settings")
-        page.wait_for_selector('tr[data-key="tiers.base.model"]')
+        page.wait_for_selector('[data-key="tiers.base.model"]')
         for tier, vendor in vendors.items():
-            page.select_option(f'tr[data-key="tiers.{tier}.vendor"] select', vendor)
-            page.fill(f'tr[data-key="tiers.{tier}.model"] input', models[vendor])
+            page.select_option(f'[data-key="tiers.{tier}.vendor"] select', vendor)
+            page.fill(f'[data-key="tiers.{tier}.model"] input', models[vendor])
         warned = {
             item.get_attribute("data-key")
             for item in page.locator("#changes-list li.warning").all()
@@ -1728,12 +1877,12 @@ def test_a_tier_model_suggests_the_models_of_the_vendor_just_chosen(browser, tmp
     app, _ = settings_app(
         tmp_path, hand_written(KATRA_MODEL_STRONG_MODEL="gemini-9.9-pro")
     )
-    model = 'tr[data-key="tiers.strong.model"]'
+    model = '[data-key="tiers.strong.model"]'
     for url in serve(app):
         page, errors = opened(browser, url + "/settings")
         page.wait_for_selector(model)
         before = page.locator(f"{model} input").get_attribute("list")
-        page.select_option('tr[data-key="tiers.strong.vendor"] select', "gemini")
+        page.select_option('[data-key="tiers.strong.vendor"] select', "gemini")
         after = page.locator(f"{model} input").get_attribute("list")
         suggested = page.locator(f"#{after} option").count()
         note = page.locator(model).inner_text()
@@ -1754,14 +1903,14 @@ def test_the_model_of_read_image_suggests_only_the_models_that_read_images(
 
     app, _ = settings_app(tmp_path, hand_written(KATRA_MODEL_BASE_MODEL="not-one"))
     base, strong = (
-        'tr[data-key="tiers.base.model"]',
-        'tr[data-key="tiers.strong.model"]',
+        '[data-key="tiers.base.model"]',
+        '[data-key="tiers.strong.model"]',
     )
     for url in serve(app):
         page, errors = opened(browser, url + "/settings")
         page.wait_for_selector(base)
         lists = [page.locator(f"{base} input").get_attribute("list")]
-        page.select_option('tr[data-key="tiers.base.vendor"] select', "openai")
+        page.select_option('[data-key="tiers.base.vendor"] select', "openai")
         lists.append(page.locator(f"{base} input").get_attribute("list"))
         offered = page.locator(f"#{lists[-1]} option").evaluate_all(
             "(options) => options.map((option) => option.value)"
@@ -1786,8 +1935,8 @@ def test_a_saved_vendor_that_names_an_object_key_still_draws_the_table(
     app, _ = settings_app(tmp_path, hand_written(KATRA_MODEL_STRONG_VENDOR="__proto__"))
     for url in serve(app):
         page, errors = opened(browser, url + "/settings")
-        page.wait_for_selector('tr[data-key="tiers.strong.model"]')
-        note = page.locator('tr[data-key="tiers.strong.model"]').inner_text()
+        page.wait_for_selector('[data-key="tiers.strong.model"]')
+        note = page.locator('[data-key="tiers.strong.model"]').inner_text()
         page.close()
     assert errors == [], f"the settings page raised: {errors}"
     assert "Not in the model list" in note
@@ -8015,7 +8164,7 @@ def test_a_settings_save_whose_answer_is_not_json_says_to_reload(browser, tmp_pa
     from tests.test_settings_env import hand_written, settings_app
 
     app, _ = settings_app(tmp_path, hand_written())
-    timeout = 'tr[data-key="resilience.timeout_ms"]'
+    timeout = '[data-key="resilience.max_active_jobs"]'
     for url in serve(app):
         page, errors = opened(browser, url + "/settings")
         page.route(
@@ -8026,7 +8175,7 @@ def test_a_settings_save_whose_answer_is_not_json_says_to_reload(browser, tmp_pa
                 else route.fallback()
             ),
         )
-        page.locator(f"{timeout} input").fill("5000")
+        page.locator(f"{timeout} input").fill("4")
         page.click("#save-changes")
         page.wait_for_selector("#save-errors", state="visible", timeout=3000)
         said = page.locator("#save-errors").inner_text()
@@ -8545,6 +8694,19 @@ def test_the_audit_page_lists_filters_and_checks_the_chain(browser, tiers):
         )
         assert HOSTILE_ISSUER in page.inner_text(linked)
         assert page.input_value("#filter-since"), "the list opens on a start time"
+        # The event filter lists each event once, in its group, after the
+        # option for each event.
+        from webapp.audit_page import event_groups
+
+        assert page.eval_on_selector(
+            "#filter-event", "s => [s.options[0].value, s.options[0].text]"
+        ) == ["", "Each event"]
+        shown_groups = page.eval_on_selector_all(
+            "#filter-event optgroup",
+            "groups => groups.map(g => [g.label,"
+            " [...g.querySelectorAll('option')].map(o => o.value)])",
+        )
+        assert shown_groups == [list(group) for group in event_groups()]
 
         page.select_option("#filter-event", "login_refused")
         with page.expect_response(lambda answer: "/audit/records?" in answer.url):
@@ -8663,7 +8825,7 @@ def test_a_page_with_a_recent_login_write_asks_for_the_login_at_open(
         ("/sessions", "#sessions-list .row"),
         ("/accounts", "#accounts-list tr"),
         ("/accounts/operator", "#account:not([hidden])"),
-        ("/settings", "#settings-rows tr"),
+        ("/settings", "#settings-sections [data-key]"),
         ("/teams", "#teams p"),
         ("/framework-access", "#frameworks section"),
     ):
@@ -8716,11 +8878,11 @@ def test_a_refused_settings_save_keeps_the_changes_and_saves_after_the_confirm(
     page, _, accounts = account_pages
     _a_passkey_in_the_browser(page, accounts)
     _logged_in_minutes_ago(accounts, 20)
-    timeout = 'tr[data-key="resilience.timeout_ms"]'
+    timeout = '[data-key="resilience.max_active_jobs"]'
     page.goto("/settings")
     page.wait_for_selector(f"{timeout} input")
 
-    page.locator(f"{timeout} input").fill("5000")
+    page.locator(f"{timeout} input").fill("4")
     page.click("#save-changes")
     page.get_by_text("This change needs a recent login.").wait_for()
     page.get_by_role("button", name="Confirm your login").click()

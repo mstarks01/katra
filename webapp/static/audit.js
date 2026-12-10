@@ -15,10 +15,17 @@
     el(box).hidden = !text;
   };
 
-  JSON.parse(el("audit-events").textContent).forEach((event) => {
-    const option = node("option", event);
-    option.value = event;
-    el("filter-event").append(option);
+  // The event filter: one group of options for each subject, in the order
+  // that the server sends.
+  JSON.parse(el("audit-event-groups").textContent).forEach(([label, events]) => {
+    const group = node("optgroup");
+    group.label = label;
+    events.forEach((event) => {
+      const option = node("option", event);
+      option.value = event;
+      group.append(option);
+    });
+    el("filter-event").append(group);
   });
 
   // The query of the filter. A time field holds a local time, which goes to

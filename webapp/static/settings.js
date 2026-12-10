@@ -1,9 +1,9 @@
-// The Settings page: one table of each Deployment Setting, with its value and
-// the source of the value, and a panel of the unsaved changes. `SETTINGS`
-// comes from webapp/settings_view.py, and a save posts to /settings
-// (webapp/settings_save.py). Each value lands as text, never as markup. A key
-// field only writes: the page never gets a key, and puts a typed key in no
-// attribute.
+// The Settings page: one section for each part of the Deployment, with each
+// Deployment Setting in its part, and a save bar of the unsaved changes.
+// `SETTINGS` comes from webapp/settings_view.py, which says the section and the
+// part of each row, and a save posts to /settings (webapp/settings_save.py).
+// Each value lands as text, never as markup. A key field only writes: the page
+// never gets a key, and puts a typed key in no attribute.
 
 let SETTINGS = JSON.parse(document.getElementById("settings").textContent);
 
@@ -13,6 +13,17 @@ const changes = new Map();
 const removals = new Set();
 const invalidNumbers = new Map();
 let saving = false;
+
+// What the last draw made: the state line of each row, the number field of
+// each numeric row, each block that the search filters, and each warning that
+// shows while a certified configuration applies.
+const stateLines = new Map();
+const numberFields = new Map();
+let searchable = [];
+let warnings = [];
+// The disclosures that the person opened, by the id of their part, so a new
+// draw keeps them open.
+const openParts = new Set();
 
 function h(tag, attrs = {}, ...children) {
   const element = document.createElement(tag);
@@ -27,6 +38,8 @@ function h(tag, attrs = {}, ...children) {
 const hint = (...text) => h("small", { class: "hint" }, ...text);
 const rowOf = (key) => SETTINGS.rows.find((row) => row.key === key);
 const editable = (row) => row.mark === "changes" && row.source !== "process" && !row.secret;
+const idOf = (key) => key.replaceAll(".", "-");
+const anchorOf = (key) => `setting-${idOf(key)}`;
 
 // The value that a row shows: the unsaved change where one exists.
 function pending(row) {
@@ -47,15 +60,15 @@ function chosenMode(vendor) {
   return modes.length === 1 ? modes[0] : pending(rowOf(`credentials.${vendor}.mode`));
 }
 
-// The keys of the store rows that the selected stores read. Only the process
-// environment sets a store setting, so the server decides them once
-// (`store_shown` in webapp/settings_view.py).
-let storeShown = new Set();
+// The keys of the store rows and network rows that show. Only the process
+// environment sets them, so the server decides them once
+// (`environment_shown` in webapp/settings_view.py).
+let environmentShown = new Set();
 
-// A store row shows where the selected stores read it. A vendor row shows where
+// An environment row shows where the server says so. A vendor row shows where
 // a tier names the vendor and its mode reads the row.
 const visible = (row) =>
-  (!row.store || storeShown.has(row.key)) &&
+  (!row.environment || environmentShown.has(row.key)) &&
   (!row.vendor || (chosenVendors().has(row.vendor) && (!row.modes || row.modes.includes(chosenMode(row.vendor)))));
 
 // Each stored key that a save deletes, because no tier names
@@ -88,39 +101,62 @@ function change(row, value) {
   if (unchanged) changes.delete(row.key);
   else changes.set(row.key, value);
   document.getElementById("save-errors").hidden = true;
+  showState(row);
+  showWarnings();
   panel();
+}
+
+// Whether "Require a certified configuration" applies, with the unsaved
+// change. The server names its row (`certified_row`).
+function certifiedOn() {
+  const row = rowOf(SETTINGS.certified_row);
+  return Boolean(row) && pending(row) === "true";
+}
+
+// A switch flips in place, so a warning follows the change without a new draw.
+function showWarnings() {
+  for (const warning of warnings) warning.hidden = !certifiedOn();
+}
+
+// A change that decides which rows show, or what another row offers, draws the
+// page again.
+function changeAndDraw(row, value) {
+  change(row, value);
+  fill();
 }
 
 function textControl(row) {
   const placeholder = row.example ? `e.g. ${row.example}` : "Not set";
   const attrs = {
-    type: "text", "aria-label": row.label, value: pending(row) ?? "", placeholder,
+    type: "text", id: `field-${idOf(row.key)}`, "aria-label": row.label, value: pending(row) ?? "", placeholder,
     maxlength: String(SETTINGS.value_chars),
   };
   if (suggests(row)) attrs.list = listId(row);
   const input = h("input", attrs);
   input.addEventListener("input", () => change(row, input.value));
   // A model decides what its tier's thinking row offers, so a finished edit
-  // draws the table again.
-  if (suggests(row)) input.addEventListener("change", () => fill(currentFilter()));
+  // draws the page again.
+  if (suggests(row)) input.addEventListener("change", () => fill());
   return input;
 }
 
 // The server states each bound, and the save refuses a value outside it.
-// A row has an inclusive floor (min), an exclusive floor (above) or neither.
+// A row has an inclusive floor (min), an exclusive floor (above) or neither,
+// and a ceiling (max) or none.
 function rangeError(row, number) {
   const low = row.min ?? -Infinity;
   const high = row.max ?? Infinity;
   const aboveFloor = row.above == null || number > row.above;
   if (number >= low && number <= high && aboveFloor) return null;
-  if (row.above != null) {
-    return `Enter a number over ${row.above.toLocaleString()} and up to ${row.max.toLocaleString()}.`;
-  }
-  if (row.min == null) return `Enter a number of ${row.max.toLocaleString()} or less.`;
-  return `Enter a number from ${row.min.toLocaleString()} to ${row.max.toLocaleString()}.`;
+  const [min, above, max] = [row.min, row.above, row.max].map((bound) => bound?.toLocaleString());
+  if (row.above != null) return row.max == null ? `Enter a number over ${above}.` : `Enter a number over ${above} and up to ${max}.`;
+  if (row.min != null) return row.max == null ? `Enter a number of ${min} or more.` : `Enter a number from ${min} to ${max}.`;
+  return `Enter a number of ${max} or less.`;
 }
 
+// An empty field of a row that can be unset (`unset`) is a reset, not an error.
 function numberError(row, value) {
+  if (row.unset && value === "") return null;
   if (row.numeric === "integer") {
     return /^-?\d+$/.test(value) && Number.isSafeInteger(Number(value))
       ? rangeError(row, Number(value)) : "Enter a whole number.";
@@ -139,32 +175,43 @@ function markNumber(row, input, note) {
   return error;
 }
 
+// The value that applies after an empty field of a row that can be unset: the
+// shipped value where this page set the row, else the value of the row, which
+// a reset leaves where the page set no row. Null leaves the model's default.
+const afterReset = (row) => (row.source === "page" ? row.shipped : row.value);
+
+// A number field shows its unit inside the field, and the unit is part of the
+// field's description.
 function numberControl(row) {
+  const id = idOf(row.key);
   const attrs = {
-    type: "number", "aria-label": row.label, value: pending(row) ?? "",
+    type: "number", id: `field-${id}`, "aria-label": row.label, value: pending(row) ?? "",
     inputmode: row.numeric === "integer" ? "numeric" : "decimal",
     step: row.numeric === "integer" ? "1" : "any",
   };
   if (row.min != null) attrs.min = String(row.min);
   if (row.max != null) attrs.max = String(row.max);
-  if (row.example) attrs.placeholder = `e.g. ${row.example}`;
+  if (row.unset) attrs.placeholder = afterReset(row) ?? row.unset;
+  else if (row.example) attrs.placeholder = `e.g. ${row.example}`;
   const input = h("input", attrs);
-  const note = h("small", { class: "field-error", id: `error-${row.key.replaceAll(".", "-")}` });
+  const note = h("small", { class: "field-error", id: `error-${id}` });
   note.hidden = true;
-  input.setAttribute("aria-describedby", note.id);
+  const unit = row.unit ? h("span", { class: "unit", id: `unit-${id}` }, row.unit) : null;
+  input.setAttribute("aria-describedby", unit ? `${unit.id} ${note.id}` : note.id);
   input.addEventListener("input", () => {
-    change(row, input.value);
+    change(row, row.unset && input.value === "" ? null : input.value);
     if (invalidNumbers.has(row.key)) markNumber(row, input, note);
   });
   input.addEventListener("blur", () => markNumber(row, input, note));
   if (invalidNumbers.has(row.key)) markNumber(row, input, note);
-  return h("div", {}, input, note);
+  numberFields.set(row.key, { input, note });
+  return h("div", {}, unit ? h("div", { class: "unit-field" }, input, unit) : input, note);
 }
 
 function choiceControl(row) {
   const now = pending(row);
   const options = row.options.includes(now) || now == null ? row.options : [now, ...row.options];
-  const select = h("select", { "aria-label": row.label });
+  const select = h("select", { id: `field-${idOf(row.key)}`, "aria-label": row.label });
   if (row.unset) {
     const attrs = { value: "" };
     if (now == null) attrs.selected = "";
@@ -177,11 +224,56 @@ function choiceControl(row) {
     if (option === now) attrs.selected = "";
     select.append(h("option", attrs, option));
   }
-  select.addEventListener("change", () => {
-    change(row, row.unset && select.value === "" ? null : select.value);
-    fill(currentFilter());
-  });
+  select.addEventListener("change", () => changeAndDraw(row, row.unset && select.value === "" ? null : select.value));
   return select;
+}
+
+// The on/off switch: a button with role="switch", named by the element
+// `labelId`, and a state word beside it. A flip changes the button in place, so
+// the focus stays on it.
+function switchControl(labelId, on, flip, locked) {
+  const word = h("span", { "aria-hidden": "true" }, on ? "On" : "Off");
+  const button = h(
+    "button",
+    { type: "button", class: "switch", role: "switch", "aria-checked": String(on), "aria-labelledby": labelId },
+    h("span", { class: "switch-track" }, h("span", { class: "switch-knob" })),
+  );
+  button.disabled = locked;
+  button.addEventListener("click", () => {
+    const next = button.getAttribute("aria-checked") !== "true";
+    button.setAttribute("aria-checked", String(next));
+    word.textContent = next ? "On" : "Off";
+    flip(next);
+  });
+  return h("div", { class: "switch-field" }, button, word);
+}
+
+// The server sends an on/off value as "true" or "false"
+// (`_flag_form` in webapp/settings_view.py).
+const onOff = (value) => (value === "true" ? "On" : "Off");
+
+function flagSwitch(row) {
+  return switchControl(`name-${idOf(row.key)}`, pending(row) === "true", (on) => change(row, String(on)), !editable(row));
+}
+
+// A list of names separated by commas: one switch for each option, and the
+// list keeps the order of the options.
+function multipleSwitches(row) {
+  const chosen = new Set((pending(row) ?? "").split(",").filter(Boolean));
+  return row.options.map((option) => {
+    const labelId = `name-${idOf(row.key)}-${option}`;
+    const flip = (on) => {
+      if (on) chosen.add(option);
+      else chosen.delete(option);
+      change(row, row.options.filter((name) => chosen.has(name)).join(","));
+    };
+    return h(
+      "div",
+      { class: "switch-row" },
+      h("span", { id: labelId }, option),
+      switchControl(labelId, chosen.has(option), flip, !editable(row)),
+    );
+  });
 }
 
 // The vendor and the model of the tier whose thinking row this is, with the
@@ -205,11 +297,8 @@ function takesNoLevel(row) {
 function noLevelControl(row) {
   const said = hint("This model takes no thinking level.");
   if (pending(row) == null) return said;
-  const remove = h("button", { type: "button", class: "reset" }, "Remove the level");
-  remove.addEventListener("click", () => {
-    change(row, null);
-    fill(currentFilter());
-  });
+  const remove = h("button", { type: "button", class: "link-button" }, "Remove the level");
+  remove.addEventListener("click", () => changeAndDraw(row, null));
   return [said, remove];
 }
 
@@ -221,53 +310,55 @@ function thinkingNote(row) {
   return known.includes(chosen.model) ? null : hint("The save checks whether this model takes a thinking level.");
 }
 
-// A list of names separated by commas, in the order of the options.
-function multipleControl(row) {
-  const chosen = new Set((pending(row) ?? "").split(",").filter(Boolean));
-  const boxes = row.options.map((option) => {
-    const attrs = { type: "checkbox", value: option };
-    if (chosen.has(option)) attrs.checked = "";
-    return h("input", attrs);
-  });
-  const update = () => change(row, boxes.filter((box) => box.checked).map((box) => box.value).join(","));
-  for (const box of boxes) box.addEventListener("change", update);
-  return h(
-    "fieldset",
-    { class: "choices", "aria-label": row.label },
-    boxes.map((box) => h("label", {}, box, ` ${box.value}`)),
-  );
-}
-
-function keyControl(row) {
+function keyInput(row) {
   const input = h("input", {
     type: "password",
+    id: `field-${idOf(row.key)}`,
     "aria-label": row.label,
     autocomplete: "off",
     maxlength: String(SETTINGS.value_chars),
-    placeholder: row.key_saved ? "Type a key to replace the saved key" : "Type the key",
+    placeholder: row.key_saved ? "Type a key to replace the saved key" : "Paste the key",
   });
   input.value = changes.get(row.key) ?? "";
   input.addEventListener("input", () => change(row, input.value));
   return input;
 }
 
+// A saved key shows only that it is saved, with a button that opens a field
+// for a new key. The page never shows a key.
+function keyControl(row) {
+  const locked = row.source === "process" || row.mark !== "changes";
+  if (row.key_saved && !changes.has(row.key)) {
+    const saved = h("span", { class: "chip changed" }, "Key saved");
+    if (locked) return saved;
+    const replace = h("button", { type: "button", "aria-label": `Replace the key: ${row.label}` }, "Replace the key");
+    const box = h("div", { class: "saved-key" }, saved, replace);
+    replace.addEventListener("click", () => {
+      const input = keyInput(row);
+      box.replaceWith(input);
+      input.focus();
+    });
+    return box;
+  }
+  return locked ? hint("No key is saved.") : keyInput(row);
+}
+
+// A row that the process environment sets shows its value in a disabled field.
+function lockedControl(row) {
+  const input = h("input", { type: "text", id: `field-${idOf(row.key)}`, "aria-label": row.label, value: row.value ?? "" });
+  input.disabled = true;
+  return input;
+}
+
 function control(row) {
+  if (row.secret) return keyControl(row);
+  if (row.switch) return row.multiple ? multipleSwitches(row) : flagSwitch(row);
+  if (row.source === "process" && row.mark === "changes") return lockedControl(row);
+  if (!editable(row)) return row.value == null ? h("span", { class: "not-set" }, "Not set") : h("code", {}, row.value);
   if (takesNoLevel(row)) return noLevelControl(row);
-  if (row.multiple) return multipleControl(row);
   if (row.options) return choiceControl(row);
   if (row.numeric) return numberControl(row);
   return textControl(row);
-}
-
-// The value, or a key's state: the page never shows a key.
-function shownValue(row) {
-  if (row.secret) {
-    const state = row.key_saved ? hint("A key is saved. The page never shows it.") : hint("No key is saved.");
-    return row.source === "process" || row.mark !== "changes" ? state : [keyControl(row), state];
-  }
-  if (editable(row)) return control(row);
-  if (row.value == null) return h("span", { class: "not-set" }, "Not set");
-  return h("code", {}, row.value);
 }
 
 // A model that the pinned litellm map does not list still runs, except on the
@@ -281,64 +372,252 @@ function modelNote(row) {
     : hint("Not in the model list. A check still runs it.");
 }
 
-// A reset removes the line, so it is offered only where a shipped value exists.
+const shownText = (row, value) => (row.switch && !row.multiple ? onOff(value) : value ?? "Not set");
+
+// What a row says of its value beside its control, by the source of the value
+// (settings_view.ValueOrigin). A default or shipped value takes no tag, except
+// on a switch, which shows that the value is the default.
+const sources = {
+  "process": (row) => [h("span", { class: "chip env" }, "Set by the environment"), h("code", {}, row.variable)],
+  "page": (row) => (row.shipped == null ? [] : [h("span", {}, "Shipped: ", h("code", {}, shownText(row, row.shipped))), resetButton(row)]),
+  "file": () => [],
+  "refused": (row) => [h("span", { class: "chip env" }, "Refused"), h("code", {}, row.refusal)],
+  "default": (row) => (row.switch ? [h("span", { class: "chip" }, "Default")] : []),
+};
+
 function resetButton(row) {
-  if (row.source !== "page" || row.shipped == null || changes.get(row.key) === null) return null;
-  const button = h("button", { type: "button", class: "reset" }, "Reset to shipped");
+  const button = h("button", { type: "button", class: "link-button", "aria-label": `Reset to shipped: ${row.label}` }, "Reset to shipped");
+  button.addEventListener("click", () => changeAndDraw(row, null));
+  return button;
+}
+
+function undoButton(row) {
+  const button = h("button", { type: "button", class: "link-button", "aria-label": `Undo: ${row.label}` }, "Undo");
   button.addEventListener("click", () => {
-    changes.set(row.key, null);
+    changes.delete(row.key);
+    invalidNumbers.delete(row.key);
     panel();
-    fill(currentFilter());
+    fill();
+    document.getElementById(`field-${idOf(row.key)}`)?.focus?.();
   });
   return button;
 }
 
-function notes(row) {
-  return [
-    row.source === "page" ? hint("Shipped: ", row.shipped == null ? "none shipped" : h("code", {}, row.shipped)) : null,
-    resetButton(row),
-    modelNote(row),
-    thinkingNote(row),
-    row.mark === "shows" ? hint(`Shown only. ${row.reason}`) : null,
-    row.note ? hint(row.note) : null,
-    row.source === "process" ? hint("Unset the variable to change this here.") : null,
-  ];
+function wasText(row) {
+  if (row.secret) return row.key_saved ? "a saved key" : "no key";
+  return shownText(row, row.value);
 }
 
-// One entry for each source that settings_view.ValueOrigin names. The words
-// of a source come with its row (settings_view.ORIGIN_WORDS).
-const sources = {
-  "process": (row) => [h("span", { class: "tag outside" }, row.source_text), hint(h("code", {}, row.variable))],
-  "page": (row) => h("span", { class: "tag" }, row.source_text),
-  "file": (row) => h("code", {}, row.file),
-  "refused": (row) => [h("span", { class: "tag outside" }, row.source_text), hint(h("code", {}, row.refusal))],
-  "default": (row) => h("span", { class: "tag" }, row.source_text),
-};
-
-function source(row) {
+// The state line of a row: the unsaved change with its old value and its
+// Undo, else what the source of the value says.
+function stateOf(row) {
+  if (changes.has(row.key)) {
+    return [h("span", { class: "chip changed" }, "Unsaved"), h("span", {}, `Was ${wasText(row)}`), undoButton(row)];
+  }
   return sources[row.source](row);
 }
 
-function iamRows() {
-  const chosen = SETTINGS.iam.filter((setup) => chosenVendors().has(setup.vendor) && chosenMode(setup.vendor) === "iam");
-  return chosen.map((setup) =>
-    h(
-      "tr",
-      {},
-      h("td", {}, `${setup.vendor} setup`),
-      h("td", { colspan: "2" }, hint(`${setup.note} `, h("code", {}, setup.command))),
-    ),
+function showState(row) {
+  const line = stateLines.get(row.key);
+  if (line) line.replaceChildren(...stateOf(row));
+}
+
+function stateLine(row) {
+  const line = h("div", { class: "setting-state" }, stateOf(row));
+  stateLines.set(row.key, line);
+  return line;
+}
+
+// The notes under a row's value. A block of rows that share one note states
+// it once (`shared`).
+function notes(row, shared = null) {
+  return [
+    modelNote(row),
+    thinkingNote(row),
+    row.note && row.note !== shared ? hint(row.note) : null,
+  ];
+}
+
+// The help under a row's name: why the page only shows it. A block of rows
+// that share one reason states it once (`shared`).
+const helpOf = (row, shared) => (row.mark === "shows" && row.reason !== shared ? row.reason : null);
+
+// The reason of each row in `rows`, where they all have one and the same.
+function sharedReason(rows) {
+  const reasons = new Set(rows.map((row) => (row.mark === "shows" ? row.reason : null)));
+  const [only] = reasons;
+  return rows.length > 1 && reasons.size === 1 && only ? only : null;
+}
+
+// The note of each row in `rows`, where they all have one and the same.
+function sharedNote(rows) {
+  const said = new Set(rows.map((row) => row.note));
+  const [only] = said;
+  return rows.length > 1 && said.size === 1 && only ? only : null;
+}
+
+function settingRow(row, shared = null) {
+  const id = idOf(row.key);
+  const nameAttrs = { class: "setting-name", id: `name-${id}` };
+  const named = row.switch || row.secret || !editable(row) ? h("span", nameAttrs, row.label) : h("label", { ...nameAttrs, for: `field-${id}` }, row.label);
+  const help = helpOf(row, shared);
+  return h(
+    "div",
+    { class: "setting", id: anchorOf(row.key), "data-key": row.key },
+    h("div", {}, named, help ? h("span", { class: "help" }, help) : null),
+    h("div", {}, control(row), stateLine(row), notes(row)),
   );
 }
 
-// One read-only row for each LLM node: the vendor and the model it runs on,
+// The rows of a part that show, and the text that the search reads of each.
+const partRows = (part) => SETTINGS.rows.filter((row) => row.part === part.id && visible(row));
+const searchText = (row) => `${row.label} ${row.key}`.toLowerCase();
+
+function listed(rows, section, details = null, shared = null) {
+  return rows.map((row) => {
+    const element = settingRow(row, shared);
+    searchable.push({ element, text: searchText(row), section, details });
+    return element;
+  });
+}
+
+// A cell of a grid of the tiers. A switch is named by the row's label, which
+// only a screen reader reads.
+function tierCell(row, shared) {
+  const name = row.switch ? h("span", { class: "sr-only", id: `name-${idOf(row.key)}` }, row.label) : null;
+  return h("div", { id: anchorOf(row.key), "data-key": row.key }, name, control(row), stateLine(row), notes(row, shared));
+}
+
+// One column for each tier, and one line for each setting of a tier. The
+// server states the lines of each grid (`grids`) and the key of each tier's
+// row on each line.
+function tierGrid(part, section, details) {
+  const grid = h("div", { class: "tier-grid" }, h("div", { class: "tier-head" }), SETTINGS.tiers.map((tier) => h("div", { class: "tier-head" }, tier.label)));
+  grid.style.setProperty("--tiers", String(SETTINGS.tiers.length));
+  const lines = SETTINGS.grids[part.id] ?? [];
+  const rows = lines.flatMap((line) => line.keys.map(rowOf)).filter(Boolean);
+  const shared = sharedNote(rows);
+  for (const line of lines) {
+    grid.append(h("div", { class: "setting-name" }, line.label));
+    for (const key of line.keys) {
+      const row = rowOf(key);
+      grid.append(row ? tierCell(row, shared) : h("div"));
+    }
+  }
+  searchable.push({ element: grid, text: rows.map(searchText).join(" "), section, details });
+  return [shared ? hint(shared) : null, grid].filter(Boolean);
+}
+
+// The warning of a part while a certified configuration applies.
+function certifiedWarning(part) {
+  if (!part.certified_warning) return null;
+  const warning = h("p", { class: "problem" }, part.certified_warning);
+  warning.hidden = !certifiedOn();
+  warnings.push(warning);
+  return warning;
+}
+
+// A closed disclosure of a part, with its warning. The page keeps it open
+// across a new draw once the person opens it.
+function closedPanel(part) {
+  const details = h("details", { class: "advanced", "data-part": part.id }, h("summary", {}, part.title, h("small", {}, part.summary)));
+  details.open = openParts.has(part.id);
+  details.addEventListener("toggle", () => {
+    if (currentFilter()) return;
+    if (details.open) openParts.add(part.id);
+    else openParts.delete(part.id);
+  });
+  details.append(h("div", { class: "advanced-body" }, certifiedWarning(part)));
+  return details;
+}
+
+// A closed disclosure of the rows of a part, with their shared reason stated
+// once.
+function disclosure(part, section) {
+  const details = closedPanel(part);
+  const rows = partRows(part);
+  const shared = sharedReason(rows);
+  details.lastChild.append(...[shared ? hint(shared) : null, ...listed(rows, section, details, shared)].filter(Boolean));
+  return details;
+}
+
+// Each kind of part (settings_page.PartKind) draws its rows.
+const parts = {
+  "tiers": (part, section) => tierGrid(part, section, null),
+  "vendors": (part, section) => {
+    const rows = partRows(part);
+    const order = Object.keys(SETTINGS.modes).filter((vendor) => chosenVendors().has(vendor));
+    return order.map((vendor) => {
+      const own = rows.filter((row) => row.vendor === vendor);
+      const setup = chosenMode(vendor) === "iam" ? SETTINGS.iam.find((entry) => entry.vendor === vendor) : null;
+      const block = h("div", { class: "vendor-block" }, h("p", { class: "settings-sub" }, `${vendor} · used by ${usersOf(vendor)}`), listed(own, section), setup ? iamRow(setup, section) : null);
+      return block;
+    });
+  },
+  "heading": (part, section) => {
+    const rows = partRows(part);
+    if (!rows.length) return [];
+    return [part.title ? h("p", { class: "settings-sub" }, part.title) : null, ...listed(rows, section)];
+  },
+  "disclosure": (part, section) => disclosure(part, section),
+  "tiers_disclosure": (part, section) => {
+    const details = closedPanel(part);
+    details.lastChild.append(...tierGrid(part, section, details));
+    return details;
+  },
+  "nodes": (part, section) => {
+    const details = disclosure(part, section);
+    details.lastChild.append(...nodeRows(section, details));
+    return details;
+  },
+  "facts": (part, section) => {
+    const rows = partRows(part);
+    const set = rows.filter((row) => row.value != null);
+    const unset = rows.filter((row) => row.value == null);
+    const list = h("dl", {}, set.flatMap((row) => [
+      h("dt", { id: anchorOf(row.key), "data-key": row.key }, row.label),
+      h("dd", {}, h("code", {}, row.value)),
+    ]));
+    const box = h("div", { class: "facts" }, list, unset.length ? h("p", { class: "not-set-line" }, `Not set: ${unset.map((row) => row.label).join(", ")}.`) : null);
+    searchable.push({ element: box, text: rows.map(searchText).join(" "), section, details: null });
+    return box;
+  },
+};
+
+// The tiers and the overrides that use a vendor, with the unsaved changes
+// applied.
+function usersOf(vendor) {
+  const tiers = SETTINGS.tiers.filter((tier) => pending(rowOf(tier.vendor)) === vendor).map((tier) => `the ${tier.label}`);
+  if (SETTINGS.override_vendors.includes(vendor)) tiers.push("a node override");
+  return tiers.join(" and ");
+}
+
+function iamRow(setup, section) {
+  const copy = h("button", { type: "button" }, "Copy");
+  copy.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(setup.command);
+      copy.textContent = "Copied";
+    } catch {
+      copy.textContent = "Copy failed";
+    }
+  });
+  const element = h(
+    "div",
+    { class: "setting" },
+    h("div", {}, h("span", { class: "setting-name" }, "Login"), h("span", { class: "help" }, setup.note)),
+    h("div", { class: "command" }, h("code", {}, setup.command), copy),
+  );
+  searchable.push({ element, text: `${setup.vendor} login setup`, section, details: null });
+  return element;
+}
+
+// One read-only line for each LLM node: the vendor and the model it runs on,
 // and their source, its tier or an override. The server reads each one with
 // the loader (`_node_models` in webapp/settings_view.py), from the saved
 // settings. Only the model tier file sets an override.
-function nodeRows(filter) {
+function nodeRows(section, details) {
   const nodes = SETTINGS.nodes;
-  const rows = nodes.rows.filter((row) => `${row.node} ${row.vendor} ${row.model}`.toLowerCase().includes(filter));
-  if (filter && !rows.length) return [];
   const where = nodes.file == null ? [] : [
     "Set an override in ", h("code", {}, nodes.file), ", under ", h("code", {}, '[nodes."<node>"]'),
     ". No variable sets an override, and the Settings page does not change one.",
@@ -347,24 +626,24 @@ function nodeRows(filter) {
   const intro = nodes.refusal == null
     ? "Each node runs on its tier's model unless it has an override. These rows show the saved settings. "
     : ["The node rows show when the loader takes the model tier file. ", refusal, " "];
-  return [
-    h("tr", { class: "groupline" }, h("th", { colspan: "3", scope: "colgroup" }, "Node models")),
-    h("tr", {}, h("td", { colspan: "3" }, hint(intro, where))),
-    ...rows.map((row) =>
-      h(
+  const table = h(
+    "table",
+    { class: "node-table" },
+    h("thead", {}, h("tr", {}, h("th", { scope: "col" }, "Node"), h("th", { scope: "col" }, "Runs on"), h("th", { scope: "col" }, "Model"))),
+    h("tbody", {}, nodes.rows.map((row) => {
+      const line = h(
         "tr",
         { "data-node": row.node },
         h("th", { scope: "row" }, h("code", {}, row.node)),
-        h("td", {}, h("code", {}, row.model), hint("Vendor: ", h("code", {}, row.vendor))),
-        h(
-          "td",
-          {},
-          h("span", { class: row.source === "override" ? "tag outside" : "tag" }, row.source === "override" ? "override" : `${row.source} tier`),
-          row.follows ? hint("Follows ", h("code", {}, row.follows), ".") : null,
-        ),
-      ),
-    ),
-  ];
+        h("td", {}, row.source_label,
+          row.follows ? hint(" Follows ", h("code", {}, row.follows), ".") : null),
+        h("td", {}, `${row.vendor} · `, h("code", {}, row.model)),
+      );
+      searchable.push({ element: line, text: `${row.node} ${row.vendor} ${row.model}`.toLowerCase(), section, details });
+      return line;
+    })),
+  );
+  return [hint(intro, where), table];
 }
 
 function modelLists() {
@@ -381,55 +660,84 @@ function modelLists() {
 
 const currentFilter = () => document.getElementById("settings-search").value.toLowerCase();
 
-function fill(filter) {
-  const body = document.getElementById("settings-rows");
-  body.replaceChildren();
-  const groups = [...new Set(SETTINGS.rows.map((row) => row.group))];
-  for (const group of groups) {
-    const rows = SETTINGS.rows.filter(
-      (row) => row.group === group && visible(row) && `${row.label} ${row.key}`.toLowerCase().includes(filter),
+// Draw each section and its parts, then apply the search.
+function fill() {
+  stateLines.clear();
+  numberFields.clear();
+  searchable = [];
+  warnings = [];
+  const sections = SETTINGS.sections.map((section) => {
+    const element = h(
+      "section",
+      { class: "settings-section", id: section.id, "aria-labelledby": `heading-${section.id}` },
+      h("h2", { id: `heading-${section.id}` }, section.heading),
+      h("p", { class: "lead" }, section.lead),
     );
-    const extra = group === "Credentials" && !filter ? iamRows() : [];
-    if (rows.length || extra.length) {
-      body.append(h("tr", { class: "groupline" }, h("th", { colspan: "3", scope: "colgroup" }, group)));
-      for (const row of rows) {
-        body.append(
-          h(
-            "tr",
-            { "data-key": row.key },
-            h("th", { scope: "row" }, row.label),
-            h("td", {}, shownValue(row), notes(row)),
-            h("td", {}, source(row)),
-          ),
-        );
-      }
-      body.append(...extra);
+    for (const part of SETTINGS.parts.filter((entry) => entry.section === section.id)) {
+      element.append(...[parts[part.kind](part, element)].flat().filter(Boolean));
     }
-    if (group === "Models") body.append(...nodeRows(filter));
+    return element;
+  });
+  document.getElementById("settings-sections").replaceChildren(...sections);
+  search(sections);
+}
+
+// The search hides each block that does not match, and each section with no
+// match, and opens each closed disclosure that holds a match.
+function search(sections) {
+  const filter = currentFilter();
+  const shown = new Set();
+  const opened = new Set();
+  for (const entry of searchable) {
+    const match = !filter || entry.text.includes(filter);
+    entry.element.hidden = !match;
+    if (match) shown.add(entry.section);
+    if (match && entry.details) opened.add(entry.details);
+  }
+  if (filter) {
+    for (const entry of searchable) if (entry.details) entry.details.open = opened.has(entry.details);
+  }
+  for (const section of sections) section.hidden = Boolean(filter) && !shown.has(section);
+  document.getElementById("no-match").hidden = !filter || shown.size > 0;
+}
+
+const countText = (count) => (count === 1 ? "1 unsaved change" : `${count} unsaved changes`);
+
+// The count of unsaved changes of each section, on its entry in the Settings
+// menu.
+function menuCounts() {
+  const menu = document.getElementById("admin-menu");
+  if (!menu) return;
+  const counts = new Map();
+  for (const key of changes.keys()) {
+    const section = rowOf(key).section;
+    counts.set(section, (counts.get(section) ?? 0) + 1);
+  }
+  for (const link of menu.querySelectorAll("a")) {
+    const section = link.hash.slice(1);
+    if (!section) continue;
+    link.querySelector(".chip")?.remove();
+    const count = counts.get(section);
+    if (count) link.append(h("span", { class: "chip changed" }, String(count), h("span", { class: "sr-only" }, " unsaved")));
   }
 }
 
-const shown = (value) => (value == null ? h("span", { class: "not-set" }, "Not set") : h("code", {}, value));
-
-// The panel of unsaved changes: each one with its old value and its new value.
+// The save bar: it shows while a change waits, and names each change as a link
+// to its row.
 function panel() {
   const list = document.getElementById("changes-list");
   list.replaceChildren();
-  for (const [key, value] of changes) {
+  for (const key of changes.keys()) {
     const row = rowOf(key);
-    const before = row.secret ? (row.key_saved ? "a saved key" : "no key") : shown(row.value);
-    const after = row.secret ? (value === null ? "no key" : "a new key")
-      : value === null ? [shown(row.shipped), " (shipped)"] : [shown(value)];
-    const item = h("li", { "data-key": key }, h("b", {}, row.label), ": ", before, " → ", after);
+    const item = h("li", { "data-key": key }, h("a", { href: `#${anchorOf(key)}` }, row.label));
     if (!visible(row)) {
-      item.append(h("small", { class: "hint pending-note" },
-        "This setting is inactive. Its edit stays pending and is not included in this save."));
-      const discardEdit = h("button", { type: "button", class: "quiet discard-edit",
+      item.append(" (inactive: this edit stays pending and is not in this save) ");
+      const discardEdit = h("button", { type: "button", class: "link-button",
         "aria-label": `Discard edit for ${row.label}` }, "Discard this edit");
       discardEdit.disabled = saving;
       discardEdit.addEventListener("click", () => {
         changes.delete(key);
-        fill(currentFilter());
+        fill();
         panel();
       });
       item.append(discardEdit);
@@ -446,9 +754,11 @@ function panel() {
   }
   for (const key of removals) list.append(h("li", { "data-key": key }, "Remove the line ", h("code", {}, key)));
   const count = changes.size + removals.size;
-  document.getElementById("changes-column").hidden = count === 0;
+  document.getElementById("change-count").textContent = countText(count);
+  document.getElementById("save-bar").hidden = count === 0 && document.getElementById("save-errors").hidden;
   document.getElementById("save-changes").disabled = saving || saveable === 0;
   document.getElementById("discard-changes").disabled = saving || count === 0;
+  menuCounts();
 }
 
 function showErrors(errors) {
@@ -458,6 +768,7 @@ function showErrors(errors) {
     h("ul", {}, errors.map((entry) => h("li", {}, refusalMessage(entry) ?? "A setting is not valid."))),
   );
   box.hidden = false;
+  document.getElementById("save-bar").hidden = false;
 }
 
 function showSaved() {
@@ -479,10 +790,8 @@ async function save() {
   for (const [key, value] of sentChanges) {
     const row = rowOf(key);
     if (!row.numeric || value === null) continue;
-    const input = [...document.querySelectorAll("#settings-rows tr[data-key] input[type=number]")]
-      .find((item) => item.closest("tr").dataset.key === key);
-    const note = input && document.getElementById(`error-${key.replaceAll(".", "-")}`);
-    const error = input && note ? markNumber(row, input, note) : numberError(row, value);
+    const field = numberFields.get(key);
+    const error = field ? markNumber(row, field.input, field.note) : numberError(row, value);
     if (error) {
       invalidNumbers.set(key, error);
       numericErrors.push({ message: `${row.label}: ${error}` });
@@ -490,12 +799,12 @@ async function save() {
   }
   if (numericErrors.length) {
     document.getElementById("settings-search").value = "";
-    fill("");
+    fill();
     showErrors(numericErrors);
     return;
   }
   saving = true;
-  const layout = document.querySelector(".settings-layout");
+  const layout = document.getElementById("settings-sections");
   const unknown = document.getElementById("unknown-lines");
   layout.inert = true;
   unknown.inert = true;
@@ -646,16 +955,33 @@ function banners() {
 }
 
 function render() {
-  storeShown = new Set(SETTINGS.store_shown);
+  environmentShown = new Set(SETTINGS.environment_shown);
   banners();
   modelLists();
-  fill(currentFilter());
+  fill();
   panel();
 }
 
-document.getElementById("settings-search").addEventListener("input", (event) => fill(event.target.value.toLowerCase()));
+// The entry of the section at the top of the window carries
+// aria-current="location" in the Settings menu.
+function markSectionInView() {
+  const menu = document.getElementById("admin-menu");
+  if (!menu) return;
+  const sections = [...document.querySelectorAll(".settings-section:not([hidden])")];
+  const current = sections.filter((section) => section.getBoundingClientRect().top <= innerHeight / 3).pop() ?? sections[0];
+  for (const link of menu.querySelectorAll("a")) {
+    if (current && link.hash === `#${current.id}`) link.setAttribute("aria-current", "location");
+    else if (link.getAttribute("aria-current") === "location") link.removeAttribute("aria-current");
+  }
+}
+
+document.getElementById("settings-search").addEventListener("input", () => fill());
 document.getElementById("save-changes").addEventListener("click", save);
 document.getElementById("discard-changes").addEventListener("click", discard);
 render();
+if (document.getElementById("admin-menu")) {
+  markSectionInView();
+  addEventListener("scroll", () => requestAnimationFrame(markSectionInView), { passive: true });
+}
 // A page with recent-login writes asks for the login at open (ADR 0139).
 recentLogin.atOpen(SETTINGS);

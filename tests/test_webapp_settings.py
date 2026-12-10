@@ -15,12 +15,15 @@ from fastapi.testclient import TestClient
 from katra.deployment import (
     DEFAULT_MODEL_TIERS_PATH,
     DEFAULT_RESILIENCE_PATH,
+    REQUIRE_CERTIFIED_VAR,
     RESILIENCE_VAR,
     ConfigPaths,
 )
 from katra.errors import ConfigError
 from katra.model_gate import tool_models
 from katra.model_tiers import LLM_NODES, TIER_NAMES, env_vars_for, lane_key
+from katra.network import TLS_CERT_FILE_VAR, TLS_KEY_FILE_VAR
+from katra.network import env_variables as network_variables
 from katra.secret_key import SecretKey
 from katra.settings_variables import secret_vars
 from katra.store_backends import env_variables as store_variables
@@ -38,11 +41,15 @@ from tests.test_settings_env import (
     settings_client,
 )
 from tests.test_webapp import LOOPBACK, SAME_ORIGIN, _island
+from webapp import settings_view as settings_view_module
 from webapp.main import create_app
 from webapp.settings_page import (
-    CHANGED_SAMPLING,
+    LIMITS,
+    PARTS,
+    SECTIONS,
     SETTINGS,
     sampling_key,
+    tier_label,
     tier_setting_key,
 )
 from webapp.workspace import Workspace
@@ -76,15 +83,16 @@ def rows_of(client) -> dict[str, dict]:
 
 
 class TestTheRows:
-    def test_each_shown_entry_is_in_its_group_and_no_excluded_one_is(self, tmp_path):
+    def test_each_shown_entry_is_in_its_part_and_no_excluded_one_is(self, tmp_path):
         rows = rows_of(client_for(tmp_path, hand_written()))
 
         excluded = {key for key, s in SETTINGS.items() if s.mark == "excluded"}
         assert excluded
         assert not excluded & rows.keys()
         for key, row in rows.items():
-            assert (row["group"], row["label"], row["mark"]) == (
-                SETTINGS[key].group,
+            assert (row["section"], row["part"], row["label"], row["mark"]) == (
+                PARTS[SETTINGS[key].part].section,
+                SETTINGS[key].part,
                 SETTINGS[key].label,
                 SETTINGS[key].mark,
             )
@@ -99,9 +107,6 @@ class TestTheRows:
         assert [rows["resilience.attempts"][key] for key in bounds] == [1, None, 10]
         ratio = [rows["resilience.retry_budget_ratio"][key] for key in bounds]
         assert ratio == [None, 0, 1]
-        assert all(
-            row["max"] is not None for row in rows.values() if row.get("numeric")
-        )
 
     def test_each_entry_that_no_selection_hides_shows(self, tmp_path):
         rows = rows_of(client_for(tmp_path, hand_written()))
@@ -134,11 +139,65 @@ class TestTheRows:
 
         for tier in TIER_NAMES:
             vendor_var, model_var = env_vars_for(tier)
-            row = rows[sampling_key(tier, CHANGED_SAMPLING)]
+            row = rows[sampling_key(tier, "thinking")]
             assert row["tier"] == tier
             assert SETTINGS[row["vendor_key"]].variable == vendor_var
             assert SETTINGS[row["model_key"]].variable == model_var
             assert rows[row["model_key"]]["vendor_key"] == row["vendor_key"]
+
+    def test_each_sampling_row_has_the_control_of_its_loader(self, tmp_path):
+        """A number with its kind and its range, a switch for a boolean, and a
+        choice of a closed set. An optional number names its empty field."""
+        rows = rows_of(client_for(tmp_path, hand_written()))
+        numeric = ("numeric", "min", "above", "max", "unset")
+
+        def control(param, fields):
+            return [rows[f"sampling.base.{param}"].get(field) for field in fields]
+
+        model_default = "The model's default"
+        assert control("temperature", numeric) == ["decimal", 0, None, 2, model_default]
+        assert control("top_p", numeric) == ["decimal", None, 0, 1, model_default]
+        assert control("seed", numeric) == ["integer", None, None, None, "None"]
+        assert control("max_output_tokens", numeric) == [
+            "integer",
+            1,
+            None,
+            None,
+            model_default,
+        ]
+        assert control("constrain_output", ("switch", "value")) == [True, "true"]
+        assert control("structured_output", ("options", "value", "unset")) == [
+            ["auto", "native", "tool"],
+            "auto",
+            None,
+        ]
+
+    def test_a_sampling_switch_shows_the_value_its_loader_reads(self, tmp_path):
+        rows = rows_of(
+            client_for(
+                tmp_path, hand_written(), KATRA_SAMPLING_BASE_CONSTRAIN_OUTPUT="FALSE"
+            )
+        )
+
+        assert rows["sampling.base.constrain_output"]["value"] == "false"
+
+    def test_each_grid_has_one_column_for_each_tier(self, tmp_path):
+        """The server states the line of each tier's row, so the page parses no
+        key; the warning of the sampling panel follows the certified switch."""
+        data = page_data(client_for(tmp_path, hand_written()).get("/settings"))
+
+        assert set(data["grids"]) == {"tiers", "sampling"}
+        for lines in data["grids"].values():
+            for line in lines:
+                labels = [SETTINGS[key].label for key in line["keys"]]
+                assert labels == [
+                    f"{tier_label(tier)} {line['label'].lower()}" for tier in TIER_NAMES
+                ]
+        sampling_lines = {line["label"] for line in data["grids"]["sampling"]}
+        assert "Thinking level" not in sampling_lines
+        assert SETTINGS[data["certified_row"]].variable == REQUIRE_CERTIFIED_VAR
+        [part] = [part for part in data["parts"] if part["id"] == "sampling"]
+        assert "withholds its report" in part["certified_warning"]
 
     def test_the_data_names_each_tier_vendor_row(self, tmp_path):
         """The server states which rows choose a tier's vendor, so the page
@@ -193,7 +252,6 @@ class TestTheSource:
             >= {
                 "value": "3",
                 "source": "file",
-                "file": str(DEFAULT_RESILIENCE_PATH),
             }.items()
         )
         assert (
@@ -229,7 +287,7 @@ class TestTheSource:
         )
 
         assert rows["resilience.attempts"]["value"] == "4"
-        assert rows["resilience.attempts"]["file"] == str(moved)
+        assert rows["resilience.attempts"]["source"] == "file"
 
     def test_a_config_path_moves_as_the_loader_reads_it(self, tmp_path):
         """The page reads a config path with the loader's reader, so a path
@@ -237,8 +295,8 @@ class TestTheSource:
         padded = f"  {DEFAULT_RESILIENCE_PATH}  "
         rows = rows_of(client_for(tmp_path, hand_written(), KATRA_RESILIENCE=padded))
 
-        loaded = ConfigPaths.from_env({RESILIENCE_VAR: padded}).resilience
-        assert rows["resilience.attempts"]["file"] == str(loaded)
+        assert ConfigPaths.from_env({RESILIENCE_VAR: padded}).resilience.is_file()
+        assert rows["resilience.attempts"]["source"] == "file"
 
     def test_a_config_path_the_loader_refuses_shows_the_refusal(self, tmp_path):
         """A set-but-empty path stops the startup, and a row of its file shows
@@ -394,7 +452,7 @@ class TestWhatTheSelectionShows:
         data = page_data(client_for(tmp_path, hand_written()).get("/settings"))
         rows = {row["key"]: row for row in data["rows"]}
 
-        assert data["store_shown"] == DEFAULT_SHOWN
+        assert store_rows(data["environment_shown"]) == DEFAULT_SHOWN
         assert rows["store.job_store"]["value"] == "sql"
         database = rows["store.database_url"]
         assert database["source"] == "default"
@@ -409,7 +467,7 @@ class TestWhatTheSelectionShows:
             )
         )
 
-        assert data["store_shown"] == [
+        assert store_rows(data["environment_shown"]) == [
             "store.job_store",
             "store.retention_days",
             "store.audit_retention_days",
@@ -418,11 +476,12 @@ class TestWhatTheSelectionShows:
     def test_the_data_carries_every_store_row(self, tmp_path):
         rows = rows_of(client_for(tmp_path, hand_written()))
 
-        store = {key for key, row in rows.items() if row["store"]}
-        assert store == {
+        environment = {key for key, row in rows.items() if row["environment"]}
+        assert environment == {
             key
             for key, setting in SETTINGS.items()
-            if setting.variable in store_variables() and setting.mark != "excluded"
+            if setting.variable in {*store_variables(), *network_variables()}
+            and setting.mark != "excluded"
         }
         assert all("restart" not in row for row in rows.values())
 
@@ -454,8 +513,55 @@ class TestWhatTheSelectionShows:
         }
 
 
+def test_the_page_places_each_resilience_field_and_each_menu_anchor():
+    """``LIMITS`` places each field of ``resilience.ENV_OVERRIDES``, and the
+    Deployment entries of the Settings menu open each section of the page."""
+    from katra import resilience
+    from webapp.admin_pages import ADMIN_MENU
+
+    assert LIMITS.keys() == resilience.ENV_OVERRIDES.keys()
+    anchors = {
+        path.partition("#")[2]
+        for _, entries in ADMIN_MENU
+        for _, path in entries
+        if path.startswith("/settings#")
+    }
+    assert anchors == SECTIONS.keys()
+    assert {part.section for part in PARTS.values()} == SECTIONS.keys()
+
+
+@pytest.mark.parametrize(
+    ("value", "shown"), [("1", "true"), ("TRUE", "true"), ("0", "false")]
+)
+def test_a_switch_shows_the_state_that_the_loader_reads(tmp_path, value, shown):
+    """A process value of an on/off setting reaches the page as ``"true"`` or
+    ``"false"``, as ``env_flag`` reads it."""
+    rows = rows_of(client_for(tmp_path, hand_written(), KATRA_REQUIRE_CERTIFIED=value))
+
+    assert rows["certification.require_certified"]["value"] == shown
+
+
+def store_rows(keys: list[str]) -> list[str]:
+    return [key for key in keys if key.startswith("store.")]
+
+
 def store_shown_of(client) -> set[str]:
-    return set(page_data(client.get("/settings"))["store_shown"])
+    return set(store_rows(page_data(client.get("/settings"))["environment_shown"]))
+
+
+@pytest.mark.parametrize(
+    ("env", "key_file_shown"),
+    [
+        ({}, False),
+        ({TLS_CERT_FILE_VAR: "/etc/katra/cert.pem"}, True),
+        ({TLS_KEY_FILE_VAR: "/etc/katra/key.pem"}, True),
+    ],
+)
+def test_the_tls_key_file_shows_only_beside_a_tls_file(env, key_file_shown):
+    shown = settings_view_module._environment_keys(env)
+
+    assert ("network.tls_key_file" in shown) is key_file_shown
+    assert "network.tls_cert_file" in shown
 
 
 class TestModelSuggestions:
@@ -524,6 +630,7 @@ class TestTheNodeRows:
             "vendor": "openai",
             "model": "gpt-4.1-mini",
             "source": "base",
+            "source_label": "Base tier",
             "follows": None,
         }
         assert rows["critic/stride"] == {
@@ -531,6 +638,7 @@ class TestTheNodeRows:
             "vendor": "vertex",
             "model": "gemini-2.5-pro",
             "source": "strong",
+            "source_label": "Strong tier",
             "follows": None,
         }
         assert rows["recritic/stride"]["follows"] == "critic/stride"
@@ -579,6 +687,7 @@ class TestTheNodeRows:
             "vendor": "openai",
             "model": "gpt-4.1",
             "source": "override",
+            "source_label": "An override",
             "follows": None,
         }
 
@@ -652,7 +761,7 @@ class TestTheRevisionAndTheKey:
     def test_a_store_setting_shows_only(self, tmp_path):
         row = rows_of(client_for(tmp_path, hand_written()))["store.job_store"]
 
-        assert (row["mark"], row["store"]) == ("shows", True)
+        assert (row["mark"], row["environment"]) == ("shows", True)
         assert "process environment" in row["reason"]
 
 
@@ -691,7 +800,7 @@ class TestTheSettingsPage:
 
     def test_each_network_setting_shows_read_only_with_its_source(self, tmp_path):
         rows = rows_of(client_for(tmp_path, KATRA_BIND="0.0.0.0"))
-        network = {key: row for key, row in rows.items() if row["group"] == "Network"}
+        network = {key: row for key, row in rows.items() if key.startswith("network.")}
         assert set(network) == NETWORK_KEYS
         assert {row["mark"] for row in network.values()} == {"shows"}
         shown = {key: (row["value"], row["source"]) for key, row in network.items()}

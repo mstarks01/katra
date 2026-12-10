@@ -918,7 +918,7 @@ the login row of the rate limit (ADR 0151).
 
 ## The Identity sources page
 
-**Identity sources** in the Administration group lists the sources that log
+**Identity sources** in the Settings menu lists the sources that log
 people in and the sources that check `/v1` tokens. An install has one source
 that logs people in: the passkey source or one OIDC source (ADR 0154). A
 source that only checks `/v1` tokens has no such limit. Each change on the
@@ -1089,12 +1089,14 @@ reads a record. A request whose record does not write gets no answer.
 
 The list opens on the records of the last 24 hours. The filters above it
 select a start time, an end time, an event, an outcome (`allowed` or
-`refused`) and an account ID. The list shows the newest 500 records of the
-filter, and a line says when the filter holds more. Each row shows the record
-number and the start of its hash, the time, the event, the outcome, the
-account as it was at the event, the client address, the target and the
-detail. A record names the person by the name and the email that the account
-had at the event.
+`refused`) and an account ID. The event filter lists the events in groups by
+subject, such as "Sign-in and sessions", "Teams" and "Audit records".
+`EVENT_GROUPS` in `webapp/audit_page.py` gives the group of each event. The
+list shows the newest 500 records of the filter, and a line says when the
+filter holds more. Each row shows the record number and the start of its
+hash, the time, the event, the outcome, the account as it was at the event,
+the client address, the target and the detail. A record names the person by
+the name and the email that the account had at the event.
 
 **Export as JSON Lines** downloads each record of the filter, with no limit,
 as one OCSF 1.10.0 event on each line. It is the same event that the service
@@ -1180,57 +1182,89 @@ restriction.
 
 ## The Settings page
 
-**Settings**, beside **Analyses**, shows each Deployment Setting in one table
-with three columns: Setting, Value and Source. A header row starts each group,
-and the search field above the table filters by setting name. It serves also
-when the engine does not build, and a banner then shows the loader's message.
+**Settings** shows each Deployment Setting in its section, in this order:
+**Models**, **Vendor access**, **Analysis**, **Limits**, **Sessions** and
+**Environment**. Each section has a heading and one lead sentence, and the
+Settings menu opens each section. The search field filters the rows of all
+sections, and it opens each closed panel that holds a match. The page serves
+also when the engine does not build, and a banner then shows the loader's
+message. `SECTIONS` and `PARTS` in `webapp/settings_page.py` give the order
+and the parts of each section, and each setting names its part.
 
-The Source column shows where each value comes from, in this order:
+- **Models** has one column for each tier, with the lines Vendor, Model and
+  Thinking level. The closed panel "Advanced: node overrides" holds review
+  independence and the model of each LLM node.
+- **Vendor access** groups the rows of each vendor that a tier or an override
+  uses, under "<vendor> · used by the <tier>". A vendor in the `iam` mode shows
+  its login command with a Copy button.
+- **Analysis** holds the optional passes, "Require a certified configuration"
+  and one switch for each carried framework. The closed panel "Advanced
+  sampling" has one column for each tier, with the lines Temperature, Top p,
+  Seed, Max output tokens, Constrain output and Structured output. Each line
+  has the control that its loader allows: a choice of a closed set, a number
+  field with the loader's range, or a switch. An empty field shows the value that
+  applies after the save: the shipped value, or "The model's default"
+  ("None" for the seed) where the shipped file sets none. A save of an empty
+  field removes the value that this page saved. While "Require a certified configuration" is on,
+  with the unsaved changes applied, the panel warns that a change makes each
+  run uncertified, so each run withholds its report.
+- **Limits** has the parts "Size of one job" and "Throughput", and the closed
+  panel "Retries, timeouts and the install". A number field shows its unit,
+  such as "bytes" or "ms", inside the field.
+- **Environment** lists the job storage settings and the network settings in
+  one box. Only the process environment sets them, so the page only shows them,
+  and a change takes effect after a restart. One line lists the settings that
+  are not set.
 
-| Source | Where the value comes from |
+Each on/off setting is a switch with the word "On" or "Off" beside it. A line
+under each value says where the value comes from, when that matters:
+
+| Line | When it shows |
 | --- | --- |
-| process environment | A variable of the process. The row names the variable: unset it to change the value on the page. |
-| this page | A settings row of the job store. The row shows the shipped value beside it, or "none shipped". |
-| the TOML file | The shipped file that its config path names, such as `config/resilience.toml`. |
-| refused | The loader refuses the TOML file or its path. The row shows the loader's message in place of a value. |
-| default | The value that the loader gives when no source sets one. |
+| "Unsaved", "Was <old value>" and Undo | The value has an unsaved change. Undo removes the change. |
+| "Set by the environment" and the variable | A variable of the process sets the value. The field is disabled: unset the variable to change the value on the page. |
+| "Shipped: <value>" and "Reset to shipped" | A settings row of the job store sets the value, and a shipped TOML file holds a value too. |
+| "Refused" and the loader's message | The loader refuses the TOML file or its path. |
+| "Default" | A switch that no source sets shows the value that applies. |
 
-The page shows only the rows that a loader reads now. The credential rows follow
+A value from a shipped TOML file or from a default has no line.
+
+The page shows only the rows that a loader reads now. The vendor rows follow
 the vendor of each tier and that vendor's credential mode, with the unsaved
-changes applied, so one save sets a tier and its key. A vendor in the `iam`
-mode shows a short note and its setup command. The job storage rows follow the
-selected job store, object store, object credential mode and database. Only
-the process environment sets a job storage setting, so each job storage row
-shows "Shown only", and a change takes effect after a restart. The thinking row of each tier follows the tier's model, with
-the unsaved changes applied. For a model that takes a thinking level, it offers
-"The model's own level", `low`, `medium` and `high`; the first choice removes a
-saved level. For a listed model that takes none, it says so and offers to remove
-a saved level. For a model that the list does not hold, it offers the levels and
-says that the save checks the model. The row says that a change makes each run
-uncertified until a sweep measures it. The other sampling rows and review
-independence show "Shown only" and the reason.
+changes applied, so one save sets a tier and its key. The job storage rows
+follow the selected job store, object store, object credential mode and
+database. The TLS key file shows only when a certificate file or a key file is
+set. The thinking line of each tier follows the tier's model, with the unsaved
+changes applied. For a model that takes a thinking level, it offers "The
+model's own level", `low`, `medium` and `high`; the first choice removes a
+saved level. For a listed model that takes none, it says "This model takes no
+thinking level." and offers to remove a saved level. For a model that the list
+does not hold, it offers the levels and says that the save checks the model. A
+change of a sampling setting makes each run uncertified until a sweep measures
+it. A save checks each sampling value with the sampling loader, and a value
+that the loader refuses shows on its row.
 
-The **Node models** rows follow the **Models** group. Each LLM node has one
-row, and the row shows:
+The node panel has one line for each LLM node, with:
 
 - the node key, such as `critic/stride`;
-- the model and the vendor that the node runs on;
-- the source of that model: the tier, such as "strong tier", or "override".
+- the source of its model: the tier, such as "Strong tier", or "An override";
+- the vendor and the model that the node runs on.
 
-A `recritic/<framework>` row says that it follows `critic/<framework>`, because
-the re-ask always runs on the model of its critic. A lane key,
-`analyze/<framework>/<lane>`, has a row only when it has an override. The node
-rows show the saved settings, and the page does not change them. An override is
-set only in the model tier file, under `[nodes."<node>"]`, and no variable sets
-one. The page names that file above the rows. When the loader refuses the file,
-the page shows its message in place of the rows.
+A `recritic/<framework>` line says that it follows `critic/<framework>`,
+because the re-ask always runs on the model of its critic. A lane key,
+`analyze/<framework>/<lane>`, has a line only when it has an override. The
+node lines show the saved settings, and the page does not change them. An
+override is set only in the model tier file, under `[nodes."<node>"]`, and no
+variable sets one. The panel names that file. When the loader refuses the
+file, the panel shows its message in place of the lines.
 
 The page can tell whether a model takes a thinking level, but not which levels
 it takes: the pinned litellm checks the parameter and not its value. A save of a
 level on a model that takes none is refused on the tier's thinking row.
 
-A key never shows. A key row says "A key is saved. The page never shows it." or
-"No key is saved.", and the page never opens a key file or decrypts a key. A
+A key never shows. A saved key shows "Key saved" and a "Replace the key"
+button, which opens an empty key field. The page never opens a key file or
+decrypts a key. A
 value that holds a password in a URL is not shown.
 
 The model field of each tier suggests the models that the pinned litellm map
@@ -1254,11 +1288,12 @@ login in the last 15 minutes, and it writes an Audit Record.
 
 ### A save
 
-Change a value in the table, and the panel beside it lists each unsaved change
-with its old value and its new value. "Discard" drops them. "Reset to shipped"
-on a value from this page that has a shipped value deletes its row, so the
-shipped value applies again. A value from the process environment cannot change
-here: unset the variable first.
+Change a value, and the save bar shows at the bottom of the window. It names
+each unsaved change as a link to its row, and the Settings menu shows the count
+of unsaved changes of each section. The bar shows only while a change waits.
+"Discard" drops each change. "Reset to shipped" on a value from this page
+deletes its row, so the shipped value applies again. A value from the process
+environment cannot change here: unset the variable first.
 
 A save needs a login in the last 15 minutes. After a refusal for an old
 login, "Confirm your login" confirms with a passkey and sends the save again,
@@ -1266,7 +1301,7 @@ so the unsaved changes stay. A session of an OIDC source confirms through its
 provider, which opens the page again without the unsaved changes.
 
 A key field only writes. Type a key to save it, or to replace the saved key. The
-panel lists "a new key" and never the key.
+save bar names the key setting and never the key.
 
 "Check and save" sends the changes. The server checks each value against the
 value rule, and each key against the rule of a secret
@@ -1497,11 +1532,22 @@ changing its answers or the engine's question order. Shared answers, row
 exceptions, earlier answers, skipped questions and follow-up rules use the
 existing answer service.
 
-The sidebar holds one menu. For an administrator, an **Administration** group
-under **Files**, **Controls** and **Your account** holds **Accounts**,
-**Identity sources**, **Teams**, **Framework access**, **Audit** and
-**Settings**. A member sees no
-Administration group (ADR 0149). "Log out" and the theme switch are at
+The sidebar holds one menu. For an administrator, **Settings** is the last
+entry, under **Files**, **Controls** and **Your account**. A member sees no
+Settings entry (ADR 0149).
+
+Each administration page shows the Settings menu at the left of its content.
+The menu has three groups. **Deployment** holds one entry for each section
+of the Settings page: **Models**, **Vendor access**, **Analysis**,
+**Limits**, **Sessions** and **Environment**. **People and access** holds
+**Accounts**, **Teams**, **Identity sources** and **Framework access**.
+**Records** holds **Audit**. The menu marks the page that is open. On the
+Settings page it marks the section in view, and it shows the count of unsaved
+changes of each section. The sidebar marks Settings. On a narrow screen the
+menu is above the content. `ADMIN_MENU` in `webapp/admin_pages.py` holds the
+menu, and it takes the Deployment entries from `SECTIONS`.
+
+"Log out" and the theme switch are at
 the foot of the sidebar on each page. The switch has two buttons, "Light
 theme" and "Dark theme", and the button of the theme the page shows is
 pressed. The browser keeps the choice, and each page sets it before it draws.

@@ -673,16 +673,12 @@ class HostCheck:
 
 #: A link of the sidebar, with the path that it opens.
 _LINK = re.compile(r'<a [^>]*?href="(/[^"?]*)[^"]*"[^>]*>.*?</a>', re.DOTALL)
-#: The heading of a group of the menu that holds no link: the last item of
-#: the menu.
-_EMPTY_GROUP = re.compile(r'<p class="nav-heading">.*?</p>(?=</nav>)', re.DOTALL)
 
 
 def sidebar_for(sidebar: str, role: Role) -> str:
     """``sidebar`` with each link that ``role`` cannot follow left out: a link
     stays where the role holds a permission of the route table's row of the
-    page it opens (ADR 0149). The heading of a group with no link left goes
-    too, so a member sees no Administration group."""
+    page it opens (ADR 0149), so a member sees no Settings link."""
     allowed = held(role)
 
     def kept(link: re.Match[str]) -> str:
@@ -691,7 +687,7 @@ def sidebar_for(sidebar: str, role: Role) -> str:
             return link[0]
         return ""
 
-    return _EMPTY_GROUP.sub("", _LINK.sub(kept, sidebar))
+    return _LINK.sub(kept, sidebar)
 
 
 def shown(page: RenderedPage, request: Request) -> RenderedPage:
