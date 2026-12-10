@@ -447,31 +447,54 @@ class TestTheReading:
         assert model.requests == []
         assert (usage.measured_tokens, usage.status) == (0, "completed")
 
+    def _decode(self, store, budget=BUDGET):
+        reader = ImageModel(model=scripted(), selection=SELECTION, sampling=SAMPLING)
+        return asyncio.run(
+            decode_upload(
+                b"the uploaded bytes",
+                "owner-1",
+                reader=reader,
+                store=store,
+                budget=budget,
+            )
+        )
+
     def test_an_upload_decode_makes_no_call_and_reserves_nothing(self, decode, store):
         """The decode of an upload refuses a bad image at once. It reserves
         no tokens, so no model call can follow it."""
-        assert asyncio.run(decode_upload(b"the uploaded bytes", "owner-1")) == DECODED
+        assert self._decode(store) == DECODED
         assert usage_of(store) == []
         assert image_reading._decoding == set()
 
-    def test_an_upload_decode_gives_the_refusal_of_a_bad_image(self, monkeypatch):
+    def test_an_upload_decode_gives_the_refusal_of_a_bad_image(
+        self, monkeypatch, store
+    ):
         refused = ImageRefusal("HEIC images are not supported.", "heic")
         monkeypatch.setattr(image_reading, "decode_image", lambda _: refused)
 
-        outcome = asyncio.run(decode_upload(b"the uploaded bytes", "owner-1"))
-
-        assert outcome == ReadingRefusal(refused.message, "image")
+        assert self._decode(store) == ReadingRefusal(refused.message, "image")
 
     def test_an_upload_decode_waits_for_no_second_decode_of_an_owner(
-        self, decode, monkeypatch
+        self, decode, monkeypatch, store
     ):
         monkeypatch.setattr(image_reading, "_decoding", {"owner-1"})
 
-        outcome = asyncio.run(decode_upload(b"the uploaded bytes", "owner-1"))
+        outcome = self._decode(store)
 
         assert isinstance(outcome, ReadingRefusal)
         assert outcome.cause == "busy"
         assert decode == []
+
+    def test_a_spent_window_decodes_no_upload(self, decode, store):
+        """An account whose token window does not take a reading decodes
+        nothing, so it cannot hold a place of the decoder pool."""
+        small = BUDGET.model_copy(update={"max_tokens_per_window": 1_000})
+
+        outcome = self._decode(store, small)
+
+        assert isinstance(outcome, ReadingRefusal)
+        assert outcome.cause == "window"
+        assert (decode, usage_of(store)) == ([], [])
 
     def test_an_owner_decodes_one_image_at_a_time(self, decode, store, monkeypatch):
         monkeypatch.setattr(image_reading, "_decoding", {"owner-1"})

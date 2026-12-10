@@ -202,6 +202,7 @@ _FORM_READING_ROUTES: tuple[tuple[str, str], ...] = (
     ("POST", "/workspace/readings"),
     ("GET", "/workspace/readings/{reading_id}"),
     ("POST", "/workspace/readings/{reading_id}/read"),
+    ("POST", "/workspace/readings/{reading_id}/read-again"),
     ("PUT", "/workspace/readings/{reading_id}"),
     ("POST", "/workspace/readings/{reading_id}/confirm"),
     ("DELETE", "/workspace/readings/{reading_id}"),

@@ -36,17 +36,19 @@ reading of an image, and not from a person's hand.
 
 **An upload stores the image, and the analyst's action starts the reading.**
 An upload decodes the image in the sandbox at once, so a bad image fails at
-upload, and makes no model call. A Files upload keeps the decoded PNG as its
-Owner File. A direct upload keeps the decoded PNG in the process under a new
-reading ID, until its reading writes a row or one day passes. The model reads
-a stored image only on a start: the review page of a file starts its first
-reading when it opens, and the review step of the analysis form starts the
-reading of each image of the form. One
-rule decides each start, from the state of the image: `unread`, `reading`,
-`failed` or `read`. A first start reads from `unread` or `failed`. "Read
-again" on a file also reads from `read`. No start reads from `reading`, so a
-second start or a reload of a page makes no second model call. A removed or
-abandoned image costs no model call.
+upload, and makes no model call. An account whose token window does not take
+a reading decodes nothing. A Files upload keeps the decoded PNG as its Owner
+File. A direct upload keeps the decoded PNG as an object under a new reading
+ID, with a `direct_images` row, until its reading writes a row or one day
+passes. The model reads a stored image only on a start: the review page of a
+file starts its first reading when it opens, and the review step of the
+analysis form starts the reading of each image of the form. One rule decides each start, from the state of the image:
+`unread`, `reading`, `failed` or `read`. A first start reads only from
+`unread`. "Read again" reads from `failed` too, and "Read again" on a file
+also reads from `read`. No start reads from `reading`, so a second start or a
+reload of a page makes no second model call. The store keeps the failure of
+the last reading of each image, so after a restart a failed image still reads
+again only on "Read again". A removed or abandoned image costs no model call.
 
 **A reading is a row in both uploads.** The model call writes a reading row
 for the Account. A Files reading's row names its Owner File, and a direct
@@ -148,8 +150,9 @@ for a missing Owner File.
 
 - A direct upload writes state before the submission, so a sweep deletes the
   expired rows.
-- A direct upload's stored image lives in the memory of one process. A
-  restart loses it, and the form shows the image as missing.
+- A direct upload's stored image is an object until its reading writes a
+  row, so a restart keeps it. A reading that runs at a restart ends with its
+  process, and the image reads as `unread` again.
 - An analyst who uploads a file to Files and never opens its review gets no
   reading of it, and the analysis cannot use it.
 - For up to 24 hours a used row and its job hold the same reading. One reading

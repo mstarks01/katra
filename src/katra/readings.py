@@ -60,6 +60,7 @@ __all__ = [
     "DfdElement",
     "DfdEnd",
     "DfdFlow",
+    "DirectImage",
     "Direction",
     "DrawnKind",
     "ElementType",
@@ -670,6 +671,26 @@ class ImageFacts(_Shape):
     model: _Name
     source_size: Size
     sent_size: Size
+
+
+class DirectImage(_Shape):
+    """An image of the analysis form that the store holds with no reading
+    row (ADR 0164): its decoded PNG is an object, and the row holds its name,
+    the digest and the size of the upload, and the message of its last
+    reading where that reading failed. The ID is the reading ID that its
+    reading row takes. The row lasts :data:`DIRECT_READING_LIFETIME`."""
+
+    id: str = Field(pattern=READING_ID)
+    owner_id: str = Field(min_length=1, max_length=64)
+    name: _Name
+    sha256: Sha256Hex
+    source_size: Size
+    created_at: datetime
+    failure: str | None
+
+    def expired(self, now: datetime) -> bool:
+        """Whether the row is past its lifetime at ``now``."""
+        return now >= self.created_at + DIRECT_READING_LIFETIME
 
 
 class SourceReading(_Shape):

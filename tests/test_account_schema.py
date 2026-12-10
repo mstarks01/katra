@@ -21,6 +21,8 @@ TABLES = {
     "audit_records",
     "controls",
     "deployment_settings",
+    "direct_images",
+    "file_read_failures",
     "framework_restrictions",
     "group_roles",
     "identity_sources",
@@ -72,6 +74,9 @@ DELETE_RULES = {
     ("owner_files", "owner_id", "accounts"): "CASCADE",
     ("readings", "owner_id", "accounts"): "CASCADE",
     ("readings", "owner_file_id", "owner_files"): "CASCADE",
+    ("direct_images", "owner_id", "accounts"): "CASCADE",
+    ("file_read_failures", "owner_id", "accounts"): "CASCADE",
+    ("file_read_failures", "owner_file_id", "owner_files"): "CASCADE",
     ("controls", "owner_id", "accounts"): "CASCADE",
 }
 

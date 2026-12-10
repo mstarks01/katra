@@ -432,9 +432,10 @@ transcripts and Mermaid diagrams that you add to any of your analyses
   `unread` file, the page starts the first reading with
   `POST /workspace/files/{file_id}/read` and shows "The model reads the
   image" until the reading ends. A reload, or a second tab, starts no second
-  reading: the start reads only from `unread` or `failed`
+  reading: the first start reads only from `unread`
   (`START_READS` in `webapp.image_files`). A failed reading shows its reason,
-  and "Read again" reads the image again. The page then mounts the reading
+  and only "Read again" reads the image again. The store keeps the failure,
+  so a restart keeps this rule. The page then mounts the reading
   editor on the file's draft, or on its confirmed reading where the file
   holds no draft.
   The page shows no threat categories.
@@ -480,14 +481,16 @@ Mermaid upload, each image of the direct upload, and each image from Files.
 other sources of the form.
 
 - **The direct upload.** `POST /workspace/readings` takes the name and the
-  bytes of one image as base64. The server decodes the image at once, so a bad
-  image fails at upload, and answers `201` with the new reading ID and the
+  bytes of one image as base64. The server refuses an account whose token
+  window does not take a reading, and decodes the image at once, so a bad
+  image fails at upload. It answers `201` with the new reading ID and the
   state `unread`. The upload makes no model call, and a Remove or a form that
-  you leave costs no model call. The process holds the decoded image until
-  its reading writes a row. An account holds at most `max_sources` images
-  that are stored, read, wait or failed; the next upload gets a `429`. A
-  stored image or a failure goes after one day. The direct upload keeps no
-  file: the reading row holds the image name and lasts one day (ADR 0164).
+  you leave costs no model call. The store keeps the decoded image as an
+  object, and its state, until its reading writes a row, so a restart keeps
+  it. An account holds at most `max_sources` images that are stored, read,
+  wait or failed; the next upload gets a `429`. A stored image or a failure
+  goes after one day. The direct upload keeps no file: the reading row holds
+  the image name and lasts one day (ADR 0164).
 - **The form.** The form shows no editor. Each image row shows one status
   line: *Stored*, *Failed* with the reason, *To check* or *Confirmed*. An
   image over 10 MB, or an image that the service refuses, gets a *Failed* row
@@ -503,12 +506,14 @@ other sources of the form.
   history entry. A form with no image starts the analysis at once. The step
   asks for the state of each image, and starts the reading of each image
   that is not read: `POST /workspace/readings/{reading_id}/read` for a direct
-  row, and `POST /workspace/files/{file_id}/read` for a Files row. A start
-  reads only from `unread` or `failed`, so the service never reads one image
+  row, and `POST /workspace/files/{file_id}/read` for a Files row. A first
+  start reads only from `unread`, so the service never reads one image
   twice. Each row shows *Reading* until its reading ends. The step then opens
   the reading editor of each row to check, in turn. "Check" and "Open" open a
   row out of turn. A failed reading shows its reason, with "Read again" and
-  "Remove". The analysis starts (`POST /analyze`) when you confirm the last
+  "Remove". "Read again" sends
+  `POST /workspace/readings/{reading_id}/read-again` for a direct row and
+  `POST /workspace/files/{file_id}/readings` for a Files row. The analysis starts (`POST /analyze`) when you confirm the last
   image or remove it, and the questions follow as on a form with no image.
   Where each image is confirmed already when the step opens, "Start the
   analysis" starts it. Where the service refuses the analysis, the step
