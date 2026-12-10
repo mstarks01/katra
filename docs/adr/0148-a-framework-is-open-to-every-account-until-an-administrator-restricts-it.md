@@ -8,7 +8,8 @@
   [ADR 0145](0145-an-audit-record-is-a-chained-row-and-a-json-log-line.md),
   [ADR 0146](0146-v1-serves-only-machine-accounts.md)
 - **Amended by**: the maintainer's ruling on
-  [#2446](https://github.com/mstarks01/katra/issues/2446) (2026-12-01 and 2026-12-03)
+  [#2446](https://github.com/mstarks01/katra/issues/2446) (2026-12-01 and 2026-12-03),
+  [ADR 0171](0171-the-frameworks-page-saves-the-carried-set-and-the-access-rules-in-one-transaction.md)
 
 ## Context
 

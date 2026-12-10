@@ -116,14 +116,27 @@ def as_member(client, store, owner_id: str = MEMBER) -> None:
     act_as(client, store, owner_id)
 
 
-def restrict(client, name=RESTRICTED, teams=(), accounts=()):
-    answer = client.put(
-        f"/framework-access/{name}",
-        json={"teams": list(teams), "accounts": list(accounts)},
+def save_access(client, access: dict):
+    """A save of the Frameworks page that changes only access rules."""
+    revision = client.get("/frameworks/list").json()["revision"]
+    return client.post(
+        "/frameworks",
+        json={"revision": revision, "access": access},
         headers=SAME_ORIGIN,
     )
+
+
+def restrict(client, name=RESTRICTED, teams=(), accounts=()):
+    answer = save_access(
+        client, {name: {"teams": list(teams), "accounts": list(accounts)}}
+    )
     assert answer.status_code == 200, answer.text
-    return answer.json()
+    return answer.json()["frameworks"]
+
+
+def cards(client) -> list[dict]:
+    """The entry of each framework of the Frameworks page."""
+    return client.get("/frameworks/list").json()["frameworks"]
 
 
 def make_team(client, name: str = "Payments") -> str:
@@ -195,9 +208,9 @@ class TestTheFourPermissions:
         [
             ("GET", "/teams/list"),
             ("POST", "/teams"),
-            ("GET", "/framework-access/list"),
-            ("PUT", f"/framework-access/{RESTRICTED}"),
-            ("DELETE", f"/framework-access/{RESTRICTED}"),
+            ("GET", "/frameworks/list"),
+            ("POST", "/frameworks/check"),
+            ("POST", "/frameworks"),
         ],
     )
     def test_a_member_is_refused(self, web, method, path):
@@ -210,11 +223,10 @@ class TestTheFourPermissions:
 class TestARestriction:
     def test_it_writes_an_audit_record_and_shows_on_its_card(self, web):
         client, store = web
-        assert restrict(client) == {"changed": True}
-        cards = client.get("/framework-access/list").json()["frameworks"]
-        assert [(card["name"], card["restriction"]) for card in cards] == [
+        restrict(client)
+        assert [(card["name"], card["restriction"]) for card in cards(client)] == [
             (name, {"teams": [], "accounts": []} if name == RESTRICTED else None)
-            for name in CARRIED
+            for name in PACKAGES
         ]
         assert details(store, "restriction_changed") == [
             {
@@ -227,7 +239,7 @@ class TestARestriction:
     def test_the_same_audience_again_changes_nothing(self, web):
         client, store = web
         restrict(client)
-        assert restrict(client) == {"changed": False}
+        restrict(client)
         assert events(store).count("restriction_changed") == 1
 
     def test_an_empty_audience_leaves_it_to_administrators(self, web):
@@ -259,43 +271,38 @@ class TestARestriction:
     def test_only_remove_the_restriction_opens_it_again(self, web):
         client, store = web
         restrict(client)
-        removed = client.delete(f"/framework-access/{RESTRICTED}", headers=SAME_ORIGIN)
-        assert removed.status_code == 204, removed.text
+        removed = save_access(client, {RESTRICTED: None})
+        assert removed.status_code == 200, removed.text
         as_member(client, store)
         assert picked(client) == list(CARRIED)
         assert details(store, "restriction_removed") == [
             {"framework": RESTRICTED, "before": {"teams": [], "accounts": []}}
         ]
 
-    def test_a_removal_of_no_restriction_is_a_404(self, web):
-        client, _ = web
-        answer = client.delete(f"/framework-access/{RESTRICTED}", headers=SAME_ORIGIN)
-        assert answer.status_code == 404
-
-    def test_a_framework_that_the_install_does_not_carry_is_a_404(self, web):
+    def test_a_removal_of_no_restriction_writes_nothing(self, web):
         client, store = web
-        answer = client.put(
-            f"/framework-access/{UNKNOWN}",
-            json={"teams": [], "accounts": []},
-            headers=SAME_ORIGIN,
-        )
-        assert answer.status_code == 404
+        answer = save_access(client, {RESTRICTED: None})
+        assert answer.status_code == 200, answer.text
+        assert "restriction_removed" not in events(store)
+
+    def test_a_name_that_the_registry_does_not_hold_is_a_400(self, web):
+        client, store = web
+        answer = save_access(client, {UNKNOWN: {"teams": [], "accounts": []}})
+        assert answer.status_code == 400
         assert asyncio.run(store.audiences.restrictions()) == {}
 
     @pytest.mark.parametrize(
         ("body", "status"),
         [
-            ({"teams": ["no-team"], "accounts": []}, 404),
-            ({"teams": [], "accounts": ["no-account"]}, 404),
+            ({"teams": ["no-team"], "accounts": []}, 422),
+            ({"teams": [], "accounts": ["no-account"]}, 422),
             ({"teams": []}, 400),
             ({"teams": "x", "accounts": []}, 400),
         ],
     )
     def test_an_audience_that_names_nothing_is_refused(self, web, body, status):
         client, store = web
-        answer = client.put(
-            f"/framework-access/{RESTRICTED}", json=body, headers=SAME_ORIGIN
-        )
+        answer = save_access(client, {RESTRICTED: body})
         assert answer.status_code == status, answer.text
         assert asyncio.run(store.audiences.restrictions()) == {}
 
@@ -497,7 +504,7 @@ def waiting(store, owner_id: str, surface: Surface) -> JobRecord:
 def restrict_to(store, owner_id: str) -> None:
     """Restrict ``OPEN`` to the account ``owner_id``."""
     audience = Audience(teams=frozenset(), accounts=frozenset({owner_id}))
-    asyncio.run(store.audiences.set_audience(OPEN, audience, Actor()))
+    asyncio.run(store.audiences.change_access({OPEN: audience}, Actor()))
 
 
 class TestAQueuedJob:
@@ -643,8 +650,8 @@ class TestARestrictionThatOutlivesItsFramework:
         with TestClient(app, base_url=SECURE) as client:
             restrict(client)
         with TestClient(app_over(tiers, store, (OPEN,)), base_url=SECURE) as client:
-            cards = client.get("/framework-access/list").json()["frameworks"]
-            assert [card["name"] for card in cards] == [OPEN]
+            listed = cards(client)
+            assert [card["name"] for card in listed] == list(PACKAGES)
             assert RESTRICTED in asyncio.run(store.audiences.restrictions())
         with TestClient(app_over(tiers, store), base_url=SECURE) as client:
             as_member(client, store)
@@ -653,7 +660,7 @@ class TestARestrictionThatOutlivesItsFramework:
     def test_a_name_that_no_package_spells_still_loads(self):
         store = memory_store()
         empty = Audience(teams=frozenset(), accounts=frozenset())
-        asyncio.run(store.audiences.set_audience(UNKNOWN, empty, Actor()))
+        asyncio.run(store.audiences.change_access({UNKNOWN: empty}, Actor()))
         assert asyncio.run(store.audiences.restrictions()) == {UNKNOWN: empty}
 
 
@@ -727,11 +734,7 @@ class TestATeam:
         restrict(client, teams=[team])
         deleted = client.delete(f"/teams/{team}", headers=SAME_ORIGIN)
         assert deleted.status_code == 204, deleted.text
-        [card] = [
-            card
-            for card in client.get("/framework-access/list").json()["frameworks"]
-            if card["name"] == RESTRICTED
-        ]
+        [card] = [card for card in cards(client) if card["name"] == RESTRICTED]
         assert card["restriction"] == {"teams": [], "accounts": []}
         [detail] = details(store, "team_deleted")
         assert detail["frameworks"] == [RESTRICTED]
@@ -768,7 +771,7 @@ class TestTwoChangesAtOnce:
                 ]
                 set_both = await asyncio.gather(
                     *(
-                        audiences.set_audience(RESTRICTED, audience, Actor())
+                        audiences.change_access({RESTRICTED: audience}, Actor())
                         for audience in each
                     )
                 )
@@ -1524,7 +1527,7 @@ class TestV1:
     def test_a_machine_account_outside_the_audience_gets_the_422(self):
         store = memory_store("alice")
         empty = Audience(teams=frozenset(), accounts=frozenset())
-        asyncio.run(store.audiences.set_audience(RESTRICTED, empty, Actor()))
+        asyncio.run(store.audiences.change_access({RESTRICTED: empty}, Actor()))
         client = self.client(store)
         refused = client.post(
             "/v1/jobs",
@@ -1542,7 +1545,7 @@ class TestV1:
         team_id, _ = made
         asyncio.run(store.audiences.add_member(team_id, "alice", Actor()))
         audience = Audience(teams=frozenset({team_id}), accounts=frozenset())
-        asyncio.run(store.audiences.set_audience(RESTRICTED, audience, Actor()))
+        asyncio.run(store.audiences.change_access({RESTRICTED: audience}, Actor()))
         client = self.client(store)
         started = client.post(
             "/v1/jobs",

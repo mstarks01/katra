@@ -1,0 +1,238 @@
+"""The JSON routes of the Frameworks page (ADRs 0148, 0171).
+
+The page shows one section for each framework of the registry: whether the
+Deployment carries it, and who can run it. Its data reads the store and the
+settings rows, never the cell, so the page works while the Deployment does
+not load (ADR 0152).
+
+One save holds the carried frameworks and the access rules. The check
+(``POST /frameworks/check``) writes nothing and gives each change with its
+value now. The save (``POST /frameworks``) writes the carried frameworks and
+the access rules in one transaction, or writes nothing. A save that changes
+the carried frameworks also needs ``settings.change``, and runs the check and
+the swap of each Settings save (:mod:`webapp.settings_save`). Each part writes
+its own Audit Record: ``settings_changed``, and ``restriction_changed`` or
+``restriction_removed`` for each framework whose access rule changes.
+"""
+
+from __future__ import annotations
+
+from functools import partial
+from typing import Any
+
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse, RedirectResponse, Response
+from pydantic import BaseModel, ConfigDict, Field
+
+from katra.account_model import Audience
+from katra.audiences import (
+    AccessChanges,
+    AccessRefused,
+    AudienceRefusal,
+    audience_detail,
+    write_access,
+)
+from katra.audit import emit
+from katra.authorization import caller_of
+from katra.claims import FRAMEWORK_NAMES, FrameworkName
+from katra.framework_config import CARRIED_VAR
+from webapp.audiences_page import REFUSED, account_row
+from webapp.deployment_settings import (
+    RELOAD_MESSAGE,
+    DeploymentSettings,
+    SecretKeyNotMade,
+    checked_answer,
+    refused_save,
+)
+from webapp.login import access, check_permission, recent_login_fields
+from webapp.page import json_message, model_body
+from webapp.settings_page import FRAMEWORKS_PATH, SETTINGS
+from webapp.settings_save import (
+    MAX_SAVE_BYTES,
+    Checked,
+    Save,
+    SaveConflict,
+    SaveRefused,
+)
+
+#: The most entries of one kind that an audience holds.
+MAX_AUDIENCE_ENTRIES = 500
+
+#: The key of the Deployment Setting of the carried frameworks.
+CARRIED_KEY = next(key for key, row in SETTINGS.items() if row.variable == CARRIED_VAR)
+
+
+class _Audience(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    teams: list[str] = Field(max_length=MAX_AUDIENCE_ENTRIES)
+    accounts: list[str] = Field(max_length=MAX_AUDIENCE_ENTRIES)
+
+
+class _FrameworksSave(BaseModel):
+    """One save of the Frameworks page. ``carried`` is the new carried set,
+    or ``None`` where the save does not change it. ``access`` holds the new
+    audience of each framework whose access rule changes, or ``None`` for
+    "every account". ``revision`` is the settings revision that the page
+    loaded, and ``confirmed_deletions`` names the stored keys that the
+    administrator confirms the save deletes, as on the Settings page."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    revision: int
+    carried: list[FrameworkName] | None = None
+    access: dict[FrameworkName, _Audience | None] = Field(default_factory=dict)
+    confirmed_deletions: list[str] = Field(default_factory=list, max_length=64)
+
+    def access_changes(self) -> AccessChanges:
+        return {
+            name: None
+            if audience is None
+            else Audience(
+                teams=frozenset(audience.teams), accounts=frozenset(audience.accounts)
+            )
+            for name, audience in self.access.items()
+        }
+
+    def settings_save(self) -> Save | None:
+        """The Settings save of the carried set, in the order of the
+        registry, or ``None`` where this save does not change it."""
+        if self.carried is None:
+            return None
+        chosen = ",".join(name for name in FRAMEWORK_NAMES if name in self.carried)
+        return Save(
+            self.revision,
+            {CARRIED_KEY: chosen},
+            (),
+            frozenset(self.confirmed_deletions),
+        )
+
+
+_BODY_RULE = (
+    "Send a 'revision' number, an optional 'carried' list of framework names,"
+    " an 'access' object of framework names, each with null or a 'teams' list"
+    f" and an 'accounts' list of at most {MAX_AUDIENCE_ENTRIES} IDs, and a"
+    " 'confirmed_deletions' list."
+)
+
+
+def _refused_access(refusal: AudienceRefusal) -> Response:
+    _, message = REFUSED[refusal]
+    return json_message(422, f"The frameworks were not saved. {message}")
+
+
+def add_frameworks_routes(app: FastAPI, settings: DeploymentSettings) -> None:
+    """Add the JSON routes of the Frameworks page, and the route of
+    ``/framework-access``, which leads to the page, to ``app``."""
+
+    async def page_data(request: Request) -> dict[str, Any]:
+        gate = access(request)
+        revision, carried = await settings.setting(CARRIED_KEY)
+        restrictions = await gate.audiences.restrictions()
+        return {
+            "revision": revision,
+            "carried": carried,
+            "frameworks": [
+                {"name": name, "restriction": audience_detail(restrictions.get(name))}
+                for name in FRAMEWORK_NAMES
+            ],
+            "teams": [
+                {"id": team.id, "name": team.name}
+                for team in await gate.audiences.teams()
+            ],
+            "accounts": [
+                account_row(account)
+                for account in await gate.tables.accounts.all_accounts()
+            ],
+            **recent_login_fields(caller_of(request)),
+        }
+
+    async def read_save(request: Request) -> _FrameworksSave:
+        body = await model_body(request, _FrameworksSave, MAX_SAVE_BYTES, _BODY_RULE)
+        if body.carried is not None:
+            # The carried frameworks are a Deployment Setting.
+            await check_permission(
+                request, caller_of(request), "settings", "change", None
+            )
+        return body
+
+    @app.get("/framework-access")
+    async def framework_access() -> Response:
+        """``/framework-access`` leads to the Frameworks page."""
+        return RedirectResponse(FRAMEWORKS_PATH, status_code=308)
+
+    @app.get("/frameworks/list")
+    async def frameworks_list(request: Request) -> Response:
+        """One entry for each framework of the registry with its restriction
+        or ``None``, the carried frameworks as the Settings page shows them
+        with the settings revision, and the Teams and accounts that an
+        audience can hold."""
+        return JSONResponse(await page_data(request))
+
+    @app.post("/frameworks/check")
+    async def check_frameworks(request: Request) -> Response:
+        """Check a save and write nothing: the audience now of each framework
+        whose access rule the save changes, and the effects of a change of
+        the carried frameworks, as the check of a Settings save gives them.
+        A refused check is a 422, and a settings revision that moved is a
+        409."""
+        body = await read_save(request)
+        audiences = access(request).audiences
+        changes = body.access_changes()
+        if refusal := await audiences.access_refusal(changes):
+            return _refused_access(refusal)
+        checked = Checked((), {}, ())
+        if (save := body.settings_save()) is not None:
+            match await settings.check(save):
+                case SaveConflict():
+                    return json_message(409, RELOAD_MESSAGE)
+                case SaveRefused(found):
+                    return refused_save(found)
+                case Checked() as checked:
+                    pass
+        restrictions = await audiences.restrictions()
+        answer = checked_answer(checked)
+        return JSONResponse(
+            answer
+            | {
+                "access": [
+                    {
+                        "framework": name,
+                        "before": audience_detail(restrictions.get(name)),
+                        "after": audience_detail(after),
+                    }
+                    for name, after in changes.items()
+                ]
+            }
+        )
+
+    @app.post("/frameworks")
+    async def save_frameworks(request: Request) -> Response:
+        """Write a save: the carried frameworks and each access rule, in one
+        transaction, or nothing (ADR 0171). A save that changes the carried
+        frameworks runs the check and the swap of a Settings save, and its
+        refusals and its 409 are the same. The response holds the new page
+        data."""
+        body = await read_save(request)
+        actor = caller_of(request).actor
+        changes = body.access_changes()
+        save = body.settings_save()
+        if save is None:
+            made = await access(request).audiences.change_access(changes, actor)
+            if not isinstance(made, list):
+                return _refused_access(made)
+            emit(made)
+            return JSONResponse({"frameworks": await page_data(request)})
+        also = partial(write_access, changes=changes, actor=actor) if changes else None
+        try:
+            outcome = await settings.apply(save, actor, also)
+        except AccessRefused as exc:
+            return _refused_access(exc.refusal)
+        except SecretKeyNotMade as exc:
+            return json_message(500, str(exc))
+        match outcome:
+            case SaveConflict():
+                return json_message(409, RELOAD_MESSAGE)
+            case SaveRefused(found):
+                return refused_save(found)
+        return JSONResponse({"frameworks": await page_data(request)})

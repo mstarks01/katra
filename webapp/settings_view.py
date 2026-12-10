@@ -42,13 +42,12 @@ value that holds a URL password is withheld.
 from __future__ import annotations
 
 import contextlib
-from collections.abc import Collection, Mapping
+from collections.abc import Callable, Collection, Mapping
 from pathlib import Path
 from typing import Any, Literal, TypedDict, get_args
 
 from katra import resilience
 from katra.account_model import TIMEOUT_RANGES
-from katra.claims import FRAMEWORK_NAMES
 from katra.config_files import (
     MAX_VALUE_CHARS,
     NumericBounds,
@@ -245,12 +244,8 @@ def settings_view(
     page = _known(stored.values)
     merged = _merged(process_env, page)
     files = _Files(merged)
-    process = overrides(process_env)
-    defaults = store_defaults(merged) | network_defaults(merged) | _SAMPLING_DEFAULTS
-    values = {
-        key: _value(setting, process, page, stored.ciphertexts, files, defaults)
-        for key, setting in SETTINGS.items()
-    }
+    value = _values(process_env, stored, page, merged, files)
+    values = {key: value(key) for key in SETTINGS}
     owners = _vendor_rows()
     environment = {*store_variables(), *network_variables()}
     secrets = secret_vars()
@@ -280,7 +275,7 @@ def settings_view(
             row |= {"secret": True, "key_saved": row.get("key_saved", False)}
             row.pop("value")
             row.pop("shipped", None)
-        if row.get("switch") and not row.get("multiple"):
+        if row.get("switch"):
             row["value"] = _flag_form(var, row["value"])
             if "shipped" in row:
                 row["shipped"] = _flag_form(var, row["shipped"])
@@ -296,7 +291,14 @@ def settings_view(
         "value_chars": MAX_VALUE_CHARS,
         "environment_shown": _environment_keys(merged),
         "sections": [
-            {"id": section, "heading": shown.heading, "lead": shown.lead}
+            {
+                "id": section,
+                "heading": shown.heading,
+                "lead": shown.lead,
+                "link": None
+                if shown.link is None
+                else {"words": shown.link[0], "path": shown.link[1]},
+            }
             for section, shown in SECTIONS.items()
         ],
         "parts": [
@@ -339,6 +341,35 @@ def settings_view(
             vendor: list(no_thinking_models(vendor)) for vendor in VENDOR_NAMES
         },
     }
+
+
+def _values(
+    process_env: Mapping[str, str],
+    stored: StoredSettings,
+    page: Mapping[str, str],
+    merged: Mapping[str, str],
+    files: _Files,
+) -> Callable[[str], dict[str, Any]]:
+    """The reader of the value of each setting as the page shows it, and its
+    source (:func:`_value`), over the rows of ``page`` under the process
+    environment."""
+    process = overrides(process_env)
+    defaults = store_defaults(merged) | network_defaults(merged) | _SAMPLING_DEFAULTS
+    return lambda key: _value(
+        SETTINGS[key], process, page, stored.ciphertexts, files, defaults
+    )
+
+
+def setting_value(
+    process_env: Mapping[str, str], stored: StoredSettings, key: str
+) -> dict[str, Any]:
+    """The value of the setting ``key`` as the Settings page shows it, with
+    its source, the shipped value or the refusal of its file, and the
+    variable that the process environment sets. The Frameworks page reads
+    the carried frameworks here."""
+    page = _known(stored.values)
+    merged = _merged(process_env, page)
+    return _values(process_env, stored, page, merged, _Files(merged))(key)
 
 
 def _reset(stored: StoredSettings) -> list[str]:
@@ -498,11 +529,6 @@ def _controls() -> dict[str, Mapping[str, object]]:
             key: {"options": list(options)}
             for key, options in choices.items()
             if options
-        },
-        "frameworks.carried": {
-            "options": list(FRAMEWORK_NAMES),
-            "multiple": True,
-            "switch": True,
         },
         **{
             tier_setting_key(tier, "model"): {

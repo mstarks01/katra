@@ -2318,7 +2318,7 @@ def _account_role(page) -> None:
 
 
 def _restriction(page) -> None:
-    page.locator("#frameworks").get_by_role("button", name="Restrict…").first.click()
+    page.locator("#frameworks input[value=some]").first.check()
 
 
 def _source_form(page) -> None:
@@ -2345,12 +2345,7 @@ GUARDED_PAGES = {
     "a Team rename": ("/teams", _team_rename, "#teams section button", True),
     "an account limit": ("/accounts/operator", _account_limit, "#limits-save", True),
     "an account role": ("/accounts/operator", _account_role, "#role-save", True),
-    "a restriction": (
-        "/framework-access",
-        _restriction,
-        "#frameworks button:text-is('Cancel')",
-        True,
-    ),
+    "a restriction": ("/frameworks", _restriction, "#discard-changes", True),
     "an OIDC source": ("/identity-sources", _source_form, "#source-cancel", False),
     "an Invitation": ("/accounts", _invitation, "#invite-cancel", False),
     "a Machine Account": ("/accounts", _machine_account, "#machine-cancel", False),
@@ -9183,16 +9178,17 @@ def test_a_member_s_hostile_fields_run_no_script_on_an_administrator_s_pages(
               const team = (await (await fetch("/teams", {method: "POST",
                 headers: send, body: JSON.stringify({name})})).json()).id;
               await fetch(`/teams/${team}/members/bob`, {method: "PUT"});
-              return (await fetch(`/framework-access/${framework}`, {method: "PUT",
-                headers: send, body: JSON.stringify({teams: [team],
-                accounts: ["bob"]})})).status;
+              const {revision} = await (await fetch("/frameworks/list")).json();
+              return (await fetch("/frameworks", {method: "POST", headers: send,
+                body: JSON.stringify({revision, access: {[framework]: {
+                teams: [team], accounts: ["bob"]}}})})).status;
             }""",
             [HOSTILE, CARRIED[-1]],
         )
         assert made == 200
         for path, ready in (
             ("/teams", "#teams section"),
-            ("/framework-access", "#frameworks .chip"),
+            ("/frameworks", "#frameworks .audience-entry"),
             ("/accounts", "#accounts-list tr"),
             ("/accounts/bob", "#account:not([hidden])"),
             ("/?view=analyses&account=bob", "#analysis-list a"),
@@ -9411,7 +9407,7 @@ def test_a_page_with_a_recent_login_write_asks_for_the_login_at_open(
         ("/accounts/operator", "#account:not([hidden])"),
         ("/settings", "#settings-sections [data-key]"),
         ("/teams", "#teams p"),
-        ("/framework-access", "#frameworks section"),
+        ("/frameworks", "#frameworks section"),
     ):
         page.goto(path)
         page.wait_for_selector(ready)
@@ -10046,24 +10042,126 @@ def test_an_add_of_a_passkey_already_on_the_device_gets_a_plain_message(
     )
 
 
-def test_an_administrator_restricts_a_framework_on_its_card(page):
-    """ADR 0148, #2426 D6: one card for each framework. An empty audience
-    leaves it restricted; only "Remove the restriction" opens it again."""
+#: A save of the Frameworks page that changes the access rule of one
+#: framework, from a page of the app; it gives the status of the answer.
+SAVE_ACCESS = """async ([framework, audience]) => {
+  const {revision} = await (await fetch("/frameworks/list")).json();
+  return (await fetch("/frameworks", {method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({revision, access: {[framework]: audience}})})).status;
+}"""
+
+
+def _frameworks(page):
+    page.goto("/frameworks")
+    page.wait_for_selector("#frameworks section")
+    page.wait_for_load_state("networkidle")
+
+
+def test_the_frameworks_page_has_a_section_for_each_framework(page):
+    """Framework parity: one section for each framework of the registry,
+    each with its "Carried" switch (ADR 0171)."""
+    from katra.frameworks import PACKAGES
+
+    _frameworks(page)
+    sections = page.locator("#frameworks section")
+    assert [
+        sections.nth(at).get_attribute("data-framework")
+        for at in range(sections.count())
+    ] == list(PACKAGES)
+    for name in PACKAGES:
+        switch = page.get_by_role("switch", name=f"Carry {name}")
+        assert switch.get_attribute("aria-checked") == "true", name
+
+
+def test_a_carried_switch_shows_and_hides_who_can_run_it(page):
+    """A framework that is not carried shows one line and no access rule; Undo
+    gives the switch back its saved state and the focus."""
     name = CARRIED[-1]
-    page.goto("/framework-access")
-    card = page.locator("#frameworks section", has=page.locator("h2", has_text=name))
-    card.get_by_role("button", name="Restrict…").click()
-    card.get_by_role("button", name="Add to the audience").click()
-    card.locator(".chip").wait_for()
-    assert card.locator(".tag").inner_text() == "Restricted"
-    card.locator(".chip button").click()
-    card.get_by_text("The audience is empty").wait_for()
-    assert card.locator(".tag").inner_text() == "Restricted"
-    card.get_by_role("button", name="Remove the restriction").click()
+    _frameworks(page)
+    card = page.locator(f"#framework-{name}")
+    switch = page.get_by_role("switch", name=f"Carry {name}")
+    assert card.get_by_role("radiogroup", name="Who can run it").is_visible()
+    switch.click()
+    card.get_by_text(
+        f"This deployment does not carry {name}, so no account can run it."
+    ).wait_for()
+    assert card.get_by_role("radiogroup").count() == 0
+    assert switch.get_attribute("aria-checked") == "false"
+    assert card.locator(".setting-state").first.inner_text().split() == [
+        "Unsaved",
+        "Was",
+        "Carried",
+        "Undo",
+    ]
+    assert page.locator("#change-count").inner_text() == "1 unsaved change"
+    card.get_by_role("button", name=f"Undo: carry {name}").click()
+    card.get_by_role("radiogroup", name="Who can run it").wait_for()
+    assert page.locator("#save-bar").is_hidden()
+    assert page.evaluate("() => document.activeElement.id") == f"carry-{name}"
+
+
+def test_only_some_teams_and_accounts_shows_the_picker_and_undo_drops_it(page):
+    name = CARRIED[-1]
+    _frameworks(page)
+    card = page.locator(f"#framework-{name}")
+    assert card.locator(f"#pick-{name}").count() == 0
+    card.get_by_label("Only some Teams and accounts").check()
+    card.locator(f"#pick-{name}").wait_for()
+    card.get_by_text("No Team and no account is chosen").wait_for()
+    card.get_by_role("button", name="Add", exact=True).click()
+    card.locator(".audience-entry").wait_for()
+    state = card.locator(".setting-state").last.inner_text()
+    assert state.startswith("Unsaved") and "Was Every account" in state
+    card.get_by_role("button", name=f"Undo: who can run {name}").click()
+    assert card.locator(f"#pick-{name}").count() == 0
+    assert card.get_by_label("Every account").is_checked()
+    assert page.locator("#save-bar").is_hidden()
+
+
+def test_one_save_confirms_both_kinds_of_change_and_writes_them(page):
+    """The save bar holds the carried switch and the access rule, and the
+    confirmation names each change as old → new (ADR 0171)."""
+    dropped, kept = CARRIED[0], CARRIED[-1]
+    _frameworks(page)
+    page.get_by_role("switch", name=f"Carry {dropped}").click()
+    card = page.locator(f"#framework-{kept}")
+    card.get_by_label("Only some Teams and accounts").check()
+    card.get_by_role("button", name="Add", exact=True).click()
+    assert page.locator("#change-count").inner_text() == "2 unsaved changes"
+    page.click("#save-changes")
     dialog = confirmation(page)
-    assert dialog.locator("h2").inner_text() == f"Remove the restriction of {name}?"
-    dialog.get_by_role("button", name="Remove the restriction").click()
-    card.get_by_text("Open to every account").wait_for()
+    assert dialog.locator("h2").inner_text() == "Save 2 changes?"
+    lines = dialog.locator("li").all_inner_texts()
+    assert f"{dropped}: Carried → Not carried" in lines
+    assert any(line.startswith(f"{kept}: Every account → Only ") for line in lines), (
+        lines
+    )
+    dialog.get_by_role("button", name="Save").click()
+    page.locator("#save-status").get_by_text("Saved.").wait_for()
+    assert page.locator("#save-bar").is_hidden()
+    page.reload()
+    page.wait_for_selector("#frameworks section")
+    page.wait_for_load_state("networkidle")
+    assert (
+        page.get_by_role("switch", name=f"Carry {dropped}").get_attribute(
+            "aria-checked"
+        )
+        == "false"
+    )
+    assert (
+        page.locator(f"#framework-{kept}")
+        .get_by_label("Only some Teams and accounts")
+        .is_checked()
+    )
+
+
+def test_the_old_framework_access_path_opens_the_frameworks_page(page):
+    page.goto("/framework-access")
+    page.wait_for_url("**/frameworks")
+    assert page.locator("h1").inner_text() == "Frameworks"
+    current = page.locator('#admin-menu a[aria-current="page"]')
+    assert current.inner_text() == "Frameworks"
 
 
 def test_the_teams_page_lists_the_frameworks_that_a_delete_changes(page):
@@ -10079,12 +10177,7 @@ def test_the_teams_page_lists_the_frameworks_that_a_delete_changes(page):
     team_id = page.evaluate(
         """async () => (await (await fetch("/teams/list")).json()).teams[0].id"""
     )
-    status = page.evaluate(
-        """async ([framework, team]) => (await fetch(`/framework-access/${framework}`,
-        {method: "PUT", headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({teams: [team], accounts: []})})).status""",
-        [name, team_id],
-    )
+    status = page.evaluate(SAVE_ACCESS, [name, {"teams": [team_id], "accounts": []}])
     assert status == 200
     page.reload()
     team.get_by_role("button", name="Delete the Team").click()
@@ -10093,9 +10186,9 @@ def test_the_teams_page_lists_the_frameworks_that_a_delete_changes(page):
     assert name in dialog.inner_text()
     dialog.get_by_role("button", name="Delete the Team").click()
     page.get_by_text("No Team exists yet.").wait_for()
-    page.goto("/framework-access")
-    card = page.locator("#frameworks section", has=page.locator("h2", has_text=name))
-    card.get_by_text("The audience is empty").wait_for()
+    page.goto("/frameworks")
+    card = page.locator(f"#framework-{name}")
+    card.get_by_text("No Team and no account is chosen").wait_for()
 
 
 def test_a_restored_disabled_submit_comes_back_when_a_framework_is_open(
@@ -10143,7 +10236,7 @@ def test_a_member_with_no_framework_open_gets_no_submit_and_no_new_row(browser, 
     )
     empty = Audience(teams=frozenset(), accounts=frozenset())
     for name in CARRIED:
-        in_thread(gate.audiences.set_audience(name, empty, Actor()))
+        in_thread(gate.audiences.change_access({name: empty}, Actor()))
     context = _new_context(browser, url)
     page = context.new_page()
     errors: list[str] = []

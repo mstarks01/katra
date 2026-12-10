@@ -26,7 +26,7 @@ from webapp.page import (
     response,
     script_json,
 )
-from webapp.settings_page import SECTIONS
+from webapp.settings_page import FRAMEWORKS_PATH, SECTIONS
 
 #: An administration page calls its own JSON routes, such as
 #: ``/accounts/list`` and the routes that make a Machine Account.
@@ -39,7 +39,7 @@ _IDENTITY_SOURCES_PAGE = (Path(__file__).parent / "identity_sources.html").read_
 _ACCOUNT_PAGE = (Path(__file__).parent / "account.html").read_text(encoding="utf-8")
 _AUDIT_PAGE = (Path(__file__).parent / "audit.html").read_text(encoding="utf-8")
 _TEAMS_PAGE = (Path(__file__).parent / "teams.html").read_text(encoding="utf-8")
-_FRAMEWORK_ACCESS_PAGE = (Path(__file__).parent / "framework_access.html").read_text(
+_FRAMEWORKS_PAGE = (Path(__file__).parent / "frameworks.html").read_text(
     encoding="utf-8"
 )
 
@@ -61,7 +61,7 @@ ADMIN_MENU: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = (
             ("Accounts", "/accounts"),
             ("Teams", "/teams"),
             ("Identity sources", "/identity-sources"),
-            ("Framework access", "/framework-access"),
+            ("Frameworks", FRAMEWORKS_PATH),
         ),
     ),
     ("Records", (("Audit", "/audit"),)),
@@ -281,20 +281,21 @@ def add_admin_page_routes(app: FastAPI, cell: Cell, gate: Access) -> None:
             )
         )
 
-    @app.get("/framework-access", response_class=HTMLResponse)
-    async def framework_access_page(request: Request) -> Response:
-        """The Framework access page: one card for each carried framework,
-        with its audience (ADR 0148, #2426 D6)."""
+    @app.get(FRAMEWORKS_PATH, response_class=HTMLResponse)
+    async def frameworks_page(request: Request) -> Response:
+        """The Frameworks page: one section for each framework of the
+        registry, whether the Deployment carries it and who can run it, with
+        one save (ADRs 0148, 0171)."""
         return response(
             shown(
                 await admin_page(
-                    _FRAMEWORK_ACCESS_PAGE,
-                    "/framework-access",
+                    _FRAMEWORKS_PAGE,
+                    FRAMEWORKS_PATH,
                     "passkey.js",
                     "recent_login.js",
                     "confirm_dialog.js",
                     "leave_guard.js",
-                    "framework_access.js",
+                    "frameworks.js",
                 ),
                 request,
             )

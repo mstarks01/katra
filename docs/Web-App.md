@@ -366,11 +366,12 @@ Settings page.
 **While the engine is empty**, login and logout work for each role:
 
 - An `administrator` gets the diagnostic page on each work page (`/`,
-  `/files`, `/controls` and `/report/{id}`) and on the Framework access page,
-  which needs the carried frameworks. The administrator gets the Settings
-  page, the Accounts page, the page of one account, the Audit page and the
-  Teams page. The Accounts page, the page of one account, the Audit page and
-  the Teams page show a banner that links to the Settings page.
+  `/files`, `/controls` and `/report/{id}`). The administrator gets the
+  Settings page, the Accounts page, the page of one account, the Audit page,
+  the Teams page and the Frameworks page. The Frameworks page reads the
+  carried frameworks from the settings rows, so you can repair them there.
+  Each of these pages except Settings shows a banner that links to the
+  Settings page.
 - A `member` gets a plain page on each work page. The page says that Katra is
   not ready, tells the member to ask an administrator, and has a "Log out"
   control. It names no vendor and no variable.
@@ -1139,7 +1140,7 @@ each record with a lower number, and writes an `audit_swept` record that
 holds the hash of the last deleted record. The chain check starts from that
 record. See [Audit retention](HTTP-API.md#audit-retention).
 
-## Teams and Framework access
+## Teams and Frameworks
 
 Each framework is open to every account. An administrator can restrict a
 framework to an audience of Teams and accounts (ADR 0148).
@@ -1152,14 +1153,26 @@ the Team" opens a dialog that lists each framework whose audience the delete
 changes. The delete runs only when you confirm it. The accounts and their work
 stay.
 
-**Framework access** shows one card for each framework that the install
-carries. "Restrict…" opens the form of the audience, and "Add to the
-audience" adds a Team or an account. Each chip of the audience has a remove
-button. The page needs the carried frameworks, so it shows the diagnostic
-page while the engine is empty.
+**Frameworks** (`/frameworks`) shows one section for each framework of the
+registry. The "Carried" switch says whether the deployment carries the
+framework. A framework that is not carried shows one line: no account can run
+it. A carried framework shows "Who can run it": "Every account", or "Only some
+Teams and accounts". The second choice shows the Teams and accounts that can
+run it, each with a remove button, and a field that adds one. The page reads
+the carried frameworks from the settings rows, so it also works while the
+engine is empty. The path `/framework-access` also opens this page.
 
-Each change on the Teams page and on the Framework access page needs a login
-in the last 15 minutes.
+Each change on the Frameworks page waits in the save bar, with "Unsaved", the
+saved value and Undo. "Check and save" runs a check that writes nothing, then
+shows each change as old → new. The save writes the carried frameworks and
+each access rule in one transaction, or writes nothing (ADR 0171). A save that
+changes the carried frameworks also needs the permission to change the
+Settings, and it runs the check of a Settings save. The process environment
+can set the carried frameworks: then the switches are locked and show the
+variable.
+
+Each change on the Teams page and on the Frameworks page needs a login in the
+last 15 minutes.
 
 These rules apply:
 
@@ -1168,8 +1181,8 @@ These rules apply:
 - An administrator can run each framework that the install carries.
 - An empty audience leaves the framework to administrators. A Team delete,
   an account delete and the removal of the last entry leave the framework
-  restricted. Only "Remove the restriction" opens it to every account again.
-  It asks you to confirm, and it deletes the audience.
+  restricted. Only a save of "Every account" opens it to every account again,
+  and it deletes the audience.
 - A member sees only the frameworks that the member can run, in the picker
   and in the Controls editor, with no note about the others. A submission
   that names another framework gets one `422`. Its message lists only the
@@ -1210,8 +1223,9 @@ and the parts of each section, and each setting names its part.
   uses, with the unsaved changes applied, under "<vendor> · used by the
   <tier>" or "a node override". A vendor in the `iam` mode shows
   its login command with a Copy button.
-- **Analysis** holds the optional passes, "Require a certified configuration"
-  and one switch for each carried framework. The closed panel "Advanced
+- **Analysis** holds the optional passes and "Require a certified
+  configuration". Its lead links to the Frameworks page, which holds the
+  carried frameworks. The closed panel "Advanced
   sampling" has one column for each tier, with the lines Temperature, Top p,
   Seed, Max output tokens, Constrain output and Structured output. Each line
   has the control that its loader allows: a choice of a closed set, a number
@@ -1599,7 +1613,7 @@ Each administration page shows the Settings menu at the left of its content.
 The menu has three groups. **Deployment** holds one entry for each section
 of the Settings page: **Models**, **Vendor access**, **Analysis**,
 **Limits**, **Sessions** and **Environment**. **People and access** holds
-**Accounts**, **Teams**, **Identity sources** and **Framework access**.
+**Accounts**, **Teams**, **Identity sources** and **Frameworks**.
 **Records** holds **Audit**. The menu marks the page that is open. On the
 Settings page it marks the section in view, and it shows the count of unsaved
 changes of each section. The sidebar marks Settings. On a narrow screen the
@@ -1609,7 +1623,8 @@ menu, and it takes the Deployment entries from `SECTIONS`.
 An administration page asks before you leave it with unsaved changes. The
 unsaved changes are the changed rows and removals of the Settings page, the
 name of a new Team, a changed Team name, a changed role or limit on the page of
-one account, a restriction that has no audience entry yet, and the changed
+one account, each changed switch and access rule of the Frameworks page, and
+the changed
 fields of an open form: an OIDC source, an Invitation or a Machine Account.
 While a change waits, a link to another page of the app and "Log out" open the
 confirmation "Leave this page?" with "Stay" and "Leave". "Stay" keeps the page

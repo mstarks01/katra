@@ -54,12 +54,19 @@ Mark = Literal["changes", "shows", "excluded"]
 Section = Literal["models", "access", "analysis", "limits", "sessions", "environment"]
 
 
+#: The path of the Frameworks page, which shows the carried frameworks.
+FRAMEWORKS_PATH = "/frameworks"
+
+
 @dataclass(frozen=True)
 class PageSection:
-    """A section of the Settings page: its heading and its one lead sentence."""
+    """A section of the Settings page: its heading, its one lead sentence, and
+    a link to the page that holds a setting of the section, as its words and
+    its path, or ``None``."""
 
     heading: str
     lead: str
+    link: tuple[str, str] | None = None
 
 
 #: The sections of the Settings page, in the order of the page.
@@ -76,8 +83,14 @@ SECTIONS: dict[Section, PageSection] = {
     ),
     "analysis": PageSection(
         "Analysis",
-        "The optional passes of each analysis, and the frameworks that this"
-        " deployment carries.",
+        "The optional passes of each analysis.",
+        (
+            (
+                "Choose the frameworks that this deployment carries on the"
+                " Frameworks page."
+            ),
+            FRAMEWORKS_PATH,
+        ),
     ),
     "limits": PageSection(
         "Limits",
@@ -95,10 +108,17 @@ SECTIONS: dict[Section, PageSection] = {
 #: How the page draws a part of a section: a grid of the tiers, the rows of
 #: each vendor that a tier uses, rows under a sub-heading, rows in a closed
 #: disclosure, a grid of the tiers in a closed disclosure, rows and the model of
-#: each LLM node in a closed disclosure, or one bordered list of values that the
-#: page only shows.
+#: each LLM node in a closed disclosure, one bordered list of values that the
+#: page only shows, or rows that another page shows and saves.
 PartKind = Literal[
-    "tiers", "vendors", "heading", "disclosure", "tiers_disclosure", "nodes", "facts"
+    "tiers",
+    "vendors",
+    "heading",
+    "disclosure",
+    "tiers_disclosure",
+    "nodes",
+    "facts",
+    "other_page",
 ]
 
 #: Each part of a section, by its id.
@@ -141,7 +161,8 @@ PARTS: dict[PartName, Part] = {
     ),
     "vendors": Part("access", "vendors"),
     "passes": Part("analysis", "heading", "Optional passes"),
-    "frameworks": Part("analysis", "heading"),
+    # The Frameworks page shows and saves the carried frameworks (ADR 0171).
+    "frameworks": Part("analysis", "other_page"),
     "sampling": Part(
         "analysis",
         "tiers_disclosure",

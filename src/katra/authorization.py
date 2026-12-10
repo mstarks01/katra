@@ -710,14 +710,10 @@ WriteMethod = Literal["POST", "PUT", "PATCH", "DELETE"]
 WRITE_METHODS: tuple[WriteMethod, ...] = get_args(WriteMethod)
 
 
-#: The families whose routes need the Deployment (ADR 0152). The framework
-#: page needs the carried frameworks, so its family is one of them.
-DEPLOYMENT_FAMILIES: tuple[Family, ...] = (
-    "work",
-    "controls",
-    "files",
-    "framework_restrictions",
-)
+#: The families whose routes need the Deployment (ADR 0152). The Frameworks
+#: page reads the carried frameworks from the settings rows, so its family
+#: reads only the store (ADR 0171).
+DEPLOYMENT_FAMILIES: tuple[Family, ...] = ("work", "controls", "files")
 
 
 @dataclass(frozen=True)

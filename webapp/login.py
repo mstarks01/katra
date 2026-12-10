@@ -80,6 +80,8 @@ from katra.audiences import AudienceStore
 from katra.audit import AuditEntry, AuditRow, emit
 from katra.authorization import (
     Caller,
+    Family,
+    Grant,
     NotFound,
     ReauthRequired,
     Refusal,
@@ -221,13 +223,15 @@ _TEAM_ROUTES: tuple[tuple[str, str, Verb], ...] = (
     ("DELETE", "/teams/{team_id}", "change"),
 )
 
-#: The method, the path and the verb of each route of the Framework access
-#: page.
+#: The method, the path and the verb of each route of the Frameworks page, and
+#: of ``/framework-access``, which leads to the page. A save that changes the
+#: carried frameworks also checks ``settings.change`` (ADR 0171).
 _RESTRICTION_ROUTES: tuple[tuple[str, str, Verb], ...] = (
+    ("GET", "/frameworks", "read"),
+    ("GET", "/frameworks/list", "read"),
+    ("POST", "/frameworks/check", "change"),
+    ("POST", "/frameworks", "change"),
     ("GET", "/framework-access", "read"),
-    ("GET", "/framework-access/list", "read"),
-    ("PUT", "/framework-access/{framework}", "change"),
-    ("DELETE", "/framework-access/{framework}", "change"),
 )
 
 
@@ -634,9 +638,25 @@ async def guard(request: Request) -> None:
         caller.account.owner_id,
         request.query_params.get("account"),
     )
+    request.state.grant = await check_permission(
+        request, caller, row.family, row.verb, target
+    )
+
+
+async def check_permission(
+    request: Request,
+    caller: Caller,
+    family: Family,
+    verb: Verb,
+    target: Target | None,
+) -> Grant:
+    """Run :func:`~katra.authorization.authorize` for ``caller`` and write
+    its Audit Records, or raise the :class:`Answer` to its refusal. The guard
+    calls it for the row of each route, and a route whose body asks for a
+    second permission calls it again."""
     gate = access(request)
     try:
-        grant = await authorize(gate.tables, caller, row.family, row.verb, target)
+        grant = await authorize(gate.tables, caller, family, verb, target)
     except Refusal as refusal:
         emit(await record_refusal(gate.tables, gate.limiter, caller, target, refusal))
         if caller.needs_mfa_login and refusal.reason != "not-found":
@@ -647,7 +667,7 @@ async def guard(request: Request) -> None:
             raise _refusal(401, "reauth-required") from None
         raise _answer_to(refusal, target) from None
     emit(list(grant.audit))
-    request.state.grant = grant
+    return grant
 
 
 class HostCheck:
