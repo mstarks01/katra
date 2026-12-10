@@ -46,12 +46,18 @@
     return local.toISOString().slice(0, 19);
   };
 
+  // The start time that the page shows where the filter sets none: the
+  // server's default. The query leaves it out while the field still holds
+  // it, so the server decides the default for each filter.
+  let defaultSince = "";
+
   // The query of the filter in the form.
   const query = () => {
     const params = new URLSearchParams();
     for (const [name, id, kind] of FIELDS) {
       const value = el(id).value.trim();
-      if (value) params.set(name, kind === "time" ? new Date(value).toISOString() : value);
+      if (!value || (id === "filter-since" && value === defaultSince)) continue;
+      params.set(name, kind === "time" ? new Date(value).toISOString() : value);
     }
     return params.toString();
   };
@@ -63,9 +69,12 @@
   for (const [name, id, kind] of FIELDS) {
     const value = opened.get(name);
     if (value === null) continue;
+    if (kind !== "time") {
+      el(id).value = value;
+      continue;
+    }
     const time = new Date(value);
-    if (kind !== "time") el(id).value = value;
-    else if (!Number.isNaN(time.getTime())) el(id).value = localTime(time);
+    if (!Number.isNaN(time.getTime())) el(id).value = localTime(time);
   }
 
   const who = (row) => {
@@ -112,7 +121,10 @@
       return;
     }
     show("audit-problem", "");
-    if (!el("filter-since").value && data.since) el("filter-since").value = localTime(data.since);
+    if (!el("filter-since").value && data.since) {
+      defaultSince = localTime(data.since);
+      el("filter-since").value = defaultSince;
+    }
     const record = new URLSearchParams(filter).get("record");
     el("audit-one-text").textContent = record ? `The list shows Audit Record ${record} only.` : "";
     el("audit-one").hidden = !record;

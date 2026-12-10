@@ -9574,17 +9574,21 @@ def _listed_records(page) -> list[int]:
     ]
 
 
-def test_the_audit_page_reads_its_filter_from_the_url(browser, tiers):
+def test_the_audit_page_reads_its_filter_from_the_url(browser, tiers, monkeypatch):
     """The Audit page opens with the filter of its URL in the form, and lists
     the records that the same filter from the form lists. A filter from the
     form replaces the URL, so Back leaves the page. A URL value that the
     server refuses shows the message of the same value from the form, and
-    stays text. A record filter shows its one record, with a line that names
-    it and a link that clears it."""
+    stays text. A record filter shows its one record at any age, from the
+    URL and from the form, with a line that names it and a link that clears
+    it."""
+    from datetime import UTC, datetime, timedelta
     from urllib.parse import quote
 
+    import katra.audit_records
     from katra.audit import Actor, AuditEntry
     from tests.factories import in_thread
+    from tests.test_audit import _At
 
     app = web.app_for(tiers, web.PausingRunner(catalog=False), catalog=False)
     served = serve(app)
@@ -9600,10 +9604,25 @@ def test_the_audit_page_reads_its_filter_from_the_url(browser, tiers):
             )
         )
     ]
+    with monkeypatch.context() as patched:
+        patched.setattr(
+            katra.audit_records, "datetime", _At(datetime.now(UTC) - timedelta(days=3))
+        )
+        [old] = in_thread(
+            app.state.access.tables.audit_records.audit(
+                AuditEntry(event="logout", outcome="allowed", actor=Actor(name="Cy"))
+            )
+        )
     page, errors = opened(browser, url + "/accounts")
     try:
         page.goto(url + "/audit")
         page.wait_for_selector("#audit-list tr td")
+        page.fill("#filter-record", str(old.seq))
+        page.click("#audit-filters button[type=submit]")
+        page.wait_for_selector("#audit-one:not([hidden])")
+        old_from_form = _listed_records(page)
+        old_link = page.url
+        page.fill("#filter-record", "")
         page.select_option("#filter-event", "login_refused")
         with page.expect_response(lambda answer: "/audit/records?" in answer.url):
             page.click("#audit-filters button[type=submit]")
@@ -9641,6 +9660,8 @@ def test_the_audit_page_reads_its_filter_from_the_url(browser, tiers):
         page.close()
         next(served, None)
     assert errors == [], f"the audit page raised: {errors}"
+    assert old_from_form == [old.seq]
+    assert old_link == url + f"/audit?record={old.seq}"
     assert from_form == [row.seq for row in reversed(written)]
     assert "event=login_refused" in link
     assert left_for == url + "/accounts"

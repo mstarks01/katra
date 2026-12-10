@@ -1140,28 +1140,29 @@ export and its chain check writes an `audit_read` Audit Record before it
 reads a record. A request whose record does not write gets no answer. The
 "Changed by" text of the Settings page reads the records under the same rules.
 
-The list opens on the records of the last 24 hours. The filters above it
-select a start time, an end time, an event, an outcome (`allowed` or
-`refused`), an account ID and a record number. The page's URL holds the
-filter in the same keys as `/audit/records`: `since`, `until`, `event`,
-`outcome`, `account` and `record`, for example `/audit?record=42`. The page
-opens with the filter of its URL in the form, and sends that query to
+With no filter in its URL, the list opens on the records of the last 24 hours.
+The filters above it select a start time, an end time, an event, an outcome
+(`allowed` or `refused`), an account ID and a record number. The page's URL
+holds the filter in the same keys as `/audit/records`: `since`, `until`,
+`event`, `outcome`, `account` and `record`, for example `/audit?record=42`.
+The page opens with the filter of its URL in the form, and sends that query to
 `/audit/records`, which checks a value of the URL as it checks a value of the
 form. A new filter from the form replaces the URL, so a copy of the link opens
 the same list. A record number filter shows that one record, with no default
-start time, and a line above the list names it with a "Clear the filter"
-link. The event filter lists the events in groups by
-subject, such as "Sign-in and sessions", "Teams" and "Audit Records".
-`EVENT_GROUPS` in `webapp/audit_page.py` gives the group of each event, and
-`EVENT_LABELS` gives the label that the filter and the list show for each
-event, such as "Login refused" for `login_refused`. The filter sends the event
-name. A record of a Framework Restriction shows the display name of its
-framework in the Target column. The
-list shows the newest 500 records of the filter, and a line says when the
-filter holds more. Each row shows the record number and the start of its
-hash, the time, the event, the outcome, the account as it was at the event,
-the client address, the target and the detail. A record names the person by
-the name and the email that the account had at the event.
+start time, and a line above the list names it with a "Clear the filter" link.
+The "From" field shows the default start time, and the form does not send it,
+so the server sets the default for each filter. The event filter lists the
+events in groups by subject, such as "Sign-in and sessions", "Teams" and
+"Audit Records". `EVENT_GROUPS` in `webapp/audit_page.py` gives the group of
+each event, and `EVENT_LABELS` gives the label that the filter and the list
+show for each event, such as "Login refused" for `login_refused`. The filter
+sends the event name. A record of a Framework Restriction shows the display
+name of its framework in the Target column. The list shows the newest 500
+records of the filter, and a line says when the filter holds more. Each row
+shows the record number and the start of its hash, the time, the event, the
+outcome, the account as it was at the event, the client address, the target
+and the detail. A record names the person by the name and the email that the
+account had at the event.
 
 **Export as JSON Lines** downloads each record of the filter, with no limit,
 as one OCSF 1.10.0 event on each line. It is the same event that the service
@@ -1341,8 +1342,9 @@ A value from a shipped TOML file or from a default has no line.
 A value that a save of the page sets also shows "Changed by <account>, <date>"
 under its name. The page takes the account and the date from the newest
 `settings_changed` Audit Record that names the variable of the row, and the
-text links to that one record on the Audit page (`/audit?record=<number>`). The page reads the newest 500 of these records,
-in one read for each load of the page. Only a caller whose role holds
+text links to that one record on the Audit page (`/audit?record=<number>`).
+The page reads the newest 500 of these records, in one read for each load of
+the page. Only a caller whose role holds
 `audit.read` gets the text, and the read writes an `audit_read` Audit Record
 first, as a read of the Audit page does. A value that the process
 environment, a file or a default sets shows no "Changed by".

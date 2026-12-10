@@ -201,6 +201,7 @@ class TestTheList:
             {"record": "1.0"},
             {"record": "1_000"},
             {"record": "\u0661"},
+            {"record": "1\n"},
             {"record": "2147483648"},
             {"record": ["1", "2"]},
         ],
