@@ -501,6 +501,36 @@ class TestTheRemove:
             assert app.get(started).status_code == 404
         assert events == ["row deleted", "turn ended", "turn ended"]
 
+    def test_a_remove_during_the_end_of_a_reading_leaves_no_reading(
+        self, tiers, decode
+    ):
+        """A remove that arrives while the reading keeps its outcome still
+        deletes the reading row that the call wrote: a removed image never
+        leaves a reading."""
+        with Form(tiers) as app:
+            ending, release = threading.Event(), threading.Event()
+            remove_image = app.store.remove_direct_image
+            calls: list[str] = []
+
+            async def held_remove(*args) -> bool:
+                calls.append("remove")
+                if len(calls) == 1:
+                    ending.set()
+                    while not release.is_set():
+                        await asyncio.sleep(0.01)
+                return await remove_image(*args)
+
+            app.store.remove_direct_image = held_remove
+            started = app.start()
+            assert ending.wait(WAIT_SECONDS), "the reading did not keep its row"
+            assert app.remove(started).status_code == 204
+            release.set()
+            deadline = time.monotonic() + WAIT_SECONDS
+            while app.held(started) is not None:
+                assert time.monotonic() < deadline, "the reading row stayed"
+                time.sleep(0.02)
+            assert app.get(started).status_code == 404
+
     def test_no_route_answers_a_removed_reading_before_its_row_goes(
         self, tiers, decode
     ):

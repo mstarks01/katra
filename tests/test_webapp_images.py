@@ -291,6 +291,25 @@ class TestTheUpload:
             assert app.settled(added["id"])["state"] == "failed"
             assert len(model.requests) == 2
 
+    def test_read_again_of_a_failed_file_reads_only_a_failed_image(self, tiers, decode):
+        """ "Read again" of a failed image reads it again, and reads nothing
+        where another page read the image since, so a stale page starts no
+        second paid reading."""
+        model = scripted({"outcome": "no_dfd", "reason": "unreadable"})
+        with Images(tiers, model=model) as app:
+            added = app.upload()
+            app.start(added["id"])
+            assert app.settled(added["id"])["state"] == "failed"
+            retry = f"/workspace/files/{added['id']}/read-again"
+            assert app.client.post(retry, headers=SAME_ORIGIN).status_code == 202
+            assert app.settled(added["id"])["state"] == "failed"
+            model.answer = scripted().answer
+            assert app.client.post(retry, headers=SAME_ORIGIN).status_code == 202
+            assert app.settled(added["id"])["state"] == "read"
+            stale = app.client.post(retry, headers=SAME_ORIGIN)
+            assert (stale.status_code, stale.json()["state"]) == (200, "read")
+            assert len(model.requests) == 3
+
     def test_a_failed_reading_stays_failed_over_a_restart(self, tiers, decode):
         """The store keeps the failure of a file's reading, so after a restart
         the open of the review page still reads nothing again."""

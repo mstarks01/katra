@@ -434,7 +434,10 @@ transcripts and Mermaid diagrams that you add to any of your analyses
   image" until the reading ends. A reload, or a second tab, starts no second
   reading: the first start reads only from `unread`
   (`START_READS` in `webapp.image_files`). A failed reading shows its reason,
-  and only "Read again" reads the image again. The store keeps the failure,
+  and only "Read again" reads the image again, with
+  `POST /workspace/files/{file_id}/read-again`, which reads only an image
+  that is `unread` or `failed`. So a page that another tab made stale starts
+  no second reading. The store keeps the failure,
   so a restart keeps this rule. The page then mounts the reading
   editor on the file's draft, or on its confirmed reading where the file
   holds no draft.
