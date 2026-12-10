@@ -20,6 +20,9 @@
   let teamNames = new Map();
   // The typed name of each Team whose name is open to edit, by Team ID.
   const editing = new Map();
+  // The dialog whose write the server refused for an old login: the dialog
+  // closes, and its values wait for the confirm.
+  let refusedDialog = null;
 
   const show = (box, text) => {
     el(box).textContent = text;
@@ -532,6 +535,7 @@
 
   const inviteDialog = el("invite-dialog");
   el("invite-button").addEventListener("click", () => {
+    refusedDialog = null;
     leaveGuard.setSaved(el("invite-note"), "");
     leaveGuard.setSaved(el("invite-role"), "member");
     show("invite-problem", "");
@@ -543,8 +547,10 @@
     const body = note ? {role: el("invite-role").value, note} : {role: el("invite-role").value};
     const answer = await fetch("/accounts/invitations",
       {method: "POST", headers: send, body: JSON.stringify(body)});
+    refusedDialog = null;
     if (await recentLogin.refused(answer, () => reopen(inviteDialog, invite))) {
       inviteDialog.close();
+      refusedDialog = inviteDialog;
       return;
     }
     if (!answer.ok) {
@@ -566,6 +572,7 @@
 
   const machineDialog = el("machine-dialog");
   el("machine-button").addEventListener("click", () => {
+    refusedDialog = null;
     leaveGuard.setSaved(el("machine-name"), "");
     show("machine-problem", "");
     machineDialog.showModal();
@@ -574,8 +581,10 @@
   const makeMachine = async () => {
     const answer = await fetch("/accounts/machines",
       {method: "POST", headers: send, body: JSON.stringify({name: el("machine-name").value})});
+    refusedDialog = null;
     if (await recentLogin.refused(answer, () => reopen(machineDialog, makeMachine))) {
       machineDialog.close();
+      refusedDialog = machineDialog;
       return;
     }
     if (!answer.ok) {
@@ -592,6 +601,54 @@
   leaveGuard.watch(() => leaveGuard.openEdits(inviteDialog, [el("invite-role"), el("invite-note")])
     + leaveGuard.openEdits(machineDialog, [el("machine-name")])
     + leaveGuard.editedCount([el("team-name"), ...el("teams").querySelectorAll("input")]));
-  // A page with recent-login writes asks for the login at open (ADR 0139).
-  load().then(() => recentLogin.atOpen(data));
+  // The fields of each dialog with a write, by the dialog's ID, and the
+  // dialog that waits: an open one, or one whose write was refused.
+  const dialogFields = {"invite-dialog": ["invite-role", "invite-note"], "machine-dialog": ["machine-name"]};
+  const waitingDialog = () => [inviteDialog, machineDialog].find((dialog) => dialog.open) ?? refusedDialog;
+  const saveButtons = {"invite-dialog": "invite-save", "machine-dialog": "machine-save"};
+  // Open a kept dialog again with its values, and give the focus to its save.
+  const putDialog = (kept) => {
+    if (typeof kept !== "object" || kept === null || !Object.hasOwn(dialogFields, kept.id)) return;
+    show(kept.id === "invite-dialog" ? "invite-problem" : "machine-problem", "");
+    for (const id of dialogFields[kept.id]) {
+      leaveGuard.setSaved(el(id), id === "invite-role" ? "member" : "");
+      if (typeof kept.values?.[id] === "string") el(id).value = kept.values[id];
+    }
+    el(kept.id).showModal();
+    el(saveButtons[kept.id]).focus();
+  };
+
+  // A page with recent-login writes asks for the login at open (ADR 0139),
+  // and keeps its unsaved values across a provider login. The page puts the
+  // values back, and the person sends the write again.
+  load().then(() => {
+    recentLogin.atOpen(data);
+    recentLogin.keep({
+      account: data.login_account,
+      revision: () => null,
+      edits: () => {
+        const dialog = waitingDialog();
+        const teamName = el("team-name").value;
+        if (!dialog && !teamName && !editing.size) return null;
+        return {
+          tab: tabNames.find((name) => el(`tab-${name}`).getAttribute("aria-selected") === "true"),
+          teamName,
+          renames: [...editing],
+          dialog: dialog ? {id: dialog.id, values: Object.fromEntries(dialogFields[dialog.id].map((id) => [id, el(id).value]))} : null,
+        };
+      },
+      apply: (kept) => {
+        if (tabNames.includes(kept.tab)) selectTab(kept.tab);
+        if (typeof kept.teamName === "string") el("team-name").value = kept.teamName;
+        for (const entry of Array.isArray(kept.renames) ? kept.renames : []) {
+          if (Array.isArray(entry) && typeof entry[1] === "string" && teams.some((team) => team.id === entry[0])) editing.set(entry[0], entry[1]);
+        }
+        drawTeams();
+        putDialog(kept.dialog);
+        leaveGuard.update();
+        return [];
+      },
+      resume: null,
+    });
+  });
 })();

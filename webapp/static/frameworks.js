@@ -330,6 +330,31 @@
   el("save-changes").addEventListener("click", save);
   el("discard-changes").addEventListener("click", discard);
   leaveGuard.watch(unsavedCount);
-  // A page with recent-login writes asks for the login at open (ADR 0139).
-  load().then(() => data && recentLogin.atOpen(data));
+  // The audience of a kept restriction: null, or lists of Team and account
+  // IDs that the page lists.
+  const keptAudience = (audience) => audience === null || (typeof audience === "object"
+    && Array.isArray(audience.teams) && audience.teams.every((id) => data.teams.some((team) => team.id === id))
+    && Array.isArray(audience.accounts) && audience.accounts.every((id) => data.accounts.some((row) => row.owner_id === id)));
+  const listed = (name) => data.frameworks.some((framework) => framework.name === name);
+  // A page with recent-login writes asks for the login at open (ADR 0139),
+  // and keeps its unsaved changes across a provider login.
+  load().then(() => {
+    if (!data) return;
+    recentLogin.atOpen(data);
+    recentLogin.keep({
+      account: data.login_account,
+      revision: () => data.revision,
+      edits: () => (unsavedCount() ? { carried: [...carriedChanges], restrictions: [...restrictionChanges] } : null),
+      apply: (kept) => {
+        for (const entry of Array.isArray(kept.carried) ? kept.carried : []) {
+          if (Array.isArray(entry) && listed(entry[0]) && typeof entry[1] === "boolean" && !locked()) setCarried(entry[0], entry[1]);
+        }
+        for (const entry of Array.isArray(kept.restrictions) ? kept.restrictions : []) {
+          if (Array.isArray(entry) && listed(entry[0]) && carried(entry[0]) && keptAudience(entry[1])) setRestriction(entry[0], entry[1]);
+        }
+        return [];
+      },
+      resume: save,
+    });
+  });
 })();

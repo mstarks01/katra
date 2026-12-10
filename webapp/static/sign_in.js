@@ -17,6 +17,9 @@
   let editing = null;
   // The "Logs people in" value that the form opened with.
   let openedLogsIn = true;
+  // Whether the form's save was refused for an old login: the dialog closes,
+  // and its values wait for the confirm.
+  let formRefused = false;
   // The session timeouts as the server sent them, and each unsaved value by key.
   let sessions = null;
   const timeoutChanges = new Map();
@@ -227,6 +230,7 @@
   const formFields = () => Object.keys(openingValues(null)).map(el);
 
   const openForm = (source) => {
+    formRefused = false;
     editing = source;
     el("source-heading").textContent = source ? `Edit ${source.name}` : "Add an OIDC source";
     Object.entries(openingValues(source)).forEach(([id, value]) => leaveGuard.setSaved(el(id), value));
@@ -284,13 +288,20 @@
   for (const id of ["source-client-file", "source-group-claim", "source-mfa-claim"]) {
     el(id).addEventListener("input", showFields);
   }
-  el("source-save").addEventListener("click", async () => {
+  // The save of the form. A refusal for an old login closes the dialog, and
+  // the passkey confirm opens it again and sends the save again.
+  const saveSource = async () => {
     show("source-problem", "");
+    formRefused = false;
     const path = editing ? sourcePath(editing) : "/identity-sources";
     const answer = await fetch(path, {method: editing ? "PUT" : "POST", headers: send,
       body: JSON.stringify(formBody())});
-    if (await recentLogin.refused(answer)) {
+    if (await recentLogin.refused(answer, () => {
+      el("source-dialog").showModal();
+      return saveSource();
+    })) {
       el("source-dialog").close();
+      formRefused = true;
       return;
     }
     if (!answer.ok) {
@@ -300,7 +311,8 @@
     }
     el("source-dialog").close();
     await load();
-  });
+  };
+  el("source-save").addEventListener("click", saveSource);
 
   // The session timeouts.
   const timeoutOf = (key) => sessions.timeouts.find((timeout) => timeout.key === key);
@@ -483,6 +495,62 @@
   el("save-changes").addEventListener("click", save);
   el("discard-changes").addEventListener("click", discard);
   leaveGuard.watch(unsavedCount);
-  // A page with recent-login writes asks for the login at open (ADR 0139).
-  Promise.all([load(), loadSessions()]).then(() => recentLogin.atOpen(data));
+  // The fields of the form that hold a secret: the client secret, and the
+  // client file, which holds one. The kept spot holds neither.
+  const secretFields = {"source-secret": "the client secret", "source-client-file": "the client file"};
+  // The form's values for the kept spot, or null where the form waits for
+  // nothing.
+  const formSpot = () => (el("source-dialog").open || formRefused ? {
+    editing: editing?.id ?? null,
+    logsIn: logsIn(),
+    fields: Object.fromEntries(formFields().filter((field) => !Object.hasOwn(secretFields, field.id))
+      .map((field) => [field.id, field.value])),
+    retype: Object.keys(secretFields).filter((id) => el(id).value !== ""),
+  } : null);
+  // Open the kept form again with its values; it gives the label of each
+  // secret to type again.
+  const putForm = (kept) => {
+    const source = kept.editing === null ? null : data.sources.find((one) => one.id === kept.editing && one.kind === "oidc");
+    if (source === undefined || typeof kept.fields !== "object" || kept.fields === null) return [];
+    openForm(source);
+    for (const field of formFields()) {
+      const value = kept.fields[field.id];
+      if (typeof value === "string" && !Object.hasOwn(secretFields, field.id)) field.value = value;
+    }
+    if (typeof kept.logsIn === "boolean") setLogsIn(kept.logsIn);
+    showFields();
+    const retype = (Array.isArray(kept.retype) ? kept.retype : []).filter((id) => Object.hasOwn(secretFields, id));
+    retype.forEach((id) => el(id).setAttribute("aria-invalid", "true"));
+    show("source-problem", retype.length
+      ? `Type ${retype.map((id) => secretFields[id]).join(" and ")} again. Katra does not keep a secret while you log in again. Then save.`
+      : "");
+    (retype.length ? el(retype[0]) : el("source-save")).focus();
+    return [];
+  };
+  const keptTimeout = (entry) => Array.isArray(entry) && typeof entry[1] === "string"
+    && sessions.timeouts.some((timeout) => timeout.key === entry[0] && !locked(timeout));
+
+  // A page with recent-login writes asks for the login at open (ADR 0139),
+  // and keeps its unsaved changes across a provider login.
+  Promise.all([load(), loadSessions()]).then(() => {
+    recentLogin.atOpen(data);
+    if (!sessions) return;
+    recentLogin.keep({
+      account: data.login_account,
+      revision: () => sessions.revision,
+      edits: () => {
+        const form = formSpot();
+        return timeoutChanges.size || form ? {timeouts: [...timeoutChanges], form} : null;
+      },
+      apply: (kept) => {
+        for (const entry of Array.isArray(kept.timeouts) ? kept.timeouts : []) {
+          if (keptTimeout(entry)) timeoutChanges.set(entry[0], entry[1]);
+        }
+        drawSessions();
+        panel();
+        return kept.form && typeof kept.form === "object" ? putForm(kept.form) : [];
+      },
+      resume: save,
+    });
+  });
 })();

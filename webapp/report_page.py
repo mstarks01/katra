@@ -177,7 +177,7 @@ def render_report(
     previous: Report | None,
     parent: str | None,
     controls: Sequence[SectionEntry],
-    recent_login: dict[str, int | bool],
+    recent_login: dict[str, int | bool | str],
 ) -> RenderedPage:
     """``report_view.html``, carrying this run's report.
 
@@ -528,7 +528,7 @@ def _section(record: JobRecord, report: Report) -> list[SectionEntry]:
     )
 
 
-def _recent_login(request: Request, owner_id: str) -> dict[str, int | bool]:
+def _recent_login(request: Request, owner_id: str) -> dict[str, int | bool | str]:
     """The recent-login fields of the page (ADR 0139) where a save of the
     page needs a recent login, else none. A save to the job of ``owner_id``
     needs the ``work.change`` permission that :func:`scoped_permission`
@@ -544,7 +544,7 @@ def _page(
     answerable: Answerable,
     report: Report,
     previous: Report | None,
-    recent_login: dict[str, int | bool],
+    recent_login: dict[str, int | bool | str],
 ) -> RenderedPage:
     """The report page of ``answerable``'s job. ``previous`` is the report of
     the job whose answers started this one, where the page may show it.

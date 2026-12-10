@@ -1125,16 +1125,43 @@ of another account's running analysis needs none, so an administrator stops
 its paid model calls at once.
 
 A page with a change that needs a recent login asks for it when it opens and
-less than 5 minutes of the 15 remain: a banner shows "Confirm your login".
-The banner shows also after a change that the service refused for an old
-login. A click starts the passkey login; the page never opens the passkey
-dialog by itself, because a browser can refuse a dialog that no click
-started. The login offers only the passkeys of your account. Where the device
-still answers with a passkey of another account, the page shows a notice and
-keeps your session. A session of an OIDC source confirms through its
-provider, which then opens the page again. The service accepts a confirm only
-from the account of the session, and refuses a passkey or a provider identity
-of another account.
+less than 5 minutes of the 15 remain: a prompt shows "Confirm your login".
+The prompt shows also after a change that the service refused for an old
+login, and the focus moves to its button. On the Settings, Frameworks and
+Sign-in pages the prompt sits in the save dock at the bottom of the window.
+On the other pages it sticks to the top of the window. So the prompt is in
+view wherever you started the change. A click starts the passkey login; the
+page never opens the passkey dialog by itself, because a browser can refuse a
+dialog that no click started. The login offers only the passkeys of your
+account. Where the device still answers with a passkey of another account,
+the page shows a notice and keeps your session. The service accepts a confirm
+only from the account of the session, and refuses a passkey or a provider
+identity of another account.
+
+A passkey confirm keeps the page as it is: it sends the refused change again,
+and the page stays where you were. A session of an OIDC source confirms
+through its provider, which then opens the same page again. Before the page
+goes to the provider, it keeps your place in the browser tab's session
+storage: the unsaved changes, the scroll position, and whether a save was in
+progress. The entry names the page, your account and the revision of the
+saved values. When the provider opens the page again, the page puts back the
+changes and scrolls to your place:
+
+- On the Settings, Frameworks and Sign-in pages, a save from the save bar
+  that was in progress starts again from its check. The confirmation shows,
+  and nothing saves until you accept it.
+- A change with no confirmation, such as an OIDC source, a Machine Account,
+  an Invitation, a Team name, or the role and limits of an account, does not
+  send by itself. The page puts back the typed values and opens the dialog of
+  the change again, and you send the change again.
+- The page never keeps a typed key or secret: a vendor key, a client secret
+  or a client file. Each such field is marked, and the page asks you to type
+  it again. A save that waits for a key does not start by itself.
+- Where the saved values changed in the meantime, the page puts back nothing
+  and says that you must make the changes again.
+
+Each open of the page removes its entries, so another account that opens the
+page in the same browser tab gets nothing.
 
 ## The Audit page
 
