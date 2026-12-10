@@ -1171,9 +1171,9 @@ The process environment gives each setting that cannot be a row:
 - `KATRA_SETTINGS_DIR`.
 
 A variable of the process environment overrides the row of its setting. The
-Settings page shows that setting in a disabled field, with the tag "Set by the
-environment" and the variable, and a save refuses it. Use the process environment to repair a value that
-stops the engine. The launcher loads the file of the operator, for example
+Settings, Frameworks and Sign-in pages show that setting in a disabled field,
+with the tag "Set by the environment" and the variable, and a save refuses it.
+Use the process environment to repair a value that stops the engine. The launcher loads the file of the operator, for example
 `docker run --env-file` or systemd `EnvironmentFile=`. An operator who starts
 Katra from a shell exports each variable.
 

@@ -538,10 +538,13 @@ class IdentitySources:
                         "client_secret": client_secret,
                         "secret_changed_at": datetime.now(UTC),
                     }
-                elif settings.client_id is None and row.client_secret is not None:
-                    # A source with no client ID holds no client secret
-                    # (the check token_source_holds_no_secret).
-                    secret_change = "removed"
+                elif settings.client_id is None:
+                    # A source with no client ID holds no client secret and no
+                    # time of a change (the check token_source_holds_no_secret).
+                    # A reset of the lost secrets keeps the time of a cleared
+                    # secret.
+                    if row.client_secret is not None:
+                        secret_change = "removed"
                     values |= {"client_secret": None, "secret_changed_at": None}
                 await connection.execute(
                     update(t.identity_sources).where(which).values(values)

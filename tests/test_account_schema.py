@@ -309,6 +309,29 @@ def test_each_constraint_refuses_its_row(db, statement, why):
         statement(db)
 
 
+#: An OIDC source that only checks ``/v1`` tokens: no client ID.
+TOKEN_SOURCE = {
+    "kind": "oidc",
+    "issuer": "https://x",
+    "jwks_url": "https://x/k",
+    "api_audience": "katra-api",
+}
+
+
+def test_a_token_source_row_passes(db):
+    source(db, **TOKEN_SOURCE)
+
+
+@pytest.mark.parametrize(
+    "secret",
+    [{"client_secret": b"sealed"}, {"secret_changed_at": NOW}],
+    ids=["secret", "time of a change"],
+)
+def test_a_token_source_holds_no_secret(db, secret):
+    with pytest.raises(sqlite3.IntegrityError, match="token_source_holds_no_secret"):
+        source(db, **TOKEN_SOURCE, **secret)
+
+
 def job(db, caller_role: str) -> None:
     """A job row of the account ``a1``, with ``caller_role`` and a filler
     value in each other column that needs one."""

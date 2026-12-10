@@ -13,7 +13,6 @@ import json
 
 import pytest
 from sqlalchemy import select, update
-from sqlalchemy.exc import IntegrityError
 
 from katra.account_model import SESSION_IDLE_VAR, SESSION_LIFETIME_VAR
 from katra.sql_store import audit_records as audit_records_table
@@ -153,19 +152,20 @@ class TestTheSwitch:
         )
         assert json.loads(detail.detail)["client_secret"] == "removed"
 
-    def test_the_store_refuses_a_secret_on_a_source_with_no_client_id(self, web):
-        """The check ``token_source_holds_no_secret`` holds the rule in the
-        schema, whatever code writes the row."""
+    def test_off_after_a_reset_of_the_lost_secrets_clears_the_time(self, web):
+        """A reset clears the secret and keeps the time of its change; a
+        turn-off then clears the time too."""
         client, store = web
         source_id = add_source(client).json()["id"]
-        with pytest.raises(IntegrityError):
-            write(
-                store,
-                update(identity_sources_table)
-                .where(identity_sources_table.c.id == source_id)
-                .values(client_id=None, api_audience="katra-api"),
-            )
-        assert oidc_rows(store)[0].client_id == CLIENT_ID
+        write(store, update(identity_sources_table).values(client_secret=None))
+        changed = client.put(
+            f"/identity-sources/{source_id}",
+            json=source_body(issuer=None, **TOKEN_ONLY),
+            headers=SAME_ORIGIN,
+        )
+        assert changed.status_code == 200, changed.text
+        [row] = oidc_rows(store)
+        assert (row.client_id, row.secret_changed_at) == (None, None)
 
     @pytest.mark.parametrize(
         ("first", "edit", "word"),
