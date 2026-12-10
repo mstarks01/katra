@@ -45,6 +45,58 @@ _FRAMEWORK_ACCESS_PAGE = (Path(__file__).parent / "framework_access.html").read_
 )
 
 
+#: The Settings menu that each administration page shows at the left of its
+#: content: each group with its entries, as a label and the path it opens.
+#: The Deployment entries open the sections of the Settings page.
+ADMIN_MENU: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = (
+    (
+        "Deployment",
+        (
+            ("Models", "/settings#models"),
+            ("Vendor access", "/settings#access"),
+            ("Analysis", "/settings#analysis"),
+            ("Limits", "/settings#limits"),
+            ("Environment", "/settings#environment"),
+        ),
+    ),
+    (
+        "People and access",
+        (
+            ("Accounts", "/accounts"),
+            ("Teams", "/teams"),
+            ("Identity sources", "/identity-sources"),
+            ("Framework access", "/framework-access"),
+        ),
+    ),
+    ("Records", (("Audit", "/audit"),)),
+)
+
+
+def admin_menu(current: str | None) -> str:
+    """The markup of :data:`ADMIN_MENU`. The entry that opens the path
+    ``current`` carries ``aria-current="page"``. The Settings page gives
+    ``None``: its entries are places on that page, so none is the page.
+    A path that no entry opens raises :class:`ValueError`."""
+    paths = {path for _, entries in ADMIN_MENU for _, path in entries}
+    if current is not None and current not in paths:
+        raise ValueError(f"no entry of the Settings menu opens {current}")
+    marked = ' aria-current="page"'
+    groups = []
+    for number, (group, entries) in enumerate(ADMIN_MENU):
+        links = "".join(
+            f'<li><a href="{path}"{marked * (path == current)}>{label}</a></li>'
+            for label, path in entries
+        )
+        groups.append(
+            f'<p class="admin-menu-group" id="admin-menu-{number}">{group}</p>'
+            f'<ul aria-labelledby="admin-menu-{number}">{links}</ul>'
+        )
+    return (
+        '<nav id="admin-menu" class="admin-menu" aria-label="Settings pages">'
+        f"{''.join(groups)}</nav>"
+    )
+
+
 def admin_banners(
     timeouts: SessionTimeouts,
     *,
@@ -124,14 +176,18 @@ def add_admin_page_routes(app: FastAPI, cell: Cell, gate: Access) -> None:
     """Add the administration pages to ``app``. Each page reads its data from
     its own JSON routes."""
 
-    async def admin_page(template: str, *scripts: str, **fields: str) -> RenderedPage:
-        """An administration page with its banners (ADRs 0144, 0145, 0152),
-        which reads its data from its own JSON routes."""
+    async def admin_page(
+        template: str, current: str, *scripts: str, **fields: str
+    ) -> RenderedPage:
+        """An administration page with its banners (ADRs 0144, 0145, 0152)
+        and the Settings menu, with the entry of the path ``current`` marked.
+        The page reads its data from its own JSON routes."""
         return render(
             template,
             _ACCOUNTS_GRANTS,
             script=client_scripts("sidebar.js", "service_answer.js", *scripts),
             banners=await page_banners(gate, cell_empty=cell.empty()),
+            admin_menu=admin_menu(current),
             workspace_style=WORKSPACE_STYLE,
             sidebar=SIDEBAR,
             theme=THEME_SCRIPT,
@@ -146,6 +202,7 @@ def add_admin_page_routes(app: FastAPI, cell: Cell, gate: Access) -> None:
             shown(
                 await admin_page(
                     _IDENTITY_SOURCES_PAGE,
+                    "/identity-sources",
                     "passkey.js",
                     "recent_login.js",
                     "confirm_dialog.js",
@@ -163,6 +220,7 @@ def add_admin_page_routes(app: FastAPI, cell: Cell, gate: Access) -> None:
             shown(
                 await admin_page(
                     _ACCOUNTS_PAGE,
+                    "/accounts",
                     "passkey.js",
                     "recent_login.js",
                     "confirm_dialog.js",
@@ -180,7 +238,10 @@ def add_admin_page_routes(app: FastAPI, cell: Cell, gate: Access) -> None:
         await record_read(request)
         events = script_json(list(get_args(AuditEvent)))
         return response(
-            shown(await admin_page(_AUDIT_PAGE, "audit.js", events=events), request)
+            shown(
+                await admin_page(_AUDIT_PAGE, "/audit", "audit.js", events=events),
+                request,
+            )
         )
 
     @app.get("/accounts/{owner_id}", response_class=HTMLResponse)
@@ -192,6 +253,7 @@ def add_admin_page_routes(app: FastAPI, cell: Cell, gate: Access) -> None:
             shown(
                 await admin_page(
                     _ACCOUNT_PAGE,
+                    "/accounts",
                     "passkey.js",
                     "recent_login.js",
                     "confirm_dialog.js",
@@ -209,6 +271,7 @@ def add_admin_page_routes(app: FastAPI, cell: Cell, gate: Access) -> None:
             shown(
                 await admin_page(
                     _TEAMS_PAGE,
+                    "/teams",
                     "passkey.js",
                     "recent_login.js",
                     "confirm_dialog.js",
@@ -226,6 +289,7 @@ def add_admin_page_routes(app: FastAPI, cell: Cell, gate: Access) -> None:
             shown(
                 await admin_page(
                     _FRAMEWORK_ACCESS_PAGE,
+                    "/framework-access",
                     "passkey.js",
                     "recent_login.js",
                     "confirm_dialog.js",

@@ -875,7 +875,7 @@ the login row of the rate limit (ADR 0151).
 
 ## The Identity sources page
 
-**Identity sources** in the Administration group lists the sources that log
+**Identity sources** in the Settings menu lists the sources that log
 people in and the sources that check `/v1` tokens. An install has one source
 that logs people in: the passkey source or one OIDC source (ADR 0154). A
 source that only checks `/v1` tokens has no such limit. Each change on the
@@ -1454,11 +1454,20 @@ changing its answers or the engine's question order. Shared answers, row
 exceptions, earlier answers, skipped questions and follow-up rules use the
 existing answer service.
 
-The sidebar holds one menu. For an administrator, an **Administration** group
-under **Files**, **Controls** and **Your account** holds **Accounts**,
-**Identity sources**, **Teams**, **Framework access**, **Audit** and
-**Settings**. A member sees no
-Administration group (ADR 0149). "Log out" and the theme switch are at
+The sidebar holds one menu. For an administrator, **Settings** is the last
+entry, under **Files**, **Controls** and **Your account**. A member sees no
+Settings entry (ADR 0149).
+
+Each administration page shows the Settings menu at the left of its content.
+The menu has three groups. **Deployment** holds **Models**, **Vendor
+access**, **Analysis**, **Limits** and **Environment**, which open the
+Settings page. **People and access** holds **Accounts**,
+**Teams**, **Identity sources** and **Framework access**. **Records** holds
+**Audit**. The menu marks the page that is open, except on the Settings
+page, and the sidebar marks Settings. On a narrow screen the menu is above the content.
+`ADMIN_MENU` in `webapp/admin_pages.py` holds the menu.
+
+"Log out" and the theme switch are at
 the foot of the sidebar on each page. The switch has two buttons, "Light
 theme" and "Dark theme", and the button of the theme the page shows is
 pressed. The browser keeps the choice, and each page sets it before it draws.

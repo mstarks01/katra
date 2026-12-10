@@ -4,9 +4,11 @@
   const key = "katra-sidebar-collapsed";
 
   // The page a link opens is the current page; the root serves several views,
-  // so its links mark none.
+  // so its links mark none. Each page with the Settings menu belongs to
+  // Settings.
+  const here = document.getElementById("admin-menu") ? "/settings" : location.pathname;
   document.querySelectorAll("#sidebar-navigation a").forEach((link) => {
-    if (link.pathname !== "/" && link.pathname === location.pathname) {
+    if (link.pathname !== "/" && link.pathname === here) {
       link.setAttribute("aria-current", "page");
     }
   });
