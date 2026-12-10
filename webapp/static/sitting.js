@@ -466,9 +466,10 @@ function recordCard(record, target, values, answered, framework) {
   return card;
 }
 
-// A framework's checkbox shows or hides its set. It changes nothing about the
-// record: every finding in every set still needs a mark before the press.
-function frameworkChoice(name, details) {
+// A framework's checkbox, under its display name, shows or hides its set. It
+// changes nothing about the record: every finding in every set still needs a
+// mark before the press.
+function frameworkChoice(name, shownName, details) {
   const label = el("label");
   const input = document.createElement("input");
   input.type = "checkbox";
@@ -478,7 +479,7 @@ function frameworkChoice(name, details) {
     details.classList.toggle("hidden", !input.checked);
     if (input.checked) details.open = true;
   });
-  label.append(input, document.createTextNode(name.toUpperCase()));
+  label.append(input, document.createTextNode(shownName));
   return label;
 }
 
@@ -516,7 +517,7 @@ async function showSets(id, mine) {
     }
     details.append(body);
     box.append(details);
-    fieldset.append(frameworkChoice(name, details));
+    fieldset.append(frameworkChoice(name, sets.framework_names[name], details));
   }
   picker.append(fieldset);
   hide("placeholder");

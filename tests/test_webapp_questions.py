@@ -1444,7 +1444,10 @@ calls.push(walk(ids.questions).filter(n => n.className === "question-context").m
     assert help["name"] == "Why this question?"
     assert help["lines"] == [
         "Why: Can an attacker reach it?",
-        "Used by the asvs and stride analyses",
+        (
+            f"Used by the {PACKAGES['asvs'].display_name} and"
+            f" {PACKAGES['stride'].display_name} analyses"
+        ),
         f"Your description of this part, for reference: \u201c{long}\u201d",
     ]
 
@@ -2950,7 +2953,8 @@ calls.push(walk(ids.questions).filter(n => n.className === "question-context-con
   .flatMap(n => n.children.map(p => p.textContent)));
 """
     said = _run_form_script(steps)["calls"][-1]
-    assert any("Decides what the asvs analysis covers" in line for line in said)
+    asvs = PACKAGES["asvs"].display_name
+    assert any(f"Decides what the {asvs} analysis covers" in line for line in said)
 
 
 def test_no_to_the_rest_answers_only_the_blank_capability_questions():
@@ -4103,7 +4107,8 @@ calls.push({ said: text(ids.questions) });
     assert seen["streams"] == ["/events/r1"], "nothing started"
     assert seen["asked"]
     said = seen["calls"][-1]["said"]
-    assert "rules out the asvs analysis, so it will not run" in said
+    asvs = PACKAGES["asvs"].display_name
+    assert f"rules out the {asvs} analysis, so it will not run" in said
 
 
 def test_a_question_that_decides_a_framework_says_so():
@@ -4125,8 +4130,9 @@ calls.push({{ said: text(ids.questions) }});
 """
     said = _run_form_script(steps)["calls"][-1]["said"]
 
-    assert "Decides whether the asvs analysis runs" in said
-    assert "The asvs analysis runs only once the system model shows" in said
+    asvs = PACKAGES["asvs"].display_name
+    assert f"Decides whether the {asvs} analysis runs" in said
+    assert f"The {asvs} analysis runs only once the system model shows" in said
 
 
 def test_a_finished_pause_lists_what_stays_open_and_takes_a_held_back_answer():

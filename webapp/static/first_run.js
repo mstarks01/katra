@@ -22,6 +22,12 @@
     note.textContent = answer.removed_emoji ? `Removed ${answer.removed_emoji} emoji from the sources.` : "";
   };
 
+  // The words for each value of a closed service set, from the service
+  // (webapp.page_words.FORM_WORDS).
+  const FORM_WORDS = JSON.parse(document.getElementById("form_words").textContent);
+  // A page shows a framework by its display name and sends its registry name.
+  const frameworkName = (name) => FORM_WORDS.framework_names[name];
+
   // The picker. A checkbox reaches its own option controls through the row
   // that contains them, never through a selector built from its value: the
   // DOM already says which controls belong to which framework, and reading
@@ -42,7 +48,7 @@
   }
 
   // The frameworks menu: its button names the ticked frameworks with their
-  // options, as "STRIDE, ASVS level 1", and opens the panel of rows. Escape,
+  // options, as "STRIDE, OWASP ASVS level 1", and opens the panel of rows. Escape,
   // or a click or focus outside the menu, closes it. A click on a row's text
   // moves focus to no element, so only a focus that lands outside closes it.
   const picker = document.getElementById("frameworks");
@@ -53,7 +59,7 @@
   const showFrameworks = () => {
     const names = boxes
       .filter((checkbox) => checkbox.checked)
-      .map((checkbox) => [checkbox.value.toUpperCase(), ...optionsOf(checkbox).map(optionText)].join(" "));
+      .map((checkbox) => [frameworkName(checkbox.value), ...optionsOf(checkbox).map(optionText)].join(" "));
     document.getElementById("frameworks-summary").textContent = names.join(", ") || "Choose frameworks";
   };
   const openMenu = (open) => {
@@ -114,9 +120,6 @@
   // under the label the server names for it.
   const uploadFile = document.getElementById("upload-file");
   const PAGE_LABELS = JSON.parse(document.getElementById("page_labels").textContent);
-  // The words for each value of a closed service set, from the service
-  // (webapp.page_words.FORM_WORDS).
-  const FORM_WORDS = JSON.parse(document.getElementById("form_words").textContent);
   const maxUploadBytes = Number(uploadFile.dataset.maxBytes);
   const maxDescriptionBytes = Number(box.dataset.maxBytes);
   const remainingNote = document.getElementById("description-remaining");
@@ -608,7 +611,7 @@
   const serves = (q) => {
     const names = q.frameworks || [];
     if (!names.length) return null;
-    const which = `the ${names.join(" and ")} ${names.length > 1 ? "analyses" : "analysis"}`;
+    const which = `the ${names.map(frameworkName).join(" and ")} ${names.length > 1 ? "analyses" : "analysis"}`;
     if ((q.gates || []).length) return `Decides whether ${which} runs`;
     return q.kind === "capability" ? `Decides what ${which} covers` : `Used by ${which}`;
   };
@@ -1181,7 +1184,7 @@
     for (const [name, state] of gates) {
       const note = document.createElement("p");
       note.className = "hint gate-note";
-      note.textContent = FORM_WORDS.gate_notes[state].replace("{name}", name);
+      note.textContent = FORM_WORDS.gate_notes[state].replace("{name}", frameworkName(name));
       intro.append(note);
     }
     if (!left) {

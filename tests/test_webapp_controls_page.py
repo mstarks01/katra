@@ -741,15 +741,16 @@ class TestTheReportSection:
             "denial-of-service": "left-out",
         }
         assert rows["spoofing"]["tally"] == "Ruled out: 2"
-        assert rows["spoofing"]["title"] == "stride spoofing (version 1.0)"
+        stride = PACKAGES["stride"].display_name
+        assert rows["spoofing"]["title"] == f"{stride} spoofing (version 1.0)"
         assert rows["denial-of-service"]["title"] == (
-            "stride denial-of-service (version <b>0.9</b>)"
+            f"{stride} denial-of-service (version <b>0.9</b>)"
         )
         assert rows["denial-of-service"]["outcome_text"] == "left out"
         assert rows["repudiation"]["outcome_text"] == "no finding"
         assert rows["repudiation"]["tally"] == ""
         assert rows["denial-of-service"]["meaning"] == (
-            "Left out: this row names version <b>0.9</b> of stride, and the"
+            f"Left out: this row names version <b>0.9</b> of {stride}, and the"
             " analysis ran version 1.0, so the critic did not judge it."
         )
         assert [one["ruling"] for one in rows["spoofing"]["rulings"]] == [
@@ -895,26 +896,29 @@ class TestTheReportSection:
         assert exported.status_code == 200
         assert exported.headers["content-type"].startswith("text/markdown")
         text = exported.text
+        stride = PACKAGES["stride"].display_name
         assert "## Controls" in text
         assert "### WAF" in text
         assert (
-            "- Row: stride spoofing (version 1.0) — Ruled out: 2. Applied: the critic"
-            in text
+            f"- Row: {stride} spoofing (version 1.0) — Ruled out: 2. Applied: the"
+            " critic" in text
         )
         assert (
-            "- Row: stride tampering (version 1.0) — Refused: 1. Refused: the critic"
-            in text
+            f"- Row: {stride} tampering (version 1.0) — Refused: 1. Refused: the"
+            " critic" in text
         )
         assert (
-            "- Row: stride denial-of-service (version \\<b\\>0.9\\</b\\>) — Left"
-            " out: this row names version \\<b\\>0.9\\</b\\> of stride, and the"
+            f"- Row: {stride} denial-of-service (version \\<b\\>0.9\\</b\\>) — Left"
+            f" out: this row names version \\<b\\>0.9\\</b\\> of {stride}, and the"
             " analysis ran version 1.0" in text
         )
         assert "<b>0.9" not in text
         assert "  - Refused: stride-returned. It shows no" in text
         assert "  - Ruled out: " in text
         assert ": refused." not in text and ": applied." not in text
-        assert "- Row: stride repudiation (version 1.0) — No finding: no draft" in text
+        assert f"- Row: {stride} repudiation (version 1.0) — No finding: no draft" in (
+            text
+        )
         assert "— no-finding" not in text
         assert "It shows no \\<b\\>signing\\</b\\> at https\\://evil.example." in text
         assert "Evidence: WAF.yaml (config), line 1: WAF: on" in text

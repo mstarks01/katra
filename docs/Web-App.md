@@ -1228,6 +1228,11 @@ stay.
 Each page shows a framework by the display name of its Framework Package,
 such as "STRIDE" and "OWASP ASVS". The name holds no version. URLs, anchors, form
 values, stored rows and the API keep the registry name, such as `stride`.
+The analyst pages follow the same rule: the job form, the Analyses page, the
+questions, the report, the Markdown export, the Controls page and the review
+sitting. Each page reads the name from the data the server sends, which
+`framework_display_name` gives. A search or a framework filter matches the
+display name and the registry name. The CSV export keeps the registry name.
 
 **Frameworks** (`/frameworks`) shows one section for each framework of the
 registry. The "Carried" switch says whether the deployment carries the

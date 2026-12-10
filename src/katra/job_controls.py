@@ -66,7 +66,12 @@ from katra.fact_answers import (
     with_element,
 )
 from katra.fact_writes import check_fact_answers
-from katra.frameworks import PACKAGES, FrameworkName, FrameworkPackage
+from katra.frameworks import (
+    PACKAGES,
+    FrameworkName,
+    FrameworkPackage,
+    framework_display_name,
+)
 from katra.links import ControlLines
 from katra.model_size import MAX_ELEMENTS
 from katra.open_facts import open_attribute, prepared_model
@@ -1048,9 +1053,9 @@ class SectionRow(BaseModel):
 
     framework: str
     unit: str
-    #: The framework, the unit and the version as one phrase, as in "stride
-    #: spoofing (version 1.0)". The report page and the Markdown export name
-    #: the row with it.
+    #: The display name of the framework, the unit and the version as one
+    #: phrase, as in "STRIDE spoofing (version 1.0)". The report page and the
+    #: Markdown export name the row with it.
     title: str
     label: str
     version: str
@@ -1463,7 +1468,10 @@ def controls_section(
                 SectionRow(
                     framework=row.framework,
                     unit=row.unit,
-                    title=f"{row.framework} {row.unit} (version {row.version})",
+                    title=(
+                        f"{framework_display_name(row.framework)} {row.unit}"
+                        f" (version {row.version})"
+                    ),
                     label=package.record.text_of_unit(row.unit),
                     version=row.version,
                     ticked=row.ticked,
@@ -1471,7 +1479,7 @@ def controls_section(
                     outcome_text=ROW_OUTCOME_WORDS[row_result],
                     meaning=ROW_MEANINGS[row_result].format(
                         version=row.version,
-                        framework=row.framework,
+                        framework=framework_display_name(row.framework),
                         ran=block.framework_version,
                     ),
                     tally=" · ".join(

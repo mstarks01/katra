@@ -29,7 +29,13 @@ const formControls = (() => {
   // The service's phrase for what a Control protects (scope_phrase), as the
   // start of a line.
   const scopeText = (phrase) => phrase.charAt(0).toUpperCase() + phrase.slice(1);
-  const rowText = (row) => `${row.framework} ${row.unit}`;
+  // A page shows a framework by its display name
+  // (webapp.page_words.FRAMEWORK_NAMES). A row read back can name a framework
+  // that this build does not carry, and shows its registry name, as
+  // katra.frameworks.framework_display_name does.
+  const FRAMEWORK_NAMES = JSON.parse(el("form_words").textContent).framework_names;
+  const frameworkName = (name) => FRAMEWORK_NAMES[name] ?? name;
+  const rowText = (row) => `${frameworkName(row.framework)} ${row.unit}`;
   // The frameworks the form selects now.
   const selected = () => new Set([...document.querySelectorAll('#frameworks input[name="framework"]:checked')]
     .map((box) => box.value));
@@ -43,7 +49,7 @@ const formControls = (() => {
   // offers no tick. Before any framework is chosen, the list judges no Control.
   const fits = (control, frameworks) => !frameworks.size || control.facts.length > 0
     || rowsOf(control, frameworks, true);
-  const coveredBy = (control) => [...new Set(control.rows.map((row) => row.framework))].join(" and ");
+  const coveredBy = (control) => [...new Set(control.rows.map((row) => frameworkName(row.framework)))].join(" and ");
   const manage = () => h("a", { href: "/controls" }, "Manage Controls");
   // "A, B and C", or "A, B, C and 4 more" past three names.
   const nameList = (names) => {

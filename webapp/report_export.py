@@ -3,13 +3,15 @@ one CSV file.
 
 The Markdown file holds each framework's findings with the Sources each
 rests on, the findings it ruled out, the marks on the system model and the
-report's Controls section. Each value a submitter, an owner or a model
-wrote is escaped, so it forms no Markdown markup, no HTML, no Markdown link and
-no GFM autolink. A viewer that links any bare domain name can still link one.
+report's Controls section. It names each framework by its display name. Each
+value a submitter, an owner or a model wrote is escaped, so it forms no
+Markdown markup, no HTML, no Markdown link and no GFM autolink. A viewer that
+links any bare domain name can still link one.
 
 The CSV file holds one row for each finding of each framework, the findings it
-ruled out too. A cell that a spreadsheet can read as a formula starts with an
-apostrophe, so the spreadsheet shows it as text.
+ruled out too. It names each framework by its registry name. A cell that a
+spreadsheet can read as a formula starts with an apostrophe, so the
+spreadsheet shows it as text.
 """
 
 from __future__ import annotations
@@ -30,7 +32,7 @@ from katra.claims import (
     Severity,
     Verdict,
 )
-from katra.frameworks import lane_of
+from katra.frameworks import framework_display_name, lane_of
 from katra.job_controls import (
     RULING_LISTS,
     SectionEntry,
@@ -81,7 +83,10 @@ def _findings(report: Report) -> list[str]:
         refused = unverified_by_claim(block)
         lines += [
             "",
-            f"## {_text(block.framework)} {_text(block.framework_version)}",
+            (
+                f"## {_text(framework_display_name(block.framework))}"
+                f" {_text(block.framework_version)}"
+            ),
         ]
         lines += ["", "### Findings", ""]
         for claim in block.claims:

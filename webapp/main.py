@@ -150,7 +150,7 @@ from katra.authorization import (
 )
 from katra.config_files import stored_secret
 from katra.diagrams import install_reader, reader_fault
-from katra.frameworks import ElementCategories, package_for
+from katra.frameworks import ElementCategories, framework_display_name, package_for
 from katra.images import BUILD_HINT, DECODER, NO_CARGO, build_decoder
 from katra.log_lines import LOG_CONFIG, RequestIds
 from katra.model_tiers import ModelTierConfig
@@ -590,6 +590,9 @@ def _framework_fields(frameworks: Sequence[FrameworkName]) -> str:
     """The picker: a checkbox per framework that the caller can run, and a
     control per option.
 
+    Each box shows the display name of its framework and sends the registry
+    name.
+
     **Nothing here names a framework or an option.** The rows come from what
     this install carries and the controls from each package's own options
     model, so a package registered later gets its controls without an edit
@@ -613,7 +616,8 @@ def _framework_fields(frameworks: Sequence[FrameworkName]) -> str:
         categories = _categories_attribute(package_for(name).element_categories)
         rows.append(
             f'<div class="pick"><label><input type="checkbox" name="framework"'
-            f' value="{escape(name)}"{categories}> <b>{escape(name)}</b></label>'
+            f' value="{escape(name)}"{categories}>'
+            f" <b>{escape(framework_display_name(name))}</b></label>"
             f'<span class="opts">{options}</span></div>'
         )
     return "\n".join(rows)

@@ -16,6 +16,7 @@ import pytest
 from katra.answer_state import EmptyListReason
 from katra.assertions import FACET_ANSWERS
 from katra.claims import (
+    FrameworkName,
     GroundKind,
     ScopeState,
     SeverityLevel,
@@ -37,6 +38,7 @@ FORM_TABLES = {
     "GATE_NOTES": PreconditionResult,
     "EMPTY_LIST_REASONS": EmptyListReason,
     "PROGRESS_PANEL_WORDS": page_words.ProgressPanelLine,
+    "FRAMEWORK_NAMES": FrameworkName,
 }
 
 REPORT_TABLES = {
@@ -49,6 +51,7 @@ REPORT_TABLES = {
     "RECOMMENDATION_HEADINGS": VerdictStatus,
     "CHANGE_LINES": Change,
     "SOURCE_NOTES": page_words.NotedSourceField,
+    "FRAMEWORK_NAMES": FrameworkName,
 }
 
 
@@ -240,6 +243,7 @@ def test_each_template_holds_only_the_fields_its_script_fills():
         "gate_notes": {"name"},
         "empty_list": {"held_back"},
         "progress_panel": {"clock", "complete", "count"},
+        "framework_names": set(),
     }
     panel = page_javascript("workspace.js")
     assert '["still-working"].replace("{clock}", clock)' in panel
@@ -248,5 +252,5 @@ def test_each_template_holds_only_the_fields_its_script_fills():
         '.replace("{count}", progress.max)'
     ) in panel
     script = page_javascript("first_run.js")
-    assert 'gate_notes[state].replace("{name}", name)' in script
+    assert 'gate_notes[state].replace("{name}", frameworkName(name))' in script
     assert 'empty_list[data.early_stop].replace("{held_back}", heldBack)' in script
