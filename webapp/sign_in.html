@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign-in · Katra</title>
+<script nonce="__CSP_NONCE__"><!--theme--></script>
+<style nonce="__CSP_NONCE__"><!--workspace_style-->
+  html { scroll-padding-bottom:var(--save-bar-height, 0px); }
+  .lead { color:var(--muted); font-size:13px; margin:6px 0 0; max-width:70ch; }
+  .sign-in-section { padding-top:32px; scroll-margin-top:16px; }
+  .sign-in-section > h2 { font-size:17px; margin:0; }
+  .section-head { display:flex; align-items:center; justify-content:space-between; gap:8px 16px; flex-wrap:wrap; }
+  .sources { list-style:none; margin:12px 0 0; padding:0; display:flex; flex-direction:column; gap:12px; }
+  .sources > li { border:1px solid var(--line); border-radius:8px; padding:12px 16px; overflow-wrap:anywhere; scroll-margin-top:16px; }
+  .source-head { display:flex; align-items:center; justify-content:space-between; gap:8px 16px; flex-wrap:wrap; }
+  .source-head h3 { margin:0; font-size:15px; }
+  .sources dl { display:grid; grid-template-columns:max-content minmax(0,1fr); gap:4px 12px; margin:8px 0; font-size:14px; }
+  .sources dt { color:var(--muted); }
+  .source-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:8px; }
+  .tag { display:inline-block; font-size:12px; font-weight:600; padding:2px 8px; border-radius:999px; background:var(--soft); margin:2px 4px 2px 0; }
+  .tag.warn { color:var(--error); }
+  .copy { margin-left:8px; font-size:12px; padding:2px 8px; }
+  .redirect { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,26rem); gap:8px 24px; padding:12px 0; margin-top:12px;
+    border-top:1px solid var(--line); align-items:center; }
+  .redirect-value { display:flex; align-items:center; gap:8px; background:var(--soft); border:1px solid var(--line); border-radius:7px; padding:4px 4px 4px 12px; }
+  .redirect-value code { flex:1; min-width:0; overflow-wrap:anywhere; }
+  .redirect-value .copy { margin:0; }
+  .help { display:block; font-size:13px; color:var(--muted); margin-top:2px; max-width:62ch; }
+  dialog.source { max-width:40rem; width:100%; }
+  dialog.source input[type=text], dialog.source input[type=password], dialog.source textarea, dialog.source select { width:100%; }
+  dialog.source textarea { min-height:5rem; font-family:ui-monospace, monospace; }
+  .depends { margin-left:12px; padding-left:14px; border-left:2px solid var(--line); }
+  .timeout-row { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,18rem); gap:8px 24px; padding:12px 0;
+    border-top:1px solid var(--line); align-items:start; }
+  .timeout-row:first-of-type { margin-top:12px; }
+  .timeout-row label { font-weight:600; }
+  .unit-field { display:flex; align-items:center; gap:8px; }
+  .unit-field input { flex:1; min-width:0; }
+  .unit-field .muted { min-width:4.5em; }
+  .logs-in { display:flex; align-items:center; justify-content:space-between; gap:8px 16px; margin-top:12px; }
+  .setting-state { display:flex; align-items:center; gap:4px 8px; flex-wrap:wrap; font-size:13px; color:var(--muted); margin-top:6px; }
+  .setting-state:empty { display:none; }
+  .chip { display:inline-flex; align-items:center; gap:4px; font-size:12px; font-weight:400; padding:1px 8px; border-radius:999px;
+    border:1px solid var(--line); color:var(--muted); white-space:nowrap; }
+  .chip.changed { border-color:var(--accent); color:var(--accent); background:var(--soft); }
+  .chip.env { border-color:light-dark(#8a6d1f,#c9a95a); color:light-dark(#6b5414,#f0d68a); background:light-dark(#fbf6e6,#3a3220); }
+  .link-button { min-height:24px; padding:0; border:0; background:none; color:var(--accent); font-size:13px; font-weight:400;
+    text-decoration:underline; text-underline-offset:3px; }
+  .link-button:hover { background:none; }
+  .saved { border:1px solid var(--line); border-radius:8px; padding:8px 12px; margin-top:12px; }
+  .save-bar { position:sticky; bottom:0; z-index:2; margin-top:24px; padding:12px 0; background:var(--canvas);
+    border-top:1px solid var(--line); box-shadow:0 -4px 12px rgb(0 0 0 / 6%); }
+  .save-bar-row { display:flex; align-items:center; gap:8px 16px; flex-wrap:wrap; }
+  .save-bar-row > b { white-space:nowrap; }
+  .save-bar ul { flex:1; min-width:12rem; display:flex; flex-wrap:wrap; gap:4px 12px; list-style:none; margin:0; padding:0; font-size:13px; }
+  .save-bar .problem { margin:8px 0 0; }
+  @media (max-width: 760px) {
+    .redirect, .timeout-row { grid-template-columns:minmax(0,1fr); }
+    .sources dl { grid-template-columns:minmax(0,1fr); }
+    .sources dd { margin:0 0 6px; }
+  }
+</style>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<div class="workspace">
+  <aside class="sidebar">
+    <!--sidebar-->
+  </aside>
+  <div class="workspace-body admin-body">
+    <!--admin_menu-->
+    <main id="main">
+      <!--banners-->
+      <h1>Sign-in</h1>
+      <p class="lead" id="sign-in-lead">One source logs people in: the passkey source or one OIDC source. The passkeys of an administrator account still log in while an OIDC source logs people in. A source that only checks <code>/v1</code> tokens has no such limit. The provider owns multi-factor authentication; an MFA rule checks it for administrators.<span id="recent-rule"></span></p>
+
+      <section class="sign-in-section" id="identity-sources" aria-labelledby="sources-heading">
+        <div class="section-head">
+          <h2 id="sources-heading">Identity sources</h2>
+          <button type="button" id="add-button" class="primary">Add an OIDC source</button>
+        </div>
+        <div id="sources-problem" class="problem" role="alert" hidden></div>
+        <ul id="sources" class="sources"></ul>
+        <div class="redirect">
+          <div><b>Redirect URI</b><span class="help">Register this URI at each OIDC provider.</span></div>
+          <div class="redirect-value" id="redirect-uri"></div>
+        </div>
+      </section>
+
+      <dialog id="source-dialog" class="source" aria-labelledby="source-heading">
+        <h2 id="source-heading">Add an OIDC source</h2>
+        <label class="field-label" for="source-name">Name</label>
+        <input type="text" id="source-name" autocomplete="off" maxlength="100">
+        <div class="logs-in">
+          <span><b id="logs-in-label">Logs people in</b><span class="help" id="logs-in-help">Off: the source only checks the tokens of <code>/v1</code>.</span></span>
+          <div class="switch-field">
+            <button type="button" id="source-logs-in" class="switch" role="switch" aria-checked="true" aria-labelledby="logs-in-label" aria-describedby="logs-in-help">
+              <span class="switch-track"><span class="switch-knob"></span></span>
+            </button>
+            <span id="logs-in-word" aria-hidden="true"></span>
+          </div>
+        </div>
+        <div id="client-file-field">
+          <label class="field-label" for="source-client-file">Client file (optional)</label>
+          <textarea id="source-client-file" autocomplete="off" spellcheck="false"></textarea>
+          <p class="muted">Paste the OAuth client JSON of a Google web application, the OIDC adapter JSON of a Keycloak confidential client, or the output of <code>az ad app credential reset</code>. Katra then reads the issuer URL, the client ID and the client secret from the file.</p>
+        </div>
+        <p class="muted" id="file-gives" hidden>The file gives the issuer URL, the client ID and the client secret.</p>
+        <div id="issuer-field">
+          <label class="field-label" for="source-issuer">Issuer URL</label>
+          <input type="text" id="source-issuer" autocomplete="off" placeholder="https://login.example.com">
+          <p class="muted">The issuer never changes after the save. A provider with a new issuer URL is a new source.</p>
+        </div>
+        <div id="login-fields" class="depends">
+          <div id="client-fields">
+            <label class="field-label" for="source-client-id">Client ID</label>
+            <input type="text" id="source-client-id" autocomplete="off">
+            <label class="field-label" for="source-secret">Client secret</label>
+            <input type="password" id="source-secret" autocomplete="new-password">
+            <p class="muted" id="secret-rule">Katra never shows the secret again.</p>
+          </div>
+          <label class="field-label" for="source-admits">Who can log in</label>
+          <select id="source-admits"><option value="invitation">Only people with an Invitation</option><option value="open">Anybody the provider admits</option></select>
+          <label class="field-label" for="source-group-claim">Group claim (optional; a group mapping lets anybody in a mapped group log in)</label>
+          <input type="text" id="source-group-claim" autocomplete="off" placeholder="groups">
+          <div id="group-mapping-field" class="depends">
+            <label class="field-label" for="source-group-roles">Group mapping: one line for each group, <code>group = administrator</code> or <code>group = member</code></label>
+            <textarea id="source-group-roles"></textarea>
+          </div>
+          <div id="mfa-fields">
+            <label class="field-label" for="source-mfa-claim">MFA rule for administrator logins</label>
+            <select id="source-mfa-claim"><option value="">No rule</option><option value="amr">The amr claim</option><option value="acr">The acr claim</option></select>
+            <div id="mfa-values-field" class="depends">
+              <label class="field-label" for="source-mfa-values">Values that count, comma-separated</label>
+              <input type="text" id="source-mfa-values" autocomplete="off" placeholder="mfa, hwk">
+              <p class="muted">Katra saves a new rule only after a test login in this session that passes it.</p>
+            </div>
+          </div>
+        </div>
+        <label class="field-label" for="source-audience" id="audience-label">API audience for <code>/v1</code> tokens</label>
+        <input type="text" id="source-audience" autocomplete="off" aria-describedby="audience-help">
+        <p class="muted" id="audience-help"></p>
+        <div id="source-problem" class="problem" role="alert" hidden></div>
+        <div class="dialog-actions"><button type="button" id="source-cancel">Cancel</button><button type="button" id="source-save" class="primary">Check and save</button></div>
+      </dialog>
+
+      <section class="sign-in-section" id="sessions" aria-labelledby="sessions-heading">
+        <h2 id="sessions-heading">Sessions</h2>
+        <p class="lead">How long a session of the web app lasts.</p>
+        <div id="sessions-problem" class="problem" role="alert" hidden></div>
+        <div id="save-status" class="saved" role="status" hidden></div>
+        <div id="timeouts"></div>
+      </section>
+      <div id="save-bar" class="save-bar" role="region" aria-label="Unsaved changes" hidden>
+        <div class="save-bar-row">
+          <b id="change-count"></b>
+          <ul id="changes-list"></ul>
+          <button type="button" id="discard-changes">Discard</button>
+          <button type="button" id="save-changes" class="primary">Check and save</button>
+        </div>
+        <div id="save-errors" class="problem" role="alert" hidden></div>
+      </div>
+    </main>
+  </div>
+</div>
+<script nonce="__CSP_NONCE__"><!--script--></script>
+</body>
+</html>

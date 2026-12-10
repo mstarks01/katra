@@ -238,6 +238,7 @@ from webapp.runs import add_run_routes
 from webapp.settings_view import (
     build_app_store,
 )
+from webapp.sign_in_page import add_sign_in_routes
 from webapp.uploads import PAGE_SOURCE_LABELS, SOURCE_FORMATS
 from webapp.workspace import Workspace
 
@@ -544,6 +545,7 @@ def create_app(
 
     add_settings_routes(app, deployment_settings, gate)
     add_frameworks_routes(app, deployment_settings)
+    add_sign_in_routes(app, deployment_settings)
     add_admin_page_routes(app, cell, gate)
     add_file_routes(app, cell, workspace.store)
     add_image_file_routes(app, cell, workspace.store)

@@ -38,11 +38,10 @@ from katra.claims import FRAMEWORK_NAMES, FrameworkName
 from katra.framework_config import CARRIED_VAR
 from webapp.audiences_page import REFUSED, account_row
 from webapp.deployment_settings import (
-    RELOAD_MESSAGE,
     DeploymentSettings,
     SecretKeyNotMade,
     checked_answer,
-    refused_save,
+    unsaved_answer,
 )
 from webapp.login import access, check_permission, recent_login_fields
 from webapp.page import json_message, model_body
@@ -127,11 +126,11 @@ def add_frameworks_routes(app: FastAPI, settings: DeploymentSettings) -> None:
 
     async def page_data(request: Request) -> dict[str, Any]:
         gate = access(request)
-        revision, carried = await settings.setting(CARRIED_KEY)
+        revision, values = await settings.values((CARRIED_KEY,))
         restrictions = await gate.audiences.restrictions()
         return {
             "revision": revision,
-            "carried": carried,
+            "carried": values[CARRIED_KEY],
             "frameworks": [
                 {"name": name, "restriction": audience_detail(restrictions.get(name))}
                 for name in FRAMEWORK_NAMES
@@ -165,7 +164,7 @@ def add_frameworks_routes(app: FastAPI, settings: DeploymentSettings) -> None:
     async def frameworks_list(request: Request) -> Response:
         """One entry for each framework of the registry with its restriction
         or ``None``, the value of the carried frameworks with its source
-        (:func:`~webapp.settings_view.setting_value`) and the settings
+        (:func:`~webapp.settings_view.setting_values`) and the settings
         revision, and the Teams and accounts that an
         audience can hold."""
         return JSONResponse(await page_data(request))
@@ -185,11 +184,10 @@ def add_frameworks_routes(app: FastAPI, settings: DeploymentSettings) -> None:
             return _refused_restriction(refusal)
         checked = Checked((), {}, ())
         if (save := body.settings_save()) is not None:
-            match await settings.check(save):
-                case SaveConflict():
-                    return json_message(409, RELOAD_MESSAGE)
-                case SaveRefused(found):
-                    return refused_save(found)
+            outcome = await settings.check(save)
+            match outcome:
+                case SaveConflict() | SaveRefused():
+                    return unsaved_answer(outcome)
                 case Checked() as checked:
                     pass
         stored = await audiences.restrictions()
@@ -238,8 +236,6 @@ def add_frameworks_routes(app: FastAPI, settings: DeploymentSettings) -> None:
         except SecretKeyNotMade as exc:
             return json_message(500, str(exc))
         match outcome:
-            case SaveConflict():
-                return json_message(409, RELOAD_MESSAGE)
-            case SaveRefused(found):
-                return refused_save(found)
+            case SaveConflict() | SaveRefused():
+                return unsaved_answer(outcome)
         return JSONResponse({"frameworks": await page_data(request)})

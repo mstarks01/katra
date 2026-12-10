@@ -717,7 +717,7 @@ class ApiSource:
 def timeout_refusal(var: str, value: str) -> str | None:
     """Why ``value`` is no value of the session timeout ``var``, or ``None``.
 
-    :func:`session_timeouts` and the save of the Settings page call it.
+    :func:`session_timeouts` and each Settings save call it.
     """
     span = TIMEOUT_RANGES[var]
     if value.isascii() and value.isdigit() and span.low <= int(value) <= span.high:

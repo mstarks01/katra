@@ -91,7 +91,7 @@ store.**
   service is not ready, tells the member to ask an administrator, and has a
   "Log out" control. It names no vendor and no variable.
 - An `administrator` gets the Settings page with its diagnostic, and the
-  Accounts, Machine Accounts, API Keys, Identity sources, Teams, Sessions and
+  Accounts, Machine Accounts, API Keys, Sign-in, Teams, Sessions and
   Audit pages. Each of these pages shows a banner that says the Deployment does
   not load and links to the Settings page. The framework page needs the
   carried frameworks, so it shows the plain page.

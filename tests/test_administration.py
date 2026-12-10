@@ -374,7 +374,7 @@ ADMIN_PAGES = {
     "/accounts": "/accounts",
     "/accounts/operator": "/accounts",
     "/teams": "/teams",
-    "/identity-sources": "/identity-sources",
+    "/sign-in": "/sign-in",
     "/frameworks": "/frameworks",
     "/audit": "/audit",
 }

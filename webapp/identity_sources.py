@@ -1,4 +1,5 @@
-"""The routes of the Identity sources page (ADRs 0137, 0144, 0150, 0154).
+"""The routes of the identity sources on the Sign-in page (ADRs 0137, 0144,
+0150, 0154).
 
 An administrator adds, edits, turns on, turns off and removes OIDC sources,
 and turns the passkey source on and off. Each change needs a recent login
@@ -77,10 +78,11 @@ from webapp.accounts_page import answer_change
 from webapp.client_files import read_client_file
 from webapp.login import access, recent_login_fields, session_of, set_login_cookie
 from webapp.page import json_message, model_body
+from webapp.settings_page import SIGN_IN_PATH
 
 logger = logging.getLogger(__name__)
 
-#: The most bytes that a body of an Identity sources route holds.
+#: The most bytes that a body of an identity source route holds.
 MAX_SOURCE_BODY_BYTES = 32 * 1024
 
 
@@ -144,13 +146,23 @@ class _MfaBody(BaseModel):
 
 
 class _SourceBody(BaseModel):
-    """The settings of an OIDC source that an administrator sends."""
+    """The settings of an OIDC source that an administrator sends.
+
+    **The switch decides the use of the source.** ``logs_people_in`` on: the
+    source logs people in to the web app, and needs a client ID. Off: the
+    source only checks ``/v1`` tokens, needs an API audience, and takes no
+    client ID, client secret, open admission, group claim, group mapping or
+    MFA rule. The check runs on each body, whatever fields the page shows.
+    The store then holds the switch as the client ID
+    (:attr:`SourceRow.for_people`), and a turn-off removes the stored secret.
+    """
 
     model_config = ConfigDict(extra="forbid", strict=True)
 
     name: Annotated[
         str, Field(min_length=1, max_length=100), AfterValidator(plain_name)
     ]
+    logs_people_in: bool
     client_id: _Text | None = None
     #: Empty or absent on an edit keeps the stored secret.
     client_secret: Annotated[str, Field(max_length=4096)] | None = None
@@ -164,8 +176,27 @@ class _SourceBody(BaseModel):
 
     @model_validator(mode="after")
     def _one_use(self) -> _SourceBody:
-        if self.client_id is None and self.api_audience is None:
-            raise ValueError("a source needs a client ID or an API audience")
+        if self.logs_people_in and self.client_id is None:
+            raise ValueError("a source that logs people in needs a client ID")
+        if not self.logs_people_in:
+            login_fields = (
+                self.client_id,
+                self.client_secret,
+                self.group_claim,
+                self.group_roles,
+                self.mfa_rule,
+                self.admits == "open",
+            )
+            if any(login_fields):
+                raise ValueError(
+                    "a source that only checks /v1 tokens takes no client ID,"
+                    " client secret, open admission, group claim, group mapping or"
+                    " MFA rule"
+                )
+            if self.api_audience is None:
+                raise ValueError(
+                    "a source that only checks /v1 tokens needs an API audience"
+                )
         if self.api_audience is not None and self.api_audience == self.client_id:
             # A web ID Token would then pass as a /v1 token (ADR 0146).
             raise ValueError("the API audience must not be the client ID")
@@ -381,7 +412,7 @@ def _view(
 
 
 def add_identity_source_routes(app: FastAPI) -> None:
-    """Add the JSON routes of the Identity sources page to ``app``."""
+    """Add the JSON routes of the identity sources to ``app``."""
 
     @app.exception_handler(_Refused)
     async def refused(request: Request, exc: _Refused) -> Response:
@@ -560,7 +591,7 @@ def add_identity_source_routes(app: FastAPI) -> None:
                 nonce=begun.nonce,
                 pkce_verifier=begun.verifier,
                 source_id=source_id,
-                return_page="/identity-sources",
+                return_page=SIGN_IN_PATH,
             ),
             link_session=session_of(request).id_sha256,
         )
@@ -593,7 +624,7 @@ async def report_unreadable_secrets(tables: AccountTables, keys: LoadedKeys) -> 
         event = unreadable_event(row, keys)
         logger.error(
             "the client secret of the identity source %s is out of use (%s):"
-            " give the secret again on the Identity sources page",
+            " give the secret again on the Sign-in page",
             row.id,
             event,
         )

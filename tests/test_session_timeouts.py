@@ -112,7 +112,7 @@ class TestTheSessionReadsThem:
         client, store = started(KATRA_SETUP_CODE=CODE)
         set_up(client)
         saved = client.post(
-            "/settings",
+            "/sign-in/sessions",
             json={
                 "revision": 0,
                 "changes": {"sessions.idle_minutes": "10"},

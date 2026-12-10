@@ -509,8 +509,8 @@ class IdentitySources:
         login (ADR 0154), and its sessions whose Principal then logs in no
         more end, as at a turn-off. With no client ID, each session of the
         source ends, because no back-channel logout reaches it; the source
-        stays on and checks /v1 tokens. The guard of ADR 0143 runs after the
-        change."""
+        stays on, checks /v1 tokens and holds no client secret. The guard of
+        ADR 0143 runs after the change."""
         t = sql_tables()
         which = t.identity_sources.c.id == source_id
         try:
@@ -529,11 +529,20 @@ class IdentitySources:
                 }
                 if new_client:
                     values |= {"enabled": False, "confirmed_at": None}
+                secret_change: SecretChange = (
+                    "kept" if row.client_secret is not None else "none"
+                )
                 if client_secret is not None:
+                    secret_change = "replaced"
                     values |= {
                         "client_secret": client_secret,
                         "secret_changed_at": datetime.now(UTC),
                     }
+                elif settings.client_id is None and row.client_secret is not None:
+                    # A source with no client ID holds no client secret and no
+                    # time of a change (the check token_source_holds_no_secret).
+                    secret_change = "removed"
+                    values |= {"client_secret": None, "secret_changed_at": None}
                 await connection.execute(
                     update(t.identity_sources).where(which).values(values)
                 )
@@ -569,9 +578,7 @@ class IdentitySources:
                             detail={
                                 "source_id": source_id,
                                 "changes": _source_changes(row, settings),
-                                "client_secret": "replaced"
-                                if client_secret is not None
-                                else "kept",
+                                "client_secret": secret_change,
                             },
                         ),
                     ),
@@ -676,6 +683,9 @@ class IdentitySources:
         except NoAdministrator:
             return "no-administrator"
 
+
+#: What an edit does to the client secret of a source, in its Audit Record.
+SecretChange = Literal["replaced", "removed", "kept", "none"]
 
 #: Why an OIDC login write refuses after it reads the source row again:
 #: ``source-changed`` is a source row that changed after the login read it,

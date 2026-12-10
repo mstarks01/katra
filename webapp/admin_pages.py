@@ -26,16 +26,14 @@ from webapp.page import (
     response,
     script_json,
 )
-from webapp.settings_page import FRAMEWORKS_PATH, SECTIONS
+from webapp.settings_page import FRAMEWORKS_PATH, SECTIONS, SIGN_IN_PATH
 
 #: An administration page calls its own JSON routes, such as
 #: ``/accounts/list`` and the routes that make a Machine Account.
 _ACCOUNTS_GRANTS = Grants(script=True, style=True, connect=True)
 
 _ACCOUNTS_PAGE = (Path(__file__).parent / "accounts.html").read_text(encoding="utf-8")
-_IDENTITY_SOURCES_PAGE = (Path(__file__).parent / "identity_sources.html").read_text(
-    encoding="utf-8"
-)
+_SIGN_IN_PAGE = (Path(__file__).parent / "sign_in.html").read_text(encoding="utf-8")
 _ACCOUNT_PAGE = (Path(__file__).parent / "account.html").read_text(encoding="utf-8")
 _AUDIT_PAGE = (Path(__file__).parent / "audit.html").read_text(encoding="utf-8")
 _TEAMS_PAGE = (Path(__file__).parent / "teams.html").read_text(encoding="utf-8")
@@ -60,7 +58,7 @@ ADMIN_MENU: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = (
         (
             ("Accounts", "/accounts"),
             ("Teams", "/teams"),
-            ("Identity sources", "/identity-sources"),
+            ("Sign-in", SIGN_IN_PATH),
             ("Frameworks", FRAMEWORKS_PATH),
         ),
     ),
@@ -111,7 +109,7 @@ def admin_banners(
     if pending_sources:
         banners.append(
             f"New identity sources that wait for a test login: {pending_sources}."
-            ' Run it on the <a href="/identity-sources">Identity sources page</a>.'
+            f' Run it on the <a href="{SIGN_IN_PATH}">Sign-in page</a>.'
         )
     if timeouts.refused:
         hours = _minutes(timeouts.lifetime) // 60
@@ -123,8 +121,9 @@ def admin_banners(
         banners.append(
             "A session timeout is outside its range, so each session takes the"
             f" strictest value: {values}."
-            f" Correct {escape(' and '.join(timeouts.refused))} on the"
-            ' <a href="/settings">Settings page</a>.'
+            f" Correct {escape(' and '.join(timeouts.refused))} in the process"
+            f' environment or on the <a href="{SIGN_IN_PATH}#sessions">Sign-in'
+            " page</a>."
         )
     if cell_empty:
         banners.append(
@@ -190,20 +189,21 @@ def add_admin_page_routes(app: FastAPI, cell: Cell, gate: Access) -> None:
             **fields,
         )
 
-    @app.get("/identity-sources", response_class=HTMLResponse)
-    async def identity_sources_page(request: Request) -> Response:
-        """The Identity sources page (ADRs 0137, 0144). It reads the sources
-        from ``/identity-sources/list``."""
+    @app.get(SIGN_IN_PATH, response_class=HTMLResponse)
+    async def sign_in_page(request: Request) -> Response:
+        """The Sign-in page: the identity sources (ADRs 0137, 0144) and the
+        session timeouts. It reads the sources from ``/identity-sources/list``
+        and the timeouts from ``/sign-in/sessions``."""
         return response(
             shown(
                 await admin_page(
-                    _IDENTITY_SOURCES_PAGE,
-                    "/identity-sources",
+                    _SIGN_IN_PAGE,
+                    SIGN_IN_PATH,
                     "passkey.js",
                     "recent_login.js",
                     "confirm_dialog.js",
                     "leave_guard.js",
-                    "identity_sources.js",
+                    "sign_in.js",
                 ),
                 request,
             )

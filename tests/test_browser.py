@@ -2326,6 +2326,10 @@ def _source_form(page) -> None:
     page.fill("#source-name", "Corporate login")
 
 
+def _session_timeout(page) -> None:
+    page.fill("#timeout-sessions\\.idle_minutes", "15")
+
+
 def _invitation(page) -> None:
     page.click("#invite-button")
     page.fill("#invite-note", "For Ada")
@@ -2346,7 +2350,8 @@ GUARDED_PAGES = {
     "an account limit": ("/accounts/operator", _account_limit, "#limits-save", True),
     "an account role": ("/accounts/operator", _account_role, "#role-save", True),
     "a restriction": ("/frameworks", _restriction, "#discard-changes", True),
-    "an OIDC source": ("/identity-sources", _source_form, "#source-cancel", False),
+    "an OIDC source": ("/sign-in", _source_form, "#source-cancel", False),
+    "a session timeout": ("/sign-in", _session_timeout, "#discard-changes", True),
     "an Invitation": ("/accounts", _invitation, "#invite-cancel", False),
     "a Machine Account": ("/accounts", _machine_account, "#machine-cancel", False),
 }
@@ -9066,7 +9071,7 @@ def test_a_session_end_keeps_the_form_without_an_upload_the_tab_has_no_room_for(
 #: A value that a member controls, which spells markup, a script and a
 #: ``javascript:`` link. Each administrator page shows it as text.
 HOSTILE = '<img src=x onerror="window.ran=1"><a href="javascript:window.ran=1">x</a>'
-#: An issuer that spells markup and that the Identity sources page admits:
+#: An issuer that spells markup and that the Sign-in page admits:
 #: an ``https`` URL with no query and no fragment.
 HOSTILE_ISSUER = f"https://{HOSTILE}"
 
@@ -9895,7 +9900,7 @@ def test_an_identity_source_delete_asks_in_the_shared_dialog(account_pages):
     _source_row(app, "Okta staff")
     natives: list[str] = []
     page.on("dialog", lambda dialog: natives.append(dialog.message))
-    page.goto("/identity-sources")
+    page.goto("/sign-in")
     source = page.locator("#sources li#source-hostile")
     source.wait_for()
     delete = source.get_by_role("button", name="Delete")
@@ -10269,7 +10274,7 @@ def test_a_member_with_no_framework_open_gets_no_submit_and_no_new_row(browser, 
     assert errors == [], f"the page raised: {errors}"
 
 
-# ---- The Identity sources page (#2441) ---------------------------------------
+# ---- The Sign-in page (#2441, #2671) -----------------------------------------
 
 
 def _source_row(
@@ -10335,6 +10340,20 @@ def _passkey_source_off(app) -> None:
         pool.submit(asyncio.run, run()).result()
 
 
+def _keep_source_posts(sent: list[dict]):
+    """A route handler that keeps the body of each POST of a new source in
+    ``sent`` and answers it as made, and lets each other request through."""
+
+    def keep(route):
+        if route.request.method != "POST":
+            route.continue_()
+            return
+        sent.append(route.request.post_data_json)
+        route.fulfill(status=201, json={"id": "source-new"})
+
+    return keep
+
+
 def test_the_add_form_sends_a_client_file_and_copies_the_redirect_uri(browser, tiers):
     """The Copy button puts the redirect URI on the clipboard, and the add
     form sends a pasted Client File in place of the issuer (ADR 0168)."""
@@ -10348,21 +10367,15 @@ def test_the_add_form_sends_a_client_file_and_copies_the_redirect_uri(browser, t
     errors: list[str] = []
     opened.on("pageerror", lambda error: errors.append(str(error)))
     sent: list[dict] = []
-
-    def keep(route):
-        if route.request.method != "POST":
-            route.continue_()
-            return
-        sent.append(route.request.post_data_json)
-        route.fulfill(status=201, json={"id": "source-new"})
+    keep = _keep_source_posts(sent)
 
     try:
-        opened.goto("/identity-sources")
-        opened.wait_for_selector("#redirect-rule code")
-        uri = opened.inner_text("#redirect-rule code")
+        opened.goto("/sign-in")
+        opened.wait_for_selector("#redirect-uri code")
+        uri = opened.inner_text("#redirect-uri code")
         assert uri.endswith("/login/callback")
-        opened.locator("#redirect-rule").get_by_role("button", name="Copy").click()
-        opened.wait_for_selector('#redirect-rule button:text-is("Copied")')
+        opened.locator("#redirect-uri").get_by_role("button", name="Copy").click()
+        opened.wait_for_selector('#redirect-uri button:text-is("Copied")')
         assert opened.evaluate("navigator.clipboard.readText()") == uri
 
         opened.route("**/identity-sources", keep)
@@ -10382,9 +10395,232 @@ def test_the_add_form_sends_a_client_file_and_copies_the_redirect_uri(browser, t
     assert "token_endpoint_auth_method" not in body
 
 
-def test_the_identity_sources_page_draws_each_source_as_text(
-    browser, tiers, monkeypatch
+def _shown(page, *ids: str) -> dict[str, bool]:
+    """Whether each element of ``ids`` shows on ``page``."""
+    return {name: page.locator(f"#{name}").is_visible() for name in ids}
+
+
+#: The fields of the OIDC form that only a source that logs people in takes.
+LOGIN_FIELDS = (
+    "source-client-id",
+    "source-secret",
+    "source-admits",
+    "source-group-claim",
+)
+
+
+def test_the_logs_people_in_switch_shows_only_the_fields_a_source_uses(
+    account_pages,
 ):
+    """On, the form asks for the client and who can log in; off, it hides
+    them and asks for the API audience. The body holds no hidden field and
+    names the switch (#2671)."""
+    page, _, _ = account_pages
+    sent: list[dict] = []
+    keep = _keep_source_posts(sent)
+
+    page.goto("/sign-in")
+    page.wait_for_selector("#sources li")
+    page.route("**/identity-sources", keep)
+    page.get_by_role("button", name="Add an OIDC source").click()
+    switch = page.get_by_role("switch", name="Logs people in")
+    assert switch.get_attribute("aria-checked") == "true"
+    on = _shown(page, *LOGIN_FIELDS, "source-mfa-claim", "source-issuer")
+    page.fill("#source-name", "Token checks")
+    page.fill("#source-issuer", "https://idp.test")
+    page.fill("#source-client-id", "katra-web")
+    page.fill("#source-secret", "a-secret")
+    page.fill("#source-client-file", '{"web": {}}')
+    switch.click()
+    off = _shown(
+        page, *LOGIN_FIELDS, "source-client-file", "source-issuer", "source-audience"
+    )
+    help_off = page.inner_text("#audience-help")
+    page.fill("#source-audience", "katra-api")
+    page.get_by_role("button", name="Check and save").click()
+    page.wait_for_function("() => !document.getElementById('source-dialog').open")
+
+    assert on == dict.fromkeys(LOGIN_FIELDS, True) | {
+        "source-mfa-claim": False,
+        "source-issuer": True,
+    }
+    assert off == dict.fromkeys(LOGIN_FIELDS, False) | {
+        "source-client-file": False,
+        "source-issuer": True,
+        "source-audience": True,
+    }
+    assert help_off.startswith("The source needs it")
+    assert sent == [
+        {
+            "name": "Token checks",
+            "logs_people_in": False,
+            "api_audience": "katra-api",
+            "issuer": "https://idp.test",
+        }
+    ]
+
+
+def test_a_client_file_and_a_group_claim_show_their_fields(account_pages):
+    """A pasted client file hides the issuer, the client ID and the secret;
+    the group mapping shows only with a group claim, and an empty claim sends
+    no mapping."""
+    page, _, _ = account_pages
+    sent: list[dict] = []
+    keep = _keep_source_posts(sent)
+
+    page.goto("/sign-in")
+    page.wait_for_selector("#sources li")
+    page.route("**/identity-sources", keep)
+    page.get_by_role("button", name="Add an OIDC source").click()
+    file_fields = ("source-issuer", "source-client-id", "source-secret", "file-gives")
+    typed = _shown(page, *file_fields)
+    page.fill("#source-client-file", '{"web": {}}')
+    pasted = _shown(page, *file_fields)
+    page.fill("#source-client-file", "")
+    cleared = _shown(page, *file_fields)
+    no_claim = _shown(page, "source-group-roles")
+    page.fill("#source-group-claim", "groups")
+    claim = _shown(page, "source-group-roles")
+    page.fill("#source-group-roles", "admins = administrator")
+    page.fill("#source-group-claim", "")
+    hidden_again = _shown(page, "source-group-roles")
+    page.fill("#source-name", "Google")
+    page.fill("#source-client-file", '{"web": {}}')
+    page.get_by_role("button", name="Check and save").click()
+    page.wait_for_function("() => !document.getElementById('source-dialog').open")
+
+    assert (
+        typed
+        == cleared
+        == {
+            "source-issuer": True,
+            "source-client-id": True,
+            "source-secret": True,
+            "file-gives": False,
+        }
+    )
+    assert pasted == {
+        "source-issuer": False,
+        "source-client-id": False,
+        "source-secret": False,
+        "file-gives": True,
+    }
+    assert (no_claim, claim, hidden_again) == (
+        {"source-group-roles": False},
+        {"source-group-roles": True},
+        {"source-group-roles": False},
+    )
+    [body] = sent
+    assert body["client_file"] == '{"web": {}}'
+    assert {"issuer", "client_id", "client_secret"}.isdisjoint(body)
+    assert (body["logs_people_in"], body["group_claim"], body["group_roles"]) == (
+        True,
+        None,
+        {},
+    )
+
+
+def test_an_mfa_rule_shows_the_values_that_count(account_pages):
+    """The edit form shows "Values that count" only with an MFA rule, and the
+    switch off hides the MFA rule. The form opens a source that only checks
+    tokens with the switch off."""
+    page, app, _ = account_pages
+    _source_row(app, "Company login")
+    _source_row(
+        app,
+        "Token checks",
+        id="source-tokens",
+        client_id=None,
+        issuer="https://tokens.idp.test",
+        api_audience="api",
+    )
+    page.goto("/sign-in")
+    page.wait_for_selector("#sources li#source-tokens")
+    page.locator("#source-hostile").get_by_role("button", name="Edit").click()
+    switch = page.get_by_role("switch", name="Logs people in")
+    opened_on = switch.get_attribute("aria-checked")
+    no_rule = _shown(page, "source-mfa-claim", "source-mfa-values")
+    page.select_option("#source-mfa-claim", "amr")
+    rule = _shown(page, "source-mfa-values")
+    switch.click()
+    off = _shown(page, "source-mfa-claim", "source-mfa-values")
+    page.click("#source-cancel")
+    page.locator("#source-tokens").get_by_role("button", name="Edit").click()
+    token_only = switch.get_attribute("aria-checked")
+    hidden = _shown(page, *LOGIN_FIELDS, "source-client-file", "source-issuer")
+    page.click("#source-cancel")
+
+    assert (opened_on, token_only) == ("true", "false")
+    assert no_rule == {"source-mfa-claim": True, "source-mfa-values": False}
+    assert rule == {"source-mfa-values": True}
+    assert off == {"source-mfa-claim": False, "source-mfa-values": False}
+    assert not any(hidden.values()), hidden
+
+
+def test_the_session_timeouts_save_through_the_confirmation(page):
+    """A timeout change shows Unsaved, Was and Undo, and saves after the
+    confirmation names it as old → new. The Settings page and its menu hold
+    no Sessions section (#2671)."""
+    page.goto("/sign-in")
+    field = page.locator("#timeout-sessions\\.idle_minutes")
+    field.wait_for()
+    page.wait_for_load_state("networkidle")
+    field.fill("15")
+    state = page.locator("#state-sessions\\.idle_minutes").inner_text().split()
+    assert page.locator("#change-count").inner_text() == "1 unsaved change"
+    page.get_by_role("button", name="Undo: Idle timeout").click()
+    assert page.locator("#save-bar").is_hidden()
+    field.fill("15")
+    page.click("#save-changes")
+    dialog = confirmation(page)
+    lines = dialog.locator("li").all_inner_texts()
+    dialog.get_by_role("button", name="Save").click()
+    page.locator("#save-status").get_by_text("Saved.").wait_for()
+    page.reload()
+    field.wait_for()
+    page.wait_for_load_state("networkidle")
+    saved = field.input_value()
+    page.goto("/settings")
+    page.wait_for_selector(".settings-section")
+    sections = page.locator(".settings-section").evaluate_all(
+        "(all) => all.map((section) => section.id)"
+    )
+    menu = page.locator("#admin-menu a").evaluate_all(
+        "(all) => all.map((link) => link.getAttribute('href'))"
+    )
+
+    assert state[:2] == ["Unsaved", "Was"]
+    assert lines == ["Idle timeout: the default, 60 minutes → 15 minutes"]
+    assert saved == "15"
+    assert "sessions" not in sections
+    assert "/settings#sessions" not in menu
+    assert "/sign-in" in menu
+
+
+def test_a_refused_timeout_shows_the_message_of_the_check(page):
+    """The check refuses a value outside its range, and the save bar shows the
+    words of the server once, with the label of the row."""
+    page.goto("/sign-in")
+    field = page.locator("#timeout-sessions\\.lifetime_hours")
+    field.wait_for()
+    page.wait_for_load_state("networkidle")
+    field.fill("25")
+    page.click("#save-changes")
+    page.locator("#save-errors li").first.wait_for()
+    shown = page.locator("#save-errors li").all_inner_texts()
+
+    assert shown == ["Lifetime must be a whole number of hours from 1 to 24"]
+
+
+def test_the_old_identity_sources_path_opens_the_sign_in_page(page):
+    page.goto("/identity-sources")
+    page.wait_for_url("**/sign-in")
+    assert page.locator("h1").inner_text() == "Sign-in"
+    current = page.locator('#admin-menu a[aria-current="page"]')
+    assert current.inner_text() == "Sign-in"
+
+
+def test_the_sign_in_page_draws_each_source_as_text(browser, tiers, monkeypatch):
     """A source name, a client ID, an issuer and a group mapping that spell
     markup stay text, and the page shows the source as waiting for its test
     login. The name of a source that logs people in stays text on the login
@@ -10435,7 +10671,7 @@ def test_the_identity_sources_page_draws_each_source_as_text(
             .model_copy(update={"end_session": "https://idp.test/logout"})
             .model_dump_json(),
         )
-        opened.goto("/identity-sources")
+        opened.goto("/sign-in")
         opened.wait_for_selector("#sources li#source-hostile")
         opened.wait_for_load_state("networkidle")
         issuer = '#source-hostile dt:text-is("Issuer") + dd'
@@ -10443,9 +10679,9 @@ def test_the_identity_sources_page_draws_each_source_as_text(
         shows_as_text(
             opened,
             {
-                issuer: "the issuer on /identity-sources",
-                mapping: "the group mapping on /identity-sources",
-                "#source-hostile": "a source name and a client ID on /identity-sources",
+                issuer: "the issuer on /sign-in",
+                mapping: "the group mapping on /sign-in",
+                "#source-hostile": "a source name and a client ID on /sign-in",
             },
         )
         assert opened.inner_text(issuer) == HOSTILE_ISSUER
@@ -10502,7 +10738,7 @@ def _setup_step(page) -> tuple[str, int, str]:
 def test_the_setup_asks_which_source_logs_other_people_in(browser, tiers, second):
     """After "Skip" or a second passkey, the setup asks which source logs
     other people in. The passkey choice keeps the passkey source on, and the
-    OIDC choice turns it off and opens the Identity sources page (ADR 0154)."""
+    OIDC choice turns it off and opens the Sign-in page (ADR 0154)."""
     from dataclasses import replace
     from urllib.parse import urlsplit
 
@@ -10586,7 +10822,7 @@ def test_the_setup_asks_which_source_logs_other_people_in(browser, tiers, second
             assert in_thread(passkey_source_on()) is True
         else:
             opened.get_by_role("button", name="An OIDC provider").click()
-            opened.wait_for_url("**/identity-sources")
+            opened.wait_for_url("**/sign-in")
             assert in_thread(passkey_source_on()) is False
     finally:
         context.close()

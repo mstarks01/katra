@@ -128,7 +128,7 @@ class TestTheTestLogin:
             client, provider, source_id, groups=["katra-admins"], acr="urn:gold"
         )
         assert answer.status_code == 303
-        assert answer.headers["location"] == f"/identity-sources#{source_id}"
+        assert answer.headers["location"] == f"/sign-in#{source_id}"
         [row] = oidc_rows(store)
         assert row.confirmed_at is not None
         assert row.enabled is False
@@ -224,8 +224,8 @@ class TestTheTestLogin:
                 issuer=None,
                 client_secret="",
                 client_id=None,
+                logs_people_in=False,
                 api_audience="katra-api",
-                admits="open",
             ),
             headers=SAME_ORIGIN,
         )
@@ -268,9 +268,8 @@ class TestTheTestLogin:
                 issuer=None,
                 client_secret="",
                 client_id=None,
+                logs_people_in=False,
                 api_audience="katra-api",
-                group_claim="groups",
-                group_roles={"katra-admins": "administrator"},
             ),
             headers=SAME_ORIGIN,
         )
@@ -307,6 +306,7 @@ class TestOneSourceForPeople:
         made = add_source(
             client,
             issuer=ISSUER,
+            logs_people_in=False,
             client_id=None,
             client_secret=None,
             api_audience="katra-api",
