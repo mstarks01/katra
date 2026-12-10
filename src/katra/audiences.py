@@ -29,17 +29,25 @@ from datetime import UTC, datetime
 from typing import Any, Literal
 from uuid import uuid4
 
-from sqlalchemy import delete, insert, select, update
+from sqlalchemy import delete, func, insert, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncConnection
 
-from katra.account_model import Audience, FrameworkAccess, TeamView
+from katra.account_model import (
+    MAX_TEAM_MEMBERS,
+    MAX_TEAMS,
+    Audience,
+    FrameworkAccess,
+    TeamView,
+)
 from katra.account_rows import Transaction, lock_install, sql_tables
 from katra.audit import Actor, AuditEntry, AuditEvent, AuditRow
 from katra.audit_records import append
 
 #: Why the store refuses a change of a Team or an audience.
-AudienceRefusal = Literal["no-team", "no-account", "name-in-use"]
+AudienceRefusal = Literal[
+    "no-team", "no-account", "name-in-use", "team-limit", "member-limit"
+]
 
 #: The changes of the restrictions of one save, by framework name: the new
 #: audience of a restriction, or ``None`` to remove the restriction.
@@ -274,12 +282,19 @@ class AudienceStore:
     async def make_team(
         self, name: str, actor: Actor
     ) -> tuple[str, list[AuditRow]] | AudienceRefusal:
-        """Make a Team with no member, and give its ID."""
+        """Make a Team with no member, and give its ID. The count and the
+        insert share one transaction under the lock of the ``install`` row, so
+        two makes at once cannot pass :data:`~katra.account_model.MAX_TEAMS`."""
         t = sql_tables()
         team_id = str(uuid4())
         try:
             async with self._transaction(writes=True) as connection:
                 await lock_install(connection)
+                held = await connection.scalar(
+                    select(func.count()).select_from(t.teams)
+                )
+                if (held or 0) >= MAX_TEAMS:
+                    return "team-limit"
                 await connection.execute(
                     insert(t.teams).values(
                         id=team_id, name=name, created_at=datetime.now(UTC)
@@ -324,7 +339,9 @@ class AudienceStore:
         self, team_id: str, owner_id: str, actor: Actor
     ) -> list[AuditRow] | AudienceRefusal:
         """Put the account ``owner_id``, a person or a Machine Account, in the
-        Team ``team_id``."""
+        Team ``team_id``. The count and the insert share one transaction under
+        the lock of the ``install`` row, so two adds at once cannot pass
+        :data:`~katra.account_model.MAX_TEAM_MEMBERS`."""
         t = sql_tables()
         async with self._transaction(writes=True) as connection:
             await lock_install(connection)
@@ -340,6 +357,13 @@ class AudienceStore:
             )
             if held is not None:
                 return []
+            members = await connection.scalar(
+                select(func.count())
+                .select_from(t.team_members)
+                .where(t.team_members.c.team_id == team_id)
+            )
+            if (members or 0) >= MAX_TEAM_MEMBERS:
+                return "member-limit"
             await connection.execute(
                 insert(t.team_members).values(team_id=team_id, owner_id=owner_id)
             )

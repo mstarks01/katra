@@ -203,11 +203,16 @@
         option.value = row.owner_id;
         pick.append(option);
       });
+      // A refused add, such as a full Team, shows on the row of the Team.
+      const problem = node("div", undefined, "problem");
+      problem.id = `team-problem-${team.id}`;
+      problem.setAttribute("role", "alert");
+      problem.hidden = true;
       const add = (ownerId) => write(`/teams/${path(team.id, "members", ownerId)}`, {method: "PUT"},
-        "teams-problem", "The account was not added.", () => add(ownerId));
+        problem.id, "The account was not added.", () => add(ownerId));
       const adding = node("div", undefined, "actions");
       adding.append(pick, button("Add", () => add(pick.value)));
-      members.append(adding);
+      members.append(adding, problem);
     }
 
     const frameworks = node("td");

@@ -21,6 +21,8 @@ from sqlalchemy import delete, select, update
 
 from katra.account_model import (
     LAST_USE_INTERVAL,
+    MAX_TEAM_MEMBERS,
+    MAX_TEAMS,
     Actor,
     Audience,
     FrameworkAccess,
@@ -42,12 +44,15 @@ from katra.sql_store import api_keys as api_keys_table
 from katra.sql_store import audit_records as audit_records_table
 from tests.factories import (
     SEEDING_BUDGET,
+    WEB_OWNER,
     admit,
     in_thread,
     memory_store,
     sample_selection,
     seed_account,
     seed_login,
+    seed_members,
+    seed_teams,
     wait_until_ended,
 )
 from tests.oidc_provider import ENDPOINTS, ISSUER
@@ -705,6 +710,27 @@ class TestATeam:
         again = client.post("/teams", json={"name": "Payments"}, headers=SAME_ORIGIN)
         assert again.status_code == 409
 
+    def test_the_last_team_under_the_limit_is_made_and_the_next_is_a_409(self, web):
+        client, store = web
+        asyncio.run(seed_teams(store, MAX_TEAMS - 1))
+        make_team(client)
+        refused = client.post("/teams", json={"name": "One more"}, headers=SAME_ORIGIN)
+        assert refused.status_code == 409
+        assert f"at most {MAX_TEAMS} Teams" in refused.json()["message"]
+        assert len(client.get("/teams/list").json()["teams"]) == MAX_TEAMS
+
+    def test_the_last_member_under_the_limit_is_added_and_the_next_is_a_409(self, web):
+        client, store = web
+        team = make_team(client)
+        asyncio.run(seed_members(store, team, MAX_TEAM_MEMBERS - 1))
+        add_member(client, team, WEB_OWNER)
+        asyncio.run(seed_account(store, MEMBER))
+        refused = client.put(f"/teams/{team}/members/{MEMBER}", headers=SAME_ORIGIN)
+        assert refused.status_code == 409
+        assert f"at most {MAX_TEAM_MEMBERS} accounts" in refused.json()["message"]
+        [listed] = client.get("/teams/list").json()["teams"]
+        assert len(listed["members"]) == MAX_TEAM_MEMBERS
+
     @pytest.mark.parametrize("name", ["", "a\nb", "x" * 201])
     def test_a_name_that_is_not_a_plain_line_is_a_400(self, web, name):
         client, _ = web
@@ -795,6 +821,43 @@ class TestTwoChangesAtOnce:
         assert [len(written) for written in set_both] == [1, 1]
         assert sorted(len(written) for written in add_both) == [0, 1]
         assert team.members == (MEMBER,)
+
+    @pytest.mark.parametrize(
+        "database", ["sqlite", pytest.param("postgres", marks=pytest.mark.postgres)]
+    )
+    def test_two_writes_at_once_cannot_pass_a_limit_together(self, tmp_path, database):
+        from katra.store_backends import build_store
+        from tests.sql_stores import postgres_env, sql_env
+
+        env = {"sqlite": sql_env, "postgres": postgres_env}[database](tmp_path)
+        store = build_store(env)
+        audiences = store.audiences
+
+        async def at_once():
+            try:
+                await seed_teams(store, MAX_TEAMS - 1)
+                await seed_members(store, "seed-0", MAX_TEAM_MEMBERS - 1)
+                for owner_id in (MEMBER, WEB_OWNER):
+                    await seed_account(store, owner_id)
+                made = await asyncio.gather(
+                    *(audiences.make_team(name, Actor()) for name in ("A", "B"))
+                )
+                added = await asyncio.gather(
+                    *(
+                        audiences.add_member("seed-0", owner_id, Actor())
+                        for owner_id in (MEMBER, WEB_OWNER)
+                    )
+                )
+                return made, added, await audiences.teams()
+            finally:
+                await store.close()
+
+        made, added, teams = in_thread(at_once())
+        assert sum(result == "team-limit" for result in made) == 1
+        assert sum(result == "member-limit" for result in added) == 1
+        assert len(teams) == MAX_TEAMS
+        [seeded] = [team for team in teams if team.id == "seed-0"]
+        assert len(seeded.members) == MAX_TEAM_MEMBERS
 
     @pytest.mark.postgres
     def test_a_key_issue_and_a_member_add_of_one_machine_account_both_land(

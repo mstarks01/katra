@@ -1195,7 +1195,11 @@ members. "Create a Team" makes a Team with no member. Each row of a Team
 renames the Team and adds and removes accounts. Its **Frameworks** column
 names each framework whose audience holds the Team, with a link to the section
 of that framework on the Frameworks page. A Team can hold a person
-and a Machine Account, and an account can be in more than one Team. "Delete
+and a Machine Account, and an account can be in more than one Team. A
+Deployment holds at most 100 Teams (`MAX_TEAMS`), and a Team holds at most 500
+accounts (`MAX_TEAM_MEMBERS`). The store refuses a make or an add that goes
+over a limit. The form shows a refused make, and the row of the Team shows a
+refused add, each with the limit. "Delete
 the Team" opens a dialog that lists each framework whose audience the delete
 changes. The delete runs only when you confirm it. The accounts and their work
 stay.

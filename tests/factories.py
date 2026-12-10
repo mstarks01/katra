@@ -413,6 +413,57 @@ async def seed_account(
             )
 
 
+async def seed_teams(store: Any, count: int) -> None:
+    """Write ``count`` Teams with no member straight to the rows, named
+    ``Seed 0`` and on, with the IDs ``seed-0`` and on."""
+    from sqlalchemy import insert
+
+    from katra.sql_store import teams as teams_table
+
+    async with store._transaction(writes=True) as connection:
+        await connection.execute(
+            insert(teams_table),
+            [
+                {
+                    "id": f"seed-{n}",
+                    "name": f"Seed {n}",
+                    "created_at": datetime.now(UTC),
+                }
+                for n in range(count)
+            ],
+        )
+
+
+async def seed_members(store: Any, team_id: str, count: int) -> None:
+    """Write ``count`` new accounts straight to the rows, and put each in the
+    Team ``team_id``."""
+    from sqlalchemy import insert
+
+    from katra.sql_store import accounts as accounts_table
+    from katra.sql_store import team_members as team_members_table
+
+    owners = [f"seed-account-{n}" for n in range(count)]
+    async with store._transaction(writes=True) as connection:
+        await connection.execute(
+            insert(accounts_table),
+            [
+                {
+                    "owner_id": owner,
+                    "kind": "person",
+                    "role": "member",
+                    "name": owner,
+                    "made_by_recovery": False,
+                    "created_at": datetime.now(UTC),
+                }
+                for owner in owners
+            ],
+        )
+        await connection.execute(
+            insert(team_members_table),
+            [{"team_id": team_id, "owner_id": owner} for owner in owners],
+        )
+
+
 #: The owner ID of the account that each web app test client logs in as
 #: (``tests/conftest.py``).
 WEB_OWNER = "operator"

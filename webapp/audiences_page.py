@@ -11,7 +11,13 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, ConfigDict
 
-from katra.account_model import MAX_ACCOUNT_NAME_CHARS, Account, TeamName
+from katra.account_model import (
+    MAX_ACCOUNT_NAME_CHARS,
+    MAX_TEAM_MEMBERS,
+    MAX_TEAMS,
+    Account,
+    TeamName,
+)
 from katra.audiences import AudienceRefusal
 from katra.audit import emit
 from katra.authorization import caller_of
@@ -32,6 +38,17 @@ REFUSED: dict[AudienceRefusal, tuple[int, str]] = {
     "no-team": (404, "No Team has this ID."),
     "no-account": (404, "No account has this ID."),
     "name-in-use": (409, "Another Team has this name. Choose another name."),
+    "team-limit": (
+        409,
+        f"The Deployment holds at most {MAX_TEAMS} Teams. Delete a Team first.",
+    ),
+    "member-limit": (
+        409,
+        (
+            f"A Team holds at most {MAX_TEAM_MEMBERS} accounts."
+            " Remove an account from the Team first."
+        ),
+    ),
 }
 
 _NAME_RULE = (

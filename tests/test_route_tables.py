@@ -433,6 +433,7 @@ def test_a_refusal_with_no_client_address_writes_no_row():
         ("_PASSKEY_REFUSED", "PasskeyRefusal"),
         ("_PASSKEY_ADD_REFUSED", "PasskeyAddRefusal"),
         ("_SOURCE_REFUSED", "SourceRefusal"),
+        ("REFUSED", "AudienceRefusal"),
     ],
 )
 def test_each_table_answers_for_its_closed_set(table, closed):
@@ -441,9 +442,10 @@ def test_each_table_answers_for_its_closed_set(table, closed):
 
     from katra import account_model, accounts, authorization, rate_limit
     from katra.accounts import AccountRefusal
+    from katra.audiences import AudienceRefusal
     from katra.identity_sources import SourceRefusal
     from katra.passkeys import PasskeyAddRefusal, PasskeyRefusal
-    from webapp import accounts_page, identity_sources
+    from webapp import accounts_page, audiences_page, identity_sources
     from webapp import login as web_login
 
     homes = {
@@ -456,6 +458,7 @@ def test_each_table_answers_for_its_closed_set(table, closed):
         "_PASSKEY_REFUSED": accounts_page,
         "_PASSKEY_ADD_REFUSED": web_login,
         "_SOURCE_REFUSED": identity_sources,
+        "REFUSED": audiences_page,
     }
     sets = {
         "TargetKind": account_model.TargetKind,
@@ -465,6 +468,7 @@ def test_each_table_answers_for_its_closed_set(table, closed):
         "PasskeyRefusal": PasskeyRefusal,
         "PasskeyAddRefusal": PasskeyAddRefusal,
         "SourceRefusal": SourceRefusal,
+        "AudienceRefusal": AudienceRefusal,
     }
     assert set(getattr(homes[table], table)) == set(get_args(sets[closed]))
 

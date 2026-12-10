@@ -63,6 +63,10 @@ RECENT_LOGIN_PROMPT = timedelta(minutes=5)
 MAX_PASSKEY_NAME_CHARS = 100
 #: How many API Keys one Machine Account holds (ADR 0151).
 MAX_API_KEYS = 2
+#: How many Teams one Deployment holds.
+MAX_TEAMS = 100
+#: How many accounts one Team holds.
+MAX_TEAM_MEMBERS = 500
 #: The lives in days that an administrator can give an API Key, and the
 #: default (ADR 0151).
 KeyDays = Literal[30, 90, 365]
