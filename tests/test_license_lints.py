@@ -182,6 +182,16 @@ THIRD_PARTY: dict[str, ThirdPartyWork] = {
         # anywhere else, and `tests/test_emoji.py` holds the file to its digest.
         upstream_text=None,
     ),
+    "axe-core 4.14.1": ThirdPartyWork(
+        upstream_license="MPL-2.0",
+        # MPL-2.0 applies to each file, so the unchanged files keep it, and
+        # the tests that run the script stay Apache-2.0.
+        files_carry="MPL-2.0",
+        governed=("tests/axe",),
+        # Code, not prose; `tests/test_accessibility.py` holds the script to
+        # its digest.
+        upstream_text=None,
+    ),
 }
 
 #: SPDX fragments that put a condition on the code this repo distributes.

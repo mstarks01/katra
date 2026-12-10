@@ -70,7 +70,7 @@
           <button type="button" id="filter-person" aria-pressed="false">People</button>
           <button type="button" id="filter-machine" aria-pressed="false">Machine Accounts</button>
         </div>
-        <div class="table-wrap table-scroll">
+        <div class="table-wrap table-scroll" role="region" aria-label="Accounts" tabindex="0">
           <table class="accounts">
             <thead><tr><th scope="col">Name</th><th scope="col">Kind</th><th scope="col">Role</th><th scope="col">Teams</th><th scope="col">Marks</th><th scope="col">API Keys</th></tr></thead>
             <tbody id="accounts-list"></tbody>
@@ -85,7 +85,7 @@
         </div>
         <div id="teams-problem" class="problem" role="alert" hidden></div>
         <p id="teams-empty" class="muted" hidden>No Team exists yet.</p>
-        <div class="table-wrap table-scroll">
+        <div class="table-wrap table-scroll" role="region" aria-label="Teams" tabindex="0">
           <table class="accounts">
             <thead><tr><th scope="col">Team</th><th scope="col">Members</th><th scope="col">Frameworks</th><th scope="col">Actions</th></tr></thead>
             <tbody id="teams"></tbody>
@@ -95,7 +95,7 @@
       <section id="panel-invitations" role="tabpanel" aria-labelledby="tab-invitations" tabindex="0" hidden>
         <div id="invitations-problem" class="problem" role="alert" hidden></div>
         <p id="invitations-empty" class="muted" hidden>No open invitation.</p>
-        <div class="table-wrap table-scroll">
+        <div class="table-wrap table-scroll" role="region" aria-label="Invitations" tabindex="0">
           <table class="accounts">
             <thead><tr><th scope="col">Note</th><th scope="col">Role</th><th scope="col">Made by</th><th scope="col">Expires</th><th scope="col">Actions</th></tr></thead>
             <tbody id="invitations"></tbody>
