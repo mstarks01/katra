@@ -2347,7 +2347,7 @@ def test_a_settings_save_from_the_vertex_rows_shows_its_status_in_view(
     assert stored(store).values["KATRA_VERTEX_PROJECT"] == "my-project-123"
 
 
-def test_a_link_in_the_save_bar_brings_its_row_above_the_bar_on_a_phone(
+def test_a_link_in_the_save_bar_brings_its_row_above_the_dock_on_a_phone(
     browser, tmp_path
 ):
     """At 390 px the save dock covers the bottom of the window. The page keeps

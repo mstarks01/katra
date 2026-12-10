@@ -1087,6 +1087,7 @@ are Deployment Settings. A changed value shows "Unsaved", "Was <old value>"
 and Undo, and waits in the save bar. **Check and save** runs the check of a
 Settings save, which writes nothing, and then the confirmation of each change
 as old → new. The save writes the values and the revision, or writes nothing.
+After a save, the message "Saved" shows at the bottom of the window.
 A value that the process environment sets shows "Set by the environment" and
 its variable, and the field is disabled. The section reads the settings rows,
 so it works while the Deployment does not load.
@@ -1245,7 +1246,8 @@ engine is empty. The path `/framework-access` also opens this page.
 
 Each change on the Frameworks page waits in the save bar, with "Unsaved", the
 saved value and Undo. "Check and save" runs a check that writes nothing, then
-shows each change as old → new. The save writes the carried frameworks and
+shows each change as old → new. After a save, the message "Saved" shows at
+the bottom of the window. The save writes the carried frameworks and
 each restriction in one transaction, or writes nothing (ADR 0171). A save that
 changes the carried frameworks also needs the permission to change the
 Settings, and it runs the check of a Settings save. The process environment
@@ -1480,8 +1482,7 @@ Change a value, and the save bar shows at the bottom of the window. It names
 each unsaved change as a link to its row, and the Settings menu shows the count
 of unsaved changes of each section. The bar shows only while a change waits.
 After a save, the message "Saved" shows at the bottom of the window. A row
-that a link or the focus reaches stops above the bar and the message. The
-Sign-in and Frameworks pages show their "Saved" message in the same place.
+that a link or the focus reaches stops above the bar and the message.
 "Discard" drops each change. "Reset to shipped" on a value from this page
 deletes its row, so the shipped value applies again. A value from the process
 environment cannot change here: unset the variable first.

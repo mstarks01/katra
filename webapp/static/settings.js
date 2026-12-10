@@ -1174,7 +1174,6 @@ function discard() {
   invalidNumbers.clear();
   chosenOverrides.clear();
   document.getElementById("save-errors").hidden = true;
-  document.getElementById("save-status").hidden = true;
   render();
 }
 
