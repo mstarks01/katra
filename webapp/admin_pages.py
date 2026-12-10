@@ -7,7 +7,7 @@ from datetime import timedelta
 from pathlib import Path
 
 from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse, Response
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from katra.account_model import SESSION_IDLE_VAR, SESSION_LIFETIME_VAR, SessionTimeouts
 from katra.account_tables import AccountTables
@@ -36,7 +36,6 @@ _ACCOUNTS_PAGE = (Path(__file__).parent / "accounts.html").read_text(encoding="u
 _SIGN_IN_PAGE = (Path(__file__).parent / "sign_in.html").read_text(encoding="utf-8")
 _ACCOUNT_PAGE = (Path(__file__).parent / "account.html").read_text(encoding="utf-8")
 _AUDIT_PAGE = (Path(__file__).parent / "audit.html").read_text(encoding="utf-8")
-_TEAMS_PAGE = (Path(__file__).parent / "teams.html").read_text(encoding="utf-8")
 _FRAMEWORKS_PAGE = (Path(__file__).parent / "frameworks.html").read_text(
     encoding="utf-8"
 )
@@ -56,8 +55,7 @@ ADMIN_MENU: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = (
     (
         "People and access",
         (
-            ("Accounts", "/accounts"),
-            ("Teams", "/teams"),
+            ("Accounts and Teams", "/accounts"),
             ("Sign-in", SIGN_IN_PATH),
             ("Frameworks", FRAMEWORKS_PATH),
         ),
@@ -211,8 +209,10 @@ def add_admin_page_routes(app: FastAPI, cell: Cell, gate: Access) -> None:
 
     @app.get("/accounts", response_class=HTMLResponse)
     async def accounts_page(request: Request) -> Response:
-        """The Accounts page: each account, and the API Keys of each Machine
-        Account (ADRs 0146, 0151)."""
+        """The Accounts and Teams page, in three tabs: each account with the
+        API Keys of each Machine Account (ADRs 0146, 0151), each Team (ADR
+        0148), and the open Invitations (ADR 0137). The page reads them from
+        ``/accounts/list`` and ``/teams/list``."""
         return response(
             shown(
                 await admin_page(
@@ -227,6 +227,11 @@ def add_admin_page_routes(app: FastAPI, cell: Cell, gate: Access) -> None:
                 request,
             )
         )
+
+    @app.get("/teams")
+    async def teams_page() -> Response:
+        """``/teams`` leads to the Teams tab of the Accounts and Teams page."""
+        return RedirectResponse("/accounts?tab=teams", status_code=308)
 
     @app.get("/audit", response_class=HTMLResponse)
     async def audit_page(request: Request) -> Response:
@@ -258,24 +263,6 @@ def add_admin_page_routes(app: FastAPI, cell: Cell, gate: Access) -> None:
                     "leave_guard.js",
                     "account.js",
                     owner=escape(owner_id),
-                ),
-                request,
-            )
-        )
-
-    @app.get("/teams", response_class=HTMLResponse)
-    async def teams_page(request: Request) -> Response:
-        """The Teams page: each Team and its members (ADR 0148)."""
-        return response(
-            shown(
-                await admin_page(
-                    _TEAMS_PAGE,
-                    "/teams",
-                    "passkey.js",
-                    "recent_login.js",
-                    "confirm_dialog.js",
-                    "leave_guard.js",
-                    "teams.js",
                 ),
                 request,
             )

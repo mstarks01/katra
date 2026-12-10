@@ -371,12 +371,14 @@ def test_settings_is_the_last_entry_and_the_theme_at_the_foot(page):
 
 def test_an_administration_page_shows_the_settings_menu_beside_its_content(page):
     """The Settings menu sits at the left of the content and marks its page,
-    and the sidebar marks Settings. On a narrow screen the menu stacks above
-    the content."""
+    and the sidebar marks Settings. ``/teams`` opens the Teams tab. On a
+    narrow screen the menu stacks above the content."""
     page.set_viewport_size({"width": 1280, "height": 800})
     page.goto("/teams")
+    page.wait_for_url("**/accounts?tab=teams")
+    assert page.get_attribute("#tab-teams", "aria-selected") == "true"
     menu = page.get_by_role("navigation", name="Settings pages")
-    assert menu.locator('[aria-current="page"]').inner_text() == "Teams"
+    assert menu.locator('[aria-current="page"]').inner_text() == "Accounts and Teams"
     assert page.get_attribute("#settings-nav", "aria-current") == "page"
     beside, content = menu.bounding_box(), page.locator("main").bounding_box()
     assert beside and content
@@ -2306,7 +2308,7 @@ def _new_team_name(page) -> None:
 def _team_rename(page) -> None:
     page.fill("#team-name", "Payments")
     page.click("#team-create")
-    page.locator("#teams section input").fill("Billing")
+    page.locator("#teams input").fill("Billing")
 
 
 def _account_limit(page) -> None:
@@ -2315,6 +2317,10 @@ def _account_limit(page) -> None:
 
 def _account_role(page) -> None:
     page.select_option("#role", "member")
+
+
+def _account_role_back(page) -> None:
+    page.select_option("#role", "administrator")
 
 
 def _restriction(page) -> None:
@@ -2341,14 +2347,16 @@ def _machine_account(page) -> None:
 
 
 #: Each administration page that holds unsaved input, with the step that makes
-#: one change, the step that saves or drops it, and whether a link stays
-#: reachable while the change waits. A change in a modal dialog blocks each
-#: link of the page, so only the browser warning applies there.
+#: one change, the button that saves or drops it (or the step that undoes it),
+#: and whether a link stays reachable while the change waits. The only
+#: administrator cannot save the member role, so that change is undone. A
+#: change in a modal dialog blocks each link of the page, so only the browser
+#: warning applies there.
 GUARDED_PAGES = {
-    "a new Team name": ("/teams", _new_team_name, "#team-create", True),
-    "a Team rename": ("/teams", _team_rename, "#teams section button", True),
+    "a new Team name": ("/accounts?tab=teams", _new_team_name, "#team-create", True),
+    "a Team rename": ("/accounts?tab=teams", _team_rename, "#teams button", True),
     "an account limit": ("/accounts/operator", _account_limit, "#limits-save", True),
-    "an account role": ("/accounts/operator", _account_role, "#role-save", True),
+    "an account role": ("/accounts/operator", _account_role, _account_role_back, True),
     "a restriction": ("/frameworks", _restriction, "#discard-changes", True),
     "an OIDC source": ("/sign-in", _source_form, "#source-cancel", False),
     "a session timeout": ("/sign-in", _session_timeout, "#discard-changes", True),
@@ -2380,7 +2388,10 @@ def test_each_administration_page_asks_before_it_drops_a_change(
         dialog = confirmation(page)
         dialog.get_by_role("button", name="Stay").click()
         stayed = page.url
-    page.locator(end).first.click()
+    if callable(end):
+        end(page)
+    else:
+        page.locator(end).first.click()
     page.wait_for_load_state("networkidle")
     page.wait_for_function("() => window.leaveWarnings === 0")
     audit.click()
@@ -9176,7 +9187,7 @@ def test_a_member_s_hostile_fields_run_no_script_on_an_administrator_s_pages(
         saved(page)
 
         app.state.test_session = admin
-        page.goto("/teams")
+        page.goto("/accounts")
         made = page.evaluate(
             """async ([name, framework]) => {
               const send = {"Content-Type": "application/json"};
@@ -9192,7 +9203,7 @@ def test_a_member_s_hostile_fields_run_no_script_on_an_administrator_s_pages(
         )
         assert made == 200
         for path, ready in (
-            ("/teams", "#teams section"),
+            ("/accounts?tab=teams", "#teams tr"),
             ("/frameworks", "#frameworks .audience-entry"),
             ("/accounts", "#accounts-list tr"),
             ("/accounts/bob", "#account:not([hidden])"),
@@ -9411,7 +9422,7 @@ def test_a_page_with_a_recent_login_write_asks_for_the_login_at_open(
         ("/accounts", "#accounts-list tr"),
         ("/accounts/operator", "#account:not([hidden])"),
         ("/settings", "#settings-sections [data-key]"),
-        ("/teams", "#teams p"),
+        ("/accounts?tab=teams", "#teams-empty"),
         ("/frameworks", "#frameworks section"),
     ):
         page.goto(path)
@@ -9438,21 +9449,43 @@ def test_a_refused_change_asks_for_the_login_and_then_passes(account_pages):
     page, _, accounts = account_pages
     _a_passkey_in_the_browser(page, accounts)
     _logged_in_minutes_ago(accounts, 20)
-    page.goto("/teams")
-    page.wait_for_selector("#teams p")
+    page.goto("/accounts?tab=teams")
+    page.wait_for_selector("#teams-empty")
     confirm = page.get_by_role("button", name="Confirm your login")
     confirm.wait_for()
 
     page.fill("#team-name", "Red")
     page.get_by_role("button", name="Create a Team").click()
     page.get_by_text("This change needs a recent login.").wait_for()
-    assert page.locator("#teams .card").count() == 0
+    assert page.locator("#teams tr").count() == 0
     confirm.click()
 
-    page.wait_for_selector("#teams .card h2")
-    assert page.inner_text("#teams .card h2") == "Red"
+    page.wait_for_selector("#teams tr strong")
+    assert page.inner_text("#teams tr strong") == "Red"
     assert confirm.is_hidden()
     assert page.input_value("#team-name") == ""
+
+
+def test_a_dialog_write_sent_again_after_the_confirm_shows_its_refusal(
+    account_pages,
+):
+    """A refused write of a dialog closes the dialog and offers the confirm.
+    The confirm opens the dialog again and sends the write again, so a second
+    refusal shows beside the fields."""
+    page, _, accounts = account_pages
+    _a_passkey_in_the_browser(page, accounts)
+    _logged_in_minutes_ago(accounts, 20)
+    page.goto("/accounts")
+    page.wait_for_selector("#accounts-list tr")
+    confirm = page.get_by_role("button", name="Confirm your login")
+    page.click("#machine-button")
+    page.click("#machine-save")
+    page.get_by_text("This change needs a recent login.").wait_for()
+    assert page.locator("#machine-dialog").is_hidden()
+    confirm.click()
+    page.locator("#machine-problem").wait_for()
+    assert page.locator("#machine-dialog").is_visible()
+    assert "name" in page.inner_text("#machine-problem")
 
 
 def test_a_refused_settings_save_keeps_the_changes_and_saves_after_the_confirm(
@@ -9702,6 +9735,42 @@ def test_an_administrator_deletes_an_account_after_the_typed_job_count(
     assert "bob" not in [
         account.owner_id for account in in_thread(accounts.all_accounts())
     ]
+
+
+def test_a_refused_write_on_the_account_page_keeps_the_typed_values(account_pages):
+    """A refused role and a refused limit keep each typed value, show the
+    refusal in the card of the field and mark the field. A save that passes
+    keeps a typed value of another card."""
+    page, _, _ = account_pages
+    page.goto("/accounts/operator")
+    page.wait_for_selector("#account:not([hidden])")
+    page.select_option("#role", "member")
+    page.click("#role-save")
+    page.locator("#role-problem").wait_for()
+    assert "no administrator could log in" in page.inner_text("#role-problem")
+    assert page.input_value("#role") == "member"
+    assert page.get_attribute("#role", "aria-invalid") == "true"
+
+    page.fill("#limit-running", "500")
+    page.fill("#limit-jobs", "7")
+    page.click("#limits-save")
+    page.locator("#limits-problem").wait_for()
+    assert page.locator("#role-problem").is_hidden()
+    assert [
+        page.input_value(field) for field in ("#role", "#limit-running", "#limit-jobs")
+    ] == ["member", "500", "7"]
+    assert page.get_attribute("#limit-running", "aria-invalid") == "true"
+    assert page.get_attribute("#limit-jobs", "aria-invalid") is None
+    assert page.get_attribute("#role", "aria-invalid") is None
+
+    page.fill("#limit-running", "3")
+    page.click("#limits-save")
+    page.wait_for_function(
+        "() => document.querySelector('#limit-running').defaultValue === '3'"
+    )
+    assert page.locator("#limits-problem").is_hidden()
+    assert page.input_value("#role") == "member"
+    assert page.input_value("#limit-jobs") == "7"
 
 
 def test_the_link_code_page_lists_the_old_passkeys_checked(account_pages):
@@ -10169,22 +10238,70 @@ def test_the_old_framework_access_path_opens_the_frameworks_page(page):
     assert current.inner_text() == "Frameworks"
 
 
-def test_the_teams_page_lists_the_frameworks_that_a_delete_changes(page):
-    """ADR 0148: before a Team delete, the page lists each framework whose
-    audience the delete changes. The framework stays restricted."""
+def test_the_tabs_of_the_accounts_page_work_by_keyboard_and_keep_a_reload(page):
+    """The ARIA tabs pattern: an arrow key, Home and End move the selection
+    and the focus, and only the selected tab is in the tab order. The URL
+    holds the tab, so a reload keeps it."""
+    from urllib.parse import urlsplit
+
+    page.goto("/accounts")
+    page.wait_for_selector("#accounts-list tr")
+    accounts = page.locator("#accounts-list tr").count()
+    tabs = page.get_by_role("tab")
+    assert tabs.all_inner_texts() == [
+        f"Accounts ({accounts})",
+        "Teams (0)",
+        "Invitations (0)",
+    ]
+
+    def selected() -> tuple[str, str, list[str]]:
+        tab = page.locator('[role=tab][aria-selected="true"]')
+        panel = page.locator(f"#{tab.get_attribute('aria-controls')}")
+        assert panel.is_visible()
+        focus = page.evaluate("document.activeElement.id")
+        order = page.eval_on_selector_all(
+            "[role=tab]", "tabs => tabs.filter(t => t.tabIndex === 0).map(t => t.id)"
+        )
+        assert order == [tab.get_attribute("id")]
+        return tab.get_attribute("id"), focus, urlsplit(page.url).query
+
+    page.locator("#tab-accounts").focus()
+    page.keyboard.press("ArrowRight")
+    assert selected() == ("tab-teams", "tab-teams", "tab=teams")
+    page.keyboard.press("End")
+    assert selected() == ("tab-invitations", "tab-invitations", "tab=invitations")
+    page.keyboard.press("ArrowRight")
+    assert selected() == ("tab-accounts", "tab-accounts", "")
+    page.keyboard.press("ArrowLeft")
+    page.reload()
+    page.wait_for_selector("#accounts-list tr", state="attached")
+    assert page.get_attribute("#tab-invitations", "aria-selected") == "true"
+    assert page.locator("#invitations-empty").is_visible()
+    page.locator("#tab-invitations").focus()
+    page.keyboard.press("Home")
+    assert selected() == ("tab-accounts", "tab-accounts", "")
+
+
+def test_the_teams_tab_lists_the_frameworks_that_a_delete_changes(page):
+    """ADR 0148: the Teams tab names each framework whose audience names a
+    Team, with a link to its section of the Frameworks page. Before a Team
+    delete, the page lists each such framework. The framework stays
+    restricted."""
     name = CARRIED[-1]
-    page.goto("/teams")
+    page.goto("/accounts?tab=teams")
     page.fill("#team-name", "Payments")
     page.click("#team-create")
-    team = page.locator("#teams section", has=page.locator("h2", has_text="Payments"))
+    team = page.locator("#teams tr", has=page.locator("strong", has_text="Payments"))
     team.get_by_role("button", name="Add").click()
-    team.locator(".row").wait_for()
+    team.locator(".members li").wait_for()
     team_id = page.evaluate(
         """async () => (await (await fetch("/teams/list")).json()).teams[0].id"""
     )
     status = page.evaluate(SAVE_ACCESS, [name, {"teams": [team_id], "accounts": []}])
     assert status == 200
     page.reload()
+    link = team.get_by_role("link", name=name)
+    assert link.get_attribute("href") == f"/frameworks#framework-{name}"
     team.get_by_role("button", name="Delete the Team").click()
     dialog = confirmation(page)
     assert dialog.locator("h2").inner_text() == "Delete “Payments”?"
@@ -10625,7 +10742,7 @@ def test_the_sign_in_page_draws_each_source_as_text(browser, tiers, monkeypatch)
     markup stay text, and the page shows the source as waiting for its test
     login. The name of a source that logs people in stays text on the login
     page, the Invitation page and the logged-out page, and an Invitation note
-    stays text on the Accounts page. While the passkey source is off, the
+    stays text on the Accounts and Teams page. While the passkey source is off, the
     Accounts list marks the passkey administrator."""
     from datetime import UTC, datetime
 
@@ -10698,7 +10815,7 @@ def test_the_sign_in_page_draws_each_source_as_text(browser, tiers, monkeypatch)
             headers={"Sec-Fetch-Site": "same-origin"},
         )
         assert made.status == 201, made.text()
-        opened.goto("/accounts")
+        opened.goto("/accounts?tab=invitations")
         opened.wait_for_selector("#invitations button")
         shows_as_text(opened, {"#invitations": "an Invitation note on /accounts"})
         link = made.json()["link"]

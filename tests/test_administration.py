@@ -270,7 +270,7 @@ class TestAnInvitation:
         assert len(rows(store, select(accounts_table.c.owner_id))) == 1
 
     def test_the_page_reads_its_limits_from_the_list(self, web):
-        """The Accounts page names the life of an Invitation and the
+        """The Accounts and Teams page names the life of an Invitation and the
         recent-login window from the values that the list sends."""
         client, _ = web
         listed = client.get("/accounts/list").json()
@@ -373,7 +373,6 @@ ADMIN_PAGES = {
     "/settings": None,
     "/accounts": "/accounts",
     "/accounts/operator": "/accounts",
-    "/teams": "/teams",
     "/sign-in": "/sign-in",
     "/frameworks": "/frameworks",
     "/audit": "/audit",
@@ -405,6 +404,15 @@ def test_each_entry_of_the_settings_menu_has_a_page():
     pages = {path for path in paths if "#" not in path}
     assert pages == {current for current in ADMIN_PAGES.values() if current}
     assert {path.partition("#")[0] for path in paths - pages} == {"/settings"}
+
+
+def test_teams_leads_to_the_teams_tab(web):
+    client, _ = web
+    moved = client.get("/teams", follow_redirects=False)
+    assert (moved.status_code, moved.headers["location"]) == (
+        308,
+        "/accounts?tab=teams",
+    )
 
 
 def test_the_settings_menu_refuses_a_path_with_no_entry():

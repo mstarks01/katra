@@ -67,7 +67,7 @@ MAX_API_KEYS = 2
 #: default (ADR 0151).
 KeyDays = Literal[30, 90, 365]
 DEFAULT_KEY_DAYS: KeyDays = 90
-#: The Accounts page lists each key that expires within this time (ADR 0151).
+#: The Accounts and Teams page lists each key that expires within this time (ADR 0151).
 KEY_WARNING = timedelta(days=14)
 #: The start of each API Key. ``/v1`` tells a key from a JWT by it.
 API_KEY_PREFIX = "katra_api_"
@@ -492,7 +492,7 @@ class OidcLogin:
 
 @dataclass(frozen=True)
 class InvitationView:
-    """One open Invitation as the Accounts page shows it: never its code.
+    """One open Invitation as the Accounts and Teams page shows it: never its code.
     The digest of the code is its ID."""
 
     digest: str
@@ -631,7 +631,7 @@ class FrameworkAccess:
 
 @dataclass(frozen=True)
 class TeamView:
-    """One Team as the Teams page shows it."""
+    """One Team as the Accounts and Teams page shows it."""
 
     id: str
     name: str
@@ -675,7 +675,7 @@ class IssuedKey:
 
 @dataclass(frozen=True)
 class KeyView:
-    """One API Key as the Accounts page shows it: never the key itself."""
+    """One API Key as the Accounts and Teams page shows it: never the key itself."""
 
     id: str
     owner_id: str

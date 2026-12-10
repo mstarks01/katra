@@ -241,7 +241,7 @@ PERMISSIONS: dict[Permission, PermissionRow] = {
 #: (ADR 0151): the roles that can change an identity source, so an install
 #: with an OIDC source keeps a way to change its sources that does not
 #: depend on the provider. The rule of an Invitation, the SQL rule of a way
-#: in and the Accounts page read it.
+#: in and the Accounts and Teams page read it.
 PASSKEY_SOURCE_OFF_ROLES: frozenset[Role] = PERMISSIONS["identity_sources.change"].roles
 
 #: The roles that run each carried framework (ADR 0148): the roles that can

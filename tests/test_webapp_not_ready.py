@@ -108,13 +108,13 @@ class TestAMember:
 
 class TestAnAdministrator:
     @pytest.mark.parametrize(
-        "path", ["/settings", "/accounts", "/audit", "/teams", "/frameworks"]
+        "path", ["/settings", "/accounts", "/audit", "/frameworks"]
     )
     def test_gets_the_pages_that_read_only_the_store(self, empty, path):
         assert html(empty, path).status_code == 200
 
     @pytest.mark.parametrize(
-        "path", ["/accounts", "/accounts/someone", "/audit", "/teams", "/frameworks"]
+        "path", ["/accounts", "/accounts/someone", "/audit", "/frameworks"]
     )
     def test_an_administration_page_has_the_banner_to_the_settings_page(
         self, empty, path

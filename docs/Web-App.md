@@ -367,8 +367,8 @@ Settings page.
 
 - An `administrator` gets the diagnostic page on each work page (`/`,
   `/files`, `/controls` and `/report/{id}`). The administrator gets the
-  Settings page, the Accounts page, the page of one account, the Audit page,
-  the Teams page and the Frameworks page. The Frameworks page reads the
+  Settings page, the Accounts and Teams page, the page of one account, the
+  Audit page and the Frameworks page. The Frameworks page reads the
   carried frameworks from the settings rows, so you can repair them there.
   Each of these pages except Settings shows a banner that links to the
   Settings page.
@@ -790,14 +790,21 @@ open again lists `controls_used` from its own copy, with the state
 not complete yet, it ended with no report (failed, stopped or rejected), or
 the certification gate withholds its report.
 
-## The Accounts page
+## The Accounts and Teams page
 
-**Accounts** lists each account of the install with its kind, its role and its
-marks: "Disabled", and "Made by a recovery" for an account that a
-`KATRA_RECOVERY` setup made. A kind filter above the list shows All, People
-or Machine Accounts, and each button gives the count of its kind. Each name
-opens the page of its account. Only an administrator sees the link and opens
-the page (ADR 0149).
+**Accounts and Teams** (`/accounts`) has three tabs: **Accounts**, **Teams**
+and **Invitations**. Each tab shows its count. The arrow keys, Home and End
+move between the tabs. The URL holds the tab that is open, as `?tab=teams` or
+`?tab=invitations`, so a reload and a link open the same tab. The path
+`/teams` opens the Teams tab. "Invite a person" and "Create a Machine
+Account" are at the top of the page.
+
+The **Accounts** tab lists each account of the install with its kind, its
+role, its Teams and its marks: "Disabled", and "Made by a recovery" for an
+account that a `KATRA_RECOVERY` setup made. A kind filter above the list shows
+All, People or Machine Accounts, and each button gives the count of its kind.
+Each name opens the page of its account. Only an administrator sees the link
+and opens the page (ADR 0149).
 
 **Invite a person** makes an Invitation with a role, `member` or
 `administrator`, and an optional note that only administrators see. It needs
@@ -805,7 +812,7 @@ a login in the last 15 minutes. The page shows the link once, with "Copy":
 send it to the person. The link works once, for 7 days, and the service keeps
 only a digest of its code. The person opens the link, gives their own name and
 makes a passkey, and the service makes the account in the same step. The
-**Invitations** list shows each open Invitation with the account that made
+**Invitations** tab shows each open Invitation with the account that made
 it. "Revoke" asks you to confirm, then deletes the Invitation with no recent
 login. A change of the
 role of an account, its disable and its delete revoke each open Invitation and
@@ -856,6 +863,10 @@ the delete come last.
 - **Role.** "Save the role" gives the account the `administrator` or the
   `member` role. It needs a login in the last 15 minutes, and it applies at
   the account's next request. A Machine Account always has the `member` role.
+- **A refused save.** A refused save of the role or the limits keeps the
+  values that you typed. The page shows the refusal in the card of the field
+  and marks the field. A save that passes keeps the values that you typed in
+  another card.
 - **Identities and passkeys.** "Remove" asks you to confirm, then removes a
   passkey of the account and ends each session that the passkey started. The administrator
   guard below applies, and no other rule does: an administrator can remove
@@ -1174,9 +1185,11 @@ record. See [Audit retention](HTTP-API.md#audit-retention).
 Each framework is open to every account. An administrator can restrict a
 framework to an audience of Teams and accounts (ADR 0148).
 
-**Teams** lists each Team with its members. "Create a Team" makes a Team with
-no member, and each Team card renames the Team, adds and removes accounts, and
-names the frameworks whose audience holds the Team. A Team can hold a person
+The **Teams** tab of the Accounts and Teams page lists each Team with its
+members. "Create a Team" makes a Team with no member. Each row of a Team
+renames the Team and adds and removes accounts. Its **Frameworks** column
+names each framework whose audience holds the Team, with a link to the section
+of that framework on the Frameworks page. A Team can hold a person
 and a Machine Account, and an account can be in more than one Team. "Delete
 the Team" opens a dialog that lists each framework whose audience the delete
 changes. The delete runs only when you confirm it. The accounts and their work
@@ -1200,7 +1213,7 @@ Settings, and it runs the check of a Settings save. The process environment
 can set the carried frameworks: then the switches are locked and show the
 variable.
 
-Each change on the Teams page and on the Frameworks page needs a login in the
+Each change on the Teams tab and on the Frameworks page needs a login in the
 last 15 minutes.
 
 These rules apply:
@@ -1642,7 +1655,8 @@ Each administration page shows the Settings menu at the left of its content.
 The menu has three groups. **Deployment** holds one entry for each section
 of the Settings page: **Models**, **Vendor access**, **Analysis**,
 **Limits** and **Environment**. **People and access** holds
-**Accounts**, **Teams**, **Sign-in** and **Frameworks**.
+**Accounts and Teams**, **Sign-in** and **Frameworks**. The page of one
+account marks **Accounts and Teams**.
 **Records** holds **Audit**. The menu marks the page that is open. On the
 Settings page it marks the section in view, and it shows the count of unsaved
 changes of each section. The sidebar marks Settings. On a narrow screen the

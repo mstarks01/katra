@@ -1,4 +1,4 @@
-"""The routes of the Teams page (ADR 0148).
+"""The routes of the Teams tab of the Accounts and Teams page (ADR 0148).
 
 Each route checks a permission of the ``install`` scope (ADR 0149),
 ``teams.read`` or ``teams.change``. Each change writes an Audit Record in the
@@ -16,7 +16,7 @@ from katra.audiences import AudienceRefusal
 from katra.audit import emit
 from katra.authorization import caller_of
 from webapp.accounts_page import MAX_ACCOUNTS_BODY_BYTES, answer_change
-from webapp.login import access, recent_login_fields
+from webapp.login import access
 from webapp.page import json_message, model_body
 
 
@@ -47,12 +47,12 @@ def account_row(account: Account) -> dict[str, object]:
 
 
 def add_audience_routes(app: FastAPI) -> None:
-    """Add the JSON routes of the Teams page to ``app``."""
+    """Add the JSON routes of the Teams tab to ``app``."""
 
     @app.get("/teams/list")
     async def team_list(request: Request) -> Response:
         """Each Team with its members and the frameworks whose audience names
-        it, and each account that a Team can hold, a Machine Account too."""
+        it."""
         gate = access(request)
         restrictions = await gate.audiences.restrictions()
         return JSONResponse(
@@ -70,12 +70,6 @@ def add_audience_routes(app: FastAPI) -> None:
                     }
                     for team in await gate.audiences.teams()
                 ],
-                "accounts": [
-                    account_row(account)
-                    for account in await gate.tables.accounts.all_accounts()
-                ],
-                "max_name_chars": MAX_ACCOUNT_NAME_CHARS,
-                **recent_login_fields(caller_of(request)),
             }
         )
 

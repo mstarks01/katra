@@ -9,9 +9,11 @@ a free place to the oldest waiting job at its start, every
 from __future__ import annotations
 
 import asyncio
+import re
 from collections import defaultdict
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Literal
 
 import pytest
@@ -20,7 +22,7 @@ from sqlalchemy import update
 
 from katra import job_answers
 from katra.account_model import Actor
-from katra.budgets import LimitOverride
+from katra.budgets import MAX_KEPT_JOBS, LimitOverride
 from katra.jobs import ACCOUNT_DISABLED_MESSAGE
 from katra.sql_store import accounts as accounts_table
 from katra.sql_store import controls as controls_table
@@ -258,7 +260,21 @@ def set_limits(client, owner_id: str, **limits):
     return client.put(f"/accounts/{owner_id}/limits", json=limits, headers=SAME_ORIGIN)
 
 
+#: The scripts of the web app.
+STATIC = Path(__file__).resolve().parents[1] / "webapp/static"
+
+
 class TestALimitOverrideOnThePage:
+    def test_the_page_has_one_field_for_each_limit(self):
+        """The table ``limitFields`` of the page of one account names each
+        limit of a Limit Override, so a save sends each limit."""
+        script = (STATIC / "account.js").read_text(encoding="utf-8")
+        table = script[script.index("const limitFields = {") :]
+        table = table[: table.index("};")]
+        assert set(re.findall(r"(\w+): \"limit-", table)) == set(
+            LimitOverride.model_fields
+        )
+
     def test_an_administrator_sets_and_clears_it_with_an_audit_record(self, web):
         client, store = web
         admin = client.cookies[SESSION_COOKIE]
@@ -271,6 +287,12 @@ class TestALimitOverrideOnThePage:
             "max_tokens_per_window": None,
             "max_running_jobs": 5,
             "max_kept_jobs": None,
+        }
+        assert detail["limit_ranges"] == {
+            "max_jobs_per_window": {"min": 1, "max": 100_000},
+            "max_tokens_per_window": {"min": 1, "max": 10**12},
+            "max_running_jobs": {"min": 1, "max": 100},
+            "max_kept_jobs": {"min": 1, "max": MAX_KEPT_JOBS},
         }
         assert "limits_changed" in events(store)
         assert set_limits(client, "bob").json() == {"changed": True}

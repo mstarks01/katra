@@ -1035,6 +1035,18 @@ summary:hover {
   justify-content:flex-end;
   gap:10px
 }
+/* A row of controls that wraps on a narrow screen. */
+.actions {
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px;
+  align-items:center
+}
+/* A field that a check or a refusal marks. */
+:is(input,select,textarea)[aria-invalid=true] {
+  border-color:var(--error);
+  background:var(--error-bg)
+}
 /* The heading of a page, with the action that creates an item of its list at
    the right end. The action goes under the heading on a narrow screen. */
 .page-head {

@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Accounts · Katra</title>
+<title>Accounts and Teams · Katra</title>
 <script nonce="__CSP_NONCE__"><!--theme--></script>
 <style nonce="__CSP_NONCE__"><!--workspace_style-->
   .table-wrap { margin-top:16px; }
   table.accounts { display:table; width:100%; border-collapse:collapse; font-size:14px; }
   table.accounts th, table.accounts td { text-align:left; padding:8px; border-bottom:1px solid var(--line); vertical-align:top; }
-  table.accounts td.name { overflow-wrap:anywhere; }
+  table.accounts td { overflow-wrap:anywhere; }
   .notice { border-left:3px solid var(--accent); background:var(--soft); padding:10px 14px; margin:12px 0; border-radius:4px; }
   .keys { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:6px; }
   .keys .expiring, .keys .expired { color:var(--error); font-weight:600; }
@@ -17,12 +17,17 @@
   .new-key { display:flex; flex-wrap:wrap; gap:8px; margin-top:8px; }
   .new-key input { flex:1 1 24rem; min-width:0; font-family:ui-monospace, monospace; font-size:13px; }
   dialog.machine input[type=text], dialog.invite input[type=text] { width:100%; }
-  .filters { display:flex; flex-wrap:wrap; gap:8px; }
-  .filters { margin-top:12px; }
+  .filters { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
   .filters button[aria-pressed=true] { border-color:var(--accent); font-weight:600; }
   .tag { display:inline-block; font-size:12px; font-weight:600; padding:2px 8px; border-radius:999px; background:var(--soft); margin:2px 4px 2px 0; }
-  .invitations { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:6px; }
-  .invitations li { display:flex; flex-wrap:wrap; gap:6px 14px; align-items:center; overflow-wrap:anywhere; }
+  .tabs { display:flex; flex-wrap:wrap; gap:4px; border-bottom:1px solid var(--line); margin-top:20px; }
+  .tabs [role=tab] { border:0; border-radius:0; background:none; padding:10px 14px; margin-bottom:-1px; border-bottom:2px solid transparent; color:var(--muted); font-weight:500; min-height:44px; }
+  .tabs [role=tab][aria-selected=true] { color:var(--text); border-bottom-color:var(--accent); font-weight:600; }
+  [role=tabpanel] { padding-top:4px; }
+  .actions input[type=text] { flex:1 1 10rem; min-width:0; }
+  .members { list-style:none; margin:0 0 8px; padding:0; display:flex; flex-direction:column; gap:4px; }
+  .members li { display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px; }
+  .new-team { margin-top:16px; max-width:36rem; }
 </style>
 </head>
 <body>
@@ -37,14 +42,14 @@
       <!--banners-->
       <div id="expiring-keys" class="notice" role="status" hidden></div>
       <div class="page-head">
-        <h1>Accounts</h1>
+        <h1>Accounts and Teams</h1>
         <div class="head-actions">
           <button type="button" id="machine-button">Create a Machine Account</button>
           <button type="button" id="invite-button" class="primary">Invite a person</button>
         </div>
       </div>
-      <p class="muted">A Machine Account lets a program, such as a CI pipeline, submit jobs through <code>/v1</code>. It has the member role and no web login. The program sends an API Key as <code>Authorization: Bearer</code>.</p>
-      <div id="accounts-problem" class="problem" role="alert" hidden></div>
+      <p class="muted">A person logs in through a source of the <a href="/sign-in">Sign-in page</a>. A Machine Account lets a program, such as a CI pipeline, submit jobs through <code>/v1</code>. It has the member role and no web login. The program sends an API Key as <code>Authorization: Bearer</code>. A Team is a list of accounts that a restriction of the <a href="/frameworks">Frameworks page</a> can name.</p>
+      <div id="page-problem" class="problem" role="alert" hidden></div>
       <div id="new-invitation" class="notice" role="alert" hidden>
         <strong id="new-invitation-rule">Copy the link now and send it only to the person you invite. Katra shows it only once, and it works once.</strong>
         <div class="new-key"><input type="text" id="new-invitation-value" aria-label="New invitation link" readonly><button type="button" id="new-invitation-copy">Copy</button></div>
@@ -53,20 +58,49 @@
         <strong>Copy the key now. Katra shows it only once and keeps only a digest.</strong>
         <div class="new-key"><input type="text" id="new-key-value" aria-label="New API Key" readonly><button type="button" id="new-key-copy">Copy</button></div>
       </div>
-      <div class="filters" role="group" aria-label="Filter the accounts">
-        <button type="button" id="filter-all" aria-pressed="true">All</button>
-        <button type="button" id="filter-person" aria-pressed="false">People</button>
-        <button type="button" id="filter-machine" aria-pressed="false">Machine Accounts</button>
+      <div class="tabs" role="tablist" aria-label="Accounts and Teams">
+        <button type="button" role="tab" id="tab-accounts" aria-controls="panel-accounts" aria-selected="true">Accounts</button>
+        <button type="button" role="tab" id="tab-teams" aria-controls="panel-teams" aria-selected="false" tabindex="-1">Teams</button>
+        <button type="button" role="tab" id="tab-invitations" aria-controls="panel-invitations" aria-selected="false" tabindex="-1">Invitations</button>
       </div>
-      <div class="table-wrap table-scroll">
-        <table class="accounts">
-          <thead><tr><th scope="col">Name</th><th scope="col">Kind</th><th scope="col">Role</th><th scope="col">Marks</th><th scope="col">API Keys</th></tr></thead>
-          <tbody id="accounts-list"></tbody>
-        </table>
-      </div>
-      <section aria-labelledby="invitations-heading">
-        <h2 id="invitations-heading">Invitations</h2>
-        <ul id="invitations" class="invitations"></ul>
+      <section id="panel-accounts" role="tabpanel" aria-labelledby="tab-accounts" tabindex="0">
+        <div id="accounts-problem" class="problem" role="alert" hidden></div>
+        <div class="filters" role="group" aria-label="Filter the accounts">
+          <button type="button" id="filter-all" aria-pressed="true">All</button>
+          <button type="button" id="filter-person" aria-pressed="false">People</button>
+          <button type="button" id="filter-machine" aria-pressed="false">Machine Accounts</button>
+        </div>
+        <div class="table-wrap table-scroll">
+          <table class="accounts">
+            <thead><tr><th scope="col">Name</th><th scope="col">Kind</th><th scope="col">Role</th><th scope="col">Teams</th><th scope="col">Marks</th><th scope="col">API Keys</th></tr></thead>
+            <tbody id="accounts-list"></tbody>
+          </table>
+        </div>
+      </section>
+      <section id="panel-teams" role="tabpanel" aria-labelledby="tab-teams" tabindex="0" hidden>
+        <div class="actions new-team">
+          <label class="sr-only" for="team-name">Name of a new Team</label>
+          <input type="text" id="team-name" autocomplete="off" placeholder="Name of a new Team">
+          <button type="button" id="team-create">Create a Team</button>
+        </div>
+        <div id="teams-problem" class="problem" role="alert" hidden></div>
+        <p id="teams-empty" class="muted" hidden>No Team exists yet.</p>
+        <div class="table-wrap table-scroll">
+          <table class="accounts">
+            <thead><tr><th scope="col">Team</th><th scope="col">Members</th><th scope="col">Frameworks</th><th scope="col">Actions</th></tr></thead>
+            <tbody id="teams"></tbody>
+          </table>
+        </div>
+      </section>
+      <section id="panel-invitations" role="tabpanel" aria-labelledby="tab-invitations" tabindex="0" hidden>
+        <div id="invitations-problem" class="problem" role="alert" hidden></div>
+        <p id="invitations-empty" class="muted" hidden>No open invitation.</p>
+        <div class="table-wrap table-scroll">
+          <table class="accounts">
+            <thead><tr><th scope="col">Note</th><th scope="col">Role</th><th scope="col">Made by</th><th scope="col">Expires</th><th scope="col">Actions</th></tr></thead>
+            <tbody id="invitations"></tbody>
+          </table>
+        </div>
       </section>
       <dialog id="invite-dialog" class="invite" aria-labelledby="invite-heading">
         <h2 id="invite-heading">Invite a person</h2>

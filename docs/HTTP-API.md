@@ -416,15 +416,15 @@ other credential is a JWT (ADR 0151).
 
 ### API Keys
 
-An administrator makes a Machine Account and its API Keys on the Accounts page
-of the web app. A key is `katra_api_` and 52 lowercase base32 characters, 256
+An administrator makes a Machine Account and its API Keys on the Accounts and
+Teams page of the web app. A key is `katra_api_` and 52 lowercase base32 characters, 256
 random bits. The page shows a new key once. The service stores only the
 SHA-256 of the key and its last 4 characters as a hint, and writes no key to a
 URL, a cookie or a log line.
 
 A Machine Account holds at most 2 keys, so a program can move to a new key
 before an administrator revokes the first key. Each key expires 30, 90 or 365
-days after the administrator makes it. The Accounts page lists each valid key
+days after the administrator makes it. The Accounts and Teams page lists each valid key
 that expires in the next 14 days.
 
 | Key | Answer |

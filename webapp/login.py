@@ -212,7 +212,8 @@ _FORM_READING_ROUTES: tuple[tuple[str, str], ...] = (
 )
 
 
-#: The method, the path and the verb of each route of the Teams page.
+#: The method, the path and the verb of each route of the Teams tab of the
+#: Accounts and Teams page, and of ``/teams``, which leads to the tab.
 _TEAM_ROUTES: tuple[tuple[str, str, Verb], ...] = (
     ("GET", "/teams", "read"),
     ("GET", "/teams/list", "read"),

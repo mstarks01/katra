@@ -1,8 +1,10 @@
-"""Offline checks of the Accounts script: the class of a key's expiry, the
-rows that show API Keys, and the list of open Invitations."""
+"""Offline checks of the script of the Accounts and Teams page: the class of a
+key's expiry, the rows that show API Keys, the Teams of each account, the list
+of open Invitations, and the tabs."""
 
 from __future__ import annotations
 
+import json
 import shutil
 import subprocess
 from pathlib import Path
@@ -11,16 +13,20 @@ import pytest
 
 STATIC = Path(__file__).resolve().parents[1] / "webapp/static"
 
-#: A stand-in for the DOM that the Accounts script reads, and a ``fetch`` that
-#: answers ``/accounts/list`` with ``listed``.
+#: A stand-in for the DOM that the script reads, a ``fetch`` that answers
+#: ``/accounts/list`` with ``listed`` and ``/teams/list`` with ``teamed``, and
+#: a location that holds the query ``search``.
 _HARNESS = r"""
 const fs = require("fs");
 const assert = require("assert");
 class Node {
   constructor(tag) {
     this.tag = tag; this.children = []; this.textContent = ""; this.className = "";
-    this.value = ""; this.hidden = false; this.disabled = false; this.listeners = {};
+    this.value = ""; this.defaultValue = ""; this.hidden = false; this.disabled = false;
+    this.listeners = {}; this.dataset = {}; this.tabIndex = 0;
   }
+  focus() { globalThis.focused = this.tag; }
+  querySelectorAll() { return []; }
   append(...children) { this.children.push(...children); }
   prepend(...children) { this.children.unshift(...children); }
   replaceChildren(...children) { this.children = []; this.append(...children); }
@@ -31,6 +37,12 @@ const ids = {};
 // The listeners of leave_guard.js on the window and the document.
 globalThis.addEventListener = () => {};
 globalThis.removeEventListener = () => {};
+globalThis.HTMLSelectElement = class {};
+globalThis.location = { href: `https://katra.test/accounts${search}`, search };
+globalThis.history = {
+  state: null,
+  replaceState: (state, title, url) => { location.search = new URL(url).search; },
+};
 globalThis.document = {
   addEventListener: () => {},
   getElementById: (id) => (ids[id] ??= new Node(id)),
@@ -53,7 +65,15 @@ const listed = {
   ],
   key_days: [30, 90, 365], default_key_days: 90, max_keys: 2, warning_days: 14,
 };
-globalThis.fetch = async () => ({ ok: true, json: async () => listed });
+const teamed = {
+  teams: [
+    { id: "t1", name: "AppSec", members: ["person"], frameworks: ["asvs"] },
+    { id: "t2", name: "<b>Ops</b>", members: ["person", "bot"], frameworks: [] },
+  ],
+};
+globalThis.fetch = async (url) => ({
+  ok: true, json: async () => (url === "/teams/list" ? teamed : listed),
+});
 const spans = (node) => [
   ...(node.tag === "span" ? [node] : []),
   ...node.children.filter((child) => typeof child === "object").flatMap(spans),
@@ -62,16 +82,17 @@ eval(process.argv.slice(1).map((file) => fs.readFileSync(file, "utf8")).join("\n
 """
 
 
-def _run(body: str) -> None:
-    """Run the Accounts script in node over :data:`_HARNESS`, then ``body``."""
+def _run(body: str, search: str = "") -> None:
+    """Run the script in node over :data:`_HARNESS`, at the query ``search``,
+    then ``body``."""
     node = shutil.which("node")
     if node is None:
-        pytest.skip("node is needed to run the Accounts script")
+        pytest.skip("node is needed to run the script of the Accounts and Teams page")
     result = subprocess.run(
         [
             node,
             "-e",
-            _HARNESS + body,
+            f"const search = {json.dumps(search)};" + _HARNESS + body,
             str(STATIC / "service_answer.js"),
             str(STATIC / "passkey.js"),
             str(STATIC / "recent_login.js"),
@@ -89,9 +110,9 @@ def test_an_expired_key_is_marked_expired_and_not_expiring():
     _run(r"""
 setImmediate(() => {
   const [person, bot] = ids["accounts-list"].children;
-  assert.deepStrictEqual(spans(person.children[4]), []);
+  assert.deepStrictEqual(spans(person.children[5]), []);
   const marked = Object.fromEntries(
-    spans(bot.children[4]).filter((span) => span.textContent.startsWith("expire"))
+    spans(bot.children[5]).filter((span) => span.textContent.startsWith("expire"))
       .map((span) => [span.textContent.split(" ")[0], span.className]));
   assert.deepStrictEqual(marked, { expired: "expired", expires: "expiring" });
   assert.deepStrictEqual(
@@ -106,9 +127,10 @@ def test_an_invitation_shows_its_note_as_text_and_its_role():
 setImmediate(() => {
   const [line] = ids["invitations"].children;
   const [note, role, maker] = line.children;
-  assert.deepStrictEqual([note.tag, note.textContent], ["strong", "<img src=x>"]);
+  const [strong] = note.children;
+  assert.deepStrictEqual([strong.tag, strong.textContent], ["strong", "<img src=x>"]);
   assert.strictEqual(role.textContent, "member");
-  assert.strictEqual(maker.textContent, "made by <b>Ada</b>");
+  assert.strictEqual(maker.textContent, "<b>Ada</b>");
   const [person] = ids["accounts-list"].children;
   assert.strictEqual(person.children[0].children[0].href, "/accounts/person");
 });
@@ -133,4 +155,72 @@ setImmediate(() => {
   ids["filter-person"].listeners.click();
   assert.deepStrictEqual(names(), ["Ada"]);
 });
+""")
+
+
+def test_the_accounts_list_names_the_teams_of_each_account():
+    _run(r"""
+setImmediate(() => {
+  const teams = ids["accounts-list"].children.map((row) => row.children[3].textContent);
+  assert.deepStrictEqual(teams, ["AppSec, <b>Ops</b>", "<b>Ops</b>"]);
+  const [appsec, ops] = ids["teams"].children;
+  const [link] = appsec.children[2].children;
+  assert.deepStrictEqual([link.tag, link.textContent, link.href],
+    ["a", "asvs", "/frameworks#framework-asvs"]);
+  assert.strictEqual(ops.children[2].children[0].textContent, "No restriction names this Team.");
+});
+""")
+
+
+def test_each_tab_shows_its_count():
+    _run(r"""
+setImmediate(() => {
+  assert.deepStrictEqual(
+    ["accounts", "teams", "invitations"].map((tab) => ids[`tab-${tab}`].textContent),
+    ["Accounts (2)", "Teams (2)", "Invitations (1)"]);
+});
+""")
+
+
+@pytest.mark.parametrize(
+    ("search", "shown"),
+    [("", "accounts"), ("?tab=teams", "teams"), ("?tab=other", "accounts")],
+)
+def test_the_query_selects_the_tab(search, shown):
+    """The query ``tab`` selects a tab; a name of no tab selects the first."""
+    _run(
+        rf"""
+const tabs = ["accounts", "teams", "invitations"];
+assert.deepStrictEqual(tabs.filter((tab) => !ids[`panel-${{tab}}`].hidden), ["{shown}"]);
+assert.deepStrictEqual(
+  tabs.map((tab) => [ids[`tab-${{tab}}`]["aria-selected"], ids[`tab-${{tab}}`].tabIndex]),
+  tabs.map((tab) => (tab === "{shown}" ? ["true", 0] : ["false", -1])));
+""",
+        search,
+    )
+
+
+def test_the_keys_move_between_the_tabs_and_the_url_keeps_the_tab():
+    """The ARIA tabs pattern: an arrow moves to the next or the previous tab,
+    round the ends, and Home and End to the first and the last. The query
+    names each tab but the first."""
+    _run(r"""
+const press = (tab, key) => ids[`tab-${tab}`].listeners.keydown(
+  { key, preventDefault: () => {} });
+const selected = () => ["accounts", "teams", "invitations"]
+  .find((tab) => ids[`tab-${tab}`]["aria-selected"] === "true");
+press("accounts", "ArrowRight");
+assert.deepStrictEqual([selected(), focused, location.search], ["teams", "tab-teams", "?tab=teams"]);
+press("teams", "End");
+assert.deepStrictEqual([selected(), location.search], ["invitations", "?tab=invitations"]);
+press("invitations", "ArrowRight");
+assert.deepStrictEqual([selected(), location.search], ["accounts", ""]);
+press("accounts", "ArrowLeft");
+assert.strictEqual(selected(), "invitations");
+press("invitations", "Home");
+assert.strictEqual(selected(), "accounts");
+press("accounts", "Tab");
+assert.strictEqual(selected(), "accounts");
+ids["tab-teams"].listeners.click();
+assert.strictEqual(selected(), "teams");
 """)
