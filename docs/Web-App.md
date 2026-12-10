@@ -800,7 +800,8 @@ move between the tabs. The URL holds the tab that is open, as `?tab=teams` or
 Account" are at the top of the page. A tab or a filter with no row shows only
 a sentence, such as "No open invitation.", and no table. At a phone width the
 three tabs stay on one line, and each Team shows its facts one under the
-other.
+other. "Delete the Team" has the same place on each Team row at each width. A
+long Team name wraps beside the buttons.
 
 The **Accounts** tab lists each account of the install with its kind, its
 role, its Teams and its marks: "Disabled", and "Made by a recovery" for an
@@ -1153,6 +1154,8 @@ The page opens with the filter of its URL in the form, and sends that query to
 form. A new filter from the form replaces the URL, so a copy of the link opens
 the same list. A record number filter shows that one record, with no default
 start time, and a line above the list names it with a "Clear the filter" link.
+A filter that no Audit Record matches shows only "No record matches the filter.",
+and no table.
 The "From" field shows the default start time, and the form does not send it,
 so the server sets the default for each filter. The event filter lists the
 events in groups by subject, such as "Sign-in and sessions", "Teams" and

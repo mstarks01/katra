@@ -255,7 +255,9 @@
       });
       edit.dataset.part = "edit";
       edit.setAttribute("aria-label", `Edit the name of ${team.name}`);
-      head.append(node("h2", team.name, "team-name"), edit);
+      const title = node("div", undefined, "team-title");
+      title.append(node("h2", team.name, "team-name"), edit);
+      head.append(title);
     }
     head.append(button("Delete the Team", () => deleteTeam(team), "danger"));
 

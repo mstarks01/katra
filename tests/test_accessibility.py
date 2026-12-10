@@ -179,6 +179,10 @@ def _audit_one_record(page) -> None:
     page.wait_for_selector("#audit-one:not([hidden])")
 
 
+def _audit_no_match(page) -> None:
+    page.locator("#audit-empty").wait_for()
+
+
 def _loaded(page) -> None:
     page.wait_for_load_state("networkidle")
 
@@ -209,6 +213,10 @@ STATES: dict[str, tuple[str, Callable[[Page], None]]] = {
     "frameworks, restriction": ("/frameworks", _frameworks_restriction),
     "audit": ("/audit", _audit),
     "audit, one record": ("/audit?record=1", _audit_one_record),
+    "audit, no match": (
+        "/audit?since=2000-01-01T00:00:00Z&until=2000-01-02T00:00:00Z",
+        _audit_no_match,
+    ),
 }
 
 

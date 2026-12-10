@@ -10,7 +10,7 @@
   .filters label { display:flex; flex-direction:column; gap:4px; font-size:13px; }
   .filters input, .filters select { min-width:0; }
   .notice { border-left:3px solid var(--accent); background:var(--soft); padding:10px 14px; margin:12px 0; border-radius:4px; }
-  .table-wrap { margin-top:16px; }
+  .table-wrap, #audit-empty { margin:16px 0 0; }
   table.audit { display:table; width:100%; border-collapse:collapse; font-size:14px; }
   table.audit th, table.audit td { text-align:left; padding:8px; border-bottom:1px solid var(--line); vertical-align:top; }
   table.audit td { overflow-wrap:anywhere; }
@@ -49,7 +49,8 @@
       </form>
       <p id="audit-one" class="notice" role="status" hidden><span id="audit-one-text"></span> <a href="/audit">Clear the filter</a></p>
       <p id="audit-more" class="muted" hidden></p>
-      <div class="table-wrap table-scroll" role="region" aria-label="Audit Records" tabindex="0">
+      <p id="audit-empty" class="muted" hidden>No record matches the filter.</p>
+      <div id="audit-table" class="table-wrap table-scroll" role="region" aria-label="Audit Records" tabindex="0" hidden>
         <table class="audit">
           <thead><tr><th scope="col">Record</th><th scope="col">Time</th><th scope="col">Event</th><th scope="col">Outcome</th><th scope="col">Account</th><th scope="col">Address</th><th scope="col">Target</th><th scope="col">Detail</th></tr></thead>
           <tbody id="audit-list"></tbody>
