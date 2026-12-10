@@ -940,6 +940,16 @@ def source_vendor_breach(first: str, second: str) -> Shared | None:
     return None
 
 
+def selection_env_variables() -> tuple[str, ...]:
+    """Each ``KATRA_MODEL_*`` variable that chooses the vendor or the model of
+    a node: the pair of each tier and the pair of each node of
+    :data:`VARIABLE_OVERRIDE_NODES`."""
+    return (
+        *(var for tier in TIER_NAMES for var in env_vars_for(tier)),
+        *(var for node in VARIABLE_OVERRIDE_NODES for var in node_env_vars_for(node)),
+    )
+
+
 def env_variables() -> tuple[str, ...]:
     """Every ``KATRA_MODEL_*`` override this loader reads.
 
@@ -947,8 +957,7 @@ def env_variables() -> tuple[str, ...]:
     variable under the prefix.
     """
     return (
-        *(var for tier in TIER_NAMES for var in env_vars_for(tier)),
-        *(var for node in VARIABLE_OVERRIDE_NODES for var in node_env_vars_for(node)),
+        *selection_env_variables(),
         REVIEW_INDEPENDENCE_VAR,
         *(credentials_env_var_for(vendor) for vendor in VENDOR_NAMES),
         *(charges_env_var_for(vendor) for vendor in VENDOR_NAMES),

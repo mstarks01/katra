@@ -16,7 +16,7 @@ from typing import get_args
 
 import pytest
 
-from katra import network, sampling
+from katra import model_tiers, network, sampling
 from katra.account_model import session_timeouts
 from katra.claims import FRAMEWORK_NAMES
 from katra.deployment import (
@@ -152,6 +152,16 @@ class TestThePageModule:
                 assert (setting.variable, setting.part) == (var, "nodes")
                 assert setting.mark == "changes"
                 assert "uncertified" in setting.note
+
+    def test_each_row_that_chooses_the_model_of_a_node_uncertifies(self):
+        """A variable that chooses the vendor or the model of a node chooses
+        the route in each fingerprint, so its row uncertifies. Each other
+        variable of the loader chooses no model, so its row does not."""
+        choosing = set(model_tiers.selection_env_variables())
+        by_variable = {setting.variable: setting for setting in SETTINGS.values()}
+
+        for var in model_tiers.env_variables():
+            assert by_variable[var].uncertifies == (var in choosing), var
 
     def test_each_sampling_value_changes_with_a_note(self):
         sampling_keys = {key for key in SETTINGS if key.startswith("sampling.")}
