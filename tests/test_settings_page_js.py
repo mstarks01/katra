@@ -199,16 +199,15 @@ eval(scriptText + `
   assert.strictEqual(changeText(key, null, undefined), null);
   assert(!changeText(key, "a-typed-key", "set").includes("a-typed-key"));
 
-  checked = { uncertified: ["tiers.base.vendor"], key_changes: {}, deletions: [
+  checked = { uncertified: ["tiers.base.vendor"], uncertified_note: "A change can make runs uncertified.", key_changes: {}, deletions: [
     { variable: "KATRA_ANTHROPIC_API_KEY_FILE", label: "Anthropic API key",
       words: "No tier and no override uses Anthropic after this save, so the save deletes the saved Anthropic API key." }] };
-  rowOf("tiers.base.vendor").note = "A change makes each run uncertified.";
   change(rowOf("tiers.base.vendor"), "openai");
   await save();
   const [deleting] = asked;
   const listed = text(deleting.details[0]);
   assert(listed.includes("Base tier vendor: Anthropic → OpenAI"), listed);
-  assert(listed.includes("A change makes each run uncertified."), listed);
+  assert(listed.includes("A change can make runs uncertified."), listed);
   assert(text(deleting.details[1]).includes("No tier and no override uses Anthropic after this save"));
   assert.deepStrictEqual(deleting.checks, ["Delete the saved Anthropic API key"]);
   assert.strictEqual(deleting.action, "Save and delete");

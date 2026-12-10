@@ -48,7 +48,12 @@ from webapp.page import (
     response,
     script_json,
 )
-from webapp.settings_page import ACCESS_WORDS, SETTINGS, warned_keys
+from webapp.settings_page import (
+    ACCESS_WORDS,
+    SETTINGS,
+    UNCERTIFIED_NOTE,
+    warned_keys,
+)
 from webapp.settings_save import (
     MAX_SAVE_BYTES,
     Checked,
@@ -399,9 +404,12 @@ def _refused_save(found: Sequence[Refusal]) -> JSONResponse:
 def checked_answer(checked: Checked) -> dict[str, Any]:
     """The answer of a check that passed: the effects of its changes, and for
     each stored key that the save deletes, its variable, its label and the
-    sentence that the confirmation shows (:func:`deletion_words`)."""
+    sentence that the confirmation shows (:func:`deletion_words`). The words
+    of the "uncertified" effect come with the answer, so the confirmation
+    reads them from the check and not from the rows that the page loaded."""
     return {
         "uncertified": list(checked.uncertified),
+        "uncertified_note": UNCERTIFIED_NOTE,
         "key_changes": checked.key_changes,
         "deletions": [
             {

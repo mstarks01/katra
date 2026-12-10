@@ -1281,7 +1281,9 @@ class WorkStore(JobStore, Protocol):
         read passes over; a :class:`~katra.certification.CertifyResult`; or
         a value that does not parse, on a record of another schema version.
         ``None`` where no completed job holds a certification, or where the
-        newest one does not parse. A resumed job holds the certification that
+        certification or the selection of the newest one does not parse or is
+        ``null``, as on a record of another schema version. A newer completed
+        job with no certification does not hide an older one that has one. A resumed job holds the certification that
         :func:`~katra.certification.combined` made, and the read gives it
         unchanged."""
         ...

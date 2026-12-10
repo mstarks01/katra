@@ -1044,9 +1044,9 @@ class TestTheCheck:
     )
     def test_a_change_warns_where_its_row_uncertifies(self, tmp_path, key):
         """After a certified run, ``uncertified`` holds each change whose
-        :attr:`~webapp.settings_page.Setting.uncertifies` is true, and the
+        row has a scope in :data:`~webapp.settings_page.SCOPES`, and the
         row's note shows for the same rows."""
-        from webapp.settings_page import SETTINGS
+        from webapp.settings_page import SCOPES
 
         app = certified_app(tmp_path)
         values = {
@@ -1064,10 +1064,10 @@ class TestTheCheck:
         checked = check(app.client, changes)
 
         assert checked.status_code == 200, checked.text
-        expected = [changed for changed in changes if SETTINGS[changed].uncertifies]
+        expected = [changed for changed in changes if changed in SCOPES]
         assert checked.json()["uncertified"] == expected
-        assert (key in expected) == SETTINGS[key].uncertifies
-        assert bool(rows_of(app.client)[key]["note"]) == SETTINGS[key].uncertifies
+        assert (key in expected) == (key in SCOPES)
+        assert bool(rows_of(app.client)[key]["note"]) == (key in SCOPES)
 
     @pytest.mark.parametrize(
         "changes",

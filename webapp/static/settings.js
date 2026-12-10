@@ -20,8 +20,8 @@ const chosenOverrides = new Set();
 let saving = false;
 
 // What the last draw made: the state line of each row, the number field of
-// each numeric row, each block that the search filters, and each warning of a
-// part with the part.
+// each numeric row, each block that the search filters, and the warning of
+// each part that has one, beside its part.
 const stateLines = new Map();
 const numberFields = new Map();
 let searchable = [];
@@ -1039,13 +1039,12 @@ function changeText(row, value, keyChange) {
 // and its new value, and beside it the effect that the check found; then each
 // stored key that the save deletes, which the person ticks before the save
 // runs. The page states only the effects in the answer of the check; the
-// words of "uncertified" are the row's own note. The server gives the note and
-// the "uncertified" keys by one rule, so both show or neither shows.
+// words of "uncertified" come with the answer of the check.
 function confirmSave(sentChanges, sentRemovals, checked) {
   const uncertified = new Set(checked.uncertified);
   const items = [...sentChanges].map(([key, value]) => [key, changeText(rowOf(key), value, checked.key_changes[key])])
     .filter(([, text]) => text !== null)
-    .map(([key, text]) => h("li", {}, text, uncertified.has(key) ? h("small", { class: "hint effect" }, rowOf(key).note) : null));
+    .map(([key, text]) => h("li", {}, text, uncertified.has(key) ? h("small", { class: "hint effect" }, checked.uncertified_note) : null));
   for (const key of sentRemovals) items.push(h("li", {}, "Remove the line ", h("code", {}, key)));
   const deletes = checked.deletions.length > 0;
   return confirmAction({

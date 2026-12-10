@@ -247,8 +247,9 @@ def settings_view(
     ``stored`` is the settings rows of one revision, and ``keys`` the keys
     that this instance loaded. Each row of ``warned`` has the note of
     :data:`~webapp.settings_page.UNCERTIFIED_NOTE`
-    (:func:`~webapp.settings_page.warned_keys`), and each other row none. ``reset`` is ``None`` where no secret is lost,
-    else the labels of the rows whose keys the reset clears.
+    (:func:`~webapp.settings_page.warned_keys`), and each other row none.
+    ``reset`` is ``None`` where no secret is lost, else the labels of the rows
+    whose keys the reset clears.
     """
     page = _known(stored.values)
     merged = _merged(process_env, page)

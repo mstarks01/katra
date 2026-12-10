@@ -30,6 +30,7 @@ from katra.deployment import (
     ConfigPaths,
     identity_env_variables,
 )
+from katra.graph import tier_node_by_graph_node
 from katra.jobs import NewestCertification
 from katra.model_tiers import (
     LLM_NODES,
@@ -58,6 +59,7 @@ from webapp.settings_page import (
     PARTS,
     SCOPES,
     SETTINGS,
+    Scope,
     pass_setting_key,
     warned_keys,
 )
@@ -165,29 +167,25 @@ class TestThePageModule:
                 setting = SETTINGS[f"nodes.{node}.{field}"]
                 assert (setting.variable, setting.part) == (var, "nodes")
                 assert setting.mark == "changes"
-                assert setting.uncertifies
+                assert SCOPES[f"nodes.{node}.{field}"] == Scope("node", node)
 
-    def test_each_row_whose_variable_moves_the_identity_uncertifies(self):
+    def test_each_row_whose_variable_moves_the_identity_has_a_scope(self):
         """A variable that chooses a model, sets a sampling value or switches
-        an optional pass can move the Execution Identity, so its row
-        uncertifies. Each other variable of the Deployment does not."""
+        an optional pass can move the Execution Identity, so its row has a
+        scope. Each other variable of the Deployment has none."""
         moving = set(identity_env_variables())
-        by_variable = {setting.variable: setting for setting in SETTINGS.values()}
+        scoped = {SETTINGS[key].variable for key in SCOPES}
 
         assert moving <= set(deployment_variables())
-        for var in deployment_variables():
-            assert by_variable[var].uncertifies == (var in moving), var
-
-    def test_each_row_that_uncertifies_has_a_scope(self):
-        uncertifying = {key for key, setting in SETTINGS.items() if setting.uncertifies}
-        assert set(SCOPES) == uncertifying
+        assert scoped == moving
+        assert len(SCOPES) == len(moving)
 
     def test_each_sampling_value_changes_with_a_note(self):
         sampling_keys = {key for key in SETTINGS if key.startswith("sampling.")}
         assert len(sampling_keys) == len(sampling.env_variables())
         for key in sampling_keys:
             assert SETTINGS[key].mark == "changes", key
-            assert SETTINGS[key].uncertifies, key
+            assert key in SCOPES, key
 
     def test_review_independence_changes_under_the_node_overrides(self):
         setting = SETTINGS["tiers.review_independence"]
@@ -206,10 +204,9 @@ class TestThePageModule:
         }
         assert set(settings_page.SAMPLING_UNSET) == optional
 
-    def test_a_row_that_uncertifies_is_a_row_the_page_changes(self):
-        for key, setting in SETTINGS.items():
-            if setting.uncertifies:
-                assert setting.mark == "changes", key
+    def test_a_row_with_a_scope_is_a_row_the_page_changes(self):
+        for key in SCOPES:
+            assert SETTINGS[key].mark == "changes", key
 
     def test_the_config_paths_and_the_blessed_fingerprints_are_excluded(self):
         excluded = {
@@ -326,6 +323,8 @@ class TestTheExamples:
 
 #: The graph node of the critic of a run of STRIDE, on the ``strong`` tier.
 STRONG_NODE = "critic_stride"
+#: The LLM node keys that a run of STRIDE holds.
+STRIDE_NODES = frozenset(tier_node_by_graph_node(("stride",)).values())
 
 
 def _newest(
@@ -366,7 +365,16 @@ class TestWarnedKeys:
     def test_a_certified_run_warns_for_each_row_of_its_selection(self):
         warned = warned_keys(_newest(), _tiers())
 
-        assert warned == set(SCOPES) - {pass_setting_key(CAPABILITY_READER_VAR)}
+        other_nodes = {
+            key
+            for key, scope in SCOPES.items()
+            if scope.kind == "node" and scope.name not in STRIDE_NODES
+        }
+        assert other_nodes
+        assert "nodes.read_image.model" in other_nodes
+        assert warned == set(SCOPES) - other_nodes - {
+            pass_setting_key(CAPABILITY_READER_VAR)
+        }
 
     def test_the_capability_reader_warns_for_a_run_that_reads_capabilities(self):
         warned = warned_keys(_newest(("asvs",)), _tiers())

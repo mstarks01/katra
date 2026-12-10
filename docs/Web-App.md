@@ -1336,18 +1336,20 @@ and the parts of each section, and each setting names its part.
 A change to some settings moves the Execution Identity of a run: the vendor,
 the model and the sampling of a tier, the vendor and the model of a node
 override, and each optional pass. The row of such a setting has the note "The
-newest run was certified. A change can make runs uncertified until a sweep
-blesses the new fingerprints." only while the newest completed job with a
-certification was certified for the part that the setting changes:
+newest run was certified for this setting. A change can make runs uncertified
+until a sweep blesses the new fingerprints." only while the newest completed
+job with a certification was certified for the part that the setting changes:
 
 - a tier row: the tier's binding;
-- a node override row: the binding that the node runs on now;
+- a node override row: the binding that the node runs on now, where the job's
+  frameworks hold the node;
 - a pass switch: the whole run, where the pass changes the graph of that job's
   frameworks. The capability reader changes it only for a framework that reads
   capabilities.
 
 With no such job, or with a job that was not certified for that part, no row,
-no Models note and no confirmation shows the note. The note shows only to a
+no Models note and no confirmation shows the note. A newer completed job with
+no certification does not change this. The note shows only to a
 role that can read the job of each owner (`work.read_any`).
 
 Each page shows a vendor by its display name, such as "OpenAI" and "Amazon

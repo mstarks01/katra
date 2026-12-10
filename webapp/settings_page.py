@@ -252,18 +252,6 @@ class Setting:
     #: for a setting outside a grid.
     line: str = ""
 
-    @property
-    def uncertifies(self) -> bool:
-        """Whether a change can move the Execution Identity of a run, so that
-        the run is uncertified until a sweep blesses the new fingerprints: the
-        variable is one of :func:`~katra.deployment.identity_env_variables`.
-        :data:`SCOPES` holds the part of the run that it moves."""
-        return self.variable in _IDENTITY_VARIABLES
-
-
-#: Each variable whose change can move the Execution Identity of a run.
-_IDENTITY_VARIABLES = frozenset(deployment.identity_env_variables())
-
 
 @dataclass(frozen=True)
 class IamSetup:
@@ -325,8 +313,8 @@ ACCESS_WORDS: dict[AccessResult, str] = {
 #: (:func:`warned_keys`), and the effect of that change in the confirmation of
 #: a save.
 UNCERTIFIED_NOTE = (
-    "The newest run was certified. A change can make runs uncertified until a"
-    " sweep blesses the new fingerprints."
+    "The newest run was certified for this setting. A change can make runs"
+    " uncertified until a sweep blesses the new fingerprints."
 )
 _CONFIG_PATH = (
     "A config path chooses the base file, and the page writes each change as an"
@@ -708,12 +696,18 @@ def _scopes() -> dict[str, Scope]:
         scopes |= dict.fromkeys(keys, Scope("node", node))
     for var in deployment.PASS_MOVES_IDENTITY:
         scopes[pass_setting_key(var)] = Scope("pass", var)
+    moving = set(deployment.identity_env_variables())
+    if {SETTINGS[key].variable for key in scopes} != moving:
+        raise ValueError(
+            "the rows of the scopes are not the rows of the variables that move"
+            " the Execution Identity"
+        )
     return scopes
 
 
 #: The scope of each row whose change moves the Execution Identity, keyed by
-#: the Deployment Setting. A test holds the keys to each entry of
-#: :data:`SETTINGS` that ``uncertifies``.
+#: the Deployment Setting. Its rows are exactly the rows of
+#: :func:`~katra.deployment.identity_env_variables`, or the module raises.
 SCOPES = _scopes()
 
 
@@ -725,8 +719,9 @@ def warned_keys(
     The page, its row notes and the check of a save read the rule here. A row
     warns where the newest finished run (``newest``) was certified for the
     scope of the row (:data:`SCOPES`): for the binding of a tier row, for the
-    binding that a node of a node row runs on now, and for the whole run for a
-    pass switch whose change moves the identity of that run's selection. No
+    binding that the node of a node row runs on now, where the run's selection
+    holds the node, and for the whole run for a pass switch whose change moves
+    the identity of that run's selection. No
     run, no certification, or a node that ``tiers`` cannot resolve gives no
     warning. ``tiers`` is the model tier config of the saved settings, which
     resolves each node of the run to its binding."""
@@ -737,6 +732,8 @@ def warned_keys(
         certified = certified_bindings(
             newest.certification, lambda node: tiers.binding_of(nodes[node]), nodes
         )
+        ran = set(nodes.values())
+        bindings = {node: tiers.binding_of(node) for node in ran}
     except (KeyError, ModelConfigError):
         return frozenset()
     result = newest.certification
@@ -747,7 +744,7 @@ def warned_keys(
             case "tier":
                 return scope.name in certified
             case "node":
-                return tiers.binding_of(scope.name) in certified
+                return scope.name in ran and bindings[scope.name] in certified
             case "pass":
                 moves = deployment.PASS_MOVES_IDENTITY[scope.name]
                 return whole and moves(newest.frameworks)

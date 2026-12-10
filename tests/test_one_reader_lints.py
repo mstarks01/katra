@@ -2976,9 +2976,7 @@ ONE_READERS: dict[str, _OneReader] = {
         "",
     ),
     "whether a change warns that runs become uncertified (#2706)": _OneReader(
-        lambda node: (
-            _calls(node, "certified_bindings") or _loads_attribute(node, "uncertifies")
-        ),
+        lambda node: _calls(node, "certified_bindings") or _loads(node, "SCOPES"),
         ("webapp/settings_page.py", "warned_keys"),
         {},
         "webapp/",
