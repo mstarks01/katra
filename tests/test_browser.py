@@ -2349,8 +2349,9 @@ def _machine_account(page) -> None:
 #: Each administration page that holds unsaved input, with the step that makes
 #: one change, the button that saves or drops it (or the step that undoes it),
 #: and whether a link stays reachable while the change waits. The only
-#: administrator cannot save the member role, so that change is undone. A change in a modal dialog blocks each
-#: link of the page, so only the browser warning applies there.
+#: administrator cannot save the member role, so that change is undone. A
+#: change in a modal dialog blocks each link of the page, so only the browser
+#: warning applies there.
 GUARDED_PAGES = {
     "a new Team name": ("/accounts?tab=teams", _new_team_name, "#team-create", True),
     "a Team rename": ("/accounts?tab=teams", _team_rename, "#teams button", True),
@@ -9463,6 +9464,28 @@ def test_a_refused_change_asks_for_the_login_and_then_passes(account_pages):
     assert page.inner_text("#teams tr strong") == "Red"
     assert confirm.is_hidden()
     assert page.input_value("#team-name") == ""
+
+
+def test_a_dialog_write_sent_again_after_the_confirm_shows_its_refusal(
+    account_pages,
+):
+    """A refused write of a dialog closes the dialog and offers the confirm.
+    The confirm opens the dialog again and sends the write again, so a second
+    refusal shows beside the fields."""
+    page, _, accounts = account_pages
+    _a_passkey_in_the_browser(page, accounts)
+    _logged_in_minutes_ago(accounts, 20)
+    page.goto("/accounts")
+    page.wait_for_selector("#accounts-list tr")
+    confirm = page.get_by_role("button", name="Confirm your login")
+    page.click("#machine-button")
+    page.click("#machine-save")
+    page.get_by_text("This change needs a recent login.").wait_for()
+    assert page.locator("#machine-dialog").is_hidden()
+    confirm.click()
+    page.locator("#machine-problem").wait_for()
+    assert page.locator("#machine-dialog").is_visible()
+    assert "name" in page.inner_text("#machine-problem")
 
 
 def test_a_refused_settings_save_keeps_the_changes_and_saves_after_the_confirm(

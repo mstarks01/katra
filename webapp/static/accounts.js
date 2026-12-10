@@ -367,6 +367,13 @@
   };
   el("team-create").addEventListener("click", createTeam);
 
+  // Open `dialog` again and send its write: the retry after a login confirm
+  // shows a refusal in the dialog, beside its fields.
+  const reopen = (dialog, send) => {
+    dialog.showModal();
+    return send();
+  };
+
   const inviteDialog = el("invite-dialog");
   el("invite-button").addEventListener("click", () => {
     leaveGuard.setSaved(el("invite-note"), "");
@@ -380,7 +387,7 @@
     const body = note ? {role: el("invite-role").value, note} : {role: el("invite-role").value};
     const answer = await fetch("/accounts/invitations",
       {method: "POST", headers: send, body: JSON.stringify(body)});
-    if (await recentLogin.refused(answer, invite)) {
+    if (await recentLogin.refused(answer, () => reopen(inviteDialog, invite))) {
       inviteDialog.close();
       return;
     }
@@ -411,7 +418,7 @@
   const makeMachine = async () => {
     const answer = await fetch("/accounts/machines",
       {method: "POST", headers: send, body: JSON.stringify({name: el("machine-name").value})});
-    if (await recentLogin.refused(answer, makeMachine)) {
+    if (await recentLogin.refused(answer, () => reopen(machineDialog, makeMachine))) {
       machineDialog.close();
       return;
     }

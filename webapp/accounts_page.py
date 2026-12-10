@@ -45,6 +45,7 @@ from katra.authorization import (
     owns,
 )
 from katra.budgets import LimitOverride
+from katra.config_files import schema_bounds
 from katra.invitations import InvitationTargetRefusal
 from katra.jobs import WorkStore
 from katra.passkeys import PasskeyRefusal
@@ -59,13 +60,14 @@ MAX_ACCOUNTS_BODY_BYTES = 16 * 1024
 _NO_MACHINE = "No Machine Account has this ID."
 
 
-def _limit_ranges() -> dict[str, dict[str, int]]:
+def _limit_ranges() -> dict[str, dict[str, float | None]]:
     """The least and the most value of each limit of a :class:`LimitOverride`,
-    from its schema."""
+    from its schema (:func:`~katra.config_files.schema_bounds`)."""
     ranges = {}
     for name, field in LimitOverride.model_json_schema()["properties"].items():
         [held] = [shape for shape in field["anyOf"] if shape["type"] != "null"]
-        ranges[name] = {"min": held["minimum"], "max": held["maximum"]}
+        bounds = schema_bounds(held)
+        ranges[name] = {"min": bounds.least, "max": bounds.most}
     return ranges
 
 

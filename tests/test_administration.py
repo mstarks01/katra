@@ -406,7 +406,7 @@ def test_each_entry_of_the_settings_menu_has_a_page():
     assert {path.partition("#")[0] for path in paths - pages} == {"/settings"}
 
 
-def test_the_old_teams_path_leads_to_the_teams_tab(web):
+def test_teams_leads_to_the_teams_tab(web):
     client, _ = web
     moved = client.get("/teams", follow_redirects=False)
     assert (moved.status_code, moved.headers["location"]) == (

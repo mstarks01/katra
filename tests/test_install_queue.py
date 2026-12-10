@@ -9,9 +9,11 @@ a free place to the oldest waiting job at its start, every
 from __future__ import annotations
 
 import asyncio
+import re
 from collections import defaultdict
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Literal
 
 import pytest
@@ -258,7 +260,21 @@ def set_limits(client, owner_id: str, **limits):
     return client.put(f"/accounts/{owner_id}/limits", json=limits, headers=SAME_ORIGIN)
 
 
+#: The scripts of the web app.
+STATIC = Path(__file__).resolve().parents[1] / "webapp/static"
+
+
 class TestALimitOverrideOnThePage:
+    def test_the_page_has_one_field_for_each_limit(self):
+        """The table ``limitFields`` of the page of one account names each
+        limit of a Limit Override, so a save sends each limit."""
+        script = (STATIC / "account.js").read_text(encoding="utf-8")
+        table = script[script.index("const limitFields = {") :]
+        table = table[: table.index("};")]
+        assert set(re.findall(r"(\w+): \"limit-", table)) == set(
+            LimitOverride.model_fields
+        )
+
     def test_an_administrator_sets_and_clears_it_with_an_audit_record(self, web):
         client, store = web
         admin = client.cookies[SESSION_COOKIE]
