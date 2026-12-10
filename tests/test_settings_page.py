@@ -394,6 +394,7 @@ class TestWarnedKeys:
 
         assert _rows_of(SCOPES, "tier", "base") <= warned
         assert not _rows_of(warned, "tier", "strong")
+        assert not _rows_of(warned, "sampling", "strong")
         assert "nodes.critic/stride.model" not in warned
         assert "nodes.extract.model" in warned
         for var in (ASSERTIONS_VAR, COMPACT_EXTRACTION_VAR):
@@ -403,6 +404,7 @@ class TestWarnedKeys:
         warned = warned_keys(_newest(unexercised=("base",)), _tiers(), _sampling())
 
         assert not _rows_of(warned, "tier", "base")
+        assert not _rows_of(warned, "sampling", "base")
         assert _rows_of(SCOPES, "tier", "strong") <= warned
         assert pass_setting_key(ASSERTIONS_VAR) not in warned
 

@@ -393,6 +393,15 @@ class TestOverrideBlocks:
             "strong"
         )
 
+    def test_the_block_of_each_binding_shape(self, config_path):
+        text = config_toml(extra='[nodes."critic/stride"]\n')
+        config = load_sampling(config_path(text), env={})
+        assert config.tier_block_of("strong") == "strong"
+        assert config.tier_block_of("critic/asvs") == "strong"
+        assert config.tier_block_of("critic/stride") is None
+        with pytest.raises(SamplingConfigError, match="no sampling block"):
+            config.tier_block_of("recritic/stride")
+
     @pytest.mark.parametrize("key", ["recritic/stride", "nope", "review"])
     def test_a_key_no_override_can_have_is_refused(self, config_path, key):
         text = config_toml(extra=f'[nodes."{key}"]\n')
