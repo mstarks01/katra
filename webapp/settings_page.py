@@ -213,14 +213,19 @@ class Setting:
     #: :data:`~katra.deployment.CONFIG_PATHS` that names the file,
     #: and the path of keys in it. ``None`` where no file holds one.
     file_key: tuple[deployment.ConfigPathName, tuple[str, ...]] | None = None
-    #: The effect of a change, for a setting that the page changes. Empty for
-    #: each other setting.
-    note: str = ""
+    #: Whether a change makes each run uncertified until a sweep measures it.
+    #: The row's note and the confirmation of a save both read it.
+    uncertifies: bool = False
     #: The unit that the field of a number shows, such as ``bytes``.
     unit: str = ""
     #: The name of its line in a grid of the tiers, such as ``Model``. Empty
     #: for a setting outside a grid.
     line: str = ""
+
+    @property
+    def note(self) -> str:
+        """The effect of a change that the row states, or ``""``."""
+        return _UNCERTIFIED if self.uncertifies else ""
 
 
 @dataclass(frozen=True)
@@ -348,7 +353,7 @@ def _node_settings() -> list[tuple[str, Setting]]:
                     "changes",
                     "",
                     _tiers_file("nodes", node, field),
-                    note=_UNCERTIFIED,
+                    uncertifies=True,
                 ),
             )
             for field, var in zip(
@@ -460,7 +465,7 @@ def _sampling_settings() -> list[tuple[str, Setting]]:
                 "changes",
                 "",
                 ("sampling", ("tiers", tier, param)),
-                note=_UNCERTIFIED,
+                uncertifies=True,
                 line=line,
             )
             entries.append((sampling_key(tier, param), setting))
@@ -580,6 +585,16 @@ SETTINGS = _table(
         *_deployment_settings(),
     ]
 )
+
+
+def variable_label(var: str) -> str:
+    """The label of the setting that ``var`` sets, or ``var`` where no
+    setting names it."""
+    return next(
+        (setting.label for setting in SETTINGS.values() if setting.variable == var),
+        var,
+    )
+
 
 #: The example value that the page shows in each free-text field, keyed by
 #: the Deployment Setting. Each one passes the loader of its setting, which a

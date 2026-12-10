@@ -44,20 +44,23 @@ from webapp.page import (
 )
 from webapp.settings_save import (
     MAX_SAVE_BYTES,
+    Checked,
+    CheckOutcome,
     Refusal,
     Save,
     SaveConflict,
     Saved,
     SaveRefused,
     apply_save,
+    check_save,
     parse_save,
 )
 from webapp.settings_view import RESET_WORDS, lost_secrets, settings_view
 
 logger = logging.getLogger("webapp")
 
-#: The Settings page draws its table from the data in the page, and posts a
-#: save to ``/settings``.
+#: The Settings page draws its table from the data in the page, posts the
+#: check of a save to ``/settings/check``, and posts a save to ``/settings``.
 _SETTINGS_GRANTS = Grants(script=True, style=True, connect=True)
 _SETTINGS_PAGE = (Path(__file__).parent / "settings.html").read_text(encoding="utf-8")
 
@@ -193,6 +196,17 @@ class DeploymentSettings:
             )
             cell.swap(built, result.env, self._store, self._audiences, result.revision)
 
+    async def check(self, save: Save) -> CheckOutcome:
+        """Run the check of ``save`` and give the effects of its changes
+        (:func:`~webapp.settings_save.check_save`). It writes nothing."""
+        return await check_save(
+            self._rows,
+            save,
+            process_env=self._process_env,
+            keys=self._keys,
+            build=self._build,
+        )
+
     async def save(
         self, save: Save, actor: Actor
     ) -> SaveConflict | SaveRefused | dict[str, Any]:
@@ -287,6 +301,32 @@ def _refused_save(found: Sequence[Refusal]) -> JSONResponse:
     )
 
 
+def _checked(checked: Checked) -> JSONResponse:
+    return JSONResponse(
+        {
+            "uncertified": list(checked.uncertified),
+            "key_changes": checked.key_changes,
+            "deletions": [
+                {"variable": item.variable, "label": item.label, "vendor": item.vendor}
+                for item in checked.deletions
+            ],
+        }
+    )
+
+
+async def _read_save(request: Request) -> Save | Response:
+    """The save that the body of ``request`` holds, or the 400 that refuses
+    it."""
+    try:
+        return parse_save(await json_body(request, MAX_SAVE_BYTES))
+    except ValueError:
+        return json_message(
+            400,
+            "Expected a JSON object with a 'revision' number, a 'changes'"
+            " object, a 'remove' list and a 'confirmed_deletions' list.",
+        )
+
+
 def add_settings_routes(
     app: FastAPI, settings: DeploymentSettings, gate: Access
 ) -> None:
@@ -309,6 +349,7 @@ def add_settings_routes(
                         "service_answer.js",
                         "passkey.js",
                         "recent_login.js",
+                        "confirm_dialog.js",
                         "settings.js",
                     ),
                     settings=script_json(data),
@@ -322,6 +363,24 @@ def add_settings_routes(
             )
         )
 
+    @app.post("/settings/check")
+    async def check_settings(request: Request) -> Response:
+        """Run the check of a save and give the effects of its changes: the
+        key of each change that makes each run uncertified, what the save
+        does to each key that it changes, and each stored key that the save
+        deletes. It writes nothing. A refused check is a
+        422 and a revision that moved is a 409, as for a save."""
+        save = await _read_save(request)
+        if isinstance(save, Response):
+            return save
+        match await settings.check(save):
+            case SaveConflict():
+                return json_message(409, _RELOAD_MESSAGE)
+            case SaveRefused(found):
+                return _refused_save(found)
+            case Checked() as checked:
+                return _checked(checked)
+
     @app.post("/settings")
     async def save_settings(request: Request) -> Response:
         """Check a save, write it and swap the cell (ADRs 0093, 0153).
@@ -329,17 +388,13 @@ def add_settings_routes(
         :meth:`DeploymentSettings.save` runs the save under the lock and swaps
         the cell to the Deployment that its check built. A refused save is a
         422 that holds one message for each refusal, and a revision that
-        moved is a 409; each of them changes nothing. The response holds the
-        new page data.
+        moved is a 409; each of them changes nothing. A save that does not
+        confirm exactly the keys that it deletes is refused. The response
+        holds the new page data.
         """
-        try:
-            save = parse_save(await json_body(request, MAX_SAVE_BYTES))
-        except ValueError:
-            return json_message(
-                400,
-                "Expected a JSON object with a 'revision' number, a 'changes'"
-                " object and a 'remove' list.",
-            )
+        save = await _read_save(request)
+        if isinstance(save, Response):
+            return save
         try:
             outcome = await settings.save(save, caller_of(request).actor)
         except SecretKeyNotMade as exc:

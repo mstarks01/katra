@@ -298,6 +298,9 @@ ROUTES: dict[tuple[str, str], RouteRow] = {
     ("POST", "/settings"): RouteRow(
         credential="session", family="settings", verb="change"
     ),
+    ("POST", "/settings/check"): RouteRow(
+        credential="session", family="settings", verb="change"
+    ),
     ("DELETE", "/settings/secrets"): RouteRow(
         credential="session", family="settings", verb="delete"
     ),

@@ -5,30 +5,35 @@ A save is a JSON object of at most :data:`MAX_SAVE_BYTES`::
 
     {"revision": 7,
      "changes": {"tiers.strong.model": "<value>", "resilience.attempts": null},
-     "remove": ["KATRA_OLD_NAME"]}
+     "remove": ["KATRA_OLD_NAME"],
+     "confirmed_deletions": ["KATRA_ANTHROPIC_API_KEY_FILE"]}
 
 ``revision`` is the settings revision that the page loaded. ``changes`` names
 each value by its **Deployment Setting** key. A ``null`` value is a reset:
 the save deletes the row, and the shipped value applies. ``remove`` names the
-stored rows that this version does not read. A refusal names the setting and
-the rule, and never the value.
+stored rows that this version does not read. ``confirmed_deletions`` names
+the variable of each stored key that the administrator confirms the save
+deletes. A refusal names the setting and the rule, and never the value.
 
 The value of a key setting is the key text. The save encrypts it under the
 secret key (:mod:`katra.secret_key`), and the first ciphertext of an install
 with no key makes ``secret.key``. A save deletes the key of each vendor that
 no tier uses (:func:`_unused_keys`).
 
-:func:`apply_save` is the one save operation. The check is the build: the
-value that the check builds becomes the instance's cell (ADR 0093).
+:func:`check_save` runs the check of a save and writes nothing: it gives the
+effects of the changes (:class:`Checked`). :func:`apply_save` is the one save
+operation. It runs the same check, and the value that the check builds becomes
+the instance's cell (ADR 0093). It writes only where the save confirms each
+key that it deletes.
 """
 
 from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
-from typing import Literal, Protocol, TypeVar
+from typing import Generic, Literal, Protocol, TypeVar
 
 from katra.account_model import TIMEOUT_RANGES, timeout_refusal
 from katra.audit import Actor, AuditEntry, AuditRow
@@ -71,13 +76,14 @@ from katra.settings_variables import (
     secret_vars,
     settings_env,
 )
-from katra.vendors import VENDORS
+from katra.vendors import VENDORS, VendorName
 from webapp.settings_page import (
     REVIEW_INDEPENDENCE_KEY,
     SETTINGS,
     node_setting_key,
     sampling_key,
     tier_setting_key,
+    variable_label,
 )
 from webapp.settings_view import shown_value
 
@@ -100,11 +106,14 @@ class SaveShapeError(ValueError):
 
 @dataclass(frozen=True)
 class Save:
-    """One save: the revision the page loaded, the changes and the removals."""
+    """One save: the revision the page loaded, the changes, the removals and
+    the variable of each stored key that the administrator confirms the save
+    deletes."""
 
     revision: int
     changes: dict[str, str | None]
     remove: tuple[str, ...]
+    confirmed_deletions: frozenset[str]
 
 
 @dataclass(frozen=True)
@@ -160,6 +169,36 @@ class SaveRefused:
 SaveOutcome = Saved | SaveConflict | SaveRefused
 
 
+@dataclass(frozen=True)
+class Deletion:
+    """A stored key that a save deletes: its variable, its label, and the
+    vendor that no tier and no override uses after the save. ``vendor`` is
+    ``None`` where the save deletes the key for another reason, such as a
+    reset of its row."""
+
+    variable: str
+    label: str
+    vendor: VendorName | None
+
+
+@dataclass(frozen=True)
+class Checked:
+    """The check of a save passed, and the save wrote nothing. ``uncertified``
+    holds the key of each change that makes each run uncertified
+    (:attr:`~webapp.settings_page.Setting.uncertifies`), ``key_changes``
+    what the save does to the row of each key that it changes, in the words
+    of its Audit Record, and ``deletions`` each stored key that the save
+    deletes."""
+
+    uncertified: tuple[str, ...]
+    key_changes: dict[str, HiddenChange]
+    deletions: tuple[Deletion, ...]
+
+
+#: Each outcome of :func:`check_save`.
+CheckOutcome = Checked | SaveConflict | SaveRefused
+
+
 def parse_save(body: object) -> Save:
     """The save that ``body``, a parsed JSON value, holds, or raise
     :class:`SaveShapeError`."""
@@ -168,6 +207,7 @@ def parse_save(body: object) -> Save:
     changes = body.get("changes", {})
     revision = body.get("revision")
     remove = body.get("remove", [])
+    confirmed = body.get("confirmed_deletions", [])
     if not isinstance(changes, dict) or not all(
         isinstance(value, str | None) for value in changes.values()
     ):
@@ -176,7 +216,11 @@ def parse_save(body: object) -> Save:
         raise SaveShapeError("revision is not a number")
     if not isinstance(remove, list) or not all(isinstance(var, str) for var in remove):
         raise SaveShapeError("remove is not a list of text")
-    return Save(revision, changes, tuple(dict.fromkeys(remove)))
+    if not isinstance(confirmed, list) or not all(
+        isinstance(var, str) for var in confirmed
+    ):
+        raise SaveShapeError("confirmed_deletions is not a list of text")
+    return Save(revision, changes, tuple(dict.fromkeys(remove)), frozenset(confirmed))
 
 
 def _refusals(
@@ -254,15 +298,13 @@ def _loader_refusal(var: str, value: str) -> str | None:
     return None
 
 
-def _unused_keys(tiers: ModelTierConfig | None) -> frozenset[str]:
+def _unused_keys(tiers: ModelTierConfig | None) -> dict[str, VendorName]:
     """The key variables of each vendor that no tier and no override of
-    ``tiers`` selects.
+    ``tiers`` selects, each with its vendor.
 
-    An override's vendor is in use, so a save keeps its key. The page's
-    script reads the same rule in ``deletedKeys``, with the vendor row of
-    each override and the lane vendors from ``lane_vendors``, to warn before
-    a save, and a test in ``tests/test_browser.py`` checks the two against
-    each other.
+    An override's vendor is in use, so a save keeps its key. The page shows
+    each key that this rule deletes only from the answer of
+    :func:`check_save`.
     """
     used = (
         set()
@@ -272,12 +314,12 @@ def _unused_keys(tiers: ModelTierConfig | None) -> frozenset[str]:
             for selection in (*tiers.tiers.values(), *tiers.nodes.values())
         }
     )
-    return frozenset(
-        var
+    return {
+        var: name
         for name, vendor in VENDORS.items()
         if name not in used
         for var in vendor.all_secret_env_vars()
-    )
+    }
 
 
 def _image_refusal(tiers: ModelTierConfig | None) -> Refusal | None:
@@ -348,16 +390,21 @@ def _hidden_change(old: str | None, new: str | None) -> HiddenChange:
     return "replaced"
 
 
+#: What an Audit Record says of one changed row: its value before and after
+#: the save, or only :data:`HiddenChange`.
+RecordedChange = HiddenChange | dict[str, str | None]
+
+
 def settings_changes(
     before: Mapping[str, str], after: Mapping[str, str]
-) -> dict[str, object]:
+) -> dict[str, RecordedChange]:
     """Each variable whose row a save changes, for its Audit Record (ADR
     0145). The record never holds more than the page shows
     (:func:`~webapp.settings_view.shown_value`): it holds the value before
     and after the save (``old`` and ``new``) where the page shows both, and
     else only ``set``, ``replaced`` or ``removed``. So a key, a password in a
     database URL and an unknown row never reach the record."""
-    changes: dict[str, object] = {}
+    changes: dict[str, RecordedChange] = {}
     for var in sorted(before.keys() | after.keys()):
         old, new = before.get(var), after.get(var)
         if old == new:
@@ -406,10 +453,125 @@ def _plan(save: Save, stored: StoredSettings, plain: Mapping[str, str]) -> _Plan
     return _Plan(values, secrets, frozenset(new_secrets))
 
 
-def _audit_form(values: Mapping[str, str], sealed: set[str]) -> dict[str, str]:
+def _audit_form(values: Mapping[str, str], sealed: Collection[str]) -> dict[str, str]:
     """The rows as :func:`settings_changes` reads them: a key is a marker, so
     the record says only ``set``, ``replaced`` or ``removed``."""
     return {**values, **dict.fromkeys(sealed, "kept")}
+
+
+@dataclass(frozen=True)
+class _Passed(Generic[BuiltT]):
+    """A check that passed: the value that it built, the rows that the save
+    leaves, the keys that it keeps, each stored key that it deletes, and the
+    change of each row for its Audit Record (:func:`settings_changes`)."""
+
+    built: BuiltT
+    plan: _Plan
+    kept: frozenset[str]
+    deletions: tuple[Deletion, ...]
+    changes: dict[str, RecordedChange]
+
+
+async def _check(
+    save: Save,
+    stored: StoredSettings,
+    *,
+    process_env: Mapping[str, str],
+    keys: LoadedKeys,
+    build: Callable[[Mapping[str, str]], BuiltT],
+) -> _Passed[BuiltT] | SaveRefused:
+    """The check of ``save`` over ``stored``, which writes nothing.
+
+    The value rule, the secret rule and the test Deployment must pass.
+    ``build`` builds the test Deployment in a thread, on the process
+    environment over the rows that the save leaves. A save keeps the key of
+    each vendor that a tier or an override uses after it
+    (:func:`_unused_keys`), and deletes each other stored key. A new key for
+    a vendor that it does not keep is refused on its row, so the save writes
+    each key that it names.
+    """
+    if found := _refusals(save, process_env, stored):
+        return SaveRefused(tuple(found))
+    try:
+        plan = _plan(save, stored, stored_secrets(stored.ciphertexts, keys))
+        env = settings_env(process_env, plan.values, plan.secrets)
+    except (SecretKeyError, SettingsRowError) as exc:
+        return SaveRefused((Refusal(None, str(exc)),))
+    built = await asyncio.to_thread(build, env)
+    if built.error is not None:
+        return SaveRefused((_refusal_of(built.error),))
+    # The answer can read a vendor's list of models, so a thread asks.
+    if refusal := await asyncio.to_thread(_image_refusal, built.tiers):
+        return SaveRefused((refusal,))
+    unused = _unused_keys(built.tiers)
+    kept = frozenset(var for var in plan.secrets if var not in unused)
+    if dropped := [
+        key
+        for key in save.changes
+        if SETTINGS[key].variable in unused.keys() & plan.new_secrets
+    ]:
+        return SaveRefused(
+            tuple(
+                Refusal(
+                    key,
+                    f"{SETTINGS[key].label}: no tier and no override uses"
+                    f" {unused[SETTINGS[key].variable]} after this save, so the"
+                    " save cannot keep the key. Choose the vendor first.",
+                )
+                for key in dropped
+            )
+        )
+    deletions = tuple(
+        Deletion(var, variable_label(var), unused.get(var))
+        for var in sorted(stored.ciphertexts.keys() - kept)
+    )
+    before = _audit_form(stored.values, stored.ciphertexts.keys())
+    after = _audit_form(plan.values, kept - plan.new_secrets) | dict.fromkeys(
+        kept & plan.new_secrets, "new"
+    )
+    changes = settings_changes(before, after)
+    return _Passed(built, plan, kept, deletions, changes)
+
+
+async def check_save(
+    settings: SettingsRows,
+    save: Save,
+    *,
+    process_env: Mapping[str, str],
+    keys: LoadedKeys,
+    build: Callable[[Mapping[str, str]], Built],
+) -> CheckOutcome:
+    """Run the check of ``save`` (:func:`_check`) on the stored rows, and
+    give the effects of its changes. It writes nothing and swaps nothing. The
+    revision must be the one that the page loaded."""
+    stored = await settings.read()
+    if save.revision != stored.revision:
+        return SaveConflict()
+    passed = await _check(save, stored, process_env=process_env, keys=keys, build=build)
+    if isinstance(passed, SaveRefused):
+        return passed
+    secrets = secret_vars()
+    key_changes = {
+        key: change
+        for key in save.changes
+        if (var := SETTINGS[key].variable) in secrets
+        and isinstance(change := passed.changes.get(var), str)
+    }
+    return Checked(
+        tuple(key for key in save.changes if SETTINGS[key].uncertifies),
+        key_changes,
+        passed.deletions,
+    )
+
+
+def _unconfirmed(deletions: tuple[Deletion, ...]) -> str:
+    """Why a save whose confirmed keys are not the keys that it deletes
+    writes nothing."""
+    named = ", ".join(f"the saved {item.label}" for item in deletions)
+    return (
+        f"The save deletes {named or 'no saved key'}, and it must confirm"
+        " exactly the keys that it deletes. Check the save again."
+    )
 
 
 async def apply_save(
@@ -428,39 +590,27 @@ async def apply_save(
 
     One save at a time holds ``lock``, the lock of the cell, so a request
     that reads the new revision before the swap waits for the swap and
-    builds nothing. The revision must be the one that the
-    page loaded, and the value rule, the secret rule and the test Deployment
-    must pass. ``build`` builds the test Deployment in a thread, on the
-    process environment over the rows that the save leaves. The save then
-    drops the key of each vendor that no tier uses, encrypts each new key,
-    and writes the rows, the new revision and the Audit Record of the changes
-    (:func:`settings_changes`) in one transaction. A save that changes no row
-    writes nothing.
+    builds nothing. The revision must be the one that the page loaded, the
+    check must pass (:func:`_check`), and ``save.confirmed_deletions`` must
+    name exactly the stored keys that the save deletes. The save then
+    encrypts each new key, and writes the rows, the new revision and the
+    Audit Record of the changes (:func:`settings_changes`) in one
+    transaction. A save that changes no row writes nothing.
     """
     async with lock:
         stored = await settings.read()
         if save.revision != stored.revision:
             return SaveConflict()
-        if found := _refusals(save, process_env, stored):
-            return SaveRefused(tuple(found))
-        try:
-            plan = _plan(save, stored, stored_secrets(stored.ciphertexts, keys))
-            env = settings_env(process_env, plan.values, plan.secrets)
-        except (SecretKeyError, SettingsRowError) as exc:
-            return SaveRefused((Refusal(None, str(exc)),))
-        built = await asyncio.to_thread(build, env)
-        if built.error is not None:
-            return SaveRefused((_refusal_of(built.error),))
-        # The answer can read a vendor's list of models, so a thread asks.
-        if refusal := await asyncio.to_thread(_image_refusal, built.tiers):
-            return SaveRefused((refusal,))
-        unused = _unused_keys(built.tiers)
-        kept = {var for var in plan.secrets if var not in unused}
-        changes = settings_changes(
-            _audit_form(stored.values, set(stored.ciphertexts)),
-            _audit_form(plan.values, kept - plan.new_secrets)
-            | dict.fromkeys(kept & plan.new_secrets, "new"),
+        passed = await _check(
+            save, stored, process_env=process_env, keys=keys, build=build
         )
+        if isinstance(passed, SaveRefused):
+            return passed
+        deleted = {item.variable for item in passed.deletions}
+        if save.confirmed_deletions != deleted:
+            return SaveRefused((Refusal(None, _unconfirmed(passed.deletions)),))
+        plan, kept = passed.plan, passed.kept
+        changes = passed.changes
         writes = _writes(stored, plan, kept)
         new_keys = plan.new_secrets & kept
         key = None
@@ -496,12 +646,12 @@ async def apply_save(
                 return SaveConflict()
             except KeyMismatch:
                 return SaveRefused((Refusal(None, _KEY_REFUSAL),))
-        swap(built, revision)
+        swap(passed.built, revision)
     return Saved(revision, keys, audit)
 
 
 def _writes(
-    stored: StoredSettings, plan: _Plan, kept: set[str]
+    stored: StoredSettings, plan: _Plan, kept: frozenset[str]
 ) -> dict[str, str | bytes | None]:
     """Each row that the save writes, before its new keys: a changed value,
     and ``None`` for each row that it deletes, also a stored key that it

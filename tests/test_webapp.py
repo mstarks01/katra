@@ -412,7 +412,7 @@ def test_every_write_route_refuses_a_request_that_is_not_same_origin(client):
         for method in sorted(getattr(route, "methods", None) or ())
         if ROUTES[(method, route.path)].needs_same_origin(method)
     ]
-    assert len(writes) == 72, writes
+    assert len(writes) == 73, writes
     for method, path in writes:
         response = client.request(
             method, path, json={}, headers={"Sec-Fetch-Site": "cross-site"}
@@ -472,6 +472,7 @@ def _body_routes(client) -> list[tuple[str, str, int]]:
     """
     limits = {
         "/settings": MAX_SAVE_BYTES,
+        "/settings/check": MAX_SAVE_BYTES,
         "/workspace/controls": max_control_body_bytes(WEBAPP_CONTROL_LIMITS),
         "/setup/options": MAX_LOGIN_BODY_BYTES,
         "/setup/passkey": MAX_LOGIN_BODY_BYTES,
@@ -521,7 +522,7 @@ def _body_routes(client) -> list[tuple[str, str, int]]:
 
 
 def test_each_body_route_is_counted(client):
-    assert len(_body_routes(client)) == 34
+    assert len(_body_routes(client)) == 35
 
 
 def test_each_write_route_refuses_a_body_that_is_not_json(client):
@@ -1935,7 +1936,12 @@ PAGE_SCRIPTS = {
         "form_diagrams.js",
         "first_run.js",
     ),
-    "webapp/deployment_settings.py": ("sidebar.js", "service_answer.js", "settings.js"),
+    "webapp/deployment_settings.py": (
+        "sidebar.js",
+        "service_answer.js",
+        "confirm_dialog.js",
+        "settings.js",
+    ),
     "webapp/admin_pages.py": (
         "sidebar.js",
         "service_answer.js",

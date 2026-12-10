@@ -88,8 +88,9 @@ The security posture is deliberate throughout:
   origin, through ``connect-src 'self'`` for ``/example``, ``/analyze``,
   ``/answer/{run}``, ``/amend/{run}``, ``/events/{run}`` and
   ``/workspace/runs``, the Settings page reaches only its own origin, to post
-  to ``/settings`` and ``/settings/secrets``, and the diagnostic page runs no
-  script, so it is granted no ``script-src`` at all. Each page declares what it does as a
+  to ``/settings``, ``/settings/check`` and ``/settings/secrets``, and the
+  diagnostic page runs no script, so it is granted no ``script-src`` at all.
+  Each page declares what it does as a
   :class:`~webapp.page.Grants`, and the policy follows from the declaration
   rather than from a string this file keeps. A page and its policy are built
   together as a :class:`~webapp.page.RenderedPage` and served through

@@ -1329,6 +1329,7 @@ login in the last 15 minutes, and it writes an Audit Record.
 Change a value, and the save bar shows at the bottom of the window. It names
 each unsaved change as a link to its row, and the Settings menu shows the count
 of unsaved changes of each section. The bar shows only while a change waits.
+A row that a link or the focus reaches stops above the bar.
 "Discard" drops each change. "Reset to shipped" on a value from this page
 deletes its row, so the shipped value applies again. A value from the process
 environment cannot change here: unset the variable first.
@@ -1341,15 +1342,35 @@ provider, which opens the page again without the unsaved changes.
 A key field only writes. Type a key to save it, or to replace the saved key. The
 save bar names the key setting and never the key.
 
-"Check and save" sends the changes. The server checks each value against the
-value rule, and each key against the rule of a secret
+"Check and save" first sends the changes to the check
+(`POST /settings/check`), which writes nothing. The server checks each value
+against the value rule, and each key against the rule of a secret
 ([File permissions](Configuration.md#file-permissions)). Then it builds a test
 Deployment from the new settings with the loaders that the startup uses. No
-check calls a provider. When a check fails, the app changes nothing, and the page lists one
+check calls a provider. The check refuses a key for a vendor that no tier and
+no override uses after the save, on the row of the key. When a check fails, the app changes nothing, and the page lists one
 message for each refusal. A message names the setting and the rule, and never
 repeats the value.
 
-When the checks pass, the app encrypts each new key under the secret key, and
+When the check passes, a confirmation lists each change with its value now and
+its value after the save. A key shows only "saved", "replaced" or "deleted".
+The server computes the effects of the changes, and the confirmation shows
+only those effects:
+
+- A change to a setting whose row says "A change makes each run uncertified"
+  shows that effect beside it.
+- Each stored key that the save deletes shows with its reason and a box to
+  tick. "Save and delete" stays off until you tick each box. You cannot undo
+  the deletion of a key.
+
+No setting of the page needs a restart, so no change shows that effect.
+"Cancel" or Escape closes the confirmation, writes nothing and gives the focus
+back to "Check and save". The save sends the same changes as the check, and
+names each key that you confirmed. The server refuses a save that does not
+name exactly the keys that it deletes.
+
+The save runs the check again. When it passes, the app encrypts each new key
+under the secret key, and
 writes the changed rows, the next revision and an Audit Record in one
 transaction. The new settings apply at once, with no restart. After the save:
 
@@ -1360,7 +1381,7 @@ transaction. The new settings apply at once, with no restart. After the save:
 - A change to `require_certified` or to a tier changes whether an older report
   shows, as a restart does.
 - A save that leaves no tier and no override on a vendor deletes the stored key
-  of that vendor. The panel says so before the save.
+  of that vendor, after you confirm the deletion.
 
 The Audit Record holds the value before and after the save of each setting
 that the page shows, and only "set", "replaced" or "removed" for a key. Each
@@ -1543,7 +1564,7 @@ Each policy grants only what its own page does:
 | Report | `script-src`/`style-src` nonce, plus `connect-src 'self'` for `/answer/{run}` and `/correct/{run}`. It loads nothing. |
 | Form | the same, for `/example`, `/analyze`, `/answer/{run}`, `/amend/{run}`, `/events/{run}`, `/workspace/runs`, `/workspace/files`, `/workspace/readings` and `/workspace/controls`, and `img-src 'self'` for the PNG of a Files image. No `data:` or `blob:` image: the thumbnail of a direct upload is a canvas. |
 | Diagnostic | `style-src` nonce only — it runs no script, so it is granted none. |
-| Settings | `script-src`/`style-src` nonce, plus `connect-src 'self'` for `/settings` and `/settings/secrets`. It draws its table from the data in the page. |
+| Settings | `script-src`/`style-src` nonce, plus `connect-src 'self'` for `/settings`, `/settings/check` and `/settings/secrets`. It draws its table from the data in the page. |
 | Files | `script-src`/`style-src` nonce, plus `connect-src 'self'` for `/workspace/files`. |
 | Review of a reading | `script-src`/`style-src` nonce, `connect-src 'self'` for `/workspace/files/{file_id}/readings`, and `img-src 'self'` for the PNG of the image. No `data:` or `blob:` image. |
 | Controls | `script-src`/`style-src` nonce, plus `connect-src 'self'` for `/workspace/controls`. |

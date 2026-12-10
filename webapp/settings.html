@@ -6,6 +6,7 @@
 <title>Settings · Katra</title>
 <script nonce="__CSP_NONCE__"><!--theme--></script>
 <style nonce="__CSP_NONCE__"><!--workspace_style-->
+  html { scroll-padding-bottom:var(--save-bar-height, 0px); }
   .settings-head { display:flex; justify-content:space-between; align-items:flex-end; gap:16px; flex-wrap:wrap; }
   .settings-find { width:20rem; max-width:100%; }
   .settings-find input { width:100%; }
@@ -71,6 +72,7 @@
   .save-bar ul { flex:1; min-width:12rem; display:flex; flex-wrap:wrap; gap:4px 12px; list-style:none; margin:0; padding:0; font-size:13px; }
   .save-bar .warning { color:var(--error); }
   .save-bar .problem { margin:8px 0 0; }
+  .confirm-dialog .effect { display:block; }
   @media (max-width: 760px) {
     .setting { grid-template-columns:minmax(0,1fr); }
     .tier-grid { grid-template-columns:repeat(var(--tiers), minmax(0,1fr)); gap:0 12px; }

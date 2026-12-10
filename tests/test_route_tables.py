@@ -517,6 +517,7 @@ INSTALL_PERMISSIONS = {
     ("POST", "/identity-sources"): "identity_sources.change",
     ("POST", "/identity-sources/{source_id}/test-login"): "identity_sources.change",
     ("POST", "/settings"): "settings.change",
+    ("POST", "/settings/check"): "settings.change",
     ("POST", "/teams"): "teams.change",
     ("POST", "/workspace/controls"): "controls.create",
     ("POST", "/workspace/files"): "files.create",

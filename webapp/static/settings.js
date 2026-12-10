@@ -80,13 +80,6 @@ const visible = (row) =>
   (!row.environment || environmentShown.has(row.key)) &&
   (!row.vendor || (chosenVendors().has(row.vendor) && (!row.modes || row.modes.includes(chosenMode(row.vendor)))));
 
-// Each stored key that a save deletes, because no tier names
-// its vendor after the changes. The server reads the same rule in
-// `_unused_keys` (webapp/settings_save.py), and a test in
-// tests/test_browser.py checks the two against each other.
-const deletedKeys = () =>
-  SETTINGS.rows.filter((row) => row.secret && row.key_saved && row.source === "page" && row.vendor && !chosenVendors().has(row.vendor));
-
 // The vendor whose models a tier's model row suggests: the vendor that the
 // unsaved changes choose for the tier. The server puts the vendor row's key
 // on the model row.
@@ -851,13 +844,6 @@ function panel() {
     list.append(item);
   }
   const saveable = [...changes.keys()].filter((key) => visible(rowOf(key))).length + removals.size;
-  if (saveable) {
-    for (const row of deletedKeys()) {
-      list.append(
-        h("li", { "data-key": row.key, class: "warning" }, `No tier and no override uses ${row.vendor} after this save, so the save deletes the saved ${row.label}.`),
-      );
-    }
-  }
   for (const key of removals) list.append(h("li", { "data-key": key }, "Remove the line ", h("code", {}, key)));
   const count = changes.size + removals.size;
   document.getElementById("change-count").textContent = countText(count);
@@ -912,6 +898,75 @@ function showErrors(errors) {
   document.getElementById("save-bar").hidden = false;
 }
 
+// The refusal of a check or a save: each error that names a shown row lands
+// on that row, and the box lists the rest.
+function showRefusal(response, payload) {
+  const errors = Array.isArray(payload?.errors) && payload.errors.length
+    ? payload.errors
+    : [{ message: refusalMessage(payload) ?? `The save failed with status ${response.status}.` }];
+  for (const entry of errors) {
+    const row = typeof entry.key === "string" ? rowOf(entry.key) : null;
+    if (row && visible(row)) rowErrors.set(entry.key, [...(rowErrors.get(entry.key) ?? []), ...rowLines(entry)]);
+  }
+  if (rowErrors.size) fill();
+  // A row that the draw did not show gives its refusal to the box.
+  const shown = new Set(errorRows());
+  for (const key of [...rowErrors.keys()]) if (!shown.has(key)) rowErrors.delete(key);
+  showErrors(errors);
+}
+
+// What the confirmation of a save shows of a value, or null for a key row that
+// the save does not change. A key shows only what the check says the save does
+// to its row (settings_save.HiddenChange), never a value.
+const keyWords = { set: "saved", replaced: "replaced", removed: "deleted" };
+const valueText = (row, value) => (value == null || value === "" ? row.unset ?? "Not set" : shownText(row, value));
+function changeText(row, value, keyChange) {
+  if (row.secret) return Object.hasOwn(keyWords, keyChange) ? `${row.label}: ${keyWords[keyChange]}` : null;
+  return `${row.label}: ${valueText(row, row.value)} → ${valueText(row, value === null ? row.shipped : value)}`;
+}
+
+// The words of a stored key that a save deletes (settings_save.Deletion). A
+// key with a vendor is the key of a vendor that no tier and no override uses
+// after the save.
+const deletionText = (item) => (item.vendor
+  ? `No tier and no override uses ${item.vendor} after this save, so the save deletes the saved ${item.label}.`
+  : `The save deletes the saved ${item.label}.`);
+
+// The confirmation of a save that the check passed: each change with its old
+// and its new value, and beside it the effect that the check found; then each
+// stored key that the save deletes, which the person ticks before the save
+// runs. The page states only the effects in the answer of the check; the
+// words of "uncertified" are the row's own note.
+function confirmSave(sentChanges, sentRemovals, checked) {
+  const uncertified = new Set(checked.uncertified);
+  const items = [...sentChanges].map(([key, value]) => [key, changeText(rowOf(key), value, checked.key_changes[key])])
+    .filter(([, text]) => text !== null)
+    .map(([key, text]) => h("li", {}, text, uncertified.has(key) ? h("small", { class: "hint effect" }, rowOf(key).note) : null));
+  for (const key of sentRemovals) items.push(h("li", {}, "Remove the line ", h("code", {}, key)));
+  const deletes = checked.deletions.length > 0;
+  return confirmAction({
+    title: items.length === 1 ? "Save 1 change?" : `Save ${items.length} changes?`,
+    body: "Each change shows its value now and its value after the save.",
+    details: [h("ul", { class: "save-changes-list" }, items),
+      deletes ? h("ul", { class: "save-deletions" }, checked.deletions.map((item) => h("li", { class: "warning" }, deletionText(item)))) : null].filter(Boolean),
+    checks: checked.deletions.map((item) => `Delete the saved ${item.label}`),
+    final: deletes ? "You cannot undo the deletion of a key." : "",
+    action: deletes ? "Save and delete" : "Save",
+    danger: deletes,
+  });
+}
+
+// Post `body` to `url` as JSON. Null where the app did not answer, after the
+// box says so.
+async function post(url, body) {
+  try {
+    return await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  } catch {
+    showErrors([{ message: "The app did not answer. Check that it runs, then try again." }]);
+    return null;
+  }
+}
+
 function showSaved() {
   const box = document.getElementById("save-status");
   box.replaceChildren(
@@ -951,28 +1006,35 @@ async function save() {
   unknown.inert = true;
   layout.setAttribute("aria-busy", "true");
   const button = document.getElementById("save-changes");
-  button.textContent = "Saving…";
+  button.textContent = "Checking…";
   panel();
   document.getElementById("save-errors").hidden = true;
   document.getElementById("save-status").hidden = true;
   rowErrors.clear();
+  let cancelled = false;
   try {
-    let response;
-    try {
-      response = await fetch("/settings", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          revision: SETTINGS.revision,
-          changes: Object.fromEntries(sentChanges),
-          remove: [...sentRemovals],
-        }),
-      });
-    } catch {
-      showErrors([{ message: "The app did not answer. Check that it runs, then try again." }]);
+    const body = { revision: SETTINGS.revision, changes: Object.fromEntries(sentChanges), remove: [...sentRemovals] };
+    const checkResponse = await post("/settings/check", body);
+    if (!checkResponse || await recentLogin.refused(checkResponse, save)) return;
+    const checked = await jsonOf(checkResponse);
+    if (!checkResponse.ok) {
+      showRefusal(checkResponse, checked);
       return;
     }
-    if (await recentLogin.refused(response, save)) return;
+    if (!Array.isArray(checked?.uncertified) || !Array.isArray(checked?.deletions) || typeof checked?.key_changes !== "object" || checked.key_changes === null) {
+      showErrors([{ message: "The page could not read the answer of the check. Try again." }]);
+      return;
+    }
+    button.textContent = "Check and save";
+    if (!(await confirmSave(sentChanges, sentRemovals, checked))) {
+      cancelled = true;
+      return;
+    }
+    button.textContent = "Saving…";
+    // The save sends the change set that the confirmation showed, and names
+    // each key that the person confirmed it deletes.
+    const response = await post("/settings", { ...body, confirmed_deletions: checked.deletions.map((item) => item.variable) });
+    if (!response || await recentLogin.refused(response, save)) return;
     const payload = await jsonOf(response);
     if (response.ok && !payload) {
       showErrors([{ message: "The page could not read the answer of the app. Reload the page to see whether the save landed." }]);
@@ -988,18 +1050,7 @@ async function save() {
       showSaved();
       return;
     }
-    const errors = Array.isArray(payload?.errors) && payload.errors.length
-      ? payload.errors
-      : [{ message: refusalMessage(payload) ?? `The save failed with status ${response.status}.` }];
-    for (const entry of errors) {
-      const row = typeof entry.key === "string" ? rowOf(entry.key) : null;
-      if (row && visible(row)) rowErrors.set(entry.key, [...(rowErrors.get(entry.key) ?? []), ...rowLines(entry)]);
-    }
-    if (rowErrors.size) fill();
-    // A row that the draw did not show gives its refusal to the box.
-    const shown = new Set(errorRows());
-    for (const key of [...rowErrors.keys()]) if (!shown.has(key)) rowErrors.delete(key);
-    showErrors(errors);
+    showRefusal(response, payload);
   } finally {
     saving = false;
     layout.inert = false;
@@ -1007,6 +1058,8 @@ async function save() {
     layout.removeAttribute("aria-busy");
     button.textContent = "Check and save";
     panel();
+    // A cancelled confirmation gives the focus back to the button that opened it.
+    if (cancelled) button.focus();
   }
 }
 
@@ -1128,6 +1181,11 @@ function markSectionInView() {
   }
 }
 
+// The save bar covers the bottom of the window, so the page keeps its height
+// clear when it scrolls a row into view: a row that a link or the focus
+// reaches stays above the bar.
+const saveBar = document.getElementById("save-bar");
+new ResizeObserver(() => document.documentElement.style.setProperty("--save-bar-height", `${saveBar.offsetHeight}px`)).observe(saveBar);
 document.getElementById("settings-search").addEventListener("input", () => fill());
 document.getElementById("save-changes").addEventListener("click", save);
 document.getElementById("discard-changes").addEventListener("click", discard);
