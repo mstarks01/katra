@@ -318,6 +318,13 @@ identity_sources = Table(
         " AND group_claim IS NULL AND mfa_rule IS NULL)",
         name="passkey_source_columns",
     ),
+    # An OIDC source with no client ID only checks /v1 tokens, so it holds no
+    # client secret.
+    CheckConstraint(
+        "kind <> 'oidc' OR client_id IS NOT NULL"
+        " OR (client_secret IS NULL AND secret_changed_at IS NULL)",
+        name="token_source_holds_no_secret",
+    ),
     CheckConstraint(
         "kind <> 'oidc' OR (issuer IS NOT NULL AND jwks_url IS NOT NULL"
         " AND (client_id IS NOT NULL OR api_audience IS NOT NULL))",

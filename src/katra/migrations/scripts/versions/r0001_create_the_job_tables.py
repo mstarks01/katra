@@ -213,6 +213,11 @@ def _upgrade_accounts() -> None:
             name="passkey_source_columns",
         ),
         sa.CheckConstraint(
+            "kind <> 'oidc' OR client_id IS NOT NULL"
+            " OR (client_secret IS NULL AND secret_changed_at IS NULL)",
+            name="token_source_holds_no_secret",
+        ),
+        sa.CheckConstraint(
             "kind <> 'oidc' OR (issuer IS NOT NULL AND jwks_url IS NOT NULL"
             " AND (client_id IS NOT NULL OR api_audience IS NOT NULL))",
             name="oidc_source_columns",

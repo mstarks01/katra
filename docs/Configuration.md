@@ -1161,8 +1161,8 @@ while the service ignores it. Give each such variable the prefix `KATRA_`.
 
 The Settings, Frameworks and Sign-in pages of the first-run app save each
 setting that they change as a row in the job store (ADR 0153). So each start
-and each new container read the same values. Katra reads no settings file. The process environment gives each
-setting that cannot be a row:
+and each new container read the same values. Katra reads no settings file.
+The process environment gives each setting that cannot be a row:
 
 - the job store settings, which the store needs before it can read a row;
 - the [network settings](#network-settings);
