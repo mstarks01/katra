@@ -1680,6 +1680,7 @@ def test_the_settings_page_sets_a_node_override_and_shows_a_breach(browser, tmp_
         page.get_by_label("critic/stride runs on", exact=True).select_option(
             label="An override"
         )
+        warned = page.locator("#changes-list").inner_text()
         vendor = page.get_by_label("critic/stride vendor", exact=True).input_value()
         model = page.get_by_label("critic/stride model", exact=True).input_value()
         state = page.locator(critic).inner_text()
@@ -1688,6 +1689,7 @@ def test_the_settings_page_sets_a_node_override_and_shows_a_breach(browser, tmp_
         recritic = page.locator('tr[data-node="recritic/stride"]').inner_text()
         page.get_by_label("critic/stride vendor", exact=True).select_option("anthropic")
         access = page.locator("#access").inner_text()
+        kept = page.locator("#changes-list").inner_text()
         page.locator(critic).get_by_role(
             "button", name="Undo: critic/stride runs on"
         ).click()
@@ -1713,10 +1715,93 @@ def test_the_settings_page_sets_a_node_override_and_shows_a_breach(browser, tmp_
     assert "1 node has an override." in summary
     assert "Follows critic/stride." in recritic
     assert "anthropic · used by a node override" in access
+    assert "deletes the saved anthropic api key" in warned
+    assert "anthropic api key" not in kept
     assert after_undo == 1 and runs_on == "false"
     assert bar_hidden
     assert "analyze/stride and critic/stride are not independent" in breach
     assert "Give critic/stride an override" in breach
+
+
+def test_the_settings_page_shows_the_binding_that_the_loader_gives(browser, tmp_path):
+    """The pair that each node row shows, and whether it shows an override,
+    equal what ``binding_of`` gives for the same settings: a file override, a
+    page row over its model, a page override, and each re-ask (ADR 0170)."""
+    from katra.model_tiers import (
+        LLM_NODES,
+        VARIABLE_OVERRIDE_NODES,
+        load_model_tiers,
+        tier_named,
+    )
+    from katra.settings_variables import settings_env
+    from tests.test_settings_env import hand_written, settings_app
+
+    tiers = tmp_path / "model_tiers.toml"
+    tiers.write_text(
+        (Path(__file__).resolve().parents[1] / "config" / "model_tiers.toml").read_text(
+            encoding="utf-8"
+        )
+        + '\n[nodes."critic/stride"]\nvendor = "anthropic"\n'
+        'model = "claude-opus-5"\n',
+        encoding="utf-8",
+    )
+    rows = hand_written(
+        KATRA_MODEL_NODE_CRITIC_STRIDE_MODEL="claude-opus-5-5",
+        KATRA_MODEL_NODE_CRITIC_ASVS_VENDOR="openai",
+        KATRA_MODEL_NODE_CRITIC_ASVS_MODEL="gpt-5.6-sol",
+    )
+    process = {"KATRA_TIERS_FILE": str(tiers)}
+    loaded = load_model_tiers(tiers, settings_env(process, rows, {}))
+    app, _ = settings_app(tmp_path, rows, **process)
+    for url in serve(app):
+        page, errors = opened(browser, url + "/settings")
+        page.wait_for_selector("#settings-sections tr[data-node]", state="attached")
+        page.get_by_text("Advanced: node overrides").click()
+        shown = {}
+        for node in LLM_NODES:
+            line = page.locator(f'tr[data-node="{node}"]')
+            vendor = line.get_by_label(f"{node} vendor", exact=True)
+            if vendor.count():
+                model = line.get_by_label(f"{node} model", exact=True).input_value()
+                shown[node] = (vendor.input_value(), model, True)
+            else:
+                text = line.locator("td").nth(1).inner_text()
+                shown[node] = (*text.split(" · "), False)
+        page.close()
+    assert errors == [], f"the settings page raised: {errors}"
+    for node in LLM_NODES:
+        selection = loaded.resolve_model(node)
+        override = (
+            node in VARIABLE_OVERRIDE_NODES
+            and tier_named(loaded.binding_of(node)) is None
+        )
+        assert shown[node] == (selection.vendor, selection.model, override), node
+
+
+def test_an_override_starts_with_no_pair_where_its_tier_has_none(browser, tmp_path):
+    """Where the tier selects no pair, "An override" still shows its vendor
+    choice and its model field, with nothing chosen (ADR 0170)."""
+    from tests.test_settings_env import hand_written, settings_app
+
+    rows = {
+        var: value
+        for var, value in hand_written().items()
+        if not var.startswith("KATRA_MODEL_STRONG_")
+    }
+    app, _ = settings_app(tmp_path, rows)
+    for url in serve(app):
+        page, errors = opened(browser, url + "/settings")
+        page.wait_for_selector("#settings-sections tr[data-node]", state="attached")
+        page.get_by_text("Advanced: node overrides").click()
+        page.get_by_label("critic/stride runs on", exact=True).select_option(
+            label="An override"
+        )
+        runs_on = page.get_by_label("critic/stride runs on", exact=True).input_value()
+        vendor = page.get_by_label("critic/stride vendor", exact=True).input_value()
+        model = page.get_by_label("critic/stride model", exact=True).input_value()
+        page.close()
+    assert errors == [], f"the settings page raised: {errors}"
+    assert (runs_on, vendor, model) == ("true", "", "")
 
 
 def test_the_settings_page_saves_resets_and_refuses_a_stale_tab(browser, tmp_path):

@@ -230,9 +230,10 @@ def settings_view(
     engine's error, the reset of the lost secrets (``reset``), the modes of
     each vendor, the keys of the rows that choose a tier's vendor
     (``vendor_rows``), the vendors that the lane overrides select
-    (``lane_vendors``), the row of each LLM node (``nodes``), the rows that
-    ``read_image`` can run on (``image_rows``), the ``iam`` notes and the
-    model suggestions of each vendor. The page's script picks
+    (``lane_vendors``), the row of each LLM node (``nodes``), the node that
+    reads images (``image_node``), the key of the review independence row
+    (``review_independence_row``), the ``iam`` notes and the model
+    suggestions of each vendor. The page's script picks
     the suggestions of a tier from the vendor that the unsaved changes choose
     for it.
 
@@ -328,10 +329,11 @@ def settings_view(
         ],
         "vendor_rows": [tier_setting_key(tier, "vendor") for tier in TIER_NAMES],
         "lane_vendors": _lane_vendors(files),
-        "nodes": _node_models(files, merged),
+        "nodes": _node_panel(files, merged),
         "models": {vendor: list(tool_models(vendor)) for vendor in VENDOR_NAMES},
         "image_models": {vendor: list(image_models(vendor)) for vendor in VENDOR_NAMES},
-        "image_rows": _IMAGE_ROWS,
+        "image_node": READ_IMAGE_NODE,
+        "review_independence_row": REVIEW_INDEPENDENCE_KEY,
         "no_thinking": {
             vendor: list(no_thinking_models(vendor)) for vendor in VENDOR_NAMES
         },
@@ -620,7 +622,7 @@ def _lane_vendors(files: _Files) -> list[str]:
     )
 
 
-def _node_models(files: _Files, merged: Mapping[str, str]) -> dict[str, Any]:
+def _node_panel(files: _Files, merged: Mapping[str, str]) -> dict[str, Any]:
     """The model tier file (``file``), the refusal of the loader, and one row
     for each LLM node (:func:`_node_row`), then one row for each lane
     override, read from the settings in ``merged`` by the loader of the
@@ -670,21 +672,6 @@ def _node_row(node: str) -> dict[str, Any]:
         "model_key": node_setting_key(node, "model") if own else None,
         "follows": None if follows == node else follows,
     }
-
-
-def _image_rows() -> dict[str, str]:
-    """The model rows that ``read_image`` can run on: the model row of its
-    tier, and the vendor and the model rows of its override. The page's
-    script picks the one that applies with the unsaved changes, and that row
-    suggests only the models that read images."""
-    return {
-        "tier_model_key": tier_setting_key(tier_of_node(READ_IMAGE_NODE), "model"),
-        "vendor_key": node_setting_key(READ_IMAGE_NODE, "vendor"),
-        "model_key": node_setting_key(READ_IMAGE_NODE, "model"),
-    }
-
-
-_IMAGE_ROWS = _image_rows()
 
 
 def _value(

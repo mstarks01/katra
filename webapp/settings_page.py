@@ -326,8 +326,8 @@ REVIEW_INDEPENDENCE_KEY = "tiers.review_independence"
 
 def _node_settings() -> list[tuple[str, Setting]]:
     """Review independence, and the vendor and the model of each node that a
-    variable pair can give an override (ADR 0170). A change makes each run
-    uncertified, as a change to a tier does."""
+    variable pair can give an override (ADR 0170). A change to an override
+    makes each run uncertified, so its rows carry that note."""
     entries = [
         _changes(
             REVIEW_INDEPENDENCE_KEY,

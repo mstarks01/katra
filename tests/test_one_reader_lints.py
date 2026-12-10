@@ -3905,15 +3905,11 @@ ONE_READERS: dict[str, _OneReader] = {
                 "it reads the raw override table before validation, and a test"
                 " holds its answer equal to the bindings that binding_of gives"
             ),
-            ("webapp/settings_view.py", "_image_rows"): (
-                "it names the model row of the tier of read_image beside the"
-                " rows of its override; the page picks one with the unsaved"
-                " changes, which no loaded config holds yet"
-            ),
             ("webapp/settings_view.py", "_node_row"): (
                 "it names the tier rows and the override rows of a node; the"
                 " page picks one with the unsaved changes, which no loaded"
-                " config holds yet"
+                " config holds yet, and a browser test holds the page's"
+                " answer equal to binding_of"
             ),
         },
         "",

@@ -241,7 +241,6 @@ def _passes_its_loader(key: str, example: str) -> None:
     """Run ``example`` through the loader that reads ``key``; raise where the
     loader refuses it."""
     var = SETTINGS[key].variable
-    assert var is not None, key
     if key.startswith(("tiers.", "nodes.")):
         for vendor in VENDORS.values():
             vendor.validate_model(example, key)

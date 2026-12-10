@@ -56,8 +56,8 @@ it.
 offers the set as a choice. `KATRA_MODEL_REVIEW_VENDOR` and
 `KATRA_MODEL_REVIEW_MODEL` keep the message that names the critic override.
 
-**The settings lie over the model tier file in the order of the tier
-settings.** The process environment wins, then a row that the Settings page
+**The settings have priority over the model tier file, in the order of the
+tier settings.** The process environment wins, then a row that the Settings page
 saved, then the file. The loader folds a node pair into `[nodes."<node>"]`
 through the same function that folds a tier pair into `[tiers.<tier>]`
 (`_apply_pair`). A vendor with no model is refused. A model alone changes the
@@ -70,15 +70,17 @@ critic/<framework>" and no control.
 
 **The loader's check stays the one reader of review independence.** A save
 builds the Deployment, so it runs the loader. Where the check refuses the
-critic of a framework, the loader raises `IndependenceBreach`, and the save
-puts its message on the row of review independence. The message names each
+critic of a framework and no other rule refuses the load, the loader raises
+`IndependenceBreach`, and the save puts its message on the row of review
+independence. The message names each
 framework and the fix. The page holds no copy of the rule. Code decides the
 breach; no model decides any part of this change.
 
 **The page shows the choice in "Advanced: node overrides".** Each node has
 "Runs on": its tier or "An override". "An override" starts on the pair of the
-tier and shows a vendor choice and a model field. A choice of the tier resets
-both rows. The page cannot remove an override that the process environment or
+tier where the tier has one, and shows a vendor choice and a model field. A
+node runs on an override where its vendor row has a value, as the loader
+reads it. A choice of the tier resets both rows. The page cannot remove an override that the process environment or
 the file sets, so it changes only the vendor and the model of such an
 override. The vendor of an override counts as a vendor that the page shows
 under Vendor access.
@@ -87,8 +89,10 @@ under Vendor access.
 
 - An administrator can set an independent critic on the Settings page, and
   a deployment can set one from its environment, with no file edit.
-- A change to an override or to the policy makes each run uncertified until a
-  sweep measures it, as a change to a tier does.
+- A change to an override makes each run uncertified until a sweep measures
+  it, because the override changes the requested route of its node. A change
+  to the policy does not, because review independence is outside the
+  **Execution Identity**.
 - The sampling block of an override stays file-only, in `config/sampling.toml`.
   An override with no block uses its tier's block, so an override on a model
   with a lower output ceiling than the tier's block asks for is refused by the

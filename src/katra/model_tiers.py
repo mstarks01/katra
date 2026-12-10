@@ -299,9 +299,10 @@ class ModelConfigError(ConfigError):
 
 
 class IndependenceBreach(ModelConfigError):
-    """A load that review independence refuses: a framework's critic sits
-    closer to its analysis than the policy allows. The message holds each
-    problem of the load, so it can also name a problem of another rule."""
+    """A load that only review independence refuses: a framework's critic
+    sits closer to its analysis than the policy allows. A load that another
+    rule also refuses raises a plain :class:`ModelConfigError`, whose message
+    holds each problem."""
 
 
 # ``KATRA_MODEL_REVIEW_{VENDOR,MODEL}`` names a tier that is not in this
@@ -317,7 +318,7 @@ REVIEW_INDEPENDENCE_VAR = f"{_ENV_PREFIX}REVIEW_INDEPENDENCE"
 
 
 def retired_review_message(variables: Iterable[str]) -> str:
-    """The refusal for a ``KATRA_MODEL_REVIEW_*`` setting.
+    """The refusal for a ``KATRA_MODEL_REVIEW_{VENDOR,MODEL}`` setting.
 
     The one wording, so the loader and the settings file reader say the same
     thing.
@@ -342,8 +343,8 @@ def env_vars_for(tier: TierName) -> tuple[str, str]:
     return f"{stem}_{_VENDOR_FIELD}", f"{stem}_{_MODEL_FIELD}"
 
 
-#: Each node that a variable pair can give an override: each LLM node but a
-#: re-ask, which follows its critic. A lane key has no variable, because the
+#: Each node that a variable pair can give an override: each LLM node except
+#: a re-ask, which follows its critic. A lane key has no variable, because the
 #: loader cannot list a package's lanes (:func:`framework_of_lane_key`).
 VARIABLE_OVERRIDE_NODES: tuple[str, ...] = tuple(
     node for node in LLM_NODES if is_override_key(node)
@@ -547,16 +548,16 @@ class ModelTierConfig(BaseModel):
             validate_model_string(
                 selection.model, selection.vendor, source=f'nodes."{node}".model'
             )
-        breaches = self.independence_breaches()
         problems = [
-            *breaches,
             *self._credential_mode_problems(),
             *self._charge_mode_problems(),
             *self._upstream_problems(),
         ]
+        breaches = self.independence_breaches()
         if problems:
-            error = IndependenceBreach if breaches else ValueError
-            raise error("; ".join(problems))
+            raise ValueError("; ".join([*breaches, *problems]))
+        if breaches:
+            raise IndependenceBreach("; ".join(breaches))
         return self
 
     def _credential_mode_problems(self) -> list[str]:
@@ -936,8 +937,8 @@ def _apply_env_overrides(raw: dict[str, object], env: Mapping[str, str]) -> None
     That namespace check runs before the table is touched, so a typo'd override
     is reported even when the file selects nothing — which, since nothing is
     selected by default, is the state a deployment configured purely by
-    environment starts from. A ``tiers`` table absent from the file is created
-    empty here for the same reason: ``_VENDOR`` + ``_MODEL`` together are a
+    environment starts from. A ``tiers`` or a ``nodes`` table absent from the
+    file is created empty here for the same reason: ``_VENDOR`` + ``_MODEL`` together are a
     complete selection, and requiring a file edit to make them land would mean
     no deployment could configure itself from the environment alone.
     """
@@ -969,18 +970,18 @@ def _apply_env_overrides(raw: dict[str, object], env: Mapping[str, str]) -> None
             # than applying an override against nothing.
             continue
         for name, variables in pairs.items():
-            _apply_pair(parent, f"{table}.{name}", name, variables, env)
+            _apply_pair(parent, table, name, variables, env)
 
 
 def _apply_pair(
     parent: dict[str, object],
-    where: str,
+    table_name: str,
     name: str,
     variables: tuple[str, str],
     env: Mapping[str, str],
 ) -> None:
     """Fold one ``(vendor, model)`` variable pair into the table ``name`` of
-    ``parent``, a tier or a node. ``where`` names the table in a message.
+    ``parent``, the ``tiers`` or the ``nodes`` table (``table_name``).
 
     **The one fold of a selection pair**, for a tier and for a node override
     alike. ``_MODEL`` alone retunes the model of a table that the file holds.
@@ -1003,7 +1004,7 @@ def _apply_pair(
         return
     table = parent.setdefault(name, {})
     if not isinstance(table, dict):
-        raise ModelConfigError(f"{where}: not a table")
+        raise ModelConfigError(f"{table_name}.{name}: not a table")
     for var, value in ((vendor_var, vendor), (model_var, model)):
         if value is None:
             continue

@@ -14,6 +14,9 @@ const removals = new Set();
 const invalidNumbers = new Map();
 // The message of each refusal of the last save that names a row, by its key.
 const rowErrors = new Map();
+// Each node whose "Runs on" is "An override" while its vendor row has no
+// value yet, because its tier selects no pair to start from.
+const chosenOverrides = new Set();
 let saving = false;
 
 // What the last draw made: the state line of each row, the number field of
@@ -97,9 +100,8 @@ function suggests(row) {
 // only the models that read images; the server's `model_gate.image_models`
 // decides each one.
 function imageRow(row) {
-  const image = SETTINGS.image_rows;
-  const override = rowOf(image.vendor_key);
-  return row.key === (override && pending(override) != null ? image.model_key : image.tier_model_key);
+  const node = nodeOf(SETTINGS.image_node);
+  return Boolean(node) && row.key === (runsOnOverride(node) ? node.model_key : node.tier_model_key);
 }
 const listId = (row) => `${imageRow(row) ? "image-models" : "models"}-${suggests(row)}`;
 function suggested(row, vendor) {
@@ -581,8 +583,7 @@ const parts = {
   },
   "nodes": (part, section) => {
     const details = closedPanel(part, nodeSummary(part));
-    const owned = new Set(SETTINGS.nodes.rows.flatMap((node) => [node.vendor_key, node.model_key]));
-    const rows = partRows(part).filter((row) => !owned.has(row.key));
+    const rows = partRows(part).filter((row) => row.key === SETTINGS.review_independence_row);
     details.lastChild.append(...listed(rows, section, details), ...nodeRows(section, details));
     return details;
   },
@@ -636,17 +637,19 @@ function overrideRows(node) {
   return vendor && model ? [vendor, model] : null;
 }
 
-// Whether a node runs on its override: a value of either row, with the unsaved
-// changes applied (`pick` gives the saved value in place of the pending one).
-const runsOnOverride = (node, pick = pending) => {
-  const rows = overrideRows(node);
-  return Boolean(rows) && rows.some((row) => pick(row) != null);
-};
+// Whether a node runs on its override, as the loader reads it: its vendor row
+// has a value. `runsOnOverride` applies the unsaved changes and the choice of
+// "An override"; `savedOverride` reads the saved value.
+const runsOnOverride = (node) =>
+  Boolean(node.vendor_key) && (chosenOverrides.has(node.node) || pending(rowOf(node.vendor_key)) != null);
+const savedOverride = (node) => Boolean(node.vendor_key) && rowOf(node.vendor_key).value != null;
 
-// An override that the process environment or the model tier file sets: the
-// page can change its vendor and its model, but not take it away.
-const fixedOverride = (node) =>
-  overrideRows(node).some((row) => row.source === "process" || row.source === "file" || (row.source === "page" && row.shipped != null));
+// An override whose vendor the process environment or the model tier file
+// sets: the page can change its vendor and its model, but not take it away.
+function fixedOverride(node) {
+  const vendor = rowOf(node.vendor_key);
+  return vendor.source === "process" || vendor.source === "file" || (vendor.source === "page" && vendor.shipped != null);
+}
 
 const nodeOf = (name) => SETTINGS.nodes.rows.find((node) => node.node === name);
 
@@ -664,18 +667,19 @@ function runsOn(node) {
 function nodeSummary(part) {
   const count = SETTINGS.nodes.rows.filter((node) => node.lane || runsOnOverride(node)).length;
   const said = count === 0 ? "Each node runs on its tier's model." : count === 1 ? "1 node has an override." : `${count} nodes have an override.`;
-  const independence = SETTINGS.rows.find((row) => row.part === part.id && !SETTINGS.nodes.rows.some((node) => node.vendor_key === row.key || node.model_key === row.key));
+  const independence = rowOf(SETTINGS.review_independence_row);
   return [said, independence ? ` Review independence: ${pending(independence) ?? "Not set"}.` : "", ` ${part.summary}`].join("");
 }
 
 // "Runs on" of a node with override rows: its tier or an override. An
-// override starts on the vendor and the model of the tier, and the person
-// then changes them. A choice of the tier resets both rows.
+// override starts on the vendor and the model of the tier where the tier has
+// a pair, and the person then changes them. A choice of the tier resets both
+// rows.
 function runsOnControl(node) {
   const rows = overrideRows(node);
   const label = (override) => (override ? "An override" : node.tier_label);
   const now = runsOnOverride(node);
-  const saved = runsOnOverride(node, (row) => row.value);
+  const saved = savedOverride(node);
   if (fixedOverride(node)) {
     const where = rows.some((row) => row.source === "process") ? "The process environment sets this override." : "The model tier file sets this override.";
     return [h("span", {}, label(true)), hint(where)];
@@ -683,14 +687,18 @@ function runsOnControl(node) {
   const select = h("select", { "aria-label": `${node.node} runs on` },
     [false, true].map((override) => h("option", override === now ? { value: String(override), selected: "" } : { value: String(override) }, label(override))));
   select.addEventListener("change", () => {
+    const override = select.value === "true";
     const tier = [rowOf(node.tier_vendor_key), rowOf(node.tier_model_key)];
-    rows.forEach((row, at) => change(row, select.value === "true" ? pending(tier[at]) ?? "" : null));
+    if (override) chosenOverrides.add(node.node);
+    else chosenOverrides.delete(node.node);
+    rows.forEach((row, at) => change(row, override ? pending(tier[at]) ?? "" : null));
     fill();
   });
   if (now === saved) return select;
   const undo = h("button", { type: "button", class: "link-button", "aria-label": `Undo: ${node.node} runs on` }, "Undo");
   undo.addEventListener("click", () => {
     for (const row of rows) changes.delete(row.key);
+    chosenOverrides.delete(node.node);
     panel();
     fill();
   });
@@ -935,6 +943,7 @@ async function save() {
     }
     if (response.ok) {
       SETTINGS = payload.settings;
+      chosenOverrides.clear();
       for (const key of sentChanges.keys()) changes.delete(key);
       for (const key of sentRemovals) removals.delete(key);
       invalidNumbers.clear();
@@ -946,7 +955,8 @@ async function save() {
       ? payload.errors
       : [{ message: refusalMessage(payload) ?? `The save failed with status ${response.status}.` }];
     for (const entry of errors) {
-      if (typeof entry.key === "string" && rowOf(entry.key) && typeof entry.message === "string") rowErrors.set(entry.key, entry.message);
+      const message = refusalMessage(entry);
+      if (typeof entry.key === "string" && rowOf(entry.key) && message) rowErrors.set(entry.key, message);
     }
     if (rowErrors.size) fill();
     showErrors(errors);
@@ -965,6 +975,7 @@ function discard() {
   changes.clear();
   removals.clear();
   invalidNumbers.clear();
+  chosenOverrides.clear();
   document.getElementById("save-errors").hidden = true;
   render();
 }

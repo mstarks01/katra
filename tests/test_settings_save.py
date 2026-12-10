@@ -401,11 +401,7 @@ class TestARefusedSave:
     def test_the_row_of_read_image_suggests_only_image_models(self, tmp_path):
         data = page_data(App(tmp_path).client.get("/settings"))
 
-        assert data["image_rows"] == {
-            "tier_model_key": "tiers.base.model",
-            "vendor_key": "nodes.read_image.vendor",
-            "model_key": "nodes.read_image.model",
-        }
+        assert data["image_node"] == "read_image"
         assert data["image_models"]["openai"]
         assert set(data["image_models"]["openai"]) <= set(data["models"]["openai"])
 
@@ -790,6 +786,20 @@ class TestReviewIndependence:
 
 
 class TestAnOverrideVendor:
+    def test_a_save_keeps_the_key_of_a_page_override_vendor(self, tmp_path):
+        app = App(tmp_path, rows=_hand_written())
+
+        saved = save(
+            app.client,
+            {
+                "nodes.critic/stride.vendor": "anthropic",
+                "nodes.critic/stride.model": "claude-opus-5",
+            },
+        )
+
+        assert saved.status_code == 200, saved.text
+        assert set(app.stored().ciphertexts) == {ANTHROPIC, OPENAI}
+
     def test_a_save_keeps_the_key_of_a_vendor_only_an_override_uses(self, tmp_path):
         tiers = tmp_path / "model_tiers.toml"
         tiers.write_text(

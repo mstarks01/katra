@@ -3,7 +3,8 @@
 - **Status**: accepted
 - **Date**: 2026-10-20
 - **Amended by**: [ADR 0169](0169-the-settings-page-changes-each-sampling-value.md),
-  which makes each other sampling field editable
+  which makes each other sampling field editable, and
+  [ADR 0170](0170-a-node-override-and-review-independence-are-deployment-settings.md), which makes review independence editable
 - **Related**: map #1760, whose ruling this changes for one field;
   [ADR 0091](0091-the-settings-page-reads-the-loaders-own-rules.md)
 - **Evidence**: `tests/test_settings_page.py`

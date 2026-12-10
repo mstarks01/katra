@@ -29,7 +29,6 @@ from katra.model_tiers import (
     env_variables,
     env_vars_for,
     is_binding_name,
-    is_override_key,
     lane_key,
     load_model_tiers,
     node_env_vars_for,
@@ -493,6 +492,15 @@ class TestNodeVariables:
         assert "critic/stride are not independent" not in message
         assert " and ".join(node_env_vars_for("critic/asvs")) in message
 
+    def test_a_breach_beside_another_problem_is_a_plain_error(self, config_path):
+        text = config_toml(independence="distinct_model")
+        text += '[upstreams]\nvertex = ["google"]\n'
+        with pytest.raises(ModelConfigError) as refused:
+            load_model_tiers(config_path(text), env={})
+        assert not isinstance(refused.value, IndependenceBreach)
+        assert "are not independent" in str(refused.value)
+        assert "upstreams.vertex is set" in str(refused.value)
+
     def test_another_load_error_is_no_independence_breach(self, config_path):
         with pytest.raises(ModelConfigError) as refused:
             load_model_tiers(config_path(config_toml(strong="gemini-latest")), env={})
@@ -531,9 +539,8 @@ class TestNodeVariables:
         assert on_both.review_independence == "distinct_source_vendor"
 
     def test_each_node_but_a_re_ask_and_a_lane_has_its_own_pair(self):
-        assert VARIABLE_OVERRIDE_NODES == tuple(
-            node for node in LLM_NODES if is_override_key(node)
-        )
+        re_asks = {f"recritic/{name}" for name in FRAMEWORK_NAMES}
+        assert set(VARIABLE_OVERRIDE_NODES) == set(LLM_NODES) - re_asks
         pairs = [
             var for node in VARIABLE_OVERRIDE_NODES for var in node_env_vars_for(node)
         ]

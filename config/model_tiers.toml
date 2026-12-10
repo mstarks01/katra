@@ -222,7 +222,7 @@ review_independence = "shared"
 # Each key but a lane key also has a variable pair, which the Settings page
 # sets too: KATRA_MODEL_NODE_<NODE>_VENDOR and _MODEL, where <NODE> is the key
 # in capitals with `_` for `/` (KATRA_MODEL_NODE_CRITIC_STRIDE_VENDOR). The
-# pair lies over the table here, as a tier pair does. A lane override is set
+# pair has priority over the table here, as a tier pair does. A lane override is set
 # only here, because the loader cannot list a package's lanes.
 #
 # recritic/<framework> takes no override: the re-ask runs its critic's

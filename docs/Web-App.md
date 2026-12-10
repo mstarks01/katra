@@ -1255,10 +1255,11 @@ LLM node, with:
 - the vendor and the model that the node runs on, with the unsaved changes
   applied.
 
-"An override" starts on the vendor and the model of the tier, and shows a
-vendor choice and a model field. A choice of the tier removes the override
-that this page saved. An override that the process environment or the model
-tier file sets stays an override, and the page can change only its vendor and
+"An override" starts on the vendor and the model of the tier, where the tier
+has a pair, and shows a vendor choice and a model field. A node runs on an
+override where its vendor has a value. A choice of the tier removes the override
+that this page saved. An override whose vendor the process environment or the
+model tier file sets stays an override, and the page can change only its vendor and
 its model. A `recritic/<framework>` line says that it follows
 `critic/<framework>` and has no control, because the re-ask always runs on the
 model of its critic. A lane key, `analyze/<framework>/<lane>`, has a line only

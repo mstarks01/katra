@@ -9,7 +9,7 @@
   which compares the models of two tiers, and
   [ADR 0134](0134-a-control-carries-its-state.md), whose report schema is 4.0
 - **Amended by**: [ADR 0170](0170-a-node-override-and-review-independence-are-deployment-settings.md),
-  which gives each override but a lane key a variable pair
+  which gives each override, except a lane key, a variable pair
 
 ## Context
 
@@ -89,6 +89,10 @@ the version, so an old file gets that message. A `KATRA_MODEL_REVIEW_*`
 variable, in the environment or in the settings file, gets a message that
 names the critic override.
 
+> **Amended by [ADR 0170](0170-a-node-override-and-review-independence-are-deployment-settings.md).** Only `KATRA_MODEL_REVIEW_VENDOR` and
+> `KATRA_MODEL_REVIEW_MODEL` get that message. `KATRA_MODEL_REVIEW_INDEPENDENCE`
+> sets the review independence.
+
 ## Consequences
 
 - The execution fingerprint of a node does not change for a deployment that
@@ -113,4 +117,8 @@ names the critic override.
 - A save on the Settings page keeps the key of each vendor that a tier or an
   override selects. The page cannot change an override, so it reads the
   override vendors from the tier file to warn about the same keys.
+
+  > **Amended by [ADR 0170](0170-a-node-override-and-review-independence-are-deployment-settings.md).** The page changes each override except a
+  > lane override. It reads the vendor row of each override and the lane
+  > vendors of the tier file to warn about the same keys.
 - A second-opinion model beside the critic is a separate decision.
