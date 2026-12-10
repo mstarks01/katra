@@ -102,7 +102,7 @@ def test_inactive_edit_stays_visible_and_pending_after_save():
 let resolveSave;
 let sent;
 globalThis.fetch = (url, request) => {
-  if (url === "/settings/check") return Promise.resolve({ ok: true, json: async () => ({ uncertified: [], deletions: [] }) });
+  if (url === "/settings/check") return Promise.resolve({ ok: true, json: async () => ({ uncertified: [], key_changes: {}, deletions: [] }) });
   sent = JSON.parse(request.body);
   return new Promise((resolve) => { resolveSave = resolve; });
 };
@@ -186,18 +186,21 @@ globalThis.fetch = async (url, request) => {
 eval(scriptText + `
 (async () => {
   const key = rowOf("credentials.anthropic.api_key");
-  assert.strictEqual(changeText(key, "k"), "Anthropic API key: saved");
-  assert.strictEqual(changeText({ ...key, key_saved: true }, "k"), "Anthropic API key: replaced");
-  assert.strictEqual(changeText(key, null), "Anthropic API key: deleted");
+  assert.strictEqual(changeText(key, "k", "set"), "Anthropic API key: saved");
+  assert.strictEqual(changeText(key, "k", "replaced"), "Anthropic API key: replaced");
+  assert.strictEqual(changeText(key, null, "removed"), "Anthropic API key: deleted");
+  assert.strictEqual(changeText(key, "k", "toString"), "Anthropic API key: changed");
+  assert(!changeText(key, "a-typed-key", "set").includes("a-typed-key"));
 
-  checked = { uncertified: ["tiers.base.vendor"], deletions: [
+  checked = { uncertified: ["tiers.base.vendor"], key_changes: {}, deletions: [
     { variable: "KATRA_ANTHROPIC_API_KEY_FILE", label: "anthropic api key", vendor: "anthropic" }] };
+  rowOf("tiers.base.vendor").note = "A change makes each run uncertified.";
   change(rowOf("tiers.base.vendor"), "openai");
   await save();
   const [deleting] = asked;
   const listed = text(deleting.details[0]);
   assert(listed.includes("Base tier vendor: anthropic → openai"), listed);
-  assert(listed.includes("Makes each run uncertified"), listed);
+  assert(listed.includes("A change makes each run uncertified."), listed);
   assert(text(deleting.details[1]).includes("No tier and no override uses anthropic after this save"));
   assert.deepStrictEqual(deleting.checks, ["Delete the saved anthropic api key"]);
   assert.strictEqual(deleting.action, "Save and delete");
@@ -207,7 +210,7 @@ eval(scriptText + `
   assert.deepStrictEqual(sent[1][1].confirmed_deletions, ["KATRA_ANTHROPIC_API_KEY_FILE"]);
   assert.deepStrictEqual(sent[1][1].changes, sent[0][1].changes);
 
-  checked = { uncertified: [], deletions: [] };
+  checked = { uncertified: [], key_changes: {}, deletions: [] };
   await save();
   const plain = asked[1];
   assert(!text(plain.details[0]).includes("uncertified"));
@@ -311,6 +314,20 @@ eval(scriptText + `
 `);
 """.replace("__ERRORS__", errors).replace("__CHECKS__", checks),
         _TWO_ROWS,
+    )
+
+
+def test_the_page_has_words_for_each_key_change():
+    """``keyWords`` holds one entry for each ``HiddenChange`` of the save."""
+    from typing import get_args
+
+    from webapp.settings_save import HiddenChange
+
+    changes = sorted(get_args(HiddenChange))
+    _run(
+        "eval(scriptText + `assert.deepStrictEqual(Object.keys(keyWords).sort(), "
+        + f"{changes!r}".replace("'", '"')
+        + ");`);"
     )
 
 

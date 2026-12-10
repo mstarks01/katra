@@ -8,8 +8,8 @@
 // as markup.
 // The optional `details` are elements that the caller builds, shown after the
 // body. Each label of `checks` is a checkbox that the person must tick before
-// the action button turns on. `danger: false` gives an action that deletes
-// and ends nothing the primary look.
+// the action button turns on. `danger: false` shows the action button as
+// primary: use it for an action that deletes nothing.
 // Each question resolves once: a new question resolves the open one false.
 const confirmAction = (() => {
   let dialog = null;

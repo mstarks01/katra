@@ -1357,7 +1357,8 @@ back to "Check and save". The save sends the same changes as the check, and
 names each key that you confirmed. The server refuses a save that does not
 name exactly the keys that it deletes.
 
-The save runs the check again. When it passes, the app encrypts each new key under the secret key, and
+The save runs the check again. When it passes, the app encrypts each new key
+under the secret key, and
 writes the changed rows, the next revision and an Audit Record in one
 transaction. The new settings apply at once, with no restart. After the save:
 

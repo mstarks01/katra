@@ -972,6 +972,41 @@ class TestTheCheck:
         assert (key in expected) == SETTINGS[key].uncertifies
         assert bool(SETTINGS[key].note) == SETTINGS[key].uncertifies
 
+    def test_a_key_change_is_named_in_the_words_of_its_audit_record(self, tmp_path):
+        app = App(tmp_path)
+
+        checked = check(app.client, {"credentials.anthropic.api_key": NEW_KEY})
+
+        assert checked.status_code == 200, checked.text
+        assert checked.json()["key_changes"] == {
+            "credentials.anthropic.api_key": "replaced"
+        }
+        assert NEW_KEY not in checked.text
+        saved = save(app.client, {"credentials.anthropic.api_key": NEW_KEY})
+        assert saved.status_code == 200, saved.text
+        assert app.changed()[-1] == {ANTHROPIC: "replaced"}
+
+    def test_a_new_key_of_a_vendor_that_no_tier_uses_is_refused_on_its_row(
+        self, tmp_path
+    ):
+        """The save would not keep the key, so the check refuses it, and a
+        save never answers 200 for a key that it does not write."""
+        app = App(tmp_path)
+
+        for path in ("/settings/check", "/settings"):
+            refused = save(
+                app.client, {"credentials.gemini.api_key": NEW_KEY}, path=path
+            )
+
+            assert refused.status_code == 422, refused.text
+            [error] = refused.json()["errors"]
+            assert error["key"] == "credentials.gemini.api_key"
+            assert "no tier and no override uses gemini" in error["message"]
+            assert NEW_KEY not in refused.text
+        stored = app.stored()
+        assert stored.revision == 1
+        assert set(stored.ciphertexts) == {ANTHROPIC, OPENAI}
+
     def test_a_refusal_is_the_refusal_of_the_save(self, tmp_path):
         app = App(tmp_path)
 

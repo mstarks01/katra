@@ -586,6 +586,16 @@ SETTINGS = _table(
     ]
 )
 
+#: The label of each Deployment Setting, keyed by its variable.
+_LABELS = {setting.variable: setting.label for setting in SETTINGS.values()}
+
+
+def variable_label(var: str) -> str:
+    """The label of the setting that ``var`` sets, or ``var`` where no
+    setting names it."""
+    return _LABELS.get(var, var)
+
+
 #: The example value that the page shows in each free-text field, keyed by
 #: the Deployment Setting. Each one passes the loader of its setting, which a
 #: test checks. A key field, a choice and a setting that the page only shows

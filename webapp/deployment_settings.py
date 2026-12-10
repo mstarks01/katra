@@ -305,6 +305,7 @@ def _checked(checked: Checked) -> JSONResponse:
     return JSONResponse(
         {
             "uncertified": list(checked.uncertified),
+            "key_changes": checked.key_changes,
             "deletions": [
                 {"variable": item.variable, "label": item.label, "vendor": item.vendor}
                 for item in checked.deletions
@@ -365,8 +366,9 @@ def add_settings_routes(
     @app.post("/settings/check")
     async def check_settings(request: Request) -> Response:
         """Run the check of a save and give the effects of its changes: the
-        key of each change that makes each run uncertified, and each stored
-        key that the save deletes. It writes nothing. A refused check is a
+        key of each change that makes each run uncertified, what the save
+        does to each key that it changes, and each stored key that the save
+        deletes. It writes nothing. A refused check is a
         422 and a revision that moved is a 409, as for a save."""
         save = await _read_save(request)
         if isinstance(save, Response):

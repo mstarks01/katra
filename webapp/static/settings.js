@@ -915,11 +915,13 @@ function showRefusal(response, payload) {
   showErrors(errors);
 }
 
-// What the confirmation of a save shows of a value. A key shows only whether
-// the save saves, replaces or deletes it.
+// What the confirmation of a save shows of a value. A key shows only what the
+// check says the save does to its row (settings_save.HiddenChange), never a
+// value.
+const keyWords = { set: "saved", replaced: "replaced", removed: "deleted" };
 const valueText = (row, value) => (value == null || value === "" ? row.unset ?? "Not set" : shownText(row, value));
-function changeText(row, value) {
-  if (row.secret) return `${row.label}: ${value === null ? "deleted" : row.key_saved ? "replaced" : "saved"}`;
+function changeText(row, value, keyChange) {
+  if (row.secret) return `${row.label}: ${Object.hasOwn(keyWords, keyChange) ? keyWords[keyChange] : "changed"}`;
   return `${row.label}: ${valueText(row, row.value)} → ${valueText(row, value === null ? row.shipped : value)}`;
 }
 
@@ -933,11 +935,12 @@ const deletionText = (item) => (item.vendor
 // The confirmation of a save that the check passed: each change with its old
 // and its new value, and beside it the effect that the check found; then each
 // stored key that the save deletes, which the person ticks before the save
-// runs. The page states only the effects in the answer of the check.
+// runs. The page states only the effects in the answer of the check; the
+// words of "uncertified" are the row's own note.
 function confirmSave(sentChanges, sentRemovals, checked) {
   const uncertified = new Set(checked.uncertified);
-  const items = [...sentChanges].map(([key, value]) => h("li", {}, changeText(rowOf(key), value),
-    uncertified.has(key) ? h("small", { class: "hint effect" }, "Makes each run uncertified until a sweep measures it.") : null));
+  const items = [...sentChanges].map(([key, value]) => h("li", {}, changeText(rowOf(key), value, checked.key_changes[key]),
+    uncertified.has(key) ? h("small", { class: "hint effect" }, rowOf(key).note) : null));
   for (const key of sentRemovals) items.push(h("li", {}, "Remove the line ", h("code", {}, key)));
   const deletes = checked.deletions.length > 0;
   return confirmAction({
@@ -1017,7 +1020,7 @@ async function save() {
       showRefusal(checkResponse, checked);
       return;
     }
-    if (!Array.isArray(checked?.uncertified) || !Array.isArray(checked?.deletions)) {
+    if (!Array.isArray(checked?.uncertified) || !Array.isArray(checked?.deletions) || typeof checked?.key_changes !== "object" || checked.key_changes === null) {
       showErrors([{ message: "The page could not read the answer of the check. Try again." }]);
       return;
     }

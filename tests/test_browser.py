@@ -2112,7 +2112,7 @@ def test_a_settings_save_that_deletes_a_key_waits_for_its_confirmation(
     assert "Strong tier vendor: anthropic → vertex" in said
     assert "Strong tier model: claude-opus-5 → gemini-2.5-pro" in said
     assert "Base tier temperature: Model default → 0.5" in said
-    assert said.count("Makes each run uncertified") == 1
+    assert said.count("A change makes each run uncertified") == 1
     assert (
         "No tier and no override uses anthropic after this save, so the save"
         " deletes the saved anthropic api key." in said

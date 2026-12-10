@@ -83,6 +83,7 @@ from webapp.settings_page import (
     node_setting_key,
     sampling_key,
     tier_setting_key,
+    variable_label,
 )
 from webapp.settings_view import shown_value
 
@@ -184,10 +185,13 @@ class Deletion:
 class Checked:
     """The check of a save passed, and the save wrote nothing. ``uncertified``
     holds the key of each change that makes each run uncertified
-    (:attr:`~webapp.settings_page.Setting.uncertifies`), and ``deletions``
-    each stored key that the save deletes."""
+    (:attr:`~webapp.settings_page.Setting.uncertifies`), ``key_changes``
+    what the save does to the row of each key that it changes, in the words
+    of its Audit Record, and ``deletions`` each stored key that the save
+    deletes."""
 
     uncertified: tuple[str, ...]
+    key_changes: dict[str, HiddenChange]
     deletions: tuple[Deletion, ...]
 
 
@@ -316,15 +320,6 @@ def _unused_keys(tiers: ModelTierConfig | None) -> dict[str, VendorName]:
         if name not in used
         for var in vendor.all_secret_env_vars()
     }
-
-
-def _key_label(var: str) -> str:
-    """The label of the row of the key ``var``, or the variable where no row
-    sets it."""
-    return next(
-        (setting.label for setting in SETTINGS.values() if setting.variable == var),
-        var,
-    )
 
 
 def _image_refusal(tiers: ModelTierConfig | None) -> Refusal | None:
@@ -462,12 +457,16 @@ def _audit_form(values: Mapping[str, str], sealed: Collection[str]) -> dict[str,
 @dataclass(frozen=True)
 class _Passed(Generic[BuiltT]):
     """A check that passed: the value that it built, the rows that the save
-    leaves, the keys that it keeps, and each stored key that it deletes."""
+    leaves, the keys that it keeps, each stored key that it deletes, and the
+    rows before and after the save in the form that
+    :func:`settings_changes` reads."""
 
     built: BuiltT
     plan: _Plan
     kept: frozenset[str]
     deletions: tuple[Deletion, ...]
+    before: dict[str, str]
+    after: dict[str, str]
 
 
 async def _check(
@@ -484,7 +483,9 @@ async def _check(
     ``build`` builds the test Deployment in a thread, on the process
     environment over the rows that the save leaves. A save keeps the key of
     each vendor that a tier or an override uses after it
-    (:func:`_unused_keys`), and deletes each other stored key.
+    (:func:`_unused_keys`), and deletes each other stored key. A new key for
+    a vendor that it does not keep is refused on its row, so the save writes
+    each key that it names.
     """
     if found := _refusals(save, process_env, stored):
         return SaveRefused(tuple(found))
@@ -501,11 +502,31 @@ async def _check(
         return SaveRefused((refusal,))
     unused = _unused_keys(built.tiers)
     kept = frozenset(var for var in plan.secrets if var not in unused)
+    if dropped := [
+        key
+        for key in save.changes
+        if SETTINGS[key].variable in unused.keys() & plan.new_secrets
+    ]:
+        return SaveRefused(
+            tuple(
+                Refusal(
+                    key,
+                    f"{SETTINGS[key].label}: no tier and no override uses"
+                    f" {unused[SETTINGS[key].variable]} after this save, so the"
+                    " save cannot keep the key. Choose the vendor first.",
+                )
+                for key in dropped
+            )
+        )
     deletions = tuple(
-        Deletion(var, _key_label(var), unused.get(var))
+        Deletion(var, variable_label(var), unused.get(var))
         for var in sorted(stored.ciphertexts.keys() - kept)
     )
-    return _Passed(built, plan, kept, deletions)
+    before = _audit_form(stored.values, stored.ciphertexts.keys())
+    after = _audit_form(plan.values, kept - plan.new_secrets) | dict.fromkeys(
+        kept & plan.new_secrets, "new"
+    )
+    return _Passed(built, plan, kept, deletions, before, after)
 
 
 async def check_save(
@@ -525,8 +546,16 @@ async def check_save(
     passed = await _check(save, stored, process_env=process_env, keys=keys, build=build)
     if isinstance(passed, SaveRefused):
         return passed
+    secrets = secret_vars()
+    key_changes = {
+        key: _hidden_change(passed.before.get(var), passed.after.get(var))
+        for key in save.changes
+        if (var := SETTINGS[key].variable) in secrets
+        and passed.before.get(var) != passed.after.get(var)
+    }
     return Checked(
         tuple(key for key in save.changes if SETTINGS[key].uncertifies),
+        key_changes,
         passed.deletions,
     )
 
@@ -577,11 +606,7 @@ async def apply_save(
         if save.confirmed_deletions != deleted:
             return SaveRefused((Refusal(None, _unconfirmed(passed.deletions)),))
         plan, kept = passed.plan, passed.kept
-        changes = settings_changes(
-            _audit_form(stored.values, set(stored.ciphertexts)),
-            _audit_form(plan.values, kept - plan.new_secrets)
-            | dict.fromkeys(kept & plan.new_secrets, "new"),
-        )
+        changes = settings_changes(passed.before, passed.after)
         writes = _writes(stored, plan, kept)
         new_keys = plan.new_secrets & kept
         key = None

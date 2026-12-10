@@ -134,6 +134,7 @@ from webapp.settings_page import (
     sampling_key,
     tier_label,
     tier_setting_key,
+    variable_label,
 )
 
 #: The words that a person types to confirm the reset of the lost secrets.
@@ -343,9 +344,8 @@ def settings_view(
 def _reset(stored: StoredSettings) -> list[str]:
     """What the reset of the lost secrets clears: the label of each stored
     vendor key, and each client secret of an identity source."""
-    labels = {setting.variable: setting.label for setting in SETTINGS.values()}
     return [
-        *(labels.get(var, var) for var in sorted(stored.ciphertexts)),
+        *(variable_label(var) for var in sorted(stored.ciphertexts)),
         "Each client secret of an identity source",
     ]
 
