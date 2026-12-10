@@ -117,14 +117,14 @@ PartName = Literal[
 @dataclass(frozen=True)
 class Part:
     """A part of a section of the Settings page. ``summary`` is the line that a
-    closed disclosure shows, and ``warning`` the warning that the part shows
-    while "Require a certified configuration" applies."""
+    closed disclosure shows, and ``certified_warning`` the warning that the
+    part shows while "Require a certified configuration" applies."""
 
     section: Section
     kind: PartKind
     title: str = ""
     summary: str = ""
-    warning: str = ""
+    certified_warning: str = ""
 
 
 #: The parts of the Settings page, in the order of the page.
@@ -404,23 +404,25 @@ def sampling_key(tier: str, param: sampling.SamplingParam) -> str:
     return f"sampling.{tier}.{param}"
 
 
-def _sampling_part(param: sampling.SamplingParam) -> PartName:
-    """The part of a sampling param: the thinking level sits in the grid of the
-    models, and each other param under "Advanced sampling"."""
-    return "tiers" if param == "thinking" else "sampling"
+def _sampling_place(param: sampling.SamplingParam) -> tuple[PartName, str]:
+    """The part of a sampling param and its line in that part's grid. The
+    thinking level decides whether a job finishes and what it finds, so it sits
+    beside the model; each other param sits under "Advanced sampling"."""
+    if param == "thinking":
+        return "tiers", "Thinking level"
+    return "sampling", _words(param)
 
 
 def _sampling_settings() -> list[tuple[str, Setting]]:
     """Each tier's sampling fields, which the page changes: a change makes each
-    run uncertified. The thinking level decides whether a job finishes and what
-    it finds, so it sits beside the model (:func:`_sampling_part`)."""
+    run uncertified. :func:`_sampling_place` puts each one."""
     entries = []
     for tier in TIER_NAMES:
         for param in sampling.OFFERED_PARAMS:
-            line = "Thinking level" if param == "thinking" else _words(param)
+            part, line = _sampling_place(param)
             setting = Setting(
                 sampling.env_var_for(tier, param),
-                _sampling_part(param),
+                part,
                 f"{tier_label(tier)} {line.lower()}",
                 "changes",
                 "",

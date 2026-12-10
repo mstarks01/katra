@@ -1157,9 +1157,10 @@ and the parts of each section, and each setting names its part.
   sampling" has one column for each tier, with the lines Temperature, Top p,
   Seed, Max output tokens, Constrain output and Structured output. Each line
   has the control that its loader allows: a choice of a closed set, a number
-  field with the loader's range, or a switch. An empty field shows "The
-  model's default" ("None" for the seed), and a save of an empty field
-  removes the saved value. While "Require a certified configuration" is on,
+  field with the loader's range, or a switch. An empty field shows the value that
+  applies after the save: the shipped value, or "The model's default"
+  ("None" for the seed) where the shipped file sets none. A save of an empty
+  field removes the value that this page saved. While "Require a certified configuration" is on,
   with the unsaved changes applied, the panel warns that a change makes each
   run uncertified, so each run withholds its report.
 - **Limits** has the parts "Size of one job" and "Throughput", and the closed

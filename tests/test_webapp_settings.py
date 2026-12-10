@@ -197,7 +197,7 @@ class TestTheRows:
         assert "Thinking level" not in sampling_lines
         assert SETTINGS[data["certified_row"]].variable == REQUIRE_CERTIFIED_VAR
         [part] = [part for part in data["parts"] if part["id"] == "sampling"]
-        assert "withholds its report" in part["warning"]
+        assert "withholds its report" in part["certified_warning"]
 
     def test_the_data_names_each_tier_vendor_row(self, tmp_path):
         """The server states which rows choose a tier's vendor, so the page

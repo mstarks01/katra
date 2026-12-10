@@ -43,7 +43,7 @@ const settings = { revision: 1, rows, modes: { anthropic: ["api_key"], openai: [
   error: null, reset: null, reset_words: "reset the secrets", environment_shown: [],
   sections: [{ id: "models", heading: "Models", lead: "" }, { id: "access", heading: "Vendor access", lead: "" }],
   parts: [{ id: "tiers", section: "models", kind: "tiers" }, { id: "vendors", section: "access", kind: "vendors" }],
-  tiers: [{ label: "Base tier", vendor: "tiers.base.vendor", model: "tiers.base.model" }],
+  tiers: [{ label: "Base tier", vendor: "tiers.base.vendor" }],
   grids: { tiers: [{ label: "Vendor", keys: ["tiers.base.vendor"] }, { label: "Model", keys: ["tiers.base.model"] }] },
   ...__PAGE__ };
 const ids = Object.fromEntries([

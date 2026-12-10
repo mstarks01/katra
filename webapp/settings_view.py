@@ -40,7 +40,7 @@ value that holds a URL password is withheld.
 from __future__ import annotations
 
 import contextlib
-from collections.abc import Callable, Collection, Mapping
+from collections.abc import Collection, Mapping
 from pathlib import Path
 from typing import Any, Literal, TypedDict
 
@@ -49,6 +49,7 @@ from katra.account_model import TIMEOUT_RANGES
 from katra.claims import FRAMEWORK_NAMES
 from katra.config_files import (
     MAX_VALUE_CHARS,
+    NumericBounds,
     data_dir,
     env_flag,
     read_toml,
@@ -124,6 +125,7 @@ from webapp.settings_page import (
     SAMPLING_UNSET,
     SECTIONS,
     SETTINGS,
+    PartName,
     Setting,
     sampling_key,
     tier_label,
@@ -219,8 +221,10 @@ def settings_view(
     error: ConfigError | None,
 ) -> dict[str, Any]:
     """The page's data: the rows, each with its section and its part, the
-    sections and the parts of the page in their order, the keys of the rows
-    of each tier (``tiers``), the keys of the shown store rows and network
+    sections and the parts of the page in their order, the label and the
+    vendor row of each tier (``tiers``), the lines of each grid of the tiers
+    by part (``grids``), the key of "Require a certified configuration"
+    (``certified_row``), the keys of the shown store rows and network
     rows (``environment_shown``), the stored rows that this version does not read, the
     engine's error, the reset of the lost secrets (``reset``), the modes of
     each vendor, the keys of the rows that choose a tier's vendor
@@ -238,15 +242,9 @@ def settings_view(
     merged = _merged(process_env, page)
     files = _Files(merged)
     process = overrides(process_env)
+    defaults = store_defaults(merged) | network_defaults(merged) | _SAMPLING_DEFAULTS
     values = {
-        key: _value(
-            setting,
-            process,
-            page,
-            stored.ciphertexts,
-            files,
-            store_defaults(merged) | network_defaults(merged) | _sampling_defaults(),
-        )
+        key: _value(setting, process, page, stored.ciphertexts, files, defaults)
         for key, setting in SETTINGS.items()
     }
     owners = _vendor_rows()
@@ -305,7 +303,7 @@ def settings_view(
                 "kind": shown.kind,
                 "title": shown.title,
                 "summary": shown.summary,
-                "warning": shown.warning,
+                "certified_warning": shown.certified_warning,
             }
             for part, shown in PARTS.items()
         ],
@@ -313,7 +311,6 @@ def settings_view(
             {
                 "label": tier_label(tier),
                 "vendor": tier_setting_key(tier, "vendor"),
-                "model": tier_setting_key(tier, "model"),
             }
             for tier in TIER_NAMES
         ],
@@ -374,13 +371,8 @@ def _environment_keys(merged: Mapping[str, str]) -> list[str]:
     return [key for key, setting in SETTINGS.items() if setting.variable in shown]
 
 
-def _numeric(parser: Callable[[str], float]) -> Numeric:
-    return "integer" if parser is int else "decimal"
-
-
-def _schema_numeric(schema_type: str) -> Numeric:
-    """The kind of a number whose JSON schema type is ``schema_type``."""
-    return "integer" if schema_type == "integer" else "decimal"
+def _numeric(integer: bool) -> Numeric:
+    return "integer" if integer else "decimal"
 
 
 class NumericEntry(TypedDict):
@@ -393,9 +385,9 @@ class NumericEntry(TypedDict):
     max: float | None
 
 
-def _resilience_entry(field: str, parser: Callable[[str], float]) -> NumericEntry:
-    least, above, most = resilience.numeric_bounds(field)
-    return {"numeric": _numeric(parser), "min": least, "above": above, "max": most}
+def _numeric_entry(integer: bool, bounds: NumericBounds) -> NumericEntry:
+    least, above, most = bounds
+    return {"numeric": _numeric(integer), "min": least, "above": above, "max": most}
 
 
 #: The default of each on/off setting, by its variable.
@@ -443,15 +435,9 @@ def _sampling_control(param: SamplingParam) -> dict[str, object]:
     elif schema["type"] == "boolean":
         control = {"switch": True}
     elif schema["type"] in ("integer", "number"):
-        least, above, most = schema_bounds(schema)
-        control = {
-            "numeric": _schema_numeric(schema["type"]),
-            "min": least,
-            "above": above,
-            "max": most,
-        }
+        control = {**_numeric_entry(schema["type"] == "integer", schema_bounds(schema))}
     else:
-        raise ValueError(f"{param}: the page has no control for its schema")
+        raise TypeError(f"{param}: the page has no control for its schema")
     if schema["optional"]:
         control["unset"] = SAMPLING_UNSET[param]
     return control
@@ -477,7 +463,9 @@ def _controls() -> dict[str, Mapping[str, object]]:
         },
     }
     numeric: dict[str, NumericEntry] = {
-        f"resilience.{field}": _resilience_entry(field, parser)
+        f"resilience.{field}": _numeric_entry(
+            parser is int, resilience.numeric_bounds(field)
+        )
         for field, (_, parser) in resilience.ENV_OVERRIDES.items()
     }
     numeric |= {
@@ -516,29 +504,30 @@ def _controls() -> dict[str, Mapping[str, object]]:
         },
         **{
             sampling_key(tier, param): _sampling_control(param)
+            | (_thinking_keys(tier) if param == "thinking" else {})
             for tier in TIER_NAMES
             for param in OFFERED_PARAMS
-            if param != "thinking"
         },
-        **{
-            sampling_key(tier, "thinking"): _sampling_control("thinking")
-            | {
-                "tier": tier,
-                "vendor_key": tier_setting_key(tier, "vendor"),
-                "model_key": tier_setting_key(tier, "model"),
-            }
-            for tier in TIER_NAMES
-        },
+    }
+
+
+def _thinking_keys(tier: TierName) -> dict[str, str]:
+    """What a tier's thinking row carries beyond its choice: its tier and the
+    keys of the tier's vendor row and model row, so the page parses no key."""
+    return {
+        "tier": tier,
+        "vendor_key": tier_setting_key(tier, "vendor"),
+        "model_key": tier_setting_key(tier, "model"),
     }
 
 
 _CONTROLS = _controls()
 
 
-def _grids() -> dict[str, list[dict[str, Any]]]:
+def _grids() -> dict[PartName, list[dict[str, Any]]]:
     """The lines of each grid of the tiers, by part: the name of each line and
     the key of its row on each tier, in the order of ``TIER_NAMES``."""
-    grids: dict[str, dict[str, list[str]]] = {}
+    grids: dict[PartName, dict[str, list[str]]] = {}
     for key, setting in SETTINGS.items():
         if setting.line:
             grids.setdefault(setting.part, {}).setdefault(setting.line, []).append(key)
@@ -755,6 +744,10 @@ def _override_form(value: object) -> str:
     if isinstance(value, list):
         return ",".join(str(item) for item in value)
     return str(value)
+
+
+#: The default of each sampling override that has one (:func:`_sampling_defaults`).
+_SAMPLING_DEFAULTS = _sampling_defaults()
 
 
 def shown_value(var: str, value: str) -> str | None:

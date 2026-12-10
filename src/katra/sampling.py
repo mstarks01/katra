@@ -458,15 +458,12 @@ def _parsed(param: str, value: str) -> float | int | bool | str:
     return value
 
 
-def read_override(param: SamplingParam, value: str) -> object:
+def read_override(param: SamplingParam, value: str) -> float | int | bool | str:
     """The value that :func:`load_sampling` reads from ``value``, the override
     of ``param``: parsed and checked by the rules of a file value.
 
-    Raises ``ValueError`` that names the rule and never the value, also for a
-    param that is not offered.
+    Raises ``ValueError`` that names the rule and never the value.
     """
-    if param not in OFFERED_PARAMS:
-        raise ValueError("is not overridable")
     try:
         checked = _RawTier.model_validate({param: _parsed(param, value)})
     except ValidationError as exc:
@@ -474,7 +471,8 @@ def read_override(param: SamplingParam, value: str) -> object:
         raise ValueError(
             "is refused: " + "; ".join(error["msg"] for error in problems)
         ) from None
-    return getattr(checked, param)
+    read: float | int | bool | str = getattr(checked, param)
+    return read
 
 
 def value_schema(param: SamplingParam) -> dict[str, Any]:
@@ -535,7 +533,7 @@ def _apply_env_overrides(tiers_raw: object, env: Mapping[str, str]) -> None:
         try:
             table[param] = _parsed(param, value)
         except ValueError as exc:
-            raise SamplingConfigError(f"{var}: {exc}") from None
+            raise SamplingConfigError(f"{var} {exc}") from None
 
 
 def load_sampling(path: Path | str, env: Mapping[str, str]) -> SamplingConfig:

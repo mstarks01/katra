@@ -2,10 +2,12 @@
 
 - **Status**: accepted
 - **Date**: 2026-10-20
+- **Amended by**: [ADR 0169](0169-the-settings-page-changes-each-sampling-value.md),
+  which makes each other sampling field editable
 - **Related**: map #1760, whose ruling this changes for one field;
   [ADR 0091](0091-the-settings-page-reads-the-loaders-own-rules.md)
 - **Evidence**: `tests/test_settings_page.py`
-  (`test_each_tier_thinking_level_changes_with_a_note`),
+  (`test_each_sampling_value_changes_with_a_note`),
   `tests/test_settings_save.py`
   (`test_a_thinking_level_writes_its_variable_and_a_reset_removes_it`),
   and the measurements in issue #1863

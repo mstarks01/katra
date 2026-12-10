@@ -1537,7 +1537,8 @@ def test_the_settings_page_edits_a_sampling_value_in_a_grid_of_the_tiers(
 ):
     """The closed panel "Advanced sampling" has one column for each tier. A
     changed value shows the Unsaved tag and its entry in the save bar, and Undo
-    restores it. A value outside the loader's range shows a field error. The
+    restores it. A value outside the loader's range shows a field error. An
+    empty field shows the value that the shipped file still gives. The
     panel's warning shows only while "Require a certified configuration"
     applies as on, with the unsaved change."""
     from tests.test_settings_env import hand_written, settings_app
@@ -1577,6 +1578,13 @@ def test_the_settings_page_edits_a_sampling_value_in_a_grid_of_the_tiers(
         page.locator(temperature).get_by_role("button", name="Undo").click()
         undone = page.locator(f"{temperature} input").input_value()
         bar_hidden = page.locator("#save-bar").is_hidden()
+        tokens = page.locator("#setting-sampling-base-max_output_tokens")
+        tokens.locator("input").fill("")
+        page.locator("#settings-search").click()
+        cleared = (
+            tokens.locator("input").get_attribute("placeholder"),
+            tokens.inner_text(),
+        )
         page.close()
     assert errors == [], f"the settings page raised: {errors}"
     assert heads == ["", "Base tier", "Strong tier"]
@@ -1590,6 +1598,7 @@ def test_the_settings_page_edits_a_sampling_value_in_a_grid_of_the_tiers(
     assert listed == ["Base tier temperature"]
     assert undone == ""
     assert bar_hidden
+    assert cleared[0] == "16384" and "Unsaved" not in cleared[1]
 
 
 def test_the_settings_page_shows_the_model_of_each_node(browser, tmp_path):

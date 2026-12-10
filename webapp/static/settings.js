@@ -175,6 +175,11 @@ function markNumber(row, input, note) {
   return error;
 }
 
+// The value that applies after an empty field of a row that can be unset: the
+// shipped value where this page set the row, else the value of the row, which
+// a reset leaves where the page set no row. Null leaves the model's default.
+const afterReset = (row) => (row.source === "page" ? row.shipped : row.value);
+
 // A number field shows its unit inside the field, and the unit is part of the
 // field's description.
 function numberControl(row) {
@@ -186,7 +191,7 @@ function numberControl(row) {
   };
   if (row.min != null) attrs.min = String(row.min);
   if (row.max != null) attrs.max = String(row.max);
-  if (row.unset) attrs.placeholder = row.unset;
+  if (row.unset) attrs.placeholder = afterReset(row) ?? row.unset;
   else if (row.example) attrs.placeholder = `e.g. ${row.example}`;
   const input = h("input", attrs);
   const note = h("small", { class: "field-error", id: `error-${id}` });
@@ -505,8 +510,8 @@ function tierGrid(part, section, details) {
 
 // The warning of a part while a certified configuration applies.
 function certifiedWarning(part) {
-  if (!part.warning) return null;
-  const warning = h("p", { class: "problem" }, part.warning);
+  if (!part.certified_warning) return null;
+  const warning = h("p", { class: "problem" }, part.certified_warning);
   warning.hidden = !certifiedOn();
   warnings.push(warning);
   return warning;
