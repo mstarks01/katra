@@ -20,14 +20,36 @@
   .filters { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
   .filters button[aria-pressed=true] { border-color:var(--accent); font-weight:600; }
   .tag { display:inline-block; font-size:12px; font-weight:600; padding:2px 8px; border-radius:999px; background:var(--soft); margin:2px 4px 2px 0; }
-  .tabs { display:flex; flex-wrap:wrap; gap:4px; border-bottom:1px solid var(--line); margin-top:20px; }
-  .tabs [role=tab] { border:0; border-radius:0; background:none; padding:10px 14px; margin-bottom:-1px; border-bottom:2px solid transparent; color:var(--muted); font-weight:500; min-height:44px; }
+  .tabs { display:flex; gap:4px; border-bottom:1px solid var(--line); margin-top:20px; }
+  .tabs [role=tab] { border:0; border-radius:0; background:none; padding:10px 14px; margin-bottom:-1px; border-bottom:2px solid transparent; color:var(--muted); font-weight:500; min-height:44px; white-space:nowrap; }
+  @media (max-width:480px) { .tabs { gap:0; } .tabs [role=tab] { padding:10px 8px; } }
   .tabs [role=tab][aria-selected=true] { color:var(--text); border-bottom-color:var(--accent); font-weight:600; }
   [role=tabpanel] { padding-top:4px; }
   .actions input[type=text] { flex:1 1 10rem; min-width:0; }
-  .members { list-style:none; margin:0 0 8px; padding:0; display:flex; flex-direction:column; gap:4px; }
-  .members li { display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px; }
   .new-team { margin-top:16px; max-width:36rem; }
+  .teams { list-style:none; margin:16px 0 0; padding:0; border-top:1px solid var(--line); }
+  .team { padding:14px 0; border-bottom:1px solid var(--line); }
+  .team-head { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; }
+  .team-head .team-name { margin:0; font-size:16px; overflow-wrap:anywhere; }
+  .team-head .danger { margin-left:auto; }
+  .team-head .rename { flex:1 1 20rem; max-width:36rem; }
+  .team-facts { display:grid; grid-template-columns:7rem minmax(0,1fr); gap:6px 12px; margin:10px 0 0; font-size:14px; }
+  .team-facts dt { color:var(--muted); }
+  .team-facts dd { margin:0; overflow-wrap:anywhere; }
+  .team-facts dd button { margin-left:8px; }
+  .team .problem { margin:10px 0 0; }
+  @media (max-width:480px) {
+    .team-facts { grid-template-columns:minmax(0,1fr); gap:2px; }
+    .team-facts dd + dt { margin-top:8px; }
+    .team-facts dd button { display:block; margin:8px 0 0; }
+  }
+  dialog.members { width:min(36rem, calc(100vw - 32px)); max-width:none; }
+  dialog.members input[type=search] { width:100%; }
+  dialog.members h3 { margin:20px 0 8px; font-size:15px; }
+  .member-lines { list-style:none; margin:8px 0 0; padding:0; max-height:15rem; overflow-y:auto; }
+  .member-lines li { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:4px 0; border-bottom:1px solid var(--line); }
+  .member-lines li span { min-width:0; overflow-wrap:anywhere; }
+  .member-lines li button { flex:none; }
 </style>
 </head>
 <body>
@@ -70,7 +92,8 @@
           <button type="button" id="filter-person" aria-pressed="false">People</button>
           <button type="button" id="filter-machine" aria-pressed="false">Machine Accounts</button>
         </div>
-        <div class="table-wrap table-scroll" role="region" aria-label="Accounts" tabindex="0">
+        <p id="accounts-empty" class="muted" hidden>No account matches the filter.</p>
+        <div id="accounts-table" class="table-wrap table-scroll" role="region" aria-label="Accounts" tabindex="0" hidden>
           <table class="accounts">
             <thead><tr><th scope="col">Name</th><th scope="col">Kind</th><th scope="col">Role</th><th scope="col">Teams</th><th scope="col">Marks</th><th scope="col">API Keys</th></tr></thead>
             <tbody id="accounts-list"></tbody>
@@ -85,17 +108,12 @@
         </div>
         <div id="teams-problem" class="problem" role="alert" hidden></div>
         <p id="teams-empty" class="muted" hidden>No Team exists yet.</p>
-        <div class="table-wrap table-scroll" role="region" aria-label="Teams" tabindex="0">
-          <table class="accounts">
-            <thead><tr><th scope="col">Team</th><th scope="col">Members</th><th scope="col">Frameworks</th><th scope="col">Actions</th></tr></thead>
-            <tbody id="teams"></tbody>
-          </table>
-        </div>
+        <ul id="teams" class="teams" aria-label="Teams" hidden></ul>
       </section>
       <section id="panel-invitations" role="tabpanel" aria-labelledby="tab-invitations" tabindex="0" hidden>
         <div id="invitations-problem" class="problem" role="alert" hidden></div>
         <p id="invitations-empty" class="muted" hidden>No open invitation.</p>
-        <div class="table-wrap table-scroll" role="region" aria-label="Invitations" tabindex="0">
+        <div id="invitations-table" class="table-wrap table-scroll" role="region" aria-label="Invitations" tabindex="0" hidden>
           <table class="accounts">
             <thead><tr><th scope="col">Note</th><th scope="col">Role</th><th scope="col">Made by</th><th scope="col">Expires</th><th scope="col">Actions</th></tr></thead>
             <tbody id="invitations"></tbody>
@@ -111,6 +129,18 @@
         <p class="muted" id="invite-rule">The person gives their own name and makes a passkey.</p>
         <div id="invite-problem" class="problem" role="alert" hidden></div>
         <div class="dialog-actions"><button type="button" id="invite-cancel">Cancel</button><button type="button" id="invite-save" class="primary">Make the invitation</button></div>
+      </dialog>
+      <dialog id="members-dialog" class="members page-dialog" aria-labelledby="members-heading">
+        <h2 id="members-heading">Members</h2>
+        <div id="members-problem" class="problem" role="alert" hidden></div>
+        <label class="field-label" for="member-find">Find an account to add</label>
+        <input type="search" id="member-find" autocomplete="off" aria-describedby="member-find-hint">
+        <p id="member-find-hint" class="hint" hidden></p>
+        <ul id="member-suggestions" class="member-lines" aria-label="Accounts to add"></ul>
+        <h3 id="member-list-heading">Members</h3>
+        <p id="member-list-empty" class="muted" hidden>The Team has no member.</p>
+        <ul id="member-list" class="member-lines" aria-labelledby="member-list-heading"></ul>
+        <div class="dialog-actions"><button type="button" id="members-close">Close</button></div>
       </dialog>
       <dialog id="machine-dialog" class="machine" aria-labelledby="machine-heading">
         <h2 id="machine-heading">Create a Machine Account</h2>

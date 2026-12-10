@@ -2411,6 +2411,7 @@ def _new_team_name(page) -> None:
 def _team_rename(page) -> None:
     page.fill("#team-name", "Payments")
     page.click("#team-create")
+    page.get_by_role("button", name="Edit the name of Payments").click()
     page.locator("#teams input").fill("Billing")
 
 
@@ -2457,7 +2458,12 @@ def _machine_account(page) -> None:
 #: warning applies there.
 GUARDED_PAGES = {
     "a new Team name": ("/accounts?tab=teams", _new_team_name, "#team-create", True),
-    "a Team rename": ("/accounts?tab=teams", _team_rename, "#teams button", True),
+    "a Team rename": (
+        "/accounts?tab=teams",
+        _team_rename,
+        "#teams .rename button[type=submit]",
+        True,
+    ),
     "an account limit": ("/accounts/operator", _account_limit, "#limits-save", True),
     "an account role": ("/accounts/operator", _account_role, _account_role_back, True),
     "a restriction": ("/frameworks", _restriction, "#discard-changes", True),
@@ -9416,7 +9422,7 @@ def test_a_member_s_hostile_fields_run_no_script_on_an_administrator_s_pages(
         )
         assert made == 200
         for path, ready in (
-            ("/accounts?tab=teams", "#teams tr"),
+            ("/accounts?tab=teams", "#teams .team"),
             ("/frameworks", "#frameworks .audience-entry"),
             ("/accounts", "#accounts-list tr"),
             ("/accounts/bob", "#account:not([hidden])"),
@@ -9673,18 +9679,18 @@ def test_a_refused_change_asks_for_the_login_and_then_passes(account_pages):
     page.fill("#team-name", "Red")
     page.get_by_role("button", name="Create a Team").click()
     page.get_by_text("This change needs a recent login.").wait_for()
-    assert page.locator("#teams tr").count() == 0
+    assert page.locator("#teams .team").count() == 0
     confirm.click()
 
-    page.wait_for_selector("#teams tr strong")
-    assert page.inner_text("#teams tr strong") == "Red"
+    page.wait_for_selector("#teams .team-name")
+    assert page.inner_text("#teams .team-name") == "Red"
     assert confirm.is_hidden()
     assert page.input_value("#team-name") == ""
 
 
-def test_a_full_team_shows_the_refused_add_on_its_row(account_pages):
+def test_a_full_team_shows_the_refused_add_in_the_dialog(account_pages):
     """The store refuses an add to a Team that holds ``MAX_TEAM_MEMBERS``
-    accounts, and the row of the Team shows the refusal with the limit."""
+    accounts, and the dialog of the Team shows the refusal with the limit."""
     from katra.account_model import MAX_TEAM_MEMBERS
     from tests.factories import in_thread, seed_members, seed_teams
 
@@ -9692,8 +9698,11 @@ def test_a_full_team_shows_the_refused_add_on_its_row(account_pages):
     in_thread(seed_teams(accounts, 1))
     in_thread(seed_members(accounts, "seed-0", MAX_TEAM_MEMBERS))
     page.goto("/accounts?tab=teams")
-    page.get_by_role("button", name="Add").click()
-    problem = page.locator("#team-problem-seed-0")
+    page.get_by_role("button", name="Add a member to Seed 0").click()
+    dialog = page.locator("#members-dialog[open]")
+    dialog.get_by_label("Find an account to add").fill("operator")
+    dialog.get_by_role("button", name="Add operator").click()
+    problem = dialog.locator("#members-problem")
     problem.wait_for()
     assert f"at most {MAX_TEAM_MEMBERS} accounts" in problem.inner_text()
     assert page.locator("#teams-problem").is_hidden()
@@ -10529,9 +10538,11 @@ def test_the_teams_tab_lists_the_frameworks_that_a_delete_changes(page):
     page.goto("/accounts?tab=teams")
     page.fill("#team-name", "Payments")
     page.click("#team-create")
-    team = page.locator("#teams tr", has=page.locator("strong", has_text="Payments"))
-    team.get_by_role("button", name="Add").click()
-    team.locator(".members li").wait_for()
+    team = page.locator("#teams .team", has=page.locator("h2", has_text="Payments"))
+    team.get_by_role("button", name="Add a member").click()
+    page.locator("#members-dialog").get_by_role("button", name="Add operator").click()
+    page.locator("#member-list li").wait_for()
+    page.get_by_role("button", name="Close").click()
     team_id = page.evaluate(
         """async () => (await (await fetch("/teams/list")).json()).teams[0].id"""
     )
@@ -10549,6 +10560,129 @@ def test_the_teams_tab_lists_the_frameworks_that_a_delete_changes(page):
     page.goto("/frameworks")
     card = page.locator(f"#framework-{name}")
     card.get_by_text("No Team and no account is chosen").wait_for()
+
+
+def _make_team(page, name: str) -> None:
+    page.goto("/accounts?tab=teams")
+    page.fill("#team-name", name)
+    page.click("#team-create")
+    page.locator("#teams .team-name", has_text=name).wait_for()
+
+
+def _focus(page) -> str:
+    return page.evaluate(
+        "document.activeElement.getAttribute('aria-label') ?? document.activeElement.id"
+    )
+
+
+def test_a_team_is_renamed_with_the_keyboard(account_pages):
+    """The name of a Team is text with "Edit". Enter on "Edit" opens the name,
+    Escape closes it with no change, and Enter in the field saves it. The
+    focus goes back to "Edit"."""
+    page, _, _ = account_pages
+    _make_team(page, "Payments")
+    page.get_by_role("button", name="Edit the name of Payments").focus()
+    page.keyboard.press("Enter")
+    assert _focus(page) == "Name of Payments"
+    page.keyboard.type(" and billing")
+    page.keyboard.press("Escape")
+    assert page.inner_text("#teams .team-name") == "Payments"
+    assert _focus(page) == "Edit the name of Payments"
+
+    page.keyboard.press("Enter")
+    page.keyboard.press("ControlOrMeta+a")
+    page.keyboard.type("Billing")
+    page.keyboard.press("Enter")
+    page.wait_for_function(
+        "() => document.activeElement.getAttribute('aria-label')"
+        " === 'Edit the name of Billing'"
+    )
+    assert page.inner_text("#teams .team-name") == "Billing"
+    assert page.locator("#teams input").count() == 0
+
+
+def test_a_member_is_added_and_removed_in_the_dialog_with_the_keyboard(
+    account_pages,
+):
+    """ "Add a member" opens a dialog that finds an account by name. Each add
+    and each remove keeps the focus in the dialog, and Escape gives the focus
+    back to "Add a member" of the Team."""
+    page, _, _ = account_pages
+    _make_team(page, "Payments")
+    row = page.locator("#teams .team")
+    page.get_by_role("button", name="Add a member to Payments").focus()
+    page.keyboard.press("Enter")
+    dialog = page.locator("#members-dialog[open]")
+    assert dialog.locator("h2").inner_text() == "Members of “Payments”"
+    assert _focus(page) == "member-find"
+    page.keyboard.type("oper")
+    page.keyboard.press("Tab")
+    assert _focus(page) == "Add operator"
+    page.keyboard.press("Enter")
+    dialog.get_by_role("button", name="Remove operator").wait_for()
+    assert _focus(page) == "member-find"
+    assert row.locator("dd").first.inner_text().startswith("operator")
+
+    dialog.get_by_role("button", name="Remove operator").focus()
+    page.keyboard.press("Enter")
+    dialog.get_by_text("The Team has no member.").wait_for()
+    assert _focus(page) == "member-find"
+    page.keyboard.press("Escape")
+    page.wait_for_function(
+        "() => document.activeElement.getAttribute('aria-label')"
+        " === 'Add a member to Payments'"
+    )
+    assert dialog.count() == 0
+    assert row.get_by_text("The Team has no member.").is_visible()
+
+
+def test_the_tabs_and_the_teams_fit_a_phone_width(account_pages):
+    """At 390 px the three tabs stay on one line, and the Teams tab, with a
+    long name and several members, does not scroll to the side."""
+    page, _, _ = account_pages
+    page.set_viewport_size({"width": 390, "height": 900})
+    _make_team(page, "Platform security and incident response")
+    page.evaluate(
+        """async () => {
+          const send = {"Content-Type": "application/json"};
+          const {teams} = await (await fetch("/teams/list")).json();
+          for (const name of ["build-bot", "release-bot", "nightly-scan"]) {
+            const {owner_id} = await (await fetch("/accounts/machines",
+              {method: "POST", headers: send, body: JSON.stringify({name})})).json();
+            await fetch(`/teams/${teams[0].id}/members/${owner_id}`, {method: "PUT"});
+          }
+        }"""
+    )
+    page.reload()
+    page.locator("#teams .team dd", has_text="build-bot").wait_for()
+    tops = page.eval_on_selector_all(
+        "[role=tab]", "tabs => tabs.map(tab => tab.getBoundingClientRect().top)"
+    )
+    assert len(set(tops)) == 1
+    widths = page.evaluate(
+        """() => [document.documentElement.scrollWidth,
+                  document.querySelector("#teams").scrollWidth,
+                  document.querySelector("#teams").clientWidth]"""
+    )
+    assert widths[0] <= 390
+    assert widths[1] <= widths[2]
+
+
+def test_an_empty_tab_shows_only_its_sentence(account_pages):
+    """A tab or a filter with no row hides its table, so no empty header shows
+    and the keyboard does not stop on an empty table."""
+    page, _, _ = account_pages
+    page.goto("/accounts?tab=invitations")
+    page.locator("#invitations-empty").wait_for()
+    assert page.locator("#invitations-table").is_hidden()
+    page.click("#tab-teams")
+    assert page.locator("#teams-empty").is_visible()
+    assert page.locator("#teams").is_hidden()
+    page.click("#tab-accounts")
+    assert page.locator("#accounts-table").is_visible()
+    page.click("#filter-machine")
+    assert page.locator("#accounts-empty").is_visible()
+    assert page.locator("#accounts-table").is_hidden()
 
 
 def test_a_restored_disabled_submit_comes_back_when_a_framework_is_open(

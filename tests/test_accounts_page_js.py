@@ -164,10 +164,17 @@ setImmediate(() => {
   const teams = ids["accounts-list"].children.map((row) => row.children[3].textContent);
   assert.deepStrictEqual(teams, ["AppSec, <b>Ops</b>", "<b>Ops</b>"]);
   const [appsec, ops] = ids["teams"].children;
-  const [link] = appsec.children[2].children;
+  // Each Team: its head with the name, its refusal box, and its facts.
+  const facts = (team) => team.children[2].children;
+  const [link] = facts(appsec)[3].children;
   assert.deepStrictEqual([link.tag, link.textContent, link.href],
     ["a", "OWASP ASVS 5.0.0", "/frameworks#framework-asvs"]);
-  assert.strictEqual(ops.children[2].children[0].textContent, "No restriction names this Team.");
+  assert.strictEqual(facts(ops)[3].children[0].textContent, "No restriction names this Team.");
+  const [name] = ops.children[0].children;
+  assert.deepStrictEqual([name.tag, name.textContent], ["h2", "<b>Ops</b>"]);
+  assert.deepStrictEqual(
+    [facts(ops)[0].textContent, facts(ops)[1].children[0].textContent],
+    ["Members (2)", "Ada, build bot (Machine Account)"]);
 });
 """)
 

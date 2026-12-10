@@ -797,7 +797,10 @@ and **Invitations**. Each tab shows its count. The arrow keys, Home and End
 move between the tabs. The URL holds the tab that is open, as `?tab=teams` or
 `?tab=invitations`, so a reload and a link open the same tab. The path
 `/teams` opens the Teams tab. "Invite a person" and "Create a Machine
-Account" are at the top of the page.
+Account" are at the top of the page. A tab or a filter with no row shows only
+a sentence, such as "No open invitation.", and no table. At a phone width the
+three tabs stay on one line, and each Team shows its facts one under the
+other.
 
 The **Accounts** tab lists each account of the install with its kind, its
 role, its Teams and its marks: "Disabled", and "Made by a recovery" for an
@@ -1191,15 +1194,21 @@ Each framework is open to every account. An administrator can restrict a
 framework to an audience of Teams and accounts (ADR 0148).
 
 The **Teams** tab of the Accounts and Teams page lists each Team with its
-members. "Create a Team" makes a Team with no member. Each row of a Team
-renames the Team and adds and removes accounts. Its **Frameworks** column
-names each framework whose audience holds the Team, with a link to the section
-of that framework on the Frameworks page. A Team can hold a person
+name, its first three members and the count of the others, and its
+**Frameworks**: each framework whose audience holds the Team, with a link to
+the section of that framework on the Frameworks page. "Create a Team" makes a
+Team with no member. "Edit" opens the name of a Team in a field: Enter or
+"Save the name" saves it, and Escape or "Cancel" closes it with no change.
+"Add a member" opens a dialog with the members of the Team, each with
+"Remove". A field in the dialog finds an account outside the Team by its
+name, and shows at most 8 accounts, each with "Add". A Team can hold a person
 and a Machine Account, and an account can be in more than one Team. A
 Deployment holds at most 100 Teams (`MAX_TEAMS`), and a Team holds at most 500
 accounts (`MAX_TEAM_MEMBERS`). The store refuses a make or an add that goes
-over a limit. The form shows a refused make, and the row of the Team shows a
-refused add, each with the limit. "Delete
+over a limit. The form shows a refused make with the limit, and the dialog
+shows a refused add with the limit. The dialog also shows a refused remove,
+and the row of the Team shows a refused name.
+"Delete
 the Team" opens a dialog that lists each framework whose audience the delete
 changes. The delete runs only when you confirm it. The accounts and their work
 stay.
