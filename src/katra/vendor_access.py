@@ -37,13 +37,14 @@ from katra.vendors import CredentialMode, ProviderAuthError, VendorName, vendor_
 logger = logging.getLogger(__name__)
 
 #: Each result of an access test: the vendor answered, did not accept the
-#: key, accepted the key but gave it no access, could not be reached, did not answer in time, or answered with another status;
-#: offline mode or a retired setting refused the call; the saved credential
-#: mode of the vendor has no access call; the saved settings hold no
-#: credentials for it; or the saved settings did not load. In the ``iam`` mode:
-#: the login chain found no credentials, the login expired or the vendor
-#: refused it, the vendor refused the permission, the vendor found no saved
-#: project, location or region, or the login library did not load.
+#: key, accepted the key but gave it no access, could not be reached, did not
+#: answer in time, or answered with another status; offline mode or a retired
+#: setting refused the call; the saved credential mode of the vendor has no
+#: access call; the saved settings hold no credentials for it; or the saved
+#: settings did not load. In the ``iam`` mode: the login chain found no
+#: credentials, the login expired or the vendor refused it, the vendor refused
+#: the permission, the saved project, location or region does not exist for
+#: the vendor, or the login library did not load.
 AccessResult = Literal[
     "works",
     "key_not_accepted",
