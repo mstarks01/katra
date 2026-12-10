@@ -12161,10 +12161,27 @@ def test_a_move_to_another_panel_closes_the_step(image_form):
     assert not page.url.endswith("step=review")
 
 
-@pytest.mark.parametrize("way", ["button", "panel", "refused"])
-def test_back_after_the_step_leaves_the_form(image_form, way):
+#: The words of the form's row of net.png after its reading is gone.
+MISSING_ROW = (
+    "Diagram: net.png · Missing: this diagram expired or was deleted."
+    " Add the image again."
+)
+
+
+@pytest.mark.parametrize(
+    ("way", "focus"),
+    [
+        ("button", ["go", None]),
+        ("panel", ["go", None]),
+        ("refused", ["Remove", MISSING_ROW]),
+    ],
+    ids=["button", "panel", "refused"],
+)
+def test_back_after_the_step_leaves_the_form(image_form, way, focus):
     """Each way back to the form from the step leaves one form entry in the
-    history: the next Back leaves the page, and does not stay on the form."""
+    history: the next Back leaves the page, and does not stay on the form.
+    The focus goes to "Prepare analysis", or, where a row holds it back, to
+    the Remove of that row."""
     page, errors = image_form
     _add_images(page, "net.png")
     _to_step(page)
@@ -12180,11 +12197,19 @@ def test_back_after_the_step_leaves_the_form(image_form, way):
             page.click("#diagram-review .reading-confirm button")
     page.wait_for_selector("#description-panel:not([hidden])")
     page.wait_for_function("() => !location.search.includes('step=review')")
-    focused = page.evaluate("document.activeElement.id")
+    if way == "refused":
+        page.wait_for_selector("#diagram-rows li:has-text('net.png · Missing')")
+    focused = page.evaluate(
+        """() => {
+          const active = document.activeElement;
+          const name = active === document.body ? "BODY" : active.textContent;
+          return [active.id || name, active.closest("li")?.firstChild.textContent ?? null];
+        }"""
+    )
     page.go_back()
 
     assert errors == []
-    assert focused == "go"
+    assert focused == focus
     assert page.url == "about:blank"
 
 

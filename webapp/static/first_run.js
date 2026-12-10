@@ -484,10 +484,15 @@
       if (!started.ok) {
         fail(await messageOf(started, "The service could not start the analysis. Try again."));
         // A chosen file, a diagram's reading or a Control can be gone: the
-        // lists show it as missing.
-        if (chosen.size || formDiagrams.fileIds().length) loadFiles();
-        formDiagrams.recheck();
+        // lists show it as missing. The start settles after the two lists
+        // that hold back "Prepare analysis" show it, so the leave of the
+        // review step focuses a control that stays enabled. A list that
+        // fails to read leaves the refusal message as it is.
         formControls.load();
+        await Promise.allSettled([
+          ...(chosen.size || formDiagrams.fileIds().length ? [loadFiles()] : []),
+          formDiagrams.recheck(),
+        ]);
         return false;
       }
       const answer = await jsonOf(started);
