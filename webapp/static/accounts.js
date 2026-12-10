@@ -1,9 +1,11 @@
 // The Accounts and Teams page, in three tabs. Accounts: each account with a
 // link to its page, its Teams, and the API Keys of each Machine Account (ADRs
-// 0146, 0151). Teams: each Team, its members and the frameworks whose
-// restriction names it (ADR 0148). Invitations: the open Invitations (ADR
-// 0137). Each value the server sends reaches the page as a text node, never
-// as markup. A new key and a new invitation link each show once, in their own
+// 0146, 0151). Teams: each Team with its name, its first members and the
+// frameworks whose restriction names it (ADR 0148); "Edit" opens the name, and
+// "Add a member" opens a dialog of the members of the Team. Invitations: the
+// open Invitations (ADR 0137). A tab with no row shows only its sentence.
+// Each value the server sends reaches the page as a text node, never as
+// markup. A new key and a new invitation link each show once, in their own
 // field, and the page does not keep them after a reload.
 (() => {
   const el = (id) => document.getElementById(id);
@@ -11,6 +13,13 @@
   // The page draws only after the first load, which gives each limit.
   let data = {accounts: [], keys: [], invitations: []};
   let teams = [];
+  // Each account by its ID, and the names of the Teams of each account, from
+  // the last load. Each draw reads them, so its work grows with the rows and
+  // not with their product.
+  let accountsById = new Map();
+  let teamNames = new Map();
+  // The typed name of each Team whose name is open to edit, by Team ID.
+  const editing = new Map();
 
   const show = (box, text) => {
     el(box).textContent = text;
@@ -84,9 +93,12 @@
     machine: ["Machine Accounts", (account) => !account.web_login],
   };
   let kind = "all";
-  const account = (ownerId) => data.accounts.find((row) => row.owner_id === ownerId);
-  const named = (ownerId) => account(ownerId)?.name ?? ownerId;
+  const named = (ownerId) => accountsById.get(ownerId)?.name ?? ownerId;
   const label = (row) => (row.web_login ? row.name : `${row.name} (Machine Account)`);
+  const labelOf = (ownerId) => {
+    const held = accountsById.get(ownerId);
+    return held ? label(held) : ownerId;
+  };
 
   // A write, then a new read of the page data. An old login offers the
   // confirm, which sends `again`; any other refusal shows its message in
@@ -145,7 +157,10 @@
       el(`filter-${name}`).textContent = `${text} (${data.accounts.filter(keep).length})`;
       el(`filter-${name}`).setAttribute("aria-pressed", String(name === kind));
     });
-    el("accounts-list").replaceChildren(...data.accounts.filter(kinds[kind][1]).map((row) => {
+    const shown = data.accounts.filter(kinds[kind][1]);
+    el("accounts-table").hidden = !shown.length;
+    el("accounts-empty").hidden = Boolean(shown.length);
+    el("accounts-list").replaceChildren(...shown.map((row) => {
       const line = node("tr");
       const link = node("a", row.name);
       link.href = `/accounts/${encodeURIComponent(row.owner_id)}`;
@@ -154,12 +169,11 @@
       if (row.made_by_recovery) marks.append(node("span", "Made by a recovery", "tag"));
       // A passkey administrator account beside an OIDC source (ADR 0151).
       if (row.passkey_administrator) marks.append(node("span", "Passkey administrator", "tag"));
-      const held = teams.filter((team) => team.members.includes(row.owner_id)).map((team) => team.name);
       line.append(
         cell(link),
         node("td", row.web_login ? "Person" : "Machine Account"),
         node("td", row.role),
-        node("td", held.join(", ")),
+        node("td", (teamNames.get(row.owner_id) ?? []).join(", ")),
         marks,
         keyCell(row),
       );
@@ -167,66 +181,106 @@
     }));
   };
 
-  const teamRow = (team, typed) => {
+  // A refused name shows on the row of the Team.
+  const rowProblem = (team) => `team-problem-${team.id}`;
+  const focusRow = (team, part) => el("teams").querySelector(`[data-team="${CSS.escape(team.id)}"] [data-part="${part}"]`)?.focus();
+
+  const rename = async (team) => {
+    const typed = editing.get(team.id);
+    editing.delete(team.id);
+    const done = await write(`/teams/${path(team.id)}/name`,
+      {method: "PUT", headers: send, body: JSON.stringify({name: typed})},
+      rowProblem(team), "The name was not saved.", () => rename(team));
+    if (done) {
+      focusRow(team, "edit");
+      return;
+    }
+    // A refused name stays open to edit, with the typed value.
+    editing.set(team.id, typed);
+    leaveGuard.update();
+  };
+
+  const nameEditor = (team) => {
+    const form = node("form", undefined, "actions rename");
     const name = node("input");
     name.type = "text";
-    name.dataset.team = team.id;
     name.maxLength = data.max_name_chars;
+    name.dataset.part = "name";
     name.setAttribute("aria-label", `Name of ${team.name}`);
     leaveGuard.setSaved(name, team.name);
-    // A redraw after another write keeps a typed name that waits.
-    if (typed !== undefined) name.value = typed;
-    const rename = () => write(`/teams/${path(team.id)}/name`,
-      {method: "PUT", headers: send, body: JSON.stringify({name: name.value})},
-      "teams-problem", "The name was not saved.", rename);
-    const naming = node("div", undefined, "actions");
-    naming.append(name, button("Save the name", rename));
-
-    const members = node("td");
-    const list = node("ul", undefined, "members");
-    team.members.forEach((ownerId) => {
-      const held = account(ownerId);
-      const remove = () => write(`/teams/${path(team.id, "members", ownerId)}`, {method: "DELETE"},
-        "teams-problem", "The account was not removed.", remove);
-      const line = node("li");
-      line.append(node("span", held ? label(held) : ownerId),
-        button("Remove", remove));
-      list.append(line);
+    name.value = editing.get(team.id);
+    name.addEventListener("input", () => editing.set(team.id, name.value));
+    const cancel = () => {
+      editing.delete(team.id);
+      drawTeams();
+      focusRow(team, "edit");
+    };
+    name.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      cancel();
     });
-    members.append(team.members.length ? list : node("p", "The Team has no member.", "muted"));
-    const outside = data.accounts.filter((row) => !team.members.includes(row.owner_id));
-    if (outside.length) {
-      const pick = node("select");
-      pick.setAttribute("aria-label", `An account to add to ${team.name}`);
-      outside.forEach((row) => {
-        const option = node("option", label(row));
-        option.value = row.owner_id;
-        pick.append(option);
-      });
-      // A refused add, such as a full Team, shows on the row of the Team.
-      const problem = node("div", undefined, "problem");
-      problem.id = `team-problem-${team.id}`;
-      problem.setAttribute("role", "alert");
-      problem.hidden = true;
-      const add = (ownerId) => write(`/teams/${path(team.id, "members", ownerId)}`, {method: "PUT"},
-        problem.id, "The account was not added.", () => add(ownerId));
-      const adding = node("div", undefined, "actions");
-      adding.append(pick, button("Add", () => add(pick.value)));
-      members.append(adding, problem);
-    }
+    const save = node("button", "Save the name", "primary");
+    save.type = "submit";
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      rename(team);
+    });
+    form.append(name, save, button("Cancel", cancel));
+    return form;
+  };
 
-    const frameworks = node("td");
+  // The first members of a Team by name, then the count of the rest. The
+  // dialog of the Team lists each member.
+  const SUMMARY_NAMES = 3;
+  const memberSummary = (team) => {
+    const count = team.members.length;
+    if (!count) return "The Team has no member.";
+    const names = team.members.slice(0, SUMMARY_NAMES).map(labelOf).join(", ");
+    const rest = count - SUMMARY_NAMES;
+    return rest > 0 ? `${names} and ${rest} more` : names;
+  };
+
+  const teamRow = (team) => {
+    const item = node("li", undefined, "team");
+    item.dataset.team = team.id;
+    const head = node("div", undefined, "team-head");
+    if (editing.has(team.id)) {
+      head.append(nameEditor(team));
+    } else {
+      const edit = button("Edit", () => {
+        editing.set(team.id, team.name);
+        drawTeams();
+        focusRow(team, "name");
+      });
+      edit.dataset.part = "edit";
+      edit.setAttribute("aria-label", `Edit the name of ${team.name}`);
+      head.append(node("h2", team.name, "team-name"), edit);
+    }
+    head.append(button("Delete the Team", () => deleteTeam(team), "danger"));
+
+    const problem = node("div", undefined, "problem");
+    problem.id = rowProblem(team);
+    problem.setAttribute("role", "alert");
+    problem.hidden = true;
+
+    const facts = node("dl", undefined, "team-facts");
+    const members = node("dd");
+    const add = button("Add a member", () => openMembers(team));
+    add.dataset.part = "add";
+    add.setAttribute("aria-label", `Add a member to ${team.name}`);
+    members.append(node("span", memberSummary(team), team.members.length ? undefined : "muted"), add);
+    const frameworks = node("dd");
     team.frameworks.forEach((framework, at) => {
       const link = node("a", framework.display_name);
       link.href = `/frameworks#framework-${encodeURIComponent(framework.name)}`;
       frameworks.append(...(at ? [", "] : []), link);
     });
     if (!team.frameworks.length) frameworks.append(node("span", "No restriction names this Team.", "muted"));
+    facts.append(node("dt", `Members (${team.members.length})`), members, node("dt", "Frameworks"), frameworks);
 
-    const line = node("tr");
-    line.append(cell(node("strong", team.name), naming), members, frameworks,
-      cell(button("Delete the Team", () => deleteTeam(team), "danger")));
-    return line;
+    item.append(head, problem, facts);
+    return item;
   };
 
   const deleteTeam = async (team) => {
@@ -245,14 +299,102 @@
   };
 
   const drawTeams = () => {
-    const typed = new Map([...el("teams").querySelectorAll("input")]
-      .filter((field) => leaveGuard.editedCount([field]))
-      .map((field) => [field.dataset.team, field.value]));
-    el("teams").replaceChildren(...teams.map((team) => teamRow(team, typed.get(team.id))));
+    // A Team that a write removed has no name open to edit.
+    const ids = new Set(teams.map((team) => team.id));
+    [...editing.keys()].filter((id) => !ids.has(id)).forEach((id) => editing.delete(id));
+    el("teams").replaceChildren(...teams.map(teamRow));
+    el("teams").hidden = !teams.length;
     el("teams-empty").hidden = teams.length > 0;
   };
 
+  // The dialog of the members of one Team: the accounts to add, found by
+  // name, and each member with "Remove". A refused write shows in the dialog.
+  const membersDialog = el("members-dialog");
+  // The ID of the Team of the open dialog.
+  let membersTeam = null;
+  const SUGGESTIONS = 8;
+
+  const memberLine = (text, action) => {
+    const line = node("li");
+    line.append(node("span", text), action);
+    return line;
+  };
+
+  const drawMembers = () => {
+    const team = teams.find((row) => row.id === membersTeam);
+    if (!team) {
+      membersDialog.close();
+      return;
+    }
+    el("members-heading").textContent = `Members of “${team.name}”`;
+    const held = new Set(team.members);
+    const outside = data.accounts.filter((row) => !held.has(row.owner_id));
+    const text = el("member-find").value.trim().toLocaleLowerCase();
+    const found = outside.filter((row) => label(row).toLocaleLowerCase().includes(text));
+    el("member-suggestions").replaceChildren(...found.slice(0, SUGGESTIONS).map((row) => {
+      const add = button("Add", () => changeMember(team, row.owner_id, "PUT", "The account was not added."));
+      add.setAttribute("aria-label", `Add ${label(row)}`);
+      return memberLine(label(row), add);
+    }));
+    el("member-suggestions").hidden = !found.length;
+    const hint = !outside.length ? "Each account is a member of the Team."
+      : !found.length ? "No account outside the Team has this name."
+        : found.length > SUGGESTIONS ? `${SUGGESTIONS} of ${found.length} accounts show. Type more of a name to find another.`
+          : "";
+    show("member-find-hint", hint);
+    el("member-list-heading").textContent = `Members (${team.members.length})`;
+    el("member-list").replaceChildren(...team.members.map((ownerId) => {
+      const remove = button("Remove", () => changeMember(team, ownerId, "DELETE", "The account was not removed."));
+      remove.setAttribute("aria-label", `Remove ${labelOf(ownerId)}`);
+      return memberLine(labelOf(ownerId), remove);
+    }));
+    el("member-list").hidden = !team.members.length;
+    el("member-list-empty").hidden = team.members.length > 0;
+  };
+
+  const openMembers = (team) => {
+    membersTeam = team.id;
+    el("member-find").value = "";
+    show("members-problem", "");
+    drawMembers();
+    membersDialog.showModal();
+    el("member-find").focus();
+  };
+
+  // An add or a remove of `ownerId`. The focus stays in the dialog: on the
+  // next line of a removed member, or else on the field that finds an account.
+  // An add empties that field, because the next add needs a new search.
+  const changeMember = async (team, ownerId, method, fallback) => {
+    show("members-problem", "");
+    const at = team.members.indexOf(ownerId);
+    const answer = await fetch(`/teams/${path(team.id, "members", ownerId)}`, {method});
+    if (await recentLogin.refused(answer, () => {
+      openMembers(team);
+      return changeMember(team, ownerId, method, fallback);
+    })) {
+      membersDialog.close();
+      return;
+    }
+    if (!answer.ok) {
+      show("members-problem", await messageOf(answer, fallback));
+      return;
+    }
+    if (method === "PUT") el("member-find").value = "";
+    await load();
+    const lines = el("member-list").querySelectorAll("button");
+    (method === "DELETE" && lines.length ? lines[Math.min(at, lines.length - 1)] : el("member-find")).focus();
+  };
+
+  el("member-find").addEventListener("input", drawMembers);
+  el("members-close").addEventListener("click", () => membersDialog.close());
+  // The focus goes back to "Add a member" of the Team.
+  membersDialog.addEventListener("close", () => {
+    const team = teams.find((row) => row.id === membersTeam);
+    if (team) focusRow(team, "add");
+  });
+
   const drawInvitations = () => {
+    el("invitations-table").hidden = !data.invitations.length;
     el("invitations").replaceChildren(...data.invitations.map((invitation) => {
       const line = node("tr");
       line.append(cell(node("strong", invitation.note || "No note")),
@@ -279,6 +421,7 @@
     drawAccounts();
     drawTeams();
     drawInvitations();
+    if (membersDialog.open) drawMembers();
     const soon = data.keys.filter((key) => key.expiring);
     show(
       "expiring-keys",
@@ -308,6 +451,12 @@
     show("page-problem", "");
     data = read;
     teams = readTeams.teams;
+    accountsById = new Map(data.accounts.map((row) => [row.owner_id, row]));
+    teamNames = new Map();
+    teams.forEach((team) => team.members.forEach((ownerId) => {
+      if (!teamNames.has(ownerId)) teamNames.set(ownerId, []);
+      teamNames.get(ownerId).push(team.name);
+    }));
     draw();
   };
 
@@ -437,7 +586,7 @@
   el("machine-save").addEventListener("click", makeMachine);
 
   // The unsaved changes: each changed field of an open dialog, the name of a
-  // new Team, and each changed name of a Team.
+  // new Team, and each changed name of a Team that is open to edit.
   leaveGuard.watch(() => leaveGuard.openEdits(inviteDialog, [el("invite-role"), el("invite-note")])
     + leaveGuard.openEdits(machineDialog, [el("machine-name")])
     + leaveGuard.editedCount([el("team-name"), ...el("teams").querySelectorAll("input")]));

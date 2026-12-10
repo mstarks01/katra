@@ -123,12 +123,28 @@ def _accounts(page) -> None:
 def _teams(page) -> None:
     page.fill("#team-name", "Payments")
     page.click("#team-create")
-    page.wait_for_selector("#teams input")
+    page.wait_for_selector("#teams .team")
+
+
+def _members_dialog(page) -> None:
+    _teams(page)
+    page.get_by_role("button", name="Add a member to Payments").click()
+    page.locator("#members-dialog[open] #member-suggestions li").first.wait_for()
 
 
 def _invitations(page) -> None:
+    page.evaluate(
+        """async () => fetch("/accounts/invitations", {method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({role: "member", note: "For Ada"})})"""
+    )
+    page.goto("/accounts?tab=invitations")
+    page.wait_for_selector("#invitations tr")
+
+
+def _empty_invitations(page) -> None:
     page.click("#tab-invitations")
-    page.locator("#invitations-empty:not([hidden]), #invitations tr").first.wait_for()
+    page.locator("#invitations-empty").wait_for()
 
 
 def _invite_form(page) -> None:
@@ -181,7 +197,9 @@ STATES: dict[str, tuple[str, Callable[[Page], None]]] = {
     "settings, test access result": ("/settings", _settings_access_result),
     "accounts": ("/accounts", _accounts),
     "accounts, teams tab": ("/accounts?tab=teams", _teams),
+    "accounts, add a member dialog": ("/accounts?tab=teams", _members_dialog),
     "accounts, invitations tab": ("/accounts", _invitations),
+    "accounts, empty invitations tab": ("/accounts", _empty_invitations),
     "accounts, invitation form": ("/accounts", _invite_form),
     "accounts, machine account form": ("/accounts", _machine_form),
     "account": ("/accounts/operator", _account),

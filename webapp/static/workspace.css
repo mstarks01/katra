@@ -989,8 +989,9 @@ summary:hover {
   background:var(--error-bg)
 }
 /* The one confirmation of an action that deletes or ends something saved
-   (confirm_dialog.js). */
-.confirm-dialog {
+   (confirm_dialog.js), and each other modal dialog with the class
+   `page-dialog`. */
+.confirm-dialog,.page-dialog {
   max-width:min(440px,calc(100vw - 32px));
   border:1px solid var(--line);
   border-radius:10px;
@@ -998,10 +999,10 @@ summary:hover {
   color:var(--text);
   padding:20px
 }
-.confirm-dialog::backdrop {
+.confirm-dialog::backdrop,.page-dialog::backdrop {
   background:rgb(0 0 0 / .35)
 }
-.confirm-dialog h2 {
+.confirm-dialog h2,.page-dialog h2 {
   margin-bottom:8px;
   overflow-wrap:anywhere
 }
