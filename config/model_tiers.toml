@@ -42,9 +42,12 @@
 # does not break when a vendor retires a build.
 #
 # ENV OVERRIDES are two vars per tier: KATRA_MODEL_{BASE,STRONG}_VENDOR and
-# _MODEL, plus KATRA_MODEL_CREDENTIALS_{VENDOR}, KATRA_MODEL_CHARGES_{VENDOR}
-# and KATRA_MODEL_UPSTREAMS_{VENDOR} for the three vendor tables below. `_MODEL` alone is the ops case (retune on a deployed revision without
-# an image rebuild). `_VENDOR` alone is a build-time error — a cross-vendor pair
+# _MODEL, two vars per node override (see OVERRIDES at the end),
+# KATRA_MODEL_REVIEW_INDEPENDENCE, plus KATRA_MODEL_CREDENTIALS_{VENDOR},
+# KATRA_MODEL_CHARGES_{VENDOR} and KATRA_MODEL_UPSTREAMS_{VENDOR} for the three
+# vendor tables below. The Settings page saves the same variables, and a
+# process variable wins over a saved one. `_MODEL` alone is the ops case
+# (retune on a deployed revision without an image rebuild). `_VENDOR` alone is a build-time error — a cross-vendor pair
 # like anthropic + gemini-2.5-pro passes every downstream check and would die on
 # node one of a paid-for job. Any unrecognised KATRA_MODEL_* var also raises,
 # so a deployment that sets KATRA_MODEL_FLASH fails loudly instead of being
@@ -60,7 +63,8 @@
 version = 10
 
 # HOW FAR THE CRITIC MUST SIT FROM THE ANALYSIS IT CHECKS. Required, and there
-# is deliberately no default: inheriting `shared` is how an install that meant
+# is deliberately no default (KATRA_MODEL_REVIEW_INDEPENDENCE and the Settings
+# page set it over this value): inheriting `shared` is how an install that meant
 # to review itself independently ends up not doing so, and reporting nothing
 # unusual about it.
 #
@@ -214,6 +218,12 @@ review_independence = "shared"
 #   extract, repair, assert, capabilities, read_image
 #   analyze/<framework>, critic/<framework>
 #   analyze/<framework>/<lane>   a lane the framework declares
+#
+# Each key but a lane key also has a variable pair, which the Settings page
+# sets too: KATRA_MODEL_NODE_<NODE>_VENDOR and _MODEL, where <NODE> is the key
+# in capitals with `_` for `/` (KATRA_MODEL_NODE_CRITIC_STRIDE_VENDOR). The
+# pair lies over the table here, as a tier pair does. A lane override is set
+# only here, because the loader cannot list a package's lanes.
 #
 # recritic/<framework> takes no override: the re-ask runs its critic's
 # judgement, so it always runs on its critic's model. A lane with no override

@@ -36,10 +36,13 @@ from katra import (
 from katra.account_model import SESSION_IDLE_VAR, SESSION_LIFETIME_VAR
 from katra.config_files import refused_var
 from katra.model_tiers import (
+    REVIEW_INDEPENDENCE_VAR,
     TIER_NAMES,
+    VARIABLE_OVERRIDE_NODES,
     charges_env_var_for,
     credentials_env_var_for,
     env_vars_for,
+    node_env_vars_for,
     upstreams_env_var_for,
 )
 from katra.vendors import VENDOR_NAMES, VENDORS, VendorName
@@ -68,8 +71,8 @@ SECTIONS: dict[Section, PageSection] = {
     ),
     "access": PageSection(
         "Vendor access",
-        "The page shows each vendor that a tier uses. Change the vendor of a"
-        " tier, and this section changes with it.",
+        "The page shows each vendor that a tier or a node override uses. Change"
+        " the vendor of a tier or an override, and this section changes with it.",
     ),
     "analysis": PageSection(
         "Analysis",
@@ -134,8 +137,7 @@ PARTS: dict[PartName, Part] = {
         "models",
         "nodes",
         "Advanced: node overrides",
-        "The model of each LLM node, and review independence. Only the model"
-        " tier file sets an override.",
+        "Open to run a node on a model other than its tier's.",
     ),
     "vendors": Part("access", "vendors"),
     "passes": Part("analysis", "heading", "Optional passes"),
@@ -200,9 +202,8 @@ LIMITS: dict[str, Limit] = {
 class Setting:
     """One Deployment Setting, with the facts about it that no loader holds."""
 
-    #: The variable that sets it. ``None`` for a TOML key that no variable
-    #: overrides, which the page can only show.
-    variable: str | None
+    #: The variable that sets it.
+    variable: str
     part: PartName
     label: str
     mark: Mark
@@ -313,6 +314,50 @@ def tier_setting_key(tier: str, field: str) -> str:
     return f"tiers.{tier}.{field}"
 
 
+def node_setting_key(node: str, field: str) -> str:
+    """The settings key of one node override's vendor or model row, as every
+    page spells it."""
+    return f"nodes.{node}.{field}"
+
+
+#: The settings key of review independence.
+REVIEW_INDEPENDENCE_KEY = "tiers.review_independence"
+
+
+def _node_settings() -> list[tuple[str, Setting]]:
+    """Review independence, and the vendor and the model of each node that a
+    variable pair can give an override (ADR 0170). A change makes each run
+    uncertified, as a change to a tier does."""
+    entries = [
+        _changes(
+            REVIEW_INDEPENDENCE_KEY,
+            REVIEW_INDEPENDENCE_VAR,
+            "nodes",
+            "Review independence",
+            _tiers_file("review_independence"),
+        )
+    ]
+    for node in VARIABLE_OVERRIDE_NODES:
+        entries += [
+            (
+                node_setting_key(node, field),
+                Setting(
+                    var,
+                    "nodes",
+                    f"{node} {field}",
+                    "changes",
+                    "",
+                    _tiers_file("nodes", node, field),
+                    note=_UNCERTIFIED,
+                ),
+            )
+            for field, var in zip(
+                ("vendor", "model"), node_env_vars_for(node), strict=True
+            )
+        ]
+    return entries
+
+
 def _model_settings() -> list[tuple[str, Setting]]:
     entries = []
     for tier in TIER_NAMES:
@@ -328,19 +373,7 @@ def _model_settings() -> list[tuple[str, Setting]]:
             )
             for field, var in (("vendor", vendor_var), ("model", model_var))
         ]
-    entries.append(
-        (
-            "tiers.review_independence",
-            Setting(
-                None,
-                "nodes",
-                "Review independence",
-                "shows",
-                _UNCERTIFIED,
-                _tiers_file("review_independence"),
-            ),
-        )
-    )
+    entries += _node_settings()
     for vendor in VENDOR_NAMES:
         entries += [
             _changes(
@@ -556,6 +589,7 @@ SETTINGS = _table(
 #: charge mode.
 EXAMPLES: dict[str, str] = {
     **{tier_setting_key(tier, "model"): "gpt-4.1" for tier in TIER_NAMES},
+    **{node_setting_key(node, "model"): "gpt-4.1" for node in VARIABLE_OVERRIDE_NODES},
     "upstreams.openrouter": "anthropic",
     "credentials.vertex.project": "my-project-123",
     "credentials.vertex.location": "us-central1",

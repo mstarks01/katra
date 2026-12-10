@@ -8,6 +8,8 @@
 - **Amends**: [ADR 0132](0132-independence-compares-the-source-vendor-of-each-model.md),
   which compares the models of two tiers, and
   [ADR 0134](0134-a-control-carries-its-state.md), whose report schema is 4.0
+- **Amended by**: [ADR 0170](0170-a-node-override-and-review-independence-are-deployment-settings.md),
+  which gives each override but a lane key a variable pair
 
 ## Context
 

@@ -18,13 +18,22 @@ import pytest
 
 from katra import network, sampling
 from katra.account_model import session_timeouts
+from katra.claims import FRAMEWORK_NAMES
 from katra.deployment import (
     BLESSED_FINGERPRINTS_VAR,
     CONFIG_PATHS,
     ConfigPathName,
     ConfigPaths,
 )
-from katra.model_tiers import TIER_NAMES, load_model_tiers
+from katra.model_tiers import (
+    LLM_NODES,
+    REVIEW_INDEPENDENCE_VAR,
+    TIER_NAMES,
+    ReviewIndependence,
+    load_model_tiers,
+    node_env_vars_for,
+    tier_key,
+)
 from katra.objects import GCS_KEY_FILE_VAR, S3_KEY_FILES
 from katra.resilience import load_resilience
 from katra.sampling import SamplingConfigError
@@ -125,11 +134,24 @@ class TestThePageModule:
         reads, and for no other."""
         assert set(settings_page._NETWORK_LABELS) == set(network.env_variables())
 
-    def test_an_entry_with_no_variable_is_shown_only(self):
-        """A TOML key that no variable overrides cannot change on the page."""
-        unnamed = [key for key, setting in SETTINGS.items() if not setting.variable]
-        assert unnamed == ["tiers.review_independence"]
-        assert SETTINGS["tiers.review_independence"].mark == "shows"
+    def test_each_node_but_a_re_ask_has_an_override_vendor_and_model(self):
+        """The node rows come from ``LLM_NODES`` and the framework registry,
+        so a new framework gets its rows with no edit here."""
+        keyed = {
+            key.removeprefix("nodes.").rsplit(".", 1)[0]
+            for key in SETTINGS
+            if key.startswith("nodes.")
+        }
+        re_asks = {tier_key("recritic", name) for name in FRAMEWORK_NAMES}
+        assert keyed == set(LLM_NODES) - re_asks
+        for node in keyed:
+            for field, var in zip(
+                ("vendor", "model"), node_env_vars_for(node), strict=True
+            ):
+                setting = SETTINGS[f"nodes.{node}.{field}"]
+                assert (setting.variable, setting.part) == (var, "nodes")
+                assert setting.mark == "changes"
+                assert "uncertified" in setting.note
 
     def test_each_sampling_value_changes_with_a_note(self):
         sampling_keys = {key for key in SETTINGS if key.startswith("sampling.")}
@@ -138,8 +160,13 @@ class TestThePageModule:
             assert SETTINGS[key].mark == "changes", key
             assert "uncertified" in SETTINGS[key].note, key
 
-    def test_review_independence_is_shown_only(self):
-        assert SETTINGS["tiers.review_independence"].mark == "shows"
+    def test_review_independence_changes_under_the_node_overrides(self):
+        setting = SETTINGS["tiers.review_independence"]
+        assert (setting.variable, setting.part) == (REVIEW_INDEPENDENCE_VAR, "nodes")
+        assert setting.mark == "changes"
+        assert _CONTROLS["tiers.review_independence"]["options"] == list(
+            get_args(ReviewIndependence)
+        )
 
     def test_each_optional_sampling_param_has_the_words_of_its_empty_field(self):
         """The loader lets a param go unset where its schema allows ``null``."""
@@ -215,7 +242,7 @@ def _passes_its_loader(key: str, example: str) -> None:
     loader refuses it."""
     var = SETTINGS[key].variable
     assert var is not None, key
-    if key.startswith("tiers."):
+    if key.startswith(("tiers.", "nodes.")):
         for vendor in VENDORS.values():
             vendor.validate_model(example, key)
     elif key.startswith("upstreams."):

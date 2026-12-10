@@ -5,6 +5,8 @@
 - **Effort**: [#2668](https://github.com/mstarks01/katra/issues/2668), map
   [#2665](https://github.com/mstarks01/katra/issues/2665)
 - **Amends**: [ADR 0098](0098-the-settings-page-changes-each-tier-s-thinking-level.md)
+- **Amended by**: [ADR 0170](0170-a-node-override-and-review-independence-are-deployment-settings.md),
+  which makes review independence editable
 - **Relates to**: [ADR 0091](0091-the-settings-page-reads-the-loaders-own-rules.md)
 - **Evidence**: `tests/test_settings_page.py`
   (`test_each_sampling_value_changes_with_a_note`),

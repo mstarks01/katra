@@ -1601,9 +1601,10 @@ def test_the_settings_page_edits_a_sampling_value_in_a_grid_of_the_tiers(
     assert cleared[0] == "16384" and "Unsaved" not in cleared[1]
 
 
-def test_the_settings_page_shows_the_model_of_each_node(browser, tmp_path):
-    """Each LLM node has a read-only row with its model and its source, and
-    the page names the file that sets an override (#2352)."""
+def test_the_settings_page_shows_a_file_override_on_its_node(browser, tmp_path):
+    """Each LLM node has a row. An override that the model tier file sets
+    shows its vendor and its model, and the page cannot take it away. A
+    re-ask follows its critic and has no control (ADR 0170)."""
     from katra.model_tiers import LLM_NODES
     from tests.test_settings_env import hand_written, settings_app
 
@@ -1620,15 +1621,23 @@ def test_the_settings_page_shows_the_model_of_each_node(browser, tmp_path):
     for url in serve(app):
         page, errors = opened(browser, url + "/settings")
         page.wait_for_selector("#settings-sections tr[data-node]", state="attached")
+        summary = page.locator('[data-part="nodes"] summary').inner_text()
         page.get_by_text("Advanced: node overrides").click()
         shown = page.locator("#settings-sections tr[data-node]").evaluate_all(
             "rows => rows.map(row => row.dataset.node)"
         )
-        critic = page.locator('tr[data-node="critic/stride"]').inner_text()
-        recritic = page.locator('tr[data-node="recritic/stride"]').inner_text()
+        critic = page.locator('tr[data-node="critic/stride"]')
+        critic_text = critic.inner_text()
+        critic_vendor = critic.get_by_label(
+            "critic/stride vendor", exact=True
+        ).input_value()
+        critic_model = critic.get_by_label(
+            "critic/stride model", exact=True
+        ).input_value()
+        recritic = page.locator('tr[data-node="recritic/stride"]')
+        recritic_text = recritic.inner_text()
+        recritic_controls = recritic.locator(":is(input, select)").count()
         extract = page.locator('tr[data-node="extract"]').inner_text()
-        inputs = page.locator("#settings-sections tr[data-node] :is(input, select)")
-        controls = inputs.count()
         where = page.locator('[data-part="nodes"] .advanced-body > .hint').inner_text()
         page.get_by_text("Advanced: node overrides").click()
         page.fill("#settings-search", "critic/stride")
@@ -1638,14 +1647,76 @@ def test_the_settings_page_shows_the_model_of_each_node(browser, tmp_path):
         )
         page.close()
     assert errors == [], f"the settings page raised: {errors}"
+    assert "1 node has an override." in summary
+    assert "Review independence: shared." in summary
     assert shown == list(LLM_NODES)
-    assert "claude-opus-5" in critic and "An override" in critic
-    assert "claude-opus-5" in recritic and "Follows critic/stride." in recritic
+    assert "The model tier file sets this override." in critic_text
+    assert (critic_vendor, critic_model) == ("anthropic", "claude-opus-5")
+    assert "claude-opus-5" in recritic_text
+    assert "Follows critic/stride." in recritic_text
+    assert recritic_controls == 0
     assert "gpt-4.1-mini" in extract and "Base tier" in extract
-    assert controls == 0
     assert str(tiers) in where and '[nodes."<node>"]' in where
     assert found == ["critic/stride", "recritic/stride"]
     assert opened_by_search is not None
+
+
+def test_the_settings_page_sets_a_node_override_and_shows_a_breach(browser, tmp_path):
+    """The choice "An override" for critic/stride shows a vendor choice and a
+    model field on the tier's pair, with "Unsaved", "Was Strong tier", Undo
+    and save-bar entries; Undo takes it away. A save that review independence
+    refuses shows the loader's message on the row of review independence
+    (ADR 0170)."""
+    from tests.test_settings_env import hand_written, settings_app
+
+    app, _ = settings_app(tmp_path, hand_written())
+    critic = 'tr[data-node="critic/stride"]'
+    for url in serve(app):
+        page, errors = opened(browser, url + "/settings")
+        page.set_viewport_size({"width": 1280, "height": 900})
+        page.wait_for_selector("#settings-sections tr[data-node]", state="attached")
+        page.get_by_text("Advanced: node overrides").click()
+        before = page.locator(f"{critic} :is(input, select)").count()
+        page.get_by_label("critic/stride runs on", exact=True).select_option(
+            label="An override"
+        )
+        vendor = page.get_by_label("critic/stride vendor", exact=True).input_value()
+        model = page.get_by_label("critic/stride model", exact=True).input_value()
+        state = page.locator(critic).inner_text()
+        listed = page.locator("#changes-list a").all_inner_texts()
+        summary = page.locator('[data-part="nodes"] summary').inner_text()
+        recritic = page.locator('tr[data-node="recritic/stride"]').inner_text()
+        page.get_by_label("critic/stride vendor", exact=True).select_option("anthropic")
+        access = page.locator("#access").inner_text()
+        page.locator(critic).get_by_role(
+            "button", name="Undo: critic/stride runs on"
+        ).click()
+        after_undo = page.locator(f"{critic} :is(input, select)").count()
+        runs_on = page.get_by_label("critic/stride runs on", exact=True).input_value()
+        bar_hidden = page.locator("#save-bar").is_hidden()
+
+        page.get_by_label("Review independence", exact=True).select_option(
+            "distinct_model"
+        )
+        page.click("#save-changes")
+        alert = page.locator(
+            '[data-key="tiers.review_independence"] .problem[role="alert"]'
+        )
+        alert.wait_for()
+        breach = alert.inner_text()
+        page.close()
+    assert errors == [], f"the settings page raised: {errors}"
+    assert before == 1
+    assert (vendor, model) == ("vertex", "gemini-2.5-pro")
+    assert "Unsaved" in state and "Was Strong tier" in state
+    assert listed == ["critic/stride vendor", "critic/stride model"]
+    assert "1 node has an override." in summary
+    assert "Follows critic/stride." in recritic
+    assert "anthropic · used by a node override" in access
+    assert after_undo == 1 and runs_on == "false"
+    assert bar_hidden
+    assert "analyze/stride and critic/stride are not independent" in breach
+    assert "Give critic/stride an override" in breach
 
 
 def test_the_settings_page_saves_resets_and_refuses_a_stale_tab(browser, tmp_path):

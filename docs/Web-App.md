@@ -135,9 +135,9 @@ form field, not a query parameter, not a header. The framework picker is not an
 exception to this: it chooses what the app analyses, never what analyses it.
 Model selection lives in
 [`config/model_tiers.toml`](../config/model_tiers.toml) and the `KATRA_MODEL_*`
-overrides. To change the model of a tier, use the
-[Settings page](#the-settings-page). To give one node its own model, set an
-override in `config/model_tiers.toml`. The
+overrides. To change the model of a tier, or to give one node its own model,
+use the [Settings page](#the-settings-page). A lane override is set only in
+`config/model_tiers.toml`. The
 save needs an administrator's Session, and it accepts only a request from the
 app's own page: the same `Host` and `Sec-Fetch-Site` checks as each other
 writing route.
@@ -1193,9 +1193,11 @@ and the parts of each section, and each setting names its part.
 
 - **Models** has one column for each tier, with the lines Vendor, Model and
   Thinking level. The closed panel "Advanced: node overrides" holds review
-  independence and the model of each LLM node.
+  independence and the model of each LLM node. Its summary says how many
+  nodes have an override, and the review independence.
 - **Vendor access** groups the rows of each vendor that a tier or an override
-  uses, under "<vendor> · used by the <tier>". A vendor in the `iam` mode shows
+  uses, with the unsaved changes applied, under "<vendor> · used by the
+  <tier>" or "a node override". A vendor in the `iam` mode shows
   its login command with a Copy button.
 - **Analysis** holds the optional passes, "Require a certified configuration"
   and one switch for each carried framework. The closed panel "Advanced
@@ -1244,19 +1246,31 @@ change of a sampling setting makes each run uncertified until a sweep measures
 it. A save checks each sampling value with the sampling loader, and a value
 that the loader refuses shows on its row.
 
-The node panel has one line for each LLM node, with:
+The node panel starts with review independence: a choice of `shared`,
+`distinct_model` and `distinct_source_vendor`. Then it has one line for each
+LLM node, with:
 
 - the node key, such as `critic/stride`;
-- the source of its model: the tier, such as "Strong tier", or "An override";
-- the vendor and the model that the node runs on.
+- "Runs on": its tier, such as "Strong tier", or "An override";
+- the vendor and the model that the node runs on, with the unsaved changes
+  applied.
 
-A `recritic/<framework>` line says that it follows `critic/<framework>`,
-because the re-ask always runs on the model of its critic. A lane key,
-`analyze/<framework>/<lane>`, has a line only when it has an override. The
-node lines show the saved settings, and the page does not change them. An
-override is set only in the model tier file, under `[nodes."<node>"]`, and no
-variable sets one. The panel names that file. When the loader refuses the
-file, the panel shows its message in place of the lines.
+"An override" starts on the vendor and the model of the tier, and shows a
+vendor choice and a model field. A choice of the tier removes the override
+that this page saved. An override that the process environment or the model
+tier file sets stays an override, and the page can change only its vendor and
+its model. A `recritic/<framework>` line says that it follows
+`critic/<framework>` and has no control, because the re-ask always runs on the
+model of its critic. A lane key, `analyze/<framework>/<lane>`, has a line only
+when the model tier file gives it an override, and the page only shows it. The
+panel names that file. When the loader refuses the file, the panel shows its
+message in place of the lane lines.
+
+A save runs the loader, so its review-independence check refuses a critic that
+sits too close to its analysis. The loader's message, which names each
+framework and the fix, shows on the row of review independence, and the panel
+opens. A save that gives the critic of each such framework another model
+passes (ADR 0170).
 
 The page can tell whether a model takes a thinking level, but not which levels
 it takes: the pinned litellm checks the parameter and not its value. A save of a

@@ -409,8 +409,9 @@ under
 ### Node overrides
 
 Each LLM node belongs to one tier, and the code fixes which. A node runs on its
-tier's pair unless `model_tiers.toml` gives it an override: a
-`[nodes."<node>"]` table with its own `vendor` and `model`.
+tier's pair unless it has an override: its own `vendor` and `model`, in a
+`[nodes."<node>"]` table of `model_tiers.toml`, in the variable pair of the
+node, or on the Settings page.
 
 ```toml
 [nodes."critic/stride"]
@@ -465,8 +466,19 @@ override or tier.
 
 The loader applies each tier check to an override too: the model-name rule, the
 credential mode and the charge arrangement of its vendor, and the upstream pin.
-The build gates run once for each override, as they do for each tier. An
-override has no environment variable, because a node key holds a `/`.
+The build gates run once for each override, as they do for each tier.
+
+**A variable pair sets an override.** Each node that can carry an override,
+except a lane key, has a pair: `KATRA_MODEL_NODE_<NODE>_VENDOR` and
+`KATRA_MODEL_NODE_<NODE>_MODEL`. `<NODE>` is the node key in capitals, with `_`
+for `/`, so `critic/stride` gives `KATRA_MODEL_NODE_CRITIC_STRIDE_VENDOR` and
+`KATRA_MODEL_NODE_CRITIC_STRIDE_MODEL`. The pair folds into the
+`[nodes."<node>"]` table as a tier pair folds into its tier: the process
+environment wins, then a row that the Settings page saved, then the file.
+`_MODEL` alone changes the model of an override that the file sets, and
+`_VENDOR` alone stops startup. A lane key has no variable, because the loader
+cannot list the lanes of a package: set a lane override in the file. See
+[ADR 0170](adr/0170-a-node-override-and-review-independence-are-deployment-settings.md).
 
 **What the keys cost.** ASVS runs one lane per chapter of its standard, so an
 ASVS job makes 17 lane calls against STRIDE's 6, and a job naming both makes
@@ -798,8 +810,10 @@ effective model: its override, or else its tier's pair. A deployment that asked 
 get one has a configuration to fix, not a run to annotate — annotating it would
 put the finding in an artifact somebody already paid for.
 
-To get an independent reviewer, give each framework's critic an override with a
-different selection:
+`KATRA_MODEL_REVIEW_INDEPENDENCE` sets the policy over the file, and the
+Settings page changes it. To get an independent reviewer, give each
+framework's critic an override with a different selection, in the file, in the
+variable pair of the critic or on the Settings page:
 
 ```toml
 review_independence = "distinct_source_vendor"
@@ -1387,6 +1401,8 @@ want. The same pattern covers `sampling.toml` and `resilience.toml`.
 | --- | --- |
 | `KATRA_MODEL_BASE_VENDOR` / `KATRA_MODEL_BASE_MODEL` | Overrides the `base` tier's pair. |
 | `KATRA_MODEL_STRONG_VENDOR` / `KATRA_MODEL_STRONG_MODEL` | Overrides the `strong` tier's pair. |
+| `KATRA_MODEL_NODE_<NODE>_VENDOR` / `KATRA_MODEL_NODE_<NODE>_MODEL` | Gives one node an override. See [Node overrides](#node-overrides). |
+| `KATRA_MODEL_REVIEW_INDEPENDENCE` | Sets `review_independence`: `shared`, `distinct_model` or `distinct_source_vendor`. |
 
 `_MODEL` **alone** is the ordinary case — retune a tier's model on a deployed
 revision. `_VENDOR` alone is a **startup error**: a mismatched pair such as
@@ -1396,8 +1412,9 @@ on the first node of a paid-for job.
 Any unrecognised `KATRA_MODEL_*` variable also raises. That is deliberate: a
 deployment that sets `KATRA_MODEL_FLASH` must fail loudly rather than have it
 silently ignored while the tier quietly runs the file's model. A
-`KATRA_MODEL_REVIEW_*` variable gets a message that names the critic override.
-A node override has no variable: set it in the file.
+`KATRA_MODEL_REVIEW_VENDOR` or `KATRA_MODEL_REVIEW_MODEL` variable gets a
+message that names the critic override. A lane override has no variable: set
+it in the file.
 
 ### Sampling overrides
 
