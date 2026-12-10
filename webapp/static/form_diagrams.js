@@ -172,12 +172,13 @@ const formDiagrams = (() => {
       const view = asked.body;
       const confirmed = view.readings.find((each) => each.state === "confirmed");
       const reading = confirmed || view.readings.find((each) => each.state === "draft");
-      if (confirmed || view.state === "read") {
+      if (!confirmed && view.state === "failed") setState(row, "failed", refusalMessage(view) ?? "The service did not read this image.");
+      else if (!confirmed && (view.state === "unread" || view.state === "reading")) setState(row, view.state);
+      else {
         row.readingId = reading.id;
         row.reading = reading;
         setState(row, reading.state === "confirmed" ? "confirmed" : "review");
-      } else if (view.state === "failed") setState(row, "failed", refusalMessage(view) ?? "The service did not read this image.");
-      else setState(row, view.state);
+      }
     }
   };
 
