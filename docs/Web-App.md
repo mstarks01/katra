@@ -1160,10 +1160,12 @@ the page again, the page puts back the changes and scrolls to your place:
 - The page never keeps a typed key or secret: a vendor key, a client secret
   or a client file. Each such field is marked, and the page asks you to type
   it again. A save that waits for a key does not start by itself.
-- The entries of the Settings and Frameworks pages, and the session timeouts
-  of the Sign-in page, also name the revision of the saved values. Where that
-  revision changed in the meantime, the page puts back nothing and says that
-  you must make the changes again.
+- The entries of the Settings and Frameworks pages also name the revision of
+  the saved values. The entry of the Sign-in page names the revision of the
+  session timeouts. Where that revision changed in the meantime, the page
+  puts back nothing, also not the form of an OIDC source, and says that you
+  must make the changes again. A change to an identity source does not stop
+  the put-back.
 
 Each open of the page removes its entries, so another account that opens the
 page in the same browser tab gets nothing.

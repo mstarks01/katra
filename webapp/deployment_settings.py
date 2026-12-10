@@ -504,7 +504,7 @@ def add_settings_routes(
     async def settings_page(request: Request) -> Response:
         """The Settings page. It serves also where the Deployment did not
         build, with the error in a banner. Its data holds the fields of its
-        recent-login banner (ADR 0139)."""
+        recent-login prompt (ADR 0139)."""
         role = caller_of(request).role
         data = await with_last_changes(request, await settings.page_data(role))
         data |= recent_login_fields(caller_of(request))
