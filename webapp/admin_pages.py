@@ -121,8 +121,9 @@ def admin_banners(
         banners.append(
             "A session timeout is outside its range, so each session takes the"
             f" strictest value: {values}."
-            f" Correct {escape(' and '.join(timeouts.refused))} on the"
-            f' <a href="{SIGN_IN_PATH}#sessions">Sign-in page</a>.'
+            f" Correct {escape(' and '.join(timeouts.refused))} in the process"
+            f' environment or on the <a href="{SIGN_IN_PATH}#sessions">Sign-in'
+            " page</a>."
         )
     if cell_empty:
         banners.append(

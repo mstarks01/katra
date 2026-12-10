@@ -9,12 +9,17 @@ The source tests use the ``web`` fixture of
 
 from __future__ import annotations
 
+import json
+
 import pytest
+from sqlalchemy import select
 
 from katra.account_model import SESSION_IDLE_VAR, SESSION_LIFETIME_VAR
+from katra.sql_store import audit_records as audit_records_table
 from tests import test_identity_sources
 from tests.oidc_provider import CLIENT_ID, CLIENT_SECRET
 from tests.test_identity_sources import add_source, oidc_rows, source_body
+from tests.test_login import rows
 from tests.test_settings_save import App, age_the_sessions
 from tests.test_webapp import SAME_ORIGIN, tiers  # noqa: F401
 from tests.test_webapp_settings import page_data
@@ -120,6 +125,31 @@ class TestTheSwitch:
         assert refused.status_code == 400, refused.text
         [row] = oidc_rows(store)
         assert row.client_id == CLIENT_ID
+
+    def test_off_removes_the_stored_client_secret(self, web):
+        """A source that only checks ``/v1`` tokens holds no client secret, so
+        an edit that turns the switch off removes it."""
+        client, store = web
+        source_id = add_source(client).json()["id"]
+        changed = client.put(
+            f"/identity-sources/{source_id}",
+            json=source_body(issuer=None, **TOKEN_ONLY),
+            headers=SAME_ORIGIN,
+        )
+        assert changed.status_code == 200, changed.text
+        [row] = oidc_rows(store)
+        assert (row.client_id, row.client_secret, row.secret_changed_at) == (
+            None,
+            None,
+            None,
+        )
+        [detail] = rows(
+            store,
+            select(audit_records_table.c.detail).where(
+                audit_records_table.c.event == "identity_source_changed"
+            ),
+        )
+        assert json.loads(detail.detail)["client_secret"] == "removed"
 
     def test_an_edit_refuses_a_login_source_with_no_client_id(self, web):
         client, store = web

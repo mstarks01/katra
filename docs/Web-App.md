@@ -949,9 +949,10 @@ the form hides the client fields, who can log in, the group claim, the group
 mapping and the MFA rule, and the API audience is the field that the source
 needs. The server reads the switch and checks each body again. It refuses a
 source that only checks `/v1` tokens and has a client ID, a client secret, an
-open admission, a group mapping or an MFA rule, and a source that logs people
-in and has no client ID. The stored source keeps the switch as its client ID:
-a source with a client ID logs people in.
+open admission, a group claim, a group mapping or an MFA rule, and a source
+that logs people in and has no client ID. The stored source keeps the switch
+as its client ID: a source with a client ID logs people in. An edit that turns
+the switch off removes the stored client secret.
 
 With the switch on, you can paste the provider's **Client File** in place of
 the issuer, the client ID and the secret: the OAuth client JSON of a Google

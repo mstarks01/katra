@@ -1159,8 +1159,8 @@ while the service ignores it. Give each such variable the prefix `KATRA_`.
 
 ### The Deployment Settings in the job store
 
-The Settings page of the first-run app saves each setting that it changes as a
-row in the job store (ADR 0153). So each start and each new container read the
+The Settings, Frameworks and Sign-in pages of the first-run app save each
+setting that they change as a row in the job store (ADR 0153). So each start and each new container read the
 same values. Katra reads no settings file. The process environment gives each
 setting that cannot be a row:
 

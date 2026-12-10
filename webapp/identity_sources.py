@@ -151,9 +151,10 @@ class _SourceBody(BaseModel):
     **The switch decides the use of the source.** ``logs_people_in`` on: the
     source logs people in to the web app, and needs a client ID. Off: the
     source only checks ``/v1`` tokens, needs an API audience, and takes no
-    client ID, client secret, group mapping, MFA rule or open admission. The
-    check runs on each body, whatever fields the page shows. The store then
-    holds the switch as the client ID (:attr:`SourceRow.for_people`).
+    client ID, client secret, open admission, group claim, group mapping or
+    MFA rule. The check runs on each body, whatever fields the page shows.
+    The store then holds the switch as the client ID
+    (:attr:`SourceRow.for_people`), and a turn-off removes the stored secret.
     """
 
     model_config = ConfigDict(extra="forbid", strict=True)
@@ -189,7 +190,8 @@ class _SourceBody(BaseModel):
             if any(login_fields):
                 raise ValueError(
                     "a source that only checks /v1 tokens takes no client ID,"
-                    " client secret, open admission, group mapping or MFA rule"
+                    " client secret, open admission, group claim, group mapping or"
+                    " MFA rule"
                 )
             if self.api_audience is None:
                 raise ValueError(

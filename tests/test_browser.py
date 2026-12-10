@@ -10521,8 +10521,9 @@ def test_a_client_file_and_a_group_claim_show_their_fields(account_pages):
 
 
 def test_an_mfa_rule_shows_the_values_that_count(account_pages):
-    """The edit form shows "Values that count" only with an MFA rule, and
-    opens a source that only checks tokens with the switch off."""
+    """The edit form shows "Values that count" only with an MFA rule, and the
+    switch off hides the MFA rule. The form opens a source that only checks
+    tokens with the switch off."""
     page, app, _ = account_pages
     _source_row(app, "Company login")
     _source_row(
@@ -10541,6 +10542,8 @@ def test_an_mfa_rule_shows_the_values_that_count(account_pages):
     no_rule = _shown(page, "source-mfa-claim", "source-mfa-values")
     page.select_option("#source-mfa-claim", "amr")
     rule = _shown(page, "source-mfa-values")
+    switch.click()
+    off = _shown(page, "source-mfa-claim", "source-mfa-values")
     page.click("#source-cancel")
     page.locator("#source-tokens").get_by_role("button", name="Edit").click()
     token_only = switch.get_attribute("aria-checked")
@@ -10550,6 +10553,7 @@ def test_an_mfa_rule_shows_the_values_that_count(account_pages):
     assert (opened_on, token_only) == ("true", "false")
     assert no_rule == {"source-mfa-claim": True, "source-mfa-values": False}
     assert rule == {"source-mfa-values": True}
+    assert off == {"source-mfa-claim": False, "source-mfa-values": False}
     assert not any(hidden.values()), hidden
 
 

@@ -270,10 +270,12 @@
     return body;
   };
 
-  // The unsaved changes of the open form: each changed field, and the switch.
+  // The unsaved changes of the open form: each changed field that shows, and
+  // the switch. A hidden field does not reach the save.
   const formEdits = () => {
     const dialog = el("source-dialog");
-    return leaveGuard.openEdits(dialog, formFields()) + (dialog.open && logsIn() !== openedLogsIn ? 1 : 0);
+    const shown = formFields().filter((field) => field.checkVisibility());
+    return leaveGuard.openEdits(dialog, shown) + (dialog.open && logsIn() !== openedLogsIn ? 1 : 0);
   };
 
   el("add-button").addEventListener("click", () => openForm(null));

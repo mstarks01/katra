@@ -166,7 +166,8 @@ class DeploymentSettings:
         for var in gate.timeouts.refused:
             logger.error(
                 "%s is outside its range, so each session takes the strictest"
-                " value; correct it on the Sign-in page",
+                " value; correct it in the process environment or on the Sign-in"
+                " page",
                 var,
             )
 
@@ -306,10 +307,10 @@ def unsaved_answer(outcome: SaveConflict | SaveRefused) -> JSONResponse:
     a Settings save gives it."""
     if isinstance(outcome, SaveConflict):
         return json_message(409, RELOAD_MESSAGE)
-    return refused_save(outcome.refusals)
+    return _refused_save(outcome.refusals)
 
 
-def refused_save(found: Sequence[Refusal]) -> JSONResponse:
+def _refused_save(found: Sequence[Refusal]) -> JSONResponse:
     return JSONResponse(
         {
             "message": "The settings were not saved.",
