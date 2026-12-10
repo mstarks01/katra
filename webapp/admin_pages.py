@@ -72,10 +72,14 @@ ADMIN_MENU: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = (
 )
 
 
-def admin_menu(current: str) -> str:
+def admin_menu(current: str | None) -> str:
     """The markup of :data:`ADMIN_MENU`. The entry that opens the path
-    ``current`` carries ``aria-current="page"``; a section of the Settings
-    page is a place on that page, so no entry of ``/settings`` carries it."""
+    ``current`` carries ``aria-current="page"``. The Settings page gives
+    ``None``: its entries are places on that page, so none is the page.
+    A path that no entry opens raises :class:`ValueError`."""
+    paths = {path for _, entries in ADMIN_MENU for _, path in entries}
+    if current is not None and current not in paths:
+        raise ValueError(f"no entry of the Settings menu opens {current}")
     marked = ' aria-current="page"'
     groups = []
     for number, (group, entries) in enumerate(ADMIN_MENU):

@@ -298,7 +298,7 @@ def add_settings_routes(
                     ),
                     settings=script_json(data),
                     banners=await page_banners(gate, cell_empty=False),
-                    admin_menu=admin_menu("/settings"),
+                    admin_menu=admin_menu(None),
                     workspace_style=WORKSPACE_STYLE,
                     sidebar=SIDEBAR,
                     theme=THEME_SCRIPT,

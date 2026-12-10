@@ -1461,10 +1461,10 @@ Settings entry (ADR 0149).
 Each administration page shows the Settings menu at the left of its content.
 The menu has three groups. **Deployment** holds **Models**, **Vendor
 access**, **Analysis**, **Limits** and **Environment**, which open the
-sections of the Settings page. **People and access** holds **Accounts**,
+Settings page. **People and access** holds **Accounts**,
 **Teams**, **Identity sources** and **Framework access**. **Records** holds
-**Audit**. The menu marks the page that is open, and the sidebar marks
-Settings. On a narrow screen the menu is above the content.
+**Audit**. The menu marks the page that is open, except on the Settings
+page, and the sidebar marks Settings. On a narrow screen the menu is above the content.
 `ADMIN_MENU` in `webapp/admin_pages.py` holds the menu.
 
 "Log out" and the theme switch are at

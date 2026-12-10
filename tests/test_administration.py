@@ -386,7 +386,7 @@ def test_each_administration_page_shows_the_settings_menu(web, path, current):
     marked, and the sidebar holds Settings as its one administration entry."""
     client, _ = web
     page = client.get(path, headers={"Accept": "text/html"}).text
-    assert admin_menu(current or "/settings") in page
+    assert admin_menu(current) in page
     sidebar = page[page.index('<nav id="sidebar-navigation"') :]
     sidebar = sidebar[: sidebar.index("</nav>")]
     admin_paths = {
@@ -396,6 +396,20 @@ def test_each_administration_page_shows_the_settings_menu(web, path, current):
     }
     assert [p for p in admin_paths if f'href="{p}"' in sidebar] == ["/settings"]
     assert page.count('aria-current="page"') == (current is not None)
+
+
+def test_each_entry_of_the_settings_menu_has_a_page():
+    """Each entry of ``ADMIN_MENU`` that opens a page of its own is a key of
+    ``ADMIN_PAGES``, and each other entry is a place on the Settings page."""
+    paths = {path for _, entries in ADMIN_MENU for _, path in entries}
+    pages = {path for path in paths if "#" not in path}
+    assert pages == {current for current in ADMIN_PAGES.values() if current}
+    assert {path.partition("#")[0] for path in paths - pages} == {"/settings"}
+
+
+def test_the_settings_menu_refuses_a_path_with_no_entry():
+    with pytest.raises(ValueError, match="/nowhere"):
+        admin_menu("/nowhere")
 
 
 def _demote(client, owner_id: str):
