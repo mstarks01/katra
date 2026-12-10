@@ -91,7 +91,7 @@ from katra.charges import (
     charge_capturing_client_class,
     charge_reporting_llm_class,
 )
-from katra.ladder import RUNG_KWARGS, Ladder, Rung, rungs_for
+from katra.ladder import RUNG_KWARGS, Ladder, Rung, rungs_for, would_send
 
 # Imported before anything that could pull in ``litellm``: this module's import
 # is what pins the model-cost map to the installed copy. See
@@ -99,7 +99,7 @@ from katra.ladder import RUNG_KWARGS, Ladder, Rung, rungs_for
 from katra.model_gate import (
     SCHEMA_RULES,
     ModelGateError,
-    NoThinkingLevel,
+    SamplingRefused,
     assert_kwarg_supported,
     check_supported,
     input_ceiling,
@@ -113,6 +113,7 @@ from katra.model_tiers import (
     ModelTierConfig,
     ReviewIndependence,
     TierSelection,
+    binding_source,
     tier_named,
 )
 from katra.prompt_cache import (
@@ -126,6 +127,7 @@ from katra.refusal_categories import (
 )
 from katra.resilience import ResilienceConfig
 from katra.sampling import (
+    GATE_NAMES,
     SamplingConfig,
     SamplingResolver,
     TierSampling,
@@ -206,7 +208,7 @@ _TEMPERATURE_REMOVED_FROM = (4, 7)
 
 
 def _check_temperature_unset(
-    model: str, temperature: float | None, source: str, knobs: str
+    model: str, temperature: float | None, binding: Binding, knobs: str
 ) -> None:
     """Fail closed when a Claude generation that removed ``temperature`` is sent one.
 
@@ -220,12 +222,15 @@ def _check_temperature_unset(
         return
     if generation >= _TEMPERATURE_REMOVED_FROM:
         removed = ".".join(str(part) for part in _TEMPERATURE_REMOVED_FROM)
-        raise ModelGateError(
+        source = binding_source(binding)
+        raise SamplingRefused(
+            binding,
+            "temperature",
             f"{source}: Claude {removed} and later do not accept 'temperature',"
             f" and {model!r} would reject the request. Remove it — {knobs}."
             " An unset temperature leaves the model's own default, which is the"
             " only value these generations serve, and is what this service"
-            " ships."
+            " ships.",
         )
 
 
@@ -246,7 +251,7 @@ _REASONING_TEMPERATURE = 1.0
 
 
 def _check_reasoning_temperature(
-    model: str, temperature: float | None, source: str, knobs: str
+    model: str, temperature: float | None, binding: Binding, knobs: str
 ) -> None:
     """Fail closed when an OpenAI reasoning family is sent a temperature it pins.
 
@@ -259,12 +264,15 @@ def _check_reasoning_temperature(
     if temperature is None or not openai_reasoning_model(model):
         return
     if temperature != _REASONING_TEMPERATURE:
-        raise ModelGateError(
+        source = binding_source(binding)
+        raise SamplingRefused(
+            binding,
+            "temperature",
             f"{source}: {model!r} is an OpenAI reasoning model and serves"
             f" 'temperature' only at its default of {_REASONING_TEMPERATURE:g};"
             f" {temperature:g} would be rejected on the first request."
             f" Set it to 1, or remove it — {knobs}. Either way this model"
-            " does not decode greedily."
+            " does not decode greedily.",
         )
 
 
@@ -291,20 +299,12 @@ def check_temperature(
     temperature and an override is the ordinary way one arrives.
     """
     knobs = _sampling_knob(binding, "temperature", sampling_source)
-    source = _binding_source(binding)
-    _check_temperature_unset(model, temperature, source, knobs)
-    _check_reasoning_temperature(model, temperature, source, knobs)
+    _check_temperature_unset(model, temperature, binding, knobs)
+    _check_reasoning_temperature(model, temperature, binding, knobs)
 
 
 #: Where a tier's sampling is set, for an error message.
 _SAMPLING_FILE = "config/sampling.toml"
-
-
-def _binding_source(binding: Binding) -> str:
-    """Where a binding's selection sits in the config, for an error message."""
-    if tier_named(binding) is not None:
-        return f"tiers.{binding}"
-    return f'nodes."{binding}"'
 
 
 def _sampling_source(binding: Binding, sampling: SamplingConfig) -> str:
@@ -330,7 +330,7 @@ def _check_output_ceiling(
     vendor: Vendor,
     model: str,
     sampling: TierSampling,
-    source: str,
+    binding: Binding,
     sampling_source: str,
 ) -> None:
     """Fail closed when a binding asks for more output than its model will serve.
@@ -351,13 +351,42 @@ def _check_output_ceiling(
     ceiling = output_ceiling(vendor, model)
     if ceiling is None or sampling.max_output_tokens <= ceiling:
         return
-    raise ModelGateError(
-        f"{source}: {vendor.name} serves at most {ceiling} output tokens for"
+    raise SamplingRefused(
+        binding,
+        "max_output_tokens",
+        f"{binding_source(binding)}: {vendor.name} serves at most {ceiling}"
+        " output tokens for"
         f" {model!r}, and this binding asks for {sampling.max_output_tokens}."
         f" Lower max_output_tokens in {sampling_source}, or"
         " select a model whose ceiling covers it — a binding that asks for more"
-        " than the model will produce is rejected on its first request."
+        " than the model will produce is rejected on its first request.",
     )
+
+
+def _check_supported(
+    vendor: Vendor, model: str, sampling: TierSampling, binding: Binding
+) -> None:
+    """Fail closed where LiteLLM refuses a binding's sampling for its model.
+
+    LiteLLM's refusal names no param, so on a refusal the check asks again
+    for each set param alone, and names the first one that the model refuses.
+    Where the model refuses no param alone, it refuses the set, and the
+    refusal names no param.
+    """
+    params = sampling.gate_params()
+    try:
+        check_supported(vendor, model, params, source=binding_source(binding))
+    except ModelGateError as refused:
+        param = next(
+            (
+                field
+                for field, name in GATE_NAMES.items()
+                if name in params
+                and not would_send(vendor, model, {name: params[name]})
+            ),
+            None,
+        )
+        raise SamplingRefused(binding, param, str(refused)) from refused
 
 
 def _translator(
@@ -581,7 +610,7 @@ def _adapter(
 ) -> ExecutedLlm:
     """One binding's adapter: every build-time check, then the rungs."""
     vendor = selection.vendor_entry
-    source = _binding_source(binding)
+    source = binding_source(binding)
 
     # The model-keyed rules first: where litellm also refuses the value,
     # their message names the knob and the file, and litellm's does not.
@@ -594,16 +623,17 @@ def _adapter(
     if tier_sampling.thinking is not None and not takes_thinking(
         vendor, selection.model
     ):
-        raise NoThinkingLevel(
+        raise SamplingRefused(
             binding,
+            "thinking",
             f"{source}: the model takes no thinking level; leave it unset"
             f" ({_sampling_knob(binding, 'thinking', sampling_source)})",
         )
-    check_supported(vendor, selection.model, tier_sampling.gate_params(), source=source)
+    _check_supported(vendor, selection.model, tier_sampling, binding)
     _check_output_ceiling(
-        vendor, selection.model, tier_sampling, source, sampling_source
+        vendor, selection.model, tier_sampling, binding, sampling_source
     )
-    rungs = rungs_for(vendor, selection.model, tier_sampling, source)
+    rungs = rungs_for(vendor, selection.model, tier_sampling, binding)
     require_sdk(selection.vendor)
     build = partial(
         _executor,
@@ -617,7 +647,7 @@ def _adapter(
     if binding == tiers.binding_of(READ_IMAGE_NODE) and reads_images(
         vendor, selection.model
     ):
-        _check_image_request(build, selection, tier_sampling, source)
+        _check_image_request(build, selection, tier_sampling, binding)
     # The tier's configuration — the credential, the seed, the reasoning
     # effort, the request timeout — stays on the translator, which is the
     # provider side of the seam. What crosses is one call's own request.
@@ -695,7 +725,7 @@ def _check_image_request(
     build: Callable[[_Layers], InProcessExecutor],
     selection: TierSelection,
     tier_sampling: TierSampling,
-    source: str,
+    binding: Binding,
 ) -> None:
     """Refuse a binding whose ``read_image`` request loses its image, offline.
 
@@ -711,10 +741,13 @@ def _check_image_request(
     from katra.image_requests import PNG_MIME_TYPE, image_request
     from katra.provider import GenerationRequest
 
+    source = binding_source(binding)
     if tier_sampling.max_output_tokens is None:
-        raise ModelGateError(
+        raise SamplingRefused(
+            binding,
+            "max_output_tokens",
             f"{source}: a row that reads images needs max_output_tokens, so that"
-            " a reading reserves a bound of its output"
+            " a reading reserves a bound of its output",
         )
     executor = build(_Layers.build(_probe_client()))
     request = GenerationRequest.project(
@@ -746,11 +779,13 @@ def _check_image_request(
                 if role == "user" and url.startswith(prefix) and url[len(prefix) :]
             ]
             if len(found) != 1 or len(whole) != 1:
-                raise ModelGateError(
+                raise SamplingRefused(
+                    binding,
+                    None,
                     f"{source}: the {rung} request that LiteLLM gets for an image"
                     f" holds {len(found)} image_url part(s), and {len(whole)} with"
                     " PNG data in a user message; it must hold exactly one. Choose"
-                    " a model for read_image whose request keeps the image"
+                    " a model for read_image whose request keeps the image",
                 )
 
 

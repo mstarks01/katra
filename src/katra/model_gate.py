@@ -41,7 +41,7 @@ import sys
 import time
 from collections.abc import Callable, Mapping
 from functools import cache
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 import httpx
 
@@ -50,6 +50,9 @@ from katra.errors import ConfigError
 from katra.offline import OFFLINE_ENV
 from katra.vendors import SchemaRule, Vendor, VendorName, vendor_for
 
+if TYPE_CHECKING:
+    from katra.sampling import SamplingParam
+
 logger = logging.getLogger(__name__)
 
 
@@ -57,15 +60,19 @@ class ModelGateError(ConfigError):
     """A tier's ``(vendor, model, sampling)`` combination cannot be requested."""
 
 
-class NoThinkingLevel(ModelGateError):
-    """A tier sets a thinking level on a model that takes none.
+class SamplingRefused(ModelGateError):
+    """The model of a binding refuses the binding's sampling.
 
-    ``tier`` names the tier, so a caller can point at the setting.
+    ``binding`` names the tier or the node override. ``param`` names the
+    sampling value that the model refuses, or is ``None`` where the model
+    refuses the request as a whole and no one value. A caller points at the
+    setting with the two.
     """
 
-    def __init__(self, tier: str, message: str) -> None:
+    def __init__(self, binding: str, param: SamplingParam | None, message: str) -> None:
         super().__init__(message)
-        self.tier = tier
+        self.binding = binding
+        self.param = param
 
 
 #: Every ``LITELLM_LOCAL_*`` switch litellm defines, set together rather than

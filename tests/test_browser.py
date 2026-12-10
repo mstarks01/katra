@@ -1589,7 +1589,7 @@ def test_the_settings_page_edits_a_sampling_value_in_a_grid_of_the_tiers(
     assert errors == [], f"the settings page raised: {errors}"
     assert heads == ["", "Base tier", "Strong tier"]
     assert hidden_before and shown_while_on and hidden_after
-    assert placeholder == "The model's default"
+    assert placeholder == "Model default"
     assert seed_placeholder == "None"
     assert constrained == "true"
     assert choices == ["auto", "native", "tool"]
@@ -1665,8 +1665,10 @@ def test_the_settings_page_sets_a_node_override_and_shows_a_breach(browser, tmp_
     """The choice "An override" for critic/stride shows a vendor choice and a
     model field on the tier's pair, with "Unsaved", "Was Strong tier", Undo
     and save-bar entries; Undo takes it away. A save that review independence
-    refuses shows the loader's message on the row of review independence
-    (ADR 0170)."""
+    refuses shows one short line for each framework on the row of review
+    independence, with no file path and no variable, and the save-error box
+    only counts the row and links to it (ADR 0170)."""
+    from katra.claims import FRAMEWORK_NAMES
     from tests.test_settings_env import hand_written, settings_app
 
     app, _ = settings_app(tmp_path, hand_written())
@@ -1706,6 +1708,8 @@ def test_the_settings_page_sets_a_node_override_and_shows_a_breach(browser, tmp_
         )
         alert.wait_for()
         breach = alert.inner_text()
+        box = page.locator("#save-errors").inner_text()
+        link = page.locator("#save-errors a").get_attribute("href")
         page.close()
     assert errors == [], f"the settings page raised: {errors}"
     assert before == 1
@@ -1719,8 +1723,64 @@ def test_the_settings_page_sets_a_node_override_and_shows_a_breach(browser, tmp_
     assert "anthropic api key" not in kept
     assert after_undo == 1 and runs_on == "false"
     assert bar_hidden
-    assert "analyze/stride and critic/stride are not independent" in breach
-    assert "Give critic/stride an override" in breach
+    assert breach.splitlines() == [
+        f"analyze/{name} and critic/{name} run on one model. Give critic/{name}"
+        " an override, or set review independence to shared."
+        for name in FRAMEWORK_NAMES
+    ]
+    assert [line for line in box.splitlines() if line] == [
+        "The settings were not saved.",
+        "Fix 1 row: Review independence.",
+    ]
+    assert link == "#setting-tiers-review_independence"
+
+
+#: The width of each placeholder or chosen text of a field, and the room
+#: inside the field: a span in the field's font holds the text, and its
+#: ``scrollWidth`` must fit the field's ``clientWidth`` less its padding and,
+#: for a number, its spin buttons.
+_FIELD_FIT = """(fields) => fields.filter((field) => field.offsetParent).map((field) => {
+  const style = getComputedStyle(field);
+  const text = field.tagName === "SELECT" ? field.selectedOptions[0]?.text ?? "" : field.value || field.placeholder;
+  const probe = document.createElement("span");
+  probe.style.cssText = "position:absolute;visibility:hidden;white-space:pre";
+  probe.style.font = style.font;
+  probe.style.letterSpacing = style.letterSpacing;
+  probe.textContent = text;
+  document.body.append(probe);
+  const width = probe.scrollWidth;
+  probe.remove();
+  const inner = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+  const controls = field.type === "number" ? 16 : field.tagName === "SELECT" ? 24 : 0;
+  return { key: field.closest("[data-key]")?.dataset.key ?? field.getAttribute("aria-label"), text, width, room: field.clientWidth - inner - controls };
+}).filter((field) => field.width > field.room)"""
+
+
+def test_the_sampling_and_override_fields_fit_at_390_px(browser, tmp_path):
+    """At 390 px, the text of each sampling field and each node-override field
+    fits its field: no placeholder, such as "Model default", is cut off."""
+    from tests.test_settings_env import hand_written, settings_app
+
+    app, _ = settings_app(tmp_path, hand_written())
+    for url in serve(app):
+        page, errors = opened(browser, url + "/settings")
+        page.set_viewport_size({"width": 390, "height": 900})
+        page.wait_for_selector("#settings-sections tr[data-node]", state="attached")
+        page.get_by_text("Advanced sampling").click()
+        page.get_by_text("Advanced: node overrides").click()
+        runs_on = page.get_by_label("critic/stride runs on", exact=True)
+        runs_on.wait_for()
+        runs_on.select_option(label="An override")
+        page.get_by_label("critic/stride model", exact=True).fill("")
+        fields = (
+            '[data-key^="sampling."] :is(input, select), .node-table :is(input, select)'
+        )
+        checked = page.locator(fields).count()
+        cut = page.locator(fields).evaluate_all(_FIELD_FIT)
+        page.close()
+    assert errors == [], f"the settings page raised: {errors}"
+    assert checked > 20
+    assert cut == []
 
 
 def test_the_settings_page_shows_the_binding_that_the_loader_gives(browser, tmp_path):
@@ -1890,7 +1950,7 @@ def test_a_thinking_row_follows_its_tier_model_and_resets_to_the_default(
     browser, tmp_path
 ):
     """The base tier's model takes no level, the strong tier's model takes one,
-    "The model's own level" removes a saved level, and a model typed on the
+    "Model default" removes a saved level, and a model typed on the
     page that takes none hides the levels before any save."""
     from tests.test_settings_env import hand_written, settings_app, stored
 
@@ -1924,7 +1984,7 @@ def test_a_thinking_row_follows_its_tier_model_and_resets_to_the_default(
     assert errors == [], f"the settings page raised: {errors}"
     assert "This model takes no thinking level." in base_text
     assert base_selects == 0
-    assert offered == ["The model's own level", "low", "medium", "high"]
+    assert offered == ["Model default", "low", "medium", "high"]
     assert written["KATRA_SAMPLING_STRONG_THINKING"] == "high"
     assert "KATRA_SAMPLING_STRONG_THINKING" not in removed
     assert "This model takes no thinking level." in typed

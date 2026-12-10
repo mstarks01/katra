@@ -157,7 +157,7 @@ def refusal_of(exc: BaseException) -> SchemaRefusal | None:
 
 
 def rungs_for(
-    vendor: Vendor, model: str, sampling: TierSampling, source: str
+    vendor: Vendor, model: str, sampling: TierSampling, binding: str
 ) -> tuple[Rung, ...]:
     """The rungs this tier can send its node schema on, best first.
 
@@ -185,25 +185,33 @@ def rungs_for(
     Under ``constrain_output = false`` no schema is sent, and the ladder is the
     one ``unconstrained`` rung.
 
+    A setting that the pair cannot serve raises
+    :class:`~katra.model_gate.SamplingRefused` on ``binding`` and its
+    ``structured_output``.
+
     **It reads the probe and never the map.**
     :func:`~katra.model_gate.schema_support` and
     :func:`~katra.model_gate.check_supported` ask the installed
     library what it would do with each request. ``supports_response_schema`` is
     a claim in a data file, and #819 measured one that was wrong.
     """
-    from katra.model_gate import ModelGateError, schema_support
+    from katra.model_gate import SamplingRefused, schema_support
+    from katra.model_tiers import binding_source
 
+    source = binding_source(binding)
     if not sampling.constrain_output:
         return ("unconstrained",)
     setting = sampling.structured_output
     native = schema_support(vendor, model) == "native"
     if setting == "native":
         if not native:
-            raise ModelGateError(
+            raise SamplingRefused(
+                binding,
+                "structured_output",
                 f"{source}: {vendor.name} cannot constrain {model!r} to a schema"
                 ' natively, and this tier sets structured_output = "native".'
                 ' Set "auto" or "tool" to send the schema another way, or'
-                " choose a model whose provider supports structured output."
+                " choose a model whose provider supports structured output.",
             )
         return ("native",)
     rungs: list[Rung] = []
@@ -215,20 +223,22 @@ def rungs_for(
     rungs.extend(
         rung
         for rung in tool_rungs
-        if _accepts(vendor, model, {"tools": [_PROBE_TOOL], **RUNG_KWARGS[rung]})
+        if would_send(vendor, model, {"tools": [_PROBE_TOOL], **RUNG_KWARGS[rung]})
     )
     if setting == "auto":
         rungs.append("prompt")
     if not rungs:
-        raise ModelGateError(
+        raise SamplingRefused(
+            binding,
+            "structured_output",
             f"{source}: {vendor.name} {model!r} takes no tool call, and this tier"
             ' sets structured_output = "tool". Set "auto" to state the'
-            " schema in the request instead."
+            " schema in the request instead.",
         )
     return tuple(rungs)
 
 
-def _accepts(vendor: Vendor, model: str, params: dict[str, Any]) -> bool:
+def would_send(vendor: Vendor, model: str, params: dict[str, Any]) -> bool:
     """Whether the pinned library would send these params for this pair."""
     from katra.model_gate import ModelGateError, check_supported
 

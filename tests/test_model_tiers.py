@@ -5,6 +5,7 @@ import os
 import tempfile
 from pathlib import Path
 from typing import ClassVar
+from unittest.mock import ANY
 
 import pytest
 from pydantic import ValidationError
@@ -22,6 +23,7 @@ from katra.model_tiers import (
     SUPPORTED_VERSION,
     TIER_NAMES,
     VARIABLE_OVERRIDE_NODES,
+    Breach,
     IndependenceBreach,
     ModelConfigError,
     ModelTierConfig,
@@ -1197,8 +1199,12 @@ class TestReviewIndependence:
         # override configured with strong's own pair is the shared case wearing
         # a second label.
         text = self.critic_on("distinct_model", critic_vendor=VENDOR, critic=STRONG)
-        with pytest.raises(ModelConfigError, match="both run one model"):
+        with pytest.raises(IndependenceBreach, match="both run one model") as refused:
             load_model_tiers(config_path(text), env={})
+        assert refused.value.breaches == tuple(
+            Breach(name, f"analyze/{name}", f"critic/{name}", "model", ANY)
+            for name in FRAMEWORK_NAMES
+        )
 
     def test_an_aggregator_critic_passes_when_the_source_vendor_differs(
         self, config_path
@@ -1221,8 +1227,11 @@ class TestReviewIndependence:
             critic_vendor="openrouter",
             critic="anthropic/claude-opus-4.7",
         )
-        with pytest.raises(ModelConfigError, match="source vendor 'anthropic'"):
+        with pytest.raises(
+            IndependenceBreach, match="source vendor 'anthropic'"
+        ) as refused:
             load_model_tiers(config_path(text + self.CHARGES), env={})
+        assert {breach.shared for breach in refused.value.breaches} == {"source_vendor"}
 
     def test_an_aggregator_on_the_analysis_side_is_read_by_its_slug(self, config_path):
         text = self.critic_on(
@@ -1245,8 +1254,13 @@ class TestReviewIndependence:
             critic_vendor="openrouter",
             critic="unknown-lab/model-1",
         )
-        with pytest.raises(ModelConfigError, match="'openrouter/unknown-lab/model-1'"):
+        with pytest.raises(
+            IndependenceBreach, match="'openrouter/unknown-lab/model-1'"
+        ) as refused:
             load_model_tiers(config_path(text + self.CHARGES), env={})
+        assert {breach.shared for breach in refused.value.breaches} == {
+            "unknown_source_vendor"
+        }
 
     def test_a_gateway_route_to_the_same_model_is_not_a_distinct_model(
         self, config_path

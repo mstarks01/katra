@@ -127,6 +127,11 @@ PARTIAL: dict[tuple[str, str], str] = {
     ("webapp.settings_page", "SAMPLING_UNSET"): (
         "the params whose loader schema allows null; a test holds the keys to them"
     ),
+    ("katra.sampling", "GATE_NAMES"): (
+        "the params that a request carries; the params that choose how the"
+        " schema is sent are not request params, and the format ladder checks"
+        " them"
+    ),
     ("katra.sandbox", "READER_DENIED"): (
         "the system calls that the reader's filter refuses outright; the filter"
         " reads clone, each call of PROCESS_TARGETS, fcntl and ioctl by an"

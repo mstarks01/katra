@@ -12,7 +12,7 @@ let SETTINGS = JSON.parse(document.getElementById("settings").textContent);
 const changes = new Map();
 const removals = new Set();
 const invalidNumbers = new Map();
-// The message of each refusal of the last save that names a row, by its key.
+// The lines of each refusal of the last save that names a row, by its key.
 const rowErrors = new Map();
 // Each node whose "Runs on" is "An override" while its vendor row has no
 // value yet, because its tier selects no pair to start from.
@@ -446,7 +446,7 @@ function stateLine(row) {
 // it once (`shared`).
 function notes(row, shared = null) {
   return [
-    rowErrors.has(row.key) ? h("p", { class: "problem", role: "alert" }, rowErrors.get(row.key)) : null,
+    rowErrors.has(row.key) ? h("p", { class: "problem", role: "alert" }, rowErrors.get(row.key).map((line) => h("span", { class: "problem-line" }, line))) : null,
     modelNote(row),
     thinkingNote(row),
     row.note && row.note !== shared ? hint(row.note) : null,
@@ -867,12 +867,45 @@ function panel() {
   menuCounts();
 }
 
+// What a refusal of review independence shares, in the words of the page.
+const sharedWords = {
+  model: (sides) => `${sides} run on one model.`,
+  source_vendor: (sides) => `${sides} run models from one source vendor.`,
+  unknown_source_vendor: (sides) => `${sides} may share a source vendor: the source vendor of one model is not known.`,
+};
+
+// One short line for each framework and what its nodes share, from the
+// breaches that the loader found (katra.model_tiers.Breach).
+function breachLines(breaches) {
+  const groups = Map.groupBy(breaches, (breach) => `${breach.framework} ${breach.shared}`);
+  return [...groups.values()].map((group) => {
+    const { critic, shared } = group[0];
+    const analyses = group.map((breach) => breach.analysis);
+    const sides = `${analyses.join(", ")} and ${critic}`;
+    return `${sharedWords[shared](sides)} Give ${critic} an override, or set review independence to shared.`;
+  });
+}
+
+// The lines that a refusal shows on its row.
+const rowLines = (entry) =>
+  Array.isArray(entry.breaches) && entry.breaches.length ? breachLines(entry.breaches) : [refusalMessage(entry) ?? "A setting is not valid."];
+
+// The keys of the rows that show an error, in the order of the last draw,
+// which gives each drawn row a state line.
+const errorRows = () => [...stateLines.keys()].filter((key) => rowErrors.has(key));
+
+// The save-error box. A refusal on a row shows only on its row: the box
+// counts those rows and links to the first. A refusal with no row shows in
+// full.
 function showErrors(errors) {
   const box = document.getElementById("save-errors");
-  box.replaceChildren(
-    h("b", {}, "The settings were not saved."),
-    h("ul", {}, errors.map((entry) => h("li", {}, refusalMessage(entry) ?? "A setting is not valid."))),
-  );
+  const rowless = errors.filter((entry) => !rowErrors.has(entry.key));
+  const rows = errorRows();
+  const fix = rows.length
+    ? h("p", {}, rows.length === 1 ? "Fix 1 row: " : `Fix ${rows.length} rows. The first: `, h("a", { href: `#${anchorOf(rows[0])}` }, rowOf(rows[0]).label), ".")
+    : null;
+  const listed = rowless.length ? h("ul", {}, rowless.map((entry) => h("li", {}, refusalMessage(entry) ?? "A setting is not valid."))) : null;
+  box.replaceChildren(...[h("b", {}, "The settings were not saved."), fix, listed].filter(Boolean));
   box.hidden = false;
   document.getElementById("save-bar").hidden = false;
 }
@@ -957,10 +990,13 @@ async function save() {
       ? payload.errors
       : [{ message: refusalMessage(payload) ?? `The save failed with status ${response.status}.` }];
     for (const entry of errors) {
-      const message = refusalMessage(entry);
-      if (typeof entry.key === "string" && rowOf(entry.key) && message) rowErrors.set(entry.key, message);
+      const row = typeof entry.key === "string" ? rowOf(entry.key) : null;
+      if (row && visible(row)) rowErrors.set(entry.key, [...(rowErrors.get(entry.key) ?? []), ...rowLines(entry)]);
     }
     if (rowErrors.size) fill();
+    // A row that the draw did not show gives its refusal to the box.
+    const shown = new Set(errorRows());
+    for (const key of [...rowErrors.keys()]) if (!shown.has(key)) rowErrors.delete(key);
     showErrors(errors);
   } finally {
     saving = false;

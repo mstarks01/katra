@@ -335,7 +335,7 @@ class TestAModelThatRefusesTheParameterAtAll:
                 vendor_for("bedrock"),
                 self.REFUSING,
                 TierSampling(constrain_output=True, structured_output="native"),
-                source="tiers.base",
+                "base",
             )
 
     def test_auto_states_the_schema_in_the_request_instead(self):
@@ -347,7 +347,7 @@ class TestAModelThatRefusesTheParameterAtAll:
             vendor_for("bedrock"),
             self.REFUSING,
             TierSampling(constrain_output=True),
-            source="tiers.base",
+            "base",
         )
 
         assert "native" not in ladder
@@ -379,7 +379,7 @@ class TestAModelThatRefusesTheParameterAtAll:
         )
         assert not library_sends_no_native_schema(vendor, model)
         native = TierSampling(constrain_output=True, structured_output="native")
-        assert rungs_for(vendor, model, native, "tiers.strong") == ("native",)
+        assert rungs_for(vendor, model, native, "strong") == ("native",)
 
     def test_the_matrix_renders_a_cell_rather_than_failing(self):
         from katra.conformance import ProviderCapability, profile

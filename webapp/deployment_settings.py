@@ -266,7 +266,22 @@ def _refused_save(found: Sequence[Refusal]) -> JSONResponse:
     return JSONResponse(
         {
             "message": "The settings were not saved.",
-            "errors": [{"key": item.key, "message": item.message} for item in found],
+            "errors": [
+                {
+                    "key": item.key,
+                    "message": item.message,
+                    "breaches": [
+                        {
+                            "framework": breach.framework,
+                            "analysis": breach.analysis,
+                            "critic": breach.critic,
+                            "shared": breach.shared,
+                        }
+                        for breach in item.breaches
+                    ],
+                }
+                for item in found
+            ],
         },
         status_code=422,
     )

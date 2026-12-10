@@ -1205,7 +1205,7 @@ and the parts of each section, and each setting names its part.
   Seed, Max output tokens, Constrain output and Structured output. Each line
   has the control that its loader allows: a choice of a closed set, a number
   field with the loader's range, or a switch. An empty field shows the value that
-  applies after the save: the shipped value, or "The model's default"
+  applies after the save: the shipped value, or "Model default"
   ("None" for the seed) where the shipped file sets none. A save of an empty
   field removes the value that this page saved. While "Require a certified configuration" is on,
   with the unsaved changes applied, the panel warns that a change makes each
@@ -1237,14 +1237,18 @@ changes applied, so one save sets a tier and its key. The job storage rows
 follow the selected job store, object store, object credential mode and
 database. The TLS key file shows only when a certificate file or a key file is
 set. The thinking line of each tier follows the tier's model, with the unsaved
-changes applied. For a model that takes a thinking level, it offers "The
-model's own level", `low`, `medium` and `high`; the first choice removes a
-saved level. For a listed model that takes none, it says "This model takes no
+changes applied. For a model that takes a thinking level, it offers "Model
+default", `low`, `medium` and `high`; the first choice removes a saved
+level. For a listed model that takes none, it says "This model takes no
 thinking level." and offers to remove a saved level. For a model that the list
 does not hold, it offers the levels and says that the save checks the model. A
 change of a sampling setting makes each run uncertified until a sweep measures
 it. A save checks each sampling value with the sampling loader, and a value
-that the loader refuses shows on its row.
+that the loader refuses shows on its row. The save then builds each model
+with its sampling. Where a model refuses a sampling value, the refusal shows
+on the row of that value: the tier's sampling field, or the tier's model row
+for a value that the page does not offer. A refusal of a node override's
+sampling shows on the model row of that node.
 
 The node panel starts with review independence: a choice of `shared`,
 `distinct_model` and `distinct_source_vendor`. Then it has one line for each
@@ -1268,10 +1272,18 @@ panel names that file. When the loader refuses the file, the panel shows its
 message in place of the lane lines.
 
 A save runs the loader, so its review-independence check refuses a critic that
-sits too close to its analysis. The loader's message, which names each
-framework and the fix, shows on the row of review independence, and the panel
-opens. A save that gives the critic of each such framework another model
+sits too close to its analysis. The loader gives each breach as data: the
+framework, the analysis node, the critic and what the two share. The row of
+review independence shows one short line for each framework, such as
+"analyze/stride and critic/stride run on one model. Give critic/stride an
+override, or set review independence to shared.", and the panel opens. The
+loader's full message stays in the answer of the save and on the command
+line. A save that gives the critic of each such framework another model
 passes (ADR 0170).
+
+When each refusal of a save sits on a row, the save-error box says only that
+the save failed and how many rows to fix, with a link to the first row. A
+refusal with no row shows in the box in full.
 
 The page can tell whether a model takes a thinking level, but not which levels
 it takes: the pinned litellm checks the parameter and not its value. A save of a

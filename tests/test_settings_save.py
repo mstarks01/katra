@@ -29,7 +29,7 @@ from sqlalchemy import select, update
 from katra import secret_key
 from katra.certification import CertifyResult
 from katra.claims import FRAMEWORK_NAMES
-from katra.model_gate import tool_models
+from katra.model_gate import ModelGateError, SamplingRefused, tool_models
 from katra.model_tiers import REVIEW_INDEPENDENCE_VAR, node_env_vars_for
 from katra.secret_key import SecretKey, decrypt, encrypt, key_id_of
 from katra.sql_store import audit_records as audit_records_table
@@ -366,6 +366,126 @@ class TestASaveThatPasses:
         assert saved.status_code == 200, saved.text
         assert "KATRA_RENAMED" not in app.stored().values
         assert app.client.get("/").status_code == 200
+
+
+class TestASamplingValueTheModelRefuses:
+    """A refusal that the build makes of a sampling value for one model lands
+    on the row of its tier and param, or of its node: each shape of
+    :class:`~katra.model_gate.SamplingRefused`."""
+
+    @pytest.mark.parametrize(
+        ("changes", "key", "said"),
+        [
+            pytest.param(
+                {"sampling.strong.temperature": "0.5"},
+                "sampling.strong.temperature",
+                "do not accept 'temperature'",
+                id="a temperature on a Claude that removed it",
+            ),
+            pytest.param(
+                {
+                    "tiers.base.model": "gpt-5.6-terra",
+                    "sampling.base.temperature": "0.5",
+                },
+                "sampling.base.temperature",
+                "OpenAI reasoning model",
+                id="a temperature other than 1 on a reasoning model",
+            ),
+            pytest.param(
+                {
+                    "tiers.strong.vendor": "openai",
+                    "tiers.strong.model": "gpt-4o-2024-08-06",
+                    "sampling.strong.thinking": "high",
+                },
+                "sampling.strong.thinking",
+                "takes no thinking level",
+                id="a thinking level on a model that takes none",
+            ),
+            pytest.param(
+                {"sampling.strong.seed": "7"},
+                "sampling.strong.seed",
+                "does not support parameters: ['seed']",
+                id="a param that litellm refuses for the model",
+            ),
+            pytest.param(
+                {"sampling.base.max_output_tokens": "1000000"},
+                "sampling.base.max_output_tokens",
+                "serves at most 32768 output tokens",
+                id="an output limit over the model's ceiling",
+            ),
+            pytest.param(
+                {
+                    "tiers.strong.vendor": "vertex",
+                    "sampling.strong.structured_output": "native",
+                },
+                "sampling.strong.structured_output",
+                "cannot constrain",
+                id="a native schema on a model without one",
+            ),
+            pytest.param(
+                {
+                    "nodes.critic/stride.vendor": "openai",
+                    "nodes.critic/stride.model": "gpt-4o-2024-08-06",
+                },
+                "nodes.critic/stride.model",
+                "serves at most 16384 output tokens",
+                id="an override model under its tier's output limit",
+            ),
+        ],
+    )
+    def test_the_refusal_lands_on_its_row(self, tmp_path, changes, key, said):
+        app = App(tmp_path)
+
+        refused = save(app.client, changes)
+
+        assert refused.status_code == 422, refused.text
+        [error] = refused.json()["errors"]
+        assert (error["key"], error["breaches"]) == (key, [])
+        assert said in error["message"]
+        assert app.stored().revision == 1
+
+    def test_a_tool_format_on_a_model_with_no_tool_call(self, tmp_path, monkeypatch):
+        monkeypatch.setattr("katra.ladder.would_send", lambda *_: False)
+        app = App(tmp_path)
+
+        refused = save(app.client, {"sampling.base.structured_output": "tool"})
+
+        [error] = refused.json()["errors"]
+        assert error["key"] == "sampling.base.structured_output"
+        assert "takes no tool call" in error["message"]
+
+    def test_a_set_that_no_one_param_explains_lands_on_the_model_row(
+        self, tmp_path, monkeypatch
+    ):
+        def refuse_the_set(vendor, model, params, source):
+            if len(params) > 1:
+                raise ModelGateError(f"{source}: the set is refused")
+
+        monkeypatch.setattr("katra.binding.check_supported", refuse_the_set)
+        app = App(tmp_path)
+
+        refused = save(app.client, {"sampling.base.top_p": "0.5"})
+
+        [error] = refused.json()["errors"]
+        assert error["key"] == "tiers.base.model"
+        assert "the set is refused" in error["message"]
+
+    @pytest.mark.parametrize(
+        ("binding", "param", "key"),
+        [
+            ("base", "seed", "sampling.base.seed"),
+            ("strong", "presence_penalty", "tiers.strong.model"),
+            ("strong", None, "tiers.strong.model"),
+            ("critic/asvs", "max_output_tokens", "nodes.critic/asvs.model"),
+            ("analyze/stride/spoofing", "temperature", None),
+        ],
+    )
+    def test_each_binding_and_param_has_one_row(self, binding, param, key):
+        """A param the page does not offer, and a refusal of the request as a
+        whole, land on the model row; a lane override has no row."""
+        refusal = settings_save._refusal_of(SamplingRefused(binding, param, "no"))
+
+        assert (refusal.key, refusal.message) == (key, "no")
 
 
 class TestARefusedSave:
@@ -755,7 +875,9 @@ class TestReviewIndependence:
         for field, value in (("vendor", "openai"), ("model", "gpt-5.6-sol"))
     }
 
-    def test_a_breach_is_refused_on_its_row_with_the_loader_message(self, tmp_path):
+    def test_a_breach_is_refused_on_its_row_with_its_data_and_the_loader_message(
+        self, tmp_path
+    ):
         app = App(tmp_path)
 
         refused = save(app.client, {"tiers.review_independence": "distinct_model"})
@@ -766,6 +888,15 @@ class TestReviewIndependence:
         for framework in FRAMEWORK_NAMES:
             assert f"critic/{framework} are not independent" in error["message"]
             assert f"Give critic/{framework} an override" in error["message"]
+        assert error["breaches"] == [
+            {
+                "framework": framework,
+                "analysis": f"analyze/{framework}",
+                "critic": f"critic/{framework}",
+                "shared": "model",
+            }
+            for framework in FRAMEWORK_NAMES
+        ]
         assert app.stored().revision == 1
 
     def test_a_critic_override_that_fixes_the_breach_saves(self, tmp_path):

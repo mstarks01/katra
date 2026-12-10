@@ -37,7 +37,7 @@ from katra.image_requests import (
 from katra.images import DecodedImage, ImageDecoderMissing, ImageRefusal
 from katra.jobs import JobRecord, UsageRow, check_bounds
 from katra.ladder import MAX_REASKS
-from katra.model_gate import ModelGateError
+from katra.model_gate import SamplingRefused
 from katra.model_tiers import (
     SUPPORTED_VERSION,
     ModelTierConfig,
@@ -281,14 +281,19 @@ class TestTheBuildCheck:
 
         monkeypatch.setattr("katra.image_requests.image_request", no_image)
 
-        with pytest.raises(ModelGateError, match="holds 0 image_url part"):
+        with pytest.raises(SamplingRefused, match="holds 0 image_url part") as refused:
             _build(_tiers("anthropic"))
+        assert (refused.value.binding, refused.value.param) == ("base", None)
 
     def test_a_row_that_reads_images_needs_an_output_bound(self, tmp_path):
         bare = "version = 6\n[tiers.base]\n[tiers.strong]\n"
 
-        with pytest.raises(ModelGateError, match="needs max_output_tokens"):
+        with pytest.raises(SamplingRefused, match="needs max_output_tokens") as refused:
             _build(_tiers("openai"), bare, tmp_path)
+        assert (refused.value.binding, refused.value.param) == (
+            "base",
+            "max_output_tokens",
+        )
 
     def test_a_model_that_reads_no_image_skips_the_check(self, monkeypatch, tmp_path):
         monkeypatch.setattr("katra.binding.reads_images", lambda *_: False)

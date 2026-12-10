@@ -418,9 +418,9 @@ def independence_breach(writers: Iterable[str], judge: str) -> str | None:
             " that wrote it is not known"
         )
     for writer in writers:
-        detail = source_vendor_breach(writer, judge)
-        if detail is not None:
-            return detail
+        shared = source_vendor_breach(writer, judge)
+        if shared is not None:
+            return shared.detail
     return None
 
 
