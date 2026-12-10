@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+from contextlib import contextmanager
 
 import pytest
 from sqlalchemy import select
@@ -132,12 +133,19 @@ class _At:
         return self._when
 
 
-def written_at(store, monkeypatch, when, *entries: AuditEntry):
-    """Write ``entries`` through the one writer, each at the time ``when``."""
+@contextmanager
+def at_time(monkeypatch, when):
+    """Inside the block, the one writer gives each row the time ``when``."""
     import katra.audit_records
 
     with monkeypatch.context() as patched:
         patched.setattr(katra.audit_records, "datetime", _At(when))
+        yield
+
+
+def written_at(store, monkeypatch, when, *entries: AuditEntry):
+    """Write ``entries`` through the one writer, each at the time ``when``."""
+    with at_time(monkeypatch, when):
         return written(store, *entries)
 
 

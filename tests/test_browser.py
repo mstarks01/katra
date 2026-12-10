@@ -9585,10 +9585,9 @@ def test_the_audit_page_reads_its_filter_from_the_url(browser, tiers, monkeypatc
     from datetime import UTC, datetime, timedelta
     from urllib.parse import quote
 
-    import katra.audit_records
     from katra.audit import Actor, AuditEntry
     from tests.factories import in_thread
-    from tests.test_audit import _At
+    from tests.test_audit import at_time
 
     app = web.app_for(tiers, web.PausingRunner(catalog=False), catalog=False)
     served = serve(app)
@@ -9604,10 +9603,7 @@ def test_the_audit_page_reads_its_filter_from_the_url(browser, tiers, monkeypatc
             )
         )
     ]
-    with monkeypatch.context() as patched:
-        patched.setattr(
-            katra.audit_records, "datetime", _At(datetime.now(UTC) - timedelta(days=3))
-        )
+    with at_time(monkeypatch, datetime.now(UTC) - timedelta(days=3)):
         [old] = in_thread(
             app.state.access.tables.audit_records.audit(
                 AuditEntry(event="logout", outcome="allowed", actor=Actor(name="Cy"))
