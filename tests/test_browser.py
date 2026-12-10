@@ -328,22 +328,15 @@ def test_the_theme_switch_sets_the_theme_on_every_page(page):
     assert page.evaluate(canvas) == light
 
 
-def test_settings_sits_in_the_administration_group_and_the_theme_at_the_foot(page):
-    """Settings is in the Administration group of the menu (#2426), the
-    theme switch and "Log out" are at the foot of the sidebar, and the foot
-    stays at the bottom of the window as the page scrolls."""
+def test_settings_is_the_last_entry_and_the_theme_at_the_foot(page):
+    """Settings is the one administration entry of the sidebar, the theme
+    switch and "Log out" are at the foot of the sidebar, and the foot stays at
+    the bottom of the window as the page scrolls."""
     page.set_viewport_size({"width": 1280, "height": 800})
     menu_links = page.locator("#sidebar-navigation a")
     hrefs = [link.get_attribute("href") for link in menu_links.all()]
-    assert hrefs[-6:] == [
-        "/accounts",
-        "/identity-sources",
-        "/teams",
-        "/framework-access",
-        "/audit",
-        "/settings",
-    ]
-    assert page.inner_text("#sidebar-navigation .nav-heading") == "Administration"
+    assert hrefs[-1] == "/settings"
+    assert "/accounts" not in hrefs
     foot = page.locator(".sidebar-foot")
     assert foot.get_by_role("link").count() == 0
     assert foot.get_by_role("button", name="Log out").count() == 1
@@ -361,6 +354,25 @@ def test_settings_sits_in_the_administration_group_and_the_theme_at_the_foot(pag
     box = page.locator(".sidebar-foot").bounding_box()
     assert box and 800 - (box["y"] + box["height"]) <= 40
     assert page.get_attribute("#settings-nav", "aria-current") == "page"
+
+
+def test_an_administration_page_shows_the_settings_menu_beside_its_content(page):
+    """The Settings menu sits at the left of the content and marks its page,
+    and the sidebar marks Settings. On a narrow screen the menu stacks above
+    the content."""
+    page.set_viewport_size({"width": 1280, "height": 800})
+    page.goto("/teams")
+    menu = page.get_by_role("navigation", name="Settings pages")
+    assert menu.locator('[aria-current="page"]').inner_text() == "Teams"
+    assert page.get_attribute("#settings-nav", "aria-current") == "page"
+    beside, content = menu.bounding_box(), page.locator("main").bounding_box()
+    assert beside and content
+    assert beside["x"] + beside["width"] <= content["x"]
+    page.set_viewport_size({"width": 390, "height": 800})
+    above, content = menu.bounding_box(), page.locator("main").bounding_box()
+    assert above and content
+    assert above["y"] + above["height"] <= content["y"]
+    assert page.evaluate("document.documentElement.scrollWidth") <= 390
 
 
 def test_the_report_draws_in_the_chosen_theme(page):

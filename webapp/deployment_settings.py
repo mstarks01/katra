@@ -26,7 +26,7 @@ from katra.secret_key import (
 )
 from katra.settings_rows import SettingsRows
 from katra.settings_variables import build_revision, overridden
-from webapp.admin_pages import page_banners
+from webapp.admin_pages import admin_menu, page_banners
 from webapp.cell import Cell, Startup, not_built
 from webapp.identity_sources import report_unreadable_secrets
 from webapp.login import Access, recent_login_fields, shown
@@ -298,6 +298,7 @@ def add_settings_routes(
                     ),
                     settings=script_json(data),
                     banners=await page_banners(gate, cell_empty=False),
+                    admin_menu=admin_menu("/settings"),
                     workspace_style=WORKSPACE_STYLE,
                     sidebar=SIDEBAR,
                     theme=THEME_SCRIPT,
