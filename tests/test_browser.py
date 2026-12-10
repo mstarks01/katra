@@ -2361,15 +2361,15 @@ def test_a_link_in_the_save_bar_brings_its_row_above_the_bar_on_a_phone(
         page.wait_for_timeout(200)
         linked = page.evaluate(
             """(row) => [document.querySelector(row).getBoundingClientRect().bottom,
-                document.getElementById("save-bar").getBoundingClientRect().top]""",
+                document.getElementById("save-dock").getBoundingClientRect().top]""",
             row,
         )
         # The row sits half under the bar, and then its field takes the focus.
         page.evaluate(
             """(row) => {
-                const bar = document.getElementById("save-bar").offsetHeight;
+                const dock = document.getElementById("save-dock").offsetHeight;
                 const top = document.querySelector(row).getBoundingClientRect().top;
-                window.scrollBy(0, top - (innerHeight - bar / 2));
+                window.scrollBy(0, top - (innerHeight - dock / 2));
                 document.activeElement.blur();
                 document.querySelector(`${row} input`).focus();
             }""",
@@ -2378,7 +2378,7 @@ def test_a_link_in_the_save_bar_brings_its_row_above_the_bar_on_a_phone(
         page.wait_for_timeout(200)
         reached = page.evaluate(
             """(row) => [document.querySelector(row).getBoundingClientRect().bottom,
-                document.getElementById("save-bar").getBoundingClientRect().top]""",
+                document.getElementById("save-dock").getBoundingClientRect().top]""",
             row,
         )
         page.close()
