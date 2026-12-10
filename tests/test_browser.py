@@ -8625,6 +8625,19 @@ def test_the_audit_page_lists_filters_and_checks_the_chain(browser, tiers):
         )
         assert HOSTILE_ISSUER in page.inner_text(linked)
         assert page.input_value("#filter-since"), "the list opens on a start time"
+        # The event filter lists each event once, in its group, after the
+        # option for each event.
+        from webapp.audit_page import event_groups
+
+        assert page.eval_on_selector(
+            "#filter-event", "s => [s.options[0].value, s.options[0].text]"
+        ) == ["", "Each event"]
+        shown_groups = page.eval_on_selector_all(
+            "#filter-event optgroup",
+            "groups => groups.map(g => [g.label,"
+            " [...g.querySelectorAll('option')].map(o => o.value)])",
+        )
+        assert shown_groups == [list(group) for group in event_groups()]
 
         page.select_option("#filter-event", "login_refused")
         with page.expect_response(lambda answer: "/audit/records?" in answer.url):

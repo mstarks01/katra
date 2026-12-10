@@ -1046,7 +1046,10 @@ reads a record. A request whose record does not write gets no answer.
 
 The list opens on the records of the last 24 hours. The filters above it
 select a start time, an end time, an event, an outcome (`allowed` or
-`refused`) and an account ID. The list shows the newest 500 records of the
+`refused`) and an account ID. The event filter lists the events in groups
+by subject, such as "Sign-in and sessions", "Teams" and "Audit Records".
+`EVENT_GROUPS` in `webapp/audit_page.py` gives the group of each event. The
+list shows the newest 500 records of the
 filter, and a line says when the filter holds more. Each row shows the record
 number and the start of its hash, the time, the event, the outcome, the
 account as it was at the event, the client address, the target and the

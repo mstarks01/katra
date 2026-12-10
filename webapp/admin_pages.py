@@ -5,15 +5,13 @@ from __future__ import annotations
 
 from datetime import timedelta
 from pathlib import Path
-from typing import get_args
 
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, Response
 
 from katra.account_model import SESSION_IDLE_VAR, SESSION_LIFETIME_VAR, SessionTimeouts
 from katra.account_tables import AccountTables
-from katra.audit import AuditEvent
-from webapp.audit_page import record_read
+from webapp.audit_page import event_groups, record_read
 from webapp.cell import Cell
 from webapp.login import Access, shown
 from webapp.page import (
@@ -234,7 +232,7 @@ def add_admin_page_routes(app: FastAPI, cell: Cell, gate: Access) -> None:
         the export and the chain check (ADR 0145). The page reads the rows
         from ``/audit/records``."""
         await record_read(request)
-        events = script_json(list(get_args(AuditEvent)))
+        events = script_json(event_groups())
         return response(
             shown(
                 await admin_page(_AUDIT_PAGE, "/audit", "audit.js", events=events),

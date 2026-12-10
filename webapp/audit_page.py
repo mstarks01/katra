@@ -15,7 +15,7 @@ import asyncio
 import json
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal, get_args
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
@@ -47,6 +47,85 @@ DEFAULT_SPAN = timedelta(hours=24)
 MAX_LISTED = 500
 #: The most rows that one read of the export reads.
 EXPORT_BATCH = 500
+
+
+#: Each group of the event filter on the Audit page, in the order of the page.
+EventGroup = Literal[
+    "Sign-in and sessions",
+    "Passkeys",
+    "Accounts and roles",
+    "API Keys and credentials",
+    "Invitations and Link Codes",
+    "Teams",
+    "Identity Sources",
+    "Framework Restrictions",
+    "Deployment Settings and secrets",
+    "Access checks",
+    "Audit Records",
+]
+
+#: The group of each event in the event filter. Inside a group, the filter
+#: lists the events in the order of this table.
+EVENT_GROUPS: dict[AuditEvent, EventGroup] = {
+    "login": "Sign-in and sessions",
+    "login_refused": "Sign-in and sessions",
+    "logout": "Sign-in and sessions",
+    "session_ended": "Sign-in and sessions",
+    "passkey_added": "Passkeys",
+    "passkey_renamed": "Passkeys",
+    "passkey_removed": "Passkeys",
+    "setup_completed": "Accounts and roles",
+    "recovery_started": "Accounts and roles",
+    "account_created": "Accounts and roles",
+    "role_changed": "Accounts and roles",
+    "limits_changed": "Accounts and roles",
+    "account_disabled": "Accounts and roles",
+    "account_enabled": "Accounts and roles",
+    "account_deleted": "Accounts and roles",
+    "api_key_created": "API Keys and credentials",
+    "api_key_revoked": "API Keys and credentials",
+    "credential_used": "API Keys and credentials",
+    "credential_refused": "API Keys and credentials",
+    "invitation_created": "Invitations and Link Codes",
+    "invitation_revoked": "Invitations and Link Codes",
+    "link_code_created": "Invitations and Link Codes",
+    "link_code_revoked": "Invitations and Link Codes",
+    "link_code_used": "Invitations and Link Codes",
+    "team_created": "Teams",
+    "team_renamed": "Teams",
+    "team_deleted": "Teams",
+    "team_member_added": "Teams",
+    "team_member_removed": "Teams",
+    "identity_source_created": "Identity Sources",
+    "identity_source_changed": "Identity Sources",
+    "identity_source_enabled": "Identity Sources",
+    "identity_source_disabled": "Identity Sources",
+    "identity_source_removed": "Identity Sources",
+    "identity_source_tested": "Identity Sources",
+    "client_secret_unreadable": "Identity Sources",
+    "client_secret_changed_outside": "Identity Sources",
+    "principal_linked": "Identity Sources",
+    "restriction_changed": "Framework Restrictions",
+    "restriction_removed": "Framework Restrictions",
+    "settings_changed": "Deployment Settings and secrets",
+    "secret_key_rotated": "Deployment Settings and secrets",
+    "secrets_reset": "Deployment Settings and secrets",
+    "access_any": "Access checks",
+    "access_refused": "Access checks",
+    "rate_limited": "Access checks",
+    "audit_read": "Audit Records",
+    "audit_swept": "Audit Records",
+    "audit_chain_broken": "Audit Records",
+}
+
+
+def event_groups() -> list[tuple[EventGroup, list[AuditEvent]]]:
+    """The groups of the event filter, each with its events, in the order of
+    :data:`EventGroup` and :data:`EVENT_GROUPS`."""
+    return [
+        (group, [event for event, of in EVENT_GROUPS.items() if of == group])
+        for group in get_args(EventGroup)
+    ]
 
 
 def _account_id(value: str) -> str:

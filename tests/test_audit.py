@@ -99,6 +99,17 @@ def test_each_event_has_an_ocsf_class():
     assert set(OCSF_CLASSES) == set(get_args(AuditEvent))
 
 
+def test_each_event_has_one_group_of_the_event_filter():
+    """The event filter of the Audit page gives each event one group, names
+    no other key, and shows no empty group."""
+    from typing import get_args
+
+    from webapp.audit_page import EVENT_GROUPS, event_groups
+
+    assert set(EVENT_GROUPS) == set(get_args(AuditEvent))
+    assert all(events for _, events in event_groups())
+
+
 class _At:
     """A stand-in for ``datetime`` in :mod:`katra.audit_records` whose ``now`` is
     ``when``, so a test writes a row at the time ``when``."""
