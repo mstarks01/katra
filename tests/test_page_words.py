@@ -29,7 +29,7 @@ from katra.report import SourceRef
 from katra.report_changes import Change, FindingChange
 from tests.factories import report_state, sample_report
 from tests.test_webapp import PROJECT_ROOT, _island, page_javascript
-from webapp import page_words, review, settings_view
+from webapp import page_words, review
 from webapp.report_page import render_report
 
 FORM_TABLES = {
@@ -208,16 +208,14 @@ def test_the_form_scripts_copy_no_word_of_a_table():
 @pytest.mark.parametrize(
     ("table", "vocabulary", "script"),
     [
-        (settings_view.ORIGIN_WORDS, settings_view.ValueOrigin, "settings.js"),
         (review.REASON_KIND_HEADINGS, review.ReasonKind, "review_finding.js"),
     ],
 )
 def test_a_table_that_an_answer_carries_names_its_set_and_has_no_copy(
     table, vocabulary, script
 ):
-    """The words of these tables reach the page in the rows of an answer.
-    ``refused`` and ``default`` spell their own keys, which ``settings.js``
-    reads, so the copy check reads the texts of several words."""
+    """The words of these tables reach the page in the rows of an answer, so
+    the script holds no copy of them."""
     assert set(table) == set(get_args(vocabulary))
     assert (
         _copies(

@@ -683,6 +683,10 @@ _CATALOG_ROW_IDS = (
 #: its members as a type. :func:`test_no_open_declaration_outlives_its_table`
 #: refuses an entry that names no such table.
 OPEN: dict[tuple[str, str], str] = {
+    ("webapp.settings_page", "LIMITS"): (
+        "the fields of resilience.ENV_OVERRIDES, whose str keys and not a"
+        " Literal state them; a test holds LIMITS to that table"
+    ),
     ("evals.harness.reading_set", "_UNSTATED"): (
         "the fields that each System Model element class adds, keyed by the"
         " class; pydantic and not a Literal states the field names"

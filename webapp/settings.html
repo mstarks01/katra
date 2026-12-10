@@ -6,34 +6,74 @@
 <title>Settings · Katra</title>
 <script nonce="__CSP_NONCE__"><!--theme--></script>
 <style nonce="__CSP_NONCE__"><!--workspace_style-->
-  .settings-search { max-width:24rem; margin-bottom:16px; }
-  table.settings { display:table; width:100%; border-collapse:collapse; font-size:13px; }
-  table.settings th, table.settings td { text-align:left; padding:8px; vertical-align:top;
-    border-bottom:1px solid var(--line); overflow-wrap:anywhere; }
-  table.settings tr.groupline th { background:var(--sidebar); font-size:12px; }
-  table.settings small { display:block; }
-  table.settings code { font-size:12px; }
-  .tag { font-size:11px; padding:1px 7px; border-radius:999px; border:1px solid var(--line);
-    color:var(--muted); white-space:nowrap; }
-  .tag.outside { border-color:var(--accent); color:var(--accent); }
+  .settings-head { display:flex; justify-content:space-between; align-items:flex-end; gap:16px; flex-wrap:wrap; }
+  .settings-find { width:20rem; max-width:100%; }
+  .settings-find input { width:100%; }
+  .settings-section { padding-top:32px; scroll-margin-top:16px; }
+  .settings-section > h2 { font-size:17px; margin:0; }
+  .settings-section > .lead { color:var(--muted); font-size:13px; margin:4px 0 12px; max-width:70ch; }
+  .settings-sub { color:var(--muted); font-size:13px; font-weight:600; margin:20px 0 4px; }
+  .setting { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,22rem); gap:8px 24px; padding:14px 0;
+    border-top:1px solid var(--line); align-items:start; scroll-margin-top:16px; }
+  .setting-name { font-weight:600; }
+  .setting .help { display:block; font-size:13px; color:var(--muted); margin-top:2px; max-width:60ch; }
+  .setting input[type=text], .setting input[type=number], .setting input[type=password], .setting select,
+  .tier-grid input, .tier-grid select { width:100%; }
+  .setting input[aria-invalid=true], .tier-grid input[aria-invalid=true] { border-color:var(--error); background:var(--error-bg); }
+  .tier-grid { display:grid; grid-template-columns:10rem repeat(var(--tiers), minmax(0,1fr)); gap:0 20px; }
+  .tier-grid > * { padding:14px 0; border-top:1px solid var(--line); min-width:0; scroll-margin-top:16px; }
+  .tier-grid > .tier-head { font-weight:600; padding:8px 0; border-top:0; }
+  .tier-grid .setting-name { align-self:start; }
+  .advanced { margin-top:12px; border:1px solid var(--line); border-radius:8px; }
+  .advanced > summary { padding:12px 14px; cursor:pointer; font-weight:600; }
+  .advanced > summary small { display:block; font-weight:400; color:var(--muted); font-size:13px; }
+  .advanced > .advanced-body { padding:0 14px 12px; }
+  .node-table { width:100%; border-collapse:collapse; font-size:14px; }
+  .node-table th, .node-table td { text-align:left; padding:8px 8px 8px 0; border-top:1px solid var(--line); vertical-align:top; overflow-wrap:anywhere; }
+  .facts { border:1px solid var(--line); border-radius:8px; padding:4px 16px; }
+  .facts dl { display:grid; grid-template-columns:12rem minmax(0,1fr); gap:0 20px; margin:0; font-size:14px; }
+  .facts dt, .facts dd { margin:0; padding:10px 0; border-top:1px solid var(--line); overflow-wrap:anywhere; }
+  .facts dt { font-weight:600; }
+  .facts dt:first-of-type, .facts dd:first-of-type { border-top:0; }
+  .facts .not-set-line { color:var(--muted); font-size:13px; padding:10px 0; border-top:1px solid var(--line); margin:0; }
+  .command { display:flex; align-items:center; gap:8px; background:var(--sidebar); border:1px solid var(--line);
+    border-radius:7px; padding:4px 4px 4px 12px; }
+  .command code { flex:1; min-width:0; overflow-wrap:anywhere; }
+  .saved-key { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+  .setting-state { display:flex; align-items:center; gap:4px 8px; flex-wrap:wrap; font-size:13px; color:var(--muted); margin-top:6px; }
+  .setting-state:empty { display:none; }
+  .chip { display:inline-flex; align-items:center; gap:4px; font-size:12px; font-weight:400; padding:1px 8px; border-radius:999px;
+    border:1px solid var(--line); color:var(--muted); white-space:nowrap; }
+  .chip.changed { border-color:var(--accent); color:var(--accent); background:var(--soft); }
+  .chip.env { border-color:light-dark(#8a6d1f,#c9a95a); color:light-dark(#6b5414,#f0d68a); background:light-dark(#fbf6e6,#3a3220); }
+  .link-button { min-height:24px; padding:0; border:0; background:none; color:var(--accent); font-size:13px; font-weight:400;
+    text-decoration:underline; text-underline-offset:3px; }
+  .link-button:hover { background:none; }
+  .unit-field { position:relative; }
+  .unit-field input { padding-right:5.5rem; }
+  .unit-field .unit { position:absolute; right:12px; top:50%; transform:translateY(-50%); font-size:13px; color:var(--muted); pointer-events:none; }
+  .switch-row { display:flex; align-items:center; justify-content:space-between; gap:12px; max-width:14rem; }
   .not-set { color:var(--muted); font-style:italic; }
-  .settings-layout { display:grid; grid-template-columns:minmax(0,1fr) 18rem; gap:24px; align-items:start; }
-  .settings-layout:has(> .changes-column[hidden]) { grid-template-columns:minmax(0,1fr); }
-  .changes-column { position:sticky; top:16px; }
-  .changes-panel { border:1px solid var(--line); border-radius:8px; padding:12px; }
-  .changes-panel h2 { font-size:17px; margin:0 0 8px; }
-  .changes-panel ul { padding-left:18px; margin:0 0 12px; font-size:13px; }
-  .changes-panel li + li { margin-top:8px; }
-  .changes-panel .pending-note { display:block; margin-top:4px; }
-  .changes-panel .discard-edit { margin-top:4px; padding:2px 0; }
-  .changes-panel .actions { display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end; }
-  .choices { border:0; padding:0; margin:0; display:flex; gap:12px; flex-wrap:wrap; }
-  table.settings input[type=text], table.settings input[type=number], table.settings select { width:100%; max-width:22rem; }
-  table.settings input[aria-invalid=true] { border-color:var(--error); background:var(--error-bg); }
+  .setting input:disabled { border-style:dashed; color:var(--muted); background:var(--sidebar); opacity:1; }
+  .setting .hint, .tier-grid .hint { display:block; margin-top:4px; }
   .field-error { display:block; margin-top:4px; color:var(--error); }
-  .changes-column .problem { margin-top:12px; }
-  .saved { border:1px solid var(--line); border-radius:8px; padding:8px 12px; margin-bottom:16px; }
-  @media (max-width: 800px) { .settings-layout { grid-template-columns:minmax(0,1fr); } .changes-column { position:static; } }
+  .saved { border:1px solid var(--line); border-radius:8px; padding:8px 12px; margin-top:12px; }
+  .save-bar { position:sticky; bottom:0; z-index:2; margin-top:24px; padding:12px 0; background:var(--canvas);
+    border-top:1px solid var(--line); box-shadow:0 -4px 12px rgb(0 0 0 / 6%); }
+  .save-bar-row { display:flex; align-items:center; gap:8px 16px; flex-wrap:wrap; }
+  .save-bar-row > b { white-space:nowrap; }
+  .save-bar ul { flex:1; min-width:12rem; display:flex; flex-wrap:wrap; gap:4px 12px; list-style:none; margin:0; padding:0; font-size:13px; }
+  .save-bar .warning { color:var(--error); }
+  .save-bar .problem { margin:8px 0 0; }
+  @media (max-width: 760px) {
+    .setting { grid-template-columns:minmax(0,1fr); }
+    .tier-grid { grid-template-columns:repeat(var(--tiers), minmax(0,1fr)); gap:0 12px; }
+    .tier-grid > .tier-head:first-child { display:none; }
+    .tier-grid > .setting-name { grid-column:1 / -1; padding-bottom:0; }
+    .tier-grid > :not(.setting-name) { border-top:0; }
+    .facts dl { grid-template-columns:minmax(0,1fr); }
+    .facts dd { border-top:0; padding-top:0; }
+  }
 </style>
 </head>
 <body>
@@ -45,36 +85,29 @@
   <div class="workspace-body admin-body">
     <!--admin_menu-->
     <main id="main">
-      <h1>Settings</h1>
+      <div class="settings-head">
+        <h1>Settings</h1>
+        <div class="settings-find">
+          <label class="field-label" for="settings-search">Find a setting</label>
+          <input type="search" id="settings-search" placeholder="Name of a setting">
+        </div>
+      </div>
       <!--banners-->
       <div id="engine-error" class="problem" role="alert" hidden></div>
       <div id="unknown-lines" class="problem" role="alert" hidden></div>
       <div id="save-status" class="saved" role="status" hidden></div>
-      <label class="field-label" for="settings-search">Find a setting</label>
-      <div class="settings-layout">
-        <div>
-          <input type="search" id="settings-search" class="settings-search" placeholder="Name of a setting">
-          <div class="table-scroll">
-            <table class="settings">
-              <thead><tr><th scope="col">Setting</th><th scope="col">Value</th><th scope="col">Source</th></tr></thead>
-              <tbody id="settings-rows"></tbody>
-            </table>
-          </div>
-          <p class="hint">A save writes each setting to the job store and applies at once. The secret key encrypts each key. A variable of the process environment overrides its setting, and the page shows that setting only.</p>
-        </div>
-        <div id="changes-column" class="changes-column" hidden>
-          <aside id="changes-panel" class="changes-panel" aria-labelledby="changes-heading">
-            <h2 id="changes-heading">Unsaved changes</h2>
-            <ul id="changes-list"></ul>
-            <div class="actions">
-              <button type="button" id="discard-changes" disabled>Discard</button>
-              <button type="button" id="save-changes" class="primary" disabled>Check and save</button>
-            </div>
-          </aside>
-          <div id="save-errors" class="problem" role="alert" hidden></div>
-        </div>
-      </div>
+      <p id="no-match" class="hint" hidden>No setting matches the search.</p>
+      <div id="settings-sections"></div>
       <div id="model-lists"></div>
+      <div id="save-bar" class="save-bar" role="region" aria-label="Unsaved changes" hidden>
+        <div class="save-bar-row">
+          <b id="change-count"></b>
+          <ul id="changes-list"></ul>
+          <button type="button" id="discard-changes">Discard</button>
+          <button type="button" id="save-changes" class="primary">Check and save</button>
+        </div>
+        <div id="save-errors" class="problem" role="alert" hidden></div>
+      </div>
     </main>
   </div>
 </div>

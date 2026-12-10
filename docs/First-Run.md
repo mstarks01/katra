@@ -75,15 +75,15 @@ diagnostic page, and that page links to the Settings page.
 1. In **Models**, choose a vendor and type a model for each tier.
    The `base` model reads the diagram images, so its list holds only the
    models that read images, and the save refuses another model there.
-2. In **Credentials**, type the key of each vendor that a tier uses. The page
-   shows a key field for each vendor that you choose.
+2. In **Vendor access**, type the key of each vendor that a tier uses. The
+   page shows the fields of each vendor that you choose.
 3. Click **Check and save**.
 
 The app checks the settings before it saves them. It saves each setting in the
 job store, and each key as a ciphertext under the secret key. The first saved
 key makes the secret key, `secret.key` in `~/.config/katra/`, with mode
-`0600`: back the file up. The page never shows a key again. It says "A key is
-saved." The next analysis uses the new settings, with no restart. A save that
+`0600`: back the file up. The page never shows a key again. It says "Key
+saved". The next analysis uses the new settings, with no restart. A save that
 leaves no tier on a vendor deletes the key of that vendor, and the page tells
 you before the save. A vendor that needs an optional extra, such as Bedrock,
 needs it before the save: see the section of the vendor below.

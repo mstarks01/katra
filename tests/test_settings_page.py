@@ -183,8 +183,8 @@ class TestThePageModule:
             assert (IAM_SETUP[name] is not None) is has_iam, name
 
     def test_the_module_holds_no_rule_of_a_loader(self):
-        """No regex, and no Literal but the mark: a type, a closed set or a
-        bound stays in its loader."""
+        """No regex, and no Literal but the mark and the layout of the page:
+        a type, a closed set or a bound stays in its loader."""
         tree = ast.parse(inspect.getsource(settings_page))
         imported = {
             alias.name
@@ -201,7 +201,7 @@ class TestThePageModule:
             and isinstance(node.value.value, ast.Name)
             and node.value.value.id == "Literal"
         ]
-        assert literals == ["Mark"]
+        assert literals == ["Mark", "Section", "PartKind", "PartName"]
 
 
 def _passes_its_loader(key: str, example: str) -> None:
@@ -254,5 +254,6 @@ class TestTheExamples:
             if setting.mark == "changes"
             and setting.variable not in secret_vars()
             and "options" not in _CONTROLS.get(key, {})
+            and "switch" not in _CONTROLS.get(key, {})
         }
         assert set(EXAMPLES) == free_text - no_example

@@ -144,6 +144,10 @@ RESILIENCE_VAR = "KATRA_RESILIENCE"
 BLESSED_FINGERPRINTS_VAR = "KATRA_BLESSED_FINGERPRINTS"
 FRAMEWORKS_VAR = "KATRA_FRAMEWORKS_FILE"
 REQUIRE_CERTIFIED_VAR = "KATRA_REQUIRE_CERTIFIED"
+#: Whether a deployment that leaves :data:`REQUIRE_CERTIFIED_VAR` unset
+#: requires a certified configuration. :meth:`Deployment.from_env` and the
+#: Settings page read it.
+REQUIRE_CERTIFIED_DEFAULT = False
 #: Select the compact extraction transport (:mod:`katra.compact`).
 #: Off by default, so an install that sets nothing runs the full-model route it
 #: always ran. One variable and one restart is the whole rollback, which is what
@@ -375,7 +379,9 @@ class Deployment:
             manifest=load_manifest(paths.blessed_fingerprints),
             carried_frameworks=frameworks,
             paths=paths,
-            require_certified=env_flag(env, REQUIRE_CERTIFIED_VAR),
+            require_certified=env_flag(
+                env, REQUIRE_CERTIFIED_VAR, default=REQUIRE_CERTIFIED_DEFAULT
+            ),
             extraction_format=(
                 COMPACT_FORMAT if _pass(env, COMPACT_EXTRACTION_VAR) else FULL_FORMAT
             ),
