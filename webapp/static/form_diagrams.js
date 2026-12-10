@@ -443,12 +443,20 @@ const formDiagrams = (() => {
     return true;
   };
 
+  // The control that takes the focus on the form: "Prepare analysis", or,
+  // where a row holds it back, the Remove of the first such row. A disabled
+  // button takes no focus.
+  const formFocus = () => {
+    const holder = rows.find((row) => WAITING.has(row.state));
+    return el("go").disabled && holder ? formLines.get(holder).buttons.querySelector("button") : el("go");
+  };
+
   // Leave the review step for the panel `next`, by any way: Back, "Back to
   // the form", a tab of the page, the start of the analysis or a refused
   // analysis. The review sends its unsaved edit. To the form, the page goes
   // back to the entry before the step, so no two entries in a row are the
-  // form, and "Prepare analysis" takes the focus. Another panel writes its
-  // own address over the step's entry and keeps the focus.
+  // form, and `formFocus` takes the focus after the draw. Another panel
+  // writes its own address over the step's entry and keeps the focus.
   const leave = (next = "description-panel") => {
     if (!stepOpen) return;
     stepOpen = false;
@@ -457,9 +465,9 @@ const formDiagrams = (() => {
     if (next === "description-panel") {
       if (onStep) history.back();
       if (typeof workspace !== "undefined") workspace.show(next);
-      el("go").focus();
     } else if (onStep) history.replaceState(null, "", "/");
     draw();
+    if (next === "description-panel") formFocus().focus();
     left();
   };
 
