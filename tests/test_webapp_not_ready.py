@@ -6,24 +6,38 @@ from __future__ import annotations
 
 import asyncio
 import os
+from dataclasses import replace
 
 import pytest
 from fastapi.testclient import TestClient
 
 from katra.errors import ConfigError
+from katra.framework_config import FrameworkConfigError
 from katra.frameworks import PACKAGES
+from katra.model_gate import SamplingRefused
+from katra.model_tiers import IndependenceBreach, ModelConfigError, NoVendorSelected
 from katra.network import BIND_VAR, PUBLIC_ORIGIN_VAR, NetworkConfigError
+from katra.resilience import ResilienceConfigError
+from katra.sampling import SamplingConfigError
 from katra.secret_key import SecretKeyError
 from katra.store_settings import StoreConfigError
-from katra.vendors import VENDOR_NAMES
+from katra.vendors import VENDOR_NAMES, ProviderAuthError, VendorSdkError
 from tests.factories import in_thread, memory_store, seed_login
 from tests.test_jobs import HangingRunner
 from tests.test_login import CODE, SAME_ORIGIN, log_in, set_up
 from tests.test_webapp import LOOPBACK, startup_for, tiers  # noqa: F401
 from tests.test_webapp_cell import broken
 from tests.test_webapp_questions import app_for, start
+from webapp.cell import not_built
 from webapp.login import SESSION_COOKIE
-from webapp.main import create_app
+from webapp.main import create_app, diagnostic_page
+from webapp.settings_page import (
+    REVIEW_INDEPENDENCE_KEY,
+    row_path,
+    sampling_key,
+    section_path,
+)
+from webapp.settings_save import BUILD_FAILURES, build_failure
 from webapp.workspace import Workspace
 
 #: The words of the plain page and of each refusal of a work route.
@@ -176,6 +190,109 @@ class TestAnAdministrator:
         that needs the Deployment (ADR 0152)."""
         answer = empty.request(method, path, headers=SAME_ORIGIN)
         assert answer.status_code == 200, answer.text
+
+
+@pytest.fixture
+def new_install():
+    """A client of an app on the shipped config, which selects no vendor."""
+    startup = not_built(NoVendorSelected("no vendor selected for tier(s) ['base']"))
+    app = create_app(startup, Workspace(store=memory_store()))
+    with TestClient(app, base_url=LOOPBACK) as client:
+        yield client
+
+
+class TestANewInstall:
+    """No tier names a vendor yet: the state of a new install, not a fault."""
+
+    @pytest.mark.parametrize("path", ["/", "/files", "/controls"])
+    def test_an_administrator_goes_to_the_models_section(self, new_install, path):
+        answer = new_install.get(path, follow_redirects=False)
+        assert answer.status_code == 303
+        assert answer.headers["location"] == "/settings#models"
+
+    def test_an_administration_page_names_the_models_section(self, new_install):
+        page = html(new_install, "/accounts").text
+        assert "Katra has no model yet" in page
+        assert 'href="/settings#models"' in page
+        assert "does not load" not in page
+
+    def test_a_work_route_answers_not_ready(self, new_install):
+        answer = new_install.get("/workspace/runs")
+        assert answer.status_code == 503
+        assert answer.json()["reason"] == "not-ready"
+
+    @pytest.mark.member
+    def test_a_member_gets_the_plain_page(self, new_install):
+        page = html(new_install, "/")
+        assert page.status_code == 503
+        assert "Ask an administrator" in page.text
+        assert "no vendor" not in page.text.lower()
+
+
+class TestTheDiagnostic:
+    """A Deployment that failed: the page says what failed, links to the
+    place of the repair and keeps the raw message in a closed disclosure."""
+
+    def test_it_says_what_failed_and_links_to_the_place(self, tiers):  # noqa: F811
+        error = ProviderAuthError("vendor 'openai' needs KATRA_OPENAI_API_KEY")
+        page = diagnostic_page(not_built(error), {}).html
+        assert "A credential of a vendor is missing" in page
+        assert 'id="repair-link" href="/settings#access"' in page
+        assert "<details" in page and "<details open" not in page
+        assert "KATRA_OPENAI_API_KEY" in page.split("<details")[1]
+
+    def test_a_refused_sampling_value_links_to_its_row(self):
+        error = SamplingRefused("base", "temperature", "the model refuses it")
+        _, place = build_failure(error)
+        assert place is not None
+        assert place[1] == row_path(sampling_key("base", "temperature"))
+
+    @pytest.mark.parametrize(
+        ("error", "path"),
+        [
+            (VendorSdkError("no sdk"), None),
+            (ProviderAuthError("no key"), section_path("access")),
+            (ModelConfigError("bad file"), section_path("models")),
+            (SamplingConfigError("bad"), section_path("analysis")),
+            (ResilienceConfigError("bad"), section_path("limits")),
+            (FrameworkConfigError("bad"), "/frameworks"),
+            (ConfigError("bad"), "/settings"),
+        ],
+    )
+    def test_each_kind_has_its_place(self, error, path):
+        _, place = build_failure(error)
+        assert (None if place is None else place[1]) == path
+
+    def test_each_kind_of_the_table_is_a_config_error(self):
+        """The last row answers for each other error, so no build error has
+        no row."""
+        assert BUILD_FAILURES[-1][0] is ConfigError
+        assert all(issubclass(kind, ConfigError) for kind, _, _ in BUILD_FAILURES)
+
+    def test_each_row_of_the_table_can_match(self):
+        """The first row that matches wins, so no row follows a row of its
+        base class."""
+        kinds = [kind for kind, _, _ in BUILD_FAILURES]
+        assert not [
+            (earlier, later)
+            for at, later in enumerate(kinds)
+            for earlier in kinds[:at]
+            if issubclass(later, earlier)
+        ]
+
+    def test_a_breach_of_review_independence_names_its_row(self):
+        error = IndependenceBreach("the critic shares the model", ())
+        words, place = build_failure(error)
+        assert "review independence" in words
+        assert place is not None
+        assert place[1] == row_path(REVIEW_INDEPENDENCE_KEY)
+
+    def test_a_variable_shows_its_presence_never_its_value(self, tiers):  # noqa: F811
+        error = ProviderAuthError("vendor 'vertex' needs KATRA_VERTEX_PROJECT")
+        startup = replace(not_built(error), tiers=tiers)
+        page = diagnostic_page(startup, {"KATRA_VERTEX_LOCATION": "secret-place"}).html
+        assert "KATRA_VERTEX_LOCATION" in page
+        assert "secret-place" not in page
 
 
 class TestTheStopOfARunningJob:

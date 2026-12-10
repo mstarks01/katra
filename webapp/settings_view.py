@@ -120,6 +120,7 @@ from katra.store_settings import (
 )
 from katra.vendor_access import ACCESS_CALLS
 from katra.vendors import VENDOR_NAMES, VENDORS, VendorName
+from webapp.cell import CellShape
 from webapp.settings_page import (
     ACCESS_WORDS,
     EXAMPLES,
@@ -133,6 +134,7 @@ from webapp.settings_page import (
     PartName,
     Setting,
     node_setting_key,
+    row_anchor,
     sampling_key,
     tier_label,
     tier_setting_key,
@@ -222,7 +224,7 @@ def settings_view(
     process_env: Mapping[str, str],
     stored: StoredSettings,
     keys: LoadedKeys,
-    error: ConfigError | None,
+    engine: CellShape,
     warned: frozenset[str],
 ) -> dict[str, Any]:
     """The page's data: the rows, each with its section and its part, the
@@ -231,7 +233,7 @@ def settings_view(
     by part (``grids``), the key of "Require a certified configuration"
     (``certified_row``), the keys of the shown store rows and network
     rows (``environment_shown``), the stored rows that this version does not read, the
-    engine's error, the reset of the lost secrets (``reset``), the modes of
+    state of the engine (``engine``), the reset of the lost secrets (``reset``), the modes of
     each vendor, the keys of the rows that choose a tier's vendor
     (``vendor_rows``), the vendors that the lane overrides select
     (``lane_vendors``), the row of each LLM node (``nodes``), the node that
@@ -267,6 +269,7 @@ def settings_view(
             continue
         row = values[key] | {
             "key": key,
+            "anchor": row_anchor(key),
             "section": PARTS[setting.part].section,
             "part": setting.part,
             "label": setting.label,
@@ -291,7 +294,7 @@ def settings_view(
                 row["shipped"] = _flag_form(var, row["shipped"])
         rows.append(row)
     return {
-        "error": None if error is None else str(error),
+        "engine": engine,
         "revision": stored.revision,
         "unknown": [{"key": var} for var in sorted(stored.values) if var not in page],
         "reset": _reset(stored) if lost_secrets(stored, keys) else None,

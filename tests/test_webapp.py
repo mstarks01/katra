@@ -1837,17 +1837,16 @@ def test_the_form_page_may_reach_its_own_origin_and_no_further(client):
     assert "connect-src 'self'" in csp
 
 
-def test_the_diagnostic_page_is_granted_no_script_at_all(broken_client):
-    """It runs none, so ``script-src`` falls through to ``default-src 'none'``.
-
-    A page with nothing to authorise should not carry the grant that would
-    authorise something.
-    """
+def test_the_diagnostic_page_runs_only_scripts_it_stamps(broken_client):
+    """It runs the sidebar script, for "Log out", under the nonce of its
+    policy, and no inline script without the nonce."""
     response = broken_client.get("/")
     csp = response.headers["Content-Security-Policy"]
-    assert "script-src" not in csp
-    assert "connect-src" not in csp
-    assert "<script" not in response.text
+    nonce = re.search(r"'nonce-([^']+)'", csp).group(1)
+    assert "unsafe-inline" not in csp
+    assert response.text.count("<script") == response.text.count(
+        f'<script nonce="{nonce}"'
+    )
 
 
 def test_every_page_render_gets_a_fresh_nonce(client, broken_client):
@@ -1881,7 +1880,7 @@ def test_a_config_error_spelling_the_placeholder_is_not_substituted(tiers):
 
     nonce = re.search(r"'nonce-([^']+)'", page.csp).group(1)
     assert "__CSP_NONCE__" in page.html
-    assert page.html.count(nonce) == 1
+    assert page.html.count(nonce) == page.html.count(' nonce="')
 
 
 @pytest.mark.parametrize(

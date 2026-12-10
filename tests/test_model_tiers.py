@@ -27,6 +27,7 @@ from katra.model_tiers import (
     IndependenceBreach,
     ModelConfigError,
     ModelTierConfig,
+    NoVendorSelected,
     TierSelection,
     env_variables,
     env_vars_for,
@@ -165,7 +166,9 @@ class TestRepoConfig:
     }
 
     def test_shipped_config_selects_no_vendor(self):
-        with pytest.raises(ModelConfigError, match="no vendor selected") as excinfo:
+        """The shipped config raises :class:`NoVendorSelected`: the state of a
+        new install, which the web app reads by its type."""
+        with pytest.raises(NoVendorSelected, match="no vendor selected") as excinfo:
             load_model_tiers(REPO_CONFIG, env={})
 
         message = str(excinfo.value)
@@ -195,7 +198,7 @@ class TestRepoConfig:
     def test_a_tier_a_node_uses_is_still_required(self):
         selected = {key: v for key, v in self.SELECTED.items() if "BASE" not in key}
 
-        with pytest.raises(ModelConfigError, match="no vendor selected") as excinfo:
+        with pytest.raises(NoVendorSelected, match="no vendor selected") as excinfo:
             load_model_tiers(REPO_CONFIG, env=selected)
 
         assert "base" in str(excinfo.value)

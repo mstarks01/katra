@@ -735,24 +735,49 @@ class TestTheNodeRows:
 
 
 class TestAnEngineThatDoesNotBuild:
-    def test_the_page_serves_with_the_loader_message(self, tmp_path):
+    def test_a_new_install_serves_the_page_with_no_error(self, tmp_path):
+        """The shipped config selects no vendor: the page shows the steps of
+        a new install, not the error of the loader."""
         client = client_for(tmp_path)
 
         response = client.get("/settings")
 
         assert response.status_code == 200
-        assert "no vendor selected" in page_data(response)["error"]
+        assert page_data(response)["engine"] == "no_vendor"
+        assert page_data(response)["error"] is None
+
+    def test_a_failed_build_serves_the_page_with_the_loader_message(self, tmp_path):
+        client = client_for(tmp_path, hand_written(), KATRA_TIERS_FILE="")
+
+        data = page_data(client.get("/settings"))
+
+        assert data["engine"] == "failed"
+        assert data["error"]
+        assert data["failure"] == {
+            "words": "A setting does not load.",
+            "place": {"words": "the Settings page", "path": "/settings"},
+        }
 
     def test_a_built_engine_shows_no_banner(self, tmp_path):
         client = client_for(tmp_path, hand_written())
 
-        assert page_data(client.get("/settings"))["error"] is None
+        data = page_data(client.get("/settings"))
 
-    def test_the_diagnostic_page_links_to_it(self, tmp_path):
-        response = client_for(tmp_path).get("/")
+        assert data["engine"] == "ready"
+        assert data["error"] is None
 
-        assert response.status_code == 503
-        assert 'href="/settings"' in response.text
+    def test_a_new_install_sends_the_form_to_the_models_section(self, tmp_path):
+        response = client_for(tmp_path).get("/", follow_redirects=False)
+
+        assert response.status_code == 303
+        assert response.headers["location"] == "/settings#models"
+
+    def test_each_row_carries_an_anchor_of_its_own(self, tmp_path):
+        """A link to a row, such as the one of the diagnostic page, reaches
+        one row."""
+        rows = rows_of(client_for(tmp_path, hand_written()))
+
+        assert len({row["anchor"] for row in rows.values()}) == len(rows)
 
     def test_an_unknown_row_shows_its_key(self, tmp_path):
         client = client_for(tmp_path, hand_written(KATRA_RENAMED="1"))

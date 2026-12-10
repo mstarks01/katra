@@ -39,18 +39,27 @@ from katra.account_model import TIMEOUT_RANGES, timeout_refusal
 from katra.audit import Actor, AuditEntry, AuditRow
 from katra.config_files import secret_refusal, value_refusal
 from katra.errors import ConfigError
-from katra.model_gate import SamplingRefused, list_failure, reads_images
+from katra.framework_config import FrameworkConfigError
+from katra.model_gate import (
+    ModelGateError,
+    SamplingRefused,
+    list_failure,
+    reads_images,
+)
 from katra.model_tiers import (
     READ_IMAGE_NODE,
     Binding,
     Breach,
     IndependenceBreach,
+    ModelConfigError,
     ModelTierConfig,
     tier_named,
 )
+from katra.resilience import ResilienceConfigError
 from katra.sampling import (
     OFFERED_PARAMS,
     OVERRIDE_PARAMS,
+    SamplingConfigError,
     SamplingParam,
     read_override,
 )
@@ -77,12 +86,15 @@ from katra.settings_variables import (
     secret_vars,
     settings_env,
 )
-from katra.vendors import VENDORS, VendorName
+from katra.vendors import VENDORS, ProviderAuthError, VendorName, VendorSdkError
 from webapp.settings_page import (
+    FRAMEWORKS_PATH,
     REVIEW_INDEPENDENCE_KEY,
     SETTINGS,
     node_setting_key,
+    row_path,
     sampling_key,
+    section_place,
     tier_setting_key,
     variable_label,
 )
@@ -376,6 +388,64 @@ def _refusal_of(error: ConfigError) -> Refusal:
         case IndependenceBreach(breaches=breaches):
             return Refusal(REVIEW_INDEPENDENCE_KEY, str(error), breaches)
     return Refusal(None, str(error))
+
+
+#: The place of a repair: the words of a link and its path.
+RepairPlace = tuple[str, str]
+
+#: What failed, in the words of the diagnostic page, and the place of its
+#: repair, for each kind of build error, the most specific kind first. A
+#: missing client library has no place in the app: the install adds it.
+BUILD_FAILURES: tuple[tuple[type[ConfigError], str, RepairPlace | None], ...] = (
+    (VendorSdkError, "The client library of a vendor is not installed.", None),
+    (
+        ProviderAuthError,
+        "A credential of a vendor is missing, or the service cannot use it.",
+        section_place("access"),
+    ),
+    (
+        ModelGateError,
+        "A vendor does not accept the model or the sampling of a tier.",
+        section_place("models"),
+    ),
+    (
+        IndependenceBreach,
+        "A critic runs closer to its analysis than review independence allows.",
+        section_place("models"),
+    ),
+    (ModelConfigError, "The model settings do not load.", section_place("models")),
+    (
+        SamplingConfigError,
+        "The sampling settings do not load.",
+        section_place("analysis"),
+    ),
+    (
+        ResilienceConfigError,
+        "A limit setting does not load.",
+        section_place("limits"),
+    ),
+    (
+        FrameworkConfigError,
+        "The framework settings do not load.",
+        ("the Frameworks page", FRAMEWORKS_PATH),
+    ),
+    (ConfigError, "A setting does not load.", ("the Settings page", "/settings")),
+)
+
+
+def build_failure(error: ConfigError) -> tuple[str, RepairPlace | None]:
+    """What failed in ``error``, and the place of its repair: the row that
+    the refusal of a save names (:func:`_refusal_of`), else the place of its
+    kind in :data:`BUILD_FAILURES`."""
+    words, place = next(
+        (words, place)
+        for kind, words, place in BUILD_FAILURES
+        if isinstance(error, kind)
+    )
+    key = _refusal_of(error).key
+    if key is not None:
+        place = ("the setting on the Settings page", row_path(key))
+    return words, place
 
 
 #: What an Audit Record says of a change whose value the page does not show.

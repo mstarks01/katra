@@ -69,8 +69,10 @@ recommended for your cost and quality needs.
 
 The Settings page of the local app sets the models and the keys in one save.
 Start the app as [step 3](#3-start-the-local-app) states, and open
-<http://localhost:8000/settings>. Until each tier has a model, the app shows a
-diagnostic page, and that page links to the Settings page.
+<http://localhost:8000/settings>. Until each tier has a vendor and a model,
+each work page sends an administrator to **Models** on the Settings page. A
+note at the top of that section gives the steps. A member gets a page that
+says Katra is not ready and asks the member to ask an administrator.
 
 1. In **Models**, choose a vendor and type a model for each tier.
    The `base` model reads the diagram images, so its list holds only the
@@ -78,6 +80,11 @@ diagnostic page, and that page links to the Settings page.
 2. In **Vendor access**, type the key of each vendor that a tier uses. The
    page shows the fields of each vendor that you choose.
 3. Click **Check and save**.
+4. Click **Test access** of each vendor, to check the saved key with the
+   vendor.
+
+The save that gives each tier its model starts the engine. The message of the
+save says that Katra is ready, and links to the form of a new analysis.
 
 The app checks the settings before it saves them. It saves each setting in the
 job store, and each key as a ciphertext under the secret key. The first saved
@@ -356,9 +363,10 @@ states the defaults and how to keep nothing on disk.
 When the app must remove a run, it removes the oldest run that does not wait
 for your answers.
 
-If configuration or credentials are missing, the app shows a diagnostic page
-instead of the analysis form. The page links to the
-[Settings page](#use-the-settings-page).
+Until each tier has a model, the app sends you to the
+[Settings page](#use-the-settings-page). If a setting does not load, the app
+shows a diagnostic page instead of the analysis form. The page says what
+failed and links to the place on the Settings page that repairs it.
 
 ### Run the app in a container
 

@@ -12,7 +12,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from katra.account_model import SESSION_IDLE_VAR, SESSION_LIFETIME_VAR, SessionTimeouts
 from katra.account_tables import AccountTables
 from webapp.audit_page import event_groups, record_read
-from webapp.cell import Cell
+from webapp.cell import Cell, CellShape
 from webapp.login import Access, shown
 from webapp.page import (
     SIDEBAR,
@@ -26,7 +26,13 @@ from webapp.page import (
     response,
     script_json,
 )
-from webapp.settings_page import FRAMEWORKS_PATH, SECTIONS, SIGN_IN_PATH
+from webapp.settings_page import (
+    FRAMEWORKS_PATH,
+    SECTIONS,
+    SIGN_IN_PATH,
+    section_path,
+    section_place,
+)
 
 #: An administration page calls its own JSON routes, such as
 #: ``/accounts/list`` and the routes that make a Machine Account.
@@ -49,7 +55,7 @@ ADMIN_MENU: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = (
     (
         "Deployment",
         tuple(
-            (section.heading, f"/settings#{name}") for name, section in SECTIONS.items()
+            (section.heading, section_path(name)) for name, section in SECTIONS.items()
         ),
     ),
     (
@@ -92,17 +98,17 @@ def admin_menu(current: str | None) -> str:
 def admin_banners(
     timeouts: SessionTimeouts,
     *,
-    cell_empty: bool,
+    engine: CellShape | None,
     audit_break: int | None,
     pending_sources: int,
 ) -> str:
     """The banners of an administration page, as markup: one where a session
-    timeout is outside its range, one where the Deployment does not load
-    (ADR 0152), one where the last chain check found the Audit Record
+    timeout is outside its range, one where no tier names a vendor yet, one
+    where the Deployment does not load (ADR 0152), one where the last chain check found the Audit Record
     ``audit_break`` changed or missing (ADR 0145), and one while a new
     identity source waits for its test login, with the one action that keeps
     it (a Pending Change, ADR 0144). The Settings page shows the error of the
-    Deployment in its own banner, so it gives ``cell_empty=False``."""
+    state of the engine itself, so it gives ``None``."""
     banners = []
     if pending_sources:
         banners.append(
@@ -123,7 +129,13 @@ def admin_banners(
             f' environment or on the <a href="{SIGN_IN_PATH}#sessions">Sign-in'
             " page</a>."
         )
-    if cell_empty:
+    if engine == "no_vendor":
+        words, path = section_place("models")
+        banners.append(
+            "Katra has no model yet. Choose a vendor and a model for each tier"
+            f' in <a href="{path}">{words}</a>.'
+        )
+    if engine == "failed":
         banners.append(
             "The Deployment does not load, so no analysis can run. Repair it on"
             ' the <a href="/settings">Settings page</a>.'
@@ -144,13 +156,13 @@ def _minutes(span: timedelta) -> int:
     return int(span.total_seconds()) // 60
 
 
-async def page_banners(gate: Access, *, cell_empty: bool) -> str:
+async def page_banners(gate: Access, *, engine: CellShape | None) -> str:
     """The banners of an administration page (:func:`admin_banners`), from the
     session timeouts, the last audit chain check and the identity sources that
     the guard reads."""
     return admin_banners(
         gate.timeouts,
-        cell_empty=cell_empty,
+        engine=engine,
         audit_break=await gate.tables.audit_records.audit_break(),
         pending_sources=await _pending_sources(gate.tables),
     )
@@ -179,7 +191,7 @@ def add_admin_page_routes(app: FastAPI, cell: Cell, gate: Access) -> None:
             template,
             _ACCOUNTS_GRANTS,
             script=client_scripts("sidebar.js", "service_answer.js", *scripts),
-            banners=await page_banners(gate, cell_empty=cell.empty()),
+            banners=await page_banners(gate, engine=cell.shape()),
             admin_menu=admin_menu(current),
             workspace_style=WORKSPACE_STYLE,
             sidebar=SIDEBAR,

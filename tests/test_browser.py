@@ -2192,6 +2192,114 @@ def test_the_settings_page_saves_a_key_with_the_vendor_that_needs_it(browser, tm
     assert decrypt(KEY, "KATRA_ANTHROPIC_API_KEY_FILE", "ciphertext", sealed) == key
 
 
+def test_a_new_install_opens_the_models_section_with_its_steps(browser, tmp_path):
+    """An administrator of a new install, where no tier names a vendor, goes
+    from the form to the Models section, which shows the steps of the setup
+    and no error."""
+    from tests.test_settings_env import settings_app
+
+    app, _ = settings_app(tmp_path, {}, keys={})
+    for url in serve(app):
+        page, errors = opened(browser, url + "/")
+        page.wait_for_selector("#models #new-install")
+        landed = page.url
+        steps = page.locator("#new-install").inner_text()
+        banner = page.locator("#engine-error").is_hidden()
+        seen = in_view(page, "#new-install")
+        page.close()
+    assert errors == [], f"the settings page raised: {errors}"
+    assert landed.endswith("/settings#models")
+    assert "Choose a vendor and a model for each tier" in steps
+    assert "Test access" in steps
+    assert banner
+    assert seen
+
+
+def test_a_member_of_a_new_install_gets_the_not_ready_page(browser, tmp_path):
+    from tests.factories import in_thread, seed_login
+    from tests.test_settings_env import settings_app
+
+    app, _ = settings_app(tmp_path, {}, keys={})
+    for url in serve(app):
+        accounts = app.state.access.tables.accounts
+        app.state.test_session = in_thread(seed_login(accounts, "bob", role="member"))
+        page, errors = opened(browser, url + "/")
+        landed = page.url
+        heading = page.locator("h1").inner_text()
+        text = page.locator("main").inner_text()
+        page.close()
+    assert errors == [], f"the page raised: {errors}"
+    assert landed == url + "/"
+    assert heading == "Katra is not ready"
+    assert "Ask an administrator" in text
+
+
+def test_a_failed_deployment_shows_the_diagnostic_with_the_message_closed(
+    browser, tmp_path
+):
+    from tests.test_settings_env import hand_written, settings_app
+
+    tiers = tmp_path / "model_tiers.toml"
+    tiers.write_text("version = [\n", encoding="utf-8")
+    app, _ = settings_app(tmp_path, hand_written(), KATRA_TIERS_FILE=str(tiers))
+    for url in serve(app):
+        page, errors = opened(browser, url + "/")
+        heading = page.locator("h1").inner_text()
+        failure = page.locator("main .problem").inner_text()
+        repair = page.locator("#repair-link").get_attribute("href")
+        closed = page.locator("details.error-message pre").is_hidden()
+        page.locator("details.error-message summary").click()
+        opened_message = page.locator("details.error-message pre").is_visible()
+        sidebar = page.locator("#logout").count()
+        page.click("#repair-link")
+        page.wait_for_selector("#engine-error #repair-link")
+        banner = page.locator("#engine-error").inner_text()
+        banner_closed = page.locator("#engine-error details code").is_hidden()
+        page.close()
+    assert errors == [], f"the page raised: {errors}"
+    assert heading == "Katra is not ready"
+    assert "The model settings do not load." in failure
+    assert repair == "/settings#models"
+    assert closed and opened_message
+    assert sidebar == 1
+    assert banner.startswith("Katra is not ready. The model settings do not load.")
+    assert banner_closed
+
+
+def test_a_save_that_selects_the_models_links_to_the_analysis_form(browser, tmp_path):
+    """The save that starts the engine of a new install says that Katra is
+    ready, and its link opens the form of a new analysis."""
+    from tests.test_settings_env import settings_app
+
+    app, _ = settings_app(tmp_path, {}, keys={})
+    key_row = '#settings-sections [data-key="credentials.openai.api_key"]'
+    for url in serve(app):
+        page, errors = opened(browser, url + "/settings#models")
+        page.wait_for_selector("#new-install")
+        for tier, model in (("base", "gpt-4.1-mini"), ("strong", "gpt-5.6-sol")):
+            page.select_option(f'[data-key="tiers.{tier}.vendor"] select', "openai")
+            page.fill(f'[data-key="tiers.{tier}.model"] input', model)
+        page.wait_for_selector(key_row)
+        replace = page.locator(key_row).get_by_role("button", name="Replace the key")
+        if replace.count():
+            replace.click()
+        page.locator(f"{key_row} input").fill("sk-typed-for-a-new-install")
+        listed = page.locator("#changes-list").inner_text()
+        save_settings(page)
+        page.wait_for_selector("#save-status", state="visible")
+        said = page.locator("#save-status").inner_text()
+        steps = page.locator("#new-install").count()
+        page.click("#start-analysis")
+        page.wait_for_selector("#analyze")
+        landed = page.url
+        page.close()
+    assert errors == [], f"the page raised: {errors}"
+    assert "OpenAI API key" in listed
+    assert "Katra is ready to run an analysis." in said
+    assert steps == 0
+    assert landed == url + "/"
+
+
 @pytest.mark.parametrize("run", ["certified", "uncertified", "no run"])
 def test_the_uncertified_notes_show_or_hide_together(browser, tmp_path, run):
     """The row notes, the note above the Models grid, the warning of the

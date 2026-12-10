@@ -835,8 +835,8 @@ def test_the_cell_has_one_reader():
     ``Cell.error`` serves the Settings page and the reset of the lost
     secrets, which serve while the cell is empty: it reads the cell only to
     choose whether to show the startup error. ``Cell.empty`` tells the
-    not-ready answer and the banner of an administration page that the cell
-    holds nothing (ADR 0152). The claim of a free place runs no route, and
+    not-ready answer and ``Cell.shape`` that the cell holds nothing (ADR
+    0152). The claim of a free place runs no route, and
     it leaves each job queued while the cell is empty.
     """
 
@@ -4392,6 +4392,16 @@ ONE_READERS: dict[str, _OneReader] = {
             },
             "",
         )
+    ),
+    "whether a cell holds a new install": _OneReader(
+        lambda node: (
+            _calls(node, "isinstance")
+            and len(node.args) == 2
+            and _is_name(node.args[1], "NoVendorSelected")
+        ),
+        ("webapp/cell.py", "shape"),
+        {},
+        "",
     ),
     "the removal of each emoji from an uploaded source (#2600)": _OneReader(
         lambda node: (
