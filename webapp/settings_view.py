@@ -118,6 +118,7 @@ from katra.store_settings import (
     StoreConfigError,
     holds_password,
 )
+from katra.vendor_access import ACCESS_CALLS
 from katra.vendors import VENDOR_NAMES, VENDORS, VendorName
 from webapp.settings_page import (
     EXAMPLES,
@@ -233,7 +234,8 @@ def settings_view(
     (``lane_vendors``), the row of each LLM node (``nodes``), the node that
     reads images (``image_node``), the key of the review independence row
     (``review_independence_row``), the display name (``vendor_names``), the
-    ``iam`` notes and the model suggestions of each vendor. A choice of a
+    ``iam`` notes and the model suggestions of each vendor, and the vendors
+    that have an access test (``access_tests``). A choice of a
     vendor carries the display name of each option (``labels``). The page's script picks
     the suggestions of a tier from the vendor that the unsaved changes choose
     for it.
@@ -331,6 +333,9 @@ def settings_view(
             {"vendor": vendor, "note": setup.note, "command": setup.command}
             for vendor in VENDOR_NAMES
             if (setup := IAM_SETUP[vendor]) is not None
+        ],
+        "access_tests": [
+            vendor for vendor in VENDOR_NAMES if ACCESS_CALLS[vendor] is not None
         ],
         "vendor_rows": [tier_setting_key(tier, "vendor") for tier in TIER_NAMES],
         "lane_vendors": _lane_vendors(files),

@@ -56,6 +56,7 @@ AuditEvent = Literal[
     "credential_refused",
     "secret_key_rotated",
     "secrets_reset",
+    "vendor_access_tested",
     "invitation_created",
     "invitation_revoked",
     "link_code_created",
@@ -239,6 +240,8 @@ OCSF_CLASSES: dict[AuditEvent, tuple[OcsfClass, int, int]] = {
     "credential_refused": (3002, 3, 1),
     # API Activity (6003): delete.
     "secrets_reset": (6003, 6, 4),
+    # API Activity (6003): read, for the access test of a vendor.
+    "vendor_access_tested": (6003, 6, 2),
     # API Activity (6003): create and delete. An invitation names no account.
     "invitation_created": (6003, 6, 1),
     "invitation_revoked": (6003, 6, 4),

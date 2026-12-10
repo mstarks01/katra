@@ -124,6 +124,9 @@ EXAMPLES: dict[AuditEvent, AuditEntry] = {
     "identity_source_disabled": _entry("identity_source_disabled", source_id="s1"),
     "identity_source_removed": _entry("identity_source_removed", source_id="s1"),
     "identity_source_tested": _entry("identity_source_tested", source_id="s1"),
+    "vendor_access_tested": _entry(
+        "vendor_access_tested", vendor="openai", result="works"
+    ),
     "client_secret_unreadable": _entry(
         "client_secret_unreadable", SERVICE, outcome="refused", source_id="s1"
     ),

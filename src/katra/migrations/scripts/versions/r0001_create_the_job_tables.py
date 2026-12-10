@@ -98,6 +98,7 @@ AUDIT_EVENTS = (
     "credential_refused",
     "secret_key_rotated",
     "secrets_reset",
+    "vendor_access_tested",
     "invitation_created",
     "invitation_revoked",
     "link_code_created",

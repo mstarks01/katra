@@ -3036,6 +3036,11 @@ ONE_READERS: dict[str, _OneReader] = {
                 " and the list can be larger than the source transport reads"
                 " (ADR 0166)"
             ),
+            ("webapp/deployment_settings.py", "test_vendor_access"): (
+                "it sends the access test of a vendor to a fixed address in the"
+                " code, not an identity source at an address an operator types,"
+                " with the vendor's saved key (#2680)"
+            ),
         },
         "",
     ),

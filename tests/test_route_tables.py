@@ -524,6 +524,7 @@ INSTALL_PERMISSIONS = {
     ("POST", "/sign-in/sessions/check"): "settings.change",
     ("POST", "/settings"): "settings.change",
     ("POST", "/settings/check"): "settings.change",
+    ("POST", "/settings/vendors/{vendor}/test"): "settings.change",
     ("POST", "/teams"): "teams.change",
     ("POST", "/workspace/controls"): "controls.create",
     ("POST", "/workspace/files"): "files.create",

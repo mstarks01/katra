@@ -1274,7 +1274,18 @@ and the parts of each section, and each setting names its part.
   uses, with the unsaved changes applied, under "<vendor> · used by the
   <tier>" or "a node override". A vendor in the `iam` mode shows
   its login command with a Copy button. The heading names the vendor by its
-  display name.
+  display name. Each vendor has a "Test access" button. The test sends one
+  request with the saved credentials, never the unsaved changes: Anthropic,
+  OpenAI and Gemini list their models, Amazon Bedrock lists its foundation
+  models, and OpenRouter gives the facts of the key. No request runs a model.
+  The words beside the button say that the access works, that the vendor
+  refused the key, that the app could not reach the vendor, that the vendor
+  did not answer in 5 seconds, or that the vendor gave another error. The
+  page never shows the vendor's answer, and the log holds only its status
+  code. In the `iam` mode the test is not available, because it reads a saved
+  key. Under `KATRA_OFFLINE` the test sends no request and says so. Each test
+  writes a `vendor_access_tested` Audit Record, and one account can run 10
+  tests in a minute.
 - **Analysis** holds the optional passes and "Require a certified
   configuration". Its lead links to the Frameworks page, which holds the
   carried frameworks. The closed panel "Advanced

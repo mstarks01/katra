@@ -7,16 +7,18 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Callable, Iterable, Mapping, Sequence
+from contextlib import suppress
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+import httpx
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 
 from katra.account_model import session_timeouts
 from katra.audiences import AudienceStore
-from katra.audit import Actor, AuditFilter, AuditRow, emit
+from katra.audit import Actor, AuditEntry, AuditFilter, AuditRow, emit
 from katra.authorization import caller_of, held
 from katra.jobs import WorkStore
 from katra.secret_key import (
@@ -27,12 +29,13 @@ from katra.secret_key import (
 )
 from katra.settings_rows import AlsoWrites, SettingsRows
 from katra.settings_variables import build_revision, overridden
-from katra.vendors import VENDORS
+from katra.vendor_access import ACCESS_TIMEOUT_SECONDS, AccessResult, check_access
+from katra.vendors import VENDORS, CredentialMode, VendorName
 from webapp.admin_pages import admin_menu, page_banners
 from webapp.audit_page import record_read
 from webapp.cell import Cell, Startup, not_built
 from webapp.identity_sources import report_unreadable_secrets
-from webapp.login import Access, recent_login_fields, shown
+from webapp.login import Access, access, count_or_refuse, recent_login_fields, shown
 from webapp.page import (
     SIDEBAR,
     THEME_SCRIPT,
@@ -45,7 +48,7 @@ from webapp.page import (
     response,
     script_json,
 )
-from webapp.settings_page import SETTINGS
+from webapp.settings_page import ACCESS_WORDS, SETTINGS
 from webapp.settings_save import (
     MAX_SAVE_BYTES,
     Checked,
@@ -310,6 +313,20 @@ class DeploymentSettings:
         await self.load(await self._rows.revision())
         return True
 
+    async def test_access(
+        self, vendor: VendorName, client: httpx.AsyncClient
+    ) -> AccessResult:
+        """Send the access call of ``vendor`` with the credentials of the
+        Deployment that the cell holds now: the saved settings, never the
+        unsaved changes of a page (:func:`~katra.vendor_access.check_access`).
+        The mode is ``None`` where the saved settings declare none."""
+        cell = self._cell
+        mode: CredentialMode | None = None
+        if cell.startup.tiers is not None:
+            with suppress(ValueError):
+                mode = cell.startup.tiers.credential_mode(vendor)
+        return await check_access(vendor, cell.env, mode, client)
+
     async def page_data(self) -> dict[str, Any]:
         """The data of the Settings page, with the error of the cell in its
         banner where the Deployment did not build."""
@@ -521,6 +538,31 @@ def add_settings_routes(
                 return JSONResponse(
                     {"settings": await with_last_changes(request, data)}
                 )
+
+    @app.post("/settings/vendors/{vendor}/test")
+    async def test_vendor_access(request: Request, vendor: VendorName) -> Response:
+        """Test the access to ``vendor`` with the saved credentials: one
+        request that runs no model (#2680). The answer holds the result and
+        its words, never a key and never the body of the vendor's answer. Each
+        test writes a ``vendor_access_tested`` Audit Record, and the
+        ``vendor_tests`` row of the limiter bounds the tests of one account."""
+        caller = caller_of(request)
+        count_or_refuse(
+            request,
+            "vendor_tests",
+            caller.account.owner_id,
+            "Too many access tests. Wait a minute, then test again.",
+        )
+        async with httpx.AsyncClient(timeout=ACCESS_TIMEOUT_SECONDS) as client:
+            result = await settings.test_access(vendor, client)
+        entry = AuditEntry(
+            event="vendor_access_tested",
+            outcome="allowed",
+            actor=caller.actor,
+            detail={"vendor": vendor, "result": result},
+        )
+        emit(await access(request).tables.audit_records.audit(entry))
+        return JSONResponse({"result": result, "message": ACCESS_WORDS[result]})
 
     @app.delete("/settings/secrets")
     async def reset_secrets(request: Request) -> Response:

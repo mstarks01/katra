@@ -141,6 +141,7 @@ on:
       - "!src/katra/store_backends.py"
       - "!src/katra/store_settings.py"
       - "!src/katra/token_caps.py"
+      - "!src/katra/vendor_access.py"
       - "!src/katra/verify_report.py"
       - ".github/workflows/evals-live.yml"
   # NO `schedule`. A scheduled run fails closed when credentials are absent --
