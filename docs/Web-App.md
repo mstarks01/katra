@@ -1138,27 +1138,32 @@ the page shows a notice and keeps your session. The service accepts a confirm
 only from the account of the session, and refuses a passkey or a provider
 identity of another account.
 
-A passkey confirm keeps the page as it is: it sends the refused change again,
-and the page stays where you were. A session of an OIDC source confirms
-through its provider, which then opens the same page again. Before the page
+A passkey confirm keeps the page as it is, and the page stays where you were.
+Where the page can, it sends the refused change again; on the other pages you
+send the change again. A session of an OIDC source confirms through its
+provider, which then opens the same page again.
+
+Five pages keep your place across the provider login: Settings, Frameworks,
+Sign-in, Accounts and Teams, and the page of one account. Before such a page
 goes to the provider, it keeps your place in the browser tab's session
 storage: the unsaved changes, the scroll position, and whether a save was in
-progress. The entry names the page, your account and the revision of the
-saved values. When the provider opens the page again, the page puts back the
-changes and scrolls to your place:
+progress. The entry names the page and your account. When the provider opens
+the page again, the page puts back the changes and scrolls to your place:
 
 - On the Settings, Frameworks and Sign-in pages, a save from the save bar
   that was in progress starts again from its check. The confirmation shows,
   and nothing saves until you accept it.
 - A change with no confirmation, such as an OIDC source, a Machine Account,
   an Invitation, a Team name, or the role and limits of an account, does not
-  send by itself. The page puts back the typed values and opens the dialog of
-  the change again, and you send the change again.
+  send by itself. The page puts back the typed values, and opens the dialog
+  of the change again where the change has one. You send the change again.
 - The page never keeps a typed key or secret: a vendor key, a client secret
   or a client file. Each such field is marked, and the page asks you to type
   it again. A save that waits for a key does not start by itself.
-- Where the saved values changed in the meantime, the page puts back nothing
-  and says that you must make the changes again.
+- The entries of the Settings and Frameworks pages, and the session timeouts
+  of the Sign-in page, also name the revision of the saved values. Where that
+  revision changed in the meantime, the page puts back nothing and says that
+  you must make the changes again.
 
 Each open of the page removes its entries, so another account that opens the
 page in the same browser tab gets nothing.

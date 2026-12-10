@@ -37,7 +37,7 @@ import secrets
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import timedelta
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, TypedDict
 
 import webauthn
 from fastapi import FastAPI, Request
@@ -769,16 +769,24 @@ async def check_stream(request: Request, job_id: str) -> StreamClose | None:
     return await stream_check(gate.tables, caller_now, job_id, gone=SESSION_ENDED_FRAME)
 
 
-def recent_login_fields(caller: Caller) -> dict[str, int | bool | str]:
+class RecentLoginFields(TypedDict):
+    """The fields of :func:`recent_login_fields`."""
+
+    recent_login_minutes: int
+    confirm_login: bool
+    login_account: str
+
+
+def recent_login_fields(caller: Caller) -> RecentLoginFields:
     """The fields of the data of a page with a recent-login write, which its
     prompt and its words read (ADR 0139): the window in minutes, whether the
     page asks for a login at open, and the account of the session, which keys
     the spot that the page keeps across a provider login."""
-    return {
-        "recent_login_minutes": RECENT_LOGIN // timedelta(minutes=1),
-        "confirm_login": confirm_login(caller),
-        "login_account": caller.account.owner_id,
-    }
+    return RecentLoginFields(
+        recent_login_minutes=RECENT_LOGIN // timedelta(minutes=1),
+        confirm_login=confirm_login(caller),
+        login_account=caller.account.owner_id,
+    )
 
 
 def browser_label(user_agent: str) -> str:

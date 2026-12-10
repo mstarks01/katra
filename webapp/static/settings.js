@@ -1329,7 +1329,7 @@ recentLogin.keep({
       if (!Array.isArray(entry)) continue;
       const [key, value] = entry;
       const row = typeof key === "string" ? rowOf(key) : null;
-      if (changeable(row) && (typeof value === "string" || value === null) && !(row.secret && value !== null)) changes.set(key, value);
+      if (changeable(row) && (typeof value === "string" || value === null) && !typedKey(entry)) changes.set(key, value);
     }
     for (const key of list(kept.removals)) {
       if (SETTINGS.unknown.some((row) => row.key === key)) removals.add(key);

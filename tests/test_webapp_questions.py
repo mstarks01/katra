@@ -1309,7 +1309,7 @@ def _report_payloads(payloads: dict) -> dict:
             previous=None,
             parent=None,
             controls=(),
-            recent_login={},
+            recent_login=None,
         ).html
     )
     merged = {name: json.loads(text) for name, text in served.items()}
@@ -1579,7 +1579,7 @@ def test_the_served_draft_keys_each_link_by_its_fold():
     state = replace(report_state(report), draft=SentAnswers(links=(link,)))
     served = test_report_page.payloads_of(
         render_report(
-            report, state, previous=None, parent=None, controls=(), recent_login={}
+            report, state, previous=None, parent=None, controls=(), recent_login=None
         ).html
     )
 

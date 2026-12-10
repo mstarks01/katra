@@ -3590,7 +3590,7 @@ def _drawn(browser, report, **options):
         previous=None,
         parent=None,
         controls=(),
-        recent_login={},
+        recent_login=None,
     ).html
     page.route(
         "http://report.test/report/r1",

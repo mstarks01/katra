@@ -534,13 +534,14 @@
   };
 
   const inviteDialog = el("invite-dialog");
-  el("invite-button").addEventListener("click", () => {
+  const openInvite = () => {
     refusedDialog = null;
     leaveGuard.setSaved(el("invite-note"), "");
     leaveGuard.setSaved(el("invite-role"), "member");
     show("invite-problem", "");
     inviteDialog.showModal();
-  });
+  };
+  el("invite-button").addEventListener("click", openInvite);
   el("invite-cancel").addEventListener("click", () => inviteDialog.close());
   const invite = async () => {
     const note = el("invite-note").value.trim();
@@ -571,12 +572,13 @@
   el("invite-save").addEventListener("click", invite);
 
   const machineDialog = el("machine-dialog");
-  el("machine-button").addEventListener("click", () => {
+  const openMachine = () => {
     refusedDialog = null;
     leaveGuard.setSaved(el("machine-name"), "");
     show("machine-problem", "");
     machineDialog.showModal();
-  });
+  };
+  el("machine-button").addEventListener("click", openMachine);
   el("machine-cancel").addEventListener("click", () => machineDialog.close());
   const makeMachine = async () => {
     const answer = await fetch("/accounts/machines",
@@ -601,21 +603,23 @@
   leaveGuard.watch(() => leaveGuard.openEdits(inviteDialog, [el("invite-role"), el("invite-note")])
     + leaveGuard.openEdits(machineDialog, [el("machine-name")])
     + leaveGuard.editedCount([el("team-name"), ...el("teams").querySelectorAll("input")]));
-  // The fields of each dialog with a write, by the dialog's ID, and the
-  // dialog that waits: an open one, or one whose write was refused.
-  const dialogFields = {"invite-dialog": ["invite-role", "invite-note"], "machine-dialog": ["machine-name"]};
+  // Each dialog with a write, by its ID: the step that opens it, its fields
+  // and its save button. The dialog that waits is an open one, or one whose
+  // write was refused.
+  const dialogs = {
+    "invite-dialog": {open: openInvite, fields: ["invite-role", "invite-note"], save: "invite-save"},
+    "machine-dialog": {open: openMachine, fields: ["machine-name"], save: "machine-save"},
+  };
   const waitingDialog = () => [inviteDialog, machineDialog].find((dialog) => dialog.open) ?? refusedDialog;
-  const saveButtons = {"invite-dialog": "invite-save", "machine-dialog": "machine-save"};
   // Open a kept dialog again with its values, and give the focus to its save.
   const putDialog = (kept) => {
-    if (typeof kept !== "object" || kept === null || !Object.hasOwn(dialogFields, kept.id)) return;
-    show(kept.id === "invite-dialog" ? "invite-problem" : "machine-problem", "");
-    for (const id of dialogFields[kept.id]) {
-      leaveGuard.setSaved(el(id), id === "invite-role" ? "member" : "");
+    if (typeof kept !== "object" || kept === null || !Object.hasOwn(dialogs, kept.id)) return;
+    const dialog = dialogs[kept.id];
+    dialog.open();
+    for (const id of dialog.fields) {
       if (typeof kept.values?.[id] === "string") el(id).value = kept.values[id];
     }
-    el(kept.id).showModal();
-    el(saveButtons[kept.id]).focus();
+    el(dialog.save).focus();
   };
 
   // A page with recent-login writes asks for the login at open (ADR 0139),
@@ -634,7 +638,7 @@
           tab: tabNames.find((name) => el(`tab-${name}`).getAttribute("aria-selected") === "true"),
           teamName,
           renames: [...editing],
-          dialog: dialog ? {id: dialog.id, values: Object.fromEntries(dialogFields[dialog.id].map((id) => [id, el(id).value]))} : null,
+          dialog: dialog ? {id: dialog.id, values: Object.fromEntries(dialogs[dialog.id].fields.map((id) => [id, el(id).value]))} : null,
         };
       },
       apply: (kept) => {

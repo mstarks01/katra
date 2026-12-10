@@ -148,7 +148,7 @@ def test_the_report_page_keeps_each_answer_it_posts_back_exact():
         previous=None,
         parent=None,
         controls=(),
-        recent_login={},
+        recent_login=None,
     ).html
     earlier = json.loads(payloads_of(html)["earlier"])
     assert f"TLS{_ZWSP}{_TAG_A} 1.2" in json.dumps(earlier, ensure_ascii=False)
