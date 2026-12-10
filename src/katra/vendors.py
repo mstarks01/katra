@@ -921,6 +921,9 @@ class Vendor:
     """
 
     name: VendorName
+    #: The name a page shows for the vendor: the vendor's own spelling of its
+    #: product. Settings keys, form values and the API keep ``name``.
+    display_name: str
     prefix: str
     #: What this vendor's served build identifier is worth, under the pinned
     #: translator.
@@ -1383,6 +1386,7 @@ class Vendor:
 VENDORS: dict[VendorName, Vendor] = {
     "vertex": Vendor(
         name="vertex",
+        display_name="Vertex AI",
         # A completion carries token counts. What a project spends appears in
         # the cloud account's own reporting and never beside the response.
         charges={},
@@ -1437,6 +1441,7 @@ VENDORS: dict[VendorName, Vendor] = {
     ),
     "anthropic": Vendor(
         name="anthropic",
+        display_name="Anthropic",
         # Token counts and nothing else.
         charges={},
         prefix="anthropic/",
@@ -1459,6 +1464,7 @@ VENDORS: dict[VendorName, Vendor] = {
     ),
     "openai": Vendor(
         name="openai",
+        display_name="OpenAI",
         # Token counts and nothing else.
         charges={},
         prefix="openai/",
@@ -1479,6 +1485,7 @@ VENDORS: dict[VendorName, Vendor] = {
     ),
     "bedrock": Vendor(
         name="bedrock",
+        display_name="Amazon Bedrock",
         # As with `vertex`: the cloud account reports the spend, the response
         # does not.
         charges={},
@@ -1577,6 +1584,7 @@ VENDORS: dict[VendorName, Vendor] = {
     # apart and a fingerprint blessed on one never certifies the other.
     "gemini": Vendor(
         name="gemini",
+        display_name="Gemini Developer API",
         # Token counts and nothing else.
         charges={},
         prefix="gemini/",
@@ -1638,6 +1646,7 @@ VENDORS: dict[VendorName, Vendor] = {
     # a direct route, and says so in the payload rather than in this comment.
     "openrouter": Vendor(
         name="openrouter",
+        display_name="OpenRouter",
         # **The first row that states what it charged.** OpenRouter answers
         # with ``usage.cost`` when a request asks for it, and litellm asks on
         # every request: its OpenRouter config sets ``usage.include`` and files

@@ -17,11 +17,12 @@
 
   // The event filter: one group of options for each subject, in the order
   // that the server sends.
+  // Each option shows the label of its event and sends the event name.
   JSON.parse(el("audit-event-groups").textContent).forEach(([label, events]) => {
     const group = node("optgroup");
     group.label = label;
-    events.forEach((event) => {
-      const option = node("option", event);
+    events.forEach(([event, eventLabel]) => {
+      const option = node("option", eventLabel);
       option.value = event;
       group.append(option);
     });
@@ -49,6 +50,13 @@
     return "Katra";
   };
 
+  // The target of a record: its kind and ID, or the framework that a
+  // Framework Restriction record names.
+  const target = (row) => {
+    if (row.target_kind) return `${row.target_kind} ${row.target_id ?? ""}`;
+    return row.framework_name ? `Framework ${row.framework_name}` : "";
+  };
+
   const line = (row) => {
     const tr = node("tr");
     const seq = node("td");
@@ -57,11 +65,11 @@
     tr.append(
       seq,
       node("td", new Date(row.time).toLocaleString()),
-      node("td", row.event),
+      node("td", row.event_label),
       node("td", row.outcome, row.outcome === "refused" ? "refused" : ""),
       node("td", who(row)),
       node("td", row.client_address ?? ""),
-      node("td", row.target_kind ? `${row.target_kind} ${row.target_id ?? ""}` : ""),
+      node("td", target(row)),
       node("td", Object.keys(row.detail).length ? JSON.stringify(row.detail) : ""),
     );
     return tr;

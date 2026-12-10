@@ -118,7 +118,7 @@ from katra.store_settings import (
     StoreConfigError,
     holds_password,
 )
-from katra.vendors import VENDOR_NAMES, VENDORS
+from katra.vendors import VENDOR_NAMES, VENDORS, VendorName
 from webapp.settings_page import (
     EXAMPLES,
     IAM_SETUP,
@@ -232,8 +232,9 @@ def settings_view(
     (``vendor_rows``), the vendors that the lane overrides select
     (``lane_vendors``), the row of each LLM node (``nodes``), the node that
     reads images (``image_node``), the key of the review independence row
-    (``review_independence_row``), the ``iam`` notes and the model
-    suggestions of each vendor. The page's script picks
+    (``review_independence_row``), the display name (``vendor_names``), the
+    ``iam`` notes and the model suggestions of each vendor. A choice of a
+    vendor carries the display name of each option (``labels``). The page's script picks
     the suggestions of a tier from the vendor that the unsaved changes choose
     for it.
 
@@ -321,6 +322,7 @@ def settings_view(
         ],
         "grids": _GRIDS,
         "certified_row": _CERTIFIED_ROW,
+        "vendor_names": _vendor_names(),
         "modes": {
             vendor: [mode.value for mode in VENDORS[vendor].credential_modes]
             for vendor in VENDOR_NAMES
@@ -487,8 +489,12 @@ def _controls() -> dict[str, Mapping[str, object]]:
     ``multiple`` marks a list of names separated by commas. A tier's model row
     carries the key of its vendor row, and a tier's thinking row its tier and
     the keys of both, so the page parses no key."""
+    vendor_keys = [
+        *(tier_setting_key(tier, "vendor") for tier in TIER_NAMES),
+        *(node_setting_key(node, "vendor") for node in VARIABLE_OVERRIDE_NODES),
+    ]
     choices: dict[str, tuple[str, ...]] = {
-        **{tier_setting_key(tier, "vendor"): VENDOR_NAMES for tier in TIER_NAMES},
+        **dict.fromkeys(vendor_keys, VENDOR_NAMES),
         **{
             f"credentials.{vendor}.mode": tuple(VENDORS[vendor].credential_modes)
             for vendor in VENDOR_NAMES
@@ -496,10 +502,6 @@ def _controls() -> dict[str, Mapping[str, object]]:
         **{
             f"charges.{vendor}": tuple(VENDORS[vendor].charge_modes)
             for vendor in VENDOR_NAMES
-        },
-        **{
-            node_setting_key(node, "vendor"): VENDOR_NAMES
-            for node in VARIABLE_OVERRIDE_NODES
         },
         REVIEW_INDEPENDENCE_KEY: get_args(ReviewIndependence),
     }
@@ -524,11 +526,13 @@ def _controls() -> dict[str, Mapping[str, object]]:
         for key, setting in SETTINGS.items()
         if setting.variable in _FLAG_DEFAULTS
     }
+    vendor_names = _vendor_names()
     return {
         **numeric,
         **switches,
         **{
             key: {"options": list(options)}
+            | ({"labels": vendor_names} if key in vendor_keys else {})
             for key, options in choices.items()
             if options
         },
@@ -551,6 +555,11 @@ def _controls() -> dict[str, Mapping[str, object]]:
             for param in OFFERED_PARAMS
         },
     }
+
+
+def _vendor_names() -> dict[VendorName, str]:
+    """The display name of each vendor, keyed by its registry name."""
+    return {vendor: VENDORS[vendor].display_name for vendor in VENDOR_NAMES}
 
 
 def _thinking_keys(tier: TierName) -> dict[str, str]:

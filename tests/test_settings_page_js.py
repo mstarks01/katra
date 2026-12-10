@@ -34,12 +34,13 @@ class Node {
 }
 const rows = [
   { key: "tiers.base.vendor", section: "models", part: "tiers", label: "Base tier vendor", value: "anthropic",
-    shipped: "anthropic", source: "page", mark: "changes", options: ["anthropic", "openai"] },
+    shipped: "anthropic", source: "page", mark: "changes", options: ["anthropic", "openai"],
+    labels: { anthropic: "Anthropic", openai: "OpenAI" } },
   { key: "credentials.anthropic.api_key", section: "access", part: "vendors", label: "Anthropic API key",
     value: null, shipped: null, source: "page", mark: "changes", secret: true,
     key_saved: false, vendor: "anthropic", modes: ["api_key"] },
 ];
-const settings = { revision: 1, rows, modes: { anthropic: ["api_key"], openai: ["api_key"] },
+const settings = { revision: 1, rows, modes: { anthropic: ["api_key"], openai: ["api_key"] }, vendor_names: { anthropic: "Anthropic", openai: "OpenAI" },
   vendor_rows: ["tiers.base.vendor"], lane_vendors: [], nodes: { file: null, refusal: null, rows: [] }, models: {}, image_models: {}, image_node: "read_image", review_independence_row: "tiers.review_independence", iam: [], unknown: [],
   error: null, reset: null, reset_words: "reset the secrets", environment_shown: [],
   sections: [{ id: "models", heading: "Models", lead: "" }, { id: "access", heading: "Vendor access", lead: "" }],
@@ -199,16 +200,17 @@ eval(scriptText + `
   assert(!changeText(key, "a-typed-key", "set").includes("a-typed-key"));
 
   checked = { uncertified: ["tiers.base.vendor"], key_changes: {}, deletions: [
-    { variable: "KATRA_ANTHROPIC_API_KEY_FILE", label: "anthropic api key", vendor: "anthropic" }] };
+    { variable: "KATRA_ANTHROPIC_API_KEY_FILE", label: "Anthropic API key",
+      words: "No tier and no override uses Anthropic after this save, so the save deletes the saved Anthropic API key." }] };
   rowOf("tiers.base.vendor").note = "A change makes each run uncertified.";
   change(rowOf("tiers.base.vendor"), "openai");
   await save();
   const [deleting] = asked;
   const listed = text(deleting.details[0]);
-  assert(listed.includes("Base tier vendor: anthropic → openai"), listed);
+  assert(listed.includes("Base tier vendor: Anthropic → OpenAI"), listed);
   assert(listed.includes("A change makes each run uncertified."), listed);
-  assert(text(deleting.details[1]).includes("No tier and no override uses anthropic after this save"));
-  assert.deepStrictEqual(deleting.checks, ["Delete the saved anthropic api key"]);
+  assert(text(deleting.details[1]).includes("No tier and no override uses Anthropic after this save"));
+  assert.deepStrictEqual(deleting.checks, ["Delete the saved Anthropic API key"]);
   assert.strictEqual(deleting.action, "Save and delete");
   assert.strictEqual(deleting.danger, true);
   assert.deepStrictEqual(sent.map(([url]) => url), ["/settings/check", "/settings"]);
@@ -230,6 +232,23 @@ eval(scriptText + `
 """)
 
 
+def test_a_vendor_choice_shows_the_display_name_and_the_search_reads_both_names():
+    """A vendor choice shows each display name and sends the registry name, a
+    value with no label shows as it is, and the search text of a vendor row
+    holds the display name and the registry name."""
+    _run(r"""
+eval(scriptText + `
+const row = rowOf("tiers.base.vendor");
+const options = choiceControl(row).children.map((option) => [option.value, text(option)]);
+assert.deepStrictEqual(options, [["anthropic", "Anthropic"], ["openai", "OpenAI"]]);
+assert.strictEqual(shownText(row, "openai"), "OpenAI");
+assert.strictEqual(shownText(row, "constructor"), "constructor");
+const words = searchText(rowOf("credentials.anthropic.api_key"));
+assert(words.includes("anthropic api key") && words.includes("credentials.anthropic."), words);
+`);
+""")
+
+
 def test_the_reset_lists_what_it_clears_and_sends_only_the_typed_words():
     """Where no loaded key matches the stored key ID, the banner lists what the
     reset clears, and its button sends the reset only after the typed words."""
@@ -245,7 +264,7 @@ const find = (node, tag) =>
 eval(scriptText + `
 const banner = document.getElementById("engine-error");
 assert.strictEqual(banner.hidden, false);
-assert(text(banner).includes("anthropic api key"));
+assert(text(banner).includes("Anthropic API key"));
 const input = find(banner, "input");
 const button = find(banner, "button");
 assert.strictEqual(button.disabled, true);
@@ -259,7 +278,7 @@ button.listeners.click();
 assert.deepStrictEqual(sent, [["/settings/secrets", "DELETE", { confirm: "reset the secrets" }]]);
 `);
 """,
-        page='{ reset: ["anthropic api key", "Each client secret of an identity source"] }',
+        page='{ reset: ["Anthropic API key", "Each client secret of an identity source"] }',
     )
 
 
@@ -297,7 +316,8 @@ assert.strictEqual(error({ unset: "None" }, ""), null);
 #: a review-independence row that no part draws.
 _TWO_ROWS = """{ rows: [
   { key: "tiers.base.vendor", section: "models", part: "tiers", label: "Base tier vendor", value: "anthropic",
-    shipped: "anthropic", source: "page", mark: "changes", options: ["anthropic", "openai"] },
+    shipped: "anthropic", source: "page", mark: "changes", options: ["anthropic", "openai"],
+    labels: { anthropic: "Anthropic", openai: "OpenAI" } },
   { key: "tiers.base.model", section: "models", part: "tiers", label: "Base tier model", value: "claude-opus-5",
     shipped: null, source: "page", mark: "changes" },
   { key: "tiers.review_independence", section: "models", part: "nodes", label: "Review independence",

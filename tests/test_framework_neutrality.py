@@ -928,6 +928,28 @@ def test_the_pattern_covers_the_whole_registry():
     )
 
 
+def test_every_package_has_a_display_name():
+    """Each carried package states the name a page shows, and no two share one.
+
+    The field is required, so a package with none does not construct. An empty
+    or repeated name would still let a page show nothing, or two sections
+    under one heading.
+    """
+    names = [package.display_name for package in PACKAGES.values()]
+    unnamed = sorted(
+        name for name, package in PACKAGES.items() if not package.display_name.strip()
+    )
+    assert not unnamed, f"these packages state no display name: {unnamed}"
+    assert len(set(names)) == len(names), f"two packages share a display name: {names}"
+
+
+def test_a_page_shows_the_name_itself_for_a_framework_this_build_does_not_carry():
+    from katra.frameworks import framework_display_name
+
+    assert framework_display_name("stride") == PACKAGES["stride"].display_name
+    assert framework_display_name("linddun") == "linddun"
+
+
 def test_every_package_has_a_scripted_fixture():
     """The offline run of the real graph covers every pair of packages.
 

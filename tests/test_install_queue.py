@@ -317,6 +317,7 @@ class TestALimitOverrideOnThePage:
         client.cookies.set(SESSION_COOKIE, admin)
         refused = client.put("/accounts/bob/limits", json=body, headers=SAME_ORIGIN)
         assert refused.status_code == 400, refused.text
+        assert "leave the field empty for the install value" in refused.text
         assert "limits_changed" not in events(store)
 
     def test_an_unknown_account_is_404(self, web):

@@ -32,6 +32,7 @@
   const savedCarried = (name) => (data.carried.value ?? "").split(",").includes(name);
   const carried = (name) => (carriedChanges.has(name) ? carriedChanges.get(name) : savedCarried(name));
   const savedRestriction = (name) => data.frameworks.find((framework) => framework.name === name).restriction;
+  const nameOf = (name) => data.frameworks.find((framework) => framework.name === name).display_name;
   const restrictionOf = (name) => (restrictionChanges.has(name) ? restrictionChanges.get(name) : savedRestriction(name));
   // The process environment sets the carried frameworks, so the page only
   // shows them.
@@ -84,7 +85,7 @@
 
   function carriedState(name) {
     if (carriedChanges.has(name)) {
-      return unsaved(carriedWord(savedCarried(name)), `carry ${name}`, () => {
+      return unsaved(carriedWord(savedCarried(name)), `carry ${nameOf(name)}`, () => {
         carriedChanges.delete(name);
         changed();
         el(`carry-${name}`).focus();
@@ -98,7 +99,7 @@
     const on = carried(name);
     const button = h(
       "button",
-      { type: "button", id: `carry-${name}`, class: "switch", role: "switch", "aria-checked": String(on), "aria-label": `Carry ${name}` },
+      { type: "button", id: `carry-${name}`, class: "switch", role: "switch", "aria-checked": String(on), "aria-label": `Carry ${nameOf(name)}` },
       h("span", { class: "switch-track" }, h("span", { class: "switch-knob" })),
     );
     button.disabled = locked() || saving;
@@ -119,15 +120,15 @@
     const chips = h("div", { class: "chips" });
     for (const id of audience.teams) {
       chips.append(h("span", { class: "audience-entry" }, `Team ${teamName(id)}`,
-        linkButton("✕", `Remove the Team ${teamName(id)} from who can run ${name}`, () =>
+        linkButton("✕", `Remove the Team ${teamName(id)} from who can run ${nameOf(name)}`, () =>
           setRestriction(name, { ...audience, teams: audience.teams.filter((one) => one !== id) }))));
     }
     for (const ownerId of audience.accounts) {
       chips.append(h("span", { class: "audience-entry" }, accountName(ownerId),
-        linkButton("✕", `Remove ${accountName(ownerId)} from who can run ${name}`, () =>
+        linkButton("✕", `Remove ${accountName(ownerId)} from who can run ${nameOf(name)}`, () =>
           setRestriction(name, { ...audience, accounts: audience.accounts.filter((one) => one !== ownerId) }))));
     }
-    const pick = h("select", { id: `pick-${name}`, "aria-label": `A Team or an account that can run ${name}` });
+    const pick = h("select", { id: `pick-${name}`, "aria-label": `A Team or an account that can run ${nameOf(name)}` });
     for (const team of data.teams.filter((one) => !audience.teams.includes(one.id))) {
       pick.append(h("option", { value: `team:${team.id}` }, `Team ${team.name}`));
     }
@@ -143,7 +144,7 @@
         : { ...audience, accounts: [...audience.accounts, id] });
     });
     const empty = audience.teams.length || audience.accounts.length ? null
-      : h("p", { class: "problem" }, `No Team and no account is chosen, so only administrators can run ${name}. Add a Team or an account, or choose Every account.`);
+      : h("p", { class: "problem" }, `No Team and no account is chosen, so only administrators can run ${nameOf(name)}. Add a Team or an account, or choose Every account.`);
     // Each Team and each account is in the audience: nothing is left to add.
     const adding = pick.options.length ? h("div", { class: "add-entry" }, pick, add) : null;
     return h("div", { class: "audience" }, audience.teams.length || audience.accounts.length ? chips : null, empty, adding);
@@ -159,7 +160,7 @@
         () => setRestriction(name, savedRestriction(name) ?? { teams: [], accounts: [] })),
       audience == null ? null : audienceField(name, audience),
       h("div", { class: "setting-state" }, restrictionChanges.has(name)
-        ? unsaved(restrictionWords(savedRestriction(name)), `who can run ${name}`, () => {
+        ? unsaved(restrictionWords(savedRestriction(name)), `who can run ${nameOf(name)}`, () => {
           restrictionChanges.delete(name);
           changed();
           el(`${savedRestriction(name) == null ? "every" : "some"}-${name}`).focus();
@@ -173,14 +174,14 @@
     const head = h(
       "div",
       { class: "framework-row" },
-      h("h2", { id: `name-${name}` }, name),
+      h("h2", { id: `name-${name}` }, nameOf(name)),
       h("div", {}, carriedSwitch(name), h("div", { class: "setting-state" }, carriedState(name))),
     );
     return h(
       "section",
       { class: "framework", id: `framework-${name}`, "aria-labelledby": `name-${name}`, "data-framework": name },
       head,
-      carried(name) ? whoCanRun(name) : h("p", { class: "not-carried" }, `This deployment does not carry ${name}, so no account can run it.`),
+      carried(name) ? whoCanRun(name) : h("p", { class: "not-carried" }, `This deployment does not carry ${nameOf(name)}, so no account can run it.`),
     );
   }
 
@@ -190,8 +191,8 @@
   // link to its framework.
   function panel() {
     const items = [
-      ...[...carriedChanges].map(([name, on]) => [name, `${name}: ${carriedWord(on)}`]),
-      ...[...restrictionChanges].map(([name, audience]) => [name, `${name}: ${restrictionWords(audience)}`]),
+      ...[...carriedChanges].map(([name, on]) => [name, `${nameOf(name)}: ${carriedWord(on)}`]),
+      ...[...restrictionChanges].map(([name, audience]) => [name, `${nameOf(name)}: ${restrictionWords(audience)}`]),
     ];
     el("changes-list").replaceChildren(...items.map(([name, text]) => h("li", {}, h("a", { href: `#framework-${name}` }, text))));
     const count = unsavedCount();
@@ -220,26 +221,21 @@
     el("save-bar").hidden = false;
   }
 
-  // The words of a stored key that a save deletes (settings_save.Deletion).
-  const deletionText = (item) => (item.vendor
-    ? `No tier and no override uses ${item.vendor} after this save, so the save deletes the saved ${item.label}.`
-    : `The save deletes the saved ${item.label}.`);
-
   // The confirmation of a save that the check passed: each change with its
   // value now and after the save. The check gives the audience now of each
   // restriction; then each stored key that the save deletes, which the
   // person ticks before the save runs.
   function confirmSave(checked) {
     const items = [
-      ...[...carriedChanges].map(([name, on]) => `${name}: ${carriedWord(!on)} → ${carriedWord(on)}`),
-      ...checked.restrictions.map((entry) => `${entry.framework}: ${restrictionWords(entry.before)} → ${restrictionWords(entry.after)}`),
+      ...[...carriedChanges].map(([name, on]) => `${nameOf(name)}: ${carriedWord(!on)} → ${carriedWord(on)}`),
+      ...checked.restrictions.map((entry) => `${nameOf(entry.framework)}: ${restrictionWords(entry.before)} → ${restrictionWords(entry.after)}`),
     ].map((text) => h("li", {}, text));
     const deletes = checked.deletions.length > 0;
     return confirmAction({
       title: items.length === 1 ? "Save 1 change?" : `Save ${items.length} changes?`,
       body: "Each change shows its value now and its value after the save. The changes save together, or none of them saves.",
       details: [h("ul", { class: "save-changes-list" }, items),
-        deletes ? h("ul", {}, checked.deletions.map((item) => h("li", { class: "warning" }, deletionText(item)))) : null].filter(Boolean),
+        deletes ? h("ul", {}, checked.deletions.map((item) => h("li", { class: "warning" }, item.words))) : null].filter(Boolean),
       checks: checked.deletions.map((item) => `Delete the saved ${item.label}`),
       final: deletes ? "You cannot undo the deletion of a key." : "",
       action: deletes ? "Save and delete" : "Save",

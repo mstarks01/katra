@@ -15,6 +15,7 @@ from katra.account_model import MAX_ACCOUNT_NAME_CHARS, Account, TeamName
 from katra.audiences import AudienceRefusal
 from katra.audit import emit
 from katra.authorization import caller_of
+from katra.frameworks import framework_display_name
 from webapp.accounts_page import MAX_ACCOUNTS_BODY_BYTES, answer_change
 from webapp.login import access
 from webapp.page import json_message, model_body
@@ -52,7 +53,7 @@ def add_audience_routes(app: FastAPI) -> None:
     @app.get("/teams/list")
     async def team_list(request: Request) -> Response:
         """Each Team with its members and the frameworks whose audience names
-        it."""
+        it, each with its display name."""
         gate = access(request)
         restrictions = await gate.audiences.restrictions()
         return JSONResponse(
@@ -62,11 +63,11 @@ def add_audience_routes(app: FastAPI) -> None:
                         "id": team.id,
                         "name": team.name,
                         "members": list(team.members),
-                        "frameworks": sorted(
-                            name
-                            for name, audience in restrictions.items()
+                        "frameworks": [
+                            {"name": name, "display_name": framework_display_name(name)}
+                            for name, audience in sorted(restrictions.items())
                             if team.id in audience.teams
-                        ),
+                        ],
                     }
                     for team in await gate.audiences.teams()
                 ],

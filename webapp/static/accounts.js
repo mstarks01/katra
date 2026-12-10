@@ -212,8 +212,8 @@
 
     const frameworks = node("td");
     team.frameworks.forEach((framework, at) => {
-      const link = node("a", framework);
-      link.href = `/frameworks#framework-${encodeURIComponent(framework)}`;
+      const link = node("a", framework.display_name);
+      link.href = `/frameworks#framework-${encodeURIComponent(framework.name)}`;
       frameworks.append(...(at ? [", "] : []), link);
     });
     if (!team.frameworks.length) frameworks.append(node("span", "No restriction names this Team.", "muted"));
@@ -228,7 +228,7 @@
     const sure = await confirmAction({
       title: `Delete “${team.name}”?`,
       body: team.frameworks.length
-        ? `The delete takes the Team out of the audience of ${team.frameworks.join(", ")}. `
+        ? `The delete takes the Team out of the audience of ${team.frameworks.map((framework) => framework.display_name).join(", ")}. `
           + "A framework whose audience becomes empty stays restricted, and only administrators can run it."
         : "The delete changes no framework audience.",
       keep: "The accounts and their work stay.",

@@ -110,6 +110,17 @@ def test_each_event_has_one_group_of_the_event_filter():
     assert all(events for _, events in event_groups())
 
 
+def test_each_event_has_one_label():
+    """The Audit page shows a label for each event, and the table names no key
+    that is not an event."""
+    from typing import get_args
+
+    from webapp.audit_page import EVENT_LABELS
+
+    assert set(EVENT_LABELS) == set(get_args(AuditEvent))
+    assert all(label.strip() for label in EVENT_LABELS.values())
+
+
 class _At:
     """A stand-in for ``datetime`` in :mod:`katra.audit_records` whose ``now`` is
     ``when``, so a test writes a row at the time ``when``."""

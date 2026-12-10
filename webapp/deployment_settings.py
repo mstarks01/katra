@@ -26,6 +26,7 @@ from katra.secret_key import (
 )
 from katra.settings_rows import AlsoWrites, SettingsRows
 from katra.settings_variables import build_revision, overridden
+from katra.vendors import VENDORS
 from webapp.admin_pages import admin_menu, page_banners
 from webapp.cell import Cell, Startup, not_built
 from webapp.identity_sources import report_unreadable_secrets
@@ -46,6 +47,7 @@ from webapp.settings_save import (
     MAX_SAVE_BYTES,
     Checked,
     CheckOutcome,
+    Deletion,
     Refusal,
     Save,
     SaveConflict,
@@ -336,15 +338,32 @@ def _refused_save(found: Sequence[Refusal]) -> JSONResponse:
 
 
 def checked_answer(checked: Checked) -> dict[str, Any]:
-    """The answer of a check that passed: the effects of its changes."""
+    """The answer of a check that passed: the effects of its changes, and for
+    each stored key that the save deletes, its variable, its label and the
+    sentence that the confirmation shows (:func:`deletion_words`)."""
     return {
         "uncertified": list(checked.uncertified),
         "key_changes": checked.key_changes,
         "deletions": [
-            {"variable": item.variable, "label": item.label, "vendor": item.vendor}
+            {
+                "variable": item.variable,
+                "label": item.label,
+                "words": deletion_words(item),
+            }
             for item in checked.deletions
         ],
     }
+
+
+def deletion_words(item: Deletion) -> str:
+    """The sentence of a deletion in a confirmation: the vendor by its display
+    name where no tier and no override uses it after the save."""
+    if item.vendor is None:
+        return f"The save deletes the saved {item.label}."
+    return (
+        f"No tier and no override uses {VENDORS[item.vendor].display_name} after"
+        f" this save, so the save deletes the saved {item.label}."
+    )
 
 
 async def _read_save(request: Request) -> Save | Response:

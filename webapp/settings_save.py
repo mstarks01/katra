@@ -516,7 +516,8 @@ async def _check(
                 Refusal(
                     key,
                     f"{SETTINGS[key].label}: no tier and no override uses"
-                    f" {unused[SETTINGS[key].variable]} after this save, so the"
+                    f" {VENDORS[unused[SETTINGS[key].variable]].display_name}"
+                    " after this save, so the"
                     " save cannot keep the key. Choose the vendor first.",
                 )
                 for key in dropped

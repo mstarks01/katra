@@ -225,10 +225,15 @@ class TestARestriction:
         client, store = web
         restrict(client)
         assert [
-            (entry["name"], entry["restriction"]) for entry in sections(client)
+            (entry["name"], entry["display_name"], entry["restriction"])
+            for entry in sections(client)
         ] == [
-            (name, {"teams": [], "accounts": []} if name == RESTRICTED else None)
-            for name in PACKAGES
+            (
+                name,
+                package.display_name,
+                {"teams": [], "accounts": []} if name == RESTRICTED else None,
+            )
+            for name, package in PACKAGES.items()
         ]
         assert details(store, "restriction_changed") == [
             {
@@ -725,7 +730,9 @@ class TestATeam:
         team = make_team(client)
         restrict(client, teams=[team])
         [listed] = client.get("/teams/list").json()["teams"]
-        assert listed["frameworks"] == [RESTRICTED]
+        assert listed["frameworks"] == [
+            {"name": RESTRICTED, "display_name": PACKAGES[RESTRICTED].display_name}
+        ]
 
     def test_a_delete_leaves_the_framework_restricted(self, web):
         client, store = web
