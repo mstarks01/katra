@@ -120,7 +120,10 @@
     return box;
   };
 
-  const draw = () => el("frameworks").replaceChildren(...data.frameworks.map(card));
+  const draw = () => {
+    el("frameworks").replaceChildren(...data.frameworks.map(card));
+    leaveGuard.update();
+  };
 
   const load = async () => {
     const answer = await fetch("/framework-access/list");
@@ -133,6 +136,9 @@
     draw();
   };
 
+  // The unsaved changes: each restriction that waits for its first audience
+  // entry.
+  leaveGuard.watch(() => restricting.size);
   // A page with recent-login writes asks for the login at open (ADR 0139).
   load().then(() => recentLogin.atOpen(data));
 })();

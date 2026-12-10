@@ -53,7 +53,7 @@
     el("work-jobs").href = `/?view=analyses&account=${encodeURIComponent(account.owner_id)}`;
     el("role-fixed").hidden = account.web_login;
     el("role-form").hidden = !account.web_login;
-    el("role").value = account.role;
+    leaveGuard.setSaved(el("role"), account.role);
     const recent = `a login in the last ${account.recent_login_minutes} minutes`;
     el("role-rule").textContent = `A role change needs ${recent}. It applies at the account's next request.`;
     const ways = el("ways");
@@ -83,7 +83,7 @@
       });
     });
     Object.entries(limitFields).forEach(([key, id]) => {
-      el(id).value = account.limits[key] ?? "";
+      leaveGuard.setSaved(el(id), account.limits[key] ?? "");
     });
     el("sessions").textContent = `${account.sessions} open ${account.sessions === 1 ? "session" : "sessions"}.`
       + ` An end of a session stops no job. An end needs ${recent}.`;
@@ -137,6 +137,7 @@
     }
     el("account").hidden = false;
     draw(account);
+    leaveGuard.update();
     return account;
   };
 
@@ -152,7 +153,7 @@
       show(box, await messageOf(answer, "Katra did not make the change."));
     }
     if (answer.ok && (await jsonOf(answer.clone()))?.session_ended) {
-      location.assign("/login");
+      leaveGuard.leave("/login");
       return answer;
     }
     await load();
@@ -193,7 +194,7 @@
       return;
     }
     const deleted = await jsonOf(answer);
-    location.assign(deleted?.session_ended ? "/login" : "/accounts");
+    leaveGuard.leave(deleted?.session_ended ? "/login" : "/accounts");
   });
   el("sessions-end").addEventListener("click", async () => {
     const sure = await confirmAction({
@@ -210,6 +211,9 @@
     const limits = Object.fromEntries(Object.entries(limitFields).map(([key, id]) => [key, el(id).value === "" ? null : Number(el(id).value)]));
     change("limits", limits, "limits-problem");
   });
+  // The unsaved changes: the role and each limit that differs from the
+  // account's.
+  leaveGuard.watch(() => leaveGuard.editedCount([el("role"), ...Object.values(limitFields).map(el)]));
   // A page with recent-login writes asks for the login at open (ADR 0139).
   load().then((account) => account && recentLogin.atOpen(account));
 })();

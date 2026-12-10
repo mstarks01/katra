@@ -153,25 +153,31 @@
     if (sure && await write("DELETE", sourcePath(source))) await load();
   };
 
+  // Each field of the form, by its id, with the value that the form opens
+  // with for `source`, or for a new source where `source` is null.
+  const openingValues = (source) => ({
+    "source-name": source?.name || "",
+    "source-issuer": "",
+    "source-client-file": "",
+    "source-client-id": source?.client_id || "",
+    "source-secret": "",
+    "source-audience": source?.api_audience || "",
+    "source-admits": source?.admits || "invitation",
+    "source-group-claim": source?.group_claim || "",
+    "source-group-roles": Object.entries(source?.group_roles || {})
+      .map(([group, role]) => `${group} = ${role}`).join("\n"),
+    "source-mfa-claim": source?.mfa_rule?.claim || "",
+    "source-mfa-values": (source?.mfa_rule?.values || []).join(", "),
+  });
+
   const openForm = (source) => {
     editing = source;
     el("source-heading").textContent = source ? `Edit ${source.name}` : "Add an OIDC source";
     el("issuer-field").hidden = Boolean(source);
     el("mfa-fields").hidden = !source;
-    el("source-name").value = source?.name || "";
-    el("source-issuer").value = "";
-    el("source-client-file").value = "";
-    el("source-client-id").value = source?.client_id || "";
-    el("source-secret").value = "";
+    Object.entries(openingValues(source)).forEach(([id, value]) => leaveGuard.setSaved(el(id), value));
     el("secret-rule").textContent = source?.secret_set
       ? "The secret is set. Leave the field empty to keep it." : "Katra never shows the secret again.";
-    el("source-audience").value = source?.api_audience || "";
-    el("source-admits").value = source?.admits || "invitation";
-    el("source-group-claim").value = source?.group_claim || "";
-    el("source-group-roles").value = Object.entries(source?.group_roles || {})
-      .map(([group, role]) => `${group} = ${role}`).join("\n");
-    el("source-mfa-claim").value = source?.mfa_rule?.claim || "";
-    el("source-mfa-values").value = (source?.mfa_rule?.values || []).join(", ");
     show("source-problem", "");
     el("source-dialog").showModal();
   };
@@ -223,5 +229,7 @@
     await load();
   });
 
+  // The unsaved changes: each changed field of the open form.
+  leaveGuard.watch(() => leaveGuard.openEdits(el("source-dialog"), Object.keys(openingValues(null)).map(el)));
   load().then(() => recentLogin.atOpen(data));
 })();

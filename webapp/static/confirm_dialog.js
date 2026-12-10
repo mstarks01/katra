@@ -2,10 +2,11 @@
 // `confirmAction` asks in a modal dialog and resolves true when the person
 // chooses the action, and false on Cancel or Escape. `title` names the
 // object, `body` says what ends, the optional `keep` says what stays, and
-// `action` is the label of the danger button. Cancel comes first and has the
-// focus; the action comes last. The dialog states `final`, by default that the
-// action cannot be undone. Each value reaches the dialog as a text node, never
-// as markup.
+// `action` is the label of the danger button. The button that keeps things as
+// they are, `cancel` ("Cancel" by default), comes first and has the focus; the
+// action comes last. The dialog states `final`, by default that the action
+// cannot be undone. Each value reaches the dialog as a text node, never as
+// markup.
 // The optional `details` are elements that the caller builds, shown after the
 // body. Each label of `checks` is a checkbox that the person must tick before
 // the action button turns on. `danger: false` shows the action button as
@@ -45,7 +46,6 @@ const confirmAction = (() => {
       go: node("button"),
     };
     parts.cancel.type = parts.go.type = "button";
-    parts.cancel.textContent = "Cancel";
     // A button answers at once, so a question opened before the close event
     // keeps its own answer.
     parts.cancel.addEventListener("click", () => {
@@ -80,7 +80,7 @@ const confirmAction = (() => {
     return line;
   };
 
-  return ({title, body, keep = "", action, details = [], checks = [], final = "You cannot undo this.", danger = true}) => new Promise((resolve) => {
+  return ({title, body, keep = "", action, details = [], checks = [], final = "You cannot undo this.", danger = true, cancel = "Cancel"}) => new Promise((resolve) => {
     if (!dialog) build();
     settle(false);
     parts.title.textContent = title;
@@ -91,6 +91,7 @@ const confirmAction = (() => {
     parts.keep.hidden = !keep;
     parts.final.textContent = final;
     parts.final.hidden = !final;
+    parts.cancel.textContent = cancel;
     parts.go.textContent = action;
     parts.go.className = danger ? "danger" : "primary";
     parts.go.disabled = checks.length > 0;

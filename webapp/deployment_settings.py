@@ -350,6 +350,7 @@ def add_settings_routes(
                         "passkey.js",
                         "recent_login.js",
                         "confirm_dialog.js",
+                        "leave_guard.js",
                         "settings.js",
                     ),
                     settings=script_json(data),

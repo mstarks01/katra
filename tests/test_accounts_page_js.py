@@ -28,7 +28,11 @@ class Node {
   addEventListener(name, listener) { this.listeners[name] = listener; }
 }
 const ids = {};
+// The listeners of leave_guard.js on the window and the document.
+globalThis.addEventListener = () => {};
+globalThis.removeEventListener = () => {};
 globalThis.document = {
+  addEventListener: () => {},
   getElementById: (id) => (ids[id] ??= new Node(id)),
   createElement: (tag) => new Node(tag),
 };
@@ -71,6 +75,7 @@ def _run(body: str) -> None:
             str(STATIC / "service_answer.js"),
             str(STATIC / "passkey.js"),
             str(STATIC / "recent_login.js"),
+            str(STATIC / "leave_guard.js"),
             str(STATIC / "accounts.js"),
         ],
         capture_output=True,
