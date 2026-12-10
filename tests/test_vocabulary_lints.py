@@ -683,6 +683,10 @@ _CATALOG_ROW_IDS = (
 #: its members as a type. :func:`test_no_open_declaration_outlives_its_table`
 #: refuses an entry that names no such table.
 OPEN: dict[tuple[str, str], str] = {
+    ("webapp.settings_page", "LIMITS"): (
+        "the fields of resilience.ENV_OVERRIDES, whose str keys and not a"
+        " Literal state them; a test holds LIMITS to that table"
+    ),
     ("evals.harness.reading_set", "_UNSTATED"): (
         "the fields that each System Model element class adds, keyed by the"
         " class; pydantic and not a Literal states the field names"
@@ -756,6 +760,9 @@ OPEN: dict[tuple[str, str], str] = {
         "variable names, which the lint of one spelling keeps out of a"
         " Literal; the table is the registry that"
         " account_model.env_variables reads"
+    ),
+    ("webapp.settings_view", "_FLAG_DEFAULTS"): (
+        "variable names, as in PASS_FLAGS, which it extends with the certified switch"
     ),
     ("katra.deployment", "PASS_FLAGS"): (
         "variable names, which the lint of one spelling keeps out of a"

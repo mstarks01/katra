@@ -2,8 +2,8 @@
 
 Each entry of :data:`SETTINGS` is one **Deployment Setting**, keyed by the
 setting, such as ``tiers.strong.model``. An entry holds the variable that sets
-it, its group, its label, its mark, and the key of the shipped TOML file that
-holds its base value. The mark says what the page does with
+it, its part of the page (:data:`PARTS`), its label, its mark, and the key of
+the shipped TOML file that holds its base value. The mark says what the page does with
 the setting: it ``changes`` it, it ``shows`` it with a reason, or it leaves it
 out (``excluded``) with a reason.
 
@@ -47,6 +47,146 @@ from katra.vendors import VENDOR_NAMES, VENDORS, VendorName
 #: What the page does with a setting.
 Mark = Literal["changes", "shows", "excluded"]
 
+#: Each section of the Settings page, by the id of its anchor.
+Section = Literal["models", "access", "analysis", "limits", "sessions", "environment"]
+
+
+@dataclass(frozen=True)
+class PageSection:
+    """A section of the Settings page: its heading and its one lead sentence."""
+
+    heading: str
+    lead: str
+
+
+#: The sections of the Settings page, in the order of the page.
+SECTIONS: dict[Section, PageSection] = {
+    "models": PageSection(
+        "Models",
+        "Each LLM node runs on the model of its tier. Choose the vendor and the"
+        " model of each tier.",
+    ),
+    "access": PageSection(
+        "Vendor access",
+        "The page shows each vendor that a tier uses. Change the vendor of a"
+        " tier, and this section changes with it.",
+    ),
+    "analysis": PageSection(
+        "Analysis",
+        "The optional passes of each analysis, and the frameworks that this"
+        " deployment carries.",
+    ),
+    "limits": PageSection(
+        "Limits",
+        "How large one job can be, and how many jobs and tokens the deployment takes.",
+    ),
+    "sessions": PageSection("Sessions", "How long a session of the web app lasts."),
+    "environment": PageSection(
+        "Environment",
+        "The process environment sets these settings, and this page only shows"
+        " them. The job store holds the settings, so it cannot set itself. A"
+        " change takes effect after a restart.",
+    ),
+}
+
+#: How the page draws a part of a section: the grid of the tiers, the rows of
+#: each vendor that a tier uses, rows under a sub-heading, rows in a closed
+#: disclosure, rows and the model of each LLM node in a closed disclosure, or
+#: one bordered list of values that the page only shows.
+PartKind = Literal["tiers", "vendors", "heading", "disclosure", "nodes", "facts"]
+
+#: Each part of a section, by its id.
+PartName = Literal[
+    "tiers",
+    "nodes",
+    "vendors",
+    "passes",
+    "frameworks",
+    "sampling",
+    "job_size",
+    "throughput",
+    "retries",
+    "sessions",
+    "environment",
+]
+
+
+@dataclass(frozen=True)
+class Part:
+    """A part of a section of the Settings page. ``summary`` is the line that a
+    closed disclosure shows."""
+
+    section: Section
+    kind: PartKind
+    title: str = ""
+    summary: str = ""
+
+
+#: The parts of the Settings page, in the order of the page.
+PARTS: dict[PartName, Part] = {
+    "tiers": Part("models", "tiers"),
+    "nodes": Part(
+        "models",
+        "nodes",
+        "Advanced: node overrides",
+        "The model of each LLM node, and review independence. Only the model"
+        " tier file sets an override.",
+    ),
+    "vendors": Part("access", "vendors"),
+    "passes": Part("analysis", "heading", "Optional passes"),
+    "frameworks": Part("analysis", "heading"),
+    "sampling": Part(
+        "analysis",
+        "disclosure",
+        "Advanced sampling",
+        "Temperature, top p, seed and output limits. The page only shows them.",
+    ),
+    "job_size": Part("limits", "heading", "Size of one job"),
+    "throughput": Part("limits", "heading", "Throughput"),
+    "retries": Part(
+        "limits",
+        "disclosure",
+        "Retries, timeouts and the install",
+        "Attempts, timeout, job deadline, retry budget ratio, install running"
+        " jobs and global tokens in a window.",
+    ),
+    "sessions": Part("sessions", "heading"),
+    "environment": Part("environment", "facts"),
+}
+
+
+@dataclass(frozen=True)
+class Limit:
+    """Where the page puts one resilience field: its part, its label, and the
+    unit that its field shows, or ``""``."""
+
+    part: PartName
+    label: str
+    unit: str = ""
+
+
+#: Each field of :data:`~katra.resilience.ENV_OVERRIDES` on the page. A test
+#: holds the keys to that table.
+LIMITS: dict[str, Limit] = {
+    "max_source_bytes": Limit("job_size", "Max source size", "bytes"),
+    "max_sources": Limit("job_size", "Max sources"),
+    "max_owner_files": Limit("job_size", "Max owner files"),
+    "max_controls": Limit("job_size", "Max controls"),
+    "max_control_evidence": Limit("job_size", "Max control evidence"),
+    "max_active_jobs": Limit("throughput", "Max active jobs"),
+    "budget_window_seconds": Limit("throughput", "Budget window", "seconds"),
+    "max_jobs_per_window": Limit("throughput", "Max jobs per window", "jobs"),
+    "max_tokens_per_window": Limit("throughput", "Max tokens per window", "tokens"),
+    "attempts": Limit("retries", "Attempts"),
+    "timeout_ms": Limit("retries", "Timeout of one call", "ms"),
+    "job_deadline_ms": Limit("retries", "Job deadline", "ms"),
+    "retry_budget_ratio": Limit("retries", "Retry budget ratio"),
+    "install_running_jobs": Limit("retries", "Install running jobs"),
+    "global_max_tokens_per_window": Limit(
+        "retries", "Global max tokens per window", "tokens"
+    ),
+}
+
 
 @dataclass(frozen=True)
 class Setting:
@@ -55,7 +195,7 @@ class Setting:
     #: The variable that sets it. ``None`` for a TOML key that no variable
     #: overrides, which the page can only show.
     variable: str | None
-    group: str
+    part: PartName
     label: str
     mark: Mark
     #: Why the page does not change it. Empty where the mark is ``changes``.
@@ -67,6 +207,8 @@ class Setting:
     #: The effect of a change, for a setting that the page changes. Empty for
     #: each other setting.
     note: str = ""
+    #: The unit that the field of a number shows, such as ``bytes``.
+    unit: str = ""
 
 
 @dataclass(frozen=True)
@@ -138,15 +280,20 @@ def _words(name: str) -> str:
 def _changes(
     key: str,
     variable: str,
-    group: str,
+    part: PartName,
     label: str,
     file_key: tuple[deployment.ConfigPathName, tuple[str, ...]] | None = None,
 ) -> tuple[str, Setting]:
-    return key, Setting(variable, group, label, "changes", "", file_key)
+    return key, Setting(variable, part, label, "changes", "", file_key)
 
 
 def _tiers_file(*keys: str) -> tuple[deployment.ConfigPathName, tuple[str, ...]]:
     return "model_tiers", keys
+
+
+def tier_label(tier: str) -> str:
+    """The name of a tier on the page, such as ``Base tier``."""
+    return f"{tier.capitalize()} tier"
 
 
 def tier_setting_key(tier: str, field: str) -> str:
@@ -158,13 +305,12 @@ def _model_settings() -> list[tuple[str, Setting]]:
     entries = []
     for tier in TIER_NAMES:
         vendor_var, model_var = env_vars_for(tier)
-        name = tier.capitalize()
         entries += [
             _changes(
                 tier_setting_key(tier, field),
                 var,
-                "Models",
-                f"{name} {field}",
+                "tiers",
+                f"{tier_label(tier)} {field}",
                 _tiers_file("tiers", tier, field),
             )
             for field, var in (("vendor", vendor_var), ("model", model_var))
@@ -174,7 +320,7 @@ def _model_settings() -> list[tuple[str, Setting]]:
             "tiers.review_independence",
             Setting(
                 None,
-                "Models",
+                "nodes",
                 "Review independence",
                 "shows",
                 _UNCERTIFIED,
@@ -187,21 +333,21 @@ def _model_settings() -> list[tuple[str, Setting]]:
             _changes(
                 f"credentials.{vendor}.mode",
                 credentials_env_var_for(vendor),
-                "Credentials",
+                "vendors",
                 f"{vendor} credential mode",
                 _tiers_file("credentials", vendor),
             ),
             _changes(
                 f"charges.{vendor}",
                 charges_env_var_for(vendor),
-                "Models",
+                "vendors",
                 f"{vendor} charges",
                 _tiers_file("charges", vendor),
             ),
             _changes(
                 f"upstreams.{vendor}",
                 upstreams_env_var_for(vendor),
-                "Models",
+                "vendors",
                 f"{vendor} upstream providers",
                 _tiers_file("upstreams", vendor),
             ),
@@ -221,7 +367,7 @@ def _credential_settings() -> list[tuple[str, Setting]]:
                 _changes(
                     f"credentials.{vendor}.{stem.lower()}",
                     var,
-                    "Credentials",
+                    "vendors",
                     f"{vendor} {stem.replace('_', ' ').lower()}",
                 )
             )
@@ -245,7 +391,7 @@ def _sampling_settings() -> list[tuple[str, Setting]]:
     for tier in TIER_NAMES:
         for param in sampling.OFFERED_PARAMS:
             variable = sampling.env_var_for(tier, param)
-            label = f"{tier.capitalize()} {param.replace('_', ' ')}"
+            label = f"{tier_label(tier)} {param.replace('_', ' ')}"
             file_key: tuple[deployment.ConfigPathName, tuple[str, ...]] = (
                 "sampling",
                 ("tiers", tier, param),
@@ -253,8 +399,8 @@ def _sampling_settings() -> list[tuple[str, Setting]]:
             if param == CHANGED_SAMPLING:
                 setting = Setting(
                     variable,
-                    "Sampling",
-                    label,
+                    "tiers",
+                    f"{tier_label(tier)} thinking level",
                     "changes",
                     "",
                     file_key,
@@ -262,7 +408,7 @@ def _sampling_settings() -> list[tuple[str, Setting]]:
                 )
             else:
                 setting = Setting(
-                    variable, "Sampling", label, "shows", _UNCERTIFIED, file_key
+                    variable, "sampling", label, "shows", _UNCERTIFIED, file_key
                 )
             entries.append((sampling_key(tier, param), setting))
     return entries
@@ -270,12 +416,17 @@ def _sampling_settings() -> list[tuple[str, Setting]]:
 
 def _deployment_settings() -> list[tuple[str, Setting]]:
     entries = [
-        _changes(
+        (
             f"resilience.{field}",
-            var,
-            "Resilience and limits",
-            _words(field),
-            ("resilience", (field,)),
+            Setting(
+                var,
+                LIMITS[field].part,
+                LIMITS[field].label,
+                "changes",
+                "",
+                ("resilience", (field,)),
+                unit=LIMITS[field].unit,
+            ),
         )
         for field, (var, _) in resilience.ENV_OVERRIDES.items()
     ]
@@ -283,13 +434,13 @@ def _deployment_settings() -> list[tuple[str, Setting]]:
         _changes(
             "sessions.idle_minutes",
             SESSION_IDLE_VAR,
-            "Sessions",
+            "sessions",
             "Idle timeout in minutes",
         ),
         _changes(
             "sessions.lifetime_hours",
             SESSION_LIFETIME_VAR,
-            "Sessions",
+            "sessions",
             "Lifetime in hours",
         ),
     ]
@@ -297,7 +448,7 @@ def _deployment_settings() -> list[tuple[str, Setting]]:
         _changes(
             f"passes.{var.removeprefix('KATRA_').lower()}",
             var,
-            "Optional passes",
+            "passes",
             _words(var.removeprefix("KATRA_")),
         )
         for var in deployment.PASS_FLAGS
@@ -306,7 +457,7 @@ def _deployment_settings() -> list[tuple[str, Setting]]:
         _changes(
             "frameworks.carried",
             framework_config.CARRIED_VAR,
-            "Frameworks",
+            "frameworks",
             "Frameworks carried",
             ("frameworks_file", ("carried",)),
         )
@@ -315,7 +466,7 @@ def _deployment_settings() -> list[tuple[str, Setting]]:
         _changes(
             "certification.require_certified",
             deployment.REQUIRE_CERTIFIED_VAR,
-            "Certification",
+            "passes",
             "Require a certified configuration",
         )
     )
@@ -324,7 +475,7 @@ def _deployment_settings() -> list[tuple[str, Setting]]:
             f"paths.{field}",
             Setting(
                 var,
-                "Config paths",
+                "environment",
                 _words(field),
                 "excluded",
                 _PROMOTION
@@ -339,7 +490,7 @@ def _deployment_settings() -> list[tuple[str, Setting]]:
             f"store.{var.removeprefix('KATRA_').lower()}",
             Setting(
                 var,
-                "Job storage",
+                "environment",
                 _words(var.removeprefix("KATRA_").removesuffix("_FILE")),
                 "shows",
                 _STORE,
@@ -350,7 +501,7 @@ def _deployment_settings() -> list[tuple[str, Setting]]:
     entries += [
         (
             f"network.{var.removeprefix('KATRA_').lower()}",
-            Setting(var, "Network", _NETWORK_LABELS[var], "shows", _NETWORK),
+            Setting(var, "environment", _NETWORK_LABELS[var], "shows", _NETWORK),
         )
         for var in network.env_variables()
     ]

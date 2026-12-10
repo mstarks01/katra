@@ -79,6 +79,13 @@ class NetworkConfigError(ConfigError):
     setting."""
 
 
+def tls_files(env: Mapping[str, str]) -> tuple[str, str]:
+    """The certificate file and the key file that ``env`` names, each ``""``
+    where it names none. :func:`network_settings` and the Settings page read
+    them."""
+    return env.get(TLS_CERT_FILE_VAR, "").strip(), env.get(TLS_KEY_FILE_VAR, "").strip()
+
+
 def env_variables() -> tuple[str, ...]:
     """The variables that :func:`network_settings` reads."""
     return (
@@ -155,8 +162,7 @@ def network_settings(env: Mapping[str, str]) -> NetworkSettings:
     text = env.get(PUBLIC_ORIGIN_VAR, "").strip()
     origin = _origin(text) if text else _default_origin(port)
     proxies = trusted_proxies(env)
-    cert = env.get(TLS_CERT_FILE_VAR, "").strip()
-    key = env.get(TLS_KEY_FILE_VAR, "").strip()
+    cert, key = tls_files(env)
     tls = None
     if cert or key:
         tls = _tls(env, origin, cert, key)
