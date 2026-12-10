@@ -482,6 +482,12 @@ def _tiers_file(*keys: str) -> tuple[deployment.ConfigPathName, tuple[str, ...]]
     return "model_tiers", keys
 
 
+def row_anchor(key: str) -> str:
+    """The id of the element of the row ``key`` on the Settings page: the
+    target of a link to the row."""
+    return "setting-" + key.replace(".", "-")
+
+
 def tier_label(tier: str) -> str:
     """The name of a tier on the page, such as ``Base tier``."""
     return f"{tier.capitalize()} tier"

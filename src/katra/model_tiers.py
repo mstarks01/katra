@@ -24,8 +24,8 @@ is also not one provider, so a joined string would have to be parsed back apart
 by all three. The prefix exists in exactly one place, :attr:`Vendor.prefix`.
 
 No vendor is selected by default. The shipped config names no ``(vendor, model)``
-pair for any tier, so a first run stops with :func:`_require_selected_tiers`'
-message rather than reaching a vendor nobody chose. "No privileged default" is
+pair for any tier, so a first run stops with :class:`NoVendorSelected` rather
+than reaching a vendor nobody chose. "No privileged default" is
 therefore a property of the shipped values as well as of the mechanism: every
 vendor is reached the same way, and none of them is what an operator gets by
 doing nothing.
@@ -333,6 +333,11 @@ _UPSTREAMS_STEM = f"{_ENV_PREFIX}UPSTREAMS"
 
 class ModelConfigError(ConfigError):
     """The model-tier configuration is invalid or unusable."""
+
+
+class NoVendorSelected(ModelConfigError):
+    """A tier in use names no vendor and model. The shipped config raises it,
+    so it is the state of a new install, not a fault of a file."""
 
 
 class IndependenceBreach(ModelConfigError):
@@ -1274,7 +1279,7 @@ def _require_selected_tiers(
     if not missing:
         return
     overrides = " and ".join(" + ".join(env_vars_for(tier)) for tier in missing)
-    raise ModelConfigError(
+    raise NoVendorSelected(
         f"{path}: no vendor selected for tier(s) {missing}:"
         f" {_named_tiers(missing, nodes_raw)}."
         " This service ships no default vendor, so each tier must name one"

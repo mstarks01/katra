@@ -65,7 +65,8 @@ function afterPointer(then) {
   document.addEventListener("pointerup", done, true);
   document.addEventListener("pointercancel", done, true);
 }
-const anchorOf = (key) => `setting-${idOf(key)}`;
+// The id of a row's element, from the server (settings_page.row_anchor).
+const anchorOf = (key) => rowOf(key).anchor;
 
 // The value that a row shows: the unsaved change where one exists.
 function pending(row) {
@@ -882,6 +883,18 @@ function focusAgain(place) {
   if (place.start != null && control.selectionStart != null) control.setSelectionRange(place.start, place.end);
 }
 
+// The steps of a new install, where no tier names a vendor yet, at the top
+// of the Models section.
+function newInstallNote() {
+  if (SETTINGS.engine !== "no_vendor") return null;
+  return h(
+    "div",
+    { id: "new-install", class: "saved" },
+    h("b", {}, "Choose the models of this install. "),
+    "Choose a vendor and a model for each tier. In Vendor access, give the key or the login of each vendor. Then click Check and save. After the save, Test access checks the key with the vendor.",
+  );
+}
+
 // Draw each section and its parts, then apply the search.
 function fill() {
   const place = focusPlace();
@@ -895,6 +908,7 @@ function fill() {
       { class: "settings-section", id: section.id, "aria-labelledby": `heading-${section.id}` },
       h("h2", { id: `heading-${section.id}` }, section.heading),
       h("p", { class: "lead" }, section.lead, section.link ? [" ", h("a", { id: `link-${section.id}`, href: section.link.path }, section.link.words)] : null),
+      section.id === "models" ? newInstallNote() : null,
     );
     for (const part of SETTINGS.parts.filter((entry) => entry.section === section.id)) {
       element.append(...[parts[part.kind](part, element)].flat().filter(Boolean));
@@ -1087,12 +1101,17 @@ async function post(url, body) {
   }
 }
 
-function showSaved() {
+// The words of a save that passed. A save that starts the engine links to
+// the form of a new analysis.
+function showSaved(started) {
   const box = document.getElementById("save-status");
   box.replaceChildren(
     changes.size || removals.size
-      ? "Saved the active settings. Edits to inactive settings are still pending. The next analysis uses the new settings, and an analysis that runs now finishes on the old ones."
-      : "Saved. The next analysis uses the new settings, and an analysis that runs now finishes on the old ones.",
+      ? "Saved the active settings. Edits to inactive settings are still pending. "
+      : "Saved. ",
+    ...(started
+      ? ["Katra is ready to run an analysis. ", h("a", { id: "start-analysis", href: "/" }, "Start an analysis")]
+      : ["The next analysis uses the new settings, and an analysis that runs now finishes on the old ones."]),
   );
   box.hidden = false;
 }
@@ -1161,13 +1180,14 @@ async function save() {
       return;
     }
     if (response.ok) {
+      const started = SETTINGS.engine !== "ready" && payload.settings.engine === "ready";
       SETTINGS = payload.settings;
       chosenOverrides.clear();
       for (const key of sentChanges.keys()) changes.delete(key);
       for (const key of sentRemovals) removals.delete(key);
       invalidNumbers.clear();
       render();
-      showSaved();
+      showSaved(started);
       return;
     }
     showRefusal(response, payload);

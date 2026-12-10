@@ -172,7 +172,7 @@ class TestAValueOutsideItsRange:
     ):
         banner = admin_banners(
             session_timeouts(env),
-            cell_empty=False,
+            engine="ready",
             audit_break=None,
             pending_sources=0,
         )
@@ -184,13 +184,13 @@ class TestAValueOutsideItsRange:
 
         timeouts = session_timeouts({})
         banner = admin_banners(
-            timeouts, cell_empty=False, audit_break=7, pending_sources=0
+            timeouts, engine="ready", audit_break=7, pending_sources=0
         )
         assert "record 7:" in banner
         with pytest.raises(ValueError):
             admin_banners(
                 timeouts,
-                cell_empty=False,
+                engine="ready",
                 audit_break=cast(Any, "<i>"),
                 pending_sources=0,
             )

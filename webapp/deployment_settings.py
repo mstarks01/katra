@@ -355,7 +355,8 @@ class DeploymentSettings:
 
     async def page_data(self, role: Role) -> dict[str, Any]:
         """The data of the Settings page for a caller of ``role``, with the
-        error of the cell in its banner where the Deployment did not build,
+        state of the cell, and its error in a banner where the Deployment did
+        not build,
         and the note of each row that :meth:`warned` names."""
         warned = await self.warned(role)
         stored = await self._rows.read()
@@ -364,6 +365,7 @@ class DeploymentSettings:
             self._process_env,
             stored,
             self._keys,
+            self._cell.shape(),
             self._cell.error(),
             warned,
         )
@@ -523,7 +525,7 @@ def add_settings_routes(
                         "settings.js",
                     ),
                     settings=script_json(data),
-                    banners=await page_banners(gate, cell_empty=False),
+                    banners=await page_banners(gate, engine="ready"),
                     admin_menu=admin_menu(None),
                     workspace_style=WORKSPACE_STYLE,
                     sidebar=SIDEBAR,

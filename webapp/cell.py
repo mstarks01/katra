@@ -11,6 +11,7 @@ import asyncio
 import logging
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from typing import Literal
 
 from katra import ConfigError, FrameworkName
 from katra.api import max_body_bytes
@@ -25,7 +26,7 @@ from katra.images import BUILD_HINT, DECODER
 from katra.job_answers import JobAnswers, RunnerFor
 from katra.jobs import WorkStore
 from katra.model_gate import reads_images
-from katra.model_tiers import READ_IMAGE_NODE, ModelTierConfig
+from katra.model_tiers import READ_IMAGE_NODE, ModelTierConfig, NoVendorSelected
 from katra.sampling import SamplingConfig
 from katra.sources import SourceLimits
 
@@ -112,6 +113,12 @@ class Current:
         return max_body_bytes(self.answers.limits)
 
 
+#: The state of a cell: it holds a Deployment (``ready``); no tier names a
+#: vendor and a model yet, the state of a new install (``no_vendor``); or the
+#: Deployment did not build (``failed``).
+CellShape = Literal["ready", "no_vendor", "failed"]
+
+
 class CellEmpty(Exception):
     """The cell holds no :class:`Current`. The app answers it as its ``ready``
     check answers a route that needs the Deployment (ADR 0152)."""
@@ -157,6 +164,14 @@ class Cell:
         """Whether the cell holds no :class:`Current`: the Deployment did not
         build (ADR 0152)."""
         return self.current is None
+
+    def shape(self) -> CellShape:
+        """The state of the cell, from the type of its error."""
+        if not self.empty():
+            return "ready"
+        if isinstance(self.startup.error, NoVendorSelected):
+            return "no_vendor"
+        return "failed"
 
     def error(self) -> ConfigError | None:
         """The error of the start state where the cell is empty, or ``None``."""

@@ -311,11 +311,29 @@ splits the file on `;` or on a tab. A `/v1` report carries no Controls section.
 
 ## When the configuration is wrong
 
-If the engine cannot be built — bad tier config, missing credentials, an
-unsupported sampling parameter — the app still starts, but serves a **diagnostic
-page instead of the form**. There is no textarea and no **Prepare analysis**
-button, so no
+The engine is empty in two states, and code tells them apart by the type of
+the error of the build:
+
+- **A new install.** No tier names a vendor and a model yet: the shipped
+  config selects no vendor, and the loader raises `NoVendorSelected`. Each
+  work page sends an administrator to `/settings#models`, the tier rows of
+  the Models section. A note at the top of that section gives the steps:
+  choose a vendor and a model for each tier, give the key or the login of
+  each vendor in Vendor access, then click **Check and save**. After the
+  save, **Test access** checks the key with the vendor.
+- **A failure.** Any other error of the build, such as a broken tier config,
+  a missing credential or an unsupported sampling parameter. The app still
+  starts, but serves a **diagnostic page instead of the form**.
+
+In both states there is no textarea and no **Prepare analysis** button, so no
 analysis can run on a model nobody chose.
+
+The diagnostic page has the sidebar and the style of the other pages. It says
+in one sentence what failed, and links to the place of the repair: the row
+that the error names, such as a sampling value that the model refuses, else
+the section of the kind of error, such as **Models** or **Vendor access**. A
+missing client library gets no link, because the install adds it. The raw
+message of the error is in the closed disclosure "The message of the error".
 
 Where the config itself read cleanly — the credential and sampling cases — the
 page names the vendor your config selects, states the credential mode that
@@ -348,11 +366,11 @@ render and reaches the instance metadata service. So the page says what your
 deployment declared and what the platform has to supply, and leaves the answer
 to a run.
 
-If the tier config is what failed, there is no selected vendor to report and the
-page says so instead: fix the file named in the error first.
+If the tier config is what failed, there is no selected vendor to report, and
+the page shows no vendor section.
 
-The diagnostic page links to the [Settings page](#the-settings-page), which
-serves also when the engine does not build.
+The [Settings page](#the-settings-page) serves also when the engine does not
+build.
 
 **Which settings stop the start.** Five settings stop the start, because a
 login reads each of them: the job store settings, the
@@ -365,13 +383,15 @@ Settings page.
 
 **While the engine is empty**, login and logout work for each role:
 
-- An `administrator` gets the diagnostic page on each work page (`/`,
-  `/files`, `/controls` and `/report/{id}`). The administrator gets the
+- An `administrator` of a new install goes to the Models section of the
+  Settings page from each work page (`/`, `/files`, `/controls` and
+  `/report/{id}`). After a failure, the administrator gets the diagnostic
+  page there. The administrator gets the
   Settings page, the Accounts and Teams page, the page of one account, the
   Audit page and the Frameworks page. The Frameworks page reads the
   carried frameworks from the settings rows, so you can repair them there.
   Each of these pages except Settings shows a banner that links to the
-  Settings page.
+  Settings page: to its Models section on a new install.
 - A `member` gets a plain page on each work page. The page says that Katra is
   not ready, tells the member to ask an administrator, and has a "Log out"
   control. It names no vendor and no variable.
@@ -381,7 +401,9 @@ Settings page.
   ends.
 
 **Recovery is a save on the Settings page.** When the save passes, the engine
-builds at once and the form shows, with no restart. The app does not watch its
+builds at once and the form shows, with no restart. The message of a save
+that starts the engine says that Katra is ready, and links to the form of a
+new analysis. The app does not watch its
 files or its environment: after a hand edit of a config file, or a change to
 the process environment, restart the app.
 
@@ -1328,8 +1350,9 @@ restriction.
 **Environment**. Each section has a heading and one lead sentence, and the
 Settings menu opens each section. The search field filters the rows of all
 sections, and it opens each closed panel that holds a match. The page serves
-also when the engine does not build, and a banner then shows the loader's
-message. `SECTIONS` and `PARTS` in `webapp/settings_page.py` give the order
+also when the engine does not build. On a new install, a note at the top of
+Models gives the steps of the setup. After a failure, a banner shows the
+loader's message. `SECTIONS` and `PARTS` in `webapp/settings_page.py` give the order
 and the parts of each section, and each setting names its part.
 
 - **Models** has one column for each tier, with the lines Vendor, Model and

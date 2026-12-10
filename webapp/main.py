@@ -129,6 +129,7 @@ from fastapi.responses import (
     HTMLResponse,
     JSONResponse,
     PlainTextResponse,
+    RedirectResponse,
     Response,
 )
 
@@ -235,6 +236,7 @@ from webapp.page_words import (
 )
 from webapp.report_page import add_report_routes
 from webapp.runs import add_run_routes
+from webapp.settings_save import build_failure
 from webapp.settings_view import (
     build_app_store,
 )
@@ -260,15 +262,13 @@ SAMPLE = REPO_ROOT / "examples" / "orders.md"
 #: fetch, so a navigation away from this form is something going wrong.
 _FORM_GRANTS = Grants(script=True, style=True, connect=True, image=True)
 
-#: The diagnostic page runs no script and makes no request: it is one style
-#: block and static prose. A page that has nothing to authorise should not
-#: carry the grant that would authorise one.
-_DIAGNOSTIC_GRANTS = Grants(style=True)
-
-
-#: The plain page of a ``member`` while the cell is empty runs only the
-#: sidebar script, for "Log out".
+#: The diagnostic page and the plain page of a ``member`` while the cell is
+#: empty run only the sidebar script, for "Log out".
 _NOT_READY_GRANTS = Grants(script=True, style=True, connect=True)
+
+#: Where a new install sends a caller who can change the Settings: the tier
+#: rows of the Models section.
+_MODELS_PATH = "/settings#models"
 
 #: What a work route says to a ``member`` while the cell is empty.
 _NOT_READY_WORDS = "Katra is not ready. Ask an administrator."
@@ -379,21 +379,28 @@ def create_app(
 
     async def not_ready(request: Request, _: Exception | None = None) -> Response:
         """The answer of a route that needs the Deployment while the cell is
-        empty (ADR 0152): ``503``. A page answers a caller whose role holds
-        ``settings.read`` with the diagnostic page, because that page shows
-        the faults of the Settings and sends the caller to the Settings page.
-        It answers each other caller with the plain page. Each other route
-        answers with the reason ``not-ready``, and its message names the error
+        empty (ADR 0152). A page of a new install, where no tier names a
+        vendor yet, sends a caller whose role holds ``settings.change`` to
+        the Models section of the Settings page (``303``). Else a page
+        answers ``503``: with the diagnostic page for a caller whose role
+        holds ``settings.read`` where the Deployment failed, because that page
+        shows the faults of the Settings and the place of their repair, and
+        with the plain page for each other caller. Each other route answers
+        ``503`` with the reason ``not-ready``, and its message names the error
         only for a caller whose role holds ``settings.read``. A page is a
         route whose response class is HTML. The plain page and the plain
         message name no vendor, no variable and no error. :func:`ready` and a
         route that finds the cell empty at its read both answer with it."""
-        reads_settings = "settings.read" in held(caller_of(request).role)
+        permissions = held(caller_of(request).role)
+        reads_settings = "settings.read" in permissions
+        new_install = cell.shape() == "no_vendor"
         route = request.scope.get("route")
         if getattr(route, "response_class", None) is HTMLResponse:
+            if new_install and "settings.change" in permissions:
+                return RedirectResponse(_MODELS_PATH, status_code=303)
             page = (
                 diagnostic_page(cell.startup, cell.env)
-                if reads_settings
+                if reads_settings and not new_install
                 else render(
                     _NOT_READY_PAGE,
                     _NOT_READY_GRANTS,
@@ -664,22 +671,42 @@ def _option_control(name: FrameworkName, field: str, annotation: object) -> str:
 
 
 def diagnostic_page(state: Startup, env: Mapping[str, str]) -> RenderedPage:
-    """The fail-closed page that replaces the form when config is unusable.
+    """The fail-closed page that replaces a work page where the Deployment
+    did not build.
 
-    Carries the raised message (safe by construction — these errors name the
-    variable, never its value), the vendor the config selects, and that vendor's
-    **full** required set with the unset ones marked. Presence only.
+    It says what failed and links to the place of the repair
+    (:func:`~webapp.settings_save.build_failure`). It lists the vendor that
+    the config selects and that vendor's **full** required set with the unset
+    ones marked: presence only. The raised message is in a closed disclosure;
+    these errors name the variable, never its value.
 
-    There is no retry button, deliberately: an environment variable cannot
-    change inside a running process. The page sends the user to the Settings
-    page, whose save that passes fills the cell, and names a restart for a
-    variable of the process environment.
+    There is no retry button: an environment variable cannot change inside a
+    running process. A save on the Settings page that passes fills the cell,
+    and the page names a restart for a variable of the process environment.
     """
+    error = (
+        state.error
+        if state.error is not None
+        else ConfigError("the Deployment is not built")
+    )
+    failure, place = build_failure(error)
+    repair = (
+        ""
+        if place is None
+        else f'<p>Open <a id="repair" href="{escape(place[1])}">'
+        f"{escape(place[0])}</a> and correct it.</p>"
+    )
     return render(
         _DIAGNOSTIC_PAGE,
-        _DIAGNOSTIC_GRANTS,
-        message=escape(str(state.error)),
+        _NOT_READY_GRANTS,
+        script=client_scripts("sidebar.js", "service_answer.js"),
+        failure=escape(failure),
+        repair=repair,
+        message=escape(str(error)),
         vendors=_vendor_sections(state.tiers, env),
+        workspace_style=WORKSPACE_STYLE,
+        sidebar=SIDEBAR,
+        theme=THEME_SCRIPT,
     )
 
 
@@ -712,15 +739,11 @@ def _vendor_sections(tiers: ModelTierConfig | None, env: Mapping[str, str]) -> s
     time, which is exactly the drift this section exists not to have.
     """
     if tiers is None:
-        # Covers both "the file is broken" and the ordinary first-run case where
-        # it is fine but selects nothing. Which variables to set is a question
-        # only a chosen vendor can answer, and guessing one here would reinstate
-        # the privileged default the config deliberately does not ship.
-        return (
-            "<p>No vendor is selected yet, so there is nothing to report "
-            "required variables for — which ones you need depends on which "
-            "vendor you pick. Resolve the error above first.</p>"
-        )
+        # The tier config did not load, so no vendor is known. Which variables
+        # to set is a question only a chosen vendor can answer, and guessing
+        # one here would reinstate the privileged default the config
+        # deliberately does not ship.
+        return ""
     sections = []
     for vendor in tiers.bound_vendors:
         mode = tiers.credential_mode(vendor)
@@ -734,7 +757,13 @@ def _vendor_sections(tiers: ModelTierConfig | None, env: Mapping[str, str]) -> s
             f"{escape(CREDENTIAL_MODE_NOTES[mode])}</p>\n"
             f"<ul>{items}{_sdk_item(vendor)}</ul>"
         )
-    return "\n".join(sections)
+    if not sections:
+        return ""
+    return (
+        '<section class="vendor-needs"><h2>What each vendor needs</h2>'
+        + "\n".join(sections)
+        + "</section>"
+    )
 
 
 def _sdk_item(vendor: VendorName) -> str:
@@ -748,7 +777,9 @@ def _sdk_item(vendor: VendorName) -> str:
     if sdk is None:
         return ""
     installed = missing_sdk(vendor) is None
-    css_class, label = ("set", "installed") if installed else ("not", "NOT INSTALLED")
+    css_class, label = (
+        ("muted", "installed") if installed else ("field-error", "NOT INSTALLED")
+    )
     return (
         f"<li><code>{escape(sdk.module)}</code> "
         f'<span class="{css_class}">{label}</span> — '
@@ -810,24 +841,11 @@ def _is_set(env: Mapping[str, str], var: str) -> bool:
 
 def _env_var_item(var: str, is_set: bool) -> str:
     """One variable's row — presence only, never the value (OWASP A09)."""
-    css_class, label = ("set", "set") if is_set else ("not", "NOT SET")
+    css_class, label = ("muted", "set") if is_set else ("field-error", "NOT SET")
     return (
         f'<li><code>{escape(var)}</code> <span class="{css_class}">{label}</span></li>'
     )
 
-
-_STYLE = """
-  :root { color-scheme: light dark; }
-  body { font: 15px/1.55 system-ui, sans-serif; max-width: 46rem;
-         margin: 3rem auto; padding: 0 1.25rem; }
-  h1 { font-size: 20px; margin-bottom: .25rem; }
-  h2 { font-size: 17px; margin-top: 1.75rem; }
-  h3 { font-size: 15px; font-family: ui-monospace, monospace; margin-bottom: .3rem; }
-  .sub { opacity: .7; margin-top: 0; }
-  .problem { border-left: 3px solid #c00; padding: .5rem .75rem; margin: 1rem 0; }
-  .not { color: #c00; font-weight: 600; }
-  .set { opacity: .6; }
-"""
 
 _FORM_PAGE = (Path(__file__).parent / "workspace.html").read_text(encoding="utf-8")
 _NOT_READY_PAGE = (Path(__file__).parent / "not_ready.html").read_text(encoding="utf-8")
@@ -837,26 +855,8 @@ _NOT_READY_PAGE = (Path(__file__).parent / "not_ready.html").read_text(encoding=
 _QUESTIONS_FIELD = """<p class="ask-option"><label><input type="checkbox" id="ask" name="ask" checked>
     Ask me questions to make the report better.</label></p>"""
 
-_DIAGNOSTIC_PAGE = (
-    """<!doctype html>
-<html lang="en"><head><meta charset="utf-8">
-<title>First run — configuration problem</title><style nonce="__CSP_NONCE__">"""
-    + _STYLE
-    + """</style></head>
-<body>
-<h1>The engine could not start</h1>
-<p class="sub">No analysis can run until this is fixed, so the form is not shown.</p>
-<div class="problem"><code><!--message--></code></div>
-<h2>What this vendor needs</h2>
-<!--vendors-->
-<p>Correct the setting on the <a href="/settings">Settings page</a>. A save
-that passes starts the engine with no restart. A variable of the process
-environment changes only at a restart: set it, then <b>restart the app</b> with
-<code>uv run python webapp/main.py</code>.</p>
-<p>The full setup is <code>docs/First-Run.md</code> step 2; the vendor tables are
-in <code>docs/Configuration.md</code>, under "Models and vendors".</p>
-</body></html>
-"""
+_DIAGNOSTIC_PAGE = (Path(__file__).parent / "diagnostic.html").read_text(
+    encoding="utf-8"
 )
 
 
