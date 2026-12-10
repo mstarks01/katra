@@ -9682,6 +9682,23 @@ def test_a_refused_change_asks_for_the_login_and_then_passes(account_pages):
     assert page.input_value("#team-name") == ""
 
 
+def test_a_full_team_shows_the_refused_add_on_its_row(account_pages):
+    """The store refuses an add to a Team that holds ``MAX_TEAM_MEMBERS``
+    accounts, and the row of the Team shows the refusal with the limit."""
+    from katra.account_model import MAX_TEAM_MEMBERS
+    from tests.factories import in_thread, seed_members, seed_teams
+
+    page, _, accounts = account_pages
+    in_thread(seed_teams(accounts, 1))
+    in_thread(seed_members(accounts, "seed-0", MAX_TEAM_MEMBERS))
+    page.goto("/accounts?tab=teams")
+    page.get_by_role("button", name="Add").click()
+    problem = page.locator("#team-problem-seed-0")
+    problem.wait_for()
+    assert f"at most {MAX_TEAM_MEMBERS} accounts" in problem.inner_text()
+    assert page.locator("#teams-problem").is_hidden()
+
+
 def test_a_dialog_write_sent_again_after_the_confirm_shows_its_refusal(
     account_pages,
 ):
