@@ -118,7 +118,7 @@ from katra.store_settings import (
     StoreConfigError,
     holds_password,
 )
-from katra.vendors import VENDOR_NAMES, VENDORS
+from katra.vendors import VENDOR_NAMES, VENDORS, VendorName
 from webapp.settings_page import (
     EXAMPLES,
     IAM_SETUP,
@@ -557,7 +557,7 @@ def _controls() -> dict[str, Mapping[str, object]]:
     }
 
 
-def _vendor_names() -> dict[str, str]:
+def _vendor_names() -> dict[VendorName, str]:
     """The display name of each vendor, keyed by its registry name."""
     return {vendor: VENDORS[vendor].display_name for vendor in VENDOR_NAMES}
 

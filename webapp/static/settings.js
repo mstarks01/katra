@@ -341,7 +341,7 @@ function control(row) {
   if (row.secret) return keyControl(row);
   if (row.switch) return flagSwitch(row);
   if (row.source === "process" && row.mark === "changes") return lockedControl(row);
-  if (!editable(row)) return row.value == null ? h("span", { class: "not-set" }, "Not set") : h("code", {}, optionText(row, row.value));
+  if (!editable(row)) return row.value == null ? h("span", { class: "not-set" }, "Not set") : h(row.labels ? "span" : "code", {}, optionText(row, row.value));
   if (takesNoLevel(row)) return noLevelControl(row);
   if (row.options) return choiceControl(row);
   if (row.numeric) return numberControl(row);
@@ -362,9 +362,9 @@ function modelNote(row) {
 // The words of a value: a switch says on or off, and a choice of a vendor
 // shows the vendor's display name (`labels`). The value itself stays the
 // registry name.
-const optionText = (row, value) => row.labels?.[value] ?? value;
+const optionText = (row, value) => (row.labels && Object.hasOwn(row.labels, value) ? row.labels[value] : value);
 const shownText = (row, value) => (row.switch ? onOff(value) : value == null ? "Not set" : optionText(row, value));
-const vendorName = (vendor) => SETTINGS.vendor_names[vendor] ?? vendor;
+const vendorName = (vendor) => (Object.hasOwn(SETTINGS.vendor_names, vendor) ? SETTINGS.vendor_names[vendor] : vendor);
 
 // What a row says of its value beside its control, by the source of the value
 // (settings_view.ValueOrigin). A default or shipped value takes no tag, except
@@ -914,13 +914,6 @@ function changeText(row, value, keyChange) {
   return `${row.label}: ${valueText(row, row.value)} → ${valueText(row, value === null ? row.shipped : value)}`;
 }
 
-// The words of a stored key that a save deletes (settings_save.Deletion). A
-// key with a vendor is the key of a vendor that no tier and no override uses
-// after the save.
-const deletionText = (item) => (item.vendor
-  ? `No tier and no override uses ${item.vendor_name} after this save, so the save deletes the saved ${item.label}.`
-  : `The save deletes the saved ${item.label}.`);
-
 // The confirmation of a save that the check passed: each change with its old
 // and its new value, and beside it the effect that the check found; then each
 // stored key that the save deletes, which the person ticks before the save
@@ -937,7 +930,7 @@ function confirmSave(sentChanges, sentRemovals, checked) {
     title: items.length === 1 ? "Save 1 change?" : `Save ${items.length} changes?`,
     body: "Each change shows its value now and its value after the save.",
     details: [h("ul", { class: "save-changes-list" }, items),
-      deletes ? h("ul", { class: "save-deletions" }, checked.deletions.map((item) => h("li", { class: "warning" }, deletionText(item)))) : null].filter(Boolean),
+      deletes ? h("ul", { class: "save-deletions" }, checked.deletions.map((item) => h("li", { class: "warning" }, item.words))) : null].filter(Boolean),
     checks: checked.deletions.map((item) => `Delete the saved ${item.label}`),
     final: deletes ? "You cannot undo the deletion of a key." : "",
     action: deletes ? "Save and delete" : "Save",

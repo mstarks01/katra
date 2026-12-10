@@ -789,14 +789,9 @@ def framework_display_name(framework: str) -> str:
     """The name a page shows for ``framework``: its package's display name, or
     the name itself where this build carries no such package, such as in a
     stored row that names a framework this build does not carry."""
-    return next(
-        (
-            package.display_name
-            for name, package in PACKAGES.items()
-            if name == framework
-        ),
-        framework,
-    )
+    if framework not in PACKAGES:
+        return framework
+    return PACKAGES[cast(FrameworkName, framework)].display_name
 
 
 def check_unit(framework: str, unit_id: str) -> None:

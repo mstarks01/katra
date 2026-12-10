@@ -104,7 +104,7 @@ def corpus_model(case_id: str) -> SystemModel:
 
 
 def test_the_shipped_package_passes_the_gate():
-    """A second package earns no exemption: the same gate, the same sixteen members."""
+    """A second package earns no exemption: the same gate, the same seventeen members."""
     validate_package(ASVS, ASVS_ROOT)
 
 

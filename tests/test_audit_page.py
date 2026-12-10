@@ -155,7 +155,7 @@ class TestTheList:
             "restriction_removed",
             "Framework Restriction removed",
         )
-        assert shown["framework"] == PACKAGES["asvs"].display_name
+        assert shown["framework_name"] == PACKAGES["asvs"].display_name
 
     @pytest.mark.parametrize(
         "query",

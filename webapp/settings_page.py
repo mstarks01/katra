@@ -432,14 +432,14 @@ def _model_settings() -> list[tuple[str, Setting]]:
     return entries
 
 
-def _credential_label(vendor: str, stem: str) -> str:
-    """The label of a credential variable of ``vendor``, a display name, by
+def _credential_label(display_name: str, stem: str) -> str:
+    """The label of a credential variable of the vendor ``display_name``, by
     the stem that the vendor's prefix leaves: ``OpenAI`` and ``API_KEY`` give
     ``OpenAI API key``, and ``Amazon Bedrock`` and ``REGION`` give ``Amazon
     Bedrock region``. A name that ends in "API" says it one time."""
     if stem == "API_KEY":
-        return f"{vendor.removesuffix(' API')} API key"
-    return f"{vendor} {stem.replace('_', ' ').lower()}"
+        return f"{display_name.removesuffix(' API')} API key"
+    return f"{display_name} {stem.replace('_', ' ').lower()}"
 
 
 def _credential_settings() -> list[tuple[str, Setting]]:

@@ -54,7 +54,7 @@
   // Framework Restriction record names.
   const target = (row) => {
     if (row.target_kind) return `${row.target_kind} ${row.target_id ?? ""}`;
-    return row.framework ? `Framework ${row.framework}` : "";
+    return row.framework_name ? `Framework ${row.framework_name}` : "";
   };
 
   const line = (row) => {

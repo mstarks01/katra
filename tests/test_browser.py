@@ -10222,9 +10222,10 @@ def test_one_save_confirms_both_kinds_of_change_and_writes_them(page):
     assert dialog.locator("h2").inner_text() == "Save 2 changes?"
     lines = dialog.locator("li").all_inner_texts()
     assert f"{PACKAGES[dropped].display_name}: Carried → Not carried" in lines
-    assert any(line.startswith(f"{kept}: Every account → Only ") for line in lines), (
-        lines
-    )
+    assert any(
+        line.startswith(f"{PACKAGES[kept].display_name}: Every account → Only ")
+        for line in lines
+    ), lines
     dialog.get_by_role("button", name="Save").click()
     page.locator("#save-status").get_by_text("Saved.").wait_for()
     assert page.locator("#save-bar").is_hidden()

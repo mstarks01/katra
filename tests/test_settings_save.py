@@ -918,8 +918,8 @@ class TestTheCheck:
             {
                 "variable": ANTHROPIC,
                 "label": "Anthropic API key",
-                "vendor": "anthropic",
-                "vendor_name": "Anthropic",
+                "words": "No tier and no override uses Anthropic after this save,"
+                " so the save deletes the saved Anthropic API key.",
             }
         ]
 
@@ -1006,7 +1006,9 @@ class TestTheCheck:
             assert refused.status_code == 422, refused.text
             [error] = refused.json()["errors"]
             assert error["key"] == "credentials.gemini.api_key"
-            assert "no tier and no override uses gemini" in error["message"]
+            assert (
+                "no tier and no override uses Gemini Developer API" in error["message"]
+            )
             assert NEW_KEY not in refused.text
         stored = app.stored()
         assert stored.revision == 1

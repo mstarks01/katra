@@ -221,10 +221,6 @@
     el("save-bar").hidden = false;
   }
 
-  // The words of a stored key that a save deletes (settings_save.Deletion).
-  const deletionText = (item) => (item.vendor
-    ? `No tier and no override uses ${item.vendor_name} after this save, so the save deletes the saved ${item.label}.`
-    : `The save deletes the saved ${item.label}.`);
 
   // The confirmation of a save that the check passed: each change with its
   // value now and after the save. The check gives the audience now of each
@@ -240,7 +236,7 @@
       title: items.length === 1 ? "Save 1 change?" : `Save ${items.length} changes?`,
       body: "Each change shows its value now and its value after the save. The changes save together, or none of them saves.",
       details: [h("ul", { class: "save-changes-list" }, items),
-        deletes ? h("ul", {}, checked.deletions.map((item) => h("li", { class: "warning" }, deletionText(item)))) : null].filter(Boolean),
+        deletes ? h("ul", {}, checked.deletions.map((item) => h("li", { class: "warning" }, item.words))) : null].filter(Boolean),
       checks: checked.deletions.map((item) => `Delete the saved ${item.label}`),
       final: deletes ? "You cannot undo the deletion of a key." : "",
       action: deletes ? "Save and delete" : "Save",
