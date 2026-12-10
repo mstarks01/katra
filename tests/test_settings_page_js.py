@@ -50,7 +50,7 @@ const settings = { revision: 1, rows, modes: { anthropic: ["api_key"], openai: [
   ...__PAGE__ };
 const ids = Object.fromEntries([
   "settings", "settings-sections", "model-lists", "settings-search", "changes-list", "change-count",
-  "save-bar", "save-changes", "discard-changes", "save-errors", "save-status", "no-match",
+  "save-dock", "save-bar", "save-changes", "discard-changes", "save-errors", "save-status", "no-match",
   "engine-error", "unknown-lines", "main",
 ].map((id) => [id, new Node(id)]));
 ids.settings.textContent = JSON.stringify(settings);

@@ -198,6 +198,18 @@ def confirmation(page):
     return dialog
 
 
+def in_view(page, selector: str) -> bool:
+    """Whether the element of ``selector`` is shown and lies inside the
+    window."""
+    return page.evaluate(
+        """(selector) => {
+            const box = document.querySelector(selector).getBoundingClientRect();
+            return box.height > 0 && box.top >= 0 && box.bottom <= innerHeight;
+        }""",
+        selector,
+    )
+
+
 def save_settings(page) -> str:
     """Click "Check and save" on the Settings page, tick each key that the
     confirmation says the save deletes, and confirm the save. The text of the
@@ -2285,6 +2297,46 @@ def test_a_settings_save_that_deletes_a_key_waits_for_its_confirmation(
     after = stored(store)
     assert "KATRA_ANTHROPIC_API_KEY_FILE" not in after.ciphertexts
     assert after.values["KATRA_MODEL_STRONG_VENDOR"] == "vertex"
+
+
+def test_a_settings_save_from_the_vertex_rows_shows_its_status_in_view(
+    browser, tmp_path
+):
+    """A save that passes hides the save bar, and the page shows "Saved" in
+    the window: the save dock at the bottom of the window holds it, also
+    after a save from the Vertex AI rows low on the page."""
+    from tests.test_settings_env import hand_written, settings_app, stored
+
+    rows = hand_written(
+        KATRA_MODEL_STRONG_VENDOR="anthropic",
+        KATRA_MODEL_STRONG_MODEL="claude-opus-5",
+    )
+    del rows["KATRA_VERTEX_PROJECT"], rows["KATRA_VERTEX_LOCATION"]
+    app, store = settings_app(tmp_path, rows)
+    for url in serve(app):
+        page, errors = opened(browser, url + "/settings")
+        page.wait_for_selector('[data-key="tiers.strong.vendor"] select')
+        page.select_option('[data-key="tiers.strong.vendor"] select', "vertex")
+        page.fill('[data-key="tiers.strong.model"] input', "gemini-2.5-pro")
+        for key, value in (
+            ("credentials.vertex.project", "my-project-123"),
+            ("credentials.vertex.location", "us-central1"),
+        ):
+            page.fill(f'[data-key="{key}"] input', value)
+            page.press(f'[data-key="{key}"] input', "Tab")
+        scrolled = page.evaluate("() => scrollY")
+        save_settings(page)
+        page.wait_for_selector("#save-status", state="visible")
+        shown = in_view(page, "#save-status")
+        said = page.inner_text("#save-status")
+        bar_hidden = page.locator("#save-bar").is_hidden()
+        page.close()
+    assert errors == [], f"the settings page raised: {errors}"
+    assert scrolled > 0
+    assert bar_hidden
+    assert said.startswith("Saved.")
+    assert shown
+    assert stored(store).values["KATRA_VERTEX_PROJECT"] == "my-project-123"
 
 
 def test_a_link_in_the_save_bar_brings_its_row_above_the_bar_on_a_phone(
@@ -10745,6 +10797,8 @@ def test_one_save_confirms_both_kinds_of_change_and_writes_them(page):
     card.get_by_label("Only some Teams and accounts").check()
     card.get_by_role("button", name="Add", exact=True).click()
     assert page.locator("#change-count").inner_text() == "2 unsaved changes"
+    page.set_viewport_size({"width": 390, "height": 600})
+    page.evaluate("() => window.scrollTo(0, document.body.scrollHeight)")
     page.click("#save-changes")
     dialog = confirmation(page)
     assert dialog.locator("h2").inner_text() == "Save 2 changes?"
@@ -10757,6 +10811,7 @@ def test_one_save_confirms_both_kinds_of_change_and_writes_them(page):
     dialog.get_by_role("button", name="Save").click()
     page.locator("#save-status").get_by_text("Saved.").wait_for()
     assert page.locator("#save-bar").is_hidden()
+    assert in_view(page, "#save-status")
     page.reload()
     page.wait_for_selector("#frameworks section")
     page.wait_for_load_state("networkidle")
@@ -11393,11 +11448,14 @@ def test_the_session_timeouts_save_through_the_confirmation(page):
     page.get_by_role("button", name="Undo: Idle timeout").click()
     assert page.locator("#save-bar").is_hidden()
     field.fill("15")
+    page.set_viewport_size({"width": 390, "height": 600})
+    page.evaluate("() => window.scrollTo(0, document.body.scrollHeight)")
     page.click("#save-changes")
     dialog = confirmation(page)
     lines = dialog.locator("li").all_inner_texts()
     dialog.get_by_role("button", name="Save").click()
     page.locator("#save-status").get_by_text("Saved.").wait_for()
+    status_shown = in_view(page, "#save-status")
     page.reload()
     field.wait_for()
     page.wait_for_load_state("networkidle")
@@ -11414,6 +11472,7 @@ def test_the_session_timeouts_save_through_the_confirmation(page):
     assert state[:2] == ["Unsaved", "Was"]
     assert lines == ["Idle timeout: the default, 60 minutes → 15 minutes"]
     assert saved == "15"
+    assert status_shown
     assert "sessions" not in sections
     assert "/settings#sessions" not in menu
     assert "/sign-in" in menu

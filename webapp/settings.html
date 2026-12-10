@@ -6,7 +6,7 @@
 <title>Settings · Katra</title>
 <script nonce="__CSP_NONCE__"><!--theme--></script>
 <style nonce="__CSP_NONCE__"><!--workspace_style-->
-  html { scroll-padding-bottom:var(--save-bar-height, 0px); }
+  html { scroll-padding-bottom:var(--save-dock-height, 0px); }
   .settings-head { display:flex; justify-content:space-between; align-items:flex-end; gap:16px; flex-wrap:wrap; }
   .settings-find { width:20rem; max-width:100%; }
   .settings-find input { width:100%; }
@@ -70,7 +70,9 @@
   .setting .hint, .tier-grid .hint { display:block; margin-top:4px; }
   .field-error { display:block; margin-top:4px; color:var(--error); }
   .saved { border:1px solid var(--line); border-radius:8px; padding:8px 12px; margin-top:12px; }
-  .save-bar { position:sticky; bottom:0; z-index:2; margin-top:24px; padding:12px 0; background:var(--canvas);
+  .save-dock { position:sticky; bottom:0; z-index:2; display:flow-root; background:var(--canvas); }
+  .save-dock > .saved { margin-bottom:12px; }
+  .save-bar { margin-top:24px; padding:12px 0; background:var(--canvas);
     border-top:1px solid var(--line); box-shadow:0 -4px 12px rgb(0 0 0 / 6%); }
   .save-bar-row { display:flex; align-items:center; gap:8px 16px; flex-wrap:wrap; }
   .save-bar-row > b { white-space:nowrap; }
@@ -112,18 +114,20 @@
       <!--banners-->
       <div id="engine-error" class="problem" role="alert" hidden></div>
       <div id="unknown-lines" class="problem" role="alert" hidden></div>
-      <div id="save-status" class="saved" role="status" hidden></div>
       <p id="no-match" class="hint" hidden>No setting matches the search.</p>
       <div id="settings-sections"></div>
       <div id="model-lists"></div>
-      <div id="save-bar" class="save-bar" role="region" aria-label="Unsaved changes" hidden>
-        <div class="save-bar-row">
-          <b id="change-count"></b>
-          <ul id="changes-list"></ul>
-          <button type="button" id="discard-changes">Discard</button>
-          <button type="button" id="save-changes" class="primary">Check and save</button>
+      <div id="save-dock" class="save-dock">
+        <div id="save-status" class="saved" role="status" hidden></div>
+        <div id="save-bar" class="save-bar" role="region" aria-label="Unsaved changes" hidden>
+          <div class="save-bar-row">
+            <b id="change-count"></b>
+            <ul id="changes-list"></ul>
+            <button type="button" id="discard-changes">Discard</button>
+            <button type="button" id="save-changes" class="primary">Check and save</button>
+          </div>
+          <div id="save-errors" class="problem" role="alert" hidden></div>
         </div>
-        <div id="save-errors" class="problem" role="alert" hidden></div>
       </div>
     </main>
   </div>

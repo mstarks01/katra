@@ -1479,7 +1479,9 @@ login in the last 15 minutes, and it writes an Audit Record.
 Change a value, and the save bar shows at the bottom of the window. It names
 each unsaved change as a link to its row, and the Settings menu shows the count
 of unsaved changes of each section. The bar shows only while a change waits.
-A row that a link or the focus reaches stops above the bar.
+A row that a link or the focus reaches stops above the bar. After a save, the
+message "Saved" shows at the bottom of the window, where the bar was. The
+Sign-in and Frameworks pages show their "Saved" message in the same place.
 "Discard" drops each change. "Reset to shipped" on a value from this page
 deletes its row, so the shipped value applies again. A value from the process
 environment cannot change here: unset the variable first.

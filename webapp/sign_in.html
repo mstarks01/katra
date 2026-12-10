@@ -6,7 +6,7 @@
 <title>Sign-in · Katra</title>
 <script nonce="__CSP_NONCE__"><!--theme--></script>
 <style nonce="__CSP_NONCE__"><!--workspace_style-->
-  html { scroll-padding-bottom:var(--save-bar-height, 0px); }
+  html { scroll-padding-bottom:var(--save-dock-height, 0px); }
   .lead { color:var(--muted); font-size:13px; margin:6px 0 0; max-width:70ch; }
   .sign-in-section { padding-top:32px; scroll-margin-top:16px; }
   .sign-in-section > h2 { font-size:17px; margin:0; }
@@ -49,7 +49,9 @@
     text-decoration:underline; text-underline-offset:3px; }
   .link-button:hover { background:none; }
   .saved { border:1px solid var(--line); border-radius:8px; padding:8px 12px; margin-top:12px; }
-  .save-bar { position:sticky; bottom:0; z-index:2; margin-top:24px; padding:12px 0; background:var(--canvas);
+  .save-dock { position:sticky; bottom:0; z-index:2; display:flow-root; background:var(--canvas); }
+  .save-dock > .saved { margin-bottom:12px; }
+  .save-bar { margin-top:24px; padding:12px 0; background:var(--canvas);
     border-top:1px solid var(--line); box-shadow:0 -4px 12px rgb(0 0 0 / 6%); }
   .save-bar-row { display:flex; align-items:center; gap:8px 16px; flex-wrap:wrap; }
   .save-bar-row > b { white-space:nowrap; }
@@ -149,17 +151,19 @@
         <h2 id="sessions-heading">Sessions</h2>
         <p class="lead">How long a session of the web app lasts.</p>
         <div id="sessions-problem" class="problem" role="alert" hidden></div>
-        <div id="save-status" class="saved" role="status" hidden></div>
         <div id="timeouts"></div>
       </section>
-      <div id="save-bar" class="save-bar" role="region" aria-label="Unsaved changes" hidden>
-        <div class="save-bar-row">
-          <b id="change-count"></b>
-          <ul id="changes-list"></ul>
-          <button type="button" id="discard-changes">Discard</button>
-          <button type="button" id="save-changes" class="primary">Check and save</button>
+      <div id="save-dock" class="save-dock">
+        <div id="save-status" class="saved" role="status" hidden></div>
+        <div id="save-bar" class="save-bar" role="region" aria-label="Unsaved changes" hidden>
+          <div class="save-bar-row">
+            <b id="change-count"></b>
+            <ul id="changes-list"></ul>
+            <button type="button" id="discard-changes">Discard</button>
+            <button type="button" id="save-changes" class="primary">Check and save</button>
+          </div>
+          <div id="save-errors" class="problem" role="alert" hidden></div>
         </div>
-        <div id="save-errors" class="problem" role="alert" hidden></div>
       </div>
     </main>
   </div>
