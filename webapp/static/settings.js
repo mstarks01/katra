@@ -142,8 +142,9 @@ function textControl(row) {
   const input = h("input", attrs);
   input.addEventListener("input", () => change(row, input.value));
   // A model decides what its tier's thinking row offers, so a finished edit
-  // draws the page again.
-  if (suggests(row)) input.addEventListener("change", () => fill());
+  // draws the page again: at once on Enter, and after the focus moves on Tab
+  // or a click, so that the draw keeps the control that now has the focus.
+  if (suggests(row)) input.addEventListener("change", () => (document.activeElement === input ? fill() : setTimeout(fill)));
   return input;
 }
 
@@ -378,13 +379,13 @@ const sources = {
 };
 
 function resetButton(row) {
-  const button = h("button", { type: "button", class: "link-button", "aria-label": `Reset to shipped: ${row.label}` }, "Reset to shipped");
+  const button = h("button", { type: "button", class: "link-button", id: `reset-${idOf(row.key)}`, "aria-label": `Reset to shipped: ${row.label}` }, "Reset to shipped");
   button.addEventListener("click", () => changeAndDraw(row, null));
   return button;
 }
 
 function undoButton(row) {
-  const button = h("button", { type: "button", class: "link-button", "aria-label": `Undo: ${row.label}` }, "Undo");
+  const button = h("button", { type: "button", class: "link-button", id: `undo-${idOf(row.key)}`, "aria-label": `Undo: ${row.label}` }, "Undo");
   button.addEventListener("click", () => {
     changes.delete(row.key);
     invalidNumbers.delete(row.key);
@@ -516,11 +517,16 @@ function certifiedWarning(part) {
 function closedPanel(part, summary = part.summary) {
   const details = h("details", { class: "advanced", "data-part": part.id }, h("summary", {}, part.title, h("small", {}, summary)));
   details.open = openParts.has(part.id) || partRows(part).some((row) => rowErrors.has(row.key));
-  details.addEventListener("toggle", () => {
+  const keep = (open) => {
     if (currentFilter()) return;
-    if (details.open) openParts.add(part.id);
+    if (open) openParts.add(part.id);
     else openParts.delete(part.id);
-  });
+  };
+  // A click on the summary records the choice before the browser opens the
+  // panel, so a draw in the next task keeps it. The toggle event, one task
+  // later, also records an open by the browser's find in page.
+  details.firstChild.addEventListener("click", () => keep(!details.open));
+  details.addEventListener("toggle", () => keep(details.open));
   details.append(h("div", { class: "advanced-body" }, certifiedWarning(part)));
   return details;
 }
@@ -664,7 +670,7 @@ function runsOnControl(node) {
     const where = rowOf(node.vendor_key).source === "process" ? "The process environment sets this override." : "The model tier file sets this override.";
     return [h("span", {}, label(true)), hint(where)];
   }
-  const select = h("select", { "aria-label": `${node.node} runs on` },
+  const select = h("select", { id: `runs-on-${node.node}`, "aria-label": `${node.node} runs on` },
     [false, true].map((override) => h("option", override === now ? { value: String(override), selected: "" } : { value: String(override) }, label(override))));
   select.addEventListener("change", () => {
     const override = select.value === "true";
@@ -683,6 +689,7 @@ function runsOnControl(node) {
     chosenOverrides.delete(node.node);
     panel();
     fill();
+    document.getElementById(select.id)?.focus();
   });
   return [select, h("div", { class: "setting-state" }, h("span", { class: "chip changed" }, "Unsaved"), h("span", {}, `Was ${label(saved)}`), undo)];
 }
@@ -746,8 +753,23 @@ function modelLists() {
 
 const currentFilter = () => document.getElementById("settings-search").value.toLowerCase();
 
+// A draw replaces each control, so the focus goes back to the new control of
+// the same id, and a text field keeps its caret.
+function focusPlace() {
+  const focused = document.activeElement;
+  if (!focused?.id || !document.getElementById("settings-sections").contains(focused)) return null;
+  return { id: focused.id, start: focused.selectionStart, end: focused.selectionEnd };
+}
+function focusAgain(place) {
+  const control = place && document.getElementById(place.id);
+  if (!control) return;
+  control.focus();
+  if (place.start != null && control.selectionStart != null) control.setSelectionRange(place.start, place.end);
+}
+
 // Draw each section and its parts, then apply the search.
 function fill() {
+  const place = focusPlace();
   stateLines.clear();
   numberFields.clear();
   searchable = [];
@@ -766,6 +788,7 @@ function fill() {
   });
   document.getElementById("settings-sections").replaceChildren(...sections);
   search(sections);
+  focusAgain(place);
 }
 
 // The search hides each block that does not match, and each section with no
