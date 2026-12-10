@@ -1799,9 +1799,12 @@ def test_an_override_starts_with_no_pair_where_its_tier_has_none(browser, tmp_pa
         runs_on = page.get_by_label("critic/stride runs on", exact=True).input_value()
         vendor = page.get_by_label("critic/stride vendor", exact=True).input_value()
         model = page.get_by_label("critic/stride model", exact=True).input_value()
+        state = page.locator('tr[data-node="critic/stride"] td').first.inner_text()
+        bar_hidden = page.locator("#save-bar").is_hidden()
         page.close()
     assert errors == [], f"the settings page raised: {errors}"
     assert (runs_on, vendor, model) == ("true", "", "")
+    assert "Unsaved" not in state and bar_hidden
 
 
 def test_the_settings_page_saves_resets_and_refuses_a_stale_tab(browser, tmp_path):

@@ -681,7 +681,7 @@ function runsOnControl(node) {
   const now = runsOnOverride(node);
   const saved = savedOverride(node);
   if (fixedOverride(node)) {
-    const where = rows.some((row) => row.source === "process") ? "The process environment sets this override." : "The model tier file sets this override.";
+    const where = rowOf(node.vendor_key).source === "process" ? "The process environment sets this override." : "The model tier file sets this override.";
     return [h("span", {}, label(true)), hint(where)];
   }
   const select = h("select", { "aria-label": `${node.node} runs on` },
@@ -694,7 +694,9 @@ function runsOnControl(node) {
     rows.forEach((row, at) => change(row, override ? pending(tier[at]) ?? "" : null));
     fill();
   });
-  if (now === saved) return select;
+  // A choice of "An override" with no pair to start from changes no row yet,
+  // so it is not an unsaved change.
+  if (now === saved || !rows.some((row) => changes.has(row.key))) return select;
   const undo = h("button", { type: "button", class: "link-button", "aria-label": `Undo: ${node.node} runs on` }, "Undo");
   undo.addEventListener("click", () => {
     for (const row of rows) changes.delete(row.key);

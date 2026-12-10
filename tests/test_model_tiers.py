@@ -32,6 +32,7 @@ from katra.model_tiers import (
     lane_key,
     load_model_tiers,
     node_env_vars_for,
+    tier_key,
     tiers_in_use,
     validate_model_string,
 )
@@ -539,7 +540,7 @@ class TestNodeVariables:
         assert on_both.review_independence == "distinct_source_vendor"
 
     def test_each_node_but_a_re_ask_and_a_lane_has_its_own_pair(self):
-        re_asks = {f"recritic/{name}" for name in FRAMEWORK_NAMES}
+        re_asks = {tier_key("recritic", name) for name in FRAMEWORK_NAMES}
         assert set(VARIABLE_OVERRIDE_NODES) == set(LLM_NODES) - re_asks
         pairs = [
             var for node in VARIABLE_OVERRIDE_NODES for var in node_env_vars_for(node)

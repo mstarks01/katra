@@ -219,7 +219,7 @@ review_independence = "shared"
 #   analyze/<framework>, critic/<framework>
 #   analyze/<framework>/<lane>   a lane the framework declares
 #
-# Each key but a lane key also has a variable pair, which the Settings page
+# Each key except a lane key also has a variable pair, which the Settings page
 # sets too: KATRA_MODEL_NODE_<NODE>_VENDOR and _MODEL, where <NODE> is the key
 # in capitals with `_` for `/` (KATRA_MODEL_NODE_CRITIC_STRIDE_VENDOR). The
 # pair has priority over the table here, as a tier pair does. A lane override is set

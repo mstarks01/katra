@@ -938,9 +938,10 @@ def _apply_env_overrides(raw: dict[str, object], env: Mapping[str, str]) -> None
     is reported even when the file selects nothing — which, since nothing is
     selected by default, is the state a deployment configured purely by
     environment starts from. A ``tiers`` or a ``nodes`` table absent from the
-    file is created empty here for the same reason: ``_VENDOR`` + ``_MODEL`` together are a
-    complete selection, and requiring a file edit to make them land would mean
-    no deployment could configure itself from the environment alone.
+    file is created empty here for the same reason: ``_VENDOR`` + ``_MODEL``
+    together are a complete selection, and requiring a file edit to make them
+    land would mean no deployment could configure itself from the environment
+    alone.
     """
     known = env_variables()
     retired = sorted(var for var in env if is_retired_review_variable(var))
