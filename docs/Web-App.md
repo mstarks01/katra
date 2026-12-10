@@ -1351,8 +1351,9 @@ restriction.
 Settings menu opens each section. The search field filters the rows of all
 sections, and it opens each closed panel that holds a match. The page serves
 also when the engine does not build. On a new install, a note at the top of
-Models gives the steps of the setup. After a failure, a banner shows the
-loader's message. `SECTIONS` and `PARTS` in `webapp/settings_page.py` give the order
+Models gives the steps of the setup. After a failure, a banner says what
+failed, as the diagnostic page does, and links to the place of the repair.
+The loader's message is in a closed disclosure. `SECTIONS` and `PARTS` in `webapp/settings_page.py` give the order
 and the parts of each section, and each setting names its part.
 
 - **Models** has one column for each tier, with the lines Vendor, Model and

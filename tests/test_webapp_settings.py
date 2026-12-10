@@ -753,6 +753,10 @@ class TestAnEngineThatDoesNotBuild:
 
         assert data["engine"] == "failed"
         assert data["error"]
+        assert data["failure"] == {
+            "words": "A setting does not load.",
+            "place": {"words": "the Settings page", "path": "/settings"},
+        }
 
     def test_a_built_engine_shows_no_banner(self, tmp_path):
         client = client_for(tmp_path, hand_written())

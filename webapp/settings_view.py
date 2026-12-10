@@ -225,7 +225,6 @@ def settings_view(
     stored: StoredSettings,
     keys: LoadedKeys,
     engine: CellShape,
-    error: ConfigError | None,
     warned: frozenset[str],
 ) -> dict[str, Any]:
     """The page's data: the rows, each with its section and its part, the
@@ -234,8 +233,7 @@ def settings_view(
     by part (``grids``), the key of "Require a certified configuration"
     (``certified_row``), the keys of the shown store rows and network
     rows (``environment_shown``), the stored rows that this version does not read, the
-    state of the engine (``engine``), the error of an engine that failed,
-    the reset of the lost secrets (``reset``), the modes of
+    state of the engine (``engine``), the reset of the lost secrets (``reset``), the modes of
     each vendor, the keys of the rows that choose a tier's vendor
     (``vendor_rows``), the vendors that the lane overrides select
     (``lane_vendors``), the row of each LLM node (``nodes``), the node that
@@ -297,7 +295,6 @@ def settings_view(
         rows.append(row)
     return {
         "engine": engine,
-        "error": str(error) if engine == "failed" and error is not None else None,
         "revision": stored.revision,
         "unknown": [{"key": var} for var in sorted(stored.values) if var not in page],
         "reset": _reset(stored) if lost_secrets(stored, keys) else None,

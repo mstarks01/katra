@@ -26,7 +26,13 @@ from webapp.page import (
     response,
     script_json,
 )
-from webapp.settings_page import FRAMEWORKS_PATH, SECTIONS, SIGN_IN_PATH
+from webapp.settings_page import (
+    FRAMEWORKS_PATH,
+    SECTIONS,
+    SIGN_IN_PATH,
+    section_path,
+    section_place,
+)
 
 #: An administration page calls its own JSON routes, such as
 #: ``/accounts/list`` and the routes that make a Machine Account.
@@ -49,7 +55,7 @@ ADMIN_MENU: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = (
     (
         "Deployment",
         tuple(
-            (section.heading, f"/settings#{name}") for name, section in SECTIONS.items()
+            (section.heading, section_path(name)) for name, section in SECTIONS.items()
         ),
     ),
     (
@@ -92,7 +98,7 @@ def admin_menu(current: str | None) -> str:
 def admin_banners(
     timeouts: SessionTimeouts,
     *,
-    engine: CellShape,
+    engine: CellShape | None,
     audit_break: int | None,
     pending_sources: int,
 ) -> str:
@@ -102,7 +108,7 @@ def admin_banners(
     ``audit_break`` changed or missing (ADR 0145), and one while a new
     identity source waits for its test login, with the one action that keeps
     it (a Pending Change, ADR 0144). The Settings page shows the error of the
-    state of the engine itself, so it gives ``"ready"``."""
+    state of the engine itself, so it gives ``None``."""
     banners = []
     if pending_sources:
         banners.append(
@@ -124,9 +130,10 @@ def admin_banners(
             " page</a>."
         )
     if engine == "no_vendor":
+        words, path = section_place("models")
         banners.append(
             "Katra has no model yet. Choose a vendor and a model for each tier"
-            ' in <a href="/settings#models">Models on the Settings page</a>.'
+            f' in <a href="{path}">{words}</a>.'
         )
     if engine == "failed":
         banners.append(
@@ -149,7 +156,7 @@ def _minutes(span: timedelta) -> int:
     return int(span.total_seconds()) // 60
 
 
-async def page_banners(gate: Access, *, engine: CellShape) -> str:
+async def page_banners(gate: Access, *, engine: CellShape | None) -> str:
     """The banners of an administration page (:func:`admin_banners`), from the
     session timeouts, the last audit chain check and the identity sources that
     the guard reads."""

@@ -2251,6 +2251,10 @@ def test_a_failed_deployment_shows_the_diagnostic_with_the_message_closed(
         page.locator("details.error-message summary").click()
         opened_message = page.locator("details.error-message pre").is_visible()
         sidebar = page.locator("#logout").count()
+        page.click("#repair")
+        page.wait_for_selector("#engine-error #repair")
+        banner = page.locator("#engine-error").inner_text()
+        banner_closed = page.locator("#engine-error details code").is_hidden()
         page.close()
     assert errors == [], f"the page raised: {errors}"
     assert heading == "Katra is not ready"
@@ -2258,6 +2262,8 @@ def test_a_failed_deployment_shows_the_diagnostic_with_the_message_closed(
     assert repair == "/settings#models"
     assert closed and opened_message
     assert sidebar == 1
+    assert banner.startswith("Katra is not ready. The model settings do not load.")
+    assert banner_closed
 
 
 def test_a_save_that_selects_the_models_links_to_the_analysis_form(browser, tmp_path):

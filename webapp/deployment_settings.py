@@ -66,6 +66,7 @@ from webapp.settings_save import (
     SaveOutcome,
     SaveRefused,
     apply_save,
+    build_failure,
     check_save,
     parse_save,
 )
@@ -355,20 +356,26 @@ class DeploymentSettings:
 
     async def page_data(self, role: Role) -> dict[str, Any]:
         """The data of the Settings page for a caller of ``role``, with the
-        state of the cell, and its error in a banner where the Deployment did
-        not build,
-        and the note of each row that :meth:`warned` names."""
+        state of the cell and the note of each row that :meth:`warned` names.
+        Where the Deployment failed, the banner shows what failed and the
+        place of its repair (``failure``, from
+        :func:`~webapp.settings_save.build_failure`) and the message of the
+        error (``error``)."""
         warned = await self.warned(role)
         stored = await self._rows.read()
-        return await asyncio.to_thread(
-            settings_view,
-            self._process_env,
-            stored,
-            self._keys,
-            self._cell.shape(),
-            self._cell.error(),
-            warned,
+        engine = self._cell.shape()
+        data = await asyncio.to_thread(
+            settings_view, self._process_env, stored, self._keys, engine, warned
         )
+        error = self._cell.error()
+        if engine != "failed" or error is None:
+            return data | {"error": None, "failure": None}
+        words, place = build_failure(error)
+        failure = {
+            "words": words,
+            "place": None if place is None else {"words": place[0], "path": place[1]},
+        }
+        return data | {"error": str(error), "failure": failure}
 
 
 def unsaved_answer(outcome: SaveConflict | SaveRefused) -> JSONResponse:
@@ -525,7 +532,7 @@ def add_settings_routes(
                         "settings.js",
                     ),
                     settings=script_json(data),
-                    banners=await page_banners(gate, engine="ready"),
+                    banners=await page_banners(gate, engine=None),
                     admin_menu=admin_menu(None),
                     workspace_style=WORKSPACE_STYLE,
                     sidebar=SIDEBAR,

@@ -166,7 +166,8 @@ class Cell:
         return self.current is None
 
     def shape(self) -> CellShape:
-        """The state of the cell, from the type of its error."""
+        """The state of the cell, from the type of its error: the one reader
+        of whether a cell holds a new install."""
         if not self.empty():
             return "ready"
         if isinstance(self.startup.error, NoVendorSelected):

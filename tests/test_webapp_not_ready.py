@@ -15,7 +15,7 @@ from katra.errors import ConfigError
 from katra.framework_config import FrameworkConfigError
 from katra.frameworks import PACKAGES
 from katra.model_gate import SamplingRefused
-from katra.model_tiers import ModelConfigError, NoVendorSelected
+from katra.model_tiers import IndependenceBreach, ModelConfigError, NoVendorSelected
 from katra.network import BIND_VAR, PUBLIC_ORIGIN_VAR, NetworkConfigError
 from katra.resilience import ResilienceConfigError
 from katra.sampling import SamplingConfigError
@@ -31,7 +31,12 @@ from tests.test_webapp_questions import app_for, start
 from webapp.cell import not_built
 from webapp.login import SESSION_COOKIE
 from webapp.main import create_app, diagnostic_page
-from webapp.settings_page import row_anchor, sampling_key
+from webapp.settings_page import (
+    REVIEW_INDEPENDENCE_KEY,
+    row_anchor,
+    sampling_key,
+    section_path,
+)
 from webapp.settings_save import BUILD_FAILURES, build_failure
 from webapp.workspace import Workspace
 
@@ -248,9 +253,10 @@ class TestTheDiagnostic:
         ("error", "path"),
         [
             (VendorSdkError("no sdk"), None),
-            (ModelConfigError("bad file"), "/settings#models"),
-            (SamplingConfigError("bad"), "/settings#analysis"),
-            (ResilienceConfigError("bad"), "/settings#limits"),
+            (ProviderAuthError("no key"), section_path("access")),
+            (ModelConfigError("bad file"), section_path("models")),
+            (SamplingConfigError("bad"), section_path("analysis")),
+            (ResilienceConfigError("bad"), section_path("limits")),
             (FrameworkConfigError("bad"), "/frameworks"),
             (ConfigError("bad"), "/settings"),
         ],
@@ -264,6 +270,24 @@ class TestTheDiagnostic:
         no row."""
         assert BUILD_FAILURES[-1][0] is ConfigError
         assert all(issubclass(kind, ConfigError) for kind, _, _ in BUILD_FAILURES)
+
+    def test_each_row_of_the_table_can_match(self):
+        """The first row that matches wins, so no row follows a row of its
+        base class."""
+        kinds = [kind for kind, _, _ in BUILD_FAILURES]
+        assert not [
+            (earlier, later)
+            for at, later in enumerate(kinds)
+            for earlier in kinds[:at]
+            if issubclass(later, earlier)
+        ]
+
+    def test_a_breach_of_review_independence_names_its_row(self):
+        error = IndependenceBreach("the critic shares the model", ())
+        words, place = build_failure(error)
+        assert "review independence" in words
+        assert place is not None
+        assert place[1] == "/settings#" + row_anchor(REVIEW_INDEPENDENCE_KEY)
 
     def test_a_variable_shows_its_presence_never_its_value(self, tiers):  # noqa: F811
         error = ProviderAuthError("vendor 'vertex' needs KATRA_VERTEX_PROJECT")

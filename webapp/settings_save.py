@@ -94,6 +94,7 @@ from webapp.settings_page import (
     node_setting_key,
     row_anchor,
     sampling_key,
+    section_place,
     tier_setting_key,
     variable_label,
 )
@@ -392,8 +393,6 @@ def _refusal_of(error: ConfigError) -> Refusal:
 #: The place of a repair: the words of a link and its path.
 RepairPlace = tuple[str, str]
 
-_MODELS: RepairPlace = ("Models on the Settings page", "/settings#models")
-
 #: What failed, in the words of the diagnostic page, and the place of its
 #: repair, for each kind of build error, the most specific kind first. A
 #: missing client library has no place in the app: the install adds it.
@@ -402,23 +401,28 @@ BUILD_FAILURES: tuple[tuple[type[ConfigError], str, RepairPlace | None], ...] = 
     (
         ProviderAuthError,
         "A credential of a vendor is missing, or the service cannot use it.",
-        ("Vendor access on the Settings page", "/settings#access"),
+        section_place("access"),
     ),
     (
         ModelGateError,
         "A vendor does not accept the model or the sampling of a tier.",
-        _MODELS,
+        section_place("models"),
     ),
-    (ModelConfigError, "The model settings do not load.", _MODELS),
+    (
+        IndependenceBreach,
+        "A critic runs closer to its analysis than review independence allows.",
+        section_place("models"),
+    ),
+    (ModelConfigError, "The model settings do not load.", section_place("models")),
     (
         SamplingConfigError,
         "The sampling settings do not load.",
-        ("Analysis on the Settings page", "/settings#analysis"),
+        section_place("analysis"),
     ),
     (
         ResilienceConfigError,
         "A limit setting does not load.",
-        ("Limits on the Settings page", "/settings#limits"),
+        section_place("limits"),
     ),
     (
         FrameworkConfigError,

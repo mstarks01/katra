@@ -115,6 +115,18 @@ SECTIONS: dict[Section, PageSection] = {
     ),
 }
 
+
+def section_path(name: Section) -> str:
+    """The path of the section ``name`` of the Settings page."""
+    return f"/settings#{name}"
+
+
+def section_place(name: Section) -> tuple[str, str]:
+    """The words and the path of a link to the section ``name`` of the
+    Settings page."""
+    return f"{SECTIONS[name].heading} on the Settings page", section_path(name)
+
+
 #: How the page draws a part of a section: a grid of the tiers, the rows of
 #: each vendor that a tier uses, rows under a sub-heading, rows in a closed
 #: disclosure, a grid of the tiers in a closed disclosure, rows and the model of

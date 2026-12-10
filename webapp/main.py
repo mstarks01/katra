@@ -236,6 +236,7 @@ from webapp.page_words import (
 )
 from webapp.report_page import add_report_routes
 from webapp.runs import add_run_routes
+from webapp.settings_page import section_path
 from webapp.settings_save import build_failure
 from webapp.settings_view import (
     build_app_store,
@@ -266,9 +267,6 @@ _FORM_GRANTS = Grants(script=True, style=True, connect=True, image=True)
 #: empty run only the sidebar script, for "Log out".
 _NOT_READY_GRANTS = Grants(script=True, style=True, connect=True)
 
-#: Where a new install sends a caller who can change the Settings: the tier
-#: rows of the Models section.
-_MODELS_PATH = "/settings#models"
 
 #: What a work route says to a ``member`` while the cell is empty.
 _NOT_READY_WORDS = "Katra is not ready. Ask an administrator."
@@ -397,7 +395,7 @@ def create_app(
         route = request.scope.get("route")
         if getattr(route, "response_class", None) is HTMLResponse:
             if new_install and "settings.change" in permissions:
-                return RedirectResponse(_MODELS_PATH, status_code=303)
+                return RedirectResponse(section_path("models"), status_code=303)
             page = (
                 diagnostic_page(cell.startup, cell.env)
                 if reads_settings and not new_install

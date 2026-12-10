@@ -4393,6 +4393,16 @@ ONE_READERS: dict[str, _OneReader] = {
             "",
         )
     ),
+    "whether a cell holds a new install": _OneReader(
+        lambda node: (
+            _calls(node, "isinstance")
+            and len(node.args) == 2
+            and _is_name(node.args[1], "NoVendorSelected")
+        ),
+        ("webapp/cell.py", "shape"),
+        {},
+        "",
+    ),
     "the removal of each emoji from an uploaded source (#2600)": _OneReader(
         lambda node: (
             _loads(node, "_EMOJI_SEQUENCE") or _loads_attribute(node, "_EMOJI_SEQUENCE")

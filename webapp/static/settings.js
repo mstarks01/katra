@@ -1270,10 +1270,12 @@ function banners() {
   banner.replaceChildren();
   banner.hidden = !SETTINGS.error && !SETTINGS.reset;
   if (SETTINGS.error) {
+    const { words, place } = SETTINGS.failure;
     banner.append(
-      h("b", {}, "The engine could not start. "),
-      "No analysis can run until this is fixed.",
-      h("div", {}, h("code", {}, SETTINGS.error)),
+      h("b", {}, "Katra is not ready. "),
+      `${words} No analysis can run until you correct it.`,
+      ...(place ? [h("div", {}, "Open ", h("a", { id: "repair", href: place.path }, place.words), " and correct it.")] : []),
+      h("details", {}, h("summary", {}, "The message of the error"), h("code", {}, SETTINGS.error)),
     );
   }
   if (SETTINGS.reset) banner.append(resetBox());
