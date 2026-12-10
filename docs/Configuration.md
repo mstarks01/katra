@@ -1194,7 +1194,7 @@ the setting.
 
 ### The session timeouts
 
-The Settings page sets the two timeouts of a web Session in its "Sessions"
+The Sign-in page sets the two timeouts of a web Session in its "Sessions"
 section (ADR 0139). A save refuses a value outside its range.
 
 | Variable | Range | Default |

@@ -42,7 +42,7 @@ value that holds a URL password is withheld.
 from __future__ import annotations
 
 import contextlib
-from collections.abc import Callable, Collection, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping
 from pathlib import Path
 from typing import Any, Literal, TypedDict, get_args
 
@@ -360,16 +360,18 @@ def _values(
     )
 
 
-def setting_value(
-    process_env: Mapping[str, str], stored: StoredSettings, key: str
-) -> dict[str, Any]:
-    """The value of the setting ``key`` in the form of a row of the Settings
-    page (:func:`_value`), with its source, the shipped value or the refusal
-    of its file, and the variable that the process environment sets. The
-    Frameworks page reads the carried frameworks here."""
+def setting_values(
+    process_env: Mapping[str, str], stored: StoredSettings, keys: Iterable[str]
+) -> dict[str, dict[str, Any]]:
+    """The value of each setting of ``keys`` in the form of a row of the
+    Settings page (:func:`_value`), with its source, the shipped value or the
+    refusal of its file, and the variable that the process environment sets.
+    The Frameworks page reads the carried frameworks here, and the Sign-in
+    page the session timeouts."""
     page = _known(stored.values)
     merged = _merged(process_env, page)
-    return _values(process_env, stored, page, merged, _Files(merged))(key)
+    value = _values(process_env, stored, page, merged, _Files(merged))
+    return {key: value(key) for key in keys}
 
 
 def _reset(stored: StoredSettings) -> list[str]:

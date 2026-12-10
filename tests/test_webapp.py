@@ -412,7 +412,7 @@ def test_every_write_route_refuses_a_request_that_is_not_same_origin(client):
         for method in sorted(getattr(route, "methods", None) or ())
         if ROUTES[(method, route.path)].needs_same_origin(method)
     ]
-    assert len(writes) == 73, writes
+    assert len(writes) == 75, writes
     for method, path in writes:
         response = client.request(
             method, path, json={}, headers={"Sec-Fetch-Site": "cross-site"}
@@ -491,6 +491,8 @@ def _body_routes(client) -> list[tuple[str, str, int]]:
         "/teams/{team_id}/name": MAX_ACCOUNTS_BODY_BYTES,
         "/frameworks": MAX_SAVE_BYTES,
         "/frameworks/check": MAX_SAVE_BYTES,
+        "/sign-in/sessions": MAX_SAVE_BYTES,
+        "/sign-in/sessions/check": MAX_SAVE_BYTES,
         "/identity-sources": MAX_SOURCE_BODY_BYTES,
         "/identity-sources/{source_id}": MAX_SOURCE_BODY_BYTES,
         "/identity-sources/{source_id}/status": MAX_SOURCE_BODY_BYTES,
@@ -522,7 +524,7 @@ def _body_routes(client) -> list[tuple[str, str, int]]:
 
 
 def test_each_body_route_is_counted(client):
-    assert len(_body_routes(client)) == 36
+    assert len(_body_routes(client)) == 38
 
 
 def test_each_write_route_refuses_a_body_that_is_not_json(client):
@@ -1954,7 +1956,7 @@ PAGE_SCRIPTS = {
         "audit.js",
         "teams.js",
         "frameworks.js",
-        "identity_sources.js",
+        "sign_in.js",
     ),
     "webapp/own_account.py": (
         "sidebar.js",

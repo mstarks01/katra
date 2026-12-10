@@ -89,6 +89,7 @@ from webapp.page import (
     render,
     response,
 )
+from webapp.settings_page import SIGN_IN_PATH
 
 logger = logging.getLogger(__name__)
 
@@ -533,7 +534,7 @@ async def _test_login(
         logger.info("refused a test login: %s", confirmed)
         return _refusal_page()
     emit(confirmed)
-    answer = RedirectResponse(f"/identity-sources#{source.id}", status_code=303)
+    answer = RedirectResponse(f"{SIGN_IN_PATH}#{source.id}", status_code=303)
     answer.delete_cookie(LOGIN_COOKIE, path="/", secure=True, httponly=True)
     return answer
 

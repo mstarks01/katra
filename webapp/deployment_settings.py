@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -59,7 +59,7 @@ from webapp.settings_save import (
 from webapp.settings_view import (
     RESET_WORDS,
     lost_secrets,
-    setting_value,
+    setting_values,
     settings_view,
 )
 
@@ -266,13 +266,18 @@ class DeploymentSettings:
             return await self.page_data()
         return outcome
 
-    async def setting(self, key: str) -> tuple[int, dict[str, Any]]:
-        """The settings revision, and the value of the Deployment Setting
-        ``key`` with its source (:func:`~webapp.settings_view.setting_value`)."""
+    async def values(
+        self, keys: Iterable[str]
+    ) -> tuple[int, dict[str, dict[str, Any]]]:
+        """The settings revision, and the value of each Deployment Setting of
+        ``keys`` with its source (:func:`~webapp.settings_view.setting_values`),
+        from one read of the rows."""
         stored = await self._rows.read()
-        # The value can read a shipped TOML file, so a thread reads it.
-        value = await asyncio.to_thread(setting_value, self._process_env, stored, key)
-        return stored.revision, value
+        # A value can read a shipped TOML file, so a thread reads them.
+        values = await asyncio.to_thread(
+            setting_values, self._process_env, stored, keys
+        )
+        return stored.revision, values
 
     async def reset_lost_secrets(self, actor: Actor) -> bool:
         """Clear each vendor key and each client secret, and the stored key

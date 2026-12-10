@@ -51,11 +51,15 @@ from katra.vendors import VENDOR_NAMES, VENDORS, VendorName
 Mark = Literal["changes", "shows", "excluded"]
 
 #: Each section of the Settings page, by the id of its anchor.
-Section = Literal["models", "access", "analysis", "limits", "sessions", "environment"]
+Section = Literal["models", "access", "analysis", "limits", "environment"]
 
 
 #: The path of the Frameworks page, which shows the carried frameworks.
 FRAMEWORKS_PATH = "/frameworks"
+
+#: The path of the Sign-in page, which shows the identity sources and the
+#: session timeouts.
+SIGN_IN_PATH = "/sign-in"
 
 
 @dataclass(frozen=True)
@@ -96,7 +100,6 @@ SECTIONS: dict[Section, PageSection] = {
         "Limits",
         "How large one job can be, and how many jobs and tokens the deployment takes.",
     ),
-    "sessions": PageSection("Sessions", "How long a session of the web app lasts."),
     "environment": PageSection(
         "Environment",
         "The process environment sets these settings, and this page only shows"
@@ -139,11 +142,12 @@ PartName = Literal[
 
 @dataclass(frozen=True)
 class Part:
-    """A part of a section of the Settings page. ``summary`` is the line that a
-    closed disclosure shows, and ``certified_warning`` the warning that the
-    part shows while "Require a certified configuration" applies."""
+    """A part of a section of the Settings page, or of no section where only
+    another page shows its rows. ``summary`` is the line that a closed
+    disclosure shows, and ``certified_warning`` the warning that the part
+    shows while "Require a certified configuration" applies."""
 
-    section: Section
+    section: Section | None
     kind: PartKind
     title: str = ""
     summary: str = ""
@@ -181,7 +185,8 @@ PARTS: dict[PartName, Part] = {
         "Attempts, timeout, job deadline, retry budget ratio, install running"
         " jobs and global tokens in a window.",
     ),
-    "sessions": Part("sessions", "heading"),
+    # The Sign-in page shows and saves the session timeouts.
+    "sessions": Part(None, "other_page"),
     "environment": Part("environment", "facts"),
 }
 
@@ -514,13 +519,13 @@ def _deployment_settings() -> list[tuple[str, Setting]]:
             "sessions.idle_minutes",
             SESSION_IDLE_VAR,
             "sessions",
-            "Idle timeout in minutes",
+            "Idle timeout",
         ),
         _changes(
             "sessions.lifetime_hours",
             SESSION_LIFETIME_VAR,
             "sessions",
-            "Lifetime in hours",
+            "Lifetime",
         ),
     ]
     entries += [
@@ -630,8 +635,6 @@ EXAMPLES: dict[str, str] = {
     "credentials.vertex.project": "my-project-123",
     "credentials.vertex.location": "us-central1",
     "credentials.bedrock.region": "us-east-1",
-    "sessions.idle_minutes": "30",
-    "sessions.lifetime_hours": "8",
     "resilience.attempts": "3",
     "resilience.timeout_ms": "300000",
     "resilience.max_source_bytes": "102400",

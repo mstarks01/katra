@@ -530,7 +530,8 @@ class TestWhatTheSelectionShows:
 
 def test_the_page_places_each_resilience_field_and_each_menu_anchor():
     """``LIMITS`` places each field of ``resilience.ENV_OVERRIDES``, and the
-    Deployment entries of the Settings menu open each section of the page."""
+    Deployment entries of the Settings menu open each section of the page. A
+    part of no section shows only on another page."""
     from katra import resilience
     from webapp.admin_pages import ADMIN_MENU
 
@@ -542,7 +543,10 @@ def test_the_page_places_each_resilience_field_and_each_menu_anchor():
         if path.startswith("/settings#")
     }
     assert anchors == SECTIONS.keys()
-    assert {part.section for part in PARTS.values()} == SECTIONS.keys()
+    assert {part.section for part in PARTS.values()} - {None} == SECTIONS.keys()
+    assert all(
+        part.kind == "other_page" for part in PARTS.values() if part.section is None
+    )
 
 
 @pytest.mark.parametrize(

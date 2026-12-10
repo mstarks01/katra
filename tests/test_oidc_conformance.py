@@ -194,6 +194,7 @@ def _login(client: TestClient, store: Any, issuer: str) -> tuple[int, str]:
         "/identity-sources",
         json={
             "name": "Conformance suite",
+            "logs_people_in": True,
             "issuer": issuer,
             "client_id": CLIENT_ID,
             "client_secret": CLIENT_SECRET,

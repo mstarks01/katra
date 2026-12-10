@@ -17,7 +17,7 @@ code that `KATRA_SETUP_CODE` holds. Open the link, give your name and make a
 passkey. Then add a second passkey on another device, or skip it. The setup
 then asks which source logs other people in: passkeys, with an Invitation for
 each person, or an OIDC provider, which the
-[Identity sources page](#the-identity-sources-page) adds. After that you log
+[Sign-in page](#the-sign-in-page) adds. After that you log
 in with a passkey, and each page has a "Log out" control. Open the app at
 `localhost`, not at `127.0.0.1`: a passkey belongs to the host `localhost`.
 
@@ -928,21 +928,38 @@ rename of the new passkey, and offers to end the other sessions. A used,
 revoked or expired code gets the same refusal, and each refused code counts in
 the login row of the rate limit (ADR 0151).
 
-## The Identity sources page
+## The Sign-in page
 
-**Identity sources** in the Settings menu lists the sources that log
-people in and the sources that check `/v1` tokens. An install has one source
-that logs people in: the passkey source or one OIDC source (ADR 0154). A
-source that only checks `/v1` tokens has no such limit. Each change on the
-page needs a login in the last 15 minutes.
+**Sign-in** in the Settings menu opens the page at `/sign-in`. The page has
+two sections: **Identity sources** and **Sessions**. `/identity-sources`
+leads to the page. Each change on the page needs a login in the last 15
+minutes.
 
-**Add an OIDC source** asks for a name, the issuer URL, the client ID, the
-client secret and an optional API audience for `/v1` tokens. In place of the
-issuer, the client ID and the secret, you can paste the provider's **Client
-File**: the OAuth client JSON of a Google web application, the OIDC adapter
-JSON of a Keycloak confidential client, or the output of
-`az ad app credential reset` (ADR 0168). Register the redirect URI that the
-page shows, `<Public Origin>/login/callback`, at the provider. The **Copy**
+**Identity sources** lists the sources that log people in and the sources
+that check `/v1` tokens. An install has one source that logs people in: the
+passkey source or one OIDC source (ADR 0154). A source that only checks `/v1`
+tokens has no such limit. Each source has an on/off switch, and a change of
+the switch saves at once.
+
+**Add an OIDC source** asks for a name, the issuer URL and the switch "Logs
+people in". With the switch on, the form asks for the client ID, the client
+secret, who can log in, an optional group claim and an optional API audience
+for `/v1` tokens. With the switch off, the source only checks `/v1` tokens:
+the form hides the client fields, who can log in, the group claim, the group
+mapping and the MFA rule, and the API audience is the field that the source
+needs. The server reads the switch and checks each body again. It refuses a
+source that only checks `/v1` tokens and has a client ID, a client secret, an
+open admission, a group mapping or an MFA rule, and a source that logs people
+in and has no client ID. The stored source keeps the switch as its client ID:
+a source with a client ID logs people in.
+
+With the switch on, you can paste the provider's **Client File** in place of
+the issuer, the client ID and the secret: the OAuth client JSON of a Google
+web application, the OIDC adapter JSON of a Keycloak confidential client, or
+the output of `az ad app credential reset` (ADR 0168). The form then hides
+those three fields. "Group mapping" shows only with a group claim. The edit
+form shows the MFA rule, and "Values that count" shows only with a rule.
+Register the redirect URI that the page shows, `<Public Origin>/login/callback`, at the provider. The **Copy**
 button beside it puts it on the clipboard. The save loads the discovery
 document and checks that it names the issuer exactly, offers PKCE with `S256`,
 and publishes an `RS256` signing key. The save takes the client authentication
@@ -969,11 +986,11 @@ source and makes no account, and the page then shows the group claim, `amr`
 and `acr` of that login. Katra keeps these values only in your session. Each
 administration page shows a banner while a new source waits for its test
 login. Each new source is off at its save. A source that only checks `/v1`
-tokens has no web login to test, so **Turn on** puts it in use with no test
+tokens has no web login to test, so its switch puts it in use with no test
 login.
 Until then `/v1` refuses its tokens with `source-off`.
 
-**Turn on** turns on a confirmed source, or a source that only checks `/v1`
+The switch turns on a confirmed source, or a source that only checks `/v1`
 tokens. A source that logs people in turns
 on only while no other one is on, so turn the passkey source off first. A
 turn-off ends each session that came through the source and can no longer
@@ -1046,6 +1063,16 @@ only the sessions of that source with its `sid`, or with its `sub` where it
 names no `sid`. A token with both ends the sessions that match both. The
 route is the one write of the web app that needs no `Sec-Fetch-Site:
 same-origin`, because the provider, not a page, sends it.
+
+**Sessions** holds the idle timeout and the lifetime of a session of the web
+app (see [The session timeouts](Configuration.md#the-session-timeouts)). They
+are Deployment Settings. A changed value shows "Unsaved", "Was <old value>"
+and Undo, and waits in the save bar. **Check and save** runs the check of a
+Settings save, which writes nothing, and then the confirmation of each change
+as old → new. The save writes the values and the revision, or writes nothing.
+A value that the process environment sets shows "Set by the environment" and
+its variable, and the field is disabled. The section reads the settings rows,
+so it works while the Deployment does not load.
 
 ## Your account
 
@@ -1207,7 +1234,7 @@ restriction.
 ## The Settings page
 
 **Settings** shows each Deployment Setting in its section, in this order:
-**Models**, **Vendor access**, **Analysis**, **Limits**, **Sessions** and
+**Models**, **Vendor access**, **Analysis**, **Limits** and
 **Environment**. Each section has a heading and one lead sentence, and the
 Settings menu opens each section. The search field filters the rows of all
 sections, and it opens each closed panel that holds a match. The page serves
@@ -1612,8 +1639,8 @@ Settings entry (ADR 0149).
 Each administration page shows the Settings menu at the left of its content.
 The menu has three groups. **Deployment** holds one entry for each section
 of the Settings page: **Models**, **Vendor access**, **Analysis**,
-**Limits**, **Sessions** and **Environment**. **People and access** holds
-**Accounts**, **Teams**, **Identity sources** and **Frameworks**.
+**Limits** and **Environment**. **People and access** holds
+**Accounts**, **Teams**, **Sign-in** and **Frameworks**.
 **Records** holds **Audit**. The menu marks the page that is open. On the
 Settings page it marks the section in view, and it shows the count of unsaved
 changes of each section. The sidebar marks Settings. On a narrow screen the
@@ -1623,9 +1650,10 @@ menu, and it takes the Deployment entries from `SECTIONS`.
 An administration page asks before you leave it with unsaved changes. The
 unsaved changes are the changed rows and removals of the Settings page, the
 name of a new Team, a changed Team name, a changed role or limit on the page of
-one account, each changed switch and restriction of the Frameworks page, and
-the changed
-fields of an open form: an OIDC source, an Invitation or a Machine Account.
+one account, each changed switch and restriction of the Frameworks page, each
+changed session timeout of the Sign-in page, and the changed fields of an open
+form: an OIDC source with its "Logs people in" switch, an Invitation or a
+Machine Account.
 While a change waits, a link to another page of the app and "Log out" open the
 confirmation "Leave this page?" with "Stay" and "Leave". "Stay" keeps the page
 and gives the focus back to the link. A reload, a closed tab or a link out of

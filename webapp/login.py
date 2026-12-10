@@ -305,6 +305,15 @@ ROUTES: dict[tuple[str, str], RouteRow] = {
     ("POST", "/settings/check"): RouteRow(
         credential="session", family="settings", verb="change"
     ),
+    ("GET", "/sign-in/sessions"): RouteRow(
+        credential="session", family="settings", verb="read"
+    ),
+    ("POST", "/sign-in/sessions/check"): RouteRow(
+        credential="session", family="settings", verb="change"
+    ),
+    ("POST", "/sign-in/sessions"): RouteRow(
+        credential="session", family="settings", verb="change"
+    ),
     ("DELETE", "/settings/secrets"): RouteRow(
         credential="session", family="settings", verb="delete"
     ),
@@ -352,6 +361,9 @@ ROUTES: dict[tuple[str, str], RouteRow] = {
     ),
     ("DELETE", "/accounts/{owner_id}/link-codes/{link_code_id}"): RouteRow(
         credential="session", family="link_codes", verb="delete"
+    ),
+    ("GET", "/sign-in"): RouteRow(
+        credential="session", family="identity_sources", verb="read"
     ),
     ("GET", "/identity-sources"): RouteRow(
         credential="session", family="identity_sources", verb="read"
@@ -1746,8 +1758,8 @@ if (setup) {
   });
   document.getElementById("skip").addEventListener("click", askPeople);
   document.getElementById("people-passkey").addEventListener("click", () => location.assign("/"));
-  // An OIDC provider: the passkey source goes off, and the Identity sources
-  // page adds the provider. An administrator's passkeys still log in.
+  // An OIDC provider: the passkey source goes off, and the Sign-in page adds
+  // the provider. An administrator's passkeys still log in.
   document.getElementById("people-oidc").addEventListener("click", async () => {
     try {
       const listedAnswer = await fetch("/identity-sources/list");
@@ -1760,7 +1772,7 @@ if (setup) {
         {method: "PUT", headers: {"Content-Type": "application/json"},
           body: JSON.stringify({enabled: false})});
       if (!answer.ok) throw new Error(await messageOf(answer, "The change failed."));
-      location.assign("/identity-sources");
+      location.assign("/sign-in");
     } catch (error) { shown(error.message || "The change failed."); }
   });
 }

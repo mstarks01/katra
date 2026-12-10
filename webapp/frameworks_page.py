@@ -127,11 +127,11 @@ def add_frameworks_routes(app: FastAPI, settings: DeploymentSettings) -> None:
 
     async def page_data(request: Request) -> dict[str, Any]:
         gate = access(request)
-        revision, carried = await settings.setting(CARRIED_KEY)
+        revision, values = await settings.values((CARRIED_KEY,))
         restrictions = await gate.audiences.restrictions()
         return {
             "revision": revision,
-            "carried": carried,
+            "carried": values[CARRIED_KEY],
             "frameworks": [
                 {"name": name, "restriction": audience_detail(restrictions.get(name))}
                 for name in FRAMEWORK_NAMES
@@ -165,7 +165,7 @@ def add_frameworks_routes(app: FastAPI, settings: DeploymentSettings) -> None:
     async def frameworks_list(request: Request) -> Response:
         """One entry for each framework of the registry with its restriction
         or ``None``, the value of the carried frameworks with its source
-        (:func:`~webapp.settings_view.setting_value`) and the settings
+        (:func:`~webapp.settings_view.setting_values`) and the settings
         revision, and the Teams and accounts that an
         audience can hold."""
         return JSONResponse(await page_data(request))

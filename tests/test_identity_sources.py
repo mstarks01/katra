@@ -1,4 +1,4 @@
-"""The Identity sources page: the save of an OIDC source and its checks,
+"""The identity sources of the Sign-in page: the save of an OIDC source and its checks,
 the client secret, the test login and the limit of one source for people
 (ADRs 0137, 0144, 0150, 0154).
 
@@ -58,6 +58,7 @@ def web(tiers, provider, settings_dir):  # noqa: F811
 def source_body(**changes) -> dict:
     body = {
         "name": "Company login",
+        "logs_people_in": True,
         "issuer": ISSUER,
         "client_id": CLIENT_ID,
         "client_secret": CLIENT_SECRET,
@@ -271,7 +272,11 @@ class TestTheSave:
             "token_endpoint_auth_methods_supported": ["private_key_jwt"]
         }
         made = add_source(
-            client, client_id=None, client_secret=None, api_audience="katra-api"
+            client,
+            logs_people_in=False,
+            client_id=None,
+            client_secret=None,
+            api_audience="katra-api",
         )
         assert made.status_code == 201, made.text
         assert oidc_rows(store)[0].token_endpoint_auth_method is None
@@ -288,6 +293,7 @@ class TestTheSave:
         client, store = web
         made = add_source(
             client,
+            logs_people_in=False,
             client_id=None,
             client_secret=None,
             api_audience="katra-api",
@@ -351,7 +357,7 @@ def google_file(**changes) -> str:
 
 
 def file_body(text: str, **changes) -> dict:
-    return {"name": "Google", "client_file": text} | changes
+    return {"name": "Google", "logs_people_in": True, "client_file": text} | changes
 
 
 class TestAClientFile:
@@ -489,6 +495,7 @@ class TestAnEdit:
     def v1_source(self, client) -> str:
         made = add_source(
             client,
+            logs_people_in=False,
             client_id=None,
             client_secret=None,
             api_audience="katra-api",
@@ -590,15 +597,15 @@ class TestTheStart:
 class TestThePages:
     def test_the_page_shows_the_administration_banners_and_the_menu_link(self, web):
         client, _ = web
-        page = client.get("/identity-sources", headers={"Accept": "text/html"})
+        page = client.get("/sign-in", headers={"Accept": "text/html"})
         assert page.status_code == 200
         assert 'id="sources"' in page.text
-        assert 'href="/identity-sources"' in page.text
+        assert 'href="/sign-in" aria-current="page"' in page.text
 
     def test_each_administration_page_shows_a_source_that_waits(self, web):
         client, _ = web
         add_source(client)
-        for path in ("/accounts", "/identity-sources", "/settings"):
+        for path in ("/accounts", "/sign-in", "/settings"):
             page = client.get(path, headers={"Accept": "text/html"})
             assert "New identity sources that wait for a test login: 1." in page.text, (
                 path
@@ -610,6 +617,7 @@ class TestThePages:
             ({}, 1),
             (
                 {
+                    "logs_people_in": False,
                     "client_id": None,
                     "client_secret": None,
                     "api_audience": "katra-api",
@@ -635,7 +643,7 @@ class TestThePages:
     def test_a_member_sees_no_link_to_the_page(self, web):
         client, _ = web
         page = client.get("/account", headers={"Accept": "text/html"})
-        assert 'href="/identity-sources"' not in page.text
+        assert 'href="/sign-in"' not in page.text
 
     def test_the_login_page_shows_the_providers_before_the_passkey(self, web):
         client, _ = web
