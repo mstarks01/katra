@@ -55,8 +55,10 @@ gh api --method POST repos/mstarks01/katra/issues/<child>/dependencies/blocked_b
 
 ### The live map
 
-**None.** The last map, [#2573](https://github.com/mstarks01/katra/issues/2573), is under
-Completed maps. Chart a new one only against the bar at the end of this file.
+[#2665](https://github.com/mstarks01/katra/issues/2665) — **One Settings area for administrators**.
+The map puts the Deployment Settings and the admin pages in one Settings area, in a clear order. Its
+tickets run in order, because most of them change the same Settings files. Read its "Decisions so
+far" before you start a ticket.
 
 ### Completed maps
 
