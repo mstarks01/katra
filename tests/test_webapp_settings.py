@@ -15,6 +15,7 @@ from fastapi.testclient import TestClient
 from katra.deployment import (
     DEFAULT_MODEL_TIERS_PATH,
     DEFAULT_RESILIENCE_PATH,
+    REQUIRE_CERTIFIED_VAR,
     RESILIENCE_VAR,
     ConfigPaths,
 )
@@ -43,12 +44,12 @@ from tests.test_webapp import LOOPBACK, SAME_ORIGIN, _island
 from webapp import settings_view as settings_view_module
 from webapp.main import create_app
 from webapp.settings_page import (
-    CHANGED_SAMPLING,
     LIMITS,
     PARTS,
     SECTIONS,
     SETTINGS,
     sampling_key,
+    tier_label,
     tier_setting_key,
 )
 from webapp.workspace import Workspace
@@ -106,9 +107,6 @@ class TestTheRows:
         assert [rows["resilience.attempts"][key] for key in bounds] == [1, None, 10]
         ratio = [rows["resilience.retry_budget_ratio"][key] for key in bounds]
         assert ratio == [None, 0, 1]
-        assert all(
-            row["max"] is not None for row in rows.values() if row.get("numeric")
-        )
 
     def test_each_entry_that_no_selection_hides_shows(self, tmp_path):
         rows = rows_of(client_for(tmp_path, hand_written()))
@@ -141,11 +139,65 @@ class TestTheRows:
 
         for tier in TIER_NAMES:
             vendor_var, model_var = env_vars_for(tier)
-            row = rows[sampling_key(tier, CHANGED_SAMPLING)]
+            row = rows[sampling_key(tier, "thinking")]
             assert row["tier"] == tier
             assert SETTINGS[row["vendor_key"]].variable == vendor_var
             assert SETTINGS[row["model_key"]].variable == model_var
             assert rows[row["model_key"]]["vendor_key"] == row["vendor_key"]
+
+    def test_each_sampling_row_has_the_control_of_its_loader(self, tmp_path):
+        """A number with its kind and its range, a switch for a boolean, and a
+        choice of a closed set. An optional number names its empty field."""
+        rows = rows_of(client_for(tmp_path, hand_written()))
+        numeric = ("numeric", "min", "above", "max", "unset")
+
+        def control(param, fields):
+            return [rows[f"sampling.base.{param}"].get(field) for field in fields]
+
+        model_default = "The model's default"
+        assert control("temperature", numeric) == ["decimal", 0, None, 2, model_default]
+        assert control("top_p", numeric) == ["decimal", None, 0, 1, model_default]
+        assert control("seed", numeric) == ["integer", None, None, None, "None"]
+        assert control("max_output_tokens", numeric) == [
+            "integer",
+            1,
+            None,
+            None,
+            model_default,
+        ]
+        assert control("constrain_output", ("switch", "value")) == [True, "true"]
+        assert control("structured_output", ("options", "value", "unset")) == [
+            ["auto", "native", "tool"],
+            "auto",
+            None,
+        ]
+
+    def test_a_sampling_switch_shows_the_value_its_loader_reads(self, tmp_path):
+        rows = rows_of(
+            client_for(
+                tmp_path, hand_written(), KATRA_SAMPLING_BASE_CONSTRAIN_OUTPUT="FALSE"
+            )
+        )
+
+        assert rows["sampling.base.constrain_output"]["value"] == "false"
+
+    def test_each_grid_has_one_column_for_each_tier(self, tmp_path):
+        """The server states the line of each tier's row, so the page parses no
+        key; the warning of the sampling panel follows the certified switch."""
+        data = page_data(client_for(tmp_path, hand_written()).get("/settings"))
+
+        assert set(data["grids"]) == {"tiers", "sampling"}
+        for lines in data["grids"].values():
+            for line in lines:
+                labels = [SETTINGS[key].label for key in line["keys"]]
+                assert labels == [
+                    f"{tier_label(tier)} {line['label'].lower()}" for tier in TIER_NAMES
+                ]
+        sampling_lines = {line["label"] for line in data["grids"]["sampling"]}
+        assert "Thinking level" not in sampling_lines
+        assert SETTINGS[data["certified_row"]].variable == REQUIRE_CERTIFIED_VAR
+        [part] = [part for part in data["parts"] if part["id"] == "sampling"]
+        assert "withholds its report" in part["certified_warning"]
 
     def test_the_data_names_each_tier_vendor_row(self, tmp_path):
         """The server states which rows choose a tier's vendor, so the page

@@ -98,12 +98,17 @@ from __future__ import annotations
 import os
 from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
-from typing import NamedTuple, Self
+from typing import Self
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from katra.budgets import BudgetPolicy
-from katra.config_files import read_toml, validation_problems
+from katra.config_files import (
+    NumericBounds,
+    read_toml,
+    schema_bounds,
+    validation_problems,
+)
 from katra.controls import (
     MAX_CONTROL_EVIDENCE_CEILING,
     MAX_CONTROL_EVIDENCE_TOTAL_BYTES,
@@ -379,25 +384,10 @@ class ResilienceConfig(BaseModel):
         return self._pinned("timeout_ms", upstreams, self.timeout_ms) / 1000
 
 
-class NumericBounds(NamedTuple):
-    """The range of one numeric setting. ``least`` is an inclusive floor and
-    ``above`` an exclusive floor; a setting has one of the two at most."""
-
-    least: float | None
-    above: float | None
-    most: float | None
-
-
 def numeric_bounds(field: str) -> NumericBounds:
     """The range of ``field`` that :class:`ResilienceConfig` takes, from its
-    schema. ``None`` where a bound is absent. An exclusive floor of an integer
-    is the next integer, so only a decimal has an exclusive floor."""
-    schema = ResilienceConfig.model_json_schema()["properties"][field]
-    least = schema.get("minimum")
-    above = schema.get("exclusiveMinimum")
-    if above is not None and schema["type"] == "integer":
-        least, above = above + 1, None
-    return NumericBounds(least, above, schema.get("maximum"))
+    schema (:func:`~katra.config_files.schema_bounds`)."""
+    return schema_bounds(ResilienceConfig.model_json_schema()["properties"][field])
 
 
 def _override(

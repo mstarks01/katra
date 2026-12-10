@@ -427,40 +427,78 @@ def make_resolve_sampling(
     return resolve_sampling
 
 
-def _parse_env_value(var: str, param: str, value: str) -> float | int | bool | str:
-    """Parse an override string to its param's type; raise on a bad literal.
+def _parsed(param: str, value: str) -> float | int | bool | str:
+    """Parse an override string to its param's type; raise ``ValueError`` that
+    names the rule and never the value.
 
     Range and enum legality stay in :class:`_RawTier`, so an override is
     validated identically to a file value — this only converts the string to the
-    type the file would hold.
+    type the file would hold. A set-but-empty override is a deploy mistake.
     """
+    value = value.strip()
+    if not value:
+        raise ValueError("is set but empty")
     if param in ("temperature", "top_p"):
         try:
             return float(value)
         except ValueError:
-            raise SamplingConfigError(f"{var}: is not a number") from None
+            raise ValueError("is not a number") from None
     if param in ("seed", "max_output_tokens"):
         try:
             return int(value)
         except ValueError:
-            raise SamplingConfigError(f"{var}: is not an integer") from None
+            raise ValueError("is not an integer") from None
     if param == "constrain_output":
         parsed = _BOOL_LITERALS.get(value.lower())
         if parsed is None:
-            expected = ", ".join(sorted(_BOOL_LITERALS))
-            raise SamplingConfigError(f"{var}: is not one of {expected}")
+            raise ValueError(f"is not one of {', '.join(sorted(_BOOL_LITERALS))}")
         return parsed
     # thinking and structured_output: left as the raw string for _RawTier's
     # Literal to accept or reject.
     return value
 
 
+def read_override(param: SamplingParam, value: str) -> float | int | bool | str:
+    """The value that :func:`load_sampling` reads from ``value``, the override
+    of ``param``: parsed and checked by the rules of a file value.
+
+    Raises ``ValueError`` that names the rule and never the value.
+    """
+    try:
+        checked = _RawTier.model_validate({param: _parsed(param, value)})
+    except ValidationError as exc:
+        problems = exc.errors(include_input=False, include_url=False)
+        raise ValueError(
+            "is refused: " + "; ".join(error["msg"] for error in problems)
+        ) from None
+    read: float | int | bool | str = getattr(checked, param)
+    return read
+
+
+def value_schema(param: SamplingParam) -> dict[str, Any]:
+    """The JSON schema of a set value of ``param``, as :class:`_RawTier`
+    checks it: its type, its closed set or its bounds, and its default.
+    ``optional`` says whether the param may be unset, which leaves the
+    model's own default."""
+    schema = dict(_RawTier.model_json_schema()["properties"][param])
+    branches = schema.pop("anyOf", None)
+    if branches is not None:
+        [value] = [branch for branch in branches if branch.get("type") != "null"]
+        schema |= value
+    schema["optional"] = branches is not None
+    return schema
+
+
+#: The offered param of each ``KATRA_SAMPLING_{TIER}_{PARAM}`` override.
+OVERRIDE_PARAMS: dict[str, SamplingParam] = {
+    env_var_for(tier, param): param for tier in TIER_NAMES for param in OFFERED_PARAMS
+}
+
+
 def env_variables() -> tuple[str, ...]:
     """Every ``KATRA_SAMPLING_{TIER}_{PARAM}`` override this loader reads:
     one for each tier and each offered param."""
-    return tuple(
-        env_var_for(tier, param) for tier in TIER_NAMES for param in OFFERED_PARAMS
-    )
+    return tuple(OVERRIDE_PARAMS)
 
 
 def _apply_env_overrides(tiers_raw: object, env: Mapping[str, str]) -> None:
@@ -489,12 +527,13 @@ def _apply_env_overrides(tiers_raw: object, env: Mapping[str, str]) -> None:
                 f"{var}: {param_token or '(missing param)'} is not overridable"
                 f" (only {offered})"
             )
-        if not value.strip():
-            raise SamplingConfigError(f"{var} is set but empty")
         table = tiers_raw.setdefault(tier, {})
         if not isinstance(table, dict):
             raise SamplingConfigError(f"tiers.{tier}: not a table")
-        table[param] = _parse_env_value(var, param, value.strip())
+        try:
+            table[param] = _parsed(param, value)
+        except ValueError as exc:
+            raise SamplingConfigError(f"{var} {exc}") from None
 
 
 def load_sampling(path: Path | str, env: Mapping[str, str]) -> SamplingConfig:

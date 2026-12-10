@@ -43,7 +43,8 @@ const settings = { revision: 1, rows, modes: { anthropic: ["api_key"], openai: [
   error: null, reset: null, reset_words: "reset the secrets", environment_shown: [],
   sections: [{ id: "models", heading: "Models", lead: "" }, { id: "access", heading: "Vendor access", lead: "" }],
   parts: [{ id: "tiers", section: "models", kind: "tiers" }, { id: "vendors", section: "access", kind: "vendors" }],
-  tiers: [{ label: "Base tier", vendor: "tiers.base.vendor", model: "tiers.base.model", thinking: "sampling.base.thinking" }],
+  tiers: [{ label: "Base tier", vendor: "tiers.base.vendor" }],
+  grids: { tiers: [{ label: "Vendor", keys: ["tiers.base.vendor"] }, { label: "Model", keys: ["tiers.base.model"] }] },
   ...__PAGE__ };
 const ids = Object.fromEntries([
   "settings", "settings-sections", "model-lists", "settings-search", "changes-list", "change-count",
@@ -193,10 +194,29 @@ assert.deepStrictEqual(sent, [["/settings/secrets", "DELETE", { confirm: "reset 
 
 def test_the_script_spells_no_tier_key():
     """The server states each thinking row's tier, the keys of its tier's
-    vendor and model rows, and the keys of the tier vendor rows, so the script
+    vendor and model rows, the keys of the tier vendor rows and the key of
+    each tier's row on each line of a grid, so the script
     parses no ``sampling.`` or ``tiers.`` key and spells no ``tiers.`` key."""
     script = SETTINGS_SCRIPT.read_text()
 
     assert "sampling\\." not in script
     assert "tiers\\." not in script
     assert "`tiers.${" not in script
+
+
+def test_a_number_error_names_each_shape_of_a_range():
+    """A range has an inclusive floor, an exclusive floor or neither, and a
+    ceiling or none. An empty field of a row that can be unset is a reset."""
+    _run(r"""
+eval(scriptText + `
+const error = (bounds, value) => numberError({ numeric: "decimal", min: null, above: null, max: null, ...bounds }, value);
+assert.strictEqual(error({ min: 0, max: 2 }, "3"), "Enter a number from 0 to 2.");
+assert.strictEqual(error({ above: 0, max: 1 }, "0"), "Enter a number over 0 and up to 1.");
+assert.strictEqual(error({ above: 0 }, "0"), "Enter a number over 0.");
+assert.strictEqual(error({ min: 1 }, "0"), "Enter a number of 1 or more.");
+assert.strictEqual(error({ max: 5 }, "6"), "Enter a number of 5 or less.");
+assert.strictEqual(error({}, "-7"), null);
+assert.strictEqual(error({}, ""), "Enter a number.");
+assert.strictEqual(error({ unset: "None" }, ""), null);
+`);
+""")

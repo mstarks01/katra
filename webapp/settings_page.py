@@ -89,11 +89,14 @@ SECTIONS: dict[Section, PageSection] = {
     ),
 }
 
-#: How the page draws a part of a section: the grid of the tiers, the rows of
+#: How the page draws a part of a section: a grid of the tiers, the rows of
 #: each vendor that a tier uses, rows under a sub-heading, rows in a closed
-#: disclosure, rows and the model of each LLM node in a closed disclosure, or
-#: one bordered list of values that the page only shows.
-PartKind = Literal["tiers", "vendors", "heading", "disclosure", "nodes", "facts"]
+#: disclosure, a grid of the tiers in a closed disclosure, rows and the model of
+#: each LLM node in a closed disclosure, or one bordered list of values that the
+#: page only shows.
+PartKind = Literal[
+    "tiers", "vendors", "heading", "disclosure", "tiers_disclosure", "nodes", "facts"
+]
 
 #: Each part of a section, by its id.
 PartName = Literal[
@@ -114,12 +117,14 @@ PartName = Literal[
 @dataclass(frozen=True)
 class Part:
     """A part of a section of the Settings page. ``summary`` is the line that a
-    closed disclosure shows."""
+    closed disclosure shows, and ``certified_warning`` the warning that the
+    part shows while "Require a certified configuration" applies."""
 
     section: Section
     kind: PartKind
     title: str = ""
     summary: str = ""
+    certified_warning: str = ""
 
 
 #: The parts of the Settings page, in the order of the page.
@@ -137,9 +142,12 @@ PARTS: dict[PartName, Part] = {
     "frameworks": Part("analysis", "heading"),
     "sampling": Part(
         "analysis",
-        "disclosure",
+        "tiers_disclosure",
         "Advanced sampling",
-        "Temperature, top p, seed and output limits. The page only shows them.",
+        "Temperature, top p, seed, the output limit and the output format of"
+        " each tier.",
+        "A certified configuration is required. A change here makes each run"
+        " uncertified until a sweep measures it, so each run withholds its report.",
     ),
     "job_size": Part("limits", "heading", "Size of one job"),
     "throughput": Part("limits", "heading", "Throughput"),
@@ -209,6 +217,9 @@ class Setting:
     note: str = ""
     #: The unit that the field of a number shows, such as ``bytes``.
     unit: str = ""
+    #: The name of its line in a grid of the tiers, such as ``Model``. Empty
+    #: for a setting outside a grid.
+    line: str = ""
 
 
 @dataclass(frozen=True)
@@ -283,8 +294,9 @@ def _changes(
     part: PartName,
     label: str,
     file_key: tuple[deployment.ConfigPathName, tuple[str, ...]] | None = None,
+    line: str = "",
 ) -> tuple[str, Setting]:
-    return key, Setting(variable, part, label, "changes", "", file_key)
+    return key, Setting(variable, part, label, "changes", "", file_key, line=line)
 
 
 def _tiers_file(*keys: str) -> tuple[deployment.ConfigPathName, tuple[str, ...]]:
@@ -312,6 +324,7 @@ def _model_settings() -> list[tuple[str, Setting]]:
                 "tiers",
                 f"{tier_label(tier)} {field}",
                 _tiers_file("tiers", tier, field),
+                line=field.capitalize(),
             )
             for field, var in (("vendor", vendor_var), ("model", model_var))
         ]
@@ -374,42 +387,49 @@ def _credential_settings() -> list[tuple[str, Setting]]:
     return entries
 
 
-#: The sampling field that the page changes. Each other one it only shows.
-CHANGED_SAMPLING = "thinking"
+#: What the field of an optional sampling param shows while no value is set:
+#: the request then carries no value, and the model's own default applies. A
+#: test holds the keys to the params that the loader lets go unset.
+SAMPLING_UNSET: dict[sampling.SamplingParam, str] = {
+    "temperature": "The model's default",
+    "top_p": "The model's default",
+    "seed": "None",
+    "max_output_tokens": "The model's default",
+    "thinking": "The model's own level",
+}
 
 
-def sampling_key(tier: str, param: str) -> str:
+def sampling_key(tier: str, param: sampling.SamplingParam) -> str:
     """The settings key of one tier's sampling field, as every page spells it."""
     return f"sampling.{tier}.{param}"
 
 
+def _sampling_place(param: sampling.SamplingParam) -> tuple[PartName, str]:
+    """The part of a sampling param and its line in that part's grid. The
+    thinking level decides whether a job finishes and what it finds, so it sits
+    beside the model; each other param sits under "Advanced sampling"."""
+    if param == "thinking":
+        return "tiers", "Thinking level"
+    return "sampling", _words(param)
+
+
 def _sampling_settings() -> list[tuple[str, Setting]]:
-    """Each tier's sampling fields. The page changes the thinking level and
-    shows the others: a change to either kind makes each run uncertified, and
-    the thinking level decides whether a job finishes and what it finds."""
+    """Each tier's sampling fields, which the page changes: a change makes each
+    run uncertified. :func:`_sampling_place` puts each one."""
     entries = []
     for tier in TIER_NAMES:
         for param in sampling.OFFERED_PARAMS:
-            variable = sampling.env_var_for(tier, param)
-            label = f"{tier_label(tier)} {param.replace('_', ' ')}"
-            file_key: tuple[deployment.ConfigPathName, tuple[str, ...]] = (
-                "sampling",
-                ("tiers", tier, param),
+            part, line = _sampling_place(param)
+            setting = Setting(
+                sampling.env_var_for(tier, param),
+                part,
+                f"{tier_label(tier)} {line.lower()}",
+                "changes",
+                "",
+                ("sampling", ("tiers", tier, param)),
+                note=_UNCERTIFIED,
+                line=line,
             )
-            if param == CHANGED_SAMPLING:
-                setting = Setting(
-                    variable,
-                    "tiers",
-                    f"{tier_label(tier)} thinking level",
-                    "changes",
-                    "",
-                    file_key,
-                    note=_UNCERTIFIED,
-                )
-            else:
-                setting = Setting(
-                    variable, "sampling", label, "shows", _UNCERTIFIED, file_key
-                )
             entries.append((sampling_key(tier, param), setting))
     return entries
 

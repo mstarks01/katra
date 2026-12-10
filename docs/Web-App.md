@@ -1156,7 +1156,15 @@ and the parts of each section, and each setting names its part.
   its login command with a Copy button.
 - **Analysis** holds the optional passes, "Require a certified configuration"
   and one switch for each carried framework. The closed panel "Advanced
-  sampling" shows the other sampling settings.
+  sampling" has one column for each tier, with the lines Temperature, Top p,
+  Seed, Max output tokens, Constrain output and Structured output. Each line
+  has the control that its loader allows: a choice of a closed set, a number
+  field with the loader's range, or a switch. An empty field shows the value that
+  applies after the save: the shipped value, or "The model's default"
+  ("None" for the seed) where the shipped file sets none. A save of an empty
+  field removes the value that this page saved. While "Require a certified configuration" is on,
+  with the unsaved changes applied, the panel warns that a change makes each
+  run uncertified, so each run withholds its report.
 - **Limits** has the parts "Size of one job" and "Throughput", and the closed
   panel "Retries, timeouts and the install". A number field shows its unit,
   such as "bytes" or "ms", inside the field.
@@ -1190,7 +1198,8 @@ saved level. For a listed model that takes none, it says "This model takes no
 thinking level." and offers to remove a saved level. For a model that the list
 does not hold, it offers the levels and says that the save checks the model. A
 change of a sampling setting makes each run uncertified until a sweep measures
-it.
+it. A save checks each sampling value with the sampling loader, and a value
+that the loader refuses shows on its row.
 
 The node panel has one line for each LLM node, with:
 
