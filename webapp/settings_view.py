@@ -42,12 +42,18 @@ from __future__ import annotations
 import contextlib
 from collections.abc import Callable, Collection, Mapping
 from pathlib import Path
-from typing import Any, Literal, TypedDict, get_args
+from typing import Any, Literal, TypedDict
 
 from katra import resilience
 from katra.account_model import TIMEOUT_RANGES
 from katra.claims import FRAMEWORK_NAMES
-from katra.config_files import MAX_VALUE_CHARS, data_dir, env_flag, read_toml
+from katra.config_files import (
+    MAX_VALUE_CHARS,
+    data_dir,
+    env_flag,
+    read_toml,
+    schema_bounds,
+)
 from katra.deployment import (
     CONFIG_PATHS,
     PASS_FLAGS,
@@ -77,7 +83,13 @@ from katra.model_tiers import (
 from katra.network import TLS_KEY_FILE_VAR, network_defaults, tls_files
 from katra.network import env_variables as network_variables
 from katra.objects import OBJECT_ROOT_VAR, OBJECT_STORE_VAR, object_reads
-from katra.sampling import ReasoningEffort
+from katra.sampling import (
+    OFFERED_PARAMS,
+    OVERRIDE_PARAMS,
+    SamplingParam,
+    read_override,
+    value_schema,
+)
 from katra.secret_key import LoadedKeys
 from katra.settings_rows import StoredSettings
 from katra.settings_variables import (
@@ -106,10 +118,10 @@ from katra.store_settings import (
 )
 from katra.vendors import VENDOR_NAMES, VENDORS
 from webapp.settings_page import (
-    CHANGED_SAMPLING,
     EXAMPLES,
     IAM_SETUP,
     PARTS,
+    SAMPLING_UNSET,
     SECTIONS,
     SETTINGS,
     Setting,
@@ -233,7 +245,7 @@ def settings_view(
             page,
             stored.ciphertexts,
             files,
-            store_defaults(merged) | network_defaults(merged),
+            store_defaults(merged) | network_defaults(merged) | _sampling_defaults(),
         )
         for key, setting in SETTINGS.items()
     }
@@ -266,7 +278,7 @@ def settings_view(
             row |= {"secret": True, "key_saved": row.get("key_saved", False)}
             row.pop("value")
             row.pop("shipped", None)
-        if var is not None and var in _FLAG_DEFAULTS:
+        if var is not None and row.get("switch") and not row.get("multiple"):
             row["value"] = _flag_form(var, row["value"])
             if "shipped" in row:
                 row["shipped"] = _flag_form(var, row["shipped"])
@@ -293,6 +305,7 @@ def settings_view(
                 "kind": shown.kind,
                 "title": shown.title,
                 "summary": shown.summary,
+                "warning": shown.warning,
             }
             for part, shown in PARTS.items()
         ],
@@ -301,10 +314,11 @@ def settings_view(
                 "label": tier_label(tier),
                 "vendor": tier_setting_key(tier, "vendor"),
                 "model": tier_setting_key(tier, "model"),
-                "thinking": sampling_key(tier, CHANGED_SAMPLING),
             }
             for tier in TIER_NAMES
         ],
+        "grids": _GRIDS,
+        "certified_row": _CERTIFIED_ROW,
         "modes": {
             vendor: [mode.value for mode in VENDORS[vendor].credential_modes]
             for vendor in VENDOR_NAMES
@@ -364,6 +378,11 @@ def _numeric(parser: Callable[[str], float]) -> Numeric:
     return "integer" if parser is int else "decimal"
 
 
+def _schema_numeric(schema_type: str) -> Numeric:
+    """The kind of a number whose JSON schema type is ``schema_type``."""
+    return "integer" if schema_type == "integer" else "decimal"
+
+
 class NumericEntry(TypedDict):
     """A numeric setting's control: its kind and the range the loader takes.
     ``above`` is an exclusive floor."""
@@ -387,11 +406,55 @@ _FLAG_DEFAULTS: Mapping[str, bool] = {
 
 
 def _flag_form(var: str, value: str | None) -> str | None:
-    """An on/off value as ``"true"`` or ``"false"``, as :func:`env_flag` reads
-    it, so the page's switch shows the state that applies."""
+    """An on/off value as ``"true"`` or ``"false"``, as its loader reads it, so
+    the page's switch shows the state that applies: the sampling loader for a
+    sampling override, else :func:`env_flag`. A value that the sampling loader
+    refuses stays as it is, and the engine's error names it."""
     if value is None:
         return None
-    return _override_form(env_flag({var: value}, var, default=_FLAG_DEFAULTS[var]))
+    if var not in OVERRIDE_PARAMS:
+        return _override_form(env_flag({var: value}, var, default=_FLAG_DEFAULTS[var]))
+    try:
+        return _override_form(read_override(OVERRIDE_PARAMS[var], value))
+    except ValueError:
+        return value
+
+
+def _sampling_defaults() -> dict[str, str]:
+    """The default of each sampling override whose loader gives one where no
+    source sets it, such as ``true`` for ``constrain_output``. An optional
+    param has none: its model's default applies."""
+    return {
+        var: _override_form(default)
+        for var, param in OVERRIDE_PARAMS.items()
+        if (default := value_schema(param).get("default")) is not None
+    }
+
+
+def _sampling_control(param: SamplingParam) -> dict[str, object]:
+    """The control of one sampling param, from the schema of its loader: a
+    choice of its closed set, a switch for a boolean, or a number with its
+    kind and its range. An optional param also gets the words of its empty
+    field (``unset``): the page sends a reset for an empty field."""
+    schema = value_schema(param)
+    control: dict[str, object]
+    if "enum" in schema:
+        control = {"options": list(schema["enum"])}
+    elif schema["type"] == "boolean":
+        control = {"switch": True}
+    elif schema["type"] in ("integer", "number"):
+        least, above, most = schema_bounds(schema)
+        control = {
+            "numeric": _schema_numeric(schema["type"]),
+            "min": least,
+            "above": above,
+            "max": most,
+        }
+    else:
+        raise ValueError(f"{param}: the page has no control for its schema")
+    if schema["optional"]:
+        control["unset"] = SAMPLING_UNSET[param]
+    return control
 
 
 def _controls() -> dict[str, Mapping[str, object]]:
@@ -452,9 +515,14 @@ def _controls() -> dict[str, Mapping[str, object]]:
             for tier in TIER_NAMES
         },
         **{
-            sampling_key(tier, CHANGED_SAMPLING): {
-                "options": list(get_args(ReasoningEffort)),
-                "unset": "The model's own level",
+            sampling_key(tier, param): _sampling_control(param)
+            for tier in TIER_NAMES
+            for param in OFFERED_PARAMS
+            if param != "thinking"
+        },
+        **{
+            sampling_key(tier, "thinking"): _sampling_control("thinking")
+            | {
                 "tier": tier,
                 "vendor_key": tier_setting_key(tier, "vendor"),
                 "model_key": tier_setting_key(tier, "model"),
@@ -465,6 +533,30 @@ def _controls() -> dict[str, Mapping[str, object]]:
 
 
 _CONTROLS = _controls()
+
+
+def _grids() -> dict[str, list[dict[str, Any]]]:
+    """The lines of each grid of the tiers, by part: the name of each line and
+    the key of its row on each tier, in the order of ``TIER_NAMES``."""
+    grids: dict[str, dict[str, list[str]]] = {}
+    for key, setting in SETTINGS.items():
+        if setting.line:
+            grids.setdefault(setting.part, {}).setdefault(setting.line, []).append(key)
+    return {
+        part: [{"label": line, "keys": keys} for line, keys in lines.items()]
+        for part, lines in grids.items()
+    }
+
+
+_GRIDS = _grids()
+
+#: The key of "Require a certified configuration", whose value shows or hides
+#: the warning of a part.
+_CERTIFIED_ROW = next(
+    key
+    for key, setting in SETTINGS.items()
+    if setting.variable == REQUIRE_CERTIFIED_VAR
+)
 
 
 class _Files:

@@ -98,6 +98,26 @@ def validation_problems(exc: ValidationError) -> str:
     )
 
 
+class NumericBounds(NamedTuple):
+    """The range of one numeric setting. ``least`` is an inclusive floor and
+    ``above`` an exclusive floor; a setting has one of the two at most."""
+
+    least: float | None
+    above: float | None
+    most: float | None
+
+
+def schema_bounds(schema: Mapping[str, Any]) -> NumericBounds:
+    """The range that the JSON schema of one number takes. ``None`` where a
+    bound is absent. An exclusive floor of an integer is the next integer, so
+    only a decimal has an exclusive floor."""
+    least = schema.get("minimum")
+    above = schema.get("exclusiveMinimum")
+    if above is not None and schema["type"] == "integer":
+        least, above = above + 1, None
+    return NumericBounds(least, above, schema.get("maximum"))
+
+
 def env_flag(env: Mapping[str, str], var: str, *, default: bool = False) -> bool:
     """A boolean env flag: ``default`` when unset or empty, else on only for an affirmative."""
     value = env.get(var, "").strip().lower()

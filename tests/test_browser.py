@@ -1532,6 +1532,66 @@ def test_the_settings_page_records_and_undoes_a_change_in_its_save_bar(
     assert sections == 1
 
 
+def test_the_settings_page_edits_a_sampling_value_in_a_grid_of_the_tiers(
+    browser, tmp_path
+):
+    """The closed panel "Advanced sampling" has one column for each tier. A
+    changed value shows the Unsaved tag and its entry in the save bar, and Undo
+    restores it. A value outside the loader's range shows a field error. The
+    panel's warning shows only while "Require a certified configuration"
+    applies as on, with the unsaved change."""
+    from tests.test_settings_env import hand_written, settings_app
+
+    app, _ = settings_app(tmp_path, hand_written())
+    temperature = "#setting-sampling-base-temperature"
+    for url in serve(app):
+        page, errors = opened(browser, url + "/settings")
+        page.set_viewport_size({"width": 1280, "height": 800})
+        page.wait_for_selector("#settings-sections [data-key]")
+        page.get_by_text("Advanced sampling").click()
+        panel = page.locator('[data-part="sampling"]')
+        heads = panel.locator(".tier-head").all_inner_texts()
+        warning = panel.locator(".problem")
+        hidden_before = warning.is_hidden()
+        placeholder = page.locator(f"{temperature} input").get_attribute("placeholder")
+        seed = page.locator('[data-key="sampling.base.seed"] input')
+        seed_placeholder = seed.get_attribute("placeholder")
+        constrain = page.get_by_role("switch", name="Base tier constrain output")
+        constrained = constrain.get_attribute("aria-checked")
+        choices = panel.locator(
+            '[data-key="sampling.strong.structured_output"] option'
+        ).all_inner_texts()
+
+        certified = page.get_by_role("switch", name="Require a certified configuration")
+        certified.click()
+        shown_while_on = warning.is_visible()
+        certified.click()
+        hidden_after = warning.is_hidden()
+
+        page.locator(f"{temperature} input").fill("3")
+        page.locator("#settings-search").click()
+        refused = page.locator(f"{temperature} .field-error").inner_text()
+        page.locator(f"{temperature} input").fill("0.7")
+        state = page.locator(temperature).inner_text()
+        listed = page.locator("#changes-list a").all_inner_texts()
+        page.locator(temperature).get_by_role("button", name="Undo").click()
+        undone = page.locator(f"{temperature} input").input_value()
+        bar_hidden = page.locator("#save-bar").is_hidden()
+        page.close()
+    assert errors == [], f"the settings page raised: {errors}"
+    assert heads == ["", "Base tier", "Strong tier"]
+    assert hidden_before and shown_while_on and hidden_after
+    assert placeholder == "The model's default"
+    assert seed_placeholder == "None"
+    assert constrained == "true"
+    assert choices == ["auto", "native", "tool"]
+    assert refused == "Enter a number from 0 to 2."
+    assert "Unsaved" in state and "Was Not set" in state
+    assert listed == ["Base tier temperature"]
+    assert undone == ""
+    assert bar_hidden
+
+
 def test_the_settings_page_shows_the_model_of_each_node(browser, tmp_path):
     """Each LLM node has a read-only row with its model and its source, and
     the page names the file that sets an override (#2352)."""

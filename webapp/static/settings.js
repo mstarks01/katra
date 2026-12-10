@@ -15,10 +15,12 @@ const invalidNumbers = new Map();
 let saving = false;
 
 // What the last draw made: the state line of each row, the number field of
-// each numeric row, and each block that the search filters.
+// each numeric row, each block that the search filters, and each warning that
+// shows while a certified configuration applies.
 const stateLines = new Map();
 const numberFields = new Map();
 let searchable = [];
+let warnings = [];
 // The disclosures that the person opened, by the id of their part, so a new
 // draw keeps them open.
 const openParts = new Set();
@@ -100,7 +102,20 @@ function change(row, value) {
   else changes.set(row.key, value);
   document.getElementById("save-errors").hidden = true;
   showState(row);
+  showWarnings();
   panel();
+}
+
+// Whether "Require a certified configuration" applies, with the unsaved
+// change. The server names its row (`certified_row`).
+function certifiedOn() {
+  const row = rowOf(SETTINGS.certified_row);
+  return Boolean(row) && pending(row) === "true";
+}
+
+// A switch flips in place, so a warning follows the change without a new draw.
+function showWarnings() {
+  for (const warning of warnings) warning.hidden = !certifiedOn();
 }
 
 // A change that decides which rows show, or what another row offers, draws the
@@ -126,20 +141,22 @@ function textControl(row) {
 }
 
 // The server states each bound, and the save refuses a value outside it.
-// A row has an inclusive floor (min), an exclusive floor (above) or neither.
+// A row has an inclusive floor (min), an exclusive floor (above) or neither,
+// and a ceiling (max) or none.
 function rangeError(row, number) {
   const low = row.min ?? -Infinity;
   const high = row.max ?? Infinity;
   const aboveFloor = row.above == null || number > row.above;
   if (number >= low && number <= high && aboveFloor) return null;
-  if (row.above != null) {
-    return `Enter a number over ${row.above.toLocaleString()} and up to ${row.max.toLocaleString()}.`;
-  }
-  if (row.min == null) return `Enter a number of ${row.max.toLocaleString()} or less.`;
-  return `Enter a number from ${row.min.toLocaleString()} to ${row.max.toLocaleString()}.`;
+  const [min, above, max] = [row.min, row.above, row.max].map((bound) => bound?.toLocaleString());
+  if (row.above != null) return row.max == null ? `Enter a number over ${above}.` : `Enter a number over ${above} and up to ${max}.`;
+  if (row.min != null) return row.max == null ? `Enter a number of ${min} or more.` : `Enter a number from ${min} to ${max}.`;
+  return `Enter a number of ${max} or less.`;
 }
 
+// An empty field of a row that can be unset (`unset`) is a reset, not an error.
 function numberError(row, value) {
+  if (row.unset && value === "") return null;
   if (row.numeric === "integer") {
     return /^-?\d+$/.test(value) && Number.isSafeInteger(Number(value))
       ? rangeError(row, Number(value)) : "Enter a whole number.";
@@ -163,20 +180,21 @@ function markNumber(row, input, note) {
 function numberControl(row) {
   const id = idOf(row.key);
   const attrs = {
-    type: "number", id: `field-${id}`, value: pending(row) ?? "",
+    type: "number", id: `field-${id}`, "aria-label": row.label, value: pending(row) ?? "",
     inputmode: row.numeric === "integer" ? "numeric" : "decimal",
     step: row.numeric === "integer" ? "1" : "any",
   };
   if (row.min != null) attrs.min = String(row.min);
   if (row.max != null) attrs.max = String(row.max);
-  if (row.example) attrs.placeholder = `e.g. ${row.example}`;
+  if (row.unset) attrs.placeholder = row.unset;
+  else if (row.example) attrs.placeholder = `e.g. ${row.example}`;
   const input = h("input", attrs);
   const note = h("small", { class: "field-error", id: `error-${id}` });
   note.hidden = true;
   const unit = row.unit ? h("span", { class: "unit", id: `unit-${id}` }, row.unit) : null;
   input.setAttribute("aria-describedby", unit ? `${unit.id} ${note.id}` : note.id);
   input.addEventListener("input", () => {
-    change(row, input.value);
+    change(row, row.unset && input.value === "" ? null : input.value);
     if (invalidNumbers.has(row.key)) markNumber(row, input, note);
   });
   input.addEventListener("blur", () => markNumber(row, input, note));
@@ -405,11 +423,13 @@ function stateLine(row) {
   return line;
 }
 
-function notes(row) {
+// The notes under a row's value. A block of rows that share one note states
+// it once (`shared`).
+function notes(row, shared = null) {
   return [
     modelNote(row),
     thinkingNote(row),
-    row.note ? hint(row.note) : null,
+    row.note && row.note !== shared ? hint(row.note) : null,
   ];
 }
 
@@ -422,6 +442,13 @@ function sharedReason(rows) {
   const reasons = new Set(rows.map((row) => (row.mark === "shows" ? row.reason : null)));
   const [only] = reasons;
   return rows.length > 1 && reasons.size === 1 && only ? only : null;
+}
+
+// The note of each row in `rows`, where they all have one and the same.
+function sharedNote(rows) {
+  const said = new Set(rows.map((row) => row.note));
+  const [only] = said;
+  return rows.length > 1 && said.size === 1 && only ? only : null;
 }
 
 function settingRow(row, shared = null) {
@@ -449,18 +476,45 @@ function listed(rows, section, details = null, shared = null) {
   });
 }
 
-// One column for each tier, and one line for the vendor, the model and the
-// thinking level. The server states the keys of each tier's rows.
-const TIER_FIELDS = [["vendor", "Vendor"], ["model", "Model"], ["thinking", "Thinking level"]];
-
-function tierCell(row) {
-  const cell = h("div", { id: anchorOf(row.key), "data-key": row.key }, control(row), stateLine(row), notes(row));
-  return cell;
+// A cell of a grid of the tiers. A switch is named by the row's label, which
+// only a screen reader reads.
+function tierCell(row, shared) {
+  const name = row.switch ? h("span", { class: "sr-only", id: `name-${idOf(row.key)}` }, row.label) : null;
+  return h("div", { id: anchorOf(row.key), "data-key": row.key }, name, control(row), stateLine(row), notes(row, shared));
 }
 
-// A closed disclosure of the rows of a part, with their shared reason stated
-// once. The page keeps it open across a new draw once the person opens it.
-function disclosure(part, section) {
+// One column for each tier, and one line for each setting of a tier. The
+// server states the lines of each grid (`grids`) and the key of each tier's
+// row on each line.
+function tierGrid(part, section, details) {
+  const grid = h("div", { class: "tier-grid" }, h("div", { class: "tier-head" }), SETTINGS.tiers.map((tier) => h("div", { class: "tier-head" }, tier.label)));
+  grid.style.setProperty("--tiers", String(SETTINGS.tiers.length));
+  const lines = SETTINGS.grids[part.id] ?? [];
+  const rows = lines.flatMap((line) => line.keys.map(rowOf)).filter(Boolean);
+  const shared = sharedNote(rows);
+  for (const line of lines) {
+    grid.append(h("div", { class: "setting-name" }, line.label));
+    for (const key of line.keys) {
+      const row = rowOf(key);
+      grid.append(row ? tierCell(row, shared) : h("div"));
+    }
+  }
+  searchable.push({ element: grid, text: rows.map(searchText).join(" "), section, details });
+  return [shared ? hint(shared) : null, grid].filter(Boolean);
+}
+
+// The warning of a part while a certified configuration applies.
+function certifiedWarning(part) {
+  if (!part.warning) return null;
+  const warning = h("p", { class: "problem" }, part.warning);
+  warning.hidden = !certifiedOn();
+  warnings.push(warning);
+  return warning;
+}
+
+// A closed disclosure of a part, with its warning. The page keeps it open
+// across a new draw once the person opens it.
+function closedPanel(part) {
   const details = h("details", { class: "advanced", "data-part": part.id }, h("summary", {}, part.title, h("small", {}, part.summary)));
   details.open = openParts.has(part.id);
   details.addEventListener("toggle", () => {
@@ -468,29 +522,23 @@ function disclosure(part, section) {
     if (details.open) openParts.add(part.id);
     else openParts.delete(part.id);
   });
+  details.append(h("div", { class: "advanced-body" }, certifiedWarning(part)));
+  return details;
+}
+
+// A closed disclosure of the rows of a part, with their shared reason stated
+// once.
+function disclosure(part, section) {
+  const details = closedPanel(part);
   const rows = partRows(part);
   const shared = sharedReason(rows);
-  details.append(h("div", { class: "advanced-body" }, shared ? hint(shared) : null, listed(rows, section, details, shared)));
+  details.lastChild.append(...[shared ? hint(shared) : null, ...listed(rows, section, details, shared)].filter(Boolean));
   return details;
 }
 
 // Each kind of part (settings_page.PartKind) draws its rows.
 const parts = {
-  "tiers": (part, section) => {
-    const grid = h("div", { class: "tier-grid" }, h("div", { class: "tier-head" }), SETTINGS.tiers.map((tier) => h("div", { class: "tier-head" }, tier.label)));
-    grid.style.setProperty("--tiers", String(SETTINGS.tiers.length));
-    const keys = [];
-    for (const [field, label] of TIER_FIELDS) {
-      grid.append(h("div", { class: "setting-name" }, label));
-      for (const tier of SETTINGS.tiers) {
-        const row = rowOf(tier[field]);
-        grid.append(row ? tierCell(row) : h("div"));
-        if (row) keys.push(searchText(row));
-      }
-    }
-    searchable.push({ element: grid, text: keys.join(" "), section, details: null });
-    return grid;
-  },
+  "tiers": (part, section) => tierGrid(part, section, null),
   "vendors": (part, section) => {
     const rows = partRows(part);
     const order = Object.keys(SETTINGS.modes).filter((vendor) => chosenVendors().has(vendor));
@@ -507,6 +555,11 @@ const parts = {
     return [part.title ? h("p", { class: "settings-sub" }, part.title) : null, ...listed(rows, section)];
   },
   "disclosure": (part, section) => disclosure(part, section),
+  "tiers_disclosure": (part, section) => {
+    const details = closedPanel(part);
+    details.lastChild.append(...tierGrid(part, section, details));
+    return details;
+  },
   "nodes": (part, section) => {
     const details = disclosure(part, section);
     details.lastChild.append(...nodeRows(section, details));
@@ -607,6 +660,7 @@ function fill() {
   stateLines.clear();
   numberFields.clear();
   searchable = [];
+  warnings = [];
   const sections = SETTINGS.sections.map((section) => {
     const element = h(
       "section",

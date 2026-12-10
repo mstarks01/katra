@@ -289,6 +289,54 @@ class TestASaveThatPasses:
         assert reset.status_code == 200, reset.text
         assert "KATRA_SAMPLING_STRONG_THINKING" not in app.stored().values
 
+    @pytest.mark.parametrize(
+        ("param", "value"),
+        [
+            ("temperature", "0.5"),
+            ("top_p", "0.9"),
+            ("seed", "7"),
+            ("max_output_tokens", "8000"),
+            ("constrain_output", "false"),
+            ("structured_output", "tool"),
+        ],
+    )
+    def test_a_sampling_value_writes_its_row(self, tmp_path, param, value):
+        app = App(tmp_path)
+        key = f"sampling.base.{param}"
+
+        saved = save(app.client, {key: value})
+
+        assert saved.status_code == 200, saved.text
+        assert app.stored().values[f"KATRA_SAMPLING_BASE_{param.upper()}"] == value
+        assert rows_of(app.client)[key]["value"] == value
+
+    @pytest.mark.parametrize(
+        ("param", "value"),
+        [
+            ("temperature", "2.5"),
+            ("top_p", "0"),
+            ("seed", "1.5"),
+            ("max_output_tokens", "0"),
+            ("constrain_output", "yes"),
+            ("structured_output", "json"),
+            ("thinking", "highest"),
+        ],
+    )
+    def test_a_sampling_value_its_loader_refuses_is_refused_on_its_row(
+        self, tmp_path, param, value
+    ):
+        app = App(tmp_path)
+        key = f"sampling.base.{param}"
+
+        refused = save(app.client, {key: value})
+
+        assert refused.status_code == 422, refused.text
+        [error] = refused.json()["errors"]
+        assert error["key"] == key
+        assert error["message"].startswith(f"Base tier {param.replace('_', ' ')}")
+        assert app.stored().revision == 1
+        assert len(app.builds.models) == 1
+
     def test_a_level_on_a_model_that_takes_none_is_refused_on_its_row(self, tmp_path):
         app = App(tmp_path)
 
@@ -396,7 +444,6 @@ class TestARefusedSave:
         ("key", "named"),
         [
             ("tiers.review_independence", "tiers.review_independence"),
-            ("sampling.base.temperature", "sampling.base.temperature"),
             ("paths.model_tiers", "paths.model_tiers"),
             ("store.job_store", "store.job_store"),
             ("store.database_url", "store.database_url"),
