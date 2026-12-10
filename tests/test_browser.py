@@ -1549,6 +1549,59 @@ def test_the_settings_page_records_and_undoes_a_change_in_its_save_bar(
     assert sections == 1
 
 
+def saved_by_ada(store) -> int:
+    """Save the base model and the retry attempts as the account "Ada Admin",
+    with the ``settings_changed`` Audit Record of the save, and give the
+    record's place in the chain."""
+    from katra.audit import Actor, AuditEntry
+    from tests.factories import in_thread
+    from tests.test_settings_env import OTHER_MODEL
+
+    changes = {"KATRA_MODEL_BASE_MODEL": OTHER_MODEL, "KATRA_RETRY_ATTEMPTS": "2"}
+    _, rows = in_thread(
+        store.settings.save(
+            1,
+            changes,
+            entry=AuditEntry(
+                event="settings_changed",
+                outcome="allowed",
+                actor=Actor(owner_id="operator", name="Ada Admin"),
+                detail={"changes": dict.fromkeys(changes, "set")},
+            ),
+        )
+    )
+    return rows[-1].seq
+
+
+def test_the_settings_page_shows_who_changed_a_row_last(browser, tmp_path):
+    """A row that a save set shows "Changed by" with the account and the day
+    of the save's Audit Record, as a link to the Audit page. A row that a
+    default sets shows none."""
+    from tests.test_settings_env import hand_written, settings_app
+
+    app, store = settings_app(tmp_path, hand_written())
+    seq = saved_by_ada(store)
+    for url in serve(app):
+        page, errors = opened(browser, url + "/settings")
+        page.wait_for_selector("#settings-sections [data-key]")
+        links = page.locator(".changed-by a")
+        texts = [" ".join(text.split()) for text in links.all_text_contents()]
+        hrefs = {link.get_attribute("href") for link in links.all()}
+        titles = {link.get_attribute("title") for link in links.all()}
+        keys = page.locator("[data-key]:has(.changed-by)").evaluate_all(
+            "rows => rows.map((row) => row.dataset.key)"
+        )
+        day = page.evaluate(
+            "new Date().toLocaleDateString(undefined, { dateStyle: 'medium' })"
+        )
+        page.close()
+    assert errors == [], f"the settings page raised: {errors}"
+    assert sorted(keys) == ["resilience.attempts", "tiers.base.model"]
+    assert texts == [f"Changed by Ada Admin, {day}"] * 2
+    assert hrefs == {"/audit"}
+    assert titles == {f"Audit Record {seq}"}
+
+
 def test_the_settings_page_edits_a_sampling_value_in_a_grid_of_the_tiers(
     browser, tmp_path
 ):

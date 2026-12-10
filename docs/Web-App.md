@@ -1137,7 +1137,8 @@ of another account.
 administrator sees the link and opens the page, through the permission
 `audit.read` (ADRs 0145, 0149). Each request to the page, its list, its
 export and its chain check writes an `audit_read` Audit Record before it
-reads a record. A request whose record does not write gets no answer.
+reads a record. A request whose record does not write gets no answer. The
+"Changed by" text of the Settings page reads the records under the same rules.
 
 The list opens on the records of the last 24 hours. The filters above it
 select a start time, an end time, an event, an outcome (`allowed` or
@@ -1312,6 +1313,15 @@ under each value says where the value comes from, when that matters:
 | "Default" | A switch that no source sets shows the value that applies. |
 
 A value from a shipped TOML file or from a default has no line.
+
+A value that a save of the page sets also shows "Changed by <account>, <date>"
+under its name. The page takes the account and the date from the newest
+`settings_changed` Audit Record that names the variable of the row, and the
+text links to the Audit page. The page reads the newest 500 of these records,
+in one read for each load of the page. Only a caller whose role holds
+`audit.read` gets the text, and the read writes an `audit_read` Audit Record
+first, as a read of the Audit page does. A value that the process
+environment, a file or a default sets shows no "Changed by".
 
 The page shows only the rows that a loader reads now. The vendor rows follow
 the vendor of each tier and that vendor's credential mode, with the unsaved

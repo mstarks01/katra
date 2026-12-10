@@ -463,6 +463,18 @@ function notes(row, shared = null) {
   ];
 }
 
+// The last save of a row: the account and the day of the newest
+// settings_changed Audit Record that names it, as a link to the Audit page.
+// The server sends it only for a row that a save sets, and only to a caller
+// who may read the Audit page.
+function changedBy(row) {
+  const change = row.changed_by;
+  if (!change) return null;
+  const day = new Date(change.time).toLocaleDateString(undefined, { dateStyle: "medium" });
+  return h("small", { class: "changed-by" },
+    h("a", { href: "/audit", title: `Audit Record ${change.seq}` }, `Changed by ${change.account}, `, h("time", { datetime: change.time }, day)));
+}
+
 // The help under a row's name: why the page only shows it. A block of rows
 // that share one reason states it once (`shared`).
 const helpOf = (row, shared) => (row.mark === "shows" && row.reason !== shared ? row.reason : null);
@@ -489,7 +501,7 @@ function settingRow(row, shared = null) {
   return h(
     "div",
     { class: "setting", id: anchorOf(row.key), "data-key": row.key },
-    h("div", {}, named, help ? h("span", { class: "help" }, help) : null),
+    h("div", {}, named, help ? h("span", { class: "help" }, help) : null, changedBy(row)),
     h("div", {}, control(row), stateLine(row), notes(row)),
   );
 }
@@ -510,7 +522,7 @@ function listed(rows, section, details = null, shared = null) {
 // only a screen reader reads.
 function tierCell(row, shared) {
   const name = row.switch ? h("span", { class: "sr-only", id: `name-${idOf(row.key)}` }, row.label) : null;
-  return h("div", { id: anchorOf(row.key), "data-key": row.key }, name, control(row), stateLine(row), notes(row, shared));
+  return h("div", { id: anchorOf(row.key), "data-key": row.key }, name, control(row), stateLine(row), notes(row, shared), changedBy(row));
 }
 
 // One column for each tier, and one line for each setting of a tier. The
@@ -728,7 +740,7 @@ function runsOnControl(node) {
 // A control of an override row, with its anchor for the save bar. The vendor
 // row and the model row share one note, which the vendor row states.
 const overrideField = (row, at) =>
-  h("div", { id: anchorOf(row.key), "data-key": row.key }, control(row), stateLine(row), notes(row, at ? row.note : null));
+  h("div", { id: anchorOf(row.key), "data-key": row.key }, control(row), stateLine(row), notes(row, at ? row.note : null), changedBy(row));
 
 // One line for each LLM node: "Runs on", its tier or an override, and the
 // vendor and the model that it runs on. An override shows a vendor choice and

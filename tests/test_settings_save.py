@@ -27,6 +27,8 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select, update
 
 from katra import secret_key
+from katra.audit import AuditRow
+from katra.audit_records import stored_row
 from katra.certification import CertifyResult
 from katra.claims import FRAMEWORK_NAMES
 from katra.model_gate import ModelGateError, SamplingRefused, tool_models
@@ -133,20 +135,22 @@ class App:
     def stored(self):
         return asyncio.run(self.store.settings.read())
 
-    def audit(self) -> list[tuple[str, dict]]:
-        """Each Audit Record of the store: its event and its detail."""
+    def records(self) -> list[AuditRow]:
+        """Each Audit Record of the store, in the order of the chain."""
 
         async def read():
             async with self.store._transaction() as connection:
                 return (
                     await connection.execute(
-                        select(
-                            audit_records_table.c.event, audit_records_table.c.detail
-                        ).order_by(audit_records_table.c.seq)
+                        select(audit_records_table).order_by(audit_records_table.c.seq)
                     )
                 ).all()
 
-        return [(row.event, json.loads(row.detail)) for row in asyncio.run(read())]
+        return [stored_row(row._mapping) for row in asyncio.run(read())]
+
+    def audit(self) -> list[tuple[str, dict]]:
+        """Each Audit Record of the store: its event and its detail."""
+        return [(row.entry.event, dict(row.entry.detail)) for row in self.records()]
 
     def changed(self) -> list[dict]:
         return [
@@ -1499,3 +1503,102 @@ class TestTheV1Revision:
         assert refused.status_code == 503, refused.text
         assert socket.gethostname() in caplog.text
         assert "timeout_ms" in caplog.text
+
+
+class TestTheLastChange:
+    """Each row that a save of the page sets shows the account and the time of
+    the newest ``settings_changed`` Audit Record that names its variable,
+    only to a caller who may read the Audit page (ADR 0145)."""
+
+    @staticmethod
+    def saves(app: App) -> list[AuditRow]:
+        """Each ``settings_changed`` Audit Record of the store."""
+        return [r for r in app.records() if r.entry.event == "settings_changed"]
+
+    def test_a_save_shows_its_account_and_time_on_the_row(self, tmp_path):
+        app = App(tmp_path, rows=hand_written(KATRA_RETRY_ATTEMPTS="2"))
+        save(app.client, {"tiers.base.model": "first-model"})
+        save(app.client, {"tiers.base.model": OTHER_MODEL})
+
+        rows = rows_of(app.client)
+
+        record = self.saves(app)[-1]
+        assert rows["tiers.base.model"]["changed_by"] == {
+            "account": record.entry.actor.name,
+            "time": record.time.astimezone(UTC).isoformat(),
+            "seq": record.seq,
+        }
+        assert record.entry.actor.name
+        # A row that no recorded save set shows no change, and no row that a
+        # file or a default sets does.
+        assert "changed_by" not in rows["resilience.attempts"]
+        assert {row["source"] for row in rows.values() if "changed_by" in row} == {
+            "page"
+        }
+        assert any(row["source"] == "default" for row in rows.values())
+
+    def test_the_response_of_a_save_holds_its_change(self, tmp_path):
+        app = App(tmp_path)
+
+        data = save(app.client, {"tiers.base.model": OTHER_MODEL}).json()["settings"]
+
+        row = next(row for row in data["rows"] if row["key"] == "tiers.base.model")
+        assert row["changed_by"]["seq"] == self.saves(app)[-1].seq
+
+    def test_a_row_older_than_the_records_read_shows_no_change(
+        self, tmp_path, monkeypatch
+    ):
+        from webapp import deployment_settings
+
+        monkeypatch.setattr(deployment_settings, "LAST_CHANGES_READ", 1)
+        app = App(tmp_path)
+        save(app.client, {"resilience.attempts": "2"})
+        save(app.client, {"tiers.base.model": OTHER_MODEL})
+
+        rows = rows_of(app.client)
+
+        assert rows["resilience.attempts"]["source"] == "page"
+        assert "changed_by" not in rows["resilience.attempts"]
+        assert rows["tiers.base.model"]["changed_by"]["seq"] == self.saves(app)[-1].seq
+
+    def test_a_row_that_the_environment_sets_shows_no_change(self, tmp_path):
+        app = App(tmp_path)
+        save(app.client, {"tiers.base.model": OTHER_MODEL})
+
+        later = App(tmp_path, store=app.store, KATRA_MODEL_BASE_MODEL=BASE_MODEL)
+
+        row = rows_of(later.client)["tiers.base.model"]
+        assert row["source"] == "process"
+        assert "changed_by" not in row
+
+    def test_the_read_writes_its_audit_read_record(self, tmp_path):
+        app = App(tmp_path)
+
+        app.client.get("/settings")
+
+        last = app.records()[-1]
+        assert (last.entry.event, last.entry.detail) == (
+            "audit_read",
+            {"route": "/settings", "filter": {"event": "settings_changed"}},
+        )
+
+    def test_a_caller_who_may_not_read_the_audit_page_gets_no_change(
+        self, tmp_path, monkeypatch
+    ):
+        from katra.authorization import PERMISSIONS, PermissionRow
+
+        app = App(tmp_path)
+        save(app.client, {"tiers.base.model": OTHER_MODEL})
+        monkeypatch.setitem(
+            PERMISSIONS, "audit.read", PermissionRow(roles=frozenset(), effect="read")
+        )
+        before = len(app.records())
+
+        page = app.client.get("/settings")
+        saved = save(app.client, {"tiers.base.model": BASE_MODEL})
+
+        assert page.status_code == saved.status_code == 200
+        for rows in (page_data(page)["rows"], saved.json()["settings"]["rows"]):
+            assert not [row for row in rows if "changed_by" in row]
+        later = app.records()[before:]
+        assert "audit_read" not in [r.entry.event for r in later]

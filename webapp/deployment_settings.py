@@ -7,6 +7,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Callable, Iterable, Mapping, Sequence
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -15,8 +16,8 @@ from fastapi.responses import HTMLResponse, JSONResponse, Response
 
 from katra.account_model import session_timeouts
 from katra.audiences import AudienceStore
-from katra.audit import Actor, emit
-from katra.authorization import caller_of
+from katra.audit import Actor, AuditFilter, AuditRow, emit
+from katra.authorization import caller_of, held
 from katra.jobs import WorkStore
 from katra.secret_key import (
     SECRET_OLD_KEY_FILE_VAR,
@@ -28,6 +29,7 @@ from katra.settings_rows import AlsoWrites, SettingsRows
 from katra.settings_variables import build_revision, overridden
 from katra.vendors import VENDORS
 from webapp.admin_pages import admin_menu, page_banners
+from webapp.audit_page import record_read
 from webapp.cell import Cell, Startup, not_built
 from webapp.identity_sources import report_unreadable_secrets
 from webapp.login import Access, recent_login_fields, shown
@@ -43,6 +45,7 @@ from webapp.page import (
     response,
     script_json,
 )
+from webapp.settings_page import SETTINGS
 from webapp.settings_save import (
     MAX_SAVE_BYTES,
     Checked,
@@ -71,6 +74,19 @@ logger = logging.getLogger("webapp")
 #: check of a save to ``/settings/check``, and posts a save to ``/settings``.
 _SETTINGS_GRANTS = Grants(script=True, style=True, connect=True)
 _SETTINGS_PAGE = (Path(__file__).parent / "settings.html").read_text(encoding="utf-8")
+
+#: The most ``settings_changed`` Audit Records that one read of the last
+#: changes reads, the newest ones. A row whose last save is older than each of
+#: them shows no last change.
+LAST_CHANGES_READ = 500
+#: The filter of the last changes: each ``settings_changed`` Audit Record.
+_SETTINGS_CHANGED = AuditFilter(
+    since=datetime.min.replace(tzinfo=UTC),
+    until=None,
+    event="settings_changed",
+    outcome=None,
+    owner_id=None,
+)
 
 RELOAD_MESSAGE = (
     "The settings changed after this page loaded. Reload the page, then make"
@@ -366,6 +382,29 @@ def deletion_words(item: Deletion) -> str:
     )
 
 
+def last_changes(records: Iterable[AuditRow]) -> dict[str, AuditRow]:
+    """The newest of ``records``, ``settings_changed`` Audit Records in the
+    order of the chain, that names each variable. The ``changes`` of a
+    record's detail has one key for each variable that its save changed
+    (:func:`~webapp.settings_save.settings_changes`)."""
+    latest: dict[str, AuditRow] = {}
+    for record in records:
+        latest |= dict.fromkeys(record.entry.detail["changes"], record)
+    return latest
+
+
+def _changed_by(record: AuditRow) -> dict[str, str | int]:
+    """The last change of a row as the page shows it: the name of the account
+    as it was at the save, else its ID, else "Katra" as the Audit page says,
+    the time and the record's place in the chain."""
+    actor = record.entry.actor
+    return {
+        "account": actor.name or actor.owner_id or "Katra",
+        "time": record.time.astimezone(UTC).isoformat(),
+        "seq": record.seq,
+    }
+
+
 async def _read_save(request: Request) -> Save | Response:
     """The save that the body of ``request`` holds, or the 400 that refuses
     it."""
@@ -385,12 +424,36 @@ def add_settings_routes(
     """Add the Settings page, its save and its reset of the lost secrets to
     ``app``."""
 
+    async def with_last_changes(request: Request, data: dict[str, Any]) -> dict:
+        """``data`` with the last change of each row whose value a save of the
+        page sets (``changed_by``), from the newest ``settings_changed`` Audit
+        Record that names its variable, in one read of
+        :data:`LAST_CHANGES_READ` records. A row that the process environment,
+        a file or a default sets gets none. Only a caller whose role holds
+        ``audit.read``, the permission of the Audit page, gets them, and the
+        read first writes its ``audit_read`` Audit Record, as each read of
+        the Audit page does (ADR 0145)."""
+        if "audit.read" not in held(caller_of(request).role):
+            return data
+        await record_read(request, {"filter": {"event": "settings_changed"}})
+        latest = last_changes(
+            await gate.tables.audit_records.audit_rows(
+                _SETTINGS_CHANGED, LAST_CHANGES_READ
+            )
+        )
+        for row in data["rows"]:
+            record = latest.get(SETTINGS[row["key"]].variable)
+            if row["source"] == "page" and record is not None:
+                row["changed_by"] = _changed_by(record)
+        return data
+
     @app.get("/settings", response_class=HTMLResponse)
     async def settings_page(request: Request) -> Response:
         """The Settings page. It serves also where the Deployment did not
         build, with the error in a banner. Its data holds the fields of its
         recent-login banner (ADR 0139)."""
-        data = await settings.page_data() | recent_login_fields(caller_of(request))
+        data = await with_last_changes(request, await settings.page_data())
+        data |= recent_login_fields(caller_of(request))
         return response(
             shown(
                 render(
@@ -455,7 +518,9 @@ def add_settings_routes(
             case SaveConflict() | SaveRefused():
                 return unsaved_answer(outcome)
             case dict() as data:
-                return JSONResponse({"settings": data})
+                return JSONResponse(
+                    {"settings": await with_last_changes(request, data)}
+                )
 
     @app.delete("/settings/secrets")
     async def reset_secrets(request: Request) -> Response:
@@ -470,4 +535,5 @@ def add_settings_routes(
             return json_message(
                 409, "A loaded key matches the stored key ID, so no secret is lost."
             )
-        return JSONResponse({"settings": await settings.page_data()})
+        data = await settings.page_data()
+        return JSONResponse({"settings": await with_last_changes(request, data)})
