@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Frameworks · Katra</title>
+<script nonce="__CSP_NONCE__"><!--theme--></script>
+<style nonce="__CSP_NONCE__"><!--workspace_style-->
+  html { scroll-padding-bottom:var(--save-bar-height, 0px); }
+  .lead { color:var(--muted); font-size:13px; margin:6px 0 0; max-width:70ch; }
+  .framework { border:1px solid var(--line); border-radius:8px; padding:4px 20px 12px; margin-top:16px; scroll-margin-top:16px; }
+  .framework-row { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,22rem); gap:8px 24px; padding:12px 0;
+    border-top:1px solid var(--line); align-items:start; }
+  .framework-row:first-child { border-top:0; align-items:center; }
+  .framework h2 { margin:0; font-size:17px; overflow-wrap:anywhere; }
+  .framework-name { font-weight:600; }
+  .not-carried { color:var(--muted); font-size:13px; border-top:1px solid var(--line); padding-top:12px; margin:0; }
+  .radio { display:flex; align-items:center; gap:10px; min-height:44px; cursor:pointer; }
+  .radio input { width:18px; height:18px; margin:0; accent-color:var(--accent); }
+  .audience { display:flex; flex-direction:column; gap:8px; margin-top:4px; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+  .audience-entry { display:inline-flex; align-items:center; gap:4px; font-size:13px; padding:2px 4px 2px 10px; border-radius:999px;
+    background:var(--soft); overflow-wrap:anywhere; }
+  .add-entry { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  .add-entry select { flex:1 1 12rem; min-width:0; }
+  .setting-state { display:flex; align-items:center; gap:4px 8px; flex-wrap:wrap; font-size:13px; color:var(--muted); margin-top:6px; }
+  .setting-state:empty { display:none; }
+  .chip { display:inline-flex; align-items:center; gap:4px; font-size:12px; font-weight:400; padding:1px 8px; border-radius:999px;
+    border:1px solid var(--line); color:var(--muted); white-space:nowrap; }
+  .chip.changed { border-color:var(--accent); color:var(--accent); background:var(--soft); }
+  .chip.env { border-color:light-dark(#8a6d1f,#c9a95a); color:light-dark(#6b5414,#f0d68a); background:light-dark(#fbf6e6,#3a3220); }
+  .link-button { min-height:24px; padding:0; border:0; background:none; color:var(--accent); font-size:13px; font-weight:400;
+    text-decoration:underline; text-underline-offset:3px; }
+  .link-button:hover { background:none; }
+  .saved { border:1px solid var(--line); border-radius:8px; padding:8px 12px; margin-top:12px; }
+  .save-bar { position:sticky; bottom:0; z-index:2; margin-top:24px; padding:12px 0; background:var(--canvas);
+    border-top:1px solid var(--line); box-shadow:0 -4px 12px rgb(0 0 0 / 6%); }
+  .save-bar-row { display:flex; align-items:center; gap:8px 16px; flex-wrap:wrap; }
+  .save-bar-row > b { white-space:nowrap; }
+  .save-bar ul { flex:1; min-width:12rem; display:flex; flex-wrap:wrap; gap:4px 12px; list-style:none; margin:0; padding:0; font-size:13px; }
+  .save-bar .problem { margin:8px 0 0; }
+  @media (max-width: 760px) {
+    .framework { padding:4px 14px 12px; }
+    .framework-row { grid-template-columns:minmax(0,1fr); }
+  }
+</style>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<div class="workspace">
+  <aside class="sidebar">
+    <!--sidebar-->
+  </aside>
+  <div class="workspace-body admin-body">
+    <!--admin_menu-->
+    <main id="main">
+      <!--banners-->
+      <h1>Frameworks</h1>
+      <p class="lead">Choose the frameworks that this deployment carries, and who can run each one. Administrators can always run each carried framework. A change applies when a run starts: a running job finishes, and each stored report stays readable for its owner.</p>
+      <div id="frameworks-problem" class="problem" role="alert" hidden></div>
+      <div id="save-status" class="saved" role="status" hidden></div>
+      <div id="frameworks"></div>
+      <div id="save-bar" class="save-bar" role="region" aria-label="Unsaved changes" hidden>
+        <div class="save-bar-row">
+          <b id="change-count"></b>
+          <ul id="changes-list"></ul>
+          <button type="button" id="discard-changes">Discard</button>
+          <button type="button" id="save-changes" class="primary">Check and save</button>
+        </div>
+        <div id="save-errors" class="problem" role="alert" hidden></div>
+      </div>
+    </main>
+  </div>
+</div>
+<script nonce="__CSP_NONCE__"><!--script--></script>
+</body>
+</html>

@@ -16,13 +16,16 @@ The rules this module keeps:
 * **The first ciphertext writes the key ID.** Each later ciphertext write
   reads the stored key ID in its transaction and refuses with
   :class:`KeyMismatch` where it is not the ID of the encrypting key.
+* **A save writes its other rows in its own transaction.** The save of the
+  Frameworks page writes the carried frameworks and the restrictions
+  together, or neither (ADR 0171).
 * **A key change and a reset each run in one transaction** and write one
   Audit Record.
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -40,6 +43,10 @@ from katra.secret_key import (
     encrypt,
     key_id_of,
 )
+
+#: Other rows that one save writes in the transaction of the settings rows,
+#: with their Audit Records (ADR 0171).
+AlsoWrites = Callable[[AsyncConnection], Awaitable[list[AuditRow]]]
 
 
 class SettingsConflict(Exception):
@@ -113,16 +120,22 @@ class SettingsRows:
         changes: Mapping[str, str | bytes | None],
         *,
         entry: AuditEntry | None,
+        also: AlsoWrites | None = None,
     ) -> tuple[int, list[AuditRow]]:
         """Write ``changes`` and increase the revision, in one transaction,
         with the Audit Record ``entry``. Give the new revision and the rows.
 
         A text value writes a value, a ``bytes`` value writes a ciphertext,
-        and ``None`` deletes the row. It raises :class:`SettingsConflict`
-        where the stored revision is not ``revision``, and
-        :class:`KeyMismatch` where the key ID that a ciphertext carries is not
-        the stored one, or the ciphertexts carry more than one key ID. The
-        first ciphertext writes the key ID that it carries.
+        and ``None`` deletes the row. Empty ``changes`` write no row and keep
+        the revision. ``also`` writes other rows of one save in the same
+        transaction, after the settings rows, and gives their Audit Records;
+        an exception from it rolls back the whole transaction (ADR 0171).
+
+        It raises :class:`SettingsConflict` where the stored revision is not
+        ``revision``, and :class:`KeyMismatch` where the key ID that a
+        ciphertext carries is not the stored one, or the ciphertexts carry
+        more than one key ID. The first ciphertext writes the key ID that it
+        carries.
         """
         t = sql_tables()
         table = t.deployment_settings
@@ -131,35 +144,41 @@ class SettingsRows:
         }
         if len(key_ids) > 1:
             raise KeyMismatch()
+        audit: list[AuditRow] = []
         async with self._transaction(writes=True) as connection:
             head = await _locked_install(connection)
             if head.settings_revision != revision:
                 raise SettingsConflict()
-            install_values: dict[str, Any] = {"settings_revision": revision + 1}
-            for key_id in key_ids:
-                if head.secret_key_id is None:
-                    install_values["secret_key_id"] = key_id
-                elif head.secret_key_id != key_id:
-                    raise KeyMismatch()
-            await connection.execute(
-                delete(table).where(table.c.key.in_(sorted(changes)))
-            )
-            written = [
-                {
-                    "key": key,
-                    "value": value if isinstance(value, str) else None,
-                    "ciphertext": value if isinstance(value, bytes) else None,
-                }
-                for key, value in changes.items()
-                if value is not None
-            ]
-            if written:
-                await connection.execute(insert(table), written)
-            await connection.execute(
-                update(t.install).where(t.install.c.id == 1).values(install_values)
-            )
-            audit = [] if entry is None else [await append(connection, entry)]
-        return revision + 1, audit
+            if changes:
+                install_values: dict[str, Any] = {"settings_revision": revision + 1}
+                for key_id in key_ids:
+                    if head.secret_key_id is None:
+                        install_values["secret_key_id"] = key_id
+                    elif head.secret_key_id != key_id:
+                        raise KeyMismatch()
+                await connection.execute(
+                    delete(table).where(table.c.key.in_(sorted(changes)))
+                )
+                written = [
+                    {
+                        "key": key,
+                        "value": value if isinstance(value, str) else None,
+                        "ciphertext": value if isinstance(value, bytes) else None,
+                    }
+                    for key, value in changes.items()
+                    if value is not None
+                ]
+                if written:
+                    await connection.execute(insert(table), written)
+                await connection.execute(
+                    update(t.install).where(t.install.c.id == 1).values(install_values)
+                )
+                revision += 1
+                if entry is not None:
+                    audit.append(await append(connection, entry))
+            if also is not None:
+                audit += await also(connection)
+        return revision, audit
 
     async def rotate(self, old: SecretKey, new: SecretKey) -> list[AuditRow]:
         """Re-encrypt each stored secret from ``old`` to ``new`` and write the

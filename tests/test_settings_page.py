@@ -46,7 +46,7 @@ from katra.store_settings import (
 from katra.vendors import VENDORS, CredentialMode, vendor_for
 from tests.factories import PROJECT_ROOT, TEST_TIER_ENV, declared_env
 from webapp import settings_page
-from webapp.settings_page import EXAMPLES, IAM_SETUP, SETTINGS
+from webapp.settings_page import EXAMPLES, IAM_SETUP, PARTS, SETTINGS
 from webapp.settings_view import _CONTROLS
 
 pytestmark = pytest.mark.lint
@@ -267,10 +267,10 @@ class TestTheExamples:
         _passes_its_loader(key, EXAMPLES[key])
 
     def test_each_free_text_field_has_one(self):
-        """A key field, a choice and a field whose empty state has a meaning
-        (``unset``) have none. A setting that no value passes has none: the
-        upstreams of a vendor that routes to one provider and the
-        charges of a vendor with one charge mode."""
+        """A key field, a choice, a field whose empty state has a meaning
+        (``unset``) and a row that another page shows have none. A setting
+        that no value passes has none: the upstreams of a vendor that routes
+        to one provider and the charges of a vendor with one charge mode."""
         no_example = {
             f"upstreams.{name}"
             for name, vendor in VENDORS.items()
@@ -285,6 +285,7 @@ class TestTheExamples:
             key
             for key, setting in SETTINGS.items()
             if setting.mark == "changes"
+            and PARTS[setting.part].kind != "other_page"
             and setting.variable not in secret_vars()
             and "options" not in _CONTROLS.get(key, {})
             and "switch" not in _CONTROLS.get(key, {})

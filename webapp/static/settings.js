@@ -263,26 +263,6 @@ function flagSwitch(row) {
   return switchControl(`name-${idOf(row.key)}`, pending(row) === "true", (on) => change(row, String(on)), !editable(row));
 }
 
-// A list of names separated by commas: one switch for each option, and the
-// list keeps the order of the options.
-function multipleSwitches(row) {
-  const chosen = new Set((pending(row) ?? "").split(",").filter(Boolean));
-  return row.options.map((option) => {
-    const labelId = `name-${idOf(row.key)}-${option}`;
-    const flip = (on) => {
-      if (on) chosen.add(option);
-      else chosen.delete(option);
-      change(row, row.options.filter((name) => chosen.has(name)).join(","));
-    };
-    return h(
-      "div",
-      { class: "switch-row" },
-      h("span", { id: labelId }, option),
-      switchControl(labelId, chosen.has(option), flip, !editable(row)),
-    );
-  });
-}
-
 // The vendor and the model of the tier whose thinking row this is, with the
 // unsaved changes applied, or null for another row. The server states the
 // row's tier and the keys of that tier's vendor row and model row.
@@ -359,7 +339,7 @@ function lockedControl(row) {
 
 function control(row) {
   if (row.secret) return keyControl(row);
-  if (row.switch) return row.multiple ? multipleSwitches(row) : flagSwitch(row);
+  if (row.switch) return flagSwitch(row);
   if (row.source === "process" && row.mark === "changes") return lockedControl(row);
   if (!editable(row)) return row.value == null ? h("span", { class: "not-set" }, "Not set") : h("code", {}, row.value);
   if (takesNoLevel(row)) return noLevelControl(row);
@@ -379,7 +359,7 @@ function modelNote(row) {
     : hint("Not in the model list. A check still runs it.");
 }
 
-const shownText = (row, value) => (row.switch && !row.multiple ? onOff(value) : value ?? "Not set");
+const shownText = (row, value) => (row.switch ? onOff(value) : value ?? "Not set");
 
 // What a row says of its value beside its control, by the source of the value
 // (settings_view.ValueOrigin). A default or shipped value takes no tag, except
@@ -580,6 +560,8 @@ const parts = {
     details.lastChild.append(...listed(rows, section, details), ...nodeRows(section, details));
     return details;
   },
+  // The rows of the part show on another page, which the section lead links.
+  "other_page": () => [],
   "facts": (part, section) => {
     const rows = partRows(part);
     const set = rows.filter((row) => row.value != null);
@@ -770,7 +752,7 @@ function fill() {
       "section",
       { class: "settings-section", id: section.id, "aria-labelledby": `heading-${section.id}` },
       h("h2", { id: `heading-${section.id}` }, section.heading),
-      h("p", { class: "lead" }, section.lead),
+      h("p", { class: "lead" }, section.lead, section.link ? [" ", h("a", { href: section.link.path }, section.link.words)] : null),
     );
     for (const part of SETTINGS.parts.filter((entry) => entry.section === section.id)) {
       element.append(...[parts[part.kind](part, element)].flat().filter(Boolean));

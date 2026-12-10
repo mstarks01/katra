@@ -962,7 +962,7 @@ class RestrictedAfterTheFirstRead:
         if self.reads == 1:
             nobody = Audience(teams=frozenset(), accounts=frozenset())
             for name in CARRIED:
-                await self.store.audiences.set_audience(name, nobody, Actor())
+                await self.store.audiences.change_restrictions({name: nobody}, Actor())
         return access
 
 
@@ -1047,7 +1047,7 @@ class TestARestrictionBeforeTheRunStarts:
     def restrict_each_carried_framework(store: SqlJobStore) -> None:
         nobody = Audience(teams=frozenset(), accounts=frozenset())
         for name in CARRIED:
-            asyncio.run(store.audiences.set_audience(name, nobody, Actor()))
+            asyncio.run(store.audiences.change_restrictions({name: nobody}, Actor()))
 
     def test_a_queued_job_of_a_session_that_acts_as_a_member_never_starts(self):
         """The claim reads the role that the job stores: the caller's role at

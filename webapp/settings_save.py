@@ -64,6 +64,7 @@ from katra.secret_key import (
     stored_secrets,
 )
 from katra.settings_rows import (
+    AlsoWrites,
     KeyMismatch,
     SettingsConflict,
     SettingsRows,
@@ -584,6 +585,7 @@ async def apply_save(
     actor: Actor,
     build: Callable[[Mapping[str, str]], BuiltT],
     swap: Callable[[BuiltT, int], None],
+    also: AlsoWrites | None,
 ) -> SaveOutcome:
     """Check ``save``, write it, and give the value that the check built to
     ``swap`` with the new revision (ADRs 0093, 0153).
@@ -595,7 +597,9 @@ async def apply_save(
     name exactly the stored keys that the save deletes. The save then
     encrypts each new key, and writes the rows, the new revision and the
     Audit Record of the changes (:func:`settings_changes`) in one
-    transaction. A save that changes no row writes nothing.
+    transaction, with the rows of ``also`` (ADR 0171). A save that changes no
+    settings row writes only the rows of ``also``, and keeps the revision.
+    An exception from ``also`` rolls back the save and runs no swap.
     """
     async with lock:
         stored = await settings.read()
@@ -630,17 +634,20 @@ async def apply_save(
             }
         audit: list[AuditRow] = []
         revision = stored.revision
-        if changes:
+        if changes or also is not None:
             try:
                 revision, audit = await settings.save(
                     stored.revision,
-                    writes,
+                    writes if changes else {},
                     entry=AuditEntry(
                         event="settings_changed",
                         outcome="allowed",
                         actor=actor,
                         detail={"changes": changes},
-                    ),
+                    )
+                    if changes
+                    else None,
+                    also=also,
                 )
             except SettingsConflict:
                 return SaveConflict()

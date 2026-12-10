@@ -24,7 +24,7 @@ from katra.secret_key import (
     SecretUnreadable,
     key_not_made,
 )
-from katra.settings_rows import SettingsRows
+from katra.settings_rows import AlsoWrites, SettingsRows
 from katra.settings_variables import build_revision, overridden
 from webapp.admin_pages import admin_menu, page_banners
 from webapp.cell import Cell, Startup, not_built
@@ -50,12 +50,18 @@ from webapp.settings_save import (
     Save,
     SaveConflict,
     Saved,
+    SaveOutcome,
     SaveRefused,
     apply_save,
     check_save,
     parse_save,
 )
-from webapp.settings_view import RESET_WORDS, lost_secrets, settings_view
+from webapp.settings_view import (
+    RESET_WORDS,
+    lost_secrets,
+    setting_value,
+    settings_view,
+)
 
 logger = logging.getLogger("webapp")
 
@@ -64,7 +70,7 @@ logger = logging.getLogger("webapp")
 _SETTINGS_GRANTS = Grants(script=True, style=True, connect=True)
 _SETTINGS_PAGE = (Path(__file__).parent / "settings.html").read_text(encoding="utf-8")
 
-_RELOAD_MESSAGE = (
+RELOAD_MESSAGE = (
     "The settings changed after this page loaded. Reload the page, then make"
     " the change again."
 )
@@ -207,18 +213,15 @@ class DeploymentSettings:
             build=self._build,
         )
 
-    async def save(
-        self, save: Save, actor: Actor
-    ) -> SaveConflict | SaveRefused | dict[str, Any]:
-        """Check ``save``, write it and swap the cell
+    async def apply(
+        self, save: Save, actor: Actor, also: AlsoWrites | None = None
+    ) -> SaveOutcome:
+        """Check ``save``, write it with the rows of ``also`` and swap the cell
         (:func:`~webapp.settings_save.apply_save`). A save that passes keeps
-        its keys, writes its Audit Record and holds the session timeouts of
-        the new rows, and the save gives the data of the Settings page from
-        the same read of the rows. A save over a moved revision gives
-        :class:`~webapp.settings_save.SaveConflict`, and a refused save gives
-        :class:`~webapp.settings_save.SaveRefused`. Raises
-        :class:`SecretKeyNotMade` where the save needs a new secret key and the
-        file of the key cannot be written."""
+        its keys, writes its Audit Records and holds the session timeouts of
+        the new rows. Raises :class:`SecretKeyNotMade` where the save needs a
+        new secret key and the file of the key cannot be written, and each
+        exception of ``also``, after which the store holds no change."""
 
         def swap(built: Startup, revision: int) -> None:
             self._cell.swap(
@@ -235,6 +238,7 @@ class DeploymentSettings:
                 actor=actor,
                 build=self._build,
                 swap=swap,
+                also=also,
             )
         except OSError as exc:
             logger.error("the secret key could not be made: %s", exc)
@@ -247,13 +251,28 @@ class DeploymentSettings:
                 outcome.revision,
                 ", ".join([*save.changes, *save.remove]),
             )
-            stored = await self._rows.read()
-            self._apply_timeouts(stored.values)
-            # The view can read a vendor's list of models, so a thread runs it.
-            return await asyncio.to_thread(
-                settings_view, self._process_env, stored, self._keys, None
-            )
+            self._apply_timeouts((await self._rows.read()).values)
         return outcome
+
+    async def save(
+        self, save: Save, actor: Actor
+    ) -> SaveConflict | SaveRefused | dict[str, Any]:
+        """Check ``save``, write it and swap the cell (:meth:`apply`). A save
+        that passes gives the data of the Settings page. A save over a moved
+        revision gives :class:`~webapp.settings_save.SaveConflict`, and a
+        refused save gives :class:`~webapp.settings_save.SaveRefused`."""
+        outcome = await self.apply(save, actor)
+        if isinstance(outcome, Saved):
+            return await self.page_data()
+        return outcome
+
+    async def setting(self, key: str) -> tuple[int, dict[str, Any]]:
+        """The settings revision, and the value of the Deployment Setting
+        ``key`` with its source (:func:`~webapp.settings_view.setting_value`)."""
+        stored = await self._rows.read()
+        # The value can read a shipped TOML file, so a thread reads it.
+        value = await asyncio.to_thread(setting_value, self._process_env, stored, key)
+        return stored.revision, value
 
     async def reset_lost_secrets(self, actor: Actor) -> bool:
         """Clear each vendor key and each client secret, and the stored key
@@ -276,7 +295,7 @@ class DeploymentSettings:
         )
 
 
-def _refused_save(found: Sequence[Refusal]) -> JSONResponse:
+def refused_save(found: Sequence[Refusal]) -> JSONResponse:
     return JSONResponse(
         {
             "message": "The settings were not saved.",
@@ -301,17 +320,16 @@ def _refused_save(found: Sequence[Refusal]) -> JSONResponse:
     )
 
 
-def _checked(checked: Checked) -> JSONResponse:
-    return JSONResponse(
-        {
-            "uncertified": list(checked.uncertified),
-            "key_changes": checked.key_changes,
-            "deletions": [
-                {"variable": item.variable, "label": item.label, "vendor": item.vendor}
-                for item in checked.deletions
-            ],
-        }
-    )
+def checked_answer(checked: Checked) -> dict[str, Any]:
+    """The answer of a check that passed: the effects of its changes."""
+    return {
+        "uncertified": list(checked.uncertified),
+        "key_changes": checked.key_changes,
+        "deletions": [
+            {"variable": item.variable, "label": item.label, "vendor": item.vendor}
+            for item in checked.deletions
+        ],
+    }
 
 
 async def _read_save(request: Request) -> Save | Response:
@@ -376,11 +394,11 @@ def add_settings_routes(
             return save
         match await settings.check(save):
             case SaveConflict():
-                return json_message(409, _RELOAD_MESSAGE)
+                return json_message(409, RELOAD_MESSAGE)
             case SaveRefused(found):
-                return _refused_save(found)
+                return refused_save(found)
             case Checked() as checked:
-                return _checked(checked)
+                return JSONResponse(checked_answer(checked))
 
     @app.post("/settings")
     async def save_settings(request: Request) -> Response:
@@ -402,9 +420,9 @@ def add_settings_routes(
             return json_message(500, str(exc))
         match outcome:
             case SaveConflict():
-                return json_message(409, _RELOAD_MESSAGE)
+                return json_message(409, RELOAD_MESSAGE)
             case SaveRefused(found):
-                return _refused_save(found)
+                return refused_save(found)
             case dict() as data:
                 return JSONResponse({"settings": data})
 

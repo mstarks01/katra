@@ -14,13 +14,17 @@ and a Team that a change finds stays until the change commits.
 A restriction is keyed by the framework name as a plain string. The store
 never compares the name with the frameworks that the install carries, so a
 record of a framework that the install no longer carries stays and loads.
-Only :meth:`AudienceStore.remove_restriction` deletes a restriction: a Team
+Only a ``None`` change of :func:`write_restrictions` deletes a restriction: a Team
 delete, an account delete or an empty audience leaves it in place.
+
+:func:`write_restrictions` writes the changes of the restrictions in the
+transaction of its caller, so the save of the Frameworks page writes them in
+the transaction of the carried frameworks (ADR 0171).
 """
 
 from __future__ import annotations
 
-from collections.abc import Collection
+from collections.abc import Collection, Mapping
 from datetime import UTC, datetime
 from typing import Any, Literal
 from uuid import uuid4
@@ -36,6 +40,19 @@ from katra.audit_records import append
 
 #: Why the store refuses a change of a Team or an audience.
 AudienceRefusal = Literal["no-team", "no-account", "name-in-use"]
+
+#: The changes of the restrictions of one save, by framework name: the new
+#: audience of a restriction, or ``None`` to remove the restriction.
+RestrictionChanges = Mapping[str, Audience | None]
+
+
+class RestrictionRefused(Exception):
+    """A change of a restriction that the store refuses. It ends the
+    transaction of the change, so the transaction writes nothing."""
+
+    def __init__(self, refusal: AudienceRefusal) -> None:
+        super().__init__(refusal)
+        self.refusal = refusal
 
 
 async def _restrictions(connection: AsyncConnection) -> dict[str, Audience]:
@@ -54,7 +71,9 @@ async def _restrictions(connection: AsyncConnection) -> dict[str, Audience]:
     }
 
 
-def _audience_detail(audience: Audience | None) -> dict[str, list[str]] | None:
+def audience_detail(audience: Audience | None) -> dict[str, list[str]] | None:
+    """An audience as its Audit Record and the Frameworks page give it, or
+    ``None`` for no restriction."""
     if audience is None:
         return None
     return {"teams": sorted(audience.teams), "accounts": sorted(audience.accounts)}
@@ -68,6 +87,113 @@ async def _missing(
         return False
     found = set(await connection.scalars(select(column).where(column.in_(wanted))))
     return found != set(wanted)
+
+
+async def _restriction_refusal(
+    connection: AsyncConnection, changes: RestrictionChanges
+) -> AudienceRefusal | None:
+    """Why ``changes`` cannot apply: an audience names a Team or an account
+    that the store does not hold."""
+    t = sql_tables()
+    audiences = [audience for audience in changes.values() if audience is not None]
+    teams = {team for audience in audiences for team in audience.teams}
+    accounts = {owner for audience in audiences for owner in audience.accounts}
+    if await _missing(connection, t.teams.c.id, teams):
+        return "no-team"
+    if await _missing(connection, t.accounts.c.owner_id, accounts):
+        return "no-account"
+    return None
+
+
+async def write_restrictions(
+    connection: AsyncConnection, changes: RestrictionChanges, actor: Actor
+) -> list[AuditRow]:
+    """Apply ``changes`` in the transaction of ``connection``, and give the
+    Audit Record of each restriction that changes.
+
+    An audience makes the restriction where the framework has none, and an
+    empty audience leaves the framework to administrators. ``None`` removes
+    the restriction, which opens the framework to every account again: the
+    one action that does so (ADR 0148). A change that leaves a framework as it
+    is writes nothing. It raises :class:`RestrictionRefused` where an audience
+    names a Team or an account that the store does not hold, so the caller's
+    transaction writes nothing.
+    """
+    await lock_install(connection)
+    if refusal := await _restriction_refusal(connection, changes):
+        raise RestrictionRefused(refusal)
+    restrictions = await _restrictions(connection)
+    rows = []
+    for framework in sorted(changes):
+        before, after = restrictions.get(framework), changes[framework]
+        if after is not None and after != before:
+            row = await _set_audience(connection, framework, before, after, actor)
+        elif after is None and before is not None:
+            row = await _remove_restriction(connection, framework, before, actor)
+        else:
+            continue
+        rows.append(row)
+    return rows
+
+
+async def _set_audience(
+    connection: AsyncConnection,
+    framework: str,
+    before: Audience | None,
+    audience: Audience,
+    actor: Actor,
+) -> AuditRow:
+    t = sql_tables()
+    if before is None:
+        await connection.execute(
+            insert(t.framework_restrictions).values(
+                framework=framework, created_at=datetime.now(UTC)
+            )
+        )
+    for table in (t.restriction_teams, t.restriction_accounts):
+        await connection.execute(delete(table).where(table.c.framework == framework))
+    if audience.teams:
+        await connection.execute(
+            insert(t.restriction_teams),
+            [
+                {"framework": framework, "team_id": team_id}
+                for team_id in sorted(audience.teams)
+            ],
+        )
+    if audience.accounts:
+        await connection.execute(
+            insert(t.restriction_accounts),
+            [
+                {"framework": framework, "owner_id": owner_id}
+                for owner_id in sorted(audience.accounts)
+            ],
+        )
+    return await _record(
+        connection,
+        "restriction_changed",
+        actor,
+        framework=framework,
+        before=audience_detail(before),
+        after=audience_detail(audience),
+    )
+
+
+async def _remove_restriction(
+    connection: AsyncConnection, framework: str, before: Audience, actor: Actor
+) -> AuditRow:
+    t = sql_tables()
+    await connection.execute(
+        delete(t.framework_restrictions).where(
+            t.framework_restrictions.c.framework == framework
+        )
+    )
+    return await _record(
+        connection,
+        "restriction_removed",
+        actor,
+        framework=framework,
+        before=audience_detail(before),
+    )
 
 
 class AudienceStore:
@@ -126,88 +252,24 @@ class AudienceStore:
             for row in found
         ]
 
-    async def set_audience(
-        self,
-        framework: str,
-        audience: Audience,
-        actor: Actor,
-    ) -> list[AuditRow] | AudienceRefusal:
-        """Restrict ``framework`` to ``audience``, and make the restriction
-        where the framework has none. An empty audience leaves the framework
-        to administrators. A change that leaves the audience as it is writes
-        nothing."""
-        t = sql_tables()
-        async with self._transaction(writes=True) as connection:
-            await lock_install(connection)
-            if await _missing(connection, t.teams.c.id, audience.teams):
-                return "no-team"
-            if await _missing(connection, t.accounts.c.owner_id, audience.accounts):
-                return "no-account"
-            before = (await _restrictions(connection)).get(framework)
-            if before == audience:
-                return []
-            if before is None:
-                await connection.execute(
-                    insert(t.framework_restrictions).values(
-                        framework=framework, created_at=datetime.now(UTC)
-                    )
-                )
-            for table in (t.restriction_teams, t.restriction_accounts):
-                await connection.execute(
-                    delete(table).where(table.c.framework == framework)
-                )
-            if audience.teams:
-                await connection.execute(
-                    insert(t.restriction_teams),
-                    [
-                        {"framework": framework, "team_id": team_id}
-                        for team_id in sorted(audience.teams)
-                    ],
-                )
-            if audience.accounts:
-                await connection.execute(
-                    insert(t.restriction_accounts),
-                    [
-                        {"framework": framework, "owner_id": owner_id}
-                        for owner_id in sorted(audience.accounts)
-                    ],
-                )
-            return [
-                await _record(
-                    connection,
-                    "restriction_changed",
-                    actor,
-                    framework=framework,
-                    before=_audience_detail(before),
-                    after=_audience_detail(audience),
-                )
-            ]
+    async def restriction_refusal(
+        self, changes: RestrictionChanges
+    ) -> AudienceRefusal | None:
+        """Why the store refuses ``changes``, or ``None``. It writes
+        nothing: the check of a save on the Frameworks page reads it."""
+        async with self._transaction() as connection:
+            return await _restriction_refusal(connection, changes)
 
-    async def remove_restriction(
-        self, framework: str, actor: Actor
-    ) -> list[AuditRow] | None:
-        """Remove the restriction of ``framework``, which opens it to every
-        account again, or give ``None`` where it has none."""
-        t = sql_tables()
-        async with self._transaction(writes=True) as connection:
-            await lock_install(connection)
-            before = (await _restrictions(connection)).get(framework)
-            if before is None:
-                return None
-            await connection.execute(
-                delete(t.framework_restrictions).where(
-                    t.framework_restrictions.c.framework == framework
-                )
-            )
-            return [
-                await _record(
-                    connection,
-                    "restriction_removed",
-                    actor,
-                    framework=framework,
-                    before=_audience_detail(before),
-                )
-            ]
+    async def change_restrictions(
+        self, changes: RestrictionChanges, actor: Actor
+    ) -> list[AuditRow] | AudienceRefusal:
+        """Write ``changes`` in one transaction (:func:`write_restrictions`), or
+        give the refusal and write nothing."""
+        try:
+            async with self._transaction(writes=True) as connection:
+                return await write_restrictions(connection, changes, actor)
+        except RestrictionRefused as exc:
+            return exc.refusal
 
     async def make_team(
         self, name: str, actor: Actor

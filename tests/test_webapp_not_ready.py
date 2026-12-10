@@ -11,6 +11,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from katra.errors import ConfigError
+from katra.frameworks import PACKAGES
 from katra.network import BIND_VAR, PUBLIC_ORIGIN_VAR, NetworkConfigError
 from katra.secret_key import SecretKeyError
 from katra.store_settings import StoreConfigError
@@ -64,10 +65,9 @@ class TestAMember:
         assert 'id="logout"' in page.text
         assert "frame-ancestors 'none'" in page.headers["Content-Security-Policy"]
 
-    @pytest.mark.parametrize("path", ["/framework-access", "/accounts"])
+    @pytest.mark.parametrize("path", ["/frameworks", "/accounts"])
     def test_an_administration_page_is_forbidden(self, empty, path):
-        """A member holds no permission of an administration page, also of
-        the framework page, which needs the carried frameworks (ADR 0152)."""
+        """A member holds no permission of an administration page."""
         assert html(empty, path).status_code == 403
 
     def test_the_plain_page_names_no_vendor_no_variable_and_no_error(self, empty):
@@ -107,12 +107,14 @@ class TestAMember:
 
 
 class TestAnAdministrator:
-    @pytest.mark.parametrize("path", ["/settings", "/accounts", "/audit", "/teams"])
+    @pytest.mark.parametrize(
+        "path", ["/settings", "/accounts", "/audit", "/teams", "/frameworks"]
+    )
     def test_gets_the_pages_that_read_only_the_store(self, empty, path):
         assert html(empty, path).status_code == 200
 
     @pytest.mark.parametrize(
-        "path", ["/accounts", "/accounts/someone", "/audit", "/teams"]
+        "path", ["/accounts", "/accounts/someone", "/audit", "/teams", "/frameworks"]
     )
     def test_an_administration_page_has_the_banner_to_the_settings_page(
         self, empty, path
@@ -124,20 +126,31 @@ class TestAnAdministrator:
     def test_the_teams_list_reads_the_store(self, empty):
         assert empty.get("/teams/list").status_code == 200
 
-    def test_the_framework_page_gives_the_diagnostic(self, empty):
-        """The framework page needs the carried frameworks (ADR 0152)."""
-        page = html(empty, "/framework-access")
-        assert page.status_code == 503
-        assert "no model" in page.text
-
-    @pytest.mark.parametrize(
-        ("method", "path"),
-        [("GET", "/framework-access/list"), ("DELETE", "/framework-access/any")],
-    )
-    def test_each_framework_route_answers_not_ready(self, empty, method, path):
-        answer = empty.request(method, path, headers=SAME_ORIGIN)
-        assert answer.status_code == 503
-        assert answer.json()["reason"] == "not-ready"
+    def test_the_frameworks_page_reads_the_settings_rows_and_the_store(self, empty):
+        """The Frameworks page reads the carried frameworks from the settings
+        rows, so an administrator can repair them while the Deployment does
+        not load (ADR 0171)."""
+        listed = empty.get("/frameworks/list")
+        assert listed.status_code == 200, listed.text
+        assert [entry["name"] for entry in listed.json()["frameworks"]] == list(
+            PACKAGES
+        )
+        body = {"revision": listed.json()["revision"]}
+        saved = empty.post(
+            "/frameworks",
+            json=body | {"restrictions": {name: None for name in PACKAGES}},
+            headers=SAME_ORIGIN,
+        )
+        checked = empty.post(
+            "/frameworks/check",
+            json=body | {"carried": list(PACKAGES)},
+            headers=SAME_ORIGIN,
+        )
+        assert saved.status_code == 200, saved.text
+        # The check of the carried frameworks builds the Deployment, and
+        # answers with the refusal of the build, never "not ready".
+        assert checked.status_code in (200, 422), checked.text
+        assert "not-ready" not in checked.text
 
     def test_the_form_page_gives_the_diagnostic(self, empty):
         page = html(empty, "/")

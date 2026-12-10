@@ -14,6 +14,7 @@
   the maintainer's rulings on
   [#2437](https://github.com/mstarks01/katra/issues/2437) (2026-11-30) and
   [#2446](https://github.com/mstarks01/katra/issues/2446) (2026-12-01),
+  [ADR 0171](0171-the-frameworks-page-saves-the-carried-set-and-the-restrictions-in-one-transaction.md),
   [ADR 0154](0154-the-first-release-builds-one-source-one-instance-and-no-live-network-change.md)
 
 ## Context

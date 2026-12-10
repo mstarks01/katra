@@ -442,7 +442,6 @@ NO_BODY = {
     ("DELETE", "/accounts/{owner_id}/link-codes/{link_code_id}"),
     ("DELETE", "/accounts/{owner_id}/passkeys/{passkey_id}"),
     ("DELETE", "/accounts/{owner_id}/sessions"),
-    ("DELETE", "/framework-access/{framework}"),
     ("DELETE", "/identity-sources/{source_id}"),
     ("DELETE", "/sessions"),
     ("DELETE", "/sessions/{session_id}"),
@@ -490,7 +489,8 @@ def _body_routes(client) -> list[tuple[str, str, int]]:
         "/accounts/{owner_id}/status": MAX_ACCOUNTS_BODY_BYTES,
         "/teams": MAX_ACCOUNTS_BODY_BYTES,
         "/teams/{team_id}/name": MAX_ACCOUNTS_BODY_BYTES,
-        "/framework-access/{framework}": MAX_ACCOUNTS_BODY_BYTES,
+        "/frameworks": MAX_SAVE_BYTES,
+        "/frameworks/check": MAX_SAVE_BYTES,
         "/identity-sources": MAX_SOURCE_BODY_BYTES,
         "/identity-sources/{source_id}": MAX_SOURCE_BODY_BYTES,
         "/identity-sources/{source_id}/status": MAX_SOURCE_BODY_BYTES,
@@ -522,7 +522,7 @@ def _body_routes(client) -> list[tuple[str, str, int]]:
 
 
 def test_each_body_route_is_counted(client):
-    assert len(_body_routes(client)) == 35
+    assert len(_body_routes(client)) == 36
 
 
 def test_each_write_route_refuses_a_body_that_is_not_json(client):
@@ -908,7 +908,6 @@ def test_each_run_route_answers_a_malformed_id_as_a_missing_run_before_the_store
                 "passkey_id",
                 "session_id",
                 "team_id",
-                "framework",
                 "source_id",
             ),
         )
@@ -1954,7 +1953,7 @@ PAGE_SCRIPTS = {
         "leave_guard.js",
         "audit.js",
         "teams.js",
-        "framework_access.js",
+        "frameworks.js",
         "identity_sources.js",
     ),
     "webapp/own_account.py": (

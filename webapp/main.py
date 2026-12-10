@@ -187,6 +187,7 @@ from webapp.cell import (
 from webapp.controls_page import add_control_routes
 from webapp.deployment_settings import DeploymentSettings, add_settings_routes
 from webapp.files_page import add_file_routes, file_refusals
+from webapp.frameworks_page import add_frameworks_routes
 from webapp.identity_sources import (
     OidcState,
     add_identity_source_routes,
@@ -456,7 +457,7 @@ def create_app(
     add_account_routes(app, workspace.fail_queued_of, workspace.store)
     add_own_account_routes(app)
     add_audit_routes(app)
-    add_audience_routes(app, lambda: cell.read().answers.carried_frameworks)
+    add_audience_routes(app)
     add_identity_source_routes(app)
     add_oidc_login_routes(app)
     app.add_middleware(HostCheck, host=network.allowed_host)
@@ -542,6 +543,7 @@ def create_app(
         return PlainTextResponse(SAMPLE.read_text(encoding="utf-8"))
 
     add_settings_routes(app, deployment_settings, gate)
+    add_frameworks_routes(app, deployment_settings)
     add_admin_page_routes(app, cell, gate)
     add_file_routes(app, cell, workspace.store)
     add_image_file_routes(app, cell, workspace.store)
