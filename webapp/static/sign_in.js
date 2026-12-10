@@ -274,7 +274,7 @@
   // the switch. A hidden field does not reach the save.
   const formEdits = () => {
     const dialog = el("source-dialog");
-    const shown = formFields().filter((field) => field.checkVisibility());
+    const shown = formFields().filter((field) => !field.closest("[hidden]"));
     return leaveGuard.openEdits(dialog, shown) + (dialog.open && logsIn() !== openedLogsIn ? 1 : 0);
   };
 

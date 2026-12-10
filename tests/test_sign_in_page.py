@@ -12,14 +12,15 @@ from __future__ import annotations
 import json
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from katra.account_model import SESSION_IDLE_VAR, SESSION_LIFETIME_VAR
 from katra.sql_store import audit_records as audit_records_table
+from katra.sql_store import identity_sources as identity_sources_table
 from tests import test_identity_sources
 from tests.oidc_provider import CLIENT_ID, CLIENT_SECRET
-from tests.test_identity_sources import add_source, oidc_rows, source_body
-from tests.test_login import rows
+from tests.test_identity_sources import add_source, listed, oidc_rows, source_body
+from tests.test_login import rows, write
 from tests.test_settings_save import App, age_the_sessions
 from tests.test_webapp import SAME_ORIGIN, tiers  # noqa: F401
 from tests.test_webapp_settings import page_data
@@ -150,6 +151,28 @@ class TestTheSwitch:
             ),
         )
         assert json.loads(detail.detail)["client_secret"] == "removed"
+
+    def test_a_secret_left_in_a_token_only_row_is_no_secret(self, web):
+        """A row with no client ID and a stored secret, as an older edit left
+        it, shows no secret, and its next edit clears the column."""
+        client, store = web
+        source_id = add_source(client).json()["id"]
+        write(
+            store,
+            update(identity_sources_table)
+            .where(identity_sources_table.c.id == source_id)
+            .values(client_id=None, api_audience="katra-api"),
+        )
+        [shown] = [item for item in listed(client) if item["id"] == source_id]
+        assert (shown["secret_set"], shown["secret_unreadable"]) == (False, False)
+        changed = client.put(
+            f"/identity-sources/{source_id}",
+            json=source_body(issuer=None, **TOKEN_ONLY),
+            headers=SAME_ORIGIN,
+        )
+        assert changed.status_code == 200, changed.text
+        [row] = oidc_rows(store)
+        assert row.client_secret is None
 
     def test_an_edit_refuses_a_login_source_with_no_client_id(self, web):
         client, store = web

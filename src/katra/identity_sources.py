@@ -509,8 +509,8 @@ class IdentitySources:
         login (ADR 0154), and its sessions whose Principal then logs in no
         more end, as at a turn-off. With no client ID, each session of the
         source ends, because no back-channel logout reaches it; the source
-        stays on, checks /v1 tokens and holds no client secret. The guard of ADR 0143 runs after the
-        change."""
+        stays on, checks /v1 tokens and holds no client secret. The guard of
+        ADR 0143 runs after the change."""
         t = sql_tables()
         which = t.identity_sources.c.id == source_id
         try:
@@ -529,15 +529,19 @@ class IdentitySources:
                 }
                 if new_client:
                     values |= {"enabled": False, "confirmed_at": None}
-                secret_change = "kept"
+                secret_change: SecretChange = (
+                    "kept" if row.client_secret is not None else "none"
+                )
                 if client_secret is not None:
                     secret_change = "replaced"
                     values |= {
                         "client_secret": client_secret,
                         "secret_changed_at": datetime.now(UTC),
                     }
-                elif settings.client_id is None and row.client_secret is not None:
-                    secret_change = "removed"
+                elif settings.client_id is None:
+                    # A source with no client ID holds no client secret.
+                    if row.client_secret is not None:
+                        secret_change = "removed"
                     values |= {"client_secret": None, "secret_changed_at": None}
                 await connection.execute(
                     update(t.identity_sources).where(which).values(values)
@@ -683,6 +687,9 @@ class IdentitySources:
 #: Why an OIDC login write refuses after it reads the source row again:
 #: ``source-changed`` is a source row that changed after the login read it,
 #: and ``no-way-in`` a Principal or a source through which nobody logs in now.
+#: What an edit does to the client secret of a source, in its Audit Record.
+SecretChange = Literal["replaced", "removed", "kept", "none"]
+
 OidcRereadRefusal = Literal["source-changed", "no-way-in"]
 
 
@@ -839,8 +846,10 @@ async def source_rows(
             admits=row.admits,
             issuer=row.issuer,
             client_id=row.client_id,
-            client_secret=row.client_secret,
-            secret_changed_at=row.secret_changed_at,
+            # A source with no client ID holds no client secret, also where
+            # an older edit left one in its row.
+            client_secret=None if row.client_id is None else row.client_secret,
+            secret_changed_at=None if row.client_id is None else row.secret_changed_at,
             token_endpoint_auth_method=row.token_endpoint_auth_method,
             endpoints=row.endpoints,
             api_audience=row.api_audience,
