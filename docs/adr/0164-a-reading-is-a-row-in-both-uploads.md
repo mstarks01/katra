@@ -17,9 +17,12 @@
 
 A person can upload a diagram image in two places. The Files upload stores the
 image as an Owner File and gives the reading a review page. The direct upload
-on the analysis form keeps the image for the analysis, shows the same review
-component, and puts nothing into the Files section. The person confirms the
-reading before the analysis uses it.
+on the analysis form keeps the image for the analysis, and puts nothing into
+the Files section. "Prepare analysis" on a form with an image opens a review
+step, which shows the same review component for each image. The person
+confirms each reading before the analysis starts. The step shows for each
+analysis with an image, because the person's confirm is the only check on
+the model's reading.
 
 ADR 0162 makes the service the one writer of a reading's field, and the
 service refuses a field that a caller submits. A Files reading has a store row
@@ -37,7 +40,8 @@ upload, and makes no model call. A Files upload keeps the decoded PNG as its
 Owner File. A direct upload keeps the decoded PNG in the process under a new
 reading ID, until its reading writes a row or one day passes. The model reads
 a stored image only on a start: the review page of a file starts its first
-reading when it opens, and the form starts the reading of a direct upload. One
+reading when it opens, and the review step of the analysis form starts the
+reading of each image of the form. One
 rule decides each start, from the state of the image: `unread`, `reading`,
 `failed` or `read`. A first start reads from `unread` or `failed`. "Read
 again" on a file also reads from `read`. No start reads from `reading`, so a

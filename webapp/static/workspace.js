@@ -1,7 +1,7 @@
 // Workspace navigation renders server data as text; answer rules stay in first_run.js.
 const workspace = (() => {
   const el = (id) => document.getElementById(id);
-  const panels = ["description-panel", "progress-panel", "asked", "reports-panel", "library-panel"];
+  const panels = ["description-panel", "review-panel", "progress-panel", "asked", "reports-panel", "library-panel"];
   let current = null;
   let generation = 0;
   // The runs whose stop is in flight: a redraw keeps their Stop button off.

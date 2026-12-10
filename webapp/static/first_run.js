@@ -352,8 +352,11 @@
     onChange: () => {
       box.required = needsDescription();
       gate();
+      // A reload of the review step reads the form that the step keeps.
+      if (formDiagrams.inStep()) keepForm(stepKey);
     },
     hasMermaid: () => UPLOADS.diagram.text !== null,
+    start: () => submitForm(),
   });
   // Nodes and strings, never markup. replaceChildren() inserts a string as a
   // text node, so a source label or a validator message that spells markup
@@ -406,7 +409,7 @@
       return;
     }
     if (formDiagrams.waiting()) {
-      fail("Review each diagram, or remove it, before you start the analysis.");
+      fail("Remove each diagram that failed or is missing, or wait for its check, before you prepare the analysis.");
       return;
     }
 
@@ -416,6 +419,26 @@
       fail("Your Controls are not known yet. Wait for them to load, retry, or continue without Controls.");
       return;
     }
+    // A form with an image goes to the review step first. The step starts
+    // the analysis when each image is confirmed or removed.
+    if (formDiagrams.count()) {
+      running = false;
+      gate();
+      keepForm(stepKey);
+      formDiagrams.openStep();
+      return;
+    }
+    await submitForm();
+  });
+
+  // Send the form to /analyze. The promise gives whether the analysis
+  // started.
+  const submitForm = async () => {
+    problem.hidden = true;
+    running = true;
+    gate();
+    const name = document.getElementById("analysis-name").value.trim();
+    const frameworks = selection();
     const controls = formControls.chosen();
     try {
       const started = await fetch("/analyze", {
@@ -438,10 +461,10 @@
         const refusal = await jsonOf(started);
         if (refusal?.reason === "session-ended" || refusal?.reason === "login-required") {
           toLogin();
-          return;
+          return false;
         }
         fail(refusalMessage(refusal) ?? "The service could not start the analysis. Try again.");
-        return;
+        return false;
       }
       if (!started.ok) {
         fail(await messageOf(started, "The service could not start the analysis. Try again."));
@@ -450,17 +473,20 @@
         if (chosen.size || formDiagrams.fileIds().length) loadFiles();
         formDiagrams.recheck();
         formControls.load();
-        return;
+        return false;
       }
       const answer = await jsonOf(started);
       const run = answer?.run;
       if (!run) throw new Error("the answer names no run");
       removedEmoji(answer);
+      dropKept(stepKey);
       follow(run);
+      return true;
     } catch {
       fail("The connection was interrupted. Check Analyses before starting again.");
+      return false;
     }
-  });
+  };
 
   // ------------------------------------------------------------------------
   // A paused run's questions: one adaptive list, saved as the submitter answers
@@ -1907,11 +1933,14 @@
   // the file. Where the tab storage has no room for an upload, the page keeps
   // the rest of the form and says which upload to add again.
   const keptKey = "katra-kept-form";
+  // The form that the review step keeps, so a reload of the step reads the
+  // same form and the same diagrams.
+  const stepKey = "katra-step-form";
   const accountIsland = document.getElementById("account");
   const account = accountIsland ? JSON.parse(accountIsland.textContent) : null;
   const nameBox = document.getElementById("analysis-name");
   const answersFrom = document.getElementById("answers-from");
-  const keepForm = () => {
+  const keepForm = (key) => {
     const entry = {
       account,
       name: nameBox.value,
@@ -1929,7 +1958,7 @@
       uploads: {},
       dropped: [],
     };
-    const put = () => sessionStorage.setItem(keptKey, JSON.stringify(entry));
+    const put = () => sessionStorage.setItem(key, JSON.stringify(entry));
     try {
       put();
       for (const [kind, upload] of held()) {
@@ -1946,13 +1975,24 @@
       // A tab with no storage keeps nothing; the login still goes on.
     }
   };
+  const dropKept = (key) => {
+    try {
+      sessionStorage.removeItem(key);
+    } catch {
+      // A tab with no storage keeps nothing.
+    }
+  };
   const toLogin = () => {
-    keepForm();
+    dropKept(stepKey);
+    keepForm(keptKey);
     location.assign("/login");
   };
-  try {
-    const kept = JSON.parse(sessionStorage.getItem(keptKey) || "null");
-    sessionStorage.removeItem(keptKey);
+  // Restore the form that the entry `key` keeps, once. The promise gives
+  // whether it held a form of this account, after the diagrams read their
+  // state.
+  const restoreForm = async (key) => {
+    const kept = JSON.parse(sessionStorage.getItem(key) || "null");
+    sessionStorage.removeItem(key);
     // An entry of another shape is dropped whole, so no part of it comes back.
     const text = (value) => typeof value === "string";
     const whole = kept && text(kept.name) && text(kept.description)
@@ -1988,16 +2028,44 @@
       }
       for (const id of kept.ownerFiles) chosen.add(id);
       if (chosen.size) loadFiles();
-      formDiagrams.restore(kept.diagrams, loadFiles);
       formControls.restore(kept.controls);
-      // This page kept the form when the earlier session ended, so it says so.
-      const dropped = kept.dropped.map((label) => ` It could not keep the ${label.toLowerCase()}. Add it again.`);
-      problem.textContent = `Your session ended, and this page kept your form.${dropped.join("")} Start the analysis again.`;
-      problem.hidden = false;
+      await formDiagrams.restore(kept.diagrams);
+      return kept;
     }
-  } catch {
-    // Nothing kept, or no storage.
-  }
+    return null;
+  };
+  const step = new URLSearchParams(location.search).get("step") === "review";
+  (async () => {
+    try {
+      if (step) {
+        // A reload of the review step opens the step again on the kept form.
+        // Each image reads its state, so no image is read twice.
+        const kept = await restoreForm(stepKey);
+        if (kept && !kept.dropped.length) {
+          keepForm(stepKey);
+          formDiagrams.reopenStep();
+          return;
+        }
+        history.replaceState(null, "", "/");
+        if (kept) {
+          // The tab storage had no room for an upload: the form shows which.
+          problem.textContent = kept.dropped.map((label) => `This page could not keep the ${label.toLowerCase()}. Add it again.`).join(" ");
+          problem.hidden = false;
+        }
+        return;
+      }
+      dropKept(stepKey);
+      const kept = await restoreForm(keptKey);
+      if (kept) {
+        // This page kept the form when the earlier session ended, so it says so.
+        const dropped = kept.dropped.map((label) => ` It could not keep the ${label.toLowerCase()}. Add it again.`);
+        problem.textContent = `Your session ended, and this page kept your form.${dropped.join("")} Start the analysis again.`;
+        problem.hidden = false;
+      }
+    } catch {
+      // Nothing kept, or no storage.
+    }
+  })();
 
   formControls.load();
 
