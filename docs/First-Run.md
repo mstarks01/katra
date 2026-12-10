@@ -174,6 +174,11 @@ to. AWS states the second half outright: "When you specify an inference profile
 in the `Resource` field in the first statement, you must also specify the
 foundation model in each Region associated with it."
 
+To check the identity and the region, press "Test access" on the Amazon
+Bedrock row of the Settings page. The test lists the foundation models of the
+region and runs no model, so the identity also needs
+`bedrock:ListFoundationModels`. Its words name the remedy of each failure.
+
 ### Gemini
 
 ```sh
@@ -286,6 +291,10 @@ credential to Vertex: it passes the project and the location, and Google's own
 Application Default Credentials chain resolves the identity. The `gcloud`
 command above writes the file that chain finds on a workstation. On GKE or Cloud
 Run, bind a service account instead and set no file at all.
+
+To check the login, the project and the location, press "Test access" on the
+Vertex AI row of the Settings page. The test lists the models of the project
+and runs no model. Its words name the remedy of each failure.
 
 The tiers may use different vendors. In that case, set credentials for each
 vendor that a tier or an override selects. You may also select models through

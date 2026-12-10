@@ -172,11 +172,12 @@ DECLARED: dict[str, str] = {
         " the vendor whose list it reads."
     ),
     "src/katra/vendor_access.py": (
-        "ACCESS_CALLS is a table keyed by vendor: the request of each vendor"
-        " that tests an API key and runs no model, with a comment that names"
-        " the vendor page that states it, and None for each vendor whose row"
-        " allows no API key."
-        " Each URL names the vendor's own host, which no other vendor serves."
+        "ACCESS_CALLS is a table keyed by vendor: the request of each"
+        " credential mode of each vendor that tests the saved credentials and"
+        " runs no model, with a comment that names the vendor page that states"
+        " it. Each URL names the vendor's own host, which no other vendor"
+        " serves, and the Google login step serves the one vendor whose row"
+        " reads Google's Application Default Credentials."
     ),
     "src/katra/conformance.py": (
         "REFERENCE_MODELS is a table keyed by vendor: the pair the offline"
@@ -531,9 +532,9 @@ def test_every_vendor_has_a_display_name():
 
 
 def test_each_vendor_with_an_api_key_has_an_access_call():
-    """:data:`~katra.vendor_access.ACCESS_CALLS` holds a call for each vendor
-    whose row allows the ``api_key`` mode, and ``None`` for each other one:
-    the call reads a saved key, and a vendor with no key mode has none.
+    """:data:`~katra.vendor_access.ACCESS_CALLS` holds an ``api_key`` call for
+    each vendor whose row allows the ``api_key`` mode, and a call only for a
+    mode that the row allows.
 
     ``.get``, so a row missing from the table is reported here rather than
     raising.
@@ -541,8 +542,9 @@ def test_each_vendor_with_an_api_key_has_an_access_call():
     wrong = sorted(
         name
         for name in VENDOR_NAMES
-        if (ACCESS_CALLS.get(name) is None)
-        is (CredentialMode.API_KEY in VENDORS[name].credential_modes)
+        if (CredentialMode.API_KEY in ACCESS_CALLS.get(name, {}))
+        is not (CredentialMode.API_KEY in VENDORS[name].credential_modes)
+        or not set(ACCESS_CALLS.get(name, {})) <= set(VENDORS[name].credential_modes)
     )
     assert not wrong, f"the access call of these vendors does not fit the row: {wrong}"
 

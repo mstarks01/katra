@@ -49,9 +49,9 @@ from webapp.page import (
     script_json,
 )
 from webapp.settings_page import (
-    ACCESS_WORDS,
     SETTINGS,
     UNCERTIFIED_NOTE,
+    access_answer,
     warned_keys,
 )
 from webapp.settings_save import (
@@ -583,7 +583,9 @@ def add_settings_routes(
         request that runs no model (#2680). The answer holds the result and
         its words, never a key and never the body of the vendor's answer. Each
         test writes a ``vendor_access_tested`` Audit Record, and the
-        ``vendor_tests`` row of the limiter bounds the tests of one account."""
+        ``vendor_tests`` row of the limiter bounds the tests of one account.
+        The answer holds the words, the remedy and the login command of the
+        result (:func:`~webapp.settings_page.access_answer`)."""
         caller = caller_of(request)
         count_or_refuse(
             request,
@@ -600,7 +602,7 @@ def add_settings_routes(
             detail={"vendor": vendor, "result": result},
         )
         emit(await access(request).tables.audit_records.audit(entry))
-        return JSONResponse({"result": result, "message": ACCESS_WORDS[result]})
+        return JSONResponse(access_answer(vendor, result))
 
     @app.delete("/settings/secrets")
     async def reset_secrets(request: Request) -> Response:

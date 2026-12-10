@@ -257,10 +257,22 @@ class Setting:
 @dataclass(frozen=True)
 class IamSetup:
     """What the page tells the integrator for a vendor in the ``iam`` mode,
-    which reads no key."""
+    which reads no key: the note and the login command of the vendor, and the
+    remedies of the access results that depend on the vendor."""
 
     note: str
     command: str
+    #: The remedy where the login chain finds no credentials (``no_login``).
+    login: str
+    #: The remedy where the login expired or the vendor refused it
+    #: (``login_refused``).
+    refused: str
+    #: The remedy where the vendor refuses the permission
+    #: (``permission_refused``).
+    permission: str
+    #: The remedy where the saved place does not exist for the vendor
+    #: (``not_found``).
+    place: str
 
 
 #: The ``iam`` setup of each vendor whose row allows the ``iam`` mode, and
@@ -272,6 +284,17 @@ IAM_SETUP: dict[VendorName, IamSetup | None] = {
             " on this machine:"
         ),
         command="gcloud auth application-default login",
+        login=(
+            "Run this command as the user that runs the app, or attach a"
+            " service account, then test again:"
+        ),
+        refused="Log in again with this command, then test again:",
+        permission=(
+            "Give the account the Vertex AI User role (roles/aiplatform.user) on"
+            " the project, and enable the Vertex AI API (aiplatform.googleapis.com)"
+            " in it. Also check the project ID."
+        ),
+        place="Check the project ID and the location, then save them again.",
     ),
     "anthropic": None,
     "openai": None,
@@ -281,34 +304,120 @@ IAM_SETUP: dict[VendorName, IamSetup | None] = {
             " role, AWS_PROFILE or SSO. For SSO, run:"
         ),
         command="aws sso login",
+        login=(
+            "Attach a role, or check AWS_PROFILE for the user that runs the app."
+            " For SSO, run this command, then test again:"
+        ),
+        refused=(
+            "Check that the role or the profile is still valid. For SSO, log in"
+            " again with this command, then test again:"
+        ),
+        permission=(
+            "Give the role the permission bedrock:ListFoundationModels in the"
+            " saved region. AWS also refuses temporary credentials that expired,"
+            " so check them too."
+        ),
+        place="Check the region, then save it again.",
     ),
     "gemini": None,
     "openrouter": None,
 }
 
+
+@dataclass(frozen=True)
+class AccessWords:
+    """What the page says for one result of an access test: what the test
+    found, and what to do. A remedy that depends on the vendor is the field
+    of :class:`IamSetup` that ``setup`` names, and ``command`` shows the login
+    command of the vendor after the remedy."""
+
+    message: str
+    remedy: str | None = None
+    setup: Literal["login", "refused", "permission", "place"] | None = None
+    command: bool = False
+
+
 #: The words of each result of an access test of a vendor, as the page shows
 #: them beside the "Test access" button.
-ACCESS_WORDS: dict[AccessResult, str] = {
-    "works": "The access works. The vendor accepted the saved credentials.",
-    "refused_key": "The vendor refused the saved key. Check the key, then save it again.",
-    "no_network": "The app could not reach the vendor. Check the network of this machine.",
-    "timeout": "The vendor did not answer in time. Try again later.",
-    "other": "The vendor gave an error. The log of the app has the status code.",
-    "offline": (
+ACCESS_WORDS: dict[AccessResult, AccessWords] = {
+    "works": AccessWords(
+        "The access works. The vendor accepted the saved credentials."
+    ),
+    "key_not_accepted": AccessWords(
+        "The vendor does not accept the key.", "Check the key, then save it again."
+    ),
+    "key_no_access": AccessWords(
+        "The vendor accepted the key, but the key has no access to this model or"
+        " project.",
+        "Check the key's permissions with the vendor, and check that the key is"
+        " still active.",
+    ),
+    "no_network": AccessWords(
+        "The app could not reach the vendor.",
+        "Check the network of this machine and the saved region or location.",
+    ),
+    "timeout": AccessWords("The vendor did not answer in time.", "Try again later."),
+    "other": AccessWords(
+        "The vendor gave an error.",
+        "The log of the app has the status code or the type of the error.",
+    ),
+    "offline": AccessWords(
         "Offline mode (KATRA_OFFLINE) or a setting that the service does not"
-        " read refused the call, so the test sent no request. The log of the"
-        " app names the cause."
+        " read refused the call, so the test sent no request.",
+        "The log of the app names the cause.",
     ),
-    "not_available": (
-        "The test is not available for this vendor in the iam mode: the test"
-        " reads a saved key."
+    "not_available": AccessWords(
+        "The test is not available for this vendor in the saved credential mode."
     ),
-    "not_saved": "The saved settings hold no credentials for this vendor. Save them, then test.",
-    "not_loaded": (
-        "The saved settings did not load, so the test cannot read them. Correct"
-        " the error at the top of the page."
+    "not_saved": AccessWords(
+        "The saved settings hold no credentials for this vendor.",
+        "Save them, then test.",
+    ),
+    "not_loaded": AccessWords(
+        "The saved settings did not load, so the test cannot read them.",
+        "Correct the error at the top of the page.",
+    ),
+    "no_login": AccessWords(
+        "The login chain of the vendor found no credentials for the app.",
+        setup="login",
+        command=True,
+    ),
+    "login_refused": AccessWords(
+        "The login of the app expired, or the vendor refused it.",
+        setup="refused",
+        command=True,
+    ),
+    "permission_refused": AccessWords(
+        "The vendor refused this request with the login of the app.",
+        setup="permission",
+    ),
+    "not_found": AccessWords(
+        "The saved project, location or region does not exist for this vendor.",
+        setup="place",
+    ),
+    "no_library": AccessWords(
+        "The app could not load the login library of the vendor.",
+        "Install the library that the log of the app names, then restart the app.",
     ),
 }
+
+
+def access_answer(vendor: VendorName, result: AccessResult) -> dict[str, str | None]:
+    """The answer of an access test of ``vendor`` with ``result``: its words,
+    its remedy and the login command, from :data:`ACCESS_WORDS` and, where the
+    words name it, the :data:`IAM_SETUP` row of the vendor."""
+    words = ACCESS_WORDS[result]
+    setup = IAM_SETUP[vendor]
+    remedy = words.remedy
+    if words.setup is not None and setup is not None:
+        remedy = getattr(setup, words.setup)
+    return {
+        "result": result,
+        "message": words.message,
+        "remedy": remedy,
+        "command": setup.command if words.command and setup is not None else None,
+    }
+
 
 #: The note of a row whose change warns that runs become uncertified
 #: (:func:`warned_keys`), and the effect of that change in the confirmation of

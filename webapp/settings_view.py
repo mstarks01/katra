@@ -237,9 +237,9 @@ def settings_view(
     (``lane_vendors``), the row of each LLM node (``nodes``), the node that
     reads images (``image_node``), the key of the review independence row
     (``review_independence_row``), the display name (``vendor_names``), the
-    ``iam`` notes and the model suggestions of each vendor, the vendors
-    that have an access test (``access_tests``) and the words of a test that
-    is not available (``access_unavailable``). A choice of a
+    ``iam`` notes and the model suggestions of each vendor, the credential
+    modes of each vendor that have an access test (``access_tests``) and the
+    words of a test that is not available (``access_unavailable``). A choice of a
     vendor carries the display name of each option (``labels``). The page's script picks
     the suggestions of a tier from the vendor that the unsaved changes choose
     for it.
@@ -341,10 +341,11 @@ def settings_view(
             for vendor in VENDOR_NAMES
             if (setup := IAM_SETUP[vendor]) is not None
         ],
-        "access_tests": [
-            vendor for vendor in VENDOR_NAMES if ACCESS_CALLS[vendor] is not None
-        ],
-        "access_unavailable": ACCESS_WORDS["not_available"],
+        "access_tests": {
+            vendor: [mode.value for mode in ACCESS_CALLS[vendor]]
+            for vendor in VENDOR_NAMES
+        },
+        "access_unavailable": ACCESS_WORDS["not_available"].message,
         "vendor_rows": [tier_setting_key(tier, "vendor") for tier in TIER_NAMES],
         "lane_vendors": _lane_vendors(files),
         "nodes": _node_panel(files, merged),
