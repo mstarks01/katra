@@ -16,6 +16,7 @@ from __future__ import annotations
 import hashlib
 from collections.abc import Callable
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -26,6 +27,10 @@ from tests.test_browser import (  # noqa: F401
     serve,
 )
 from webapp.admin_pages import ADMIN_MENU
+from webapp.settings_page import SECTIONS
+
+if TYPE_CHECKING:
+    from playwright.sync_api import Page
 
 AXE = Path(__file__).with_name("axe") / "axe.min.js"
 AXE_VERSION = "4.14.1"
@@ -53,12 +58,19 @@ _RUN_AXE = """async (tags) => {
 def _open_panels(page) -> None:
     """Open each closed disclosure of the page, as a person clicks it."""
     closed = page.locator("details:not([open]) > summary:visible")
-    while closed.count():
-        closed.first.click()
+    for summary in closed.element_handles():
+        summary.click()
+    page.wait_for_function(
+        "() => ![...document.querySelectorAll('details:not([open]) > summary')]"
+        ".some((summary) => summary.checkVisibility())"
+    )
 
 
 def _settings(page) -> None:
+    """The page as loaded, with each section that the Settings menu names."""
     page.wait_for_selector("#settings-sections [data-key]")
+    for name in SECTIONS:
+        page.locator(f"#settings-sections #{name}").wait_for()
 
 
 def _settings_panels_and_unsaved_rows(page) -> None:
@@ -116,6 +128,7 @@ def _teams(page) -> None:
 
 def _invitations(page) -> None:
     page.click("#tab-invitations")
+    page.locator("#invitations-empty:not([hidden]), #invitations tr").first.wait_for()
 
 
 def _invite_form(page) -> None:
@@ -137,13 +150,22 @@ def _source_form(page) -> None:
     page.locator("#source-dialog[open]").wait_for()
 
 
+def _frameworks_restriction(page) -> None:
+    _restriction(page)
+    page.locator("#save-bar").wait_for()
+
+
+def _audit(page) -> None:
+    page.wait_for_selector("#audit-list tr td")
+
+
 def _loaded(page) -> None:
     page.wait_for_load_state("networkidle")
 
 
 #: Each state of an administration page that a case checks: its path and the
 #: step that leads to it.
-STATES: dict[str, tuple[str, Callable]] = {
+STATES: dict[str, tuple[str, Callable[[Page], None]]] = {
     "settings": ("/settings", _settings),
     "settings, panels open, unsaved rows": (
         "/settings",
@@ -162,8 +184,8 @@ STATES: dict[str, tuple[str, Callable]] = {
     "sign-in": ("/sign-in", _loaded),
     "sign-in, OIDC source form": ("/sign-in", _source_form),
     "frameworks": ("/frameworks", _loaded),
-    "frameworks, restriction": ("/frameworks", _restriction),
-    "audit": ("/audit", _loaded),
+    "frameworks, restriction": ("/frameworks", _frameworks_restriction),
+    "audit": ("/audit", _audit),
 }
 
 
@@ -200,19 +222,21 @@ def test_an_administration_page_has_no_wcag_22_aa_violation(browser, tmp_path, s
             reduced_motion="reduce",
             viewport={"width": WIDTHS[0], "height": 900},
         )
-        page = context.new_page()
-        page.on("pageerror", lambda error: errors.append(str(error)))
-        page.goto(path)
-        step(page)
-        page.add_script_tag(path=AXE)
-        for theme in THEMES:
-            page.evaluate("(theme) => katraTheme.choose(theme)", theme)
-            for width in WIDTHS:
-                page.set_viewport_size({"width": width, "height": 900})
-                found[f"{theme}, {width} px"] = page.evaluate(
-                    _RUN_AXE, list(WCAG_22_AA)
-                )
-        context.close()
+        try:
+            page = context.new_page()
+            page.on("pageerror", lambda error: errors.append(str(error)))
+            page.goto(path)
+            step(page)
+            page.add_script_tag(path=AXE)
+            for theme in THEMES:
+                page.evaluate("(theme) => katraTheme.choose(theme)", theme)
+                for width in WIDTHS:
+                    page.set_viewport_size({"width": width, "height": 900})
+                    found[f"{theme}, {width} px"] = page.evaluate(
+                        _RUN_AXE, list(WCAG_22_AA)
+                    )
+        finally:
+            context.close()
     assert errors == [], f"the page raised: {errors}"
     violations = {case: lines for case, lines in found.items() if lines}
     assert not violations, "\n".join(
