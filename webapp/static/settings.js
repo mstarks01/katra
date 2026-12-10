@@ -44,6 +44,12 @@ const hint = (...text) => h("small", { class: "hint" }, ...text);
 const rowOf = (key) => SETTINGS.rows.find((row) => row.key === key);
 const editable = (row) => row.mark === "changes" && row.source !== "process" && !row.secret;
 const idOf = (key) => key.replaceAll(".", "-");
+
+// Whether a pointer button is down: a draw waits for its release.
+let pointerHeld = false;
+document.addEventListener("pointerdown", () => { pointerHeld = true; }, true);
+document.addEventListener("pointerup", () => { pointerHeld = false; }, true);
+document.addEventListener("pointercancel", () => { pointerHeld = false; }, true);
 const anchorOf = (key) => `setting-${idOf(key)}`;
 
 // The value that a row shows: the unsaved change where one exists.
@@ -142,9 +148,14 @@ function textControl(row) {
   const input = h("input", attrs);
   input.addEventListener("input", () => change(row, input.value));
   // A model decides what its tier's thinking row offers, so a finished edit
-  // draws the page again: at once on Enter, and after the focus moves on Tab
-  // or a click, so that the draw keeps the control that now has the focus.
-  if (suggests(row)) input.addEventListener("change", () => (document.activeElement === input ? fill() : setTimeout(fill)));
+  // draws the page again: at once on Enter, after the focus moves on Tab, and
+  // after the release of a pointer that moved the focus, so that the draw keeps
+  // the focused control and the click lands on the control that it pressed.
+  if (suggests(row)) input.addEventListener("change", () => {
+    if (document.activeElement === input) fill();
+    else if (pointerHeld) document.addEventListener("pointerup", () => setTimeout(fill), { once: true, capture: true });
+    else setTimeout(fill);
+  });
   return input;
 }
 
@@ -243,7 +254,7 @@ function switchControl(labelId, on, flip, locked) {
   const word = h("span", { "aria-hidden": "true" }, on ? "On" : "Off");
   const button = h(
     "button",
-    { type: "button", class: "switch", role: "switch", "aria-checked": String(on), "aria-labelledby": labelId },
+    { type: "button", class: "switch", id: `switch-${labelId}`, role: "switch", "aria-checked": String(on), "aria-labelledby": labelId },
     h("span", { class: "switch-track" }, h("span", { class: "switch-knob" })),
   );
   button.disabled = locked;
@@ -286,7 +297,10 @@ function noLevelControl(row) {
   const said = hint("This model takes no thinking level.");
   if (pending(row) == null) return said;
   const remove = h("button", { type: "button", class: "link-button" }, "Remove the level");
-  remove.addEventListener("click", () => changeAndDraw(row, null));
+  remove.addEventListener("click", () => {
+    changeAndDraw(row, null);
+    document.getElementById(`undo-${idOf(row.key)}`)?.focus();
+  });
   return [said, remove];
 }
 
@@ -319,7 +333,7 @@ function keyControl(row) {
   if (row.key_saved && !changes.has(row.key)) {
     const saved = h("span", { class: "chip changed" }, "Key saved");
     if (locked) return saved;
-    const replace = h("button", { type: "button", "aria-label": `Replace the key: ${row.label}` }, "Replace the key");
+    const replace = h("button", { type: "button", id: `replace-${idOf(row.key)}`, "aria-label": `Replace the key: ${row.label}` }, "Replace the key");
     const box = h("div", { class: "saved-key" }, saved, replace);
     replace.addEventListener("click", () => {
       const input = keyInput(row);
@@ -380,7 +394,10 @@ const sources = {
 
 function resetButton(row) {
   const button = h("button", { type: "button", class: "link-button", id: `reset-${idOf(row.key)}`, "aria-label": `Reset to shipped: ${row.label}` }, "Reset to shipped");
-  button.addEventListener("click", () => changeAndDraw(row, null));
+  button.addEventListener("click", () => {
+    changeAndDraw(row, null);
+    document.getElementById(`undo-${idOf(row.key)}`)?.focus();
+  });
   return button;
 }
 
@@ -515,7 +532,7 @@ function certifiedWarning(part) {
 // across a new draw once the person opens it, and opens it where a refusal of
 // the last save names one of its rows.
 function closedPanel(part, summary = part.summary) {
-  const details = h("details", { class: "advanced", "data-part": part.id }, h("summary", {}, part.title, h("small", {}, summary)));
+  const details = h("details", { class: "advanced", "data-part": part.id }, h("summary", { id: `summary-${part.id}` }, part.title, h("small", {}, summary)));
   details.open = openParts.has(part.id) || partRows(part).some((row) => rowErrors.has(row.key));
   const keep = (open) => {
     if (currentFilter()) return;
@@ -596,7 +613,7 @@ function usersOf(vendor) {
 }
 
 function iamRow(setup, section) {
-  const copy = h("button", { type: "button" }, "Copy");
+  const copy = h("button", { type: "button", id: `copy-${setup.vendor}` }, "Copy");
   copy.addEventListener("click", async () => {
     try {
       await navigator.clipboard.writeText(setup.command);
@@ -683,7 +700,7 @@ function runsOnControl(node) {
   // A choice of "An override" with no pair to start from changes no row yet,
   // so it is not an unsaved change.
   if (now === saved || !rows.some((row) => changes.has(row.key))) return select;
-  const undo = h("button", { type: "button", class: "link-button", "aria-label": `Undo: ${node.node} runs on` }, "Undo");
+  const undo = h("button", { type: "button", class: "link-button", id: `undo-runs-on-${node.node}`, "aria-label": `Undo: ${node.node} runs on` }, "Undo");
   undo.addEventListener("click", () => {
     for (const row of rows) changes.delete(row.key);
     chosenOverrides.delete(node.node);
@@ -779,7 +796,7 @@ function fill() {
       "section",
       { class: "settings-section", id: section.id, "aria-labelledby": `heading-${section.id}` },
       h("h2", { id: `heading-${section.id}` }, section.heading),
-      h("p", { class: "lead" }, section.lead, section.link ? [" ", h("a", { href: section.link.path }, section.link.words)] : null),
+      h("p", { class: "lead" }, section.lead, section.link ? [" ", h("a", { id: `link-${section.id}`, href: section.link.path }, section.link.words)] : null),
     );
     for (const part of SETTINGS.parts.filter((entry) => entry.section === section.id)) {
       element.append(...[parts[part.kind](part, element)].flat().filter(Boolean));

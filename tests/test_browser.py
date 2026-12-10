@@ -2602,18 +2602,19 @@ def test_the_model_field_works_by_keyboard(browser, tmp_path):
         box.focus()
         page.keyboard.press("Control+a")
         page.keyboard.type("my-model")
+        page.keyboard.press("ArrowLeft")
+        page.keyboard.press("ArrowLeft")
         page.keyboard.press("Enter")
         after_enter = page.evaluate(focused)
         caret = box.evaluate("(input) => input.selectionStart")
+        page.keyboard.press("End")
         page.keyboard.type("-2")
+        old = box.element_handle()
         page.keyboard.press("Tab")
         page.wait_for_function(
-            "() => document.querySelector('#field-tiers-strong-model')"
-            ".value === 'my-model-2' && document.activeElement !== document.body"
+            "(old) => !old.isConnected && document.activeElement !== document.body",
+            arg=old,
         )
-        page.locator('[data-key="tiers.strong.model"]').get_by_text(
-            "Not in the model list"
-        ).wait_for()
         after_tab = page.evaluate("() => document.activeElement.ariaLabel")
         value = box.input_value()
         page.close()
@@ -2621,9 +2622,34 @@ def test_the_model_field_works_by_keyboard(browser, tmp_path):
     assert on_vendor == "field-tiers-strong-vendor"
     assert listed == "models-anthropic"
     assert after_enter == "field-tiers-strong-model"
-    assert caret == len("my-model")
+    assert caret == len("my-model") - 2
     assert after_tab == "Undo: Strong tier model"
     assert value == "my-model-2"
+
+
+def test_a_click_after_a_model_edit_lands_on_the_control_it_pressed(browser, tmp_path):
+    """The press of a button moves the focus out of an edited model field, and
+    the page draws the rows again only after the release, so the click acts."""
+    from tests.test_settings_env import hand_written, settings_app
+
+    app, _ = settings_app(tmp_path, hand_written())
+    for url in serve(app):
+        page, errors = opened(browser, url + "/settings")
+        page.wait_for_selector('[data-key="tiers.strong.model"]')
+        page.select_option("#field-tiers-strong-vendor", "anthropic")
+        page.fill("#field-tiers-strong-model", "my-model")
+        old = page.locator("#field-tiers-strong-model").element_handle()
+        page.locator("#undo-tiers-strong-vendor").hover()
+        page.mouse.down()
+        page.wait_for_timeout(150)
+        page.mouse.up()
+        page.wait_for_function("(old) => !old.isConnected", arg=old)
+        vendor = page.input_value("#field-tiers-strong-vendor")
+        listed = page.locator("#changes-list").inner_text()
+        page.close()
+    assert errors == [], f"the settings page raised: {errors}"
+    assert vendor == "vertex"
+    assert "Strong tier vendor" not in listed
 
 
 def test_a_saved_vendor_that_names_an_object_key_still_draws_the_table(
