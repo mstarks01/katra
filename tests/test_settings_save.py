@@ -29,7 +29,7 @@ from sqlalchemy import select, update
 from katra import secret_key
 from katra.audit import AuditRow
 from katra.audit_records import stored_row
-from katra.certification import CertifyResult
+from katra.certification import CertifyResult, UncertifiedNode
 from katra.claims import FRAMEWORK_NAMES
 from katra.model_gate import ModelGateError, SamplingRefused, tool_models
 from katra.model_tiers import REVIEW_INDEPENDENCE_VAR, node_env_vars_for
@@ -69,6 +69,8 @@ OPENAI = "KATRA_OPENAI_API_KEY_FILE"
 #: A key that no fixture holds, so a page, a log or a row that carries it
 #: leaked it.
 NEW_KEY = "sk-ant-a-new-key-the-page-never-shows"
+#: The certification of a run whose every fingerprint is blessed.
+CERTIFIED = CertifyResult(certified=True)
 
 
 def hand_written(**overrides: str) -> dict[str, str]:
@@ -894,6 +896,94 @@ LEAVE_ANTHROPIC = {
 }
 
 
+def certified_app(tmp_path, result=CERTIFIED) -> App:
+    """An app whose newest finished run holds ``result``."""
+    app = App(tmp_path, builds=Builds(lambda: CertifyingRunner(result)))
+    run_to_completion(app.client)
+    return app
+
+
+def unblessed(*nodes: str) -> CertifyResult:
+    """The certification of a run where each graph node of ``nodes`` presented
+    an unblessed fingerprint."""
+    return CertifyResult(
+        certified=False,
+        uncertified=tuple(
+            UncertifiedNode(node=node, fingerprint=FP_A) for node in nodes
+        ),
+    )
+
+
+#: A change of each scope: the strong tier, the base tier's sampling, the
+#: critic of STRIDE, which runs on the strong tier, and a pass switch.
+SCOPED_CHANGES = {
+    "tiers.strong.model": "claude-sonnet-5",
+    "sampling.base.temperature": "0.5",
+    "nodes.critic/stride.model": "claude-opus-5",
+    "passes.assertions": "false",
+}
+
+
+class TestTheUncertifiedWarning:
+    """A change warns that runs become uncertified only where the newest
+    finished run was certified for the part that the change moves, and the
+    row note and the check give the same rows."""
+
+    def warned(self, app: App) -> tuple[list[str], set[str]]:
+        """The keys under "uncertified" of a check of each scoped change,
+        and the keys of the rows with a note."""
+        changes = SCOPED_CHANGES | {"nodes.critic/stride.vendor": "anthropic"}
+        checked = check(app.client, changes)
+        assert checked.status_code == 200, checked.text
+        noted = {key for key, row in rows_of(app.client).items() if row["note"]}
+        return checked.json()["uncertified"], noted
+
+    def test_a_certified_run_warns_for_each_scope(self, tmp_path):
+        uncertified, noted = self.warned(certified_app(tmp_path))
+
+        assert uncertified == [*SCOPED_CHANGES, "nodes.critic/stride.vendor"]
+        assert set(uncertified) <= noted
+
+    def test_an_unblessed_critic_stops_the_warning_of_its_tier(self, tmp_path):
+        """The critic runs on the strong tier, so the strong tier, the critic
+        override and each pass switch do not warn, and the base tier does."""
+        app = certified_app(tmp_path, unblessed("critic_stride"))
+
+        uncertified, noted = self.warned(app)
+
+        assert uncertified == ["sampling.base.temperature"]
+        assert "tiers.base.model" in noted
+        assert not {"tiers.strong.model", "passes.assertions"} & noted
+
+    @pytest.mark.parametrize("seed", ["no run", "no certification"])
+    def test_no_certified_run_warns_for_no_row(self, tmp_path, seed):
+        app = App(tmp_path)
+        if seed == "no certification":
+            run_to_completion(app.client)
+
+        assert self.warned(app) == ([], set())
+
+    def test_the_newest_run_decides(self, tmp_path):
+        """A later uncertified run takes the warning away."""
+        results = [CERTIFIED, unblessed("extract")]
+        app = App(
+            tmp_path,
+            builds=Builds(
+                lambda: CertifyingRunner(
+                    results.pop(0) if len(results) > 1 else results[0]
+                )
+            ),
+        )
+        run_to_completion(app.client)
+        save(app.client, {"resilience.attempts": "2"})
+        run_to_completion(app.client)
+
+        uncertified, _ = self.warned(app)
+
+        assert "sampling.base.temperature" not in uncertified
+        assert "tiers.strong.model" in uncertified
+
+
 class TestTheCheck:
     """The check of a save runs the save's own check, writes nothing, and
     gives the effects of the changes."""
@@ -952,15 +1042,13 @@ class TestTheCheck:
             "tiers.review_independence",
         ],
     )
-    def test_a_change_makes_each_run_uncertified_where_its_setting_says(
-        self, tmp_path, key
-    ):
-        """``uncertified`` holds each change whose
-        :attr:`~webapp.settings_page.Setting.uncertifies` is true, the fact
-        that the row's note reads too."""
-        from webapp.settings_page import SETTINGS
+    def test_a_change_warns_where_its_row_has_a_scope(self, tmp_path, key):
+        """After a certified run, ``uncertified`` holds each change whose
+        row has a scope in :data:`~webapp.settings_page.SCOPES`, and the
+        row's note shows for the same rows."""
+        from webapp.settings_page import SCOPES
 
-        app = App(tmp_path)
+        app = certified_app(tmp_path)
         values = {
             "sampling.base.temperature": "0.5",
             "sampling.strong.thinking": "medium",
@@ -976,22 +1064,21 @@ class TestTheCheck:
         checked = check(app.client, changes)
 
         assert checked.status_code == 200, checked.text
-        expected = [changed for changed in changes if SETTINGS[changed].uncertifies]
+        expected = [changed for changed in changes if changed in SCOPES]
         assert checked.json()["uncertified"] == expected
-        assert (key in expected) == SETTINGS[key].uncertifies
-        assert bool(SETTINGS[key].note) == SETTINGS[key].uncertifies
+        assert (key in expected) == (key in SCOPES)
+        assert bool(rows_of(app.client)[key]["note"]) == (key in SCOPES)
 
     @pytest.mark.parametrize(
         "changes",
         [{"tiers.strong.vendor": "vertex"}, {"tiers.base.model": OTHER_MODEL}],
         ids=["vendor", "model"],
     )
-    def test_a_tier_vendor_or_model_change_makes_each_run_uncertified(
-        self, tmp_path, changes
-    ):
+    def test_a_tier_vendor_or_model_change_warns(self, tmp_path, changes):
         """The route of a tier is in the fingerprint of each node that runs on
-        it, so each changed row of a tier is under "uncertified"."""
-        app = App(tmp_path)
+        it, so after a certified run each changed row of a tier is under
+        "uncertified"."""
+        app = certified_app(tmp_path)
 
         checked = check(app.client, changes)
 

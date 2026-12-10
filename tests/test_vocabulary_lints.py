@@ -780,6 +780,9 @@ OPEN: dict[tuple[str, str], str] = {
     ("webapp.settings_view", "_FLAG_DEFAULTS"): (
         "variable names, as in PASS_FLAGS, which it extends with the certified switch"
     ),
+    ("katra.deployment", "PASS_MOVES_IDENTITY"): (
+        "variable names, as in PASS_FLAGS, whose keys a test holds to PASS_FLAGS"
+    ),
     ("katra.deployment", "PASS_FLAGS"): (
         "variable names, which the lint of one spelling keeps out of a"
         " Literal; the table is the registry that"

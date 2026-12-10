@@ -16,7 +16,7 @@ import httpx
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 
-from katra.account_model import session_timeouts
+from katra.account_model import Role, session_timeouts
 from katra.audiences import AudienceStore
 from katra.audit import Actor, AuditEntry, AuditFilter, AuditRow, emit
 from katra.authorization import caller_of, held
@@ -48,7 +48,12 @@ from webapp.page import (
     response,
     script_json,
 )
-from webapp.settings_page import ACCESS_WORDS, SETTINGS
+from webapp.settings_page import (
+    ACCESS_WORDS,
+    SETTINGS,
+    UNCERTIFIED_NOTE,
+    warned_keys,
+)
 from webapp.settings_save import (
     MAX_SAVE_BYTES,
     Checked,
@@ -225,15 +230,29 @@ class DeploymentSettings:
             )
             cell.swap(built, result.env, self._store, self._audiences, result.revision)
 
-    async def check(self, save: Save) -> CheckOutcome:
+    async def warned(self, role: Role) -> frozenset[str]:
+        """The key of each row whose change warns that runs become
+        uncertified (:func:`~webapp.settings_page.warned_keys`), from the
+        newest finished run of any owner and the model tiers that the cell
+        holds now. Only a caller whose role holds ``work.read_any``, the
+        permission to read the job of each owner, gets one; each other caller,
+        and a cell with no model tiers, gets none."""
+        tiers = self._cell.startup.tiers
+        if "work.read_any" not in held(role) or tiers is None:
+            return frozenset()
+        return warned_keys(await self._store.newest_certification(), tiers)
+
+    async def check(self, save: Save, role: Role) -> CheckOutcome:
         """Run the check of ``save`` and give the effects of its changes
-        (:func:`~webapp.settings_save.check_save`). It writes nothing."""
+        (:func:`~webapp.settings_save.check_save`), for a caller of ``role``.
+        It writes nothing."""
         return await check_save(
             self._rows,
             save,
             process_env=self._process_env,
             keys=self._keys,
             build=self._build,
+            warned=await self.warned(role),
         )
 
     async def apply(
@@ -278,15 +297,16 @@ class DeploymentSettings:
         return outcome
 
     async def save(
-        self, save: Save, actor: Actor
+        self, save: Save, actor: Actor, role: Role
     ) -> SaveConflict | SaveRefused | dict[str, Any]:
         """Check ``save``, write it and swap the cell (:meth:`apply`). A save
-        that passes gives the data of the Settings page. A save over a moved
-        revision gives :class:`~webapp.settings_save.SaveConflict`, and a
-        refused save gives :class:`~webapp.settings_save.SaveRefused`."""
+        that passes gives the data of the Settings page for a caller of
+        ``role``. A save over a moved revision gives
+        :class:`~webapp.settings_save.SaveConflict`, and a refused save gives
+        :class:`~webapp.settings_save.SaveRefused`."""
         outcome = await self.apply(save, actor)
         if isinstance(outcome, Saved):
-            return await self.page_data()
+            return await self.page_data(role)
         return outcome
 
     async def values(
@@ -331,12 +351,19 @@ class DeploymentSettings:
             mode = tiers.credential_mode(vendor)
         return await check_access(vendor, cell.env, mode, client)
 
-    async def page_data(self) -> dict[str, Any]:
-        """The data of the Settings page, with the error of the cell in its
-        banner where the Deployment did not build."""
+    async def page_data(self, role: Role) -> dict[str, Any]:
+        """The data of the Settings page for a caller of ``role``, with the
+        error of the cell in its banner where the Deployment did not build,
+        and the note of each row that :meth:`warned` names."""
+        warned = await self.warned(role)
         stored = await self._rows.read()
         return await asyncio.to_thread(
-            settings_view, self._process_env, stored, self._keys, self._cell.error()
+            settings_view,
+            self._process_env,
+            stored,
+            self._keys,
+            self._cell.error(),
+            warned,
         )
 
 
@@ -377,9 +404,12 @@ def _refused_save(found: Sequence[Refusal]) -> JSONResponse:
 def checked_answer(checked: Checked) -> dict[str, Any]:
     """The answer of a check that passed: the effects of its changes, and for
     each stored key that the save deletes, its variable, its label and the
-    sentence that the confirmation shows (:func:`deletion_words`)."""
+    sentence that the confirmation shows (:func:`deletion_words`). The words
+    of the "uncertified" effect come with the answer, so the confirmation
+    reads them from the check and not from the rows that the page loaded."""
     return {
         "uncertified": list(checked.uncertified),
+        "uncertified_note": UNCERTIFIED_NOTE,
         "key_changes": checked.key_changes,
         "deletions": [
             {
@@ -473,7 +503,8 @@ def add_settings_routes(
         """The Settings page. It serves also where the Deployment did not
         build, with the error in a banner. Its data holds the fields of its
         recent-login banner (ADR 0139)."""
-        data = await with_last_changes(request, await settings.page_data())
+        role = caller_of(request).role
+        data = await with_last_changes(request, await settings.page_data(role))
         data |= recent_login_fields(caller_of(request))
         return response(
             shown(
@@ -503,14 +534,14 @@ def add_settings_routes(
     @app.post("/settings/check")
     async def check_settings(request: Request) -> Response:
         """Run the check of a save and give the effects of its changes: the
-        key of each change that makes each run uncertified, what the save
+        key of each change that warns that runs become uncertified, what the save
         does to each key that it changes, and each stored key that the save
         deletes. It writes nothing. A refused check is a
         422 and a revision that moved is a 409, as for a save."""
         save = await _read_save(request)
         if isinstance(save, Response):
             return save
-        outcome = await settings.check(save)
+        outcome = await settings.check(save, caller_of(request).role)
         match outcome:
             case SaveConflict() | SaveRefused():
                 return unsaved_answer(outcome)
@@ -532,7 +563,8 @@ def add_settings_routes(
         if isinstance(save, Response):
             return save
         try:
-            outcome = await settings.save(save, caller_of(request).actor)
+            caller = caller_of(request)
+            outcome = await settings.save(save, caller.actor, caller.role)
         except SecretKeyNotMade as exc:
             return json_message(500, str(exc))
         match outcome:
@@ -581,5 +613,5 @@ def add_settings_routes(
             return json_message(
                 409, "A loaded key matches the stored key ID, so no secret is lost."
             )
-        data = await settings.page_data()
+        data = await settings.page_data(caller_of(request).role)
         return JSONResponse({"settings": await with_last_changes(request, data)})

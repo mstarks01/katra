@@ -6,6 +6,8 @@ exercises. Fingerprints are scripted; the live gate *run* stays out of scope.
 
 from __future__ import annotations
 
+from typing import ClassVar
+
 import pytest
 
 from katra.certification import (
@@ -13,6 +15,8 @@ from katra.certification import (
     CertificationError,
     CertificationGate,
     CertifyResult,
+    UncertifiedNode,
+    certified_bindings,
     certify,
     fingerprints_of,
     load_manifest,
@@ -284,3 +288,42 @@ def test_a_run_no_gate_checked_adds_nothing_to_a_combined_verdict():
     assert combined(None, None) is None
     both = combined(CertifyResult(certified=True, unexercised=("base",)), verdict)
     assert both == CertifyResult(certified=False, unexercised=("base", "strong"))
+
+
+class TestCertifiedBindings:
+    """Each binding that one run's certification certified."""
+
+    BINDINGS: ClassVar[dict[str, str]] = {
+        "extract": "base",
+        "repair": "base",
+        "critic": "strong",
+        "lane": "lane-key",
+    }
+
+    def bindings(self, result: CertifyResult, nodes=("extract", "critic")):
+        return certified_bindings(result, self.BINDINGS.__getitem__, nodes)
+
+    def test_a_certified_run_certifies_each_binding_of_its_nodes(self):
+        assert self.bindings(CertifyResult(certified=True)) == {"base", "strong"}
+
+    def test_an_uncertified_node_leaves_out_its_binding(self):
+        result = CertifyResult(
+            certified=False,
+            uncertified=(UncertifiedNode(node="repair", fingerprint=FP_A),),
+        )
+        assert self.bindings(result) == {"strong"}
+
+    def test_an_unexercised_binding_is_left_out(self):
+        result = CertifyResult(certified=True, unexercised=("strong",))
+        assert self.bindings(result) == {"base"}
+
+    def test_a_binding_of_no_node_of_the_run_is_left_out(self):
+        assert "lane-key" not in self.bindings(CertifyResult(certified=True))
+
+    def test_a_node_that_does_not_resolve_raises(self):
+        result = CertifyResult(
+            certified=False,
+            uncertified=(UncertifiedNode(node="unknown", fingerprint=FP_A),),
+        )
+        with pytest.raises(KeyError):
+            self.bindings(result)

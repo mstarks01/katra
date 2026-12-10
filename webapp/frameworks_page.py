@@ -189,7 +189,7 @@ def add_frameworks_routes(app: FastAPI, settings: DeploymentSettings) -> None:
             return _refused_restriction(refusal)
         checked = Checked((), {}, ())
         if (save := body.settings_save()) is not None:
-            outcome = await settings.check(save)
+            outcome = await settings.check(save, caller_of(request).role)
             match outcome:
                 case SaveConflict() | SaveRefused():
                     return unsaved_answer(outcome)

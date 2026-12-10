@@ -34,11 +34,16 @@ from katra import (
     store_backends,
 )
 from katra.account_model import SESSION_IDLE_VAR, SESSION_LIFETIME_VAR
+from katra.certification import certified_bindings
 from katra.config_files import refused_var
+from katra.graph import tier_node_by_graph_node
+from katra.jobs import NewestCertification
 from katra.model_tiers import (
     REVIEW_INDEPENDENCE_VAR,
     TIER_NAMES,
     VARIABLE_OVERRIDE_NODES,
+    ModelConfigError,
+    ModelTierConfig,
     charges_env_var_for,
     credentials_env_var_for,
     env_vars_for,
@@ -146,7 +151,8 @@ class Part:
     """A part of a section of the Settings page, or of no section where only
     another page shows its rows. ``summary`` is the line that a closed
     disclosure shows, and ``certified_warning`` the warning that the part
-    shows while "Require a certified configuration" applies."""
+    shows while "Require a certified configuration" applies and a row of the
+    part has the note of :data:`UNCERTIFIED_NOTE`."""
 
     section: Section | None
     kind: PartKind
@@ -174,8 +180,8 @@ PARTS: dict[PartName, Part] = {
         "Advanced sampling",
         "Temperature, top p, seed, the output limit and the output format of"
         " each tier.",
-        "A certified configuration is required. A change here makes each run"
-        " uncertified until a sweep measures it, so each run withholds its report.",
+        "A certified configuration is required, so the service withholds the"
+        " report of each uncertified run.",
     ),
     "job_size": Part("limits", "heading", "Size of one job"),
     "throughput": Part("limits", "heading", "Throughput"),
@@ -240,19 +246,11 @@ class Setting:
     #: :data:`~katra.deployment.CONFIG_PATHS` that names the file,
     #: and the path of keys in it. ``None`` where no file holds one.
     file_key: tuple[deployment.ConfigPathName, tuple[str, ...]] | None = None
-    #: Whether a change makes each run uncertified until a sweep measures it.
-    #: The row's note and the confirmation of a save both read it.
-    uncertifies: bool = False
     #: The unit that the field of a number shows, such as ``bytes``.
     unit: str = ""
     #: The name of its line in a grid of the tiers, such as ``Model``. Empty
     #: for a setting outside a grid.
     line: str = ""
-
-    @property
-    def note(self) -> str:
-        """The effect of a change that the row states, or ``""``."""
-        return _UNCERTIFIED if self.uncertifies else ""
 
 
 @dataclass(frozen=True)
@@ -311,7 +309,13 @@ ACCESS_WORDS: dict[AccessResult, str] = {
     ),
 }
 
-_UNCERTIFIED = "A change makes each run uncertified until a sweep measures it."
+#: The note of a row whose change warns that runs become uncertified
+#: (:func:`warned_keys`), and the effect of that change in the confirmation of
+#: a save.
+UNCERTIFIED_NOTE = (
+    "The newest run was certified for this setting. A change can make runs"
+    " uncertified until a sweep blesses the new fingerprints."
+)
 _CONFIG_PATH = (
     "A config path chooses the base file, and the page writes each change as an"
     " override on that base."
@@ -352,7 +356,6 @@ def _changes(
     label: str,
     file_key: tuple[deployment.ConfigPathName, tuple[str, ...]] | None = None,
     line: str = "",
-    uncertifies: bool = False,
 ) -> tuple[str, Setting]:
     return key, Setting(
         variable,
@@ -361,7 +364,6 @@ def _changes(
         "changes",
         "",
         file_key,
-        uncertifies=uncertifies,
         line=line,
     )
 
@@ -392,8 +394,8 @@ REVIEW_INDEPENDENCE_KEY = "tiers.review_independence"
 
 def _node_settings() -> list[tuple[str, Setting]]:
     """Review independence, and the vendor and the model of each node that a
-    variable pair can give an override (ADR 0170). A change to an override
-    makes each run uncertified, so its rows carry that note."""
+    variable pair can give an override (ADR 0170). An override chooses the
+    route of its node, and the route is in each fingerprint."""
     entries = [
         _changes(
             REVIEW_INDEPENDENCE_KEY,
@@ -414,7 +416,6 @@ def _node_settings() -> list[tuple[str, Setting]]:
                     "changes",
                     "",
                     _tiers_file("nodes", node, field),
-                    uncertifies=True,
                 ),
             )
             for field, var in zip(
@@ -427,8 +428,7 @@ def _node_settings() -> list[tuple[str, Setting]]:
 def _model_settings() -> list[tuple[str, Setting]]:
     """The vendor and the model of each tier, the node rows, and the rows of
     each vendor. A tier's vendor and model make the route of each of its
-    nodes. The route is in each fingerprint, so a change to either row makes
-    each run uncertified."""
+    nodes, and the route is in each fingerprint."""
     entries = []
     for tier in TIER_NAMES:
         vendor_var, model_var = env_vars_for(tier)
@@ -440,7 +440,6 @@ def _model_settings() -> list[tuple[str, Setting]]:
                 f"{tier_label(tier)} {field}",
                 _tiers_file("tiers", tier, field),
                 line=field.capitalize(),
-                uncertifies=True,
             )
             for field, var in (("vendor", vendor_var), ("model", model_var))
         ]
@@ -528,8 +527,8 @@ def _sampling_place(param: sampling.SamplingParam) -> tuple[PartName, str]:
 
 
 def _sampling_settings() -> list[tuple[str, Setting]]:
-    """Each tier's sampling fields, which the page changes: a change makes each
-    run uncertified. :func:`_sampling_place` puts each one."""
+    """Each tier's sampling fields, which the page changes. The sampling is in
+    each fingerprint. :func:`_sampling_place` puts each one."""
     entries = []
     for tier in TIER_NAMES:
         for param in sampling.OFFERED_PARAMS:
@@ -541,11 +540,16 @@ def _sampling_settings() -> list[tuple[str, Setting]]:
                 "changes",
                 "",
                 ("sampling", ("tiers", tier, param)),
-                uncertifies=True,
                 line=line,
             )
             entries.append((sampling_key(tier, param), setting))
     return entries
+
+
+def pass_setting_key(var: str) -> str:
+    """The settings key of the switch of one optional pass, by its variable:
+    ``KATRA_ASSERTIONS`` gives ``passes.assertions``."""
+    return f"passes.{var.removeprefix('KATRA_').lower()}"
 
 
 def _deployment_settings() -> list[tuple[str, Setting]]:
@@ -580,7 +584,7 @@ def _deployment_settings() -> list[tuple[str, Setting]]:
     ]
     entries += [
         _changes(
-            f"passes.{var.removeprefix('KATRA_').lower()}",
+            pass_setting_key(var),
             var,
             "passes",
             _words(var.removeprefix("KATRA_")),
@@ -661,6 +665,91 @@ SETTINGS = _table(
         *_deployment_settings(),
     ]
 )
+
+
+#: What a change to a row moves: the binding of a tier, the binding that a
+#: node runs on, or each binding of a run through an optional pass.
+ScopeKind = Literal["tier", "node", "pass"]
+
+
+@dataclass(frozen=True)
+class Scope:
+    """The part of a run that a change to a row moves. ``name`` is a tier, a
+    node key or the variable of an optional pass, as ``kind`` says."""
+
+    kind: ScopeKind
+    name: str
+
+
+def _scopes() -> dict[str, Scope]:
+    """The scope of each row whose change moves the Execution Identity: a
+    tier's vendor, model and sampling rows move its binding, a node's override
+    rows move the binding that the node runs on, and a pass switch moves each
+    binding of a run."""
+    scopes: dict[str, Scope] = {}
+    for tier in TIER_NAMES:
+        keys = [tier_setting_key(tier, field) for field in ("vendor", "model")]
+        keys += [sampling_key(tier, param) for param in sampling.OFFERED_PARAMS]
+        scopes |= dict.fromkeys(keys, Scope("tier", tier))
+    for node in VARIABLE_OVERRIDE_NODES:
+        keys = [node_setting_key(node, field) for field in ("vendor", "model")]
+        scopes |= dict.fromkeys(keys, Scope("node", node))
+    for var in deployment.PASS_MOVES_IDENTITY:
+        scopes[pass_setting_key(var)] = Scope("pass", var)
+    moving = set(deployment.identity_env_variables())
+    if {SETTINGS[key].variable for key in scopes} != moving:
+        raise ValueError(
+            "the rows of the scopes are not the rows of the variables that move"
+            " the Execution Identity"
+        )
+    return scopes
+
+
+#: The scope of each row whose change moves the Execution Identity, keyed by
+#: the Deployment Setting. Its rows are exactly the rows of
+#: :func:`~katra.deployment.identity_env_variables`, or the module raises.
+SCOPES = _scopes()
+
+
+def warned_keys(
+    newest: NewestCertification | None, tiers: ModelTierConfig
+) -> frozenset[str]:
+    """The key of each row whose change warns that runs become uncertified.
+
+    The page, its row notes and the check of a save read the rule here. A row
+    warns where the newest finished run (``newest``) was certified for the
+    scope of the row (:data:`SCOPES`): for the binding of a tier row, for the
+    binding that the node of a node row runs on now, where the run's selection
+    holds the node, and for the whole run for a pass switch whose change moves
+    the identity of that run's selection. No
+    run, no certification, or a node that ``tiers`` cannot resolve gives no
+    warning. ``tiers`` is the model tier config of the saved settings, which
+    resolves each node of the run to its binding."""
+    if newest is None:
+        return frozenset()
+    nodes = tier_node_by_graph_node(newest.frameworks)
+    try:
+        certified = certified_bindings(
+            newest.certification, lambda node: tiers.binding_of(nodes[node]), nodes
+        )
+        held = set(nodes.values())
+        bindings = {node: tiers.binding_of(node) for node in held}
+    except (KeyError, ModelConfigError):
+        return frozenset()
+    result = newest.certification
+    whole = result.certified and result.complete
+
+    def covered(scope: Scope) -> bool:
+        match scope.kind:
+            case "tier":
+                return scope.name in certified
+            case "node":
+                return scope.name in held and bindings[scope.name] in certified
+            case "pass":
+                moves = deployment.PASS_MOVES_IDENTITY[scope.name]
+                return whole and moves(newest.frameworks)
+
+    return frozenset(key for key, scope in SCOPES.items() if covered(scope))
 
 
 def variable_label(var: str) -> str:

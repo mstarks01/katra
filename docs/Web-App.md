@@ -1322,8 +1322,9 @@ and the parts of each section, and each setting names its part.
   applies after the save: the shipped value, or "Model default"
   ("None" for the seed) where the shipped file sets none. A save of an empty
   field removes the value that this page saved. While "Require a certified configuration" is on,
-  with the unsaved changes applied, the panel warns that a change makes each
-  run uncertified, so each run withholds its report.
+  with the unsaved changes applied, and a row of the panel has the
+  "uncertified" note, the panel warns that the service withholds the report of
+  each uncertified run.
 - **Limits** has the parts "Size of one job" and "Throughput", and the closed
   panel "Retries, timeouts and the install". A number field shows its unit,
   such as "bytes" or "ms", inside the field.
@@ -1331,6 +1332,25 @@ and the parts of each section, and each setting names its part.
   one box. Only the process environment sets them, so the page only shows them,
   and a change takes effect after a restart. One line lists the settings that
   are not set.
+
+A change to some settings moves the Execution Identity of a run: the vendor,
+the model and the sampling of a tier, the vendor and the model of a node
+override, and each optional pass. The row of such a setting has the note "The
+newest run was certified for this setting. A change can make runs uncertified
+until a sweep blesses the new fingerprints." only while the newest completed
+job with a certification was certified for the part that the setting changes:
+
+- a tier row: the tier's binding;
+- a node override row: the binding that the node runs on now, where the job's
+  frameworks hold the node;
+- a pass switch: the whole run, where the pass changes the graph of that job's
+  frameworks. The capability reader changes it only for a framework that reads
+  capabilities.
+
+With no such job, or with a job that was not certified for that part, no row,
+no Models note and no confirmation shows the note. A newer completed job with
+no certification does not change this. The note shows only to a
+role that can read the job of each owner (`work.read_any`).
 
 Each page shows a vendor by its display name, such as "OpenAI" and "Amazon
 Bedrock", from the `display_name` field of its row in `VENDORS`. A vendor
@@ -1372,8 +1392,8 @@ default", `low`, `medium` and `high`; the first choice removes a saved
 level. For a listed model that takes none, it says "This model takes no
 thinking level." and offers to remove a saved level. For a model that the list
 does not hold, it offers the levels and says that the save checks the model. A
-change of a sampling setting makes each run uncertified until a sweep measures
-it. A save checks each sampling value with the sampling loader, and a value
+change of a sampling setting can make runs uncertified until a sweep blesses
+the new fingerprints. A save checks each sampling value with the sampling loader, and a value
 that the loader refuses shows on its row. The save then builds each model
 with its sampling. Where a model refuses a sampling value, the refusal shows
 on the row of that value: the tier's sampling field, or the tier's model row
@@ -1476,8 +1496,8 @@ its value after the save. A key shows only "saved", "replaced" or "deleted".
 The server computes the effects of the changes, and the confirmation shows
 only those effects:
 
-- A change to a setting whose row says "A change makes each run uncertified"
-  shows that effect beside it.
+- A change to a setting whose row has the "uncertified" note shows that note
+  beside it.
 - Each stored key that the save deletes shows with its reason and a box to
   tick. "Save and delete" stays off until you tick each box. You cannot undo
   the deletion of a key.

@@ -31,6 +31,7 @@ from katra.deployment import (
     COMPACT_EXTRACTION_VAR,
     MODEL_TIERS_VAR,
     PASS_FLAGS,
+    PASS_MOVES_IDENTITY,
     RESILIENCE_VAR,
     SAMPLING_VAR,
     ConfigPaths,
@@ -450,6 +451,23 @@ def test_the_optional_passes_table_states_each_pass_and_its_default():
     assert set(rows) == set(PASS_FLAGS)
     for var, text in rows.items():
         assert ("On by default" in text) is PASS_FLAGS[var], var
+
+
+@pytest.mark.parametrize("var", sorted(PASS_FLAGS))
+@pytest.mark.parametrize("framework", sorted(PACKAGES))
+def test_a_pass_moves_the_identity_where_its_table_says(var, framework):
+    """A change to a pass switch gives a production run of each package a
+    different instruction digest, which is a part of each Execution Identity,
+    exactly where :data:`PASS_MOVES_IDENTITY` says so."""
+    assert set(PASS_MOVES_IDENTITY) == set(PASS_FLAGS)
+    digests = {
+        Deployment.from_env(env=VERTEX_ENV | {var: value})
+        .pipeline((framework,))
+        .instruction_sha256
+        for value in ("true", "false")
+    }
+
+    assert (len(digests) == 2) == PASS_MOVES_IDENTITY[var]((framework,))
 
 
 # --- The assertion pass -----------------------------------------------------

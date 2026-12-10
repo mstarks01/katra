@@ -234,6 +234,23 @@ def combined(
     )
 
 
+def certified_bindings(
+    result: CertifyResult, binding_of: BindingResolver, nodes: Iterable[str]
+) -> frozenset[Binding]:
+    """Each binding that ``result`` certified: a binding of one of ``nodes``,
+    the LLM nodes of the run's selection, that no uncertified node runs on and
+    that is not unexercised. A binding of no node of ``nodes`` is not in the
+    set, because the run tells nothing about it.
+
+    ``binding_of`` resolves a node of ``nodes`` and each node of
+    ``result.uncertified``. It raises where it cannot resolve a node.
+    """
+    unblessed = {binding_of(node.node) for node in result.uncertified}
+    return frozenset(
+        {binding_of(node) for node in nodes} - unblessed - set(result.unexercised)
+    )
+
+
 def fingerprints_of(nodes: Iterable[NodeRun]) -> dict[str, frozenset[str]]:
     """The node -> fingerprint sets a run of node executions presents.
 

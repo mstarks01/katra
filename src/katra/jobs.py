@@ -989,6 +989,16 @@ class DeleteRefusal:
             raise ValueError("only the reason child names a child_id")
 
 
+@dataclass(frozen=True)
+class NewestCertification:
+    """The certification of the newest finished run that has one, and the
+    framework selection of that run. :meth:`WorkStore.newest_certification`
+    reads it."""
+
+    frameworks: tuple[FrameworkName, ...]
+    certification: CertifyResult
+
+
 class JobStore(Protocol):
     """Persistence seam for job records; the real backend is a deferred decision.
 
@@ -1261,6 +1271,23 @@ class WorkStore(JobStore, Protocol):
     audiences: AudienceStore
     #: The Deployment Settings of the store (ADR 0153).
     settings: SettingsRows
+
+    async def newest_certification(self) -> NewestCertification | None:
+        """The certification of the newest finished run of any owner that has
+        one, in one query. A finished run is a ``completed`` job: only it
+        holds a report, and a paused head is not finished. The newest is the
+        one with the latest ``started_at``. The stored certification has
+        these shapes: JSON ``null`` where no gate checked the run, which this
+        read passes over; a :class:`~katra.certification.CertifyResult`; or
+        a value that does not parse, on a record of another schema version.
+        ``None`` where no completed job holds a certification, or where the
+        certification or the selection of the newest one does not parse or is
+        ``null``, as on a record of another schema version. A newer completed
+        job with no certification does not hide an older one that has one. A
+        resumed job holds the certification that
+        :func:`~katra.certification.combined` made, and the read gives it
+        unchanged."""
+        ...
 
     async def add_file(
         self,
