@@ -486,9 +486,10 @@
         // A chosen file, a diagram's reading or a Control can be gone: the
         // lists show it as missing. The start settles after the two lists
         // that hold back "Prepare analysis" show it, so the leave of the
-        // review step focuses a control that stays enabled.
+        // review step focuses a control that stays enabled. A list that
+        // fails to read leaves the refusal message as it is.
         formControls.load();
-        await Promise.all([
+        await Promise.allSettled([
           ...(chosen.size || formDiagrams.fileIds().length ? [loadFiles()] : []),
           formDiagrams.recheck(),
         ]);
