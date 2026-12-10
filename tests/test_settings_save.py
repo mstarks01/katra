@@ -983,15 +983,14 @@ class TestTheCheck:
 
     @pytest.mark.parametrize(
         "changes",
-        [LEAVE_ANTHROPIC, {"tiers.base.model": OTHER_MODEL}],
-        ids=["vendor-and-model", "model"],
+        [{"tiers.strong.vendor": "vertex"}, {"tiers.base.model": OTHER_MODEL}],
+        ids=["vendor", "model"],
     )
     def test_a_tier_vendor_or_model_change_makes_each_run_uncertified(
         self, tmp_path, changes
     ):
         """The route of a tier is in the fingerprint of each node that runs on
-        it, so each changed row of a tier is under "uncertified". A new vendor
-        needs a model of that vendor, so the vendor case changes both rows."""
+        it, so each changed row of a tier is under "uncertified"."""
         app = App(tmp_path)
 
         checked = check(app.client, changes)
