@@ -38,11 +38,10 @@ from katra.claims import FRAMEWORK_NAMES, FrameworkName
 from katra.framework_config import CARRIED_VAR
 from webapp.audiences_page import REFUSED, account_row
 from webapp.deployment_settings import (
-    RELOAD_MESSAGE,
     DeploymentSettings,
     SecretKeyNotMade,
     checked_answer,
-    refused_save,
+    unsaved_answer,
 )
 from webapp.login import access, check_permission, recent_login_fields
 from webapp.page import json_message, model_body
@@ -185,11 +184,10 @@ def add_frameworks_routes(app: FastAPI, settings: DeploymentSettings) -> None:
             return _refused_restriction(refusal)
         checked = Checked((), {}, ())
         if (save := body.settings_save()) is not None:
-            match await settings.check(save):
-                case SaveConflict():
-                    return json_message(409, RELOAD_MESSAGE)
-                case SaveRefused(found):
-                    return refused_save(found)
+            outcome = await settings.check(save)
+            match outcome:
+                case SaveConflict() | SaveRefused():
+                    return unsaved_answer(outcome)
                 case Checked() as checked:
                     pass
         stored = await audiences.restrictions()
@@ -238,8 +236,6 @@ def add_frameworks_routes(app: FastAPI, settings: DeploymentSettings) -> None:
         except SecretKeyNotMade as exc:
             return json_message(500, str(exc))
         match outcome:
-            case SaveConflict():
-                return json_message(409, RELOAD_MESSAGE)
-            case SaveRefused(found):
-                return refused_save(found)
+            case SaveConflict() | SaveRefused():
+                return unsaved_answer(outcome)
         return JSONResponse({"frameworks": await page_data(request)})

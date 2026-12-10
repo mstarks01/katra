@@ -166,7 +166,7 @@ class DeploymentSettings:
         for var in gate.timeouts.refused:
             logger.error(
                 "%s is outside its range, so each session takes the strictest"
-                " value; correct it on the Settings page",
+                " value; correct it on the Sign-in page",
                 var,
             )
 
@@ -300,6 +300,15 @@ class DeploymentSettings:
         )
 
 
+def unsaved_answer(outcome: SaveConflict | SaveRefused) -> JSONResponse:
+    """The answer to a check or a save that wrote nothing: a 409 for a
+    settings revision that moved, and a 422 with each refusal. Each route of
+    a Settings save gives it."""
+    if isinstance(outcome, SaveConflict):
+        return json_message(409, RELOAD_MESSAGE)
+    return refused_save(outcome.refusals)
+
+
 def refused_save(found: Sequence[Refusal]) -> JSONResponse:
     return JSONResponse(
         {
@@ -397,11 +406,10 @@ def add_settings_routes(
         save = await _read_save(request)
         if isinstance(save, Response):
             return save
-        match await settings.check(save):
-            case SaveConflict():
-                return json_message(409, RELOAD_MESSAGE)
-            case SaveRefused(found):
-                return refused_save(found)
+        outcome = await settings.check(save)
+        match outcome:
+            case SaveConflict() | SaveRefused():
+                return unsaved_answer(outcome)
             case Checked() as checked:
                 return JSONResponse(checked_answer(checked))
 
@@ -424,10 +432,8 @@ def add_settings_routes(
         except SecretKeyNotMade as exc:
             return json_message(500, str(exc))
         match outcome:
-            case SaveConflict():
-                return json_message(409, RELOAD_MESSAGE)
-            case SaveRefused(found):
-                return refused_save(found)
+            case SaveConflict() | SaveRefused():
+                return unsaved_answer(outcome)
             case dict() as data:
                 return JSONResponse({"settings": data})
 

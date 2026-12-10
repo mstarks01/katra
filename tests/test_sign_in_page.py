@@ -83,7 +83,7 @@ class TestTheSwitch:
         assert oidc_rows(store) == []
 
     def test_a_body_with_no_switch_is_refused(self, web):
-        """An empty client ID no longer says the use of a source."""
+        """The server reads the use of a source only from ``logs_people_in``."""
         client, store = web
         body = source_body(**TOKEN_ONLY)
         del body["logs_people_in"]

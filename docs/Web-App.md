@@ -959,8 +959,9 @@ web application, the OIDC adapter JSON of a Keycloak confidential client, or
 the output of `az ad app credential reset` (ADR 0168). The form then hides
 those three fields. "Group mapping" shows only with a group claim. The edit
 form shows the MFA rule, and "Values that count" shows only with a rule.
-Register the redirect URI that the page shows, `<Public Origin>/login/callback`, at the provider. The **Copy**
-button beside it puts it on the clipboard. The save loads the discovery
+Register the redirect URI that the page shows,
+`<Public Origin>/login/callback`, at the provider. The **Copy** button beside
+it puts it on the clipboard. The save loads the discovery
 document and checks that it names the issuer exactly, offers PKCE with `S256`,
 and publishes an `RS256` signing key. The save takes the client authentication
 from the same document: `client_secret_basic` where the provider states it or

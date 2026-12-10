@@ -21,11 +21,10 @@ from pydantic import BaseModel, ConfigDict, Field
 from katra.account_model import TIMEOUT_RANGES
 from katra.authorization import caller_of
 from webapp.deployment_settings import (
-    RELOAD_MESSAGE,
     DeploymentSettings,
     SecretKeyNotMade,
     checked_answer,
-    refused_save,
+    unsaved_answer,
 )
 from webapp.login import recent_login_fields
 from webapp.page import json_message, model_body
@@ -119,11 +118,10 @@ def add_sign_in_routes(app: FastAPI, settings: DeploymentSettings) -> None:
         deletes, as the check of a Settings save gives it. A refused check is
         a 422, and a settings revision that moved is a 409."""
         body = await read_save(request)
-        match await settings.check(body.save()):
-            case SaveConflict():
-                return json_message(409, RELOAD_MESSAGE)
-            case SaveRefused(found):
-                return refused_save(found)
+        outcome = await settings.check(body.save())
+        match outcome:
+            case SaveConflict() | SaveRefused():
+                return unsaved_answer(outcome)
             case Checked() as checked:
                 return JSONResponse(checked_answer(checked))
 
@@ -138,8 +136,6 @@ def add_sign_in_routes(app: FastAPI, settings: DeploymentSettings) -> None:
         except SecretKeyNotMade as exc:
             return json_message(500, str(exc))
         match outcome:
-            case SaveConflict():
-                return json_message(409, RELOAD_MESSAGE)
-            case SaveRefused(found):
-                return refused_save(found)
+            case SaveConflict() | SaveRefused():
+                return unsaved_answer(outcome)
         return JSONResponse({"sessions": await sessions_data(request)})
