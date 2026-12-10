@@ -233,14 +233,16 @@ class DeploymentSettings:
     async def warned(self, role: Role) -> frozenset[str]:
         """The key of each row whose change warns that runs become
         uncertified (:func:`~webapp.settings_page.warned_keys`), from the
-        newest finished run of any owner and the model tiers that the cell
-        holds now. Only a caller whose role holds ``work.read_any``, the
-        permission to read the job of each owner, gets one; each other caller,
-        and a cell with no model tiers, gets none."""
-        tiers = self._cell.startup.tiers
-        if "work.read_any" not in held(role) or tiers is None:
+        newest finished run of any owner and the model tiers and the
+        sampling that the cell holds now. Only a caller whose role holds
+        ``work.read_any``, the permission to read the job of each owner, gets
+        one; each other caller, and a cell with no model tiers, gets none."""
+        startup = self._cell.startup
+        tiers, sampling = startup.tiers, startup.sampling
+        if "work.read_any" not in held(role) or tiers is None or sampling is None:
             return frozenset()
-        return warned_keys(await self._store.newest_certification(), tiers)
+        newest = await self._store.newest_certification()
+        return warned_keys(newest, tiers, sampling)
 
     async def check(self, save: Save, role: Role) -> CheckOutcome:
         """Run the check of ``save`` and give the effects of its changes

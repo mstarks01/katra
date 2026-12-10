@@ -3255,7 +3255,6 @@ class SqlJobStore:
                 select(jobs.c.id, jobs.c.frameworks, jobs.c.certification)
                 .where(
                     jobs.c.status == "completed",
-                    jobs.c.certification != "null",
                     jobs.c.started_at.is_not(None),
                 )
                 .order_by(jobs.c.started_at.desc(), jobs.c.id.desc())
@@ -3274,7 +3273,7 @@ class SqlJobStore:
         except ValidationError as error:
             _unparsed(row.id, error)
             return None
-        if frameworks is None:
+        if frameworks is None or certification is None:
             return None
         return NewestCertification(
             tuple(selection.name for selection in frameworks), certification

@@ -1579,7 +1579,7 @@ class TestTheWorkOfOneAdmission:
 
 class TestTheNewestCertification:
     """:meth:`~katra.sql_store.SqlJobStore.newest_certification` reads the
-    certification of the newest completed job that holds one."""
+    certification of the newest completed job."""
 
     def finished(
         self,
@@ -1635,12 +1635,12 @@ class TestTheNewestCertification:
             selection.name for selection in sample_selection()
         )
 
-    def test_a_job_with_no_certification_is_passed_over(self):
+    def test_a_newest_job_with_no_certification_gives_none(self):
         store = memory_store()
         self.finished(store, CertifyResult(certified=True), minutes=1)
         self.finished(store, None, minutes=2)
 
-        assert self.newest(store).certification.certified
+        assert self.newest(store) is None
 
     def test_a_paused_head_is_not_finished(self):
         store = memory_store()
