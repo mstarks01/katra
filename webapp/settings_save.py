@@ -1,7 +1,9 @@
 """The save of the Settings page: the body, the refusals and the new rows
 (ADRs 0093, 0150, 0153).
 
-A save is a JSON object of at most :data:`MAX_SAVE_BYTES`::
+A save of the Settings page is a JSON object of at most
+:data:`MAX_SETTINGS_SAVE_BYTES`, and a save of the Sign-in page and of the
+Frameworks page of at most :data:`MAX_SAVE_BYTES`. The Settings save is::
 
     {"revision": 7,
      "changes": {"tiers.strong.model": "<value>", "resilience.attempts": null},
@@ -49,8 +51,8 @@ from katra.brand import (
     LOGO_ROW,
     MAX_LOGO_BYTES,
     Brand,
-    logo_row,
     logo_upload,
+    logo_value,
     name_refusal,
     read_brand,
 )
@@ -124,9 +126,6 @@ MAX_SAVE_BYTES = 64 * 1024
 #: The largest save body of the Settings page, which can also hold the base64
 #: of a logo file.
 MAX_SETTINGS_SAVE_BYTES = MAX_SAVE_BYTES + 4 * math.ceil(MAX_LOGO_BYTES / 3)
-
-#: The key of the logo row on the Settings page, and in a refusal.
-LOGO_KEY = LOGO_ROW
 
 #: What a save does to the logo: it keeps it, restores the default icon, or
 #: stores the uploaded file of these bytes.
@@ -617,7 +616,7 @@ def _new_logo(change: LogoChange, stored: str | None) -> str | Refusal | None:
         case "restore":
             return None
     found = logo_upload(change)
-    return Refusal(LOGO_KEY, found) if isinstance(found, str) else logo_row(found)
+    return Refusal(LOGO_ROW, found) if isinstance(found, str) else logo_value(found)
 
 
 async def _check(
@@ -714,7 +713,7 @@ async def check_save(
         and isinstance(change := passed.changes.get(var), str)
     }
     if isinstance(logo_change := passed.changes.get(LOGO_ROW), str):
-        key_changes[LOGO_KEY] = logo_change
+        key_changes[LOGO_ROW] = logo_change
     return Checked(
         tuple(key for key in save.changes if key in warned),
         key_changes,

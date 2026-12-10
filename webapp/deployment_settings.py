@@ -20,7 +20,7 @@ from katra.account_model import Role, session_timeouts
 from katra.audiences import AudienceStore
 from katra.audit import Actor, AuditEntry, AuditFilter, AuditRow, emit
 from katra.authorization import caller_of, held
-from katra.brand import Brand, read_brand
+from katra.brand import LOGO_ROW, Brand, read_brand
 from katra.jobs import WorkStore
 from katra.secret_key import (
     SECRET_OLD_KEY_FILE_VAR,
@@ -56,7 +56,6 @@ from webapp.settings_page import (
     warned_keys,
 )
 from webapp.settings_save import (
-    LOGO_KEY,
     MAX_SAVE_BYTES,
     MAX_SETTINGS_SAVE_BYTES,
     Checked,
@@ -525,7 +524,7 @@ def add_settings_routes(
         for row in data["rows"]:
             # The logo row is keyed by its stored row, which no variable sets.
             key = row["key"]
-            record = latest.get(key if key == LOGO_KEY else SETTINGS[key].variable)
+            record = latest.get(key if key == LOGO_ROW else SETTINGS[key].variable)
             if row["source"] == "page" and record is not None:
                 row["changed_by"] = _changed_by(record)
         return data
@@ -613,7 +612,9 @@ def add_settings_routes(
         uploaded file, as ``image/png`` with ``nosniff`` and a policy that
         allows nothing. The ETag is the SHA-256 of the PNG, so a browser asks
         again at each use and gets a 304 while the logo stays. A 404 where no
-        logo is set. The login pages show the brand, so the route is public."""
+        logo is set. The login pages show the brand, so the route is public.
+        The cell holds the logo; the settings reach it through
+        :meth:`DeploymentSettings.brand`."""
         logo = settings.brand().logo
         if logo is None:
             return json_message(404, "No logo is set.")

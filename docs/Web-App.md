@@ -1367,21 +1367,6 @@ and the parts of each section, and each setting names its part.
   display name. Each vendor has a "Test access" button. The test sends one
   request with the saved credentials, never the unsaved changes. No request
   runs a model.
-- **Brand** holds the display name and the logo of the deployment. The name
-  takes at most 40 characters: letters, digits, spaces and the punctuation
-  `-_.,:;!?()+/&'@#`. The page trims the spaces at the ends, and an empty
-  name means "Katra". `KATRA_BRAND_NAME` in the process environment sets the
-  name too. The logo row shows the saved logo, a file field and "Restore the
-  default". The logo must be a PNG, WebP or JPEG file of at most 256 KB, at
-  most 512 × 512 px and at least 64 px tall. The page refuses a larger file at
-  once. The check of the save refuses each other file on the row, with the
-  rule. The page cannot show an unsaved file, so the row shows its name until
-  the save. The server decodes the file with the image decoder in its sandbox
-  and stores the decoded PNG, never the uploaded file. `/brand/logo` serves
-  the stored PNG to any caller, as `image/png` with `nosniff`, a policy that
-  allows nothing, and an ETag of its SHA-256. `read_brand` in
-  `src/katra/brand.py` is the one reader of the name and the logo, and the
-  cell holds its result.
   - Anthropic, OpenAI and Gemini list their models. Amazon Bedrock lists its
     foundation models. OpenRouter gives the facts of the key.
   - In the `iam` mode the test reads the login chain of the platform. Vertex
@@ -1424,6 +1409,24 @@ and the parts of each section, and each setting names its part.
 - **Limits** has the parts "Size of one job" and "Throughput", and the closed
   panel "Retries, timeouts and the install". A number field shows its unit,
   such as "bytes" or "ms", inside the field.
+- **Brand** holds the display name and the logo of the deployment. The name
+  takes at most 40 characters: letters, marks, digits, spaces and the
+  punctuation `-_.,:;!?()+/'@#`. A mark must follow a letter or a digit, with
+  at most two after each one, and a name holds at least one letter or digit.
+  The name holds no character that draws nothing, such as a Hangul filler.
+  The page trims the spaces at the ends, and an empty name means "Katra".
+  `KATRA_BRAND_NAME` in the process environment sets the name too. The logo
+  row shows the saved logo, a file field and "Restore the default". The logo
+  must be a PNG, WebP or JPEG file of at most 256 KB, at most 512 × 512 px and
+  at least 64 px tall. The page refuses a larger file at once. The check of
+  the save refuses each other file on the row, with the rule. The page cannot
+  show an unsaved file, so the row shows its name until the save. The server
+  decodes the file with the image decoder in its sandbox and stores the
+  decoded PNG, never the uploaded file. `/brand/logo` serves the stored PNG
+  to any caller, as `image/png` with `nosniff`,
+  `Content-Security-Policy: default-src 'none'`, and an ETag of its SHA-256.
+  `read_brand` in `src/katra/brand.py` is the one reader of the name and the
+  logo, and the cell holds its result.
 - **Environment** lists the job storage settings and the network settings in
   one box. Only the process environment sets them, so the page only shows them,
   and a change takes effect after a restart. One line lists the settings that
@@ -1628,9 +1631,8 @@ transaction. The new settings apply at once, with no restart. After the save:
 
 The Audit Record holds the value before and after the save of each setting
 that the page shows, and only "set", "replaced" or "removed" for a key and for
-the logo (`brand.logo`). Each
-save writes one log line that names the changed settings and no value. The
-first saved key of an install makes the secret key
+the logo (`brand.logo`). Each save writes one log line that names the changed
+settings and no value. The first saved key of an install makes the secret key
 ([Configuration](Configuration.md#the-secret-key)).
 
 The page loads with the settings revision. The server refuses a save from a

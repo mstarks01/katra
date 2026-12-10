@@ -415,7 +415,7 @@ function logoControl(row) {
     if (file.size > image.max_bytes) {
       changes.delete(row.key);
       logoUpload = null;
-      rowErrors.set(row.key, [`The file is larger than ${Math.floor(image.max_bytes / 1024)} KB. ${image.rule}`]);
+      rowErrors.set(row.key, [image.too_large]);
       fill();
       panel();
       return;

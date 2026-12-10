@@ -23,8 +23,9 @@ import hashlib
 import logging
 import struct
 import unicodedata
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from typing import Literal
 
 from katra.images import ImageDecoderMissing, ImageRefusal, decode_image
 
@@ -44,9 +45,24 @@ DEFAULT_NAME = "Katra"
 MAX_NAME_CHARS = 40
 
 #: The punctuation that a display name can hold. Each other character must be
-#: a letter, a mark, a digit or a space. The set holds no character of markup:
-#: no ``<``, ``>``, ``"``, `````, ``\\``, ``$``, ``{`` or ``}``.
-NAME_PUNCTUATION = frozenset(" -_.,:;!?()+/&'@#")
+#: a letter, a mark or a digit. The set holds no ``<``, ``>``, ``"`` or ``&``,
+#: so no tag, no double-quoted attribute and no character reference can form,
+#: and no `````, ``\\``, ``$``, ``{`` or ``}``. Each page escapes the name for
+#: its own context.
+NAME_PUNCTUATION = frozenset(" -_.,:;!?()+/'@#")
+
+#: The letters and the marks that draw nothing: the Hangul fillers, the
+#: combining grapheme joiner, the Khmer inherent vowels, the Mongolian
+#: variation selectors and the variation selectors. A name never holds one.
+INVISIBLE = frozenset(
+    {0x034F, 0x115F, 0x1160, 0x17B4, 0x17B5, 0x3164, 0xFFA0}
+    | set(range(0x180B, 0x1810))
+    | set(range(0xFE00, 0xFE10))
+    | set(range(0xE0100, 0xE01F0))
+)
+
+#: The most marks after one letter or digit.
+MAX_MARKS = 2
 
 #: The most bytes of an uploaded logo file.
 MAX_LOGO_BYTES = 256 * 1024
@@ -55,14 +71,49 @@ MAX_LOGO_SIDE = 512
 #: The shortest logo, in pixels.
 MIN_LOGO_HEIGHT = 64
 
+_PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+
+#: Each format of a logo file.
+LogoFormat = Literal["png", "webp", "jpeg"]
+
+
+@dataclass(frozen=True)
+class LogoFormatRow:
+    """One format of a logo file: its name in the rule, its media type, and
+    the test of its first bytes."""
+
+    name: str
+    media_type: str
+    starts: Callable[[bytes], bool]
+
+
+#: The formats of a logo file, in the order of the rule.
+LOGO_FORMATS: dict[LogoFormat, LogoFormatRow] = {
+    "png": LogoFormatRow(
+        "PNG", "image/png", lambda data: data.startswith(_PNG_SIGNATURE)
+    ),
+    "webp": LogoFormatRow(
+        "WebP", "image/webp", lambda data: data[:4] == b"RIFF" and data[8:12] == b"WEBP"
+    ),
+    "jpeg": LogoFormatRow(
+        "JPEG", "image/jpeg", lambda data: data.startswith(b"\xff\xd8\xff")
+    ),
+}
+
+*_FIRST, _LAST = (row.name for row in LOGO_FORMATS.values())
+#: The names of the formats as the rule says them: "PNG, WebP or JPEG".
+_FORMAT_NAMES = f"{', '.join(_FIRST)} or {_LAST}"
+
 #: The rule of a logo file, which each refusal of an upload states.
 LOGO_RULE = (
-    "The logo must be a PNG, WebP or JPEG file of at most"
-    f" {MAX_LOGO_BYTES // 1024} KB, at most {MAX_LOGO_SIDE} × {MAX_LOGO_SIDE} px,"
-    f" and at least {MIN_LOGO_HEIGHT} px tall."
+    f"The logo must be a {_FORMAT_NAMES} file of at"
+    f" most {MAX_LOGO_BYTES // 1024} KB, at most {MAX_LOGO_SIDE} × {MAX_LOGO_SIDE}"
+    f" px, and at least {MIN_LOGO_HEIGHT} px tall."
 )
 
-_PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+#: The refusal of a file over :data:`MAX_LOGO_BYTES`. The page shows it too,
+#: for a file that it does not send.
+TOO_LARGE_LOGO = f"The file is larger than {MAX_LOGO_BYTES // 1024} KB. {LOGO_RULE}"
 
 
 def env_variables() -> tuple[str, ...]:
@@ -98,24 +149,53 @@ def name_refusal(value: str) -> str | None:
 
     The rule reads the value with its spaces trimmed. An empty value passes:
     it means :data:`DEFAULT_NAME`. A character outside the closed set of
-    letters, marks, digits and :data:`NAME_PUNCTUATION` is refused, so a
-    control character, a format character and markup never pass. The reason
-    never repeats the value.
+    letters, marks, digits and :data:`NAME_PUNCTUATION` is refused, and so is
+    each character of :data:`INVISIBLE`. So a control character, a format
+    character, a character that draws nothing, and ``<``, ``>``, ``"`` and
+    ``&`` never pass. A mark must follow a letter or a digit, with at most
+    :data:`MAX_MARKS` after each one, and a name that is not empty holds a
+    letter or a digit. The reason never repeats the value.
     """
     name = value.strip()
     if len(name) > MAX_NAME_CHARS:
         return f"is longer than {MAX_NAME_CHARS} characters"
     if not all(_name_character(char) for char in name):
         return (
-            "holds a character other than a letter, a digit, a space or one"
-            f" of {''.join(sorted(NAME_PUNCTUATION - {' '}))}"
+            "holds a character other than a letter, a mark, a digit, a space or"
+            f" one of {''.join(sorted(NAME_PUNCTUATION - {' '}))}"
         )
+    if not _marks_follow_letters(name):
+        return (
+            f"holds a mark that does not follow a letter or a digit, or more"
+            f" than {MAX_MARKS} marks after one"
+        )
+    if name and not any(_kind(char) in "LN" for char in name):
+        return "holds no letter and no digit"
     return None
+
+
+def _kind(char: str) -> str:
+    """The major Unicode category of ``char``, such as ``L`` for a letter."""
+    return unicodedata.category(char)[0]
 
 
 def _name_character(char: str) -> bool:
     """Whether a display name can hold ``char``."""
-    return char in NAME_PUNCTUATION or unicodedata.category(char)[0] in "LMN"
+    if ord(char) in INVISIBLE:
+        return False
+    return char in NAME_PUNCTUATION or _kind(char) in "LMN"
+
+
+def _marks_follow_letters(name: str) -> bool:
+    """Whether each mark of ``name`` follows a letter or a digit, with at
+    most :data:`MAX_MARKS` marks after each one."""
+    run = MAX_MARKS + 1
+    for char in name:
+        if _kind(char) != "M":
+            run = 0 if _kind(char) in "LN" else MAX_MARKS + 1
+        elif (run := run + 1) > MAX_MARKS:
+            return False
+    return True
 
 
 def logo_upload(data: bytes) -> Logo | str:
@@ -129,9 +209,9 @@ def logo_upload(data: bytes) -> Logo | str:
     :data:`MIN_LOGO_HEIGHT` tall. Each refusal states :data:`LOGO_RULE`.
     """
     if len(data) > MAX_LOGO_BYTES:
-        return f"The file is larger than {MAX_LOGO_BYTES // 1024} KB. {LOGO_RULE}"
-    if not _logo_format(data):
-        return f"The file is not a PNG, WebP or JPEG image. {LOGO_RULE}"
+        return TOO_LARGE_LOGO
+    if not any(row.starts(data) for row in LOGO_FORMATS.values()):
+        return f"The file is not a {_FORMAT_NAMES} image. {LOGO_RULE}"
     try:
         outcome = decode_image(data)
     except ImageDecoderMissing as exc:
@@ -148,13 +228,6 @@ def logo_upload(data: bytes) -> Logo | str:
     if height < MIN_LOGO_HEIGHT:
         return f"The image is {height} px tall. {LOGO_RULE}"
     return _logo(outcome.png)
-
-
-def _logo_format(data: bytes) -> bool:
-    """Whether ``data`` starts as a PNG, a JPEG or a WebP file."""
-    return data.startswith((_PNG_SIGNATURE, b"\xff\xd8\xff")) or (
-        data[:4] == b"RIFF" and data[8:12] == b"WEBP"
-    )
 
 
 def _logo(png: bytes) -> Logo | str:
@@ -175,7 +248,7 @@ def _png_size(png: bytes) -> tuple[int, int] | None:
     return (width, height) if width and height else None
 
 
-def logo_row(logo: Logo) -> str:
+def logo_value(logo: Logo) -> str:
     """The value of :data:`LOGO_ROW` that holds ``logo``."""
     return base64.b64encode(logo.png).decode("ascii")
 
@@ -196,11 +269,15 @@ def read_brand(env: Mapping[str, str], logo: str | None) -> Brand:
             "%s fails the name rule, so the app shows %s", BRAND_NAME_VAR, DEFAULT_NAME
         )
         name = ""
-    return Brand(name or DEFAULT_NAME, None if logo is None else _stored_logo(logo))
+    return Brand(name or DEFAULT_NAME, read_logo(logo))
 
 
-def _stored_logo(row: str) -> Logo | None:
-    """The logo of a stored row, or ``None`` where it holds no PNG."""
+def read_logo(row: str | None) -> Logo | None:
+    """The logo of the stored row ``row``, or ``None`` where no row is stored
+    or the row holds no PNG. :func:`read_brand` reads the logo here, and so
+    does the Settings page, which needs no name."""
+    if row is None:
+        return None
     try:
         found = _logo(base64.b64decode(row, validate=True))
     except (binascii.Error, ValueError):

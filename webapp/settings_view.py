@@ -51,11 +51,13 @@ from katra.account_model import TIMEOUT_RANGES
 from katra.brand import (
     BRAND_NAME_VAR,
     DEFAULT_NAME,
+    LOGO_FORMATS,
     LOGO_ROW,
     LOGO_RULE,
     MAX_LOGO_BYTES,
     MAX_NAME_CHARS,
-    read_brand,
+    TOO_LARGE_LOGO,
+    read_logo,
 )
 from katra.config_files import (
     MAX_VALUE_CHARS,
@@ -303,7 +305,7 @@ def settings_view(
             if "shipped" in row:
                 row["shipped"] = _flag_form(var, row["shipped"])
         rows.append(row)
-    rows.append(_logo_row(stored, merged))
+    rows.append(_logo_page_row(stored))
     return {
         "engine": engine,
         "revision": stored.revision,
@@ -373,13 +375,13 @@ def settings_view(
     }
 
 
-def _logo_row(stored: StoredSettings, merged: Mapping[str, str]) -> dict[str, Any]:
+def _logo_page_row(stored: StoredSettings) -> dict[str, Any]:
     """The row of the logo, which no variable sets: its value is the digest
-    of the stored logo (:func:`~katra.brand.read_brand`), or ``None`` for
-    the default icon. ``image`` holds the rule of a logo file, the file types
-    that the upload offers, the most bytes, and the path and the size of the
-    stored logo."""
-    logo = read_brand(merged, stored.logo).logo
+    of the stored logo (:func:`~katra.brand.read_logo`), or ``None`` for
+    the default icon. ``image`` holds the rule of a logo file, the media
+    types that the upload offers, the most bytes and the refusal of a larger
+    file, and the path and the size of the stored logo."""
+    logo = read_logo(stored.logo)
     return {
         "key": LOGO_ROW,
         "section": PARTS["brand"].section,
@@ -396,8 +398,9 @@ def _logo_row(stored: StoredSettings, merged: Mapping[str, str]) -> dict[str, An
         ),
         "image": {
             "rule": LOGO_RULE,
-            "accept": "image/png,image/webp,image/jpeg",
+            "accept": ",".join(row.media_type for row in LOGO_FORMATS.values()),
             "max_bytes": MAX_LOGO_BYTES,
+            "too_large": TOO_LARGE_LOGO,
             "path": None if logo is None else f"/brand/logo?v={logo.digest[:16]}",
             "width": None if logo is None else logo.width,
             "height": None if logo is None else logo.height,

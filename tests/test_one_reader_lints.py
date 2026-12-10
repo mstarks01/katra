@@ -4998,20 +4998,30 @@ def _keyed_by(node: ast.AST, name: str) -> bool:
 
 
 def test_the_brand_has_one_reader():
-    """Only ``read_brand`` reads the display name from the settings and the
-    logo from its row (#2723). Each other site of the logo row stores it,
-    writes it, or names it as a key of the page, and each reader of the name
-    or the logo reads the ``Brand`` of the cell."""
+    """Only ``read_brand`` reads the display name from the settings, and only
+    ``read_logo`` decodes the logo row (#2723). Each other site of the logo
+    row stores it, writes it, compares it or names it as a key of the page,
+    and each other site that reads the stored row hands it to one of the two
+    readers or compares it. Each reader of the name or the logo reads the
+    ``Brand`` of the cell."""
     assert _sites(partial(_keyed_by, name="BRAND_NAME_VAR")) == [
         ("src/katra/brand.py", "read_brand")
     ]
     assert _sites(lambda node: _is_name(node, "LOGO_ROW")) == [
         ("src/katra/brand.py", MODULE_OWNER),
-        ("src/katra/brand.py", "_stored_logo"),
+        ("src/katra/brand.py", "read_logo"),
         ("src/katra/settings_rows.py", "read"),
-        ("webapp/settings_save.py", MODULE_OWNER),
+        ("webapp/deployment_settings.py", "with_last_changes"),
         ("webapp/settings_save.py", "_audit_form"),
+        ("webapp/settings_save.py", "_new_logo"),
         ("webapp/settings_save.py", "apply_save"),
         ("webapp/settings_save.py", "check_save"),
-        ("webapp/settings_view.py", "_logo_row"),
+        ("webapp/settings_view.py", "_logo_page_row"),
+    ]
+    assert _sites(lambda node: _is_attribute(node, "logo", "stored")) == [
+        ("src/katra/settings_variables.py", "build_revision"),
+        ("webapp/deployment_settings.py", "load"),
+        ("webapp/settings_save.py", "_check"),
+        ("webapp/settings_save.py", "apply_save"),
+        ("webapp/settings_view.py", "_logo_page_row"),
     ]

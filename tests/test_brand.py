@@ -24,8 +24,8 @@ from katra.brand import (
     MAX_LOGO_BYTES,
     MAX_NAME_CHARS,
     Logo,
-    logo_row,
     logo_upload,
+    logo_value,
     name_refusal,
     read_brand,
 )
@@ -40,7 +40,6 @@ from tests.test_settings_save import (
 )
 from tests.test_webapp import LOOPBACK, SAME_ORIGIN
 from tests.test_webapp_settings import page_data, rows_of
-from webapp.settings_save import LOGO_KEY
 
 
 def upload(client, data: bytes | None, rev=None, path="/settings"):
@@ -65,7 +64,15 @@ def refusal_of(response) -> dict:
 class TestTheNameRule:
     @pytest.mark.parametrize(
         "name",
-        ["Acme Security", "Société Générale", "AT&T Labs", "R&D-2 (EU)", "", "  "],
+        [
+            "Acme Security",
+            "Société Générale",
+            "R-D 2 (EU)",
+            "Nguyễn",
+            "e\u0301e\u0301",
+            "",
+            "  ",
+        ],
     )
     def test_a_name_of_letters_digits_spaces_and_the_punctuation_passes(self, name):
         assert name_refusal(name) is None
@@ -83,9 +90,19 @@ class TestTheNameRule:
             "Acme\\n",
             "Acme $HOME",
             "Acme`id`",
+            "AT&amp;T",
+            "\u3164",
+            "Acme\u115f",
+            "Acme\ufe0f",
+            "Acme\U000e0100",
+            "Acme\u034f",
+            "\u0301Acme",
+            "Acme \u0301",
+            "e\u0301\u0301\u0301",
+            "---",
         ],
     )
-    def test_markup_and_control_characters_are_refused(self, name):
+    def test_markup_control_invisible_and_stacked_characters_are_refused(self, name):
         refusal = name_refusal(name)
 
         assert refusal is not None
@@ -204,7 +221,7 @@ class TestTheSave:
         checked = upload(app.client, _png(128, 64), path="/settings/check")
 
         assert checked.status_code == 200, checked.text
-        assert checked.json()["key_changes"] == {LOGO_KEY: "set"}
+        assert checked.json()["key_changes"] == {LOGO_ROW: "set"}
         assert app.stored() == before
 
         saved = upload(app.client, _png(128, 64))
@@ -215,7 +232,7 @@ class TestTheSave:
         assert LOGO_ROW not in stored.values
         logo = logo_upload(_png(128, 64))
         assert isinstance(logo, Logo)
-        assert stored.logo == logo_row(logo)
+        assert stored.logo == logo_value(logo)
         assert app.changed()[-1] == {LOGO_ROW: "set"}
         assert app.app.state.cell.brand.logo == logo
         row = rows_of(app.client)[LOGO_ROW]
@@ -240,10 +257,35 @@ class TestTheSave:
         refused = upload(app.client, b'<svg xmlns="http://www.w3.org/2000/svg"/>')
 
         error = refusal_of(refused)
-        assert error["key"] == LOGO_KEY
+        assert error["key"] == LOGO_ROW
         assert LOGO_RULE in error["message"]
         assert app.stored() == before
         assert app.changed() == []
+
+    def test_a_file_of_exactly_the_byte_limit_reaches_the_rule(self, tmp_path):
+        """The body limit of the save admits a file of the byte limit, so the
+        rule answers it and not the body limit."""
+        app = App(tmp_path)
+        bare = _png(128, 64)
+        pad = MAX_LOGO_BYTES - len(bare) - 12
+        file = bare[:33] + png_chunk(b"zzZz", b"\x00" * pad) + bare[33:]
+        assert len(file) == MAX_LOGO_BYTES
+
+        checked = upload(app.client, file, path="/settings/check")
+
+        assert checked.status_code == 200, checked.text
+
+    def test_a_name_with_spaces_at_its_ends_is_refused_by_the_value_rule(
+        self, tmp_path
+    ):
+        """The page trims the name; a save that sends the spaces gets the
+        refusal of the value rule, so no stored row holds them."""
+        app = App(tmp_path)
+
+        error = refusal_of(check(app.client, {"brand.name": "  Acme  "}))
+
+        assert error["key"] == "brand.name"
+        assert "whitespace at an end" in error["message"]
 
     @pytest.mark.parametrize("logo", [7, ["a"], "not base64!"])
     def test_a_logo_of_another_shape_is_a_400(self, tmp_path, logo):
