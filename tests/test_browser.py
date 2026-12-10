@@ -10970,8 +10970,7 @@ def test_the_files_review_page_shows_a_failed_read_again_beside_the_reading(
     image_form,
 ):
     """A file that holds a reading and whose last "Read again" failed shows
-    the reason beside the reading, and hides "Read again" where ``retry`` is
-    false."""
+    the reason beside the reading, and still offers "Read again"."""
     page, errors = image_form
     added = _files_image(page, "Network")
     page.route(
@@ -10983,7 +10982,7 @@ def test_the_files_review_page_shows_a_failed_read_again_beside_the_reading(
                 {
                     "state": "read",
                     "message": "No diagram.",
-                    "retry": False,
+                    "retry": True,
                     "readings": [added["reading"]],
                 }
             ),
@@ -10994,7 +10993,7 @@ def test_the_files_review_page_shows_a_failed_read_again_beside_the_reading(
     page.wait_for_selector("#reading-problem:has-text('No diagram.')")
 
     assert errors == []
-    assert page.is_visible("#read-again") is False
+    assert page.is_visible("#read-again") is True
 
 
 def test_a_discard_of_a_draft_reading_asks_first(image_form):

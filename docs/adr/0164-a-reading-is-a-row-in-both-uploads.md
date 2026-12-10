@@ -63,13 +63,14 @@ spent window the start reads again, and the reservation refuses again before
 any model call until the window resets. A retry cannot succeed where the
 model found no data flow diagram, the model refused the image, the reading
 passed the output limit of the model, the image is bad at upload, or the
-file is gone. The start rule reads the table, so the server refuses each
-start of a reading of such an image. The rule also holds for a file that
-holds a reading and whose last "Read again" failed: the store keeps that
-failure until a later reading writes a row, and the Files review page shows
-its reason beside the reading. The answer of the image's state carries the
-table's answer as `retry`, and each page shows "Read again" only where
-`retry` is not false.
+file is gone. The start rule reads the table for an image with no reading,
+so the server refuses each start of a reading of such an image. A file that
+holds a reading reads again on "Read again" whatever the cause of its last
+failure, because the model already found a DFD in the image. The store keeps
+that failure until a later reading writes a row, and the Files review page
+shows its reason beside the reading. The answer of the image's state carries
+the start rule's answer as `retry`, and each page shows "Read again" only
+where `retry` is not false.
 
 **A reading is a row in both uploads.** The model call writes a reading row
 for the Account. A Files reading's row names its Owner File, and a direct

@@ -361,13 +361,13 @@ class TestTheUpload:
                 assert [a.json()["retry"] for a in answers] == [False, False]
                 assert len(model.requests) == 1
 
-    def test_a_failed_read_again_of_a_read_file_follows_the_retry_rule(
+    def test_a_failed_read_again_of_a_read_file_blocks_no_later_read_again(
         self, tiers, decode
     ):
         """A file that holds a reading keeps the failure of its last "Read
-        again", and the answer shows it beside the reading. Where that
-        failure may not retry, the server refuses the next "Read again" and
-        makes no model call. A later reading clears the failure."""
+        again", and the answer shows it beside the reading. "Read again" of a
+        file that holds a reading reads whatever the cause, because the model
+        already found a DFD in the image."""
         model = scripted()
         with Images(tiers, model=model) as app:
             added = app.read_upload()
@@ -375,11 +375,14 @@ class TestTheUpload:
             again = f"/workspace/files/{added['id']}/readings"
             assert app.client.post(again, headers=SAME_ORIGIN).status_code == 202
             failed = app.settled(added["id"])
-            refused = app.client.post(again, headers=SAME_ORIGIN)
-            assert (failed["state"], failed["retry"]) == ("read", False)
+            model.answer = scripted().answer
+            next_read = app.client.post(again, headers=SAME_ORIGIN)
+            cleared = app.settled(added["id"])
+            assert (failed["state"], failed["retry"]) == ("read", True)
             assert "no data flow diagram" in failed["message"]
-            assert (refused.status_code, refused.json()["retry"]) == (200, False)
-            assert len(model.requests) == 2
+            assert next_read.status_code == 202
+            assert (cleared["message"], cleared["retry"]) == (None, None)
+            assert len(model.requests) == 3
 
     def test_a_failed_read_again_that_may_retry_reads_and_then_clears(
         self, tiers, decode

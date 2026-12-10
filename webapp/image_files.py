@@ -283,13 +283,15 @@ START_READS: dict[StartKind, frozenset[ImageState]] = {
 def starts(kind: StartKind, state: ImageState, failure: ReadingRefusal | None) -> bool:
     """**The one start rule** of a reading: whether a start of ``kind``
     reads an image in ``state`` whose last reading failed with ``failure``.
-    An image whose last reading failed reads again only where its failure
-    can give another outcome (:attr:`~katra.readings.ReadingRefusal.retry`),
-    so a second model call never repeats a known outcome. This holds for a
-    file that holds a reading and whose last "Read again" failed too."""
+    A failed image, which holds no reading, reads again only where its
+    failure can give another outcome
+    (:attr:`~katra.readings.ReadingRefusal.retry`), so a second model call
+    never repeats a known outcome. A file that holds a reading reads again
+    whatever the failure of its last "Read again": the model already found a
+    DFD in the image."""
     if state not in START_READS[kind]:
         return False
-    return failure is None or failure.retry
+    return state != "failed" or (failure is not None and failure.retry)
 
 
 def failure_view(failure: ReadingRefusal) -> dict[str, object]:
@@ -476,13 +478,18 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
     def file_view(
         state: ImageState, failure: ReadingRefusal | None, rows: list[ReadingRow]
     ) -> dict[str, object]:
-        """The answer of the state that ``file_status`` gives. The message and
-        ``retry`` of the failed last reading show beside the file's readings
-        too; they are ``None`` where the last reading wrote a row, and while
-        a reading runs."""
+        """The answer of the state that ``file_status`` gives. The message of
+        the failed last reading shows beside the file's readings too, with
+        ``retry``: whether the start that "Read again" sends in that state
+        reads. Both are ``None`` where the last reading wrote a row, and
+        while a reading runs."""
         shown: dict[str, object] = {"message": None, "retry": None}
         if state != "reading" and failure is not None:
-            shown = failure_view(failure)
+            again: StartKind = "again" if state == "read" else "retry"
+            shown = {
+                "message": failure.message,
+                "retry": starts(again, state, failure),
+            }
         return {
             "state": state,
             **shown,

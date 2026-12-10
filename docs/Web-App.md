@@ -445,8 +445,9 @@ transcripts and Mermaid diagrams that you add to any of your analyses
   decode that fails at read time may read again. The server refuses each
   start of a reading of the image where `retry` is false, and answers its
   state with a `200`. Where the last "Read again" of a file that holds a
-  reading failed, the answer gives its message and `retry` beside the state
-  `read`, and the page shows the reason beside the reading. The store keeps the failure and its cause, so a
+  reading failed, the answer gives its message beside the state `read`, and
+  the page shows the reason beside the reading. "Read again" of such a file
+  still reads, whatever the cause. The store keeps the failure and its cause, so a
   restart keeps this rule. The page then mounts the reading
   editor on the file's draft, or on its confirmed reading where the file
   holds no draft.
