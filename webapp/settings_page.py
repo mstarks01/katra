@@ -352,8 +352,18 @@ def _changes(
     label: str,
     file_key: tuple[deployment.ConfigPathName, tuple[str, ...]] | None = None,
     line: str = "",
+    uncertifies: bool = False,
 ) -> tuple[str, Setting]:
-    return key, Setting(variable, part, label, "changes", "", file_key, line=line)
+    return key, Setting(
+        variable,
+        part,
+        label,
+        "changes",
+        "",
+        file_key,
+        uncertifies=uncertifies,
+        line=line,
+    )
 
 
 def _tiers_file(*keys: str) -> tuple[deployment.ConfigPathName, tuple[str, ...]]:
@@ -415,6 +425,10 @@ def _node_settings() -> list[tuple[str, Setting]]:
 
 
 def _model_settings() -> list[tuple[str, Setting]]:
+    """The vendor and the model of each tier, the node rows, and the rows of
+    each vendor. A tier's vendor and model make the route that each of its
+    nodes requests, and the route is in each fingerprint, so a change to
+    either makes each run uncertified."""
     entries = []
     for tier in TIER_NAMES:
         vendor_var, model_var = env_vars_for(tier)
@@ -426,6 +440,7 @@ def _model_settings() -> list[tuple[str, Setting]]:
                 f"{tier_label(tier)} {field}",
                 _tiers_file("tiers", tier, field),
                 line=field.capitalize(),
+                uncertifies=True,
             )
             for field, var in (("vendor", vendor_var), ("model", model_var))
         ]

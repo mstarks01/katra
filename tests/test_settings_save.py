@@ -981,6 +981,23 @@ class TestTheCheck:
         assert (key in expected) == SETTINGS[key].uncertifies
         assert bool(SETTINGS[key].note) == SETTINGS[key].uncertifies
 
+    @pytest.mark.parametrize(
+        "changes",
+        [LEAVE_ANTHROPIC, {"tiers.base.model": OTHER_MODEL}],
+        ids=["vendor", "model"],
+    )
+    def test_a_tier_vendor_or_model_change_makes_each_run_uncertified(
+        self, tmp_path, changes
+    ):
+        """The route of a tier is in the fingerprint of each node that runs on
+        it, so each changed row of a tier is under "uncertified"."""
+        app = App(tmp_path)
+
+        checked = check(app.client, changes)
+
+        assert checked.status_code == 200, checked.text
+        assert checked.json()["uncertified"] == list(changes)
+
     def test_a_key_change_is_named_in_the_words_of_its_audit_record(self, tmp_path):
         app = App(tmp_path)
 
