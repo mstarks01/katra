@@ -262,7 +262,7 @@ class SettingsRows:
             cleared = await connection.execute(
                 update(sources)
                 .where(sources.c.client_secret.is_not(None))
-                .values(client_secret=None)
+                .values(client_secret=None, secret_changed_at=None)
             )
             await connection.execute(
                 update(t.install)

@@ -10340,6 +10340,20 @@ def _passkey_source_off(app) -> None:
         pool.submit(asyncio.run, run()).result()
 
 
+def _keep_source_posts(sent: list[dict]):
+    """A route handler that keeps the body of each POST of a new source in
+    ``sent`` and answers it as made, and lets each other request through."""
+
+    def keep(route):
+        if route.request.method != "POST":
+            route.continue_()
+            return
+        sent.append(route.request.post_data_json)
+        route.fulfill(status=201, json={"id": "source-new"})
+
+    return keep
+
+
 def test_the_add_form_sends_a_client_file_and_copies_the_redirect_uri(browser, tiers):
     """The Copy button puts the redirect URI on the clipboard, and the add
     form sends a pasted Client File in place of the issuer (ADR 0168)."""
@@ -10353,13 +10367,7 @@ def test_the_add_form_sends_a_client_file_and_copies_the_redirect_uri(browser, t
     errors: list[str] = []
     opened.on("pageerror", lambda error: errors.append(str(error)))
     sent: list[dict] = []
-
-    def keep(route):
-        if route.request.method != "POST":
-            route.continue_()
-            return
-        sent.append(route.request.post_data_json)
-        route.fulfill(status=201, json={"id": "source-new"})
+    keep = _keep_source_posts(sent)
 
     try:
         opened.goto("/sign-in")
@@ -10409,13 +10417,7 @@ def test_the_logs_people_in_switch_shows_only_the_fields_a_source_uses(
     names the switch (#2671)."""
     page, _, _ = account_pages
     sent: list[dict] = []
-
-    def keep(route):
-        if route.request.method != "POST":
-            route.continue_()
-            return
-        sent.append(route.request.post_data_json)
-        route.fulfill(status=201, json={"id": "source-new"})
+    keep = _keep_source_posts(sent)
 
     page.goto("/sign-in")
     page.wait_for_selector("#sources li")
@@ -10428,8 +10430,11 @@ def test_the_logs_people_in_switch_shows_only_the_fields_a_source_uses(
     page.fill("#source-issuer", "https://idp.test")
     page.fill("#source-client-id", "katra-web")
     page.fill("#source-secret", "a-secret")
+    page.fill("#source-client-file", '{"web": {}}')
     switch.click()
-    off = _shown(page, *LOGIN_FIELDS, "source-issuer", "source-audience")
+    off = _shown(
+        page, *LOGIN_FIELDS, "source-client-file", "source-issuer", "source-audience"
+    )
     help_off = page.inner_text("#audience-help")
     page.fill("#source-audience", "katra-api")
     page.get_by_role("button", name="Check and save").click()
@@ -10440,6 +10445,7 @@ def test_the_logs_people_in_switch_shows_only_the_fields_a_source_uses(
         "source-issuer": True,
     }
     assert off == dict.fromkeys(LOGIN_FIELDS, False) | {
+        "source-client-file": False,
         "source-issuer": True,
         "source-audience": True,
     }
@@ -10460,13 +10466,7 @@ def test_a_client_file_and_a_group_claim_show_their_fields(account_pages):
     no mapping."""
     page, _, _ = account_pages
     sent: list[dict] = []
-
-    def keep(route):
-        if route.request.method != "POST":
-            route.continue_()
-            return
-        sent.append(route.request.post_data_json)
-        route.fulfill(status=201, json={"id": "source-new"})
+    keep = _keep_source_posts(sent)
 
     page.goto("/sign-in")
     page.wait_for_selector("#sources li")
@@ -10595,6 +10595,21 @@ def test_the_session_timeouts_save_through_the_confirmation(page):
     assert "sessions" not in sections
     assert "/settings#sessions" not in menu
     assert "/sign-in" in menu
+
+
+def test_a_refused_timeout_shows_the_message_of_the_check(page):
+    """The check refuses a value outside its range, and the save bar shows the
+    words of the server once, with the label of the row."""
+    page.goto("/sign-in")
+    field = page.locator("#timeout-sessions\\.lifetime_hours")
+    field.wait_for()
+    page.wait_for_load_state("networkidle")
+    field.fill("25")
+    page.click("#save-changes")
+    page.locator("#save-errors li").first.wait_for()
+    shown = page.locator("#save-errors li").all_inner_texts()
+
+    assert shown == ["Lifetime must be a whole number of hours from 1 to 24"]
 
 
 def test_the_old_identity_sources_path_opens_the_sign_in_page(page):

@@ -369,11 +369,7 @@
 
   function showErrors(payload, status) {
     const messages = Array.isArray(payload?.errors) && payload.errors.length
-      ? payload.errors.map((entry) => {
-        const timeout = entry?.key ? timeoutOf(entry.key) : null;
-        const text = refusalMessage(entry) ?? "A change is not valid.";
-        return timeout ? `${timeout.label}: ${text}` : text;
-      })
+      ? payload.errors.map((entry) => refusalMessage(entry) ?? "A change is not valid.")
       : [refusalMessage(payload) ?? `The save failed with status ${status}.`];
     el("save-errors").replaceChildren(h("b", {}, "The session timeouts were not saved."), h("ul", {}, messages.map((text) => h("li", {}, text))));
     el("save-errors").hidden = false;

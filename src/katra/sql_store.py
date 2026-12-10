@@ -319,7 +319,7 @@ identity_sources = Table(
         name="passkey_source_columns",
     ),
     # An OIDC source with no client ID only checks /v1 tokens, so it holds no
-    # client secret.
+    # client secret and no time of a secret change.
     CheckConstraint(
         "kind <> 'oidc' OR client_id IS NOT NULL"
         " OR (client_secret IS NULL AND secret_changed_at IS NULL)",

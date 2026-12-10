@@ -12,15 +12,16 @@ from __future__ import annotations
 import json
 
 import pytest
-from sqlalchemy import select, update
+from sqlalchemy import select
 
 from katra.account_model import SESSION_IDLE_VAR, SESSION_LIFETIME_VAR
+from katra.audit import Actor
 from katra.sql_store import audit_records as audit_records_table
-from katra.sql_store import identity_sources as identity_sources_table
 from tests import test_identity_sources
+from tests.factories import in_thread
 from tests.oidc_provider import CLIENT_ID, CLIENT_SECRET
 from tests.test_identity_sources import add_source, oidc_rows, source_body
-from tests.test_login import rows, write
+from tests.test_login import rows
 from tests.test_settings_save import App, age_the_sessions
 from tests.test_webapp import SAME_ORIGIN, tiers  # noqa: F401
 from tests.test_webapp_settings import page_data
@@ -152,12 +153,12 @@ class TestTheSwitch:
         )
         assert json.loads(detail.detail)["client_secret"] == "removed"
 
-    def test_off_after_a_reset_of_the_lost_secrets_clears_the_time(self, web):
-        """A reset clears the secret and keeps the time of its change; a
-        turn-off then clears the time too."""
+    def test_off_after_a_reset_of_the_lost_secrets(self, web):
+        """A reset clears the secret and the time of its change, so a
+        turn-off then keeps the check of a token source."""
         client, store = web
         source_id = add_source(client).json()["id"]
-        write(store, update(identity_sources_table).values(client_secret=None))
+        in_thread(store.settings.reset_secrets(Actor()))
         changed = client.put(
             f"/identity-sources/{source_id}",
             json=source_body(issuer=None, **TOKEN_ONLY),
