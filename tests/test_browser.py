@@ -32,6 +32,7 @@ import pytest
 
 from katra.assertions import ABSENT, Assertion, AssertionCatalog, Subject
 from katra.basis import unbased_attributes
+from katra.frameworks import PACKAGES
 from katra.jobs import Checkpoint, PipelineAwaiting, PipelineCompleted
 from katra.owner_files import NOT_UTF_8
 from katra.report_marks import ADDED_BY_ANALYST, UNBASED_ATTRIBUTE
@@ -42,6 +43,7 @@ from katra.system_model import (
     derive_element_id,
     make_element_id,
 )
+from katra.vendors import VENDORS
 from tests import test_webapp_questions as web
 from tests.factories import DESCRIPTION_TEXT
 from tests.test_webapp import CARRIED
@@ -1732,8 +1734,8 @@ def test_the_settings_page_sets_a_node_override_and_shows_a_breach(browser, tmp_
     assert listed == ["critic/stride vendor", "critic/stride model"]
     assert "1 node has an override." in summary
     assert "Follows critic/stride." in recritic
-    assert "anthropic · used by a node override" in access
-    assert "anthropic api key" not in kept
+    assert "Anthropic · used by a node override" in access
+    assert "Anthropic API key" not in kept
     assert after_undo == 1 and runs_on == "false"
     assert bar_hidden
     assert breach.splitlines() == [
@@ -1848,7 +1850,12 @@ def test_the_settings_page_shows_the_binding_that_the_loader_gives(browser, tmp_
             node in VARIABLE_OVERRIDE_NODES
             and tier_named(loaded.binding_of(node)) is None
         )
-        assert shown[node] == (selection.vendor, selection.model, override), node
+        # A vendor choice holds the registry name, and a line of text shows
+        # the display name.
+        vendor = (
+            selection.vendor if override else VENDORS[selection.vendor].display_name
+        )
+        assert shown[node] == (vendor, selection.model, override), node
 
 
 def test_an_override_starts_with_no_pair_where_its_tier_has_none(browser, tmp_path):
@@ -2036,9 +2043,9 @@ def test_the_settings_page_saves_a_key_with_the_vendor_that_needs_it(browser, tm
         page.close()
     assert errors == [], f"the settings page raised: {errors}"
     assert hidden == 0
-    assert "anthropic api key: replaced" in said
+    assert "Anthropic API key: replaced" in said
     assert key not in said
-    assert listed == "anthropic api key"
+    assert listed == "Anthropic API key"
     assert "Key saved" in shown
     assert key not in html
     sealed = stored(store).ciphertexts["KATRA_ANTHROPIC_API_KEY_FILE"]
@@ -2104,20 +2111,20 @@ def test_a_settings_save_that_deletes_a_key_waits_for_its_confirmation(
         page.click("#save-changes")
         dialog = confirmation(page)
         dialog.get_by_role(
-            "checkbox", name="Delete the saved anthropic api key"
+            "checkbox", name="Delete the saved Anthropic API key"
         ).check()
         on = dialog.get_by_role("button", name="Save and delete").is_enabled()
         dialog.get_by_role("button", name="Save and delete").click()
         page.wait_for_selector("#save-status", state="visible")
         page.close()
     assert errors == [], f"the settings page raised: {errors}"
-    assert "Strong tier vendor: anthropic → vertex" in said
+    assert "Strong tier vendor: Anthropic → Vertex AI" in said
     assert "Strong tier model: claude-opus-5 → gemini-2.5-pro" in said
     assert "Base tier temperature: Model default → 0.5" in said
     assert said.count("A change makes each run uncertified") == 1
     assert (
-        "No tier and no override uses anthropic after this save, so the save"
-        " deletes the saved anthropic api key." in said
+        "No tier and no override uses Anthropic after this save, so the save"
+        " deletes the saved Anthropic API key." in said
     )
     assert "You cannot undo the deletion of a key." in said
     assert off and on
@@ -9279,8 +9286,8 @@ def test_the_audit_page_lists_filters_and_checks_the_chain(browser, tiers):
     try:
         page.wait_for_selector("#audit-list tr td")
         page.wait_for_load_state("networkidle")
-        refused = '#audit-list tr:has(td:text-is("login_refused"))'
-        linked = '#audit-list tr:has(td:text-is("principal_linked"))'
+        refused = '#audit-list tr:has(td:text-is("Login refused"))'
+        linked = '#audit-list tr:has(td:text-is("Principal linked"))'
         shows_as_text(
             page,
             {
@@ -9300,9 +9307,12 @@ def test_the_audit_page_lists_filters_and_checks_the_chain(browser, tiers):
         shown_groups = page.eval_on_selector_all(
             "#filter-event optgroup",
             "groups => groups.map(g => [g.label,"
-            " [...g.querySelectorAll('option')].map(o => o.value)])",
+            " [...g.querySelectorAll('option')].map(o => [o.value, o.text])])",
         )
-        assert shown_groups == [list(group) for group in event_groups()]
+        assert shown_groups == [
+            [group, [list(event) for event in events]]
+            for group, events in event_groups()
+        ]
 
         page.select_option("#filter-event", "login_refused")
         with page.expect_response(lambda answer: "/audit/records?" in answer.url):
@@ -9312,12 +9322,12 @@ def test_the_audit_page_lists_filters_and_checks_the_chain(browser, tiers):
             "() => { const cells = [...document.querySelectorAll("
             "'#audit-list tr td:nth-child(3)')];"
             " return cells.length > 0"
-            " && cells.every(c => c.textContent === 'login_refused'); }"
+            " && cells.every(c => c.textContent === 'Login refused'); }"
         )
         events = page.eval_on_selector_all(
             "#audit-list tr td:nth-child(3)", "cells => cells.map(c => c.textContent)"
         )
-        assert events == ["login_refused"]
+        assert events == ["Login refused"]
         assert "event=login_refused" in page.get_attribute("#audit-export", "href")
 
         page.click("#audit-check")
@@ -10144,7 +10154,7 @@ def test_the_frameworks_page_has_a_section_for_each_framework(page):
         for at in range(sections.count())
     ] == list(PACKAGES)
     for name in PACKAGES:
-        switch = page.get_by_role("switch", name=f"Carry {name}")
+        switch = page.get_by_role("switch", name=f"Carry {PACKAGES[name].display_name}")
         assert switch.get_attribute("aria-checked") == "true", name
 
 
@@ -10154,11 +10164,11 @@ def test_a_carried_switch_shows_and_hides_who_can_run_it(page):
     name = CARRIED[-1]
     _frameworks(page)
     card = page.locator(f"#framework-{name}")
-    switch = page.get_by_role("switch", name=f"Carry {name}")
+    switch = page.get_by_role("switch", name=f"Carry {PACKAGES[name].display_name}")
     assert card.get_by_role("radiogroup", name="Who can run it").is_visible()
     switch.click()
     card.get_by_text(
-        f"This deployment does not carry {name}, so no account can run it."
+        f"This deployment does not carry {PACKAGES[name].display_name}, so no account can run it."
     ).wait_for()
     assert card.get_by_role("radiogroup").count() == 0
     assert switch.get_attribute("aria-checked") == "false"
@@ -10169,7 +10179,9 @@ def test_a_carried_switch_shows_and_hides_who_can_run_it(page):
         "Undo",
     ]
     assert page.locator("#change-count").inner_text() == "1 unsaved change"
-    card.get_by_role("button", name=f"Undo: carry {name}").click()
+    card.get_by_role(
+        "button", name=f"Undo: carry {PACKAGES[name].display_name}"
+    ).click()
     card.get_by_role("radiogroup", name="Who can run it").wait_for()
     assert page.locator("#save-bar").is_hidden()
     assert page.evaluate("() => document.activeElement.id") == f"carry-{name}"
@@ -10187,7 +10199,9 @@ def test_only_some_teams_and_accounts_shows_the_picker_and_undo_drops_it(page):
     card.locator(".audience-entry").wait_for()
     state = card.locator(".setting-state").last.inner_text()
     assert state.startswith("Unsaved") and "Was Every account" in state
-    card.get_by_role("button", name=f"Undo: who can run {name}").click()
+    card.get_by_role(
+        "button", name=f"Undo: who can run {PACKAGES[name].display_name}"
+    ).click()
     assert card.locator(f"#pick-{name}").count() == 0
     assert card.get_by_label("Every account").is_checked()
     assert page.locator("#save-bar").is_hidden()
@@ -10198,7 +10212,7 @@ def test_one_save_confirms_both_kinds_of_change_and_writes_them(page):
     confirmation names each change as old → new (ADR 0171)."""
     dropped, kept = CARRIED[0], CARRIED[-1]
     _frameworks(page)
-    page.get_by_role("switch", name=f"Carry {dropped}").click()
+    page.get_by_role("switch", name=f"Carry {PACKAGES[dropped].display_name}").click()
     card = page.locator(f"#framework-{kept}")
     card.get_by_label("Only some Teams and accounts").check()
     card.get_by_role("button", name="Add", exact=True).click()
@@ -10207,7 +10221,7 @@ def test_one_save_confirms_both_kinds_of_change_and_writes_them(page):
     dialog = confirmation(page)
     assert dialog.locator("h2").inner_text() == "Save 2 changes?"
     lines = dialog.locator("li").all_inner_texts()
-    assert f"{dropped}: Carried → Not carried" in lines
+    assert f"{PACKAGES[dropped].display_name}: Carried → Not carried" in lines
     assert any(line.startswith(f"{kept}: Every account → Only ") for line in lines), (
         lines
     )
@@ -10218,9 +10232,9 @@ def test_one_save_confirms_both_kinds_of_change_and_writes_them(page):
     page.wait_for_selector("#frameworks section")
     page.wait_for_load_state("networkidle")
     assert (
-        page.get_by_role("switch", name=f"Carry {dropped}").get_attribute(
-            "aria-checked"
-        )
+        page.get_by_role(
+            "switch", name=f"Carry {PACKAGES[dropped].display_name}"
+        ).get_attribute("aria-checked")
         == "false"
     )
     assert (
@@ -10300,12 +10314,12 @@ def test_the_teams_tab_lists_the_frameworks_that_a_delete_changes(page):
     status = page.evaluate(SAVE_ACCESS, [name, {"teams": [team_id], "accounts": []}])
     assert status == 200
     page.reload()
-    link = team.get_by_role("link", name=name)
+    link = team.get_by_role("link", name=PACKAGES[name].display_name)
     assert link.get_attribute("href") == f"/frameworks#framework-{name}"
     team.get_by_role("button", name="Delete the Team").click()
     dialog = confirmation(page)
     assert dialog.locator("h2").inner_text() == "Delete “Payments”?"
-    assert name in dialog.inner_text()
+    assert PACKAGES[name].display_name in dialog.inner_text()
     dialog.get_by_role("button", name="Delete the Team").click()
     page.get_by_text("No Team exists yet.").wait_for()
     page.goto("/frameworks")

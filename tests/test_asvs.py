@@ -1,7 +1,7 @@
 """The ASVS package: what it declares, what it refuses, and what it rules.
 
 Four seams, and each is one the ticket names. The **package gate** covers all
-sixteen members and the disk layout. The **catalog** is this package's own private
+seventeen members and the disk layout. The **catalog** is this package's own private
 data, so its own module checks it and this checks the roster the lane skills
 publish against it. The **block** carries ASVS's own scope answer and its own
 completeness check. The **precondition** is the first one in this repo that can

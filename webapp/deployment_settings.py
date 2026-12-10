@@ -26,6 +26,7 @@ from katra.secret_key import (
 )
 from katra.settings_rows import AlsoWrites, SettingsRows
 from katra.settings_variables import build_revision, overridden
+from katra.vendors import VENDORS
 from webapp.admin_pages import admin_menu, page_banners
 from webapp.cell import Cell, Startup, not_built
 from webapp.identity_sources import report_unreadable_secrets
@@ -336,12 +337,21 @@ def _refused_save(found: Sequence[Refusal]) -> JSONResponse:
 
 
 def checked_answer(checked: Checked) -> dict[str, Any]:
-    """The answer of a check that passed: the effects of its changes."""
+    """The answer of a check that passed: the effects of its changes. A
+    deletion for an unused vendor carries the vendor's display name
+    (``vendor_name``) beside its registry name."""
     return {
         "uncertified": list(checked.uncertified),
         "key_changes": checked.key_changes,
         "deletions": [
-            {"variable": item.variable, "label": item.label, "vendor": item.vendor}
+            {
+                "variable": item.variable,
+                "label": item.label,
+                "vendor": item.vendor,
+                "vendor_name": None
+                if item.vendor is None
+                else VENDORS[item.vendor].display_name,
+            }
             for item in checked.deletions
         ],
     }

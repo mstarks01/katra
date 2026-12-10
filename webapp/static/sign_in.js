@@ -378,7 +378,7 @@
 
   // The words of a stored key that a save deletes (settings_save.Deletion).
   const deletionText = (item) => (item.vendor
-    ? `No tier and no override uses ${item.vendor} after this save, so the save deletes the saved ${item.label}.`
+    ? `No tier and no override uses ${item.vendor_name} after this save, so the save deletes the saved ${item.label}.`
     : `The save deletes the saved ${item.label}.`);
 
   // The confirmation of a save that the check passed: each change as old →

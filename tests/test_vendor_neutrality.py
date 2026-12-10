@@ -505,6 +505,22 @@ def test_every_vendor_declares_at_least_one_credential_mode():
     )
 
 
+def test_every_vendor_has_a_display_name():
+    """Each vendor states the name a page shows, and no two share one.
+
+    ``.get``, so a row missing from the registry is reported here rather than
+    raising.
+    """
+    names = {
+        name: getattr(VENDORS.get(name), "display_name", "") for name in VENDOR_NAMES
+    }
+    unnamed = sorted(name for name, shown in names.items() if not shown.strip())
+    assert not unnamed, f"these vendors state no display name: {unnamed}"
+    assert len(set(names.values())) == len(names), (
+        f"two vendors share a display name: {names}"
+    )
+
+
 def test_every_vendor_answers_whether_it_reports_a_charge():
     """An empty table is an answer here, and an absent field is not.
 

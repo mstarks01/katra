@@ -229,7 +229,7 @@ function choiceControl(row) {
   for (const option of options) {
     const attrs = { value: option };
     if (option === now) attrs.selected = "";
-    select.append(h("option", attrs, option));
+    select.append(h("option", attrs, optionText(row, option)));
   }
   select.addEventListener("change", () => changeAndDraw(row, row.unset && select.value === "" ? null : select.value));
   return select;
@@ -332,7 +332,7 @@ function keyControl(row) {
 
 // A row that the process environment sets shows its value in a disabled field.
 function lockedControl(row) {
-  const input = h("input", { type: "text", id: `field-${idOf(row.key)}`, "aria-label": row.label, value: row.value ?? "" });
+  const input = h("input", { type: "text", id: `field-${idOf(row.key)}`, "aria-label": row.label, value: row.value == null ? "" : optionText(row, row.value) });
   input.disabled = true;
   return input;
 }
@@ -341,7 +341,7 @@ function control(row) {
   if (row.secret) return keyControl(row);
   if (row.switch) return flagSwitch(row);
   if (row.source === "process" && row.mark === "changes") return lockedControl(row);
-  if (!editable(row)) return row.value == null ? h("span", { class: "not-set" }, "Not set") : h("code", {}, row.value);
+  if (!editable(row)) return row.value == null ? h("span", { class: "not-set" }, "Not set") : h("code", {}, optionText(row, row.value));
   if (takesNoLevel(row)) return noLevelControl(row);
   if (row.options) return choiceControl(row);
   if (row.numeric) return numberControl(row);
@@ -359,7 +359,12 @@ function modelNote(row) {
     : hint("Not in the model list. A check still runs it.");
 }
 
-const shownText = (row, value) => (row.switch ? onOff(value) : value ?? "Not set");
+// The words of a value: a switch says on or off, and a choice of a vendor
+// shows the vendor's display name (`labels`). The value itself stays the
+// registry name.
+const optionText = (row, value) => row.labels?.[value] ?? value;
+const shownText = (row, value) => (row.switch ? onOff(value) : value == null ? "Not set" : optionText(row, value));
+const vendorName = (vendor) => SETTINGS.vendor_names[vendor] ?? vendor;
 
 // What a row says of its value beside its control, by the source of the value
 // (settings_view.ValueOrigin). A default or shipped value takes no tag, except
@@ -539,7 +544,7 @@ const parts = {
     return order.map((vendor) => {
       const own = rows.filter((row) => row.vendor === vendor);
       const setup = chosenMode(vendor) === "iam" ? SETTINGS.iam.find((entry) => entry.vendor === vendor) : null;
-      const block = h("div", { class: "vendor-block" }, h("p", { class: "settings-sub" }, `${vendor} · used by ${usersOf(vendor)}`), listed(own, section), setup ? iamRow(setup, section) : null);
+      const block = h("div", { class: "vendor-block" }, h("p", { class: "settings-sub" }, `${vendorName(vendor)} · used by ${usersOf(vendor)}`), listed(own, section), setup ? iamRow(setup, section) : null);
       return block;
     });
   },
@@ -600,7 +605,7 @@ function iamRow(setup, section) {
     h("div", {}, h("span", { class: "setting-name" }, "Login"), h("span", { class: "help" }, setup.note)),
     h("div", { class: "command" }, h("code", {}, setup.command), copy),
   );
-  searchable.push({ element, text: `${setup.vendor} login setup`, section, details: null });
+  searchable.push({ element, text: `${vendorName(setup.vendor)} ${setup.vendor} login setup`.toLowerCase(), section, details: null });
   return element;
 }
 
@@ -712,7 +717,7 @@ function nodeRows(section, details) {
       if (node.follows) source = hint("Follows ", h("code", {}, node.follows), ".");
       else if (node.lane) source = [h("span", {}, "An override"), hint("The model tier file sets this override.")];
       else source = runsOnControl(node);
-      const model = rows && runsOnOverride(node) ? rows.map(overrideField) : [`${shown.vendor ?? "Not set"} · `, h("code", {}, shown.model ?? "Not set")];
+      const model = rows && runsOnOverride(node) ? rows.map(overrideField) : [`${shown.vendor == null ? "Not set" : vendorName(shown.vendor)} · `, h("code", {}, shown.model ?? "Not set")];
       const line = h(
         "tr",
         { "data-node": node.node },
@@ -720,7 +725,7 @@ function nodeRows(section, details) {
         h("td", {}, source),
         h("td", {}, model),
       );
-      searchable.push({ element: line, text: `${node.node} ${shown.vendor ?? ""} ${shown.model ?? ""}`.toLowerCase(), section, details });
+      searchable.push({ element: line, text: `${node.node} ${shown.vendor == null ? "" : `${vendorName(shown.vendor)} ${shown.vendor}`} ${shown.model ?? ""}`.toLowerCase(), section, details });
       return line;
     })),
   );
@@ -913,7 +918,7 @@ function changeText(row, value, keyChange) {
 // key with a vendor is the key of a vendor that no tier and no override uses
 // after the save.
 const deletionText = (item) => (item.vendor
-  ? `No tier and no override uses ${item.vendor} after this save, so the save deletes the saved ${item.label}.`
+  ? `No tier and no override uses ${item.vendor_name} after this save, so the save deletes the saved ${item.label}.`
   : `The save deletes the saved ${item.label}.`);
 
 // The confirmation of a save that the check passed: each change with its old

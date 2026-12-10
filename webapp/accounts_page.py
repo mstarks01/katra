@@ -590,8 +590,8 @@ def add_account_routes(
             request,
             LimitOverride,
             MAX_ACCOUNTS_BODY_BYTES,
-            "Send each limit as a whole number in its range, or null for"
-            " the install value.",
+            "Give each limit as a whole number in its range, or leave the"
+            " field empty for the install value.",
         )
         caller = caller_of(request)
         return answer_change(

@@ -845,7 +845,7 @@ class TestAKeySave:
         refused = save(app.client, {"credentials.anthropic.api_key": " sk-x"})
 
         assert refused.status_code == 422
-        assert "anthropic api key" in refused.text
+        assert "Anthropic API key" in refused.text
         assert "sk-x" not in refused.text
 
     def test_a_save_that_leaves_no_tier_on_the_vendor_deletes_its_key(self, tmp_path):
@@ -868,7 +868,7 @@ class TestAKeySave:
         assert refused.status_code == 422, refused.text
         [error] = refused.json()["errors"]
         assert error["key"] is None
-        assert "deletes the saved anthropic api key" in error["message"]
+        assert "deletes the saved Anthropic API key" in error["message"]
         stored = app.stored()
         assert stored.revision == 1
         assert set(stored.ciphertexts) == {ANTHROPIC, OPENAI}
@@ -909,13 +909,18 @@ class TestTheCheck:
 
     def test_each_key_of_a_vendor_that_no_tier_uses_is_a_deletion(self, tmp_path):
         """A deletion names the vendor that no tier and no override uses
-        after the save (``_unused_keys``)."""
+        after the save (``_unused_keys``), with its display name."""
         app = App(tmp_path)
 
         checked = check(app.client, LEAVE_ANTHROPIC).json()
 
         assert checked["deletions"] == [
-            {"variable": ANTHROPIC, "label": "anthropic api key", "vendor": "anthropic"}
+            {
+                "variable": ANTHROPIC,
+                "label": "Anthropic API key",
+                "vendor": "anthropic",
+                "vendor_name": "Anthropic",
+            }
         ]
 
     def test_a_key_that_an_override_vendor_keeps_is_no_deletion(self, tmp_path):

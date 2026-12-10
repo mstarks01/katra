@@ -39,7 +39,7 @@ const rows = [
     value: null, shipped: null, source: "page", mark: "changes", secret: true,
     key_saved: false, vendor: "anthropic", modes: ["api_key"] },
 ];
-const settings = { revision: 1, rows, modes: { anthropic: ["api_key"], openai: ["api_key"] },
+const settings = { revision: 1, rows, modes: { anthropic: ["api_key"], openai: ["api_key"] }, vendor_names: { anthropic: "Anthropic", openai: "OpenAI" },
   vendor_rows: ["tiers.base.vendor"], lane_vendors: [], nodes: { file: null, refusal: null, rows: [] }, models: {}, image_models: {}, image_node: "read_image", review_independence_row: "tiers.review_independence", iam: [], unknown: [],
   error: null, reset: null, reset_words: "reset the secrets", environment_shown: [],
   sections: [{ id: "models", heading: "Models", lead: "" }, { id: "access", heading: "Vendor access", lead: "" }],
@@ -199,7 +199,7 @@ eval(scriptText + `
   assert(!changeText(key, "a-typed-key", "set").includes("a-typed-key"));
 
   checked = { uncertified: ["tiers.base.vendor"], key_changes: {}, deletions: [
-    { variable: "KATRA_ANTHROPIC_API_KEY_FILE", label: "anthropic api key", vendor: "anthropic" }] };
+    { variable: "KATRA_ANTHROPIC_API_KEY_FILE", label: "Anthropic API key", vendor: "anthropic", vendor_name: "Anthropic" }] };
   rowOf("tiers.base.vendor").note = "A change makes each run uncertified.";
   change(rowOf("tiers.base.vendor"), "openai");
   await save();
@@ -207,8 +207,8 @@ eval(scriptText + `
   const listed = text(deleting.details[0]);
   assert(listed.includes("Base tier vendor: anthropic → openai"), listed);
   assert(listed.includes("A change makes each run uncertified."), listed);
-  assert(text(deleting.details[1]).includes("No tier and no override uses anthropic after this save"));
-  assert.deepStrictEqual(deleting.checks, ["Delete the saved anthropic api key"]);
+  assert(text(deleting.details[1]).includes("No tier and no override uses Anthropic after this save"));
+  assert.deepStrictEqual(deleting.checks, ["Delete the saved Anthropic API key"]);
   assert.strictEqual(deleting.action, "Save and delete");
   assert.strictEqual(deleting.danger, true);
   assert.deepStrictEqual(sent.map(([url]) => url), ["/settings/check", "/settings"]);
@@ -245,7 +245,7 @@ const find = (node, tag) =>
 eval(scriptText + `
 const banner = document.getElementById("engine-error");
 assert.strictEqual(banner.hidden, false);
-assert(text(banner).includes("anthropic api key"));
+assert(text(banner).includes("Anthropic API key"));
 const input = find(banner, "input");
 const button = find(banner, "button");
 assert.strictEqual(button.disabled, true);
@@ -259,7 +259,7 @@ button.listeners.click();
 assert.deepStrictEqual(sent, [["/settings/secrets", "DELETE", { confirm: "reset the secrets" }]]);
 `);
 """,
-        page='{ reset: ["anthropic api key", "Each client secret of an identity source"] }',
+        page='{ reset: ["Anthropic API key", "Each client secret of an identity source"] }',
     )
 
 

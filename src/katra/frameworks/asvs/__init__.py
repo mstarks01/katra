@@ -1,6 +1,6 @@
 """The ASVS framework package: a published standard, as a package.
 
-It has sixteen members and a text root at ``frameworks/asvs/``, exactly as STRIDE
+It has seventeen members and a text root at ``frameworks/asvs/``, exactly as STRIDE
 does. What differs is what stands behind them. STRIDE is a method, so its
 ``version`` names this repository's ruleset and it carries no catalog. ASVS is a
 published standard, so ``version`` names the standard's own release, and the 345
@@ -213,6 +213,7 @@ def _control_unit_of(claim: Claim) -> str:
 
 ASVS = FrameworkPackage(
     name="asvs",
+    display_name=f"OWASP ASVS {ASVS_VERSION}",
     version=ASVS_VERSION,
     lanes=LANES,
     rules=RULES,

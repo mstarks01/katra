@@ -411,25 +411,35 @@ def _model_settings() -> list[tuple[str, Setting]]:
                 f"credentials.{vendor}.mode",
                 credentials_env_var_for(vendor),
                 "vendors",
-                f"{vendor} credential mode",
+                f"{VENDORS[vendor].display_name} credential mode",
                 _tiers_file("credentials", vendor),
             ),
             _changes(
                 f"charges.{vendor}",
                 charges_env_var_for(vendor),
                 "vendors",
-                f"{vendor} charges",
+                f"{VENDORS[vendor].display_name} charges",
                 _tiers_file("charges", vendor),
             ),
             _changes(
                 f"upstreams.{vendor}",
                 upstreams_env_var_for(vendor),
                 "vendors",
-                f"{vendor} upstream providers",
+                f"{VENDORS[vendor].display_name} upstream providers",
                 _tiers_file("upstreams", vendor),
             ),
         ]
     return entries
+
+
+def _credential_label(vendor: str, stem: str) -> str:
+    """The label of a credential variable of ``vendor``, a display name, by
+    the stem that the vendor's prefix leaves: ``OpenAI`` and ``API_KEY`` give
+    ``OpenAI API key``, and ``Amazon Bedrock`` and ``REGION`` give ``Amazon
+    Bedrock region``. A name that ends in "API" says it one time."""
+    if stem == "API_KEY":
+        return f"{vendor.removesuffix(' API')} API key"
+    return f"{vendor} {stem.replace('_', ' ').lower()}"
 
 
 def _credential_settings() -> list[tuple[str, Setting]]:
@@ -445,7 +455,7 @@ def _credential_settings() -> list[tuple[str, Setting]]:
                     f"credentials.{vendor}.{stem.lower()}",
                     var,
                     "vendors",
-                    f"{vendor} {stem.replace('_', ' ').lower()}",
+                    _credential_label(row.display_name, stem),
                 )
             )
     return entries

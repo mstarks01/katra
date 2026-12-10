@@ -1143,7 +1143,11 @@ The list opens on the records of the last 24 hours. The filters above it
 select a start time, an end time, an event, an outcome (`allowed` or
 `refused`) and an account ID. The event filter lists the events in groups by
 subject, such as "Sign-in and sessions", "Teams" and "Audit records".
-`EVENT_GROUPS` in `webapp/audit_page.py` gives the group of each event. The
+`EVENT_GROUPS` in `webapp/audit_page.py` gives the group of each event, and
+`EVENT_LABELS` gives the label that the filter and the list show for each
+event, such as "Login refused" for `login_refused`. The filter sends the event
+name. A record of a Framework Restriction shows the display name of its
+framework in the Target column. The
 list shows the newest 500 records of the filter, and a line says when the
 filter holds more. Each row shows the record number and the start of its
 hash, the time, the event, the outcome, the account as it was at the event,
@@ -1194,6 +1198,10 @@ and a Machine Account, and an account can be in more than one Team. "Delete
 the Team" opens a dialog that lists each framework whose audience the delete
 changes. The delete runs only when you confirm it. The accounts and their work
 stay.
+
+Each page shows a framework by the display name of its Framework Package,
+such as "STRIDE threat modeling" and "OWASP ASVS 5.0.0". URLs, anchors, form
+values, stored rows and the API keep the registry name, such as `stride`.
 
 **Frameworks** (`/frameworks`) shows one section for each framework of the
 registry. The "Carried" switch says whether the deployment carries the
@@ -1265,6 +1273,12 @@ and the parts of each section, and each setting names its part.
   uses, with the unsaved changes applied, under "<vendor> · used by the
   <tier>" or "a node override". A vendor in the `iam` mode shows
   its login command with a Copy button.
+
+Each page shows a vendor by its display name, such as "OpenAI" and "Amazon
+Bedrock", from the `display_name` field of its row in `VENDORS`. A vendor
+choice shows the display name and sends the registry name, such as `openai`.
+The search of the Settings page matches the display name and the registry
+name.
 - **Analysis** holds the optional passes and "Require a certified
   configuration". Its lead links to the Frameworks page, which holds the
   carried frameworks. The closed panel "Advanced

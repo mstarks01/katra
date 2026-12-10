@@ -1,6 +1,6 @@
 """The STRIDE framework package: this repo's original analysis, as a package.
 
-Sixteen members and a text root at ``frameworks/stride/``. Everything here is
+Seventeen members and a text root at ``frameworks/stride/``. Everything here is
 *profile* — the tailoring this service applies — and nothing declares a catalog:
 STRIDE is a method rather than a published requirement set, so there is no
 external artifact to carry or to check a declaration against.
@@ -247,6 +247,7 @@ def _element_categories() -> ElementCategories:
 
 STRIDE = FrameworkPackage(
     name="stride",
+    display_name="STRIDE threat modeling",
     version=STRIDE_VERSION,
     lanes=STRIDE_CATEGORIES,
     rules=RULES,

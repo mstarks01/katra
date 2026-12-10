@@ -37,6 +37,7 @@ from katra.audit import (
     emit,
 )
 from katra.authorization import ID_PATTERNS, caller_of
+from katra.frameworks import framework_display_name
 from webapp.login import access
 from webapp.page import json_message
 
@@ -119,13 +120,72 @@ EVENT_GROUPS: dict[AuditEvent, EventGroup] = {
 }
 
 
-def event_groups() -> list[tuple[EventGroup, list[AuditEvent]]]:
-    """The groups of the event filter, each with its events, in the order of
-    :data:`EventGroup` and :data:`EVENT_GROUPS`."""
+#: The label of each event on the Audit page, in the filter and in the list.
+#: The option value and the query keep the event name.
+EVENT_LABELS: dict[AuditEvent, str] = {
+    "login": "Login",
+    "login_refused": "Login refused",
+    "logout": "Logout",
+    "session_ended": "Session ended",
+    "passkey_added": "Passkey added",
+    "passkey_renamed": "Passkey renamed",
+    "passkey_removed": "Passkey removed",
+    "setup_completed": "Setup completed",
+    "recovery_started": "Recovery started",
+    "account_created": "Account created",
+    "role_changed": "Role changed",
+    "limits_changed": "Limit Override changed",
+    "account_disabled": "Account disabled",
+    "account_enabled": "Account enabled",
+    "account_deleted": "Account deleted",
+    "api_key_created": "API Key created",
+    "api_key_revoked": "API Key revoked",
+    "credential_used": "Credential used",
+    "credential_refused": "Credential refused",
+    "invitation_created": "Invitation created",
+    "invitation_revoked": "Invitation revoked",
+    "link_code_created": "Link Code created",
+    "link_code_revoked": "Link Code revoked",
+    "link_code_used": "Link Code used",
+    "team_created": "Team created",
+    "team_renamed": "Team renamed",
+    "team_deleted": "Team deleted",
+    "team_member_added": "Team member added",
+    "team_member_removed": "Team member removed",
+    "identity_source_created": "Identity Source created",
+    "identity_source_changed": "Identity Source changed",
+    "identity_source_enabled": "Identity Source enabled",
+    "identity_source_disabled": "Identity Source disabled",
+    "identity_source_removed": "Identity Source removed",
+    "identity_source_tested": "Identity Source tested",
+    "client_secret_unreadable": "Client secret unreadable",
+    "client_secret_changed_outside": "Client secret changed outside Katra",
+    "principal_linked": "Principal linked",
+    "restriction_changed": "Framework Restriction changed",
+    "restriction_removed": "Framework Restriction removed",
+    "settings_changed": "Deployment Settings changed",
+    "secret_key_rotated": "Secret key rotated",
+    "secrets_reset": "Secrets reset",
+    "access_any": "Access to another account's object",
+    "access_refused": "Access refused",
+    "rate_limited": "Rate limit reached",
+    "audit_read": "Audit Records read",
+    "audit_swept": "Audit Records swept",
+    "audit_chain_broken": "Audit Record chain broken",
+}
+
+
+def event_groups() -> list[tuple[EventGroup, list[tuple[AuditEvent, str]]]]:
+    """The groups of the event filter, each with its events and their labels,
+    in the order of :data:`EventGroup` and :data:`EVENT_GROUPS`."""
     return [
         (
             group,
-            [event for event, its_group in EVENT_GROUPS.items() if its_group == group],
+            [
+                (event, EVENT_LABELS[event])
+                for event, its_group in EVENT_GROUPS.items()
+                if its_group == group
+            ],
         )
         for group in get_args(EventGroup)
     ]
@@ -202,12 +262,18 @@ def _bad_filter() -> Response:
 
 
 def _audit_row_fields(row: AuditRow) -> dict[str, Any]:
-    """One row as the list shows it."""
+    """One row as the list shows it, with the label of its event and the
+    display name of the framework that its detail names."""
     actor = row.entry.actor
+    framework = row.entry.detail.get("framework")
     return {
         "seq": row.seq,
         "time": row.time.astimezone(UTC).isoformat(),
         "event": row.entry.event,
+        "event_label": EVENT_LABELS[row.entry.event],
+        "framework": None
+        if framework is None
+        else framework_display_name(str(framework)),
         "outcome": row.entry.outcome,
         "owner_id": actor.owner_id,
         "name": actor.name,

@@ -14,6 +14,7 @@ import pytest
 from sqlalchemy import select
 
 from katra.audit import ENCODERS, Actor, AuditEntry, stored_row
+from katra.frameworks import PACKAGES
 from katra.sql_store import audit_records as audit_records_table
 from tests import test_machine_accounts
 from tests.test_administration import act_as
@@ -133,6 +134,28 @@ class TestTheList:
         ]
         assert (shown["name"], shown["client_address"]) == ("Ada", "127.0.0.1")
         assert (shown["prev_hash"], shown["hash"]) == (row.prev_hash, row.hash)
+
+    def test_a_row_shows_the_label_of_its_event_and_the_name_of_its_framework(
+        self, web
+    ):
+        client, store = web
+        [row] = written(
+            store,
+            AuditEntry(
+                event="restriction_removed",
+                outcome="allowed",
+                actor=Actor(owner_id="a1"),
+                detail={"framework": "asvs"},
+            ),
+        )
+        [shown] = [
+            listed for listed in records(client)["records"] if listed["seq"] == row.seq
+        ]
+        assert (shown["event"], shown["event_label"]) == (
+            "restriction_removed",
+            "Framework Restriction removed",
+        )
+        assert shown["framework"] == PACKAGES["asvs"].display_name
 
     @pytest.mark.parametrize(
         "query",

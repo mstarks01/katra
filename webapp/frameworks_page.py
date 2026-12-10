@@ -36,6 +36,7 @@ from katra.audit import emit
 from katra.authorization import caller_of
 from katra.claims import FRAMEWORK_NAMES, FrameworkName
 from katra.framework_config import CARRIED_VAR
+from katra.frameworks import framework_display_name
 from webapp.audiences_page import REFUSED, account_row
 from webapp.deployment_settings import (
     DeploymentSettings,
@@ -132,7 +133,11 @@ def add_frameworks_routes(app: FastAPI, settings: DeploymentSettings) -> None:
             "revision": revision,
             "carried": values[CARRIED_KEY],
             "frameworks": [
-                {"name": name, "restriction": audience_detail(restrictions.get(name))}
+                {
+                    "name": name,
+                    "display_name": framework_display_name(name),
+                    "restriction": audience_detail(restrictions.get(name)),
+                }
                 for name in FRAMEWORK_NAMES
             ],
             "teams": [

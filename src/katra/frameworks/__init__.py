@@ -83,6 +83,7 @@ __all__ = [
     "Unit",
     "UnitGrain",
     "check_unit",
+    "framework_display_name",
     "lane_of",
     "package_for",
     "run_precondition",
@@ -372,11 +373,15 @@ class ElementCategories:
 class FrameworkPackage:
     """One security framework as an object the service can run.
 
-    Sixteen members, plus text under one root by convention.
+    Seventeen members, plus text under one root by convention.
 
     ``name``
         The closed :data:`~katra.claims.FrameworkName`. A package
         cannot invent a name.
+    ``display_name``
+        The name a page shows for the framework, in the words of
+        ``PRODUCT.md``. URLs, form values, stored rows and the API keep
+        ``name``.
     ``version``
         Required and non-empty. A framework identifier with no version is
         uninterpretable one release later, which is why every :class:`Claim`
@@ -462,6 +467,7 @@ class FrameworkPackage:
     """
 
     name: FrameworkName
+    display_name: str
     version: str
     lanes: tuple[str, ...]
     rules: tuple[Rule, ...]
@@ -777,6 +783,20 @@ def package_for(name: FrameworkName) -> FrameworkPackage:
     refused by :func:`validate_package` before anything binds.
     """
     return PACKAGES[name]
+
+
+def framework_display_name(framework: str) -> str:
+    """The name a page shows for ``framework``: its package's display name, or
+    the name itself where this build carries no such package, such as in a
+    stored row that names a framework this build does not carry."""
+    return next(
+        (
+            package.display_name
+            for name, package in PACKAGES.items()
+            if name == framework
+        ),
+        framework,
+    )
 
 
 def check_unit(framework: str, unit_id: str) -> None:

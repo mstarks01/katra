@@ -36,7 +36,7 @@ from katra.network import env_variables as network_variables
 from katra.secret_key import SecretKey
 from katra.settings_variables import secret_vars
 from katra.store_backends import env_variables as store_variables
-from katra.vendors import VENDOR_NAMES
+from katra.vendors import VENDOR_NAMES, VENDORS
 from tests.factories import (
     PROJECT_ROOT,
     secret_env,
@@ -233,6 +233,15 @@ class TestTheRows:
 
         assert row["mark"] == "shows"
         assert row["reason"] == SETTINGS["store.job_store"].reason
+
+    def test_a_vendor_choice_shows_each_display_name_and_sends_the_name(self, tmp_path):
+        rows = rows_of(client_for(tmp_path, hand_written()))
+        names = {vendor: VENDORS[vendor].display_name for vendor in VENDOR_NAMES}
+
+        for key in ("tiers.base.vendor", "nodes.critic/stride.vendor"):
+            assert rows[key]["options"] == list(VENDOR_NAMES)
+            assert rows[key]["labels"] == names
+        assert "labels" not in rows["tiers.review_independence"]
 
     def test_review_independence_offers_each_policy(self, tmp_path):
         row = rows_of(client_for(tmp_path, hand_written()))["tiers.review_independence"]
@@ -771,8 +780,8 @@ class TestTheRevisionAndTheKey:
         data = page_data(client.get("/settings"))
 
         assert data["reset"] == [
-            "anthropic api key",
-            "openai api key",
+            "Anthropic API key",
+            "OpenAI API key",
             "Each client secret of an identity source",
         ]
         assert "KATRA_SECRET_KEY_FILE" in data["error"]
