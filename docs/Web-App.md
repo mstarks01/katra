@@ -1154,7 +1154,7 @@ The page opens with the filter of its URL in the form, and sends that query to
 form. A new filter from the form replaces the URL, so a copy of the link opens
 the same list. A record number filter shows that one record, with no default
 start time, and a line above the list names it with a "Clear the filter" link.
-A filter that no record matches shows only "No record matches the filter.",
+A filter that no Audit Record matches shows only "No record matches the filter.",
 and no table.
 The "From" field shows the default start time, and the form does not send it,
 so the server sets the default for each filter. The event filter lists the

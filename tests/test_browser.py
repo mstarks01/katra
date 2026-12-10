@@ -10788,16 +10788,20 @@ def test_delete_the_team_has_one_place_on_each_team_row(account_pages):
     _make_team(page, "Payments")
     _make_team(page, "Platform security and incident response")
     places = """() => [...document.querySelectorAll("#teams .team")].map((row) => {
-      const remove = [...row.querySelectorAll("button")]
-        .find((button) => button.textContent === "Delete the Team");
-      const box = remove.getBoundingClientRect();
-      return [box.left, box.top - row.getBoundingClientRect().top];
+      const top = row.getBoundingClientRect().top;
+      const [edit, remove] = [...row.querySelectorAll(".team-head button")]
+        .map((button) => button.getBoundingClientRect());
+      const name = row.querySelector(".team-name").getBoundingClientRect();
+      return {remove: [remove.left, remove.top - top], edit: edit.top - top,
+              name: name.height};
     })"""
     for width in (1280, 390):
         page.set_viewport_size({"width": width, "height": 900})
         short, long = page.evaluate(places)
-        assert short == long, f"at {width} px"
+        assert short["remove"] == long["remove"], f"at {width} px"
+        assert short["edit"] == long["edit"] == short["remove"][1], f"at {width} px"
         assert page.evaluate("document.documentElement.scrollWidth") <= width
+    assert long["name"] > short["name"], "the long name wraps at 390 px"
 
 
 def test_an_audit_filter_with_no_match_shows_only_its_sentence(account_pages):
