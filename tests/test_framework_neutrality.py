@@ -933,8 +933,10 @@ def test_every_package_has_a_short_display_name():
 
     The field is required, so a package with none does not construct. An empty
     or repeated name would still let a page show nothing, or two sections
-    under one heading. A short name has at most two words and no version, so
-    it fits a menu, a label and a narrow column; the report shows the version.
+    under one heading. A short name has at most two words and no digit, so it
+    holds no version and fits a menu, a label and a narrow column; the report
+    shows the version. The two-word bound is a chosen rule, not a measured
+    width.
     """
     names = [package.display_name for package in PACKAGES.values()]
     unnamed = sorted(
@@ -944,7 +946,7 @@ def test_every_package_has_a_short_display_name():
         name
         for name, package in PACKAGES.items()
         if len(package.display_name.split()) > 2
-        or package.version in package.display_name
+        or any(char.isdigit() for char in package.display_name)
     )
     assert not unnamed, f"these packages state no display name: {unnamed}"
     assert not long, f"these display names are not short: {long}"
