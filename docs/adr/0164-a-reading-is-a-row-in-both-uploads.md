@@ -17,9 +17,9 @@
 
 A person can upload a diagram image in two places. The Files upload stores the
 image as an Owner File and gives the reading a review page. The direct upload
-on the analysis form reads the image at once, shows the same review component
-on the form, and puts nothing into the Files section. The person confirms the
-reading before the submission.
+on the analysis form keeps the image for the analysis, shows the same review
+component, and puts nothing into the Files section. The person confirms the
+reading before the analysis uses it.
 
 ADR 0162 makes the service the one writer of a reading's field, and the
 service refuses a field that a caller submits. A Files reading has a store row
@@ -30,6 +30,22 @@ A report also must tell its reader that a diagram text came from a model's
 reading of an image, and not from a person's hand.
 
 ## Decision
+
+**An upload stores the image, and the analyst's action starts the reading.**
+An upload decodes the image in the sandbox at once, so a bad image fails at
+upload, and makes no model call. An account whose token window does not take
+a reading decodes nothing. A Files upload keeps the decoded PNG as its Owner
+File. A direct upload keeps the decoded PNG as an object under a new reading
+ID, with a `direct_images` row, until its reading writes a row or one day
+passes. The model reads a stored image only on a start: the review page of a
+file starts its first reading when it opens, and the form starts the reading
+of a direct upload. One rule decides each start, from the state of the image:
+`unread`, `reading`, `failed` or `read`. A first start reads only from
+`unread`. "Read again" reads from `failed` too, and "Read again" on a file
+also reads from `read`. No start reads from `reading`, so a second start or a
+reload of a page makes no second model call. The store keeps the failure of
+the last reading of each image, so after a restart a failed image still reads
+again only on "Read again". A removed or abandoned image costs no model call.
 
 **A reading is a row in both uploads.** The model call writes a reading row
 for the Account. A Files reading's row names its Owner File, and a direct
@@ -74,7 +90,9 @@ first answer again. So the estimate is the sum of each call that the adapter
 can make: the first call, and each re-ask that `MAX_REASKS` allows. Each
 re-ask adds the image, the text, the earlier answers, the error text and one
 more output bound. The measured usage replaces the
-estimate at the end. Several readings can start at once, so a check before the
+estimate at the end. Each model call keeps its own usage row, so a second
+reading of a direct upload after a failure reserves again. Several readings
+can start at once, so a check before the
 call and an addition after it would let them all pass the window together. No
 count limit of rows applies.
 
@@ -92,6 +110,10 @@ same transaction, so a later submission of one of those IDs gets the refusal
 for a missing Owner File.
 
 ## Considered options
+
+- **The upload reads the image at once.** Rejected: a removed image, or a
+  form that the analyst leaves, then spends a model call, and the analyst
+  did not ask for the reading.
 
 - **The job keeps the PNG as a fourth object.** Rejected: the analysis reads
   only the confirmed text and field, so the image is evidence for no claim. The
@@ -125,6 +147,11 @@ for a missing Owner File.
 
 - A direct upload writes state before the submission, so a sweep deletes the
   expired rows.
+- A direct upload's stored image is an object until its reading writes a
+  row, so a restart keeps it. A reading that runs at a restart ends with its
+  process, and the image reads as `unread` again.
+- An analyst who uploads a file to Files and never opens its review gets no
+  reading of it, and the analysis cannot use it.
 - For up to 24 hours a used row and its job hold the same reading. One reading
   ID can start more than one job.
 - After the job runs, nobody can see the image that the person confirmed

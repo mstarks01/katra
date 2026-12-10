@@ -12,17 +12,12 @@ from __future__ import annotations
 import asyncio
 import threading
 import time
-from collections.abc import AsyncGenerator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
-from typing import Self
 
 import pytest
 from fastapi.testclient import TestClient
-from google.adk.models.llm_request import LlmRequest
-from google.adk.models.llm_response import LlmResponse
-from pydantic import Field
 
 from katra import image_reading, store_backends
 from katra.image_reading import ImageModel
@@ -41,7 +36,7 @@ from tests.test_image_reading import (
     DECODED,
     SAMPLING,
     SELECTION,
-    ScriptedModel,
+    HeldModel,
     scripted,
 )
 from tests.test_webapp import (
@@ -53,7 +48,7 @@ from tests.test_webapp import (
     posted,
     stub_settings,
 )
-from tests.test_webapp_images import image_body
+from tests.test_webapp_images import OpenClient, image_body
 from webapp import image_files
 from webapp.cell import Startup
 from webapp.image_files import FORM_READINGS_FULL, MISSING_DIAGRAM
@@ -67,23 +62,7 @@ decode = test_webapp_images.decode
 WAIT_SECONDS = 5.0
 
 
-class HeldModel(ScriptedModel):
-    """The scripted model, which answers only after the test releases it."""
-
-    started: threading.Event = Field(default_factory=threading.Event)
-    release: threading.Event = Field(default_factory=threading.Event)
-
-    async def generate_content_async(
-        self, llm_request: LlmRequest, stream: bool = False
-    ) -> AsyncGenerator[LlmResponse, None]:
-        self.started.set()
-        while not self.release.is_set():
-            await asyncio.sleep(0.01)
-        async for response in super().generate_content_async(llm_request, stream):
-            yield response
-
-
-class Form:
+class Form(OpenClient):
     """The web app over a store and the scripted model of ``read_image``,
     with its client open as a context."""
 
@@ -95,28 +74,35 @@ class Form:
             asyncio.run(kept_reading(self.store, row))
         self.model = scripted() if model is None else model
         reader = ImageModel(model=self.model, selection=SELECTION, sampling=SAMPLING)
-        startup = Startup(
+        self.startup = Startup(
             settings=stub_settings(images=reader if reads_images else MODEL_OFF),
             carried_frameworks=CARRIED,
             tiers=tiers,
             error=None,
         )
-        app = create_app(startup, workspace=Workspace(store=self.store))
+        app = create_app(self.startup, workspace=Workspace(store=self.store))
         self.client = TestClient(app, base_url=LOOPBACK)
 
-    def __enter__(self) -> Self:
-        self.client.__enter__()
-        return self
-
-    def __exit__(self, *exc) -> None:
-        self.client.__exit__(*exc)
-
-    def start(self, name: str = "whiteboard.jpg") -> str:
-        started = self.client.post(
+    def upload(self, name: str = "whiteboard.jpg") -> str:
+        """Upload an image to the form, and give its reading ID."""
+        added = self.client.post(
             "/workspace/readings", json=image_body(name), headers=SAME_ORIGIN
         )
-        assert started.status_code == 202, started.text
-        return started.json()["id"]
+        assert added.status_code == 201, added.text
+        assert added.json()["state"] == "unread"
+        return added.json()["id"]
+
+    def read(self, reading_id: str):
+        """The answer of the start of the reading ``reading_id``."""
+        return self.client.post(
+            f"/workspace/readings/{reading_id}/read", headers=SAME_ORIGIN
+        )
+
+    def start(self, name: str = "whiteboard.jpg") -> str:
+        """Upload an image and start its reading."""
+        reading_id = self.upload(name)
+        assert self.read(reading_id).status_code == 202
+        return reading_id
 
     def get(self, reading_id: str):
         return self.client.get(f"/workspace/readings/{reading_id}")
@@ -168,6 +154,75 @@ def form(tiers, decode):
 
 
 class TestTheDirectUpload:
+    def test_an_upload_and_its_remove_make_no_model_call(self, form):
+        """The upload decodes and keeps the image. The model reads it only on
+        a start, so a removed image costs no model call."""
+        stored = form.upload()
+        assert form.get(stored).json() == {"id": stored, "state": "unread"}
+        assert form.remove(stored).status_code == 204
+        assert form.get(stored).status_code == 404
+        assert form.read(stored).status_code == 404
+        assert form.model.requests == []
+
+    def test_the_start_reads_once_and_a_second_start_reads_nothing(self, tiers, decode):
+        """A start during the reading, and a start after it, answer the state
+        and make no second model call: a reload of a page never reads
+        again."""
+        model = HeldModel(model="held", answer=scripted().answer)
+        with Form(tiers, model) as app:
+            stored = app.upload()
+            first = app.read(stored)
+            during = app.read(stored)
+            model.release.set()
+            app.settled(stored)
+            after = app.read(stored)
+            assert (first.status_code, first.json()["state"]) == (202, "reading")
+            assert (during.status_code, during.json()["state"]) == (200, "reading")
+            assert (after.status_code, after.json()["state"]) == (200, "draft")
+            assert len(model.requests) == 1
+
+    def test_a_failed_reading_reads_again_only_on_read_again(self, tiers, decode):
+        model = scripted({"outcome": "no_dfd", "reason": "unreadable"})
+        with Form(tiers, model) as app:
+            failed = app.settled(app.start())
+            assert failed["state"] == "failed"
+            first = app.read(failed["id"])
+            assert (first.status_code, first.json()["state"]) == (200, "failed")
+            again = app.client.post(
+                f"/workspace/readings/{failed['id']}/read-again", headers=SAME_ORIGIN
+            )
+            assert again.status_code == 202
+            assert app.settled(failed["id"])["state"] == "failed"
+            assert len(model.requests) == 2
+
+    def test_an_unread_image_and_a_failure_outlive_a_restart(self, tiers, decode):
+        """The store keeps the decoded PNG of an upload and the failure of a
+        reading, so a restart keeps each image of the form and its state."""
+        model = scripted({"outcome": "no_dfd", "reason": "unreadable"})
+        with Form(tiers, model) as app:
+            unread = app.upload("a.png")
+            failed = app.start("b.png")
+            assert app.settled(failed)["state"] == "failed"
+            app.restart()
+            states = [app.get(each).json()["state"] for each in (unread, failed)]
+            kept = app.call(
+                app.store.direct_image_png, unread, WEB_OWNER, datetime.now(UTC)
+            )
+            assert states == ["unread", "failed"]
+            assert kept is not None and kept[1] == DECODED.png
+            assert app.read(unread).status_code == 202
+            assert app.settled(unread)["state"] == "failed"
+
+    def test_a_file_id_is_no_direct_reading(self, tiers, decode):
+        """The routes of the form never answer the held entry of a file."""
+        with Form(tiers) as app:
+            file_id = app.client.post(
+                "/workspace/files/images", json=image_body("Kept"), headers=SAME_ORIGIN
+            ).json()["id"]
+            app.client.post(f"/workspace/files/{file_id}/read", headers=SAME_ORIGIN)
+            for answer in (app.get(file_id), app.read(file_id), app.remove(file_id)):
+                assert answer.status_code == 404
+
     def test_each_image_gets_its_own_row_and_model_call(self, form):
         first, second = form.start("a.png"), form.start("b.png")
         assert first != second
@@ -225,7 +280,7 @@ class TestTheDirectUpload:
             with ThreadPoolExecutor(max_workers=limit + 5) as pool:
                 statuses = sorted(pool.map(post, range(limit + 5)))
             model.release.set()
-            assert statuses == [202] * limit + [429] * 5
+            assert statuses == [201] * limit + [429] * 5
 
     def test_a_failure_past_the_lifetime_frees_its_place(
         self, tiers, decode, monkeypatch
@@ -293,11 +348,9 @@ class TestTheDirectUpload:
 
 
 class TestABusyDecode:
-    def test_a_form_reading_waits_while_a_files_upload_decodes(
-        self, tiers, monkeypatch
-    ):
-        """A form reading that starts while a Files upload of the same account
-        decodes waits for the decode, and ends in Review, not Failed."""
+    def _slow_decode(self, monkeypatch):
+        """Make the next decode wait for the test, and give the event that it
+        started and the event that releases it."""
         decoding, release = threading.Event(), threading.Event()
 
         def slow_decode(_: bytes):
@@ -306,6 +359,13 @@ class TestABusyDecode:
             return DECODED
 
         monkeypatch.setattr(image_reading, "decode_image", slow_decode)
+        return decoding, release
+
+    def test_a_form_reading_waits_while_a_files_upload_decodes(
+        self, tiers, decode, monkeypatch
+    ):
+        """A form reading that starts while a Files upload of the same account
+        decodes waits for the decode, and ends in Review, not Failed."""
         causes: list[str] = []
         read = image_files.read_image
 
@@ -316,6 +376,8 @@ class TestABusyDecode:
 
         monkeypatch.setattr(image_files, "read_image", counted)
         with Form(tiers) as app, ThreadPoolExecutor(max_workers=1) as pool:
+            stored = app.upload()
+            decoding, release = self._slow_decode(monkeypatch)
             upload = pool.submit(
                 app.client.post,
                 "/workspace/files/images",
@@ -323,7 +385,7 @@ class TestABusyDecode:
                 headers=SAME_ORIGIN,
             )
             assert decoding.wait(WAIT_SECONDS), "the Files decode did not start"
-            started = app.start()
+            assert app.read(stored).status_code == 202
             deadline = time.monotonic() + WAIT_SECONDS
             while "busy" not in causes:
                 assert time.monotonic() < deadline, "the reading met no busy decode"
@@ -331,7 +393,28 @@ class TestABusyDecode:
             monkeypatch.setattr(image_reading, "decode_image", lambda _: DECODED)
             release.set()
             assert upload.result(WAIT_SECONDS).status_code == 201
-            assert app.settled(started)["state"] == "draft"
+            assert app.settled(stored)["state"] == "draft"
+
+    def test_a_form_upload_waits_while_a_files_upload_decodes(self, tiers, monkeypatch):
+        """An upload of the form that arrives while a Files upload of the
+        same account decodes waits for the decode, and is kept."""
+        with Form(tiers) as app, ThreadPoolExecutor(max_workers=2) as pool:
+            decoding, release = self._slow_decode(monkeypatch)
+            upload = pool.submit(
+                app.client.post,
+                "/workspace/files/images",
+                json=image_body("Kept image"),
+                headers=SAME_ORIGIN,
+            )
+            assert decoding.wait(WAIT_SECONDS), "the Files decode did not start"
+            monkeypatch.setattr(image_reading, "decode_image", lambda _: DECODED)
+            form_upload = pool.submit(app.upload)
+            time.sleep(0.1)
+            assert not form_upload.done(), "the form upload did not wait"
+            release.set()
+            assert upload.result(WAIT_SECONDS).status_code == 201
+            assert form_upload.result(WAIT_SECONDS)
+            assert app.model.requests == []
 
 
 class TestTheReview:
@@ -386,7 +469,7 @@ class TestTheRemove:
         after the delete, and no reader meets the removed row after it."""
         model = HeldModel(model="held", answer=scripted().answer)
         events: list[str] = []
-        turn = image_files._FormReadings.turn
+        turn = image_files._RunningReadings.turn
 
         @asynccontextmanager
         async def logged_turn(readings, owner_id: str):
@@ -394,7 +477,7 @@ class TestTheRemove:
                 yield
             events.append("turn ended")
 
-        monkeypatch.setattr(image_files._FormReadings, "turn", logged_turn)
+        monkeypatch.setattr(image_files._RunningReadings, "turn", logged_turn)
         with Form(tiers, model) as app:
             delete = app.store.remove_direct_reading
 
@@ -417,6 +500,36 @@ class TestTheRemove:
             assert app.held(started) is None
             assert app.get(started).status_code == 404
         assert events == ["row deleted", "turn ended", "turn ended"]
+
+    def test_a_remove_during_the_end_of_a_reading_leaves_no_reading(
+        self, tiers, decode
+    ):
+        """A remove that arrives while the reading keeps its outcome still
+        deletes the reading row that the call wrote: a removed image never
+        leaves a reading."""
+        with Form(tiers) as app:
+            ending, release = threading.Event(), threading.Event()
+            remove_image = app.store.remove_direct_image
+            calls: list[str] = []
+
+            async def held_remove(*args) -> bool:
+                calls.append("remove")
+                if len(calls) == 1:
+                    ending.set()
+                    while not release.is_set():
+                        await asyncio.sleep(0.01)
+                return await remove_image(*args)
+
+            app.store.remove_direct_image = held_remove
+            started = app.start()
+            assert ending.wait(WAIT_SECONDS), "the reading did not keep its row"
+            assert app.remove(started).status_code == 204
+            release.set()
+            deadline = time.monotonic() + WAIT_SECONDS
+            while app.held(started) is not None:
+                assert time.monotonic() < deadline, "the reading row stayed"
+                time.sleep(0.02)
+            assert app.get(started).status_code == 404
 
     def test_no_route_answers_a_removed_reading_before_its_row_goes(
         self, tiers, decode

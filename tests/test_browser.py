@@ -10479,12 +10479,7 @@ def test_a_files_image_is_reviewed_on_the_form_and_its_confirm_writes_to_files(
     shows the line about later analyses above Confirm, and the confirm makes
     the Files reading confirmed."""
     page, errors = image_form
-    added = page.evaluate(
-        """(data) => fetch('/workspace/files/images', {method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({name: 'Network', data})}).then((r) => r.json())""",
-        TINY_PNG,
-    )
+    added = _files_image(page, "Network")
     page.click("#upload")
     page.click("#upload-files")
     page.wait_for_selector("#files-dialog[open] #files-rows label")
@@ -10505,14 +10500,68 @@ def test_a_files_image_is_reviewed_on_the_form_and_its_confirm_writes_to_files(
     }
 
 
-def _files_image(page, name: str) -> dict:
+def _files_image(page, name: str, *, read: bool = True) -> dict:
     """Upload ``TINY_PNG`` to Files as the image ``name``, and give the
-    service's answer."""
-    return page.evaluate(
+    service's answer. With ``read``, start the file's reading and add its
+    draft to the answer as ``reading``."""
+    added = page.evaluate(
         """([name, data]) => fetch('/workspace/files/images', {method: 'POST',
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({name, data})}).then((r) => r.json())""",
         [name, TINY_PNG],
+    )
+    if read:
+        added["reading"] = page.evaluate(READ_FILE, added["id"])
+    return added
+
+
+#: Start the first reading of a Files image, and give its first reading row
+#: once the reading ends.
+READ_FILE = """async (id) => {
+  const base = '/workspace/files/' + encodeURIComponent(id);
+  await fetch(base + '/read', {method: 'POST'});
+  for (;;) {
+    const view = await (await fetch(base + '/readings')).json();
+    if (view.state !== 'reading') return view.readings[0] || null;
+    await new Promise((done) => setTimeout(done, 50));
+  }
+}"""
+
+
+def test_the_files_review_page_reads_a_stored_image_once(image_form):
+    """An uploaded image stays unread in Files. Its review page starts the
+    reading when it opens, shows the reading, and a reload of the page shows
+    the same reading and starts no second one."""
+    page, errors = image_form
+    added = _files_image(page, "Network", read=False)
+    page.goto("/files")
+    page.wait_for_selector("#files-list td.name")
+    listed = page.inner_text("#files-list tr")
+    starts: list[str] = []
+    page.on(
+        "request",
+        lambda request: (
+            starts.append(request.url)
+            if request.method == "POST" and request.url.endswith("/read")
+            else None
+        ),
+    )
+    page.goto(f"/files/{added['id']}/reading")
+    page.wait_for_selector("#reading-host g.element")
+    first = page.evaluate(READ_FILE, added["id"])
+    page.reload()
+    page.wait_for_selector("#reading-host g.element")
+    again = page.evaluate(
+        "(id) => fetch('/workspace/files/' + id + '/readings').then((r) => r.json())",
+        added["id"],
+    )
+
+    assert errors == []
+    assert "Not read yet" in listed
+    assert len(starts) == 2  # the page once, and READ_FILE once
+    assert (again["state"], [row["id"] for row in again["readings"]]) == (
+        "read",
+        [first["id"]],
     )
 
 
@@ -10520,7 +10569,7 @@ def test_a_discard_of_a_draft_reading_asks_first(image_form):
     """ "Discard the draft" opens the confirmation. Cancel keeps the draft,
     and "Discard the draft" in the dialog deletes it."""
     page, errors = image_form
-    added = _files_image(page, "Network")
+    added = _files_image(page, "Network", read=False)
     page.goto(f"/files/{added['id']}/reading")
     page.wait_for_selector("#reading-host g.element")
     page.click("#discard-draft")
@@ -10538,7 +10587,7 @@ def test_a_confirm_on_the_files_review_page_shows_the_confirmed_reading(
     """Confirm on the review page of a Files image says so, states that
     analyses use the reading, and hides "Discard the draft"."""
     page, errors = image_form
-    added = _files_image(page, "Network")
+    added = _files_image(page, "Network", read=False)
     page.goto(f"/files/{added['id']}/reading")
     page.wait_for_selector("#reading-host g.element")
     draft = (
@@ -10577,7 +10626,7 @@ def test_the_files_review_page_shows_no_threat_categories(image_form):
     """The review of a Files image shows no threat categories for a selected
     element, and its status region stays empty after a type change."""
     page, errors = image_form
-    added = _files_image(page, "Network")
+    added = _files_image(page, "Network", read=False)
     page.goto(f"/files/{added['id']}/reading")
     page.click("#reading-host g.element >> nth=0")
     page.wait_for_selector("#reading-host .reading-selected:not([hidden])")
@@ -10681,13 +10730,13 @@ def test_cancel_during_the_read_of_a_files_image_keeps_the_page(image_form):
     assert errors == []
     assert page.is_hidden("#upload-dialog")
     assert waiting == (
-        "The service still reads “net.png”. The page stays here. When the read"
-        " ends, the page says whether the file is in Files."
+        "The service still checks “net.png”. When the check ends, the page says"
+        " whether the file is in Files."
     )
     assert page.url.endswith("/files")
     assert page.inner_text("#files-list td.name") == "net.png"
     assert page.inner_text("#files-notice") == (
-        "“net.png” is in Files. Select Review to check its reading."
+        "“net.png” is in Files. Select Review to read it."
     )
 
 
@@ -11001,7 +11050,7 @@ def test_an_answer_with_no_id_closes_the_dialog_and_gives_save_back(image_form):
     page.wait_for_selector("#upload-dialog[open]")
 
     assert errors == []
-    assert notice == "“net.png” is in Files. Select Review to check its reading."
+    assert notice == "“net.png” is in Files. Select Review to read it."
     assert page.is_enabled("#upload-save")
 
 
@@ -11099,12 +11148,7 @@ def test_the_files_dialog_adds_images_only_while_the_analysis_has_room(image_for
     another source, and says why it left the rest out."""
     page, errors = image_form
     for name in ("First", "Second"):
-        page.evaluate(
-            """([name, data]) => fetch('/workspace/files/images', {method: 'POST',
-            headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({name, data})})""",
-            [name, TINY_PNG],
-        )
+        _files_image(page, name)
     page.fill("#description", "A web app talks to a database.")
     # The description takes one source, and one place stays free.
     room = page.evaluate("formDiagrams.maxSources") - 2
@@ -11545,12 +11589,7 @@ def test_a_failed_read_of_a_files_reading_keeps_the_failed_save_line(image_form)
     """Where the save at the close of a review fails and the read of the
     next row's Files reading fails too, the line keeps both messages."""
     page, errors = image_form
-    page.evaluate(
-        """(data) => fetch('/workspace/files/images', {method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({name: 'Network', data})})""",
-        TINY_PNG,
-    )
+    _files_image(page, "Network")
     page.click("#upload")
     page.click("#upload-files")
     page.wait_for_selector("#files-dialog[open] #files-rows label")

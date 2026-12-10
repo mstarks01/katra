@@ -182,11 +182,13 @@ from katra.jobs import (
 from katra.objects import (
     ControlKey,
     CorruptObject,
+    DirectImageKey,
     FileKey,
     JobKey,
     ObjectName,
     ObjectStore,
     check_private,
+    direct_image_key,
     evidence_key,
     file_key,
     key_parts,
@@ -196,6 +198,7 @@ from katra.owner_files import IMAGE_FORMAT, FileAdmission, FileFormat, OwnerFile
 from katra.reading_origins import decided_origins
 from katra.readings import (
     DIRECT_READING_LIFETIME,
+    DirectImage,
     ImageFacts,
     ReadingRow,
     ReadingState,
@@ -834,6 +837,55 @@ readings = Table(
         name="reading_confirm",
     ),
 )
+
+#: The ``direct_images`` table (ADR 0164): one row for each image of the
+#: analysis form that holds no reading row yet. The object under
+#: :func:`~katra.objects.direct_image_key` holds its decoded PNG. ``failure``
+#: holds the message of its last reading where that reading failed. A row
+#: lasts :data:`~katra.readings.DIRECT_READING_LIFETIME`.
+direct_images = Table(
+    "direct_images",
+    METADATA,
+    Column("id", String(64), primary_key=True),
+    _account_key(),
+    Column("name", Text, nullable=False),
+    Column("sha256", String(64), nullable=False),
+    Column("source_width", Integer, nullable=False),
+    Column("source_height", Integer, nullable=False),
+    Column("created_at", _UtcTime, nullable=False, index=True),
+    Column("failure", Text),
+)
+
+#: The ``file_read_failures`` table (ADR 0164): the message of the last
+#: reading of an image Owner File where that reading failed. The delete of
+#: the file deletes it.
+file_read_failures = Table(
+    "file_read_failures",
+    METADATA,
+    Column(
+        "owner_file_id",
+        String(64),
+        ForeignKey("owner_files.id", ondelete="CASCADE"),
+        primary_key=True,
+    ),
+    _account_key(),
+    Column("message", Text, nullable=False),
+)
+
+
+def _direct_image(columns: Mapping[str, Any]) -> DirectImage:
+    """The direct image that the columns ``columns`` hold."""
+    return DirectImage(
+        id=columns["id"],
+        owner_id=columns["owner_id"],
+        name=columns["name"],
+        sha256=columns["sha256"],
+        source_size=Size(
+            width=columns["source_width"], height=columns["source_height"]
+        ),
+        created_at=columns["created_at"],
+        failure=columns["failure"],
+    )
 
 
 def _reading_values(row: ReadingRow) -> dict[str, Any]:
@@ -2808,6 +2860,12 @@ class SqlJobStore:
                     select(owner_files.c.id).where(owner_files.c.owner_id == owner_id)
                 )
                 gone = [file_key(owner_id, file_id) for file_id in files]
+                images = await connection.scalars(
+                    select(direct_images.c.id).where(
+                        direct_images.c.owner_id == owner_id
+                    )
+                )
+                gone += [direct_image_key(owner_id, image_id) for image_id in images]
                 held_controls = await connection.execute(
                     select(controls.c.id, controls.c.document).where(
                         controls.c.owner_id == owner_id
@@ -2859,7 +2917,9 @@ class SqlJobStore:
         :func:`key_parts` can give stays, because the service never writes
         one. Then it finds the keys that the rows of the listed job IDs keep
         (:meth:`_kept_keys`), the keys that the rows of the listed Owner File
-        IDs keep (:meth:`_kept_file_keys`) and the keys that the rows of the
+        IDs keep (:meth:`_kept_file_keys`), the keys that the rows of the
+        listed direct image IDs keep (:meth:`_kept_image_keys`) and the keys
+        that the rows of the
         listed Control IDs keep (:meth:`_kept_evidence_keys`). A row keeps a
         key only under its own owner ID. The sweep deletes each other listed
         key, one at a time, until ``stop`` is set.
@@ -2876,11 +2936,15 @@ class SqlJobStore:
                 partials.append(key)
         job_ids = {parts.job_id for _, parts in listed if isinstance(parts, JobKey)}
         file_ids = {parts.file_id for _, parts in listed if isinstance(parts, FileKey)}
+        image_ids = {
+            parts.image_id for _, parts in listed if isinstance(parts, DirectImageKey)
+        }
         control_ids = {
             parts.control_id for _, parts in listed if isinstance(parts, ControlKey)
         }
         kept = await self._kept_keys(sorted(job_ids))
         kept |= await self._kept_file_keys(sorted(file_ids))
+        kept |= await self._kept_image_keys(sorted(image_ids))
         kept |= await self._kept_evidence_keys(sorted(control_ids))
         removed = 0
         for key in [*partials, *(key for key, _ in listed if key not in kept)]:
@@ -2904,6 +2968,21 @@ class SqlJobStore:
                     for row in rows
                     for file in _document(row.document).evidence
                 )
+        return kept
+
+    async def _kept_image_keys(self, image_ids: Sequence[str]) -> set[str]:
+        """The key of each direct image object that a row of ``image_ids``
+        names, under the row's own owner ID, as :meth:`_kept_file_keys`
+        reads the Owner Files."""
+        query = select(direct_images.c.id, direct_images.c.owner_id)
+        kept: set[str] = set()
+        async with self._transaction() as connection:
+            for start in range(0, len(image_ids), _ID_BATCH):
+                batch = image_ids[start : start + _ID_BATCH]
+                rows = await connection.execute(
+                    query.where(direct_images.c.id.in_(batch))
+                )
+                kept.update(direct_image_key(row.owner_id, row.id) for row in rows)
         return kept
 
     async def _kept_file_keys(self, file_ids: Sequence[str]) -> set[str]:
@@ -3476,8 +3555,10 @@ class SqlJobStore:
         return removed.rowcount == 1
 
     async def sweep_readings(self, now: datetime) -> int:
-        """Delete each direct upload's reading row that is past its lifetime
-        at ``now``, and give how many."""
+        """Delete each direct upload's reading row and each direct image
+        that is past its lifetime at ``now``, then the object of each image,
+        and give how many rows went. An object whose delete fails stays for
+        the orphan sweep."""
         before = now - DIRECT_READING_LIFETIME
         async with self._transaction(writes=True) as connection:
             removed = await connection.execute(
@@ -3486,7 +3567,46 @@ class SqlJobStore:
                     readings.c.created_at <= before,
                 )
             )
-        return removed.rowcount
+            old = direct_images.c.created_at <= before
+            images = (
+                await connection.execute(
+                    select(direct_images.c.id, direct_images.c.owner_id).where(old)
+                )
+            ).all()
+            await connection.execute(delete(direct_images).where(old))
+        await self._remove([direct_image_key(row.owner_id, row.id) for row in images])
+        return removed.rowcount + len(images)
+
+    async def _reading_admission(
+        self,
+        connection: AsyncConnection,
+        owner_id: str,
+        tokens: int,
+        budget: BudgetPolicy,
+        *,
+        lock: bool,
+    ) -> Admission:
+        """Whether the owner's token window takes a reading of ``tokens``:
+        **the one rule of a reading's window**, which the check before the
+        decode of an upload and the reservation of a reading both read."""
+        override = await _limits_of(connection, owner_id, lock=lock)
+        if override is None:
+            return Admission(outcome="account_disabled", active=0)
+        budget = override.budget(budget)
+        held, other_tokens = await self._window(
+            connection, owner_id, budget.window_start()
+        )
+        return check_tokens(tokens, held, other_tokens=other_tokens, budget=budget)
+
+    async def reading_window(
+        self, owner_id: str, tokens: int, *, budget: BudgetPolicy
+    ) -> Admission:
+        """Check ``tokens`` against the owner's token window, and keep no
+        row."""
+        async with self._transaction() as connection:
+            return await self._reading_admission(
+                connection, owner_id, tokens, budget, lock=False
+            )
 
     async def reserve_reading(
         self, reading_id: str, owner_id: str, tokens: int, *, budget: BudgetPolicy
@@ -3497,20 +3617,167 @@ class SqlJobStore:
             await self._admission_lock(connection)
             if await connection.scalar(_held(reading_id)) is not None:
                 return Admission(outcome="duplicate", active=0)
-            override = await _limits_of(connection, owner_id, lock=True)
-            if override is None:
-                return Admission(outcome="account_disabled", active=0)
-            budget = override.budget(budget)
-            held, other_tokens = await self._window(
-                connection, owner_id, budget.window_start()
-            )
-            admission = check_tokens(
-                tokens, held, other_tokens=other_tokens, budget=budget
+            admission = await self._reading_admission(
+                connection, owner_id, tokens, budget, lock=True
             )
             if admission.outcome == "admitted":
                 row = reading_usage(reading_id, owner_id, tokens)
                 await connection.execute(insert(usage_rows).values(asdict(row)))
         return admission
+
+    async def add_direct_image(
+        self, image: DirectImage, png: bytes, *, limit: int
+    ) -> Literal["added", "over_limit"]:
+        """Keep the direct image ``image`` and its decoded PNG ``png``. The
+        object goes first. The count of the owner's direct images within
+        their lifetime and the insert run under the owner's lock, so an owner
+        holds no more than ``limit``; the object goes again where the insert
+        is refused or raises."""
+        if image.sha256 != object_digest(png):
+            raise ValueError(f"image {image.id} holds another digest than its PNG")
+        key = direct_image_key(image.owner_id, image.id)
+        await self._objects.put(key, png)
+        owned = (
+            direct_images.c.owner_id == image.owner_id,
+            direct_images.c.created_at > image.created_at - DIRECT_READING_LIFETIME,
+        )
+        try:
+            async with self._transaction(writes=True) as connection:
+                await self._owner_lock(connection, image.owner_id)
+                await _owner_held(connection, image.owner_id)
+                count = select(func.count()).select_from(direct_images).where(*owned)
+                if (await connection.scalar(count) or 0) >= limit:
+                    outcome: Literal["added", "over_limit"] = "over_limit"
+                else:
+                    await connection.execute(
+                        insert(direct_images).values(
+                            id=image.id,
+                            owner_id=image.owner_id,
+                            name=image.name,
+                            sha256=image.sha256,
+                            source_width=image.source_size.width,
+                            source_height=image.source_size.height,
+                            created_at=image.created_at,
+                            failure=image.failure,
+                        )
+                    )
+                    outcome = "added"
+        except BaseException:
+            await self._remove([key])
+            raise
+        if outcome != "added":
+            await self._remove([key])
+        return outcome
+
+    async def direct_image(
+        self, image_id: str, owner_id: str, now: datetime
+    ) -> DirectImage | None:
+        """The owner's direct image ``image_id``, with no read of its PNG, or
+        ``None``: also for another owner's image and an image past its
+        lifetime at ``now``."""
+        async with self._transaction() as connection:
+            found = (
+                await connection.execute(
+                    select(direct_images).where(
+                        direct_images.c.id == image_id,
+                        direct_images.c.owner_id == owner_id,
+                    )
+                )
+            ).one_or_none()
+        if found is None:
+            return None
+        image = _direct_image(dict(found._mapping))
+        return None if image.expired(now) else image
+
+    async def direct_image_png(
+        self, image_id: str, owner_id: str, now: datetime
+    ) -> tuple[DirectImage, bytes] | None:
+        """The owner's direct image and its PNG, checked against the row's
+        digest, or ``None`` as :meth:`direct_image` gives it."""
+        image = await self.direct_image(image_id, owner_id, now)
+        if image is None:
+            return None
+        data = await self._objects.get(direct_image_key(owner_id, image_id))
+        if data is None and await self.direct_image(image_id, owner_id, now) is None:
+            # A remove deleted the row after this read found it.
+            return None
+        if data is None or not hmac.compare_digest(object_digest(data), image.sha256):
+            logger.error(
+                "direct image %s of owner %s: its object is missing or fails its"
+                " digest check",
+                image_id,
+                owner_id,
+            )
+            raise CorruptObject(image_id)
+        return image, data
+
+    async def fail_direct_image(
+        self, image_id: str, owner_id: str, message: str
+    ) -> None:
+        """Keep ``message`` as the failure of the owner's direct image. A
+        removed image keeps nothing."""
+        async with self._transaction(writes=True) as connection:
+            await connection.execute(
+                update(direct_images)
+                .where(
+                    direct_images.c.id == image_id,
+                    direct_images.c.owner_id == owner_id,
+                )
+                .values(failure=message)
+            )
+
+    async def remove_direct_image(self, image_id: str, owner_id: str) -> bool:
+        """Delete the owner's direct image row, then its object. False where
+        the owner holds no such row. An object whose delete fails stays for
+        the orphan sweep."""
+        async with self._transaction(writes=True) as connection:
+            removed = await connection.execute(
+                delete(direct_images).where(
+                    direct_images.c.id == image_id,
+                    direct_images.c.owner_id == owner_id,
+                )
+            )
+        if removed.rowcount != 1:
+            return False
+        await self._remove([direct_image_key(owner_id, image_id)])
+        return True
+
+    async def file_read_failure(self, file_id: str, owner_id: str) -> str | None:
+        """The message of the failed last reading of the owned file, or
+        ``None``."""
+        async with self._transaction() as connection:
+            return await connection.scalar(
+                select(file_read_failures.c.message).where(
+                    file_read_failures.c.owner_file_id == file_id,
+                    file_read_failures.c.owner_id == owner_id,
+                )
+            )
+
+    async def set_file_read_failure(
+        self, file_id: str, owner_id: str, message: str | None
+    ) -> None:
+        """Keep ``message`` as the failure of the owned file's last reading,
+        or clear it where ``message`` is ``None``. A deleted file keeps
+        nothing."""
+        held = (
+            file_read_failures.c.owner_file_id == file_id,
+            file_read_failures.c.owner_id == owner_id,
+        )
+        async with self._transaction(writes=True) as connection:
+            await connection.execute(delete(file_read_failures).where(*held))
+            if message is None:
+                return
+            owned = await connection.scalar(
+                select(owner_files.c.id).where(
+                    owner_files.c.id == file_id, owner_files.c.owner_id == owner_id
+                )
+            )
+            if owned is not None:
+                await connection.execute(
+                    insert(file_read_failures).values(
+                        owner_file_id=file_id, owner_id=owner_id, message=message
+                    )
+                )
 
     async def settle_reading(
         self, reading_id: str, *, measured: int | None, status: JobStatus

@@ -27,7 +27,7 @@ from katra import image_reading
 from katra.binding import build_tier_adapters
 from katra.budgets import BYTES_PER_TOKEN, BudgetPolicy, tokens_of
 from katra.conformance import REFERENCE_MODELS
-from katra.image_reading import ImageModel, ReadingRefusal, read_image
+from katra.image_reading import ImageModel, ReadingRefusal, decode_upload, read_image
 from katra.image_requests import (
     IMAGE_TOKENS,
     call_tokens,
@@ -45,7 +45,7 @@ from katra.model_tiers import (
     load_model_tiers,
 )
 from katra.provider import REASK_ERRORS_MAX_BYTES, GenerationRequest
-from katra.readings import ImageRead, ReadingRow, new_reading_id
+from katra.readings import ImageRead, ReadingRow, is_reading_id, new_reading_id
 from katra.resilience import load_resilience
 from katra.retry import RefusedCompletionError, TruncatedCompletionError
 from katra.sampling import TierSampling, load_sampling
@@ -147,6 +147,22 @@ def store():
     return ReadingStore()
 
 
+class HeldModel(ScriptedModel):
+    """The scripted model, which answers only after the test releases it."""
+
+    started: threading.Event = Field(default_factory=threading.Event)
+    release: threading.Event = Field(default_factory=threading.Event)
+
+    async def generate_content_async(
+        self, llm_request: LlmRequest, stream: bool = False
+    ) -> AsyncGenerator[LlmResponse, None]:
+        self.started.set()
+        while not self.release.is_set():
+            await asyncio.sleep(0.01)
+        async for response in super().generate_content_async(llm_request, stream):
+            yield response
+
+
 class ReadingStore(InMemoryJobStore):
     """The in-memory store, with the reading rows that the ``sql`` store
     keeps."""
@@ -169,8 +185,7 @@ def _read(model: BaseLlm, store, *, selection=SELECTION, budget=BUDGET):
         reader=ImageModel(model=model, selection=selection, sampling=SAMPLING),
         store=store,
         budget=budget,
-        keep_file=None,
-        source_size=None,
+        source_size=DECODED.source_size,
     )
 
 
@@ -383,7 +398,7 @@ class TestTheReading:
         row = run(scripted(total_tokens=9_000), store)
 
         (usage,) = usage_of(store)
-        assert usage.job_id == row.id
+        assert is_reading_id(usage.job_id)
         assert usage.reserved_tokens == row.reserved_tokens
         assert row.reserved_tokens == reserved_tokens("anthropic", 16_384)
         assert (usage.measured_tokens, usage.status) == (9_000, "completed")
@@ -432,74 +447,54 @@ class TestTheReading:
         assert model.requests == []
         assert (usage.measured_tokens, usage.status) == (0, "completed")
 
-    def _upload(self, model, store, keep_file):
+    def _decode(self, store, budget=BUDGET):
+        reader = ImageModel(model=scripted(), selection=SELECTION, sampling=SAMPLING)
         return asyncio.run(
-            read_image(
+            decode_upload(
                 b"the uploaded bytes",
-                reading_id=new_reading_id(),
-                owner_id="owner-1",
-                owner_file_id=None,
-                name=None,
-                reader=ImageModel(model=model, selection=SELECTION, sampling=SAMPLING),
+                "owner-1",
+                reader=reader,
                 store=store,
-                budget=BUDGET,
-                keep_file=keep_file,
-                source_size=None,
+                budget=budget,
             )
         )
 
-    def test_a_files_upload_keeps_the_png_before_the_call(self, decode, store):
-        model = scripted()
-        kept: list[DecodedImage] = []
-
-        async def keep(image: DecodedImage) -> str:
-            assert model.requests == []
-            kept.append(image)
-            return "file-" + "a" * 32
-
-        row = self._upload(model, store, keep)
-
-        assert isinstance(row, ReadingRow)
-        assert (kept, row.owner_file_id, row.name) == (
-            [DECODED],
-            "file-" + "a" * 32,
-            None,
-        )
-
-    def test_a_files_upload_names_its_file_through_keep_file_alone(self, decode, store):
-        async def keep(_: DecodedImage) -> str:
-            return "file-" + "a" * 32
-
-        with pytest.raises(ValueError, match="keep_file alone"):
-            asyncio.run(
-                read_image(
-                    b"the uploaded bytes",
-                    reading_id=new_reading_id(),
-                    owner_id="owner-1",
-                    owner_file_id=None,
-                    name="diagram.png",
-                    reader=ImageModel(
-                        model=scripted(), selection=SELECTION, sampling=SAMPLING
-                    ),
-                    store=store,
-                    budget=BUDGET,
-                    keep_file=keep,
-                    source_size=None,
-                )
-            )
+    def test_an_upload_decode_makes_no_call_and_reserves_nothing(self, decode, store):
+        """The decode of an upload refuses a bad image at once. It reserves
+        no tokens, so no model call can follow it."""
+        assert self._decode(store) == DECODED
         assert usage_of(store) == []
+        assert image_reading._decoding == set()
 
-    def test_a_refused_file_makes_no_call_and_spends_nothing(self, decode, store):
-        model = scripted()
-        refusal = ReadingRefusal("You already have a file named “A”.", "file")
+    def test_an_upload_decode_gives_the_refusal_of_a_bad_image(
+        self, monkeypatch, store
+    ):
+        refused = ImageRefusal("HEIC images are not supported.", "heic")
+        monkeypatch.setattr(image_reading, "decode_image", lambda _: refused)
 
-        async def refuse(_: DecodedImage) -> ReadingRefusal:
-            return refusal
+        assert self._decode(store) == ReadingRefusal(refused.message, "image")
 
-        assert self._upload(model, store, refuse) == refusal
-        (usage,) = usage_of(store)
-        assert model.requests == []
-        assert (usage.measured_tokens, usage.status) == (0, "completed")
+    def test_an_upload_decode_waits_for_no_second_decode_of_an_owner(
+        self, decode, monkeypatch, store
+    ):
+        monkeypatch.setattr(image_reading, "_decoding", {"owner-1"})
+
+        outcome = self._decode(store)
+
+        assert isinstance(outcome, ReadingRefusal)
+        assert outcome.cause == "busy"
+        assert decode == []
+
+    def test_a_spent_window_decodes_no_upload(self, decode, store):
+        """An account whose token window does not take a reading decodes
+        nothing, so it cannot hold a place of the decoder pool."""
+        small = BUDGET.model_copy(update={"max_tokens_per_window": 1_000})
+
+        outcome = self._decode(store, small)
+
+        assert isinstance(outcome, ReadingRefusal)
+        assert outcome.cause == "window"
+        assert (decode, usage_of(store)) == ([], [])
 
     def test_an_owner_decodes_one_image_at_a_time(self, decode, store, monkeypatch):
         monkeypatch.setattr(image_reading, "_decoding", {"owner-1"})

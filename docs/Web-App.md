@@ -416,19 +416,31 @@ transcripts and Mermaid diagrams that you add to any of your analyses
   says why it takes no image, and `POST /workspace/files/images` refuses one. The page
   sends the name and the image's bytes as base64 in JSON. The server refuses a
   HEIC file by its first bytes and asks for a JPEG or a PNG export. It decodes
-  the image in the sandbox, keeps the decoded PNG as the file, and reads it at
-  once into a draft **Reading**, so the upload takes as long as one model call.
-  Where the reading fails, the server keeps no file, and the dialog shows the
-  reason. The answer opens the review of the new file. Cancel or Escape during
-  the read closes the dialog. The server goes on with the read, and the page
-  stays on Files. When the read ends, the page names the file in Files, or says
-  why the file is not there. Where the answer is lost, or is not a refusal with
-  the service's message, the page says, in the dialog or above the list, that it
-  does not know whether the file is in Files, and reads the list again. The list
-  shows the format "PNG image" and the state of the file's readings, with a
-  "Review" link.
-- **Review a reading.** `/files/{file_id}/reading` mounts the reading editor on
-  the file's draft, or on its confirmed reading where the file holds no draft.
+  the image in the sandbox and keeps the decoded PNG as the file. A bad image
+  fails at upload. The upload makes no model call, and the page stays on
+  Files. Cancel or Escape during the check closes the dialog. The server goes
+  on with the check. When the check ends, the page names the file in Files, or
+  says why the file is not there. Where the answer is lost, or is not a refusal
+  with the service's message, the page says, in the dialog or above the list,
+  that it does not know whether the file is in Files, and reads the list
+  again. The list shows the format "PNG image" and the state of the file's
+  readings, with a "Review" link. A file with no reading shows "Not read yet".
+- **Review a reading.** The model reads an image only when you open its
+  review. `/files/{file_id}/reading` asks
+  `GET /workspace/files/{file_id}/readings` for the state of the file's
+  reading: `unread`, `reading`, `failed` with its message, or `read`. On a
+  `unread` file, the page starts the first reading with
+  `POST /workspace/files/{file_id}/read` and shows "The model reads the
+  image" until the reading ends. A reload, or a second tab, starts no second
+  reading: the first start reads only from `unread`
+  (`START_READS` in `webapp.image_files`). A failed reading shows its reason,
+  and only "Read again" reads the image again, with
+  `POST /workspace/files/{file_id}/read-again`, which reads only an image
+  that is `unread` or `failed`. So a page that another tab made stale starts
+  no second reading. The store keeps the failure,
+  so a restart keeps this rule. The page then mounts the reading
+  editor on the file's draft, or on its confirmed reading where the file
+  holds no draft.
   The page shows no threat categories.
   The thumbnail is the PNG that `GET /workspace/files/{file_id}/image` serves. A
   click on the thumbnail pins the large image open. Escape and a click outside
@@ -436,7 +448,9 @@ transcripts and Mermaid diagrams that you add to any of your analyses
   time, so the service keeps the newest edit. An edit of a confirmed reading
   goes with its confirm. The server checks each reading again, and the page
   shows its refusal, such as an emoji in a name or a data flow that ends at a
-  trust boundary. "Read again" writes a new draft beside the confirmed reading,
+  trust boundary. "Read again" (`POST /workspace/files/{file_id}/readings`)
+  starts a reading of a file in any state but `reading`, and writes a new
+  draft beside the confirmed reading,
   and a second "Read again" replaces that draft. "Read again" discards the draft
   and its unsaved edit. "Read again" decodes the stored PNG, so the reading
   takes the size of the upload from the file, and the page still shows "shrunk
@@ -470,18 +484,28 @@ Mermaid upload, each image of the direct upload, and each image from Files.
 other sources of the form.
 
 - **The direct upload.** `POST /workspace/readings` takes the name and the
-  bytes of one image as base64, and answers `202` with the new reading ID at
-  once. The server reads the image on its own, and the form asks
-  `GET /workspace/readings/{reading_id}` for its state until the call ends.
-  One account's readings run one at a time, and an account holds at most
-  `max_sources` readings that run, wait or failed; the next upload gets a
-  `429`. The direct upload keeps no file:
-  the reading row holds the image name and lasts one day (ADR 0164).
+  bytes of one image as base64. The server refuses an account whose token
+  window does not take a reading, and decodes the image at once, so a bad
+  image fails at upload. It answers `201` with the new reading ID and the
+  state `unread`. The upload makes no model call. The form then starts the
+  reading with `POST /workspace/readings/{reading_id}/read`, and asks
+  `GET /workspace/readings/{reading_id}` for its state until the call ends:
+  `unread`, `reading`, `failed` with its message, or the reading row. A start
+  reads only from `unread`, so a second start reads nothing.
+  `POST /workspace/readings/{reading_id}/read-again` reads a failed image
+  again. The store keeps the decoded image as an object, and its state, until
+  its reading writes a row, so a restart keeps it. One
+  account's readings run one at a time, and an account holds at most
+  `max_sources` images that are stored, read, wait or failed; the next upload
+  gets a `429`. A stored image or a failure goes after one day. The direct
+  upload keeps no file: the reading row holds the image name and lasts one
+  day (ADR 0164).
 - **The states.** Each image row shows *Reading*, *Failed* with the reason,
   *Review* or *Confirmed*. An image over 10 MB gets a *Failed* row with the
   size refusal, and the page sends nothing. A Files image enters the list
   with the state of its Files reading; with a draft and a confirmed reading,
-  the form uses the confirmed one.
+  the form uses the confirmed one. A Files image with no reading shows
+  *Failed*, and the line says to open its review in Files.
 - **The review.** "Review" opens the reading editor under the list, one row at
   a time and in any order. "Open" opens a confirmed row again. The edits and
   the confirm of a direct row go to `PUT /workspace/readings/{reading_id}` and
@@ -510,8 +534,8 @@ other sources of the form.
   next reading of the account starts; where that
   delete fails, the row stays until the sweep of its lifetime. Remove never
   deletes an Owner File or its readings.
-- **A busy decode.** An account decodes one image at a time. A reading of the
-  form that starts while a Files upload or a "Read again" of the same account
+- **A busy decode.** An account decodes one image at a time. An upload or a
+  reading that starts while another upload or reading of the same account
   decodes waits and tries again, for half again the longest decode
   (`BUSY_TRIES`, `BUSY_WAIT_SECONDS`, `DECODE_TIMEOUT_SECONDS`). A try that
   meets the refusal spends nothing.
