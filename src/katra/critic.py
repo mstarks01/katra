@@ -43,6 +43,7 @@ from collections.abc import Collection, Iterable, Mapping, Sequence
 from typing import Any, NamedTuple, get_args
 
 from katra.assertions import AssertionCatalog
+from katra.characters import quotable
 from katra.claims import (
     ASSERTION_GROUNDS,
     SUBJECT_MAX_CHARS,
@@ -76,7 +77,6 @@ from katra.open_facts import element_names, place_words, places_words
 from katra.question_kinds import parse_question_kind
 from katra.question_lines import PLACEHOLDER, SYSTEM_WORDS, QuestionLine
 from katra.references import snap
-from katra.sources import quotable
 from katra.system_model import ModelIndex, SystemModel, attribute_names
 
 # Most severe first — the order a graded framework's ``claims`` array carries.
@@ -375,7 +375,7 @@ def _refused_text_issues(rulings: Iterable[Ruling]) -> list[UnreconciledRuling]:
 def _judged_text(ruling: Ruling) -> dict[str, Any]:
     """``ruling`` as JSON, with each character the free-text rule refuses
     taken out of each ``related_unknowns`` subject that
-    :func:`~katra.sources.quotable` refuses.
+    :func:`~katra.characters.quotable` refuses.
 
     :func:`_unresolved_unknown_ref_issues` names those characters, so one
     character gives one problem, and the address search still reads the

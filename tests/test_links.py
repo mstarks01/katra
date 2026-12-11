@@ -27,6 +27,7 @@ from katra.assertions import (
     answers_of,
 )
 from katra.candidates import generate_candidates
+from katra.characters import quotable
 from katra.engine import EngineInputError
 from katra.fact_answers import STORED, FactAnswer, fact_line
 from katra.frameworks import PACKAGES
@@ -41,7 +42,7 @@ from katra.links import (
     link_questions,
     with_link_answers,
 )
-from katra.sources import Source, quotable
+from katra.sources import Source
 from katra.system_model import make_element_id
 from tests import test_webapp
 from tests.factories import TOKENS, memory_store, valid_model

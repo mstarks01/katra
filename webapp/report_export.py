@@ -24,6 +24,7 @@ from types import MappingProxyType
 from typing import Any, Literal
 
 from katra import Report
+from katra.characters import visible
 from katra.claims import (
     REJECTION_MEANINGS,
     VERDICT_LABELS,
@@ -50,7 +51,6 @@ from katra.report_marks import (
     unbased_line,
     unverified_by_claim,
 )
-from katra.visible_text import visible
 
 #: The characters that start Markdown markup or an HTML tag inline.
 _MARKUP = re.compile(r"([\\`*_\[\]<>#|!~&])")
@@ -63,7 +63,7 @@ _AUTOLINK = re.compile(r"(?i):(?=//)|(?<=www)\.|@")
 
 def _text(value: str) -> str:
     """``value`` on one line in its visible form
-    (:func:`~katra.visible_text.visible`), with each character that starts
+    (:func:`~katra.characters.visible`), with each character that starts
     markup or an autolink escaped."""
     escaped = _MARKUP.sub(r"\\\1", " ".join(visible(value).split()))
     return _AUTOLINK.sub(lambda found: "\\" + found.group(0), escaped)
@@ -279,7 +279,7 @@ def judgement_cells(claim: Claim) -> dict[JudgementField, str]:
 
 
 def _cell(value: str) -> str:
-    """``value`` in its visible form (:func:`~katra.visible_text.visible`),
+    """``value`` in its visible form (:func:`~katra.characters.visible`),
     as a spreadsheet shows it as text, never as a formula."""
     return _FORMULA_START.sub("'", visible(value))
 

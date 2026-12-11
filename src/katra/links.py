@@ -52,6 +52,7 @@ from katra.assertions import (
     settled,
     subjects_of,
 )
+from katra.characters import plain_name
 from katra.claims import UnknownKey
 from katra.fact_answers import (
     FactAnswer,
@@ -64,7 +65,7 @@ from katra.fact_answers import (
 )
 from katra.fact_writes import check_fact_answers, fact_rows
 from katra.grounding import normalize
-from katra.sources import ANSWERS_LABEL, Source, plain_name, text_digest
+from katra.sources import ANSWERS_LABEL, Source, text_digest
 from katra.system_model import (
     ELEMENT_ID_MAX_CHARS,
     PLAIN_ID_RE,

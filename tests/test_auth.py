@@ -22,9 +22,9 @@ from katra.auth import (
     SourceVerifier,
     _CooldownSigningKeyClient,
 )
+from katra.characters import plain_name
 from katra.principals import Identity
 from katra.source_requests import SourceRequests
-from katra.sources import plain_name
 
 ISSUER = "https://idp.example.com"
 AUDIENCE = "katra"

@@ -20,6 +20,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from types import MappingProxyType
 
+from katra.characters import quotable
 from katra.frameworks import FrameworkPackageError
 from katra.frameworks.asvs.catalog import REQUIREMENTS
 from katra.free_text import free_text_fault
@@ -31,7 +32,6 @@ from katra.question_lines import (
     FollowUp,
     QuestionLine,
 )
-from katra.sources import quotable
 
 __all__ = ["QUESTION_LINES", "line_of"]
 

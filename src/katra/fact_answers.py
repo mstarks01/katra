@@ -67,6 +67,12 @@ from katra.assertions import (
     place_identity,
 )
 from katra.capabilities import CAPABILITIES
+from katra.characters import (
+    REFUSED_CHARACTER_KINDS,
+    plain_name,
+    quotable,
+    refused_in_a_name,
+)
 from katra.claims import (
     UNKNOWN_KEY_FIELDS,
     Spelling,
@@ -77,7 +83,7 @@ from katra.grounding import normalize
 from katra.open_facts import element_names, label_of, routed
 from katra.parsing import table_entry
 from katra.question_kinds import QUESTION_KINDS, Facet, parse_question_kind
-from katra.sources import ANSWERS_LABEL, plain_name, quotable, refused_in_a_name
+from katra.sources import ANSWERS_LABEL
 from katra.system_model import (
     ABSENT_WORD,
     ElementControl,
@@ -281,7 +287,7 @@ class FactAnswer(BaseModel):
         Two keys that differ only in a part nobody reads name one fact, and
         :func:`merged_facts` would keep both. A key that
         uses more than one spelling is left as sent, for the check to refuse.
-        A submission's subject must be :func:`~katra.sources.quotable`;
+        A submission's subject must be :func:`~katra.characters.quotable`;
         an answer read back keeps its subject, which :func:`fact_line` folds.
         """
         if not isinstance(key, list | tuple) or len(key) != len(UNKNOWN_KEY_FIELDS):
@@ -298,7 +304,7 @@ class FactAnswer(BaseModel):
                 if not (read_back(info) or quotable(ref.subject)):
                     raise ValueError(
                         "a subject is one line, with no double quote and no"
-                        " control, formatting, invisible or emoji character"
+                        f" {REFUSED_CHARACTER_KINDS} character"
                     )
                 read = {"subject": ref.subject}
             case ("capability",):
@@ -497,11 +503,11 @@ def control_line(name: str, fact: FactAnswer) -> str:
 def _phrase(value: str) -> str:
     """``value`` as a phrase that its double quotes hold on one line.
 
-    A submission's key admits only a :func:`~katra.sources.quotable`
+    A submission's key admits only a :func:`~katra.characters.quotable`
     subject, and this returns it unchanged. An answer read back under
     :data:`STORED` keeps the subject it holds, which an earlier rule admitted.
     This folds such a value's line breaks into spaces, drops each character
-    that :func:`~katra.sources.refused_in_a_name` refuses, and writes each
+    that :func:`~katra.characters.refused_in_a_name` refuses, and writes each
     double quote as a single quote, so the line says what its key says.
     """
     if quotable(value):

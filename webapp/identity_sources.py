@@ -58,6 +58,7 @@ from katra.account_model import (
 from katra.account_tables import AccountTables
 from katra.audit import SERVICE, AuditEntry, emit
 from katra.authorization import caller_of
+from katra.characters import plain_name
 from katra.identity_sources import SourceRefusal
 from katra.login_records import OidcStart
 from katra.secret_key import (
@@ -72,7 +73,6 @@ from katra.secret_key import (
     key_not_made,
 )
 from katra.source_requests import SourceRequests
-from katra.sources import plain_name
 from webapp import oidc
 from webapp.accounts_page import NO_ADMINISTRATOR_LEFT, answer_change
 from webapp.client_files import read_client_file

@@ -35,8 +35,8 @@ from evals.harness.bundle import REPORTS_SUFFIX
 from evals.harness.reference import CASE_FILES, MUST_FIND
 from evals.harness.roster import STANDINGS
 from katra.assertions import QUALIFIED_SPELLING, UNKNOWN
+from katra.characters import FORMATTING_CATEGORIES
 from katra.claims import ATTRIBUTE_GROUNDS
-from katra.sources import FORMATTING_CATEGORIES
 from katra.system_model import (
     CONTROL_FIELDS,
     Element,
@@ -507,7 +507,7 @@ def test_the_constant_interpolation_scan_finds_one_when_there_is_one(tmp_path):
 #: itself the second spelling it exists to forbid.
 OWNED_VOCABULARIES: dict[str, frozenset[str]] = {
     "src/katra/claims.py": ATTRIBUTE_GROUNDS,
-    "src/katra/sources.py": FORMATTING_CATEGORIES,
+    "src/katra/characters.py": FORMATTING_CATEGORIES,
     "evals/harness/roster.py": STANDINGS,
     "evals/harness/reference.py": frozenset(CASE_FILES),
 }

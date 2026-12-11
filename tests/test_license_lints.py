@@ -179,7 +179,7 @@ THIRD_PARTY: dict[str, ThirdPartyWork] = {
         files_carry="Unicode-3.0",
         governed=("src/katra/emoji-data.txt",),
         # Code-point data and comment lines; this repo quotes none of them
-        # anywhere else, and `tests/test_emoji.py` holds the file to its digest.
+        # anywhere else, and `tests/test_characters.py` holds the file to its digest.
         upstream_text=None,
     ),
     "axe-core 4.14.1": ThirdPartyWork(

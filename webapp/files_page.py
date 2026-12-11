@@ -12,7 +12,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, Response
 from pydantic import BaseModel, ConfigDict
 
 from katra.authorization import granted_owner
-from katra.emoji import without_emoji
+from katra.characters import without_emoji
 from katra.errors import refusal_text
 from katra.jobs import WorkStore
 from katra.owner_files import (
@@ -182,7 +182,7 @@ def add_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
     @app.post("/workspace/files")
     async def upload_file(request: Request) -> Response:
         """Keep an uploaded file in the caller's Files, with each emoji
-        removed (:func:`~katra.emoji.without_emoji`). The answer counts the
+        removed (:func:`~katra.characters.without_emoji`). The answer counts the
         emoji in ``removed_emoji``."""
         current = cell.read()
         upload = await model_body(

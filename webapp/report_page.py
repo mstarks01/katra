@@ -32,6 +32,7 @@ from katra.authorization import (
     scoped_permission,
 )
 from katra.brand import Brand
+from katra.characters import visible_values
 from katra.claims import (
     SETTLED_UNRECONCILED_KINDS,
     UNIT_VERDICT_WORDS,
@@ -84,7 +85,6 @@ from katra.report_marks import (
 )
 from katra.sources import ANSWERS_LABEL
 from katra.system_model import ELEMENT_TYPE_NOUNS
-from katra.visible_text import visible_values
 from webapp.cell import Cell
 from webapp.login import RecentLoginFields, recent_login_fields, shown
 from webapp.page import (
@@ -169,7 +169,7 @@ def unit_rows(report: Report) -> dict[str, list[dict[str, str]]]:
 
 def _page_json(value: object) -> str:
     """``value`` as :func:`~webapp.page.script_json` writes it, with each
-    string :func:`~katra.visible_text.visible`."""
+    string :func:`~katra.characters.visible`."""
     return script_json(visible_values(value))
 
 
@@ -213,8 +213,8 @@ def render_report(
     :func:`~webapp.page.script_json`, the same function every other value
     landing in a script block goes through, rather than through a rule this
     file keeps for itself. Each string of a payload that the page only shows
-    goes through :func:`~katra.visible_text.visible` first, so the page shows
-    each character of :data:`~katra.visible_text.SHOWN_AS_CODE_POINT`, such
+    goes through :func:`~katra.characters.visible` first, so the page shows
+    each character of :data:`~katra.characters.SHOWN_AS_CODE_POINT`, such
     as an invisible character or an emoji, as its code point.
     The questions and the answers stay exact, because the page posts their
     values back to the answer and correction routes.

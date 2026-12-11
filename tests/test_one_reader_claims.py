@@ -190,7 +190,7 @@ UNGUARDED_CLAIMS: dict[Site, str] = dict.fromkeys(
         ("src/katra/open_facts.py", "gaps"),
         ("src/katra/pipeline.py", "entry_of"),
         ("src/katra/report_conditions.py", "corrected_findings"),
-        ("src/katra/sources.py", "plain_name"),
+        ("src/katra/characters.py", "plain_name"),
         ("src/katra/settings_variables.py", "secret_vars"),
         ("src/katra/system_model.py", "capability_facts"),
         ("src/katra/vendors.py", "litellm_provider"),

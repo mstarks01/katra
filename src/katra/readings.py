@@ -46,7 +46,7 @@ from uuid import uuid4
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 
-from katra.emoji import without_emoji
+from katra.characters import without_emoji
 from katra.model_size import MAX_ELEMENTS
 from katra.parsing import Sha256Hex
 
