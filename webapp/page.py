@@ -72,10 +72,6 @@ LOGO_PATH = "/brand/logo"
 #: The path of the tab icon of each side in :data:`~katra.brand.ICON_SIDES`.
 ICON_PATHS = {side: f"/brand/icon-{side}" for side in ICON_SIDES}
 
-#: The ``rel`` of the link to the tab icon of each side: the browser tab, and
-#: the icon of a phone's home screen.
-_ICON_RELS = {32: "icon", 180: "apple-touch-icon"}
-
 #: Every template carries this in each inline ``<style>`` and ``<script>`` tag.
 #: A block added later without one simply stops running rather than running
 #: unauthorised.
@@ -272,7 +268,7 @@ def icon_links(logo: Logo) -> str:
     """The ``<link>`` elements of the tab icons of ``logo``: the 32 px
     icon of the tab and the 180 px icon of a phone's home screen."""
     return "".join(
-        f'<link rel="{_ICON_RELS[side]}" type="image/png" sizes="{side}x{side}"'
+        f'<link rel="{ICON_SIDES[side]}" type="image/png" sizes="{side}x{side}"'
         f' href="{logo_url(path, logo)}">'
         for side, path in ICON_PATHS.items()
     )
@@ -343,8 +339,12 @@ def render(
 
 def brand_of(request: Request) -> Brand:
     """The **Brand** that the cell of the web app that serves ``request``
-    holds."""
-    brand: Brand = request.app.state.cell.brand
+    holds. The first call of a request reads the cell and keeps the Brand on
+    the request, so each part of one page reads the same Brand, also where a
+    save swaps the cell between two parts."""
+    if not hasattr(request.state, "brand"):
+        request.state.brand = request.app.state.cell.brand
+    brand: Brand = request.state.brand
     return brand
 
 

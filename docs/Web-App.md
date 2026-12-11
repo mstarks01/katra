@@ -1447,8 +1447,10 @@ and the parts of each section, and each setting names its part.
   `rel="icon"` and `/brand/icon-180` as `rel="apple-touch-icon"`. The image
   decoder makes each icon in its sandbox from the stored PNG: it fits the logo
   in a transparent square and centres it. The app keeps the icons of the
-  current logo, so the decoder runs once for each logo. The icon routes answer
-  with the headers of `/brand/logo`. Each URL of the logo and the icons holds
+  current logo, so the decoder runs once for each logo and side. The icon
+  routes answer with the headers of `/brand/logo`, and the ETag of an icon is
+  the SHA-256 of the icon. A route answers 404 where no logo is set or the
+  decoder makes no icon. Each URL of the logo and the icons holds
   the start of the logo digest in `?v=`, because a browser keeps a tab icon by
   its URL apart from the HTTP cache. With no logo, a page links no icon.
 - **Environment** lists the job storage settings and the network settings in

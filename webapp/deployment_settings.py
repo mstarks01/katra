@@ -5,6 +5,7 @@ save and its reset of the lost secrets (ADRs 0093, 0150, 0153)."""
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import logging
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from contextlib import suppress
@@ -476,18 +477,15 @@ def last_changes(records: Iterable[AuditRow]) -> dict[str, AuditRow]:
     return latest
 
 
-def brand_png(request: Request, served: tuple[bytes, str] | None) -> Response:
-    """The PNG of a brand route: a PNG of the image decoder and the digest of
-    the logo that it comes from, or ``None`` for a 404.
+def brand_png(request: Request, png: bytes, digest: str) -> Response:
+    """The answer of a brand route: ``png``, a PNG of the image decoder, and
+    ``digest``, its SHA-256 as hex.
 
     The answer is ``image/png`` with ``nosniff`` and a policy that allows
-    nothing. The ETag is the SHA-256 of the logo, so a browser asks again at
-    each use and gets a 304 while the logo stays. The login pages show the
-    brand, so each brand route is public.
+    nothing. The ETag is ``digest``, so a browser asks again at each use and
+    gets a 304 while the PNG stays. The login pages show the brand, so each
+    brand route is public.
     """
-    if served is None:
-        return json_message(404, "No logo is set.")
-    png, digest = served
     etag = f'"{digest}"'
     headers = {
         "ETag": etag,
@@ -645,21 +643,25 @@ def add_settings_routes(
         uploaded file (:func:`brand_png`). The cell holds the logo; the
         settings reach it through :meth:`DeploymentSettings.brand`."""
         logo = settings.brand().logo
-        return brand_png(request, None if logo is None else (logo.png, logo.digest))
+        if logo is None:
+            return json_message(404, "No logo is set.")
+        return brand_png(request, logo.png, logo.digest)
 
     def add_icon_route(side: int, path: str) -> None:
         @app.get(path, name=f"brand_icon_{side}")
         async def brand_icon(request: Request) -> Response:
             """The tab icon of ``side`` pixels of the stored logo
             (:func:`~katra.brand.logo_icon`), which the decoder makes off the
-            event loop, once for each logo (:func:`brand_png`)."""
+            event loop, once for each logo and side (:func:`brand_png`). The
+            ETag is the SHA-256 of the icon, so a new icon of the same logo
+            is a new ETag."""
             logo = settings.brand().logo
-            icon = (
-                None if logo is None else await asyncio.to_thread(logo_icon, logo, side)
-            )
-            return brand_png(
-                request, None if logo is None or icon is None else (icon, logo.digest)
-            )
+            if logo is None:
+                return json_message(404, "No logo is set.")
+            icon = await asyncio.to_thread(logo_icon, logo, side)
+            if icon is None:
+                return json_message(404, "The tab icon is not available.")
+            return brand_png(request, icon, hashlib.sha256(icon).hexdigest())
 
     for side, path in ICON_PATHS.items():
         add_icon_route(side, path)

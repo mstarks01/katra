@@ -9,6 +9,7 @@ true of every page.
 from __future__ import annotations
 
 import json
+from types import SimpleNamespace
 
 import pytest
 
@@ -20,6 +21,7 @@ from webapp.page import (
     Grants,
     MissingPlaceholder,
     brand_mark,
+    brand_of,
     escape,
     render,
     script_json,
@@ -224,6 +226,21 @@ class TestTheBrand:
 
         assert "<link" not in page.html
         assert "img-src" not in page.csp
+
+
+def test_each_part_of_one_request_reads_the_same_brand():
+    """A save that swaps the cell between two parts of one page does not
+    change the Brand of that page."""
+    first, second = Brand("First", None), Brand("Second", None)
+    cell = SimpleNamespace(brand=first)
+    request = SimpleNamespace(
+        app=SimpleNamespace(state=SimpleNamespace(cell=cell)), state=SimpleNamespace()
+    )
+
+    before = brand_of(request)
+    cell.brand = second
+
+    assert brand_of(request) is before is first
 
 
 class TestTheBrandMark:

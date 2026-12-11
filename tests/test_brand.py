@@ -32,6 +32,7 @@ from katra.brand import (
     name_refusal,
     read_brand,
 )
+from katra.images import ImageDecoderMissing
 from tests.image_checks import png_chunk
 from tests.test_image_decoder import _alpha, _chunks, _made, _png
 from tests.test_settings_save import (
@@ -410,7 +411,9 @@ class TestTheTabIcons:
         assert _alpha(served.content, 0, 0) == 0
         assert served.headers["content-type"] == "image/png"
         assert served.headers["x-content-type-options"] == "nosniff"
-        assert served.headers["etag"] == f'"{logo.digest}"'
+        assert served.headers["etag"] == (
+            f'"{hashlib.sha256(served.content).hexdigest()}"'
+        )
         assert served.headers["cache-control"] == "no-cache"
         assert served.headers["content-security-policy"] == "default-src 'none'"
         assert again.status_code == 304
@@ -419,7 +422,26 @@ class TestTheTabIcons:
     def test_no_logo_is_a_404(self, tmp_path, side):
         app = App(tmp_path)
 
-        assert app.client.get(f"/brand/icon-{side}").status_code == 404
+        answer = app.client.get(f"/brand/icon-{side}")
+
+        assert (answer.status_code, answer.json()) == (
+            404,
+            {"message": "No logo is set."},
+        )
+
+    def test_a_logo_with_no_icon_is_a_404_that_says_so(self, tmp_path, monkeypatch):
+        app = App(tmp_path)
+        upload(app.client, _png(128, 64))
+        monkeypatch.setattr(
+            "webapp.deployment_settings.logo_icon", lambda logo, side: None
+        )
+
+        answer = app.client.get("/brand/icon-32")
+
+        assert (answer.status_code, answer.json()) == (
+            404,
+            {"message": "The tab icon is not available."},
+        )
 
     def test_the_decoder_makes_each_icon_once_for_each_logo(self, monkeypatch):
         logo = logo_upload(_png(128, 64))
@@ -439,6 +461,25 @@ class TestTheTabIcons:
             logo_icon(logo, 180)
 
         assert runs == [32, 180]
+
+    def test_a_missing_decoder_is_kept_as_no_icon(self, monkeypatch, caplog):
+        logo = logo_upload(_png(128, 64))
+        assert isinstance(logo, Logo)
+        runs = []
+
+        def missing(data, *, square=None):
+            runs.append(square)
+            raise ImageDecoderMissing("not built")
+
+        monkeypatch.setattr(brand, "decode_image", missing)
+        brand._icon.cache_clear()
+
+        with caplog.at_level(logging.ERROR, logger="katra.brand"):
+            icons = [logo_icon(logo, 32) for _ in range(3)]
+        brand._icon.cache_clear()
+
+        assert (icons, runs) == ([None] * 3, [32])
+        assert "found no image decoder" in caplog.text
 
     def test_a_logo_the_decoder_refuses_has_no_icon(self, caplog):
         brand._icon.cache_clear()
