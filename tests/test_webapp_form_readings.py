@@ -80,7 +80,6 @@ class Form(OpenClient):
             settings=stub_settings(images=reader if reads_images else MODEL_OFF),
             carried_frameworks=CARRIED,
             tiers=tiers,
-            sampling=None,
             error=None,
         )
         app = create_app(self.startup, workspace=Workspace(store=self.store))

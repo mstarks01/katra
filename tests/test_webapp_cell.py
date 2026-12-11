@@ -109,7 +109,6 @@ def broken(tiers) -> Startup:
         settings=None,
         carried_frameworks=(),
         tiers=tiers,
-        sampling=None,
         error=ConfigError("no model"),
     )
 

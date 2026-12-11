@@ -106,7 +106,7 @@ class Builds:
             return startup
         assert startup.tiers is not None
         real, stub = startup.settings.runner_for, self.runner()
-        self.models.append(startup.tiers.tiers["base"].model)
+        self.models.append(startup.tiers.config.tiers["base"].model)
         self.runners.append(stub)
 
         def runner_for(selection, entry):

@@ -10,7 +10,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Literal
 
 from katra import ConfigError, FrameworkName
@@ -197,6 +197,22 @@ class Cell:
 
 
 @dataclass(frozen=True)
+class LoadedTiers:
+    """The Model Tiers that a Deployment loaded and the sampling of each tier.
+
+    The two come from one Deployment, so a start state holds both or neither.
+    """
+
+    config: ModelTierConfig
+    sampling: SamplingConfig
+
+    @classmethod
+    def of(cls, deployment: Deployment) -> LoadedTiers:
+        """The tiers and the sampling of ``deployment``."""
+        return cls(deployment.tiers, deployment.sampling)
+
+
+@dataclass(frozen=True)
 class Startup:
     """What starting up produced: what the app can offer, or the failure.
 
@@ -212,9 +228,8 @@ class Startup:
 
     settings: Settings | None
     carried_frameworks: tuple[FrameworkName, ...]
-    tiers: ModelTierConfig | None
-    #: The sampling of the Deployment that ``tiers`` comes from.
-    sampling: SamplingConfig | None
+    #: The tiers of the Deployment, or ``None`` where its config did not load.
+    tiers: LoadedTiers | None
     error: ConfigError | None
 
     def current(self, store: WorkStore, audiences: Restrictions) -> Current | None:
@@ -269,22 +284,15 @@ def build_startup(env: Mapping[str, str]) -> Startup:
     The bounds a job is held to are the deployment's own: the same source
     limits, budget and deadline ``/v1`` enforces.
     """
-    deployment = None
+    tiers = None
     try:
         deployment = Deployment.from_env(env)
+        tiers = LoadedTiers.of(deployment)
         deployment.runner(deployment.carried_frameworks)
         images = image_upload(deployment)
     except ConfigError as exc:
         logger.error("the Deployment did not build: %s", exc)
-        tiers = deployment.tiers if deployment is not None else None
-        sampling = deployment.sampling if deployment is not None else None
-        return Startup(
-            settings=None,
-            carried_frameworks=(),
-            tiers=tiers,
-            sampling=sampling,
-            error=exc,
-        )
+        return replace(not_built(exc), tiers=tiers)
     return Startup(
         settings=Settings(
             runner_for=deployment.runner,
@@ -300,8 +308,7 @@ def build_startup(env: Mapping[str, str]) -> Startup:
             gate=deployment.gate,
         ),
         carried_frameworks=deployment.carried_frameworks,
-        tiers=deployment.tiers,
-        sampling=deployment.sampling,
+        tiers=tiers,
         error=None,
     )
 
@@ -331,6 +338,4 @@ def image_upload(deployment: Deployment) -> ImageModel | ImagesOff:
 
 def not_built(error: ConfigError | None) -> Startup:
     """The start state of a cell that holds no Deployment."""
-    return Startup(
-        settings=None, carried_frameworks=(), tiers=None, sampling=None, error=error
-    )
+    return Startup(settings=None, carried_frameworks=(), tiers=None, error=error)

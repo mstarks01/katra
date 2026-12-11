@@ -464,8 +464,9 @@ def fact_client():
     from katra.deployment import Deployment
     from tests.test_webapp import TEST_TIER_ENV
     from tests.test_webapp_questions import seeded_client
+    from webapp.cell import LoadedTiers
 
-    tiers = Deployment.from_env(env=TEST_TIER_ENV).tiers
+    tiers = LoadedTiers.of(Deployment.from_env(env=TEST_TIER_ENV))
     return seeded_client(tiers, catalog=False)
 
 
