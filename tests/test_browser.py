@@ -32,7 +32,7 @@ import pytest
 
 from katra.assertions import ABSENT, Assertion, AssertionCatalog, Subject
 from katra.basis import unbased_attributes
-from katra.brand import DEFAULT_NAME
+from katra.brand import DEFAULT_BRAND, DEFAULT_NAME
 from katra.frameworks import PACKAGES
 from katra.jobs import Checkpoint, PipelineAwaiting, PipelineCompleted
 from katra.owner_files import NOT_UTF_8
@@ -2337,6 +2337,119 @@ def test_each_page_shows_the_brand_name_and_never_katra(browser, tmp_path):
     assert banner.startswith(f"{_BRAND} is not ready.")
 
 
+def logo_app(directory, width: int, height: int, **process: str):
+    """The settings app of a ready Deployment whose store holds a logo of
+    ``width`` × ``height`` px, made by the image decoder."""
+    from katra.brand import LOGO_ROW, Logo, logo_upload, logo_value
+    from tests.test_image_decoder import _png
+    from tests.test_settings_env import TEST_KEYS, hand_written, settings_app
+
+    logo = logo_upload(_png(width, height))
+    assert isinstance(logo, Logo), logo
+    rows = hand_written(
+        KATRA_MODEL_STRONG_VENDOR="anthropic",
+        KATRA_MODEL_STRONG_MODEL="claude-opus-5",
+    )
+    return settings_app(
+        directory, {**rows, LOGO_ROW: logo_value(logo)}, TEST_KEYS, **process
+    )
+
+
+def _box(page, selector: str) -> tuple[int, int]:
+    """The rendered width and height of ``selector``, in whole pixels."""
+    box = page.locator(selector).bounding_box()
+    assert box is not None, selector
+    return round(box["width"]), round(box["height"])
+
+
+def _png_size(data: bytes) -> tuple[int, int]:
+    """The width and the height that the header of a PNG states."""
+    assert data.startswith(b"\x89PNG\r\n\x1a\n")
+    return int.from_bytes(data[16:20]), int.from_bytes(data[20:24])
+
+
+def test_the_sidebar_shows_the_logo_and_each_page_links_its_tab_icons(
+    browser, tmp_path
+):
+    """With a logo stored, the link home of the sidebar shows it 32 px tall
+    with its ratio and the brand name as its ``alt``, and the folded sidebar
+    keeps it inside its width (#2725). Each page, the login page too, links
+    the tab icon of 32 px and the home-screen icon of 180 px, and each link
+    answers a square PNG of its size."""
+    app, _ = logo_app(tmp_path, 128, 64, KATRA_BRAND_NAME=_BRAND)
+    icons = {}
+    for url in serve(app):
+        page, errors = opened(browser, url + "/")
+        page.wait_for_load_state("load")
+        logo = page.locator("a.brand img.brand-logo")
+        alt = logo.get_attribute("alt")
+        loaded = logo.evaluate("(img) => img.complete && img.naturalHeight")
+        open_box = _box(page, "a.brand img")
+        page.click("#sidebar-toggle")
+        page.wait_for_selector(".workspace.sidebar-collapsed")
+        folded_box = _box(page, "a.brand img")
+        folded_visible = logo.is_visible()
+        links = {
+            rel: page.locator(f'link[rel="{rel}"]').get_attribute("href")
+            for rel in ("icon", "apple-touch-icon")
+        }
+        for rel, href in links.items():
+            answer = page.request.get(url + href)
+            icons[rel] = (answer.status, answer.headers["content-type"], answer.body())
+        page.close()
+        login, login_errors = opened(browser, url + "/login")
+        login_links = login.locator('link[rel="icon"], link[rel="apple-touch-icon"]')
+        login_count = login_links.count()
+        login.close()
+    assert errors == login_errors == [], f"the pages raised: {errors} {login_errors}"
+    assert alt == _BRAND
+    assert loaded == 64
+    assert open_box == (64, 32)
+    assert folded_visible
+    assert folded_box[0] <= 44 and folded_box[1] == 32
+    assert login_count == 2
+    for rel, side in (("icon", 32), ("apple-touch-icon", 180)):
+        status, kind, body = icons[rel]
+        assert (status, kind) == (200, "image/png"), rel
+        assert _png_size(body) == (side, side), rel
+
+
+def test_a_wide_logo_keeps_its_ratio_inside_the_sidebar_width(browser, tmp_path):
+    """A logo of 512 × 64 px is 256 px wide at 32 px tall. The sidebar caps
+    its box at 120 px, and the image keeps its ratio inside the box."""
+    app, _ = logo_app(tmp_path, 512, 64)
+    for url in serve(app):
+        page, errors = opened(browser, url + "/")
+        page.wait_for_load_state("load")
+        box = _box(page, "a.brand img")
+        fit = page.locator("a.brand img").evaluate(
+            "(img) => getComputedStyle(img).objectFit"
+        )
+        toggle_visible = page.locator("#sidebar-toggle").is_visible()
+        page.close()
+    assert errors == []
+    assert box == (120, 32)
+    assert fit == "contain"
+    assert toggle_visible
+
+
+def test_with_no_logo_the_sidebar_keeps_the_stack_icon_and_no_icon_link(
+    browser, tmp_path
+):
+    from tests.test_settings_env import hand_written, settings_app
+
+    app, _ = settings_app(tmp_path, hand_written())
+    for url in serve(app):
+        page, errors = opened(browser, url + "/")
+        page.wait_for_load_state("load")
+        images = page.locator("a.brand img").count()
+        icon_visible = page.locator("a.brand svg").is_visible()
+        links = page.locator('link[rel="icon"], link[rel="apple-touch-icon"]').count()
+        page.close()
+    assert errors == []
+    assert (images, icon_visible, links) == (0, True, 0)
+
+
 def test_a_save_that_selects_the_models_links_to_the_analysis_form(browser, tmp_path):
     """The save that starts the engine of a new install says that Katra is
     ready, and its link opens the form of a new analysis."""
@@ -3855,7 +3968,7 @@ def _drawn(browser, report, **options):
         parent=None,
         controls=(),
         recent_login=None,
-        brand_name=DEFAULT_NAME,
+        brand=DEFAULT_BRAND,
     ).html
     page.route(
         "http://report.test/report/r1",

@@ -20,7 +20,7 @@ from katra.account_model import Role, session_timeouts
 from katra.audiences import AudienceStore
 from katra.audit import Actor, AuditEntry, AuditFilter, AuditRow, emit
 from katra.authorization import caller_of, held
-from katra.brand import LOGO_ROW, Brand, read_brand
+from katra.brand import LOGO_ROW, Brand, logo_icon, read_brand
 from katra.jobs import WorkStore
 from katra.secret_key import (
     SECRET_OLD_KEY_FILE_VAR,
@@ -38,10 +38,13 @@ from webapp.cell import Cell, Startup, not_built
 from webapp.identity_sources import report_unreadable_secrets
 from webapp.login import Access, access, count_or_refuse, recent_login_fields, shown
 from webapp.page import (
+    ICON_PATHS,
+    LOGO_PATH,
     SIDEBAR,
     THEME_SCRIPT,
     WORKSPACE_STYLE,
     Grants,
+    brand_of,
     client_scripts,
     display_name,
     json_body,
@@ -84,7 +87,7 @@ logger = logging.getLogger("webapp")
 
 #: The Settings page draws its table from the data in the page, posts the
 #: check of a save to ``/settings/check``, posts a save to ``/settings``, and
-#: shows the stored logo from ``/brand/logo``.
+#: shows the stored logo from :data:`~webapp.page.LOGO_PATH`.
 _SETTINGS_GRANTS = Grants(script=True, style=True, connect=True, image=True)
 _SETTINGS_PAGE = (Path(__file__).parent / "settings.html").read_text(encoding="utf-8")
 
@@ -473,6 +476,32 @@ def last_changes(records: Iterable[AuditRow]) -> dict[str, AuditRow]:
     return latest
 
 
+def brand_png(request: Request, served: tuple[bytes, str] | None) -> Response:
+    """The PNG of a brand route: a PNG of the image decoder and the digest of
+    the logo that it comes from, or ``None`` for a 404.
+
+    The answer is ``image/png`` with ``nosniff`` and a policy that allows
+    nothing. The ETag is the SHA-256 of the logo, so a browser asks again at
+    each use and gets a 304 while the logo stays. The login pages show the
+    brand, so each brand route is public.
+    """
+    if served is None:
+        return json_message(404, "No logo is set.")
+    png, digest = served
+    etag = f'"{digest}"'
+    headers = {
+        "ETag": etag,
+        "Cache-Control": "no-cache",
+        "Content-Security-Policy": "default-src 'none'",
+        "X-Content-Type-Options": "nosniff",
+        "Content-Disposition": "inline",
+    }
+    asked = request.headers.get("if-none-match", "")
+    if etag in (tag.strip() for tag in asked.split(",")):
+        return Response(status_code=304, headers=headers)
+    return Response(png, media_type="image/png", headers=headers)
+
+
 def _changed_by(record: AuditRow, brand_name: str) -> dict[str, str | int]:
     """The last change of a row as the page shows it: the name of the account
     as it was at the save, else its ID, else the display name ``brand_name`` as the
@@ -543,7 +572,7 @@ def add_settings_routes(
                 render(
                     _SETTINGS_PAGE,
                     _SETTINGS_GRANTS,
-                    brand_name=display_name(request),
+                    brand=brand_of(request),
                     script=client_scripts(
                         "sidebar.js",
                         "service_answer.js",
@@ -610,30 +639,30 @@ def add_settings_routes(
                     {"settings": await with_last_changes(request, data)}
                 )
 
-    @app.get("/brand/logo")
+    @app.get(LOGO_PATH)
     async def brand_logo(request: Request) -> Response:
         """The stored logo: the PNG that the image decoder wrote, never the
-        uploaded file, as ``image/png`` with ``nosniff`` and a policy that
-        allows nothing. The ETag is the SHA-256 of the PNG, so a browser asks
-        again at each use and gets a 304 while the logo stays. A 404 where no
-        logo is set. The login pages show the brand, so the route is public.
-        The cell holds the logo; the settings reach it through
-        :meth:`DeploymentSettings.brand`."""
+        uploaded file (:func:`brand_png`). The cell holds the logo; the
+        settings reach it through :meth:`DeploymentSettings.brand`."""
         logo = settings.brand().logo
-        if logo is None:
-            return json_message(404, "No logo is set.")
-        etag = f'"{logo.digest}"'
-        headers = {
-            "ETag": etag,
-            "Cache-Control": "no-cache",
-            "Content-Security-Policy": "default-src 'none'",
-            "X-Content-Type-Options": "nosniff",
-            "Content-Disposition": "inline",
-        }
-        asked = request.headers.get("if-none-match", "")
-        if etag in (tag.strip() for tag in asked.split(",")):
-            return Response(status_code=304, headers=headers)
-        return Response(logo.png, media_type="image/png", headers=headers)
+        return brand_png(request, None if logo is None else (logo.png, logo.digest))
+
+    def add_icon_route(side: int, path: str) -> None:
+        @app.get(path, name=f"brand_icon_{side}")
+        async def brand_icon(request: Request) -> Response:
+            """The tab icon of ``side`` pixels of the stored logo
+            (:func:`~katra.brand.logo_icon`), which the decoder makes off the
+            event loop, once for each logo (:func:`brand_png`)."""
+            logo = settings.brand().logo
+            icon = (
+                None if logo is None else await asyncio.to_thread(logo_icon, logo, side)
+            )
+            return brand_png(
+                request, None if logo is None or icon is None else (icon, logo.digest)
+            )
+
+    for side, path in ICON_PATHS.items():
+        add_icon_route(side, path)
 
     @app.post("/settings/vendors/{vendor}/test")
     async def test_vendor_access(request: Request, vendor: VendorName) -> Response:

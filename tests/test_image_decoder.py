@@ -68,8 +68,9 @@ def _chunks(png: bytes) -> list[tuple[bytes, bytes]]:
     return found
 
 
-def _pixel(png: bytes, x: int, y: int) -> tuple[int, int, int]:
-    """The RGB colour at ``x``, ``y`` of an 8-bit RGB or RGBA PNG."""
+def _pixel(png: bytes, x: int, y: int, channels: int = 3) -> tuple[int, ...]:
+    """The first ``channels`` values at ``x``, ``y`` of an 8-bit RGB or RGBA
+    PNG: the RGB colour by default."""
     chunks = _chunks(png)
     width, _, depth, colour = struct.unpack(">IIBB", chunks[0][1][:10])
     assert depth == 8
@@ -99,11 +100,15 @@ def _pixel(png: bytes, x: int, y: int) -> tuple[int, int, int]:
                 )
                 line[i] = (line[i] + near[2]) % 256
         previous = line
-    red, green, blue = previous[x * step : x * step + 3]
-    return red, green, blue
+    return tuple(previous[x * step : x * step + channels])
 
 
-def _near(colour: tuple[int, int, int], expected: tuple[int, int, int]) -> bool:
+def _alpha(png: bytes, x: int, y: int) -> int:
+    """The alpha at ``x``, ``y`` of an 8-bit RGBA PNG."""
+    return _pixel(png, x, y, channels=4)[3]
+
+
+def _near(colour: tuple[int, ...], expected: tuple[int, ...]) -> bool:
     return all(abs(a - b) <= 40 for a, b in zip(colour, expected, strict=True))
 
 
@@ -457,6 +462,46 @@ def test_the_service_reads_the_decoder_s_own_limits():
     assert images.MAX_SENT_EDGE == _rust_constant("LONG_EDGE")
     assert images._REFUSED == _rust_constant("REFUSED")
     assert sandbox.FAULT_EXIT == _rust_constant("FAULT_EXIT")
+    assert images.MAX_ICON_SIDE == _rust_constant("MAX_ICON_SIDE")
+
+
+@pytest.mark.parametrize(
+    ("width", "height", "inside", "outside"),
+    [
+        (128, 64, [(0, 8), (31, 23)], [(16, 7), (16, 24)]),
+        (64, 128, [(8, 0), (23, 31)], [(7, 16), (24, 16)]),
+    ],
+)
+def test_an_icon_centres_the_image_in_a_transparent_square(
+    width, height, inside, outside
+):
+    """An icon of 32 px holds the image at the largest size that fits with
+    its ratio, in the middle of the square, and transparent pixels around
+    it."""
+    decoded = decode_image(_made("png", width, height), square=32)
+
+    assert isinstance(decoded, DecodedImage), decoded
+    assert (decoded.source_size, decoded.sent_size) == ((width, height), (32, 32))
+    header = _chunks(decoded.png)[0][1]
+    assert struct.unpack(">IIBB", header[:10]) == (32, 32, 8, 6)
+    assert [_alpha(decoded.png, x, y) for x, y in inside] == [255, 255]
+    assert [_alpha(decoded.png, x, y) for x, y in outside] == [0, 0]
+
+
+def test_an_icon_of_180_px_scales_a_small_image_up():
+    decoded = decode_image(_made("png", 64, 64), square=180)
+
+    assert isinstance(decoded, DecodedImage), decoded
+    assert decoded.sent_size == (180, 180)
+    assert _alpha(decoded.png, 0, 0) == 255
+    assert _near(_pixel(decoded.png, 10, 90), _RED)
+    assert _near(_pixel(decoded.png, 170, 90), _BLUE)
+
+
+@pytest.mark.parametrize("side", [0, images.MAX_ICON_SIDE + 1])
+def test_an_icon_side_outside_the_range_never_reaches_the_decoder(side):
+    with pytest.raises(ValueError, match="side of an icon"):
+        decode_image(_png(64, 64), square=side)
 
 
 def test_a_decoder_that_is_not_built_is_an_install_fault(monkeypatch, tmp_path):

@@ -37,7 +37,7 @@ from katra.api import (
     max_body_bytes,
     max_control_body_bytes,
 )
-from katra.brand import DEFAULT_NAME
+from katra.brand import DEFAULT_BRAND
 from katra.budgets import BudgetPolicy
 from katra.claims import UNKNOWN_KEY_FIELDS
 from katra.controls import ControlLimits
@@ -1031,7 +1031,7 @@ def test_the_injection_point_escapes_every_angle_bracket():
         parent=None,
         controls=(),
         recent_login=None,
-        brand_name=DEFAULT_NAME,
+        brand=DEFAULT_BRAND,
     ).html
 
     payload = re.search(
@@ -1575,7 +1575,7 @@ def test_no_free_text_field_reaches_the_page_as_markup():
         parent=None,
         controls=(),
         recent_login=None,
-        brand_name=DEFAULT_NAME,
+        brand=DEFAULT_BRAND,
     ).html
 
     assert MARKUP_PAYLOAD not in page
@@ -1662,7 +1662,7 @@ def test_a_submitted_nonce_placeholder_is_not_substituted():
         parent=None,
         controls=(),
         recent_login=None,
-        brand_name=DEFAULT_NAME,
+        brand=DEFAULT_BRAND,
     )
 
     nonce = re.search(r"script-src 'nonce-([^']+)'", rendered.csp).group(1)
@@ -1691,7 +1691,7 @@ def test_the_page_carries_the_link_questions_its_catalog_raises():
         parent=None,
         controls=(),
         recent_login=None,
-        brand_name=DEFAULT_NAME,
+        brand=DEFAULT_BRAND,
     )
 
     catalog = report.assertion_catalog
@@ -1881,7 +1881,7 @@ def test_a_config_error_spelling_the_placeholder_is_not_substituted(tiers):
             error=ConfigError("__CSP_NONCE__"),
         ),
         {},
-        DEFAULT_NAME,
+        DEFAULT_BRAND,
     )
 
     nonce = re.search(r"'nonce-([^']+)'", page.csp).group(1)
@@ -2747,7 +2747,7 @@ class TestTheReportPageGetsARowPerUnit:
             parent=None,
             controls=(),
             recent_login=None,
-            brand_name=DEFAULT_NAME,
+            brand=DEFAULT_BRAND,
         ).html
 
         payload = re.search(

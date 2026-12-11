@@ -12,16 +12,18 @@ settings revision calls it, and the app holds its :class:`Brand`. Each other
 reader of the name or the logo reads that :class:`Brand`.
 
 :func:`name_refusal` and :func:`logo_upload` are the rules that a save of the
-Settings page applies.
+Settings page applies. :func:`logo_icon` makes the tab icons of a logo.
 """
 
 from __future__ import annotations
 
 import base64
 import binascii
+import functools
 import hashlib
 import logging
 import struct
+import threading
 import unicodedata
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
@@ -70,6 +72,10 @@ MAX_LOGO_BYTES = 256 * 1024
 MAX_LOGO_SIDE = 512
 #: The shortest logo, in pixels.
 MIN_LOGO_HEIGHT = 64
+
+#: The sides of the tab icons, in pixels: the icon of a browser tab and the
+#: icon of a phone's home screen.
+ICON_SIDES = (32, 180)
 
 _PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
@@ -286,3 +292,43 @@ def read_logo(row: str | None) -> Logo | None:
         logger.error("the stored %s holds no PNG, so the app shows no logo", LOGO_ROW)
         return None
     return found
+
+
+def logo_icon(logo: Logo, side: int) -> bytes | None:
+    """The PNG of the tab icon of ``side`` pixels of ``logo``: the logo
+    centred in a transparent square. ``None`` where the decoder refuses the
+    logo or is missing, with an error line.
+
+    The image decoder makes the icon in its sandbox
+    (:func:`~katra.images.decode_image`). The stored logo is a PNG that the
+    decoder wrote, but the service does not trust the store to hold only
+    that: a changed row reaches only the sandbox. The process keeps the icons
+    of one logo, so the decoder runs once for each logo and side, not for each
+    request. A lock holds the requests that come before the first icon, so
+    they start no second decode.
+    """
+    try:
+        with _ICON_LOCK:
+            return _icon(logo, side)
+    except ImageDecoderMissing as exc:
+        logger.error("a tab icon of the logo found no image decoder: %s", exc)
+        return None
+
+
+_ICON_LOCK = threading.Lock()
+
+
+@functools.lru_cache(maxsize=len(ICON_SIDES))
+def _icon(logo: Logo, side: int) -> bytes | None:
+    """The icon of :func:`logo_icon`. A missing decoder raises, so the cache
+    keeps no answer for it."""
+    outcome = decode_image(logo.png, square=side)
+    if isinstance(outcome, ImageRefusal):
+        logger.error(
+            "the image decoder refused the stored %s (%s), so the app shows no"
+            " tab icon",
+            LOGO_ROW,
+            outcome.cause,
+        )
+        return None
+    return outcome.png

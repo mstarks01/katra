@@ -46,7 +46,7 @@ import json
 import re
 import secrets
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, TypeVar
 from urllib.parse import parse_qsl
@@ -58,13 +58,23 @@ from starlette.datastructures import MutableHeaders
 from starlette.requests import Request
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from katra.brand import Brand
+from katra.brand import ICON_SIDES, Brand, Logo
 from katra.errors import refusal_line
 
 #: The place of the display name in a page's markup. :func:`render` fills it
 #: with the escaped name, and :func:`~webapp.login.shown` fills it in the
 #: sidebar.
 BRAND_PLACEHOLDER = "<!--brand-->"
+
+#: The path of the stored logo.
+LOGO_PATH = "/brand/logo"
+
+#: The path of the tab icon of each side in :data:`~katra.brand.ICON_SIDES`.
+ICON_PATHS = {side: f"/brand/icon-{side}" for side in ICON_SIDES}
+
+#: The ``rel`` of the link to the tab icon of each side: the browser tab, and
+#: the icon of a phone's home screen.
+_ICON_RELS = {32: "icon", 180: "apple-touch-icon"}
 
 #: Every template carries this in each inline ``<style>`` and ``<script>`` tag.
 #: A block added later without one simply stops running rather than running
@@ -215,16 +225,64 @@ def client_scripts(*names: str) -> str:
 #: so it takes no escape.
 SIDEBAR = (Path(__file__).resolve().parent / "sidebar.html").read_text(encoding="utf-8")
 
+#: The place of the mark of the link home in :data:`SIDEBAR`, which
+#: :func:`brand_mark` fills.
+BRAND_MARK_PLACEHOLDER = "<!--brand_mark-->"
+
+#: The mark of the link home where the brand has no logo: the stack icon.
+STACK_ICON = (
+    '<svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24"'
+    ' fill="none" stroke="currentColor" stroke-width="1.5">'
+    '<path d="m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5M3 16l9 5 9-5"/></svg>'
+)
+
+#: The height of the logo in the sidebar, in pixels.
+LOGO_HEIGHT = 32
+
+
+def brand_mark(brand: Brand) -> str:
+    """The mark of the link home in the sidebar: the logo of ``brand``,
+    :data:`LOGO_HEIGHT` tall with its ratio and the name as its ``alt``, or
+    :data:`STACK_ICON` where the brand has no logo. The stylesheet caps the
+    width of the logo, and the logo then keeps its ratio inside the box."""
+    logo = brand.logo
+    if logo is None:
+        return STACK_ICON
+    width = max(1, round(LOGO_HEIGHT * logo.width / logo.height))
+    return (
+        f'<img class="brand-logo" src="{logo_url(LOGO_PATH, logo)}"'
+        f' alt="{escape(brand.name)}" width="{width}" height="{LOGO_HEIGHT}">'
+    )
+
+
 #: The script that each sidebar page runs in its head, to set the theme that
 #: the reader chose before the page draws.
 THEME_SCRIPT = client_script("theme.js")
+
+
+def logo_url(path: str, logo: Logo) -> str:
+    """The URL of ``path``, a path of the logo or of a tab icon, for
+    ``logo``. The query holds the start of the digest of the logo, so a new
+    logo is a new URL. A browser keeps a tab icon by its URL, apart from the
+    HTTP cache, so the ETag alone does not show a new icon."""
+    return f"{path}?v={logo.digest[:16]}"
+
+
+def icon_links(logo: Logo) -> str:
+    """The ``<link>`` elements of the tab icons of ``logo``: the 32 px
+    icon of the tab and the 180 px icon of a phone's home screen."""
+    return "".join(
+        f'<link rel="{_ICON_RELS[side]}" type="image/png" sizes="{side}x{side}"'
+        f' href="{logo_url(path, logo)}">'
+        for side, path in ICON_PATHS.items()
+    )
 
 
 def render(
     template: str,
     grants: Grants,
     *,
-    brand_name: str | None = None,
+    brand: Brand | None = None,
     script: str = "",
     **fields: str,
 ) -> RenderedPage:
@@ -239,13 +297,15 @@ def render(
     This cannot choose for the caller, because only the template says where a
     placeholder sits.
 
-    ``brand_name`` is the display name (:func:`display_name`). It fills each
-    :data:`BRAND_PLACEHOLDER` of the template with the name in its markup
+    ``brand`` is the **Brand** of the app (:func:`brand_of`). Its name fills
+    each :data:`BRAND_PLACEHOLDER` of the template with the name in its markup
     escape, after the nonce and before the script and the fields, so a value
     that spells the placeholder stays as its characters. A page script reads
-    the name from the ``data-brand`` attribute of the page's ``<body>``. A template
-    with a :data:`BRAND_PLACEHOLDER` and no ``brand_name`` raises, and so does
-    a ``brand_name`` with no :data:`BRAND_PLACEHOLDER`.
+    the name from the ``data-brand`` attribute of the page's ``<body>``. A
+    template with a :data:`BRAND_PLACEHOLDER` and no ``brand`` raises, and so
+    does a ``brand`` with no :data:`BRAND_PLACEHOLDER`. Where the brand has a
+    logo, the page links its tab icons (:func:`icon_links`) at the end of its
+    ``<head>``, and the policy allows the images of the page's own origin.
 
     ``script`` is the page's client code, from :func:`client_scripts`. It fills
     ``<!--script-->`` and takes no escape, for the reason :func:`client_script`
@@ -261,12 +321,17 @@ def render(
     """
     nonce = secrets.token_urlsafe(16)
     page = template.replace(NONCE_PLACEHOLDER, nonce)
-    if (brand_name is None) == (BRAND_PLACEHOLDER in page):
+    if (brand is None) == (BRAND_PLACEHOLDER in page):
         raise MissingPlaceholder(
             f"the template and the caller disagree on {BRAND_PLACEHOLDER}"
         )
-    if brand_name is not None:
-        page = page.replace(BRAND_PLACEHOLDER, escape(brand_name))
+    if brand is not None:
+        if page.count("</head>") != 1:
+            raise MissingPlaceholder("the template carries no single </head>")
+        page = page.replace(BRAND_PLACEHOLDER, escape(brand.name))
+    if brand is not None and brand.logo is not None:
+        page = page.replace("</head>", icon_links(brand.logo) + "</head>")
+        grants = replace(grants, image=True)
     filling = {**({"script": script} if script else {}), **fields}
     for name, value in filling.items():
         placeholder = f"<!--{name}-->"
@@ -276,11 +341,17 @@ def render(
     return RenderedPage(html=page, csp=grants.policy(nonce))
 
 
+def brand_of(request: Request) -> Brand:
+    """The **Brand** that the cell of the web app that serves ``request``
+    holds."""
+    brand: Brand = request.app.state.cell.brand
+    return brand
+
+
 def display_name(request: Request) -> str:
     """The display name of the web app that serves ``request``: the name of
     the **Brand** that its cell holds."""
-    brand: Brand = request.app.state.cell.brand
-    return brand.name
+    return brand_of(request).name
 
 
 def response(page: RenderedPage, status_code: int = 200) -> HTMLResponse:

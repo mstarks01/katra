@@ -26,7 +26,7 @@ from katra.answer_sets import AnswerSet, SentAnswers
 from katra.answer_shares import SharedAnswer
 from katra.answer_state import ANSWER_LIMITS, AnswerState
 from katra.assertions import FACET_ANSWERS, AssertionRecord
-from katra.brand import DEFAULT_NAME
+from katra.brand import DEFAULT_BRAND
 from katra.claims import UnknownRef
 from katra.fact_answers import (
     MAX_FACT_ANSWERS,
@@ -1311,7 +1311,7 @@ def _report_payloads(payloads: dict) -> dict:
             parent=None,
             controls=(),
             recent_login=None,
-            brand_name=DEFAULT_NAME,
+            brand=DEFAULT_BRAND,
         ).html
     )
     merged = {name: json.loads(text) for name, text in served.items()}
@@ -1587,7 +1587,7 @@ def test_the_served_draft_keys_each_link_by_its_fold():
             parent=None,
             controls=(),
             recent_login=None,
-            brand_name=DEFAULT_NAME,
+            brand=DEFAULT_BRAND,
         ).html
     )
 
