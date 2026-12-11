@@ -321,6 +321,10 @@ class TestTheStartupRefusals:
                 ),
                 "an unknown owner_files.encoding column",
             ),
+            (
+                "ALTER TABLE audit_records DROP COLUMN product_name",
+                "no audit_records.product_name column",
+            ),
         ],
     )
     def test_a_database_made_before_a_schema_change(self, env, change, difference):
@@ -337,6 +341,7 @@ class TestTheStartupRefusals:
             start(env)
         assert "delete its file" in str(refused.value)
         assert "drop the database and create it again" in str(refused.value)
+        assert "point KATRA_DATABASE_URL at a new database" in str(refused.value)
         assert database not in str(refused.value)
 
     def test_a_current_database_starts(self, env):

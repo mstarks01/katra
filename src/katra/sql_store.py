@@ -1880,8 +1880,9 @@ REMAKE: dict[Migrator, str] = {
         " a new database and migrates it"
     ),
     "the migration step": (
-        "remove the database (for SQLite, delete its file; for PostgreSQL, drop"
-        " the database and create it again), then run"
+        f"remove the database that {DATABASE_URL_VAR} names (for SQLite, delete"
+        " its file; for PostgreSQL, drop the database and create it again), or"
+        f" point {DATABASE_URL_VAR} at a new database, then run"
         " python -m katra.migrations"
     ),
 }

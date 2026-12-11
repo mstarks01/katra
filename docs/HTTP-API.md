@@ -906,10 +906,12 @@ The startup stops when the schema is not at the latest revision.
 A schema change edits the first revision in place, so it adds no revision.
 A database with another schema can be at the latest revision, and the command
 does not change it. The startup compares each table and column with the ones
-the service needs, and it stops on a difference. To repair the database,
-remove it and make it again. For SQLite, delete the file. For PostgreSQL,
-drop the database and create it again. Then run the command. The new
-database holds no jobs. A database at a revision that this build does not
+the service needs, and it stops on a difference, such as no
+`audit_records.product_name` column. To repair the database, remove the
+database that `KATRA_DATABASE_URL` names and make it again. For SQLite, delete
+the file. For PostgreSQL, drop the database and create it again. You can also
+point `KATRA_DATABASE_URL` at a new database. Then run the command. The new
+database holds no jobs and no Audit Records. A database at a revision that this build does not
 hold, such as one from a later build, takes the same repair.
 
 #### The diagram reader step
