@@ -636,12 +636,14 @@ def another_writer(store: Any) -> Iterator[None]:
         writer.close()
 
 
-def memory_store(*subs: str) -> Any:
+def memory_store(*subs: str, **process_env: str) -> Any:
     """A ``memory`` job store, which keeps accounts, with a Machine Account
-    for each of ``subs`` (:func:`seed_machine`)."""
+    for each of ``subs`` (:func:`seed_machine`), built from a process
+    environment that holds ``process_env``."""
     from katra.store_backends import JOB_STORE_VAR, build_store
 
-    return with_machines(build_store({JOB_STORE_VAR: "memory"}), *subs)
+    store = build_store({JOB_STORE_VAR: "memory", **process_env})
+    return with_machines(store, *subs)
 
 
 def with_machines(store: Any, *subs: str) -> Any:

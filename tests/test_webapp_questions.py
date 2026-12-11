@@ -749,6 +749,7 @@ def _run_form_script(steps: str, search: str = "") -> dict:
     script = "\n".join(
         (PROJECT_ROOT / "webapp" / "static" / name).read_text()
         for name in (
+            "dom.js",
             "answer_editor.js",
             "question_list.js",
             "text_file.js",
@@ -889,7 +890,7 @@ def test_the_index_hides_an_empty_box_and_counts_the_rows_of_each_other():
         pytest.skip("no node on PATH to run the question list's script")
     script = "\n".join(
         (PROJECT_ROOT / "webapp" / "static" / name).read_text()
-        for name in ("answer_editor.js", "question_list.js")
+        for name in ("dom.js", "answer_editor.js", "question_list.js")
     )
     program = (
         _INDEX_HARNESS.replace(
@@ -2420,7 +2421,7 @@ own(one).value = "none"; own(one).listeners.change();
 const state = child(shared[0].children[0], "select");
 state.value = "none"; state.listeners.change();
 calls.push({ line: line(), ticks: ticks() });
-const all = shared[0].children.find(c => c.tag === "button" && c.textContent === "Cover every part");
+const all = shared[0].children.find(c => c.tag === "button" && textOf(c) === "Cover every part");
 all.listeners.click();
 calls.push({ line: line(), ticks: ticks(), rows: rowsOf().map(r => own(r).value) });
 """
@@ -2449,7 +2450,7 @@ def test_cover_every_part_waits_for_a_shared_answer():
     steps = (
         _SHARED_STEPS.replace("FACTS", json.dumps(facts))
         + """
-const all = shared[0].children.find(c => c.tag === "button" && c.textContent === "Cover every part");
+const all = shared[0].children.find(c => c.tag === "button" && textOf(c) === "Cover every part");
 const state = child(shared[0].children[0], "select");
 calls.push({ disabled: all.disabled === true });
 state.value = "none"; state.listeners.change();
@@ -2474,7 +2475,7 @@ const own = (r) => walk(r).find(c => c.tag === "select");
 for (const r of rowsOf()) { const t = child(r, "input"); t.checked = true; t.listeners.change(); }
 const state = child(shared[0].children[0], "select");
 state.value = "none"; state.listeners.change();
-const undo = shared[0].children.find(c => c.tag === "button" && c.textContent === "Undo");
+const undo = shared[0].children.find(c => c.tag === "button" && textOf(c) === "Undo");
 calls.push({ shown: !undo.hidden, rows: rowsOf().map(r => own(r).value) });
 await undo.listeners.click();
 calls.push({ shown: !undo.hidden, shared: state.value, rows: rowsOf().map(r => own(r).value) });
@@ -4675,7 +4676,7 @@ const text = (n) => typeof n === "string" ? n
 const box = ids.questions.querySelectorAll("div").find(d => d.className === "rename");
 calls.push({ said: text(box) });
 box.querySelectorAll("select")[0].value = "store:new";
-const keep = box.querySelectorAll("button").find(b => b.textContent === "Keep these answers");
+const keep = box.querySelectorAll("button").find(b => textOf(b) === "Keep these answers");
 await keep.listeners.click(); await settle();
 """
         )
@@ -4694,7 +4695,7 @@ await keep.listeners.click(); await settle();
         steps = (
             self.PAUSE
             + """
-const undo = ids.questions.querySelectorAll("button").find(b => b.textContent === "Undo");
+const undo = ids.questions.querySelectorAll("button").find(b => textOf(b) === "Undo");
 calls.push({ said: text(ids.questions) });
 await undo.listeners.click(); await settle();
 """
@@ -4709,7 +4710,7 @@ await undo.listeners.click(); await settle();
             self.PAUSE
             + """
 const box = ids.questions.querySelectorAll("div").find(d => d.className === "rename");
-const keep = box.querySelectorAll("button").find(b => b.textContent === "Keep these answers");
+const keep = box.querySelectorAll("button").find(b => textOf(b) === "Keep these answers");
 await keep.listeners.click(); await settle();
 """
         )

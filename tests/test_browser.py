@@ -4212,7 +4212,7 @@ def _diagram_page(browser):
     page.set_content(
         f"<!doctype html><style>{style}</style>"
         '<figure class="model-diagram" id="d"></figure>'
-        f"<script>{client_script('model_diagram.js')}\n"
+        f"<script>{client_script('dom.js')}\n{client_script('model_diagram.js')}\n"
         f"const OPTIONS = {{ typeNouns: {json.dumps(dict(ELEMENT_TYPE_NOUNS))},"
         " crossings: [], flowLabels: {}, assumed: new Set(), paint: n => n,"
         " ariaLabel: () => 'A drawing' };</script>"
@@ -4521,7 +4521,7 @@ def _editor_page(
     page.set_content(
         f"<!doctype html><style>{WORKSPACE_STYLE}"
         " main { padding: 16px; }</style><main id='host'></main>"
-        f"<script>{client_script('model_diagram.js')}\n"
+        f"<script>{client_script('dom.js')}\n{client_script('model_diagram.js')}\n"
         f"{client_script('reading_editor.js')}\n"
         "window.changes = []; window.confirmed = [];"
         "window.mount = (reading) => {"
@@ -5478,7 +5478,7 @@ def test_the_reading_editor_draws_an_image_file_on_a_canvas(browser):
     }
     page.set_content(
         f"<!doctype html><style>{WORKSPACE_STYLE}</style><main id='host'></main>"
-        f"<script>{client_script('model_diagram.js')}\n"
+        f"<script>{client_script('dom.js')}\n{client_script('model_diagram.js')}\n"
         f"{client_script('reading_editor.js')}\n"
         "window.mount = async (reading, png) => {"
         " const bytes = Uint8Array.from(atob(png), c => c.charCodeAt(0));"
@@ -13188,7 +13188,7 @@ def test_a_move_to_another_panel_closes_the_step(image_form):
     _add_images(page, "a.png")
     _to_step(page)
     page.wait_for_selector("#review-rows li:has-text('a.png · To check')")
-    page.evaluate("workspace.show('description-panel')")
+    page.evaluate("workspace.showPanel('description-panel')")
     in_step = page.evaluate("formDiagrams.inStep()")
     page.wait_for_function("() => !location.search.includes('step=review')")
     reads = _reading_starts(page)
@@ -13230,7 +13230,7 @@ def test_back_after_the_step_leaves_the_form(image_form, way, focus):
     if way == "button":
         page.click("#review-back")
     elif way == "panel":
-        page.evaluate("workspace.show('description-panel')")
+        page.evaluate("workspace.showPanel('description-panel')")
     else:
         reading = page.evaluate("formDiagrams.readingIds()[0]")
         _delete_before_the_analysis(page, f"/workspace/readings/{reading}")
@@ -13266,7 +13266,7 @@ def test_a_move_to_another_panel_leaves_the_focus_to_that_panel(image_form):
         document.getElementById('go').addEventListener('focus',
           () => { window.goFocus += 1; }); }"""
     )
-    page.evaluate("workspace.show('library-panel')")
+    page.evaluate("workspace.showPanel('library-panel')")
     focuses = page.evaluate("window.goFocus")
     in_step = page.evaluate("formDiagrams.inStep()")
 

@@ -3,7 +3,6 @@
 // page as text nodes or input values, never as markup: `h` appends each
 // string as a text node.
 (() => {
-  const el = (id) => document.getElementById(id);
   const PAGE = JSON.parse(el("controls_page").textContent);
   const { units, limits } = PAGE;
   const SCOPES = Object.fromEntries(PAGE.scope_types.map((row) => [row.type, row]));
@@ -19,31 +18,7 @@
   // A page shows a framework by its display name and sends its registry name.
   const frameworkName = (name) => PAGE.framework_names[name];
 
-  // Builds an element. A string child becomes a text node, so no value here
-  // is ever parsed as markup.
-  const h = (tag, attrs = {}, ...children) => {
-    const node = document.createElement(tag);
-    for (const [key, value] of Object.entries(attrs)) {
-      if (key === "on") {
-        for (const [event, handler] of Object.entries(value)) node.addEventListener(event, handler);
-      } else if (key === "class") {
-        node.className = value;
-      } else if (key === "value") {
-        node.value = value;
-      } else if (value === true) {
-        node.setAttribute(key, "");
-      } else if (value !== false && value != null) {
-        node.setAttribute(key, value);
-      }
-    }
-    node.append(...children.flat(Infinity).filter((child) => child != null && child !== false));
-    return node;
-  };
   const counted = (n, one, many) => `${n} ${n === 1 ? one : many}`;
-  const show = (box, text) => {
-    el(box).textContent = text;
-    el(box).hidden = !text;
-  };
   const day = (iso) => new Date(iso).toLocaleDateString(undefined, { dateStyle: "medium" });
   // The service's phrase for what a Control protects (scope_phrase), as the
   // start of a cell.
@@ -204,13 +179,6 @@
   }, "Remove");
   // The "?" beside a card's title, as the analysis page has beside its
   // question toggle: it opens the card's description.
-  const SVG = "http://www.w3.org/2000/svg";
-  const svg = (tag, attrs, ...children) => {
-    const node = document.createElementNS(SVG, tag);
-    for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
-    node.append(...children);
-    return node;
-  };
   const helpIcon = () => svg("svg", { "aria-hidden": "true", viewBox: "0 0 24 24", width: "18", height: "18", fill: "none",
     stroke: "currentColor", "stroke-width": "1.8", "stroke-linecap": "round", "stroke-linejoin": "round" },
   svg("circle", { cx: "12", cy: "12", r: "9" }),
@@ -769,8 +737,7 @@
     for (const head of document.querySelectorAll("th[data-sort]")) {
       head.setAttribute("aria-sort", head.dataset.sort === sort.by ? (sort.descending ? "descending" : "ascending") : "none");
     }
-    el("controls-table").hidden = !shown.length;
-    el("controls-empty").hidden = Boolean(shown.length);
+    showTable("controls-table", "controls-empty", shown.length);
     el("controls-empty").textContent = controls.length ? "No Controls match your filters." : "No Controls yet.";
     redraw(el("controls-list"), shown.map(row));
   };

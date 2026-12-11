@@ -50,7 +50,7 @@ from evals.harness.reference import (
 from katra.analysis import crossings_by_flow
 from katra.element_hues import element_hues
 from katra.system_model import ELEMENT_TYPE_NOUNS
-from webapp.page import WORKSPACE_STYLE, client_script
+from webapp.page import WORKSPACE_STYLE, client_scripts
 
 EVALS = Path(__file__).resolve().parent
 CORPUS = EVALS / "corpus"
@@ -65,14 +65,14 @@ _REPORT = (EVALS.parent / "webapp/report_view.html").read_text(encoding="utf-8")
 _STYLE = _REPORT[
     _REPORT.index(">", _REPORT.index("<style")) + 1 : _REPORT.index("</style>")
 ].replace("<!--workspace_style-->", WORKSPACE_STYLE)
-#: The page: the report's style and palette, a figure, and the drawing
-#: module.
+#: The page: the report's style and palette, a figure, the DOM helpers and
+#: the drawing module.
 _PAGE = (
     f"<!doctype html><style>{_STYLE}"
     " body { margin: 0; } #d { display: inline-block; padding: 16px; margin: 0;"
     " background: var(--surface); } #d > svg { max-width: none; }"
     '</style><div class="viz-root"><figure class="model-diagram" id="d"></figure></div>'
-    f"<script>{client_script('model_diagram.js')}</script>"
+    f"<script>{client_scripts('dom.js', 'model_diagram.js')}</script>"
 )
 
 #: Draws the model into the figure, with its legend under it, as the report

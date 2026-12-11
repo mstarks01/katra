@@ -1,0 +1,62 @@
+// The DOM helpers of each page. A page lists this script before the scripts
+// that call it.
+//
+// A value goes in as a text node or as an attribute value, never as markup:
+// no helper here sets innerHTML.
+const { el, show, showTable, h, svg, button } = (() => {
+  const SVG_NS = "http://www.w3.org/2000/svg";
+  // The keys of `h` that set a property and not an attribute, and the name of
+  // that property. `h` sets each one after the children, so the `value` of a
+  // select picks one of its options.
+  const PROPERTIES = { class: "className", value: "value", checked: "checked", disabled: "disabled" };
+
+  // Gives `node` the keys of `attrs` and appends `children`. A key `on` holds
+  // an event listener for each event name. A key of `properties` sets that
+  // property. Each other key sets an attribute, and `true` sets an empty one.
+  // A value or a child of null, undefined or false adds nothing. A string
+  // child becomes a text node.
+  const fill = (node, attrs, children, properties) => {
+    const later = [];
+    for (const [key, value] of Object.entries(attrs)) {
+      if (value == null || value === false) continue;
+      if (key === "on") {
+        for (const [event, handler] of Object.entries(value)) node.addEventListener(event, handler);
+      } else if (Object.hasOwn(properties, key)) {
+        later.push([properties[key], value]);
+      } else {
+        node.setAttribute(key, value === true ? "" : value);
+      }
+    }
+    node.append(...children.flat(Infinity).filter((child) => child != null && child !== false));
+    for (const [property, value] of later) node[property] = value;
+    return node;
+  };
+
+  // An HTML element with its attributes and its children.
+  const h = (tag, attrs = {}, ...children) => fill(document.createElement(tag), attrs, children, PROPERTIES);
+
+  return {
+    // The element with the ID `id`.
+    el: (id) => document.getElementById(id),
+    // Puts `text` in the element with the ID `box`, and hides that element
+    // while `text` is empty.
+    show: (box, text) => {
+      const node = document.getElementById(box);
+      node.textContent = text;
+      node.hidden = !text;
+    },
+    // Shows the table with the ID `table` where `count` is more than 0, and
+    // the line with the ID `empty` where it is 0.
+    showTable: (table, empty, count) => {
+      document.getElementById(table).hidden = !count;
+      document.getElementById(empty).hidden = Boolean(count);
+    },
+    h,
+    // An SVG element with its attributes and its children. Each key other
+    // than `on` sets an attribute.
+    svg: (tag, attrs = {}, ...children) => fill(document.createElementNS(SVG_NS, tag), attrs, children, {}),
+    // A button with the text `text` that runs `onClick`, of the class
+    // `className` where one is given.
+    button: (text, onClick, className) => h("button", { type: "button", class: className, on: { click: onClick } }, text),
+  };
+})();

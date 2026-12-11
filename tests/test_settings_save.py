@@ -123,14 +123,14 @@ class App:
 
     def __init__(self, tmp_path, rows=None, builds=None, store=None, **process):
         self.builds = Builds() if builds is None else builds
+        env = env_in(tmp_path, **process)
         if store is None:
             key_in(tmp_path)
-            store = seeded_store(hand_written() if rows is None else rows, TEST_KEYS)
+            rows = hand_written() if rows is None else rows
+            store = seeded_store(rows, TEST_KEYS, process_env=env)
         self.store = store
         self.app = create_app(
-            workspace=Workspace(store=store),
-            env=env_in(tmp_path, **process),
-            build=self.builds,
+            workspace=Workspace(store=store), env=env, build=self.builds
         )
         self.client = TestClient(self.app, base_url=LOOPBACK)
 

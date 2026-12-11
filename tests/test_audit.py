@@ -22,11 +22,12 @@ from katra.audit import (
     chain_hash,
     emit,
 )
-from katra.audit_records import name_records_from
 from katra.brand import BRAND_NAME_VAR, DEFAULT_BRAND, DEFAULT_NAME, Brand
 from katra.log_lines import JsonLines
 from katra.sql_store import audit_records as audit_records_table
+from katra.store_backends import build_store
 from tests.factories import memory_store
+from tests.sql_stores import sql_env
 
 
 def written(store, *entries: AuditEntry):
@@ -86,14 +87,19 @@ def test_the_line_is_an_ocsf_event_with_the_time_first(caplog):
 
 def test_the_line_names_the_stored_product_as_the_product_and_the_service():
     """Each name of the service in an OCSF event is the product name that the
-    row stores, whatever Brand the app holds when the line is encoded."""
+    row stores, whatever Brand the formatter of the lines holds."""
     store = memory_store()
     swept = AuditEntry(event="audit_swept", outcome="allowed", actor=SERVICE)
     rows = written(store, ENTRY, swept)
 
+    records = [
+        logging.makeLogRecord({log_lines.AUDIT_EVENT: ENCODERS["ocsf"](row)})
+        for row in rows
+    ]
     for brand in (DEFAULT_BRAND, Brand("Acme Security", None)):
-        log_lines.name_lines_from(lambda brand=brand: brand)
-        login, sweep = (ENCODERS["ocsf"](row) for row in rows)
+        formatter = JsonLines()
+        formatter.brand = lambda brand=brand: brand
+        login, sweep = (json.loads(formatter.format(record)) for record in records)
 
         name = DEFAULT_NAME
         assert login["metadata"]["product"] == {"name": name, "vendor_name": name}
@@ -536,10 +542,14 @@ def renamed(store, name: str, actor: Actor = SERVICE) -> list:
     return rows
 
 
-def noted(store, **process_env: str) -> list:
-    """The rows that the start of an app with ``process_env`` writes."""
-    name_records_from(process_env)
-    return asyncio.run(store.account_tables.audit_records.note_brand())
+def noted(env: dict[str, str], **process_env: str) -> list:
+    """The rows that the start of an app writes on the store of ``env``,
+    built from a process environment that also holds ``process_env``."""
+    store = build_store({**env, **process_env})
+    try:
+        return asyncio.run(store.account_tables.audit_records.note_brand())
+    finally:
+        asyncio.run(store.close())
 
 
 class TestTheProductName:
@@ -573,30 +583,43 @@ class TestTheProductName:
         from katra.audit import stored_row
 
         store = memory_store()
-        log_lines.name_lines_from(lambda: Brand("Other Name", None))
+        formatter = JsonLines()
+        formatter.brand = lambda: Brand("Other Name", None)
         renamed(store, "Acme Security")
         rows = written(store, ENTRY)
         with caplog.at_level(logging.INFO, logger="katra.audit"):
             emit(rows)
         [record] = caplog.records
-        live = json.loads(JsonLines().format(record))
+        live = json.loads(formatter.format(record))
 
         stored = ENCODERS["ocsf"](stored_row(held(store)[-1]._mapping))
         assert live == json.loads(json.dumps(stored))
         assert live["metadata"]["product"]["name"] == "Acme Security"
 
-    def test_the_process_environment_overrides_the_stored_name(self, monkeypatch):
-        monkeypatch.setenv(BRAND_NAME_VAR, "Env Name")
-        store = memory_store()
+    def test_the_process_environment_overrides_the_stored_name(self):
+        store = memory_store(**{BRAND_NAME_VAR: "Env Name"})
         renamed(store, "Acme Security")
         [row] = written(store, ENTRY)
         assert row.product == "Env Name"
 
-    def test_a_refused_override_reads_as_the_default_and_writes_no_line(
-        self, monkeypatch, caplog
-    ):
-        monkeypatch.setenv(BRAND_NAME_VAR, "<b>Acme</b>")
-        store = memory_store()
+    def test_two_stores_of_one_process_each_name_their_own_product(self):
+        """Each store reads the override from the process environment that it
+        was built from, so a second store changes no row of the first."""
+        acme = memory_store(**{BRAND_NAME_VAR: "Acme Security"})
+        other = memory_store(**{BRAND_NAME_VAR: "Other Name"})
+
+        [first] = written(acme, ENTRY)
+        [second] = written(other, ENTRY)
+        [third] = written(acme, ENTRY)
+
+        assert [row.product for row in (first, second, third)] == [
+            "Acme Security",
+            "Other Name",
+            "Acme Security",
+        ]
+
+    def test_a_refused_override_reads_as_the_default_and_writes_no_line(self, caplog):
+        store = memory_store(**{BRAND_NAME_VAR: "<b>Acme</b>"})
         with caplog.at_level(logging.ERROR, logger="katra.brand"):
             [row] = written(store, ENTRY)
         assert row.product == DEFAULT_NAME
@@ -621,28 +644,28 @@ class TestTheProductName:
         rows = renamed(store, "Acme Security")
         assert [row.entry.event for row in rows] == ["settings_changed"]
 
-    def test_a_save_under_an_override_writes_no_change(self, monkeypatch):
-        monkeypatch.setenv(BRAND_NAME_VAR, "Env Name")
-        store = memory_store()
+    def test_a_save_under_an_override_writes_no_change(self):
+        store = memory_store(**{BRAND_NAME_VAR: "Env Name"})
         rows = renamed(store, "Acme Security")
         assert [row.entry.event for row in rows] == ["settings_changed"]
 
-    def test_a_start_with_another_name_writes_one_change(self):
-        store = memory_store()
+    def test_a_start_with_another_name_writes_one_change(self, tmp_path):
+        env = sql_env(tmp_path)
+        store = build_store(env)
         written(store, ENTRY)
 
-        [row] = noted(store, **{BRAND_NAME_VAR: "Env Name"})
+        [row] = noted(env, **{BRAND_NAME_VAR: "Env Name"})
         assert (row.entry.event, row.entry.actor, row.product) == (
             "brand_changed",
             SERVICE,
             "Env Name",
         )
         assert row.entry.detail == {"old": DEFAULT_NAME, "new": "Env Name"}
-        assert noted(store, **{BRAND_NAME_VAR: "Env Name"}) == []
+        assert noted(env, **{BRAND_NAME_VAR: "Env Name"}) == []
         assert checked(store, "page") == (None, [])
 
-    def test_a_start_with_no_record_writes_none(self):
-        store = memory_store()
-        assert noted(store) == []
-        assert noted(store, **{BRAND_NAME_VAR: "Env Name"}) == []
-        assert held(store) == []
+    def test_a_start_with_no_record_writes_none(self, tmp_path):
+        env = sql_env(tmp_path)
+        assert noted(env) == []
+        assert noted(env, **{BRAND_NAME_VAR: "Env Name"}) == []
+        assert held(build_store(env)) == []

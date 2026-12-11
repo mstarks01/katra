@@ -7,7 +7,7 @@
 
   // Show the current stage from the moment a run starts until it stops.
   const working = (message) => {
-    if (typeof workspace !== "undefined") workspace.show("progress-panel");
+    if (typeof workspace !== "undefined") workspace.showPanel("progress-panel");
     statusText.textContent = message;
     status.hidden = false;
   };
@@ -895,7 +895,7 @@
         skip: false,
       });
       flush();
-    });
+    }, "quiet");
     answerProblem.append(" ", fix);
   };
   // A question the payload names, by key string: listed, waiting on its
@@ -1021,14 +1021,14 @@
       edit.base = theirs;
       clearConflict(row);
       scheduleSave(0);
-    });
+    }, "quiet");
     const take = button("Take theirs", () => {
       edits.delete(rowKey(row));
       clearConflict(row);
       row.saved = theirs;
       if (theirs) row.set(theirs);
       showState();
-    });
+    }, "quiet");
     note.append(text, keep, " ", take);
     row.node.append(note);
     row.conflictNode = note;
@@ -1039,7 +1039,7 @@
   // Drawn by questionList, as every page that asks open facts draws them. A
   // job waiting at its pause takes "I don't know" over a known answer, so
   // every input offers it. Each row offers "Skip for now".
-  const { place, removeRow: unplace, drawOpen, drawSaved, drawAlone, button, shareOf, restoreShares } = questionList({
+  const { place, removeRow: unplace, drawOpen, drawSaved, drawAlone, shareOf, restoreShares } = questionList({
     list,
     onEdit,
     inputFor,
@@ -1481,7 +1481,7 @@
             return;
           }
           saveRenames([...renames, { earlier, element: pick.value }]);
-        });
+        }, "quiet");
         box.append(label, " ", keep);
       }
       carried.append(box);
@@ -1652,7 +1652,7 @@
         rows.set(key, entry);
         drawAlone(entry, row, before || null);
         if (entry.input && typeof entry.input.focus === "function") entry.input.focus();
-      });
+      }, "quiet");
       row.append(" ", open);
       box.append(row);
     };

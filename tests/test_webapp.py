@@ -1413,7 +1413,7 @@ def run_viewer_helpers(script: str):
         f"{FIRST_VIEWER_CONSTANT} is gone, so this test no longer knows where"
         " the viewer's helper block ends."
     )
-    helpers = javascript.split(FIRST_VIEWER_CONSTANT)[0]
+    helpers = page_javascript("dom.js") + javascript.split(FIRST_VIEWER_CONSTANT)[0]
     with tempfile.NamedTemporaryFile("w", suffix=".mjs") as handle:
         handle.write(VIEWER_DOM_SHIM + helpers + script)
         handle.flush()
@@ -1927,9 +1927,20 @@ def test_the_event_stream_still_streams_under_the_header_middleware(client):
 #: here rather than derived: a page added without an entry fails the sweep
 #: below, which is the point.
 PAGE_SCRIPTS = {
-    "webapp/sitting.py": ("service_answer.js", "confirm_dialog.js", "sitting.js"),
-    "webapp/review.py": ("service_answer.js", "review_queue.js", "review_finding.js"),
+    "webapp/sitting.py": (
+        "dom.js",
+        "service_answer.js",
+        "confirm_dialog.js",
+        "sitting.js",
+    ),
+    "webapp/review.py": (
+        "dom.js",
+        "service_answer.js",
+        "review_queue.js",
+        "review_finding.js",
+    ),
     "webapp/main.py": (
+        "dom.js",
         "sidebar.js",
         "service_answer.js",
         "passkey.js",
@@ -1947,6 +1958,7 @@ PAGE_SCRIPTS = {
         "first_run.js",
     ),
     "webapp/deployment_settings.py": (
+        "dom.js",
         "sidebar.js",
         "service_answer.js",
         "confirm_dialog.js",
@@ -1954,6 +1966,7 @@ PAGE_SCRIPTS = {
         "settings.js",
     ),
     "webapp/admin_pages.py": (
+        "dom.js",
         "sidebar.js",
         "service_answer.js",
         "accounts.js",
@@ -1967,6 +1980,7 @@ PAGE_SCRIPTS = {
         "sign_in.js",
     ),
     "webapp/own_account.py": (
+        "dom.js",
         "sidebar.js",
         "service_answer.js",
         "passkey.js",
@@ -1976,6 +1990,7 @@ PAGE_SCRIPTS = {
         "sessions.js",
     ),
     "webapp/files_page.py": (
+        "dom.js",
         "sidebar.js",
         "text_file.js",
         "service_answer.js",
@@ -1983,6 +1998,7 @@ PAGE_SCRIPTS = {
         "files.js",
     ),
     "webapp/image_files.py": (
+        "dom.js",
         "sidebar.js",
         "service_answer.js",
         "model_diagram.js",
@@ -1992,6 +2008,7 @@ PAGE_SCRIPTS = {
         "file_reading.js",
     ),
     "webapp/controls_page.py": (
+        "dom.js",
         "sidebar.js",
         "text_file.js",
         "service_answer.js",
@@ -1999,6 +2016,7 @@ PAGE_SCRIPTS = {
         "controls.js",
     ),
     "webapp/report_page.py": (
+        "dom.js",
         "sidebar.js",
         "service_answer.js",
         "passkey.js",
@@ -2010,11 +2028,16 @@ PAGE_SCRIPTS = {
     ),
     "webapp/login.py": ("service_answer.js", "passkey.js"),
     "webapp/page.py": "theme.js",
-    "webapp/offline_sitting.py": "offline_sitting.js",
+    "webapp/offline_sitting.py": ("dom.js", "offline_sitting.js"),
     "webapp/report_view.html": (
+        "dom.js",
         "sidebar.js",
         "service_answer.js",
+        "passkey.js",
+        "recent_login.js",
         "answer_editor.js",
+        "question_list.js",
+        "model_diagram.js",
         "report_view.js",
     ),
 }

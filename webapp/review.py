@@ -170,8 +170,9 @@ _PAGE_GRANTS = Grants(script=True, style=True, connect=True)
 
 
 def _script(name: str) -> str:
-    """The script of one review page, after the reader of an answer it calls."""
-    return client_scripts("service_answer.js", name)
+    """The script of one review page, after the DOM helpers and the reader of
+    an answer that it calls."""
+    return client_scripts("dom.js", "service_answer.js", name)
 
 
 class VoteBody(BaseModel):

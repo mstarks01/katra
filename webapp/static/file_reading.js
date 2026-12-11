@@ -8,7 +8,6 @@
 // the file's readings, and the page then shows "Read again" only where the
 // server's `retry` field is true.
 (() => {
-  const el = (id) => document.getElementById(id);
   const file = JSON.parse(el("reading_file").textContent);
   const fileBase = `/workspace/files/${encodeURIComponent(file.id)}`;
   const base = `${fileBase}/readings`;
@@ -18,10 +17,6 @@
   const READING_WORDS = "The model reads the image. This can take a minute.";
   const NO_RETRY_WORDS = "This image has no reading. A second reading gives the same result, so delete the file in Files or upload another image.";
 
-  const show = (box, text) => {
-    el(box).textContent = text;
-    el(box).hidden = !text;
-  };
   let review = null;
   let shown = null;
   let hasConfirmed = false;

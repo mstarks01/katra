@@ -66,7 +66,7 @@ from evals.harness.reference import (
     is_submitted_for,
 )
 from katra.file_writes import replace_file
-from webapp.page import WORKSPACE_STYLE, client_script, script_json
+from webapp.page import WORKSPACE_STYLE, client_scripts, script_json
 from webapp.sitting import REVIEW_LABELS
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -129,7 +129,7 @@ def payload(corpus_dir: Path, submitted_by: str, submitted_for: str) -> dict:
 def build(corpus_dir: Path, submitted_by: str, submitted_for: str) -> str:
     """One standalone page, payload and all."""
     page = _PAGE.replace("<!--workspace_style-->", WORKSPACE_STYLE)
-    page = page.replace("<!--script-->", client_script("offline_sitting.js"))
+    page = page.replace("<!--script-->", client_scripts("dom.js", "offline_sitting.js"))
     return page.replace(
         "__PAYLOAD__", script_json(payload(corpus_dir, submitted_by, submitted_for))
     )

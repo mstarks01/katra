@@ -8,15 +8,16 @@ commit.
 
 Each row stores the product name in force at its write (:func:`name_in_force`),
 and a change of that name writes a ``brand_changed`` row: a Settings save in its
-own transaction, and the start of an app (:meth:`AuditRecords.note_brand`).
+own transaction, and the start of an app (:meth:`AuditRecords.note_brand`). The
+store puts the process environment that it was built from in the ``info`` of
+each connection of its transactions, under :data:`PROCESS_ENV_KEY`.
 """
 
 from __future__ import annotations
 
 import json
 import logging
-import os
-from collections.abc import Callable, Mapping
+from collections.abc import Callable
 from contextlib import AbstractAsyncContextManager, nullcontext
 from datetime import UTC, datetime
 from typing import Any, NamedTuple
@@ -44,25 +45,18 @@ from katra.settings_variables import overridden
 
 logger = logging.getLogger(__name__)
 
-#: The process environment whose value of ``KATRA_BRAND_NAME`` overrides the
-#: settings row (ADR 0153). :func:`name_records_from` sets it.
-_process_env: Mapping[str, str] = os.environ
-
-
-def name_records_from(process_env: Mapping[str, str]) -> None:
-    """Read the override of the product name of each later row from
-    ``process_env``. :func:`~katra.store_backends.store_lifespan` calls it
-    at the start of an app with the mapping that the app built its store
-    from."""
-    global _process_env
-    _process_env = process_env
+#: The key in the ``info`` of a store's connection that holds the process
+#: environment that the store was built from. Its value of
+#: ``KATRA_BRAND_NAME`` overrides the settings row (ADR 0153).
+PROCESS_ENV_KEY = "katra_process_env"
 
 
 async def name_in_force(connection: AsyncConnection) -> str:
     """The product name in force in the transaction of ``connection``: the
     display name of the **Brand** that the stored settings row gives under
-    the process environment, by :func:`~katra.brand.brand_name`, the rule
-    that the app's held Brand applies too.
+    the process environment of the store (:data:`PROCESS_ENV_KEY`), by
+    :func:`~katra.brand.brand_name`, the rule that the app's held Brand
+    applies too.
 
     The writer reads it under the lock on the ``install`` row, so each row
     names the product of the settings that committed before it, and a row in
@@ -73,7 +67,7 @@ async def name_in_force(connection: AsyncConnection) -> str:
         select(settings.c.value).where(settings.c.key == BRAND_NAME_VAR)
     )
     rows = {} if stored is None else {BRAND_NAME_VAR: stored}
-    return brand_name(overridden(_process_env, rows))
+    return brand_name(overridden(connection.info[PROCESS_ENV_KEY], rows))
 
 
 async def append(connection: AsyncConnection, entry: AuditEntry) -> AuditRow:
@@ -248,7 +242,7 @@ class AuditRecords:
         the product name in force differs from the name of the newest row.
 
         A start with another ``KATRA_BRAND_NAME`` in the process environment
-        is such a case. A table with no row writes none. The start of each
+        of the store is such a case. A table with no row writes none. The start of each
         app (:func:`~katra.store_backends.store_lifespan`) calls it before
         any other Audit Record of the start."""
         records = sql_tables().audit_records

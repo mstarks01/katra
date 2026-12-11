@@ -12,7 +12,6 @@
   const ACCOUNTS_NOT_READ = "The accounts and Teams could not be read.";
   // The action that deletes a Team.
   const DELETE_TEAM = "Delete the Team";
-  const el = (id) => document.getElementById(id);
   const send = {"Content-Type": "application/json"};
   // The page draws only after the first load, which gives each limit.
   let data = {accounts: [], keys: [], invitations: []};
@@ -28,25 +27,9 @@
   // closes, and its values wait for the confirm.
   let refusedDialog = null;
 
-  const show = (box, text) => {
-    el(box).textContent = text;
-    el(box).hidden = !text;
-  };
   const day = (iso) => new Date(iso).toLocaleDateString();
-  const node = (tag, text, className) => {
-    const item = document.createElement(tag);
-    if (text !== undefined) item.textContent = text;
-    if (className) item.className = className;
-    return item;
-  };
-  const button = (text, act, className) => {
-    const item = node("button", text, className);
-    item.type = "button";
-    item.addEventListener("click", act);
-    return item;
-  };
   const cell = (...children) => {
-    const item = node("td");
+    const item = h("td");
     item.append(...children);
     return item;
   };
@@ -124,28 +107,28 @@
   };
 
   const keyLine = (key) => {
-    const line = node("li");
+    const line = h("li");
     const used = key.last_used_at ? `last use ${day(key.last_used_at)}` : "never used";
-    line.append(node("code", key.label), " ");
+    line.append(h("code", {}, key.label), " ");
     const expiry = key.expired ? `expired ${day(key.expires_at)}` : `expires ${day(key.expires_at)}`;
-    const state = key.expired ? "expired" : key.expiring ? "expiring" : "";
-    line.append(node("span", expiry, state));
+    const state = key.expired ? "expired" : key.expiring ? "expiring" : null;
+    line.append(h("span", { class: state }, expiry));
     line.append(`, ${used} `, button("Revoke", () => revokeKey(key), "danger"));
     return line;
   };
 
   const keyCell = (row) => {
-    const keys = node("td");
+    const keys = h("td");
     if (row.web_login) return keys;
     const held = data.keys.filter((key) => key.owner_id === row.owner_id);
-    const list = node("ul", undefined, "keys");
+    const list = h("ul", { class: "keys" });
     held.forEach((key) => list.append(keyLine(key)));
-    keys.append(held.length ? list : node("span", "No API Key.", "muted"));
-    const actions = node("div", undefined, "key-actions");
-    const days = node("select");
+    keys.append(held.length ? list : h("span", { class: "muted" }, "No API Key."));
+    const actions = h("div", { class: "key-actions" });
+    const days = h("select");
     days.setAttribute("aria-label", `Life of a new key of ${row.name}`);
     data.key_days.forEach((count) => {
-      const option = node("option", `${count} days`);
+      const option = h("option", {}, `${count} days`);
       option.value = String(count);
       option.selected = count === data.default_key_days;
       days.append(option);
@@ -154,7 +137,7 @@
     const full = held.length >= data.max_keys;
     days.disabled = create.disabled = full;
     actions.append(days, create);
-    if (full) actions.append(node("span", `A Machine Account holds at most ${data.max_keys} keys. Revoke one first.`, "hint"));
+    if (full) actions.append(h("span", { class: "hint" }, `A Machine Account holds at most ${data.max_keys} keys. Revoke one first.`));
     keys.append(actions);
     return keys;
   };
@@ -165,22 +148,21 @@
       el(`filter-${name}`).setAttribute("aria-pressed", String(name === kind));
     });
     const shown = data.accounts.filter(kinds[kind][1]);
-    el("accounts-table").hidden = !shown.length;
-    el("accounts-empty").hidden = Boolean(shown.length);
+    showTable("accounts-table", "accounts-empty", shown.length);
     el("accounts-list").replaceChildren(...shown.map((row) => {
-      const line = node("tr");
-      const link = node("a", row.name);
+      const line = h("tr");
+      const link = h("a", {}, row.name);
       link.href = `/accounts/${encodeURIComponent(row.owner_id)}`;
-      const marks = node("td");
-      if (row.disabled) marks.append(node("span", "Disabled", "tag"));
-      if (row.made_by_recovery) marks.append(node("span", "Made by a recovery", "tag"));
+      const marks = h("td");
+      if (row.disabled) marks.append(h("span", { class: "tag" }, "Disabled"));
+      if (row.made_by_recovery) marks.append(h("span", { class: "tag" }, "Made by a recovery"));
       // A passkey administrator account beside an OIDC source (ADR 0151).
-      if (row.passkey_administrator) marks.append(node("span", "Passkey administrator", "tag"));
+      if (row.passkey_administrator) marks.append(h("span", { class: "tag" }, "Passkey administrator"));
       line.append(
         cell(link),
-        node("td", row.web_login ? "Person" : "Machine Account"),
-        node("td", row.role),
-        node("td", (teamNames.get(row.owner_id) ?? []).join(", ")),
+        h("td", {}, row.web_login ? "Person" : "Machine Account"),
+        h("td", {}, row.role),
+        h("td", {}, (teamNames.get(row.owner_id) ?? []).join(", ")),
         marks,
         keyCell(row),
       );
@@ -208,8 +190,8 @@
   };
 
   const nameEditor = (team) => {
-    const form = node("form", undefined, "actions rename");
-    const name = node("input");
+    const form = h("form", { class: "actions rename" });
+    const name = h("input");
     name.type = "text";
     name.maxLength = data.max_name_chars;
     name.dataset.part = "name";
@@ -227,7 +209,7 @@
       event.preventDefault();
       cancel();
     });
-    const save = node("button", "Save the name", "primary");
+    const save = h("button", { class: "primary" }, "Save the name");
     save.type = "submit";
     form.addEventListener("submit", (event) => {
       event.preventDefault();
@@ -249,9 +231,9 @@
   };
 
   const teamRow = (team) => {
-    const item = node("li", undefined, "team");
+    const item = h("li", { class: "team" });
     item.dataset.team = team.id;
-    const head = node("div", undefined, "team-head");
+    const head = h("div", { class: "team-head" });
     if (editing.has(team.id)) {
       head.append(nameEditor(team));
     } else {
@@ -262,31 +244,31 @@
       });
       edit.dataset.part = "edit";
       edit.setAttribute("aria-label", `Edit the name of ${team.name}`);
-      const title = node("div", undefined, "team-title");
-      title.append(node("h2", team.name, "team-name"), edit);
+      const title = h("div", { class: "team-title" });
+      title.append(h("h2", { class: "team-name" }, team.name), edit);
       head.append(title);
     }
     head.append(button(DELETE_TEAM, () => deleteTeam(team), "danger"));
 
-    const problem = node("div", undefined, "problem");
+    const problem = h("div", { class: "problem" });
     problem.id = rowProblem(team);
     problem.setAttribute("role", "alert");
     problem.hidden = true;
 
-    const facts = node("dl", undefined, "team-facts");
-    const members = node("dd");
+    const facts = h("dl", { class: "team-facts" });
+    const members = h("dd");
     const add = button("Add a member", () => openMembers(team));
     add.dataset.part = "add";
     add.setAttribute("aria-label", `Add a member to ${team.name}`);
-    members.append(node("span", memberSummary(team), team.members.length ? undefined : "muted"), add);
-    const frameworks = node("dd");
+    members.append(h("span", { class: team.members.length ? undefined : "muted" }, memberSummary(team)), add);
+    const frameworks = h("dd");
     team.frameworks.forEach((framework, at) => {
-      const link = node("a", framework.display_name);
+      const link = h("a", {}, framework.display_name);
       link.href = `/frameworks#framework-${encodeURIComponent(framework.name)}`;
       frameworks.append(...(at ? [", "] : []), link);
     });
-    if (!team.frameworks.length) frameworks.append(node("span", "No restriction names this Team.", "muted"));
-    facts.append(node("dt", `Members (${team.members.length})`), members, node("dt", "Frameworks"), frameworks);
+    if (!team.frameworks.length) frameworks.append(h("span", { class: "muted" }, "No restriction names this Team."));
+    facts.append(h("dt", {}, `Members (${team.members.length})`), members, h("dt", {}, "Frameworks"), frameworks);
 
     item.append(head, problem, facts);
     return item;
@@ -312,8 +294,7 @@
     const ids = new Set(teams.map((team) => team.id));
     [...editing.keys()].filter((id) => !ids.has(id)).forEach((id) => editing.delete(id));
     el("teams").replaceChildren(...teams.map(teamRow));
-    el("teams").hidden = !teams.length;
-    el("teams-empty").hidden = teams.length > 0;
+    showTable("teams", "teams-empty", teams.length);
   };
 
   // The dialog of the members of one Team: the accounts to add, found by
@@ -324,8 +305,8 @@
   const SUGGESTIONS = 8;
 
   const memberLine = (text, action) => {
-    const line = node("li");
-    line.append(node("span", text), action);
+    const line = h("li");
+    line.append(h("span", {}, text), action);
     return line;
   };
 
@@ -357,8 +338,7 @@
       remove.setAttribute("aria-label", `Remove ${labelOf(ownerId)}`);
       return memberLine(labelOf(ownerId), remove);
     }));
-    el("member-list").hidden = !team.members.length;
-    el("member-list-empty").hidden = team.members.length > 0;
+    showTable("member-list", "member-list-empty", team.members.length);
   };
 
   const openMembers = (team) => {
@@ -403,17 +383,16 @@
   });
 
   const drawInvitations = () => {
-    el("invitations-table").hidden = !data.invitations.length;
     el("invitations").replaceChildren(...data.invitations.map((invitation) => {
-      const line = node("tr");
-      line.append(cell(node("strong", invitation.note || "No note")),
-        node("td", invitation.role),
-        node("td", invitation.made_by ?? "no account"),
-        node("td", day(invitation.expires_at)),
+      const line = h("tr");
+      line.append(cell(h("strong", {}, invitation.note || "No note")),
+        h("td", {}, invitation.role),
+        h("td", {}, invitation.made_by ?? "no account"),
+        h("td", {}, day(invitation.expires_at)),
         cell(button("Revoke", () => revokeInvitation(invitation), "danger")));
       return line;
     }));
-    el("invitations-empty").hidden = data.invitations.length > 0;
+    showTable("invitations-table", "invitations-empty", data.invitations.length);
   };
 
   const draw = () => {

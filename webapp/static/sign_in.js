@@ -12,7 +12,6 @@
 (() => {
   // The label of the save button when no save runs.
   const SAVE_LABEL = "Check and save";
-  const el = (id) => document.getElementById(id);
   const send = {"Content-Type": "application/json"};
   let data = {sources: []};
   // The source that the form edits, or null for a new source.
@@ -27,25 +26,7 @@
   const timeoutChanges = new Map();
   let saving = false;
 
-  function h(tag, attrs = {}, ...children) {
-    const element = document.createElement(tag);
-    for (const [name, value] of Object.entries(attrs)) element.setAttribute(name, value);
-    for (const child of children.flat()) {
-      if (child == null) continue;
-      element.append(child instanceof Node ? child : document.createTextNode(String(child)));
-    }
-    return element;
-  }
-  const show = (box, text) => {
-    el(box).textContent = text;
-    el(box).hidden = !text;
-  };
   const day = (iso) => (iso ? new Date(iso).toLocaleDateString() : "never");
-  const button = (text, act, className) => {
-    const item = h("button", className ? {type: "button", class: className} : {type: "button"}, text);
-    item.addEventListener("click", act);
-    return item;
-  };
   // A button that puts ``text`` on the clipboard, for a value that the
   // administrator registers at the provider.
   const copyButton = (text, label) => {

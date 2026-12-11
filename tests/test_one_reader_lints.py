@@ -3265,9 +3265,6 @@ ONE_READERS: dict[str, _OneReader] = {
             ("webapp/page.py", MODULE_OWNER): (
                 "it reads the one theme script, which each page carries by itself"
             ),
-            ("webapp/offline_sitting.py", "build"): (
-                "the offline file has one script, so it reads that script and joins none"
-            ),
         },
         "webapp/",
     ),

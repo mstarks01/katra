@@ -44,16 +44,6 @@ function mountReadingEditor(container, reading, {
   if (!typeNouns || !limits || !Array.isArray(categories) || !onChange || !onConfirm) {
     throw new Error("mountReadingEditor needs typeNouns, limits, categories, onChange and onConfirm.");
   }
-  const html = (tag, attributes = {}, ...children) => {
-    const node = document.createElement(tag);
-    Object.entries(attributes).forEach(([name, value]) => {
-      if (name === "on") Object.entries(value).forEach(([event, handler]) => node.addEventListener(event, handler));
-      else if (value !== null && value !== false) node.setAttribute(name, value === true ? "" : String(value));
-    });
-    node.append(...children.flat().filter(child => child !== null));
-    return node;
-  };
-  const { svg } = modelDiagram;
   const capital = text => text.charAt(0).toUpperCase() + text.slice(1);
   // The note of a name that the image does not state.
   const MADE_UP_NAME = "The model made up this name.";
@@ -275,9 +265,9 @@ function mountReadingEditor(container, reading, {
   // The canvas keeps a long edge of 2,576 px at most, as the model's image.
   const LONGEST_EDGE = 2576;
   const picture = (attributes) => {
-    if (imageUrl) return html("img", { ...attributes, src: imageUrl });
-    if (!imageFile) return html("span", { class: `${attributes.class || ""} reading-thumb-none` }, "No image");
-    const canvas = html("canvas", { class: attributes.class || null, role: "img",
+    if (imageUrl) return h("img", { ...attributes, src: imageUrl });
+    if (!imageFile) return h("span", { class: `${attributes.class || ""} reading-thumb-none` }, "No image");
+    const canvas = h("canvas", { class: attributes.class || null, role: "img",
       "aria-label": attributes.alt || null });
     createImageBitmap(imageFile).then((bitmap) => {
       const scale = Math.min(1, LONGEST_EDGE / Math.max(bitmap.width, bitmap.height));
@@ -285,7 +275,7 @@ function mountReadingEditor(container, reading, {
       canvas.height = Math.round(bitmap.height * scale);
       canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
       bitmap.close();
-    }).catch(() => canvas.replaceWith(html("span", { class: `${attributes.class || ""} reading-thumb-none` },
+    }).catch(() => canvas.replaceWith(h("span", { class: `${attributes.class || ""} reading-thumb-none` },
       "This browser does not show the image")));
     return canvas;
   };
@@ -301,8 +291,8 @@ function mountReadingEditor(container, reading, {
     thumb.classList.toggle("shut", !pinned);
     thumb.setAttribute("aria-expanded", String(pinned));
   };
-  const large = html("span", { class: "reading-thumb-large" }, picture({ alt: "The uploaded diagram image" }));
-  const thumb = html("button", {
+  const large = h("span", { class: "reading-thumb-large" }, picture({ alt: "The uploaded diagram image" }));
+  const thumb = h("button", {
     type: "button", class: "reading-thumb", "aria-expanded": "false",
     "aria-label": "The uploaded image. Hover, focus or click to enlarge it. Escape closes it.",
     on: {
@@ -318,31 +308,31 @@ function mountReadingEditor(container, reading, {
       },
     },
   }, picture({ alt: "", class: "reading-thumb-small" }), large);
-  const addButton = (text, add) => html("button", { type: "button", on: { click: () => {
+  const addButton = (text, add) => h("button", { type: "button", on: { click: () => {
     const item = add();
     selected = item;
     change();
     openLabel(item);
   } } }, text);
-  const tools = html("div", { class: "reading-tools" }, thumb,
+  const tools = h("div", { class: "reading-tools" }, thumb,
     addButton(`+ ${capital(BOUNDARY)}`, addBoundary), addButton("+ Element", addElement),
-    html("p", { class: "reading-hint" },
+    h("p", { class: "reading-hint" },
       "Click to select, and double-click a label to edit it. Drag an element into another column,"
       + ` or a column to another place. Drag from a dot on an element to another element to add a ${FLOW}.`));
-  const figure = html("figure", { class: "model-diagram reading-drawing" });
-  const legend = html("div", { class: "model-diagram reading-legend" }, modelDiagram.legend(typeNouns));
-  const selectedPanel = html("section", { class: "reading-selected", hidden: true });
-  const checkPanel = html("section", { class: "reading-check" });
-  const confirmReason = html("p", { class: "reading-refusal", id: `reading-refusal-${Math.random().toString(36).slice(2)}` });
-  const confirmButton = html("button", { type: "button", class: "primary", "aria-describedby": confirmReason.id,
+  const figure = h("figure", { class: "model-diagram reading-drawing" });
+  const legend = h("div", { class: "model-diagram reading-legend" }, modelDiagram.legend(typeNouns));
+  const selectedPanel = h("section", { class: "reading-selected", hidden: true });
+  const checkPanel = h("section", { class: "reading-check" });
+  const confirmReason = h("p", { class: "reading-refusal", id: `reading-refusal-${Math.random().toString(36).slice(2)}` });
+  const confirmButton = h("button", { type: "button", class: "primary", "aria-describedby": confirmReason.id,
     on: { click: () => { if (!refusal()) onConfirm(edited()); } } }, "Confirm");
   // The live region of the note of a type change. It stays in one place in
   // the editor, outside the panel that each draw builds again, so a screen
   // reader reads each new text.
-  const categoryLive = html("p", { class: "sr-only", role: "status", "aria-live": "polite" });
-  const root = html("div", { class: "reading-editor" }, tools, figure, legend, selectedPanel, categoryLive, checkPanel,
-    confirmNote ? html("p", { class: "hint reading-confirm-note" }, confirmNote) : null,
-    html("div", { class: "reading-confirm" }, confirmButton, confirmReason));
+  const categoryLive = h("p", { class: "sr-only", role: "status", "aria-live": "polite" });
+  const root = h("div", { class: "reading-editor" }, tools, figure, legend, selectedPanel, categoryLive, checkPanel,
+    confirmNote ? h("p", { class: "hint reading-confirm-note" }, confirmNote) : null,
+    h("div", { class: "reading-confirm" }, confirmButton, confirmReason));
   container.replaceChildren(root);
 
   // ---- the drawing ----
@@ -410,7 +400,7 @@ function mountReadingEditor(container, reading, {
     // of its node takes the focus from it, and the focus loss closes it.
     [...figure.children].forEach(node => { if (!labelEditor || node !== labelEditor.node) node.remove(); });
     if (!drawn) {
-      figure.prepend(html("p", { class: "reading-hint" }, "The reading holds no element. Add one."));
+      figure.prepend(h("p", { class: "reading-hint" }, "The reading holds no element. Add one."));
       return;
     }
     figure.prepend(drawn);
@@ -503,20 +493,20 @@ function mountReadingEditor(container, reading, {
 
   // ---- the editors ----
 
-  const field = (label, control) => html("label", { class: "reading-field" }, html("span", {}, label), control);
-  const input = (name, value, max, apply) => html("input", { type: "text", value, maxlength: max, "data-field": name,
+  const field = (label, control) => h("label", { class: "reading-field" }, h("span", {}, label), control);
+  const input = (name, value, max, apply) => h("input", { type: "text", value, maxlength: max, "data-field": name,
     on: { change: event => apply(event.target.value.trim(), event.target) } });
   const choice = (name, options, value, apply) => {
-    const select = html("select", { "data-field": name, on: { change: event => apply(event.target.value) } },
+    const select = h("select", { "data-field": name, on: { change: event => apply(event.target.value) } },
       options.map(option => (option.group
-        ? html("optgroup", { label: option.group }, option.options.map(each =>
-          html("option", { value: each.value, selected: each.value === value }, each.text)))
-        : html("option", { value: option.value, selected: option.value === value, disabled: option.disabled || false },
+        ? h("optgroup", { label: option.group }, option.options.map(each =>
+          h("option", { value: each.value, selected: each.value === value }, each.text)))
+        : h("option", { value: option.value, selected: option.value === value, disabled: option.disabled || false },
           option.text))));
     return select;
   };
   const say = (where, text) => {
-    const line = where.querySelector(".reading-refusal") || html("p", { class: "reading-refusal", role: "alert" });
+    const line = where.querySelector(".reading-refusal") || h("p", { class: "reading-refusal", role: "alert" });
     line.textContent = text;
     where.append(line);
   };
@@ -556,12 +546,12 @@ function mountReadingEditor(container, reading, {
       { group: "Other elements", options: all.filter(o => !members.includes(o.value)) },
     ];
   };
-  const deleteButton = (item, text) => html("button", { type: "button", class: "danger",
+  const deleteButton = (item, text) => h("button", { type: "button", class: "danger",
     on: { click: () => { remove(item); selected = null; change(); } } }, text);
   const notes = item => [
     item.name_stated === false ? MADE_UP_NAME : null,
     item.origin === ORIGINS.added ? "You added this item." : null,
-  ].filter(Boolean).map(text => html("p", { class: "reading-note" }, text));
+  ].filter(Boolean).map(text => h("p", { class: "reading-note" }, text));
 
   // The squares of one table of threat categories for the element `e`: a
   // filled square for each category of its type, a dashed one for a
@@ -579,7 +569,7 @@ function mountReadingEditor(container, reading, {
     const lost = all.filter(l => before.includes(l) && !now.includes(l));
     const gained = all.filter(l => !before.includes(l) && now.includes(l));
     const named = list => listed(list.map(l => `${l} (${names[l]})`));
-    const square = l => html("span", { title: names[l], "data-letter": l, class: ["category-square",
+    const square = l => h("span", { title: names[l], "data-letter": l, class: ["category-square",
       on.includes(l) ? "on" : conditional.includes(l) ? "conditional" : lost.includes(l) ? "lost" : null,
       gained.includes(l) ? "gained" : null].filter(Boolean).join(" ") }, l);
     const { as } = TYPES[e.type];
@@ -594,18 +584,18 @@ function mountReadingEditor(container, reading, {
       lost.length && `lost: ${lost.join(", ")}`,
       gained.length && `gained: ${gained.join(", ")}`,
     ].filter(Boolean).join("; ");
-    return html("div", { class: "reading-categories" },
-      html("div", { class: "category-squares", role: "img", "aria-label": label }, all.map(square)),
-      html("p", { class: "reading-note" }, hint),
-      text ? html("p", { class: `category-change ${lost.length ? "lost" : "gained"}` }, text) : null);
+    return h("div", { class: "reading-categories" },
+      h("div", { class: "category-squares", role: "img", "aria-label": label }, all.map(square)),
+      h("p", { class: "reading-note" }, hint),
+      text ? h("p", { class: `category-change ${lost.length ? "lost" : "gained"}` }, text) : null);
   };
 
   const editorOf = item => {
     if (item.kind === "element") {
       const e = elementBy(item.key);
-      return [html("h3", {}, "Selected element"), ...notes(e),
-        ...(added.has(e.key) && e.type !== "unknown" ? [html("div", { class: "reading-actions" },
-          html("button", { type: "button", "data-field": "accept",
+      return [h("h3", {}, "Selected element"), ...notes(e),
+        ...(added.has(e.key) && e.type !== "unknown" ? [h("div", { class: "reading-actions" },
+          h("button", { type: "button", "data-field": "accept",
             on: { click: () => { added.delete(e.key); change(); } } }, "Accept"))] : []),
         field("Name", input("name", e.name, limits.name, (value, control) => rename(e, elements, value, control))),
         field("Technology", input("technology", e.technology, limits.name, value => { e.technology = value; change(); })),
@@ -628,11 +618,11 @@ function mountReadingEditor(container, reading, {
         order.splice(at + step, 0, b.key);
         render();
       };
-      return [html("h3", {}, `Selected ${BOUNDARY}`), ...notes(b),
+      return [h("h3", {}, `Selected ${BOUNDARY}`), ...notes(b),
         field("Name", input("name", b.name, limits.name, (value, control) => rename(b, boundaries, value, control))),
-        html("div", { class: "reading-actions" },
-          html("button", { type: "button", "data-field": "left", disabled: at <= 0, on: { click: move(-1) } }, "Move left"),
-          html("button", { type: "button", "data-field": "right", disabled: at < 0 || at >= order.length - 1,
+        h("div", { class: "reading-actions" },
+          h("button", { type: "button", "data-field": "left", disabled: at <= 0, on: { click: move(-1) } }, "Move left"),
+          h("button", { type: "button", "data-field": "right", disabled: at < 0 || at >= order.length - 1,
             on: { click: move(1) } }, "Move right"),
           deleteButton(item, `Delete ${BOUNDARY}`))];
     }
@@ -640,7 +630,7 @@ function mountReadingEditor(container, reading, {
     const end = side => field(side === "source" ? "From" : "To", choice(side,
       elementOptions(side, f), f[side].kind === "element" ? f[side].key : "",
       value => { pointEnd(f, side, value); change(); }));
-    return [html("h3", {}, `Selected ${FLOW}`), ...notes(f), end("source"),
+    return [h("h3", {}, `Selected ${FLOW}`), ...notes(f), end("source"),
       field("Direction", choice("direction", Object.entries(DIRECTIONS).map(([value, { words }]) => ({ value, text: words })),
         f.direction, value => { f.direction = value; change(); })),
       end("destination"),
@@ -740,12 +730,12 @@ function mountReadingEditor(container, reading, {
       if (again) again.focus({ preventScroll: true });
     }
     const rows = checks();
-    checkPanel.replaceChildren(html("h3", {}, `To check (${rows.length})`),
-      rows.length ? html("ul", {}, rows.map(row => html("li", {},
-        html("button", { type: "button", class: same(row.item, selected) ? "link-button on" : "link-button",
+    checkPanel.replaceChildren(h("h3", {}, `To check (${rows.length})`),
+      rows.length ? h("ul", {}, rows.map(row => h("li", {},
+        h("button", { type: "button", class: same(row.item, selected) ? "link-button on" : "link-button",
           on: { click: () => select(row.item) } }, row.label),
-        html("span", { class: "reading-note" }, ` ${row.why.join(" ")}`))))
-        : html("p", { class: "reading-note" }, "Nothing to check."));
+        h("span", { class: "reading-note" }, ` ${row.why.join(" ")}`))))
+        : h("p", { class: "reading-note" }, "Nothing to check."));
     const refused = refusal();
     confirmButton.disabled = Boolean(refused);
     confirmReason.textContent = refused || "";
@@ -802,12 +792,12 @@ function mountReadingEditor(container, reading, {
       ? [["data", "Data", thing.data, limits.data], ["protocol", "Protocol", thing.protocol, limits.name]]
       : [["name", "Name", thing.name, limits.name]];
     const inputs = fields.map(([name, label, value, max]) =>
-      html("input", { type: "text", value, maxlength: max, "aria-label": label, placeholder: label.toLowerCase(), "data-field": name }));
+      h("input", { type: "text", value, maxlength: max, "aria-label": label, placeholder: label.toLowerCase(), "data-field": name }));
     const type = item.kind === "element" ? choice("type", Object.keys(TYPES).map(each => ({ value: each, text: typeWords(each) })),
       thing.type, () => {}) : null;
     if (type) type.setAttribute("aria-label", "Type");
-    const editor = html("div", { class: "reading-label-edit", role: "group", "aria-label": "Edit the label" },
-      inputs, type, html("button", { type: "button", class: "primary", on: { click: () => close(true) } }, "Done"));
+    const editor = h("div", { class: "reading-label-edit", role: "group", "aria-label": "Edit the label" },
+      inputs, type, h("button", { type: "button", class: "primary", on: { click: () => close(true) } }, "Done"));
     let closed = false;
     // Close the editor and say true, or say false where it refuses the text
     // and stays open.

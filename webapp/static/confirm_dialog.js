@@ -25,27 +25,22 @@ const confirmAction = (() => {
   };
 
   const build = () => {
-    const node = (tag, id, className) => {
-      const item = document.createElement(tag);
-      if (id) item.id = id;
-      if (className) item.className = className;
-      return item;
-    };
-    dialog = node("dialog", "confirm-action", "confirm-dialog");
-    dialog.setAttribute("aria-labelledby", "confirm-action-title");
-    dialog.setAttribute("aria-describedby",
-      "confirm-action-body confirm-action-details confirm-action-keep confirm-action-final");
+    dialog = h("dialog", {
+      id: "confirm-action",
+      class: "confirm-dialog",
+      "aria-labelledby": "confirm-action-title",
+      "aria-describedby": "confirm-action-body confirm-action-details confirm-action-keep confirm-action-final",
+    });
     parts = {
-      title: node("h2", "confirm-action-title"),
-      body: node("p", "confirm-action-body"),
-      details: node("div", "confirm-action-details"),
-      checks: node("div", undefined, "confirm-checks"),
-      keep: node("p", "confirm-action-keep", "muted"),
-      final: node("p", "confirm-action-final"),
-      cancel: node("button"),
-      go: node("button"),
+      title: h("h2", { id: "confirm-action-title" }),
+      body: h("p", { id: "confirm-action-body" }),
+      details: h("div", { id: "confirm-action-details" }),
+      checks: h("div", { class: "confirm-checks" }),
+      keep: h("p", { id: "confirm-action-keep", class: "muted" }),
+      final: h("p", { id: "confirm-action-final" }),
+      cancel: h("button", { type: "button" }),
+      go: h("button", { type: "button" }),
     };
-    parts.cancel.type = parts.go.type = "button";
     // A button answers at once, so a question opened before the close event
     // keeps its own answer.
     parts.cancel.addEventListener("click", () => {
@@ -61,7 +56,7 @@ const confirmAction = (() => {
     dialog.addEventListener("close", () => {
       if (!dialog.open) settle(false);
     });
-    const actions = node("div", undefined, "dialog-actions");
+    const actions = h("div", { class: "dialog-actions" });
     actions.append(parts.cancel, parts.go);
     dialog.append(parts.title, parts.body, parts.details, parts.checks, parts.keep, parts.final, actions);
     document.body.append(dialog);

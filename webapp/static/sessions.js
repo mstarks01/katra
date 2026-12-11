@@ -6,14 +6,8 @@
   const END_SESSIONS = "End the sessions";
   // What each end of other sessions keeps.
   const THIS_SESSION_STAYS = "This session stays, and each job keeps running.";
-  const el = (id) => document.getElementById(id);
   const when = (iso) => new Date(iso).toLocaleString();
   let ownerId = "";
-
-  const show = (box, text) => {
-    el(box).textContent = text;
-    el(box).hidden = !text;
-  };
 
   // Send an end, and name the refusal or the count.
   const end = async (path, done) => {

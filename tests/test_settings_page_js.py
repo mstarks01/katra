@@ -90,6 +90,7 @@ def _run(body: str, page: str = "{}") -> None:
             node,
             "-e",
             harness,
+            str(SETTINGS_SCRIPT.with_name("dom.js")),
             str(SETTINGS_SCRIPT.with_name("service_answer.js")),
             str(SETTINGS_SCRIPT.with_name("passkey.js")),
             str(SETTINGS_SCRIPT.with_name("recent_login.js")),
@@ -265,15 +266,15 @@ const banner = document.getElementById("engine-error");
 assert.strictEqual(banner.hidden, false);
 assert(text(banner).includes("Anthropic API key"));
 const input = find(banner, "input");
-const button = find(banner, "button");
-assert.strictEqual(button.disabled, true);
+const secretsButton = find(banner, "button");
+assert.strictEqual(secretsButton.disabled, true);
 input.value = "reset";
 input.listeners.input();
-assert.strictEqual(button.disabled, true);
+assert.strictEqual(secretsButton.disabled, true);
 input.value = "reset the secrets";
 input.listeners.input();
-assert.strictEqual(button.disabled, false);
-button.listeners.click();
+assert.strictEqual(secretsButton.disabled, false);
+secretsButton.listeners.click();
 assert.deepStrictEqual(sent, [["/settings/secrets", "DELETE", { confirm: "reset the secrets" }]]);
 `);
 """,

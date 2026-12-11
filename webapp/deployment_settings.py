@@ -571,6 +571,7 @@ def add_settings_routes(
                     _SETTINGS_GRANTS,
                     brand=brand_of(request),
                     script=client_scripts(
+                        "dom.js",
                         "sidebar.js",
                         "service_answer.js",
                         "passkey.js",

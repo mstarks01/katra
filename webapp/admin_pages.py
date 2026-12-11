@@ -198,7 +198,9 @@ def add_admin_page_routes(app: FastAPI, cell: Cell, gate: Access) -> None:
             template,
             _ACCOUNTS_GRANTS,
             brand=brand_of(request),
-            script=client_scripts("sidebar.js", "service_answer.js", *scripts),
+            script=client_scripts(
+                "dom.js", "sidebar.js", "service_answer.js", *scripts
+            ),
             banners=await page_banners(
                 gate, display_name(request), engine=cell.shape()
             ),
