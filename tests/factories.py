@@ -108,6 +108,7 @@ from katra.graph import (
     build_pipeline,
 )
 from katra.identity import build_identity, execution_fingerprint
+from katra.images import Size
 from katra.jobs import (
     Checkpoint,
     JobRecord,
@@ -129,7 +130,7 @@ from katra.pipeline import AdkPipelineRunner
 from katra.principals import Identity
 from katra.prompt_bounds import PromptBounds
 from katra.provider import InProcessExecutor
-from katra.readings import ImageFacts, ReadingRow, ReadingState, Size, TypedDfd
+from katra.readings import ImageFacts, ReadingRow, ReadingState, TypedDfd
 from katra.report import (
     FrameworkSelection,
     InputRef,

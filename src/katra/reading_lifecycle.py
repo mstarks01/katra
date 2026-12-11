@@ -58,14 +58,13 @@ from katra.image_reading import (
     reading_tokens,
     upload_refusal,
 )
-from katra.images import DECODE_TIMEOUT_SECONDS, DecodedImage, sent_bound
+from katra.images import DECODE_TIMEOUT_SECONDS, DecodedImage, Size, sent_bound
 from katra.jobs import WorkStore, object_digest
 from katra.owner_files import FILE_GONE, OwnerFile
 from katra.readings import (
     DirectImage,
     ReadingRefusal,
     ReadingRow,
-    Size,
     TypedDfd,
     is_reading_id,
     new_reading_id,
@@ -293,9 +292,8 @@ class ReadingLifecycle:
     """The readings of one process over ``store``. ``settings`` gives the
     model and the budget of a reading now, or the refusal of the cause
     ``off`` where the service reads no image. ``decode`` decodes an image in
-    the sandbox. ``now`` dates each direct image and each check of a
-    lifetime; ``read_image`` dates a reading row by the wall clock. A process holds
-    its own running readings, as it holds the jobs that it runs; the store
+    the sandbox. ``now`` dates each direct image, each reading row and each
+    check of a lifetime. A process holds its own running readings, as it holds the jobs that it runs; the store
     holds the image and the outcome of each reading."""
 
     store: WorkStore
@@ -673,6 +671,7 @@ class ReadingLifecycle:
                 source_size=target.source_size,
                 turn=turn,
                 decode=self.decode,
+                now=self.now,
             )
 
         try:

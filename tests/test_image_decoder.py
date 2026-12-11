@@ -21,8 +21,13 @@ from pathlib import Path
 import pytest
 
 from katra import images, sandbox, sandbox_runner
-from katra.images import DecodedImage, ImageDecoderMissing, ImageRefusal, decode_image
-from katra.readings import Size
+from katra.images import (
+    DecodedImage,
+    ImageDecoderMissing,
+    ImageRefusal,
+    Size,
+    decode_image,
+)
 from tests.image_checks import png_chunk
 from tests.source_tree import REPO_ROOT
 

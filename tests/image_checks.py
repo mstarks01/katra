@@ -38,11 +38,11 @@ from botocore.endpoint import Endpoint
 from sqlalchemy.engine import make_url
 
 from image_cuts import installed_cuts, read_cuts
-from katra import deployment
+from katra import install_paths
 from katra.conformance import REFERENCE_MODELS
 from katra.diagrams import BUNDLE, DiagramRefusal, DiagramStructure, read_diagram
 from katra.graph import CRITIC_ROLE, FrameworkNodes, Lane
-from katra.images import DecodedImage, decode_image
+from katra.images import DecodedImage, Size, decode_image
 from katra.jobs import JobRecord, PipelineCompleted
 from katra.objects import (
     OBJECT_BUCKET_VAR,
@@ -51,7 +51,6 @@ from katra.objects import (
     OBJECT_STORE_VAR,
     OBJECT_STORES,
 )
-from katra.readings import Size
 from katra.s3_objects import S3ObjectStore
 from katra.sources import Source
 from katra.sql_store import DATABASE_IAM
@@ -273,7 +272,7 @@ def check_that_the_reader_reaches_nothing_outside_its_bundle() -> None:
             "port": listener.getsockname()[1],
             "service": os.getpid(),
         }
-        with mock.patch.object(deployment, "DEFAULT_DIAGRAM_READER_DIR", root):
+        with mock.patch.object(install_paths, "DEFAULT_DIAGRAM_READER_DIR", root):
             reading = read_diagram(json.dumps(ask))
     if not isinstance(reading, DiagramRefusal):
         raise ImageCheckFailed(f"the probe gave {reading!r}")

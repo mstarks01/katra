@@ -22,7 +22,7 @@ from pathlib import Path
 import pytest
 
 from image_cuts import read_cuts
-from katra import deployment
+from katra import install_paths
 from tests.source_tree import (
     PYTHON,
     REPO_ROOT,
@@ -957,8 +957,8 @@ def test_the_only_ignore_file_of_the_build_is_the_dockerignore():
     }
 
 
-def test_each_default_path_of_the_deployment_is_in_the_context():
-    """Each ``DEFAULT_*`` path of :mod:`katra.deployment` names a file or a
+def test_each_default_path_of_the_install_is_in_the_context():
+    """Each ``DEFAULT_*`` path of :mod:`katra.install_paths` names a file or a
     directory that the app reads at run time, so the context lets in that path
     or a folder above it.
 
@@ -967,7 +967,7 @@ def test_each_default_path_of_the_deployment_is_in_the_context():
     """
     named = {
         name: path.relative_to(REPO_ROOT).as_posix()
-        for name, path in vars(deployment).items()
+        for name, path in vars(install_paths).items()
         if name.startswith("DEFAULT_") and isinstance(path, Path)
     }
     outside = {

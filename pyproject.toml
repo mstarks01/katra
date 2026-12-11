@@ -209,7 +209,7 @@ packages = ["src/katra"]
 # installed location with no additional fetch. The source of truth stays these
 # top-level directories -- editing a prompt or a config default still means
 # editing the file here, not something under `_bundled/`, which only exists in
-# a built wheel. See deployment.py's DEFAULT_* resolution for the read side.
+# a built wheel. See katra/install_paths.py for the read side.
 "prompts" = "katra/_bundled/prompts"
 "domains" = "katra/_bundled/domains"
 "frameworks" = "katra/_bundled/frameworks"

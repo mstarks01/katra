@@ -43,7 +43,7 @@ from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
-from katra import sandbox, sandbox_runner
+from katra import install_paths, sandbox, sandbox_runner
 from katra.errors import refusal_text
 from katra.readings import TypedDfd
 
@@ -233,13 +233,9 @@ def read_diagram(text: str) -> DiagramReading:
     can still read its text. A structure of a shape that :class:`DiagramStructure`
     refuses raises its :class:`~pydantic.ValidationError`.
     """
-    # Imported here: the deployment module reaches the gate, which reads the
-    # types above, so a module-level import closes a cycle.
-    from katra.deployment import DEFAULT_DIAGRAM_READER_DIR
-
     # Node checks each read at the real path of the file, so the script and
     # the directory that Node may read are real paths.
-    script = (DEFAULT_DIAGRAM_READER_DIR / BUNDLE).resolve()
+    script = (install_paths.DEFAULT_DIAGRAM_READER_DIR / BUNDLE).resolve()
     install = " && ".join(" ".join(step) for step in _install_steps())
     if not script.is_file():
         raise DiagramReaderMissing(
@@ -351,9 +347,7 @@ def reader_fault() -> str | None:
 def _install_steps() -> tuple[list[str], list[str]]:
     """The install of the reader's locked packages, then the build of its
     bundle. ``--ignore-scripts`` runs no package's own install script."""
-    from katra.deployment import DEFAULT_DIAGRAM_READER_DIR
-
-    prefix = ["--prefix", str(DEFAULT_DIAGRAM_READER_DIR)]
+    prefix = ["--prefix", str(install_paths.DEFAULT_DIAGRAM_READER_DIR)]
     return ["npm", "ci", "--ignore-scripts", *prefix], ["npm", "run", "build", *prefix]
 
 

@@ -16,7 +16,6 @@ from uuid import UUID
 import pytest
 from pydantic import ValidationError
 
-from katra.deployment import DEFAULT_RESILIENCE_PATH
 from katra.engine import (
     DEFAULT_CALLER,
     Engine,
@@ -27,6 +26,7 @@ from katra.execution import GraphFailed
 from katra.framework_config import CARRIED_VAR
 from katra.frameworks import PACKAGES
 from katra.graph import ENTRY_EXTRACT
+from katra.install_paths import DEFAULT_RESILIENCE_PATH
 from katra.jobs import JobRecord, PipelineCompleted, PipelineOutcome, PipelineRejected
 from katra.pipeline import AdkPipelineRunner
 from katra.principals import LOCAL_ISSUER

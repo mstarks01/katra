@@ -63,8 +63,8 @@ from evals.harness.identity import NO_FLOWS, endpoint_subset
 from evals.harness.reference import MUST_FIND, GoldenCase, development_cases
 from katra.actions import family_of
 from katra.claims import FrameworkName
-from katra.deployment import DEFAULT_FRAMEWORKS_DIR
 from katra.frameworks import PACKAGES, package_for, schemas_for
+from katra.install_paths import DEFAULT_FRAMEWORKS_DIR
 from katra.markdown_loader import MarkdownLoader, split_sections
 from katra.skills import lane_exemplars_doc
 

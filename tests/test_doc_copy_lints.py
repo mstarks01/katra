@@ -27,7 +27,7 @@ from pydantic import TypeAdapter
 
 from evals.harness.early_rounds import paused_state
 from evals.harness.instruments import INSTRUMENTS
-from katra import deployment, resilience
+from katra import install_paths, resilience
 from katra.account_model import ApiSource
 from katra.analysis import CONTROL_ATTRIBUTES
 from katra.answer_forms import max_length_of
@@ -847,7 +847,7 @@ def test_the_diagram_reader_step_is_the_install_the_app_runs():
     assert {step[-1] for step in steps} == {prefix}
     assert f"`{included[directory]}`" in flat(text)
     assert "import DEFAULT_DIAGRAM_READER_DIR as d" in fences[1]
-    assert Path(prefix) == deployment.DEFAULT_DIAGRAM_READER_DIR
+    assert Path(prefix) == install_paths.DEFAULT_DIAGRAM_READER_DIR
 
 
 # The readers' own teeth.

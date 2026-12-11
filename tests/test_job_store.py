@@ -41,6 +41,7 @@ from katra.controls import (
 )
 from katra.fact_answers import FactAnswer
 from katra.file_writes import is_partial
+from katra.images import Size
 from katra.job_controls import (
     ControlFact,
     ControlFacts,
@@ -83,7 +84,6 @@ from katra.owner_files import OwnerFile
 from katra.readings import (
     DIRECT_READING_LIFETIME,
     DfdEnd,
-    Size,
     TypedDfd,
     new_reading_id,
 )

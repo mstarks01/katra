@@ -78,10 +78,10 @@ from katra.assertions import (
     support_span,
 )
 from katra.claims import Ground
-from katra.deployment import DEFAULT_PROMPTS_DIR
 from katra.evidence import evidence_catalog, unknown_evidence_ref
 from katra.fact_writes import fact_rows
 from katra.grounding import normalize
+from katra.install_paths import DEFAULT_PROMPTS_DIR
 from katra.sources import ANSWERS_LABEL, MAX_SOURCES_CEILING
 from katra.system_model import (
     ABSENT_WORD,

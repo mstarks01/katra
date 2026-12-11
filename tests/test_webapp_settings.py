@@ -17,14 +17,13 @@ from katra.brand import LOGO_ROW
 from katra.certification import CertifyResult
 from katra.claims import FRAMEWORK_NAMES
 from katra.deployment import (
-    DEFAULT_MODEL_TIERS_PATH,
-    DEFAULT_RESILIENCE_PATH,
     REQUIRE_CERTIFIED_VAR,
     RESILIENCE_VAR,
     ConfigPaths,
     Deployment,
 )
 from katra.errors import ConfigError
+from katra.install_paths import DEFAULT_MODEL_TIERS_PATH, DEFAULT_RESILIENCE_PATH
 from katra.model_gate import tool_models
 from katra.model_tiers import (
     LLM_NODES,

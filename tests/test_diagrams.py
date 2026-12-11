@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from katra import deployment, execution, sandbox, sandbox_runner
+from katra import deployment, execution, install_paths, sandbox, sandbox_runner
 from katra.diagrams import (
     BUNDLE,
     NODE_FLOOR,
@@ -367,8 +367,8 @@ class TestTheReader:
     ):
         """A checkout holds ``read.mjs`` and no bundle until ``npm run build``
         writes it."""
-        shutil.copy(deployment.DEFAULT_DIAGRAM_READER_DIR / "read.mjs", tmp_path)
-        monkeypatch.setattr(deployment, "DEFAULT_DIAGRAM_READER_DIR", tmp_path)
+        shutil.copy(install_paths.DEFAULT_DIAGRAM_READER_DIR / "read.mjs", tmp_path)
+        monkeypatch.setattr(install_paths, "DEFAULT_DIAGRAM_READER_DIR", tmp_path)
         with pytest.raises(DiagramReaderMissing) as raised:
             read_diagram("flowchart LR\n  a --> b\n")
         assert "npm ci --ignore-scripts" in str(raised.value)
@@ -382,7 +382,7 @@ class TestTheReader:
             "console.log(JSON.stringify("
             '{ refused: Object.keys(process.env).sort().join(" ") }));\n'
         )
-        monkeypatch.setattr(deployment, "DEFAULT_DIAGRAM_READER_DIR", tmp_path)
+        monkeypatch.setattr(install_paths, "DEFAULT_DIAGRAM_READER_DIR", tmp_path)
         monkeypatch.setenv("KATRA_SECRET_PROBE", "secret")
         monkeypatch.setenv("NODE_OPTIONS", "--max-old-space-size=64")
         reading = read_diagram("flowchart LR\n  a --> b\n")
@@ -393,7 +393,7 @@ class TestTheReader:
         """Put ``script`` in the place of the reader's bundle."""
         (tmp_path / BUNDLE).parent.mkdir()
         (tmp_path / BUNDLE).write_text(script)
-        monkeypatch.setattr(deployment, "DEFAULT_DIAGRAM_READER_DIR", tmp_path)
+        monkeypatch.setattr(install_paths, "DEFAULT_DIAGRAM_READER_DIR", tmp_path)
 
     def test_a_reader_that_writes_past_its_output_limit_gives_no_reading(
         self, tmp_path, monkeypatch
@@ -432,7 +432,7 @@ class TestTheReader:
         """``subprocess`` raises ``FileNotFoundError`` for a missing working
         directory too, so the reader's script is checked first."""
         missing = tmp_path / "diagram_reader"
-        monkeypatch.setattr(deployment, "DEFAULT_DIAGRAM_READER_DIR", missing)
+        monkeypatch.setattr(install_paths, "DEFAULT_DIAGRAM_READER_DIR", missing)
         with pytest.raises(DiagramReaderMissing, match="not installed") as raised:
             read_diagram("flowchart LR\n  a --> b\n")
         assert "install Node" not in str(raised.value)
@@ -468,14 +468,14 @@ class TestTheReader:
         assert named in reader_fault()
 
     def test_the_startup_check_names_a_missing_reader(self, tmp_path, monkeypatch):
-        monkeypatch.setattr(deployment, "DEFAULT_DIAGRAM_READER_DIR", tmp_path / "x")
+        monkeypatch.setattr(install_paths, "DEFAULT_DIAGRAM_READER_DIR", tmp_path / "x")
         assert "not installed" in reader_fault()
 
     def test_the_startup_check_names_the_install_and_the_build(
         self, tmp_path, monkeypatch
     ):
-        shutil.copy(deployment.DEFAULT_DIAGRAM_READER_DIR / "read.mjs", tmp_path)
-        monkeypatch.setattr(deployment, "DEFAULT_DIAGRAM_READER_DIR", tmp_path)
+        shutil.copy(install_paths.DEFAULT_DIAGRAM_READER_DIR / "read.mjs", tmp_path)
+        monkeypatch.setattr(install_paths, "DEFAULT_DIAGRAM_READER_DIR", tmp_path)
         fault = reader_fault()
         assert "npm ci --ignore-scripts" in fault
         assert "npm run build" in fault
@@ -491,7 +491,7 @@ class TestTheReader:
             subprocess, "run", lambda argv, **kwargs: calls.append(argv)
         )
         install_reader()
-        prefix = ["--prefix", str(deployment.DEFAULT_DIAGRAM_READER_DIR)]
+        prefix = ["--prefix", str(install_paths.DEFAULT_DIAGRAM_READER_DIR)]
         assert calls == [
             ["npm", "ci", "--ignore-scripts", *prefix],
             ["npm", "run", "build", *prefix],
@@ -503,8 +503,10 @@ class TestTheReader:
         """jsdom resolves ``xhr-sync-worker.js`` beside the bundle when it
         loads, so the bundle alone reads no diagram."""
         (tmp_path / BUNDLE).parent.mkdir()
-        shutil.copy(deployment.DEFAULT_DIAGRAM_READER_DIR / BUNDLE, tmp_path / BUNDLE)
-        monkeypatch.setattr(deployment, "DEFAULT_DIAGRAM_READER_DIR", tmp_path)
+        shutil.copy(
+            install_paths.DEFAULT_DIAGRAM_READER_DIR / BUNDLE, tmp_path / BUNDLE
+        )
+        monkeypatch.setattr(install_paths, "DEFAULT_DIAGRAM_READER_DIR", tmp_path)
         with pytest.raises(DiagramReaderMissing, match="npm run build"):
             read_diagram("flowchart LR\n  a --> b\n")
 

@@ -38,9 +38,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal, assert_never, get_args
 
+from pydantic import BaseModel, ConfigDict, Field
+
 from katra import sandbox, sandbox_runner
-from katra.deployment import DEFAULT_IMAGE_DECODER_DIR
-from katra.readings import Size
+from katra.install_paths import DEFAULT_IMAGE_DECODER_DIR
 
 __all__ = [
     "DECODER",
@@ -58,6 +59,7 @@ __all__ = [
     "ImageDecoderMissing",
     "ImageRefusal",
     "ImageRefusalCause",
+    "Size",
     "decode_image",
     "png_size",
     "sent_bound",
@@ -117,6 +119,16 @@ _HEIC_BRANDS = frozenset(
     {b"heic", b"heix", b"hevc", b"hevx", b"heim", b"heis", b"hevm", b"hevs"}
     | {b"mif1", b"msf1"}
 )
+
+
+class Size(BaseModel):
+    """The width and height of an image, in pixels."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    width: int = Field(ge=1)
+    height: int = Field(ge=1)
+
 
 #: The longest edge of a PNG that the decoder writes: ``LONG_EDGE`` in
 #: ``image_decoder/src/main.rs``, which a test holds equal.

@@ -142,6 +142,7 @@ from katra.controls import (
 )
 from katra.fact_answers import STORED, FactAnswer, SkipKey
 from katra.file_writes import is_partial
+from katra.images import Size
 from katra.job_controls import (
     ControlFacts,
     ControlResolution,
@@ -205,7 +206,6 @@ from katra.readings import (
     ReadingRefusalCause,
     ReadingRow,
     ReadingState,
-    Size,
     TypedDfd,
     confirmed,
 )

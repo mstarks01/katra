@@ -88,6 +88,16 @@ from katra.graph import (
     build_pipeline,
     tier_node_by_graph_node,
 )
+from katra.install_paths import (
+    DEFAULT_BLESSED_FINGERPRINTS_PATH,
+    DEFAULT_DOMAINS_DIR,
+    DEFAULT_FRAMEWORKS_DIR,
+    DEFAULT_FRAMEWORKS_PATH,
+    DEFAULT_MODEL_TIERS_PATH,
+    DEFAULT_PROMPTS_DIR,
+    DEFAULT_RESILIENCE_PATH,
+    DEFAULT_SAMPLING_PATH,
+)
 from katra.markdown_loader import MarkdownLoader
 from katra.model_tiers import (
     Binding,
@@ -100,41 +110,6 @@ from katra.resilience import ResilienceConfig, load_resilience
 from katra.sampling import SamplingConfig, load_sampling
 from katra.sampling import env_variables as sampling_env_variables
 from katra.selection import NotCarried, SelectionError, resolve_names
-
-# Two layouts resolve to the same defaults, not fetched at run time either way.
-# A wheel built from this project bundles prompts/, domains/, frameworks/,
-# diagram_reader/ and config/ under katra/_bundled/ (see pyproject.toml's force-include),
-# so an external `pip install katra` needs nothing else. An editable/dev
-# install has no _bundled/ -- hatchling's editable mode links back to the
-# source tree rather than copying force-included data -- so this repo's own
-# tests, evals and CI fall through to the checkout's top-level directories
-# instead. Either way a variable picks a different file outright; it never
-# layers a second one over whichever default applied.
-_PACKAGE_DIR = Path(__file__).resolve().parent
-_BUNDLED_DIR = _PACKAGE_DIR / "_bundled"
-_REPO_ROOT = _PACKAGE_DIR.parents[1]
-
-
-def _default_dir(name: str) -> Path:
-    bundled = _BUNDLED_DIR / name
-    return bundled if bundled.is_dir() else _REPO_ROOT / name
-
-
-def _default_config_path(filename: str) -> Path:
-    bundled = _BUNDLED_DIR / "config" / filename
-    return bundled if bundled.is_file() else _REPO_ROOT / "config" / filename
-
-
-DEFAULT_PROMPTS_DIR = _default_dir("prompts")
-DEFAULT_DOMAINS_DIR = _default_dir("domains")
-DEFAULT_FRAMEWORKS_DIR = _default_dir("frameworks")
-DEFAULT_DIAGRAM_READER_DIR = _default_dir("diagram_reader")
-DEFAULT_IMAGE_DECODER_DIR = _default_dir("image_decoder")
-DEFAULT_MODEL_TIERS_PATH = _default_config_path("model_tiers.toml")
-DEFAULT_SAMPLING_PATH = _default_config_path("sampling.toml")
-DEFAULT_RESILIENCE_PATH = _default_config_path("resilience.toml")
-DEFAULT_BLESSED_FINGERPRINTS_PATH = _default_config_path("blessed-fingerprints.toml")
-DEFAULT_FRAMEWORKS_PATH = _default_config_path("frameworks.toml")
 
 # The three text roots. There is no ``KATRA_KNOWLEDGE_DIR``: a **Reference
 # Note** and a **Worked Case** are selected by one package's own fired rules, so

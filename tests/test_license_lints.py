@@ -43,9 +43,9 @@ from pathlib import Path
 
 import pytest
 
-from katra.deployment import DEFAULT_DIAGRAM_READER_DIR
 from katra.diagrams import _install_steps
 from katra.frameworks import CONTENT_LICENSE
+from katra.install_paths import DEFAULT_DIAGRAM_READER_DIR
 from tests.source_tree import WHOLE_TREE, held_files, matching
 
 pytestmark = pytest.mark.lint

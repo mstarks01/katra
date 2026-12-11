@@ -47,6 +47,7 @@ from uuid import uuid4
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 
 from katra.characters import without_emoji
+from katra.images import Size
 from katra.model_size import MAX_ELEMENTS
 from katra.parsing import Sha256Hex
 
@@ -657,13 +658,6 @@ def dfd_text(dfd: TypedDfd) -> str:
         f'{{"trust_boundaries":{json_table(boundaries)},\n'
         f'"elements":{json_table(elements)},\n"data_flows":{json_table(flows)}}}'
     )
-
-
-class Size(_Shape):
-    """The width and height of an image, in pixels."""
-
-    width: int = Field(ge=1)
-    height: int = Field(ge=1)
 
 
 class ImageFacts(_Shape):
