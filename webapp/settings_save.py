@@ -709,9 +709,10 @@ async def check_save(
     secrets = secret_vars()
     # The page shows no value of a key row and of the logo row, so the
     # confirmation reads what the save does to each from its Audit Record.
-    hidden = [key for key in save.changes if SETTINGS[key].variable in secrets]
-    if save.logo != "keep":
-        hidden.append(LOGO_PAGE_ROW.stored_row)
+    hidden = [
+        *(key for key in save.changes if PAGE_ROWS[key].stored_row in secrets),
+        LOGO_PAGE_ROW.stored_row,
+    ]
     key_changes = {
         key: change
         for key in hidden
