@@ -73,9 +73,9 @@ MAX_LOGO_SIDE = 512
 #: The shortest logo, in pixels.
 MIN_LOGO_HEIGHT = 64
 
-#: The side of each tab icon in pixels, and the ``rel`` of the page link to
-#: it: the icon of a browser tab and the icon of a phone's home screen.
-ICON_SIDES = {32: "icon", 180: "apple-touch-icon"}
+#: The ``rel`` of the page link to each tab icon, by the side of the icon in
+#: pixels: the icon of a browser tab and the icon of a phone's home screen.
+ICON_RELS = {32: "icon", 180: "apple-touch-icon"}
 
 _PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
@@ -315,7 +315,7 @@ def logo_icon(logo: Logo, side: int) -> bytes | None:
 _ICON_LOCK = threading.Lock()
 
 
-@functools.lru_cache(maxsize=len(ICON_SIDES))
+@functools.lru_cache(maxsize=len(ICON_RELS))
 def _icon(logo: Logo, side: int) -> bytes | None:
     """The icon of :func:`logo_icon`."""
     try:

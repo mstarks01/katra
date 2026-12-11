@@ -58,7 +58,7 @@ from starlette.datastructures import MutableHeaders
 from starlette.requests import Request
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from katra.brand import ICON_SIDES, Brand, Logo
+from katra.brand import ICON_RELS, Brand, Logo
 from katra.errors import refusal_line
 
 #: The place of the display name in a page's markup. :func:`render` fills it
@@ -69,8 +69,8 @@ BRAND_PLACEHOLDER = "<!--brand-->"
 #: The path of the stored logo.
 LOGO_PATH = "/brand/logo"
 
-#: The path of the tab icon of each side in :data:`~katra.brand.ICON_SIDES`.
-ICON_PATHS = {side: f"/brand/icon-{side}" for side in ICON_SIDES}
+#: The path of the tab icon of each side in :data:`~katra.brand.ICON_RELS`.
+ICON_PATHS = {side: f"/brand/icon-{side}" for side in ICON_RELS}
 
 #: Every template carries this in each inline ``<style>`` and ``<script>`` tag.
 #: A block added later without one simply stops running rather than running
@@ -268,7 +268,7 @@ def icon_links(logo: Logo) -> str:
     """The ``<link>`` elements of the tab icons of ``logo``: the 32 px
     icon of the tab and the 180 px icon of a phone's home screen."""
     return "".join(
-        f'<link rel="{ICON_SIDES[side]}" type="image/png" sizes="{side}x{side}"'
+        f'<link rel="{ICON_RELS[side]}" type="image/png" sizes="{side}x{side}"'
         f' href="{logo_url(path, logo)}">'
         for side, path in ICON_PATHS.items()
     )
