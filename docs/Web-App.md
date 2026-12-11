@@ -1229,11 +1229,12 @@ account had at the event.
 
 **Export as JSON Lines** downloads each record of the filter, with no limit,
 as one OCSF 1.10.0 event on each line. It is the same event that the service
-writes to the log stream. The `unmapped` part of each event holds the record
-number, `prev_hash` and `hash`, so another system can check the chain: each
-`hash` is the SHA-256 of the `prev_hash` and the fields of the record. The
-export ends at the newest record when the request came, so a record written
-during the download is not in it.
+writes to the log stream, but its product name is the display name of the
+deployment at the export, also for a record from before a rename. The
+`unmapped` part of each event holds the record number, `prev_hash` and `hash`,
+so another system can check the chain: each `hash` is the SHA-256 of the
+`prev_hash` and the fields of the record. The export ends at the newest record
+when the request came, so a record written during the download is not in it.
 
 **Check the chain** checks each record from the oldest one. Each record must
 follow the record before it and hold its hash, and its own fields must give
@@ -1439,6 +1440,9 @@ and the parts of each section, and each setting names its part.
   page script and a string of the service's Python. It names each string that
   is not page text in `PRODUCT_NAME_SITES`. A page with no `data-brand` raises
   at `brandName()`.
+  Each log line names the display name in its `service` field, and each
+  audit line names it as the OCSF product
+  ([the HTTP API guide](HTTP-API.md#logs)).
   The sidebar link home shows the logo in place of the stack icon. The logo
   is 32 px tall and keeps its ratio. The stylesheet caps its width at 120 px,
   or 44 px in the folded sidebar, and the image then shrinks inside its box.

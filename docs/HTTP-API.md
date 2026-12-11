@@ -1102,11 +1102,30 @@ reads at all.
 
 ## Logs
 
-Each log line of the service is one JSON object with five fields, in this
-order: `time` (RFC 3339, UTC), `severity`, `message`, `logger` and
+Each log line of the service is one JSON object with six fields, in this
+order: `time` (RFC 3339, UTC), `severity`, `service`, `message`, `logger` and
 `request_id`. Cloud Logging and Splunk read these fields with no setup. The
 `message` of an error line holds its traceback. JSON escapes each line break,
 so each record stays on one line.
+
+The `service` field holds the display name of the deployment, the setting
+`KATRA_BRAND_NAME`, or `Katra` where no name is set. No log message holds the
+product name as fixed text: `test_no_page_text_spells_the_product_name`
+refuses it in each string of the service's code, other than a docstring and
+each exception that the lint lists. A save of a new name changes the field of
+the next line, with no restart. A line that the service writes before it reads
+the settings holds `Katra`. The `logger` field holds the Python module that
+wrote the line, for example `katra.api`, whatever the name is.
+
+An Audit Record's line is an OCSF event, not a line of these six fields. Its
+`metadata.product.name` and `metadata.product.vendor_name`, and each name of
+the service in it (`service.name`, `actor.app_name`, `src_endpoint.svc_name`),
+hold the display name too. So a save of a new name changes these fields on
+each new audit line. Change each rule of a log system that filters on
+`metadata.product.name` at the same time as the name. A line in the log
+system keeps the product name that it had when the service wrote it. The
+Audit page export encodes each record again, so it names the product by the
+display name at the export.
 
 Each request gets a new `request_id`, and each line that the request writes
 carries it. The service makes the ID and does not read one from the request.

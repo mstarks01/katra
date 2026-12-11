@@ -1545,21 +1545,23 @@ def test_a_value_that_the_page_shows_is_recorded_before_and_after():
     assert settings_changes({var: "a"}, {var: "a"}) == {}
 
 
+def v1_app(tmp_path, monkeypatch, rows):
+    """A ``/v1`` app that builds its Deployment from the settings ``rows`` of
+    its store, and the store."""
+    from katra.api import create_app as create_v1_app
+    from tests.factories import TOKENS, with_machines
+    from tests.test_api import FakeVerifier
+
+    for var, value in env_in(tmp_path).items():
+        monkeypatch.setenv(var, value)
+    key_in(tmp_path)
+    store = with_machines(seeded_store(rows, TEST_KEYS), *TOKENS.values())
+    return create_v1_app(store=store, verifier=FakeVerifier()), store
+
+
 class TestTheV1Revision:
     """``/v1`` reads the settings revision with its token check, and builds the
     Deployment of a newer revision once (ADR 0153)."""
-
-    def app(self, tmp_path, monkeypatch, rows):
-        from katra.api import create_app as create_v1_app
-        from tests.factories import TOKENS, with_machines
-        from tests.test_api import FakeVerifier
-
-        for var, value in env_in(tmp_path).items():
-            monkeypatch.setenv(var, value)
-        key_in(tmp_path)
-        store = with_machines(seeded_store(rows, TEST_KEYS), *TOKENS.values())
-        app = create_v1_app(store=store, verifier=FakeVerifier())
-        return app, store
 
     def carried(self, client) -> tuple[str, ...]:
         from tests.test_api import auth
@@ -1568,7 +1570,7 @@ class TestTheV1Revision:
         return client.app.state.carried_frameworks
 
     def test_a_newer_revision_builds_the_deployment_once(self, tmp_path, monkeypatch):
-        app, store = self.app(
+        app, store = v1_app(
             tmp_path, monkeypatch, hand_written(KATRA_FRAMEWORKS_CARRIED="stride")
         )
         with TestClient(app) as client:
@@ -1616,7 +1618,7 @@ class TestTheV1Revision:
     ):
         from tests.test_api import auth, submission
 
-        app, store = self.app(tmp_path, monkeypatch, hand_written())
+        app, store = v1_app(tmp_path, monkeypatch, hand_written())
         with TestClient(app) as client:
             asyncio.run(store.settings.save(1, {"KATRA_TIMEOUT_MS": "-1"}, entry=None))
             with caplog.at_level(logging.ERROR):

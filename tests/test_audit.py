@@ -10,8 +10,11 @@ from contextlib import contextmanager
 import pytest
 from sqlalchemy import select
 
+from katra import log_lines
 from katra.audit import (
+    ENCODERS,
     OCSF_CLASSES,
+    SERVICE,
     Actor,
     AuditEntry,
     AuditEvent,
@@ -19,7 +22,7 @@ from katra.audit import (
     chain_hash,
     emit,
 )
-from katra.brand import DEFAULT_NAME
+from katra.brand import DEFAULT_BRAND, DEFAULT_NAME, Brand
 from katra.log_lines import JsonLines
 from katra.sql_store import audit_records as audit_records_table
 from tests.factories import memory_store
@@ -78,6 +81,25 @@ def test_the_line_is_an_ocsf_event_with_the_time_first(caplog):
     assert line["class_uid"] == 3002
     assert line["unmapped"]["hash"] == rows[0].hash
     assert line["actor"]["user"]["uid"] == "a1"
+
+
+def test_the_line_names_the_brand_as_the_product_and_the_service():
+    """Each name of the service in an OCSF event is the display name of the
+    Brand that the app holds when the line is written, and the default name
+    before an app reads the settings."""
+    store = memory_store()
+    swept = AuditEntry(event="audit_swept", outcome="allowed", actor=SERVICE)
+    rows = written(store, ENTRY, swept)
+
+    for brand in (DEFAULT_BRAND, Brand("Acme Security", None)):
+        log_lines.name_lines_from(lambda brand=brand: brand)
+        login, sweep = (ENCODERS["ocsf"](row) for row in rows)
+
+        name = brand.name
+        assert login["metadata"]["product"] == {"name": name, "vendor_name": name}
+        assert login["service"] == {"name": name}
+        assert sweep["actor"] == {"app_name": name}
+        assert sweep["src_endpoint"] == {"svc_name": name}
 
 
 def test_the_writer_hashes_each_column_but_the_two_hashes():

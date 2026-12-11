@@ -29,7 +29,7 @@ from datetime import UTC, datetime
 from typing import Any, Literal
 
 from katra.account_model import Actor, TargetKind
-from katra.log_lines import AUDIT_EVENT
+from katra.log_lines import AUDIT_EVENT, service_name
 from katra.sources import text_digest
 
 logger = logging.getLogger("katra.audit")
@@ -302,10 +302,6 @@ def _severity(entry: AuditEntry) -> int:
 #: ``activity_name``.
 OTHER_ACTIVITY = 99
 
-#: The product name of each event, and the name of the service that a login
-#: or an event of the service itself names.
-PRODUCT = "Katra"
-
 #: The actor of an event that the service starts itself: the retention
 #: sweep, the start check of the client secrets and each command.
 SERVICE = Actor()
@@ -328,7 +324,7 @@ def _actor(actor: Actor) -> dict[str, Any]:
     if actor.owner_id is not None:
         return {"actor": {"user": _user(actor)}}
     if actor == SERVICE:
-        return {"actor": {"app_name": PRODUCT}}
+        return {"actor": {"app_name": service_name()}}
     return {}
 
 
@@ -337,7 +333,7 @@ def _src_endpoint(actor: Actor) -> dict[str, Any]:
     holds no client address: for :data:`SERVICE`, and for a client on a
     Unix socket. ``unmapped`` marks a line with no client address."""
     if actor.client_address is None:
-        return {"svc_name": PRODUCT}
+        return {"svc_name": service_name()}
     return {"ip": actor.client_address}
 
 
@@ -359,7 +355,7 @@ def _authentication(entry: AuditEntry) -> dict[str, Any]:
         user = {"uid": entry.target_id}
     else:
         user = _user(entry.actor)
-    return {"user": user, "service": {"name": PRODUCT}}
+    return {"user": user, "service": {"name": service_name()}}
 
 
 def _group_management(entry: AuditEntry) -> dict[str, Any]:
@@ -404,10 +400,16 @@ OCSF_CLASS_ATTRIBUTES: dict[OcsfClass, Callable[[AuditEntry], dict[str, Any]]] =
 
 
 def ocsf(row: AuditRow) -> dict[str, Any]:
-    """The OCSF 1.10.0 event of ``row``, ``time_dt`` first."""
+    """The OCSF 1.10.0 event of ``row``, ``time_dt`` first.
+
+    The product, the vendor and each name of the service in the event are
+    the display name of the **Brand** at the encode
+    (:func:`~katra.log_lines.service_name`), not at the write of the row.
+    """
     class_uid, category_uid, activity_id = OCSF_CLASSES[row.entry.event]
     actor = row.entry.actor
     allowed = row.entry.outcome == "allowed"
+    product = service_name()
     return {
         "time_dt": row.time.astimezone(UTC).isoformat(),
         "time": int(row.time.timestamp() * 1000),
@@ -422,7 +424,7 @@ def ocsf(row: AuditRow) -> dict[str, Any]:
         "message": row.entry.event,
         "metadata": {
             "version": "1.10.0",
-            "product": {"name": PRODUCT, "vendor_name": PRODUCT},
+            "product": {"name": product, "vendor_name": product},
             "profiles": ["datetime"],
             "uid": str(row.seq),
             "correlation_uid": actor.request_id,
