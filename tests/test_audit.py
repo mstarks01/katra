@@ -22,6 +22,7 @@ from katra.audit import (
     chain_hash,
     emit,
 )
+from katra.audit_records import name_records_from
 from katra.brand import BRAND_NAME_VAR, DEFAULT_BRAND, DEFAULT_NAME, Brand
 from katra.log_lines import JsonLines
 from katra.sql_store import audit_records as audit_records_table
@@ -537,8 +538,6 @@ def renamed(store, name: str, actor: Actor = SERVICE) -> list:
 
 def noted(store, **process_env: str) -> list:
     """The rows that the start of an app with ``process_env`` writes."""
-    from katra.audit_records import name_records_from
-
     name_records_from(process_env)
     return asyncio.run(store.account_tables.audit_records.note_brand())
 

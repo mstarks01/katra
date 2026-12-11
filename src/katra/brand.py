@@ -9,9 +9,10 @@ and the process environment does not set it.
 
 :func:`read_brand` is **the one reader of the two values**. Each build of a
 settings revision calls it, and the app holds its :class:`Brand`. Each other
-reader of the name or the logo reads that :class:`Brand`, except the writer of
-each Audit Record, which reads the name in its own transaction through
-:func:`brand_name`, the rule of the name that :func:`read_brand` applies.
+reader of the name or the logo reads that :class:`Brand`. The writer of each
+Audit Record is the one exception. It reads the name in its own transaction
+through :func:`brand_name`, the rule of the name that :func:`read_brand`
+applies.
 
 :func:`name_refusal` and :func:`logo_upload` are the rules that a save of the
 Settings page applies. :func:`logo_icon` makes the tab icons of a logo.
