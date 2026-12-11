@@ -279,21 +279,16 @@ def settings_view(
         var = setting.variable
         if not _has_row(setting, rowless):
             continue
-        row = values[key] | {
-            "key": key,
-            "anchor": row_anchor(key),
-            "section": PARTS[setting.part].section,
-            "part": setting.part,
-            "label": setting.label,
-            "mark": setting.mark,
-            "reason": setting.reason,
-            "note": UNCERTIFIED_NOTE if key in warned else "",
-            "unit": setting.unit,
-            "environment": var in environment,
-            "example": EXAMPLES.get(key),
-            **_CONTROLS.get(key, {}),
-            **owners.get(var, {}),
-        }
+        row = (
+            values[key]
+            | _row_fields(
+                key,
+                setting,
+                note=UNCERTIFIED_NOTE if key in warned else "",
+                environment=var in environment,
+            )
+            | {**_CONTROLS.get(key, {}), **owners.get(var, {})}
+        )
         if var in secrets:
             # shown_value gives no value of a key setting; the row shows only
             # whether a key is saved.
@@ -375,6 +370,32 @@ def settings_view(
     }
 
 
+def _row_fields(
+    key: str, setting: Setting, *, note: str, environment: bool
+) -> dict[str, Any]:
+    """The fields that each row of the page carries, from its key and its
+    entry: the one builder of them, for the rows of :data:`SETTINGS` and for
+    the logo row."""
+    return {
+        "key": key,
+        "anchor": row_anchor(key),
+        "section": PARTS[setting.part].section,
+        "part": setting.part,
+        "label": setting.label,
+        "mark": setting.mark,
+        "reason": setting.reason,
+        "note": note,
+        "unit": setting.unit,
+        "environment": environment,
+        "example": EXAMPLES.get(key),
+    }
+
+
+#: The entry of the logo row. It is not in :data:`SETTINGS`, because no
+#: variable sets the logo.
+_LOGO_SETTING = Setting(LOGO_ROW, "brand", "Logo", "changes", "")
+
+
 def _logo_page_row(stored: StoredSettings) -> dict[str, Any]:
     """The row of the logo, which no variable sets: its value is the digest
     of the stored logo (:func:`~katra.brand.read_logo`), or ``None`` for
@@ -383,17 +404,7 @@ def _logo_page_row(stored: StoredSettings) -> dict[str, Any]:
     file, and the path and the size of the stored logo."""
     logo = read_logo(stored.logo)
     return {
-        "key": LOGO_ROW,
-        "anchor": row_anchor(LOGO_ROW),
-        "section": PARTS["brand"].section,
-        "part": "brand",
-        "label": "Logo",
-        "mark": "changes",
-        "reason": "",
-        "note": "",
-        "unit": "",
-        "environment": False,
-        "example": None,
+        **_row_fields(LOGO_ROW, _LOGO_SETTING, note="", environment=False),
         **(
             _sourced("default", None) if logo is None else _sourced("page", logo.digest)
         ),

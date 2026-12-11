@@ -5016,6 +5016,7 @@ def test_the_brand_has_one_reader():
         ("webapp/settings_save.py", "_new_logo"),
         ("webapp/settings_save.py", "apply_save"),
         ("webapp/settings_save.py", "check_save"),
+        ("webapp/settings_view.py", MODULE_OWNER),
         ("webapp/settings_view.py", "_logo_page_row"),
     ]
     assert _sites(lambda node: _is_attribute(node, "logo", "stored")) == [
