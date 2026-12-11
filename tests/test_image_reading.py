@@ -186,13 +186,28 @@ NO_RETRY = frozenset({"image", "file", "refused", "truncated", "no_dfd"})
 
 class Decodes(list[bytes]):
     """A decoder in the place of the sandbox: it keeps each image that it
-    decodes, and gives ``outcome``."""
+    decodes, in order, and gives ``outcome``, or raises ``fault``. It holds
+    each decode of the bytes ``held`` until the test sets ``release``."""
 
-    def __init__(self, outcome: DecodedImage | ImageRefusal = DECODED) -> None:
+    def __init__(
+        self,
+        outcome: DecodedImage | ImageRefusal = DECODED,
+        *,
+        held: bytes | None = None,
+    ) -> None:
         super().__init__()
         self.outcome = outcome
+        self.fault: Exception | None = None
+        self.held = held
+        self.started = threading.Event()
+        self.release = threading.Event()
 
     def __call__(self, data: bytes) -> DecodedImage | ImageRefusal:
+        if data == self.held:
+            self.started.set()
+            assert self.release.wait(5), "the test did not release the decode"
+        if self.fault is not None:
+            raise self.fault
         self.append(data)
         return self.outcome
 
@@ -653,11 +668,10 @@ class TestTheReading:
         asyncio.run(read(BUDGET))
         assert decode == [b"the uploaded bytes"]
 
-    def test_a_decode_that_fails_another_way_is_logged_by_its_type(self, store, caplog):
-        def broken(_: bytes):
-            raise OSError("decoder words")
-
-        decode = broken
+    def test_a_decode_that_fails_another_way_is_logged_by_its_type(
+        self, decode, store, caplog
+    ):
+        decode.fault = OSError("decoder words")
 
         with pytest.raises(OSError):
             run(scripted(), store, decode=decode)
@@ -685,11 +699,12 @@ class TestTheReading:
         assert "Owner File" not in refusal.message
         assert usage_of(store)[0].measured_tokens == 9_000
 
-    def test_a_missing_decoder_raises_with_no_word_of_the_decoder(self, store, caplog):
-        def missing(_: bytes):
-            raise ImageDecoderMissing("decoder says: secret-from-stderr\nforged line")
-
-        decode = missing
+    def test_a_missing_decoder_raises_with_no_word_of_the_decoder(
+        self, decode, store, caplog
+    ):
+        decode.fault = ImageDecoderMissing(
+            "decoder says: secret-from-stderr\nforged line"
+        )
 
         with pytest.raises(ImageReaderMissing) as raised:
             run(scripted(), store, decode=decode)

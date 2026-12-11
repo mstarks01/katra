@@ -3,7 +3,7 @@ through the HTTP surface of the web app (ADR 0164).
 
 Each test runs offline on the ``sql`` store over SQLite. The model is the
 scripted model of ``tests/test_image_reading.py``, and a test that needs a
-PNG gives the app a fixed decode (:class:`Decoder`), so no test runs the
+PNG gives the app a fake decode (``Decodes``), so no test runs the
 decoder binary. The HEIC and size refusals run the real ``decode_image``,
 which refuses them before it looks for the binary.
 """
@@ -47,6 +47,7 @@ from tests.test_image_reading import (
     NO_RETRY,
     SAMPLING,
     SELECTION,
+    Decodes,
     HeldModel,
     scripted,
 )
@@ -84,22 +85,11 @@ def image_body(name: str = "Network diagram", data: bytes = UPLOAD) -> dict:
     return {"name": name, "data": base64.b64encode(data).decode()}
 
 
-class Decoder:
-    """The decode of a test app in the place of the sandbox: ``DECODED``,
-    until the test sets another ``decode``."""
-
-    def __init__(self) -> None:
-        self.decode: Callable[[bytes], DecodeOutcome] = lambda _: DECODED
-
-    def __call__(self, data: bytes) -> DecodeOutcome:
-        return self.decode(data)
-
-
 class OpenClient:
     """A test app whose client opens as a context, so a reading runs on the
     loop of the app between two requests. The app decodes with
-    ``decoder``: the sandbox decode, or the :class:`Decoder` of the
-    ``decode`` fixture."""
+    ``decoder``: the sandbox decode, or the ``Decodes`` of the ``decode``
+    fixture."""
 
     client: TestClient
     store: Any
@@ -209,9 +199,9 @@ class Images(OpenClient):
 
 @pytest.fixture
 def decode(monkeypatch):
-    """Give each test app a :class:`Decoder` in the place of the sandbox
+    """Give each test app a ``Decodes`` in the place of the sandbox
     decode."""
-    decoder = Decoder()
+    decoder = Decodes()
     monkeypatch.setattr(OpenClient, "decoder", decoder)
     return decoder
 
@@ -433,10 +423,10 @@ class TestTheUpload:
         with Images(tiers) as app:
             added = app.upload()
             timeout = ImageRefusal("The image took longer than 20 s.", "timeout")
-            decode.decode = lambda _: timeout
+            decode.outcome = timeout
             app.start(added["id"])
             failed = app.settled(added["id"])
-            decode.decode = lambda _: DECODED
+            decode.outcome = DECODED
             retry = app.client.post(
                 f"/workspace/files/{added['id']}/read-again", headers=SAME_ORIGIN
             )
@@ -509,10 +499,7 @@ class TestTheUpload:
         decode,
         caplog,
     ):
-        def missing(_: bytes) -> DecodedImage:
-            raise ImageDecoderMissing("the sandbox said <secret words>")
-
-        decode.decode = missing
+        decode.fault = ImageDecoderMissing("the sandbox said <secret words>")
         with Images(tiers) as app, caplog.at_level(logging.ERROR):
             refused = app.client.post(
                 "/workspace/files/images", json=image_body(), headers=SAME_ORIGIN
@@ -683,7 +670,7 @@ class TestTheReview:
         stored = DecodedImage(
             png=DECODED.png, source_size=DECODED.sent_size, sent_size=DECODED.sent_size
         )
-        decode.decode = lambda _: stored
+        decode.outcome = stored
         draft = images.read_again(added["id"])
         assert draft["source_size"] == [3000, 1500]
         assert draft["sent_size"] == [2576, 1288]

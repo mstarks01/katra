@@ -10,10 +10,11 @@ from __future__ import annotations
 
 import asyncio
 import threading
+from collections.abc import Callable
 from datetime import UTC, datetime
 
 from katra.image_reading import ImageModel
-from katra.images import DecodedImage
+from katra.images import DecodedImage, ImageRefusal
 from katra.reading_lifecycle import (
     DecodeTurns,
     ImageSettings,
@@ -32,6 +33,7 @@ from tests.test_image_reading import (
     DECODED,
     SAMPLING,
     SELECTION,
+    Decodes,
     HeldModel,
     scripted,
 )
@@ -52,39 +54,33 @@ class Clock:
         return self.now
 
 
-class Decoder:
-    """A decoder that keeps the bytes of each decode, in order, and holds
-    each decode of ``held`` until the test releases it."""
-
-    def __init__(self, held: bytes | None = None) -> None:
-        self.held = held
-        self.decoded: list[bytes] = []
-        self.started = threading.Event()
-        self.release = threading.Event()
-
-    def __call__(self, data: bytes) -> DecodedImage:
-        if data == self.held:
-            self.started.set()
-            assert self.release.wait(WAIT_SECONDS), "the test did not release"
-        self.decoded.append(data)
-        return DECODED
-
-
-async def lifecycle(
-    model=None, decoder=None, *, wait_seconds: float = 30.0, clock=None
-) -> ReadingLifecycle:
-    """A lifecycle over a new store with the web owner's account."""
-    store = memory_store()
-    await seed_account(store, WEB_OWNER)
+def image_settings(model=None) -> ImageSettings:
+    """The settings of a reading by ``model``, the scripted model by
+    default."""
     reader = ImageModel(
         model=scripted() if model is None else model,
         selection=SELECTION,
         sampling=SAMPLING,
     )
+    return ImageSettings(reader, BUDGET)
+
+
+async def lifecycle(
+    model=None,
+    decoder=None,
+    *,
+    wait_seconds: float = 30.0,
+    clock=None,
+    settings: Callable[[], ImageSettings | ReadingRefusal] | None = None,
+) -> ReadingLifecycle:
+    """A lifecycle over a new store with the web owner's account."""
+    store = memory_store()
+    await seed_account(store, WEB_OWNER)
+    fixed = image_settings(model)
     return ReadingLifecycle(
         store,
-        lambda: ImageSettings(reader, BUDGET),
-        Decoder() if decoder is None else decoder,
+        (lambda: fixed) if settings is None else settings,
+        Decodes() if decoder is None else decoder,
         Clock() if clock is None else clock,
         DecodeTurns(wait_seconds),
     )
@@ -120,7 +116,7 @@ class TestTheQueueOfReadings:
         """The second reading of an owner waits for the end of the first,
         and the readings write their rows in the order of their starts."""
         model = HeldModel(model="held", answer=scripted().answer)
-        decoder = Decoder()
+        decoder = Decodes()
 
         async def scenario():
             readings = await lifecycle(model, decoder)
@@ -139,7 +135,7 @@ class TestTheQueueOfReadings:
             await asyncio.sleep(0.05)
             waiting = await readings.direct_status(second, WEB_OWNER)
             # Two uploads decoded; one reading decoded the stored PNG.
-            decodes = decoder.decoded.count(DECODED.png)
+            decodes = decoder.count(DECODED.png)
             model.release.set()
             ends = [await settled(readings, each) for each in (first, second)]
             return waiting, decodes, ends, kept, [first, second]
@@ -172,8 +168,8 @@ class TestTheQueueOfReadings:
         model = HeldModel(model="held", answer=scripted().answer)
         events: list[str] = []
 
-        class Logged(Decoder):
-            def __call__(self, data: bytes) -> DecodedImage:
+        class Logged(Decodes):
+            def __call__(self, data: bytes) -> DecodedImage | ImageRefusal:
                 events.append("decode")
                 return super().__call__(data)
 
@@ -212,7 +208,7 @@ class TestTheDecodeTurn:
     def test_the_waiters_decode_in_the_order_of_arrival(self):
         """A decode of an owner waits while another one runs, and starts when
         it ends; the waiters go in the order of arrival."""
-        decoder = Decoder(held=b"first")
+        decoder = Decodes(held=b"first")
 
         async def scenario():
             readings = await lifecycle(decoder=decoder)
@@ -226,10 +222,10 @@ class TestTheDecodeTurn:
 
         added = asyncio.run(scenario())
         assert len(set(added)) == 3
-        assert decoder.decoded == [b"first", b"second", b"third"]
+        assert decoder == [b"first", b"second", b"third"]
 
     def test_a_decode_past_the_wait_gets_the_busy_refusal(self):
-        decoder = Decoder(held=b"first")
+        decoder = Decodes(held=b"first")
 
         async def scenario():
             readings = await lifecycle(decoder=decoder, wait_seconds=SHORT_WAIT)
@@ -247,12 +243,12 @@ class TestTheDecodeTurn:
             "An image of yours is in the decode. Wait for it, then send the next one.",
             "busy",
         )
-        assert decoder.decoded == [b"first"]
+        assert decoder == [b"first"]
 
     def test_a_reading_waits_while_an_upload_of_its_owner_decodes(self):
         """A reading that starts while an upload of the same owner decodes
         waits for the decode, and ends in a draft, not in a failure."""
-        decoder = Decoder(held=b"slow")
+        decoder = Decodes(held=b"slow")
 
         async def scenario():
             readings = await lifecycle(decoder=decoder)
@@ -272,7 +268,7 @@ class TestTheDecodeTurn:
     def test_a_cancelled_upload_holds_the_turn_until_its_decode_ends(self):
         """A cancelled request does not stop its decode thread, so the turn
         ends with the thread."""
-        decoder = Decoder(held=b"first")
+        decoder = Decodes(held=b"first")
 
         async def scenario():
             readings = await lifecycle(decoder=decoder, wait_seconds=SHORT_WAIT)
@@ -284,7 +280,10 @@ class TestTheDecodeTurn:
                 WEB_OWNER, "net.png", b"second", limit=10
             )
             decoder.release.set()
-            await asyncio.sleep(0.05)
+            async with asyncio.timeout(WAIT_SECONDS):
+                while (turn := await readings.turns.take(WEB_OWNER)) is None:
+                    pass
+            turn.release()
             after = await readings.add_form_image(
                 WEB_OWNER, "net.png", b"third", limit=10
             )
@@ -299,7 +298,7 @@ class TestTheDecodeTurn:
         """The checks before the turn run again after a wait, so a reading
         that the form removed while it waited makes no decode and no model
         call. The next reading of the owner runs after it, in the queue."""
-        decoder = Decoder(held=b"slow")
+        decoder = Decodes(held=b"slow")
         model = scripted()
 
         async def scenario():
@@ -319,7 +318,57 @@ class TestTheDecodeTurn:
         end = asyncio.run(scenario())
         assert isinstance(end, ReadingRow)
         assert len(model.requests) == 1
-        assert decoder.decoded == [b"an image", b"slow", b"after", DECODED.png]
+        assert decoder == [b"an image", b"slow", b"after", DECODED.png]
+
+    def test_a_check_after_a_wait_past_the_limit_comes_before_busy(self):
+        """A reading whose wait ends past the limit runs its checks again,
+        so images turned off during the wait fail it with the cause
+        ``off``, not ``busy``."""
+        decoder = Decodes(held=b"slow")
+        settings: list[ImageSettings | ReadingRefusal] = [image_settings()]
+        off = ReadingRefusal("The service reads no image.", "off")
+
+        async def scenario():
+            readings = await lifecycle(
+                decoder=decoder, wait_seconds=0.5, settings=lambda: settings[0]
+            )
+            reading_id = await upload(readings)
+            slow = asyncio.create_task(upload(readings, b"slow"))
+            await until(decoder.started)
+            assert await readings.start_direct(reading_id, WEB_OWNER, "first")
+            await asyncio.sleep(0.2)
+            settings[0] = off
+            end = await settled(readings, reading_id)
+            settings[0] = image_settings()
+            decoder.release.set()
+            await slow
+            return end
+
+        assert asyncio.run(scenario()) == ImageStatus("failed", off)
+
+
+def test_a_fault_of_a_keep_still_runs_the_next_reading_of_the_owner():
+    """Where the store cannot keep the outcome of a reading, the next
+    reading in the owner's queue still runs."""
+    model = HeldModel(model="held", answer=scripted({"outcome": "no_dfd"}).answer)
+
+    async def scenario():
+        readings = await lifecycle(model)
+        store = readings.store
+
+        async def down(*args) -> None:
+            raise RuntimeError("the store is down")
+
+        first, second = await upload(readings), await upload(readings)
+        store.fail_direct_image = down
+        assert await readings.start_direct(first, WEB_OWNER, "first")
+        assert await readings.start_direct(second, WEB_OWNER, "first")
+        model.release.set()
+        return [await settled(readings, each) for each in (first, second)]
+
+    ends = asyncio.run(scenario())
+    assert len(model.requests) == 2
+    assert ends == [ImageStatus("unread", None), ImageStatus("unread", None)]
 
 
 def test_a_failure_past_the_lifetime_frees_its_place():

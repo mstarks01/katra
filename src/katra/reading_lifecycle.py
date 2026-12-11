@@ -1,6 +1,5 @@
 """The life of a **Reading** (ADRs 0162, 0164): the upload of a diagram
-image, the start and the run of its reading, its edit, its confirm and its
-remove, for an Owner File and for a direct upload of the analysis form, and
+image, the start and the run of its reading, its confirm and its remove, for an Owner File and for a direct upload of the analysis form, and
 the turns of an owner.
 
 An upload decodes the image at once, so a bad file fails at upload, and
@@ -281,6 +280,7 @@ class _Running:
 
 
 _Decoded = TypeVar("_Decoded")
+_Stop = TypeVar("_Stop")
 
 
 def _utc_now() -> datetime:
@@ -292,7 +292,8 @@ class ReadingLifecycle:
     """The readings of one process over ``store``. ``settings`` gives the
     model and the budget of a reading now, or the refusal of the cause
     ``off`` where the service reads no image. ``decode`` decodes an image in
-    the sandbox, and ``now`` is the clock of each lifetime. A process holds
+    the sandbox. ``now`` dates each direct image and each check of a
+    lifetime; ``read_image`` dates a reading row by the wall clock. A process holds
     its own running readings, as it holds the jobs that it runs; the store
     holds the image and the outcome of each reading."""
 
@@ -361,12 +362,13 @@ class ReadingLifecycle:
     ) -> DecodedImage | ReadingRefusal:
         """The decoded PNG of an upload, or its refusal. The decode makes no
         model call; an account whose window does not take a reading decodes
-        nothing."""
+        nothing. The upload reads the settings once, and checks the token
+        window again after a wait."""
+        settings = self.settings()
+        if isinstance(settings, ReadingRefusal):
+            return settings
 
-        async def ready() -> ImageSettings | ReadingRefusal | None:
-            settings = self.settings()
-            if isinstance(settings, ReadingRefusal):
-                return settings
+        async def ready() -> ImageSettings | ReadingRefusal:
             refusal = await upload_refusal(
                 owner_id,
                 reader=settings.reader,
@@ -380,31 +382,28 @@ class ReadingLifecycle:
         ) -> DecodedImage | ReadingRefusal:
             return await decode_upload(data, turn=turn, decode=self.decode)
 
-        outcome = await self._in_turn(owner_id, ready, decoded)
-        if outcome is None:
-            raise RuntimeError("an upload's check skipped its decode")
-        return outcome
+        return await self._in_turn(owner_id, ready, decoded)
 
     async def _in_turn(
         self,
         owner_id: str,
-        ready: Callable[[], Awaitable[ImageSettings | ReadingRefusal | None]],
-        decode: Callable[
-            [ImageSettings, DecodeTurn], Awaitable[_Decoded | ReadingRefusal]
-        ],
-    ) -> _Decoded | ReadingRefusal | None:
+        ready: Callable[[], Awaitable[ImageSettings | _Stop]],
+        decode: Callable[[ImageSettings, DecodeTurn], Awaitable[_Decoded]],
+    ) -> _Decoded | _Stop | ReadingRefusal:
         """The outcome of ``decode`` in the decode turn of ``owner_id``.
-        ``ready()`` gives the settings of the decode, a refusal, or ``None``
-        for a decode that is no longer asked for. It runs before the turn,
-        and again where the turn waited for another decode, so a refusal
-        comes before the busy refusal and a wait spends nothing. ``decode``
-        owns the turn and gives it back."""
+        ``ready()`` gives the settings of the decode, or the outcome that
+        stops it: a refusal, or ``None`` for a decode that is no longer asked
+        for. It runs before the turn, and again after a wait for another
+        decode, also a wait that ends in the busy refusal. So a refusal of a
+        check comes before the busy refusal, and a wait spends nothing.
+        ``decode`` owns the turn and gives it back."""
         go = await ready()
         if not isinstance(go, ImageSettings):
             return go
         turn = await self.turns.take(owner_id)
         if turn is None:
-            return _BUSY
+            go = await ready()
+            return _BUSY if isinstance(go, ImageSettings) else go
         try:
             if turn.waited:
                 go = await ready()
@@ -522,7 +521,14 @@ class ReadingLifecycle:
         queue = self._queues[owner_id]
         try:
             while queue:
-                await self._run(queue[0])
+                try:
+                    await self._run(queue[0])
+                except Exception as exc:  # noqa: BLE001 -- no request waits
+                    # The keep of the fault failed too; the next reading of
+                    # the owner still runs.
+                    logger.error(
+                        "the keep of a reading failed (%s)", type(exc).__name__
+                    )
                 queue.popleft()
         finally:
             # A cancel ends each queued entry too.
@@ -674,7 +680,7 @@ class ReadingLifecycle:
             # image_reading logged the fault, quoted as one value.
             return ReadingRefusal(NO_DECODER, "off")
 
-    # -- The edits, the confirms and the removes.
+    # -- The confirms and the removes.
 
     async def holds_direct(self, reading_id: str, owner_id: str) -> bool:
         """Whether the owner holds the reading row of the direct upload
@@ -684,14 +690,6 @@ class ReadingLifecycle:
             return False
         row = await self.store.direct_reading(reading_id, owner_id, self.now())
         return row is not None
-
-    async def edit(
-        self, reading_id: str, file_id: str | None, owner_id: str, dfd: TypedDfd
-    ) -> ReadingRow | None:
-        """Write the edited ``dfd`` to the draft ``reading_id`` of the file
-        ``file_id``, or of a direct upload where ``file_id`` is ``None``.
-        ``None`` where the owner holds no such draft."""
-        return await self.store.edit_reading(reading_id, file_id, owner_id, dfd)
 
     async def confirm(
         self,

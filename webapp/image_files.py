@@ -31,7 +31,7 @@ from pydantic import BaseModel, ConfigDict
 
 from katra.authorization import caller_of, granted_owner
 from katra.errors import refusal_text
-from katra.image_reading import Decoder, ImageModel, ImageReaderMissing
+from katra.image_reading import Decoder, ImageReaderMissing
 from katra.images import IMAGE_EXTENSIONS, MAX_IMAGE_BYTES, TOO_LARGE_FILE
 from katra.jobs import WorkStore
 from katra.model_size import MAX_ELEMENTS
@@ -268,14 +268,6 @@ def _direct_answer(
     return JSONResponse(view, status_code=status_code)
 
 
-def _image_reader(current: Current) -> ImageModel | Response:
-    """The model that reads the images of ``current``, or the 409 answer of
-    a route of an image where the service reads no image."""
-    if isinstance(current.images, ImagesOff):
-        return json_message(409, current.images.reason)
-    return current.images
-
-
 def image_settings(current: Current) -> ImageSettings | ReadingRefusal:
     """What a reading of ``current`` runs on, or the refusal of the cause
     ``off`` where the service reads no image."""
@@ -313,9 +305,8 @@ def add_image_file_routes(
         reading."""
         current = cell.read()
         upload = await upload_body(request)
-        reader = _image_reader(current)
-        if isinstance(reader, Response):
-            return reader
+        if isinstance(off := image_settings(current), ReadingRefusal):
+            return _refused(off)
         data = await _image_bytes(upload)
         if isinstance(data, Response):
             return data
@@ -402,9 +393,8 @@ def add_image_file_routes(
         owner = granted_owner(request)
         if await store.image_file(file_id, owner) is None:
             return json_message(404, _NO_SUCH_FILE)
-        reader = _image_reader(cell.read())
-        if isinstance(reader, Response):
-            return reader
+        if isinstance(off := image_settings(cell.read()), ReadingRefusal):
+            return _refused(off)
         started, status = await readings.start_file(file_id, owner, kind)
         if not started:
             return JSONResponse(_file_view(status))
@@ -448,7 +438,9 @@ def add_image_file_routes(
         ``file_id``, or of a direct upload where ``file_id`` is ``None``.
         ``missing`` answers a reading that the caller does not hold."""
         body = await reading_body(request)
-        row = await readings.edit(reading_id, file_id, granted_owner(request), body.dfd)
+        row = await store.edit_reading(
+            reading_id, file_id, granted_owner(request), body.dfd
+        )
         if row is None:
             return json_message(404, missing)
         return JSONResponse(reading_view(row))
@@ -511,9 +503,8 @@ def add_image_file_routes(
         starts the reading."""
         current = cell.read()
         upload = await upload_body(request)
-        reader = _image_reader(current)
-        if isinstance(reader, Response):
-            return reader
+        if isinstance(off := image_settings(current), ReadingRefusal):
+            return _refused(off)
         owner = granted_owner(request)
         data = await _image_bytes(upload)
         if isinstance(data, Response):
@@ -552,9 +543,8 @@ def add_image_file_routes(
         status = await readings.direct_status(reading_id, owner)
         if not isinstance(status, ImageStatus):
             return _direct_answer(reading_id, status)
-        reader = _image_reader(cell.read())
-        if isinstance(reader, Response):
-            return reader
+        if isinstance(off := image_settings(cell.read()), ReadingRefusal):
+            return _refused(off)
         if not await readings.start_direct(reading_id, owner, kind):
             status = await readings.direct_status(reading_id, owner)
             return _direct_answer(reading_id, status)
