@@ -35,7 +35,14 @@ from katra.image_requests import (
     image_request,
     reserved_tokens,
 )
-from katra.images import LARGEST_SENT, DecodedImage, ImageDecoderMissing, ImageRefusal
+from katra.images import (
+    LARGEST_SENT,
+    PNG_SIGNATURE,
+    DecodedImage,
+    ImageDecoderMissing,
+    ImageRefusal,
+    sent_bound,
+)
 from katra.jobs import JobRecord, UsageRow, check_bounds
 from katra.ladder import MAX_REASKS
 from katra.model_gate import SamplingRefused
@@ -62,6 +69,7 @@ from katra.sampling import TierSampling, load_sampling
 from katra.sources import Source
 from katra.vendors import VENDOR_NAMES, vendor_for
 from tests.factories import PROJECT_ROOT, declared_env, sample_selection
+from tests.image_checks import png_chunk
 from tests.memory_job_store import InMemoryJobStore
 
 SAMPLING = TierSampling(max_output_tokens=16_384)
@@ -252,7 +260,7 @@ def run(
 def png_header(width: int, height: int) -> bytes:
     """The first bytes of a PNG whose ``IHDR`` chunk states ``width`` and
     ``height``."""
-    return b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR" + struct.pack(">II", width, height)
+    return PNG_SIGNATURE + png_chunk(b"IHDR", struct.pack(">II", width, height))
 
 
 def usage_of(store) -> list[UsageRow]:
@@ -481,6 +489,19 @@ class TestTheReading:
         assert large.reserved_tokens - small.reserved_tokens == (MAX_REASKS + 1) * (
             image(2576, 2576) - image(400, 300)
         )
+
+    @pytest.mark.parametrize(
+        ("png", "bound"),
+        [
+            (png_header(400, 300), Size(width=400, height=300)),
+            (png_header(9_000, 300), Size(width=2_576, height=300)),
+            (b"not a PNG", LARGEST_SENT),
+            (png_header(400, 300)[:20], LARGEST_SENT),
+        ],
+        ids=["stated", "an edge past the bound", "no PNG", "a cut header"],
+    )
+    def test_the_sent_bound_of_each_shape_of_a_stored_png(self, png, bound):
+        assert sent_bound(png) == bound
 
     def test_an_image_with_no_dfd_gives_its_reason_and_writes_no_row(
         self, decode, store

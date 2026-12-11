@@ -39,6 +39,8 @@ const openParts = new Set();
 const INVALID_SETTING = "A setting is not valid.";
 // The source of an override that the model tier file sets.
 const TIER_FILE_OVERRIDE = "The model tier file sets this override.";
+// The label of the save button when no save runs.
+const SAVE_LABEL = "Check and save";
 // The message where a request got no answer from the app.
 const NO_APP_ANSWER = "The app did not answer. Check that it runs, then try again.";
 
@@ -1234,7 +1236,7 @@ async function save() {
       showErrors([{ message: "The page could not read the answer of the check. Try again." }]);
       return;
     }
-    button.textContent = "Check and save";
+    button.textContent = SAVE_LABEL;
     if (!(await confirmSave(sentChanges, sentRemovals, checked))) {
       cancelled = true;
       return;
@@ -1267,7 +1269,7 @@ async function save() {
     layout.inert = false;
     unknown.inert = false;
     layout.removeAttribute("aria-busy");
-    button.textContent = "Check and save";
+    button.textContent = SAVE_LABEL;
     panel();
     // A cancelled confirmation gives the focus back to the button that opened it.
     if (cancelled) button.focus();

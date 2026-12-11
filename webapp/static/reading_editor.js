@@ -86,7 +86,7 @@ function mountReadingEditor(container, reading, {
   const FLOW = typeNouns.flow;
   const STORE = typeNouns.store;
   const UNPLACED = modelDiagram.unplacedName(typeNouns);
-  // Who wrote an item of a reading (katra.readings.Origin): the reading, or
+  // Who wrote an item of a reading (katra.readings.ItemOrigin): the reading, or
   // the person in the review.
   const ORIGINS = {
     "read": "read",

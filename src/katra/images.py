@@ -50,6 +50,7 @@ __all__ = [
     "MAX_ICON_SIDE",
     "MAX_IMAGE_BYTES",
     "MAX_SENT_EDGE",
+    "PNG_SIGNATURE",
     "TOO_LARGE_FILE",
     "DecodeOutcome",
     "DecodedImage",
@@ -161,7 +162,8 @@ _LIMITS = sandbox_runner.RunLimits(DECODE_TIMEOUT_SECONDS, _STDOUT_LIMIT, _STDER
 #: ``image_decoder/src/main.rs``, which a test holds equal.
 _REFUSED = 3
 
-_PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+#: The first bytes of every PNG.
+PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
 
 @dataclass(frozen=True)
@@ -354,7 +356,7 @@ def _decoded(stdout: bytes) -> DecodeOutcome:
 def png_size(png: bytes) -> Size | None:
     """The width and the height that the ``IHDR`` chunk of ``png`` states,
     or ``None`` where ``png`` is not a PNG with a positive size."""
-    if len(png) < 24 or not png.startswith(_PNG_SIGNATURE) or png[12:16] != b"IHDR":
+    if len(png) < 24 or not png.startswith(PNG_SIGNATURE) or png[12:16] != b"IHDR":
         return None
     width, height = struct.unpack(">II", png[16:24])
     return Size(width=width, height=height) if width and height else None

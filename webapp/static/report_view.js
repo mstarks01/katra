@@ -974,7 +974,9 @@
   });
   // An answer this report read, as a row the list draws compact. The answers
   // share one group, after the questions.
-  const EARLIER_GROUP = { group: "earlier", group_heading: "Answers this report read" };
+  // The heading of the answers that a report read.
+  const EARLIER_HEADING = "Answers this report read";
+  const EARLIER_GROUP = { group: "earlier", group_heading: EARLIER_HEADING };
   const earlierFact = (a) => ({ ...a, ...EARLIER_GROUP, element: a.label });
   // The note under an answer its owner corrected after a final report.
   const correctionNote = (q) => (q.corrected ? [newElement("div", "meta", "Corrected after this report")] : []);
@@ -1882,7 +1884,7 @@
   // as an appendix. It reads the same data, and it leaves out the editors: a
   // link says where to answer the questions online. A print is the export.
   const exportQuestions = $("export-questions");
-  exportQuestions.append(newElement("h2", "view-title", FINAL ? "Answers this report read" : "Questions"));
+  exportQuestions.append(newElement("h2", "view-title", FINAL ? EARLIER_HEADING : "Questions"));
   if (ASKS) {
     const online = location.origin + location.pathname + "?view=questions";
     const note = newElement("p", "meta", "To answer these questions, open this report online: ");

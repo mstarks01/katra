@@ -9,7 +9,7 @@
 // field, and the page does not keep them after a reload.
 (() => {
   // The message where the page could not read its accounts.
-  const NOT_READ = "The accounts and Teams could not be read.";
+  const ACCOUNTS_NOT_READ = "The accounts and Teams could not be read.";
   // The action that deletes a Team.
   const DELETE_TEAM = "Delete the Team";
   const el = (id) => document.getElementById(id);
@@ -448,13 +448,13 @@
     const [listed, teamed] = await Promise.all([fetch("/accounts/list"), fetch("/teams/list")]);
     for (const answer of [listed, teamed]) {
       if (!answer.ok) {
-        show("page-problem", await messageOf(answer, NOT_READ));
+        show("page-problem", await messageOf(answer, ACCOUNTS_NOT_READ));
         return;
       }
     }
     const [read, readTeams] = await Promise.all([jsonOf(listed), jsonOf(teamed)]);
     if (!read || !readTeams) {
-      show("page-problem", NOT_READ);
+      show("page-problem", ACCOUNTS_NOT_READ);
       return;
     }
     show("page-problem", "");

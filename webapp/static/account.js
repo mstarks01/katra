@@ -4,7 +4,7 @@
 // the server sends reaches the page as a text node, never as markup.
 (() => {
   // The message where the page could not read the account.
-  const NOT_READ = "The account could not be read.";
+  const ACCOUNT_NOT_READ = "The account could not be read.";
   const el = (id) => document.getElementById(id);
   const send = {"Content-Type": "application/json"};
   // The server writes the account's ID into the page.
@@ -145,12 +145,12 @@
   const load = async (written = []) => {
     const answer = await fetch(`${path}/detail`);
     if (!answer.ok) {
-      show("account-problem", await messageOf(answer, NOT_READ));
+      show("account-problem", await messageOf(answer, ACCOUNT_NOT_READ));
       return null;
     }
     const account = await jsonOf(answer);
     if (!account) {
-      show("account-problem", NOT_READ);
+      show("account-problem", ACCOUNT_NOT_READ);
       return null;
     }
     el("account").hidden = false;

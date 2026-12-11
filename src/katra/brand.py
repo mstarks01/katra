@@ -32,7 +32,13 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Literal
 
-from katra.images import ImageDecoderMissing, ImageRefusal, decode_image, png_size
+from katra.images import (
+    PNG_SIGNATURE,
+    ImageDecoderMissing,
+    ImageRefusal,
+    decode_image,
+    png_size,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -80,7 +86,6 @@ MIN_LOGO_HEIGHT = 64
 #: pixels: the icon of a browser tab and the icon of a phone's home screen.
 ICON_RELS = {32: "icon", 180: "apple-touch-icon"}
 
-_PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
 #: Each format of a logo file.
 LogoFormat = Literal["png", "webp", "jpeg"]
@@ -99,7 +104,7 @@ class LogoFormatRow:
 #: The formats of a logo file, in the order of the rule.
 LOGO_FORMATS: dict[LogoFormat, LogoFormatRow] = {
     "png": LogoFormatRow(
-        "PNG", "image/png", lambda data: data.startswith(_PNG_SIGNATURE)
+        "PNG", "image/png", lambda data: data.startswith(PNG_SIGNATURE)
     ),
     "webp": LogoFormatRow(
         "WebP", "image/webp", lambda data: data[:4] == b"RIFF" and data[8:12] == b"WEBP"
