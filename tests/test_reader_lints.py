@@ -1019,7 +1019,18 @@ def _page_loads() -> list[tuple[str, list[str]]]:
 SHARED_SCRIPTS = {
     "dom.js": re.compile(r"(?<![\w.$])(?:el|show|showTable|h|svg|button)\("),
     "save_flow.js": re.compile(r"\bsaveFlow\."),
+    "recent_login.js": re.compile(r"\brecentLogin\."),
+    "confirm_dialog.js": re.compile(r"(?<![\w.$])confirmAction\("),
+    "service_answer.js": re.compile(
+        r"(?<![\w.$])(?:jsonOf|messageOf|refusalMessage|nonEmptyText|nextOf|brandName)\("
+    ),
 }
+
+#: Each pair of a shared script and a script that loads before it, because
+#: the script calls it only from an event after the page loads.
+#: ``test_each_page_that_loads_sidebar_js_loads_service_answer_js`` holds
+#: that the page loads both.
+CALLED_AFTER_LOAD = {("service_answer.js", "sidebar.js")}
 
 
 @pytest.mark.parametrize("shared", sorted(SHARED_SCRIPTS))
@@ -1029,7 +1040,9 @@ def test_each_page_loads_a_shared_script_before_each_script_that_calls_it(shared
     callers = {
         name
         for name in STATIC_SCRIPTS
-        if name != shared and SHARED_SCRIPTS[shared].search(page_javascript(name))
+        if name != shared
+        and (shared, name) not in CALLED_AFTER_LOAD
+        and SHARED_SCRIPTS[shared].search(page_javascript(name))
     }
     loads = _page_loads()
     wrong = [
