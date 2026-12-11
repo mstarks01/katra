@@ -9,7 +9,7 @@ from collections.abc import Iterator
 
 import pytest
 
-from katra.emoji import EMOJI
+from katra.characters import EMOJI
 from tests.source_tree import PYTHON, REPO_ROOT, source_files
 
 pytestmark = pytest.mark.lint
@@ -54,7 +54,7 @@ _FORMS_BY_SUFFIX = {
 
 #: The module that names the set writes its marks as escapes, and writes no
 #: page text.
-_SET_MODULE = REPO_ROOT / "src" / "katra" / "emoji.py"
+_SET_MODULE = REPO_ROOT / "src" / "katra" / "characters.py"
 
 
 def _code_points(text: str, suffix: str) -> Iterator[int | str]:

@@ -41,9 +41,9 @@ import jwt
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from katra.account_model import ApiSource
+from katra.characters import plain_name
 from katra.principals import Identity
 from katra.source_requests import SourceRefused, SourceRequests
-from katra.sources import plain_name
 
 logger = logging.getLogger(__name__)
 
@@ -136,7 +136,7 @@ def clean_sub(sub: str) -> str:
     would collapse into one owner. A line break or a control character is
     rejected for a second reason: the ``sub`` reaches the log line that
     records a new principal, and a line break would forge a second record
-    there (CWE-117). :func:`~katra.sources.plain_name` is the rule,
+    there (CWE-117). :func:`~katra.characters.plain_name` is the rule,
     as it is for a source label.
     """
     if not sub.strip():

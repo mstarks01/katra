@@ -19,7 +19,7 @@ from typing import Annotated, Literal
 
 from pydantic import AfterValidator
 
-from katra.sources import plain_name
+from katra.characters import plain_name
 
 #: The Deployment Settings of the two session timeouts (ADR 0139).
 SESSION_IDLE_VAR = "KATRA_SESSION_IDLE_MINUTES"
@@ -139,9 +139,9 @@ def new_token() -> str:
 
 def account_name(value: str) -> str:
     """The name of an account as a person gives it: trimmed, then at most
-    :data:`MAX_ACCOUNT_NAME_CHARS` characters on one line with no control,
-    formatting, invisible or emoji character. It is the one reader of the rule of an
-    account name, for the setup and for a Machine Account.
+    :data:`MAX_ACCOUNT_NAME_CHARS` characters that
+    :func:`~katra.characters.plain_name` admits. It is the one reader of the
+    rule of an account name, for the setup and for a Machine Account.
     ``tests/test_one_reader_lints.py`` holds this rule."""
     name = plain_name(value.strip())
     if not 1 <= len(name) <= MAX_ACCOUNT_NAME_CHARS:
@@ -158,8 +158,8 @@ TeamName = AccountName
 
 def passkey_name(value: str) -> str:
     """The name of a passkey as a person gives it: trimmed, then at most
-    :data:`MAX_PASSKEY_NAME_CHARS` characters on one line with no control,
-    formatting, invisible or emoji character."""
+    :data:`MAX_PASSKEY_NAME_CHARS` characters that
+    :func:`~katra.characters.plain_name` admits."""
     name = plain_name(value.strip())
     if not 1 <= len(name) <= MAX_PASSKEY_NAME_CHARS:
         raise ValueError(f"must hold 1 to {MAX_PASSKEY_NAME_CHARS} characters")

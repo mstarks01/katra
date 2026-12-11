@@ -33,6 +33,7 @@ identifier or keyword.
 from __future__ import annotations
 
 from katra.analysis import crossings_by_flow
+from katra.characters import visible
 from katra.element_hues import FILL, LINE, element_hues, hsl_hex
 from katra.readings import Direction, ElementType, TypedDfd, require_confirmable
 from katra.system_model import (
@@ -43,7 +44,6 @@ from katra.system_model import (
     SystemModel,
     ZonedElement,
 )
-from katra.visible_text import visible
 
 __all__ = ["model_mermaid", "reading_mermaid", "reading_nodes", "styled_mermaid"]
 
@@ -82,7 +82,7 @@ _CROSSING_STYLE = {
 
 
 def _label(text: str) -> str:
-    """``text`` in its visible form (:func:`~katra.visible_text.visible`), as a
+    """``text`` in its visible form (:func:`~katra.characters.visible`), as a
     quoted Mermaid label on one line."""
     flat = " ".join(visible(text).split())
     return '"{}"'.format(

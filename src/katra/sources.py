@@ -38,7 +38,6 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-import unicodedata
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from types import MappingProxyType
@@ -46,8 +45,8 @@ from typing import Any, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from katra.characters import plain_name
 from katra.diagrams import DiagramReading, DiagramRefusal, DiagramStructure
-from katra.grounding import normalize
 from katra.readings import (
     ELEMENT_COLUMNS,
     FLOW_COLUMNS,
@@ -57,7 +56,6 @@ from katra.readings import (
     json_row,
     json_table,
 )
-from katra.visible_text import shown_as_code_point
 
 # Closed and load-bearing: each kind names the register rendered around its
 # text. A new kind needs a register in _REGISTERS, and an edit to
@@ -157,8 +155,10 @@ ANSWERS_LABEL = "Answers to link questions"
 
 # A label is a citation key, so a caller's label is bounded but never
 # rewritten: trimming or escaping one would mean the report cites something the
-# caller did not submit. The service builds the label of a reading from its
-# image name, and :func:`numbered_label` numbers a repeated one.
+# caller did not submit, and would break the uniqueness check and the gate that
+# resolves a ``source_excerpt``'s ``source_label`` against the job's labels.
+# The service builds the label of a reading from its image name, and
+# :func:`numbered_label` numbers a repeated one.
 MAX_LABEL_CHARS = 200
 
 # A system name is optional metadata rather than a citation key, so unlike a
@@ -166,66 +166,6 @@ MAX_LABEL_CHARS = 200
 # name without the padding. Measured after the trim, so the bound counts what a
 # reader sees. See :func:`clean_system_name`.
 MAX_SYSTEM_NAME_CHARS = 200
-
-# Also rejected in a label, by Unicode general category. ``Cc`` is the C0 and C1
-# control characters; ``Cf`` the invisible formatting ones — the bidi overrides
-# and isolates, the zero-width space and joiners, the soft hyphen, the BOM.
-#
-# Both render as something other than what they are, and a label is rendered as
-# chrome beside a quote the report attributes to the caller. An administrator of
-# the web app reads the jobs of other accounts, and an integrator renders a
-# *third party's* submission. For each of them, a label that reorders the text
-# around it is UI spoofing — which the viewer's ``textContent`` rule does not
-# reach, because nothing here is executing.
-#
-# Rejected rather than stripped, for the reason ``MAX_LABEL_CHARS`` gives: a
-# caller's label is bounded but never rewritten. Normalising one would also
-# silently break the uniqueness check and the gate that resolves a
-# ``source_excerpt``'s ``source_label`` against the job's labels.
-#
-# Categories rather than an enumerated list of code points: a list is a thing
-# that rots as Unicode grows, and the property is what actually matters. The
-# one set outside the categories is the set of characters that a report shows
-# as their code points, which :func:`refused_in_a_name` reads from
-# :mod:`katra.visible_text`.
-FORMATTING_CATEGORIES = frozenset({"Cc", "Cf"})
-
-
-def carries_line_break(value: str) -> bool:
-    """Whether ``value`` spans lines, by any terminator ``str`` splits on.
-
-    **Asked of the producer rather than of a list.** ``str.splitlines`` splits
-    on ten characters — the newline and carriage return, the vertical tab and
-    form feed, the three information separators, U+0085, and the two Unicode
-    line separators a caller can paste without seeing. A tuple of four listed
-    the ones outside the ``Cc`` category and left the other six to the
-    formatting-category check beside it, so a caller that imported the tuple
-    alone got half a rule: the reading document's line type did, and every C1
-    terminator passed into a value it joins into Markdown behind ``- ``.
-
-    Comparing the split against the value itself answers for whatever
-    ``splitlines`` does, and catches a *trailing* break too — ``"a\n"`` splits
-    to one line and is still two. A tab is not a terminator and is not refused
-    here; a value that must also carry no control character asks
-    :func:`plain_name`, which puts both questions together.
-    """
-    return bool(value) and value.splitlines() != [value]
-
-
-def refused_in_a_name(char: str) -> bool:
-    """Whether a name refuses ``char``: a control or format character, or a
-    character that a report shows as its code point
-    (:func:`~katra.visible_text.shown_as_code_point`), such as an emoji."""
-    return unicodedata.category(char) in FORMATTING_CATEGORIES or shown_as_code_point(
-        char
-    )
-
-
-def _carries_a_refused_character(value: str) -> bool:
-    """Whether ``value`` holds a character that :func:`refused_in_a_name`
-    refuses."""
-    return any(map(refused_in_a_name, value))
-
 
 # All that ``kind`` still selects: one phrase telling the model what register
 # the text below is in. It sits outside the fence, so it is this module's bytes
@@ -362,9 +302,8 @@ class Source(BaseModel):
     def _single_line_label(cls, value: str) -> str:
         if not value.strip():
             raise ValueError("label must not be blank")
-        # :func:`plain_name` is the rule, called rather than inlined: a label
-        # and a caller-supplied name ask one question, and this validator held
-        # its own copy of both halves.
+        # :func:`~katra.characters.plain_name` is the rule: a label and a
+        # caller-supplied name ask one question.
         return plain_name(value)
 
     @field_validator("text")
@@ -573,45 +512,12 @@ class SourceLimits:
         )
 
 
-def plain_name(value: str) -> str:
-    """A caller-supplied name with nothing a renderer reads as structure.
-
-    **The rule, and the one reader of it.** Every entry point that takes a name
-    somebody will see calls this. A value carried into a report somebody reads
-    must not hold a line break or a bidirectional override: either changes what
-    they see without changing what they are told they are seeing. It must not
-    hold a character that a report shows as its code point either
-    (:func:`refused_in_a_name`).
-    """
-    if carries_line_break(value):
-        raise ValueError("carries a line break")
-    if _carries_a_refused_character(value):
-        raise ValueError("carries a control, formatting, invisible or emoji character")
-    return value
-
-
 def as_label(name: str) -> str:
     """``name``, or :class:`~pydantic.ValidationError` where a Source refuses
     it as a label: the label rule of a name that a job takes as a label before
     the Source exists, such as the name of an image."""
     Source(kind="diagram", label=name, text="flowchart LR")
     return name
-
-
-def quotable(value: str) -> bool:
-    """Whether ``value`` can sit between double quotes in one line.
-
-    **The one rule of a quoted phrase.** A line of the answers Source quotes
-    a question, and a lane quotes that line with the submitter's authority. A
-    phrase that holds a line break, a control, formatting, invisible or emoji
-    character, or a character that the grounding ladder reads as a double
-    quote could close its quote and add a sentence that nobody wrote.
-    """
-    return (
-        '"' not in normalize(value)
-        and not carries_line_break(value)
-        and not _carries_a_refused_character(value)
-    )
 
 
 def clean_system_name(value: str | None) -> str | None:

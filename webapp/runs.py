@@ -27,6 +27,7 @@ from katra.answer_bodies import (
 )
 from katra.api import EventStreams, FrameworkRequest, JobSubmission, StreamsFull
 from katra.authorization import caller_of, granted_owner, owns
+from katra.characters import REFUSED_CHARACTER_KINDS
 from katra.controls import CONTROL_ID, MAX_CONTROLS_CEILING
 from katra.errors import refusal_text
 from katra.job_answers import (
@@ -77,7 +78,7 @@ _NOT_RUNNING = "This analysis is not running."
 #: A fixed sentence, so a refusal never echoes the name it refused.
 _NAME_REFUSED = (
     f"Use an analysis name of at most {MAX_SYSTEM_NAME_CHARS} characters, on one"
-    " line, with no control, formatting, invisible or emoji characters."
+    f" line, with no {REFUSED_CHARACTER_KINDS} characters."
 )
 
 

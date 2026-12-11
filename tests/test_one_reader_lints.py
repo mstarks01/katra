@@ -2894,8 +2894,8 @@ def _builds_a_caller_from_a_session(node: ast.AST) -> bool:
     return reads_mfa or keeps_the_caller or _calls(node, "Caller")
 
 
-#: The sets and tables of :mod:`katra.visible_text` that only its reader reads.
-_VISIBLE_TEXT_TABLES = (
+#: The sets and tables of :mod:`katra.characters` that only its reader reads.
+_VISIBLE_FORM_TABLES = (
     "SHOWN_AS_CODE_POINT",
     "PREPENDED_CONCATENATION_MARKS",
     "VARIATION_SELECTORS",
@@ -2908,7 +2908,7 @@ _VISIBLE_TEXT_TABLES = (
 
 def _shows_a_code_point(node: ast.AST) -> bool:
     """Whether ``node`` spells the visible form ``<U+`` of a code point, or
-    reads a set, a range table or the table of :mod:`katra.visible_text`, by
+    reads a set, a range table or the table of :mod:`katra.characters`, by
     its bare name or as an attribute."""
     spells = (
         isinstance(node, ast.Constant)
@@ -2917,7 +2917,7 @@ def _shows_a_code_point(node: ast.AST) -> bool:
     )
     return spells or any(
         _loads(node, name) or _loads_attribute(node, name)
-        for name in _VISIBLE_TEXT_TABLES
+        for name in _VISIBLE_FORM_TABLES
     )
 
 
@@ -3022,10 +3022,19 @@ ONE_READERS: dict[str, _OneReader] = {
     ),
     "the free-text rule of model-written text (#2506)": _OneReader(
         lambda node: (
-            _is_name(node, "ALLOWED_MAJOR_CATEGORIES", "ADDRESS_PATTERN")
+            _is_name(node, "ADDRESS_PATTERN")
             and isinstance(getattr(node, "ctx", None), ast.Load)
         ),
         ("src/katra/free_text.py", "free_text_fault"),
+        {},
+        "",
+    ),
+    "the character part of the free-text rule (#2506)": _OneReader(
+        lambda node: (
+            _is_name(node, "ALLOWED_MAJOR_CATEGORIES", "SPACE_CATEGORY")
+            and isinstance(getattr(node, "ctx", None), ast.Load)
+        ),
+        ("src/katra/characters.py", "free_text_character_fault"),
         {},
         "",
     ),
@@ -4378,13 +4387,13 @@ ONE_READERS: dict[str, _OneReader] = {
     "the visible form of a character that a report shows as its code point (#2562, #2565, #2600)": (
         _OneReader(
             _shows_a_code_point,
-            ("src/katra/visible_text.py", "visible"),
+            ("src/katra/characters.py", "visible"),
             {
-                ("src/katra/visible_text.py", MODULE_OWNER): (
+                ("src/katra/characters.py", MODULE_OWNER): (
                     "the module builds the table of code points once, and only"
                     " the reader reads it"
                 ),
-                ("src/katra/visible_text.py", "shown_as_code_point"): (
+                ("src/katra/characters.py", "shown_as_code_point"): (
                     "the entry rules of a name and of model-written text refuse"
                     " each character that the reader shows, and write no"
                     " visible form"
@@ -4407,7 +4416,7 @@ ONE_READERS: dict[str, _OneReader] = {
         lambda node: (
             _loads(node, "_EMOJI_SEQUENCE") or _loads_attribute(node, "_EMOJI_SEQUENCE")
         ),
-        ("src/katra/emoji.py", "without_emoji"),
+        ("src/katra/characters.py", "without_emoji"),
         {},
         "",
     ),

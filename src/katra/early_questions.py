@@ -96,6 +96,7 @@ from katra.assertions import (
 )
 from katra.candidates import Candidate, Rule, generate_candidates
 from katra.capabilities import CAPABILITIES, lineage
+from katra.characters import visible
 from katra.claims import (
     FrameworkName,
     UnknownKey,
@@ -126,7 +127,6 @@ from katra.open_facts import (
 from katra.parsing import non_negative, table_entry
 from katra.question_kinds import QUESTION_KINDS, parse_question_kind
 from katra.system_model import ZONE_ATTRIBUTE, Element, SystemModel
-from katra.visible_text import visible
 
 __all__ = [
     "CONFLICT_LEAD",

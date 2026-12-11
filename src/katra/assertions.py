@@ -80,6 +80,7 @@ from katra.analysis import (
     held_state,
     held_text,
 )
+from katra.characters import plain_name
 from katra.errors import error_place
 from katra.grounding import (
     IndexedSource,
@@ -100,7 +101,6 @@ from katra.sources import (
     ANSWERS_LABEL,
     MAX_LABEL_CHARS,
     check_answer_quotes,
-    plain_name,
     text_digest,
 )
 from katra.system_model import (
@@ -1193,7 +1193,7 @@ class Subject(BaseModel):
     A graph-bound subject's ``id`` is the **Element ID** itself, so the binding
     cannot drift from the thing it binds.
 
-    ``label`` obeys :func:`~katra.sources.plain_name`, because a report page
+    ``label`` obeys :func:`~katra.characters.plain_name`, because a report page
     shows it and a link question posts it back exactly.
     """
 
@@ -1222,7 +1222,7 @@ def plain_subject(
     ``identity``.
 
     Each seam that builds a subject from model output calls this, so a refused
-    label, such as one that :func:`~katra.sources.plain_name` refuses or one
+    label, such as one that :func:`~katra.characters.plain_name` refuses or one
     over the length of a label, costs only the rows about that subject and
     never the job. The type comes from code, and a fault in it still raises.
     """

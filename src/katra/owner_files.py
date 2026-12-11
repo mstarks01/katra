@@ -32,6 +32,7 @@ from pydantic import (
     model_validator,
 )
 
+from katra.characters import REFUSED_CHARACTER_KINDS, plain_name
 from katra.parsing import Sha256Hex
 from katra.readings import Size
 from katra.sources import (
@@ -45,7 +46,6 @@ from katra.sources import (
     SourceKind,
     as_label,
     is_read_diagram_type,
-    plain_name,
     text_digest,
 )
 
@@ -304,7 +304,7 @@ def _reserved_name(name: str) -> str:
 #: The refusal of a name that a Source refuses as a label.
 NAME_RULE = (
     f"Give the file a name of at most {MAX_LABEL_CHARS} characters, on one"
-    " line, with no control, formatting, invisible or emoji characters."
+    f" line, with no {REFUSED_CHARACTER_KINDS} characters."
 )
 
 

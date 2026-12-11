@@ -715,7 +715,7 @@ OPEN: dict[tuple[str, str], str] = {
         "requirement IDs of the catalog the package loads, which the catalog and"
         " not a Literal states; a test holds them to its documentation sections"
     ),
-    ("katra.emoji", "EMOJI"): (
+    ("katra.characters", "EMOJI"): (
         "code points read from the pinned emoji-data.txt at import, so the file"
         " and not a Literal states them; ALLOWED_EMOJI is the Literal of the"
         " characters that the set leaves out"
@@ -806,7 +806,7 @@ OPEN: dict[tuple[str, str], str] = {
     ("katra.sampling", "_BOOL_LITERALS"): (
         "the spellings that filter the free text of an environment variable"
     ),
-    ("katra.sources", "FORMATTING_CATEGORIES"): (
+    ("katra.characters", "FORMATTING_CATEGORIES"): (
         "the Unicode categories that filter each character of free text"
     ),
     ("katra.token_caps", "JOB_VARYING_DIRS"): (
@@ -818,7 +818,7 @@ OPEN: dict[tuple[str, str], str] = {
     ("katra.vendors", "_FLOATING_WORDS"): (
         "words that filter the parts of a model identifier that a deployment writes"
     ),
-    ("katra.visible_text", "SHOWN_AS_CODE_POINT"): (
+    ("katra.characters", "SHOWN_AS_CODE_POINT"): (
         "code points from the Unicode data that filter each character of text"
     ),
     ("evals.build_review_docs", "HAND_WRITTEN"): (

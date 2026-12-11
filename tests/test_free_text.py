@@ -4,7 +4,6 @@ on free-text answers."""
 from __future__ import annotations
 
 import json
-import sys
 from pathlib import Path
 
 import pytest
@@ -25,7 +24,6 @@ from katra.free_text import free_text_fault, free_text_faults
 from katra.jobs import PipelineCompleted
 from katra.open_facts import group_of
 from katra.questions import fact_questions
-from katra.sources import refused_in_a_name
 from katra.validation import QUOTING_FIELDS, parse_and_validate
 from tests.factories import (
     DEFAULT_DESCRIPTION_LABEL,
@@ -96,60 +94,6 @@ def test_a_ruling_the_free_text_rule_refuses_goes_to_the_re_ask(verdict):
 @pytest.mark.parametrize(
     "text",
     [
-        "Mitigated by the \u202egateway",
-        "Zero\u200bwidth",
-        "Two\nlines",
-        "A tab\there",
-        "Private \ue000 use",
-        "Ideographic\U000e0100selector",
-        "Locked \U0001f512",
-        "Skin tone \U0001f44d\U0001f3fd",
-        "Red \u2764\ufe0f heart",
-        "Keycap 1\ufe0f\u20e3",
-        "Text style \u26a0\ufe0e",
-        "Vault \u2194 DB",
-        "Done \u2714",
-        "Bin \U0001f5d1",
-        "Hangul\u3164filler",
-        "Grapheme\u034fjoiner",
-    ],
-)
-def test_the_allow_list_refuses_control_and_format_characters(text):
-    assert "holds the character" in free_text_fault(text)
-
-
-@pytest.mark.parametrize(
-    ("text", "code"),
-    [
-        ("Vault \u2194 DB", "U+2194"),
-        ("Done \u2714", "U+2714"),
-        ("Stop \u203c", "U+203C"),
-        ("Note \u2139", "U+2139"),
-        ("Locked \U0001f512", "U+1F512"),
-    ],
-)
-def test_the_reason_of_an_emoji_names_it_by_code_point_and_offers_a_plain_sign(
-    text, code
-):
-    """A model reads the reason in its re-ask. The reason says that the
-    service treats the character as an emoji, and never holds the character."""
-    reason = free_text_fault(text)
-    assert f"holds the character {code}, which the service treats as an emoji" in (
-        reason
-    )
-    assert "\u2192 (U+2192)" in reason
-    assert text[-1] not in reason
-
-
-def test_the_reason_of_another_character_names_its_category():
-    reason = free_text_fault("Zero\u200bwidth")
-    assert reason.startswith("holds the character U+200B (category Cf);")
-    assert "treats as an emoji" not in reason
-
-
-@pytest.mark.parametrize(
-    "text",
-    [
         "See https://evil.example/verify",
         "Read file:///etc/passwd",
         "Post to http://[::1]/hook",
@@ -182,20 +126,6 @@ def test_an_address_is_refused(text):
 )
 def test_honest_text_passes(text):
     assert free_text_fault(text) is None
-
-
-def test_the_allow_list_refuses_each_character_a_label_refuses():
-    """The label rule of :mod:`katra.sources` refuses each control and
-    formatting character, each character that a report shows as its code
-    point, and each line terminator; the free-text rule refuses each of them
-    too."""
-    refused_by_labels = [
-        char
-        for char in map(chr, range(sys.maxunicode + 1))
-        if refused_in_a_name(char) or f"a{char}b".splitlines() != [f"a{char}b"]
-    ]
-
-    assert [char for char in refused_by_labels if free_text_fault(char) is None] == []
 
 
 def test_the_quote_fields_name_a_proposal_field():

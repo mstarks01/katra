@@ -56,10 +56,10 @@ from katra.account_model import (
 )
 from katra.audit import AuditEntry, emit
 from katra.authorization import Caller, Refusal, authorize, held
+from katra.characters import plain_name
 from katra.identity_sources import OidcAccountRefusal, OidcLoginWriteRefusal
 from katra.log_lines import REQUEST_ID
 from katra.login_records import OidcStart
-from katra.sources import plain_name
 from webapp import oidc
 from webapp.identity_sources import oidc_state, redirect_uri, source_client
 from webapp.login import (
@@ -190,7 +190,7 @@ def _login_claims(source: SourceRow, claims: dict[str, Any]) -> LoginClaims:
 
 def _text(claims: dict[str, Any], name: str) -> str | None:
     """The text claim ``name`` on one line with no control character
-    (:func:`~katra.sources.plain_name`), at most 200 characters, or ``None``
+    (:func:`~katra.characters.plain_name`), at most 200 characters, or ``None``
     for a claim that is absent, empty or of another shape."""
     value = claims.get(name)
     if not isinstance(value, str):

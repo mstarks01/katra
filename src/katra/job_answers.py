@@ -54,6 +54,7 @@ from katra.answer_state import (
 from katra.authorization import Restrictions, runnable_frameworks
 from katra.budgets import BudgetPolicy
 from katra.certification import CertificationGate, CertifyResult
+from katra.characters import without_emoji
 from katra.claims import (
     FrameworkAnalysis,
     FrameworkName,
@@ -64,7 +65,6 @@ from katra.deployment import FrameworkNotCarried
 from katra.detected_facts import detected_facts
 from katra.diagrams import DiagramReaderMissing
 from katra.element_hues import element_hues
-from katra.emoji import without_emoji
 from katra.errors import ConfigError, refusal_text
 from katra.execution import measured_input
 from katra.fact_answers import FactAnswer, fact_label
@@ -518,7 +518,7 @@ class Started:
     """A job admitted and started: a submission, a Resumed Job or an amended job.
 
     ``removed_emoji`` counts the emoji that the sources of a submission or
-    the text of an amendment lost (:func:`~katra.emoji.without_emoji`).
+    the text of an amendment lost (:func:`~katra.characters.without_emoji`).
     """
 
     job_id: str
@@ -1166,7 +1166,7 @@ class JobAnswers:
     ) -> Started:
         """Start the job that extracts a paused job's description again (ADR 0072).
 
-        The amendment loses each emoji (:func:`~katra.emoji.without_emoji`),
+        The amendment loses each emoji (:func:`~katra.characters.without_emoji`),
         and ``removed_emoji`` of the answer counts them. The source rule then
         refuses an amendment that held only emoji, as a blank one. The new job reads the
         paused job's sources with the amendment added,

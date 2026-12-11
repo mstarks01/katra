@@ -27,6 +27,7 @@ from pydantic import (
     model_validator,
 )
 
+from katra.characters import plain_name
 from katra.claims import FrameworkName
 from katra.fact_answers import (
     FactAnswer,
@@ -43,7 +44,6 @@ from katra.selection import resolve_names
 from katra.sources import (
     MAX_LABEL_CHARS,
     EvidenceClass,
-    plain_name,
     text_digest,
 )
 from katra.system_model import (

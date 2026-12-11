@@ -45,11 +45,11 @@ from katra.authorization import (
     owns,
 )
 from katra.budgets import LimitOverride
+from katra.characters import plain_name
 from katra.config_files import schema_bounds
 from katra.invitations import InvitationTargetRefusal
 from katra.jobs import WorkStore
 from katra.passkeys import PasskeyRefusal
-from katra.sources import plain_name
 from katra.store_backends import audited_account_delete
 from webapp.login import access, recent_login_fields, session_of
 from webapp.page import json_message, model_body
