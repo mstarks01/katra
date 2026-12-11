@@ -497,6 +497,7 @@ def create_app(
                     _FORM_GRANTS,
                     brand=brand_of(request),
                     script=client_scripts(
+                        "dom.js",
                         "sidebar.js",
                         "service_answer.js",
                         "passkey.js",

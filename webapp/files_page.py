@@ -151,6 +151,7 @@ def add_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
                     _FILES_GRANTS,
                     brand=brand_of(request),
                     script=client_scripts(
+                        "dom.js",
                         "sidebar.js",
                         "text_file.js",
                         "service_answer.js",

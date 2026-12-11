@@ -460,6 +460,7 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
                     _READING_GRANTS,
                     brand=brand_of(request),
                     script=client_scripts(
+                        "dom.js",
                         "sidebar.js",
                         "service_answer.js",
                         "model_diagram.js",

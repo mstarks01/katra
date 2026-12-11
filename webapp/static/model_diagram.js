@@ -11,16 +11,6 @@
 // a data flow crosses a trust boundary is the caller's reading, never the
 // drawing's.
 const modelDiagram = (() => {
-  const SVG_NS = "http://www.w3.org/2000/svg";
-  // An SVG node with its attributes, and its children: nodes, or text that
-  // goes in as a text node. A null child adds nothing. The reading editor,
-  // and the report page draw their SVG with it.
-  const svg = (tag, attributes = {}, ...children) => {
-    const node = document.createElementNS(SVG_NS, tag);
-    Object.entries(attributes).forEach(([name, value]) => node.setAttribute(name, String(value)));
-    node.append(...children.filter(child => child != null));
-    return node;
-  };
   // A label cut to `max` characters; the whole text is in the node's title.
   const clip = (text, max) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
   // A name in at most two lines of about `width` characters.
@@ -484,5 +474,5 @@ const modelDiagram = (() => {
     return list;
   }
 
-  return { draw, legend, kindNouns, unplacedName, svg };
+  return { draw, legend, kindNouns, unplacedName };
 })();

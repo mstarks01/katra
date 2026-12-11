@@ -27,7 +27,13 @@ class Node {
   }
   focus() { globalThis.focused = this.tag; }
   querySelectorAll() { return []; }
-  append(...children) { this.children.push(...children); }
+  // A string child stands for the text node that a real append makes of it.
+  append(...children) {
+    for (const child of children) {
+      if (typeof child === "string") this.textContent += child;
+      else this.children.push(child);
+    }
+  }
   prepend(...children) { this.children.unshift(...children); }
   replaceChildren(...children) { this.children = []; this.append(...children); }
   setAttribute(name, value) { this[name] = value; }
@@ -94,6 +100,7 @@ def _run(body: str, search: str = "") -> None:
             node,
             "-e",
             f"const search = {json.dumps(search)};" + _HARNESS + body,
+            str(STATIC / "dom.js"),
             str(STATIC / "service_answer.js"),
             str(STATIC / "passkey.js"),
             str(STATIC / "recent_login.js"),

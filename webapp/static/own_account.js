@@ -4,27 +4,10 @@
 // sessions. Each value the server sends reaches the page as a text
 // node, never as markup.
 (() => {
-  const el = (id) => document.getElementById(id);
   const send = {"Content-Type": "application/json"};
   const day = (iso) => (iso ? new Date(iso).toLocaleDateString() : "never");
   let account = null;
 
-  const show = (box, text) => {
-    el(box).textContent = text;
-    el(box).hidden = !text;
-  };
-  const node = (tag, text, className) => {
-    const item = document.createElement(tag);
-    if (text !== undefined) item.textContent = text;
-    if (className) item.className = className;
-    return item;
-  };
-  const button = (text, act, className) => {
-    const item = node("button", text, className);
-    item.type = "button";
-    item.addEventListener("click", act);
-    return item;
-  };
 
   // The answer to a write: an old login offers the passkey confirm, and any
   // other refusal shows its message. Whether the write went through.
@@ -45,7 +28,7 @@
   };
 
   const rename = (row, passkey) => {
-    const field = node("input");
+    const field = h("input");
     field.value = passkey.name;
     field.maxLength = account.max_name_chars;
     field.setAttribute("aria-label", "A name for this passkey");
@@ -97,10 +80,10 @@
     const list = el("passkeys");
     list.replaceChildren();
     account.passkeys.forEach((passkey) => {
-      const row = node("div", undefined, "row");
-      row.append(node("strong", passkey.name),
-        node("span", `added ${day(passkey.created_at)}, last used ${day(passkey.last_used_at)}`, "muted"));
-      if (passkey.current) row.append(node("span", "started this session", "muted"));
+      const row = h("div", { class: "row" });
+      row.append(h("strong", {}, passkey.name),
+        h("span", { class: "muted" }, `added ${day(passkey.created_at)}, last used ${day(passkey.last_used_at)}`));
+      if (passkey.current) row.append(h("span", { class: "muted" }, "started this session"));
       row.append(button("Rename", () => rename(row, passkey)), button("Remove", () => remove(passkey), "danger"));
       list.append(row);
     });

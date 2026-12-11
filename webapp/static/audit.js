@@ -4,26 +4,15 @@
 // the server sends, and each value of the URL, reaches the page as a text
 // node, never as markup.
 (() => {
-  const el = (id) => document.getElementById(id);
-  const node = (tag, text, className) => {
-    const item = document.createElement(tag);
-    if (text !== undefined && text !== null) item.textContent = text;
-    if (className) item.className = className;
-    return item;
-  };
-  const show = (box, text) => {
-    el(box).textContent = text;
-    el(box).hidden = !text;
-  };
 
   // The event filter: one group of options for each subject, in the order
   // that the server sends.
   // Each option shows the label of its event and sends the event name.
   JSON.parse(el("audit-event-groups").textContent).forEach(([label, events]) => {
-    const group = node("optgroup");
+    const group = h("optgroup");
     group.label = label;
     events.forEach(([event, eventLabel]) => {
-      const option = node("option", eventLabel);
+      const option = h("option", {}, eventLabel);
       option.value = event;
       group.append(option);
     });
@@ -91,19 +80,19 @@
   };
 
   const line = (row) => {
-    const tr = node("tr");
-    const seq = node("td");
-    seq.append(node("span", String(row.seq)), node("br"), node("code", `${row.hash.slice(0, 12)}…`));
+    const tr = h("tr");
+    const seq = h("td");
+    seq.append(h("span", {}, String(row.seq)), h("br"), h("code", {}, `${row.hash.slice(0, 12)}…`));
     seq.title = `hash ${row.hash}\nprevious ${row.prev_hash}`;
     tr.append(
       seq,
-      node("td", new Date(row.time).toLocaleString()),
-      node("td", row.event_label),
-      node("td", row.outcome, row.outcome === "refused" ? "refused" : ""),
-      node("td", who(row)),
-      node("td", row.client_address ?? ""),
-      node("td", target(row)),
-      node("td", Object.keys(row.detail).length ? JSON.stringify(row.detail) : ""),
+      h("td", {}, new Date(row.time).toLocaleString()),
+      h("td", {}, row.event_label),
+      h("td", { class: row.outcome === "refused" ? "refused" : "" }, row.outcome),
+      h("td", {}, who(row)),
+      h("td", {}, row.client_address ?? ""),
+      h("td", {}, target(row)),
+      h("td", {}, Object.keys(row.detail).length ? JSON.stringify(row.detail) : ""),
     );
     return tr;
   };
@@ -129,8 +118,7 @@
     el("audit-one-text").textContent = record ? `The list shows Audit Record ${record} only.` : "";
     el("audit-one").hidden = !record;
     el("audit-list").replaceChildren(...data.records.slice().reverse().map(line));
-    el("audit-table").hidden = !data.records.length;
-    el("audit-empty").hidden = Boolean(data.records.length);
+    showTable("audit-table", "audit-empty", data.records.length);
     show("audit-more", data.more ? `The list shows the newest ${data.records.length} records. The export holds each record of the filter.` : "");
   };
 

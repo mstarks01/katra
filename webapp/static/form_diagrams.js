@@ -20,7 +20,6 @@
 // each image row in the order of the list, and the server labels each one.
 // Every name and message lands as text.
 const formDiagrams = (() => {
-  const el = (id) => document.getElementById(id);
   const IMAGES = JSON.parse(el("diagram_images").textContent);
   // How long the page waits between two asks for the state of a reading.
   const ASK_EVERY_MS = 1500;
@@ -87,14 +86,6 @@ const formDiagrams = (() => {
   const isImage = (name) => IMAGES.reads_images && hasImageName(name);
   const directUrl = (row) => `/workspace/readings/${encodeURIComponent(row.readingId)}`;
   const filesBase = (row) => `/workspace/files/${encodeURIComponent(row.fileId)}`;
-  const button = (text, onClick, className = "quiet") => {
-    const node = document.createElement("button");
-    node.type = "button";
-    node.className = className;
-    node.textContent = text;
-    node.addEventListener("click", onClick);
-    return node;
-  };
   // A request of the list. A 401 goes to the login, as the start of the
   // analysis does, so the form and each confirm stay kept.
   const request = async (method, url, body, fallback) => {
@@ -133,7 +124,7 @@ const formDiagrams = (() => {
       }
       const labels = actions.map(([label]) => label).join("|");
       if (line.labels !== labels) {
-        line.buttons.replaceChildren(...actions.flatMap(([label, onClick]) => [" ", button(label, onClick)]));
+        line.buttons.replaceChildren(...actions.flatMap(([label, onClick]) => [" ", button(label, onClick, "quiet")]));
         line.labels = labels;
       }
       return line.node;
@@ -437,7 +428,7 @@ const formDiagrams = (() => {
     started = false;
     acted = false;
     if (push) history.pushState({ step: "review" }, "", "/?step=review");
-    if (typeof workspace !== "undefined") workspace.show("review-panel");
+    if (typeof workspace !== "undefined") workspace.showPanel("review-panel");
     draw();
     el("review-heading").focus();
     // The step reads each state from the service first, then starts each
@@ -467,7 +458,7 @@ const formDiagrams = (() => {
     const onStep = history.state?.step === "review";
     if (next === "description-panel") {
       if (onStep) history.back();
-      if (typeof workspace !== "undefined") workspace.show(next);
+      if (typeof workspace !== "undefined") workspace.showPanel(next);
     } else if (onStep) history.replaceState(null, "", "/");
     draw();
     if (next === "description-panel") formFocus().focus();

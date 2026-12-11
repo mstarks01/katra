@@ -5,23 +5,12 @@
 (() => {
   // The message where the page could not read the account.
   const ACCOUNT_NOT_READ = "The account could not be read.";
-  const el = (id) => document.getElementById(id);
   const send = {"Content-Type": "application/json"};
   // The server writes the account's ID into the page.
   const ownerId = el("main").dataset.owner;
   const path = `/accounts/${encodeURIComponent(ownerId)}`;
 
-  const show = (box, text) => {
-    el(box).textContent = text;
-    el(box).hidden = !text;
-  };
   const day = (iso) => (iso ? new Date(iso).toLocaleDateString() : "never");
-  const node = (tag, text, className) => {
-    const item = document.createElement(tag);
-    if (text !== undefined) item.textContent = text;
-    if (className) item.className = className;
-    return item;
-  };
 
   // How a Principal joined its account: one entry for each name of
   // `katra.account_model.LinkMethod`.
@@ -57,10 +46,10 @@
     person = account.web_login;
     el("account-name").textContent = account.name;
     const tags = el("account-tags");
-    tags.replaceChildren(node("span", account.role, "tag"));
-    if (!account.web_login) tags.append(node("span", "Machine Account", "tag"));
-    if (account.disabled) tags.append(node("span", "Disabled", "tag warn"));
-    if (account.made_by_recovery) tags.append(node("span", "Made by a recovery", "tag warn"));
+    tags.replaceChildren(h("span", { class: "tag" }, account.role));
+    if (!account.web_login) tags.append(h("span", { class: "tag" }, "Machine Account"));
+    if (account.disabled) tags.append(h("span", { class: "tag warn" }, "Disabled"));
+    if (account.made_by_recovery) tags.append(h("span", { class: "tag warn" }, "Made by a recovery"));
     el("work-jobs").href = `/?view=analyses&account=${encodeURIComponent(account.owner_id)}`;
     el("role-fixed").hidden = account.web_login;
     el("role-form").hidden = !account.web_login;
@@ -69,15 +58,15 @@
     el("role-rule").textContent = `A role change needs ${recent}. It applies at the account's next request.`;
     const ways = el("ways");
     ways.replaceChildren();
-    if (!account.principals.length) ways.append(node("p", "No way in.", "muted"));
+    if (!account.principals.length) ways.append(h("p", { class: "muted" }, "No way in."));
     account.principals.forEach((principal) => {
-      const row = node("div", undefined, "row");
-      row.append(node("strong", principal.source),
-        node("span", `linked ${day(principal.linked_at)} by ${joined[principal.link_method]}, last login ${day(principal.last_login_at)}`));
+      const row = h("div", { class: "row" });
+      row.append(h("strong", {}, principal.source),
+        h("span", {}, `linked ${day(principal.linked_at)} by ${joined[principal.link_method]}, last login ${day(principal.last_login_at)}`));
       ways.append(row);
       principal.passkeys.forEach((passkey) => {
-        const line = node("div", undefined, "row");
-        const remove = node("button", "Remove", "danger");
+        const line = h("div", { class: "row" });
+        const remove = h("button", { class: "danger" }, "Remove");
         remove.type = "button";
         remove.addEventListener("click", async () => {
           const sure = await confirmAction({
@@ -88,8 +77,8 @@
           const remove = () => write("DELETE", `passkeys/${encodeURIComponent(passkey.id)}`, undefined, "ways-problem", remove);
           if (sure) await remove();
         });
-        line.append(node("span", `Passkey: ${passkey.name}`),
-          node("span", `made ${day(passkey.created_at)}, last use ${day(passkey.last_used_at)}`, "muted"),
+        line.append(h("span", {}, `Passkey: ${passkey.name}`),
+          h("span", { class: "muted" }, `made ${day(passkey.created_at)}, last use ${day(passkey.last_used_at)}`),
           remove);
         ways.append(line);
       });
@@ -112,8 +101,8 @@
     const codes = el("link-codes");
     codes.replaceChildren();
     account.link_codes.forEach((code) => {
-      const line = node("div", undefined, "row");
-      const revoke = node("button", "Revoke", "danger");
+      const line = h("div", { class: "row" });
+      const revoke = h("button", { class: "danger" }, "Revoke");
       revoke.type = "button";
       revoke.addEventListener("click", async () => {
         const sure = await confirmAction({
@@ -124,7 +113,7 @@
         const revoke = () => write("DELETE", `link-codes/${encodeURIComponent(code.id)}`, undefined, "link-problem", revoke);
         if (sure) await revoke();
       });
-      line.append(node("span", `Open Link Code, made by ${code.made_by ?? "no account"}`
+      line.append(h("span", {}, `Open Link Code, made by ${code.made_by ?? "no account"}`
         + ` on ${day(code.created_at)}, expires ${day(code.expires_at)}`), revoke);
       codes.append(line);
     });

@@ -228,6 +228,7 @@ def render_report(
         _REPORT_GRANTS,
         brand=brand,
         script=client_scripts(
+            "dom.js",
             "sidebar.js",
             "service_answer.js",
             "passkey.js",

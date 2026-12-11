@@ -1,5 +1,4 @@
-const $ = id => document.getElementById(id);
-const lines = id => $(id).value.split("\n").map(s => s.trim()).filter(Boolean);
+const lines = id => el(id).value.split("\n").map(s => s.trim()).filter(Boolean);
 
 // The case on the stage, the rail as the server last described it, the
 // pending save, and which way a contribution leaves.
@@ -18,8 +17,8 @@ let railAsked = 0;
 let stageAsked = 0;
 let previewAsked = 0;
 
-function hide(id) { $(id).classList.add("hidden"); }
-function show(id) { $(id).classList.remove("hidden"); }
+function hide(id) { el(id).classList.add("hidden"); }
+function reveal(id) { el(id).classList.remove("hidden"); }
 
 const headers = {"Content-Type": "application/json", "X-Sitting-Token": TOKEN};
 
@@ -58,17 +57,17 @@ function queueSave() {
 let unsaved = "";
 async function saveDraft() {
   clearTimeout(queued);
-  if (!current || $("two").classList.contains("hidden")) return true;
+  if (!current || el("two").classList.contains("hidden")) return true;
   const id = current;
   const {problem} = await answerOf(
     post("/api/draft", {
-      case: id, marks: marksNow(), missing: lines("missing"), notes: $("notes").value,
+      case: id, marks: marksNow(), missing: lines("missing"), notes: el("notes").value,
     }),
     "Try again.");
   if (current !== id) return !problem;
-  if (problem) $("saveStatus").textContent = "Your draft did not save. " + problem;
-  else if ($("saveStatus").textContent === unsaved) $("saveStatus").textContent = "";
-  unsaved = problem ? $("saveStatus").textContent : "";
+  if (problem) el("saveStatus").textContent = "Your draft did not save. " + problem;
+  else if (el("saveStatus").textContent === unsaved) el("saveStatus").textContent = "";
+  unsaved = problem ? el("saveStatus").textContent : "";
   return !problem;
 }
 
@@ -108,15 +107,15 @@ function railRow(row) {
   const status = railStatus(row);
   item.title = status;
   const [symbol, cls] = railSymbol(row.review.state);
-  const icon = newElement("span", "state-icon " + cls, symbol);
+  const icon = h("span", { class: "state-icon " + cls }, symbol);
   icon.setAttribute("aria-hidden", "true");
   const name = row.number + "  " + row.title;
-  const label = newElement("span", "label", name);
+  const label = h("span", { class: "label" }, name);
   // A row that will not press has to say why in the row, and not only in the
   // tooltip. A keyboard, a touch screen or a screen reader cannot read a
   // tooltip.
   if (row.review.state === ERROR && row.status) {
-    label.append(newElement("span", "reason", row.status));
+    label.append(h("span", { class: "reason" }, row.status));
   }
   const readonly = row.state === "signed";
   const clickable = row.pressable || readonly;
@@ -147,23 +146,23 @@ async function loadRail() {
   try {
     [d, states] = await Promise.all([getJson("/api/rail"), getJson("/api/review-states")]);
   } catch (err) {
-    if (asked === railAsked) $("left").textContent = err.message;
+    if (asked === railAsked) el("left").textContent = err.message;
     return {};
   }
   if (asked !== railAsked) return {};
   rows = d.cases.map(r => ({...r, review: states.states[r.case]}));
   const remaining = rows.filter(r => !DONE.includes(r.review.state)).length;
-  $("left").textContent = remaining + " remaining";
-  $("cases").replaceChildren(...rows.map(railRow));
-  $("start").disabled = !firstToDo();
-  $("toSubmit").textContent = "Review results — " + d.ready + " ready";
-  $("toSubmit").classList.toggle("hidden", !d.ready);
+  el("left").textContent = remaining + " remaining";
+  el("cases").replaceChildren(...rows.map(railRow));
+  el("start").disabled = !firstToDo();
+  el("toSubmit").textContent = "Review results — " + d.ready + " ready";
+  el("toSubmit").classList.toggle("hidden", !d.ready);
   select(current);
   return d;
 }
 
 function select(id) {
-  for (const item of $("cases").children) {
+  for (const item of el("cases").children) {
     item.classList.toggle("current", item.dataset.case === id);
   }
 }
@@ -182,11 +181,11 @@ function updateWalk(id) {
   const list = walkable();
   const i = list.findIndex(r => r.case === id);
   const text = i >= 0 ? "Case " + (i + 1) + " of " + list.length : "";
-  $("progressTop").textContent = text;
-  $("progressBottom").textContent = text;
+  el("progressTop").textContent = text;
+  el("progressBottom").textContent = text;
   const disabled = i <= 0;
-  $("previous").disabled = disabled;
-  $("previousBottom").disabled = disabled;
+  el("previous").disabled = disabled;
+  el("previousBottom").disabled = disabled;
 }
 
 function step(delta) {
@@ -202,27 +201,27 @@ function step(delta) {
 
 function closeGuide() {
   hide("guide");
-  $("helpToggle").setAttribute("aria-expanded", "false");
+  el("helpToggle").setAttribute("aria-expanded", "false");
 }
 
 // --- The stage ---------------------------------------------------------------
 
 // The gate re-arms per case, so a case arriving on the stage arrives blind.
 function blank() {
-  $("partOne").textContent = "loading…";
-  $("waiting").classList.add("hidden");
-  $("partTwo").replaceChildren();
-  $("frameworkPicker").replaceChildren();
-  for (const id of ["own", "missing", "notes"]) $(id).value = "";
-  $("summary").textContent = "";
-  $("markCounts").textContent = "";
-  $("finish").disabled = true;
-  $("finishHint").textContent = "";
-  $("saveStatus").textContent = "";
-  $("own").readOnly = false;
-  $("lock").disabled = true;
-  $("finish").textContent = "Record review";
-  show("placeholder");
+  el("partOne").textContent = "loading…";
+  el("waiting").classList.add("hidden");
+  el("partTwo").replaceChildren();
+  el("frameworkPicker").replaceChildren();
+  for (const id of ["own", "missing", "notes"]) el(id).value = "";
+  el("summary").textContent = "";
+  el("markCounts").textContent = "";
+  el("finish").disabled = true;
+  el("finishHint").textContent = "";
+  el("saveStatus").textContent = "";
+  el("own").readOnly = false;
+  el("lock").disabled = true;
+  el("finish").textContent = "Record review";
+  reveal("placeholder");
   for (const id of ["two", "done"]) hide(id);
 }
 
@@ -231,8 +230,8 @@ function blank() {
 // marks they did not make are not a surprise.
 function waiting(d) {
   const partial = d.covered.length && d.waiting.length;
-  $("waiting").classList.toggle("hidden", !partial);
-  $("waiting").textContent = partial
+  el("waiting").classList.toggle("hidden", !partial);
+  el("waiting").textContent = partial
     ? "A merged review already covers " + d.covered.join(", ") + ". The list and"
       + " those marks ride forward locked; only " + d.waiting.join(", ")
       + " waits for your marks."
@@ -241,8 +240,8 @@ function waiting(d) {
 
 // The text moved under a read in progress. It names files and no more.
 function warn(files) {
-  $("moved").classList.toggle("hidden", !files.length);
-  $("moved").textContent = files.length
+  el("moved").classList.toggle("hidden", !files.length);
+  el("moved").textContent = files.length
     ? "These files changed since you opened this case: " + files.join(", ")
       + ". Read them again and decide whether your answers still apply."
     : "";
@@ -273,24 +272,24 @@ async function openCase(id) {
   hide("empty");
   hide("submitStage");
   hide("readOnly");
-  show("case");
+  reveal("case");
   updateWalk(id);
   const {body: d, problem} = await answerOf(
     fetch("/api/part-one?case=" + encodeURIComponent(id), {headers: headers}),
     CASE_NOT_LOADED, OPEN_AGAIN);
   if (mine !== turn) return;
-  if (problem) { $("partOne").textContent = problem; return; }
-  $("caseTitle").textContent = d.title;
-  layout($("partOne"), d.blocks);
+  if (problem) { el("partOne").textContent = problem; return; }
+  el("caseTitle").textContent = d.title;
+  layout(el("partOne"), d.blocks);
   warn(d.moved);
   waiting(d);
   // A case takes one own list. Where a draft holds one — the reader's own, or
   // the one a merged sitting carries forward — the box comes back filled and
   // locked and the sets open.
   if (d.own_list === null) return;
-  $("own").value = d.own_list.join("\n");
-  $("missing").value = d.missing.join("\n");
-  $("notes").value = d.notes;
+  el("own").value = d.own_list.join("\n");
+  el("missing").value = d.missing.join("\n");
+  el("notes").value = d.notes;
   lock();
   finishedNow(d.state === "finished");
   await showSets(id, mine);
@@ -306,16 +305,16 @@ async function openReadOnly(id) {
   hide("empty");
   hide("case");
   hide("submitStage");
-  show("readOnly");
+  reveal("readOnly");
   const {body: d, problem} = await answerOf(
     fetch("/api/read-only?case=" + encodeURIComponent(id)),
     CASE_NOT_LOADED, OPEN_AGAIN);
   if (mine !== turn) return;
-  if (problem) { $("readOnlyDocument").textContent = problem; return; }
-  $("readOnlyTitle").textContent = d.title;
-  $("readOnlyMeta").textContent = "Reviewed by " + d.reviewed_by + " · " + d.date;
-  layout($("readOnlyPartOne"), d.blocks);
-  $("readOnlyDocument").textContent = d.document;
+  if (problem) { el("readOnlyDocument").textContent = problem; return; }
+  el("readOnlyTitle").textContent = d.title;
+  el("readOnlyMeta").textContent = "Reviewed by " + d.reviewed_by + " · " + d.date;
+  layout(el("readOnlyPartOne"), d.blocks);
+  el("readOnlyDocument").textContent = d.document;
 }
 
 async function openSubmit() {
@@ -327,7 +326,7 @@ async function openSubmit() {
   hide("empty");
   hide("case");
   hide("readOnly");
-  show("submitStage");
+  reveal("submitStage");
   await loadStage();
 }
 
@@ -337,54 +336,48 @@ async function openSubmit() {
 // markup. Every builder below writes its own elements and puts the case's own
 // words inside them, so a sentence spelling a tag arrives as those characters.
 
-function newElement(tag, cls, text) {
-  const n = document.createElement(tag);
-  if (cls) n.className = cls;
-  if (text !== undefined && text !== null) n.textContent = text;
-  return n;
-}
 
 function sourceBlock(block, named) {
-  const card = newElement("div", "card");
+  const card = h("div", { class: "card" });
   // The section above already names a lone source. A second source is a
   // different document, so there its label is the only thing telling them apart.
   if (named) {
-    const head = newElement("div", "head");
-    head.append(newElement("h4", null, block.label));
+    const head = h("div", { class: "head" });
+    head.append(h("h4", {}, block.label));
     card.append(head);
   }
-  card.append(newElement("pre", "verbatim", block.text));
+  card.append(h("pre", { class: "verbatim" }, block.text));
   return card;
 }
 
 function tableBlock(block) {
   const out = document.createDocumentFragment();
-  const table = newElement("table");
-  const thead = newElement("thead");
-  const hr = newElement("tr");
-  const tbody = newElement("tbody");
-  for (const h of block.headers) hr.append(newElement("th", null, h));
+  const table = h("table");
+  const thead = h("thead");
+  const hr = h("tr");
+  const tbody = h("tbody");
+  for (const header of block.headers) hr.append(h("th", {}, header));
   thead.append(hr);
   for (const row of block.rows) {
-    const tr = newElement("tr");
-    for (const cell of row) tr.append(newElement("td", null, cell));
+    const tr = h("tr");
+    for (const cell of row) tr.append(h("td", {}, cell));
     tbody.append(tr);
   }
   table.append(thead, tbody);
-  const scroll = newElement("div", "scroll");
+  const scroll = h("div", { class: "scroll" });
   scroll.append(table);
-  out.append(newElement("h3", null, block.caption), scroll);
+  out.append(h("h3", {}, block.caption), scroll);
   return out;
 }
 
 function termsBlock(block) {
   const out = document.createDocumentFragment();
-  const list = newElement("ul", "terms");
-  out.append(newElement("h3", null, block.caption));
-  if (block.hint) out.append(newElement("p", "hint", block.hint));
+  const list = h("ul", { class: "terms" });
+  out.append(h("h3", {}, block.caption));
+  if (block.hint) out.append(h("p", { class: "hint" }, block.hint));
   for (const item of block.items) {
-    const li = newElement("li");
-    li.append(newElement("code", "id", item.term), " — ", item.text);
+    const li = h("li");
+    li.append(h("code", { class: "id" }, item.term), " — ", item.text);
     list.append(li);
   }
   out.append(list);
@@ -400,18 +393,18 @@ function layout(box, blocks) {
   for (const block of blocks) {
     const build = BLOCKS[block.kind];
     if (build) box.append(build(block, named));
-    else box.append(newElement("p", "note", "This page cannot display part of this case."));
+    else box.append(h("p", { class: "note" }, "This page cannot display part of this case."));
   }
 }
 
 function fieldRow(row) {
-  const li = newElement("li");
+  const li = h("li");
   row.forEach((field, n) => {
     if (n) li.append(" · ");
-    if (field.label) li.append(newElement("span", "lbl", field.label));
+    if (field.label) li.append(h("span", { class: "lbl" }, field.label));
     field.values.forEach((v, i) => {
       if (i) li.append(", ");
-      li.append(field.code ? newElement("code", "id", v) : document.createTextNode(v));
+      li.append(field.code ? h("code", { class: "id" }, v) : document.createTextNode(v));
     });
   });
   return li;
@@ -422,36 +415,35 @@ function fieldRow(row) {
 // reader rules the claim against, and the summary says what opens so the
 // reader knows the words are there.
 function standardText(standard) {
-  const details = newElement("details", "standard");
-  details.append(newElement("summary", null, "Show the " + standard.label));
-  details.append(newElement("p", "quote", standard.text));
-  details.append(newElement("p", "aside", standard.source));
+  const details = h("details", { class: "standard" });
+  details.append(h("summary", {}, "Show the " + standard.label));
+  details.append(h("p", { class: "quote" }, standard.text));
+  details.append(h("p", { class: "aside" }, standard.source));
   return details;
 }
 
 function recordCard(record, target, values, answered, framework) {
-  const card = newElement("div", "card rec");
-  const head = newElement("div", "head");
-  head.append(newElement("span", "num", record.label));
-  if (record.identifier) head.append(newElement("code", "id", record.identifier));
-  head.append(newElement("h4", null, record.title));
+  const card = h("div", { class: "card rec" });
+  const head = h("div", { class: "head" });
+  head.append(h("span", { class: "num" }, record.label));
+  if (record.identifier) head.append(h("code", { class: "id" }, record.identifier));
+  head.append(h("h4", {}, record.title));
   card.append(head);
   if (record.standard) card.append(standardText(record.standard));
   if (record.fields.length) {
-    const list = newElement("ul", "fields");
+    const list = h("ul", { class: "fields" });
     for (const row of record.fields) list.append(fieldRow(row));
     card.append(list);
   }
   if (!target) {
-    card.append(newElement("p", "aside", "No mark is available for this recorded claim."));
+    card.append(h("p", { class: "aside" }, "No mark is available for this recorded claim."));
     return card;
   }
   // Two claims the identity rule calls one finding share one target, and the
   // second card says so rather than offering a second select.
   const first = answered.get(target.fingerprint);
   if (first !== undefined) {
-    card.append(newElement("p", "aside",
-      "The same finding as " + first + " above, so the mark there answers this too."));
+    card.append(h("p", { class: "aside" }, "The same finding as " + first + " above, so the mark there answers this too."));
     return card;
   }
   answered.set(target.fingerprint, record.label);
@@ -464,8 +456,8 @@ function recordCard(record, target, values, answered, framework) {
     o.textContent = value ? value[0].toUpperCase() + value.slice(1) : "—";
     select.append(o);
   }
-  const mark = newElement("div", "mark");
-  mark.append(newElement("span", "hint", "Your mark"), select);
+  const mark = h("div", { class: "mark" });
+  mark.append(h("span", { class: "hint" }, "Your mark"), select);
   card.append(mark);
   return card;
 }
@@ -474,7 +466,7 @@ function recordCard(record, target, values, answered, framework) {
 // changes nothing about the record: every finding in every set still needs a
 // mark before the press.
 function frameworkChoice(name, shownName, details) {
-  const label = newElement("label");
+  const label = h("label");
   const input = document.createElement("input");
   input.type = "checkbox";
   input.checked = true;
@@ -494,27 +486,27 @@ async function showSets(id, mine) {
   if (movedOn(id, mine)) return;
   // Said beside the case rather than swallowed: a reader who cannot see why
   // the sets stay closed cannot act on it.
-  if (problem) { $("ownHint").textContent = problem; return; }
+  if (problem) { el("ownHint").textContent = problem; return; }
   const byClaim = new Map();
   for (const target of sets.marks) {
     for (const claim of target.claims) byClaim.set(claim, target);
   }
-  const box = $("partTwo");
-  const picker = $("frameworkPicker");
-  const fieldset = newElement("fieldset", "framework-picker");
+  const box = el("partTwo");
+  const picker = el("frameworkPicker");
+  const fieldset = h("fieldset", { class: "framework-picker" });
   box.replaceChildren();
   picker.replaceChildren();
-  fieldset.append(newElement("legend", null, "Frameworks shown"));
+  fieldset.append(h("legend", {}, "Frameworks shown"));
   for (const [name, part] of Object.entries(sets.frameworks)) {
-    const details = newElement("details", "framework");
+    const details = h("details", { class: "framework" });
     details.open = true;
     details.dataset.framework = name;
-    details.append(newElement("summary", null, part.heading));
-    const body = newElement("div", "framework-body");
-    body.append(newElement("p", "note", part.question));
+    details.append(h("summary", {}, part.heading));
+    const body = h("div", { class: "framework-body" });
+    body.append(h("p", { class: "note" }, part.question));
     const answered = new Map();
     for (const group of part.groups) {
-      body.append(newElement("h3", null, group.name));
+      body.append(h("h3", {}, group.name));
       for (const record of group.records) {
         body.append(recordCard(record, byClaim.get(record.title), sets.values, answered, name));
       }
@@ -525,7 +517,7 @@ async function showSets(id, mine) {
   }
   picker.append(fieldset);
   hide("placeholder");
-  show("two");
+  reveal("two");
   updateMarkCounts();
 }
 
@@ -567,64 +559,64 @@ function unmarked() {
 }
 
 function updateMarkCounts() {
-  $("markCounts").textContent = markSummary();
+  el("markCounts").textContent = markSummary();
   const left = unmarked();
-  $("finish").disabled = finishing || left > 0;
-  $("finishHint").textContent = left > 0
+  el("finish").disabled = finishing || left > 0;
+  el("finishHint").textContent = left > 0
     ? "Answer every finding to record this review — " + left + " left."
     : "";
 }
 
 function lock() {
-  $("own").readOnly = true;
-  $("lock").disabled = true;
-  $("ownHint").textContent = "";
+  el("own").readOnly = true;
+  el("lock").disabled = true;
+  el("ownHint").textContent = "";
 }
 
 function gate() {
-  if (!$("own").readOnly) $("lock").disabled = lines("own").join("").length < MIN_OWN_LIST;
+  if (!el("own").readOnly) el("lock").disabled = lines("own").join("").length < MIN_OWN_LIST;
 }
 
 function finishedNow(done) {
-  $("finish").textContent = done ? "Save changes" : "Record review";
+  el("finish").textContent = done ? "Save changes" : "Record review";
 }
 
-$("own").addEventListener("input", gate);
+el("own").addEventListener("input", gate);
 
-$("lock").addEventListener("click", async () => {
+el("lock").addEventListener("click", async () => {
   const id = current;
   const mine = turn;
   const {problem} = await answerOf(
     post("/api/own-list", {case: id, items: lines("own")}), "Not locked. Try again.");
   // A case opened meanwhile owns the stage: the answer changes only the rail.
   if (movedOn(id, mine)) { if (!problem) await loadRail(); return; }
-  if (problem) { $("ownHint").textContent = problem; return; }
+  if (problem) { el("ownHint").textContent = problem; return; }
   lock();
   await loadRail();
   await showSets(id, mine);
   if (movedOn(id, mine)) return;
-  $("two").scrollIntoView({behavior: "smooth"});
+  el("two").scrollIntoView({behavior: "smooth"});
 });
 
 for (const event of ["input", "change"]) {
-  $("two").addEventListener(event, () => {
+  el("two").addEventListener(event, () => {
     updateMarkCounts();
     queueSave();
-    $("saveStatus").textContent = "";
+    el("saveStatus").textContent = "";
   });
 }
 
-$("finish").addEventListener("click", async () => {
+el("finish").addEventListener("click", async () => {
   const id = current;
   const mine = turn;
-  const was = $("finish").textContent === "Save changes";
+  const was = el("finish").textContent === "Save changes";
   finishing = true;
   updateMarkCounts();
   let d, problem;
   try {
     ({body: d, problem} = await answerOf(
       post("/api/finish", {
-        case: id, marks: marksNow(), missing: lines("missing"), notes: $("notes").value,
+        case: id, marks: marksNow(), missing: lines("missing"), notes: el("notes").value,
       }),
       "Not recorded. Try again.", "Record the review again."));
   } finally {
@@ -632,16 +624,16 @@ $("finish").addEventListener("click", async () => {
     updateMarkCounts();
   }
   if (movedOn(id, mine)) { if (!problem) await loadRail(); return; }
-  if (problem) { $("saveStatus").textContent = problem; return; }
+  if (problem) { el("saveStatus").textContent = problem; return; }
   warn(d.moved);
-  $("summary").textContent = markSummary();
-  $("doneTitle").textContent = was ? "Changes saved" : "Recorded";
+  el("summary").textContent = markSummary();
+  el("doneTitle").textContent = was ? "Changes saved" : "Recorded";
   finishedNow(true);
-  show("done");
+  reveal("done");
   await loadRail();
 });
 
-$("resetReview").addEventListener("click", async () => {
+el("resetReview").addEventListener("click", async () => {
   const id = current;
   const mine = turn;
   if (!id) return;
@@ -654,24 +646,24 @@ $("resetReview").addEventListener("click", async () => {
   if (!sure) return;
   const {problem} = await answerOf(post("/api/reset", {case: id}), "Not reset. Try again.");
   if (movedOn(id, mine)) { if (!problem) await loadRail(); return; }
-  if (problem) { $("saveStatus").textContent = problem; return; }
+  if (problem) { el("saveStatus").textContent = problem; return; }
   for (const s of allSelects()) s.value = "";
-  $("missing").value = "";
-  $("notes").value = "";
+  el("missing").value = "";
+  el("notes").value = "";
   hide("done");
   finishedNow(false);
   updateMarkCounts();
-  $("saveStatus").textContent = "Answers reset";
+  el("saveStatus").textContent = "Answers reset";
   await loadRail();
 });
 
 // --- The results stage -----------------------------------------------------------
 
 function stageRow(row, label, act) {
-  const li = newElement("li");
-  const line = newElement("div", "line");
-  const text = newElement("span", null, row.number + "  " + row.title);
-  const b = newElement("button", null, label);
+  const li = h("li");
+  const line = h("div", { class: "line" });
+  const text = h("span", {}, row.number + "  " + row.title);
+  const b = h("button", {}, label);
   b.addEventListener("click", () => act(row.case));
   line.append(text, b);
   li.append(line);
@@ -680,7 +672,7 @@ function stageRow(row, label, act) {
 
 async function stageAct(path, id) {
   const {problem} = await answerOf(post(path, {case: id}), "Not changed. Try again.");
-  if (problem) { $("ready").textContent = problem; return; }
+  if (problem) { el("ready").textContent = problem; return; }
   await loadRail();
   await loadStage();
 }
@@ -690,7 +682,7 @@ const putBack = id => stageAct("/api/put-back", id);
 
 // Submit is on when the stage carries a case and no contribution is in flight.
 function submitGate() {
-  $("submit").disabled = submitting || !$("carrying").children.length;
+  el("submit").disabled = submitting || !el("carrying").children.length;
 }
 
 async function loadStage() {
@@ -701,41 +693,41 @@ async function loadStage() {
       getJson("/api/stage"), getJson("/api/contribution-status", true),
     ]);
   } catch (err) {
-    if (asked === stageAsked) $("ready").textContent = err.message;
+    if (asked === stageAsked) el("ready").textContent = err.message;
     return;
   }
   if (asked !== stageAsked) return;
   contributionMode = status.mode;
-  $("ready").textContent = d.ready.length + " cases are recorded locally. "
+  el("ready").textContent = d.ready.length + " cases are recorded locally. "
     + d.unfinished + " cases remain unfinished.";
-  $("carrying").replaceChildren(...d.ready.map(r => stageRow(r, "Drop", drop)));
-  $("held").replaceChildren(...d.held_back.map(r => stageRow(r, "Put back", putBack)));
-  $("heldBox").classList.toggle("hidden", !d.held_back.length);
-  $("waysOut").classList.toggle("hidden", !d.ready.length);
-  $("showFiles").disabled = !d.ready.length;
+  el("carrying").replaceChildren(...d.ready.map(r => stageRow(r, "Drop", drop)));
+  el("held").replaceChildren(...d.held_back.map(r => stageRow(r, "Put back", putBack)));
+  el("heldBox").classList.toggle("hidden", !d.held_back.length);
+  el("waysOut").classList.toggle("hidden", !d.ready.length);
+  el("showFiles").disabled = !d.ready.length;
   submitGate();
-  $("browserIdentity").classList.toggle("hidden", status.mode !== "browser");
-  if (status.author) $("githubAuthor").value = status.author;
+  el("browserIdentity").classList.toggle("hidden", status.mode !== "browser");
+  if (status.author) el("githubAuthor").value = status.author;
   closePreview();
   hide("result");
   hide("thanks");
   hide("browserSteps");
   hide("uploadSteps");
-  $("contributeStatus").textContent = "";
+  el("contributeStatus").textContent = "";
 }
 
 function contributionChoice() {
   const picked = document.querySelector('input[name="reviewerAttribution"]:checked');
   return {
     reviewer: (picked && picked.value) || "anonymous",
-    author: $("githubAuthor").value.trim() || null,
+    author: el("githubAuthor").value.trim() || null,
   };
 }
 
 function requireBrowserAuthor(choice) {
   if (contributionMode === "browser" && !choice.author) {
-    $("contributeStatus").textContent = "Enter the GitHub username that will open the pull request.";
-    $("githubAuthor").focus();
+    el("contributeStatus").textContent = "Enter the GitHub username that will open the pull request.";
+    el("githubAuthor").focus();
     return false;
   }
   return true;
@@ -755,26 +747,26 @@ async function showFiles() {
   const {body: d, problem} = await answerOf(
     post("/api/contribution-preview", choice), "The preview did not load. Try again.");
   if (asked !== previewAsked) return;
-  if (problem) { $("contributeStatus").textContent = problem; return; }
-  $("previewPath").textContent = d.path;
-  $("previewContent").textContent = d.content;
-  show("filePreview");
+  if (problem) { el("contributeStatus").textContent = problem; return; }
+  el("previewPath").textContent = d.path;
+  el("previewContent").textContent = d.content;
+  reveal("filePreview");
 }
 
-$("showFiles").addEventListener("click", showFiles);
+el("showFiles").addEventListener("click", showFiles);
 for (const input of document.querySelectorAll('input[name="reviewerAttribution"]')) {
   input.addEventListener("change", closePreview);
 }
-$("githubAuthor").addEventListener("input", closePreview);
+el("githubAuthor").addEventListener("input", closePreview);
 
-$("submit").addEventListener("click", async () => {
+el("submit").addEventListener("click", async () => {
   const choice = contributionChoice();
   if (!requireBrowserAuthor(choice)) return;
   submitting = true;
-  $("submit").disabled = true;
+  el("submit").disabled = true;
   // The preview is the reader's to reopen; the way out must not sit below it.
   closePreview();
-  $("contributeStatus").textContent = "Preparing contribution…";
+  el("contributeStatus").textContent = "Preparing contribution…";
   let d, problem, refused;
   try {
     ({body: d, problem, refused} = await answerOf(
@@ -787,23 +779,23 @@ $("submit").addEventListener("click", async () => {
     submitting = false;
     submitGate();
   }
-  if (d || refused) show("thanks");
-  if (problem) { $("contributeStatus").textContent = problem; return; }
+  if (d || refused) reveal("thanks");
+  if (problem) { el("contributeStatus").textContent = problem; return; }
   if (d.mode === "direct") {
-    $("contributeStatus").textContent = "Pull request opened";
+    el("contributeStatus").textContent = "Pull request opened";
     // A draft that would not delete stops nothing: the pull request is open,
     // and the file is in a store only the reader can clear. So it is said
     // here rather than dropped.
-    $("result").textContent = [d.url, ...(d.warnings.length
+    el("result").textContent = [d.url, ...(d.warnings.length
       ? ["", "these drafts would not delete:", ...d.warnings] : [])].join("\n");
-    show("result");
+    reveal("result");
     return;
   }
   // Which door GitHub opens is the server's call, from one limit both pages
   // read: the editor with the file typed in, or the upload page for a file
   // the reader drops in. The download below serves both.
   const steps = d.route === "upload" ? "uploadSteps" : "browserSteps";
-  $(steps === "uploadSteps" ? "uploadLink" : "contributeLink").href = d.url;
+  el(steps === "uploadSteps" ? "uploadLink" : "contributeLink").href = d.url;
   const blob = new Blob([d.content], {type: "application/json"});
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -813,29 +805,29 @@ $("submit").addEventListener("click", async () => {
   a.click();
   a.remove();
   URL.revokeObjectURL(url);
-  $("contributeStatus").textContent = "Ready to publish";
-  show(steps);
-  $(steps).scrollIntoView({block: "nearest"});
+  el("contributeStatus").textContent = "Ready to publish";
+  reveal(steps);
+  el(steps).scrollIntoView({block: "nearest"});
 });
 
 // --- Wiring ------------------------------------------------------------------
 
-$("helpToggle").addEventListener("click", async () => {
+el("helpToggle").addEventListener("click", async () => {
   await saveDraft();
-  const opening = $("guide").classList.contains("hidden");
-  $("guide").classList.toggle("hidden", !opening);
-  $("helpToggle").setAttribute("aria-expanded", String(opening));
-  if (opening) $("guide").scrollIntoView({behavior: "smooth", block: "start"});
+  const opening = el("guide").classList.contains("hidden");
+  el("guide").classList.toggle("hidden", !opening);
+  el("helpToggle").setAttribute("aria-expanded", String(opening));
+  if (opening) el("guide").scrollIntoView({behavior: "smooth", block: "start"});
 });
 
-$("start").addEventListener("click", () => {
+el("start").addEventListener("click", () => {
   const first = firstToDo();
   if (first) openCase(first.case);
 });
-for (const id of ["previous", "previousBottom"]) $(id).addEventListener("click", () => step(-1));
-for (const id of ["next", "nextBottom"]) $(id).addEventListener("click", () => step(1));
-$("toSubmit").addEventListener("click", openSubmit);
-$("backToWalk").addEventListener("click", () => {
+for (const id of ["previous", "previousBottom"]) el(id).addEventListener("click", () => step(-1));
+for (const id of ["next", "nextBottom"]) el(id).addEventListener("click", () => step(1));
+el("toSubmit").addEventListener("click", openSubmit);
+el("backToWalk").addEventListener("click", () => {
   const list = walkable();
   if (list.length) openCase(list[list.length - 1].case);
 });

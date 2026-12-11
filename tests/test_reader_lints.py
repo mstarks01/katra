@@ -1007,4 +1007,8 @@ def test_each_page_that_loads_passkey_js_loads_service_answer_js_first():
 
     assert wrong == []
     assert {"login.py", "main.py", "report_page.py"} <= with_passkey
-    assert 'client_scripts("sidebar.js", "service_answer.js", *scripts)' in admin
+    assert re.search(
+        r'client_scripts\(\s*"dom\.js",\s*"sidebar\.js",\s*"service_answer\.js",'
+        r"\s*\*scripts\s*\)",
+        admin,
+    )

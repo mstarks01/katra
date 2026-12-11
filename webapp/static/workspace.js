@@ -1,6 +1,5 @@
 // Workspace navigation renders server data as text; answer rules stay in first_run.js.
 const workspace = (() => {
-  const el = (id) => document.getElementById(id);
   const panels = ["description-panel", "review-panel", "progress-panel", "asked", "reports-panel", "library-panel"];
   let current = null;
   let generation = 0;
@@ -20,19 +19,13 @@ const workspace = (() => {
       el(button).setAttribute("aria-current", tabs[id] === button ? "page" : "false");
     }
   };
-  const show = (id) => {
+  const showPanel = (id) => {
     // A move to another panel by any way leaves the review step of the form.
     if (id !== "review-panel" && typeof formDiagrams !== "undefined") formDiagrams.leave(id);
     panels.forEach((name) => { el(name).hidden = name !== id; });
     mark(id);
   };
   const running = () => current?.status === "running";
-  const node = (tag, text, className) => {
-    const item = document.createElement(tag);
-    item.textContent = text;
-    if (className) item.className = className;
-    return item;
-  };
   // The words for each value of a closed service set, from the service
   // (webapp.page_words.FORM_WORDS).
   const FORM_WORDS = JSON.parse(document.getElementById("form_words").textContent);
@@ -58,7 +51,7 @@ const workspace = (() => {
     // readings, by the names they had when it ran, and offers no choice
     // (ADRs 0119, 0162).
     el("chosen-files").hidden = true;
-    el("files-used-list").replaceChildren(...data.files_used.map((file) => node("li", `${file.label} (${file.note})`)));
+    el("files-used-list").replaceChildren(...data.files_used.map((file) => h("li", {}, `${file.label} (${file.note})`)));
     el("files-used").hidden = !data.files_used.length;
     formControls.drawUsed(data.controls_used);
     el("upload-file").disabled = true;
@@ -75,14 +68,14 @@ const workspace = (() => {
     if (!el("progress-panel").hidden) mark("progress-panel");
     el("report-list").replaceChildren();
     data.reports.forEach((report) => {
-      const link = node("a", "", "analysis-row");
-      const generated = node("time", "Generated " + new Date(report.generated_at).toLocaleString(undefined, {dateStyle: "medium", timeStyle: "short"}));
+      const link = h("a", { class: "analysis-row" }, "");
+      const generated = h("time", {}, "Generated " + new Date(report.generated_at).toLocaleString(undefined, {dateStyle: "medium", timeStyle: "short"}));
       generated.dateTime = report.generated_at;
-      link.append(node("strong", report.name), generated);
+      link.append(h("strong", {}, report.name), generated);
       link.href = "/report/" + encodeURIComponent(report.run);
       el("report-list").append(link);
     });
-    if (!data.reports.length) el("report-list").append(node("p", "Your reports will appear here after the analysis finishes.", "muted"));
+    if (!data.reports.length) el("report-list").append(h("p", { class: "muted" }, "Your reports will appear here after the analysis finishes."));
   };
   const fetchRun = async (id) => {
     const response = await fetch("/workspace/runs/" + encodeURIComponent(id));
@@ -185,7 +178,7 @@ const workspace = (() => {
   let listedAccount = new URLSearchParams(location.search).get("account");
   const library = async () => {
     const ticket = ++generation;
-    show("library-panel");
+    showPanel("library-panel");
     el("analysis-header").hidden = true;
     const query = listedAccount ? `account=${encodeURIComponent(listedAccount)}` : "";
     history.replaceState(null, "", query ? `/?view=analyses&${query}` : "/?view=analyses");
@@ -203,7 +196,7 @@ const workspace = (() => {
       const fill = (select, values, label) => {
         const chosen = select.value;
         select.replaceChildren(select.options[0], ...values.map((value) => {
-          const option = node("option", label(value));
+          const option = h("option", {}, label(value));
           option.value = value;
           return option;
         }));
@@ -228,33 +221,33 @@ const workspace = (() => {
           return (descending ? -order : order) || left.name.localeCompare(right.name);
         });
         shown.forEach((run) => {
-          const link = node("a", run.name);
+          const link = h("a", {}, run.name);
           link.href = "/?run=" + encodeURIComponent(run.run);
-          const created = node("time", new Date(run.created_at).toLocaleDateString(undefined, {dateStyle: "medium"}));
+          const created = h("time", {}, new Date(run.created_at).toLocaleDateString(undefined, {dateStyle: "medium"}));
           created.dateTime = run.created_at;
-          const row = node("tr", "");
-          const selectCell = node("td", "");
-          const nameCell = node("td", "", "name-cell");
-          const dateCell = node("td", "");
-          const statusCell = node("td", "");
-          const actionCell = node("td", "");
+          const row = h("tr", {}, "");
+          const selectCell = h("td", {}, "");
+          const nameCell = h("td", { class: "name-cell" }, "");
+          const dateCell = h("td", {}, "");
+          const statusCell = h("td", {}, "");
+          const actionCell = h("td", {}, "");
           const box = document.createElement("input");
           box.type = "checkbox";
           box.checked = selected.has(run.run);
           box.setAttribute("aria-label", "Select " + run.name);
           box.onchange = () => { box.checked ? selected.add(run.run) : selected.delete(run.run); update(); };
-          const actions = node("div", "", "row-actions");
-          const renameButton = node("button", "Rename");
+          const actions = h("div", { class: "row-actions" }, "");
+          const renameButton = h("button", {}, "Rename");
           renameButton.type = "button";
           renameButton.setAttribute("aria-label", "Rename " + run.name);
           renameButton.onclick = () => rename(run, nameCell);
-          const deleteButton = node("button", "Delete", "danger");
+          const deleteButton = h("button", { class: "danger" }, "Delete");
           deleteButton.type = "button";
           deleteButton.setAttribute("aria-label", "Delete " + run.name);
           deleteButton.onclick = () => deleteRuns([run]);
           actions.append(renameButton);
           if (run.status === "running") {
-            const stopButton = node("button", "Stop", "danger");
+            const stopButton = h("button", { class: "danger" }, "Stop");
             stopButton.type = "button";
             stopButton.setAttribute("aria-label", "Stop " + run.name);
             stopButton.disabled = stopping.has(run.run);
@@ -271,13 +264,12 @@ const workspace = (() => {
           selectCell.append(box);
           nameCell.append(link);
           dateCell.append(created);
-          statusCell.append(node("span", labels[run.status], "badge"));
+          statusCell.append(h("span", { class: "badge" }, labels[run.status]));
           actionCell.append(actions);
           row.append(selectCell, nameCell, dateCell, statusCell, actionCell);
           el("analysis-rows").append(row);
         });
-        el("analysis-list").hidden = !shown.length;
-        el("analysis-empty").hidden = Boolean(shown.length);
+        showTable("analysis-list", "analysis-empty", shown.length);
         el("analysis-empty").textContent = data.length
           ? "No analyses match your filters."
           : "Start with a system description. Your analyses will appear here.";
@@ -338,21 +330,21 @@ const workspace = (() => {
       if (data.questions) showQuestions(data.questions);
       else if (data.status === "waiting") {
         // The page names no other account: only that a place is not free.
-        show("description-panel");
+        showPanel("description-panel");
         message(WAITING);
         setTimeout(() => { if (ticket === generation) open(data.run); }, 1500);
       } else if (data.status === "running" || data.continuing) {
         if (el("workspace-message").textContent === WAITING) message("");
-        show("progress-panel");
+        showPanel("progress-panel");
         el("status").hidden = false;
         processing(data.progress, data.run);
         setTimeout(() => { if (ticket === generation) open(data.run); }, 1500);
       } else if (view === "description") {
-        show("description-panel");
+        showPanel("description-panel");
       } else if (served && !view) {
         location.replace("/report/" + encodeURIComponent(data.run));
       } else {
-        show("reports-panel");
+        showPanel("reports-panel");
         if (data.status === "failed") message("The analysis failed. Open an earlier paused run to retry, or start a new analysis.");
         if (data.status === "stopped") message("You stopped the analysis. Open an earlier paused run to retry, or start a new analysis.");
         if (data.status === "completed" && !served) message("The report of this analysis is withheld.");
@@ -377,12 +369,12 @@ const workspace = (() => {
     // An ended run shows its own status on the next read.
     if (!ended) message(text);
   });
-  el("description-nav").addEventListener("click", () => show("description-panel"));
-  el("questions-nav").addEventListener("click", () => show(running() ? "progress-panel" : "asked"));
+  el("description-nav").addEventListener("click", () => showPanel("description-panel"));
+  el("questions-nav").addEventListener("click", () => showPanel(running() ? "progress-panel" : "asked"));
   el("reports-nav").addEventListener("click", () => {
-    if (!running() || current.pauses) return show("reports-panel");
+    if (!running() || current.pauses) return showPanel("reports-panel");
     // A run toward a report shows its progress above the earlier reports.
-    show("progress-panel");
+    showPanel("progress-panel");
     el("reports-panel").hidden = false;
   });
   const track = async (id) => {
@@ -442,7 +434,7 @@ const workspace = (() => {
     elapsed();
   };
   const grouped = () => {
-    show("asked");
+    showPanel("asked");
     if (current) metadata({...current, status: "awaiting-answers"});
     indexQuestions();
   };
@@ -460,7 +452,7 @@ const workspace = (() => {
     else if (params.get("view") === "analyses") library();
     fetch("/workspace/runs").then((response) => response.ok ? jsonOf(response) : []).then((runs) => {
       runs.slice(0, 5).forEach((run) => {
-        const link = node("a", run.name);
+        const link = h("a", {}, run.name);
         link.href = "/?run=" + encodeURIComponent(run.run);
         el("recent-analyses").append(link);
       });
@@ -468,7 +460,7 @@ const workspace = (() => {
       const reuse = document.getElementById("answers-from");
       if (reuse && runs.length) {
         runs.forEach((run) => {
-          const option = node("option", run.name);
+          const option = h("option", {}, run.name);
           option.value = run.run;
           reuse.append(option);
         });
@@ -478,5 +470,5 @@ const workspace = (() => {
       }
     }).catch(() => message("Recent analyses are unavailable. You can still start a new analysis."));
   });
-  return {show, track, grouped, processing, open};
+  return {showPanel, track, grouped, processing, open};
 })();

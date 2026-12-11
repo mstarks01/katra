@@ -44,15 +44,6 @@ const SAVE_LABEL = "Check and save";
 // The message where a request got no answer from the app.
 const NO_APP_ANSWER = "The app did not answer. Check that it runs, then try again.";
 
-function h(tag, attrs = {}, ...children) {
-  const element = document.createElement(tag);
-  for (const [name, value] of Object.entries(attrs)) element.setAttribute(name, value);
-  for (const child of children.flat()) {
-    if (child == null) continue;
-    element.append(child instanceof Node ? child : document.createTextNode(String(child)));
-  }
-  return element;
-}
 
 const hint = (...text) => h("small", { class: "hint" }, ...text);
 const rowOf = (key) => SETTINGS.rows.find((row) => row.key === key);
@@ -273,16 +264,12 @@ function choiceControl(row) {
   const options = row.options.includes(now) || now == null ? row.options : [now, ...row.options];
   const select = h("select", { id: `field-${idOf(row.key)}`, "aria-label": row.label });
   if (row.unset) {
-    const attrs = { value: "" };
-    if (now == null) attrs.selected = "";
-    select.append(h("option", attrs, row.unset));
+    select.append(h("option", { value: "", selected: now == null }, row.unset));
   } else if (now == null) {
-    select.append(h("option", { value: "", disabled: "", selected: "" }, "Not set"));
+    select.append(h("option", { value: "", disabled: true, selected: true }, "Not set"));
   }
   for (const option of options) {
-    const attrs = { value: option };
-    if (option === now) attrs.selected = "";
-    select.append(h("option", attrs, optionText(row, option)));
+    select.append(h("option", { value: option, selected: option === now }, optionText(row, option)));
   }
   select.addEventListener("change", () => changeAndDraw(row, row.unset && select.value === "" ? null : select.value));
   return select;
@@ -855,7 +842,7 @@ function runsOnControl(node) {
     return [h("span", {}, label(true)), hint(where)];
   }
   const select = h("select", { id: `runs-on-${node.node}`, "aria-label": `${node.node} runs on` },
-    [false, true].map((override) => h("option", override === now ? { value: String(override), selected: "" } : { value: String(override) }, label(override))));
+    [false, true].map((override) => h("option", { value: String(override), selected: override === now }, label(override))));
   select.addEventListener("change", () => {
     const override = select.value === "true";
     const tier = [rowOf(node.tier_vendor_key), rowOf(node.tier_model_key)];

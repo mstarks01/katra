@@ -8,23 +8,6 @@
 // of its type. Each change there saves the `control_scopes` of the pause.
 // Every name, alias and value reaches the page as a text node.
 const formControls = (() => {
-  const el = (id) => document.getElementById(id);
-  const h = (tag, attrs = {}, ...children) => {
-    const node = document.createElement(tag);
-    for (const [key, value] of Object.entries(attrs)) {
-      if (key === "on") {
-        for (const [event, handler] of Object.entries(value)) node.addEventListener(event, handler);
-      } else if (key === "class") {
-        node.className = value;
-      } else if (key === "checked" || key === "disabled" || key === "value") {
-        node[key] = value;
-      } else if (value != null && value !== false) {
-        node.setAttribute(key, value === true ? "" : value);
-      }
-    }
-    node.append(...children.flat(Infinity).filter((child) => child != null && child !== false));
-    return node;
-  };
   const counted = (n, one, many) => `${n} ${n === 1 ? one : many}`;
   // The service's phrase for what a Control protects (scope_phrase), as the
   // start of a line.

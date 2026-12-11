@@ -36,14 +36,6 @@ const questionList = ({
     const id = keyRef(q.key).element_id;
     return elementTag(q.element, id, hueOf(id));
   };
-  const button = (text, onClick, className = "quiet") => {
-    const control = document.createElement("button");
-    control.type = "button";
-    control.className = className;
-    control.textContent = text;
-    control.addEventListener("click", onClick);
-    return control;
-  };
   // Keep supporting context next to the prompt, without taking up a row.
   const context = (q) => {
     const parts = contextOf(q);
@@ -250,7 +242,7 @@ const questionList = ({
     fields.append(shown, " ", button("Change", () => {
       drawFact(row, answer);
       if (row.input && typeof row.input.focus === "function") row.input.focus();
-    }));
+    }, "quiet"));
     row.node.replaceChildren(title, ...notes(row), fields);
   };
   // A link row: which element a principal is.
@@ -315,7 +307,7 @@ const questionList = ({
     row.read = () => null;
     const fields = document.createElement("div");
     fields.className = "answer-fields";
-    fields.append(shown, " ", button("Change", () => drawLink(row, answer.element)));
+    fields.append(shown, " ", button("Change", () => drawLink(row, answer.element), "quiet"));
     row.node.dataset.layout = "split";
     row.node.replaceChildren(name, ...notes(row), fields);
   };
@@ -345,7 +337,7 @@ const questionList = ({
     grid.toggle = button("", () => {
       grid.more = !grid.more;
       showFacets(grid);
-    });
+    }, "quiet");
     return grid;
   };
   // A table shows each facet a row asks for and each facet that holds an
@@ -447,7 +439,7 @@ const questionList = ({
     const shown = document.createElement("td");
     shown.textContent = answerText(answer);
     const change = document.createElement("td");
-    change.append(button("Change", () => drawFacetRow(row, answer)));
+    change.append(button("Change", () => drawFacetRow(row, answer), "quiet"));
     row.compact = true;
     row.read = () => null;
     row.cells = [];
@@ -618,9 +610,9 @@ const questionList = ({
       box.coverLine = document.createElement("p");
       box.coverLine.className = "share-covers";
       box.coverLine.setAttribute("aria-live", "polite");
-      box.undoButton = button("Undo", () => undoShared(box));
+      box.undoButton = button("Undo", () => undoShared(box), "quiet");
       box.undoButton.hidden = !box.undo;
-      box.coverAllButton = button("Cover every part", () => coverAll(box));
+      box.coverAllButton = button("Cover every part", () => coverAll(box), "quiet");
     }
     box.top.className = "shared-controls";
     box.top.replaceChildren(box.shared, hint, box.coverLine, box.coverAllButton, box.undoButton);
@@ -768,7 +760,7 @@ const questionList = ({
     return changed;
   };
   return {
-    place, removeRow, drawOpen, drawSaved, drawAlone, button, shareOf, restoreShares, changedShares,
+    place, removeRow, drawOpen, drawSaved, drawAlone, shareOf, restoreShares, changedShares,
   };
 };
 

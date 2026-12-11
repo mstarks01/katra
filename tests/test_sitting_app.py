@@ -2069,7 +2069,7 @@ class TestTheSubmitStage:
         stage = self.stage(app)
         assert stage["ready"] == []
         assert (
-            '$("waysOut").classList.toggle("hidden", !d.ready.length)'
+            'el("waysOut").classList.toggle("hidden", !d.ready.length)'
             in client_script("sitting.js")
         )
 
@@ -2224,8 +2224,8 @@ class TestARowThatWillNotPressSaysWhy:
         return client_script("sitting.js")
 
     def test_the_error_row_renders_the_reason_as_text(self):
-        """Visible text, through ``newElement``, so a path arrives as characters."""
-        assert 'newElement("span", "reason", row.status)' in self.script()
+        """Visible text, through ``h``, so a path arrives as characters."""
+        assert 'h("span", { class: "reason" }, row.status)' in self.script()
 
     def test_the_reason_has_a_style_to_render_in(self):
         """A class the stylesheet does not carry renders as the row's own text."""
