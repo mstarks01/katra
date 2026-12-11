@@ -155,8 +155,10 @@ ANSWERS_LABEL = "Answers to link questions"
 
 # A label is a citation key, so a caller's label is bounded but never
 # rewritten: trimming or escaping one would mean the report cites something the
-# caller did not submit. The service builds the label of a reading from its
-# image name, and :func:`numbered_label` numbers a repeated one.
+# caller did not submit, and would break the uniqueness check and the gate that
+# resolves a ``source_excerpt``'s ``source_label`` against the job's labels.
+# The service builds the label of a reading from its image name, and
+# :func:`numbered_label` numbers a repeated one.
 MAX_LABEL_CHARS = 200
 
 # A system name is optional metadata rather than a citation key, so unlike a

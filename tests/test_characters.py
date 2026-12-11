@@ -380,7 +380,7 @@ def test_an_ordinary_name_is_accepted(name):
         "Grapheme\u034fjoiner",
     ],
 )
-def test_the_allow_list_refuses_control_and_format_characters(text):
+def test_the_free_text_rule_refuses_control_and_format_characters(text):
     assert "holds the character" in free_text_character_fault(text)
 
 

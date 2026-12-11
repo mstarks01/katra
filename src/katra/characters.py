@@ -26,8 +26,7 @@ emoji draws a picture. This module answers four questions about such text:
 Each entry rule refuses each character that :func:`visible` shows as its code
 point, so a name or a model-written text never reaches a report in a form that
 it shows. ``tests/test_characters.py`` checks this over every code point.
-:data:`REFUSED_CHARACTER_KINDS` is the one statement of the refused kinds in
-a refusal sentence.
+:data:`REFUSED_CHARACTER_KINDS` names the refused kinds in a refusal sentence.
 
 **The emoji set.** The app does not accept or show an emoji. :data:`EMOJI`
 holds each character with the Unicode property ``Emoji``, each emoji modifier
@@ -405,9 +404,7 @@ def quotable(value: str) -> bool:
 #: admits: a letter, a mark, a digit, a punctuation mark and a symbol. The one
 #: other category it admits is :data:`SPACE_CATEGORY`.
 MajorCategory = Literal["L", "M", "N", "P", "S"]
-ALLOWED_MAJOR_CATEGORIES: frozenset[MajorCategory] = frozenset(
-    {"L", "M", "N", "P", "S"}
-)
+ALLOWED_MAJOR_CATEGORIES: frozenset[MajorCategory] = frozenset(get_args(MajorCategory))
 #: The space separator, which holds the space and the no-break spaces.
 SPACE_CATEGORY = "Zs"
 
@@ -435,7 +432,7 @@ def free_text_character_fault(text: str) -> str | None:
             return (
                 f"holds the character U+{ord(char):04X}, which the service"
                 " treats as an emoji; write it in words, or use a plain sign"
-                " such as → (U+2192)"
+                " such as \u2192 (U+2192)"
             )
         if not allowed or shown_as_code_point(char):
             return (
