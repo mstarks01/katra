@@ -21,6 +21,7 @@ from katra.characters import (
     EMOJI_MODIFIERS,
     HANGUL_FILLERS,
     KEYCAP,
+    KHMER_INHERENT_VOWELS,
     PREPENDED_CONCATENATION_MARKS,
     SHOWN_AS_CODE_POINT,
     VARIATION_SELECTORS,
@@ -215,6 +216,7 @@ def test_the_set_is_each_format_character_but_the_prepended_marks():
         - VARIATION_SELECTORS
         - {COMBINING_GRAPHEME_JOINER}
         - HANGUL_FILLERS
+        - KHMER_INHERENT_VOWELS
         - EMOJI
     )
     if _UNICODE_VERSION >= (15, 0, 0):
@@ -265,10 +267,23 @@ def test_the_joiner_and_the_fillers_are_named_by_unicode():
     assert HANGUL_FILLERS == {"\u115f", "\u1160", "\u3164", "\uffa0"}
 
 
+def test_the_khmer_inherent_vowels_are_named_by_unicode():
+    assert KHMER_INHERENT_VOWELS == _named(
+        lambda name: name.startswith("KHMER VOWEL INHERENT")
+    )
+    assert KHMER_INHERENT_VOWELS == {"\u17b4", "\u17b5"}
+
+
 def test_the_set_holds_each_part_and_no_other_character():
     """Before Unicode 15.0.0 some format characters are unassigned, so there
     the set only has to hold each part."""
-    parts = VARIATION_SELECTORS | {COMBINING_GRAPHEME_JOINER} | HANGUL_FILLERS | EMOJI
+    parts = (
+        VARIATION_SELECTORS
+        | {COMBINING_GRAPHEME_JOINER}
+        | HANGUL_FILLERS
+        | KHMER_INHERENT_VOWELS
+        | EMOJI
+    )
     formats = _in_category("Cf") - PREPENDED_CONCATENATION_MARKS
     if _UNICODE_VERSION >= (15, 0, 0):
         assert SHOWN_AS_CODE_POINT == formats | parts
@@ -288,6 +303,10 @@ def test_an_emoji_and_its_selector_show_as_code_points():
     assert visible("Locked \U0001f512, \u2764\ufe0f \u2194 \u00a9\ufe0f") == (
         "Locked <U+1F512>, <U+2764><U+FE0F> <U+2194> \u00a9<U+FE0F>"
     )
+
+
+def test_a_khmer_inherent_vowel_shows_as_its_code_point():
+    assert visible("\u1780\u17b4\u1781\u17b5") == "\u1780<U+17B4>\u1781<U+17B5>"
 
 
 def test_other_text_stays_as_it_is():
@@ -327,6 +346,8 @@ def test_a_name_spanning_lines_is_refused(break_char):
         ("word joiner", "\u2060"),
         ("soft hyphen", "\xad"),
         ("BOM", "\ufeff"),
+        ("Khmer inherent vowel AQ", "\u17b4"),
+        ("Khmer inherent vowel AA", "\u17b5"),
     ],
 )
 def test_a_name_carrying_an_invisible_or_control_character_is_refused(name, char):
@@ -378,6 +399,8 @@ def test_an_ordinary_name_is_accepted(name):
         "Bin \U0001f5d1",
         "Hangul\u3164filler",
         "Grapheme\u034fjoiner",
+        "Khmer\u17b4vowel",
+        "Khmer\u17b5vowel",
     ],
 )
 def test_the_free_text_rule_refuses_control_and_format_characters(text):

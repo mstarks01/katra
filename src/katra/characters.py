@@ -54,6 +54,7 @@ where the Unicode data of the runtime does not assign it.
   character can carry hidden bytes, and U+FE0F asks for the emoji form;
 * U+034F, the combining grapheme joiner;
 * the four Hangul fillers, which a renderer draws as blank space;
+* the two Khmer inherent vowels, U+17B4 and U+17B5, which draw nothing;
 * each emoji (:data:`EMOJI`).
 
 :func:`visible` is the one reader of the visible form.
@@ -263,6 +264,9 @@ COMBINING_GRAPHEME_JOINER = "\u034f"
 #: halfwidth filler.
 HANGUL_FILLERS = frozenset("\u115f\u1160\u3164\uffa0")
 
+#: The Khmer inherent vowels AQ and AA, two marks that draw nothing.
+KHMER_INHERENT_VOWELS = frozenset("\u17b4\u17b5")
+
 #: Each character that a report output writes as its code point.
 SHOWN_AS_CODE_POINT = (
     (
@@ -276,6 +280,7 @@ SHOWN_AS_CODE_POINT = (
     | VARIATION_SELECTORS
     | {COMBINING_GRAPHEME_JOINER}
     | HANGUL_FILLERS
+    | KHMER_INHERENT_VOWELS
     | EMOJI
 )
 
@@ -418,8 +423,8 @@ def free_text_character_fault(text: str) -> str | None:
     refuses each control and formatting character: a line break, a bidi
     override or isolate, a zero-width character, and a private-use or
     unassigned code point. It also refuses each character of
-    :data:`SHOWN_AS_CODE_POINT`: a variation selector, a Hangul filler and an
-    emoji among them.
+    :data:`SHOWN_AS_CODE_POINT`: a variation selector, a Hangul filler, a
+    Khmer inherent vowel and an emoji among them.
 
     The reason names the character by its code point, and never repeats the
     text. An emoji can be a symbol, a punctuation mark or a letter by its
