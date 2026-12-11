@@ -154,7 +154,7 @@ from katra.config_files import stored_secret
 from katra.diagrams import install_reader, reader_fault
 from katra.frameworks import ElementCategories, framework_display_name, package_for
 from katra.images import BUILD_HINT, DECODER, NO_CARGO, build_decoder
-from katra.log_lines import LOG_CONFIG, RequestIds
+from katra.log_lines import LOG_CONFIG, RequestIds, name_lines_from
 from katra.model_tiers import ModelTierConfig
 from katra.network import HSTS, NetworkSettings, network_settings
 from katra.rate_limit import RateLimiter
@@ -353,6 +353,8 @@ def create_app(
         not_built(None) if startup is None else startup,
         process_env,
     )
+    # Each log line names the brand that the cell holds (#2726).
+    name_lines_from(lambda: cell.brand)
     gate = Access(
         tables=tables,
         audiences=audiences,

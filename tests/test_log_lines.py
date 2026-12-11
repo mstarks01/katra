@@ -4,6 +4,7 @@ The tests read the text that the configured handler writes, not the log
 records, so a line that is not JSON fails them.
 """
 
+import asyncio
 import io
 import json
 import logging
@@ -16,10 +17,13 @@ from datetime import UTC, datetime
 import pytest
 from fastapi.testclient import TestClient
 
+from katra.brand import BRAND_NAME_VAR, DEFAULT_NAME
 from katra.log_lines import LOG_CONFIG, JsonLines
+from tests import test_settings_save
 from tests.factories import TOKENS, StubPipelineRunner, memory_store
 from tests.source_tree import REPO_ROOT
 from tests.test_api import IssuerVerifier, auth, make_client, submission
+from tests.test_settings_save import App, hand_written, save
 from tests.test_webapp import (  # noqa: F401
     LOOPBACK,
     run_to_completion,
@@ -28,7 +32,7 @@ from tests.test_webapp import (  # noqa: F401
 )
 from webapp.main import create_app as create_webapp
 
-FIELDS = ["time", "severity", "message", "logger", "request_id"]
+FIELDS = ["time", "severity", "service", "message", "logger", "request_id"]
 JOB_ID = "00000000-0000-4000-8000-000000000000"
 
 
@@ -192,3 +196,77 @@ def test_each_logger_sends_its_lines_to_the_root_handler():
     )
 
     assert result.stdout.strip() == "[]"
+
+
+#: Writes one line in a new process that imports no app, with the service's
+#: log configuration.
+_NO_APP_LINE = """
+import logging
+import logging.config
+from katra.log_lines import LOG_CONFIG
+
+logging.config.dictConfig(LOG_CONFIG)
+logging.getLogger("katra.test").warning("a line of no app")
+"""
+
+
+def test_a_line_of_a_process_with_no_app_carries_the_default_name():
+    result = subprocess.run(
+        [sys.executable, "-c", _NO_APP_LINE],
+        capture_output=True,
+        text=True,
+        check=True,
+        cwd=REPO_ROOT,
+    )
+
+    line = json.loads(result.stderr.splitlines()[-1])
+    assert (line["service"], line["logger"]) == (DEFAULT_NAME, "katra.test")
+
+
+def test_a_web_app_line_before_the_settings_read_carries_the_default_name(
+    log_lines, tmp_path
+):
+    """The web app reads the settings at its start. A line before the start
+    carries the default name, and a line after it the stored name."""
+    app = App(tmp_path, rows=hand_written(**{BRAND_NAME_VAR: "Acme Security"}))
+    logging.getLogger("katra.test").warning("before the start")
+
+    with app.client:
+        logging.getLogger("katra.test").warning("after the start")
+
+    lines = [line for line in log_lines() if line.get("logger") == "katra.test"]
+    assert [line["service"] for line in lines] == [DEFAULT_NAME, "Acme Security"]
+
+
+def test_a_save_that_changes_the_name_changes_the_next_web_app_line(
+    log_lines, tmp_path
+):
+    app = App(tmp_path)
+    logging.getLogger("katra.test").warning("before the save")
+
+    saved = save(app.client, {"brand.name": "Acme Security"})
+    logging.getLogger("katra.test").warning("after the save")
+
+    assert saved.status_code == 200, saved.text
+    lines = [line for line in log_lines() if line.get("logger") == "katra.test"]
+    assert [line["service"] for line in lines] == [DEFAULT_NAME, "Acme Security"]
+
+
+def test_a_new_revision_changes_the_name_of_the_next_v1_line(
+    log_lines, tmp_path, monkeypatch
+):
+    """``/v1`` reads the name of each newer settings revision, with no
+    restart, and the ``logger`` field keeps the module path."""
+    app, store = test_settings_save.TestTheV1Revision().app(
+        tmp_path, monkeypatch, hand_written(**{BRAND_NAME_VAR: "Acme Security"})
+    )
+
+    with TestClient(app) as client:
+        logging.getLogger("katra.test").warning("before the new revision")
+        asyncio.run(store.settings.save(1, {BRAND_NAME_VAR: "Other Name"}, entry=None))
+        # The token check of a request reads the newer revision.
+        client.get(f"/v1/jobs/{JOB_ID}", headers=auth())
+        logging.getLogger("katra.test").warning("after the new revision")
+
+    lines = [line for line in log_lines() if line.get("logger") == "katra.test"]
+    assert [line["service"] for line in lines] == ["Acme Security", "Other Name"]

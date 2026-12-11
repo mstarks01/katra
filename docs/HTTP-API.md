@@ -1102,11 +1102,18 @@ reads at all.
 
 ## Logs
 
-Each log line of the service is one JSON object with five fields, in this
-order: `time` (RFC 3339, UTC), `severity`, `message`, `logger` and
+Each log line of the service is one JSON object with six fields, in this
+order: `time` (RFC 3339, UTC), `severity`, `service`, `message`, `logger` and
 `request_id`. Cloud Logging and Splunk read these fields with no setup. The
 `message` of an error line holds its traceback. JSON escapes each line break,
 so each record stays on one line.
+
+The `service` field holds the display name of the deployment, the setting
+`KATRA_BRAND_NAME`, or `Katra` where no name is set. A message that names the
+app uses that name too. A save of a new name changes the field of the next
+line, with no restart. A line that the service writes before it reads the
+settings holds `Katra`. The `logger` field holds the Python module that wrote
+the line, for example `katra.api`, whatever the name is.
 
 Each request gets a new `request_id`, and each line that the request writes
 carries it. The service makes the ID and does not read one from the request.

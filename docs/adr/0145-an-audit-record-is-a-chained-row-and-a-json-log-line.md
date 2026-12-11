@@ -10,7 +10,8 @@
   [ADR 0144](0144-a-change-of-identity-provider-links-each-account-and-moves-no-work.md)
 - **Amended by**: [ADR 0154](0154-the-first-release-builds-one-source-one-instance-and-no-live-network-change.md),
   [#2445](https://github.com/mstarks01/katra/issues/2445), the maintainer's
-  ruling on [#2435](https://github.com/mstarks01/katra/issues/2435) (2026-12-03)
+  ruling on [#2435](https://github.com/mstarks01/katra/issues/2435) (2026-12-03),
+  [#2726](https://github.com/mstarks01/katra/issues/2726)
 
 ## Context
 
@@ -35,10 +36,16 @@ shape.** An audit record or a security event becomes an event of the matching
 OCSF class, with the Date/Time profile, and `time_dt` comes first so that a
 log processor finds the time with no setup. Every other line carries `time`
 (RFC 3339, UTC), `severity`, `message`, `logger` and `request_id`, which Cloud
-Logging and Splunk read with no setup. The row holds the service's own fields,
-and no log format decides them. A table of encoders, keyed by format name,
-turns a row into a line, and it has one row, `ocsf`. Another format, such as
-CEF, is one more row in that table.
+Logging and Splunk read with no setup.
+
+> **Amended by [#2726](https://github.com/mstarks01/katra/issues/2726).**
+> Each line that is not an audit line also carries `service`, after
+> `severity`. It holds the display name of the deployment's **Brand**, and
+> `logger` keeps the Python module path.
+
+The row holds the service's own fields, and no log format decides them. A
+table of encoders, keyed by format name, turns a row into a line, and it has
+one row, `ocsf`. Another format, such as CEF, is one more row in that table.
 
 **Only two writers touch the table.** The writer adds rows, and the retention
 sweep deletes them. A test fails on any other `UPDATE` or `DELETE` of the

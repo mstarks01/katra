@@ -1,19 +1,25 @@
 """Each log line of the service is one JSON object with fixed fields (ADR 0145).
 
-A line carries ``time`` (RFC 3339, UTC), ``severity``, ``message``, ``logger``
-and ``request_id``, in that order. Cloud Logging and Splunk read these fields
-with no setup. JSON encoding also escapes each line break that a message or a
-traceback holds, so a request cannot write a second line into the log.
+A line carries ``time`` (RFC 3339, UTC), ``severity``, ``service``,
+``message``, ``logger`` and ``request_id``, in that order. Cloud Logging and
+Splunk read these fields with no setup. ``service`` is the display name of the
+**Brand** (#2722), and ``logger`` is the Python module path. JSON encoding also
+escapes each line break that a message or a traceback holds, so a request
+cannot write a second line into the log. An Audit Record's line is its own OCSF
+event, with none of these fields.
 """
 
 import json
 import logging
+from collections.abc import Callable
 from contextvars import ContextVar
 from datetime import UTC, datetime
 from typing import Literal
 from uuid import uuid4
 
 from starlette.types import ASGIApp, Receive, Scope, Send
+
+from katra.brand import DEFAULT_BRAND, Brand
 
 #: The ID of the request that the current task serves, or of the request that
 #: started the current job. ``None`` for a line that no request causes.
@@ -34,6 +40,35 @@ _SEVERITIES: tuple[tuple[int, Severity], ...] = (
 def severity(level: int) -> Severity:
     """The severity name of a ``logging`` level, also for a custom level."""
     return next((name for floor, name in _SEVERITIES if level >= floor), "DEBUG")
+
+
+def _default_brand() -> Brand:
+    """The brand of a process whose app holds none."""
+    return DEFAULT_BRAND
+
+
+#: The function that gives the brand that the app holds now.
+_brand: Callable[[], Brand] = _default_brand
+
+
+def name_lines_from(brand: Callable[[], Brand]) -> None:
+    """Read the ``service`` field of each later line from ``brand``, the
+    function that gives the brand that the app holds now.
+
+    The formatter keeps no copy of the brand: it calls ``brand`` for each
+    line, so a settings save that changes the name changes the next line,
+    with no restart. A line that the process writes before an app calls this
+    carries :data:`~katra.brand.DEFAULT_NAME`, and so does a line that an app
+    writes before it reads the settings, because its brand is then
+    :data:`~katra.brand.DEFAULT_BRAND`.
+    """
+    global _brand
+    _brand = brand
+
+
+def service_name() -> str:
+    """The display name that a line written now carries in ``service``."""
+    return _brand().name
 
 
 #: The attribute of a log record that holds an Audit Record's OCSF event
@@ -60,6 +95,7 @@ class JsonLines(logging.Formatter):
                     timespec="milliseconds"
                 ),
                 "severity": severity(record.levelno),
+                "service": service_name(),
                 "message": super().format(record),
                 "logger": record.name,
                 "request_id": REQUEST_ID.get(),

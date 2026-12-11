@@ -78,6 +78,7 @@ from katra.authorization import (
     refused_attempt,
     stream_check,
 )
+from katra.brand import DEFAULT_BRAND, Brand
 from katra.budgets import BudgetPolicy
 from katra.claims import UNKNOWN_KEY_FIELDS, FrameworkName
 from katra.controls import (
@@ -129,7 +130,7 @@ from katra.links import (
     LinkAnswer,
     NoCatalogError,
 )
-from katra.log_lines import REQUEST_ID, RequestIds
+from katra.log_lines import REQUEST_ID, RequestIds, name_lines_from
 from katra.network import trusted_proxies
 from katra.parsing import ascii_int
 from katra.prompt_bounds import InputTooLarge
@@ -1121,11 +1122,13 @@ def _hold(
 
 @dataclass
 class _SettingsCell:
-    """The keys and the settings revision of the Deployment that ``/v1``
-    builds from the settings rows of its store (ADR 0153)."""
+    """The keys, the settings revision and the **Brand** of the Deployment
+    that ``/v1`` builds from the settings rows of its store (ADR 0153). Each
+    log line names the brand (:func:`~katra.log_lines.name_lines_from`)."""
 
     keys: LoadedKeys
     revision: int | None = None
+    brand: Brand = DEFAULT_BRAND
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
 
 
@@ -1156,6 +1159,7 @@ async def _refresh(app: FastAPI) -> None:
         if result is None:
             return
         cell.keys = result.keys
+        cell.brand = result.brand
         if result.built is None:
             if cell.revision is None and result.error is not None:
                 raise result.error
@@ -1253,9 +1257,9 @@ def create_app(
     # settings rows of the store build, at the start and at each newer
     # revision (ADR 0153).
     from_rows = runner is None and deployment is None
-    app.state.settings_cell = (
-        _SettingsCell(load_keys(os.environ)) if from_rows else None
-    )
+    cell = _SettingsCell(load_keys(os.environ)) if from_rows else None
+    app.state.settings_cell = cell
+    name_lines_from(lambda: DEFAULT_BRAND if cell is None else cell.brand)
     if runner is not None:
         app.state.runner_for = lambda selection, entry=ENTRY_EXTRACT: runner
         app.state.certification = None

@@ -5093,7 +5093,8 @@ def test_no_page_text_spells_the_product_name():
     and a page script calls ``brandName()``. The lint reads the HTML templates
     and the page scripts without their comments, and each string of the
     Python that is not a docstring, because a refusal of the service reaches a
-    page too. Each site of :data:`PRODUCT_NAME_SITES` holds a string that is
+    page too. So a log message cannot spell the name either: each log line
+    names the Brand in its ``service`` field (#2726). Each site of :data:`PRODUCT_NAME_SITES` holds a string that is
     not page text."""
     python = {
         (path.relative_to(REPO_ROOT).as_posix(), owner)
