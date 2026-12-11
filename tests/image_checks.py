@@ -51,6 +51,7 @@ from katra.objects import (
     OBJECT_STORE_VAR,
     OBJECT_STORES,
 )
+from katra.readings import Size
 from katra.s3_objects import S3ObjectStore
 from katra.sources import Source
 from katra.sql_store import DATABASE_IAM
@@ -170,7 +171,9 @@ def decode_an_image() -> None:
         + png_chunk(b"IEND", b"")
     )
     decoded = decode_image(png)
-    if not isinstance(decoded, DecodedImage) or decoded.sent_size != (2, 1):
+    if not isinstance(decoded, DecodedImage) or decoded.sent_size != Size(
+        width=2, height=1
+    ):
         raise ImageCheckFailed(f"the image decoder answered {decoded!r}")
 
 

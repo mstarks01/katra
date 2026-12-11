@@ -40,11 +40,13 @@ from typing import Literal, assert_never, get_args
 
 from katra import sandbox, sandbox_runner
 from katra.deployment import DEFAULT_IMAGE_DECODER_DIR
+from katra.readings import Size
 
 __all__ = [
     "DECODER",
     "DECODE_TIMEOUT_SECONDS",
     "IMAGE_EXTENSIONS",
+    "LARGEST_SENT",
     "MAX_ICON_SIDE",
     "MAX_IMAGE_BYTES",
     "MAX_SENT_EDGE",
@@ -54,8 +56,10 @@ __all__ = [
     "DecoderCause",
     "ImageDecoderMissing",
     "ImageRefusal",
-    "RefusalCause",
+    "ImageRefusalCause",
     "decode_image",
+    "png_size",
+    "sent_bound",
 ]
 
 #: The decoder binary that ``cargo build --release`` writes in
@@ -105,7 +109,7 @@ DecoderCause = Literal["format", "too_large", "too_detailed", "undecodable"]
 
 #: Each cause of a refusal: the causes of the decoder, and the two that the
 #: service finds itself.
-RefusalCause = Literal[DecoderCause, "heic", "timeout"]
+ImageRefusalCause = Literal[DecoderCause, "heic", "timeout"]
 
 #: The major brands of a HEIC or HEIF file, after ``ftyp`` at byte 4.
 _HEIC_BRANDS = frozenset(
@@ -114,9 +118,12 @@ _HEIC_BRANDS = frozenset(
 )
 
 #: The longest edge of a PNG that the decoder writes: ``LONG_EDGE`` in
-#: ``image_decoder/src/main.rs``, which a test holds equal. A reading reserves
-#: its tokens for an image of this size before the decode.
+#: ``image_decoder/src/main.rs``, which a test holds equal.
 MAX_SENT_EDGE = 2_576
+
+#: The size of the largest PNG that the decoder sends: the bound of a reading
+#: whose PNG is not yet decoded.
+LARGEST_SENT = Size(width=MAX_SENT_EDGE, height=MAX_SENT_EDGE)
 
 #: The refusal of a file above :data:`MAX_IMAGE_BYTES`. The Files page shows
 #: it too, for a file that it does not send.
@@ -167,8 +174,8 @@ class DecodedImage:
     """
 
     png: bytes
-    source_size: tuple[int, int]
-    sent_size: tuple[int, int]
+    source_size: Size
+    sent_size: Size
 
 
 @dataclass(frozen=True)
@@ -177,7 +184,7 @@ class ImageRefusal:
     and its cause."""
 
     message: str
-    cause: RefusalCause
+    cause: ImageRefusalCause
 
 
 DecodeOutcome = DecodedImage | ImageRefusal
@@ -339,17 +346,40 @@ def _decoded(stdout: bytes) -> DecodeOutcome:
         sent = _size(sizes["sent_size"])
     except (ValueError, TypeError, KeyError):
         return _UNDECODABLE
-    stated = png[16:24] if png.startswith(_PNG_SIGNATURE) else b""
-    if len(stated) != 8 or struct.unpack(">II", stated) != sent:
+    if png_size(png) != sent:
         return _UNDECODABLE
     return DecodedImage(png=png, source_size=source, sent_size=sent)
 
 
-def _size(value: object) -> tuple[int, int]:
+def png_size(png: bytes) -> Size | None:
+    """The width and the height that the ``IHDR`` chunk of ``png`` states,
+    or ``None`` where ``png`` is not a PNG with a positive size."""
+    if len(png) < 24 or not png.startswith(_PNG_SIGNATURE) or png[12:16] != b"IHDR":
+        return None
+    width, height = struct.unpack(">II", png[16:24])
+    return Size(width=width, height=height) if width and height else None
+
+
+def sent_bound(png: bytes) -> Size:
+    """The largest size that a decode of the stored PNG ``png`` sends: the
+    size that its header states, each edge at most :data:`MAX_SENT_EDGE`, or
+    :data:`LARGEST_SENT` where ``png`` states no size. The decoder shrinks
+    an image and never grows it, so the decode of its own PNG sends that
+    size."""
+    stated = png_size(png)
+    if stated is None:
+        return LARGEST_SENT
+    return Size(
+        width=min(stated.width, MAX_SENT_EDGE),
+        height=min(stated.height, MAX_SENT_EDGE),
+    )
+
+
+def _size(value: object) -> Size:
     """A width and a height, each a positive integer."""
     match value:
         case [width, height]:
-            return _count(width), _count(height)
+            return Size(width=_count(width), height=_count(height))
     raise ValueError(f"not a size: {value!r}")
 
 
@@ -375,7 +405,7 @@ def _refusal(stderr: bytes) -> ImageRefusal:
                     "format",
                 )
             case "too_large":
-                width, height = _size([found["width"], found["height"]])
+                width, height = _count(found["width"]), _count(found["height"])
                 return ImageRefusal(
                     f"The image is {width:,} × {height:,} px. The limit is"
                     f" {_count(found['max_side']):,} px on a side,"

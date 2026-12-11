@@ -476,8 +476,11 @@ def ocsf(row: AuditRow) -> dict[str, Any]:
     }
 
 
+#: The name of each line format of an audit row.
+LineFormat = Literal["ocsf"]
+
 #: Each line format, by name (ADR 0145). Another format is one more row.
-ENCODERS: dict[Literal["ocsf"], Callable[[AuditRow], dict[str, Any]]] = {
+ENCODERS: dict[LineFormat, Callable[[AuditRow], dict[str, Any]]] = {
     "ocsf": ocsf,
 }
 

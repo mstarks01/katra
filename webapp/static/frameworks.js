@@ -5,6 +5,8 @@
 // /frameworks writes all of them or none. Each value that the server sends
 // reaches the page as a text node, never as markup.
 (() => {
+  // The label of the save button when no save runs.
+  const SAVE_LABEL = "Check and save";
   const el = (id) => document.getElementById(id);
   let data = null;
   // Each unsaved change, by framework name: the new carried state, and the
@@ -275,7 +277,7 @@
         showErrors({ message: "The page could not read the answer of the check. Try again." });
         return;
       }
-      button.textContent = "Check and save";
+      button.textContent = SAVE_LABEL;
       if (!(await confirmSave(checked))) {
         cancelled = true;
         return;
@@ -296,7 +298,7 @@
     } finally {
       saving = false;
       el("frameworks").inert = false;
-      button.textContent = "Check and save";
+      button.textContent = SAVE_LABEL;
       draw();
       if (cancelled) el("save-changes").focus();
     }

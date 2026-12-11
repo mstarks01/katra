@@ -8,6 +8,10 @@
 // markup. A new key and a new invitation link each show once, in their own
 // field, and the page does not keep them after a reload.
 (() => {
+  // The message where the page could not read its accounts.
+  const NOT_READ = "The accounts and Teams could not be read.";
+  // The action that deletes a Team.
+  const DELETE_TEAM = "Delete the Team";
   const el = (id) => document.getElementById(id);
   const send = {"Content-Type": "application/json"};
   // The page draws only after the first load, which gives each limit.
@@ -262,7 +266,7 @@
       title.append(node("h2", team.name, "team-name"), edit);
       head.append(title);
     }
-    head.append(button("Delete the Team", () => deleteTeam(team), "danger"));
+    head.append(button(DELETE_TEAM, () => deleteTeam(team), "danger"));
 
     const problem = node("div", undefined, "problem");
     problem.id = rowProblem(team);
@@ -296,7 +300,7 @@
           + "A framework whose audience becomes empty stays restricted, and only administrators can run it."
         : "The delete changes no framework audience.",
       keep: "The accounts and their work stay.",
-      action: "Delete the Team",
+      action: DELETE_TEAM,
     });
     const remove = () => write(`/teams/${path(team.id)}`, {method: "DELETE"},
       "teams-problem", "The Team was not deleted.", remove);
@@ -444,13 +448,13 @@
     const [listed, teamed] = await Promise.all([fetch("/accounts/list"), fetch("/teams/list")]);
     for (const answer of [listed, teamed]) {
       if (!answer.ok) {
-        show("page-problem", await messageOf(answer, "The accounts and Teams could not be read."));
+        show("page-problem", await messageOf(answer, NOT_READ));
         return;
       }
     }
     const [read, readTeams] = await Promise.all([jsonOf(listed), jsonOf(teamed)]);
     if (!read || !readTeams) {
-      show("page-problem", "The accounts and Teams could not be read.");
+      show("page-problem", NOT_READ);
       return;
     }
     show("page-problem", "");

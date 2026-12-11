@@ -35,6 +35,12 @@ let warnings = [];
 // The disclosures that the person opened, by the id of their part, so a new
 // draw keeps them open.
 const openParts = new Set();
+// The message of a refused setting whose refusal has no message.
+const INVALID_SETTING = "A setting is not valid.";
+// The source of an override that the model tier file sets.
+const TIER_FILE_OVERRIDE = "The model tier file sets this override.";
+// The message where a request got no answer from the app.
+const NO_APP_ANSWER = "The app did not answer. Check that it runs, then try again.";
 
 function h(tag, attrs = {}, ...children) {
   const element = document.createElement(tag);
@@ -756,7 +762,7 @@ function accessRow(vendor) {
         ? { result: body.result, text: words, remedy: nonEmptyText(body.remedy), command: nonEmptyText(body.command) }
         : { result: "refused", text: words ?? UNEXPECTED_ANSWER };
     } catch {
-      answer = { result: "refused", text: "The app did not answer. Check that it runs, then try again." };
+      answer = { result: "refused", text: NO_APP_ANSWER };
     }
     accessResults.set(vendor, answer);
     result.replaceChildren(...accessWords(answer));
@@ -843,7 +849,7 @@ function runsOnControl(node) {
   const now = runsOnOverride(node);
   const saved = savedOverride(node);
   if (fixedOverride(node)) {
-    const where = rowOf(node.vendor_key).source === "process" ? "The process environment sets this override." : "The model tier file sets this override.";
+    const where = rowOf(node.vendor_key).source === "process" ? "The process environment sets this override." : TIER_FILE_OVERRIDE;
     return [h("span", {}, label(true)), hint(where)];
   }
   const select = h("select", { id: `runs-on-${node.node}`, "aria-label": `${node.node} runs on` },
@@ -898,7 +904,7 @@ function nodeRows(section, details) {
       const rows = overrideRows(node);
       let source;
       if (node.follows) source = hint("Follows ", h("code", {}, node.follows), ".");
-      else if (node.lane) source = [h("span", {}, "An override"), hint("The model tier file sets this override.")];
+      else if (node.lane) source = [h("span", {}, "An override"), hint(TIER_FILE_OVERRIDE)];
       else source = runsOnControl(node);
       const model = rows && runsOnOverride(node) ? rows.map(overrideField) : [`${shown.vendor == null ? "Not set" : vendorName(shown.vendor)} · `, h("code", {}, shown.model ?? "Not set")];
       const line = h(
@@ -1077,7 +1083,7 @@ function breachLines(breaches) {
 
 // The lines that a refusal shows on its row.
 const rowLines = (entry) =>
-  Array.isArray(entry.breaches) && entry.breaches.length ? breachLines(entry.breaches) : [refusalMessage(entry) ?? "A setting is not valid."];
+  Array.isArray(entry.breaches) && entry.breaches.length ? breachLines(entry.breaches) : [refusalMessage(entry) ?? INVALID_SETTING];
 
 // The keys of the rows that show an error, in the order of the last draw,
 // which gives each drawn row a state line.
@@ -1093,7 +1099,7 @@ function showErrors(errors) {
   const fix = rows.length
     ? h("p", {}, rows.length === 1 ? "Fix 1 row: " : `Fix ${rows.length} rows. The first: `, h("a", { href: `#${anchorOf(rows[0])}` }, rowOf(rows[0]).label), ".")
     : null;
-  const listed = rowless.length ? h("ul", {}, rowless.map((entry) => h("li", {}, refusalMessage(entry) ?? "A setting is not valid."))) : null;
+  const listed = rowless.length ? h("ul", {}, rowless.map((entry) => h("li", {}, refusalMessage(entry) ?? INVALID_SETTING))) : null;
   box.replaceChildren(...[h("b", {}, "The settings were not saved."), fix, listed].filter(Boolean));
   box.hidden = false;
   document.getElementById("save-bar").hidden = false;
@@ -1157,7 +1163,7 @@ async function post(url, body) {
   try {
     return await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   } catch {
-    showErrors([{ message: "The app did not answer. Check that it runs, then try again." }]);
+    showErrors([{ message: NO_APP_ANSWER }]);
     return null;
   }
 }
@@ -1300,7 +1306,7 @@ function resetBox() {
         body: JSON.stringify({ confirm: input.value }),
       });
     } catch {
-      said.textContent = "The app did not answer. Check that it runs, then try again.";
+      said.textContent = NO_APP_ANSWER;
       button.disabled = false;
       return;
     }

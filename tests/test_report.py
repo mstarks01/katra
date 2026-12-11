@@ -1,6 +1,7 @@
 """Tests for the STRIDE report schema: severity matrix, verdict shapes,
 report self-containment invariants, and JSON round-tripping."""
 
+import itertools
 import json
 from typing import get_args
 
@@ -22,6 +23,7 @@ from katra.claims import (
     CLAIM_ID_MAX_CHARS,
     DROPPED_REASON_MAX_CHARS,
     DROPPED_TITLE_MAX_CHARS,
+    SEVERITY_MATRIX,
     UNTITLED,
     AnalysisMarks,
     ClaimMark,
@@ -30,6 +32,7 @@ from katra.claims import (
     LaneCoverage,
     MissingMitigation,
     ProposedVerdict,
+    Rating,
     RepairedQuote,
     ReturnedClaim,
     Severity,
@@ -80,6 +83,11 @@ class TestSeverityMatrix:
     )
     def test_matrix_covers_every_combination(self, likelihood, impact, expected):
         assert derive_severity_level(likelihood, impact) == expected
+
+    def test_the_matrix_holds_each_pair_of_ratings(self):
+        assert set(SEVERITY_MATRIX) == set(
+            itertools.product(get_args(Rating), repeat=2)
+        )
 
     def test_level_is_derived_when_omitted(self):
         severity = Severity(likelihood="high", impact="high", justification="x")

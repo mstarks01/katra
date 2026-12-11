@@ -14,8 +14,8 @@ builds the request that the node sends and that the build's offline check of
   ``research/vendor-image-limits``).
 
 :func:`reserved_tokens` estimates what one reading spends before the call:
-the tokens of the image, from :data:`IMAGE_TOKENS`, then the instruction, the
-user text and the schema, then the output bound. An estimate that is too
+the tokens of the PNG of its sent size, from :data:`IMAGE_TOKENS`, then the
+instruction, the user text and the schema, then the output bound. An estimate that is too
 large is the safe side, because the measured usage replaces it at the end.
 """
 
@@ -29,11 +29,10 @@ from google.adk.models.llm_request import LlmRequest
 from google.genai import types
 
 from katra.budgets import tokens_of
-from katra.images import MAX_SENT_EDGE
 from katra.ladder import MAX_REASKS
 from katra.model_tiers import READ_IMAGE_NODE
 from katra.provider import NODE_LABEL, REASK_ERRORS_MAX_BYTES, reask_text
-from katra.readings import ImageRead
+from katra.readings import ImageRead, Size
 from katra.sampling import TierSampling
 from katra.vendors import VendorName
 
@@ -168,11 +167,10 @@ IMAGE_TOKENS: Mapping[VendorName, Callable[[int, int], int]] = {
 }
 
 
-def call_tokens(vendor: VendorName, output_bound: int, reasks: int) -> int:
+def call_tokens(vendor: VendorName, output_bound: int, reasks: int, sent: Size) -> int:
     """The most tokens of one call of ``read_image`` after ``reasks`` schema
-    re-asks: the largest image that the decoder sends
-    (:data:`~katra.images.MAX_SENT_EDGE` on each side) on ``vendor``, the text
-    of the first request (the instruction, the user text and the schema), and
+    re-asks: a PNG of the size ``sent`` on ``vendor``, the text of the first
+    request (the instruction, the user text and the schema), and
     ``output_bound``.
 
     A re-ask sends each earlier message again, the image too. Each earlier
@@ -182,17 +180,19 @@ def call_tokens(vendor: VendorName, output_bound: int, reasks: int) -> int:
     text = _INSTRUCTION + _USER_TEXT + json.dumps(ImageRead.model_json_schema())
     turn = tokens_of(len(reask_text("x" * REASK_ERRORS_MAX_BYTES).encode()))
     return (
-        IMAGE_TOKENS[vendor](MAX_SENT_EDGE, MAX_SENT_EDGE)
+        IMAGE_TOKENS[vendor](sent.width, sent.height)
         + tokens_of(len(text.encode()))
         + reasks * (output_bound + turn)
         + output_bound
     )
 
 
-def reserved_tokens(vendor: VendorName, output_bound: int) -> int:
-    """The tokens that one reading reserves before its decode: the first call
-    and each of the :data:`~katra.ladder.MAX_REASKS` schema re-asks that the
-    adapter can make, by :func:`call_tokens`."""
+def reserved_tokens(vendor: VendorName, output_bound: int, sent: Size) -> int:
+    """The tokens that one reading of a PNG of the size ``sent`` reserves
+    before its decode: the first call and each of the
+    :data:`~katra.ladder.MAX_REASKS` schema re-asks that the adapter can make,
+    by :func:`call_tokens`."""
     return sum(
-        call_tokens(vendor, output_bound, reasks) for reasks in range(MAX_REASKS + 1)
+        call_tokens(vendor, output_bound, reasks, sent)
+        for reasks in range(MAX_REASKS + 1)
     )

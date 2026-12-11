@@ -12,6 +12,10 @@
   // A new row offers only the frameworks that the owner can run (ADR 0148).
   // An old row of another framework stays, with its labels from `units`.
   const OFFERED = PAGE.runnable;
+  // The title of the protections card, and of its line in a Control's summary.
+  const DOES_TITLE = "What it does";
+  // The title of the scope card, and of its line in a Control's summary.
+  const PROTECTS_TITLE = "What it protects";
   // A page shows a framework by its display name and sends its registry name.
   const frameworkName = (name) => PAGE.framework_names[name];
 
@@ -242,10 +246,10 @@
     // An alias added or removed draws the editor with no input event, so
     // the draw ends the Undo too.
     dropUndo();
-    return card("What it protects", "1 of 4", named ? SCOPES[draft.scope.type].hint : null,
+    return card(PROTECTS_TITLE, "1 of 4", named ? SCOPES[draft.scope.type].hint : null,
       h("div", { class: "line" },
         h("div", {},
-          h("select", { id: "scope-type", "aria-label": "What it protects", on: { change: (event) => {
+          h("select", { id: "scope-type", "aria-label": PROTECTS_TITLE, on: { change: (event) => {
             const before = { scope: draft.scope, facts: draft.facts };
             draft.scope = { type: event.target.value, name: "", aliases: [] };
             draft.facts = draft.facts.filter((fact) => ticks(draft.scope.type, fact).length);
@@ -298,12 +302,12 @@
   // protection, and a statement that asks how takes the owner's words.
   const factCard = () => {
     if (!draft.scope.type) {
-      return card("What it does", "2 of 4", null,
+      return card(DOES_TITLE, "2 of 4", null,
         h("p", { class: "hint" }, "Choose what it protects to see the protections it can state."));
     }
     const offered = SCOPES[draft.scope.type].statements;
     if (!offered.length) {
-      return card("What it does", "2 of 4", null,
+      return card(DOES_TITLE, "2 of 4", null,
         h("p", { class: "hint" }, "A Control of the whole application states no fact. It works through the units it covers."));
     }
     const factOfKey = (key) => draft.facts.find((fact) => keyText(fact.key) === keyText(key));
@@ -335,7 +339,7 @@
           on: { input: (event) => { fact.value = event.target.value; } } }) : null);
     };
     const topics = [...new Set(offered.map((one) => one.topic))];
-    return card("What it does", "2 of 4", "Tick each protection the part has. Each tick fills a fact that the description leaves open. A fact that the description states stands. A Control needs at least one fact or one row.",
+    return card(DOES_TITLE, "2 of 4", "Tick each protection the part has. Each tick fills a fact that the description leaves open. A fact that the description states stands. A Control needs at least one fact or one row.",
       h("div", { class: "statements", id: "statements" }, ...topics.map((topic) => h("fieldset", {}, h("legend", {}, topic),
         h("ul", {}, ...offered.map((one, index) => (one.topic === topic ? item(one, index) : null)))))));
   };
@@ -636,8 +640,8 @@
   // The table's cells use the same texts for facts and evidence.
   const FIELDS = [
     ["Name", (control) => control.name],
-    ["What it protects", (control) => scopeText(control.scope_phrase) + (control.scope.aliases.length ? ` (aliases: ${control.scope.aliases.join(", ")})` : "")],
-    ["What it does", (control) => factTexts(control).join("; ") || "None"],
+    [PROTECTS_TITLE, (control) => scopeText(control.scope_phrase) + (control.scope.aliases.length ? ` (aliases: ${control.scope.aliases.join(", ")})` : "")],
+    [DOES_TITLE, (control) => factTexts(control).join("; ") || "None"],
     ["Rows", rowList],
     ["Evidence", evidenceText],
   ];

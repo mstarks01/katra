@@ -2,6 +2,8 @@
 // file name and each value the server sends reach the page as text nodes,
 // never as markup.
 (() => {
+  // The message of an upload whose connection ended.
+  const INTERRUPTED = "The connection was interrupted. Check Files before you upload again.";
   const el = (id) => document.getElementById(id);
   const limits = JSON.parse(el("files_limits").textContent);
   // The image upload: whether the service reads images, the extensions that
@@ -217,7 +219,7 @@
       show("files-notice", `“${body?.name ?? name}” is in Files.${removed}`);
       await load();
     } catch {
-      if (pending === sending) show("upload-problem", "The connection was interrupted. Check Files before you upload again.");
+      if (pending === sending) show("upload-problem", INTERRUPTED);
     } finally {
       el("upload-save").disabled = false;
     }
@@ -293,7 +295,7 @@
       show("files-notice", `“${body?.name ?? name}” is in Files. Select Review to read it.`);
       await load();
     } catch {
-      fault("The connection was interrupted. Check Files before you upload again.", false);
+      fault(INTERRUPTED, false);
     } finally {
       if (reading && reading.sending === sending) reading = null;
       // A Cancel during the check gave Save back to the next upload.

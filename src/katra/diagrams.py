@@ -57,9 +57,9 @@ __all__ = [
     "DiagramReaderMissing",
     "DiagramReading",
     "DiagramRefusal",
+    "DiagramRefusalCause",
     "DiagramStructure",
     "PartType",
-    "RefusalCause",
     "install_reader",
     "node_names",
     "read_diagram",
@@ -189,14 +189,14 @@ class DiagramStructure(_Reading):
 
 #: Why a diagram has no structure: the reader gave none, or the reading ran
 #: past :data:`READ_TIMEOUT_SECONDS`.
-RefusalCause = Literal["reader", "timeout"]
+DiagramRefusalCause = Literal["reader", "timeout"]
 
 
 class DiagramRefusal(_Reading):
     """A diagram Mermaid's parsers cannot read, the reason, and its cause."""
 
     refused: str
-    cause: RefusalCause
+    cause: DiagramRefusalCause
 
 
 #: What extraction and the gate read beside a diagram's text: the structure

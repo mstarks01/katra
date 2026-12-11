@@ -83,8 +83,7 @@ def dont_know(question: EarlyQuestion) -> FactAnswer:
 def _blessed(question: EarlyQuestion, blessed: SystemModel) -> FactAnswer:
     """The blessed value of an attribute question, else "I don't know"."""
     element_id, attribute = attribute_place(question.key)
-    element = blessed.get(element_id)
-    value = getattr(element, attribute, None) if attribute else None
+    value = blessed.attribute_value(element_id, attribute) if attribute else None
     if isinstance(value, ElementControl):
         stated = value.state != "unknown"
         value = control_text(value)

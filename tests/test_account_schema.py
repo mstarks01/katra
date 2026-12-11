@@ -405,7 +405,7 @@ def test_the_migration_keeps_a_copy_of_each_closed_set():
     )
     from katra.audit import AuditEvent, AuditOutcome
     from katra.owner_files import FileFormat
-    from katra.readings import ReadingState, RefusalCause
+    from katra.readings import ReadingRefusalCause, ReadingState
 
     path = (
         Path(__file__).resolve().parents[1]
@@ -423,7 +423,7 @@ def test_the_migration_keeps_a_copy_of_each_closed_set():
     assert migration.AUDIT_OUTCOMES == get_args(AuditOutcome)
     assert migration.AUDIT_EVENTS == get_args(AuditEvent)
     assert migration.READING_STATES == get_args(ReadingState)
-    assert migration.REFUSAL_CAUSES == get_args(RefusalCause)
+    assert migration.REFUSAL_CAUSES == get_args(ReadingRefusalCause)
     assert migration.FILE_FORMATS == get_args(FileFormat)
     [image_size] = [
         constraint

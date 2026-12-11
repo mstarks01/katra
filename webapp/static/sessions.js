@@ -2,6 +2,10 @@
 // its browser label, and the ends that need a recent login. Each value the
 // server sends reaches the page as a text node, never as markup.
 (() => {
+  // The action of each end of other sessions.
+  const END_SESSIONS = "End the sessions";
+  // What each end of other sessions keeps.
+  const THIS_SESSION_STAYS = "This session stays, and each job keeps running.";
   const el = (id) => document.getElementById(id);
   const when = (iso) => new Date(iso).toLocaleString();
   let ownerId = "";
@@ -80,8 +84,8 @@
     const sure = await confirmAction({
       title: "End each other session?",
       body: "Each browser of your account but this one must log in again.",
-      keep: "This session stays, and each job keeps running.",
-      action: "End the sessions",
+      keep: THIS_SESSION_STAYS,
+      action: END_SESSIONS,
     });
     if (sure) await end(`/accounts/${encodeURIComponent(ownerId)}/sessions`, ended);
   });
@@ -89,8 +93,8 @@
     const sure = await confirmAction({
       title: "End each session of the install?",
       body: "Each person and each browser must log in again, on each account.",
-      keep: "This session stays, and each job keeps running.",
-      action: "End the sessions",
+      keep: THIS_SESSION_STAYS,
+      action: END_SESSIONS,
     });
     if (sure) await end("/sessions", ended);
   });

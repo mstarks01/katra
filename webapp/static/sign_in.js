@@ -10,6 +10,8 @@
 // field. The session timeouts wait in the save bar, and one save sends them
 // through /sign-in/sessions/check, the confirmation and /sign-in/sessions.
 (() => {
+  // The label of the save button when no save runs.
+  const SAVE_LABEL = "Check and save";
   const el = (id) => document.getElementById(id);
   const send = {"Content-Type": "application/json"};
   let data = {sources: []};
@@ -440,7 +442,7 @@
         showErrors({message: "The page could not read the answer of the check. Try again."});
         return;
       }
-      saveButton.textContent = "Check and save";
+      saveButton.textContent = SAVE_LABEL;
       if (!(await confirmSave(checked))) {
         cancelled = true;
         return;
@@ -460,7 +462,7 @@
     } finally {
       saving = false;
       el("timeouts").inert = false;
-      saveButton.textContent = "Check and save";
+      saveButton.textContent = SAVE_LABEL;
       drawSessions();
       panel();
       if (cancelled) el("save-changes").focus();
