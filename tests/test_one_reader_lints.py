@@ -4998,14 +4998,15 @@ def _keyed_by(node: ast.AST, name: str) -> bool:
 
 
 def test_the_brand_has_one_reader():
-    """Only ``read_brand`` reads the display name from the settings, and only
-    ``read_logo`` decodes the logo row (#2723). Each other site of the logo
+    """Only ``_stated_name``, under ``read_brand`` and ``brand_name``, reads
+    the display name from the settings, and only ``read_logo`` decodes the
+    logo row (#2723). Each other site of the logo
     row stores it, writes it, compares it or names it as a key of the page,
     and each other site that reads the stored row hands it to one of the two
     readers or compares it. Each reader of the name or the logo reads the
     ``Brand`` of the cell."""
     assert _sites(partial(_keyed_by, name="BRAND_NAME_VAR")) == [
-        ("src/katra/brand.py", "read_brand")
+        ("src/katra/brand.py", "_stated_name")
     ]
     assert _sites(lambda node: _is_name(node, "LOGO_ROW")) == [
         ("src/katra/brand.py", MODULE_OWNER),

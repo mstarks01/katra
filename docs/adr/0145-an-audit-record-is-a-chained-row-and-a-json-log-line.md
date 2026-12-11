@@ -11,7 +11,8 @@
 - **Amended by**: [ADR 0154](0154-the-first-release-builds-one-source-one-instance-and-no-live-network-change.md),
   [#2445](https://github.com/mstarks01/katra/issues/2445), the maintainer's
   ruling on [#2435](https://github.com/mstarks01/katra/issues/2435) (2026-12-03),
-  [#2726](https://github.com/mstarks01/katra/issues/2726)
+  [#2726](https://github.com/mstarks01/katra/issues/2726),
+  [#2734](https://github.com/mstarks01/katra/issues/2734)
 
 ## Context
 
@@ -46,6 +47,31 @@ Logging and Splunk read with no setup.
 > changes these fields on each new audit line, so a log system rule that
 > filters on `metadata.product.name` must change with it. A line in the log
 > system keeps the product name that it had when the service wrote it.
+
+> **Amended by [#2734](https://github.com/mstarks01/katra/issues/2734).**
+> Each row stores the product name in force at its write, in
+> `product_name`: the display name of the Brand that the settings row gives
+> under the process environment. The writer reads it in the transaction of
+> the row, under the lock on the `install` row. The line at the write and
+> each export of the row read the stored name, never the name at the encode,
+> so a rename does not change the product of an earlier record.
+>
+> The stored name is one of the row's own fields, so the chain hash covers
+> it. A change of a stored name breaks the chain at that row, as a change of
+> any other field does. The name is a fact about the event. If a person can
+> change the product of a record with no trace, the record does not show
+> which deployment wrote it. An exported line holds the name in
+> `metadata.product.name`, so another system checks the chain from the line
+> alone. The startup check refuses a database whose `audit_records` table
+> has no `product_name` column.
+>
+> A change of the name in force writes a `brand_changed` row, with the old
+> and the new name, and the row stores the new name, because it is the first
+> record under that name. A Settings save writes it in its own transaction,
+> before `settings_changed`, with the administrator as the actor. The start of
+> each app compares the name in force with the name of the newest row, and
+> writes the row with the service as the actor where they differ, before any
+> other Audit Record of the start.
 
 The row holds the service's own fields, and no log format decides them. A
 table of encoders, keyed by format name, turns a row into a line, and it has

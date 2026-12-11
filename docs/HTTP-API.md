@@ -906,10 +906,12 @@ The startup stops when the schema is not at the latest revision.
 A schema change edits the first revision in place, so it adds no revision.
 A database with another schema can be at the latest revision, and the command
 does not change it. The startup compares each table and column with the ones
-the service needs, and it stops on a difference. To repair the database,
-remove it and make it again. For SQLite, delete the file. For PostgreSQL,
-drop the database and create it again. Then run the command. The new
-database holds no jobs. A database at a revision that this build does not
+the service needs, and it stops on a difference, such as no
+`audit_records.product_name` column. To repair the database, remove the
+database that `KATRA_DATABASE_URL` names and make it again. For SQLite, delete
+the file. For PostgreSQL, drop the database and create it again. You can also
+point `KATRA_DATABASE_URL` at a new database. Then run the command. The new
+database holds no jobs and no Audit Records. A database at a revision that this build does not
 hold, such as one from a later build, takes the same repair.
 
 #### The diagram reader step
@@ -1117,15 +1119,25 @@ the next line, with no restart. A line that the service writes before it reads
 the settings holds `Katra`. The `logger` field holds the Python module that
 wrote the line, for example `katra.api`, whatever the name is.
 
-An Audit Record's line is an OCSF event, not a line of these six fields. Its
-`metadata.product.name` and `metadata.product.vendor_name`, and each name of
-the service in it (`service.name`, `actor.app_name`, `src_endpoint.svc_name`),
-hold the display name too. So a save of a new name changes these fields on
+An Audit Record's line is an OCSF event, not a line of these six fields. Each
+record stores the display name in force at its write, in the column
+`product_name` of `audit_records`, and the chain hash covers it. Its line
+holds that name in `metadata.product.name` and `metadata.product.vendor_name`,
+and in each name of the service (`service.name`, `actor.app_name`,
+`src_endpoint.svc_name`). So a save of a new name changes these fields on
 each new audit line. Change each rule of a log system that filters on
-`metadata.product.name` at the same time as the name. A line in the log
-system keeps the product name that it had when the service wrote it. The
-Audit page export encodes each record again, so it names the product by the
-display name at the export.
+`metadata.product.name` at the same time as the name. The Audit page export
+encodes each record from the name that it stores. So the line in the log
+system and the export name the same product, also after a rename.
+
+A change of the display name in force writes a `brand_changed` Audit Record,
+with `detail` `{"old": ..., "new": ...}`, and the record stores the new
+name. A save of the Settings page writes it in the transaction of the save,
+before `settings_changed`, with the administrator as the actor. At each start,
+the service compares the name in force, which `KATRA_BRAND_NAME` in the
+process environment can set, with the name of the newest record. Where the two
+differ, it writes the record once, with the service as the actor. A store with
+no record writes none.
 
 Each request gets a new `request_id`, and each line that the request writes
 carries it. The service makes the ID and does not read one from the request.

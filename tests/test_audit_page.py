@@ -16,11 +16,12 @@ import pytest
 from sqlalchemy import select
 
 from katra.audit import ENCODERS, Actor, AuditEntry, stored_row
+from katra.brand import BRAND_NAME_VAR, DEFAULT_NAME
 from katra.frameworks import PACKAGES
 from katra.sql_store import audit_records as audit_records_table
 from tests import test_machine_accounts
 from tests.test_administration import act_as
-from tests.test_audit import ENTRY, tampered, written, written_at
+from tests.test_audit import ENTRY, renamed, tampered, written, written_at
 from tests.test_login import rows
 from tests.test_machine_accounts import SAME_ORIGIN
 from tests.test_webapp import tiers  # noqa: F401
@@ -246,6 +247,19 @@ class TestTheExport:
         ]
         assert lines[1]["unmapped"]["prev_hash"] == lines[0]["unmapped"]["hash"]
 
+    def test_the_export_names_the_product_of_each_record_at_its_write(self, web):
+        """A record from before a rename keeps the name before the rename."""
+        client, store = web
+        written(store, ENTRY)
+        renamed(store, "Acme Security")
+        written(store, ENTRY)
+        answer = client.get("/audit/export.jsonl", params={"event": "login"})
+        names = [
+            json.loads(line)["metadata"]["product"]["name"]
+            for line in answer.text.splitlines()
+        ]
+        assert names[-2:] == [DEFAULT_NAME, "Acme Security"]
+
     def test_the_export_gives_the_one_record_of_a_record_filter(self, web):
         client, store = web
         [row, _] = written(store, ENTRY, ENTRY)
@@ -346,3 +360,52 @@ class TestTheChainCheck:
             {"route": "/audit/check"},
             {"route": "/audit/check", "reason": "check-running"},
         ]
+
+
+class TestTheBrandChange:
+    """A change of the product name writes a ``brand_changed`` Audit Record
+    (#2734)."""
+
+    def changes(self, app) -> list[tuple[str, dict]]:
+        return [
+            (row.entry.actor.owner_id, dict(row.entry.detail))
+            for row in app.records()
+            if row.entry.event == "brand_changed"
+        ]
+
+    def test_a_save_of_a_new_name_writes_the_change_and_the_settings(self, tmp_path):
+        from tests.test_settings_save import App, save
+
+        app = App(tmp_path)
+        with app.client:
+            saved = save(app.client, {"brand.name": "Acme Security"})
+        assert saved.status_code == 200, saved.text
+        events = [
+            row.entry.event
+            for row in app.records()
+            if row.entry.event in ("brand_changed", "settings_changed")
+        ]
+        assert events == ["brand_changed", "settings_changed"]
+        [(owner_id, detail)] = self.changes(app)
+        assert owner_id is not None, "the administrator who saved"
+        assert detail == {"old": DEFAULT_NAME, "new": "Acme Security"}
+
+    def test_a_start_with_another_name_writes_one_change(self, tmp_path):
+        from tests.test_settings_save import App
+
+        app = App(tmp_path, **{BRAND_NAME_VAR: "Acme Security"})
+        written(app.store, ENTRY)
+        with app.client:
+            assert self.changes(app) == [
+                (None, {"old": DEFAULT_NAME, "new": "Acme Security"})
+            ]
+            # The writer and the cell read one name in force.
+            assert app.app.state.cell.brand.name == app.records()[-1].product
+
+    def test_a_start_with_the_default_name_writes_none(self, tmp_path):
+        from tests.test_settings_save import App
+
+        app = App(tmp_path)
+        written(app.store, ENTRY)
+        with app.client:
+            assert self.changes(app) == []

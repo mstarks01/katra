@@ -87,6 +87,7 @@ EXAMPLES: dict[AuditEvent, AuditEntry] = {
     "passkey_removed": _entry("passkey_removed", target="a1", passkey_id="p1"),
     "passkey_renamed": _entry("passkey_renamed", target="a1", passkey_id="p1"),
     "settings_changed": _entry("settings_changed", changes=["retention"]),
+    "brand_changed": _entry("brand_changed", old="Katra", new="Acme Security"),
     "account_created": _entry("account_created", target="b2", kind="person"),
     "api_key_created": _entry("api_key_created", target="b2", api_key_id="k1"),
     "api_key_revoked": _entry("api_key_revoked", target="b2", api_key_id="k1"),
@@ -148,6 +149,7 @@ def _line(entry: AuditEntry) -> dict[str, Any]:
     row = AuditRow(
         seq=1,
         time=datetime(2026, 12, 1, tzinfo=UTC),
+        product="Katra",
         entry=entry,
         prev_hash="0" * 64,
         hash="1" * 64,
@@ -253,6 +255,7 @@ def _hashed_fields(line: dict[str, Any]) -> dict[str, Any]:
     return {
         "seq": unmapped["seq"],
         "time": line["time_dt"],
+        "product_name": line["metadata"]["product"]["name"],
         "event": line["message"],
         "outcome": "allowed" if line["status"] == "Success" else "refused",
         "owner_id": user.get("uid"),
@@ -275,10 +278,11 @@ def test_the_chain_can_be_checked_from_the_exported_line_alone(event):
     entry = EXAMPLES[event]
     time = datetime(2026, 12, 1, tzinfo=UTC)
     prev_hash = "0" * 64
-    fields = audit_fields(7, time, entry)
+    fields = audit_fields(7, time, "Acme Security", entry)
     row = AuditRow(
         seq=7,
         time=time,
+        product="Acme Security",
         entry=entry,
         prev_hash=prev_hash,
         hash=chain_hash(prev_hash, fields),

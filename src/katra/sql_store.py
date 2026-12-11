@@ -623,6 +623,8 @@ audit_records = Table(
     METADATA,
     Column("seq", Integer, primary_key=True, autoincrement=False),
     Column("time", _UtcTime, nullable=False),
+    # The display name of the Brand in force at the write (ADR 0145).
+    Column("product_name", Text, nullable=False),
     Column("event", String(64), nullable=False),
     Column("outcome", String(16), nullable=False),
     Column("owner_id", String(64), index=True),
@@ -1878,8 +1880,9 @@ REMAKE: dict[Migrator, str] = {
         " a new database and migrates it"
     ),
     "the migration step": (
-        "remove the database (for SQLite, delete its file; for PostgreSQL, drop"
-        " the database and create it again), then run"
+        f"remove the database that {DATABASE_URL_VAR} names (for SQLite, delete"
+        " its file; for PostgreSQL, drop the database and create it again), or"
+        f" point {DATABASE_URL_VAR} at a new database, then run"
         " python -m katra.migrations"
     ),
 }

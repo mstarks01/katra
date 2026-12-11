@@ -22,7 +22,8 @@ from katra.audit import (
     chain_hash,
     emit,
 )
-from katra.brand import DEFAULT_BRAND, DEFAULT_NAME, Brand
+from katra.audit_records import name_records_from
+from katra.brand import BRAND_NAME_VAR, DEFAULT_BRAND, DEFAULT_NAME, Brand
 from katra.log_lines import JsonLines
 from katra.sql_store import audit_records as audit_records_table
 from tests.factories import memory_store
@@ -83,10 +84,9 @@ def test_the_line_is_an_ocsf_event_with_the_time_first(caplog):
     assert line["actor"]["user"]["uid"] == "a1"
 
 
-def test_the_line_names_the_brand_as_the_product_and_the_service():
-    """Each name of the service in an OCSF event is the display name of the
-    Brand that the app holds when the line is written, and the default name
-    before an app reads the settings."""
+def test_the_line_names_the_stored_product_as_the_product_and_the_service():
+    """Each name of the service in an OCSF event is the product name that the
+    row stores, whatever Brand the app holds when the line is encoded."""
     store = memory_store()
     swept = AuditEntry(event="audit_swept", outcome="allowed", actor=SERVICE)
     rows = written(store, ENTRY, swept)
@@ -95,7 +95,7 @@ def test_the_line_names_the_brand_as_the_product_and_the_service():
         log_lines.name_lines_from(lambda brand=brand: brand)
         login, sweep = (ENCODERS["ocsf"](row) for row in rows)
 
-        name = brand.name
+        name = DEFAULT_NAME
         assert login["metadata"]["product"] == {"name": name, "vendor_name": name}
         assert login["service"] == {"name": name}
         assert sweep["actor"] == {"app_name": name}
@@ -110,7 +110,7 @@ def test_the_writer_hashes_each_column_but_the_two_hashes():
 
     from katra.audit import audit_fields
 
-    hashed = audit_fields(1, datetime.now(UTC), ENTRY)
+    hashed = audit_fields(1, datetime.now(UTC), DEFAULT_NAME, ENTRY)
     assert set(hashed) == {column.name for column in audit_records_table.c} - {
         "prev_hash",
         "hash",
@@ -515,3 +515,134 @@ class TestTheSweepOfTheLifespan:
             return await store.account_tables.audit_records.audit_break() == 1
 
         swept_in_lifespan(store, {}, found)
+
+
+def settings_changed(actor: Actor = SERVICE) -> AuditEntry:
+    return AuditEntry(
+        event="settings_changed",
+        outcome="allowed",
+        actor=actor,
+        detail={"changes": {}},
+    )
+
+
+def renamed(store, name: str, actor: Actor = SERVICE) -> list:
+    """Save ``name`` as the stored display name, with its Audit Records."""
+    settings = store.settings
+    revision = asyncio.run(settings.revision())
+    _, rows = asyncio.run(
+        settings.save(revision, {BRAND_NAME_VAR: name}, entry=settings_changed(actor))
+    )
+    return rows
+
+
+def noted(store, **process_env: str) -> list:
+    """The rows that the start of an app with ``process_env`` writes."""
+    name_records_from(process_env)
+    return asyncio.run(store.account_tables.audit_records.note_brand())
+
+
+class TestTheProductName:
+    """Each Audit Record stores the product name in force at its write
+    (#2734)."""
+
+    def test_each_row_keeps_the_name_of_its_write_across_a_rename(self):
+        store = memory_store()
+        written(store, ENTRY)
+        renamed(store, "Acme Security")
+        written(store, ENTRY)
+
+        stored = [(row.event, row.product_name) for row in held(store)]
+        assert stored == [
+            ("login", DEFAULT_NAME),
+            ("brand_changed", "Acme Security"),
+            ("settings_changed", "Acme Security"),
+            ("login", "Acme Security"),
+        ]
+        assert checked(store, "page") == (None, [])
+
+    def test_a_changed_stored_name_breaks_the_chain_at_that_row(self):
+        store = memory_store()
+        written(store, ENTRY, ENTRY)
+        tampered(store, 1, product_name="Acme Security")
+        assert checked(store)[0] == 1
+
+    def test_the_line_at_the_write_and_the_stored_row_name_one_product(self, caplog):
+        """The line that the writer's rows give and the line of the row that
+        the table stores are one line, while the app holds another Brand."""
+        from katra.audit import stored_row
+
+        store = memory_store()
+        log_lines.name_lines_from(lambda: Brand("Other Name", None))
+        renamed(store, "Acme Security")
+        rows = written(store, ENTRY)
+        with caplog.at_level(logging.INFO, logger="katra.audit"):
+            emit(rows)
+        [record] = caplog.records
+        live = json.loads(JsonLines().format(record))
+
+        stored = ENCODERS["ocsf"](stored_row(held(store)[-1]._mapping))
+        assert live == json.loads(json.dumps(stored))
+        assert live["metadata"]["product"]["name"] == "Acme Security"
+
+    def test_the_process_environment_overrides_the_stored_name(self, monkeypatch):
+        monkeypatch.setenv(BRAND_NAME_VAR, "Env Name")
+        store = memory_store()
+        renamed(store, "Acme Security")
+        [row] = written(store, ENTRY)
+        assert row.product == "Env Name"
+
+    def test_a_refused_override_reads_as_the_default_and_writes_no_line(
+        self, monkeypatch, caplog
+    ):
+        monkeypatch.setenv(BRAND_NAME_VAR, "<b>Acme</b>")
+        store = memory_store()
+        with caplog.at_level(logging.ERROR, logger="katra.brand"):
+            [row] = written(store, ENTRY)
+        assert row.product == DEFAULT_NAME
+        assert caplog.records == []
+
+    def test_a_save_writes_the_change_before_its_settings_record(self):
+        store = memory_store()
+        admin = Actor(owner_id="a1", name="Ada")
+        rows = renamed(store, "Acme Security", admin)
+
+        assert [(row.entry.event, row.product) for row in rows] == [
+            ("brand_changed", "Acme Security"),
+            ("settings_changed", "Acme Security"),
+        ]
+        change = rows[0].entry
+        assert change.actor == admin
+        assert change.detail == {"old": DEFAULT_NAME, "new": "Acme Security"}
+
+    def test_a_save_that_keeps_the_name_writes_no_change(self):
+        store = memory_store()
+        renamed(store, "Acme Security")
+        rows = renamed(store, "Acme Security")
+        assert [row.entry.event for row in rows] == ["settings_changed"]
+
+    def test_a_save_under_an_override_writes_no_change(self, monkeypatch):
+        monkeypatch.setenv(BRAND_NAME_VAR, "Env Name")
+        store = memory_store()
+        rows = renamed(store, "Acme Security")
+        assert [row.entry.event for row in rows] == ["settings_changed"]
+
+    def test_a_start_with_another_name_writes_one_change(self):
+        store = memory_store()
+        written(store, ENTRY)
+
+        [row] = noted(store, **{BRAND_NAME_VAR: "Env Name"})
+        assert (row.entry.event, row.entry.actor, row.product) == (
+            "brand_changed",
+            SERVICE,
+            "Env Name",
+        )
+        assert row.entry.detail == {"old": DEFAULT_NAME, "new": "Env Name"}
+        assert noted(store, **{BRAND_NAME_VAR: "Env Name"}) == []
+        assert checked(store, "page") == (None, [])
+
+    def test_a_start_with_no_record_writes_none(self):
+        store = memory_store()
+        assert noted(store) == []
+        assert noted(store, **{BRAND_NAME_VAR: "Env Name"}) == []
+        assert held(store) == []

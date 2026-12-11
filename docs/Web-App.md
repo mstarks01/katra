@@ -1229,11 +1229,12 @@ account had at the event.
 
 **Export as JSON Lines** downloads each record of the filter, with no limit,
 as one OCSF 1.10.0 event on each line. It is the same event that the service
-writes to the log stream, but its product name is the display name of the
-deployment at the export, also for a record from before a rename. The
+writes to the log stream. Its product name is the name that the record
+stores: the display name in force when the service wrote the record. So a
+record from before a rename keeps the name before the rename. The
 `unmapped` part of each event holds the record number, `prev_hash` and `hash`,
 so another system can check the chain: each `hash` is the SHA-256 of the
-`prev_hash` and the fields of the record. The export ends at the newest record
+`prev_hash` and the fields of the record, the product name included. The export ends at the newest record
 when the request came, so a record written during the download is not in it.
 
 **Check the chain** checks each record from the oldest one. Each record must
@@ -1426,8 +1427,10 @@ and the parts of each section, and each setting names its part.
   decoded PNG, never the uploaded file. `/brand/logo` serves the stored PNG
   to any caller, as `image/png` with `nosniff`,
   `Content-Security-Policy: default-src 'none'`, and an ETag of its SHA-256.
-  `read_brand` in `src/katra/brand.py` is the one reader of the name and the
-  logo, and the cell holds its result.
+  `_stated_name` in `src/katra/brand.py` is the one reader of the name, and
+  `read_logo` is the one reader of the logo. `read_brand` calls both, and the
+  cell holds its result. The writer of each Audit Record reads the name
+  through `brand_name`, which calls `_stated_name` too.
   Each page shows the name in place of "Katra": the page titles, the
   sidebar link home, the login and sign-in pages, the not-ready and
   diagnostic pages, the banners and the help text. A template writes
@@ -1440,9 +1443,14 @@ and the parts of each section, and each setting names its part.
   page script and a string of the service's Python. It names each string that
   is not page text in `PRODUCT_NAME_SITES`. A page with no `data-brand` raises
   at `brandName()`.
-  Each log line names the display name in its `service` field, and each
-  audit line names it as the OCSF product
-  ([the HTTP API guide](HTTP-API.md#logs)).
+  Each log line names the display name in its `service` field. Each Audit
+  Record stores the display name in force at its write, and its audit line
+  names that name as the OCSF product
+  ([the HTTP API guide](HTTP-API.md#logs)). A change of the name in force
+  writes a `brand_changed` Audit Record ("Brand name changed") with the name
+  before and after. A save of the page writes it with the administrator as
+  the actor. A start with another `KATRA_BRAND_NAME` in the process
+  environment writes it with the service as the actor.
   A new passkey takes the display name as the name of its relying party, so
   the passkey dialog and the password manager show it. The RP ID stays the
   host of the Public Origin, so a rename does not change it and each passkey

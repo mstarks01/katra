@@ -34,8 +34,8 @@ from sqlalchemy import delete, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from katra.account_rows import Transaction, sql_tables
-from katra.audit import SERVICE, Actor, AuditEntry, AuditRow
-from katra.audit_records import append
+from katra.audit import SERVICE, Actor, AuditEntry, AuditRow, brand_changed
+from katra.audit_records import append, name_in_force
 from katra.brand import LOGO_ROW
 from katra.secret_key import (
     CIPHERTEXT_FIELD,
@@ -135,6 +135,11 @@ class SettingsRows:
     ) -> tuple[int, list[AuditRow]]:
         """Write ``changes`` and increase the revision, in one transaction,
         with the Audit Record ``entry``. Give the new revision and the rows.
+        Where the changes change the product name in force, a
+        ``brand_changed`` record with the actor of ``entry`` comes before
+        ``entry``, so each record of the save stores the new name and follows
+        the record of the change. A save with no ``entry`` writes no Audit
+        Record, also no ``brand_changed`` record.
 
         A text value writes a value, a ``bytes`` value writes a ciphertext,
         and ``None`` deletes the row. Empty ``changes`` write no row and keep
@@ -161,6 +166,7 @@ class SettingsRows:
             if head.settings_revision != revision:
                 raise SettingsConflict()
             if changes:
+                before = await name_in_force(connection)
                 install_values: dict[str, Any] = {"settings_revision": revision + 1}
                 for key_id in key_ids:
                     if head.secret_key_id is None:
@@ -185,7 +191,11 @@ class SettingsRows:
                     update(t.install).where(t.install.c.id == 1).values(install_values)
                 )
                 revision += 1
+                after = await name_in_force(connection)
                 if entry is not None:
+                    if after != before:
+                        change = brand_changed(before, after, entry.actor)
+                        audit.append(await append(connection, change))
                     audit.append(await append(connection, entry))
             if also is not None:
                 audit += await also(connection)
