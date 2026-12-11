@@ -1230,8 +1230,9 @@ account had at the event.
 **Export as JSON Lines** downloads each record of the filter, with no limit,
 as one OCSF 1.10.0 event on each line. It is the same event that the service
 writes to the log stream, but its product name is the display name of the
-deployment at the export, also for a record from before a rename. The `unmapped` part of each event holds the record
-number, `prev_hash` and `hash`, so another system can check the chain: each
+deployment at the export, also for a record from before a rename. The
+`unmapped` part of each event holds the record number, `prev_hash` and `hash`,
+so another system can check the chain: each
 `hash` is the SHA-256 of the `prev_hash` and the fields of the record. The
 export ends at the newest record when the request came, so a record written
 during the download is not in it.

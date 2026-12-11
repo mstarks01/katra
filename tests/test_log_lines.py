@@ -19,11 +19,10 @@ from fastapi.testclient import TestClient
 
 from katra.brand import BRAND_NAME_VAR, DEFAULT_NAME
 from katra.log_lines import LOG_CONFIG, JsonLines
-from tests import test_settings_save
 from tests.factories import TOKENS, StubPipelineRunner, memory_store
 from tests.source_tree import REPO_ROOT
 from tests.test_api import IssuerVerifier, auth, make_client, submission
-from tests.test_settings_save import App, hand_written, save
+from tests.test_settings_save import App, hand_written, save, v1_app
 from tests.test_webapp import (  # noqa: F401
     LOOPBACK,
     run_to_completion,
@@ -257,7 +256,7 @@ def test_a_new_revision_changes_the_name_of_the_next_v1_line(
 ):
     """``/v1`` reads the name of each newer settings revision, with no
     restart, and the ``logger`` field keeps the module path."""
-    app, store = test_settings_save.TestTheV1Revision().app(
+    app, store = v1_app(
         tmp_path, monkeypatch, hand_written(**{BRAND_NAME_VAR: "Acme Security"})
     )
 

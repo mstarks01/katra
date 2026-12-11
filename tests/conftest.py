@@ -18,7 +18,6 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 
 from katra import log_lines
 from katra.audit import ENCODERS, AuditRow
-from katra.brand import DEFAULT_BRAND
 from katra.config_files import SETTINGS_DIR_VAR, refused_var, retired_settings
 from katra.offline import OFFLINE_ENV
 from katra.vendors import VENDORS
@@ -229,7 +228,7 @@ def _lines_name_the_default_brand(monkeypatch: pytest.MonkeyPatch) -> None:
     """Start each test with the log lines on the default Brand. An app that a
     test builds names the lines from its own cell, and that cell must not
     reach the next test."""
-    monkeypatch.setattr(log_lines, "_brand", lambda: DEFAULT_BRAND)
+    monkeypatch.setattr(log_lines, "_brand", log_lines._default_brand)
 
 
 @pytest.fixture(autouse=True)
