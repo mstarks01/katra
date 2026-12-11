@@ -169,12 +169,13 @@ class Refusal:
 
 
 class Built(Protocol):
-    """What a build of the test Deployment gives: the tiers that it read, and
-    the error that stopped it, or ``None``. A build with no error read its
-    tiers."""
+    """What a build of the test Deployment gives: the tiers and the sampling
+    that it loaded, and the error that stopped it, or ``None``. A build with
+    no error loaded its tiers: :func:`~webapp.cell.build_startup` is the one
+    build."""
 
     @property
-    def tiers(self) -> LoadedTiers | None: ...
+    def loaded(self) -> LoadedTiers | None: ...
 
     @property
     def error(self) -> ConfigError | None: ...
@@ -646,12 +647,12 @@ async def _check(
     built = await asyncio.to_thread(build, env)
     if built.error is not None:
         return SaveRefused((_refusal_of(built.error),))
-    tiers = built.tiers
-    assert tiers is not None, "a build with no error read its tiers"
+    loaded = built.loaded
+    assert loaded is not None, "a build with no error loaded its tiers"
     # The answer can read a vendor's list of models, so a thread asks.
-    if refusal := await asyncio.to_thread(_image_refusal, tiers.config):
+    if refusal := await asyncio.to_thread(_image_refusal, loaded.config):
         return SaveRefused((refusal,))
-    unused = _unused_keys(tiers.config)
+    unused = _unused_keys(loaded.config)
     kept = frozenset(var for var in plan.secrets if var not in unused)
     if dropped := [
         key

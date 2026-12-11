@@ -290,7 +290,7 @@ class TestTheDiagnostic:
 
     def test_a_variable_shows_its_presence_never_its_value(self, tiers):  # noqa: F811
         error = ProviderAuthError("vendor 'vertex' needs KATRA_VERTEX_PROJECT")
-        startup = replace(not_built(error), tiers=tiers)
+        startup = replace(not_built(error), loaded=tiers)
         page = diagnostic_page(
             startup, {"KATRA_VERTEX_LOCATION": "secret-place"}, DEFAULT_BRAND
         ).html

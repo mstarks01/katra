@@ -108,7 +108,7 @@ def broken(tiers) -> Startup:
     return Startup(
         settings=None,
         carried_frameworks=(),
-        tiers=tiers,
+        loaded=tiers,
         error=ConfigError("no model"),
     )
 

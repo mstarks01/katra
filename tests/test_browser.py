@@ -12935,7 +12935,7 @@ def image_form(browser, tiers, monkeypatch):
         Startup(
             settings=stub_settings(images=reader),
             carried_frameworks=CARRIED,
-            tiers=tiers,
+            loaded=tiers,
             error=None,
         )
     )

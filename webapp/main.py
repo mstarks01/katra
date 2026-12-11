@@ -710,8 +710,8 @@ def diagnostic_page(
         # names none: a guess would reinstate the privileged default that the
         # config does not ship.
         vendors=""
-        if state.tiers is None
-        else _vendor_sections(state.tiers.config, env),
+        if state.loaded is None
+        else _vendor_sections(state.loaded.config, env),
         workspace_style=WORKSPACE_STYLE,
         sidebar=SIDEBAR,
         theme=THEME_SCRIPT,

@@ -561,11 +561,12 @@ def test_a_certified_run_puts_the_note_on_the_rows_of_its_selection():
     app = create_app(startup_for(tiers), Workspace(store=store))
     client = TestClient(app, base_url=LOOPBACK)
 
-    noted = {key for key, row in rows_of(client).items() if row["note"]}
+    rows = rows_of(client)
+    noted = {key for key, row in rows.items() if row["note"]}
 
     assert tier_setting_key("strong", "model") in noted
     assert sampling_key("strong", "temperature") in noted
-    assert {row["note"] for row in rows_of(client).values()} == {
+    assert {row["note"] for row in rows.values()} == {
         "",
         UNCERTIFIED_NOTE,
     }

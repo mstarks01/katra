@@ -117,7 +117,7 @@ class Images(OpenClient):
         self.startup = Startup(
             settings=stub_settings(images=reader if reads_images else MODEL_OFF),
             carried_frameworks=CARRIED,
-            tiers=tiers,
+            loaded=tiers,
             error=None,
         )
         app = create_app(self.startup, workspace=Workspace(store=self.store))

@@ -162,7 +162,7 @@ def startup_for(tiers, runner=None, catalog: bool = False) -> Startup:
     return Startup(
         settings=stub_settings(runner, catalog),
         carried_frameworks=CARRIED,
-        tiers=tiers,
+        loaded=tiers,
         error=None,
     )
 
@@ -179,7 +179,7 @@ def broken_client(tiers):
     startup = Startup(
         settings=None,
         carried_frameworks=(),
-        tiers=tiers,
+        loaded=tiers,
         error=ProviderAuthError(
             "vendor 'vertex' needs KATRA_VERTEX_PROJECT; it is unset or empty"
         ),
@@ -753,7 +753,7 @@ def test_a_framework_this_install_does_not_carry_is_refused(tiers):
             Startup(
                 settings=stub_settings(),
                 carried_frameworks=(narrow,),
-                tiers=tiers,
+                loaded=tiers,
                 error=None,
             )
         ),
@@ -1874,7 +1874,7 @@ def test_a_config_error_spelling_the_placeholder_is_not_substituted(tiers):
         Startup(
             settings=None,
             carried_frameworks=(),
-            tiers=tiers,
+            loaded=tiers,
             error=ConfigError("__CSP_NONCE__"),
         ),
         {},
@@ -2812,7 +2812,7 @@ def test_a_run_whose_runner_cannot_be_built_names_the_setting(tiers, caplog):
     startup = Startup(
         settings=replace(stub_settings(), runner_for=unconfigured),
         carried_frameworks=CARRIED,
-        tiers=tiers,
+        loaded=tiers,
         error=None,
     )
     client = TestClient(create_app(startup), base_url=LOOPBACK)

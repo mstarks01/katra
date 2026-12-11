@@ -260,11 +260,11 @@ class DeploymentSettings:
         sampling that the cell holds now. Only a caller whose role holds
         ``work.read_any``, the permission to read the job of each owner, gets
         one; each other caller, and a cell with no model tiers, gets none."""
-        tiers = self._cell.startup.tiers
-        if "work.read_any" not in held(role) or tiers is None:
+        loaded = self._cell.startup.loaded
+        if "work.read_any" not in held(role) or loaded is None:
             return frozenset()
         newest = await self._store.newest_certification()
-        return warned_keys(newest, tiers.config, tiers.sampling)
+        return warned_keys(newest, loaded.config, loaded.sampling)
 
     async def check(self, save: Save, role: Role) -> CheckOutcome:
         """Run the check of ``save`` and give the effects of its changes
@@ -367,12 +367,12 @@ class DeploymentSettings:
         The mode is ``None`` where the saved settings declare none, and the
         test does not run where the saved settings did not load."""
         cell = self._cell
-        tiers = cell.startup.tiers
-        if tiers is None:
+        loaded = cell.startup.loaded
+        if loaded is None:
             return "not_loaded"
         mode: CredentialMode | None = None
         with suppress(ValueError):
-            mode = tiers.config.credential_mode(vendor)
+            mode = loaded.config.credential_mode(vendor)
         return await check_access(vendor, cell.env, mode, client)
 
     async def page_data(self, role: Role) -> dict[str, Any]:

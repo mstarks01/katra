@@ -228,8 +228,9 @@ class Startup:
 
     settings: Settings | None
     carried_frameworks: tuple[FrameworkName, ...]
-    #: The tiers of the Deployment, or ``None`` where its config did not load.
-    tiers: LoadedTiers | None
+    #: The tiers and the sampling that the Deployment loaded, or ``None``
+    #: where its config did not load.
+    loaded: LoadedTiers | None
     error: ConfigError | None
 
     def current(self, store: WorkStore, audiences: Restrictions) -> Current | None:
@@ -284,15 +285,15 @@ def build_startup(env: Mapping[str, str]) -> Startup:
     The bounds a job is held to are the deployment's own: the same source
     limits, budget and deadline ``/v1`` enforces.
     """
-    tiers = None
+    loaded = None
     try:
         deployment = Deployment.from_env(env)
-        tiers = LoadedTiers.of(deployment)
+        loaded = LoadedTiers.of(deployment)
         deployment.runner(deployment.carried_frameworks)
         images = image_upload(deployment)
     except ConfigError as exc:
         logger.error("the Deployment did not build: %s", exc)
-        return replace(not_built(exc), tiers=tiers)
+        return replace(not_built(exc), loaded=loaded)
     return Startup(
         settings=Settings(
             runner_for=deployment.runner,
@@ -308,7 +309,7 @@ def build_startup(env: Mapping[str, str]) -> Startup:
             gate=deployment.gate,
         ),
         carried_frameworks=deployment.carried_frameworks,
-        tiers=tiers,
+        loaded=loaded,
         error=None,
     )
 
@@ -338,4 +339,4 @@ def image_upload(deployment: Deployment) -> ImageModel | ImagesOff:
 
 def not_built(error: ConfigError | None) -> Startup:
     """The start state of a cell that holds no Deployment."""
-    return Startup(settings=None, carried_frameworks=(), tiers=None, error=error)
+    return Startup(settings=None, carried_frameworks=(), loaded=None, error=error)
