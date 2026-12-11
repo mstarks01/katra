@@ -31,7 +31,8 @@ from tests.test_webapp_cell import broken
 from tests.test_webapp_questions import app_for, start
 from webapp.cell import not_built
 from webapp.login import SESSION_COOKIE
-from webapp.main import create_app, diagnostic_page
+from webapp.main import create_app
+from webapp.not_ready_page import diagnostic_page
 from webapp.settings_page import (
     REVIEW_INDEPENDENCE_KEY,
     row_path,

@@ -386,7 +386,7 @@ def test_a_run_that_names_an_earlier_run_is_refused_what_it_cannot_read(tiers):
 
 
 def test_load_example_serves_the_same_file_the_examples_run(client):
-    from webapp.main import SAMPLE
+    from webapp.workspace import SAMPLE
 
     response = client.get("/example")
     assert response.status_code == 200
@@ -637,24 +637,23 @@ def test_the_offline_lanes_tables_cover_the_whole_registry():
     )
 
 
-def test_a_framework_box_carries_the_category_table_of_its_package():
+def test_a_framework_box_carries_the_category_table_of_its_package(client):
     """The form's box of a package with element categories carries the
     package's table in ``data-element-categories``, and no other box does."""
     from katra.frameworks import PACKAGES
-    from webapp.main import _categories_json, _framework_fields
+    from webapp.workspace import categories_json
 
-    names = sorted(PACKAGES)
     marked = {
         name: json.loads(html.unescape(value))
         for name, value in re.findall(
             r'value="([^"]+)" data-element-categories="([^"]*)">',
-            _framework_fields(names),
+            client.get("/").text,
         )
     }
 
     assert marked == {
-        name: json.loads(json.dumps(_categories_json(table)))
-        for name in names
+        name: json.loads(json.dumps(categories_json(table)))
+        for name in CARRIED
         if (table := PACKAGES[name].element_categories) is not None
     }
 
@@ -686,13 +685,12 @@ def test_a_package_that_declares_an_option_gets_a_control_for_it(client):
     whichever package declares a closed-set option rather than of one by name.
     """
     from katra.frameworks import package_for
-    from webapp.main import _option_fields
 
     page = client.get("/").text
     for name in CARRIED:
-        for field, annotation in _option_fields(name):
+        for field, spec in package_for(name).options.model_fields.items():
             assert f'data-framework="{name}" data-option="{field}"' in page
-            for choice in get_args(annotation):
+            for choice in get_args(spec.annotation):
                 assert f'<option value="{json.dumps(choice)}">' in page
         assert package_for(name).options is not None
 
@@ -846,10 +844,10 @@ def test_a_refused_selection_leaves_the_gate_open_for_the_next_submitter(client)
 
 def test_an_option_that_is_not_a_closed_set_fails_loudly(client):
     """A control that cannot be filled in is a defect, not a blank field."""
-    from webapp.main import _option_control
+    from webapp.workspace import option_control
 
     with pytest.raises(RuntimeError, match="closed set"):
-        _option_control("stride", "budget", int)
+        option_control("stride", "budget", int)
 
 
 def test_the_workspace_deletes_the_oldest_finished_job_and_stays_bounded(tiers):
@@ -1078,7 +1076,7 @@ def test_the_diagnostic_reports_the_client_library_a_vendor_needs():
     reads the registry to avoid.
     """
     from katra.model_tiers import load_model_tiers
-    from webapp.main import _vendor_sections
+    from webapp.not_ready_page import vendor_sections
 
     tiers = load_model_tiers(
         PROJECT_ROOT / "config" / "model_tiers.toml",
@@ -1090,7 +1088,7 @@ def test_the_diagnostic_reports_the_client_library_a_vendor_needs():
             "KATRA_MODEL_CREDENTIALS_BEDROCK": "api_key",
         },
     )
-    section = _vendor_sections(tiers, env={})
+    section = vendor_sections(tiers, env={})
     assert "KATRA_BEDROCK_REGION" in section
     assert "boto3" in section
     assert "katra[bedrock]" in section
@@ -1113,7 +1111,7 @@ def test_the_diagnostic_reports_the_vendors_the_build_actually_binds():
     from katra.model_tiers import load_model_tiers
     from katra.resilience import load_resilience
     from katra.sampling import load_sampling
-    from webapp.main import _vendor_sections
+    from webapp.not_ready_page import vendor_sections
 
     env = {
         "KATRA_MODEL_BASE_VENDOR": "anthropic",
@@ -1137,7 +1135,7 @@ def test_the_diagnostic_reports_the_vendors_the_build_actually_binds():
     )
     built = {tiers.tiers[tier].vendor for tier in adapters}
 
-    section = _vendor_sections(tiers, env=env)
+    section = vendor_sections(tiers, env=env)
     reported = {vendor for vendor in ("anthropic", "bedrock") if vendor in section}
 
     assert built == reported == {"anthropic"}
@@ -1147,7 +1145,7 @@ def test_the_diagnostic_reports_the_vendors_the_build_actually_binds():
 def test_the_diagnostic_names_no_library_for_a_vendor_that_needs_none():
     """An empty statement reads as a missing one, so there is no row at all."""
     from katra.model_tiers import load_model_tiers
-    from webapp.main import _vendor_sections
+    from webapp.not_ready_page import vendor_sections
 
     tiers = load_model_tiers(
         PROJECT_ROOT / "config" / "model_tiers.toml",
@@ -1158,7 +1156,7 @@ def test_the_diagnostic_names_no_library_for_a_vendor_that_needs_none():
             "KATRA_MODEL_STRONG_MODEL": "claude-opus-5",
         },
     )
-    assert "pip install" not in _vendor_sections(tiers, env={})
+    assert "pip install" not in vendor_sections(tiers, env={})
 
 
 def test_the_diagnostic_never_prints_a_credential_value(broken_client, monkeypatch):
@@ -1752,9 +1750,8 @@ def test_the_form_page_javascript_parses():
     if node is None:
         pytest.skip("no node on PATH to parse the form's script block")
 
-    from webapp.main import _FORM_PAGE
-
-    body = _FORM_PAGE.split('<script nonce="__CSP_NONCE__">')[-1].split("</script>")[0]
+    form_page = (PROJECT_ROOT / "webapp" / "workspace.html").read_text(encoding="utf-8")
+    body = form_page.split('<script nonce="__CSP_NONCE__">')[-1].split("</script>")[0]
     with tempfile.NamedTemporaryFile("w", suffix=".js") as handle:
         handle.write(body)
         handle.flush()
@@ -1868,7 +1865,7 @@ def test_a_config_error_spelling_the_placeholder_is_not_substituted(tiers):
     come back as those characters rather than become a live nonce.
     """
     from katra import ConfigError
-    from webapp.main import diagnostic_page
+    from webapp.not_ready_page import diagnostic_page
 
     page = diagnostic_page(
         Startup(
@@ -1939,7 +1936,7 @@ PAGE_SCRIPTS = {
         "review_queue.js",
         "review_finding.js",
     ),
-    "webapp/main.py": (
+    "webapp/workspace.py": (
         "dom.js",
         "sidebar.js",
         "service_answer.js",
@@ -1957,6 +1954,7 @@ PAGE_SCRIPTS = {
         "form_diagrams.js",
         "first_run.js",
     ),
+    "webapp/not_ready_page.py": ("sidebar.js", "service_answer.js"),
     "webapp/deployment_settings.py": (
         "dom.js",
         "sidebar.js",
@@ -2644,7 +2642,7 @@ def test_the_shared_modules_load_before_the_page_script_that_draws_the_list():
     """
     served = [
         re.findall(r'"(\w+\.js)"', block)
-        for module in ("report_page.py", "main.py")
+        for module in ("report_page.py", "workspace.py")
         for block in re.findall(
             r"client_scripts\(([^)]*)\)",
             (PROJECT_ROOT / "webapp" / module).read_text(encoding="utf-8"),
