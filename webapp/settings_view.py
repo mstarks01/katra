@@ -384,6 +384,7 @@ def _logo_page_row(stored: StoredSettings) -> dict[str, Any]:
     logo = read_logo(stored.logo)
     return {
         "key": LOGO_ROW,
+        "anchor": row_anchor(LOGO_ROW),
         "section": PARTS["brand"].section,
         "part": "brand",
         "label": "Logo",
