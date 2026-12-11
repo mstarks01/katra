@@ -7,8 +7,9 @@ is the settings row :data:`LOGO_ROW` of the job store. It holds the base64 of
 the PNG that the image decoder writes (ADR 0167), never the uploaded bytes,
 and the process environment does not set it.
 
-:func:`read_brand` is **the one reader of the two values**. Each build of a
-settings revision calls it, and the app holds its :class:`Brand`. Each other
+:func:`read_brand` is **the one reader of the two values**: it reads the name
+through :func:`_stated_name` and the logo through :func:`read_logo`. Each build
+of a settings revision calls it, and the app holds its :class:`Brand`. Each other
 reader of the name or the logo reads that :class:`Brand`. The writer of each
 Audit Record is the one exception. It reads the name in its own transaction
 through :func:`brand_name`, the rule of the name that :func:`read_brand`
@@ -265,7 +266,8 @@ def logo_value(logo: Logo) -> str:
 def read_brand(env: Mapping[str, str], logo: str | None) -> Brand:
     """The brand of the settings ``env`` and of the stored logo row ``logo``.
 
-    **The one reader of the brand.** The name is the trimmed value of
+    **The one reader of the brand**, through :func:`_stated_name` and
+    :func:`read_logo`. The name is the trimmed value of
     :data:`BRAND_NAME_VAR`, or :data:`DEFAULT_NAME` where it is unset, empty
     or refused by :func:`name_refusal`. The logo is the PNG of the row, or
     ``None`` where no row is stored or the row does not hold a PNG. A refused
