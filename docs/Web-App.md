@@ -1645,7 +1645,8 @@ repeats the value.
 
 When the check passes, a confirmation lists each change with its value now and
 its value after the save. A key and the logo show only "saved", "replaced" or
-"deleted".
+"deleted". The confirmation says that the changes save together, or none of
+them saves.
 The server computes the effects of the changes, and the confirmation shows
 only those effects:
 

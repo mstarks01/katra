@@ -36,7 +36,7 @@ const saveFlow = (() => {
     const deletes = checked.deletions.length > 0;
     return confirmAction({
       title: items.length === 1 ? "Save 1 change?" : `Save ${items.length} changes?`,
-      body: "Each change shows its value now and its value after the save.",
+      body: "Each change shows its value now and its value after the save. The changes save together, or none of them saves.",
       details: [h("ul", { class: "save-changes-list" }, items),
         deletes ? h("ul", { class: "save-deletions" }, checked.deletions.map((item) => h("li", { class: "warning" }, item.words))) : null].filter(Boolean),
       checks: checked.deletions.map((item) => `Delete the saved ${item.label}`),
