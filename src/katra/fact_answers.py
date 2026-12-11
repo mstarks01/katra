@@ -69,9 +69,9 @@ from katra.assertions import (
 from katra.capabilities import CAPABILITIES
 from katra.characters import (
     REFUSED_CHARACTER_KINDS,
+    as_plain_name,
     plain_name,
     quotable,
-    refused_in_a_name,
 )
 from katra.claims import (
     UNKNOWN_KEY_FIELDS,
@@ -506,16 +506,16 @@ def _phrase(value: str) -> str:
     A submission's key admits only a :func:`~katra.characters.quotable`
     subject, and this returns it unchanged. An answer read back under
     :data:`STORED` keeps the subject it holds, which an earlier rule admitted.
-    This folds such a value's line breaks into spaces, drops each character
-    that :func:`~katra.characters.refused_in_a_name` refuses, and writes each
-    double quote as a single quote, so the line says what its key says.
+    This folds each run of white space in such a value into one space, takes
+    out each character that a plain name refuses
+    (:func:`~katra.characters.as_plain_name`), and writes each double quote as
+    a single quote, so the line says what its key says.
     """
     if quotable(value):
         return value
     return "".join(
         "'" if '"' in normalize(char) else char
-        for char in " ".join(value.split())
-        if not refused_in_a_name(char)
+        for char in as_plain_name(" ".join(value.split()))
     )
 
 

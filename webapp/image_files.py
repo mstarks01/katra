@@ -157,8 +157,9 @@ async def _image_bytes(upload: _ImageUpload) -> bytes | Response:
 
 class _ReadingBody(BaseModel):
     """The body of an edit and of a confirm: the edited typed DFD. The
-    reading's own rules refuse an emoji, a reference that names no item and a
-    value outside its closed set. The store ignores the ``origin`` of each
+    reading's own rules refuse a text that is not a plain name
+    (:func:`~katra.characters.plain_name`), a reference that names no item
+    and a value outside its closed set. The store ignores the ``origin`` of each
     item and decides it (:func:`~katra.reading_origins.decided_origins`)."""
 
     model_config = ConfigDict(extra="forbid")

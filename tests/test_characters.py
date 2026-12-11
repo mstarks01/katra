@@ -26,6 +26,7 @@ from katra.characters import (
     PREPENDED_CONCATENATION_MARKS,
     SHOWN_AS_CODE_POINT,
     VARIATION_SELECTORS,
+    as_plain_name,
     carries_line_break,
     free_text_character_fault,
     plain_name,
@@ -461,3 +462,31 @@ def test_each_entry_refuses_each_character_that_a_report_shows():
             admitted.append(("free text", f"U+{ord(char):04X}"))
 
     assert admitted == []
+
+
+def test_the_removal_leaves_a_plain_name_of_every_code_point():
+    """Each code point between two letters: the text with the refused
+    characters taken out is a plain name, and it keeps each character that a
+    plain name admits."""
+    for char in map(chr, range(sys.maxunicode + 1)):
+        text = f"a{char}b"
+        plain = as_plain_name(text)
+        assert plain_name(plain) == plain
+        if not (refused_in_a_name(char) or carries_line_break(text)):
+            assert plain == text
+
+
+@pytest.mark.parametrize(
+    ("text", "plain"),
+    [
+        ("Key\tvault", "Key vault"),
+        ("keys\nand\r\nsecrets", "keys and secrets"),
+        ("Doc\u2028v2\u2029", "Doc v2"),
+        ("Vault\ufe0f", "Vault"),
+        ("Va\u202eult\u200b\x01", "Vault"),
+        ("Postgres  16 \u00a9", "Postgres  16 \u00a9"),
+    ],
+    ids=["tab", "newlines", "separators", "stray-selector", "format", "plain"],
+)
+def test_the_removal_spaces_each_break_and_tab_and_drops_the_rest(text, plain):
+    assert as_plain_name(text) == plain

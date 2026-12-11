@@ -190,6 +190,33 @@ def test_a_subject_an_answer_cannot_quote_still_meets_the_address_rule(subject):
     assert "web address" in problems.problems[1].message
 
 
+@pytest.mark.parametrize(
+    "subject",
+    ["Is the admin\u200b API exposed?", "Is the admin API exposed? \U0001f512"],
+    ids=["invisible", "emoji"],
+)
+def test_the_re_ask_names_each_kind_of_character_that_a_quote_refuses(subject):
+    """The re-ask tells the model each kind of character that the quote
+    check refuses, the invisible and the emoji kinds among them."""
+    ruling = sample_ruling(
+        "S-01",
+        verdict=ProposedVerdict(
+            reason="unsettled", related_unknowns=[UnknownRef(subject=subject)]
+        ),
+    )
+
+    problems = review_issues(
+        [sample_draft("S-01")], [ruling], valid_model(), {}, ruled_in=()
+    )
+
+    [problem] = problems.problems
+    assert problem.message == (
+        "claim 'S-01' states a subject that an answer's line cannot quote:"
+        " write the question on one line, with no double quote and no control,"
+        " formatting, invisible or emoji character"
+    )
+
+
 def test_an_invalid_entry_with_an_address_in_its_title_fails_the_batch():
     """An entry that fails its own schema keeps its title for a dropped-claim
     mark, so the rule reads that title too, and names it at the place the

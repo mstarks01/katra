@@ -599,18 +599,34 @@ class TestTheReview:
             expected
         )
 
-    def test_an_emoji_is_refused_by_the_server_with_its_reason(self, images):
+    #: The refusal of a character that a plain name refuses.
+    REFUSED = "carries a control, formatting, invisible or emoji character"
+
+    @pytest.mark.parametrize(
+        ("field", "text", "reason"),
+        [
+            ("technology", "Chrome \U0001f600", REFUSED),
+            ("technology", "Chrome\ufe0f", REFUSED),
+            ("name", "Web\tbrowser", REFUSED),
+            ("data", "Orders\nand keys", "carries a line break"),
+        ],
+        ids=["emoji", "stray-selector", "tab", "newline"],
+    )
+    def test_a_text_that_is_no_plain_name_is_refused_with_its_reason(
+        self, images, field, text, reason
+    ):
         added = images.read_upload()
         draft = added["reading"]
         dfd = copy.deepcopy(draft["dfd"])
-        dfd["elements"][0]["technology"] = "Chrome \U0001f600"
+        items = dfd["data_flows" if field == "data" else "elements"]
+        items[0][field] = text
         for send in (images.client.put, images.client.post):
             url = images.reading_url(added["id"], draft["id"])
             if send == images.client.post:
                 url += "/confirm"
             refused = send(url, json={"dfd": dfd}, headers=SAME_ORIGIN)
             assert refused.status_code == 400
-            assert "emoji" in refused.json()["message"]
+            assert reason in refused.json()["message"]
         assert images.readings(added["id"])[0]["dfd"] == added["reading"]["dfd"]
 
     def test_a_confirm_with_an_open_end_is_refused_with_its_reason(self, images):
