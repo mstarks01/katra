@@ -3,7 +3,6 @@
   // deliberately: with no innerHTML path there is nothing to forget to call.
   let current = null;
 
-
   function fill(item) {
     current = item;
     if (item.done) {

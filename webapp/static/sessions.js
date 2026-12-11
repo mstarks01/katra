@@ -9,7 +9,6 @@
   const when = (iso) => new Date(iso).toLocaleString();
   let ownerId = "";
 
-
   // Send an end, and name the refusal or the count.
   const end = async (path, done) => {
     show("sessions-problem", "");

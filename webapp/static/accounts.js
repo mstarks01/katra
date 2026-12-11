@@ -111,7 +111,7 @@
     const used = key.last_used_at ? `last use ${day(key.last_used_at)}` : "never used";
     line.append(h("code", {}, key.label), " ");
     const expiry = key.expired ? `expired ${day(key.expires_at)}` : `expires ${day(key.expires_at)}`;
-    const state = key.expired ? "expired" : key.expiring ? "expiring" : "";
+    const state = key.expired ? "expired" : key.expiring ? "expiring" : null;
     line.append(h("span", { class: state }, expiry));
     line.append(`, ${used} `, button("Revoke", () => revokeKey(key), "danger"));
     return line;

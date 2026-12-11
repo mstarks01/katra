@@ -336,7 +336,6 @@ async function openSubmit() {
 // markup. Every builder below writes its own elements and puts the case's own
 // words inside them, so a sentence spelling a tag arrives as those characters.
 
-
 function sourceBlock(block, named) {
   const card = h("div", { class: "card" });
   // The section above already names a lone source. A second source is a

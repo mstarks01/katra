@@ -66,9 +66,7 @@
       ways.append(row);
       principal.passkeys.forEach((passkey) => {
         const line = h("div", { class: "row" });
-        const remove = h("button", { class: "danger" }, "Remove");
-        remove.type = "button";
-        remove.addEventListener("click", async () => {
+        const remove = button("Remove", async () => {
           const sure = await confirmAction({
             title: `Remove the passkey “${passkey.name}”?`,
             body: "The passkey no longer logs in to this account, and each session that it started ends.",
@@ -76,7 +74,7 @@
           });
           const remove = () => write("DELETE", `passkeys/${encodeURIComponent(passkey.id)}`, undefined, "ways-problem", remove);
           if (sure) await remove();
-        });
+        }, "danger");
         line.append(h("span", {}, `Passkey: ${passkey.name}`),
           h("span", { class: "muted" }, `made ${day(passkey.created_at)}, last use ${day(passkey.last_used_at)}`),
           remove);
@@ -102,9 +100,7 @@
     codes.replaceChildren();
     account.link_codes.forEach((code) => {
       const line = h("div", { class: "row" });
-      const revoke = h("button", { class: "danger" }, "Revoke");
-      revoke.type = "button";
-      revoke.addEventListener("click", async () => {
+      const revoke = button("Revoke", async () => {
         const sure = await confirmAction({
           title: "Revoke the Link Code?",
           body: "The Link Code stops working.",
@@ -112,7 +108,7 @@
         });
         const revoke = () => write("DELETE", `link-codes/${encodeURIComponent(code.id)}`, undefined, "link-problem", revoke);
         if (sure) await revoke();
-      });
+      }, "danger");
       line.append(h("span", {}, `Open Link Code, made by ${code.made_by ?? "no account"}`
         + ` on ${day(code.created_at)}, expires ${day(code.expires_at)}`), revoke);
       codes.append(line);

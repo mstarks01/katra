@@ -8,7 +8,6 @@
   const day = (iso) => (iso ? new Date(iso).toLocaleDateString() : "never");
   let account = null;
 
-
   // The answer to a write: an old login offers the passkey confirm, and any
   // other refusal shows its message. Whether the write went through.
   const accepted = async (answer) => {

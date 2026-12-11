@@ -44,7 +44,6 @@ const SAVE_LABEL = "Check and save";
 // The message where a request got no answer from the app.
 const NO_APP_ANSWER = "The app did not answer. Check that it runs, then try again.";
 
-
 const hint = (...text) => h("small", { class: "hint" }, ...text);
 const rowOf = (key) => SETTINGS.rows.find((row) => row.key === key);
 const editable = (row) => row.mark === "changes" && row.source !== "process" && !row.secret;

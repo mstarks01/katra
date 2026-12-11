@@ -2030,9 +2030,14 @@ PAGE_SCRIPTS = {
     "webapp/page.py": "theme.js",
     "webapp/offline_sitting.py": ("dom.js", "offline_sitting.js"),
     "webapp/report_view.html": (
+        "dom.js",
         "sidebar.js",
         "service_answer.js",
+        "passkey.js",
+        "recent_login.js",
         "answer_editor.js",
+        "question_list.js",
+        "model_diagram.js",
         "report_view.js",
     ),
 }

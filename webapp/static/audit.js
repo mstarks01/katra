@@ -88,7 +88,7 @@
       seq,
       h("td", {}, new Date(row.time).toLocaleString()),
       h("td", {}, row.event_label),
-      h("td", { class: row.outcome === "refused" ? "refused" : "" }, row.outcome),
+      h("td", { class: row.outcome === "refused" ? "refused" : null }, row.outcome),
       h("td", {}, who(row)),
       h("td", {}, row.client_address ?? ""),
       h("td", {}, target(row)),
