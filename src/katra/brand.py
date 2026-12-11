@@ -7,13 +7,13 @@ is the settings row :data:`LOGO_ROW` of the job store. It holds the base64 of
 the PNG that the image decoder writes (ADR 0167), never the uploaded bytes,
 and the process environment does not set it.
 
-:func:`read_brand` is **the one reader of the two values**: it reads the name
-through :func:`_stated_name` and the logo through :func:`read_logo`. Each build
-of a settings revision calls it, and the app holds its :class:`Brand`. Each other
-reader of the name or the logo reads that :class:`Brand`. The writer of each
-Audit Record is the one exception. It reads the name in its own transaction
-through :func:`brand_name`, the rule of the name that :func:`read_brand`
-applies.
+:func:`_stated_name` is **the one reader of the name**, and :func:`read_logo`
+is the one reader of the logo. :func:`read_brand` calls both. Each build of a
+settings revision calls :func:`read_brand`, and the app holds its
+:class:`Brand`. Each other reader of the name or the logo reads that
+:class:`Brand`. The writer of each Audit Record is the one exception. It reads
+the name in its own transaction through :func:`brand_name`, which calls
+:func:`_stated_name` too.
 
 :func:`name_refusal` and :func:`logo_upload` are the rules that a save of the
 Settings page applies. :func:`logo_icon` makes the tab icons of a logo.
@@ -266,7 +266,7 @@ def logo_value(logo: Logo) -> str:
 def read_brand(env: Mapping[str, str], logo: str | None) -> Brand:
     """The brand of the settings ``env`` and of the stored logo row ``logo``.
 
-    **The one reader of the brand**, through :func:`_stated_name` and
+    It reads the name through :func:`_stated_name` and the logo through
     :func:`read_logo`. The name is the trimmed value of
     :data:`BRAND_NAME_VAR`, or :data:`DEFAULT_NAME` where it is unset, empty
     or refused by :func:`name_refusal`. The logo is the PNG of the row, or

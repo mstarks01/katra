@@ -1427,8 +1427,10 @@ and the parts of each section, and each setting names its part.
   decoded PNG, never the uploaded file. `/brand/logo` serves the stored PNG
   to any caller, as `image/png` with `nosniff`,
   `Content-Security-Policy: default-src 'none'`, and an ETag of its SHA-256.
-  `read_brand` in `src/katra/brand.py` is the one reader of the name and the
-  logo, and the cell holds its result.
+  `_stated_name` in `src/katra/brand.py` is the one reader of the name, and
+  `read_logo` is the one reader of the logo. `read_brand` calls both, and the
+  cell holds its result. The writer of each Audit Record reads the name
+  through `brand_name`, which calls `_stated_name` too.
   Each page shows the name in place of "Katra": the page titles, the
   sidebar link home, the login and sign-in pages, the not-ready and
   diagnostic pages, the banners and the help text. A template writes
