@@ -32,6 +32,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Literal
 
+from katra.characters import REFUSED_CHARACTER_KINDS, shown_as_code_point
 from katra.images import (
     PNG_SIGNATURE,
     ImageDecoderMissing,
@@ -61,16 +62,6 @@ MAX_NAME_CHARS = 40
 #: and no `````, ``\\``, ``$``, ``{`` or ``}``. Each page escapes the name for
 #: its own context.
 NAME_PUNCTUATION = frozenset(" -_.,:;!?()+/'@#")
-
-#: The letters and the marks that draw nothing: the Hangul fillers, the
-#: combining grapheme joiner, the Khmer inherent vowels, the Mongolian
-#: variation selectors and the variation selectors. A name never holds one.
-INVISIBLE = frozenset(
-    {0x034F, 0x115F, 0x1160, 0x17B4, 0x17B5, 0x3164, 0xFFA0}
-    | set(range(0x180B, 0x1810))
-    | set(range(0xFE00, 0xFE10))
-    | set(range(0xE0100, 0xE01F0))
-)
 
 #: The most marks after one letter or digit.
 MAX_MARKS = 2
@@ -164,15 +155,18 @@ def name_refusal(value: str) -> str | None:
     The rule reads the value with its spaces trimmed. An empty value passes:
     it means :data:`DEFAULT_NAME`. A character outside the closed set of
     letters, marks, digits and :data:`NAME_PUNCTUATION` is refused, and so is
-    each character of :data:`INVISIBLE`. So a control character, a format
-    character, a character that draws nothing, and ``<``, ``>``, ``"`` and
-    ``&`` never pass. A mark must follow a letter or a digit, with at most
-    :data:`MAX_MARKS` after each one, and a name that is not empty holds a
-    letter or a digit. The reason never repeats the value.
+    each character that a report shows as its code point
+    (:func:`~katra.characters.shown_as_code_point`). So a control character, a
+    format character, a character that draws nothing, an emoji, and ``<``,
+    ``>``, ``"`` and ``&`` never pass. A mark must follow a letter or a digit,
+    with at most :data:`MAX_MARKS` after each one, and a name that is not empty
+    holds a letter or a digit. The reason never repeats the value.
     """
     name = value.strip()
     if len(name) > MAX_NAME_CHARS:
         return f"is longer than {MAX_NAME_CHARS} characters"
+    if any(map(shown_as_code_point, name)):
+        return f"holds a {REFUSED_CHARACTER_KINDS} character"
     if not all(_name_character(char) for char in name):
         return (
             "holds a character other than a letter, a mark, a digit, a space or"
@@ -195,8 +189,6 @@ def _kind(char: str) -> str:
 
 def _name_character(char: str) -> bool:
     """Whether a display name can hold ``char``."""
-    if ord(char) in INVISIBLE:
-        return False
     return char in NAME_PUNCTUATION or _kind(char) in "LMN"
 
 

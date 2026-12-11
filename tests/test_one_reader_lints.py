@@ -2901,6 +2901,7 @@ _VISIBLE_FORM_TABLES = (
     "VARIATION_SELECTORS",
     "COMBINING_GRAPHEME_JOINER",
     "HANGUL_FILLERS",
+    "KHMER_INHERENT_VOWELS",
     "_FORMAT_RANGES",
     "_CODE_POINTS",
 )
@@ -4391,9 +4392,9 @@ ONE_READERS: dict[str, _OneReader] = {
                     " the reader reads it"
                 ),
                 ("src/katra/characters.py", "shown_as_code_point"): (
-                    "the entry rules of a name and of model-written text refuse"
-                    " each character that the reader shows, and write no"
-                    " visible form"
+                    "the entry rules of a name, of model-written text and of"
+                    " the Brand display name refuse each character that the"
+                    " reader shows, and write no visible form"
                 ),
             },
             "",
