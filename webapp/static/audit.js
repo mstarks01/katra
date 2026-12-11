@@ -80,7 +80,7 @@
   const who = (row) => {
     if (row.name || row.owner_id) return `${row.name ?? ""} ${row.email ? `<${row.email}> ` : ""}(${row.owner_id ?? "no account"})`.trim();
     if (row.sub) return `${row.issuer} ${row.sub}`;
-    return "Katra";
+    return brandName();
   };
 
   // The target of a record: its kind and ID, or the framework that a
@@ -112,12 +112,12 @@
     el("audit-export").href = `/audit/export.jsonl${filter ? `?${filter}` : ""}`;
     const answer = await fetch(`/audit/records${filter ? `?${filter}` : ""}`);
     if (!answer.ok) {
-      show("audit-problem", await messageOf(answer, "Katra could not read the records."));
+      show("audit-problem", await messageOf(answer, `${brandName()} could not read the records.`));
       return;
     }
     const data = await jsonOf(answer);
     if (!data) {
-      show("audit-problem", "Katra could not read the records.");
+      show("audit-problem", `${brandName()} could not read the records.`);
       return;
     }
     show("audit-problem", "");
@@ -148,12 +148,12 @@
     try {
       const answer = await fetch("/audit/check", {method: "POST"});
       if (!answer.ok) {
-        show("audit-problem", await messageOf(answer, "Katra could not check the chain."));
+        show("audit-problem", await messageOf(answer, `${brandName()} could not check the chain.`));
         return;
       }
       const data = await jsonOf(answer);
       if (!data) {
-        show("audit-problem", "Katra could not check the chain.");
+        show("audit-problem", `${brandName()} could not check the chain.`);
         return;
       }
       const broken = data.broken_at;

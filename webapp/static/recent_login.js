@@ -154,13 +154,13 @@ const recentLogin = (() => {
       if (entry.revision !== given.revision()) {
         if (entry.edits == null) return;
         offer("The saved values of this page changed while you logged in again, so"
-          + " Katra did not put back your unsaved changes. Make them again.", false);
+          + ` ${brandName()} did not put back your unsaved changes. Make them again.`, false);
         return;
       }
       const retype = entry.edits == null ? [] : given.apply(entry.edits);
       if (Number.isFinite(entry.scroll)) scrollTo(0, entry.scroll);
       if (retype.length) {
-        offer(`Type again: ${retype.join(", ")}. Katra does not keep a typed key while`
+        offer(`Type again: ${retype.join(", ")}. ${brandName()} does not keep a typed key while`
           + " you log in again. Then save.", false);
       } else if (entry.resume === true && given.resume) {
         given.resume();

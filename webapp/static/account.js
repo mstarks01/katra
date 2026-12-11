@@ -134,7 +134,7 @@
     const status = () => change("status", {enabled: account.disabled}, "status-problem", status);
     el("status-button").onclick = status;
     el("delete-rule").textContent = `The account holds ${account.jobs} ${account.jobs === 1 ? "job" : "jobs"}.`
-      + ` Type ${account.jobs} to delete them. A delete needs ${recent}, and Katra refuses it`
+      + ` Type ${account.jobs} to delete them. A delete needs ${recent}, and ${brandName()} refuses it`
       + " while a job of the account runs or waits in the queue.";
   };
 
@@ -173,7 +173,7 @@
     const answer = await fetch(`${path}/${what}`, sent);
     if (await recentLogin.refused(answer, again)) return answer;
     if (!answer.ok) {
-      show(box, await messageOf(answer, "Katra did not make the change."));
+      show(box, await messageOf(answer, `${brandName()} did not make the change.`));
       const invalid = fields.filter((field) => !field.checkValidity());
       (invalid.length ? invalid : fields).forEach((field) => field.setAttribute("aria-invalid", "true"));
       return answer;
@@ -217,7 +217,7 @@
     const answer = await fetch(path, {method: "DELETE", headers: send, body: JSON.stringify({jobs: Number(typed)})});
     if (await recentLogin.refused(answer, deleteAccount)) return;
     if (!answer.ok) {
-      show("delete-problem", await messageOf(answer, "Katra did not delete the account."));
+      show("delete-problem", await messageOf(answer, `${brandName()} did not delete the account.`));
       return;
     }
     const deleted = await jsonOf(answer);

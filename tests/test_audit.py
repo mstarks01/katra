@@ -19,6 +19,7 @@ from katra.audit import (
     chain_hash,
     emit,
 )
+from katra.brand import DEFAULT_NAME
 from katra.log_lines import JsonLines
 from katra.sql_store import audit_records as audit_records_table
 from tests.factories import memory_store
@@ -108,7 +109,7 @@ def test_each_event_has_one_group_of_the_event_filter():
     from webapp.audit_page import EVENT_GROUPS, event_groups
 
     assert set(EVENT_GROUPS) == set(get_args(AuditEvent))
-    assert all(events for _, events in event_groups())
+    assert all(events for _, events in event_groups(DEFAULT_NAME))
 
 
 def test_each_event_has_one_label():

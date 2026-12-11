@@ -412,7 +412,7 @@ class TestAClientFile:
             "/identity-sources", json=file_body(text), headers=SAME_ORIGIN
         )
         assert made.status_code == 400
-        assert "Katra reads three client files" in made.json()["message"]
+        assert "The page takes three client files" in made.json()["message"]
         assert "s3cr3t-v" not in made.text
         assert oidc_rows(store) == []
 

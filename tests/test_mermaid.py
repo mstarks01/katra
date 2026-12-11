@@ -7,6 +7,7 @@ import re
 
 import pytest
 
+from katra.brand import DEFAULT_NAME
 from katra.diagrams import read_diagram
 from katra.mermaid import model_mermaid, reading_mermaid, styled_mermaid
 from katra.readings import DfdEnd, TypedDfd
@@ -92,6 +93,7 @@ def test_the_report_page_carries_the_mermaid_text():
             parent=None,
             controls=(),
             recent_login=None,
+            brand_name=DEFAULT_NAME,
         ).html,
     )
     assert json.loads(carried) == styled_mermaid(report.system_model)

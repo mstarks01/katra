@@ -13,6 +13,7 @@ import json
 import pytest
 
 from webapp.page import (
+    BRAND_PLACEHOLDER,
     NONCE_PLACEHOLDER,
     Grants,
     MissingPlaceholder,
@@ -148,3 +149,36 @@ def test_a_field_whose_placeholder_is_missing_raises():
     """
     with pytest.raises(MissingPlaceholder):
         render("<p>no slot here</p>", Grants(), message="anything")
+
+
+class TestTheBrand:
+    """:func:`render` fills the display name before the fields (#2724)."""
+
+    def test_the_name_lands_escaped_in_the_text_and_in_an_attribute(self):
+        page = render(
+            f'<title>{BRAND_PLACEHOLDER}</title><body data-brand="{BRAND_PLACEHOLDER}">',
+            Grants(),
+            brand_name="O'Hara Lab",
+        )
+        assert page.html == (
+            '<title>O&#x27;Hara Lab</title><body data-brand="O&#x27;Hara Lab">'
+        )
+
+    def test_a_field_that_spells_the_placeholder_stays_as_its_characters(self):
+        page = render(
+            f"<h1>{BRAND_PLACEHOLDER}</h1><p><!--message--></p>",
+            Grants(),
+            brand_name="X",
+            message=BRAND_PLACEHOLDER,
+        )
+        assert page.html == f"<h1>X</h1><p>{BRAND_PLACEHOLDER}</p>"
+
+    @pytest.mark.parametrize(
+        ("template", "brand_name"),
+        [(f"<h1>{BRAND_PLACEHOLDER}</h1>", None), ("<h1>Home</h1>", "X")],
+    )
+    def test_a_template_and_a_caller_that_disagree_on_the_name_raise(
+        self, template, brand_name
+    ):
+        with pytest.raises(MissingPlaceholder):
+            render(template, Grants(), brand_name=brand_name)

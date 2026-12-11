@@ -47,6 +47,7 @@ globalThis.document = {
   addEventListener: () => {},
   getElementById: (id) => (ids[id] ??= new Node(id)),
   createElement: (tag) => new Node(tag),
+  body: {dataset: {brand: "Katra"}},
 };
 const day = (offset) => new Date(Date.now() + offset * 86400000).toISOString();
 const key = (id, owner_id, expired, expiring) => ({

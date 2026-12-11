@@ -1427,6 +1427,18 @@ and the parts of each section, and each setting names its part.
   `Content-Security-Policy: default-src 'none'`, and an ETag of its SHA-256.
   `read_brand` in `src/katra/brand.py` is the one reader of the name and the
   logo, and the cell holds its result.
+  Each page shows the name in place of "Katra": the page titles, the
+  sidebar link home, the login and sign-in pages, the not-ready and
+  diagnostic pages, the banners and the help text. A template writes
+  `<!--brand-->`, and `render` in `webapp/page.py` fills it with the escaped
+  name of the cell. The sidebar link takes the name in `shown`. Each page puts
+  the name in the `data-brand` attribute of its `<body>`, and a page script
+  reads it with `brandName()`, never from a constant. A refusal that the
+  server sends as JSON names no product. The lint
+  `test_no_page_text_spells_the_product_name` refuses "Katra" in a template, a
+  page script and a string of the service's Python. It names each string that
+  is not page text in `PRODUCT_NAME_SITES`. A page with no `data-brand` raises
+  at `brandName()`.
 - **Environment** lists the job storage settings and the network settings in
   one box. Only the process environment sets them, so the page only shows them,
   and a change takes effect after a restart. One line lists the settings that

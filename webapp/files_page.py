@@ -40,6 +40,7 @@ from webapp.page import (
     WORKSPACE_STYLE,
     Grants,
     client_scripts,
+    display_name,
     fields_refusal,
     json_message,
     model_body,
@@ -148,6 +149,7 @@ def add_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
                 render(
                     _FILES_PAGE,
                     _FILES_GRANTS,
+                    brand_name=display_name(request),
                     script=client_scripts(
                         "sidebar.js",
                         "text_file.js",

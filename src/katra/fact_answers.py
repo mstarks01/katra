@@ -175,8 +175,8 @@ FACT_VALUE_MAX_CHARS = 1000
 
 #: The refusal of a submitted answer that holds a credential shape.
 CREDENTIAL_ANSWER = (
-    "This answer looks like a credential. Katra does not keep secrets in"
-    " answers. Describe the control instead."
+    "This answer looks like a credential. Do not put a secret in an answer."
+    " Describe the control instead."
 )
 
 

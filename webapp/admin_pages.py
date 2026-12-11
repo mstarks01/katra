@@ -21,6 +21,7 @@ from webapp.page import (
     Grants,
     RenderedPage,
     client_scripts,
+    display_name,
     escape,
     render,
     response,
@@ -97,12 +98,14 @@ def admin_menu(current: str | None) -> str:
 
 def admin_banners(
     timeouts: SessionTimeouts,
+    brand_name: str,
     *,
     engine: CellShape | None,
     audit_break: int | None,
     pending_sources: int,
 ) -> str:
-    """The banners of an administration page, as markup: one where a session
+    """The banners of an administration page of the app of the display name
+    ``brand_name``, as markup: one where a session
     timeout is outside its range, one where no tier names a vendor yet, one
     where the Deployment does not load (ADR 0152), one where the last chain check found the Audit Record
     ``audit_break`` changed or missing (ADR 0145), and one while a new
@@ -132,7 +135,7 @@ def admin_banners(
     if engine == "no_vendor":
         words, path = section_place("models")
         banners.append(
-            "Katra has no model yet. Choose a vendor and a model for each tier"
+            f"{escape(brand_name)} has no model yet. Choose a vendor and a model for each tier"
             f' in <a href="{path}">{words}</a>.'
         )
     if engine == "failed":
@@ -143,7 +146,7 @@ def admin_banners(
     if audit_break is not None:
         banners.append(
             f"The audit chain breaks at record {int(audit_break)}: a record changed"
-            " or went missing outside Katra. Compare the records with the copy"
+            f" or went missing outside {escape(brand_name)}. Compare the records with the copy"
             ' in your log system, and check the chain again on the <a href="/audit">'
             "Audit page</a>."
         )
@@ -156,12 +159,15 @@ def _minutes(span: timedelta) -> int:
     return int(span.total_seconds()) // 60
 
 
-async def page_banners(gate: Access, *, engine: CellShape | None) -> str:
+async def page_banners(
+    gate: Access, brand_name: str, *, engine: CellShape | None
+) -> str:
     """The banners of an administration page (:func:`admin_banners`), from the
     session timeouts, the last audit chain check and the identity sources that
     the guard reads."""
     return admin_banners(
         gate.timeouts,
+        brand_name,
         engine=engine,
         audit_break=await gate.tables.audit_records.audit_break(),
         pending_sources=await _pending_sources(gate.tables),
@@ -182,7 +188,7 @@ def add_admin_page_routes(app: FastAPI, cell: Cell, gate: Access) -> None:
     its own JSON routes."""
 
     async def admin_page(
-        template: str, current: str, *scripts: str, **fields: str
+        request: Request, template: str, current: str, *scripts: str, **fields: str
     ) -> RenderedPage:
         """An administration page with its banners (ADRs 0144, 0145, 0152)
         and the Settings menu, with the entry of the path ``current`` marked.
@@ -190,8 +196,11 @@ def add_admin_page_routes(app: FastAPI, cell: Cell, gate: Access) -> None:
         return render(
             template,
             _ACCOUNTS_GRANTS,
+            brand_name=display_name(request),
             script=client_scripts("sidebar.js", "service_answer.js", *scripts),
-            banners=await page_banners(gate, engine=cell.shape()),
+            banners=await page_banners(
+                gate, display_name(request), engine=cell.shape()
+            ),
             admin_menu=admin_menu(current),
             workspace_style=WORKSPACE_STYLE,
             sidebar=SIDEBAR,
@@ -207,6 +216,7 @@ def add_admin_page_routes(app: FastAPI, cell: Cell, gate: Access) -> None:
         return response(
             shown(
                 await admin_page(
+                    request,
                     _SIGN_IN_PAGE,
                     SIGN_IN_PATH,
                     "passkey.js",
@@ -228,6 +238,7 @@ def add_admin_page_routes(app: FastAPI, cell: Cell, gate: Access) -> None:
         return response(
             shown(
                 await admin_page(
+                    request,
                     _ACCOUNTS_PAGE,
                     "/accounts",
                     "passkey.js",
@@ -252,10 +263,12 @@ def add_admin_page_routes(app: FastAPI, cell: Cell, gate: Access) -> None:
         its URL query to ``/audit/records``, which checks it and reads the
         rows."""
         await record_read(request)
-        groups = script_json(event_groups())
+        groups = script_json(event_groups(display_name(request)))
         return response(
             shown(
-                await admin_page(_AUDIT_PAGE, "/audit", "audit.js", groups=groups),
+                await admin_page(
+                    request, _AUDIT_PAGE, "/audit", "audit.js", groups=groups
+                ),
                 request,
             )
         )
@@ -268,6 +281,7 @@ def add_admin_page_routes(app: FastAPI, cell: Cell, gate: Access) -> None:
         return response(
             shown(
                 await admin_page(
+                    request,
                     _ACCOUNT_PAGE,
                     "/accounts",
                     "passkey.js",
@@ -289,6 +303,7 @@ def add_admin_page_routes(app: FastAPI, cell: Cell, gate: Access) -> None:
         return response(
             shown(
                 await admin_page(
+                    request,
                     _FRAMEWORKS_PAGE,
                     FRAMEWORKS_PATH,
                     "passkey.js",

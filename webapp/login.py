@@ -102,12 +102,15 @@ from katra.network import NetworkSettings
 from katra.passkeys import PasskeyAddRefusal, PasskeyLoginRefusal
 from katra.rate_limit import LimitedRoute, RateLimiter, client_address
 from webapp.page import (
+    BRAND_PLACEHOLDER,
     NOT_VALID,
     SIDEBAR,
     WORKSPACE_STYLE,
     Grants,
     RenderedPage,
     client_scripts,
+    display_name,
+    escape,
     is_same_origin,
     model_body,
     render,
@@ -483,7 +486,7 @@ ROUTES: dict[tuple[str, str], RouteRow] = {
 
 _WORDS: dict[Reason, str] = {
     "setup-required": "Finish the setup first.",
-    "login-required": "Log in to use Katra.",
+    "login-required": "Log in first.",
     "session-ended": "Your session ended. Log in again.",
     "reauth-required": "This action needs a recent login. Log in again.",
 }
@@ -732,10 +735,14 @@ def sidebar_for(sidebar: str, role: Role) -> str:
 
 def shown(page: RenderedPage, request: Request) -> RenderedPage:
     """``page`` with the sidebar of the caller: each link only where the
-    caller's role holds the permission of the route that it opens (ADR 0149)."""
+    caller's role holds the permission of the route that it opens (ADR 0149),
+    and the display name in the link home."""
     role = caller_of(request).role
+    sidebar = sidebar_for(SIDEBAR, role).replace(
+        BRAND_PLACEHOLDER, escape(display_name(request))
+    )
     return RenderedPage(
-        html=page.html.replace(SIDEBAR, sidebar_for(SIDEBAR, role)),
+        html=page.html.replace(SIDEBAR, sidebar),
         csp=page.csp,
     )
 
@@ -1057,7 +1064,13 @@ def add_login_routes(app: FastAPI) -> None:
         if state.setup_code_sha256 is None:
             return RedirectResponse("/login", status_code=303)
         return response(
-            render(_SETUP_PAGE, _GRANTS, script=_PASSKEY_SCRIPT, name_chars=_NAME_CHARS)
+            render(
+                _SETUP_PAGE,
+                _GRANTS,
+                brand_name=display_name(request),
+                script=_PASSKEY_SCRIPT,
+                name_chars=_NAME_CHARS,
+            )
         )
 
     @app.post("/setup/options")
@@ -1123,6 +1136,7 @@ def add_login_routes(app: FastAPI) -> None:
             render(
                 _INVITATION_PAGE,
                 _GRANTS,
+                brand_name=display_name(request),
                 script=_PASSKEY_SCRIPT,
                 name_chars=_NAME_CHARS,
             )
@@ -1202,7 +1216,14 @@ def add_login_routes(app: FastAPI) -> None:
 
     @app.get("/link", response_class=HTMLResponse)
     async def link_page(request: Request) -> Response:
-        return response(render(_LINK_PAGE, _GRANTS, script=_PASSKEY_SCRIPT))
+        return response(
+            render(
+                _LINK_PAGE,
+                _GRANTS,
+                brand_name=display_name(request),
+                script=_PASSKEY_SCRIPT,
+            )
+        )
 
     @app.post("/link/options")
     async def link_options(request: Request) -> Response:
@@ -1306,7 +1327,14 @@ def add_login_routes(app: FastAPI) -> None:
 
     @app.get("/login", response_class=HTMLResponse)
     async def login_page(request: Request) -> Response:
-        return response(render(_LOGIN_PAGE, _GRANTS, script=_PASSKEY_SCRIPT))
+        return response(
+            render(
+                _LOGIN_PAGE,
+                _GRANTS,
+                brand_name=display_name(request),
+                script=_PASSKEY_SCRIPT,
+            )
+        )
 
     @app.post("/login/options")
     async def login_options(request: Request) -> Response:
@@ -1624,9 +1652,9 @@ _PANEL_HEAD = (
 <title><!--title--></title>
 <style nonce="__CSP_NONCE__">"""
     + WORKSPACE_STYLE
-    + """</style></head><body class="login-page">
+    + """</style></head><body class="login-page" data-brand="<!--brand-->">
 <main class="login-panel">
-<p class="login-name">Katra</p>
+<p class="login-name"><!--brand--></p>
 """
 )
 
@@ -1638,14 +1666,14 @@ def panel_head(title: str) -> str:
 
 
 _SETUP_PAGE = (
-    panel_head("Set up Katra")
+    panel_head("Set up <!--brand-->")
     + """<p id="setup-step" class="step-count" aria-live="polite">Step 1 of 3</p>
 <ol id="setup-steps" class="step-bar">
 <li class="on" aria-current="step"><span class="sr-only">Your passkey</span></li>
 <li><span class="sr-only">A second passkey</span></li>
 <li><span class="sr-only">How other people log in</span></li>
 </ol>
-<h1>Set up Katra</h1>
+<h1>Set up <!--brand--></h1>
 <form id="setup">
 <label class="field-label" for="code">Setup code</label><input id="code" name="code" autocomplete="off" required>
 <label class="field-label" for="name">Your name</label><input id="name" name="name" maxlength="<!--name_chars-->" required>
@@ -1670,8 +1698,8 @@ _SETUP_PAGE = (
 )
 
 _INVITATION_PAGE = (
-    panel_head("Join Katra")
-    + """<h1>Join Katra</h1>
+    panel_head("Join <!--brand-->")
+    + """<h1>Join <!--brand--></h1>
 <section id="invitation-provider" hidden>
 <p id="invitation-provider-rule"></p>
 <button id="invitation-provider-go" type="button" class="primary"></button>
@@ -1695,7 +1723,7 @@ _LINK_PAGE = (
 <p id="link-account" class="muted"></p>
 <fieldset id="link-old" hidden>
 <legend>Your other passkeys</legend>
-<p class="hint">Katra removes each checked passkey when the new one is saved, and ends each session that it started.</p>
+<p class="hint"><!--brand--> removes each checked passkey when the new one is saved, and ends each session that it started.</p>
 <div id="link-passkeys"></div>
 </fieldset>
 <button type="submit" class="primary" disabled>Create a passkey</button>
@@ -1708,8 +1736,8 @@ _LINK_PAGE = (
 )
 
 _LOGIN_PAGE = (
-    panel_head("Log in to Katra")
-    + """<h1>Log in to Katra</h1>
+    panel_head("Log in to <!--brand-->")
+    + """<h1>Log in to <!--brand--></h1>
 <div id="providers"></div>
 <button id="login" type="button" class="primary">Log in with a passkey</button>
 <p id="error" class="error" role="alert"></p>

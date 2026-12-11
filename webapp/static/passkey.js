@@ -98,7 +98,7 @@ const passkeys = (() => {
     const allowed = (expected(options, "get").allowCredentials || []).map((c) => c.id);
     const credential = await asserted(options);
     if (!allowed.includes(credential.id)) {
-      throw new Error("This passkey is of another account, so Katra kept your session."
+      throw new Error(`This passkey is of another account, so ${brandName()} kept your session.`
         + " Confirm with a passkey of this account.");
     }
     return post("/login", {credential});

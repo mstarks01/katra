@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Accounts and Teams · Katra</title>
+<title>Accounts and Teams · <!--brand--></title>
 <script nonce="__CSP_NONCE__"><!--theme--></script>
 <style nonce="__CSP_NONCE__"><!--workspace_style-->
   .table-wrap { margin-top:16px; }
@@ -53,7 +53,7 @@
   .member-lines li button { flex:none; }
 </style>
 </head>
-<body>
+<body data-brand="<!--brand-->">
 <a class="skip-link" href="#main">Skip to content</a>
 <div class="workspace">
   <aside class="sidebar">
@@ -74,11 +74,11 @@
       <p class="muted">A person logs in through a source of the <a href="/sign-in">Sign-in page</a>. A Machine Account lets a program, such as a CI pipeline, submit jobs through <code>/v1</code>. It has the member role and no web login. The program sends an API Key as <code>Authorization: Bearer</code>. A Team is a list of accounts that a restriction of the <a href="/frameworks">Frameworks page</a> can name.</p>
       <div id="page-problem" class="problem" role="alert" hidden></div>
       <div id="new-invitation" class="notice" role="alert" hidden>
-        <strong id="new-invitation-rule">Copy the link now and send it only to the person you invite. Katra shows it only once, and it works once.</strong>
+        <strong id="new-invitation-rule">Copy the link now and send it only to the person you invite. <!--brand--> shows it only once, and it works once.</strong>
         <div class="new-key"><input type="text" id="new-invitation-value" aria-label="New invitation link" readonly><button type="button" id="new-invitation-copy">Copy</button></div>
       </div>
       <div id="new-key" class="notice" role="alert" hidden>
-        <strong>Copy the key now. Katra shows it only once and keeps only a digest.</strong>
+        <strong>Copy the key now. <!--brand--> shows it only once and keeps only a digest.</strong>
         <div class="new-key"><input type="text" id="new-key-value" aria-label="New API Key" readonly><button type="button" id="new-key-copy">Copy</button></div>
       </div>
       <div class="tabs" role="tablist" aria-label="Accounts and Teams">

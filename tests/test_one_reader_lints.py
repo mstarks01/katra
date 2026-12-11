@@ -5026,3 +5026,94 @@ def test_the_brand_has_one_reader():
         ("webapp/settings_save.py", "apply_save"),
         ("webapp/settings_view.py", "_logo_page_row"),
     ]
+
+
+#: The product name that page text never spells: each page reads the display
+#: name of the **Brand** (#2724).
+_PRODUCT_NAME = re.compile(r"\bKatra\b")
+
+#: Each string of the service's Python that spells the product name and is not
+#: page text, by its site: the file and the function, or the constant that a
+#: module-level assignment names. The reason says why it is not page text.
+PRODUCT_NAME_SITES: dict[Site, str] = {
+    ("src/katra/audit.py", "PRODUCT"): (
+        "the product and service name of each OCSF audit line, which ticket"
+        " #2726 gives the display name"
+    ),
+    ("src/katra/brand.py", "DEFAULT_NAME"): (
+        "the display name where the deployment sets none, which each page"
+        " reads through the Brand"
+    ),
+    ("webapp/login.py", "RP_NAME"): (
+        "the name of the relying party in a passkey prompt, which ticket #2727"
+        " gives the display name"
+    ),
+}
+
+
+def _string_owners(tree: ast.Module) -> Iterator[tuple[ast.Constant, str]]:
+    """Each string constant of ``tree`` that is not a docstring, with its
+    owner: the function around it, else the constant that a module-level
+    assignment names, else :data:`MODULE_OWNER`."""
+    skipped = _docstrings(tree)
+    for statement in tree.body:
+        owner = MODULE_OWNER
+        if isinstance(statement, ast.FunctionDef | ast.AsyncFunctionDef):
+            owner = statement.name
+        elif isinstance(statement, ast.Assign) and len(statement.targets) == 1:
+            owner = getattr(statement.targets[0], "id", MODULE_OWNER)
+        elif isinstance(statement, ast.AnnAssign):
+            owner = getattr(statement.target, "id", MODULE_OWNER)
+        for node, function in [(statement, owner), *_walk(statement, owner)]:
+            if (
+                isinstance(node, ast.Constant)
+                and isinstance(node.value, str)
+                and id(node) not in skipped
+            ):
+                yield node, function
+
+
+def _page_lines(path: Path) -> list[str]:
+    """The lines of the page file ``path`` with no comment: an HTML template
+    without its ``<!-- -->`` comments, a page script without its ``//``
+    comment lines."""
+    text = path.read_text(encoding="utf-8")
+    if path.suffix == ".html":
+        return re.sub(r"<!--.*?-->", "", text, flags=re.DOTALL).splitlines()
+    return [
+        "" if line.lstrip().startswith("//") else line for line in text.splitlines()
+    ]
+
+
+def test_no_page_text_spells_the_product_name():
+    """No page of the web app spells the product name: each page, title,
+    message and help text reads the display name of the Brand. An HTML
+    template writes ``<!--brand-->`` (:data:`webapp.page.BRAND_PLACEHOLDER`),
+    and a page script calls ``brandName()``. The lint reads the HTML templates
+    and the page scripts without their comments, and each string of the
+    Python that is not a docstring, because a refusal of the service reaches a
+    page too. Each site of :data:`PRODUCT_NAME_SITES` holds a string that is
+    not page text."""
+    python = {
+        (path.relative_to(REPO_ROOT).as_posix(), owner)
+        for path in FILES
+        for node, owner in _string_owners(parse(path))
+        if _PRODUCT_NAME.search(node.value)
+    }
+    assert python == PRODUCT_NAME_SITES.keys()
+    pages = [
+        f"{path.relative_to(REPO_ROOT).as_posix()}:{number}"
+        for path in source_files(*PYTHON, suffixes=(".html", ".js"))
+        for number, line in enumerate(_page_lines(path), start=1)
+        if _PRODUCT_NAME.search(line)
+    ]
+    assert not pages
+
+
+def test_only_event_label_reads_the_event_labels():
+    """Only ``event_label`` reads ``EVENT_LABELS``, so each label gets the
+    display name in its ``{brand}`` field."""
+    assert _sites(lambda node: _is_name(node, "EVENT_LABELS")) == [
+        ("webapp/audit_page.py", MODULE_OWNER),
+        ("webapp/audit_page.py", "event_label"),
+    ]

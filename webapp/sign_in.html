@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sign-in · Katra</title>
+<title>Sign-in · <!--brand--></title>
 <script nonce="__CSP_NONCE__"><!--theme--></script>
 <style nonce="__CSP_NONCE__"><!--workspace_style-->
   html { scroll-padding-bottom:var(--save-dock-height, 0px); }
@@ -64,7 +64,7 @@
   }
 </style>
 </head>
-<body>
+<body data-brand="<!--brand-->">
 <a class="skip-link" href="#main">Skip to content</a>
 <div class="workspace">
   <aside class="sidebar">
@@ -106,7 +106,7 @@
         <div id="client-file-field">
           <label class="field-label" for="source-client-file">Client file (optional)</label>
           <textarea id="source-client-file" autocomplete="off" spellcheck="false"></textarea>
-          <p class="muted">Paste the OAuth client JSON of a Google web application, the OIDC adapter JSON of a Keycloak confidential client, or the output of <code>az ad app credential reset</code>. Katra then reads the issuer URL, the client ID and the client secret from the file.</p>
+          <p class="muted">Paste the OAuth client JSON of a Google web application, the OIDC adapter JSON of a Keycloak confidential client, or the output of <code>az ad app credential reset</code>. <!--brand--> then reads the issuer URL, the client ID and the client secret from the file.</p>
         </div>
         <p class="muted" id="file-gives" hidden>The file gives the issuer URL, the client ID and the client secret.</p>
         <div id="issuer-field">
@@ -120,7 +120,7 @@
             <input type="text" id="source-client-id" autocomplete="off">
             <label class="field-label" for="source-secret">Client secret</label>
             <input type="password" id="source-secret" autocomplete="new-password">
-            <p class="muted" id="secret-rule">Katra never shows the secret again.</p>
+            <p class="muted" id="secret-rule"><!--brand--> never shows the secret again.</p>
           </div>
           <label class="field-label" for="source-admits">Who can log in</label>
           <select id="source-admits"><option value="invitation">Only people with an Invitation</option><option value="open">Anybody the provider admits</option></select>
@@ -136,7 +136,7 @@
             <div id="mfa-values-field" class="depends">
               <label class="field-label" for="source-mfa-values">Values that count, comma-separated</label>
               <input type="text" id="source-mfa-values" autocomplete="off" placeholder="mfa, hwk">
-              <p class="muted">Katra saves a new rule only after a test login in this session that passes it.</p>
+              <p class="muted"><!--brand--> saves a new rule only after a test login in this session that passes it.</p>
             </div>
           </div>
         </div>
