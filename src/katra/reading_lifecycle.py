@@ -293,8 +293,9 @@ class ReadingLifecycle:
     model and the budget of a reading now, or the refusal of the cause
     ``off`` where the service reads no image. ``decode`` decodes an image in
     the sandbox. ``now`` dates each direct image, each reading row and each
-    check of a lifetime. A process holds its own running readings, as it holds the jobs that it runs; the store
-    holds the image and the outcome of each reading."""
+    check of a lifetime. A process holds its own running readings, as it
+    holds the jobs that it runs; the store holds the image and the outcome
+    of each reading."""
 
     store: WorkStore
     settings: Callable[[], ImageSettings | ReadingRefusal]
