@@ -116,19 +116,22 @@ def _memory_store(env: Mapping[str, str], objects: ObjectStore | None) -> WorkSt
             _sql_store,
             settings,
             build_object_store(settings),
+            env,
             first_run=True,
             durable=False,
         ).result()
 
 
 def _sql_store(
-    env: Mapping[str, str],
+    settings: Mapping[str, str],
     objects: ObjectStore | None,
+    process_env: Mapping[str, str],
     *,
     first_run: bool,
     durable: bool = True,
 ) -> WorkStore:
-    """The ``sql`` store, from the ``sql`` extra (ADR 0023). ``first_run`` is
+    """The ``sql`` store, from the ``sql`` extra (ADR 0023), on the database
+    and migrator ``settings``, built from ``process_env``. ``first_run`` is
     whether the first-run app builds it, which
     :func:`~katra.sql_store.migrator` reads. ``durable`` is False only for the
     ``memory`` row, whose files the process removes."""
@@ -146,10 +149,24 @@ def _sql_store(
         ) from None
     if objects is None:
         raise StoreConfigError("the sql job store needs an object store")
-    by = migrator(env, first_run=first_run)
+    by = migrator(settings, first_run=first_run)
     if by == "the first-run app":
-        migrate_first_run_database(env)
-    return SqlJobStore(engine_for(env), objects, migrator=by, durable=durable)
+        migrate_first_run_database(settings)
+    return SqlJobStore(
+        engine_for(settings),
+        objects,
+        migrator=by,
+        durable=durable,
+        process_env=process_env,
+    )
+
+
+def _sql_row(
+    env: Mapping[str, str], objects: ObjectStore | None, *, first_run: bool
+) -> WorkStore:
+    """The store of the ``sql`` row: ``env`` holds its settings and is the
+    process environment that it is built from."""
+    return _sql_store(env, objects, env, first_run=first_run)
 
 
 #: Each job store a deployment can select. The table answers for every name of
@@ -162,10 +179,10 @@ JOB_STORES: dict[JobStoreName, JobStoreBackend] = {
         first_run=_memory_store,
     ),
     "sql": JobStoreBackend(
-        build=partial(_sql_store, first_run=False),
+        build=partial(_sql_row, first_run=False),
         objects=True,
         reads=(DATABASE_URL_VAR, OBJECT_STORE_VAR),
-        first_run=partial(_sql_store, first_run=True),
+        first_run=partial(_sql_row, first_run=True),
     ),
 }
 
@@ -455,8 +472,7 @@ async def store_lifespan(
     schema revision, then the object store), the restart scan (#1529), the
     ``brand_changed`` Audit Record of a changed product name
     (:meth:`~katra.audit_records.AuditRecords.note_brand`), then requests.
-    ``env`` also gives the override of the product name of each Audit
-    Record. A failed check stops the startup. The sweeps start after the
+    A failed check stops the startup. The sweeps start after the
     restart scan and stop with the app: the orphan sweep always, because an
     owner delete can also leave an orphan, the retention sweep where a
     retention period is set, and the audit sweep. When the app stops, a pass that runs ends at its next check of
@@ -474,10 +490,6 @@ async def store_lifespan(
         failed = await store.fail_running(surface)
         if failed:
             logger.warning("restart scan failed %d job(s): %s", len(failed), failed)
-        # The audit writer imports the settings module, which imports this one.
-        from katra.audit_records import name_records_from
-
-        name_records_from(env)
         emit(await store.account_tables.audit_records.note_brand())
         stop = asyncio.Event()
         sweep = asyncio.create_task(_sweep(store, days, audit_days, stop))

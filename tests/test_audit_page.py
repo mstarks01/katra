@@ -391,10 +391,20 @@ class TestTheBrandChange:
         assert detail == {"old": DEFAULT_NAME, "new": "Acme Security"}
 
     def test_a_start_with_another_name_writes_one_change(self, tmp_path):
+        """A record of a start under the default name, then a start on the
+        same database with another name in the process environment."""
+        from katra.store_backends import build_store
+        from tests.sql_stores import sql_env
+        from tests.test_settings_env import key_in
         from tests.test_settings_save import App
 
-        app = App(tmp_path, **{BRAND_NAME_VAR: "Acme Security"})
-        written(app.store, ENTRY)
+        database = tmp_path / "database"
+        database.mkdir(mode=0o700)
+        env = sql_env(database)
+        written(build_store(env), ENTRY)
+        process = {BRAND_NAME_VAR: "Acme Security"}
+        key_in(tmp_path)
+        app = App(tmp_path, store=build_store({**env, **process}), **process)
         with app.client:
             assert self.changes(app) == [
                 (None, {"old": DEFAULT_NAME, "new": "Acme Security"})
