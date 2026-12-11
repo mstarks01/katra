@@ -2044,19 +2044,6 @@ PAGE_SCRIPTS = {
 }
 
 
-def test_each_module_that_loads_a_client_script_has_a_row():
-    """Each module of the apps that calls ``client_scripts`` has a row in
-    :data:`PAGE_SCRIPTS`, so each sweep over the table reads its page."""
-    callers = {
-        f"webapp/{path.name}"
-        for path in (PROJECT_ROOT / "webapp").glob("*.py")
-        if "client_scripts(" in path.read_text(encoding="utf-8")
-    }
-
-    assert "webapp/workspace.py" in callers
-    assert callers - set(PAGE_SCRIPTS) == set()
-
-
 #: The pages of the two eval-side apps. Each other row of :data:`PAGE_SCRIPTS`
 #: is a page of the first-run app's workspace.
 EVAL_PAGES = frozenset(

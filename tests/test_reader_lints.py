@@ -52,7 +52,7 @@ from tests.source_tree import (
     source_files,
     without,
 )
-from tests.test_webapp import STATIC_SCRIPTS, page_javascript
+from tests.test_webapp import PAGE_SCRIPTS, STATIC_SCRIPTS, page_javascript
 from webapp import offline_sitting, review, sitting
 from webapp.page import client_script
 
@@ -970,6 +970,16 @@ def _client_script_loads() -> list[tuple[str, list[str]]]:
         for module, found in calls.items()
         for call in found
     ]
+
+
+def test_each_module_that_loads_a_client_script_has_a_row():
+    """Each module of the apps that calls ``client_scripts`` has a row in
+    :data:`~tests.test_webapp.PAGE_SCRIPTS`, so each sweep over the table
+    reads its page."""
+    callers = {f"webapp/{module}" for module, _ in _client_script_loads()}
+
+    assert "webapp/workspace.py" in callers
+    assert callers - set(PAGE_SCRIPTS) == set()
 
 
 def test_each_page_that_loads_sidebar_js_loads_service_answer_js():
