@@ -1,6 +1,7 @@
 """The life of a **Reading** (ADRs 0162, 0164): the upload of a diagram
-image, the start and the run of its reading, its confirm and its remove, for an Owner File and for a direct upload of the analysis form, and
-the turns of an owner.
+image, the start and the run of its reading, its confirm and its remove,
+for an Owner File and for a direct upload of the analysis form, and the
+turns of an owner.
 
 An upload decodes the image at once, so a bad file fails at upload, and
 makes no model call. A Files upload keeps the decoded PNG as an Owner File.

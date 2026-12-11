@@ -3,8 +3,9 @@ analysis form, and of the review of each reading (ADR 0164).
 
 :class:`~katra.reading_lifecycle.ReadingLifecycle` holds the life of each
 reading: the uploads, the start rule, the run, the turns of an owner, the
-edit, the confirm and the remove. A route parses its request, finds the
-owner and the item, and gives the HTTP answer of the outcome.
+confirm and the remove. A route parses its request, finds the owner and the
+item, and gives the HTTP answer of the outcome. The edit of a draft goes to
+the store.
 
 Each route of a file names the file in its path, so the guard checks the
 file's Account before the route runs (ADR 0149). A route that names a reading
