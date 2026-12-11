@@ -2972,7 +2972,7 @@ ONE_READERS: dict[str, _OneReader] = {
             _is_name(node, "START_READS")
             and isinstance(getattr(node, "ctx", None), ast.Load)
         ),
-        ("webapp/image_files.py", "starts"),
+        ("src/katra/reading_lifecycle.py", "starts"),
         {},
         "",
     ),

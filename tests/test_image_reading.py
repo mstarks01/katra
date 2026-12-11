@@ -28,7 +28,13 @@ from katra import image_reading
 from katra.binding import build_tier_adapters
 from katra.budgets import BYTES_PER_TOKEN, BudgetPolicy, tokens_of
 from katra.conformance import REFERENCE_MODELS
-from katra.image_reading import ImageModel, decode_upload, read_image
+from katra.image_reading import (
+    ImageModel,
+    ImageReaderMissing,
+    decode_upload,
+    read_image,
+    upload_refusal,
+)
 from katra.image_requests import (
     IMAGE_TOKENS,
     call_tokens,
@@ -53,6 +59,7 @@ from katra.model_tiers import (
     load_model_tiers,
 )
 from katra.provider import REASK_ERRORS_MAX_BYTES, GenerationRequest
+from katra.reading_lifecycle import DecodeTurns
 from katra.readings import (
     RETRY_CAN_SUCCEED,
     ImageRead,
@@ -177,17 +184,38 @@ FAILING_MODELS: dict[ReadingRefusalCause, Callable[[], ScriptedModel]] = {
 NO_RETRY = frozenset({"image", "file", "refused", "truncated", "no_dfd"})
 
 
+class Decodes(list[bytes]):
+    """A decoder in the place of the sandbox: it keeps each image that it
+    decodes, in order, and gives ``outcome``, or raises ``fault``. It holds
+    each decode of the bytes ``held`` until the test sets ``release``."""
+
+    def __init__(
+        self,
+        outcome: DecodedImage | ImageRefusal = DECODED,
+        *,
+        held: bytes | None = None,
+    ) -> None:
+        super().__init__()
+        self.outcome = outcome
+        self.fault: Exception | None = None
+        self.held = held
+        self.started = threading.Event()
+        self.release = threading.Event()
+
+    def __call__(self, data: bytes) -> DecodedImage | ImageRefusal:
+        if data == self.held:
+            self.started.set()
+            assert self.release.wait(5), "the test did not release the decode"
+        if self.fault is not None:
+            raise self.fault
+        self.append(data)
+        return self.outcome
+
+
 @pytest.fixture
-def decode(monkeypatch):
-    """Replace the sandbox decode with ``DECODED``, and count the decodes."""
-    seen: list[bytes] = []
-
-    def fake(data: bytes):
-        seen.append(data)
-        return DECODED
-
-    monkeypatch.setattr(image_reading, "decode_image", fake)
-    return seen
+def decode():
+    """A decoder that gives ``DECODED``, and keeps each image."""
+    return Decodes()
 
 
 @pytest.fixture
@@ -223,15 +251,18 @@ class ReadingStore(InMemoryJobStore):
         self.readings.append(row)
 
 
-def _read(
+async def _read(
     model: BaseLlm,
     store,
     *,
+    decode,
     selection=SELECTION,
     budget=BUDGET,
     data=b"the uploaded bytes",
 ):
-    return read_image(
+    turn = await DecodeTurns().take("owner-1")
+    assert turn is not None
+    return await read_image(
         data,
         reading_id=new_reading_id(),
         owner_id="owner-1",
@@ -241,6 +272,8 @@ def _read(
         store=store,
         budget=budget,
         source_size=DECODED.source_size,
+        turn=turn,
+        decode=decode,
     )
 
 
@@ -248,12 +281,20 @@ def run(
     model: BaseLlm,
     store,
     *,
+    decode,
     selection: TierSelection = SELECTION,
     budget=BUDGET,
     data=b"the uploaded bytes",
 ):
     return asyncio.run(
-        _read(model, store, selection=selection, budget=budget, data=data)
+        _read(
+            model,
+            store,
+            decode=decode,
+            selection=selection,
+            budget=budget,
+            data=data,
+        )
     )
 
 
@@ -455,7 +496,7 @@ class TestTheTokenTable:
 
 class TestTheReading:
     def test_the_call_writes_a_draft_row_after_the_flatten(self, decode, store):
-        row = run(scripted(), store)
+        row = run(scripted(), store, decode=decode)
 
         assert isinstance(row, ReadingRow)
         assert store.readings == [row]
@@ -470,7 +511,7 @@ class TestTheReading:
         assert decode == [b"the uploaded bytes"]
 
     def test_the_measured_usage_replaces_the_reservation(self, decode, store):
-        row = run(scripted(total_tokens=9_000), store)
+        row = run(scripted(total_tokens=9_000), store, decode=decode)
 
         (usage,) = usage_of(store)
         assert is_reading_id(usage.job_id)
@@ -481,8 +522,8 @@ class TestTheReading:
     def test_a_reading_reserves_for_the_size_of_its_stored_png(self, decode, store):
         """The stored PNG is the decoder's output, so its header states the
         size that each call sends, the first one and each re-ask."""
-        run(scripted(), store, data=png_header(2576, 2576))
-        run(scripted(), store, data=png_header(400, 300))
+        run(scripted(), store, decode=decode, data=png_header(2576, 2576))
+        run(scripted(), store, decode=decode, data=png_header(400, 300))
 
         large, small = usage_of(store)
         image = IMAGE_TOKENS["anthropic"]
@@ -508,7 +549,7 @@ class TestTheReading:
     ):
         answer = {"outcome": "no_dfd", "reason": "other_diagram", "note": "a chart"}
 
-        refusal = run(scripted(answer), store)
+        refusal = run(scripted(answer), store, decode=decode)
 
         assert refusal == ReadingRefusal(
             "The model found no data flow diagram (other_diagram). a chart", "no_dfd"
@@ -517,7 +558,7 @@ class TestTheReading:
         assert usage_of(store)[0].status == "completed"
 
     def test_an_answer_outside_the_schema_writes_no_row(self, decode, store):
-        refusal = run(scripted({"outcome": "maybe"}), store)
+        refusal = run(scripted({"outcome": "maybe"}), store, decode=decode)
 
         assert isinstance(refusal, ReadingRefusal)
         assert refusal.cause == "schema"
@@ -529,23 +570,21 @@ class TestTheReading:
         monkeypatch.setattr("katra.image_reading.reads_images", lambda *_: False)
         model = scripted()
 
-        refusal = run(model, store)
+        refusal = run(model, store, decode=decode)
 
         assert isinstance(refusal, ReadingRefusal)
         assert refusal.cause == "model"
         assert (model.requests, decode, usage_of(store)) == ([], [], [])
 
-    def test_an_image_the_decoder_refuses_makes_no_call_and_spends_nothing(
-        self, monkeypatch, store
-    ):
+    def test_an_image_the_decoder_refuses_makes_no_call_and_spends_nothing(self, store):
         """The stored PNG decoded once at upload, so a decode that fails at
         read time is a timeout, a crash or the memory limit: a cause that
         may read again, at no model cost."""
         refused = ImageRefusal("The image took longer than 20 s to decode.", "timeout")
-        monkeypatch.setattr(image_reading, "decode_image", lambda _: refused)
+        decode = Decodes(refused)
         model = scripted()
 
-        refusal = run(model, store)
+        refusal = run(model, store, decode=decode)
 
         assert refusal == ReadingRefusal(refused.message, "decode")
         assert refusal.retry
@@ -553,131 +592,89 @@ class TestTheReading:
         assert model.requests == []
         assert (usage.measured_tokens, usage.status) == (0, "completed")
 
-    def _decode(self, store, budget=BUDGET):
+    def _decode(self, store, decode, budget=BUDGET):
+        """The outcome of an upload: its check, then its decode in the
+        decode turn of its owner. Gives the outcome and the turns."""
         reader = ImageModel(model=scripted(), selection=SELECTION, sampling=SAMPLING)
-        return asyncio.run(
-            decode_upload(
-                b"the uploaded bytes",
-                "owner-1",
-                reader=reader,
-                store=store,
-                budget=budget,
+        turns = DecodeTurns()
+
+        async def upload():
+            refusal = await upload_refusal(
+                "owner-1", reader=reader, store=store, budget=budget
             )
-        )
+            if refusal is not None:
+                return refusal
+            turn = await turns.take("owner-1")
+            assert turn is not None
+            return await decode_upload(b"the uploaded bytes", turn=turn, decode=decode)
+
+        return asyncio.run(upload())
 
     def test_an_upload_decode_makes_no_call_and_reserves_nothing(self, decode, store):
         """The decode of an upload refuses a bad image at once. It reserves
         no tokens, so no model call can follow it."""
-        assert self._decode(store) == DECODED
+        assert self._decode(store, decode) == DECODED
         assert usage_of(store) == []
-        assert image_reading._decoding == set()
 
-    def test_an_upload_decode_gives_the_refusal_of_a_bad_image(
-        self, monkeypatch, store
-    ):
+    def test_an_upload_decode_gives_the_refusal_of_a_bad_image(self, store):
         refused = ImageRefusal("HEIC images are not supported.", "heic")
-        monkeypatch.setattr(image_reading, "decode_image", lambda _: refused)
 
-        assert self._decode(store) == ReadingRefusal(refused.message, "image")
+        outcome = self._decode(store, Decodes(refused))
 
-    def test_an_upload_decode_waits_for_no_second_decode_of_an_owner(
-        self, decode, monkeypatch, store
-    ):
-        monkeypatch.setattr(image_reading, "_decoding", {"owner-1"})
-
-        outcome = self._decode(store)
-
-        assert isinstance(outcome, ReadingRefusal)
-        assert outcome.cause == "busy"
-        assert decode == []
+        assert outcome == ReadingRefusal(refused.message, "image")
 
     def test_a_spent_window_decodes_no_upload(self, decode, store):
         """An account whose token window does not take a reading decodes
         nothing, so it cannot hold a place of the decoder pool."""
         small = BUDGET.model_copy(update={"max_tokens_per_window": 1_000})
 
-        outcome = self._decode(store, small)
+        outcome = self._decode(store, decode, small)
 
         assert isinstance(outcome, ReadingRefusal)
         assert outcome.cause == "window"
         assert (decode, usage_of(store)) == ([], [])
 
-    def test_an_owner_decodes_one_image_at_a_time(self, decode, store, monkeypatch):
-        monkeypatch.setattr(image_reading, "_decoding", {"owner-1"})
-        model = scripted()
+    def test_each_outcome_gives_the_decode_turn_back(self, decode, store):
+        """A reading gives the turn of its owner back where no decode starts,
+        and when its decode thread ends."""
+        small = BUDGET.model_copy(update={"max_tokens_per_window": 1_000})
+        turns = DecodeTurns(wait_seconds=0.05)
 
-        refusal = run(model, store)
+        async def read(budget):
+            turn = await turns.take("owner-1")
+            assert turn is not None
+            await read_image(
+                b"the uploaded bytes",
+                reading_id=new_reading_id(),
+                owner_id="owner-1",
+                owner_file_id=None,
+                name="diagram.png",
+                reader=ImageModel(
+                    model=scripted(), selection=SELECTION, sampling=SAMPLING
+                ),
+                store=store,
+                budget=budget,
+                source_size=DECODED.source_size,
+                turn=turn,
+                decode=decode,
+            )
+            # The thread gives the turn back on the loop after the decode.
+            await asyncio.sleep(0.01)
+            following = await turns.take("owner-1")
+            assert following is not None and not following.waited
+            following.release()
 
-        assert isinstance(refusal, ReadingRefusal)
-        assert refusal.cause == "busy"
-        assert (model.requests, decode, usage_of(store)) == ([], [], [])
-
-    def test_two_requests_of_one_owner_at_once_decode_one_image(
-        self, monkeypatch, store
-    ):
-        started, release = threading.Event(), threading.Event()
-
-        def slow(_: bytes):
-            started.set()
-            release.wait(5)
-            return DECODED
-
-        monkeypatch.setattr(image_reading, "decode_image", slow)
-
-        async def both():
-            reads = [asyncio.ensure_future(_read(scripted(), store)) for _ in "ab"]
-            await asyncio.to_thread(started.wait, 5)
-            release.set()
-            return await asyncio.gather(*reads)
-
-        outcomes = asyncio.run(both())
-
-        rows = [each for each in outcomes if isinstance(each, ReadingRow)]
-        busy = [each.cause for each in outcomes if isinstance(each, ReadingRefusal)]
-        assert (len(rows), busy) == (1, ["busy"])
-
-    def test_a_cancelled_request_holds_its_owner_until_the_decode_ends(
-        self, monkeypatch, store
-    ):
-        started, release = threading.Event(), threading.Event()
-
-        def slow(_: bytes):
-            started.set()
-            release.wait(5)
-            return DECODED
-
-        monkeypatch.setattr(image_reading, "decode_image", slow)
-
-        async def cancel_then_send():
-            first = asyncio.ensure_future(_read(scripted(), store))
-            await asyncio.to_thread(started.wait, 5)
-            first.cancel()
-            await asyncio.gather(first, return_exceptions=True)
-            during = await _read(scripted(), store)
-            release.set()
-            for _ in range(500):
-                if "owner-1" not in image_reading._decoding:
-                    break
-                await asyncio.sleep(0.01)
-            after = await _read(scripted(), store)
-            return during, after
-
-        during, after = asyncio.run(cancel_then_send())
-
-        assert isinstance(during, ReadingRefusal)
-        assert during.cause == "busy"
-        assert isinstance(after, ReadingRow)
+        asyncio.run(read(small))
+        asyncio.run(read(BUDGET))
+        assert decode == [b"the uploaded bytes"]
 
     def test_a_decode_that_fails_another_way_is_logged_by_its_type(
-        self, monkeypatch, store, caplog
+        self, decode, store, caplog
     ):
-        def broken(_: bytes):
-            raise OSError("decoder words")
-
-        monkeypatch.setattr(image_reading, "decode_image", broken)
+        decode.fault = OSError("decoder words")
 
         with pytest.raises(OSError):
-            run(scripted(), store)
+            run(scripted(), store, decode=decode)
         assert "an image decode failed (OSError)" in caplog.text
         assert "decoder words" not in caplog.text
 
@@ -695,7 +692,7 @@ class TestTheReading:
 
         store = RefusingStore()
 
-        refusal = run(scripted(total_tokens=9_000), store)
+        refusal = run(scripted(total_tokens=9_000), store, decode=decode)
 
         assert isinstance(refusal, ReadingRefusal)
         assert refusal.cause == "store"
@@ -703,15 +700,14 @@ class TestTheReading:
         assert usage_of(store)[0].measured_tokens == 9_000
 
     def test_a_missing_decoder_raises_with_no_word_of_the_decoder(
-        self, monkeypatch, store, caplog
+        self, decode, store, caplog
     ):
-        def missing(_: bytes):
-            raise ImageDecoderMissing("decoder says: secret-from-stderr\nforged line")
+        decode.fault = ImageDecoderMissing(
+            "decoder says: secret-from-stderr\nforged line"
+        )
 
-        monkeypatch.setattr(image_reading, "decode_image", missing)
-
-        with pytest.raises(image_reading.ImageReaderMissing) as raised:
-            run(scripted(), store)
+        with pytest.raises(ImageReaderMissing) as raised:
+            run(scripted(), store, decode=decode)
         assert "secret-from-stderr" not in str(raised.value)
         assert raised.value.__cause__ is None
         assert "secret-from-stderr" in caplog.text
@@ -740,7 +736,7 @@ class TestARefusalFailsTheReading:
     ):
         """A refusal of the model, a reading past the output limit and any
         other failure of the call each have a cause of their own."""
-        refusal = run(scripted(error=error), store)
+        refusal = run(scripted(error=error), store, decode=decode)
 
         assert isinstance(refusal, ReadingRefusal)
         assert refusal.cause == cause
@@ -753,7 +749,7 @@ class TestARefusalFailsTheReading:
         small = BUDGET.model_copy(update={"max_tokens_per_window": 1_000})
         model = scripted()
 
-        refusal = run(model, store, budget=small)
+        refusal = run(model, store, decode=decode, budget=small)
 
         assert refusal == ReadingRefusal(
             "Your account has used its tokens for this window. Read the image"
@@ -773,8 +769,8 @@ class TestARefusalFailsTheReading:
         )
         failing = scripted(error=ValueError("down"))
 
-        run(failing, store, budget=tight)
-        refusal = run(scripted(), store, budget=tight)
+        run(failing, store, decode=decode, budget=tight)
+        refusal = run(scripted(), store, decode=decode, budget=tight)
 
         assert isinstance(refusal, ReadingRefusal)
         assert refusal.cause == "window"
@@ -881,13 +877,13 @@ class TestTheRetryRule:
 
     @pytest.mark.parametrize("cause", sorted(FAILING_MODELS))
     def test_each_failing_model_fails_with_its_cause(self, decode, store, cause):
-        refusal = run(FAILING_MODELS[cause](), store)
+        refusal = run(FAILING_MODELS[cause](), store, decode=decode)
 
         assert isinstance(refusal, ReadingRefusal)
         assert (refusal.cause, refusal.retry) == (cause, cause not in NO_RETRY)
 
     def test_an_empty_answer_may_read_again(self, decode, store):
-        refusal = run(SilentModel(model="silent"), store)
+        refusal = run(SilentModel(model="silent"), store, decode=decode)
 
         assert refusal == ReadingRefusal("The model gave no answer.", "vendor")
         assert refusal.retry

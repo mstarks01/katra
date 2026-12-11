@@ -457,7 +457,7 @@ transcripts and Mermaid diagrams that you add to any of your analyses
   `POST /workspace/files/{file_id}/read` and shows "The model reads the
   image" until the reading ends. A reload, or a second tab, starts no second
   reading: the first start reads only from `unread`
-  (`starts` in `webapp.image_files`). A failed reading shows its reason. Only
+  (`starts` in `katra.reading_lifecycle`). A failed reading shows its reason. Only
   "Read again" reads the image again, with
   `POST /workspace/files/{file_id}/read-again`, which reads only an image
   that is `unread` or `failed`. So a page that another tab made stale starts
@@ -593,9 +593,11 @@ other sources of the form.
   lifetime. Remove never deletes an Owner File or its readings.
 - **A busy decode.** An account decodes one image at a time. An upload or a
   reading that starts while another upload or reading of the same account
-  decodes waits and tries again, for half again the longest decode
-  (`BUSY_TRIES`, `BUSY_WAIT_SECONDS`, `DECODE_TIMEOUT_SECONDS`). A try that
-  meets the refusal spends nothing.
+  decodes waits for its turn, in the order of arrival. It starts when the
+  decode before it ends. It waits at most half again the longest decode
+  (`BUSY_WAIT_SECONDS`, `DECODE_TIMEOUT_SECONDS`), and then gets the busy
+  refusal. The checks before the turn run again after a wait, so a wait
+  spends nothing.
 - **A refusal.** Where the service refuses the submission, the form reads
   Files again and asks again for the state of each row. The row of a gone
   Files image or of a gone reading shows *Missing*.

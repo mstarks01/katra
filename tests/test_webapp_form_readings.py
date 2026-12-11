@@ -13,17 +13,16 @@ import asyncio
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
 
-from katra import image_reading, store_backends
+from katra import store_backends
 from katra.image_reading import ImageModel
 from katra.job_answers import OWNER_FILE_GONE
 from katra.owner_files import OwnerFile
-from katra.readings import DIRECT_READING_LIFETIME, Size
+from katra.readings import Size
 from tests import test_webapp, test_webapp_images
 from tests.factories import (
     WEB_OWNER,
@@ -51,11 +50,8 @@ from tests.test_webapp import (
     stub_settings,
 )
 from tests.test_webapp_images import OpenClient, image_body
-from webapp import image_files
 from webapp.cell import Startup
 from webapp.image_files import FORM_READINGS_FULL, MISSING_DIAGRAM
-from webapp.main import create_app
-from webapp.workspace import Workspace
 
 tiers = test_webapp.tiers
 decode = test_webapp_images.decode
@@ -82,8 +78,7 @@ class Form(OpenClient):
             loaded=tiers,
             error=None,
         )
-        app = create_app(self.startup, workspace=Workspace(store=self.store))
-        self.client = TestClient(app, base_url=LOOPBACK)
+        self.client = TestClient(self.app(), base_url=LOOPBACK)
 
     def upload(self, name: str = "whiteboard.jpg") -> str:
         """Upload an image to the form, and give its reading ID."""
@@ -308,28 +303,6 @@ class TestTheDirectUpload:
             model.release.set()
             assert statuses == [201] * limit + [429] * 5
 
-    def test_a_failure_past_the_lifetime_frees_its_place(
-        self, tiers, decode, monkeypatch
-    ):
-        """A failure holds its place until Remove or the lifetime of a
-        reading, so an owner whose failures are old can upload again."""
-        model = scripted({"outcome": "no_dfd", "reason": "unreadable"})
-        with Form(tiers, model) as app:
-            for n in range(WEBAPP_LIMITS.max_sources):
-                assert app.settled(app.start(f"{n}.png"))["state"] == "failed"
-            refused = app.client.post(
-                "/workspace/readings", json=image_body(), headers=SAME_ORIGIN
-            )
-            assert refused.status_code == 429
-
-            class Later(datetime):
-                @classmethod
-                def now(cls, tz=None):
-                    return datetime.now(tz) + DIRECT_READING_LIFETIME
-
-            monkeypatch.setattr(image_files, "datetime", Later)
-            assert app.start()
-
     def test_a_fault_of_the_delete_still_frees_the_place(self, tiers, decode):
         """A reading that the form removed during its call frees its place at
         the end, even where the delete of its row fails."""
@@ -371,76 +344,6 @@ class TestTheDirectUpload:
         )
         assert refused.status_code == 400
         assert form.model.requests == []
-
-
-class TestABusyDecode:
-    def _slow_decode(self, monkeypatch):
-        """Make the next decode wait for the test, and give the event that it
-        started and the event that releases it."""
-        decoding, release = threading.Event(), threading.Event()
-
-        def slow_decode(_: bytes):
-            decoding.set()
-            assert release.wait(WAIT_SECONDS), "the test did not release the decode"
-            return DECODED
-
-        monkeypatch.setattr(image_reading, "decode_image", slow_decode)
-        return decoding, release
-
-    def test_a_form_reading_waits_while_a_files_upload_decodes(
-        self, tiers, decode, monkeypatch
-    ):
-        """A form reading that starts while a Files upload of the same account
-        decodes waits for the decode, and ends in Review, not Failed."""
-        causes: list[str] = []
-        read = image_files.read_image
-
-        async def counted(*args, **fields):
-            outcome = await read(*args, **fields)
-            causes.append(getattr(outcome, "cause", "row"))
-            return outcome
-
-        monkeypatch.setattr(image_files, "read_image", counted)
-        with Form(tiers) as app, ThreadPoolExecutor(max_workers=1) as pool:
-            stored = app.upload()
-            decoding, release = self._slow_decode(monkeypatch)
-            upload = pool.submit(
-                app.client.post,
-                "/workspace/files/images",
-                json=image_body("Kept image"),
-                headers=SAME_ORIGIN,
-            )
-            assert decoding.wait(WAIT_SECONDS), "the Files decode did not start"
-            assert app.read(stored).status_code == 202
-            deadline = time.monotonic() + WAIT_SECONDS
-            while "busy" not in causes:
-                assert time.monotonic() < deadline, "the reading met no busy decode"
-                time.sleep(0.01)
-            monkeypatch.setattr(image_reading, "decode_image", lambda _: DECODED)
-            release.set()
-            assert upload.result(WAIT_SECONDS).status_code == 201
-            assert app.settled(stored)["state"] == "draft"
-
-    def test_a_form_upload_waits_while_a_files_upload_decodes(self, tiers, monkeypatch):
-        """An upload of the form that arrives while a Files upload of the
-        same account decodes waits for the decode, and is kept."""
-        with Form(tiers) as app, ThreadPoolExecutor(max_workers=2) as pool:
-            decoding, release = self._slow_decode(monkeypatch)
-            upload = pool.submit(
-                app.client.post,
-                "/workspace/files/images",
-                json=image_body("Kept image"),
-                headers=SAME_ORIGIN,
-            )
-            assert decoding.wait(WAIT_SECONDS), "the Files decode did not start"
-            monkeypatch.setattr(image_reading, "decode_image", lambda _: DECODED)
-            form_upload = pool.submit(app.upload)
-            time.sleep(0.1)
-            assert not form_upload.done(), "the form upload did not wait"
-            release.set()
-            assert upload.result(WAIT_SECONDS).status_code == 201
-            assert form_upload.result(WAIT_SECONDS)
-            assert app.model.requests == []
 
 
 class TestTheReview:
@@ -488,31 +391,13 @@ class TestTheRemove:
             assert app.get(failed["id"]).status_code == 404
 
     def test_a_remove_during_the_call_deletes_its_result_at_the_end(
-        self, tiers, decode, monkeypatch
+        self, tiers, decode
     ):
-        """A reading that the form removed during its call deletes its row
-        before the owner's turn ends, so the owner's next reading starts only
-        after the delete, and no reader meets the removed row after it."""
+        """A reading that the form removed during its call answers as missing
+        at once, and deletes its row at its end, before the owner's next
+        reading. ``tests/test_reading_lifecycle.py`` holds the order."""
         model = HeldModel(model="held", answer=scripted().answer)
-        events: list[str] = []
-        turn = image_files._RunningReadings.turn
-
-        @asynccontextmanager
-        async def logged_turn(readings, owner_id: str):
-            async with turn(readings, owner_id):
-                yield
-            events.append("turn ended")
-
-        monkeypatch.setattr(image_files._RunningReadings, "turn", logged_turn)
         with Form(tiers, model) as app:
-            delete = app.store.remove_direct_reading
-
-            async def logged_delete(*args) -> bool:
-                deleted = await delete(*args)
-                events.append("row deleted")
-                return deleted
-
-            app.store.remove_direct_reading = logged_delete
             started = app.start()
             assert model.started.wait(WAIT_SECONDS), "the call did not start"
             assert app.remove(started).status_code == 204
@@ -525,7 +410,6 @@ class TestTheRemove:
             assert len(model.requests) == 2
             assert app.held(started) is None
             assert app.get(started).status_code == 404
-        assert events == ["row deleted", "turn ended", "turn ended"]
 
     def test_a_remove_during_the_end_of_a_reading_leaves_no_reading(
         self, tiers, decode

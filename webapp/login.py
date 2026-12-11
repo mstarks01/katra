@@ -99,6 +99,7 @@ from katra.authorization import (
 from katra.jobs import StreamClose
 from katra.log_lines import REQUEST_ID
 from katra.network import NetworkSettings
+from katra.owner_files import FILE_GONE
 from katra.passkeys import PasskeyAddRefusal, PasskeyLoginRefusal
 from katra.rate_limit import LimitedRoute, RateLimiter, client_address
 from webapp.page import (
@@ -603,7 +604,7 @@ async def _session_caller(request: Request) -> Caller:
 NOT_FOUND: dict[TargetKind, str] = {
     "job": "This analysis is no longer available.",
     "control": "This Control is no longer in Controls.",
-    "file": "This file is no longer in Files.",
+    "file": FILE_GONE,
     "account": "Not found.",
 }
 

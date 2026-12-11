@@ -3,7 +3,7 @@ through the HTTP surface of the web app (ADR 0164).
 
 Each test runs offline on the ``sql`` store over SQLite. The model is the
 scripted model of ``tests/test_image_reading.py``, and a test that needs a
-PNG replaces the sandbox decode with a fixed one, so no test runs the
+PNG gives the app a fake decode (``Decodes``), so no test runs the
 decoder binary. The HEIC and size refusals run the real ``decode_image``,
 which refuses them before it looks for the binary.
 """
@@ -16,18 +16,20 @@ import copy
 import json
 import logging
 import time
+from collections.abc import Callable
 from typing import Any, Self, get_args
 
 import pytest
 from fastapi.testclient import TestClient
 
-from katra import image_reading
 from katra.image_reading import ImageModel
 from katra.images import (
     MAX_IMAGE_BYTES,
     DecodedImage,
+    DecodeOutcome,
     ImageDecoderMissing,
     ImageRefusal,
+    decode_image,
 )
 from katra.job_answers import OWNER_FILE_GONE
 from katra.readings import DfdEnd, ReadingRefusalCause, Size
@@ -45,6 +47,7 @@ from tests.test_image_reading import (
     NO_RETRY,
     SAMPLING,
     SELECTION,
+    Decodes,
     HeldModel,
     scripted,
 )
@@ -84,18 +87,28 @@ def image_body(name: str = "Network diagram", data: bytes = UPLOAD) -> dict:
 
 class OpenClient:
     """A test app whose client opens as a context, so a reading runs on the
-    loop of the app between two requests."""
+    loop of the app between two requests. The app decodes with
+    ``decoder``: the sandbox decode, or the ``Decodes`` of the ``decode``
+    fixture."""
 
     client: TestClient
     store: Any
     startup: Startup
+    decoder: Callable[[bytes], DecodeOutcome] = staticmethod(decode_image)
+
+    def app(self):
+        """A new app over the store of the test."""
+        return create_app(
+            self.startup,
+            workspace=Workspace(store=self.store),
+            image_decoder=self.decoder,
+        )
 
     def restart(self) -> None:
         """Start a new app over the same store, as a new process does: each
         reading that runs ends with the app that ran it."""
         self.client.__exit__(None, None, None)
-        app = create_app(self.startup, workspace=Workspace(store=self.store))
-        self.client = TestClient(app, base_url=LOOPBACK)
+        self.client = TestClient(self.app(), base_url=LOOPBACK)
         self.client.__enter__()
 
     def __enter__(self) -> Self:
@@ -120,8 +133,7 @@ class Images(OpenClient):
             loaded=tiers,
             error=None,
         )
-        app = create_app(self.startup, workspace=Workspace(store=self.store))
-        self.client = TestClient(app, base_url=LOOPBACK)
+        self.client = TestClient(self.app(), base_url=LOOPBACK)
 
     def upload(self, **body) -> dict:
         added = self.client.post(
@@ -186,8 +198,11 @@ class Images(OpenClient):
 
 @pytest.fixture
 def decode(monkeypatch):
-    """Replace the sandbox decode with ``DECODED``."""
-    monkeypatch.setattr(image_reading, "decode_image", lambda _: DECODED)
+    """Give each test app a ``Decodes`` in the place of the sandbox
+    decode."""
+    decoder = Decodes()
+    monkeypatch.setattr(OpenClient, "decoder", decoder)
+    return decoder
 
 
 @pytest.fixture
@@ -401,18 +416,16 @@ class TestTheUpload:
             assert (cleared["message"], cleared["retry"]) == (None, None)
             assert len(model.requests) == 3
 
-    def test_a_decode_that_fails_at_read_time_may_read_again(
-        self, tiers, decode, monkeypatch
-    ):
+    def test_a_decode_that_fails_at_read_time_may_read_again(self, tiers, decode):
         """A decode at read time that fails, such as one past its time limit
         on a busy host, may read again."""
         with Images(tiers) as app:
             added = app.upload()
             timeout = ImageRefusal("The image took longer than 20 s.", "timeout")
-            monkeypatch.setattr(image_reading, "decode_image", lambda _: timeout)
+            decode.outcome = timeout
             app.start(added["id"])
             failed = app.settled(added["id"])
-            monkeypatch.setattr(image_reading, "decode_image", lambda _: DECODED)
+            decode.outcome = DECODED
             retry = app.client.post(
                 f"/workspace/files/{added['id']}/read-again", headers=SAME_ORIGIN
             )
@@ -482,13 +495,10 @@ class TestTheUpload:
     def test_a_missing_decoder_shows_no_word_of_the_fault(
         self,
         tiers,
-        monkeypatch,
+        decode,
         caplog,
     ):
-        def missing(_: bytes) -> DecodedImage:
-            raise ImageDecoderMissing("the sandbox said <secret words>")
-
-        monkeypatch.setattr(image_reading, "decode_image", missing)
+        decode.fault = ImageDecoderMissing("the sandbox said <secret words>")
         with Images(tiers) as app, caplog.at_level(logging.ERROR):
             refused = app.client.post(
                 "/workspace/files/images", json=image_body(), headers=SAME_ORIGIN
@@ -651,7 +661,7 @@ class TestTheReview:
             OWNER_FILE_GONE,
         )
 
-    def test_a_read_again_keeps_the_size_of_the_upload(self, images, monkeypatch):
+    def test_a_read_again_keeps_the_size_of_the_upload(self, images, decode):
         """A "read again" decodes the stored PNG, which the decoder shrank, so
         the reading takes the upload's size from its Owner File and still
         reports the shrink."""
@@ -659,7 +669,7 @@ class TestTheReview:
         stored = DecodedImage(
             png=DECODED.png, source_size=DECODED.sent_size, sent_size=DECODED.sent_size
         )
-        monkeypatch.setattr(image_reading, "decode_image", lambda _: stored)
+        decode.outcome = stored
         draft = images.read_again(added["id"])
         assert draft["source_size"] == [3000, 1500]
         assert draft["sent_size"] == [2576, 1288]
