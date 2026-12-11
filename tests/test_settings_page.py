@@ -18,6 +18,7 @@ import pytest
 
 from katra import network, sampling
 from katra.account_model import session_timeouts
+from katra.brand import read_brand
 from katra.certification import CertifyResult, UncertifiedNode
 from katra.claims import FRAMEWORK_NAMES
 from katra.deployment import (
@@ -284,6 +285,8 @@ def _passes_its_loader(key: str, example: str) -> None:
         load_resilience(PROJECT_ROOT / "config" / "resilience.toml", {var: example})
     elif key.startswith("sessions."):
         assert session_timeouts({var: example}).refused == (), key
+    elif key.startswith("brand."):
+        assert read_brand({var: example}, None).name == example, key
     else:
         raise AssertionError(f"{key} has an example and no loader check")
 

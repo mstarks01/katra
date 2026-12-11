@@ -54,7 +54,7 @@ from tests.test_webapp_settings import page_data, rows_of
 from webapp import settings_save
 from webapp.cell import Startup, build_startup
 from webapp.main import create_app
-from webapp.settings_save import MAX_SAVE_BYTES
+from webapp.settings_save import MAX_SETTINGS_SAVE_BYTES
 from webapp.settings_view import RESET_WORDS
 from webapp.workspace import Workspace
 
@@ -605,7 +605,7 @@ class TestARefusedSave:
 
     def test_a_body_over_the_limit_is_refused(self, tmp_path):
         app = App(tmp_path)
-        body = b'{"revision": "' + b"a" * MAX_SAVE_BYTES + b'"}'
+        body = b'{"revision": "' + b"a" * MAX_SETTINGS_SAVE_BYTES + b'"}'
 
         refused = app.client.post(
             "/settings",

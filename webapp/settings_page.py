@@ -34,6 +34,7 @@ from katra import (
     store_backends,
 )
 from katra.account_model import SESSION_IDLE_VAR, SESSION_LIFETIME_VAR
+from katra.brand import BRAND_NAME_VAR
 from katra.certification import certified_bindings
 from katra.config_files import refused_var
 from katra.graph import tier_node_by_graph_node
@@ -58,8 +59,11 @@ from katra.vendors import VENDOR_NAMES, VENDORS, VendorName
 Mark = Literal["changes", "shows", "excluded"]
 
 #: Each section of the Settings page, by the id of its anchor.
-Section = Literal["models", "access", "analysis", "limits", "environment"]
+Section = Literal["models", "access", "analysis", "limits", "brand", "environment"]
 
+
+#: The key of the display name on the page.
+BRAND_NAME_KEY = "brand.name"
 
 #: The path of the Frameworks page, which shows the carried frameworks.
 FRAMEWORKS_PATH = "/frameworks"
@@ -106,6 +110,10 @@ SECTIONS: dict[Section, PageSection] = {
     "limits": PageSection(
         "Limits",
         "How large one job can be, and how many jobs and tokens the deployment takes.",
+    ),
+    "brand": PageSection(
+        "Brand",
+        "The display name and the logo of this deployment.",
     ),
     "environment": PageSection(
         "Environment",
@@ -160,6 +168,7 @@ PartName = Literal[
     "throughput",
     "retries",
     "sessions",
+    "brand",
     "environment",
 ]
 
@@ -212,6 +221,7 @@ PARTS: dict[PartName, Part] = {
     ),
     # The Sign-in page shows and saves the session timeouts.
     "sessions": Part(None, "other_page"),
+    "brand": Part("brand", "heading"),
     "environment": Part("environment", "facts"),
 }
 
@@ -733,6 +743,7 @@ def _deployment_settings() -> list[tuple[str, Setting]]:
             ("frameworks_file", ("carried",)),
         )
     )
+    entries.append(_changes(BRAND_NAME_KEY, BRAND_NAME_VAR, "brand", "Display name"))
     entries.append(
         _changes(
             "certification.require_certified",
@@ -916,6 +927,7 @@ EXAMPLES: dict[str, str] = {
     **{tier_setting_key(tier, "model"): "gpt-4.1" for tier in TIER_NAMES},
     **{node_setting_key(node, "model"): "gpt-4.1" for node in VARIABLE_OVERRIDE_NODES},
     "upstreams.openrouter": "anthropic",
+    BRAND_NAME_KEY: "Acme Security",
     "credentials.vertex.project": "my-project-123",
     "credentials.vertex.location": "us-central1",
     "credentials.bedrock.region": "us-east-1",

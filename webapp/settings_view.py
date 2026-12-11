@@ -48,6 +48,17 @@ from typing import Any, Literal, TypedDict, get_args
 
 from katra import resilience
 from katra.account_model import TIMEOUT_RANGES
+from katra.brand import (
+    BRAND_NAME_VAR,
+    DEFAULT_NAME,
+    LOGO_FORMATS,
+    LOGO_ROW,
+    LOGO_RULE,
+    MAX_LOGO_BYTES,
+    MAX_NAME_CHARS,
+    TOO_LARGE_LOGO,
+    read_logo,
+)
 from katra.config_files import (
     MAX_VALUE_CHARS,
     NumericBounds,
@@ -123,6 +134,7 @@ from katra.vendors import VENDOR_NAMES, VENDORS, VendorName
 from webapp.cell import CellShape
 from webapp.settings_page import (
     ACCESS_WORDS,
+    BRAND_NAME_KEY,
     EXAMPLES,
     IAM_SETUP,
     PARTS,
@@ -267,21 +279,16 @@ def settings_view(
         var = setting.variable
         if not _has_row(setting, rowless):
             continue
-        row = values[key] | {
-            "key": key,
-            "anchor": row_anchor(key),
-            "section": PARTS[setting.part].section,
-            "part": setting.part,
-            "label": setting.label,
-            "mark": setting.mark,
-            "reason": setting.reason,
-            "note": UNCERTIFIED_NOTE if key in warned else "",
-            "unit": setting.unit,
-            "environment": var in environment,
-            "example": EXAMPLES.get(key),
-            **_CONTROLS.get(key, {}),
-            **owners.get(var, {}),
-        }
+        row = (
+            values[key]
+            | _row_fields(
+                key,
+                setting,
+                note=UNCERTIFIED_NOTE if key in warned else "",
+                environment=var in environment,
+            )
+            | {**_CONTROLS.get(key, {}), **owners.get(var, {})}
+        )
         if var in secrets:
             # shown_value gives no value of a key setting; the row shows only
             # whether a key is saved.
@@ -293,6 +300,7 @@ def settings_view(
             if "shipped" in row:
                 row["shipped"] = _flag_form(var, row["shipped"])
         rows.append(row)
+    rows.append(_logo_page_row(stored))
     return {
         "engine": engine,
         "revision": stored.revision,
@@ -362,6 +370,56 @@ def settings_view(
     }
 
 
+def _row_fields(
+    key: str, setting: Setting, *, note: str, environment: bool
+) -> dict[str, Any]:
+    """The fields that each row of the page carries, from its key and its
+    entry: the one builder of them, for the rows of :data:`SETTINGS` and for
+    the logo row."""
+    return {
+        "key": key,
+        "anchor": row_anchor(key),
+        "section": PARTS[setting.part].section,
+        "part": setting.part,
+        "label": setting.label,
+        "mark": setting.mark,
+        "reason": setting.reason,
+        "note": note,
+        "unit": setting.unit,
+        "environment": environment,
+        "example": EXAMPLES.get(key),
+    }
+
+
+#: The entry of the logo row. It is not in :data:`SETTINGS`, because no
+#: variable sets the logo.
+_LOGO_SETTING = Setting(LOGO_ROW, "brand", "Logo", "changes", "")
+
+
+def _logo_page_row(stored: StoredSettings) -> dict[str, Any]:
+    """The row of the logo, which no variable sets: its value is the digest
+    of the stored logo (:func:`~katra.brand.read_logo`), or ``None`` for
+    the default icon. ``image`` holds the rule of a logo file, the media
+    types that the upload offers, the most bytes and the refusal of a larger
+    file, and the path and the size of the stored logo."""
+    logo = read_logo(stored.logo)
+    return {
+        **_row_fields(LOGO_ROW, _LOGO_SETTING, note="", environment=False),
+        **(
+            _sourced("default", None) if logo is None else _sourced("page", logo.digest)
+        ),
+        "image": {
+            "rule": LOGO_RULE,
+            "accept": ",".join(row.media_type for row in LOGO_FORMATS.values()),
+            "max_bytes": MAX_LOGO_BYTES,
+            "too_large": TOO_LARGE_LOGO,
+            "path": None if logo is None else f"/brand/logo?v={logo.digest[:16]}",
+            "width": None if logo is None else logo.width,
+            "height": None if logo is None else logo.height,
+        },
+    }
+
+
 def _values(
     process_env: Mapping[str, str],
     stored: StoredSettings,
@@ -373,7 +431,12 @@ def _values(
     source (:func:`_value`), over the rows of ``page`` under the process
     environment."""
     process = overrides(process_env)
-    defaults = store_defaults(merged) | network_defaults(merged) | _SAMPLING_DEFAULTS
+    defaults = (
+        store_defaults(merged)
+        | network_defaults(merged)
+        | _SAMPLING_DEFAULTS
+        | {BRAND_NAME_VAR: DEFAULT_NAME}
+    )
     return lambda key: _value(
         SETTINGS[key], process, page, stored.ciphertexts, files, defaults
     )
@@ -545,6 +608,7 @@ def _controls() -> dict[str, Mapping[str, object]]:
     }
     vendor_names = _vendor_names()
     return {
+        BRAND_NAME_KEY: {"trims": True, "max_chars": MAX_NAME_CHARS},
         **numeric,
         **switches,
         **{

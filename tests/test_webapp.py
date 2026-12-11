@@ -90,7 +90,7 @@ from webapp.login import MAX_LOGIN_BODY_BYTES, ROUTES
 from webapp.main import create_app
 from webapp.oidc_login import MAX_START_BODY_BYTES
 from webapp.report_page import render_report
-from webapp.settings_save import MAX_SAVE_BYTES
+from webapp.settings_save import MAX_SAVE_BYTES, MAX_SETTINGS_SAVE_BYTES
 from webapp.uploads import PAGE_SOURCE_LABELS, FileRefusal
 from webapp.workspace import Workspace
 
@@ -474,8 +474,8 @@ def _body_routes(client) -> list[tuple[str, str, int]]:
     a route of a reading to ``tests/test_webapp_images.py``.
     """
     limits = {
-        "/settings": MAX_SAVE_BYTES,
-        "/settings/check": MAX_SAVE_BYTES,
+        "/settings": MAX_SETTINGS_SAVE_BYTES,
+        "/settings/check": MAX_SETTINGS_SAVE_BYTES,
         "/workspace/controls": max_control_body_bytes(WEBAPP_CONTROL_LIMITS),
         "/setup/options": MAX_LOGIN_BODY_BYTES,
         "/setup/passkey": MAX_LOGIN_BODY_BYTES,

@@ -20,6 +20,7 @@ from katra.account_model import Role, session_timeouts
 from katra.audiences import AudienceStore
 from katra.audit import Actor, AuditEntry, AuditFilter, AuditRow, emit
 from katra.authorization import caller_of, held
+from katra.brand import LOGO_ROW, Brand, read_brand
 from katra.jobs import WorkStore
 from katra.secret_key import (
     SECRET_OLD_KEY_FILE_VAR,
@@ -56,6 +57,7 @@ from webapp.settings_page import (
 )
 from webapp.settings_save import (
     MAX_SAVE_BYTES,
+    MAX_SETTINGS_SAVE_BYTES,
     Checked,
     CheckOutcome,
     Deletion,
@@ -80,8 +82,9 @@ from webapp.settings_view import (
 logger = logging.getLogger("webapp")
 
 #: The Settings page draws its table from the data in the page, posts the
-#: check of a save to ``/settings/check``, and posts a save to ``/settings``.
-_SETTINGS_GRANTS = Grants(script=True, style=True, connect=True)
+#: check of a save to ``/settings/check``, posts a save to ``/settings``, and
+#: shows the stored logo from ``/brand/logo``.
+_SETTINGS_GRANTS = Grants(script=True, style=True, connect=True, image=True)
 _SETTINGS_PAGE = (Path(__file__).parent / "settings.html").read_text(encoding="utf-8")
 
 #: The most ``settings_changed`` Audit Records that one read of the last
@@ -172,6 +175,10 @@ class DeploymentSettings:
         """The secret keys that the app holds now."""
         return self._keys
 
+    def brand(self) -> Brand:
+        """The brand that the cell holds now."""
+        return self._cell.brand
+
     def keep_keys(self, made: LoadedKeys) -> None:
         """Hold ``made``, the keys after a change that made a new key."""
         self._keys = made
@@ -210,6 +217,9 @@ class DeploymentSettings:
             # the session timeouts of the rows of that revision.
             stored = await self._rows.read()
             cell.revision = stored.revision
+            cell.brand = read_brand(
+                overridden(self._process_env, stored.values), stored.logo
+            )
             self._apply_timeouts(stored.values)
         if cell.revision is not None and revision <= cell.revision:
             return
@@ -229,7 +239,14 @@ class DeploymentSettings:
             built = (
                 result.built if result.built is not None else not_built(result.error)
             )
-            cell.swap(built, result.env, self._store, self._audiences, result.revision)
+            cell.swap(
+                built,
+                result.env,
+                self._store,
+                self._audiences,
+                result.revision,
+                result.brand,
+            )
 
     async def warned(self, role: Role) -> frozenset[str]:
         """The key of each row whose change warns that runs become
@@ -268,9 +285,9 @@ class DeploymentSettings:
         new secret key and the file of the key cannot be written, and each
         exception of ``also``, after which the store holds no change."""
 
-        def swap(built: Startup, revision: int) -> None:
+        def swap(built: Startup, revision: int, brand: Brand) -> None:
             self._cell.swap(
-                built, self._process_env, self._store, self._audiences, revision
+                built, self._process_env, self._store, self._audiences, revision, brand
             )
 
         try:
@@ -471,12 +488,13 @@ async def _read_save(request: Request) -> Save | Response:
     """The save that the body of ``request`` holds, or the 400 that refuses
     it."""
     try:
-        return parse_save(await json_body(request, MAX_SAVE_BYTES))
+        return parse_save(await json_body(request, MAX_SETTINGS_SAVE_BYTES))
     except ValueError:
         return json_message(
             400,
             "Expected a JSON object with a 'revision' number, a 'changes'"
-            " object, a 'remove' list and a 'confirmed_deletions' list.",
+            " object, a 'remove' list, a 'confirmed_deletions' list and an"
+            " optional 'logo' of base64 text or null.",
         )
 
 
@@ -504,7 +522,9 @@ def add_settings_routes(
             )
         )
         for row in data["rows"]:
-            record = latest.get(SETTINGS[row["key"]].variable)
+            # The logo row is keyed by its stored row, which no variable sets.
+            key = row["key"]
+            record = latest.get(key if key == LOGO_ROW else SETTINGS[key].variable)
             if row["source"] == "page" and record is not None:
                 row["changed_by"] = _changed_by(record)
         return data
@@ -585,6 +605,31 @@ def add_settings_routes(
                 return JSONResponse(
                     {"settings": await with_last_changes(request, data)}
                 )
+
+    @app.get("/brand/logo")
+    async def brand_logo(request: Request) -> Response:
+        """The stored logo: the PNG that the image decoder wrote, never the
+        uploaded file, as ``image/png`` with ``nosniff`` and a policy that
+        allows nothing. The ETag is the SHA-256 of the PNG, so a browser asks
+        again at each use and gets a 304 while the logo stays. A 404 where no
+        logo is set. The login pages show the brand, so the route is public.
+        The cell holds the logo; the settings reach it through
+        :meth:`DeploymentSettings.brand`."""
+        logo = settings.brand().logo
+        if logo is None:
+            return json_message(404, "No logo is set.")
+        etag = f'"{logo.digest}"'
+        headers = {
+            "ETag": etag,
+            "Cache-Control": "no-cache",
+            "Content-Security-Policy": "default-src 'none'",
+            "X-Content-Type-Options": "nosniff",
+            "Content-Disposition": "inline",
+        }
+        asked = request.headers.get("if-none-match", "")
+        if etag in (tag.strip() for tag in asked.split(",")):
+            return Response(status_code=304, headers=headers)
+        return Response(logo.png, media_type="image/png", headers=headers)
 
     @app.post("/settings/vendors/{vendor}/test")
     async def test_vendor_access(request: Request, vendor: VendorName) -> Response:

@@ -2340,6 +2340,57 @@ def test_the_uncertified_notes_show_or_hide_together(browser, tmp_path, run):
     assert (UNCERTIFIED_NOTE in said) is (run == "certified")
 
 
+def test_a_logo_and_a_name_save_through_the_settings_confirmation(browser, tmp_path):
+    """The Brand rows go through the check, the confirmation and the save of
+    the Settings page (#2723). The name field trims its spaces. A file that
+    the rule refuses shows the rule on the logo row and saves nothing; a file
+    that passes shows "Logo: saved" in the confirmation, and after the save
+    the row shows the stored logo from ``/brand/logo``."""
+    from tests.test_image_decoder import _png
+    from tests.test_settings_env import hand_written, settings_app, stored
+
+    app, store = settings_app(
+        tmp_path,
+        hand_written(
+            KATRA_MODEL_STRONG_VENDOR="anthropic",
+            KATRA_MODEL_STRONG_MODEL="claude-opus-5",
+        ),
+    )
+    small = tmp_path / "small.png"
+    small.write_bytes(_png(128, 32))
+    logo = tmp_path / "logo.png"
+    logo.write_bytes(_png(128, 64))
+    for url in serve(app):
+        page, errors = opened(browser, url + "/settings")
+        page.wait_for_selector('[data-key="brand.logo"] input[type=file]')
+        page.fill('[data-key="brand.name"] input', "  Acme Security  ")
+        page.set_input_files('[data-key="brand.logo"] input[type=file]', str(small))
+        page.click("#save-changes")
+        page.wait_for_selector('[data-key="brand.logo"] .problem')
+        refused = page.inner_text('[data-key="brand.logo"] .problem')
+        after_refusal = stored(store)
+        page.set_input_files('[data-key="brand.logo"] input[type=file]', str(logo))
+        page.click("#save-changes")
+        said = confirmation(page).inner_text()
+        confirmation(page).get_by_role("button", name="Save", exact=True).click()
+        page.wait_for_selector("#save-status", state="visible")
+        page.wait_for_selector('[data-key="brand.logo"] img.logo-preview')
+        shown = page.evaluate(
+            "() => document.querySelector('[data-key=\"brand.logo\"] img').naturalHeight"
+        )
+        page.close()
+    assert errors == [], f"the settings page raised: {errors}"
+    assert "at least 64 px tall" in refused
+    assert "KATRA_BRAND_NAME" not in after_refusal.values
+    assert after_refusal.logo is None
+    assert "Display name: Katra → Acme Security" in said
+    assert "Logo: saved" in said
+    after = stored(store)
+    assert after.values["KATRA_BRAND_NAME"] == "Acme Security"
+    assert after.logo is not None
+    assert shown == 64
+
+
 def test_a_settings_save_that_deletes_a_key_waits_for_its_confirmation(
     browser, tmp_path
 ):

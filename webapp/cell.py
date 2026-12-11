@@ -17,6 +17,7 @@ from katra import ConfigError, FrameworkName
 from katra.api import max_body_bytes
 from katra.authorization import Restrictions
 from katra.binding import build_tier_adapters
+from katra.brand import DEFAULT_BRAND, Brand
 from katra.budgets import BudgetPolicy
 from katra.certification import CertificationGate
 from katra.controls import ControlLimits
@@ -135,6 +136,11 @@ class Cell:
     so one request never reads two Deployments. A route that needs a
     :class:`Current` reads it with :meth:`read`. ``revision`` is the settings
     revision of the cell, or ``None`` before the first build.
+
+    ``brand`` is the **Brand** of the revision
+    (:func:`~katra.brand.read_brand`), also where the Deployment did not
+    build. Each page, route and line that shows the name or the logo reads
+    it here.
     """
 
     current: Current | None
@@ -142,6 +148,7 @@ class Cell:
     env: Mapping[str, str]
     revision: int | None = None
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+    brand: Brand = DEFAULT_BRAND
 
     def swap(
         self,
@@ -150,15 +157,18 @@ class Cell:
         store: WorkStore,
         audiences: Restrictions,
         revision: int,
+        brand: Brand,
     ) -> None:
-        """Hold ``startup``, built on ``env``, as the cell of ``revision``. A
-        build of a revision older than the cell's changes nothing."""
+        """Hold ``startup``, built on ``env``, and ``brand`` as the cell of
+        ``revision``. A build of a revision older than the cell's changes
+        nothing."""
         if self.revision is not None and revision < self.revision:
             return
         self.current = startup.current(store, audiences)
         self.startup = startup
         self.env = env
         self.revision = revision
+        self.brand = brand
 
     def empty(self) -> bool:
         """Whether the cell holds no :class:`Current`: the Deployment did not

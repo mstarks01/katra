@@ -311,7 +311,12 @@ class TestTheStopOfARunningJob:
         cell = app.state.cell
         store = workspace.store
         cell.swap(
-            broken(tiers), cell.env, store, store.audiences, (cell.revision or 0) + 1
+            broken(tiers),
+            cell.env,
+            store,
+            store.audiences,
+            (cell.revision or 0) + 1,
+            cell.brand,
         )
         assert cell.empty()
 
