@@ -1109,9 +1109,10 @@ order: `time` (RFC 3339, UTC), `severity`, `service`, `message`, `logger` and
 so each record stays on one line.
 
 The `service` field holds the display name of the deployment, the setting
-`KATRA_BRAND_NAME`, or `Katra` where no name is set. No log message spells
-the product name: `test_no_page_text_spells_the_product_name` refuses it in
-each string of the service's code. A save of a new name changes the field of
+`KATRA_BRAND_NAME`, or `Katra` where no name is set. No log message holds the
+product name as fixed text: `test_no_page_text_spells_the_product_name`
+refuses it in each string of the service's code, other than a docstring and
+each exception that the lint lists. A save of a new name changes the field of
 the next line, with no restart. A line that the service writes before it reads
 the settings holds `Katra`. The `logger` field holds the Python module that
 wrote the line, for example `katra.api`, whatever the name is.
