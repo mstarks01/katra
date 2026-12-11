@@ -707,14 +707,19 @@ def diagnostic_page(
         failure=escape(failure),
         repair=repair,
         message=escape(str(error)),
-        vendors=_vendor_sections(state.tiers, env),
+        # Where the tier config did not load, no vendor is known, and the page
+        # names none: a guess would reinstate the privileged default that the
+        # config does not ship.
+        vendors=""
+        if state.loaded is None
+        else _vendor_sections(state.loaded.config, env),
         workspace_style=WORKSPACE_STYLE,
         sidebar=SIDEBAR,
         theme=THEME_SCRIPT,
     )
 
 
-def _vendor_sections(tiers: ModelTierConfig | None, env: Mapping[str, str]) -> str:
+def _vendor_sections(tiers: ModelTierConfig, env: Mapping[str, str]) -> str:
     """Each bound vendor's declared mode and required variables, set or unset.
 
     ``required_env_vars`` comes from the same registry entry that performs the
@@ -742,12 +747,6 @@ def _vendor_sections(tiers: ModelTierConfig | None, env: Mapping[str, str]) -> s
     the page would mark every variable "set" while the run still failed at bind
     time, which is exactly the drift this section exists not to have.
     """
-    if tiers is None:
-        # The tier config did not load, so no vendor is known. Which variables
-        # to set is a question only a chosen vendor can answer, and guessing
-        # one here would reinstate the privileged default the config
-        # deliberately does not ship.
-        return ""
     sections = []
     for vendor in tiers.bound_vendors:
         mode = tiers.credential_mode(vendor)

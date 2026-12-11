@@ -83,7 +83,7 @@ from tests.factories import (
     seed_account,
 )
 from webapp.accounts_page import MAX_ACCOUNTS_BODY_BYTES
-from webapp.cell import Settings, Startup, images_off
+from webapp.cell import LoadedTiers, Settings, Startup, images_off
 from webapp.files_page import FilesLimits, file_refusals
 from webapp.identity_sources import MAX_SOURCE_BODY_BYTES
 from webapp.image_files import IMAGE_BODY_LIMIT
@@ -111,8 +111,9 @@ BREAKOUT = "</script><img src=x onerror=alert(1)>"
 
 @pytest.fixture
 def tiers():
-    """The shipped tier config under the test selection; needs no credentials."""
-    return Deployment.from_env(env=TEST_TIER_ENV).tiers
+    """The tiers and the sampling of the shipped config under the test
+    selection; needs no credentials."""
+    return LoadedTiers.of(Deployment.from_env(env=TEST_TIER_ENV))
 
 
 # What the offline lane's install "carries", and so what its picker offers and
@@ -161,8 +162,7 @@ def startup_for(tiers, runner=None, catalog: bool = False) -> Startup:
     return Startup(
         settings=stub_settings(runner, catalog),
         carried_frameworks=CARRIED,
-        tiers=tiers,
-        sampling=None,
+        loaded=tiers,
         error=None,
     )
 
@@ -179,8 +179,7 @@ def broken_client(tiers):
     startup = Startup(
         settings=None,
         carried_frameworks=(),
-        tiers=tiers,
-        sampling=None,
+        loaded=tiers,
         error=ProviderAuthError(
             "vendor 'vertex' needs KATRA_VERTEX_PROJECT; it is unset or empty"
         ),
@@ -317,9 +316,9 @@ def test_no_form_control_can_influence_which_model_runs(client, tiers):
     carry a tier, vendor or model name.
     """
     controls = re.findall(r"<(?:input|select|textarea)\b[^>]*>", client.get("/").text)
-    named = {tier for tier in tiers.tiers}
-    named |= {selection.vendor for selection in tiers.tiers.values()}
-    named |= {selection.model for selection in tiers.tiers.values()}
+    named = {tier for tier in tiers.config.tiers}
+    named |= {selection.vendor for selection in tiers.config.tiers.values()}
+    named |= {selection.model for selection in tiers.config.tiers.values()}
 
     assert controls, "the form page should carry controls"
     for control in controls:
@@ -754,8 +753,7 @@ def test_a_framework_this_install_does_not_carry_is_refused(tiers):
             Startup(
                 settings=stub_settings(),
                 carried_frameworks=(narrow,),
-                tiers=tiers,
-                sampling=None,
+                loaded=tiers,
                 error=None,
             )
         ),
@@ -1876,8 +1874,7 @@ def test_a_config_error_spelling_the_placeholder_is_not_substituted(tiers):
         Startup(
             settings=None,
             carried_frameworks=(),
-            tiers=tiers,
-            sampling=None,
+            loaded=tiers,
             error=ConfigError("__CSP_NONCE__"),
         ),
         {},
@@ -2833,8 +2830,7 @@ def test_a_run_whose_runner_cannot_be_built_names_the_setting(tiers, caplog):
     startup = Startup(
         settings=replace(stub_settings(), runner_for=unconfigured),
         carried_frameworks=CARRIED,
-        tiers=tiers,
-        sampling=None,
+        loaded=tiers,
         error=None,
     )
     client = TestClient(create_app(startup), base_url=LOOPBACK)

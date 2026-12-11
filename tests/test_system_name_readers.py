@@ -37,6 +37,7 @@ from tests.test_webapp import (
     run_to_completion,
     startup_for,
 )
+from webapp.cell import LoadedTiers
 from webapp.main import create_app
 from webapp.workspace import Workspace
 
@@ -110,7 +111,7 @@ def _engine_outcome(name: str) -> Outcome:
 def _webapp_outcome(name: str) -> Outcome:
     """What the web app's form route did with ``name``, by its status and job."""
     runner = _recorder()
-    tiers = Deployment.from_env(env=TEST_TIER_ENV).tiers
+    tiers = LoadedTiers.of(Deployment.from_env(env=TEST_TIER_ENV))
     workspace = Workspace(store=memory_store())
     client = TestClient(
         create_app(startup_for(tiers, runner), workspace), base_url=LOOPBACK
@@ -132,7 +133,7 @@ def _webapp_outcome(name: str) -> Outcome:
 def _title_outcome(name: str) -> Outcome:
     """What the workspace's rename route did with ``name``, by its status and
     the title it wrote onto the job."""
-    tiers = Deployment.from_env(env=TEST_TIER_ENV).tiers
+    tiers = LoadedTiers.of(Deployment.from_env(env=TEST_TIER_ENV))
     workspace = Workspace(store=memory_store())
     client = TestClient(create_app(startup_for(tiers), workspace), base_url=LOOPBACK)
     with client:
@@ -182,7 +183,7 @@ def test_neither_door_departs_from_the_rule(name: str) -> None:
 def test_the_form_field_takes_the_rule_bound() -> None:
     """The page's ``maxlength`` is the rule's bound, so the form never refuses
     a name the route admits."""
-    tiers = Deployment.from_env(env=TEST_TIER_ENV).tiers
+    tiers = LoadedTiers.of(Deployment.from_env(env=TEST_TIER_ENV))
     client = TestClient(create_app(startup_for(tiers)), base_url=LOOPBACK)
 
     page = client.get("/").text
