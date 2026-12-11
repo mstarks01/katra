@@ -518,7 +518,10 @@ class TestTheSweepOfTheLifespan:
 
 def settings_changed(actor: Actor = SERVICE) -> AuditEntry:
     return AuditEntry(
-        event="settings_changed", outcome="allowed", actor=actor, detail={}
+        event="settings_changed",
+        outcome="allowed",
+        actor=actor,
+        detail={"changes": {}},
     )
 
 
@@ -534,7 +537,10 @@ def renamed(store, name: str, actor: Actor = SERVICE) -> list:
 
 def noted(store, **process_env: str) -> list:
     """The rows that the start of an app with ``process_env`` writes."""
-    return asyncio.run(store.account_tables.audit_records.note_brand(process_env))
+    from katra.audit_records import name_records_from
+
+    name_records_from(process_env)
+    return asyncio.run(store.account_tables.audit_records.note_brand())
 
 
 class TestTheProductName:
@@ -586,6 +592,16 @@ class TestTheProductName:
         renamed(store, "Acme Security")
         [row] = written(store, ENTRY)
         assert row.product == "Env Name"
+
+    def test_a_refused_override_reads_as_the_default_and_writes_no_line(
+        self, monkeypatch, caplog
+    ):
+        monkeypatch.setenv(BRAND_NAME_VAR, "<b>Acme</b>")
+        store = memory_store()
+        with caplog.at_level(logging.ERROR, logger="katra.brand"):
+            [row] = written(store, ENTRY)
+        assert row.product == DEFAULT_NAME
+        assert caplog.records == []
 
     def test_a_save_writes_the_change_before_its_settings_record(self):
         store = memory_store()

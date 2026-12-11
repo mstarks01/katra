@@ -39,22 +39,30 @@ from katra.audit import (
     stored_fields,
     stored_row,
 )
-from katra.brand import BRAND_NAME_VAR, read_brand
+from katra.brand import BRAND_NAME_VAR, brand_name
 from katra.settings_variables import overridden
 
 logger = logging.getLogger(__name__)
 
 #: The process environment whose value of ``KATRA_BRAND_NAME`` overrides the
-#: settings row (ADR 0153). :meth:`AuditRecords.note_brand` sets it at the
-#: start of an app to the mapping that the app built its store from.
+#: settings row (ADR 0153). :func:`name_records_from` sets it.
 _process_env: Mapping[str, str] = os.environ
+
+
+def name_records_from(process_env: Mapping[str, str]) -> None:
+    """Read the override of the product name of each later row from
+    ``process_env``. :func:`~katra.store_backends.store_lifespan` calls it
+    at the start of an app with the mapping that the app built its store
+    from."""
+    global _process_env
+    _process_env = process_env
 
 
 async def name_in_force(connection: AsyncConnection) -> str:
     """The product name in force in the transaction of ``connection``: the
     display name of the **Brand** that the stored settings row gives under
-    the process environment, by :func:`~katra.brand.read_brand`, the reader
-    that the app's held Brand comes from too.
+    the process environment, by :func:`~katra.brand.brand_name`, the rule
+    that the app's held Brand applies too.
 
     The writer reads it under the lock on the ``install`` row, so each row
     names the product of the settings that committed before it, and a row in
@@ -65,7 +73,7 @@ async def name_in_force(connection: AsyncConnection) -> str:
         select(settings.c.value).where(settings.c.key == BRAND_NAME_VAR)
     )
     rows = {} if stored is None else {BRAND_NAME_VAR: stored}
-    return read_brand(overridden(_process_env, rows), None).name
+    return brand_name(overridden(_process_env, rows))
 
 
 async def append(connection: AsyncConnection, entry: AuditEntry) -> AuditRow:
@@ -235,17 +243,14 @@ class AuditRecords:
         async with self._transaction(writes=True) as connection:
             return [await append(connection, entry)]
 
-    async def note_brand(self, process_env: Mapping[str, str]) -> list[AuditRow]:
-        """Read the override of the product name of each later row from
-        ``process_env``, then write a ``brand_changed`` row, with the service
-        as the actor, where the product name in force differs from the name
-        of the newest row, such as after a start with another
-        ``KATRA_BRAND_NAME`` in the process environment. A table with no row
-        writes none. The start of each app
-        (:func:`~katra.store_backends.store_lifespan`) calls it before its
-        first other write."""
-        global _process_env
-        _process_env = process_env
+    async def note_brand(self) -> list[AuditRow]:
+        """Write a ``brand_changed`` row, with the service as the actor, where
+        the product name in force differs from the name of the newest row.
+
+        A start with another ``KATRA_BRAND_NAME`` in the process environment
+        is such a case. A table with no row writes none. The start of each
+        app (:func:`~katra.store_backends.store_lifespan`) calls it before
+        any other Audit Record of the start."""
         records = sql_tables().audit_records
         async with self._transaction(writes=True) as connection:
             await lock_install(connection)

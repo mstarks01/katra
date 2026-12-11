@@ -133,7 +133,7 @@ class AuditRow:
 
     seq: int
     time: datetime
-    #: The display name of the **Brand** in force where the row was written
+    #: The display name of the **Brand** in force at the write of the row
     #: (:func:`katra.audit_records.name_in_force`). Each OCSF line of the row
     #: names it as the product, the vendor and the service.
     product: str

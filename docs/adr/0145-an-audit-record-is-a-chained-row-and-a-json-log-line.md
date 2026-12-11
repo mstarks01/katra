@@ -58,9 +58,9 @@ Logging and Splunk read with no setup.
 >
 > The stored name is one of the row's own fields, so the chain hash covers
 > it. A change of a stored name breaks the chain at that row, as a change of
-> any other field does. The name is a fact about the event, and a record
-> whose product a person can change without a trace does not show which
-> deployment wrote it. An exported line holds the name in
+> any other field does. The name is a fact about the event. If a person can
+> change the product of a record with no trace, the record does not show
+> which deployment wrote it. An exported line holds the name in
 > `metadata.product.name`, so another system checks the chain from the line
 > alone. The startup check refuses a database whose `audit_records` table
 > has no `product_name` column.
@@ -71,7 +71,7 @@ Logging and Splunk read with no setup.
 > before `settings_changed`, with the administrator as the actor. The start of
 > each app compares the name in force with the name of the newest row, and
 > writes the row with the service as the actor where they differ, before any
-> other write of the start.
+> other Audit Record of the start.
 
 The row holds the service's own fields, and no log format decides them. A
 table of encoders, keyed by format name, turns a row into a line, and it has

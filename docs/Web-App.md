@@ -1446,9 +1446,9 @@ and the parts of each section, and each setting names its part.
   names that name as the OCSF product
   ([the HTTP API guide](HTTP-API.md#logs)). A change of the name in force
   writes a `brand_changed` Audit Record ("Brand name changed") with the name
-  before and after: a save of the page, with the administrator as the actor,
-  and a start with another `KATRA_BRAND_NAME` in the process environment,
-  with the service as the actor.
+  before and after. A save of the page writes it with the administrator as
+  the actor. A start with another `KATRA_BRAND_NAME` in the process
+  environment writes it with the service as the actor.
   A new passkey takes the display name as the name of its relying party, so
   the passkey dialog and the password manager show it. The RP ID stays the
   host of the Public Origin, so a rename does not change it and each passkey

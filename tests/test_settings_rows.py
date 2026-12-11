@@ -65,6 +65,14 @@ class TestASave:
             ("settings_changed",)
         ]
 
+    def test_a_save_with_no_entry_writes_no_record(self, store):
+        """A save with no entry writes the rows and no Audit Record, also
+        where it changes the display name."""
+        changes = {"KATRA_BRAND_NAME": "Acme Security"}
+        _, audit = run(store.settings.save(0, changes, entry=None))
+        assert audit == []
+        assert rows(store, select(audit_records_table.c.event)) == []
+
     def test_a_none_removes_the_row(self, store):
         settings = store.settings
         run(settings.save(0, {"KATRA_TIMEOUT_MS": "1000"}, entry=entry()))

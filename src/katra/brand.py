@@ -9,7 +9,9 @@ and the process environment does not set it.
 
 :func:`read_brand` is **the one reader of the two values**. Each build of a
 settings revision calls it, and the app holds its :class:`Brand`. Each other
-reader of the name or the logo reads that :class:`Brand`.
+reader of the name or the logo reads that :class:`Brand`, except the writer of
+each Audit Record, which reads the name in its own transaction through
+:func:`brand_name`, the rule of the name that :func:`read_brand` applies.
 
 :func:`name_refusal` and :func:`logo_upload` are the rules that a save of the
 Settings page applies. :func:`logo_icon` makes the tab icons of a logo.
@@ -269,13 +271,30 @@ def read_brand(env: Mapping[str, str], logo: str | None) -> Brand:
     name and an unreadable row each write an error line that never repeats
     the value.
     """
-    name = env.get(BRAND_NAME_VAR, "").strip()
-    if name_refusal(name) is not None:
+    name, refused = _stated_name(env)
+    if refused:
         logger.error(
             "%s fails the name rule, so the app shows %s", BRAND_NAME_VAR, DEFAULT_NAME
         )
-        name = ""
-    return Brand(name or DEFAULT_NAME, read_logo(logo))
+    return Brand(name, read_logo(logo))
+
+
+def brand_name(env: Mapping[str, str]) -> str:
+    """The display name of the settings ``env``, by the rule of
+    :func:`read_brand`. It writes no line, so the writer of each Audit Record
+    reads it; :func:`read_brand` writes the error line of a refused name."""
+    return _stated_name(env)[0]
+
+
+def _stated_name(env: Mapping[str, str]) -> tuple[str, bool]:
+    """The display name of the settings ``env``, and whether the name rule
+    refused the stated value. The name is the trimmed value of
+    :data:`BRAND_NAME_VAR`, or :data:`DEFAULT_NAME` where it is unset, empty
+    or refused by :func:`name_refusal`."""
+    name = env.get(BRAND_NAME_VAR, "").strip()
+    if name_refusal(name) is not None:
+        return DEFAULT_NAME, True
+    return name or DEFAULT_NAME, False
 
 
 def read_logo(row: str | None) -> Logo | None:

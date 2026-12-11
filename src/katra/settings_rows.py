@@ -138,7 +138,8 @@ class SettingsRows:
         Where the changes change the product name in force, a
         ``brand_changed`` record with the actor of ``entry`` comes before
         ``entry``, so each record of the save stores the new name and follows
-        the record of the change.
+        the record of the change. A save with no ``entry`` writes no Audit
+        Record, also no ``brand_changed`` record.
 
         A text value writes a value, a ``bytes`` value writes a ciphertext,
         and ``None`` deletes the row. Empty ``changes`` write no row and keep
@@ -191,12 +192,10 @@ class SettingsRows:
                 )
                 revision += 1
                 after = await name_in_force(connection)
-                if after != before:
-                    actor = SERVICE if entry is None else entry.actor
-                    audit.append(
-                        await append(connection, brand_changed(before, after, actor))
-                    )
                 if entry is not None:
+                    if after != before:
+                        change = brand_changed(before, after, entry.actor)
+                        audit.append(await append(connection, change))
                     audit.append(await append(connection, entry))
             if also is not None:
                 audit += await also(connection)

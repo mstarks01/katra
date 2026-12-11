@@ -474,7 +474,11 @@ async def store_lifespan(
         failed = await store.fail_running(surface)
         if failed:
             logger.warning("restart scan failed %d job(s): %s", len(failed), failed)
-        emit(await store.account_tables.audit_records.note_brand(env))
+        # The audit writer imports the settings module, which imports this one.
+        from katra.audit_records import name_records_from
+
+        name_records_from(env)
+        emit(await store.account_tables.audit_records.note_brand())
         stop = asyncio.Event()
         sweep = asyncio.create_task(_sweep(store, days, audit_days, stop))
         try:

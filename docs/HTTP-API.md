@@ -1125,7 +1125,7 @@ and in each name of the service (`service.name`, `actor.app_name`,
 `src_endpoint.svc_name`). So a save of a new name changes these fields on
 each new audit line. Change each rule of a log system that filters on
 `metadata.product.name` at the same time as the name. The Audit page export
-encodes each record from the name that it stores, so the line in the log
+encodes each record from the name that it stores. So the line in the log
 system and the export name the same product, also after a rename.
 
 A change of the display name in force writes a `brand_changed` Audit Record,
