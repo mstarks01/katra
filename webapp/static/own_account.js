@@ -8,15 +8,8 @@
   const day = (iso) => (iso ? new Date(iso).toLocaleDateString() : "never");
   let account = null;
 
-  // The answer to a write: an old login offers the passkey confirm, and any
-  // other refusal shows its message. Whether the write went through.
-  const accepted = async (answer) => {
-    if (answer.ok) return true;
-    if (!(await recentLogin.refused(answer))) {
-      show("passkeys-problem", await messageOf(answer, `${brandName()} did not make the change.`));
-    }
-    return false;
-  };
+  // The message of a refused write of a passkey or a session.
+  const notChanged = () => `${brandName()} did not make the change.`;
 
   // After an add or a removal, offer to end the other sessions (ASVS 7.4.3).
   const offer = () => {
@@ -32,10 +25,9 @@
     field.maxLength = account.max_name_chars;
     field.setAttribute("aria-label", "A name for this passkey");
     const save = button("Save", async () => {
-      show("passkeys-problem", "");
-      const answer = await fetch(`/account/passkeys/${encodeURIComponent(passkey.id)}`,
-        {method: "PUT", headers: send, body: JSON.stringify({name: field.value})});
-      if (await accepted(answer)) await load();
+      const answer = await saveFlow.write(`/account/passkeys/${encodeURIComponent(passkey.id)}`,
+        {method: "PUT", headers: send, body: JSON.stringify({name: field.value})}, "passkeys-problem", notChanged());
+      if (answer) await load();
     });
     row.replaceChildren(field, save, button("Cancel", () => draw()));
     field.focus();
@@ -48,11 +40,10 @@
       action: "Remove the passkey",
     });
     if (!sure) return;
-    show("passkeys-problem", "");
-    const answer = await fetch(
+    const answer = await saveFlow.write(
       `/accounts/${encodeURIComponent(account.owner_id)}/passkeys/${encodeURIComponent(passkey.id)}`,
-      {method: "DELETE"});
-    if (!(await accepted(answer))) return;
+      {method: "DELETE"}, "passkeys-problem", notChanged());
+    if (!answer) return;
     const removed = await jsonOf(answer);
     if (removed?.session_ended) {
       location.assign("/login");
@@ -117,9 +108,14 @@
   });
   el("offer-keep").addEventListener("click", () => { el("offer").hidden = true; });
   el("offer-end").addEventListener("click", async () => {
+    // This write keeps a message that the box already shows until it ends,
+    // so it does not go through saveFlow.write, which empties the box first.
     const answer = await fetch(`/accounts/${encodeURIComponent(account.owner_id)}/sessions`,
       {method: "DELETE"});
-    if (!(await accepted(answer))) return;
+    if (!answer.ok) {
+      if (!(await recentLogin.refused(answer))) show("passkeys-problem", await messageOf(answer, notChanged()));
+      return;
+    }
     el("offer").hidden = true;
     await load();
   });

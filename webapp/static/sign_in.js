@@ -10,8 +10,6 @@
 // field. The session timeouts wait in the save bar, and one save sends them
 // through /sign-in/sessions/check, the confirmation and /sign-in/sessions.
 (() => {
-  // The label of the save button when no save runs.
-  const SAVE_LABEL = "Check and save";
   const send = {"Content-Type": "application/json"};
   let data = {sources: []};
   // The source that the form edits, or null for a new source.
@@ -50,18 +48,8 @@
 
   // Send one write; a refusal shows its message in the problem box of the
   // sources.
-  const write = async (method, path, body) => {
-    show("sources-problem", "");
-    const answer = await fetch(path, {method, headers: send,
-      body: body === undefined ? undefined : JSON.stringify(body)});
-    if (await recentLogin.refused(answer)) return null;
-    if (!answer.ok) {
-      const refused = await jsonOf(answer);
-      show("sources-problem", refusalMessage(refused) ?? "The change failed.");
-      return null;
-    }
-    return answer;
-  };
+  const write = (method, path, body) => saveFlow.write(path, {method, headers: send,
+    body: body === undefined ? undefined : JSON.stringify(body)}, "sources-problem", "The change failed.");
 
   const facts = (source) => {
     const list = h("dl");
@@ -362,92 +350,43 @@
     leaveGuard.update();
   }
 
-  function showErrors(payload, status) {
-    const messages = Array.isArray(payload?.errors) && payload.errors.length
-      ? payload.errors.map((entry) => refusalMessage(entry) ?? "A change is not valid.")
-      : [refusalMessage(payload) ?? `The save failed with status ${status}.`];
-    el("save-errors").replaceChildren(h("b", {}, "The session timeouts were not saved."), h("ul", {}, messages.map((text) => h("li", {}, text))));
-    el("save-errors").hidden = false;
-    el("save-bar").hidden = false;
-  }
-
-  // The confirmation of a save that the check passed: each change as old →
-  // new, then each stored key that the save deletes, which the person ticks.
-  function confirmSave(checked) {
-    const items = [...timeoutChanges].map(([key, value]) => {
-      const timeout = timeoutOf(key);
-      return h("li", {}, `${timeout.label}: ${valueWords(timeout, savedText(timeout))} → ${valueWords(timeout, value)}`);
-    });
-    const deletes = checked.deletions.length > 0;
-    return confirmAction({
-      title: items.length === 1 ? "Save 1 change?" : `Save ${items.length} changes?`,
-      body: "Each change shows its value now and its value after the save. The changes save together, or none of them saves.",
-      details: [h("ul", {class: "save-changes-list"}, items),
-        deletes ? h("ul", {}, checked.deletions.map((item) => h("li", {class: "warning"}, item.words))) : null].filter(Boolean),
-      checks: checked.deletions.map((item) => `Delete the saved ${item.label}`),
-      final: deletes ? "You cannot undo the deletion of a key." : "",
-      action: deletes ? "Save and delete" : "Save",
-      danger: deletes,
-    });
-  }
-
-  async function post(url, body) {
-    try {
-      return await fetch(url, {method: "POST", headers: send, body: JSON.stringify(body)});
-    } catch {
-      showErrors({message: "The app did not answer. Check that it runs, then try again."});
-      return null;
-    }
-  }
+  // The changes of the confirmation of a save that the check passed: each
+  // change as old → new.
+  const confirmItems = () => [...timeoutChanges].map(([key, value]) => {
+    const timeout = timeoutOf(key);
+    return h("li", {}, `${timeout.label}: ${valueWords(timeout, savedText(timeout))} → ${valueWords(timeout, value)}`);
+  });
 
   async function save() {
     if (saving || !timeoutChanges.size) return;
-    saving = true;
-    const saveButton = el("save-changes");
-    saveButton.textContent = "Checking…";
-    el("timeouts").inert = true;
-    el("save-errors").hidden = true;
-    panel();
-    let cancelled = false;
-    try {
-      const changes = Object.fromEntries([...timeoutChanges].map(([key, value]) => [key, value === "" ? null : value]));
-      const body = {revision: sessions.revision, changes, confirmed_deletions: []};
-      const checkResponse = await post("/sign-in/sessions/check", body);
-      if (!checkResponse || await recentLogin.refused(checkResponse, save)) return;
-      const checked = await jsonOf(checkResponse);
-      if (!checkResponse.ok) {
-        showErrors(checked, checkResponse.status);
-        return;
-      }
-      if (!Array.isArray(checked?.deletions)) {
-        showErrors({message: "The page could not read the answer of the check. Try again."});
-        return;
-      }
-      saveButton.textContent = SAVE_LABEL;
-      if (!(await confirmSave(checked))) {
-        cancelled = true;
-        return;
-      }
-      saveButton.textContent = "Saving…";
-      const response = await post("/sign-in/sessions", {...body, confirmed_deletions: checked.deletions.map((item) => item.variable)});
-      if (!response || await recentLogin.refused(response, save)) return;
-      const payload = await jsonOf(response);
-      if (!response.ok || !payload?.sessions) {
-        showErrors(payload ?? {message: "The page could not read the answer of the app. Reload the page to see whether the save landed."}, response.status);
-        return;
-      }
-      sessions = payload.sessions;
-      timeoutChanges.clear();
-      el("save-status").textContent = "Saved.";
-      el("save-status").hidden = false;
-    } finally {
-      saving = false;
-      el("timeouts").inert = false;
-      saveButton.textContent = SAVE_LABEL;
-      drawSessions();
-      panel();
-      if (cancelled) el("save-changes").focus();
-    }
+    const changes = Object.fromEntries([...timeoutChanges].map(([key, value]) => [key, value === "" ? null : value]));
+    await saveFlow.run({
+      button: el("save-changes"),
+      busy: (on) => {
+        saving = on;
+        el("timeouts").inert = on;
+        if (on) {
+          el("save-errors").hidden = true;
+        } else {
+          drawSessions();
+        }
+        panel();
+      },
+      checkUrl: "/sign-in/sessions/check",
+      saveUrl: "/sign-in/sessions",
+      body: {revision: sessions.revision, changes, confirmed_deletions: []},
+      readsCheck: () => true,
+      items: confirmItems,
+      readsSave: (payload) => typeof payload?.sessions === "object" && payload.sessions !== null,
+      saved: (payload) => {
+        sessions = payload.sessions;
+        timeoutChanges.clear();
+        el("save-status").textContent = "Saved.";
+        el("save-status").hidden = false;
+      },
+      refused: (errors) => saveFlow.showErrors("The session timeouts were not saved.", errors),
+      again: save,
+    });
   }
 
   function discard() {

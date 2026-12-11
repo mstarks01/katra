@@ -987,36 +987,78 @@ def test_each_page_that_loads_sidebar_js_loads_service_answer_js():
     assert any("sidebar.js" in names for _, names in loads)
 
 
-#: A call of a helper of ``dom.js``: a name that no word character, dot or
-#: dollar sign comes before.
-DOM_HELPER_CALL = re.compile(r"(?<![\w.$])(?:el|show|showTable|h|svg|button)\(")
+#: Each module whose pages join their scripts through a function of their own,
+#: and the call of that function. The one ``client_scripts`` call of the
+#: module puts its scripts before the scripts of each call.
+SCRIPT_WRAPPERS = {
+    "admin_pages.py": re.compile(r"await admin_page\((.*?)\)", re.DOTALL),
+    "review.py": re.compile(r"_script\((\"[\w.]+\.js\")\)"),
+    "own_account.py": re.compile(r"_own_page\(\w+, (\"[\w.]+\.js\")\)"),
+}
 
 
-def test_each_page_loads_dom_js_before_each_script_that_calls_a_helper():
-    """Each call of ``client_scripts`` in the app that names a script that
-    calls a helper of dom.js names dom.js before it. ``admin_page`` puts
-    dom.js before the scripts of each administration page."""
+def _page_loads() -> list[tuple[str, list[str]]]:
+    """Each page of the app, as its module and the script names it loads in
+    order: each literal call of ``client_scripts``, and each call of a
+    function in :data:`SCRIPT_WRAPPERS` after the scripts that it puts first."""
+    loads = [
+        (module, names)
+        for module, names in _client_script_loads()
+        if module not in SCRIPT_WRAPPERS
+    ]
+    for module, call in SCRIPT_WRAPPERS.items():
+        [first] = [names for name, names in _client_script_loads() if name == module]
+        text = (REPO_ROOT / "webapp" / module).read_text(encoding="utf-8")
+        found = [re.findall(r'"([\w.]+\.js)"', args) for args in call.findall(text)]
+        assert found, f"{module} has no call of its script function"
+        loads += [(module, first + names) for names in found]
+    return loads
+
+
+#: A shared script, and the pattern of a call that only it answers.
+SHARED_SCRIPTS = {
+    "dom.js": re.compile(r"(?<![\w.$])(?:el|show|showTable|h|svg|button)\("),
+    "save_flow.js": re.compile(r"\bsaveFlow\."),
+    "recent_login.js": re.compile(r"\brecentLogin\."),
+    "confirm_dialog.js": re.compile(r"(?<![\w.$])confirmAction\("),
+    "service_answer.js": re.compile(
+        r"(?<![\w.$])(?:jsonOf|messageOf|refusalMessage|nonEmptyText|nextOf|brandName)\("
+    ),
+}
+
+#: Each pair of a shared script and a script that loads before it, because
+#: the script calls it only from an event after the page loads.
+#: ``test_each_page_that_loads_sidebar_js_loads_service_answer_js`` holds
+#: that the page loads both.
+CALLED_AFTER_LOAD = {("service_answer.js", "sidebar.js")}
+
+
+@pytest.mark.parametrize("shared", sorted(SHARED_SCRIPTS))
+def test_each_page_loads_a_shared_script_before_each_script_that_calls_it(shared):
+    """Each page that loads a script that calls a shared script loads the
+    shared script before it."""
     callers = {
         name
         for name in STATIC_SCRIPTS
-        if name != "dom.js" and DOM_HELPER_CALL.search(page_javascript(name))
+        if name != shared
+        and (shared, name) not in CALLED_AFTER_LOAD
+        and SHARED_SCRIPTS[shared].search(page_javascript(name))
     }
-    loads = _client_script_loads()
+    loads = _page_loads()
     wrong = [
         (module, names)
         for module, names in loads
         if any(name in callers for name in names)
         and (
-            "dom.js" not in names
-            or names.index("dom.js")
+            shared not in names
+            or names.index(shared)
             > min(names.index(name) for name in names if name in callers)
         )
     ]
-    admin = [names for module, names in loads if module == "admin_pages.py"]
 
     assert wrong == []
-    assert {"accounts.js", "settings.js", "sitting.js"} <= callers
-    assert ["dom.js", "sidebar.js", "service_answer.js"] in admin
+    assert callers
+    assert {name for _, names in loads for name in names} >= callers
 
 
 def test_each_page_that_loads_passkey_js_loads_service_answer_js_first():

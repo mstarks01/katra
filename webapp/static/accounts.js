@@ -95,14 +95,8 @@
   // `box` and keeps the page as it is, with each typed value. The answer of
   // a write that passed, or null.
   const write = async (url, init, box, fallback, again) => {
-    show(box, "");
-    const answer = await fetch(url, init);
-    if (await recentLogin.refused(answer, again)) return null;
-    if (!answer.ok) {
-      show(box, await messageOf(answer, fallback));
-      return null;
-    }
-    await load();
+    const answer = await saveFlow.write(url, init, box, fallback, again);
+    if (answer) await load();
     return answer;
   };
 

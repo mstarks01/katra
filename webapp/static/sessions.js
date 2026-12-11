@@ -11,14 +11,9 @@
 
   // Send an end, and name the refusal or the count.
   const end = async (path, done) => {
-    show("sessions-problem", "");
     el("sessions-done").textContent = "";
-    const answer = await fetch(path, {method: "DELETE"});
-    if (await recentLogin.refused(answer)) return;
-    if (!answer.ok) {
-      show("sessions-problem", await messageOf(answer, `${brandName()} did not end the session.`));
-      return;
-    }
+    const answer = await saveFlow.write(path, {method: "DELETE"}, "sessions-problem", `${brandName()} did not end the session.`);
+    if (!answer) return;
     el("sessions-done").textContent = done(answer.status === 204 ? null : await jsonOf(answer));
     await load();
   };
