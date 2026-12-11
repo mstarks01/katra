@@ -102,14 +102,14 @@ from katra.network import NetworkSettings
 from katra.passkeys import PasskeyAddRefusal, PasskeyLoginRefusal
 from katra.rate_limit import LimitedRoute, RateLimiter, client_address
 from webapp.page import (
-    BRAND,
+    BRAND_PLACEHOLDER,
     NOT_VALID,
     SIDEBAR,
     WORKSPACE_STYLE,
     Grants,
     RenderedPage,
-    brand_name,
     client_scripts,
+    display_name,
     escape,
     is_same_origin,
     model_body,
@@ -738,7 +738,9 @@ def shown(page: RenderedPage, request: Request) -> RenderedPage:
     caller's role holds the permission of the route that it opens (ADR 0149),
     and the display name in the link home."""
     role = caller_of(request).role
-    sidebar = sidebar_for(SIDEBAR, role).replace(BRAND, escape(brand_name(request)))
+    sidebar = sidebar_for(SIDEBAR, role).replace(
+        BRAND_PLACEHOLDER, escape(display_name(request))
+    )
     return RenderedPage(
         html=page.html.replace(SIDEBAR, sidebar),
         csp=page.csp,
@@ -1065,7 +1067,7 @@ def add_login_routes(app: FastAPI) -> None:
             render(
                 _SETUP_PAGE,
                 _GRANTS,
-                brand=brand_name(request),
+                brand_name=display_name(request),
                 script=_PASSKEY_SCRIPT,
                 name_chars=_NAME_CHARS,
             )
@@ -1134,7 +1136,7 @@ def add_login_routes(app: FastAPI) -> None:
             render(
                 _INVITATION_PAGE,
                 _GRANTS,
-                brand=brand_name(request),
+                brand_name=display_name(request),
                 script=_PASSKEY_SCRIPT,
                 name_chars=_NAME_CHARS,
             )
@@ -1216,7 +1218,10 @@ def add_login_routes(app: FastAPI) -> None:
     async def link_page(request: Request) -> Response:
         return response(
             render(
-                _LINK_PAGE, _GRANTS, brand=brand_name(request), script=_PASSKEY_SCRIPT
+                _LINK_PAGE,
+                _GRANTS,
+                brand_name=display_name(request),
+                script=_PASSKEY_SCRIPT,
             )
         )
 
@@ -1324,7 +1329,10 @@ def add_login_routes(app: FastAPI) -> None:
     async def login_page(request: Request) -> Response:
         return response(
             render(
-                _LOGIN_PAGE, _GRANTS, brand=brand_name(request), script=_PASSKEY_SCRIPT
+                _LOGIN_PAGE,
+                _GRANTS,
+                brand_name=display_name(request),
+                script=_PASSKEY_SCRIPT,
             )
         )
 

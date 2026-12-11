@@ -3855,7 +3855,7 @@ def _drawn(browser, report, **options):
         parent=None,
         controls=(),
         recent_login=None,
-        brand=DEFAULT_NAME,
+        brand_name=DEFAULT_NAME,
     ).html
     page.route(
         "http://report.test/report/r1",

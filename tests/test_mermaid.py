@@ -93,7 +93,7 @@ def test_the_report_page_carries_the_mermaid_text():
             parent=None,
             controls=(),
             recent_login=None,
-            brand=DEFAULT_NAME,
+            brand_name=DEFAULT_NAME,
         ).html,
     )
     assert json.loads(carried) == styled_mermaid(report.system_model)

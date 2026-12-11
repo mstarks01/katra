@@ -1232,7 +1232,6 @@ def create_app(
                 yield
 
     app = FastAPI(
-        title="Katra",
         docs_url=None,
         redoc_url=None,
         openapi_url=None,

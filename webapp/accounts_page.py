@@ -118,6 +118,11 @@ class _Delete(BaseModel):
     jobs: Annotated[int, Field(ge=0)]
 
 
+#: The refusal of a change after which no administrator could log in.
+NO_ADMINISTRATOR_LEFT = (
+    "You cannot make this change: after it, no administrator could log in."
+)
+
 #: The answer to each refusal of a change of an account.
 _REFUSED: dict[AccountRefusal, tuple[int, str]] = {
     "no-account": (404, "No account has this ID."),
@@ -130,26 +135,22 @@ _REFUSED: dict[AccountRefusal, tuple[int, str]] = {
     "jobs-in-flight": (
         409,
         (
-            "A job of the account runs or waits in the queue, so the account"
-            " and its jobs stay. Disable the account to fail its queued jobs, and delete"
-            " it after its running jobs end."
+            "A job of the account runs or waits in the queue, so the account and"
+            " its jobs stay. Disable the account to fail its queued jobs, and"
+            " delete it after its running jobs end."
         ),
     ),
     "job-count": (
         409,
         (
-            "The typed job count is not the account's job count, so the"
-            " account and its jobs stay. Load the page again and type the count that it"
+            "The typed job count is not the account's job count, so the account"
+            " and its jobs stay. Load the page again and type the count that it"
             " shows."
         ),
     ),
     "no-administrator": (
         409,
-        (
-            "You cannot make this change: after it, no administrator could log"
-            " in."
-            " Give another account the administrator role first."
-        ),
+        (f"{NO_ADMINISTRATOR_LEFT} Give another account the administrator role first."),
     ),
 }
 

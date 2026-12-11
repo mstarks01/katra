@@ -43,7 +43,7 @@ from katra.audit import (
 from katra.authorization import ID_PATTERNS, caller_of
 from katra.frameworks import framework_display_name
 from webapp.login import access
-from webapp.page import brand_name, json_message
+from webapp.page import display_name, json_message
 
 #: How far back the list and the export start where the filter sets no
 #: ``since``.
@@ -189,13 +189,14 @@ EVENT_LABELS: dict[AuditEvent, str] = {
 }
 
 
-def event_label(event: AuditEvent, brand: str) -> str:
-    """The label of ``event`` in the app of the display name ``brand``."""
-    return EVENT_LABELS[event].format(brand=brand)
+def event_label(event: AuditEvent, brand_name: str) -> str:
+    """The label of ``event`` in the app of the display name ``brand_name``.
+    The one reader of :data:`EVENT_LABELS`."""
+    return EVENT_LABELS[event].format(brand=brand_name)
 
 
 def event_groups(
-    brand: str,
+    brand_name: str,
 ) -> list[tuple[EventGroup, list[tuple[AuditEvent, str]]]]:
     """The groups of the event filter, each with its events and their labels
     (:func:`event_label`), in the order of :data:`EventGroup` and
@@ -204,7 +205,7 @@ def event_groups(
         (
             group,
             [
-                (event, event_label(event, brand))
+                (event, event_label(event, brand_name))
                 for event, its_group in EVENT_GROUPS.items()
                 if its_group == group
             ],
@@ -298,9 +299,9 @@ def _bad_filter() -> Response:
     )
 
 
-def _audit_row_fields(row: AuditRow, brand: str) -> dict[str, Any]:
+def _audit_row_fields(row: AuditRow, brand_name: str) -> dict[str, Any]:
     """One row as the list shows it, with the label of its event in the app
-    of the display name ``brand`` and the display name of the framework that
+    of the display name ``brand_name`` and the display name of the framework that
     its detail names."""
     actor = row.entry.actor
     framework = row.entry.detail.get("framework")
@@ -308,7 +309,7 @@ def _audit_row_fields(row: AuditRow, brand: str) -> dict[str, Any]:
         "seq": row.seq,
         "time": row.time.astimezone(UTC).isoformat(),
         "event": row.entry.event,
-        "event_label": event_label(row.entry.event, brand),
+        "event_label": event_label(row.entry.event, brand_name),
         "framework_name": None
         if framework is None
         else framework_display_name(str(framework)),
@@ -341,12 +342,12 @@ def add_audit_routes(app: FastAPI) -> None:
         found = await access(request).tables.audit_records.audit_rows(
             where, MAX_LISTED + 1
         )
-        brand = brand_name(request)
+        brand_name = display_name(request)
         return JSONResponse(
             {
                 "since": None if where.since is None else where.since.isoformat(),
                 "records": [
-                    _audit_row_fields(row, brand) for row in found[-MAX_LISTED:]
+                    _audit_row_fields(row, brand_name) for row in found[-MAX_LISTED:]
                 ],
                 "more": len(found) > MAX_LISTED,
             }

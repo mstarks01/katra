@@ -225,6 +225,7 @@ from webapp.page import (
     SecurityHeaders,
     body_unread,
     client_scripts,
+    display_name,
     escape,
     render,
     response,
@@ -388,7 +389,7 @@ def create_app(
         permissions = held(caller_of(request).role)
         reads_settings = "settings.read" in permissions
         new_install = cell.shape() == "no_vendor"
-        name = cell.brand.name
+        name = display_name(request)
         route = request.scope.get("route")
         if getattr(route, "response_class", None) is HTMLResponse:
             if new_install and "settings.change" in permissions:
@@ -399,7 +400,7 @@ def create_app(
                 else render(
                     _NOT_READY_PAGE,
                     _NOT_READY_GRANTS,
-                    brand=name,
+                    brand_name=name,
                     script=client_scripts("sidebar.js", "service_answer.js"),
                     workspace_style=WORKSPACE_STYLE,
                     sidebar=SIDEBAR,
@@ -438,7 +439,6 @@ def create_app(
                 yield
 
     app = FastAPI(
-        title="Katra",
         docs_url=None,
         redoc_url=None,
         openapi_url=None,
@@ -492,7 +492,7 @@ def create_app(
                 render(
                     _FORM_PAGE,
                     _FORM_GRANTS,
-                    brand=cell.brand.name,
+                    brand_name=display_name(request),
                     script=client_scripts(
                         "sidebar.js",
                         "service_answer.js",
@@ -667,9 +667,11 @@ def _option_control(name: FrameworkName, field: str, annotation: object) -> str:
     )
 
 
-def diagnostic_page(state: Startup, env: Mapping[str, str], brand: str) -> RenderedPage:
+def diagnostic_page(
+    state: Startup, env: Mapping[str, str], brand_name: str
+) -> RenderedPage:
     """The fail-closed page that replaces a work page where the Deployment
-    did not build, in the app of the display name ``brand``.
+    did not build, in the app of the display name ``brand_name``.
 
     It says what failed and links to the place of the repair
     (:func:`~webapp.settings_save.build_failure`). It lists the vendor that
@@ -696,7 +698,7 @@ def diagnostic_page(state: Startup, env: Mapping[str, str], brand: str) -> Rende
     return render(
         _DIAGNOSTIC_PAGE,
         _NOT_READY_GRANTS,
-        brand=brand,
+        brand_name=brand_name,
         script=client_scripts("sidebar.js", "service_answer.js"),
         failure=escape(failure),
         repair=repair,

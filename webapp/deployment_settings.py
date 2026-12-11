@@ -42,8 +42,8 @@ from webapp.page import (
     THEME_SCRIPT,
     WORKSPACE_STYLE,
     Grants,
-    brand_name,
     client_scripts,
+    display_name,
     json_body,
     json_message,
     render,
@@ -473,13 +473,13 @@ def last_changes(records: Iterable[AuditRow]) -> dict[str, AuditRow]:
     return latest
 
 
-def _changed_by(record: AuditRow, brand: str) -> dict[str, str | int]:
+def _changed_by(record: AuditRow, brand_name: str) -> dict[str, str | int]:
     """The last change of a row as the page shows it: the name of the account
-    as it was at the save, else its ID, else the display name ``brand`` as the
+    as it was at the save, else its ID, else the display name ``brand_name`` as the
     Audit page says, the time and the record's place in the chain."""
     actor = record.entry.actor
     return {
-        "account": actor.name or actor.owner_id or brand,
+        "account": actor.name or actor.owner_id or brand_name,
         "time": record.time.astimezone(UTC).isoformat(),
         "seq": record.seq,
     }
@@ -527,7 +527,7 @@ def add_settings_routes(
             key = row["key"]
             record = latest.get(key if key == LOGO_ROW else SETTINGS[key].variable)
             if row["source"] == "page" and record is not None:
-                row["changed_by"] = _changed_by(record, settings.brand().name)
+                row["changed_by"] = _changed_by(record, display_name(request))
         return data
 
     @app.get("/settings", response_class=HTMLResponse)
@@ -543,7 +543,7 @@ def add_settings_routes(
                 render(
                     _SETTINGS_PAGE,
                     _SETTINGS_GRANTS,
-                    brand=brand_name(request),
+                    brand_name=display_name(request),
                     script=client_scripts(
                         "sidebar.js",
                         "service_answer.js",
@@ -555,7 +555,7 @@ def add_settings_routes(
                     ),
                     settings=script_json(data),
                     banners=await page_banners(
-                        gate, settings.brand().name, engine=None
+                        gate, display_name(request), engine=None
                     ),
                     admin_menu=admin_menu(None),
                     workspace_style=WORKSPACE_STYLE,

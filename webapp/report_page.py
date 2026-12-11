@@ -92,8 +92,8 @@ from webapp.page import (
     WORKSPACE_STYLE,
     Grants,
     RenderedPage,
-    brand_name,
     client_scripts,
+    display_name,
     render,
     response,
     script_json,
@@ -180,10 +180,10 @@ def render_report(
     controls: Sequence[SectionEntry],
     recent_login: RecentLoginFields | None,
     *,
-    brand: str,
+    brand_name: str,
 ) -> RenderedPage:
     """``report_view.html``, carrying this run's report, in the app of the
-    display name ``brand``.
+    display name ``brand_name``.
 
     ``previous`` is the report a follow-up's answers came from. The page then
     shows how each finding moved since it. ``parent`` is the ID of the run
@@ -225,7 +225,7 @@ def render_report(
     return render(
         VIEWER.read_text(encoding="utf-8"),
         _REPORT_GRANTS,
-        brand=brand,
+        brand_name=brand_name,
         script=client_scripts(
             "sidebar.js",
             "service_answer.js",
@@ -550,7 +550,7 @@ def _page(
     report: Report,
     previous: Report | None,
     recent_login: RecentLoginFields | None,
-    brand: str,
+    brand_name: str,
 ) -> RenderedPage:
     """The report page of ``answerable``'s job. ``previous`` is the report of
     the job whose answers started this one, where the page may show it.
@@ -563,7 +563,7 @@ def _page(
         None if resumption is None else resumption.parent_id,
         _section(answerable.record, report),
         recent_login,
-        brand=brand,
+        brand_name=brand_name,
     )
 
 
@@ -605,9 +605,10 @@ def add_report_routes(app: FastAPI, cell: Cell, workspace: Workspace) -> None:
         if parent is not None and served(answers, parent):
             previous = await workspace.store.report(parent.id, owner_id)
         recent_login = _recent_login(request, owner_id)
-        brand = brand_name(request)
+        brand_name = display_name(request)
         page = await built_off_loop(
-            owner_id, lambda: _page(answerable, report, previous, recent_login, brand)
+            owner_id,
+            lambda: _page(answerable, report, previous, recent_login, brand_name),
         )
         return response(shown(page, request))
 

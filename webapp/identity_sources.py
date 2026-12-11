@@ -74,7 +74,7 @@ from katra.secret_key import (
 from katra.source_requests import SourceRequests
 from katra.sources import plain_name
 from webapp import oidc
-from webapp.accounts_page import answer_change
+from webapp.accounts_page import NO_ADMINISTRATOR_LEFT, answer_change
 from webapp.client_files import read_client_file
 from webapp.login import access, recent_login_fields, session_of, set_login_cookie
 from webapp.page import json_message, model_body
@@ -288,7 +288,7 @@ _SOURCE_REFUSED: dict[SourceRefusal, tuple[int, str]] = {
     ),
     "no-administrator": (
         409,
-        "You cannot make this change: after it, no administrator could log in.",
+        NO_ADMINISTRATOR_LEFT,
     ),
 }
 

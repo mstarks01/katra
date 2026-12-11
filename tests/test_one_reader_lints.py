@@ -5032,29 +5032,22 @@ def test_the_brand_has_one_reader():
 #: name of the **Brand** (#2724).
 _PRODUCT_NAME = re.compile(r"\bKatra\b")
 
-#: Each string of the web app's Python that spells the product name and is not
+#: Each string of the service's Python that spells the product name and is not
 #: page text, by its site: the file and the function, or the constant that a
 #: module-level assignment names. The reason says why it is not page text.
 PRODUCT_NAME_SITES: dict[Site, str] = {
+    ("src/katra/audit.py", "PRODUCT"): (
+        "the product and service name of each OCSF audit line, which ticket"
+        " #2726 gives the display name"
+    ),
+    ("src/katra/brand.py", "DEFAULT_NAME"): (
+        "the display name where the deployment sets none, which each page"
+        " reads through the Brand"
+    ),
     ("webapp/login.py", "RP_NAME"): (
         "the name of the relying party in a passkey prompt, which ticket #2727"
         " gives the display name"
     ),
-    ("webapp/main.py", "create_app"): (
-        "the title of the FastAPI app, which serves no schema and no page"
-    ),
-}
-
-
-#: The parts of :data:`~tests.source_tree.PYTHON` whose strings the
-#: product-name lint does not read, with the reason. Only the web app holds
-#: the HTML templates and the page scripts.
-NOT_WEB_APP: dict[str, str] = {
-    root: (
-        "the service, the eval tools and the scripts serve no page, and the log"
-        " lines and the record fields of the service keep the product name"
-    )
-    for root in ("src", "evals", "examples", ".github/scripts")
 }
 
 
@@ -5095,14 +5088,15 @@ def _page_lines(path: Path) -> list[str]:
 def test_no_page_text_spells_the_product_name():
     """No page of the web app spells the product name: each page, title,
     message and help text reads the display name of the Brand. An HTML
-    template writes ``<!--brand-->`` (:data:`webapp.page.BRAND`), and a page
-    script calls ``brandName()``. The lint reads the HTML templates and the
-    page scripts without their comments, and each string of the web app's
-    Python that is not a docstring. Each site of :data:`PRODUCT_NAME_SITES`
-    holds a string that is not page text."""
+    template writes ``<!--brand-->`` (:data:`webapp.page.BRAND_PLACEHOLDER`),
+    and a page script calls ``brandName()``. The lint reads the HTML templates
+    and the page scripts without their comments, and each string of the
+    Python that is not a docstring, because a refusal of the service reaches a
+    page too. Each site of :data:`PRODUCT_NAME_SITES` holds a string that is
+    not page text."""
     python = {
         (path.relative_to(REPO_ROOT).as_posix(), owner)
-        for path in without(source_files(*PYTHON), NOT_WEB_APP)
+        for path in FILES
         for node, owner in _string_owners(parse(path))
         if _PRODUCT_NAME.search(node.value)
     }
@@ -5114,3 +5108,12 @@ def test_no_page_text_spells_the_product_name():
         if _PRODUCT_NAME.search(line)
     ]
     assert not pages
+
+
+def test_only_event_label_reads_the_event_labels():
+    """Only ``event_label`` reads ``EVENT_LABELS``, so each label gets the
+    display name in its ``{brand}`` field."""
+    assert _sites(lambda node: _is_name(node, "EVENT_LABELS")) == [
+        ("webapp/audit_page.py", MODULE_OWNER),
+        ("webapp/audit_page.py", "event_label"),
+    ]

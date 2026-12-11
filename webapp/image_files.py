@@ -86,8 +86,8 @@ from webapp.page import (
     THEME_SCRIPT,
     WORKSPACE_STYLE,
     Grants,
-    brand_name,
     client_scripts,
+    display_name,
     escape,
     fields_refusal,
     json_message,
@@ -444,7 +444,7 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
                 render(
                     _READING_PAGE,
                     _READING_GRANTS,
-                    brand=brand_name(request),
+                    brand_name=display_name(request),
                     script=client_scripts(
                         "sidebar.js",
                         "service_answer.js",

@@ -1311,7 +1311,7 @@ def _report_payloads(payloads: dict) -> dict:
             parent=None,
             controls=(),
             recent_login=None,
-            brand=DEFAULT_NAME,
+            brand_name=DEFAULT_NAME,
         ).html
     )
     merged = {name: json.loads(text) for name, text in served.items()}
@@ -1587,7 +1587,7 @@ def test_the_served_draft_keys_each_link_by_its_fold():
             parent=None,
             controls=(),
             recent_login=None,
-            brand=DEFAULT_NAME,
+            brand_name=DEFAULT_NAME,
         ).html
     )
 

@@ -13,7 +13,7 @@ import json
 import pytest
 
 from webapp.page import (
-    BRAND,
+    BRAND_PLACEHOLDER,
     NONCE_PLACEHOLDER,
     Grants,
     MissingPlaceholder,
@@ -156,9 +156,9 @@ class TestTheBrand:
 
     def test_the_name_lands_escaped_in_the_text_and_in_an_attribute(self):
         page = render(
-            f'<title>{BRAND}</title><body data-brand="{BRAND}">',
+            f'<title>{BRAND_PLACEHOLDER}</title><body data-brand="{BRAND_PLACEHOLDER}">',
             Grants(),
-            brand="O'Hara Lab",
+            brand_name="O'Hara Lab",
         )
         assert page.html == (
             '<title>O&#x27;Hara Lab</title><body data-brand="O&#x27;Hara Lab">'
@@ -166,15 +166,19 @@ class TestTheBrand:
 
     def test_a_field_that_spells_the_placeholder_stays_as_its_characters(self):
         page = render(
-            f"<h1>{BRAND}</h1><p><!--message--></p>", Grants(), brand="X", message=BRAND
+            f"<h1>{BRAND_PLACEHOLDER}</h1><p><!--message--></p>",
+            Grants(),
+            brand_name="X",
+            message=BRAND_PLACEHOLDER,
         )
-        assert page.html == f"<h1>X</h1><p>{BRAND}</p>"
+        assert page.html == f"<h1>X</h1><p>{BRAND_PLACEHOLDER}</p>"
 
     @pytest.mark.parametrize(
-        ("template", "brand"), [(f"<h1>{BRAND}</h1>", None), ("<h1>Home</h1>", "X")]
+        ("template", "brand_name"),
+        [(f"<h1>{BRAND_PLACEHOLDER}</h1>", None), ("<h1>Home</h1>", "X")],
     )
     def test_a_template_and_a_caller_that_disagree_on_the_name_raise(
-        self, template, brand
+        self, template, brand_name
     ):
         with pytest.raises(MissingPlaceholder):
-            render(template, Grants(), brand=brand)
+            render(template, Grants(), brand_name=brand_name)

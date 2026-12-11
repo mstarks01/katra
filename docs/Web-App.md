@@ -1436,8 +1436,9 @@ and the parts of each section, and each setting names its part.
   reads it with `brandName()`, never from a constant. A refusal that the
   server sends as JSON names no product. The lint
   `test_no_page_text_spells_the_product_name` refuses "Katra" in a template, a
-  page script and a string of the web app's Python. It names each string that
-  is not page text in `PRODUCT_NAME_SITES`.
+  page script and a string of the service's Python. It names each string that
+  is not page text in `PRODUCT_NAME_SITES`. A page with no `data-brand` raises
+  at `brandName()`.
 - **Environment** lists the job storage settings and the network settings in
   one box. Only the process environment sets them, so the page only shows them,
   and a change takes effect after a restart. One line lists the settings that
