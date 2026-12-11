@@ -1122,9 +1122,10 @@ An Audit Record's line is an OCSF event, not a line of these six fields. Its
 the service in it (`service.name`, `actor.app_name`, `src_endpoint.svc_name`),
 hold the display name too. So a save of a new name changes these fields on
 each new audit line. Change each rule of a log system that filters on
-`metadata.product.name` at the same time as the name. A line that the log
-system already holds keeps the old name. The Audit page export encodes each
-record again, so it names the product by the display name at the export.
+`metadata.product.name` at the same time as the name. A line in the log
+system keeps the product name that it had when the service wrote it. The
+Audit page export encodes each record again, so it names the product by the
+display name at the export.
 
 Each request gets a new `request_id`, and each line that the request writes
 carries it. The service makes the ID and does not read one from the request.

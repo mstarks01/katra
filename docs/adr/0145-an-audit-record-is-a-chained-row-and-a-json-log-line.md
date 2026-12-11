@@ -44,8 +44,8 @@ Logging and Splunk read with no setup.
 > `logger` keeps the Python module path. An audit line names the Brand as
 > its product and vendor (`metadata.product`) and as the service. A rename
 > changes these fields on each new audit line, so a log system rule that
-> filters on `metadata.product.name` must change with it. A line that the log
-> system already holds keeps the old name.
+> filters on `metadata.product.name` must change with it. A line in the log
+> system keeps the product name that it had when the service wrote it.
 
 The row holds the service's own fields, and no log format decides them. A
 table of encoders, keyed by format name, turns a row into a line, and it has
