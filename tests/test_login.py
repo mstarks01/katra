@@ -22,6 +22,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select, update
 
 from katra.account_model import digest
+from katra.brand import DEFAULT_NAME
 from katra.jobs import StreamClose
 from katra.sql_store import accounts as accounts_table
 from katra.sql_store import audit_records as audit_records_table
@@ -31,7 +32,7 @@ from katra.sql_store import passkeys as passkeys_table
 from katra.sql_store import sessions as sessions_table
 from tests.factories import GatedRunner, another_writer, memory_store
 from tests.passkeys import Authenticator, bytes64
-from tests.test_webapp import posted, startup_for, tiers  # noqa: F401
+from tests.test_webapp import _island, posted, startup_for, tiers  # noqa: F401
 from webapp.login import LOGIN_COOKIE, SESSION_COOKIE
 from webapp.main import create_app
 from webapp.workspace import Workspace
@@ -999,3 +1000,41 @@ class TestThePasskeyBound:
         refused = self.register(client, early)
         assert refused.status_code == 409
         assert len(rows(store, select(passkeys_table.c.id))) == 10
+
+
+class TestTheRelyingParty:
+    """A passkey dialog shows the name of the Brand, and the RP ID is the host
+    of the Public Origin, whatever the name (ADR 0151, #2727)."""
+
+    def options(self, client):
+        options = client.post("/account/passkeys/options", headers=SAME_ORIGIN)
+        assert options.status_code == 200, options.text
+        return options.json()["rp"]
+
+    def rename(self, client, name):
+        revision = _island(client.get("/settings").text, "settings")["revision"]
+        saved = client.post(
+            "/settings",
+            json={"revision": revision, "changes": {"brand.name": name}},
+            headers=SAME_ORIGIN,
+        )
+        assert saved.status_code == 200, saved.text
+
+    def test_a_rename_keeps_the_rp_id_and_each_passkey_logs_in(self, started):
+        client, _ = started(KATRA_SETUP_CODE=CODE)
+        device = set_up(client)
+        before = self.options(client)["id"]
+
+        self.rename(client, "Acme Security")
+
+        assert before == self.options(client)["id"] == "localhost"
+        assert log_in(client, device).status_code == 200
+
+    def test_a_registration_after_a_rename_sends_the_new_name(self, started):
+        client, _ = started(KATRA_SETUP_CODE=CODE)
+        set_up(client)
+        assert self.options(client)["name"] == DEFAULT_NAME
+
+        self.rename(client, "Acme Security")
+
+        assert self.options(client)["name"] == "Acme Security"

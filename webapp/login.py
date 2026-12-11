@@ -137,8 +137,6 @@ MIN_SETUP_CODE_CHARS = 32
 #: The setting whose larger number opens a recovery (ADR 0138).
 RECOVERY_VAR = "KATRA_RECOVERY"
 
-#: The name of the relying party that a passkey dialog shows.
-RP_NAME = "Katra"
 #: The algorithms a passkey may use (ADR 0151): ES256, EdDSA and RS256.
 PASSKEY_ALGORITHMS = [
     COSEAlgorithmIdentifier.ECDSA_SHA_256,
@@ -937,16 +935,19 @@ class _Credential(BaseModel):
 
 
 def _registration_options(
-    rp_id: str,
+    request: Request,
     user_handle: bytes,
     name: str,
     challenge: bytes,
     excluded: Sequence[bytes],
 ) -> str:
+    """The options of a passkey registration. The relying party is the host
+    of the Public Origin, and a passkey dialog shows the name of the **Brand**
+    as its name."""
     return webauthn.options_to_json(
         webauthn.generate_registration_options(
-            rp_id=rp_id,
-            rp_name=RP_NAME,
+            rp_id=access(request).rp_id,
+            rp_name=brand_of(request).name,
             user_id=user_handle,
             user_name=name,
             user_display_name=name,
@@ -1101,7 +1102,7 @@ def add_login_routes(app: FastAPI) -> None:
             "setup", challenge=challenge, name=start.name, user_handle=user_handle
         )
         answer = Response(
-            _registration_options(gate.rp_id, user_handle, start.name, challenge, ()),
+            _registration_options(request, user_handle, start.name, challenge, ()),
             media_type="application/json",
         )
         _set_cookie(answer, LOGIN_COOKIE, token, int(LOGIN_RECORD_LIFE.total_seconds()))
@@ -1173,7 +1174,7 @@ def add_login_routes(app: FastAPI) -> None:
         if token is None:
             return await refused_attempt_counted(request, NO_INVITATION)
         answer = Response(
-            _registration_options(gate.rp_id, user_handle, start.name, challenge, ()),
+            _registration_options(request, user_handle, start.name, challenge, ()),
             media_type="application/json",
         )
         _set_cookie(answer, LOGIN_COOKIE, token, int(LOGIN_RECORD_LIFE.total_seconds()))
@@ -1263,7 +1264,7 @@ def add_login_routes(app: FastAPI) -> None:
         if token is None:
             return await refused_attempt_counted(request, _NO_LINK_CODE)
         options = _registration_options(
-            gate.rp_id,
+            request,
             opened.user_handle,
             opened.account_name,
             challenge,
@@ -1426,7 +1427,7 @@ def add_login_routes(app: FastAPI) -> None:
         )
         answer = Response(
             _registration_options(
-                gate.rp_id, user_handle, caller.account.name, challenge, credential_ids
+                request, user_handle, caller.account.name, challenge, credential_ids
             ),
             media_type="application/json",
         )
