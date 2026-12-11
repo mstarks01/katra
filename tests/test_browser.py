@@ -32,6 +32,7 @@ import pytest
 
 from katra.assertions import ABSENT, Assertion, AssertionCatalog, Subject
 from katra.basis import unbased_attributes
+from katra.brand import DEFAULT_NAME
 from katra.frameworks import PACKAGES
 from katra.jobs import Checkpoint, PipelineAwaiting, PipelineCompleted
 from katra.owner_files import NOT_UTF_8
@@ -2266,6 +2267,76 @@ def test_a_failed_deployment_shows_the_diagnostic_with_the_message_closed(
     assert banner_closed
 
 
+#: A display name with an apostrophe, which the name rule takes and each
+#: page must show as its characters in markup, an attribute and a script.
+_BRAND = "O'Hara Threat Lab"
+
+
+def test_each_page_shows_the_brand_name_and_never_katra(browser, tmp_path):
+    """With a display name set, each page shows the name in its title, its
+    text and the label of the link home, and never "Katra" (#2724): the form,
+    the Settings, the Audit, the account and the sign-in pages, the login
+    page and the logged-out page. A page script reads the name from the page,
+    and the diagnostic page and the banner of a failed Deployment name it."""
+    from tests.test_settings_env import hand_written, settings_app
+
+    app, _ = settings_app(
+        tmp_path / "ready",
+        hand_written(
+            KATRA_MODEL_STRONG_VENDOR="anthropic",
+            KATRA_MODEL_STRONG_MODEL="claude-opus-5",
+        ),
+        KATRA_BRAND_NAME=_BRAND,
+    )
+    shown = {}
+    for url in serve(app):
+        for path in ("/", "/settings", "/audit", "/sign-in", "/account", "/login"):
+            page, errors = opened(browser, url + path)
+            page.wait_for_load_state("load")
+            shown[path] = (
+                page.title(),
+                page.locator("body").inner_text(),
+                page.locator("body").get_attribute("data-brand"),
+                page.locator("a.brand").get_attribute("aria-label")
+                if page.locator("a.brand").count()
+                else None,
+                page.evaluate("() => brandName()"),
+                errors,
+            )
+            page.close()
+        page, errors = opened(browser, url + "/logged-out")
+        logged_out = page.locator("h1").inner_text()
+        page.close()
+    for path, (title, text, attribute, home, scripted, errors) in shown.items():
+        assert errors == [], f"{path} raised: {errors}"
+        assert title.endswith(_BRAND), path
+        assert "Katra" not in title + text, path
+        assert attribute == scripted == _BRAND, path
+        assert home in (None, f"{_BRAND} home"), path
+    assert shown["/login"][1].startswith(_BRAND)
+    assert logged_out == f"You logged out of {_BRAND}"
+
+    tiers = tmp_path / "failed" / "model_tiers.toml"
+    tiers.parent.mkdir(mode=0o700)
+    tiers.write_text("version = [\n", encoding="utf-8")
+    app, _ = settings_app(
+        tmp_path / "failed",
+        hand_written(),
+        KATRA_TIERS_FILE=str(tiers),
+        KATRA_BRAND_NAME=_BRAND,
+    )
+    for url in serve(app):
+        page, errors = opened(browser, url + "/")
+        heading = page.locator("h1").inner_text()
+        page.click("#repair-link")
+        page.wait_for_selector("#engine-error #repair-link")
+        banner = page.locator("#engine-error").inner_text()
+        page.close()
+    assert errors == [], f"the page raised: {errors}"
+    assert heading == f"{_BRAND} is not ready"
+    assert banner.startswith(f"{_BRAND} is not ready.")
+
+
 def test_a_save_that_selects_the_models_links_to_the_analysis_form(browser, tmp_path):
     """The save that starts the engine of a new install says that Katra is
     ready, and its link opens the form of a new analysis."""
@@ -3784,6 +3855,7 @@ def _drawn(browser, report, **options):
         parent=None,
         controls=(),
         recent_login=None,
+        brand=DEFAULT_NAME,
     ).html
     page.route(
         "http://report.test/report/r1",
@@ -9963,7 +10035,7 @@ def test_the_audit_page_lists_filters_and_checks_the_chain(browser, tiers):
         )
         assert shown_groups == [
             [group, [list(event) for event in events]]
-            for group, events in event_groups()
+            for group, events in event_groups(DEFAULT_NAME)
         ]
 
         page.select_option("#filter-event", "login_refused")

@@ -268,10 +268,6 @@ _FORM_GRANTS = Grants(script=True, style=True, connect=True, image=True)
 _NOT_READY_GRANTS = Grants(script=True, style=True, connect=True)
 
 
-#: What a work route says to a ``member`` while the cell is empty.
-_NOT_READY_WORDS = "Katra is not ready. Ask an administrator."
-
-
 #: The form page's note for a store that a restart clears. A durable store
 #: shows no note.
 _MEMORY_STORE_NOTE = (
@@ -392,16 +388,18 @@ def create_app(
         permissions = held(caller_of(request).role)
         reads_settings = "settings.read" in permissions
         new_install = cell.shape() == "no_vendor"
+        name = cell.brand.name
         route = request.scope.get("route")
         if getattr(route, "response_class", None) is HTMLResponse:
             if new_install and "settings.change" in permissions:
                 return RedirectResponse(section_path("models"), status_code=303)
             page = (
-                diagnostic_page(cell.startup, cell.env)
+                diagnostic_page(cell.startup, cell.env, name)
                 if reads_settings and not new_install
                 else render(
                     _NOT_READY_PAGE,
                     _NOT_READY_GRANTS,
+                    brand=name,
                     script=client_scripts("sidebar.js", "service_answer.js"),
                     workspace_style=WORKSPACE_STYLE,
                     sidebar=SIDEBAR,
@@ -410,9 +408,9 @@ def create_app(
             )
             return response(shown(page, request), status_code=503)
         words = (
-            f"Katra is not ready: {cell.error()}. Repair it on the Settings page."
+            f"{name} is not ready: {cell.error()}. Repair it on the Settings page."
             if reads_settings
-            else _NOT_READY_WORDS
+            else f"{name} is not ready. Ask an administrator."
         )
         return JSONResponse({"message": words, "reason": "not-ready"}, status_code=503)
 
@@ -494,6 +492,7 @@ def create_app(
                 render(
                     _FORM_PAGE,
                     _FORM_GRANTS,
+                    brand=cell.brand.name,
                     script=client_scripts(
                         "sidebar.js",
                         "service_answer.js",
@@ -668,9 +667,9 @@ def _option_control(name: FrameworkName, field: str, annotation: object) -> str:
     )
 
 
-def diagnostic_page(state: Startup, env: Mapping[str, str]) -> RenderedPage:
+def diagnostic_page(state: Startup, env: Mapping[str, str], brand: str) -> RenderedPage:
     """The fail-closed page that replaces a work page where the Deployment
-    did not build.
+    did not build, in the app of the display name ``brand``.
 
     It says what failed and links to the place of the repair
     (:func:`~webapp.settings_save.build_failure`). It lists the vendor that
@@ -697,6 +696,7 @@ def diagnostic_page(state: Startup, env: Mapping[str, str]) -> RenderedPage:
     return render(
         _DIAGNOSTIC_PAGE,
         _NOT_READY_GRANTS,
+        brand=brand,
         script=client_scripts("sidebar.js", "service_answer.js"),
         failure=escape(failure),
         repair=repair,

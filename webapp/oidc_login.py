@@ -83,6 +83,7 @@ from webapp.login import (
 from webapp.page import (
     NOT_VALID,
     Grants,
+    brand_name,
     form_body,
     json_message,
     model_body,
@@ -116,10 +117,10 @@ MAX_START_BODY_BYTES = 16 * 1024
 _PLAIN_PAGE = Grants(style=True)
 
 _REFUSAL_PAGE = (
-    panel_head("Katra did not log you in")
-    + """<h1>Katra did not log you in</h1>
-<p class="muted">Katra could not log you in through this provider. If you need access, ask an
-administrator of Katra.</p>
+    panel_head("<!--brand--> did not log you in")
+    + """<h1><!--brand--> did not log you in</h1>
+<p class="muted"><!--brand--> could not log you in through this provider. If you need access, ask an
+administrator of <!--brand-->.</p>
 <p><a href="/login">Back to the login page</a></p></main>
 </body></html>
 """
@@ -127,7 +128,7 @@ administrator of Katra.</p>
 
 _LOGGED_OUT_PAGE = (
     panel_head("You logged out")
-    + """<h1>You logged out of Katra</h1>
+    + """<h1>You logged out of <!--brand--></h1>
 <!--provider-->
 <p><a href="/login">Log in again</a></p></main>
 </body></html>
@@ -135,10 +136,14 @@ _LOGGED_OUT_PAGE = (
 )
 
 
-def _refusal_page(status: int = 403, *, ends_login: bool = True) -> HTMLResponse:
+def _refusal_page(
+    request: Request, status: int = 403, *, ends_login: bool = True
+) -> HTMLResponse:
     """The plain refusal page (ADR 0137). It names no reason and no person.
     It deletes the login cookie unless ``ends_login`` is false."""
-    answer = response(render(_REFUSAL_PAGE, _PLAIN_PAGE), status)
+    answer = response(
+        render(_REFUSAL_PAGE, _PLAIN_PAGE, brand=brand_name(request)), status
+    )
     if ends_login:
         answer.delete_cookie(LOGIN_COOKIE, path="/", secure=True, httponly=True)
     return answer
@@ -348,7 +353,7 @@ def add_oidc_login_routes(app: FastAPI) -> None:
         )
         if record is None or record.source_id is None:
             await refused_attempt_counted(request, "")
-            return _refusal_page(400, ends_login=False)
+            return _refusal_page(request, 400, ends_login=False)
         source = await gate.tables.identity_sources.identity_source(record.source_id)
         # A source that is off gets no code exchange and no UserInfo request.
         # A test login runs on a source that is off.
@@ -356,19 +361,19 @@ def add_oidc_login_routes(app: FastAPI) -> None:
         if off and record.purpose != "test_login":
             logger.info("refused an OIDC callback: the source is off")
             await refused_attempt_counted(request, "")
-            return _refusal_page()
+            return _refusal_page(request)
         try:
             claims, info = await _checked_claims(request, record, source)
         except oidc.LoginFailed as failed:
             logger.info("refused an OIDC callback: %s", failed)
             await refused_attempt_counted(request, "")
-            return _refusal_page()
+            return _refusal_page(request)
         assert source is not None
         if record.purpose == "test_login":
             if _other_userinfo_sub(claims, info):
                 logger.info("refused an OIDC callback: the UserInfo sub differs")
                 await refused_attempt_counted(request, "")
-                return _refusal_page()
+                return _refusal_page(request)
             return await _test_login(request, record, source, claims)
         return await _person_login(request, record, source, claims, info)
 
@@ -441,7 +446,14 @@ def add_oidc_login_routes(app: FastAPI) -> None:
                     f'<p><a href="{escape(href, quote=True)}">Log out of'
                     f" {escape(source.name)} too</a></p>"
                 )
-        return response(render(_LOGGED_OUT_PAGE, _PLAIN_PAGE, provider=link))
+        return response(
+            render(
+                _LOGGED_OUT_PAGE,
+                _PLAIN_PAGE,
+                brand=brand_name(request),
+                provider=link,
+            )
+        )
 
 
 def _no_store(status: int, body: dict[str, str]) -> JSONResponse:
@@ -518,21 +530,21 @@ async def _test_login(
     that session still holds ``identity_sources.change`` (ADR 0140)."""
     gate = access(request)
     if record.link_session is None:
-        return _refusal_page()
+        return _refusal_page(request)
     session = await live_session(request, record.link_session)
     if session is None:
-        return _refusal_page()
+        return _refusal_page(request)
     caller = Caller.of_session(session, client_actor(request))
     try:
         await authorize(gate.tables, caller, "identity_sources", "change", None)
     except Refusal:
-        return _refusal_page()
+        return _refusal_page(request)
     confirmed = await gate.tables.identity_sources.confirm_source(
         source, session.id_sha256, _login_claims(source, claims), caller.actor
     )
     if isinstance(confirmed, str):
         logger.info("refused a test login: %s", confirmed)
-        return _refusal_page()
+        return _refusal_page(request)
     emit(confirmed)
     answer = RedirectResponse(f"{SIGN_IN_PATH}#{source.id}", status_code=303)
     answer.delete_cookie(LOGIN_COOKIE, path="/", secure=True, httponly=True)
@@ -576,7 +588,7 @@ async def _refuse_login(
         )
     logger.info("refused an OIDC login: %s", reason)
     await refused_attempt_counted(request, "")
-    return _refusal_page()
+    return _refusal_page(request)
 
 
 async def _person_login(

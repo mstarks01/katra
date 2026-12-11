@@ -18,13 +18,13 @@
     const answer = await fetch(path, {method: "DELETE"});
     if (await recentLogin.refused(answer)) return;
     if (!answer.ok) {
-      show("sessions-problem", await messageOf(answer, "Katra did not end the session."));
+      show("sessions-problem", await messageOf(answer, `${brandName()} did not end the session.`));
       return;
     }
     el("sessions-done").textContent = done(answer.status === 204 ? null : await jsonOf(answer));
     await load();
   };
-  const ended = (data) => `Katra ended ${data?.ended ?? 0} ${data?.ended === 1 ? "session" : "sessions"}.`;
+  const ended = (data) => `${brandName()} ended ${data?.ended ?? 0} ${data?.ended === 1 ? "session" : "sessions"}.`;
 
   const draw = (data) => {
     el("sessions-rule").textContent = "An end of a session stops no job. Each end needs a login in"
@@ -55,7 +55,7 @@
             body: "The browser of this session must log in again. A job that it started keeps running.",
             action: "End the session",
           });
-          if (sure) await end(`/sessions/${encodeURIComponent(session.id)}`, () => "Katra ended the session.");
+          if (sure) await end(`/sessions/${encodeURIComponent(session.id)}`, () => `${brandName()} ended the session.`);
         });
         row.append(button);
       }

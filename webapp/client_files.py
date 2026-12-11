@@ -102,7 +102,7 @@ CLIENT_FILE_READERS: dict[
 }
 
 _NOT_READ = (
-    "Katra reads three client files: the OAuth client JSON of a Google web"
+    "The page takes three client files: the OAuth client JSON of a Google web"
     " application, the OIDC adapter JSON of a Keycloak confidential client,"
     " and the output of az ad app credential reset."
 )
@@ -120,4 +120,4 @@ def read_client_file(text: str) -> ClientValues:
             found = reader(document)
             if found is not None:
                 return found
-    raise ClientFileRefused(f"Katra does not read this client file. {_NOT_READ}")
+    raise ClientFileRefused(f"The client file is not one of the three. {_NOT_READ}")

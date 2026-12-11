@@ -130,23 +130,24 @@ _REFUSED: dict[AccountRefusal, tuple[int, str]] = {
     "jobs-in-flight": (
         409,
         (
-            "A job of the account runs or waits in the queue, so Katra deleted"
-            " nothing. Disable the account to fail its queued jobs, and delete"
+            "A job of the account runs or waits in the queue, so the account"
+            " and its jobs stay. Disable the account to fail its queued jobs, and delete"
             " it after its running jobs end."
         ),
     ),
     "job-count": (
         409,
         (
-            "The typed job count is not the account's job count, so Katra"
-            " deleted nothing. Load the page again and type the count that it"
+            "The typed job count is not the account's job count, so the"
+            " account and its jobs stay. Load the page again and type the count that it"
             " shows."
         ),
     ),
     "no-administrator": (
         409,
         (
-            "Katra refused the change: after it, no administrator could log in."
+            "You cannot make this change: after it, no administrator could log"
+            " in."
             " Give another account the administrator role first."
         ),
     ),
@@ -159,8 +160,8 @@ _PASSKEY_REFUSED: dict[PasskeyRefusal, tuple[int, str]] = {
     "last-way-in": (
         409,
         (
-            "This passkey is your only way in, so Katra keeps it. Add another"
-            " passkey first."
+            "This passkey is your only way in, so you cannot remove it. Add"
+            " another passkey first."
         ),
     ),
     "no-administrator": _REFUSED["no-administrator"],

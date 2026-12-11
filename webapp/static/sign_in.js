@@ -237,7 +237,7 @@
     openedLogsIn = source ? source.for_people : true;
     el("source-logs-in").setAttribute("aria-checked", String(openedLogsIn));
     el("secret-rule").textContent = source?.secret_set
-      ? "The secret is set. Leave the field empty to keep it." : "Katra never shows the secret again.";
+      ? "The secret is set. Leave the field empty to keep it." : `${brandName()} never shows the secret again.`;
     show("source-problem", "");
     showFields();
     el("source-dialog").showModal();
@@ -522,7 +522,7 @@
     const retype = (Array.isArray(kept.retype) ? kept.retype : []).filter((id) => Object.hasOwn(secretFields, id));
     retype.forEach((id) => el(id).setAttribute("aria-invalid", "true"));
     show("source-problem", retype.length
-      ? `Type ${retype.map((id) => secretFields[id]).join(" and ")} again. Katra does not keep a secret while you log in again. Then save.`
+      ? `Type ${retype.map((id) => secretFields[id]).join(" and ")} again. ${brandName()} does not keep a secret while you log in again. Then save.`
       : "");
     (retype.length ? el(retype[0]) : el("source-save")).focus();
     return [];

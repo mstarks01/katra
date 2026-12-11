@@ -528,7 +528,7 @@ function stateLine(row) {
 function notes(row, shared = null) {
   return [
     rowErrors.has(row.key) ? h("p", { class: "problem", role: "alert" }, rowErrors.get(row.key).map((line) => h("span", { class: "problem-line" }, line))) : null,
-    retype.has(row.key) ? h("p", { class: "problem" }, "Type the key again. Katra does not keep a typed key while you log in again.") : null,
+    retype.has(row.key) ? h("p", { class: "problem" }, `Type the key again. ${brandName()} does not keep a typed key while you log in again.`) : null,
     modelNote(row),
     thinkingNote(row),
     row.note && row.note !== shared ? hint(row.note) : null,
@@ -1171,7 +1171,7 @@ function showSaved(started) {
       ? "Saved the active settings. Edits to inactive settings are still pending. "
       : "Saved. ",
     ...(started
-      ? ["Katra is ready to run an analysis. ", h("a", { id: "start-analysis", href: "/" }, "Start an analysis")]
+      ? [`${brandName()} is ready to run an analysis. `, h("a", { id: "start-analysis", href: "/" }, "Start an analysis")]
       : ["The next analysis uses the new settings, and an analysis that runs now finishes on the old ones."]),
   );
   box.hidden = false;
@@ -1337,7 +1337,7 @@ function banners() {
   if (SETTINGS.error) {
     const { words, place } = SETTINGS.failure;
     banner.append(
-      h("b", {}, "Katra is not ready. "),
+      h("b", {}, `${brandName()} is not ready. `),
       `${words} No analysis can run until you correct it.`,
       ...(place ? [h("div", {}, "Open ", h("a", { id: "repair-link", href: place.path }, place.words), " and correct it.")] : []),
       h("details", {}, h("summary", {}, "The message of the error"), h("code", {}, SETTINGS.error)),

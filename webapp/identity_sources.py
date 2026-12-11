@@ -288,13 +288,13 @@ _SOURCE_REFUSED: dict[SourceRefusal, tuple[int, str]] = {
     ),
     "no-administrator": (
         409,
-        "Katra refused the change: after it, no administrator could log in.",
+        "You cannot make this change: after it, no administrator could log in.",
     ),
 }
 
 _NEEDS_SECRET = "A source with a client ID needs its secret."
 _NO_CLIENT_METHOD = (
-    "The provider states no client authentication that Katra supports: "
+    "The provider states none of these client authentication methods: "
     + " or ".join(get_args(TokenAuthMethod))
     + "."
 )

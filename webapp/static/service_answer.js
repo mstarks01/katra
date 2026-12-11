@@ -15,6 +15,10 @@ const refusalMessage = (body) => nonEmptyText(body?.message);
 // answer is not the service's JSON, such as a plain error page of a proxy.
 const messageOf = async (answer, fallback) => refusalMessage(await jsonOf(answer)) ?? fallback;
 
+// The display name of the app, from the `data-brand` attribute that the server
+// writes on the page's body. A page shows it as text, never as markup.
+const brandName = () => document.body.dataset.brand;
+
 // The line of a page for an answer of another shape than the service sends.
 const UNEXPECTED_ANSWER = "The service did not answer as expected.";
 

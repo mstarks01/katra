@@ -5026,3 +5026,91 @@ def test_the_brand_has_one_reader():
         ("webapp/settings_save.py", "apply_save"),
         ("webapp/settings_view.py", "_logo_page_row"),
     ]
+
+
+#: The product name that page text never spells: each page reads the display
+#: name of the **Brand** (#2724).
+_PRODUCT_NAME = re.compile(r"\bKatra\b")
+
+#: Each string of the web app's Python that spells the product name and is not
+#: page text, by its site: the file and the function, or the constant that a
+#: module-level assignment names. The reason says why it is not page text.
+PRODUCT_NAME_SITES: dict[Site, str] = {
+    ("webapp/login.py", "RP_NAME"): (
+        "the name of the relying party in a passkey prompt, which ticket #2727"
+        " gives the display name"
+    ),
+    ("webapp/main.py", "create_app"): (
+        "the title of the FastAPI app, which serves no schema and no page"
+    ),
+}
+
+
+#: The parts of :data:`~tests.source_tree.PYTHON` whose strings the
+#: product-name lint does not read, with the reason. Only the web app holds
+#: the HTML templates and the page scripts.
+NOT_WEB_APP: dict[str, str] = {
+    root: (
+        "the service, the eval tools and the scripts serve no page, and the log"
+        " lines and the record fields of the service keep the product name"
+    )
+    for root in ("src", "evals", "examples", ".github/scripts")
+}
+
+
+def _string_owners(tree: ast.Module) -> Iterator[tuple[ast.Constant, str]]:
+    """Each string constant of ``tree`` that is not a docstring, with its
+    owner: the function around it, else the constant that a module-level
+    assignment names, else :data:`MODULE_OWNER`."""
+    skipped = _docstrings(tree)
+    for statement in tree.body:
+        owner = MODULE_OWNER
+        if isinstance(statement, ast.FunctionDef | ast.AsyncFunctionDef):
+            owner = statement.name
+        elif isinstance(statement, ast.Assign) and len(statement.targets) == 1:
+            owner = getattr(statement.targets[0], "id", MODULE_OWNER)
+        elif isinstance(statement, ast.AnnAssign):
+            owner = getattr(statement.target, "id", MODULE_OWNER)
+        for node, function in [(statement, owner), *_walk(statement, owner)]:
+            if (
+                isinstance(node, ast.Constant)
+                and isinstance(node.value, str)
+                and id(node) not in skipped
+            ):
+                yield node, function
+
+
+def _page_lines(path: Path) -> list[str]:
+    """The lines of the page file ``path`` with no comment: an HTML template
+    without its ``<!-- -->`` comments, a page script without its ``//``
+    comment lines."""
+    text = path.read_text(encoding="utf-8")
+    if path.suffix == ".html":
+        return re.sub(r"<!--.*?-->", "", text, flags=re.DOTALL).splitlines()
+    return [
+        "" if line.lstrip().startswith("//") else line for line in text.splitlines()
+    ]
+
+
+def test_no_page_text_spells_the_product_name():
+    """No page of the web app spells the product name: each page, title,
+    message and help text reads the display name of the Brand. An HTML
+    template writes ``<!--brand-->`` (:data:`webapp.page.BRAND`), and a page
+    script calls ``brandName()``. The lint reads the HTML templates and the
+    page scripts without their comments, and each string of the web app's
+    Python that is not a docstring. Each site of :data:`PRODUCT_NAME_SITES`
+    holds a string that is not page text."""
+    python = {
+        (path.relative_to(REPO_ROOT).as_posix(), owner)
+        for path in without(source_files(*PYTHON), NOT_WEB_APP)
+        for node, owner in _string_owners(parse(path))
+        if _PRODUCT_NAME.search(node.value)
+    }
+    assert python == PRODUCT_NAME_SITES.keys()
+    pages = [
+        f"{path.relative_to(REPO_ROOT).as_posix()}:{number}"
+        for path in source_files(*PYTHON, suffixes=(".html", ".js"))
+        for number, line in enumerate(_page_lines(path), start=1)
+        if _PRODUCT_NAME.search(line)
+    ]
+    assert not pages

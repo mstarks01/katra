@@ -43,7 +43,7 @@ from katra.audit import (
 from katra.authorization import ID_PATTERNS, caller_of
 from katra.frameworks import framework_display_name
 from webapp.login import access
-from webapp.page import json_message
+from webapp.page import brand_name, json_message
 
 #: How far back the list and the export start where the filter sets no
 #: ``since``.
@@ -133,7 +133,8 @@ EVENT_GROUPS: dict[AuditEvent, EventGroup] = {
 
 
 #: The label of each event on the Audit page, in the filter and in the list.
-#: The option value and the query keep the event name.
+#: The option value and the query keep the event name. ``{brand}`` stands for
+#: the display name; :func:`event_label` fills it.
 EVENT_LABELS: dict[AuditEvent, str] = {
     "login": "Login",
     "login_refused": "Login refused",
@@ -171,7 +172,7 @@ EVENT_LABELS: dict[AuditEvent, str] = {
     "identity_source_removed": "Identity Source removed",
     "identity_source_tested": "Identity Source tested",
     "client_secret_unreadable": "Client secret unreadable",
-    "client_secret_changed_outside": "Client secret changed outside Katra",
+    "client_secret_changed_outside": "Client secret changed outside {brand}",
     "principal_linked": "Principal linked",
     "restriction_changed": "Framework Restriction changed",
     "restriction_removed": "Framework Restriction removed",
@@ -188,14 +189,22 @@ EVENT_LABELS: dict[AuditEvent, str] = {
 }
 
 
-def event_groups() -> list[tuple[EventGroup, list[tuple[AuditEvent, str]]]]:
-    """The groups of the event filter, each with its events and their labels,
-    in the order of :data:`EventGroup` and :data:`EVENT_GROUPS`."""
+def event_label(event: AuditEvent, brand: str) -> str:
+    """The label of ``event`` in the app of the display name ``brand``."""
+    return EVENT_LABELS[event].format(brand=brand)
+
+
+def event_groups(
+    brand: str,
+) -> list[tuple[EventGroup, list[tuple[AuditEvent, str]]]]:
+    """The groups of the event filter, each with its events and their labels
+    (:func:`event_label`), in the order of :data:`EventGroup` and
+    :data:`EVENT_GROUPS`."""
     return [
         (
             group,
             [
-                (event, EVENT_LABELS[event])
+                (event, event_label(event, brand))
                 for event, its_group in EVENT_GROUPS.items()
                 if its_group == group
             ],
@@ -289,16 +298,17 @@ def _bad_filter() -> Response:
     )
 
 
-def _audit_row_fields(row: AuditRow) -> dict[str, Any]:
-    """One row as the list shows it, with the label of its event and the
-    display name of the framework that its detail names."""
+def _audit_row_fields(row: AuditRow, brand: str) -> dict[str, Any]:
+    """One row as the list shows it, with the label of its event in the app
+    of the display name ``brand`` and the display name of the framework that
+    its detail names."""
     actor = row.entry.actor
     framework = row.entry.detail.get("framework")
     return {
         "seq": row.seq,
         "time": row.time.astimezone(UTC).isoformat(),
         "event": row.entry.event,
-        "event_label": EVENT_LABELS[row.entry.event],
+        "event_label": event_label(row.entry.event, brand),
         "framework_name": None
         if framework is None
         else framework_display_name(str(framework)),
@@ -331,10 +341,13 @@ def add_audit_routes(app: FastAPI) -> None:
         found = await access(request).tables.audit_records.audit_rows(
             where, MAX_LISTED + 1
         )
+        brand = brand_name(request)
         return JSONResponse(
             {
                 "since": None if where.since is None else where.since.isoformat(),
-                "records": [_audit_row_fields(row) for row in found[-MAX_LISTED:]],
+                "records": [
+                    _audit_row_fields(row, brand) for row in found[-MAX_LISTED:]
+                ],
                 "more": len(found) > MAX_LISTED,
             }
         )

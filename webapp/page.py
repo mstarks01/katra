@@ -58,7 +58,13 @@ from starlette.datastructures import MutableHeaders
 from starlette.requests import Request
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from katra.brand import Brand
 from katra.errors import refusal_line
+
+#: The place of the display name in a page's markup. :func:`render` fills it
+#: with the escaped name, and :func:`~webapp.login.shown` fills it in the
+#: sidebar.
+BRAND = "<!--brand-->"
 
 #: Every template carries this in each inline ``<style>`` and ``<script>`` tag.
 #: A block added later without one simply stops running rather than running
@@ -215,7 +221,12 @@ THEME_SCRIPT = client_script("theme.js")
 
 
 def render(
-    template: str, grants: Grants, *, script: str = "", **fields: str
+    template: str,
+    grants: Grants,
+    *,
+    brand: str | None = None,
+    script: str = "",
+    **fields: str,
 ) -> RenderedPage:
     """Fill a page template, and stamp the nonce its policy authorises.
 
@@ -227,6 +238,14 @@ def render(
     for — :func:`escape` in markup, :func:`script_json` inside a script block.
     This cannot choose for the caller, because only the template says where a
     placeholder sits.
+
+    ``brand`` is the display name (:func:`brand_name`). It fills each
+    :data:`BRAND` of the template with the name in its markup escape, after
+    the nonce and before the script and the fields, so a value that spells
+    the placeholder stays as its characters. A page script reads the name
+    from the ``data-brand`` attribute of the page's ``<body>``. A template
+    with a :data:`BRAND` and no ``brand`` raises, and so does a ``brand``
+    with no :data:`BRAND`.
 
     ``script`` is the page's client code, from :func:`client_scripts`. It fills
     ``<!--script-->`` and takes no escape, for the reason :func:`client_script`
@@ -242,6 +261,10 @@ def render(
     """
     nonce = secrets.token_urlsafe(16)
     page = template.replace(NONCE_PLACEHOLDER, nonce)
+    if (brand is None) == (BRAND in page):
+        raise MissingPlaceholder(f"the template and the caller disagree on {BRAND}")
+    if brand is not None:
+        page = page.replace(BRAND, escape(brand))
     filling = {**({"script": script} if script else {}), **fields}
     for name, value in filling.items():
         placeholder = f"<!--{name}-->"
@@ -249,6 +272,13 @@ def render(
             raise MissingPlaceholder(f"the template carries no {placeholder}")
         page = page.replace(placeholder, value)
     return RenderedPage(html=page, csp=grants.policy(nonce))
+
+
+def brand_name(request: Request) -> str:
+    """The display name of the web app that serves ``request``: the name of
+    the **Brand** that its cell holds."""
+    brand: Brand = request.app.state.cell.brand
+    return brand.name
 
 
 def response(page: RenderedPage, status_code: int = 200) -> HTMLResponse:

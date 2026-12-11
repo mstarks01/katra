@@ -19,6 +19,7 @@ from katra.account_model import (
     digest,
     session_timeouts,
 )
+from katra.brand import DEFAULT_NAME
 from katra.sql_store import sessions as sessions_table
 from tests.factories import memory_store
 from tests.test_login import (  # noqa: F401
@@ -172,6 +173,7 @@ class TestAValueOutsideItsRange:
     ):
         banner = admin_banners(
             session_timeouts(env),
+            DEFAULT_NAME,
             engine="ready",
             audit_break=None,
             pending_sources=0,
@@ -184,12 +186,13 @@ class TestAValueOutsideItsRange:
 
         timeouts = session_timeouts({})
         banner = admin_banners(
-            timeouts, engine="ready", audit_break=7, pending_sources=0
+            timeouts, DEFAULT_NAME, engine="ready", audit_break=7, pending_sources=0
         )
         assert "record 7:" in banner
         with pytest.raises(ValueError):
             admin_banners(
                 timeouts,
+                DEFAULT_NAME,
                 engine="ready",
                 audit_break=cast(Any, "<i>"),
                 pending_sources=0,

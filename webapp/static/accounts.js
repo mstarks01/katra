@@ -417,7 +417,7 @@
     el("machine-name").maxLength = data.max_name_chars;
     el("team-name").maxLength = data.max_name_chars;
     el("new-invitation-rule").textContent = "Copy the link now and send it only to the person you invite. "
-      + `Katra shows it only once, and it works once, for ${data.invitation_days} days.`;
+      + `${brandName()} shows it only once, and it works once, for ${data.invitation_days} days.`;
     el("invite-rule").textContent = `The invitation needs a login in the last ${data.recent_login_minutes} minutes. `
       + "The person gives their own name and makes a passkey.";
     Object.entries(tabs).forEach(([name, [text, count]]) => {
@@ -483,7 +483,7 @@
   const revokeKey = async (key) => {
     const sure = await confirmAction({
       title: `Revoke the API Key “${key.label}” of ${named(key.owner_id)}?`,
-      body: "The program that sends this key can no longer call Katra with it.",
+      body: `The program that sends this key can no longer call ${brandName()} with it.`,
       action: "Revoke the key",
     });
     const revoke = () => write(`/accounts/${path(key.owner_id)}/api-keys/${path(key.id)}`,

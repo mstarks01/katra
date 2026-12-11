@@ -31,7 +31,7 @@
   const accepted = async (answer) => {
     if (answer.ok) return true;
     if (!(await recentLogin.refused(answer))) {
-      show("passkeys-problem", await messageOf(answer, "Katra did not make the change."));
+      show("passkeys-problem", await messageOf(answer, `${brandName()} did not make the change.`));
     }
     return false;
   };

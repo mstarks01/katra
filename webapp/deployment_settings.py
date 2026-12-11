@@ -42,6 +42,7 @@ from webapp.page import (
     THEME_SCRIPT,
     WORKSPACE_STYLE,
     Grants,
+    brand_name,
     client_scripts,
     json_body,
     json_message,
@@ -472,13 +473,13 @@ def last_changes(records: Iterable[AuditRow]) -> dict[str, AuditRow]:
     return latest
 
 
-def _changed_by(record: AuditRow) -> dict[str, str | int]:
+def _changed_by(record: AuditRow, brand: str) -> dict[str, str | int]:
     """The last change of a row as the page shows it: the name of the account
-    as it was at the save, else its ID, else "Katra" as the Audit page says,
-    the time and the record's place in the chain."""
+    as it was at the save, else its ID, else the display name ``brand`` as the
+    Audit page says, the time and the record's place in the chain."""
     actor = record.entry.actor
     return {
-        "account": actor.name or actor.owner_id or "Katra",
+        "account": actor.name or actor.owner_id or brand,
         "time": record.time.astimezone(UTC).isoformat(),
         "seq": record.seq,
     }
@@ -526,7 +527,7 @@ def add_settings_routes(
             key = row["key"]
             record = latest.get(key if key == LOGO_ROW else SETTINGS[key].variable)
             if row["source"] == "page" and record is not None:
-                row["changed_by"] = _changed_by(record)
+                row["changed_by"] = _changed_by(record, settings.brand().name)
         return data
 
     @app.get("/settings", response_class=HTMLResponse)
@@ -542,6 +543,7 @@ def add_settings_routes(
                 render(
                     _SETTINGS_PAGE,
                     _SETTINGS_GRANTS,
+                    brand=brand_name(request),
                     script=client_scripts(
                         "sidebar.js",
                         "service_answer.js",
@@ -552,7 +554,9 @@ def add_settings_routes(
                         "settings.js",
                     ),
                     settings=script_json(data),
-                    banners=await page_banners(gate, engine=None),
+                    banners=await page_banners(
+                        gate, settings.brand().name, engine=None
+                    ),
                     admin_menu=admin_menu(None),
                     workspace_style=WORKSPACE_STYLE,
                     sidebar=SIDEBAR,

@@ -29,6 +29,7 @@ from webapp.page import (
     THEME_SCRIPT,
     WORKSPACE_STYLE,
     Grants,
+    brand_name,
     client_scripts,
     json_message,
     model_body,
@@ -71,6 +72,7 @@ def _own_page(template: str, script: str) -> Callable[[Request], Awaitable[Respo
                 render(
                     template,
                     _OWN_PAGE_GRANTS,
+                    brand=brand_name(request),
                     script=client_scripts(
                         "sidebar.js",
                         "service_answer.js",

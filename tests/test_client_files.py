@@ -106,7 +106,7 @@ def test_a_file_of_no_shape_is_refused_without_its_secret(text):
     with pytest.raises(ClientFileRefused) as refused:
         read_client_file(text)
     assert SECRET not in str(refused.value)
-    assert "Katra reads three client files" in str(refused.value)
+    assert "The page takes three client files" in str(refused.value)
 
 
 @pytest.mark.parametrize(
