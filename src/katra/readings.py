@@ -1,8 +1,10 @@
 """A **Reading**: a model's typed DFD of one diagram image (ADRs 0162, 0164).
 
-A reading holds no emoji, as no other stored Source does: :func:`flatten`
-removes each one from the model's read, and a :class:`TypedDfd` refuses one.
-A read whose names the removal empties, or makes equal, fails the flatten.
+Each name, attribute and data text of a reading is a plain name
+(:func:`~katra.characters.plain_name`): one line, with no emoji and no
+control, formatting or invisible character. :func:`flatten` takes each such
+character out of the model's read, and a :class:`TypedDfd` refuses one. A
+read whose names the removal empties, or makes equal, fails the flatten.
 
 A model reads an image into an :class:`ImageRead`. That schema keeps the
 groups that the model sees, nested ones and plain ones too, and each edge end
@@ -46,7 +48,7 @@ from uuid import uuid4
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 
-from katra.characters import without_emoji
+from katra.characters import as_plain_name, plain_name, without_emoji
 from katra.images import Size
 from katra.model_size import MAX_ELEMENTS
 from katra.parsing import Sha256Hex
@@ -159,18 +161,11 @@ _Attribute = Annotated[str, Field(max_length=NAME_MAX_CHARS)]
 _Data = Annotated[str, Field(max_length=DATA_MAX_CHARS)]
 
 
-def _no_emoji(value: str) -> str:
-    """``value``, or :class:`ValueError` where it holds an emoji: a reading
-    holds none, as no other stored Source does."""
-    if without_emoji(value)[1]:
-        raise ValueError("holds an emoji")
-    return value
-
-
-#: The texts of a reading: the same limits as the model's read, and no emoji.
-_PlainName = Annotated[_Name, AfterValidator(_no_emoji)]
-_PlainAttribute = Annotated[_Attribute, AfterValidator(_no_emoji)]
-_PlainData = Annotated[_Data, AfterValidator(_no_emoji)]
+#: The texts of a reading: the same limits as the model's read, and plain
+#: names (:func:`~katra.characters.plain_name`).
+_PlainName = Annotated[_Name, AfterValidator(plain_name)]
+_PlainAttribute = Annotated[_Attribute, AfterValidator(plain_name)]
+_PlainData = Annotated[_Data, AfterValidator(plain_name)]
 
 
 class _Shape(BaseModel):
@@ -483,15 +478,17 @@ def _require_confirmed(dfd: TypedDfd) -> None:
         raise ValueError("a confirmed reading holds no mark of the edge-end rules")
 
 
-def _without_emoji(value: object) -> object:
-    """``value`` with each emoji removed from each string in it, and each
-    string stripped."""
+def _as_plain(value: object) -> object:
+    """``value`` with each string in it a plain name: each emoji removed
+    (:func:`~katra.characters.without_emoji`), then each other character that
+    a plain name refuses taken out (:func:`~katra.characters.as_plain_name`),
+    and the string stripped."""
     if isinstance(value, str):
-        return without_emoji(value)[0].strip()
+        return as_plain_name(without_emoji(value)[0]).strip()
     if isinstance(value, dict):
-        return {key: _without_emoji(each) for key, each in value.items()}
+        return {key: _as_plain(each) for key, each in value.items()}
     if isinstance(value, list):
-        return [_without_emoji(each) for each in value]
+        return [_as_plain(each) for each in value]
     return value
 
 
@@ -499,7 +496,7 @@ def flatten(read: ImageRead) -> TypedDfd:
     """The flat typed DFD of a DFD ``read``, by the rules of this module."""
     if read.outcome != "dfd":
         raise ValueError("an image with no DFD has nothing to flatten")
-    read = ImageRead.model_validate(_without_emoji(read.model_dump(mode="json")))
+    read = ImageRead.model_validate(_as_plain(read.model_dump(mode="json")))
     groups = {group.name: group for group in read.groups}
 
     def zone_of(name: str | None) -> str | None:

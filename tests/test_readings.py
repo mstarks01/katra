@@ -571,3 +571,84 @@ class TestNoEmoji:
                     "open_groups": [],
                 }
             )
+
+
+#: One character of each kind that a plain name refuses and that an emoji
+#: check alone admits.
+REFUSED_BY_A_PLAIN_NAME = {
+    "tab": "\t",
+    "control": "\x01",
+    "newline": "\n",
+    "line-separator": "\u2028",
+    "bidi-override": "\u202e",
+    "concatenation-mark": "\u0600",
+    "stray-presentation-selector": "\ufe0f",
+    "ideographic-selector": "\U000e0100",
+    "grapheme-joiner": "\u034f",
+    "hangul-filler": "\u3164",
+    "khmer-vowel": "\u17b4",
+}
+
+
+def one_flow_reading(name="Vault", technology="", data="orders"):
+    """The JSON of a typed DFD of two elements and one flow between them."""
+    element = {
+        "technology": technology,
+        "type": "data_store",
+        "trust_boundary": None,
+        "name_stated": True,
+        "origin": "added",
+    }
+    return {
+        "trust_boundaries": [],
+        "elements": [{**element, "name": name}, {**element, "name": "API"}],
+        "data_flows": [
+            {
+                "source": {"kind": "element", "name": "API"},
+                "destination": {"kind": "element", "name": name},
+                "direction": "one_way",
+                "data": data,
+                "protocol": "",
+                "origin": "added",
+            }
+        ],
+        "end_marks": [],
+        "added_elements": [],
+        "open_groups": [],
+    }
+
+
+class TestPlainNames:
+    """Each name, attribute and data text of a reading is a plain name."""
+
+    @pytest.mark.parametrize(
+        "char", REFUSED_BY_A_PLAIN_NAME.values(), ids=REFUSED_BY_A_PLAIN_NAME.keys()
+    )
+    @pytest.mark.parametrize("field", ["name", "technology", "data"])
+    def test_a_reading_refuses_each_kind_that_a_plain_name_refuses(self, field, char):
+        with pytest.raises(ValidationError, match="line break|control"):
+            TypedDfd.model_validate(one_flow_reading(**{field: f"Va{char}ult"}))
+
+    def test_a_reading_keeps_a_plain_text(self):
+        dfd = TypedDfd.model_validate(
+            one_flow_reading("Vault \u00a9", "Postgres  16", "orders, keys")
+        )
+        assert dfd.data_flows[0].data == "orders, keys"
+
+    def test_the_flatten_spaces_each_line_break_and_tab_and_drops_the_rest(self):
+        dfd = flatten(
+            read(
+                [node("Key\tvault\ufe0f", technology="Vault\u202e 1\u200b.15")],
+                [],
+                [
+                    edge(
+                        "node:Key\tvault\ufe0f",
+                        "node:Key\tvault\ufe0f",
+                        data="keys\nand\r\nsecrets\u2028 \x01",
+                    )
+                ],
+            )
+        )
+        assert dfd.elements[0].name == "Key vault"
+        assert dfd.elements[0].technology == "Vault 1.15"
+        assert dfd.data_flows[0].data == "keys and secrets"

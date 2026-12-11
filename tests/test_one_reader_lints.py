@@ -4418,6 +4418,23 @@ ONE_READERS: dict[str, _OneReader] = {
         {},
         "",
     ),
+    "the removal of each character that a plain name refuses": _OneReader(
+        lambda node: (
+            isinstance(node, ast.comprehension)
+            and any(
+                isinstance(test, ast.UnaryOp)
+                and isinstance(test.op, ast.Not)
+                and any(
+                    _calls(test.operand, name)
+                    for name in ("refused_in_a_name", "shown_as_code_point")
+                )
+                for test in node.ifs
+            )
+        ),
+        ("src/katra/characters.py", "as_plain_name"),
+        {},
+        "",
+    ),
 }
 
 

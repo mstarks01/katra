@@ -43,7 +43,7 @@ from collections.abc import Collection, Iterable, Mapping, Sequence
 from typing import Any, NamedTuple, get_args
 
 from katra.assertions import AssertionCatalog
-from katra.characters import quotable
+from katra.characters import REFUSED_CHARACTER_KINDS, quotable
 from katra.claims import (
     ASSERTION_GROUNDS,
     SUBJECT_MAX_CHARS,
@@ -498,8 +498,8 @@ def _unresolved_unknown_ref_issues(
                             kind="unresolved-unknown",
                             message=f"claim {ruling.id!r} states a subject that"
                             " an answer's line cannot quote: write the question"
-                            " on one line, with no double quote and no control"
-                            " or formatting character",
+                            " on one line, with no double quote and no"
+                            f" {REFUSED_CHARACTER_KINDS} character",
                         )
                     )
                 continue

@@ -22,6 +22,8 @@ emoji draws a picture. This module answers four questions about such text:
   is.
 * **What is the string with each emoji removed?** :func:`without_emoji`
   removes each emoji from an uploaded source before the store keeps it.
+  :func:`as_plain_name` takes out each character that :func:`plain_name`
+  refuses, so a model's draft of a name reads as a plain name.
 
 Each entry rule refuses each character that :func:`visible` shows as its code
 point, so a name or a model-written text never reaches a report in a form that
@@ -388,6 +390,22 @@ def plain_name(value: str) -> str:
     if _carries_a_refused_character(value):
         raise ValueError(f"carries a {REFUSED_CHARACTER_KINDS} character")
     return value
+
+
+def as_plain_name(text: str) -> str:
+    """``text`` with each character that :func:`plain_name` refuses taken out.
+
+    **The one reader of the removal.** Each line break and each tab becomes a
+    space, so two words stay two words. Each other character that
+    :func:`refused_in_a_name` refuses goes. The rest of ``text`` stays as it
+    is, a run of spaces among it. A caller that removes emoji first, with
+    :func:`without_emoji`, takes each emoji sequence whole.
+    """
+    return "".join(
+        char
+        for char in " ".join(text.splitlines()).replace("\t", " ")
+        if not refused_in_a_name(char)
+    )
 
 
 def quotable(value: str) -> bool:
