@@ -53,7 +53,7 @@ from tests.source_tree import (
     without,
 )
 from tests.test_webapp import STATIC_SCRIPTS, page_javascript
-from webapp import main, offline_sitting, review, sitting
+from webapp import offline_sitting, review, sitting
 from webapp.page import client_script
 
 pytestmark = pytest.mark.lint
@@ -75,7 +75,7 @@ PAGES: tuple[str, ...] = (
     offline_sitting._PAGE,
     review._QUEUE_PAGE,
     review._REVIEW_PAGE,
-    main._FORM_PAGE,
+    (REPO_ROOT / "webapp" / "workspace.html").read_text(encoding="utf-8"),
     (REPO_ROOT / "webapp" / "report_view.html").read_text(encoding="utf-8"),
 )
 SCRIPTS: tuple[str, ...] = tuple(
@@ -1080,7 +1080,7 @@ def test_each_page_that_loads_passkey_js_loads_service_answer_js_first():
     admin = (REPO_ROOT / "webapp" / "admin_pages.py").read_text(encoding="utf-8")
 
     assert wrong == []
-    assert {"login.py", "main.py", "report_page.py"} <= with_passkey
+    assert {"login.py", "report_page.py", "workspace.py"} <= with_passkey
     assert re.search(
         r'client_scripts\(\s*"dom\.js",\s*"sidebar\.js",\s*"service_answer\.js",'
         r"\s*\*scripts\s*\)",
