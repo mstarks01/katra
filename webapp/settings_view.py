@@ -52,7 +52,6 @@ from katra.brand import (
     BRAND_NAME_VAR,
     DEFAULT_NAME,
     LOGO_FORMATS,
-    LOGO_ROW,
     LOGO_RULE,
     MAX_LOGO_BYTES,
     MAX_NAME_CHARS,
@@ -138,12 +137,14 @@ from webapp.settings_page import (
     BRAND_NAME_KEY,
     EXAMPLES,
     IAM_SETUP,
+    LOGO_PAGE_ROW,
     PARTS,
     REVIEW_INDEPENDENCE_KEY,
     SAMPLING_UNSET,
     SECTIONS,
     SETTINGS,
     UNCERTIFIED_NOTE,
+    ImageRow,
     PartName,
     Setting,
     node_setting_key,
@@ -372,11 +373,11 @@ def settings_view(
 
 
 def _row_fields(
-    key: str, setting: Setting, *, note: str, environment: bool
+    key: str, setting: Setting | ImageRow, *, note: str, environment: bool
 ) -> dict[str, Any]:
     """The fields that each row of the page carries, from its key and its
-    entry: the one builder of them, for the rows of :data:`SETTINGS` and for
-    the logo row."""
+    entry of :data:`~webapp.settings_page.PAGE_ROWS`: the one builder of
+    them."""
     return {
         "key": key,
         "anchor": row_anchor(key),
@@ -392,11 +393,6 @@ def _row_fields(
     }
 
 
-#: The entry of the logo row. It is not in :data:`SETTINGS`, because no
-#: variable sets the logo.
-_LOGO_SETTING = Setting(LOGO_ROW, "brand", "Logo", "changes", "")
-
-
 def _logo_page_row(stored: StoredSettings) -> dict[str, Any]:
     """The row of the logo, which no variable sets: its value is the digest
     of the stored logo (:func:`~katra.brand.read_logo`), or ``None`` for
@@ -405,7 +401,9 @@ def _logo_page_row(stored: StoredSettings) -> dict[str, Any]:
     file, and the path and the size of the stored logo."""
     logo = read_logo(stored.logo)
     return {
-        **_row_fields(LOGO_ROW, _LOGO_SETTING, note="", environment=False),
+        **_row_fields(
+            LOGO_PAGE_ROW.stored_row, LOGO_PAGE_ROW, note="", environment=False
+        ),
         **(
             _sourced("default", None) if logo is None else _sourced("page", logo.digest)
         ),

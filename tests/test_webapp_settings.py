@@ -65,6 +65,7 @@ from webapp.cell import LoadedTiers
 from webapp.main import create_app
 from webapp.settings_page import (
     LIMITS,
+    PAGE_ROWS,
     PARTS,
     SECTIONS,
     SETTINGS,
@@ -110,14 +111,14 @@ class TestTheRows:
         excluded = {key for key, s in SETTINGS.items() if s.mark == "excluded"}
         assert excluded
         assert not excluded & rows.keys()
-        # The logo row has no entry: no variable sets it.
-        assert rows.pop(LOGO_ROW)["part"] == "brand"
+        assert rows[LOGO_ROW]["part"] == "brand"
         for key, row in rows.items():
+            entry = PAGE_ROWS[key]
             assert (row["section"], row["part"], row["label"], row["mark"]) == (
-                PARTS[SETTINGS[key].part].section,
-                SETTINGS[key].part,
-                SETTINGS[key].label,
-                SETTINGS[key].mark,
+                PARTS[entry.part].section,
+                entry.part,
+                entry.label,
+                entry.mark,
             )
 
     def test_each_numeric_entry_carries_the_bounds_the_loader_takes(self, tmp_path):
@@ -376,9 +377,10 @@ class TestSecrets:
     def test_each_secret_row_holds_only_its_state(self, tmp_path):
         rows = rows_of(client_for(tmp_path, hand_written()))
 
-        rows.pop(LOGO_ROW)
         secret = [
-            row for key, row in rows.items() if SETTINGS[key].variable in secret_vars()
+            row
+            for key, row in rows.items()
+            if PAGE_ROWS[key].stored_row in secret_vars()
         ]
         assert secret
         for row in secret:

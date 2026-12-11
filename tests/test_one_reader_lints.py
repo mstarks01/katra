@@ -5008,7 +5008,8 @@ def test_the_brand_has_one_reader():
     """Only ``_stated_name``, under ``read_brand`` and ``brand_name``, reads
     the display name from the settings, and only ``read_logo`` decodes the
     logo row (#2723). Each other site of the logo
-    row stores it, writes it, compares it or names it as a key of the page,
+    row stores it, writes it, compares it or names it as the key of its page
+    row (``LOGO_PAGE_ROW``),
     and each other site that reads the stored row hands it to one of the two
     readers or compares it. Each reader of the name or the logo reads the
     ``Brand`` of the cell."""
@@ -5020,12 +5021,14 @@ def test_the_brand_has_one_reader():
         ("src/katra/brand.py", "_icon"),
         ("src/katra/brand.py", "read_logo"),
         ("src/katra/settings_rows.py", "read"),
-        ("webapp/deployment_settings.py", "with_last_changes"),
+        ("webapp/settings_page.py", MODULE_OWNER),
+    ]
+    assert _sites(lambda node: _is_name(node, "LOGO_PAGE_ROW")) == [
+        ("webapp/settings_page.py", MODULE_OWNER),
         ("webapp/settings_save.py", "_audit_form"),
         ("webapp/settings_save.py", "_new_logo"),
         ("webapp/settings_save.py", "apply_save"),
         ("webapp/settings_save.py", "check_save"),
-        ("webapp/settings_view.py", MODULE_OWNER),
         ("webapp/settings_view.py", "_logo_page_row"),
     ]
     assert _sites(lambda node: _is_attribute(node, "logo", "stored")) == [

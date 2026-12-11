@@ -23,7 +23,7 @@ variables of :data:`SETTINGS` against
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Literal
+from typing import ClassVar, Literal, TypeVar
 
 from katra import (
     deployment,
@@ -34,7 +34,7 @@ from katra import (
     store_backends,
 )
 from katra.account_model import SESSION_IDLE_VAR, SESSION_LIFETIME_VAR
-from katra.brand import BRAND_NAME_VAR
+from katra.brand import BRAND_NAME_VAR, LOGO_ROW
 from katra.certification import certified_bindings
 from katra.config_files import refused_var
 from katra.graph import tier_node_by_graph_node
@@ -279,6 +279,27 @@ class Setting:
     #: The name of its line in a grid of the tiers, such as ``Model``. Empty
     #: for a setting outside a grid.
     line: str = ""
+
+    @property
+    def stored_row(self) -> str:
+        """The key of the settings row that holds its value: its variable."""
+        return self.variable
+
+
+@dataclass(frozen=True)
+class ImageRow:
+    """A row of the page that holds an image, which no variable sets. Its
+    settings row ``stored_row`` holds the PNG that the image decoder wrote, and
+    its key on the page is the same key. A save carries the uploaded file in a
+    field of its own (:mod:`webapp.settings_save`), because a file is not a
+    text value."""
+
+    stored_row: str
+    part: PartName
+    label: str
+    mark: ClassVar[Mark] = "changes"
+    reason: ClassVar[str] = ""
+    unit: ClassVar[str] = ""
 
 
 @dataclass(frozen=True)
@@ -790,9 +811,12 @@ def _deployment_settings() -> list[tuple[str, Setting]]:
     return entries
 
 
-def _table(entries: list[tuple[str, Setting]]) -> dict[str, Setting]:
+_RowT = TypeVar("_RowT", bound=Setting | ImageRow)
+
+
+def _table(entries: list[tuple[str, _RowT]]) -> dict[str, _RowT]:
     """The entries as a table; a key that two families make raises."""
-    table: dict[str, Setting] = {}
+    table: dict[str, _RowT] = {}
     for key, setting in entries:
         if key in table:
             raise ValueError(f"two settings have the key {key!r}")
@@ -808,6 +832,15 @@ SETTINGS = _table(
         *_sampling_settings(),
         *_deployment_settings(),
     ]
+)
+
+#: The row of the logo, which no variable sets.
+LOGO_PAGE_ROW = ImageRow(LOGO_ROW, "brand", "Logo")
+
+#: Each row of the page, keyed by its key: each Deployment Setting, and each
+#: row that no variable sets.
+PAGE_ROWS: dict[str, Setting | ImageRow] = _table(
+    [*SETTINGS.items(), (LOGO_PAGE_ROW.stored_row, LOGO_PAGE_ROW)]
 )
 
 

@@ -1096,14 +1096,14 @@ function showRefusal(errors) {
   showErrors(errors);
 }
 
-// What the confirmation of a save shows of a value, or null for a key row that
-// the save does not change. A key shows only what the check says the save does
-// to its row (settings_save.HiddenChange), never a value.
+// What the confirmation of a save shows of a value, or null for a key row or
+// the logo row that the save does not change. A key and a logo show only what
+// the check says the save does to their row (settings_save.HiddenChange),
+// never a value.
 const keyWords = { set: "saved", replaced: "replaced", removed: "deleted" };
 const valueText = (row, value) => (value == null || value === "" ? row.unset ?? "Not set" : shownText(row, value));
 function changeText(row, value, keyChange) {
-  if (row.image) return Object.hasOwn(keyWords, keyChange) ? `${row.label}: ${keyWords[keyChange]}` : null;
-  if (row.secret) return Object.hasOwn(keyWords, keyChange) ? `${row.label}: ${keyWords[keyChange]}` : null;
+  if (row.secret || row.image) return Object.hasOwn(keyWords, keyChange) ? `${row.label}: ${keyWords[keyChange]}` : null;
   return `${row.label}: ${valueText(row, row.value)} → ${valueText(row, value === null ? row.shipped : value)}`;
 }
 
