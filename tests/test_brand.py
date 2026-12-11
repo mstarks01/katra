@@ -12,6 +12,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import logging
+from datetime import UTC
 
 import pytest
 from fastapi.testclient import TestClient
@@ -255,6 +256,22 @@ class TestTheSave:
         row = rows_of(app.client)[LOGO_ROW]
         assert row["value"] == logo.digest
         assert (row["image"]["width"], row["image"]["height"]) == (128, 64)
+
+    def test_the_logo_row_shows_its_last_change(self, tmp_path):
+        """The logo row shows the account and the time of the newest
+        ``settings_changed`` Audit Record that names its settings row, as each
+        row that a save sets does."""
+        app = App(tmp_path)
+        assert "changed_by" not in rows_of(app.client)[LOGO_ROW]
+
+        upload(app.client, _png(128, 64))
+
+        record = [r for r in app.records() if r.entry.event == "settings_changed"]
+        assert rows_of(app.client)[LOGO_ROW]["changed_by"] == {
+            "account": record[-1].entry.actor.name,
+            "time": record[-1].time.astimezone(UTC).isoformat(),
+            "seq": record[-1].seq,
+        }
 
     def test_the_default_icon_deletes_the_row(self, tmp_path):
         app = App(tmp_path)

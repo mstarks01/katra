@@ -48,7 +48,6 @@ from katra.account_model import TIMEOUT_RANGES, timeout_refusal
 from katra.audit import Actor, AuditEntry, AuditRow
 from katra.brand import (
     BRAND_NAME_VAR,
-    LOGO_ROW,
     MAX_LOGO_BYTES,
     Brand,
     logo_upload,
@@ -109,6 +108,8 @@ from katra.vendors import VENDORS, ProviderAuthError, VendorName, VendorSdkError
 from webapp.cell import LoadedTiers
 from webapp.settings_page import (
     FRAMEWORKS_PATH,
+    LOGO_PAGE_ROW,
+    PAGE_ROWS,
     REVIEW_INDEPENDENCE_KEY,
     SETTINGS,
     node_setting_key,
@@ -582,7 +583,7 @@ def _audit_form(
     ``set``, ``replaced`` or ``removed`` of each."""
     rows = {**values, **dict.fromkeys(sealed, "kept")}
     if logo is not None:
-        rows[LOGO_ROW] = logo
+        rows[LOGO_PAGE_ROW.stored_row] = logo
     return rows
 
 
@@ -612,7 +613,9 @@ def _new_logo(change: LogoChange, stored: str | None) -> str | Refusal | None:
         case "restore":
             return None
     found = logo_upload(change)
-    return Refusal(LOGO_ROW, found) if isinstance(found, str) else logo_value(found)
+    if isinstance(found, str):
+        return Refusal(LOGO_PAGE_ROW.stored_row, found)
+    return logo_value(found)
 
 
 async def _check(
@@ -704,14 +707,16 @@ async def check_save(
     if isinstance(passed, SaveRefused):
         return passed
     secrets = secret_vars()
+    # The page shows no value of a key row and of the logo row, so the
+    # confirmation reads what the save does to each from its Audit Record.
+    hidden = [key for key in save.changes if SETTINGS[key].variable in secrets]
+    if save.logo != "keep":
+        hidden.append(LOGO_PAGE_ROW.stored_row)
     key_changes = {
         key: change
-        for key in save.changes
-        if (var := SETTINGS[key].variable) in secrets
-        and isinstance(change := passed.changes.get(var), str)
+        for key in hidden
+        if isinstance(change := passed.changes.get(PAGE_ROWS[key].stored_row), str)
     }
-    if isinstance(logo_change := passed.changes.get(LOGO_ROW), str):
-        key_changes[LOGO_ROW] = logo_change
     return Checked(
         tuple(key for key in save.changes if key in warned),
         key_changes,
@@ -772,7 +777,7 @@ async def apply_save(
         changes = passed.changes
         writes = _writes(stored, plan, kept)
         if passed.logo != stored.logo:
-            writes[LOGO_ROW] = passed.logo
+            writes[LOGO_PAGE_ROW.stored_row] = passed.logo
         new_keys = plan.new_secrets & kept
         key = None
         if new_keys:

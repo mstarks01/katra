@@ -21,7 +21,7 @@ from katra.account_model import Role, session_timeouts
 from katra.audiences import AudienceStore
 from katra.audit import Actor, AuditEntry, AuditFilter, AuditRow, emit
 from katra.authorization import caller_of, held
-from katra.brand import LOGO_ROW, Brand, logo_icon, read_brand
+from katra.brand import Brand, logo_icon, read_brand
 from katra.jobs import WorkStore
 from katra.secret_key import (
     SECRET_OLD_KEY_FILE_VAR,
@@ -55,7 +55,7 @@ from webapp.page import (
     script_json,
 )
 from webapp.settings_page import (
-    SETTINGS,
+    PAGE_ROWS,
     UNCERTIFIED_NOTE,
     access_answer,
     warned_keys,
@@ -467,9 +467,10 @@ def deletion_words(item: Deletion) -> str:
 
 def last_changes(records: Iterable[AuditRow]) -> dict[str, AuditRow]:
     """The newest of ``records``, ``settings_changed`` Audit Records in the
-    order of the chain, that names each variable. The ``changes`` of a
-    record's detail has one key for each variable that its save changed
-    (:func:`~webapp.settings_save.settings_changes`)."""
+    order of the chain, that names each settings row. The ``changes`` of a
+    record's detail has one key for each settings row that its save changed
+    (:func:`~webapp.settings_save.settings_changes`): a variable, or the row
+    of an image (:class:`~webapp.settings_page.ImageRow`)."""
     latest: dict[str, AuditRow] = {}
     for record in records:
         latest |= dict.fromkeys(record.entry.detail["changes"], record)
@@ -534,7 +535,7 @@ def add_settings_routes(
     async def with_last_changes(request: Request, data: dict[str, Any]) -> dict:
         """``data`` with the last change of each row whose value a save of the
         page sets (``changed_by``), from the newest ``settings_changed`` Audit
-        Record that names its variable, in one read of
+        Record that names its settings row, in one read of
         :data:`LAST_CHANGES_READ` records. A row that the process environment,
         a file or a default sets gets none. Only a caller whose role holds
         ``audit.read``, the permission of the Audit page, gets them, and the
@@ -549,9 +550,7 @@ def add_settings_routes(
             )
         )
         for row in data["rows"]:
-            # The logo row is keyed by its stored row, which no variable sets.
-            key = row["key"]
-            record = latest.get(key if key == LOGO_ROW else SETTINGS[key].variable)
+            record = latest.get(PAGE_ROWS[row["key"]].stored_row)
             if row["source"] == "page" and record is not None:
                 row["changed_by"] = _changed_by(record, display_name(request))
         return data
