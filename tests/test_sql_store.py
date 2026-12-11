@@ -1229,6 +1229,7 @@ class TestAStoreFailureAsARunStartsOrEnds:
             ReportPutFails(env),
             migrator="the migration step",
             durable=True,
+            process_env=env,
         )
         runner = CountingRunner()
         stored = executed(store, runner)
@@ -1267,6 +1268,7 @@ class TestAStoreFailureAsARunStartsOrEnds:
             ReportPutFails(env, hang=True),
             migrator="the migration step",
             durable=True,
+            process_env=env,
         )
         stored = executed(store, CountingRunner())
         assert stored.status == "failed"

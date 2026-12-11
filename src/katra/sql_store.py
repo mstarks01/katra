@@ -123,6 +123,7 @@ from katra.accounts import (
 from katra.answer_sets import AnswerSet, SentAnswers
 from katra.audiences import AudienceStore
 from katra.audit import Actor, AuditEvent, AuditOutcome
+from katra.audit_records import PROCESS_ENV_KEY
 from katra.aws_identity import platform_session
 from katra.budgets import BudgetPolicy, LimitOverride
 from katra.carried_renames import ElementRename
@@ -2076,11 +2077,16 @@ class SqlJobStore:
         *,
         migrator: Migrator,
         durable: bool,
+        process_env: Mapping[str, str],
     ) -> None:
         """``migrator`` is the process that migrates the database, which
         decides the remedy that :meth:`startup_check` gives. ``durable`` is
-        whether the database and the object store outlive the process."""
+        whether the database and the object store outlive the process.
+        ``process_env`` is the process environment that the store was built
+        from: each transaction carries it to the writer of each Audit Record
+        (:func:`~katra.audit_records.name_in_force`)."""
         self.durable = durable
+        self._process_env = process_env
         self._engine = engine
         self._objects = objects
         self._migrator = migrator
@@ -2098,6 +2104,7 @@ class SqlJobStore:
         self, *, writes: bool = False
     ) -> AsyncIterator[AsyncConnection]:
         async with self._engine.connect() as connection:
+            connection.info[PROCESS_ENV_KEY] = self._process_env
             if writes:
                 await connection.execution_options(**{_WRITES: True})
             async with connection.begin():

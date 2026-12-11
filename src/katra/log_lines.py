@@ -14,7 +14,7 @@ import logging
 from collections.abc import Callable
 from contextvars import ContextVar
 from datetime import UTC, datetime
-from typing import Literal
+from typing import Any, Literal
 from uuid import uuid4
 
 from starlette.types import ASGIApp, Receive, Scope, Send
@@ -42,35 +42,6 @@ def severity(level: int) -> Severity:
     return next((name for floor, name in _SEVERITIES if level >= floor), "DEBUG")
 
 
-def _default_brand() -> Brand:
-    """The brand of a process whose app holds none."""
-    return DEFAULT_BRAND
-
-
-#: The function that gives the brand that the app holds now.
-_brand: Callable[[], Brand] = _default_brand
-
-
-def name_lines_from(brand: Callable[[], Brand]) -> None:
-    """Read the ``service`` field of each later line from ``brand``, the
-    function that gives the brand that the app holds now.
-
-    The formatter keeps no copy of the brand: it calls ``brand`` for each
-    line, so a settings save that changes the name changes the next line,
-    with no restart. A line that the process writes before an app calls this
-    carries :data:`~katra.brand.DEFAULT_NAME`, and so does a line that an app
-    writes before it reads the settings, because its brand is then
-    :data:`~katra.brand.DEFAULT_BRAND`.
-    """
-    global _brand
-    _brand = brand
-
-
-def service_name() -> str:
-    """The display name that a line written now carries in ``service``."""
-    return _brand().name
-
-
 #: The attribute of a log record that holds an Audit Record's OCSF event
 #: (:func:`katra.audit.emit`).
 AUDIT_EVENT = "ocsf_event"
@@ -80,8 +51,13 @@ class JsonLines(logging.Formatter):
     """Write a record as one JSON object.
 
     The message holds the traceback and the stack of the record, as the
-    plain ``logging`` format does.
+    plain ``logging`` format does. ``brand`` gives the Brand whose name each
+    line carries in ``service``: :func:`name_lines_from` sets it.
     """
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.brand: Callable[[], Brand] = lambda: DEFAULT_BRAND
 
     def format(self, record: logging.LogRecord) -> str:
         event = getattr(record, AUDIT_EVENT, None)
@@ -95,12 +71,29 @@ class JsonLines(logging.Formatter):
                     timespec="milliseconds"
                 ),
                 "severity": severity(record.levelno),
-                "service": service_name(),
+                "service": self.brand().name,
                 "message": super().format(record),
                 "logger": record.name,
                 "request_id": REQUEST_ID.get(),
             }
         )
+
+
+def name_lines_from(brand: Callable[[], Brand]) -> None:
+    """Give each :class:`JsonLines` formatter of the root handlers
+    ``brand``, the function that gives the Brand that the app holds now.
+
+    An app calls it when it is built, after the process applied
+    :data:`LOG_CONFIG`. The formatter keeps no copy of the Brand: it calls
+    ``brand`` for each line, so a settings save that changes the name changes
+    the next line, with no restart. A line that the process writes before an
+    app calls this carries :data:`~katra.brand.DEFAULT_NAME`, and so does a
+    line that an app writes before it reads the settings, because its Brand
+    is then :data:`~katra.brand.DEFAULT_BRAND`.
+    """
+    for handler in logging.getLogger().handlers:
+        if isinstance(handler.formatter, JsonLines):
+            handler.formatter.brand = brand
 
 
 class RequestIds:

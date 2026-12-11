@@ -282,10 +282,11 @@ def seeded_store(
     rows: Mapping[str, str],
     keys: Mapping[str, str] = MappingProxyType({}),
     key: SecretKey = KEY,
+    process_env: Mapping[str, str] = MappingProxyType({}),
 ):
     """A ``memory`` store that holds ``rows`` and each key of ``keys``,
-    encrypted under ``key``, at revision 1."""
-    store = memory_store()
+    encrypted under ``key``, at revision 1, built from ``process_env``."""
+    store = memory_store(**process_env)
     changes: dict[str, str | bytes] = {
         **rows,
         **{var: encrypt(key, var, "ciphertext", text) for var, text in keys.items()},
@@ -309,13 +310,12 @@ def settings_client(
     ``rows`` and ``keys``, by default :data:`TEST_KEYS` where ``rows`` is
     given, under :data:`KEY` as the generated key of ``directory``."""
     key_in(directory)
+    env = env_in(directory, **process)
     if store is None:
         if keys is None:
             keys = {} if rows is None else TEST_KEYS
-        store = seeded_store(rows or {}, keys)
-    app = create_app(
-        workspace=Workspace(store=store), env=env_in(directory, **process), build=build
-    )
+        store = seeded_store(rows or {}, keys, process_env=env)
+    app = create_app(workspace=Workspace(store=store), env=env, build=build)
     return TestClient(app, base_url=LOOPBACK)
 
 
@@ -329,8 +329,9 @@ def settings_app(
     ``rows`` and ``keys``, with ``process`` in the process environment, and
     the store."""
     key_in(directory)
-    store = seeded_store(rows, keys)
-    app = create_app(workspace=Workspace(store=store), env=env_in(directory, **process))
+    env = env_in(directory, **process)
+    store = seeded_store(rows, keys, process_env=env)
+    app = create_app(workspace=Workspace(store=store), env=env)
     return app, store
 
 
