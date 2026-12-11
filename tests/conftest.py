@@ -16,7 +16,7 @@ import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 
-from katra import log_lines
+from katra import audit_records, log_lines
 from katra.audit import ENCODERS, AuditRow
 from katra.config_files import SETTINGS_DIR_VAR, refused_var, retired_settings
 from katra.offline import OFFLINE_ENV
@@ -229,6 +229,16 @@ def _lines_name_the_default_brand(monkeypatch: pytest.MonkeyPatch) -> None:
     test builds names the lines from its own cell, and that cell must not
     reach the next test."""
     monkeypatch.setattr(log_lines, "_brand", log_lines._default_brand)
+
+
+@pytest.fixture(autouse=True)
+def _records_name_under_the_process_environment(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Start each test with the product name of each Audit Record under the
+    process environment. An app that a test starts gives the writer its own
+    environment, and that environment must not reach the next test."""
+    monkeypatch.setattr(audit_records, "_process_env", os.environ)
 
 
 @pytest.fixture(autouse=True)

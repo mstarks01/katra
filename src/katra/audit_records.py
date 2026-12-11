@@ -5,13 +5,18 @@ changes the account tables writes its records with it, in the transaction of
 the change, so a change and its Audit Record commit together, and returns the
 rows. The caller writes their lines with :func:`~katra.audit.emit` after the
 commit.
+
+Each row stores the product name in force at its write (:func:`name_in_force`),
+and a change of that name writes a ``brand_changed`` row: a Settings save in its
+own transaction, and the start of an app (:meth:`AuditRecords.note_brand`).
 """
 
 from __future__ import annotations
 
 import json
 import logging
-from collections.abc import Callable
+import os
+from collections.abc import Callable, Mapping
 from contextlib import AbstractAsyncContextManager, nullcontext
 from datetime import UTC, datetime
 from typing import Any, NamedTuple
@@ -29,12 +34,38 @@ from katra.audit import (
     AuditRow,
     CheckStart,
     audit_fields,
+    brand_changed,
     chain_hash,
     stored_fields,
     stored_row,
 )
+from katra.brand import BRAND_NAME_VAR, read_brand
+from katra.settings_variables import overridden
 
 logger = logging.getLogger(__name__)
+
+#: The process environment whose value of ``KATRA_BRAND_NAME`` overrides the
+#: settings row (ADR 0153). :meth:`AuditRecords.note_brand` sets it at the
+#: start of an app to the mapping that the app built its store from.
+_process_env: Mapping[str, str] = os.environ
+
+
+async def name_in_force(connection: AsyncConnection) -> str:
+    """The product name in force in the transaction of ``connection``: the
+    display name of the **Brand** that the stored settings row gives under
+    the process environment, by :func:`~katra.brand.read_brand`, the reader
+    that the app's held Brand comes from too.
+
+    The writer reads it under the lock on the ``install`` row, so each row
+    names the product of the settings that committed before it, and a row in
+    the transaction of a save names the product of that save.
+    """
+    settings = sql_tables().deployment_settings
+    stored = await connection.scalar(
+        select(settings.c.value).where(settings.c.key == BRAND_NAME_VAR)
+    )
+    rows = {} if stored is None else {BRAND_NAME_VAR: stored}
+    return read_brand(overridden(_process_env, rows), None).name
 
 
 async def append(connection: AsyncConnection, entry: AuditEntry) -> AuditRow:
@@ -54,7 +85,8 @@ async def append(connection: AsyncConnection, entry: AuditEntry) -> AuditRow:
     ).one()
     seq = head.audit_seq + 1
     time = datetime.now(UTC)
-    fields = audit_fields(seq, time, entry)
+    product = await name_in_force(connection)
+    fields = audit_fields(seq, time, product, entry)
     digest = chain_hash(head.audit_hash, fields)
     await connection.execute(
         insert(t.audit_records).values(
@@ -67,7 +99,12 @@ async def append(connection: AsyncConnection, entry: AuditEntry) -> AuditRow:
         .values(audit_seq=seq, audit_hash=digest)
     )
     return AuditRow(
-        seq=seq, time=time, entry=entry, prev_hash=head.audit_hash, hash=digest
+        seq=seq,
+        time=time,
+        product=product,
+        entry=entry,
+        prev_hash=head.audit_hash,
+        hash=digest,
     )
 
 
@@ -197,6 +234,28 @@ class AuditRecords:
         """
         async with self._transaction(writes=True) as connection:
             return [await append(connection, entry)]
+
+    async def note_brand(self, process_env: Mapping[str, str]) -> list[AuditRow]:
+        """Read the override of the product name of each later row from
+        ``process_env``, then write a ``brand_changed`` row, with the service
+        as the actor, where the product name in force differs from the name
+        of the newest row, such as after a start with another
+        ``KATRA_BRAND_NAME`` in the process environment. A table with no row
+        writes none. The start of each app
+        (:func:`~katra.store_backends.store_lifespan`) calls it before its
+        first other write."""
+        global _process_env
+        _process_env = process_env
+        records = sql_tables().audit_records
+        async with self._transaction(writes=True) as connection:
+            await lock_install(connection)
+            newest = await connection.scalar(
+                select(records.c.product_name).order_by(records.c.seq.desc()).limit(1)
+            )
+            product = await name_in_force(connection)
+            if newest is None or newest == product:
+                return []
+            return [await append(connection, brand_changed(newest, product, SERVICE))]
 
     async def audit_rows(self, where: AuditFilter, limit: int) -> list[AuditRow]:
         """The newest ``limit`` rows of ``audit_records`` that ``where``

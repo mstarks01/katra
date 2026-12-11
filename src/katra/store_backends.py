@@ -452,8 +452,11 @@ async def store_lifespan(
     from, and the two retention settings are read from it. ``surface`` names
     the app, and the restart scan takes back only the places of its queued
     jobs. The order is: the retention settings, the store's startup check (the
-    schema revision, then the object store), the restart scan (#1529), then
-    requests. A failed check stops the startup. The sweeps start after the
+    schema revision, then the object store), the restart scan (#1529), the
+    ``brand_changed`` Audit Record of a changed product name
+    (:meth:`~katra.audit_records.AuditRecords.note_brand`), then requests.
+    ``env`` also gives the override of the product name of each Audit
+    Record. A failed check stops the startup. The sweeps start after the
     restart scan and stop with the app: the orphan sweep always, because an
     owner delete can also leave an orphan, the retention sweep where a
     retention period is set, and the audit sweep. When the app stops, a pass that runs ends at its next check of
@@ -471,6 +474,7 @@ async def store_lifespan(
         failed = await store.fail_running(surface)
         if failed:
             logger.warning("restart scan failed %d job(s): %s", len(failed), failed)
+        emit(await store.account_tables.audit_records.note_brand(env))
         stop = asyncio.Event()
         sweep = asyncio.create_task(_sweep(store, days, audit_days, stop))
         try:

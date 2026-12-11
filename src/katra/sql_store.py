@@ -623,6 +623,8 @@ audit_records = Table(
     METADATA,
     Column("seq", Integer, primary_key=True, autoincrement=False),
     Column("time", _UtcTime, nullable=False),
+    # The display name of the Brand in force at the write (ADR 0145).
+    Column("product_name", Text, nullable=False),
     Column("event", String(64), nullable=False),
     Column("outcome", String(16), nullable=False),
     Column("owner_id", String(64), index=True),

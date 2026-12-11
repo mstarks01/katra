@@ -370,6 +370,7 @@ def test_the_trigger_refuses_an_update_of_an_audit_record(db):
         {
             "seq": 1,
             "time": NOW,
+            "product_name": "Katra",
             "event": "login",
             "outcome": "allowed",
             "detail": "{}",

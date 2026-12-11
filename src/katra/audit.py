@@ -29,7 +29,7 @@ from datetime import UTC, datetime
 from typing import Any, Literal
 
 from katra.account_model import Actor, TargetKind
-from katra.log_lines import AUDIT_EVENT, service_name
+from katra.log_lines import AUDIT_EVENT
 from katra.sources import text_digest
 
 logger = logging.getLogger("katra.audit")
@@ -49,6 +49,7 @@ AuditEvent = Literal[
     "passkey_removed",
     "passkey_renamed",
     "settings_changed",
+    "brand_changed",
     "account_created",
     "api_key_created",
     "api_key_revoked",
@@ -127,21 +128,43 @@ class AuditFilter:
 
 @dataclass(frozen=True)
 class AuditRow:
-    """One row of ``audit_records``: an entry with its place in the chain."""
+    """One row of ``audit_records``: an entry with its place in the chain,
+    and the product name in force at its write (:attr:`product`)."""
 
     seq: int
     time: datetime
+    #: The display name of the **Brand** in force where the row was written
+    #: (:func:`katra.audit_records.name_in_force`). Each OCSF line of the row
+    #: names it as the product, the vendor and the service.
+    product: str
     entry: AuditEntry
     prev_hash: str
     hash: str
 
 
-def audit_fields(seq: int, time: datetime, entry: AuditEntry) -> dict[str, Any]:
-    """The row's own fields, as the hash reads them and the table stores them."""
+def brand_changed(old: str, new: str, actor: Actor) -> AuditEntry:
+    """The entry of a change of the product name in force, from ``old`` to
+    ``new``. The name rule of :func:`katra.brand.name_refusal` keeps markup
+    out of both names."""
+    return AuditEntry(
+        event="brand_changed",
+        outcome="allowed",
+        actor=actor,
+        detail={"old": old, "new": new},
+    )
+
+
+def audit_fields(
+    seq: int, time: datetime, product: str, entry: AuditEntry
+) -> dict[str, Any]:
+    """The row's own fields, as the hash reads them and the table stores them.
+    The product name is one of them, so a change of a stored name breaks the
+    chain."""
     actor = entry.actor
     return {
         "seq": seq,
         "time": time.astimezone(UTC).isoformat(),
+        "product_name": product,
         "event": entry.event,
         "outcome": entry.outcome,
         "owner_id": actor.owner_id,
@@ -174,6 +197,7 @@ def stored_row(row: Mapping[Any, Any]) -> AuditRow:
     return AuditRow(
         seq=row["seq"],
         time=row["time"],
+        product=row["product_name"],
         entry=AuditEntry(
             event=row["event"],
             outcome=row["outcome"],
@@ -231,6 +255,7 @@ OCSF_CLASSES: dict[AuditEvent, tuple[OcsfClass, int, int]] = {
     "passkey_renamed": (3001, 3, 99),
     # API Activity (6003): update.
     "settings_changed": (6003, 6, 3),
+    "brand_changed": (6003, 6, 3),
     "secret_key_rotated": (6003, 6, 3),
     # Account Change (3001): create, and other for a change of a credential.
     "account_created": (3001, 3, 1),
@@ -317,51 +342,55 @@ def _user(actor: Actor) -> dict[str, Any]:
     return _present(uid=actor.owner_id, name=actor.name, email_addr=actor.email)
 
 
-def _actor(actor: Actor) -> dict[str, Any]:
+def _actor(row: AuditRow) -> dict[str, Any]:
     """The ``actor`` of an event: the account where the row names one, and
     the service for :data:`SERVICE`. A client that no account names is not
     an actor that OCSF can state, so the event has none."""
+    actor = row.entry.actor
     if actor.owner_id is not None:
         return {"actor": {"user": _user(actor)}}
     if actor == SERVICE:
-        return {"actor": {"app_name": service_name()}}
+        return {"actor": {"app_name": row.product}}
     return {}
 
 
-def _src_endpoint(actor: Actor) -> dict[str, Any]:
+def _src_endpoint(row: AuditRow) -> dict[str, Any]:
     """The address of the client, or the service's own name where the row
     holds no client address: for :data:`SERVICE`, and for a client on a
     Unix socket. ``unmapped`` marks a line with no client address."""
+    actor = row.entry.actor
     if actor.client_address is None:
-        return {"svc_name": service_name()}
+        return {"svc_name": row.product}
     return {"ip": actor.client_address}
 
 
-def _target_account(entry: AuditEntry) -> dict[str, Any]:
+def _target_account(row: AuditRow) -> dict[str, Any]:
     """The account that an Account Change or a User Management event is
     about: the target, never the actor. ``tests/conftest.py`` checks the
     line of each row that the suite writes, so a writer with no account
     target fails there."""
+    entry = row.entry
     if entry.target_kind != "account":
         return {}
     return {"user": {"uid": entry.target_id}}
 
 
-def _authentication(entry: AuditEntry) -> dict[str, Any]:
+def _authentication(row: AuditRow) -> dict[str, Any]:
     """The account that logs in or out, and the service it logs in to. The
     target account where the row names one, as when an administrator ends
     a session; the actor otherwise, as at a login."""
+    entry = row.entry
     if entry.target_kind == "account":
         user = {"uid": entry.target_id}
     else:
         user = _user(entry.actor)
-    return {"user": user, "service": {"name": service_name()}}
+    return {"user": user, "service": {"name": row.product}}
 
 
-def _group_management(entry: AuditEntry) -> dict[str, Any]:
+def _group_management(row: AuditRow) -> dict[str, Any]:
     """The Team, with its name after the event, and the member that the
     event adds or removes."""
-    detail = entry.detail
+    detail = row.entry.detail
     name = detail.get("after", detail.get("name"))
     attributes: dict[str, Any] = {
         "group": _present(uid=detail.get("team_id"), name=name)
@@ -371,13 +400,14 @@ def _group_management(entry: AuditEntry) -> dict[str, Any]:
     return attributes
 
 
-def _http_activity(entry: AuditEntry) -> dict[str, Any]:
+def _http_activity(row: AuditRow) -> dict[str, Any]:
     """The request that the event counts."""
-    return {"http_request": _present(uid=entry.actor.request_id)}
+    return {"http_request": _present(uid=row.entry.actor.request_id)}
 
 
-def _api_activity(entry: AuditEntry) -> dict[str, Any]:
+def _api_activity(row: AuditRow) -> dict[str, Any]:
     """The event as the operation, and the target as the resource."""
+    entry = row.entry
     attributes: dict[str, Any] = {"api": {"operation": entry.event}}
     if entry.target_id is not None:
         attributes["resources"] = [
@@ -389,7 +419,7 @@ def _api_activity(entry: AuditEntry) -> dict[str, Any]:
 #: The attributes of an event that its class requires beyond the shared
 #: ones, by its class. The table answers for every name of
 #: :data:`OcsfClass`.
-OCSF_CLASS_ATTRIBUTES: dict[OcsfClass, Callable[[AuditEntry], dict[str, Any]]] = {
+OCSF_CLASS_ATTRIBUTES: dict[OcsfClass, Callable[[AuditRow], dict[str, Any]]] = {
     3001: _target_account,
     3002: _authentication,
     3006: _group_management,
@@ -403,13 +433,13 @@ def ocsf(row: AuditRow) -> dict[str, Any]:
     """The OCSF 1.10.0 event of ``row``, ``time_dt`` first.
 
     The product, the vendor and each name of the service in the event are
-    the display name of the **Brand** at the encode
-    (:func:`~katra.log_lines.service_name`), not at the write of the row.
+    the product name that the row stores (:attr:`AuditRow.product`): the
+    line at the write and each later export of the row name one product.
     """
     class_uid, category_uid, activity_id = OCSF_CLASSES[row.entry.event]
     actor = row.entry.actor
     allowed = row.entry.outcome == "allowed"
-    product = service_name()
+    product = row.product
     return {
         "time_dt": row.time.astimezone(UTC).isoformat(),
         "time": int(row.time.timestamp() * 1000),
@@ -429,9 +459,9 @@ def ocsf(row: AuditRow) -> dict[str, Any]:
             "uid": str(row.seq),
             "correlation_uid": actor.request_id,
         },
-        **_actor(actor),
-        "src_endpoint": _src_endpoint(actor),
-        **OCSF_CLASS_ATTRIBUTES[class_uid](row.entry),
+        **_actor(row),
+        "src_endpoint": _src_endpoint(row),
+        **OCSF_CLASS_ATTRIBUTES[class_uid](row),
         "unmapped": {
             "seq": row.seq,
             "prev_hash": row.prev_hash,
