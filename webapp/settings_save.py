@@ -106,6 +106,7 @@ from katra.settings_variables import (
     settings_env,
 )
 from katra.vendors import VENDORS, ProviderAuthError, VendorName, VendorSdkError
+from webapp.cell import LoadedTiers
 from webapp.settings_page import (
     FRAMEWORKS_PATH,
     REVIEW_INDEPENDENCE_KEY,
@@ -168,11 +169,13 @@ class Refusal:
 
 
 class Built(Protocol):
-    """What a build of the test Deployment gives: the tiers that it read, and
-    the error that stopped it, or ``None``."""
+    """What a build of the test Deployment gives: the tiers and the sampling
+    that it loaded, and the error that stopped it, or ``None``. A build with
+    no error loaded its tiers: :func:`~webapp.cell.build_startup` is the one
+    build."""
 
     @property
-    def tiers(self) -> ModelTierConfig | None: ...
+    def loaded(self) -> LoadedTiers | None: ...
 
     @property
     def error(self) -> ConfigError | None: ...
@@ -365,7 +368,7 @@ def _loader_refusal(var: str, value: str) -> str | None:
     return None
 
 
-def _unused_keys(tiers: ModelTierConfig | None) -> dict[str, VendorName]:
+def _unused_keys(tiers: ModelTierConfig) -> dict[str, VendorName]:
     """The key variables of each vendor that no tier and no override of
     ``tiers`` selects, each with its vendor.
 
@@ -373,14 +376,9 @@ def _unused_keys(tiers: ModelTierConfig | None) -> dict[str, VendorName]:
     each key that this rule deletes only from the answer of
     :func:`check_save`.
     """
-    used = (
-        set()
-        if tiers is None
-        else {
-            selection.vendor
-            for selection in (*tiers.tiers.values(), *tiers.nodes.values())
-        }
-    )
+    used = {
+        selection.vendor for selection in (*tiers.tiers.values(), *tiers.nodes.values())
+    }
     return {
         var: name
         for name, vendor in VENDORS.items()
@@ -389,12 +387,10 @@ def _unused_keys(tiers: ModelTierConfig | None) -> dict[str, VendorName]:
     }
 
 
-def _image_refusal(tiers: ModelTierConfig | None) -> Refusal | None:
+def _image_refusal(tiers: ModelTierConfig) -> Refusal | None:
     """The refusal of a save that leaves ``read_image`` on a model that
     reads no image (ADR 0166). It names the model row of the tier, where
     ``read_image`` runs on a tier."""
-    if tiers is None:
-        return None
     binding = tiers.binding_of(READ_IMAGE_NODE)
     selection = tiers.selection_for(binding)
     if reads_images(selection.vendor_entry, selection.model):
@@ -651,10 +647,12 @@ async def _check(
     built = await asyncio.to_thread(build, env)
     if built.error is not None:
         return SaveRefused((_refusal_of(built.error),))
+    loaded = built.loaded
+    assert loaded is not None, "a build with no error loaded its tiers"
     # The answer can read a vendor's list of models, so a thread asks.
-    if refusal := await asyncio.to_thread(_image_refusal, built.tiers):
+    if refusal := await asyncio.to_thread(_image_refusal, loaded.config):
         return SaveRefused((refusal,))
-    unused = _unused_keys(built.tiers)
+    unused = _unused_keys(loaded.config)
     kept = frozenset(var for var in plan.secrets if var not in unused)
     if dropped := [
         key

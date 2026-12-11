@@ -14,6 +14,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from katra.brand import LOGO_ROW
+from katra.certification import CertifyResult
 from katra.claims import FRAMEWORK_NAMES
 from katra.deployment import (
     DEFAULT_MODEL_TIERS_PATH,
@@ -21,6 +22,7 @@ from katra.deployment import (
     REQUIRE_CERTIFIED_VAR,
     RESILIENCE_VAR,
     ConfigPaths,
+    Deployment,
 )
 from katra.errors import ConfigError
 from katra.model_gate import tool_models
@@ -40,6 +42,7 @@ from katra.store_backends import env_variables as store_variables
 from katra.vendors import VENDOR_NAMES, VENDORS
 from tests.factories import (
     PROJECT_ROOT,
+    memory_store,
     secret_env,
 )
 from tests.test_settings_env import (
@@ -47,17 +50,26 @@ from tests.test_settings_env import (
     env_in,
     hand_written,
     key_in,
+    seed_finished_run,
     seeded_store,
     settings_client,
 )
-from tests.test_webapp import LOOPBACK, SAME_ORIGIN, _island
+from tests.test_webapp import (
+    LOOPBACK,
+    SAME_ORIGIN,
+    TEST_TIER_ENV,
+    _island,
+    startup_for,
+)
 from webapp import settings_view as settings_view_module
+from webapp.cell import LoadedTiers
 from webapp.main import create_app
 from webapp.settings_page import (
     LIMITS,
     PARTS,
     SECTIONS,
     SETTINGS,
+    UNCERTIFIED_NOTE,
     sampling_key,
     tier_label,
     tier_setting_key,
@@ -538,6 +550,26 @@ class TestWhatTheSelectionShows:
             "store.object_bucket",
             "store.object_credentials",
         }
+
+
+def test_a_certified_run_puts_the_note_on_the_rows_of_its_selection():
+    """The app over the tiers and the sampling of one Deployment notes each
+    row whose change makes runs uncertified, after a certified run."""
+    store = memory_store()
+    seed_finished_run(store, CertifyResult(certified=True))
+    tiers = LoadedTiers.of(Deployment.from_env(env=TEST_TIER_ENV))
+    app = create_app(startup_for(tiers), Workspace(store=store))
+    client = TestClient(app, base_url=LOOPBACK)
+
+    rows = rows_of(client)
+    noted = {key for key, row in rows.items() if row["note"]}
+
+    assert tier_setting_key("strong", "model") in noted
+    assert sampling_key("strong", "temperature") in noted
+    assert {row["note"] for row in rows.values()} == {
+        "",
+        UNCERTIFIED_NOTE,
+    }
 
 
 def test_the_page_places_each_resilience_field_and_each_menu_anchor():
