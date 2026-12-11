@@ -12919,17 +12919,15 @@ TINY_PNG = (
 
 
 @pytest.fixture
-def image_form(browser, tiers, monkeypatch):
+def image_form(browser, tiers):
     """A page on the form of the app over the scripted model of
     ``read_image`` and a fixed decode, and the script errors of the page."""
-    from katra import image_reading
     from katra.image_reading import ImageModel
     from tests.test_image_reading import DECODED, SAMPLING, SELECTION, scripted
     from tests.test_webapp import stub_settings
     from webapp.cell import Startup
     from webapp.main import create_app
 
-    monkeypatch.setattr(image_reading, "decode_image", lambda _: DECODED)
     reader = ImageModel(model=scripted(), selection=SELECTION, sampling=SAMPLING)
     app = create_app(
         Startup(
@@ -12938,7 +12936,8 @@ def image_form(browser, tiers, monkeypatch):
             tiers=tiers,
             sampling=None,
             error=None,
-        )
+        ),
+        image_decoder=lambda _: DECODED,
     )
     served = serve(app)
     context = _new_context(browser, next(served))

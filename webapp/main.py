@@ -153,7 +153,8 @@ from katra.brand import Brand
 from katra.config_files import stored_secret
 from katra.diagrams import install_reader, reader_fault
 from katra.frameworks import ElementCategories, framework_display_name, package_for
-from katra.images import BUILD_HINT, DECODER, NO_CARGO, build_decoder
+from katra.image_reading import Decoder
+from katra.images import BUILD_HINT, DECODER, NO_CARGO, build_decoder, decode_image
 from katra.log_lines import LOG_CONFIG, RequestIds, name_lines_from
 from katra.model_tiers import ModelTierConfig
 from katra.network import HSTS, NetworkSettings, network_settings
@@ -284,6 +285,7 @@ def create_app(
     env: Mapping[str, str] | None = None,
     build: Callable[[Mapping[str, str]], Startup] = build_startup,
     sources: SourceRequests | None = None,
+    image_decoder: Decoder = decode_image,
 ) -> FastAPI:
     """The ASGI app.
 
@@ -293,7 +295,8 @@ def create_app(
     ``env`` replaces the process environment, ``build`` replaces
     :func:`~webapp.cell.build_startup` for the startup and for each save, and
     ``sources`` replaces the request function of the Identity Sources
-    (ADR 0140).
+    (ADR 0140), and ``image_decoder`` replaces the sandbox decode of an
+    image.
 
     The process environment gives the store settings, the secret key files
     and the Setup Code (ADR 0153). A secret key file that the app cannot use
@@ -555,7 +558,7 @@ def create_app(
     add_sign_in_routes(app, deployment_settings)
     add_admin_page_routes(app, cell, gate)
     add_file_routes(app, cell, workspace.store)
-    add_image_file_routes(app, cell, workspace.store)
+    add_image_file_routes(app, cell, workspace.store, decode=image_decoder)
     add_control_routes(app, cell, workspace.store)
 
     add_run_routes(app, cell, workspace)

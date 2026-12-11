@@ -130,6 +130,7 @@ on:
       - "!src/katra/passkeys.py"
       - "!src/katra/principals.py"
       - "!src/katra/rate_limit.py"
+      - "!src/katra/reading_lifecycle.py"
       - "!src/katra/report_changes.py"
       - "!src/katra/report_conditions.py"
       - "!src/katra/s3_objects.py"

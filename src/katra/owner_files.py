@@ -210,6 +210,9 @@ NOT_PLAIN_TEXT = "This file holds control characters, so it is not a plain text 
 #: The refusal of a file that holds no text.
 NO_TEXT = "This file holds no text."
 
+#: The answer to a request for a file that the owner does not hold.
+FILE_GONE = "This file is no longer in Files."
+
 
 def over_limit(limit: int) -> str:
     """The refusal of an upload over the owner's count limit."""
