@@ -936,7 +936,7 @@ Give that directory to `--prefix`, as a user that can write to it. This
 command prints it:
 
 ```bash
-python -c "from katra.deployment import DEFAULT_DIAGRAM_READER_DIR as d; print(d)"
+python -c "from katra.install_paths import DEFAULT_DIAGRAM_READER_DIR as d; print(d)"
 ```
 
 Without Node or the bundle, a job with a `diagram` Source fails, and the

@@ -34,10 +34,9 @@ from katra.assertions import ABSENT, Assertion, AssertionCatalog, Subject
 from katra.basis import unbased_attributes
 from katra.brand import DEFAULT_BRAND, DEFAULT_NAME
 from katra.frameworks import PACKAGES
-from katra.images import png_size
+from katra.images import Size, png_size
 from katra.jobs import Checkpoint, PipelineAwaiting, PipelineCompleted
 from katra.owner_files import NOT_UTF_8
-from katra.readings import Size
 from katra.report_marks import ADDED_BY_ANALYST, UNBASED_ATTRIBUTE
 from katra.sources import DEFAULT_DESCRIPTION_LABEL
 from katra.system_model import (

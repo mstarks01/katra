@@ -56,7 +56,7 @@ import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import datetime
 from typing import TYPE_CHECKING
 
 from google.adk.models.base_llm import BaseLlm
@@ -71,6 +71,7 @@ from katra.images import (
     DecodeOutcome,
     ImageDecoderMissing,
     ImageRefusal,
+    Size,
     sent_bound,
 )
 from katra.model_gate import reads_images
@@ -81,7 +82,6 @@ from katra.readings import (
     ImageRead,
     ReadingRefusal,
     ReadingRow,
-    Size,
     TypedDfd,
     flatten,
     new_reading_id,
@@ -151,6 +151,7 @@ async def read_image(
     source_size: Size,
     turn: DecodeTurn,
     decode: Decoder,
+    now: Callable[[], datetime],
 ) -> ReadingRow | ReadingRefusal:
     """Read the stored PNG ``data`` into the draft reading row
     ``reading_id`` for ``owner_id``. The caller makes the ID
@@ -162,8 +163,8 @@ async def read_image(
     the caller passes the size of the upload in ``source_size``, and the row
     reports that size. The row is in ``store`` when this returns it.
     ``decode`` decodes the PNG in the held decode ``turn`` of ``owner_id``,
-    and this gives the turn back. Raises :class:`ImageReaderMissing` where
-    the decoder cannot run.
+    and this gives the turn back. ``now`` dates the row. Raises
+    :class:`ImageReaderMissing` where the decoder cannot run.
     """
     started: asyncio.Future[DecodeOutcome] | None = None
     try:
@@ -206,6 +207,7 @@ async def read_image(
             name=name,
             reader=reader,
             tokens=tokens,
+            now=now,
         )
     finally:
         await store.settle_reading(
@@ -414,6 +416,7 @@ async def _kept(
     name: str | None,
     reader: ImageModel,
     tokens: int,
+    now: Callable[[], datetime],
 ) -> ReadingRow | ReadingRefusal:
     """The draft row of ``response``, kept in ``store``, or why there is
     none. The store refuses a row that names another owner's file, or an
@@ -428,6 +431,7 @@ async def _kept(
         name=name,
         reader=reader,
         tokens=tokens,
+        now=now,
     )
     if isinstance(row, ReadingRefusal):
         return row
@@ -453,6 +457,7 @@ async def _draft(
     name: str | None,
     reader: ImageModel,
     tokens: int,
+    now: Callable[[], datetime],
 ) -> ReadingRow | ReadingRefusal:
     """The draft row of the model's answer ``response``, or why there is
     none: an image with no DFD, or an answer that breaks a rule of a
@@ -498,6 +503,7 @@ async def _draft(
             owner_file_id=owner_file_id,
             name=name,
             tokens=tokens,
+            created_at=now(),
         )
     except ValueError as exc:
         logger.warning("a reading row does not validate (%s)", type(exc).__name__)
@@ -518,6 +524,7 @@ def _row_of(
     owner_file_id: str | None,
     name: str | None,
     tokens: int,
+    created_at: datetime,
 ) -> ReadingRow:
     """The draft row of ``dfd``. Raises :class:`ValueError` where a field
     breaks a rule of the row."""
@@ -535,7 +542,7 @@ def _row_of(
             sent_size=decoded.sent_size,
         ),
         reserved_tokens=tokens,
-        created_at=datetime.now(UTC),
+        created_at=created_at,
         confirmed_by=None,
         confirmed_at=None,
     )

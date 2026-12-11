@@ -371,6 +371,22 @@ def test_a_fault_of_a_keep_still_runs_the_next_reading_of_the_owner():
     assert ends == [ImageStatus("unread", None), ImageStatus("unread", None)]
 
 
+def test_the_clock_of_the_lifecycle_dates_the_reading_row():
+    """The clock of the lifecycle dates the row that a reading writes."""
+    clock = Clock()
+    clock.now = datetime(2001, 2, 3, 4, 5, tzinfo=UTC)
+
+    async def scenario():
+        readings = await lifecycle(clock=clock)
+        reading_id = await upload(readings)
+        assert await readings.start_direct(reading_id, WEB_OWNER, "first")
+        return await settled(readings, reading_id)
+
+    end = asyncio.run(scenario())
+    assert isinstance(end, ReadingRow)
+    assert end.created_at == clock.now
+
+
 def test_a_failure_past_the_lifetime_frees_its_place():
     """A failure holds the place of its upload until Remove or the lifetime
     of a reading, so an owner whose failures are old can upload again."""

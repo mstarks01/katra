@@ -204,7 +204,7 @@ def test_an_override_with_its_own_sampling_block_runs_on_it(tmp_path):
 
 def test_default_dir_prefers_the_bundled_copy_when_present(tmp_path, monkeypatch):
     """A wheel install bundles the text roots under katra/_bundled/."""
-    from katra import deployment as module
+    from katra import install_paths as module
 
     bundled_domains = tmp_path / "domains"
     bundled_domains.mkdir()
@@ -215,7 +215,7 @@ def test_default_dir_prefers_the_bundled_copy_when_present(tmp_path, monkeypatch
 
 def test_default_dir_falls_back_to_the_repo_copy_when_unbundled(tmp_path, monkeypatch):
     """An editable install has no _bundled/ -- every other test here relies on this."""
-    from katra import deployment as module
+    from katra import install_paths as module
 
     monkeypatch.setattr(module, "_BUNDLED_DIR", tmp_path / "does-not-exist")
 
@@ -251,7 +251,7 @@ def test_every_bundled_root_is_one_the_service_reads():
     """The other direction: a root bundled into every wheel and read by nothing
     is dead weight in the distribution, and the pair of these two tests is what
     keeps ``force-include`` and ``_default_dir`` describing one layout."""
-    from katra import deployment as module
+    from katra import install_paths as module
 
     manifest = tomllib.loads(
         (PROJECT_ROOT / "pyproject.toml").read_text(encoding="utf-8")
@@ -276,7 +276,7 @@ def test_every_bundled_root_is_one_the_service_reads():
 def test_default_config_path_prefers_the_bundled_copy_when_present(
     tmp_path, monkeypatch
 ):
-    from katra import deployment as module
+    from katra import install_paths as module
 
     bundled_config = tmp_path / "config"
     bundled_config.mkdir()
@@ -290,7 +290,7 @@ def test_default_config_path_prefers_the_bundled_copy_when_present(
 def test_default_config_path_falls_back_to_the_repo_copy_when_unbundled(
     tmp_path, monkeypatch
 ):
-    from katra import deployment as module
+    from katra import install_paths as module
 
     monkeypatch.setattr(module, "_BUNDLED_DIR", tmp_path / "does-not-exist")
 

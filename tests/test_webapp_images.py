@@ -29,10 +29,11 @@ from katra.images import (
     DecodeOutcome,
     ImageDecoderMissing,
     ImageRefusal,
+    Size,
     decode_image,
 )
 from katra.job_answers import OWNER_FILE_GONE
-from katra.readings import DfdEnd, ReadingRefusalCause, Size
+from katra.readings import DfdEnd, ReadingRefusalCause
 from tests import test_webapp
 from tests.factories import (
     WEB_OWNER,

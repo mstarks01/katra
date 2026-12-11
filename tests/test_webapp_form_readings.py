@@ -20,9 +20,9 @@ from fastapi.testclient import TestClient
 
 from katra import store_backends
 from katra.image_reading import ImageModel
+from katra.images import Size
 from katra.job_answers import OWNER_FILE_GONE
 from katra.owner_files import OwnerFile
-from katra.readings import Size
 from tests import test_webapp, test_webapp_images
 from tests.factories import (
     WEB_OWNER,

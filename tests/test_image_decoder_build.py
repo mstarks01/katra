@@ -8,7 +8,7 @@ import subprocess
 
 import pytest
 
-from katra import images
+from katra import images, install_paths
 from katra.images import BUILD_HINT, NO_CARGO, build_decoder
 from tests.test_settings_save import App
 from webapp import main
@@ -55,7 +55,7 @@ class TestTheBuild:
         assert ran == [
             (
                 [str(cargo), "build", "--release", "--locked", "--bin", built.name],
-                images.DEFAULT_IMAGE_DECODER_DIR,
+                install_paths.DEFAULT_IMAGE_DECODER_DIR,
             )
         ]
 

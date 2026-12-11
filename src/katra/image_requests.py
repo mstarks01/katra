@@ -29,10 +29,11 @@ from google.adk.models.llm_request import LlmRequest
 from google.genai import types
 
 from katra.budgets import tokens_of
+from katra.images import Size
 from katra.ladder import MAX_REASKS
 from katra.model_tiers import READ_IMAGE_NODE
 from katra.provider import NODE_LABEL, REASK_ERRORS_MAX_BYTES, reask_text
-from katra.readings import ImageRead, Size
+from katra.readings import ImageRead
 from katra.sampling import TierSampling
 from katra.vendors import VendorName
 

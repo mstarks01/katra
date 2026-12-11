@@ -47,6 +47,7 @@ from katra.images import (
     DecodedImage,
     ImageDecoderMissing,
     ImageRefusal,
+    Size,
     sent_bound,
 )
 from katra.jobs import JobRecord, UsageRow, check_bounds
@@ -66,7 +67,6 @@ from katra.readings import (
     ReadingRefusal,
     ReadingRefusalCause,
     ReadingRow,
-    Size,
     is_reading_id,
     new_reading_id,
 )
@@ -274,6 +274,7 @@ async def _read(
         source_size=DECODED.source_size,
         turn=turn,
         decode=decode,
+        now=lambda: datetime.now(UTC),
     )
 
 
@@ -657,6 +658,7 @@ class TestTheReading:
                 source_size=DECODED.source_size,
                 turn=turn,
                 decode=decode,
+                now=lambda: datetime.now(UTC),
             )
             # The thread gives the turn back on the loop after the decode.
             await asyncio.sleep(0.01)

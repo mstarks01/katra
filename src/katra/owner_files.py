@@ -33,8 +33,8 @@ from pydantic import (
 )
 
 from katra.characters import REFUSED_CHARACTER_KINDS, plain_name
+from katra.images import Size
 from katra.parsing import Sha256Hex
-from katra.readings import Size
 from katra.sources import (
     DIAGRAM_TYPES,
     FORMATS,

@@ -12,9 +12,9 @@ from pydantic import ValidationError
 
 from katra.charges import records_reported_charge
 from katra.claims import FRAMEWORK_NAMES
-from katra.deployment import DEFAULT_FRAMEWORKS_DIR
 from katra.frameworks import FrameworkPackageError, validate_packages
 from katra.graph import FrameworkNodes, Lane
+from katra.install_paths import DEFAULT_FRAMEWORKS_DIR
 from katra.model_tiers import (
     FRAMEWORK_NODES,
     LLM_NODES,

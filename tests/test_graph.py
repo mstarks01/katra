@@ -45,7 +45,6 @@ from katra.claims import (
 from katra.compact import COMPACT_FORMAT, FULL_FORMAT
 from katra.critic import CriticOutputError
 from katra.critic_round import CriticRound
-from katra.deployment import DEFAULT_PROMPTS_DIR
 from katra.frameworks import (
     PACKAGES,
     PRECONDITION_RESULTS,
@@ -58,6 +57,7 @@ from katra.frameworks.stride.record import (
     ThreatProposals,
     ThreatRulings,
 )
+from katra.install_paths import DEFAULT_PROMPTS_DIR
 from katra.markdown_loader import MarkdownLoader
 from katra.model_tiers import LLM_NODES, framework_of_lane_key
 from katra.report import (
