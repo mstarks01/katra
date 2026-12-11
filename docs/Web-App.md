@@ -2299,8 +2299,8 @@ on two facts comes before a low finding that waits on one
     "What limits bound the requests the Web App accepts?";
   - `subject`: a question that the reviewer wrote in its own words, because
     no listed question fitted. A subject is one line, with no double quote and
-    no control, formatting or invisible character. The service refuses a key that names
-    another subject;
+    no control, formatting, invisible or emoji character. The service refuses a
+    key that names another subject;
   - `capability`: a closed fact about the whole application, such as a
     browser frontend.
 - `basis` is `evidence` where the evidence of a finding rests on the fact,

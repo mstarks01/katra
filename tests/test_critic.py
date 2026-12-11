@@ -305,7 +305,8 @@ class TestAssembleThreats:
     )
     def test_a_subject_a_line_cannot_quote_goes_to_the_re_ask(self, model, subject):
         """An answer's line quotes the subject, so the subject is one line,
-        with no double quote and no formatting character (ADR 0043)."""
+        with no double quote and no control, formatting, invisible or emoji
+        character (ADR 0043)."""
         ruling = sample_ruling(
             "S-01",
             verdict=ProposedVerdict(
