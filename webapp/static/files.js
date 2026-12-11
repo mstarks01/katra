@@ -4,7 +4,6 @@
 (() => {
   // The message of an upload whose connection ended.
   const INTERRUPTED = "The connection was interrupted. Check Files before you upload again.";
-  const el = (id) => document.getElementById(id);
   const limits = JSON.parse(el("files_limits").textContent);
   // The image upload: whether the service reads images, the extensions that
   // select it, and the most bytes of an image (katra.images).
@@ -21,10 +20,6 @@
   let files = [];
   let pending = null;
 
-  const show = (box, text) => {
-    el(box).textContent = text;
-    el(box).hidden = !text;
-  };
   const atLimit = () => files.length >= limits.max_owner_files;
 
   // The filters, as on the Analyses page: the search reads the name, and
@@ -58,8 +53,7 @@
     const shown = files.filter((file) => file.name.toLocaleLowerCase().includes(text)
       && (!kind || file.kind === kind)
       && (!format || file.format === format));
-    el("files-table").hidden = !shown.length;
-    el("files-empty").hidden = Boolean(shown.length);
+    showTable("files-table", "files-empty", shown.length);
     el("files-empty").textContent = files.length
       ? "No files match your filters."
       : `No files yet. Upload a transcript${images.reads_images ? ", a Mermaid diagram or a diagram image" : " or a Mermaid diagram"}.`;

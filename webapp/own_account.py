@@ -74,6 +74,7 @@ def _own_page(template: str, script: str) -> Callable[[Request], Awaitable[Respo
                     _OWN_PAGE_GRANTS,
                     brand=brand_of(request),
                     script=client_scripts(
+                        "dom.js",
                         "sidebar.js",
                         "service_answer.js",
                         "passkey.js",

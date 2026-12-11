@@ -111,18 +111,9 @@
   // The words of each mark beside a judgement that code cannot prove, from the service
   // (katra.report_marks). None of them is a warning.
   const MARK_WORDS = JSON.parse(document.getElementById("report_marks").textContent);
-  const $ = (id) => document.getElementById(id);
-  const newElement = (tag, cls, text) => {
-    const n = document.createElement(tag);
-    if (cls) n.className = cls;
-    if (text != null) n.textContent = text;
-    return n;
-  };
-  const code = (text) => newElement("code", null, text);
+  const code = (text) => h("code", {}, text);
   // The line of a report with no question.
   const NO_QUESTIONS = "This report asks no questions.";
-  // The page loads model_diagram.js; the helper block runs alone in a test.
-  const svg = (...args) => modelDiagram.svg(...args);
   // The warning sign of a caveat, drawn as an icon and not as a character,
   // so that no font draws it as an emoji. The words beside it say the warning.
   const warningIcon = () => {
@@ -133,7 +124,7 @@
   };
   // A caveat note: the warning icon, then the words.
   const caveat = (...content) => {
-    const note = newElement("div", "caveat");
+    const note = h("div", { class: "caveat" });
     note.append(warningIcon(), ...content);
     return note;
   };
@@ -164,7 +155,7 @@
   const hueOf = (id) => (Object.hasOwn(HUES, id) ? HUES[id] : undefined);
   const tag = (id) => elementTag(NAMES[id], id, hueOf(id));
   const arrow = () => {
-    const glyph = newElement("span", "flow-arrow", "\u2192");
+    const glyph = h("span", { class: "flow-arrow" }, "\u2192");
     glyph.setAttribute("aria-hidden", "true");
     return glyph;
   };
@@ -173,7 +164,7 @@
   const ref = (id) => {
     const flow = FLOWS.get(id);
     if (flow && Object.hasOwn(NAMES, flow.source) && Object.hasOwn(NAMES, flow.destination)) {
-      const chip = newElement("span", "ref-flow");
+      const chip = h("span", { class: "ref-flow" });
       chip.title = `${flow.name} (${id})`;
       chip.setAttribute("aria-label", `${NAMES[flow.source]} to ${NAMES[flow.destination]}`);
       chip.append(tag(flow.source), arrow(), tag(flow.destination));
@@ -192,14 +183,14 @@
     frag.append(line.slice(end));
     return frag;
   };
-  // `newElement`, for the fields a model wrote rather than the ones this page words.
+  // An element of the prose `text`, for the fields a model wrote rather than the ones this page words.
   const proseEl = (tag, cls, text) => {
-    const n = newElement(tag, cls);
+    const n = h(tag, { class: cls });
     n.append(prose(text));
     return n;
   };
-  const lbl = (text) => newElement("span", "lbl", text);
-  const cell = (...kids) => { const n = newElement("td"); n.append(...kids); return n; };
+  const lbl = (text) => h("span", { class: "lbl" }, text);
+  const cell = (...kids) => { const n = h("td"); n.append(...kids); return n; };
 
   // The label of a scope state and what it means to a reader.
   const SCOPE_STATE = WORDS.scope_state;
@@ -341,12 +332,12 @@
   // The served report links to its analysis's description and report list.
   if (RUN) {
     const analysis = "/?run=" + encodeURIComponent(RUN);
-    $("description-tab").href = analysis + "&view=description";
-    $("reports-tab").href = analysis + "&view=reports";
-    $("analysis-tabs").hidden = false;
+    el("description-tab").href = analysis + "&view=description";
+    el("reports-tab").href = analysis + "&view=reports";
+    el("analysis-tabs").hidden = false;
   }
   // header
-  $("sysname").textContent = `${R.input.system_name} threat assessment`;
+  el("sysname").textContent = `${R.input.system_name} threat assessment`;
   // The static title names no system and no framework. The report names
   // both, so the tab reads the run rather than the template.
   document.title = R.input.system_name + " — report";
@@ -358,24 +349,24 @@
   // made. The report is the one a reader lands on, and ?view= names another,
   // so a reload stays where the reader was.
   const SECTIONS = KATRA_ASKS ? ["report", "questions", "about"] : ["report", "about"];
-  $("questions-tab").hidden = !KATRA_ASKS;
+  el("questions-tab").hidden = !KATRA_ASKS;
   const showSection = (name) => {
     SECTIONS.forEach(each => {
-      $(`${each}-view`).hidden = each !== name;
-      if (each === name) $(`${each}-tab`).setAttribute("aria-current", "page");
-      else $(`${each}-tab`).removeAttribute("aria-current");
+      el(`${each}-view`).hidden = each !== name;
+      if (each === name) el(`${each}-tab`).setAttribute("aria-current", "page");
+      else el(`${each}-tab`).removeAttribute("aria-current");
     });
     const query = name === "report" ? "" : `?view=${name}`;
     if (location.search !== query) history.replaceState(null, "", location.pathname + query);
   };
   SECTIONS.forEach(name => {
-    $(`${name}-tab`).href = location.pathname + (name === "report" ? "" : `?view=${name}`);
-    $(`${name}-tab`).addEventListener("click", (event) => {
+    el(`${name}-tab`).href = location.pathname + (name === "report" ? "" : `?view=${name}`);
+    el(`${name}-tab`).addEventListener("click", (event) => {
       event.preventDefault();
       showSection(name);
     });
   });
-  $("back-to-report").addEventListener("click", () => showSection("report"));
+  el("back-to-report").addEventListener("click", () => showSection("report"));
   // One grounds entry. Every string here is model-authored or lifted verbatim
   // out of the submitter's own prose, so it goes in as text and never as markup.
   //
@@ -383,9 +374,9 @@
   // shared System Model and of the submission, not of any framework's method,
   // so this renders identically in every block.
   function groundEntry(marks, claimId, ground, index) {
-    const row = newElement("div", "ground " + ground.kind);
-    row.append(newElement("div", "kind", GROUND_KIND[ground.kind]));
-    const body = newElement("div", "body");
+    const row = h("div", { class: "ground " + ground.kind });
+    row.append(h("div", { class: "kind" }, GROUND_KIND[ground.kind]));
+    const body = h("div", { class: "body" });
     if (ground.kind === "quote") {
       // The quotation marks assert a verbatim span the service found. When it
       // did not look, they come off — the claim they make is the one no check
@@ -394,7 +385,7 @@
       row.append(body);
       if (ground.text.length > CLAMP_OVER) {
         body.classList.add("clamped");
-        const more = newElement("button", "more", "Show full quote");
+        const more = h("button", { class: "more" }, "Show full quote");
         more.type = "button";
         more.addEventListener("click", () => {
           const clamped = body.classList.toggle("clamped");
@@ -402,7 +393,7 @@
         });
         row.append(more);
       }
-      const cite = newElement("div", "cite");
+      const cite = h("div", { class: "cite" });
       // An owner's answer is an assertion the service did not check, and it
       // says so rather than reading like the description.
       const own = ground.source_label === PROVENANCE.answers_label;
@@ -412,7 +403,7 @@
       row.append(cite);
       const repaired = marks.repaired.get(`${claimId}#${index}`);
       if (repaired) {
-        const note = newElement("div", "cite unverified");
+        const note = h("div", { class: "cite unverified" });
         const moved = (repaired.moved || []).length
           ? ` \u2014 changed a ${repaired.moved.join(" and a ")}`
           : "";
@@ -426,7 +417,7 @@
     if (ground.kind === "unknown-attribute" || ground.kind === "absent-attribute") {
       body.append(ref(ground.element_id), " \u2192 ", ref(ground.attribute));
       if (ANSWERED_ATTRIBUTES.has(`${ground.element_id}>${ground.attribute}`)) {
-        body.append(newElement("span", "cite", " (your answer; the service did not check it)"));
+        body.append(h("span", { class: "cite" }, " (your answer; the service did not check it)"));
       }
     } else if (ground.kind === "derived-fact") {
       body.append(ref(ground.flow_id));
@@ -442,12 +433,12 @@
   }
 
   function groundsBlock(marks, t) {
-    const block = newElement("div", "grounds");
+    const block = h("div", { class: "grounds" });
     block.append(lbl("Grounds \u2014 why this was raised"));
-    if (marks.sources.has(t.id)) block.append(newElement("p", "meta", marks.sources.get(t.id)));
+    if (marks.sources.has(t.id)) block.append(h("p", { class: "meta" }, marks.sources.get(t.id)));
     t.grounds.forEach((g, i) => block.append(groundEntry(marks, t.id, g, i)));
     (marks.unverified.get(t.id) || []).forEach(line => {
-      const cite = newElement("div", "cite unverified");
+      const cite = h("div", { class: "cite unverified" });
       cite.append(warningIcon(), line);
       block.append(cite);
     });
@@ -489,31 +480,30 @@
   };
 
   function findingBody(marks, t) {
-    const body = newElement("div", "finding-body");
+    const body = h("div", { class: "finding-body" });
     // A follow-up's finding says how it moved since the report the answers
     // came from.
     const moved = CHANGED.get(findingKey(t));
     if (moved && moved.change === "new") {
-      body.append(newElement("div", "meta", "New since the earlier report."));
+      body.append(h("div", { class: "meta" }, "New since the earlier report."));
     } else if (moved && moved.change === "changed") {
-      body.append(newElement("div", "meta", `Was ${VERDICT[moved.before]} in the earlier report.`));
+      body.append(h("div", { class: "meta" }, `Was ${VERDICT[moved.before]} in the earlier report.`));
     }
     // A final report's owner changed an answer this finding rests on, after
     // the analysis ran; the analysis did not run again (ADR 0054).
     if (CORRECTED.has(findingKey(t))) {
-      body.append(newElement("div", "unknown",
-        "Corrected after this report: an answer this finding rests on was " +
+      body.append(h("div", { class: "unknown" }, "Corrected after this report: an answer this finding rests on was " +
         "changed after the analysis ran. The analysis did not run again."));
     }
 
     // The lane, the confidence and the verdict, on one line.
-    const facts = newElement("div", "badges");
+    const facts = h("div", { class: "badges" });
     const lane = laneOf(t.framework, t);
-    if (lane) facts.append(newElement("span", "cat", lane));
+    if (lane) facts.append(h("span", { class: "cat" }, lane));
     const level = severityLevel(t);
     if (level) {
-      const sev = newElement("span", "chip");
-      const swatch = newElement("span", "swatch");
+      const sev = h("span", { class: "chip" });
+      const swatch = h("span", { class: "swatch" });
       swatch.style.background = svar(level);
       sev.append(swatch, SEV[level]);
       // A property assignment, not an attribute: there is no markup context
@@ -522,22 +512,22 @@
       facts.append(sev);
     }
     const status = t.verdict.status;
-    facts.append(newElement("span", "chip verdict", `${VERDICT_GLYPH[status]} ${VERDICT[status]}`));
-    if (t.confidence) facts.append(newElement("span", "chip confidence", `confidence: ${t.confidence}`));
+    facts.append(h("span", { class: "chip verdict" }, `${VERDICT_GLYPH[status]} ${VERDICT[status]}`));
+    if (t.confidence) facts.append(h("span", { class: "chip confidence" }, `confidence: ${t.confidence}`));
     body.append(facts);
 
     // The facts a conditional finding waits on, each by its question and
     // what became of it, each linked to its editor where the report asks it.
     const waits = CONDITIONS[findingKey(t)] || [];
     if (waits.length) {
-      const needed = newElement("div", "field");
-      needed.append(newElement("div", "lbl", "Information needed"));
-      const list = newElement("ul");
+      const needed = h("div", { class: "field" });
+      needed.append(h("div", { class: "lbl" }, "Information needed"));
+      const list = h("ul");
       waits.forEach(w => {
-        const item = newElement("li");
+        const item = h("li");
         const asked = ASKS && QUESTION_ROWS.has(questionKey(w.key));
         if (asked) {
-          const go = newElement("a", null, w.label);
+          const go = h("a", {}, w.label);
           go.href = `?view=questions`;
           go.addEventListener("click", (event) => {
             event.preventDefault();
@@ -547,7 +537,7 @@
         } else {
           item.append(w.label);
         }
-        item.append(newElement("span", "meta", ` — ${WHY_OPEN[w.status]}`));
+        item.append(h("span", { class: "meta" }, ` — ${WHY_OPEN[w.status]}`));
         list.append(item);
       });
       needed.append(list);
@@ -555,28 +545,28 @@
     }
 
     if (t.verdict.status === "rejected") {
-      const why = newElement("div", "field why-dismissed");
-      why.append(newElement("div", "lbl", "Why dismissed"), proseEl("p", null, t.verdict.reason));
+      const why = h("div", { class: "field why-dismissed" });
+      why.append(h("div", { class: "lbl" }, "Why dismissed"), proseEl("p", null, t.verdict.reason));
       body.append(why);
     }
 
     // The whole description the agent wrote, not a second summary of it.
-    const story = newElement("details", "prov");
-    story.append(newElement("summary", null, "Full attack narrative"), proseEl("div", "desc", t.description));
+    const story = h("details", { class: "prov" });
+    story.append(h("summary", {}, "Full attack narrative"), proseEl("div", "desc", t.description));
     body.append(story);
 
-    const refs = newElement("div", "field refs");
-    refs.append(newElement("div", "lbl", "Affected components and flows"));
+    const refs = h("div", { class: "field refs" });
+    refs.append(h("div", { class: "lbl" }, "Affected components and flows"));
     // Put a pipe between two references. A flow is one reference, so its
     // arrow gets no pipe.
     t.affected_element_ids.forEach((r, i) => refs.append(...(i ? [" | "] : []), ref(r)));
     body.append(refs);
 
-    const next = newElement("div", "field");
-    next.append(newElement("div", "lbl", RECOMMENDATIONS[t.verdict.status]));
+    const next = h("div", { class: "field" });
+    next.append(h("div", { class: "lbl" }, RECOMMENDATIONS[t.verdict.status]));
     const summaries = mitigationSummaries(t);
     if (summaries.length) {
-      const list = newElement("ul", "mits");
+      const list = h("ul", { class: "mits" });
       summaries.forEach(summary => list.append(proseEl("li", null, summary)));
       next.append(list);
     } else if (marks.unmitigated.has(t.id)) {
@@ -587,16 +577,16 @@
     // Why it matters, the critic's reason, the grounds with who justified
     // what, and each citation the service dropped. A `details` element, so
     // the browser does the toggling, keyboard included.
-    const prov = newElement("details", "prov");
-    prov.append(newElement("summary", null, "Evidence and justification"));
+    const prov = h("details", { class: "prov" });
+    prov.append(h("summary", {}, "Evidence and justification"));
     if (t.severity) {
-      const why = newElement("div", "field");
-      why.append(lbl("Why it matters"), newElement("br"), prose(t.severity.justification));
+      const why = h("div", { class: "field" });
+      why.append(lbl("Why it matters"), h("br"), prose(t.severity.justification));
       prov.append(why);
     }
     if (t.verdict.status !== "rejected" && t.verdict.reason) {
-      const reason = newElement("div", "field");
-      reason.append(lbl("The critic's reason"), newElement("br"), prose(t.verdict.reason));
+      const reason = h("div", { class: "field" });
+      reason.append(lbl("The critic's reason"), h("br"), prose(t.verdict.reason));
       prov.append(reason);
     }
     prov.append(groundsBlock(marks, t));
@@ -626,25 +616,25 @@
   }
 
   function findingRow(marks, t) {
-    const row = newElement("details", "finding" + (t.verdict.status === "rejected" ? " rejected" : ""));
+    const row = h("details", { class: "finding" + (t.verdict.status === "rejected" ? " rejected" : "") });
     row.id = findingId(t);
-    const head = newElement("summary");
-    const sev = newElement("span", "finding-sev");
+    const head = h("summary");
+    const sev = h("span", { class: "finding-sev" });
     const level = severityLevel(t);
     if (level) {
-      const swatch = newElement("span", "swatch");
+      const swatch = h("span", { class: "swatch" });
       swatch.style.background = svar(level);
       sev.append(swatch, SEV[level]);
     }
-    const what = newElement("span", "finding-what");
+    const what = h("span", { class: "finding-what" });
     what.append(proseEl("span", "finding-title", t.title));
     const next = nextAction(t);
     if (next) {
-      const line = newElement("span", "finding-next");
+      const line = h("span", { class: "finding-next" });
       line.append(next);
       what.append(line);
     }
-    head.append(sev, what, newElement("span", "tid", t.id), newElement("span", "finding-open"));
+    head.append(sev, what, h("span", { class: "tid" }, t.id), h("span", { class: "finding-open" }));
     row.append(head, findingBody(marks, t));
     return row;
   }
@@ -667,7 +657,7 @@
   // and focused.
   const goToFinding = (key) => {
     const t = FINDINGS.get(key);
-    const row = t && $(findingId(t));
+    const row = t && el(findingId(t));
     if (!row) return;
     showSection("report");
     openTo(row);
@@ -693,8 +683,8 @@
     const byId = {};
     [...block.claims, ...block.rejected_claims].forEach(c => { byId[c.id] = c; });
 
-    const wrap = newElement("div", "units");
-    wrap.append(newElement("h3", null, `Every requirement this run answered for (${rows.length})`));
+    const wrap = h("div", { class: "units" });
+    wrap.append(h("h3", {}, `Every requirement this run answered for (${rows.length})`));
     rows.forEach(row => {
       const claim = row.claim_id ? byId[row.claim_id] : null;
       const entry = byUnit[row.unit];
@@ -704,44 +694,44 @@
             : UNIT_VERDICT[claim.verdict.status])
         : SCOPE_STATE[entry ? entry.state : "not-raised"];
 
-      const box = newElement("details", "unit");
-      const head = newElement("summary");
-      head.append(code(row.unit), newElement("span", "state", label));
+      const box = h("details", { class: "unit" });
+      const head = h("summary");
+      head.append(code(row.unit), h("span", { class: "state" }, label));
       // The requirement's own words on the closed row, so a reader scanning
       // the list can tell which identifiers matter without opening any.
-      if (row.text) head.append(newElement("span", "gist", row.text));
+      if (row.text) head.append(h("span", { class: "gist" }, row.text));
       box.append(head);
 
-      const body = newElement("div", "unit-body");
+      const body = h("div", { class: "unit-body" });
       if (row.text) {
-        body.append(newElement("div", "lbl", `What ${frameworkName(block.framework)} ${block.framework_version} asks`));
-        body.append(newElement("p", "req", row.text));
+        body.append(h("div", { class: "lbl" }, `What ${frameworkName(block.framework)} ${block.framework_version} asks`));
+        body.append(h("p", { class: "req" }, row.text));
       }
       if (applies[row.unit]) {
-        body.append(newElement("div", "lbl", "Does it apply here?"));
+        body.append(h("div", { class: "lbl" }, "Does it apply here?"));
         // Plain text: the reason quotes the submitter, so no backtick is read.
-        body.append(newElement("p", null, applies[row.unit].reason));
+        body.append(h("p", {}, applies[row.unit].reason));
       }
-      body.append(newElement("div", "lbl", "This run"));
-      body.append(newElement("p", null, meaning));
+      body.append(h("div", { class: "lbl" }, "This run"));
+      body.append(h("p", {}, meaning));
       if (claim) {
         body.append(proseEl("p", "t", claim.title));
         body.append(proseEl("p", null, claim.description));
         if (claim.verdict.reason) {
-          body.append(newElement("div", "lbl", "Review"));
+          body.append(h("div", { class: "lbl" }, "Review"));
           body.append(proseEl("p", null, claim.verdict.reason));
         }
         (CONDITIONS[`${block.framework}/${claim.id}`] || []).forEach(w => {
-          body.append(newElement("div", "lbl", "Still to answer"));
-          body.append(newElement("p", null, w.label));
+          body.append(h("div", { class: "lbl" }, "Still to answer"));
+          body.append(h("p", {}, w.label));
         });
       } else if (entry) {
         if (entry.reason) body.append(proseEl("p", null, entry.reason));
         // A deferral is a work item, not a count: name the artifact that
         // settles it where the payload names one.
         if (entry.needs) {
-          body.append(newElement("div", "lbl", "What would settle it"));
-          body.append(newElement("p", null, `Evidence of kind: ${entry.needs}`));
+          body.append(h("div", { class: "lbl" }, "What would settle it"));
+          body.append(h("p", {}, `Evidence of kind: ${entry.needs}`));
         }
       }
       box.append(body);
@@ -756,16 +746,16 @@
   // complete for what it was told, so the summary says that no question
   // needs an answer.
   function summaryOf(block, conditional, dismissed) {
-    const box = newElement("div", "summary");
+    const box = h("div", { class: "summary" });
     const confirmed = block.claims.filter(c => c.verdict.status === "confirmed").length;
-    const first = newElement("p");
+    const first = h("p");
     let lead = counted(confirmed, "confirmed finding", "confirmed findings");
     const graded = block.summary.by_severity_confirmed;
     if (graded && confirmed) {
       lead += ": " + SEV_ORDER.filter(l => graded[l])
         .map(l => `${graded[l]} ${SEV[l].toLowerCase()}`).join(", ");
     }
-    first.append(newElement("b", null, `${lead}.`));
+    first.append(h("b", {}, `${lead}.`));
     box.append(first);
     const rest = [];
     if (conditional) {
@@ -777,14 +767,14 @@
         : `${counted(dismissed, "finding was", "findings were")} dismissed.`);
     }
     if (conditional) rest.push("You can use this report without answering any questions.");
-    if (rest.length) box.append(newElement("p", null, rest.join(" ")));
+    if (rest.length) box.append(h("p", {}, rest.join(" ")));
     return box;
   }
 
   // A collapsed section of finding rows, with its count in its title.
   const findingGroup = (title, rows) => {
-    const box = newElement("details", "finding-group");
-    box.append(newElement("summary", null, `${title} · ${rows.length}`), ...rows);
+    const box = h("details", { class: "finding-group" });
+    box.append(h("summary", {}, `${title} · ${rows.length}`), ...rows);
     return box;
   };
 
@@ -795,9 +785,9 @@
   // they sit under About the analysis.
   function renderBlock(block) {
     const marks = marksOf(block);
-    const section = newElement("section", "analysis");
+    const section = h("section", { class: "analysis" });
     if (R.analyses.length > 1) {
-      section.append(newElement("h2", null, `${frameworkName(block.framework)} · v${block.framework_version}`));
+      section.append(h("h2", {}, `${frameworkName(block.framework)} · v${block.framework_version}`));
     }
     // A requirement ruled out by review is an answer about the requirement,
     // and sits on its unit's row; a draft dismissed for arguing badly is not.
@@ -806,15 +796,15 @@
     const conditional = bySeverity(block.claims.filter(c => c.verdict.status === "needs-info"));
     section.append(summaryOf(block, conditional.length, dismissed.length));
     // Each Source that some findings rest on alone. Not a warning.
-    (MARK_WORDS.rest_only[block.framework] || []).forEach(line => section.append(newElement("p", "meta", `${line}.`)));
+    (MARK_WORDS.rest_only[block.framework] || []).forEach(line => section.append(h("p", { class: "meta" }, `${line}.`)));
 
     // One missing control that two or more confirmed findings rest on is one
     // action for all of them. Each finding stays its own row.
     (FIXES[block.framework] || []).forEach(f => {
-      const line = newElement("p", "shared-action");
-      line.append(`One shared action addresses ${f.rests.length} findings: `, newElement("b", null, f.label), ". ");
+      const line = h("p", { class: "shared-action" });
+      line.append(`One shared action addresses ${f.rests.length} findings: `, h("b", {}, f.label), ". ");
       f.rests.forEach((id, i) => {
-        const link = newElement("a", "tid", id);
+        const link = h("a", { class: "tid" }, id);
         link.href = `#${findingId({ framework: block.framework, id })}`;
         link.addEventListener("click", (event) => {
           event.preventDefault();
@@ -826,14 +816,14 @@
     });
 
     if (confirmed.length) {
-      section.append(newElement("h3", null, "Confirmed findings"));
-      const list = newElement("div", "findings");
+      section.append(h("h3", {}, "Confirmed findings"));
+      const list = h("div", { class: "findings" });
       confirmed.forEach(t => list.append(findingRow(marks, t)));
       section.append(list);
     } else {
       // Said rather than left blank: a framework that examined the system and
       // confirmed nothing is a result.
-      section.append(newElement("p", "meta", "No finding is confirmed under this framework."));
+      section.append(h("p", { class: "meta" }, "No finding is confirmed under this framework."));
     }
     if (conditional.length) {
       section.append(findingGroup("Conditional findings", conditional.map(t => findingRow(marks, t))));
@@ -843,7 +833,7 @@
     }
     const units = unitTable(block);
     if (units) section.append(units);
-    $("analyses").append(section);
+    el("analyses").append(section);
     frameworkNotes(block, marks);
   }
 
@@ -868,15 +858,15 @@
   // What became of a question before this report, in the words its row shows.
   const HISTORY = WORDS.question_history;
   const questionTotal = FACT_QUESTIONS.length + LINK_QUESTIONS.length;
-  $("questions-tab").textContent = questionTotal ? `Questions (${questionTotal})` : "Questions";
+  el("questions-tab").textContent = questionTotal ? `Questions (${questionTotal})` : "Questions";
 
   // A question's findings as links, each its ID with its title on hover.
   const usedBy = (findings) => {
-    const line = newElement("div", "meta used-by");
+    const line = h("div", { class: "meta used-by" });
     line.append("Used by: ");
     findings.forEach((key, i) => {
       const t = FINDINGS.get(key);
-      const link = newElement("a", null, t ? t.id : key);
+      const link = h("a", {}, t ? t.id : key);
       link.href = t ? `#${findingId(t)}` : "#";
       if (t) link.title = t.title;
       link.addEventListener("click", (event) => {
@@ -913,9 +903,9 @@
   // Select one group of the list: its box shows, open, and every other box
   // hides. The index marks it.
   const selectGroup = (box) => {
-    [...$("list").children].forEach(node => { node.hidden = node !== box; });
+    [...el("list").children].forEach(node => { node.hidden = node !== box; });
     box.open = true;
-    $("question-index").querySelectorAll("a").forEach(link => {
+    el("question-index").querySelectorAll("a").forEach(link => {
       if (link.box === box) link.setAttribute("aria-current", "true");
       else link.removeAttribute("aria-current");
     });
@@ -936,7 +926,7 @@
   // `reopen` is whether a known answer may go back to "I don't know".
   const drawList = (entries, { reopen, onEdit, notes }) => {
     const list = questionList({
-      list: $("list"),
+      list: el("list"),
       onEdit,
       reopen,
       inputFor: (q, prefill, changed) => answerEditor(q, {
@@ -951,7 +941,7 @@
     });
     let prev = null;
     entries.forEach(({ q, kind, saved, compact }) => {
-      const row = { q, kind, node: newElement("p", "question"), saved: null };
+      const row = { q, kind, node: h("p", { class: "question" }), saved: null };
       row.node.dataset.key = rowKey(row);
       QUESTION_ROWS.set(rowKey(row), row);
       list.place(row, prev);
@@ -960,9 +950,9 @@
       row.start = saved;
       prev = row;
     });
-    $("question-layout").hidden = false;
-    indexGroups($("question-index"), $("list"), selectGroup);
-    if ($("list").children.length) selectGroup($("list").children[0]);
+    el("question-layout").hidden = false;
+    indexGroups(el("question-index"), el("list"), selectGroup);
+    if (el("list").children.length) selectGroup(el("list").children[0]);
     return list;
   };
   // A link question as a row of the list: its options with their names.
@@ -979,7 +969,7 @@
   const EARLIER_GROUP = { group: "earlier", group_heading: EARLIER_HEADING };
   const earlierFact = (a) => ({ ...a, ...EARLIER_GROUP, element: a.label });
   // The note under an answer its owner corrected after a final report.
-  const correctionNote = (q) => (q.corrected ? [newElement("div", "meta", "Corrected after this report")] : []);
+  const correctionNote = (q) => (q.corrected ? [h("div", { class: "meta" }, "Corrected after this report")] : []);
   // Every row the Questions section draws, as `drawList` takes it: a final
   // report's answers, each open to a correction, or the questions a report
   // asks with the answers it read. The export lists the same rows.
@@ -1005,15 +995,10 @@
     ].map(entry => ({ ...entry, saved: entry.saved || startOf(entry) }));
 
   // The action area: what the answers on the page are, and the two buttons.
-  const status = newElement("p", "save-line");
+  const status = h("p", { class: "save-line" });
   status.setAttribute("role", "status");
-  const problem = newElement("p", "problem");
+  const problem = h("p", { class: "problem" });
   problem.hidden = true;
-  const button = (text, primary) => {
-    const control = newElement("button", primary ? "primary" : null, text);
-    control.type = "button";
-    return control;
-  };
   // What a row sends: its answer where it differs from the one it started
   // from. A facets answer sends only the facets answered otherwise: the
   // service keeps the earlier answer to a facet left out. A changed detail
@@ -1039,25 +1024,24 @@
 
   if (RESUMED_BY) {
     // The follow-up has run, or runs now: the page offers no second one.
-    const note = newElement("p", "meta",
-      "Your answers to this report started its follow-up, so this report asks " +
+    const note = h("p", { class: "meta" }, "Your answers to this report started its follow-up, so this report asks " +
       "no more questions. When the follow-up finishes, its report is ");
-    const link = newElement("a", null, "here");
+    const link = h("a", {}, "here");
     link.href = `/report/${encodeURIComponent(RESUMED_BY)}`;
     note.append(link, ".");
-    $("questions-state").append(note);
-    $("questions-lead").textContent = "This report's one follow-up has started.";
+    el("questions-state").append(note);
+    el("questions-lead").textContent = "This report's one follow-up has started.";
   } else if (FINAL) {
-    $("questions-title").textContent = "Correct an answer";
-    $("questions-lead").textContent = "This report is final: its one follow-up has run, " +
+    el("questions-title").textContent = "Correct an answer";
+    el("questions-lead").textContent = "This report is final: its one follow-up has run, " +
       "so it asks no more questions. If an answer was wrong or a guess, change it, or " +
       "choose \"I don't know\". A correction is kept beside this report and marks the " +
       "findings that rest on it. Saving corrections does not run the analysis again, " +
       "and does not change the verdicts in this report.";
     if (!ENTRIES.length) {
-      $("questions-state").append(newElement("p", "meta", "This report read no answers to correct."));
+      el("questions-state").append(h("p", { class: "meta" }, "This report read no answers to correct."));
     } else {
-      const save = button("Save corrections", true);
+      const save = h("button", { type: "button", class: "primary" }, "Save corrections");
       const showState = () => {
         const n = changes().length;
         status.textContent = n ? `${counted(n, "correction", "corrections")} not saved yet` : "No new corrections";
@@ -1095,15 +1079,14 @@
         }
       });
       showState();
-      $("question-actions").append(status, newElement("p", "hint",
-        "Saving corrections runs nothing."), save, problem);
+      el("question-actions").append(status, h("p", { class: "hint" }, "Saving corrections runs nothing."), save, problem);
     }
   } else if (!ASKS) {
-    $("questions-lead").textContent = NO_QUESTIONS;
+    el("questions-lead").textContent = NO_QUESTIONS;
   } else {
-    $("questions-lead").textContent = "Answer what you know. You can save and come back.";
-    const save = button("Save draft", false);
-    const update = button("Update report", true);
+    el("questions-lead").textContent = "Answer what you know. You can save and come back.";
+    const save = h("button", { type: "button" }, "Save draft");
+    const update = h("button", { type: "button", class: "primary" }, "Update report");
     let revision = EARLIER.revision || 0;
     let busy = false;
     const showState = (text) => {
@@ -1124,8 +1107,8 @@
     // other than "I don't know", in any order, so the count follows the
     // answers given and not the rank. A finding that needs only some facets
     // of a question is covered once those are known (FactQuestion.needs).
-    const coverage = newElement("p", "meta");
-    const reach = newElement("p", "meta");
+    const coverage = h("p", { class: "meta" });
+    const reach = h("p", { class: "meta" });
     const waitsOn = new Map();
     FACT_QUESTIONS.forEach((q, index) => q.findings.forEach(finding => {
       if (!waitsOn.has(finding)) waitsOn.set(finding, []);
@@ -1169,7 +1152,7 @@
       },
       notes: (row) => {
         const lines = [];
-        if (row.q.history) lines.push(newElement("div", "meta question-history", HISTORY[row.q.history]));
+        if (row.q.history) lines.push(h("div", { class: "meta question-history" }, HISTORY[row.q.history]));
         if ((row.q.findings || []).length) lines.push(usedBy(row.q.findings));
         return lines;
       },
@@ -1304,8 +1287,8 @@
     });
     showState();
     recount();
-    $("question-actions").append(status, coverage, reach,
-      newElement("p", "hint", "Update report uses this report's one follow-up: the analysis runs " +
+    el("question-actions").append(status, coverage, reach,
+      h("p", { class: "hint" }, "Update report uses this report's one follow-up: the analysis runs " +
         "once more with your answers, and its report is final. A fact you do not know " +
         "stays open. This report stays available."),
       save, " ", update, problem);
@@ -1314,35 +1297,35 @@
   // The invitation under the report: optional, and only where the report
   // asks something or can be corrected.
   if (ASKS) {
-    const invite = newElement("div", "invite");
-    const lead = newElement("p");
-    lead.append(newElement("b", null, "Have more information?"));
+    const invite = h("div", { class: "invite" });
+    const lead = h("p");
+    lead.append(h("b", {}, "Have more information?"));
     invite.append(lead,
-      newElement("p", "meta", "Answer a question once, and use it for every finding that depends on it."));
-    const add = newElement("button", "quiet", "Add information");
+      h("p", { class: "meta" }, "Answer a question once, and use it for every finding that depends on it."));
+    const add = h("button", { class: "quiet" }, "Add information");
     add.type = "button";
     add.addEventListener("click", () => {
       showSection("questions");
-      $("question-index").querySelector("a")?.focus();
+      el("question-index").querySelector("a")?.focus();
     });
     invite.append(add);
-    $("invite").append(invite);
+    el("invite").append(invite);
   } else if (RESUMED_BY) {
-    const note = newElement("p", "meta", "This report's follow-up has started. Its report is ");
-    const link = newElement("a", null, "here");
+    const note = h("p", { class: "meta" }, "This report's follow-up has started. Its report is ");
+    const link = h("a", {}, "here");
     link.href = `/report/${encodeURIComponent(RESUMED_BY)}`;
     note.append(link, ".");
-    $("invite").append(note);
+    el("invite").append(note);
   } else if (FINAL && (CORRECTIONS.answers || []).length) {
-    const note = newElement("p", "meta", "This report is final. You can still ");
-    const link = newElement("a", null, "correct an answer");
+    const note = h("p", { class: "meta" }, "This report is final. You can still ");
+    const link = h("a", {}, "correct an answer");
     link.href = "?view=questions";
     link.addEventListener("click", (event) => {
       event.preventDefault();
       showSection("questions");
     });
     note.append(link, "; a correction runs nothing.");
-    $("invite").append(note);
+    el("invite").append(note);
   }
 
   // What the answers did, before any finding: how the follow-up's findings
@@ -1353,16 +1336,16 @@
     CHANGES.forEach(c => {
       tally.set(c.line, (tally.get(c.line) || 0) + 1);
     });
-    const box = newElement("div", "meta");
+    const box = h("div", { class: "meta" });
     box.append(`Since the report your answers came from, ${counted(CHANGES.length, "finding", "findings")}: ` +
       [...tally].map(([line, n]) => `${n} ${line}`).join("; ") + ".");
     const gone = CHANGES.filter(c => c.change === "gone");
     if (gone.length) {
-      const list = newElement("ul");
+      const list = h("ul");
       gone.forEach(c => list.append(proseEl("li", null, c.title)));
       box.append(list);
     }
-    $("analyses").append(box);
+    el("analyses").append(box);
   }
   // In the job's own selection order, which the envelope has already checked
   // against `job.frameworks`.
@@ -1388,77 +1371,77 @@
   const RULING_LISTS = JSON.parse(document.getElementById("ruling_lists").textContent);
   const NO_EVIDENCE_LINE = MARK_WORDS.no_evidence_line;
   const controlRow = (row) => {
-    const open = newElement("details", "control-row");
-    const summary = newElement("summary", null, `${row.title}${row.label ? ` · ${row.label}` : ""} `);
-    summary.append(newElement("span", `tag ${row.outcome}`, row.outcome_text));
+    const open = h("details", { class: "control-row" });
+    const summary = h("summary", {}, `${row.title}${row.label ? ` · ${row.label}` : ""} `);
+    summary.append(h("span", { class: `tag ${row.outcome}` }, row.outcome_text));
     const lists = Object.entries(RULING_LISTS)
       .map(([verdict, heading]) => [heading, row.rulings.filter((ruling) => ruling.ruling === verdict)])
       .filter(([, rulings]) => rulings.length);
-    if (row.tally) summary.append(" ", newElement("span", "meta", row.tally));
+    if (row.tally) summary.append(" ", h("span", { class: "meta" }, row.tally));
     open.append(summary);
     for (const [heading, rulings] of lists) {
-      const items = newElement("ul", "ruling-list");
+      const items = h("ul", { class: "ruling-list" });
       for (const ruling of rulings) {
-        const item = newElement("li", null);
+        const item = h("li");
         item.append(code(ruling.claim), ": ", ruling.reason);
         // Each evidence line this ruling's own reason quotes, or the mark of
         // a ruling that quotes only the Control's name (NO_EVIDENCE_LINE).
         for (const quoted of ruling.quoted) {
-          item.append(newElement("p", "meta", `${quoted.file} · ${quoted.class} · line ${quoted.line}`), newElement("blockquote", "excerpt", quoted.text));
+          item.append(h("p", { class: "meta" }, `${quoted.file} · ${quoted.class} · line ${quoted.line}`), h("blockquote", { class: "excerpt" }, quoted.text));
         }
-        if (ruling.unquoted) item.append(newElement("p", "meta", NO_EVIDENCE_LINE));
+        if (ruling.unquoted) item.append(h("p", { class: "meta" }, NO_EVIDENCE_LINE));
         items.append(item);
       }
-      open.append(newElement("p", "ruling-heading", heading), items);
+      open.append(h("p", { class: "ruling-heading" }, heading), items);
     }
-    open.append(newElement("p", "meta", row.meaning));
+    open.append(h("p", { class: "meta" }, row.meaning));
     return open;
   };
   if (CONTROLS.length) {
-    const section = newElement("section", "controls-section");
+    const section = h("section", { class: "controls-section" });
     section.id = "controls-section";
-    section.append(newElement("h2", null, "Controls"),
-      newElement("p", "meta", "The Controls this analysis applied, as they were when it ran. The critic judged each row against the findings. A Control settles nothing on its own, and the service verified nothing."));
-    const summary = newElement("dl", "controls-summary");
-    for (const [stage, line] of CONTROLS_SUMMARY) summary.append(newElement("dt", null, stage), newElement("dd", null, line));
+    section.append(h("h2", {}, "Controls"),
+      h("p", { class: "meta" }, "The Controls this analysis applied, as they were when it ran. The critic judged each row against the findings. A Control settles nothing on its own, and the service verified nothing."));
+    const summary = h("dl", { class: "controls-summary" });
+    for (const [stage, line] of CONTROLS_SUMMARY) summary.append(h("dt", {}, stage), h("dd", {}, line));
     section.append(summary);
-    const table = newElement("table", "controls-table");
-    const head = newElement("tr");
+    const table = h("table", { class: "controls-table" });
+    const head = h("tr");
     ["Control", "Match", "Facts", "Rows and outcomes"].forEach((text) => {
-      const th = newElement("th", null, text);
+      const th = h("th", {}, text);
       th.scope = "col";
       head.append(th);
     });
-    table.append(newElement("thead"), newElement("tbody"));
+    table.append(h("thead"), h("tbody"));
     table.tHead.append(head);
     for (const entry of CONTROLS) {
-      const tr = newElement("tr");
-      const facts = newElement("ul");
+      const tr = h("tr");
+      const facts = h("ul");
       for (const fact of entry.facts) {
-        const item = newElement("li", null, `${fact.label}: ${fact.value} — ${fact.meaning}.`);
-        if (fact.stated) item.append(newElement("span", "meta", ` The description states “${fact.stated}”.`));
+        const item = h("li", {}, `${fact.label}: ${fact.value} — ${fact.meaning}.`);
+        if (fact.stated) item.append(h("span", { class: "meta" }, ` The description states “${fact.stated}”.`));
         facts.append(item);
       }
-      const rows = newElement("td");
+      const rows = h("td");
       entry.rows.forEach((row) => rows.append(controlRow(row)));
-      const match = newElement("td");
+      const match = h("td");
       match.append(...controlMatch(entry));
-      tr.append(newElement("td", "name", entry.name), match, newElement("td"), rows);
+      tr.append(h("td", { class: "name" }, entry.name), match, h("td"), rows);
       tr.children[2].append(facts);
       table.tBodies[0].append(tr);
     }
     section.append(table);
-    $("analyses").append(section);
+    el("analyses").append(section);
   }
   // The three downloads: the report as Markdown and as JSON, each with the
   // Controls section, and its findings as CSV.
   for (const format of ["md", "json", "csv"]) {
-    $(`export-${format}`).href = `/report/${encodeURIComponent(R.job.id)}/export.${format}`;
+    el(`export-${format}`).href = `/report/${encodeURIComponent(R.job.id)}/export.${format}`;
   }
   // The download icon opens a menu of the three formats, as the + of the
   // analysis form opens its menu: arrows move, Escape and a click outside close.
-  const downloadButton = $("export-download");
-  const downloadMenu = $("export-menu");
+  const downloadButton = el("export-download");
+  const downloadMenu = el("export-menu");
   const downloadItems = [...downloadMenu.querySelectorAll("[role=menuitem]")];
   const showDownloads = (open) => {
     downloadMenu.hidden = !open;
@@ -1501,9 +1484,9 @@
   // report does not carry is left out, never made up.
   const facts = [
     ["Report ID", code(R.job.id)],
-    ["Follow-up of", PARENT_RUN && Object.assign(newElement("a", null, PARENT_RUN), {
+    ["Follow-up of", PARENT_RUN && Object.assign(h("a", {}, PARENT_RUN), {
       href: `/report/${encodeURIComponent(PARENT_RUN)}` })],
-    ["Follow-up run", RESUMED_BY && Object.assign(newElement("a", null, RESUMED_BY), {
+    ["Follow-up run", RESUMED_BY && Object.assign(h("a", {}, RESUMED_BY), {
       href: `/report/${encodeURIComponent(RESUMED_BY)}` })],
     // One time where the report started and finished in the same second.
     ["Started", fmt(R.job.created_at) !== fmt(R.job.completed_at) && fmt(R.job.created_at)],
@@ -1525,18 +1508,18 @@
       && Object.entries(R.execution.build).map(([name, version]) => `${name} ${version}`).join(", ")],
   ];
   facts.filter(([, value]) => value).forEach(([label, value]) => {
-    const term = newElement("dt", null, label);
-    const detail = newElement("dd");
+    const term = h("dt", {}, label);
+    const detail = h("dd");
     detail.append(value);
-    $("report-facts").append(term, detail);
+    el("report-facts").append(term, detail);
   });
 
   // One framework's notes on how its analysis ran: its disclaimer, the units
   // it raised nothing about, and what the service dropped or repaired.
   function frameworkNotes(block, marks) {
-    const notes = newElement("section", "analysis");
-    notes.append(newElement("h3", null, `${frameworkName(block.framework)} · v${block.framework_version}`));
-    notes.append(newElement("div", "disclaimer-block", block.disclaimer));
+    const notes = h("section", { class: "analysis" });
+    notes.append(h("h3", {}, `${frameworkName(block.framework)} · v${block.framework_version}`));
+    notes.append(h("div", { class: "disclaimer-block" }, block.disclaimer));
     // What this framework considered and raised nothing about, grouped by
     // state, and the deferred group again by the evidence that would settle
     // it. A framework answering in its own units lists every one of them, so
@@ -1569,19 +1552,18 @@
         deferred.forEach(e => { byNeed[e.needs] = (byNeed[e.needs] || 0) + 1; });
         Object.keys(byNeed).sort().forEach(need => lines.push(`  ${counted(byNeed[need], "needs", "need")} ${need}`));
       }
-      const list = newElement("ul", "meta");
-      lines.forEach(line => list.append(newElement("li", null, line)));
+      const list = h("ul", { class: "meta" });
+      lines.forEach(line => list.append(h("li", {}, line)));
       notes.append(list);
     }
     // What the service dropped for naming something this framework does not
     // have. There is no finding to hang these on, so they are listed here.
     if (marks.unknown.length) {
-      const note = newElement("div", "dropped");
-      note.append(newElement("b", null,
-        `${counted(marks.unknown.length, "ruling", "rulings")} dropped for naming an unpublished identifier`));
-      const list = newElement("ul");
+      const note = h("div", { class: "dropped" });
+      note.append(h("b", {}, `${counted(marks.unknown.length, "ruling", "rulings")} dropped for naming an unpublished identifier`));
+      const list = h("ul");
       marks.unknown.forEach(m => {
-        const item = newElement("li");
+        const item = h("li");
         item.append(code(m.claim_id), " — ", prose(m.title));
         list.append(item);
       });
@@ -1591,15 +1573,14 @@
     // The count of this block's quotes that left their grounds, in the
     // service's words (refused_count_line).
     if ((block.unverified_grounds || []).length) {
-      notes.append(newElement("p", "meta", MARK_WORDS.refused_count[block.framework]));
+      notes.append(h("p", { class: "meta" }, MARK_WORDS.refused_count[block.framework]));
     }
     if (marks.groundless.length) {
-      const note = newElement("div", "dropped");
-      note.append(newElement("b", null,
-        `${counted(marks.groundless.length, "finding", "findings")} dropped for a fault in one entry`));
-      const list = newElement("ul");
+      const note = h("div", { class: "dropped" });
+      note.append(h("b", {}, `${counted(marks.groundless.length, "finding", "findings")} dropped for a fault in one entry`));
+      const list = h("ul");
       marks.groundless.forEach(m => {
-        const item = newElement("li");
+        const item = h("li");
         item.append(code(m.claim_id), " — ", prose(m.title), " (", prose(m.reason), ")");
         list.append(item);
       });
@@ -1607,12 +1588,11 @@
       notes.append(note);
     }
     if (marks.returned.length) {
-      const note = newElement("div", "dropped");
-      note.append(newElement("b", null,
-        `${counted(marks.returned.length, "finding", "findings")} the review kept against every Control row, so each unit needs other evidence`));
-      const list = newElement("ul");
+      const note = h("div", { class: "dropped" });
+      note.append(h("b", {}, `${counted(marks.returned.length, "finding", "findings")} the review kept against every Control row, so each unit needs other evidence`));
+      const list = h("ul");
       marks.returned.forEach(m => {
-        const item = newElement("li");
+        const item = h("li");
         item.append(code(m.claim_id), " — ", code(m.unit), ` needs ${m.needs}`);
         m.refused_controls.forEach(r => {
           item.append("; row ", code(r.unit), " of ", code(r.control), " refused: ", prose(r.reason));
@@ -1625,16 +1605,16 @@
     // A repaired run and a clean one read alike without this. The count per
     // kind is what a reader acts on, so the kinds are grouped.
     const byKindNote = (found, heading) => {
-      const note = newElement("div", "dropped");
-      note.append(newElement("b", null, heading));
+      const note = h("div", { class: "dropped" });
+      note.append(h("b", {}, heading));
       const byKind = new Map();
       found.forEach(m => {
         if (!byKind.has(m.kind)) byKind.set(m.kind, []);
         byKind.get(m.kind).push(m.claim_id);
       });
-      const list = newElement("ul");
+      const list = h("ul");
       byKind.forEach((ids, kind) => {
-        const item = newElement("li");
+        const item = h("li");
         item.append(code(kind), ` — ${ids.length}: `, prose(ids.join(", ")));
         list.append(item);
       });
@@ -1649,31 +1629,30 @@
       byKindNote(marks.settled,
         `${counted(marks.settled.length, "ruling", "rulings")} code dropped without a re-ask`);
     }
-    $("framework-notes").append(notes);
+    el("framework-notes").append(notes);
   }
 
   // Each question by its Q number and label, with the reference the service
   // keys it by. The reference stays here, out of the question list.
   if (FACT_QUESTIONS.length) {
-    const table = newElement("table");
-    const head = newElement("tr");
-    head.append(newElement("th", null, "Q"), newElement("th", null, "Question"), newElement("th", null, "Reference"));
+    const table = h("table");
+    const head = h("tr");
+    head.append(h("th", {}, "Q"), h("th", {}, "Question"), h("th", {}, "Reference"));
     table.append(head);
     FACT_QUESTIONS.forEach((q, index) => {
-      const row = newElement("tr");
+      const row = h("tr");
       row.append(cell(`Q${index + 1}`), cell(q.label), cell(code(q.key.filter(Boolean).join(" · "))));
       table.append(row);
     });
-    $("question-refs").append(table);
+    el("question-refs").append(table);
     // How the reviewer named the open facts: from the fixed list of question
     // kinds, or in its own words.
     if (FALLBACK.typed + FALLBACK.free_text) {
-      $("question-refs").append(newElement("div", "meta",
-        `The reviewer asked ${counted(FALLBACK.typed, "open fact", "open facts")} from the fixed list of ` +
+      el("question-refs").append(h("div", { class: "meta" }, `The reviewer asked ${counted(FALLBACK.typed, "open fact", "open facts")} from the fixed list of ` +
         `questions and ${FALLBACK.free_text} in its own words.`));
     }
   } else {
-    $("question-refs").append(newElement("div", "meta", NO_QUESTIONS));
+    el("question-refs").append(h("div", { class: "meta" }, NO_QUESTIONS));
   }
 
   // ---- The system model, drawn ------------------------------------------------
@@ -1685,12 +1664,12 @@
   // (boundary_crossings), never the page's.
   // The noun of each element type, by its ID prefix, in the service's words
   // (ELEMENT_TYPE_NOUNS).
-  const TYPE_NOUNS = JSON.parse($("element_type_nouns").textContent);
+  const TYPE_NOUNS = JSON.parse(el("element_type_nouns").textContent);
   const diagram = modelDiagram.draw(R.system_model, {
     typeNouns: TYPE_NOUNS,
     crossings: R.boundary_crossings,
     flowLabels: NAMES,
-    assumed: new Set(JSON.parse($("assumed_zones").textContent)),
+    assumed: new Set(JSON.parse(el("assumed_zones").textContent)),
     paint,
     ariaLabel: ({ elements, flows, boundaries }) =>
       `Diagram of the system model, with ${counted(elements, "element", "elements")}; ` +
@@ -1698,20 +1677,20 @@
       "The table below lists the same elements.",
   });
   if (diagram) {
-    const caption = newElement("figcaption", "meta");
+    const caption = h("figcaption", { class: "meta" });
     caption.append(modelDiagram.legend(TYPE_NOUNS));
-    $("model-diagram").append(diagram, caption);
+    el("model-diagram").append(diagram, caption);
     // The same model as Mermaid text, written by the service, to paste into
     // a document that renders Mermaid.
-    const mermaid = JSON.parse($("mermaid").textContent);
+    const mermaid = JSON.parse(el("mermaid").textContent);
     if (mermaid) {
-      const link = newElement("a", "mermaid-link", "Download as Mermaid");
+      const link = h("a", { class: "mermaid-link" }, "Download as Mermaid");
       link.href = URL.createObjectURL(new Blob([mermaid], { type: "text/plain" }));
       link.download = "system-model.mmd";
       caption.append(link);
     }
   } else {
-    $("model-diagram").hidden = true;
+    el("model-diagram").hidden = true;
   }
 
   // The model's elements, a table per kind. Each column names its attribute,
@@ -1720,7 +1699,7 @@
   // Each cell gets its children as nodes, never markup: `technology`,
   // `protocol`, `authentication` and `data_classification` are free text
   // copied out of submitted prose.
-  const mark = (v) => (v === "unknown" ? newElement("span", "unk", "unknown") : String(v));
+  const mark = (v) => (v === "unknown" ? h("span", { class: "unk" }, "unknown") : String(v));
   // A control is `{state, detail}`. A report that a service of schema 3.5
   // stored holds it as one string, and the report route serves that report
   // too. The detail is submitted prose, so it lands as text.
@@ -1733,14 +1712,14 @@
   };
   const named = (e) => cell(Object.hasOwn(HUES, e.id)
     ? elementTag(e.name, e.id, HUES[e.id])
-    : Object.assign(newElement("span", null, e.name), { title: e.id }));
+    : Object.assign(h("span", {}, e.name), { title: e.id }));
   const zoneCell = (zone) => cell(zone === "unknown" ? mark(zone) : ref(zone));
   // The mark of each stated control, technology or protocol that no word of
   // its cited Source echoes.
   const UNBASED = new Map(MARK_WORDS.unbased.map(u => [`${u.element_id}>${u.attribute}`, u.line]));
   const withMark = (e, attribute, parts) => {
     const line = UNBASED.get(`${e.id}>${attribute}`);
-    return line ? [...parts, newElement("span", "meta", ` ${line}`)] : parts;
+    return line ? [...parts, h("span", { class: "meta" }, ` ${line}`)] : parts;
   };
   const markedControl = (e, attribute) => withMark(e, attribute, controlMark(e[attribute]));
   const markedValue = (e, attribute) => withMark(e, attribute, [mark(e[attribute])]);
@@ -1764,16 +1743,16 @@
         cell(...markedControl(e, "encryption_in_transit"))] },
   ];
   ELEMENT_TABLES.filter(t => t.rows.length).forEach(t => {
-    const table = newElement("table");
-    const head = newElement("tr");
-    t.head.forEach(h => head.append(newElement("th", null, h)));
+    const table = h("table");
+    const head = h("tr");
+    t.head.forEach(header => head.append(h("th", {}, header)));
     table.append(head);
     t.rows.forEach(e => {
-      const row = newElement("tr");
+      const row = h("tr");
       row.append(...t.cells(e));
       table.append(row);
     });
-    $("elements").append(newElement("h3", null, `${t.title} (${t.rows.length})`), table);
+    el("elements").append(h("h3", {}, `${t.title} (${t.rows.length})`), table);
   });
 
   // Each flow that crosses a trust boundary, or may cross one because a zone
@@ -1781,13 +1760,13 @@
   // so here, so a reader does not have to join it to the assumptions to find
   // out that it rests on a placement nobody stated.
   const listed = (id, title, items, line) => {
-    $(`${id}-title`).textContent = `${title} (${items.length})`;
+    el(`${id}-title`).textContent = `${title} (${items.length})`;
     items.forEach(item => {
-      const li = newElement("li");
+      const li = h("li");
       li.append(...line(item));
-      $(id).append(li);
+      el(id).append(li);
     });
-    $(`${id}-title`).hidden = $(id).hidden = !items.length;
+    el(`${id}-title`).hidden = el(id).hidden = !items.length;
   };
   listed("crossings", "Boundary crossings", R.boundary_crossings, c => [
     ref(c.flow_id), " | ", ref(c.source_zone), " ", arrow(), " ", ref(c.destination_zone),
@@ -1803,20 +1782,20 @@
 
   // What the model leaves open, on the most elements first. An element
   // whose fact this report asks links to its question.
-  const GAPS = JSON.parse($("gaps").textContent);
+  const GAPS = JSON.parse(el("gaps").textContent);
   if (GAPS.length) {
-    const table = newElement("table");
-    const head = newElement("tr");
-    head.append(newElement("th", null, "Open"), newElement("th", null, "Elements"), newElement("th", null, "Where"));
+    const table = h("table");
+    const head = h("tr");
+    head.append(h("th", {}, "Open"), h("th", {}, "Elements"), h("th", {}, "Where"));
     table.append(head);
     GAPS.forEach(g => {
       const words = NAMES[g.attribute] || g.attribute;
-      const where = newElement("td");
+      const where = h("td");
       g.elements.forEach((e, i) => {
         if (i) where.append(" | ");
         where.append(ref(e.id));
         if (QUESTION_ROWS.has(questionKey(e.key)) && ASKS) {
-          const answer = newElement("a", null, "Answer");
+          const answer = h("a", {}, "Answer");
           answer.href = "?view=questions";
           answer.addEventListener("click", (event) => {
             event.preventDefault();
@@ -1825,13 +1804,13 @@
           where.append(" (", answer, ")");
         }
       });
-      const row = newElement("tr");
+      const row = h("tr");
       row.append(cell(words[0].toUpperCase() + words.slice(1)), cell(String(g.elements.length)), where);
       table.append(row);
     });
-    $("model-gaps").append(table);
+    el("model-gaps").append(table);
   } else {
-    $("model-gaps").append(newElement("div", "meta", "The system model states every attribute."));
+    el("model-gaps").append(h("div", { class: "meta" }, "The system model states every attribute."));
   }
 
   // The pipeline: a table of the steps that called a model, with each
@@ -1842,40 +1821,39 @@
   const seconds = (ms) => `${(ms / 1000).toFixed(1)} s`;
   const called = R.nodes.filter(n => n.model);
   if (called.length) {
-    const table = newElement("table");
-    const head = newElement("tr");
-    head.append(newElement("th", null, "Step"), newElement("th", null, "Model"), newElement("th", null, "Time"));
+    const table = h("table");
+    const head = h("tr");
+    head.append(h("th", {}, "Step"), h("th", {}, "Model"), h("th", {}, "Time"));
     table.append(head);
     called.forEach(n => {
-      const row = newElement("tr");
+      const row = h("tr");
       row.append(cell(n.node), cell(code(n.model)), cell(seconds(n.duration_ms)));
       table.append(row);
     });
-    $("nodes").append(table);
+    el("nodes").append(table);
     const shared = new Map();
     called.filter(n => n.execution_fingerprint).forEach(n =>
       shared.set(n.execution_fingerprint, [...(shared.get(n.execution_fingerprint) || []), n.node]));
     shared.forEach((steps, fingerprint) => {
-      const line = newElement("div", "meta");
-      const value = newElement("code", "fingerprint", fingerprint);
+      const line = h("div", { class: "meta" });
+      const value = h("code", { class: "fingerprint" }, fingerprint);
       value.title = "execution-identity fingerprint";
       line.append(steps.length === called.length ? "Fingerprint of every model step: "
         : `Fingerprint of ${steps.join(", ")}: `, value);
-      $("nodes").append(line);
+      el("nodes").append(line);
     });
   }
   const local = R.nodes.filter(n => !n.model);
   if (local.length) {
-    $("nodes").append(newElement("div", "meta",
-      `Code steps: ${local.map(n => `${n.node} ${n.duration_ms} ms`).join(" · ")}`));
+    el("nodes").append(h("div", { class: "meta" }, `Code steps: ${local.map(n => `${n.node} ${n.duration_ms} ms`).join(" · ")}`));
   }
   // per-tier resolved sampling (provenance clear block)
   Object.entries(R.sampling || {}).forEach(([tier, params]) => {
     const set = Object.entries(params).filter(([, v]) => v !== null)
       .map(([k, v]) => `${k} = ${v}`).join(", ");
-    const row = newElement("div", "meta");
-    row.append(`Tier ${tier} sampling: ${set} `, newElement("span", "m", "(others: model default)"));
-    $("nodes").append(row);
+    const row = h("div", { class: "meta" });
+    row.append(`Tier ${tier} sampling: ${set} `, h("span", { class: "m" }, "(others: model default)"));
+    el("nodes").append(row);
   });
 
   // ---- The complete export ---------------------------------------------------
@@ -1883,12 +1861,12 @@
   // each question with its findings and its history, and About the analysis
   // as an appendix. It reads the same data, and it leaves out the editors: a
   // link says where to answer the questions online. A print is the export.
-  const exportQuestions = $("export-questions");
-  exportQuestions.append(newElement("h2", "view-title", FINAL ? EARLIER_HEADING : "Questions"));
+  const exportQuestions = el("export-questions");
+  exportQuestions.append(h("h2", { class: "view-title" }, FINAL ? EARLIER_HEADING : "Questions"));
   if (ASKS) {
     const online = location.origin + location.pathname + "?view=questions";
-    const note = newElement("p", "meta", "To answer these questions, open this report online: ");
-    const link = newElement("a", null, online);
+    const note = h("p", { class: "meta" }, "To answer these questions, open this report online: ");
+    const link = h("a", {}, online);
     link.href = online;
     note.append(link);
     exportQuestions.append(note);
@@ -1906,25 +1884,25 @@
     byGroup.get(group).push(entry);
   });
   byGroup.forEach((entries, group) => {
-    exportQuestions.append(newElement("h3", null, group));
+    exportQuestions.append(h("h3", {}, group));
     entries.forEach(({ q, kind }) => {
-      const item = newElement("div", "export-question");
-      item.append(newElement("b", null, kind === "link" ? q.principal : q.label));
+      const item = h("div", { class: "export-question" });
+      item.append(h("b", {}, kind === "link" ? q.principal : q.label));
       if (q.answer) {
-        item.append(newElement("div", "meta", `Answer: ${kind === "link" ? linkAnswerText(q.answer) : answerText(q.answer)}`));
+        item.append(h("div", { class: "meta" }, `Answer: ${kind === "link" ? linkAnswerText(q.answer) : answerText(q.answer)}`));
         const share = kind === "fact" && !q.corrected && shareOfKey.get(questionKey(q.key));
-        if (share) item.append(newElement("div", "meta", `One shared answer for ${counted(coveredCount([share]), "part", "parts")}`));
+        if (share) item.append(h("div", { class: "meta" }, `One shared answer for ${counted(coveredCount([share]), "part", "parts")}`));
       }
       item.append(...correctionNote(q));
-      if (q.history) item.append(newElement("div", "meta", HISTORY[q.history]));
+      if (q.history) item.append(h("div", { class: "meta" }, HISTORY[q.history]));
       if ((q.findings || []).length) {
-        item.append(newElement("div", "meta", "Used by: " +
+        item.append(h("div", { class: "meta" }, "Used by: " +
           q.findings.map(f => (FINDINGS.get(f) || { id: f }).id).join(" \u00b7 ")));
       }
       exportQuestions.append(item);
     });
   });
-  if (!ENTRIES.length) exportQuestions.append(newElement("p", "meta", NO_QUESTIONS));
+  if (!ENTRIES.length) exportQuestions.append(h("p", { class: "meta" }, NO_QUESTIONS));
 
   // Entering the export opens what was closed and shows every section;
   // leaving it closes those again and returns to the section the reader was
@@ -1933,36 +1911,36 @@
   const enterExport = () => {
     if (beforeExport) return;
     beforeExport = {
-      section: SECTIONS.find(name => !$(`${name}-view`).hidden) || "report",
+      section: SECTIONS.find(name => !el(`${name}-view`).hidden) || "report",
       closed: [...document.querySelectorAll("details:not([open])")],
     };
     document.body.classList.add("exporting");
     beforeExport.closed.forEach(d => { d.open = true; });
-    $("report-view").hidden = false;
-    $("questions-view").hidden = true;
+    el("report-view").hidden = false;
+    el("questions-view").hidden = true;
     exportQuestions.hidden = !KATRA_ASKS;
-    $("about-view").hidden = false;
-    $("preview-bar").hidden = false;
+    el("about-view").hidden = false;
+    el("preview-bar").hidden = false;
   };
   const leaveExport = () => {
     if (!beforeExport) return;
     beforeExport.closed.forEach(d => { d.open = false; });
     document.body.classList.remove("exporting");
     exportQuestions.hidden = true;
-    $("preview-bar").hidden = true;
+    el("preview-bar").hidden = true;
     const { section } = beforeExport;
     beforeExport = null;
     showSection(section);
   };
-  $("export-preview").addEventListener("click", () => {
+  el("export-preview").addEventListener("click", () => {
     enterExport();
-    $("export-close").focus();
+    el("export-close").focus();
   });
-  $("export-close").addEventListener("click", () => {
+  el("export-close").addEventListener("click", () => {
     leaveExport();
-    $("export-preview").focus();
+    el("export-preview").focus();
   });
-  $("export-print").addEventListener("click", () => window.print());
+  el("export-print").addEventListener("click", () => window.print());
   // A print outside the preview prints the export too, and leaves it after.
   let printedExport = false;
   window.addEventListener("beforeprint", () => {
@@ -1980,7 +1958,7 @@
   showSection(SECTIONS.includes(view) ? view : "report");
   const landed = location.hash && document.getElementById(location.hash.slice(1));
   if (landed) {
-    const holder = SECTIONS.find(name => $(`${name}-view`).contains(landed));
+    const holder = SECTIONS.find(name => el(`${name}-view`).contains(landed));
     if (holder) showSection(holder);
     openTo(landed);
     landed.scrollIntoView();

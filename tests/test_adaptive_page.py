@@ -186,8 +186,8 @@ await settle(); await settle(); await settle(); await settle();
 const box = ids.list.children[0];
 const conflict = walk(box).find((n) => n.className === "conflict");
 calls.push({{ status: ids["save-status"].textContent, conflict: conflict ? text(conflict) : null,
-  buttons: conflict ? walk(conflict).filter((n) => n.tag === "button").map((b) => b.textContent) : [] }});
-walk(conflict).find((n) => n.textContent === "Take theirs").listeners.click();
+  buttons: conflict ? walk(conflict).filter((n) => n.tag === "button").map(text) : [] }});
+walk(conflict).find((n) => text(n) === "Take theirs").listeners.click();
 await settle(); await settle();
 calls.push({{ status: ids["save-status"].textContent, value: auth.value,
   gone: !walk(box).some((n) => n.className === "conflict") }});
@@ -214,7 +214,7 @@ def test_an_edit_over_an_answer_removed_elsewhere_waits_for_the_submitter():
 globalThis.fetch = async (url, init) => {{ record(url, init);
   if (url.startsWith("/workspace/runs/")) return {{ ok: true, json: async () => ({{ run: "r1", questions: {json.dumps(theirs)} }}) }};
   return {{ ok: false, status: 409, json: async () => ({{ message: "another tab" }}) }}; }};
-walk(ids.earlier).find((n) => n.textContent === "Change").listeners.click();
+walk(ids.earlier).find((n) => text(n) === "Change").listeners.click();
 const select = walk(ids.earlier).find((n) => n.tag === "select");
 select.value = "no"; select.listeners.change();
 await settle(); await settle(); await settle(); await settle();
@@ -244,7 +244,7 @@ globalThis.fetch = async (url, init) => {{ record(url, init);
 const [auth] = selects();
 auth.focus(); auth.value = "yes"; auth.listeners.change();
 await settle(); await settle();
-const skips = walk(ids.list).filter((n) => n.textContent === "Skip for now");
+const skips = walk(ids.list).filter((n) => text(n) === "Skip for now");
 calls.push({{ shown: skips.map((s) => !s.hidden) }});
 """
     seen = run(first, steps)["calls"]
@@ -447,7 +447,7 @@ const [oauth] = selects();
 oauth.value = "no"; oauth.listeners.change();
 await settle(); await settle();
 const fix = walk(ids["answer-problem"]).find((n) => n.tag === "button");
-calls.push({{ offered: fix ? fix.textContent : null }});
+calls.push({{ offered: fix ? text(fix) : null }});
 fix.listeners.click(); await settle(); await settle();
 calls.push({{ status: ids["save-status"].dataset.state }});
 """
@@ -483,7 +483,7 @@ def test_a_refused_stream_follows_the_run_through_the_status_answer():
     status answer through the workspace, and shows no failure."""
     steps = """
 const opened = [];
-globalThis.workspace = { open: (id) => opened.push(id), show() {}, track() {}, processing() {} };
+globalThis.workspace = { open: (id) => opened.push(id), showPanel() {}, track() {}, processing() {} };
 await ids.analyze.listeners.submit({ preventDefault() {} }); await settle();
 streams[0].listeners.error();
 calls.push({ url: "after the error", body: { opened, problem: ids.problem.hidden } });
@@ -610,7 +610,7 @@ globalThis.fetch = async (url, init) => { record(url, init);
   return { ok: true, json: async () => ({ run: "r1" }) }; };
 const box = ids.list.children[0];
 const row = rowsOf(box)[0];
-walk(row).find((n) => n.tag === "button" && n.textContent === "Skip for now").listeners.click();
+walk(row).find((n) => n.tag === "button" && text(n) === "Skip for now").listeners.click();
 await settle(); await settle();
 calls.push({ hidden: row.hidden, status: ids["save-status"].textContent });
 """

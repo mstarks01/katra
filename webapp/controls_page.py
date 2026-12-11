@@ -516,6 +516,7 @@ def add_control_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
                     _CONTROLS_GRANTS,
                     brand=brand_of(request),
                     script=client_scripts(
+                        "dom.js",
                         "sidebar.js",
                         "text_file.js",
                         "service_answer.js",

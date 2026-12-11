@@ -52,7 +52,7 @@ from tests.source_tree import (
     source_files,
     without,
 )
-from tests.test_webapp import STATIC_SCRIPTS
+from tests.test_webapp import STATIC_SCRIPTS, page_javascript
 from webapp import main, offline_sitting, review, sitting
 from webapp.page import client_script
 
@@ -987,6 +987,38 @@ def test_each_page_that_loads_sidebar_js_loads_service_answer_js():
     assert any("sidebar.js" in names for _, names in loads)
 
 
+#: A call of a helper of ``dom.js``: a name that no word character, dot or
+#: dollar sign comes before.
+DOM_HELPER_CALL = re.compile(r"(?<![\w.$])(?:el|show|showTable|h|svg|button)\(")
+
+
+def test_each_page_loads_dom_js_before_each_script_that_calls_a_helper():
+    """Each call of ``client_scripts`` in the app that names a script that
+    calls a helper of dom.js names dom.js before it. ``admin_page`` puts
+    dom.js before the scripts of each administration page."""
+    callers = {
+        name
+        for name in STATIC_SCRIPTS
+        if name != "dom.js" and DOM_HELPER_CALL.search(page_javascript(name))
+    }
+    loads = _client_script_loads()
+    wrong = [
+        (module, names)
+        for module, names in loads
+        if any(name in callers for name in names)
+        and (
+            "dom.js" not in names
+            or names.index("dom.js")
+            > min(names.index(name) for name in names if name in callers)
+        )
+    ]
+    admin = [names for module, names in loads if module == "admin_pages.py"]
+
+    assert wrong == []
+    assert {"accounts.js", "settings.js", "sitting.js"} <= callers
+    assert ["dom.js", "sidebar.js", "service_answer.js"] in admin
+
+
 def test_each_page_that_loads_passkey_js_loads_service_answer_js_first():
     """passkey.js reads each answer through service_answer.js, so each call of
     ``client_scripts`` in the app that names passkey.js names
@@ -1007,4 +1039,8 @@ def test_each_page_that_loads_passkey_js_loads_service_answer_js_first():
 
     assert wrong == []
     assert {"login.py", "main.py", "report_page.py"} <= with_passkey
-    assert 'client_scripts("sidebar.js", "service_answer.js", *scripts)' in admin
+    assert re.search(
+        r'client_scripts\(\s*"dom\.js",\s*"sidebar\.js",\s*"service_answer\.js",'
+        r"\s*\*scripts\s*\)",
+        admin,
+    )

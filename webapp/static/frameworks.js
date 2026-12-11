@@ -7,7 +7,6 @@
 (() => {
   // The label of the save button when no save runs.
   const SAVE_LABEL = "Check and save";
-  const el = (id) => document.getElementById(id);
   let data = null;
   // Each unsaved change, by framework name: the new carried state, and the
   // new audience ({teams, accounts}) or null for "Every account".
@@ -15,15 +14,6 @@
   const restrictionChanges = new Map();
   let saving = false;
 
-  function h(tag, attrs = {}, ...children) {
-    const element = document.createElement(tag);
-    for (const [name, value] of Object.entries(attrs)) element.setAttribute(name, value);
-    for (const child of children.flat()) {
-      if (child == null) continue;
-      element.append(child instanceof Node ? child : document.createTextNode(String(child)));
-    }
-    return element;
-  }
   const linkButton = (text, label, act) => {
     const button = h("button", { type: "button", class: "link-button", "aria-label": label }, text);
     button.addEventListener("click", act);

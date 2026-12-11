@@ -359,6 +359,7 @@ def add_image_file_routes(
                     _READING_GRANTS,
                     brand=brand_of(request),
                     script=client_scripts(
+                        "dom.js",
                         "sidebar.js",
                         "service_answer.js",
                         "model_diagram.js",

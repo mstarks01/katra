@@ -851,7 +851,7 @@ def test_the_page_reads_the_service_s_element_type_nouns():
 
     assert _island(page(), "element_type_nouns") == dict(ELEMENT_TYPE_NOUNS)
     assert re.search(
-        r'const TYPE_NOUNS = JSON\.parse\(\$\("element_type_nouns"\)',
+        r'const TYPE_NOUNS = JSON\.parse\(el\("element_type_nouns"\)',
         viewer_javascript(),
     )
 

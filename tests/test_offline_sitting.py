@@ -41,6 +41,9 @@ from webapp.offline_sitting import main as offline_main
 from webapp.page import client_script
 from webapp.sitting import REVIEW_LABELS, _review_state
 
+#: The XML namespace that ``dom.js`` gives each SVG element.
+SVG_NAMESPACE = "http://www.w3.org/2000/svg"
+
 
 @pytest.fixture
 def tree(tmp_path):
@@ -186,11 +189,12 @@ class TestThePageIsSelfContained:
         The publish button navigates to GitHub carrying the reader's own
         submission. That is the point of it, and it is why this holds the page
         to exactly one destination: a second one would be a place the reader
-        did not agree to send their words.
+        did not agree to send their words. The SVG namespace of the DOM
+        helpers is a name, not a place, so it does not count.
         """
         page = build(corpus, "ada", ANONYMOUS)
 
-        addresses = set(re.findall(r"https?://[^\"'\s+]+", page))
+        addresses = set(re.findall(r"https?://[^\"'\s+]+", page)) - {SVG_NAMESPACE}
         assert addresses == {"https://github.com/"}, (
             f"the page names {sorted(addresses)}. A sitting page may offer the"
             " reader one way out and no other address at all."
