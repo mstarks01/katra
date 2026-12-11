@@ -1439,6 +1439,20 @@ and the parts of each section, and each setting names its part.
   page script and a string of the service's Python. It names each string that
   is not page text in `PRODUCT_NAME_SITES`. A page with no `data-brand` raises
   at `brandName()`.
+  The sidebar link home shows the logo in place of the stack icon. The logo
+  is 32 px tall and keeps its ratio. The stylesheet caps its width at 120 px,
+  or 44 px in the folded sidebar, and the image then shrinks inside its box.
+  Its `alt` is the display name. With no logo, the link shows the stack icon.
+  Where a logo is set, each page links two tab icons: `/brand/icon-32` as
+  `rel="icon"` and `/brand/icon-180` as `rel="apple-touch-icon"`. The image
+  decoder makes each icon in its sandbox from the stored PNG: it fits the logo
+  in a transparent square and centres it. The app keeps the icons of the
+  current logo, so the decoder runs once for each logo and side. The icon
+  routes answer with the headers of `/brand/logo`, and the ETag of an icon is
+  the SHA-256 of the icon. A route answers 404 where no logo is set or the
+  decoder makes no icon. Each URL of the logo and the icons holds
+  the start of the logo digest in `?v=`, because a browser keeps a tab icon by
+  its URL apart from the HTTP cache. With no logo, a page links no icon.
 - **Environment** lists the job storage settings and the network settings in
   one box. Only the process environment sets them, so the page only shows them,
   and a change takes effect after a restart. One line lists the settings that

@@ -5009,6 +5009,7 @@ def test_the_brand_has_one_reader():
     ]
     assert _sites(lambda node: _is_name(node, "LOGO_ROW")) == [
         ("src/katra/brand.py", MODULE_OWNER),
+        ("src/katra/brand.py", "_icon"),
         ("src/katra/brand.py", "read_logo"),
         ("src/katra/settings_rows.py", "read"),
         ("webapp/deployment_settings.py", "with_last_changes"),

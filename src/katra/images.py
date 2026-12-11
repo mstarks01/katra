@@ -45,6 +45,7 @@ __all__ = [
     "DECODER",
     "DECODE_TIMEOUT_SECONDS",
     "IMAGE_EXTENSIONS",
+    "MAX_ICON_SIDE",
     "MAX_IMAGE_BYTES",
     "MAX_SENT_EDGE",
     "TOO_LARGE_FILE",
@@ -125,6 +126,10 @@ TOO_LARGE_FILE = (
     f" {MAX_SENT_EDGE:,} px on its long edge, as PNG or JPEG, then upload it"
     " again."
 )
+
+#: The longest side of a square icon: ``MAX_ICON_SIDE`` in
+#: ``image_decoder/src/main.rs``, which a test holds equal.
+MAX_ICON_SIDE = 512
 
 #: The most bytes of the JSON line before the PNG. The line of a correct
 #: decoder holds four numbers.
@@ -257,8 +262,13 @@ def _is_heic(data: bytes) -> bool:
     return data[4:8] == b"ftyp" and data[8:12] in _HEIC_BRANDS
 
 
-def decode_image(data: bytes) -> DecodeOutcome:
+def decode_image(data: bytes, *, square: int | None = None) -> DecodeOutcome:
     """The PNG of the image ``data``, or why the service refuses it.
+
+    With ``square``, the PNG is a square of that side in pixels, from 1 to
+    :data:`MAX_ICON_SIDE`, that holds the upright image at the largest size
+    that fits with its ratio, centred on transparent pixels. Its sent size is
+    the square.
 
     Raises :class:`ImageDecoderMissing` where the decoder is not built or
     where its sandbox cannot start.
@@ -271,6 +281,8 @@ def decode_image(data: bytes) -> DecodeOutcome:
         )
     if len(data) > MAX_IMAGE_BYTES:
         return ImageRefusal(TOO_LARGE_FILE, "too_large")
+    if square is not None and not 1 <= square <= MAX_ICON_SIDE:
+        raise ValueError(f"the side of an icon is 1 to {MAX_ICON_SIDE} px")
     if not DECODER.is_file():
         raise ImageDecoderMissing(
             f"the image decoder is not built: {DECODER} does not exist;"
@@ -278,7 +290,11 @@ def decode_image(data: bytes) -> DecodeOutcome:
         )
     try:
         done = sandbox_runner.run(
-            "image-decoder", [str(DECODER), _budget()], data, _LIMITS, env={}
+            "image-decoder",
+            [str(DECODER), _budget(), *([] if square is None else [str(square)])],
+            data,
+            _LIMITS,
+            env={},
         )
     except OSError as exc:
         raise ImageDecoderMissing(

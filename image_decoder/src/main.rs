@@ -3,7 +3,7 @@
 //! The decoder reads one image on stdin and writes a PNG on stdout. It opens
 //! no file: `katra.images.decode_image` runs it under the seccomp launcher of
 //! ADR 0165, whose filter for the decoder lets through only the calls that
-//! the decoder makes. Its one argument is the memory budget in bytes: the
+//! the decoder makes. Its first argument is the memory budget in bytes: the
 //! limit of its address space in the launcher.
 //!
 //! The decoder reads PNG, JPEG, WebP, GIF, BMP and TIFF, and refuses each
@@ -23,10 +23,16 @@
 //! Its first step puts on a second filter that refuses each `execveat`, so
 //! after its start it can run no other program.
 //!
+//! A second argument asks for a square icon of that side in pixels, from 1 to
+//! `MAX_ICON_SIDE`. The decoder then fits the upright image inside the square,
+//! keeps its ratio, and centres it on transparent pixels. It applies no
+//! shrink by bytes: an icon PNG is small.
+//!
 //! On success the decoder exits with 0 and writes one JSON line, then the
 //! PNG: `{"source_size":[W,H],"sent_size":[W,H]}`. The source size is the
-//! size after the EXIF rotation. On a refusal it exits with `REFUSED` and
-//! writes one JSON line on stderr, with the cause in `refused`.
+//! size after the EXIF rotation, and the sent size of an icon is the square.
+//! On a refusal it exits with `REFUSED` and writes one JSON line on stderr,
+//! with the cause in `refused`.
 
 mod lockdown;
 
@@ -35,8 +41,9 @@ use std::process::ExitCode;
 
 use image::codecs::png::{CompressionType, FilterType as PngFilter, PngEncoder};
 use image::error::ImageError;
+use image::imageops::{self, FilterType};
 use image::metadata::Orientation;
-use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits};
+use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits, RgbaImage};
 
 /// The formats that the decoder reads, and the copies of the pixel data that
 /// the decoder of each format can hold at its peak, measured at 50
@@ -76,6 +83,9 @@ const MAX_PNG_BYTES: usize = 3_750_000;
 
 /// The shortest long edge of a PNG that the shrink makes, in pixels.
 const MIN_LONG_EDGE: u32 = 1_024;
+
+/// The longest side of a square icon, in pixels.
+const MAX_ICON_SIDE: u32 = 512;
 
 /// The exit code of a decoder that cannot put on its second filter:
 /// `FAULT_EXIT` of `katra.sandbox`, the code of a sandbox that cannot start.
@@ -134,10 +144,20 @@ fn main() -> ExitCode {
     let budget: u64 = std::env::args()
         .nth(1)
         .and_then(|value| value.parse().ok())
-        .expect("the memory budget in bytes as the one argument");
+        .expect("the memory budget in bytes as the first argument");
+    let square: Option<u32> = std::env::args().nth(2).map(|value| {
+        value
+            .parse()
+            .ok()
+            .filter(|side| (1..=MAX_ICON_SIDE).contains(side))
+            .expect("the side of the icon in pixels as the second argument")
+    });
     let result = read_stdin()
         .and_then(|data| decode(data, budget))
-        .and_then(shrink);
+        .and_then(|decoded| match square {
+            Some(side) => icon(decoded, side),
+            None => shrink(decoded),
+        });
     match result {
         Ok(converted) => {
             let (source_width, source_height) = converted.source_size;
@@ -222,13 +242,7 @@ fn decode(data: Vec<u8>, budget: u64) -> Result<(DynamicImage, Orientation), Ref
 /// so the order does not change the size of the PNG.
 fn shrink((image, orientation): (DynamicImage, Orientation)) -> Result<Converted, Refusal> {
     let (width, height) = (image.width(), image.height());
-    let source_size = match orientation {
-        Orientation::Rotate90
-        | Orientation::Rotate270
-        | Orientation::Rotate90FlipH
-        | Orientation::Rotate270FlipH => (height, width),
-        _ => (width, height),
-    };
+    let source_size = upright_size(&image, orientation);
     let long = width.max(height);
     let mut edge = long.min(LONG_EDGE);
     loop {
@@ -254,6 +268,42 @@ fn shrink((image, orientation): (DynamicImage, Orientation)) -> Result<Converted
         }
         edge = next;
     }
+}
+
+/// The width and the height of `image` after the rotation of `orientation`.
+fn upright_size(image: &DynamicImage, orientation: Orientation) -> (u32, u32) {
+    let (width, height) = (image.width(), image.height());
+    match orientation {
+        Orientation::Rotate90
+        | Orientation::Rotate270
+        | Orientation::Rotate90FlipH
+        | Orientation::Rotate270FlipH => (height, width),
+        _ => (width, height),
+    }
+}
+
+/// The PNG of a square of `side` pixels that holds `image`, upright, at the
+/// largest size that fits with its ratio, centred on transparent pixels.
+///
+/// The fit comes before the rotation, as in `shrink`: the bound is a square,
+/// so the order does not change the size.
+fn icon(
+    (image, orientation): (DynamicImage, Orientation),
+    side: u32,
+) -> Result<Converted, Refusal> {
+    let source_size = upright_size(&image, orientation);
+    let fitted = image.resize(side, side, FilterType::Lanczos3).to_rgba8();
+    let mut fitted = DynamicImage::ImageRgba8(fitted);
+    fitted.apply_orientation(orientation);
+    let mut square = RgbaImage::new(side, side);
+    let left = (side - fitted.width()) / 2;
+    let top = (side - fitted.height()) / 2;
+    imageops::overlay(&mut square, &fitted, i64::from(left), i64::from(top));
+    Ok(Converted {
+        source_size,
+        sent_size: (side, side),
+        png: encode(&DynamicImage::ImageRgba8(square))?,
+    })
 }
 
 /// `image` with 8 bits for each channel: RGBA where it has alpha, else RGB.

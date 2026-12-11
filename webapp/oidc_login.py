@@ -83,7 +83,7 @@ from webapp.login import (
 from webapp.page import (
     NOT_VALID,
     Grants,
-    display_name,
+    brand_of,
     form_body,
     json_message,
     model_body,
@@ -142,7 +142,7 @@ def _refusal_page(
     """The plain refusal page (ADR 0137). It names no reason and no person.
     It deletes the login cookie unless ``ends_login`` is false."""
     answer = response(
-        render(_REFUSAL_PAGE, _PLAIN_PAGE, brand_name=display_name(request)), status
+        render(_REFUSAL_PAGE, _PLAIN_PAGE, brand=brand_of(request)), status
     )
     if ends_login:
         answer.delete_cookie(LOGIN_COOKIE, path="/", secure=True, httponly=True)
@@ -450,7 +450,7 @@ def add_oidc_login_routes(app: FastAPI) -> None:
             render(
                 _LOGGED_OUT_PAGE,
                 _PLAIN_PAGE,
-                brand_name=display_name(request),
+                brand=brand_of(request),
                 provider=link,
             )
         )

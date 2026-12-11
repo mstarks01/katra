@@ -102,14 +102,18 @@ from katra.network import NetworkSettings
 from katra.passkeys import PasskeyAddRefusal, PasskeyLoginRefusal
 from katra.rate_limit import LimitedRoute, RateLimiter, client_address
 from webapp.page import (
+    BRAND_MARK_PLACEHOLDER,
     BRAND_PLACEHOLDER,
+    ICON_PATHS,
+    LOGO_PATH,
     NOT_VALID,
     SIDEBAR,
     WORKSPACE_STYLE,
     Grants,
     RenderedPage,
+    brand_mark,
+    brand_of,
     client_scripts,
-    display_name,
     escape,
     is_same_origin,
     model_body,
@@ -254,7 +258,8 @@ ROUTES: dict[tuple[str, str], RouteRow] = {
     ("GET", "/login/callback"): RouteRow(credential="login"),
     ("POST", "/logout/backchannel/{source_id}"): RouteRow(credential="logout_token"),
     ("GET", "/logged-out"): RouteRow(credential="none"),
-    ("GET", "/brand/logo"): RouteRow(credential="none"),
+    ("GET", LOGO_PATH): RouteRow(credential="none"),
+    **{("GET", path): RouteRow(credential="none") for path in ICON_PATHS.values()},
     ("POST", "/logout"): RouteRow(credential="session"),
     ("POST", "/account/confirm/options"): RouteRow(credential="session"),
     ("POST", "/account/confirm/oidc"): RouteRow(credential="session"),
@@ -736,10 +741,14 @@ def sidebar_for(sidebar: str, role: Role) -> str:
 def shown(page: RenderedPage, request: Request) -> RenderedPage:
     """``page`` with the sidebar of the caller: each link only where the
     caller's role holds the permission of the route that it opens (ADR 0149),
-    and the display name in the link home."""
+    and the display name and the mark of the brand (:func:`brand_mark`) in
+    the link home."""
     role = caller_of(request).role
-    sidebar = sidebar_for(SIDEBAR, role).replace(
-        BRAND_PLACEHOLDER, escape(display_name(request))
+    brand = brand_of(request)
+    sidebar = (
+        sidebar_for(SIDEBAR, role)
+        .replace(BRAND_PLACEHOLDER, escape(brand.name))
+        .replace(BRAND_MARK_PLACEHOLDER, brand_mark(brand))
     )
     return RenderedPage(
         html=page.html.replace(SIDEBAR, sidebar),
@@ -1067,7 +1076,7 @@ def add_login_routes(app: FastAPI) -> None:
             render(
                 _SETUP_PAGE,
                 _GRANTS,
-                brand_name=display_name(request),
+                brand=brand_of(request),
                 script=_PASSKEY_SCRIPT,
                 name_chars=_NAME_CHARS,
             )
@@ -1136,7 +1145,7 @@ def add_login_routes(app: FastAPI) -> None:
             render(
                 _INVITATION_PAGE,
                 _GRANTS,
-                brand_name=display_name(request),
+                brand=brand_of(request),
                 script=_PASSKEY_SCRIPT,
                 name_chars=_NAME_CHARS,
             )
@@ -1220,7 +1229,7 @@ def add_login_routes(app: FastAPI) -> None:
             render(
                 _LINK_PAGE,
                 _GRANTS,
-                brand_name=display_name(request),
+                brand=brand_of(request),
                 script=_PASSKEY_SCRIPT,
             )
         )
@@ -1331,7 +1340,7 @@ def add_login_routes(app: FastAPI) -> None:
             render(
                 _LOGIN_PAGE,
                 _GRANTS,
-                brand_name=display_name(request),
+                brand=brand_of(request),
                 script=_PASSKEY_SCRIPT,
             )
         )

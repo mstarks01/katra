@@ -11,7 +11,7 @@ import json
 import pytest
 
 from katra import Report
-from katra.brand import DEFAULT_NAME
+from katra.brand import DEFAULT_BRAND
 from katra.claims import Ground
 from katra.fact_answers import FactAnswer
 from katra.jobs import JobRecord
@@ -150,7 +150,7 @@ def test_the_report_page_keeps_each_answer_it_posts_back_exact():
         parent=None,
         controls=(),
         recent_login=None,
-        brand_name=DEFAULT_NAME,
+        brand=DEFAULT_BRAND,
     ).html
     earlier = json.loads(payloads_of(html)["earlier"])
     assert f"TLS{_ZWSP}{_TAG_A} 1.2" in json.dumps(earlier, ensure_ascii=False)

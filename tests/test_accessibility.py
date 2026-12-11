@@ -241,13 +241,36 @@ def test_an_administration_page_has_no_wcag_22_aa_violation(browser, tmp_path, s
 
     path, step = STATES[state]
     app, _ = settings_app(tmp_path, hand_written())
+    _assert_no_violation(browser, app, path, step)
+
+
+def _folded(page) -> None:
+    _settings(page)
+    page.click("#sidebar-toggle")
+    page.wait_for_selector(".workspace.sidebar-collapsed")
+
+
+@pytest.mark.parametrize("step", [_settings, _folded])
+def test_the_sidebar_logo_has_no_wcag_22_aa_violation(browser, tmp_path, step):  # noqa: F811
+    """A page with a logo in the sidebar, open and folded (#2725)."""
+    from tests.test_browser import logo_app
+
+    app, _ = logo_app(tmp_path, 128, 64)
+    _assert_no_violation(browser, app, "/settings", step)
+
+
+def _assert_no_violation(
+    chromium, app, path: str, step: Callable[[Page], None]
+) -> None:
+    """Run axe-core on ``path`` of ``app`` after ``step``, in each theme at
+    each width, and fail on each violation and each script error."""
     found: dict[str, list[str]] = {}
     errors: list[str] = []
     for url in serve(app):
         # The page's policy refuses an inline script that it does not
         # stamp, so the context lets the test add axe-core.
         context = _new_context(
-            browser,
+            chromium,
             url,
             bypass_csp=True,
             reduced_motion="reduce",

@@ -11,7 +11,7 @@ from dataclasses import replace
 import pytest
 from fastapi.testclient import TestClient
 
-from katra.brand import DEFAULT_NAME
+from katra.brand import DEFAULT_BRAND
 from katra.errors import ConfigError
 from katra.framework_config import FrameworkConfigError
 from katra.frameworks import PACKAGES
@@ -236,7 +236,7 @@ class TestTheDiagnostic:
 
     def test_it_says_what_failed_and_links_to_the_place(self, tiers):  # noqa: F811
         error = ProviderAuthError("vendor 'openai' needs KATRA_OPENAI_API_KEY")
-        page = diagnostic_page(not_built(error), {}, DEFAULT_NAME).html
+        page = diagnostic_page(not_built(error), {}, DEFAULT_BRAND).html
         assert "A credential of a vendor is missing" in page
         assert 'id="repair-link" href="/settings#access"' in page
         assert "<details" in page and "<details open" not in page
@@ -292,7 +292,7 @@ class TestTheDiagnostic:
         error = ProviderAuthError("vendor 'vertex' needs KATRA_VERTEX_PROJECT")
         startup = replace(not_built(error), tiers=tiers)
         page = diagnostic_page(
-            startup, {"KATRA_VERTEX_LOCATION": "secret-place"}, DEFAULT_NAME
+            startup, {"KATRA_VERTEX_LOCATION": "secret-place"}, DEFAULT_BRAND
         ).html
         assert "KATRA_VERTEX_LOCATION" in page
         assert "secret-place" not in page

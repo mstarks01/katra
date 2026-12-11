@@ -9,14 +9,19 @@ true of every page.
 from __future__ import annotations
 
 import json
+from types import SimpleNamespace
 
 import pytest
 
+from katra.brand import Brand, Logo
 from webapp.page import (
     BRAND_PLACEHOLDER,
     NONCE_PLACEHOLDER,
+    STACK_ICON,
     Grants,
     MissingPlaceholder,
+    brand_mark,
+    brand_of,
     escape,
     render,
     script_json,
@@ -151,34 +156,104 @@ def test_a_field_whose_placeholder_is_missing_raises():
         render("<p>no slot here</p>", Grants(), message="anything")
 
 
+#: A logo of 128 × 64 px, as :class:`~katra.brand.Logo` holds it. The page
+#: reads only its size and its digest.
+_LOGO = Logo(b"", 128, 64, "ab" * 32)
+
+
 class TestTheBrand:
-    """:func:`render` fills the display name before the fields (#2724)."""
+    """:func:`render` fills the display name before the fields (#2724), and
+    links the tab icons of a logo (#2725)."""
 
     def test_the_name_lands_escaped_in_the_text_and_in_an_attribute(self):
         page = render(
-            f'<title>{BRAND_PLACEHOLDER}</title><body data-brand="{BRAND_PLACEHOLDER}">',
+            f"<title>{BRAND_PLACEHOLDER}</title></head>"
+            f'<body data-brand="{BRAND_PLACEHOLDER}">',
             Grants(),
-            brand_name="O'Hara Lab",
+            brand=Brand("O'Hara Lab", None),
         )
         assert page.html == (
-            '<title>O&#x27;Hara Lab</title><body data-brand="O&#x27;Hara Lab">'
+            '<title>O&#x27;Hara Lab</title></head><body data-brand="O&#x27;Hara Lab">'
         )
 
     def test_a_field_that_spells_the_placeholder_stays_as_its_characters(self):
         page = render(
-            f"<h1>{BRAND_PLACEHOLDER}</h1><p><!--message--></p>",
+            f"<title>{BRAND_PLACEHOLDER}</title></head><p><!--message--></p>",
             Grants(),
-            brand_name="X",
+            brand=Brand("X", None),
             message=BRAND_PLACEHOLDER,
         )
-        assert page.html == f"<h1>X</h1><p>{BRAND_PLACEHOLDER}</p>"
+        assert page.html == f"<title>X</title></head><p>{BRAND_PLACEHOLDER}</p>"
 
     @pytest.mark.parametrize(
-        ("template", "brand_name"),
-        [(f"<h1>{BRAND_PLACEHOLDER}</h1>", None), ("<h1>Home</h1>", "X")],
+        ("template", "brand"),
+        [
+            (f"<title>{BRAND_PLACEHOLDER}</title></head>", None),
+            ("<title>Home</title></head>", Brand("X", None)),
+            (f"<title>{BRAND_PLACEHOLDER}</title>", Brand("X", None)),
+        ],
     )
-    def test_a_template_and_a_caller_that_disagree_on_the_name_raise(
-        self, template, brand_name
+    def test_a_template_and_a_caller_that_disagree_on_the_brand_raise(
+        self, template, brand
     ):
         with pytest.raises(MissingPlaceholder):
-            render(template, Grants(), brand_name=brand_name)
+            render(template, Grants(), brand=brand)
+
+    def test_a_logo_links_both_tab_icons_and_allows_own_images(self):
+        page = render(
+            f"<head><title>{BRAND_PLACEHOLDER}</title></head>",
+            Grants(),
+            brand=Brand("X", _LOGO),
+        )
+
+        version = "?v=" + "ab" * 8
+        assert page.html == (
+            "<head><title>X</title>"
+            f'<link rel="icon" type="image/png" sizes="32x32"'
+            f' href="/brand/icon-32{version}">'
+            f'<link rel="apple-touch-icon" type="image/png" sizes="180x180"'
+            f' href="/brand/icon-180{version}">'
+            "</head>"
+        )
+        assert "img-src 'self'" in page.csp
+
+    def test_no_logo_links_no_icon_and_allows_no_image(self):
+        page = render(
+            f"<head><title>{BRAND_PLACEHOLDER}</title></head>",
+            Grants(),
+            brand=Brand("X", None),
+        )
+
+        assert "<link" not in page.html
+        assert "img-src" not in page.csp
+
+
+def test_each_part_of_one_request_reads_the_same_brand():
+    """A save that swaps the cell between two parts of one page does not
+    change the Brand of that page."""
+    first, second = Brand("First", None), Brand("Second", None)
+    cell = SimpleNamespace(brand=first)
+    request = SimpleNamespace(
+        app=SimpleNamespace(state=SimpleNamespace(cell=cell)), state=SimpleNamespace()
+    )
+
+    before = brand_of(request)
+    cell.brand = second
+
+    assert brand_of(request) is before is first
+
+
+class TestTheBrandMark:
+    """The link home of the sidebar shows the logo or the stack icon
+    (#2725)."""
+
+    def test_a_logo_is_32_px_tall_with_its_ratio_and_the_name_as_alt(self):
+        mark = brand_mark(Brand("O'Hara Lab", _LOGO))
+
+        assert mark == (
+            f'<img class="brand-logo" src="/brand/logo?v={"ab" * 8}"'
+            ' alt="O&#x27;Hara Lab" width="64" height="32">'
+        )
+
+    def test_no_logo_is_the_stack_icon(self):
+        assert brand_mark(Brand("X", None)) == STACK_ICON

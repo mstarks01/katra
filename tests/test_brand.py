@@ -1,5 +1,6 @@
 """The **Brand**: the display name and the logo, their rules, their save on
-the Settings page and the route of the logo (#2723).
+the Settings page and the route of the logo (#2723), and the tab icons and
+the sidebar logo of each page (#2725).
 
 The logo tests run the real image decoder, which ``cargo build --release
 --locked`` builds in ``image_decoder/``, as ``tests/test_image_decoder.py``
@@ -15,6 +16,7 @@ import logging
 import pytest
 from fastapi.testclient import TestClient
 
+from katra import brand
 from katra.brand import (
     BRAND_NAME_VAR,
     DEFAULT_BRAND,
@@ -24,13 +26,15 @@ from katra.brand import (
     MAX_LOGO_BYTES,
     MAX_NAME_CHARS,
     Logo,
+    logo_icon,
     logo_upload,
     logo_value,
     name_refusal,
     read_brand,
 )
+from katra.images import ImageDecoderMissing
 from tests.image_checks import png_chunk
-from tests.test_image_decoder import _made, _png
+from tests.test_image_decoder import _alpha, _chunks, _made, _png
 from tests.test_settings_save import (
     App,
     age_the_sessions,
@@ -40,6 +44,7 @@ from tests.test_settings_save import (
 )
 from tests.test_webapp import LOOPBACK, SAME_ORIGIN
 from tests.test_webapp_settings import page_data, rows_of
+from webapp.page import STACK_ICON
 
 
 def upload(client, data: bytes | None, rev=None, path="/settings"):
@@ -383,3 +388,140 @@ class TestTheLogoRoute:
         app = App(tmp_path)
 
         assert app.client.get("/brand/logo").status_code == 404
+
+
+class TestTheTabIcons:
+    @pytest.mark.parametrize("side", [32, 180])
+    def test_each_icon_route_serves_a_square_png_with_the_logo_headers(
+        self, tmp_path, side
+    ):
+        app = App(tmp_path)
+        upload(app.client, _png(128, 64))
+        logo = app.app.state.cell.brand.logo
+        anonymous = TestClient(app.app, base_url=LOOPBACK)
+
+        served = anonymous.get(f"/brand/icon-{side}")
+        again = anonymous.get(
+            f"/brand/icon-{side}", headers={"If-None-Match": served.headers["etag"]}
+        )
+
+        assert served.status_code == 200
+        assert served.content == logo_icon(logo, side)
+        assert _chunks(served.content)[0][1][:8] == side.to_bytes(4) * 2
+        assert _alpha(served.content, 0, 0) == 0
+        assert served.headers["content-type"] == "image/png"
+        assert served.headers["x-content-type-options"] == "nosniff"
+        assert served.headers["etag"] == (
+            f'"{hashlib.sha256(served.content).hexdigest()}"'
+        )
+        assert served.headers["cache-control"] == "no-cache"
+        assert served.headers["content-security-policy"] == "default-src 'none'"
+        assert again.status_code == 304
+
+    @pytest.mark.parametrize("side", [32, 180])
+    def test_no_logo_is_a_404(self, tmp_path, side):
+        app = App(tmp_path)
+
+        answer = app.client.get(f"/brand/icon-{side}")
+
+        assert (answer.status_code, answer.json()) == (
+            404,
+            {"message": "No logo is set."},
+        )
+
+    def test_a_logo_with_no_icon_is_a_404_that_says_so(self, tmp_path, monkeypatch):
+        app = App(tmp_path)
+        upload(app.client, _png(128, 64))
+        monkeypatch.setattr(
+            "webapp.deployment_settings.logo_icon", lambda logo, side: None
+        )
+
+        answer = app.client.get("/brand/icon-32")
+
+        assert (answer.status_code, answer.json()) == (
+            404,
+            {"message": "The tab icon is not available."},
+        )
+
+    def test_the_decoder_makes_each_icon_once_for_each_logo(self, monkeypatch):
+        logo = logo_upload(_png(128, 64))
+        assert isinstance(logo, Logo)
+        runs = []
+        real = brand.decode_image
+
+        def counted(data, *, square=None):
+            runs.append(square)
+            return real(data, square=square)
+
+        monkeypatch.setattr(brand, "decode_image", counted)
+        brand._icon.cache_clear()
+
+        for _ in range(3):
+            logo_icon(logo, 32)
+            logo_icon(logo, 180)
+
+        assert runs == [32, 180]
+
+    def test_a_missing_decoder_is_kept_as_no_icon(self, monkeypatch, caplog):
+        logo = logo_upload(_png(128, 64))
+        assert isinstance(logo, Logo)
+        runs = []
+
+        def missing(data, *, square=None):
+            runs.append(square)
+            raise ImageDecoderMissing("not built")
+
+        monkeypatch.setattr(brand, "decode_image", missing)
+        brand._icon.cache_clear()
+
+        with caplog.at_level(logging.ERROR, logger="katra.brand"):
+            icons = [logo_icon(logo, 32) for _ in range(3)]
+        brand._icon.cache_clear()
+
+        assert (icons, runs) == ([None] * 3, [32])
+        assert "found no image decoder" in caplog.text
+
+    def test_a_logo_the_decoder_refuses_has_no_icon(self, caplog):
+        brand._icon.cache_clear()
+        changed = Logo(_png(128, 64)[:40], 128, 64, "00" * 32)
+
+        with caplog.at_level(logging.ERROR, logger="katra.brand"):
+            assert logo_icon(changed, 32) is None
+        assert "refused the stored brand.logo" in caplog.text
+
+
+class TestThePages:
+    def test_a_page_links_the_icons_and_shows_the_logo_in_the_sidebar(self, tmp_path):
+        app = App(tmp_path)
+        upload(app.client, _png(128, 64))
+        logo = app.app.state.cell.brand.logo
+
+        page = app.client.get("/settings")
+
+        version = f"?v={logo.digest[:16]}"
+        assert '<link rel="icon" type="image/png" sizes="32x32"' in page.text
+        assert f'href="/brand/icon-32{version}"' in page.text
+        assert f'href="/brand/icon-180{version}"' in page.text
+        assert (
+            f'<img class="brand-logo" src="/brand/logo{version}" alt="{DEFAULT_NAME}"'
+            ' width="64" height="32">' in page.text
+        )
+        assert "img-src 'self'" in page.headers["content-security-policy"]
+
+    def test_the_login_page_links_the_icons(self, tmp_path):
+        app = App(tmp_path)
+        upload(app.client, _png(128, 64))
+        anonymous = TestClient(app.app, base_url=LOOPBACK)
+
+        page = anonymous.get("/login")
+
+        assert 'rel="apple-touch-icon"' in page.text
+
+    def test_no_logo_links_no_icon_and_keeps_the_stack_icon(self, tmp_path):
+        app = App(tmp_path)
+
+        page = app.client.get("/settings")
+
+        assert "<link" not in page.text
+        assert STACK_ICON in page.text
+        assert '<img class="brand-logo"' not in page.text

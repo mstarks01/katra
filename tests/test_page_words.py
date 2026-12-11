@@ -15,7 +15,7 @@ import pytest
 
 from katra.answer_state import EmptyListReason
 from katra.assertions import FACET_ANSWERS
-from katra.brand import DEFAULT_NAME
+from katra.brand import DEFAULT_BRAND
 from katra.claims import (
     FrameworkName,
     GroundKind,
@@ -109,7 +109,7 @@ def test_the_report_page_reads_each_table_from_its_island():
         parent=None,
         controls=(),
         recent_login=None,
-        brand_name=DEFAULT_NAME,
+        brand=DEFAULT_BRAND,
     ).html
     sent = _island(page, "report_words")
     script = page_javascript("report_view.js")
@@ -189,7 +189,7 @@ def test_the_report_page_carries_the_facet_answers():
         parent=None,
         controls=(),
         recent_login=None,
-        brand_name=DEFAULT_NAME,
+        brand=DEFAULT_BRAND,
     ).html
     assert _island(page, "facet_answers") == list(FACET_ANSWERS)
 

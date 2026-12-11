@@ -132,6 +132,7 @@ from katra.store_settings import (
 from katra.vendor_access import ACCESS_CALLS
 from katra.vendors import VENDOR_NAMES, VENDORS, VendorName
 from webapp.cell import CellShape
+from webapp.page import LOGO_PATH, logo_url
 from webapp.settings_page import (
     ACCESS_WORDS,
     BRAND_NAME_KEY,
@@ -413,7 +414,7 @@ def _logo_page_row(stored: StoredSettings) -> dict[str, Any]:
             "accept": ",".join(row.media_type for row in LOGO_FORMATS.values()),
             "max_bytes": MAX_LOGO_BYTES,
             "too_large": TOO_LARGE_LOGO,
-            "path": None if logo is None else f"/brand/logo?v={logo.digest[:16]}",
+            "path": None if logo is None else logo_url(LOGO_PATH, logo),
             "width": None if logo is None else logo.width,
             "height": None if logo is None else logo.height,
         },

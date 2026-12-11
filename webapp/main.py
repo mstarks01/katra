@@ -149,6 +149,7 @@ from katra.authorization import (
     granted_owner,
     held,
 )
+from katra.brand import Brand
 from katra.config_files import stored_secret
 from katra.diagrams import install_reader, reader_fault
 from katra.frameworks import ElementCategories, framework_display_name, package_for
@@ -224,8 +225,8 @@ from webapp.page import (
     RenderedPage,
     SecurityHeaders,
     body_unread,
+    brand_of,
     client_scripts,
-    display_name,
     escape,
     render,
     response,
@@ -389,18 +390,18 @@ def create_app(
         permissions = held(caller_of(request).role)
         reads_settings = "settings.read" in permissions
         new_install = cell.shape() == "no_vendor"
-        name = display_name(request)
+        brand = brand_of(request)
         route = request.scope.get("route")
         if getattr(route, "response_class", None) is HTMLResponse:
             if new_install and "settings.change" in permissions:
                 return RedirectResponse(section_path("models"), status_code=303)
             page = (
-                diagnostic_page(cell.startup, cell.env, name)
+                diagnostic_page(cell.startup, cell.env, brand)
                 if reads_settings and not new_install
                 else render(
                     _NOT_READY_PAGE,
                     _NOT_READY_GRANTS,
-                    brand_name=name,
+                    brand=brand,
                     script=client_scripts("sidebar.js", "service_answer.js"),
                     workspace_style=WORKSPACE_STYLE,
                     sidebar=SIDEBAR,
@@ -409,9 +410,9 @@ def create_app(
             )
             return response(shown(page, request), status_code=503)
         words = (
-            f"{name} is not ready: {cell.error()}. Repair it on the Settings page."
+            f"{brand.name} is not ready: {cell.error()}. Repair it on the Settings page."
             if reads_settings
-            else f"{name} is not ready. Ask an administrator."
+            else f"{brand.name} is not ready. Ask an administrator."
         )
         return JSONResponse({"message": words, "reason": "not-ready"}, status_code=503)
 
@@ -492,7 +493,7 @@ def create_app(
                 render(
                     _FORM_PAGE,
                     _FORM_GRANTS,
-                    brand_name=display_name(request),
+                    brand=brand_of(request),
                     script=client_scripts(
                         "sidebar.js",
                         "service_answer.js",
@@ -668,10 +669,10 @@ def _option_control(name: FrameworkName, field: str, annotation: object) -> str:
 
 
 def diagnostic_page(
-    state: Startup, env: Mapping[str, str], brand_name: str
+    state: Startup, env: Mapping[str, str], brand: Brand
 ) -> RenderedPage:
     """The fail-closed page that replaces a work page where the Deployment
-    did not build, in the app of the display name ``brand_name``.
+    did not build, in the app of the **Brand** ``brand``.
 
     It says what failed and links to the place of the repair
     (:func:`~webapp.settings_save.build_failure`). It lists the vendor that
@@ -698,7 +699,7 @@ def diagnostic_page(
     return render(
         _DIAGNOSTIC_PAGE,
         _NOT_READY_GRANTS,
-        brand_name=brand_name,
+        brand=brand,
         script=client_scripts("sidebar.js", "service_answer.js"),
         failure=escape(failure),
         repair=repair,

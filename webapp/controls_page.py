@@ -75,8 +75,8 @@ from webapp.page import (
     THEME_SCRIPT,
     WORKSPACE_STYLE,
     Grants,
+    brand_of,
     client_scripts,
-    display_name,
     fields_refusal,
     json_message,
     model_body,
@@ -514,7 +514,7 @@ def add_control_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
                 render(
                     _CONTROLS_PAGE,
                     _CONTROLS_GRANTS,
-                    brand_name=display_name(request),
+                    brand=brand_of(request),
                     script=client_scripts(
                         "sidebar.js",
                         "text_file.js",
