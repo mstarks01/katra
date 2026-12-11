@@ -120,8 +120,10 @@ class TestTheNameRule:
     def test_each_character_that_a_report_shows_as_a_code_point_is_refused(self, name):
         """A Khmer inherent vowel is a mark and U+2139 is a letter, by their
         categories, and U+20E3 is a mark after a digit. A report shows each
-        one as its code point, so the name rule refuses it."""
-        assert name_refusal(name) is not None
+        one as its code point, so the name rule refuses it and says so."""
+        assert name_refusal(name) == (
+            "holds a control, formatting, invisible or emoji character"
+        )
 
     def test_the_limit_counts_the_trimmed_name(self):
         assert name_refusal(f"  {'a' * MAX_NAME_CHARS}  ") is None

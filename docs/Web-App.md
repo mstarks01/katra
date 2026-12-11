@@ -1417,7 +1417,8 @@ and the parts of each section, and each setting names its part.
   takes at most 40 characters: letters, marks, digits, spaces and the
   punctuation `-_.,:;!?()+/'@#`. A mark must follow a letter or a digit, with
   at most two after each one, and a name holds at least one letter or digit.
-  The name holds no character that draws nothing, such as a Hangul filler.
+  The name holds no control, formatting or emoji character, and no character
+  that draws nothing, such as a Hangul filler.
   The page trims the spaces at the ends, and an empty name means "Katra".
   `KATRA_BRAND_NAME` in the process environment sets the name too. The logo
   row shows the saved logo, a file field and "Restore the default". The logo

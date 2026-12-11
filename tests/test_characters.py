@@ -1,8 +1,8 @@
 """The character policy: the emoji set, checked against the pinned file of
 Unicode 15.1.0; the set of characters that a report shows as their code points,
 checked against ``unicodedata`` over every code point; the visible form; the
-removal of each emoji; and the entry rules of a name and of the characters of
-model-written text."""
+removal of each emoji; and the entry rules of a name, of the characters of
+model-written text and of the Brand display name."""
 
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ import unicodedata
 
 import pytest
 
+from katra.brand import name_refusal
 from katra.characters import (
     ALLOWED_EMOJI,
     COMBINING_GRAPHEME_JOINER,
@@ -437,10 +438,10 @@ def test_the_reason_of_another_character_names_its_category():
 
 
 def test_each_entry_refuses_each_character_that_a_report_shows():
-    """One pass over every code point. The name rule, the quote rule and the
-    character part of the free-text rule refuse each character that a report
-    shows as its code point, so a report never shows the code point of a name
-    or a text that a person or a model gave. The free-text rule also refuses
+    """One pass over every code point. The name rule, the quote rule, the
+    display name rule and the character part of the free-text rule refuse each
+    character that a report shows as its code point, so a report never shows
+    the code point of a name or a text that a person or a model gave. The free-text rule also refuses
     each character that a name refuses, and each line terminator."""
     admitted = []
     for char in map(chr, range(sys.maxunicode + 1)):
@@ -454,6 +455,8 @@ def test_each_entry_refuses_each_character_that_a_report_shows():
         refused_by_a_name = refused_in_a_name(char) or carries_line_break(text)
         if char in SHOWN_AS_CODE_POINT and (not name_refuses or quotable(text)):
             admitted.append(("name", f"U+{ord(char):04X}"))
+        if char in SHOWN_AS_CODE_POINT and name_refusal(text) is None:
+            admitted.append(("display name", f"U+{ord(char):04X}"))
         if refused_by_a_name and free_text_character_fault(char) is None:
             admitted.append(("free text", f"U+{ord(char):04X}"))
 

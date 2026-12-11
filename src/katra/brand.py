@@ -32,7 +32,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Literal
 
-from katra.characters import shown_as_code_point
+from katra.characters import REFUSED_CHARACTER_KINDS, shown_as_code_point
 from katra.images import (
     PNG_SIGNATURE,
     ImageDecoderMissing,
@@ -165,6 +165,8 @@ def name_refusal(value: str) -> str | None:
     name = value.strip()
     if len(name) > MAX_NAME_CHARS:
         return f"is longer than {MAX_NAME_CHARS} characters"
+    if any(map(shown_as_code_point, name)):
+        return f"holds a {REFUSED_CHARACTER_KINDS} character"
     if not all(_name_character(char) for char in name):
         return (
             "holds a character other than a letter, a mark, a digit, a space or"
@@ -187,8 +189,6 @@ def _kind(char: str) -> str:
 
 def _name_character(char: str) -> bool:
     """Whether a display name can hold ``char``."""
-    if shown_as_code_point(char):
-        return False
     return char in NAME_PUNCTUATION or _kind(char) in "LMN"
 
 

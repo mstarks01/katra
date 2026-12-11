@@ -290,9 +290,10 @@ _CODE_POINTS = {ord(char): f"<U+{ord(char):04X}>" for char in SHOWN_AS_CODE_POIN
 def shown_as_code_point(char: str) -> bool:
     """Whether a report output writes ``char`` as its code point.
 
-    The entry rules of a name (:func:`plain_name`) and of model-written
-    text (:func:`free_text_character_fault`) refuse each such character, so
-    a name never reaches a report in a form that it shows.
+    The entry rules of a name (:func:`plain_name`), of model-written text
+    (:func:`free_text_character_fault`) and of the Brand display name
+    (:func:`katra.brand.name_refusal`) refuse each such character, so a name
+    never reaches a report in a form that it shows.
     """
     return char in SHOWN_AS_CODE_POINT
 
