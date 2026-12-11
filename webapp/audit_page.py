@@ -191,7 +191,7 @@ EVENT_LABELS: dict[AuditEvent, str] = {
 
 def event_label(event: AuditEvent, brand_name: str) -> str:
     """The label of ``event`` in the app of the display name ``brand_name``.
-    The one reader of :data:`EVENT_LABELS`."""
+    The filter and the list read each label here."""
     return EVENT_LABELS[event].format(brand=brand_name)
 
 

@@ -241,10 +241,9 @@ def render(
 
     ``brand_name`` is the display name (:func:`display_name`). It fills each
     :data:`BRAND_PLACEHOLDER` of the template with the name in its markup
-    escape, after
-    the nonce and before the script and the fields, so a value that spells
-    the placeholder stays as its characters. A page script reads the name
-    from the ``data-brand`` attribute of the page's ``<body>``. A template
+    escape, after the nonce and before the script and the fields, so a value
+    that spells the placeholder stays as its characters. A page script reads
+    the name from the ``data-brand`` attribute of the page's ``<body>``. A template
     with a :data:`BRAND_PLACEHOLDER` and no ``brand_name`` raises, and so does
     a ``brand_name`` with no :data:`BRAND_PLACEHOLDER`.
 

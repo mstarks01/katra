@@ -150,7 +150,7 @@ _REFUSED: dict[AccountRefusal, tuple[int, str]] = {
     ),
     "no-administrator": (
         409,
-        (f"{NO_ADMINISTRATOR_LEFT} Give another account the administrator role first."),
+        f"{NO_ADMINISTRATOR_LEFT} Give another account the administrator role first.",
     ),
 }
 
