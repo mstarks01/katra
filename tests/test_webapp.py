@@ -2053,6 +2053,7 @@ def test_each_module_that_loads_a_client_script_has_a_row():
         if "client_scripts(" in path.read_text(encoding="utf-8")
     }
 
+    assert "webapp/workspace.py" in callers
     assert callers - set(PAGE_SCRIPTS) == set()
 
 
