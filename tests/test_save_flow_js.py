@@ -113,7 +113,7 @@ assert.deepStrictEqual(sent, [
 assert.deepStrictEqual(steps, [["busy", true, ""], ["saved", {{ revision: 4 }}], ["busy", false, "Check and save"]]);
 const [question] = asked;
 assert.strictEqual(question.title, "Save 1 change?");
-assert.strictEqual(question.body, "Each change shows its value now and its value after the save.");
+assert.strictEqual(question.body, "Each change shows its value now and its value after the save. The changes save together, or none of them saves.");
 assert.deepStrictEqual(question.details.map(text), ["a: 0 → 1", "The key goes."]);
 assert.deepStrictEqual(question.checks, ["Delete the saved key"]);
 assert.deepStrictEqual([question.action, question.danger], ["Save and delete", true]);
