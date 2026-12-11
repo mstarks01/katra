@@ -1443,6 +1443,11 @@ and the parts of each section, and each setting names its part.
   Each log line names the display name in its `service` field, and each
   audit line names it as the OCSF product
   ([the HTTP API guide](HTTP-API.md#logs)).
+  A new passkey takes the display name as the name of its relying party, so
+  the passkey dialog and the password manager show it. The RP ID stays the
+  host of the Public Origin, so a rename does not change it and each passkey
+  still logs in. An existing passkey keeps the name that its password manager
+  stored when the passkey was made.
   The sidebar link home shows the logo in place of the stack icon. The logo
   is 32 px tall and keeps its ratio. The stylesheet caps its width at 120 px,
   or 44 px in the folded sidebar, and the image then shrinks inside its box.

@@ -5041,10 +5041,6 @@ PRODUCT_NAME_SITES: dict[Site, str] = {
         "the display name where the deployment sets none, which each page"
         " reads through the Brand"
     ),
-    ("webapp/login.py", "RP_NAME"): (
-        "the name of the relying party in a passkey prompt, which ticket #2727"
-        " gives the display name"
-    ),
 }
 
 
