@@ -32,8 +32,7 @@ from katra.sql_store import passkeys as passkeys_table
 from katra.sql_store import sessions as sessions_table
 from tests.factories import GatedRunner, another_writer, memory_store
 from tests.passkeys import Authenticator, bytes64
-from tests.test_settings_save import save
-from tests.test_webapp import posted, startup_for, tiers  # noqa: F401
+from tests.test_webapp import _island, posted, startup_for, tiers  # noqa: F401
 from webapp.login import LOGIN_COOKIE, SESSION_COOKIE
 from webapp.main import create_app
 from webapp.workspace import Workspace
@@ -1013,7 +1012,12 @@ class TestTheRelyingParty:
         return options.json()["rp"]
 
     def rename(self, client, name):
-        saved = save(client, {"brand.name": name})
+        revision = _island(client.get("/settings").text, "settings")["revision"]
+        saved = client.post(
+            "/settings",
+            json={"revision": revision, "changes": {"brand.name": name}},
+            headers=SAME_ORIGIN,
+        )
         assert saved.status_code == 200, saved.text
 
     def test_a_rename_keeps_the_rp_id_and_each_passkey_logs_in(self, started):
