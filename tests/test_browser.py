@@ -34,8 +34,10 @@ from katra.assertions import ABSENT, Assertion, AssertionCatalog, Subject
 from katra.basis import unbased_attributes
 from katra.brand import DEFAULT_BRAND, DEFAULT_NAME
 from katra.frameworks import PACKAGES
+from katra.images import png_size
 from katra.jobs import Checkpoint, PipelineAwaiting, PipelineCompleted
 from katra.owner_files import NOT_UTF_8
+from katra.readings import Size
 from katra.report_marks import ADDED_BY_ANALYST, UNBASED_ATTRIBUTE
 from katra.sources import DEFAULT_DESCRIPTION_LABEL
 from katra.system_model import (
@@ -2362,12 +2364,6 @@ def _box(page, selector: str) -> tuple[int, int]:
     return round(box["width"]), round(box["height"])
 
 
-def _png_size(data: bytes) -> tuple[int, int]:
-    """The width and the height that the header of a PNG states."""
-    assert data.startswith(b"\x89PNG\r\n\x1a\n")
-    return int.from_bytes(data[16:20]), int.from_bytes(data[20:24])
-
-
 def test_the_sidebar_shows_the_logo_and_each_page_links_its_tab_icons(
     browser, tmp_path
 ):
@@ -2411,7 +2407,7 @@ def test_the_sidebar_shows_the_logo_and_each_page_links_its_tab_icons(
     for rel, side in (("icon", 32), ("apple-touch-icon", 180)):
         status, kind, body = icons[rel]
         assert (status, kind) == (200, "image/png"), rel
-        assert _png_size(body) == (side, side), rel
+        assert png_size(body) == Size(width=side, height=side), rel
 
 
 def test_a_wide_logo_keeps_its_ratio_inside_the_sidebar_width(browser, tmp_path):

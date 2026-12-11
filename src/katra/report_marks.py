@@ -28,7 +28,7 @@ from katra.claims import (
 )
 from katra.evidence import ground_places
 from katra.reading_origins import reading_element_id
-from katra.readings import Origin, TypedDfd
+from katra.readings import ItemOrigin, TypedDfd
 from katra.system_model import (
     DataFlow,
     Element,
@@ -223,7 +223,7 @@ class _ReadFlow:
 
     can_be: frozenset[_Ends]
     is_by_id: frozenset[_Ends]
-    origin: Origin
+    origin: ItemOrigin
 
 
 def analyst_added(model: SystemModel, readings: Iterable[TypedDfd]) -> list[str]:
@@ -248,7 +248,7 @@ def analyst_added(model: SystemModel, readings: Iterable[TypedDfd]) -> list[str]
     can be a second data flow of the model. A missing mark is the safe
     error; a wrong mark is not. Code decides this, and no model.
     """
-    origins: defaultdict[str, list[Origin]] = defaultdict(list)
+    origins: defaultdict[str, list[ItemOrigin]] = defaultdict(list)
     named: Counter[str] = Counter()
     flows: defaultdict[_Ends, list[_ReadFlow]] = defaultdict(list)
     for dfd in readings:

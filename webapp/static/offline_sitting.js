@@ -5,7 +5,7 @@ const BY_ID = Object.fromEntries(DATA.cases.map(c => [c.case, c]));
 const answers = {};
 let current = DATA.cases[0].case;
 
-const el = (tag, cls, text) => {
+const newElement = (tag, cls, text) => {
   const n = document.createElement(tag);
   if (cls) n.className = cls;
   // Every word of case prose lands through textContent, so a sentence that
@@ -38,13 +38,13 @@ function rail() {
   const box = document.getElementById("rows");
   box.textContent = "";
   for (const c of DATA.cases) {
-    const b = el("button", "row");
+    const b = newElement("button", "row");
     b.setAttribute("aria-current", c.case === current);
-    const t = el("div", "t");
-    t.appendChild(el("span", "dot " + state(c.case)));
-    t.appendChild(el("span", null, c.number + "  " + c.title));
+    const t = newElement("div", "t");
+    t.appendChild(newElement("span", "dot " + state(c.case)));
+    t.appendChild(newElement("span", null, c.number + "  " + c.title));
     b.appendChild(t);
-    b.appendChild(el("div", "s", DATA.review_labels[state(c.case)]));
+    b.appendChild(newElement("div", "s", DATA.review_labels[state(c.case)]));
     b.onclick = () => { current = c.case; draw(); };
     box.appendChild(b);
   }
@@ -55,47 +55,47 @@ function rail() {
 function blocks(into, list) {
   for (const b of list) {
     if (b.kind === "source") {
-      into.appendChild(el("h3", null, b.label + " (" + b.source_kind + ")"));
-      into.appendChild(el("blockquote", null, b.text));
+      into.appendChild(newElement("h3", null, b.label + " (" + b.source_kind + ")"));
+      into.appendChild(newElement("blockquote", null, b.text));
     } else if (b.kind === "table") {
-      into.appendChild(el("h3", null, b.caption));
-      const t = el("table");
-      const head = el("tr");
-      for (const h of b.headers) head.appendChild(el("th", null, h));
+      into.appendChild(newElement("h3", null, b.caption));
+      const t = newElement("table");
+      const head = newElement("tr");
+      for (const h of b.headers) head.appendChild(newElement("th", null, h));
       t.appendChild(head);
       for (const row of b.rows) {
-        const tr = el("tr");
-        for (const cell of row) tr.appendChild(el("td", null, cell));
+        const tr = newElement("tr");
+        for (const cell of row) tr.appendChild(newElement("td", null, cell));
         t.appendChild(tr);
       }
       into.appendChild(t);
     } else {
-      into.appendChild(el("h3", null, b.caption + (b.hint ? " — " + b.hint : "")));
-      const ul = el("ul");
+      into.appendChild(newElement("h3", null, b.caption + (b.hint ? " — " + b.hint : "")));
+      const ul = newElement("ul");
       for (const item of b.items)
-        ul.appendChild(el("li", null, item.term + " — " + item.text));
+        ul.appendChild(newElement("li", null, item.term + " — " + item.text));
       into.appendChild(ul);
     }
   }
 }
 
 function ownList(into, c) {
-  into.appendChild(el("h2", null, "Your list, written first"));
-  into.appendChild(el("p", "hint",
+  into.appendChild(newElement("h2", null, "Your list, written first"));
+  into.appendChild(newElement("p", "hint",
     "What could go wrong? An attack, a missing control, a question the text " +
     "does not answer. One per line. The recorded sets stay closed until this " +
     "says something, and once you open them this list is fixed — a list " +
     "written afterwards would be evidence of an order that did not happen."));
-  const box = el("textarea");
+  const box = newElement("textarea");
   const locked = written(c.case);
   box.value = answers[c.case] ? answers[c.case].own_list.join("\\n") : "";
   box.readOnly = locked;
   into.appendChild(box);
   if (locked) {
-    into.appendChild(el("p", "hint", "Written. This case's sets are open."));
+    into.appendChild(newElement("p", "hint", "Written. This case's sets are open."));
     return;
   }
-  const go = el("button", "primary", "Open the recorded sets");
+  const go = newElement("button", "primary", "Open the recorded sets");
   go.onclick = () => {
     const lines = box.value.split("\\n").map(s => s.trim()).filter(Boolean);
     if (typed(lines) < DATA.min_own_list) {
@@ -107,7 +107,7 @@ function ownList(into, c) {
                        opened_digests: c.digests};
     draw();
   };
-  const p = el("p");
+  const p = newElement("p");
   p.appendChild(go);
   into.appendChild(p);
 }
@@ -116,10 +116,10 @@ function ownList(into, c) {
 // reader opens it. The summary says what opens, so the reader knows the
 // words are there.
 function standardText(standard) {
-  const details = el("details", "standard");
-  details.appendChild(el("summary", null, "Show the " + standard.label));
-  details.appendChild(el("p", "quote", standard.text));
-  details.appendChild(el("p", "meta", standard.source));
+  const details = newElement("details", "standard");
+  details.appendChild(newElement("summary", null, "Show the " + standard.label));
+  details.appendChild(newElement("p", "quote", standard.text));
+  details.appendChild(newElement("p", "meta", standard.source));
   return details;
 }
 
@@ -127,31 +127,31 @@ function records(into, c) {
   const held = answers[c.case];
   let part = 2;
   for (const [name, set] of Object.entries(c.part_two)) {
-    into.appendChild(el("h2", null, "Part " + part++ + " — " + set.heading));
-    into.appendChild(el("p", "hint", set.question));
+    into.appendChild(newElement("h2", null, "Part " + part++ + " — " + set.heading));
+    into.appendChild(newElement("p", "hint", set.question));
     for (const group of set.groups) {
-      into.appendChild(el("h3", null, group.name));
+      into.appendChild(newElement("h3", null, group.name));
       for (const rec of group.records) {
         const target = c.targets.find(t => t.claims.includes(rec.title));
-        const card = el("div", "rec");
-        card.appendChild(el("div", null,
+        const card = newElement("div", "rec");
+        card.appendChild(newElement("div", null,
           rec.label + ". " + (rec.identifier ? rec.identifier + " — " : "") + rec.title));
         if (rec.standard) card.appendChild(standardText(rec.standard));
         for (const row of rec.fields)
-          card.appendChild(el("div", "meta",
+          card.appendChild(newElement("div", "meta",
             row.map(f => (f.label ? f.label + ": " : "") + f.values.join(", "))
                .join(" · ")));
         if (target) {
-          const marks = el("div", "marks");
+          const marks = newElement("div", "marks");
           for (const mark of DATA.marks) {
-            const lab = el("label");
-            const radio = el("input");
+            const lab = newElement("label");
+            const radio = newElement("input");
             radio.type = "radio";
             radio.name = "m-" + target.fingerprint;
             radio.checked = held.marks[target.fingerprint] === mark;
             radio.onchange = () => { held.marks[target.fingerprint] = mark; rail(); };
             lab.appendChild(radio);
-            lab.appendChild(el("span", null, " " + mark));
+            lab.appendChild(newElement("span", null, " " + mark));
             marks.appendChild(lab);
           }
           card.appendChild(marks);
@@ -160,18 +160,18 @@ function records(into, c) {
       }
     }
   }
-  into.appendChild(el("h2", null, "On your list and on neither of theirs"));
-  into.appendChild(el("p", "hint",
+  into.appendChild(newElement("h2", null, "On your list and on neither of theirs"));
+  into.appendChild(newElement("p", "hint",
     "The point of the sitting. One per line, and say which set you expected it in."));
-  const miss = el("textarea");
+  const miss = newElement("textarea");
   miss.value = held.missing.join("\\n");
   miss.oninput = () =>
     held.missing = miss.value.split("\\n").map(s => s.trim()).filter(Boolean);
   into.appendChild(miss);
-  into.appendChild(el("h2", null, "Notes"));
-  into.appendChild(el("p", "hint",
+  into.appendChild(newElement("h2", null, "Notes"));
+  into.appendChild(newElement("p", "hint",
     "Counts, anything you would change, and any correction to a recorded set."));
-  const notes = el("textarea");
+  const notes = newElement("textarea");
   notes.value = held.notes;
   notes.oninput = () => held.notes = notes.value;
   into.appendChild(notes);
@@ -179,23 +179,23 @@ function records(into, c) {
 
 function bar(into) {
   const done = Object.keys(answers).length;
-  const b = el("div", "bar");
-  const save = el("button", "primary", "Download my answers");
+  const b = newElement("div", "bar");
+  const save = newElement("button", "primary", "Download my answers");
   save.disabled = !done;
   save.onclick = download;
   b.appendChild(save);
-  const load = el("button", null, "Load a saved file");
+  const load = newElement("button", null, "Load a saved file");
   load.onclick = () => document.getElementById("file").click();
   b.appendChild(load);
   const ready = finished();
-  const publish = el("button", "primary", "Open the pull request on GitHub");
+  const publish = newElement("button", "primary", "Open the pull request on GitHub");
   publish.disabled = !ready.length;
   publish.title = ready.length
     ? ready.length + (ready.length === 1 ? " case" : " cases") + " ready to publish"
     : "Mark every record in a case before you publish it";
   publish.onclick = publishToGitHub;
   if (window.crypto && window.crypto.subtle) b.appendChild(publish);
-  b.appendChild(el("span", "hint", done + (done === 1 ? " case" : " cases") + " started, " + ready.length +
+  b.appendChild(newElement("span", "hint", done + (done === 1 ? " case" : " cases") + " started, " + ready.length +
     " ready to publish. Download to stop and load the same file to carry on — " +
     "nothing is sent from this page. On GitHub, an account without write access " +
     "presses Propose changes; an account with write access presses Commit changes " +
@@ -210,11 +210,11 @@ function draw() {
   const c = BY_ID[current];
   const stage = document.getElementById("stage");
   stage.textContent = "";
-  stage.appendChild(el("h1", null, c.number + " — " + c.title));
-  stage.appendChild(el("p", "sub",
+  stage.appendChild(newElement("h1", null, c.number + " — " + c.title));
+  stage.appendChild(newElement("p", "sub",
     "Read Part 1 and write your own list before you open the recorded sets. " +
     "Roughly an hour."));
-  stage.appendChild(el("h2", null, "Part 1 — the system"));
+  stage.appendChild(newElement("h2", null, "Part 1 — the system"));
   blocks(stage, c.part_one);
   ownList(stage, c);
   if (written(c.case)) records(stage, c);
@@ -244,7 +244,7 @@ function envelope(only) {
 function download() {
   const text = JSON.stringify(envelope(), null, 2);
   const url = URL.createObjectURL(new Blob([text], {type: "application/json"}));
-  const a = el("a");
+  const a = newElement("a");
   a.href = url;
   a.download = "sitting-" + DATA.submitted_by + ".json";
   document.body.appendChild(a);
@@ -404,7 +404,7 @@ function readableCase(a) {
       digest => typeof digest === "string" && SHA256_HEX.test(digest)));
 }
 
-const picker = el("input");
+const picker = newElement("input");
 picker.type = "file";
 picker.id = "file";
 picker.accept = "application/json,.json";

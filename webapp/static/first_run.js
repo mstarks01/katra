@@ -148,7 +148,7 @@
       + chosenFiles().reduce((sum, file) => sum + file.size_bytes, 0);
     const remaining = maxDescriptionBytes - used;
     remainingNote.textContent = remaining < 0
-      ? "The description and the files are too long. Remove a file or shorten the description."
+      ? TOO_LONG
       : `Up to ${remaining.toLocaleString()} bytes remaining`;
     remainingNote.classList.toggle("field-error", remaining < 0);
     return remaining;
@@ -430,6 +430,12 @@
   });
 
   const NO_NAME = "Enter an analysis name.";
+  // The refusal of a step while answers are not saved.
+  const UNSAVED_ANSWERS = "Some answers are not saved yet. Save them, then try again.";
+  // The message of a start that failed.
+  const NOT_STARTED = "The service could not start the analysis. Try again.";
+  // The message of a description and files past the size limit.
+  const TOO_LONG = "The description and the files are too long. Remove a file or shorten the description.";
   const CONTROLS_UNKNOWN = "Your Controls are not known yet. Wait for them to load, retry, or continue without Controls.";
   // The reason that the form cannot go to the review step or to the
   // analysis, or null: the checks of "Prepare analysis".
@@ -437,7 +443,7 @@
     if (!document.getElementById("analysis-name").value.trim()) return NO_NAME;
     if (!selection().length) return "Please select a framework.";
     if (updateDescriptionRemaining() < 0) {
-      return "The description and the files are too long. Remove a file or shorten the description.";
+      return TOO_LONG;
     }
     if (formDiagrams.waiting()) {
       return "Remove each diagram that failed or is missing, or wait for its check, before you prepare the analysis.";
@@ -481,11 +487,11 @@
           toLogin();
           return false;
         }
-        fail(refusalMessage(refusal) ?? "The service could not start the analysis. Try again.");
+        fail(refusalMessage(refusal) ?? NOT_STARTED);
         return false;
       }
       if (!started.ok) {
-        fail(await messageOf(started, "The service could not start the analysis. Try again."));
+        fail(await messageOf(started, NOT_STARTED));
         // A chosen file, a diagram's reading or a Control can be gone: the
         // lists show it as missing. The start settles after the two lists
         // that hold back "Prepare analysis" show it, so the leave of the
@@ -1295,7 +1301,7 @@
   const saveRenames = (renames) => answerAction(async () => {
     await flush();
     if (edits.size) {
-      refuse("Some answers are not saved yet. Save them, then try again.");
+      refuse(UNSAVED_ANSWERS);
       return;
     }
     const response = await fetch("/answer/" + pausedRun, {
@@ -1333,7 +1339,7 @@
   const sendScopes = async (scopes) => {
     await flush();
     if (edits.size) {
-      refuse("Some answers are not saved yet. Save them, then try again.");
+      refuse(UNSAVED_ANSWERS);
       return false;
     }
     let response, data, settle;

@@ -685,7 +685,7 @@ async def runnable_frameworks(
 #: token of a provider's back-channel logout (ADR 0139); ``link_token`` is a
 #: valid ``/v1`` token that needs no Account, for the link of a Machine
 #: Account (ADR 0146).
-Credential = Literal[
+PresentedCredential = Literal[
     "none",
     "probe",
     "setup",
@@ -701,7 +701,7 @@ Credential = Literal[
 #: browser does not attach a ``/v1`` bearer token to a request by itself, and
 #: a machine client sends no ``Sec-Fetch-Site``.
 #: :meth:`RouteRow.needs_same_origin` reads it.
-SAME_ORIGIN_EXEMPT: frozenset[Credential] = frozenset(
+SAME_ORIGIN_EXEMPT: frozenset[PresentedCredential] = frozenset(
     {"logout_token", "token", "link_token"}
 )
 
@@ -721,7 +721,7 @@ DEPLOYMENT_FAMILIES: tuple[Family, ...] = ("work", "controls", "files")
 class RouteRow:
     """One row of an app's route table."""
 
-    credential: Credential
+    credential: PresentedCredential
     #: The family and verb that the route checks, or ``None`` where the
     #: credential alone admits it.
     family: Family | None = None

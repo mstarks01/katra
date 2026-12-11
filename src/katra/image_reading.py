@@ -2,7 +2,8 @@
 draft **Reading** (ADRs 0162, 0164), and the decode of an upload.
 
 An upload calls :func:`decode_upload` alone. It refuses a model that reads
-no image and an account whose token window does not take a reading
+no image and an account whose token window does not take a reading of the
+largest PNG that the decoder sends
 (:meth:`~katra.jobs.WorkStore.reading_window`), so such an account decodes
 nothing. The decode then refuses a bad image at once. The upload makes no
 model call and reserves no tokens. The model reads a stored image only when
@@ -17,9 +18,11 @@ but the reading itself:
 2. It reserves the estimate of :func:`~katra.image_requests.reserved_tokens`
    from the Account's token window, in the same atomic step as a job's
    admission (:meth:`~katra.jobs.WorkStore.reserve_reading`), under a usage
-   row of its own. The estimate is for the largest image that the decoder
-   sends, so the reservation comes before the decode, and a reading that a
-   disabled account or a spent window refuses decodes nothing.
+   row of its own. The stored PNG is the decoder's output of the upload, so
+   its header states the size that the decode sends
+   (:func:`~katra.images.sent_bound`), and the estimate is for that size.
+   The reservation comes before the decode, so a reading that a disabled
+   account or a spent window refuses decodes nothing.
 3. It decodes the image in the sandbox (:func:`~katra.images.decode_image`),
    off the event loop, on a pool of :data:`MAX_DECODES` threads. A decode can
    take 20 s and 512 MiB, and a cancelled request does not stop its thread,
@@ -58,11 +61,13 @@ from katra.budgets import BudgetPolicy, measured_tokens
 from katra.execution import event_attempts, event_reasks, event_usage
 from katra.image_requests import image_request, reserved_tokens
 from katra.images import (
+    LARGEST_SENT,
     DecodedImage,
     DecodeOutcome,
     ImageDecoderMissing,
     ImageRefusal,
     decode_image,
+    sent_bound,
 )
 from katra.model_gate import reads_images
 from katra.model_tiers import READ_IMAGE_NODE, TierSelection
@@ -138,7 +143,7 @@ async def read_image(
     reader: ImageModel,
     store: WorkStore,
     budget: BudgetPolicy,
-    source_size: tuple[int, int],
+    source_size: Size,
 ) -> ReadingRow | ReadingRefusal:
     """Read the stored PNG ``data`` into the draft reading row
     ``reading_id`` for ``owner_id``. The caller makes the ID
@@ -151,7 +156,7 @@ async def read_image(
     reports that size. The row is in ``store`` when this returns it. Raises
     :class:`ImageReaderMissing` where the decoder cannot run.
     """
-    tokens = _reading_tokens(reader)
+    tokens = _reading_tokens(reader, sent_bound(data))
     if isinstance(tokens, ReadingRefusal):
         return tokens
     if owner_id in _decoding:
@@ -207,10 +212,10 @@ async def read_image(
         )
 
 
-def _reading_tokens(reader: ImageModel) -> int | ReadingRefusal:
-    """The estimate that one reading by ``reader`` reserves
-    (:func:`~katra.image_requests.reserved_tokens`), or the refusal of a
-    model that reads no image."""
+def _reading_tokens(reader: ImageModel, sent: Size) -> int | ReadingRefusal:
+    """The estimate that one reading by ``reader`` of a PNG of the size
+    ``sent`` reserves (:func:`~katra.image_requests.reserved_tokens`), or the
+    refusal of a model that reads no image."""
     if not reads_images(reader.selection.vendor_entry, reader.selection.model):
         return ReadingRefusal(
             "The model of read_image reads no image, so the service reads no image.",
@@ -223,7 +228,7 @@ def _reading_tokens(reader: ImageModel) -> int | ReadingRefusal:
             "read_image needs max_output_tokens in the sampling block of its"
             " binding, so that its reservation has a bound"
         )
-    return reserved_tokens(reader.selection.vendor, output_bound)
+    return reserved_tokens(reader.selection.vendor, output_bound, sent)
 
 
 async def decode_upload(
@@ -240,7 +245,9 @@ async def decode_upload(
     the owner while the first one runs, or a bad image. It makes no model
     call and reserves no tokens. Raises :class:`ImageReaderMissing` where the
     decoder cannot run."""
-    tokens = _reading_tokens(reader)
+    # The check runs before the decode, so the sent size is not known yet:
+    # the check counts a reading of the largest PNG that the decoder sends.
+    tokens = _reading_tokens(reader, LARGEST_SENT)
     if isinstance(tokens, ReadingRefusal):
         return tokens
     admission = await store.reading_window(owner_id, tokens, budget=budget)
@@ -518,10 +525,8 @@ def _row_of(
         image=ImageFacts(
             sha256=hashlib.sha256(decoded.png).hexdigest(),
             model=response.model_version or reader.selection.route,
-            source_size=Size(
-                width=decoded.source_size[0], height=decoded.source_size[1]
-            ),
-            sent_size=Size(width=decoded.sent_size[0], height=decoded.sent_size[1]),
+            source_size=decoded.source_size,
+            sent_size=decoded.sent_size,
         ),
         reserved_tokens=tokens,
         created_at=datetime.now(UTC),

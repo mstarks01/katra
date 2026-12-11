@@ -33,7 +33,7 @@ confirmed.
 
 ## Decision
 
-**Code flattens the model's groups at upload.** The model reports the groups
+**Code flattens the model's groups when the model reads the image.** The model reports the groups
 that it sees, nested ones and plain ones too. Before the person sees the
 reading, code gives each node the nearest trust zone group that contains it,
 drops each plain group, moves an edge end at a plain group to that group's

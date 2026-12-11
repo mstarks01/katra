@@ -47,7 +47,12 @@ from pydantic import BaseModel, ConfigDict
 
 from katra.authorization import caller_of, granted_owner
 from katra.errors import refusal_text
-from katra.image_reading import ImageReaderMissing, decode_upload, read_image
+from katra.image_reading import (
+    ImageModel,
+    ImageReaderMissing,
+    decode_upload,
+    read_image,
+)
 from katra.images import (
     DECODE_TIMEOUT_SECONDS,
     IMAGE_EXTENSIONS,
@@ -71,8 +76,8 @@ from katra.readings import (
     DirectImage,
     NotConfirmable,
     ReadingRefusal,
+    ReadingRefusalCause,
     ReadingRow,
-    RefusalCause,
     Size,
     TypedDfd,
     is_reading_id,
@@ -145,8 +150,8 @@ _READING_FAULT = ReadingRefusal(
 _NO_DECODER = "The service cannot read images now. Ask the operator."
 
 #: The HTTP status of each refusal of a reading. The table answers for every
-#: cause of :data:`~katra.readings.RefusalCause`.
-REFUSAL_STATUS: dict[RefusalCause, int] = {
+#: cause of :data:`~katra.readings.ReadingRefusalCause`.
+READING_REFUSAL_STATUS: dict[ReadingRefusalCause, int] = {
     "model": 409,
     "off": 409,
     "busy": 409,
@@ -215,7 +220,7 @@ def reading_view(row: ReadingRow) -> dict[str, object]:
 def _refused(refusal: ReadingRefusal) -> JSONResponse:
     """The answer of a reading that wrote no row. Its message is fixed text,
     but for the note of an image with no DFD, which the page shows as text."""
-    return json_message(REFUSAL_STATUS[refusal.cause], refusal.message)
+    return json_message(READING_REFUSAL_STATUS[refusal.cause], refusal.message)
 
 
 #: The review page: sidebar, styles, the editor and its own fetches, and the
@@ -335,9 +340,17 @@ class _ReadTarget:
 
     reading_id: str
     png: bytes
-    source_size: tuple[int, int]
+    source_size: Size
     owner_file_id: str | None
     name: str | None
+
+
+def _image_reader(current: Current) -> ImageModel | Response:
+    """The model that reads the images of ``current``, or the 409 answer of
+    a route of an image where the service reads no image."""
+    if isinstance(current.images, ImagesOff):
+        return json_message(409, current.images.reason)
+    return current.images
 
 
 def stored_state(failure: ReadingRefusal | None, *, read: bool) -> ImageState:
@@ -358,9 +371,9 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
         decode makes no model call; an account whose window does not take a
         reading decodes nothing."""
         current = cell.read()
-        reader = current.images
-        if isinstance(reader, ImagesOff):
-            return json_message(409, reader.reason)
+        reader = _image_reader(current)
+        if isinstance(reader, Response):
+            return reader
         try:
             outcome = await _when_free(
                 lambda: decode_upload(
@@ -395,8 +408,9 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
                 refusal_text,
             ),
         )
-        if isinstance(current.images, ImagesOff):
-            return json_message(409, current.images.reason)
+        reader = _image_reader(current)
+        if isinstance(reader, Response):
+            return reader
         data = await _image_bytes(upload)
         if isinstance(data, Response):
             return data
@@ -466,6 +480,15 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
 
     readings = _RunningReadings()
 
+    async def stored_file_state(
+        file_id: str, owner: str
+    ) -> tuple[ImageState, ReadingRefusal | None, list[ReadingRow]]:
+        """The stored state of an image file (:func:`stored_state`), the
+        failure of its last reading, and its reading rows."""
+        rows = await store.file_readings(file_id, owner)
+        failure = await store.file_read_failure(file_id, owner)
+        return stored_state(failure, read=bool(rows)), failure, rows
+
     async def file_status(
         file_id: str, owner: str
     ) -> tuple[ImageState, ReadingRefusal | None, list[ReadingRow]]:
@@ -476,12 +499,8 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
         # store before its entry ends, so a read of the store after the check
         # never misses that outcome.
         running = readings.of(file_id, owner) is not None
-        rows = await store.file_readings(file_id, owner)
-        failure = await store.file_read_failure(file_id, owner)
-        state: ImageState = (
-            "reading" if running else stored_state(failure, read=bool(rows))
-        )
-        return state, failure, rows
+        state, failure, rows = await stored_file_state(file_id, owner)
+        return ("reading" if running else state), failure, rows
 
     def file_view(
         state: ImageState, failure: ReadingRefusal | None, rows: list[ReadingRow]
@@ -521,8 +540,9 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
         if await store.image_file(file_id, owner) is None:
             return json_message(404, _NO_SUCH_FILE)
         current = cell.read()
-        if isinstance(current.images, ImagesOff):
-            return json_message(409, current.images.reason)
+        reader = _image_reader(current)
+        if isinstance(reader, Response):
+            return reader
         state, failure, rows = await file_status(file_id, owner)
         # The check of the running reading and the start run with no await
         # between them, so two starts never both pass. The turn checks the
@@ -702,9 +722,8 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
         or the form removed it. The refusal of a file that is gone."""
         now = datetime.now(UTC)
         if file:
-            rows = await store.file_readings(key, owner)
-            failure = await store.file_read_failure(key, owner)
-            if not starts(kind, stored_state(failure, read=bool(rows)), failure):
+            state, failure, _ = await stored_file_state(key, owner)
+            if not starts(kind, state, failure):
                 return None
             found = await store.file_png(key, owner)
             if found is None:
@@ -731,7 +750,7 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
         return _ReadTarget(
             reading_id=key,
             png=png,
-            source_size=(image.source_size.width, image.source_size.height),
+            source_size=image.source_size,
             owner_file_id=None,
             name=image.name,
         )
@@ -789,8 +808,9 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
                 refusal_text,
             ),
         )
-        if isinstance(current.images, ImagesOff):
-            return json_message(409, current.images.reason)
+        reader = _image_reader(current)
+        if isinstance(reader, Response):
+            return reader
         owner = granted_owner(request)
         data = await _image_bytes(upload)
         if isinstance(data, Response):
@@ -803,9 +823,7 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
             owner_id=owner,
             name=upload.name,
             sha256=object_digest(decoded.png),
-            source_size=Size(
-                width=decoded.source_size[0], height=decoded.source_size[1]
-            ),
+            source_size=decoded.source_size,
             created_at=datetime.now(UTC),
             failure=None,
         )
@@ -877,8 +895,9 @@ def add_image_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
         if state is None or isinstance(state, ReadingRow):
             return direct_answer(state)
         current = cell.read()
-        if isinstance(current.images, ImagesOff):
-            return json_message(409, current.images.reason)
+        reader = _image_reader(current)
+        if isinstance(reader, Response):
+            return reader
         image = await store.direct_image(reading_id, owner, datetime.now(UTC))
         failure = None if image is None else image.failure
         # The check of the running reading and the start run with no await

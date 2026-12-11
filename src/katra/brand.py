@@ -26,14 +26,19 @@ import binascii
 import functools
 import hashlib
 import logging
-import struct
 import threading
 import unicodedata
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Literal
 
-from katra.images import ImageDecoderMissing, ImageRefusal, decode_image
+from katra.images import (
+    PNG_SIGNATURE,
+    ImageDecoderMissing,
+    ImageRefusal,
+    decode_image,
+    png_size,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -81,7 +86,6 @@ MIN_LOGO_HEIGHT = 64
 #: pixels: the icon of a browser tab and the icon of a phone's home screen.
 ICON_RELS = {32: "icon", 180: "apple-touch-icon"}
 
-_PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
 #: Each format of a logo file.
 LogoFormat = Literal["png", "webp", "jpeg"]
@@ -100,7 +104,7 @@ class LogoFormatRow:
 #: The formats of a logo file, in the order of the rule.
 LOGO_FORMATS: dict[LogoFormat, LogoFormatRow] = {
     "png": LogoFormatRow(
-        "PNG", "image/png", lambda data: data.startswith(_PNG_SIGNATURE)
+        "PNG", "image/png", lambda data: data.startswith(PNG_SIGNATURE)
     ),
     "webp": LogoFormatRow(
         "WebP", "image/webp", lambda data: data[:4] == b"RIFF" and data[8:12] == b"WEBP"
@@ -232,7 +236,7 @@ def logo_upload(data: bytes) -> Logo | str:
         )
     if isinstance(outcome, ImageRefusal):
         return f"{outcome.message} {LOGO_RULE}"
-    width, height = outcome.source_size
+    width, height = outcome.source_size.width, outcome.source_size.height
     if width > MAX_LOGO_SIDE or height > MAX_LOGO_SIDE:
         return f"The image is {width} × {height} px. {LOGO_RULE}"
     if height < MIN_LOGO_HEIGHT:
@@ -242,20 +246,10 @@ def logo_upload(data: bytes) -> Logo | str:
 
 def _logo(png: bytes) -> Logo | str:
     """The logo of the decoder's PNG, with the size that its header states."""
-    size = _png_size(png)
+    size = png_size(png)
     if size is None:
         return f"The image does not decode. {LOGO_RULE}"
-    width, height = size
-    return Logo(png, width, height, hashlib.sha256(png).hexdigest())
-
-
-def _png_size(png: bytes) -> tuple[int, int] | None:
-    """The width and the height of the ``IHDR`` chunk of ``png``, or ``None``
-    where ``png`` is not a PNG with a positive size."""
-    if not png.startswith(_PNG_SIGNATURE) or png[12:16] != b"IHDR":
-        return None
-    width, height = struct.unpack(">II", png[16:24])
-    return (width, height) if width and height else None
+    return Logo(png, size.width, size.height, hashlib.sha256(png).hexdigest())
 
 
 def logo_value(logo: Logo) -> str:

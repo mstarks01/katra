@@ -202,9 +202,9 @@ from katra.readings import (
     DirectImage,
     ImageFacts,
     ReadingRefusal,
+    ReadingRefusalCause,
     ReadingRow,
     ReadingState,
-    RefusalCause,
     Size,
     TypedDfd,
     confirmed,
@@ -869,7 +869,8 @@ direct_images = Table(
     Column("failure", Text),
     Column("failure_cause", String(16)),
     CheckConstraint(
-        _one_of("failure_cause", get_args(RefusalCause)), name="direct_image_cause"
+        _one_of("failure_cause", get_args(ReadingRefusalCause)),
+        name="direct_image_cause",
     ),
     CheckConstraint(
         "(failure IS NULL) = (failure_cause IS NULL)", name="direct_image_failure"
@@ -891,7 +892,9 @@ file_read_failures = Table(
     _account_key(),
     Column("message", Text, nullable=False),
     Column("cause", String(16), nullable=False),
-    CheckConstraint(_one_of("cause", get_args(RefusalCause)), name="file_read_cause"),
+    CheckConstraint(
+        _one_of("cause", get_args(ReadingRefusalCause)), name="file_read_cause"
+    ),
 )
 
 

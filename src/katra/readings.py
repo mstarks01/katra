@@ -76,8 +76,8 @@ __all__ = [
     "NotConfirmable",
     "OpenGroup",
     "ReadingRefusal",
+    "ReadingRefusalCause",
     "ReadingRow",
-    "RefusalCause",
     "SourceReading",
     "TypedDfd",
     "confirmed",
@@ -124,7 +124,7 @@ NoDfdReason = Literal["not_a_diagram", "other_diagram", "unreadable", "other"]
 #: Who wrote an item: the reading, or the person in the review. The store
 #: decides it from the draft of the model's read
 #: (:func:`~katra.reading_origins.decided_origins`); a request cannot set it.
-Origin = Literal["read", "added"]
+ItemOrigin = Literal["read", "added"]
 #: The state of a reading row.
 ReadingState = Literal["draft", "confirmed"]
 
@@ -299,7 +299,7 @@ class DfdElement(_Shape):
     type: ElementType
     trust_boundary: _PlainName | None
     name_stated: bool
-    origin: Origin
+    origin: ItemOrigin
 
 
 class DfdBoundary(_Shape):
@@ -307,7 +307,7 @@ class DfdBoundary(_Shape):
 
     name: _PlainName
     name_stated: bool
-    origin: Origin
+    origin: ItemOrigin
 
 
 #: What the image drew an open end at: a trust boundary or a plain group.
@@ -362,7 +362,7 @@ class DfdFlow(_Shape):
     direction: Direction
     data: _PlainData
     protocol: _PlainAttribute
-    origin: Origin
+    origin: ItemOrigin
 
 
 class TypedDfd(_Shape):
@@ -687,7 +687,7 @@ class ImageFacts(_Shape):
 #: with no DFD (``no_dfd``), an answer that breaks the schema or a rule of a
 #: reading (``schema``), a store that did not keep the row (``store``), and
 #: a fault of the service (``fault``).
-RefusalCause = Literal[
+ReadingRefusalCause = Literal[
     "model",
     "off",
     "busy",
@@ -711,7 +711,7 @@ RefusalCause = Literal[
 #: bad or missing image. The stored PNG decoded once at upload, so a decode
 #: that fails at read time may read again. :attr:`ReadingRefusal.retry` is
 #: its one reader.
-RETRY_CAN_SUCCEED: dict[RefusalCause, bool] = {
+RETRY_CAN_SUCCEED: dict[ReadingRefusalCause, bool] = {
     "model": True,
     "off": True,
     "busy": True,
@@ -735,7 +735,7 @@ class ReadingRefusal:
     cause. The store keeps the refusal of the last reading of an image."""
 
     message: str
-    cause: RefusalCause
+    cause: ReadingRefusalCause
 
     @property
     def retry(self) -> bool:

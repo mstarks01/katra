@@ -2016,7 +2016,10 @@ def held_image(store: Any, owner: str = "alice", name: str = "Network diagram") 
     from katra.owner_files import OwnerFile
 
     file = OwnerFile.create_image(
-        owner_id=owner, name=name, png=IMAGE_PNG, source_size=(4032, 3024)
+        owner_id=owner,
+        name=name,
+        png=IMAGE_PNG,
+        source_size=Size(width=4032, height=3024),
     )
     asyncio.run(seed_account(store, owner))
     assert asyncio.run(store.add_image(file, IMAGE_PNG, limit=100)) == "added"

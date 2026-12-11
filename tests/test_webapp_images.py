@@ -30,7 +30,7 @@ from katra.images import (
     ImageRefusal,
 )
 from katra.job_answers import OWNER_FILE_GONE
-from katra.readings import DfdEnd, RefusalCause
+from katra.readings import DfdEnd, ReadingRefusalCause, Size
 from tests import test_webapp
 from tests.factories import (
     WEB_OWNER,
@@ -58,7 +58,7 @@ from tests.test_webapp import (
     uploaded,
 )
 from webapp.cell import Startup
-from webapp.image_files import IMAGE_BODY_LIMIT, REFUSAL_STATUS
+from webapp.image_files import IMAGE_BODY_LIMIT, READING_REFUSAL_STATUS
 from webapp.login import NOT_FOUND
 from webapp.main import create_app
 from webapp.workspace import Workspace
@@ -198,7 +198,7 @@ def images(tiers, decode):
 
 
 def test_each_refusal_of_a_reading_has_a_status():
-    assert set(REFUSAL_STATUS) == set(get_args(RefusalCause))
+    assert set(READING_REFUSAL_STATUS) == set(get_args(ReadingRefusalCause))
 
 
 class TestTheUpload:
@@ -738,7 +738,10 @@ def test_another_accounts_file_reads_as_a_missing_one(tiers, decode):
     from tests.factories import reading_row
 
     file = OwnerFile.create_image(
-        owner_id=other, name="Theirs", png=DECODED.png, source_size=(3000, 1500)
+        owner_id=other,
+        name="Theirs",
+        png=DECODED.png,
+        source_size=Size(width=3000, height=1500),
     )
     assert asyncio.run(app.store.add_image(file, DECODED.png, limit=10)) == "added"
     row = reading_row(other, state="draft", owner_file_id=file.id)

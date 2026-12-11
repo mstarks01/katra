@@ -44,7 +44,6 @@ function mountReadingEditor(container, reading, {
   if (!typeNouns || !limits || !Array.isArray(categories) || !onChange || !onConfirm) {
     throw new Error("mountReadingEditor needs typeNouns, limits, categories, onChange and onConfirm.");
   }
-  const SVG_NS = "http://www.w3.org/2000/svg";
   const html = (tag, attributes = {}, ...children) => {
     const node = document.createElement(tag);
     Object.entries(attributes).forEach(([name, value]) => {
@@ -54,12 +53,10 @@ function mountReadingEditor(container, reading, {
     node.append(...children.flat().filter(child => child !== null));
     return node;
   };
-  const svg = (tag, attributes = {}) => {
-    const node = document.createElementNS(SVG_NS, tag);
-    Object.entries(attributes).forEach(([name, value]) => node.setAttribute(name, String(value)));
-    return node;
-  };
+  const { svg } = modelDiagram;
   const capital = text => text.charAt(0).toUpperCase() + text.slice(1);
+  // The note of a name that the image does not state.
+  const MADE_UP_NAME = "The model made up this name.";
 
   // The noun of each drawing kind, which the type picker also shows.
   const kindNouns = modelDiagram.kindNouns(typeNouns);
@@ -89,7 +86,7 @@ function mountReadingEditor(container, reading, {
   const FLOW = typeNouns.flow;
   const STORE = typeNouns.store;
   const UNPLACED = modelDiagram.unplacedName(typeNouns);
-  // Who wrote an item of a reading (katra.readings.Origin): the reading, or
+  // Who wrote an item of a reading (katra.readings.ItemOrigin): the reading, or
   // the person in the review.
   const ORIGINS = {
     "read": "read",
@@ -562,7 +559,7 @@ function mountReadingEditor(container, reading, {
   const deleteButton = (item, text) => html("button", { type: "button", class: "danger",
     on: { click: () => { remove(item); selected = null; change(); } } }, text);
   const notes = item => [
-    item.name_stated === false ? "The model made up this name." : null,
+    item.name_stated === false ? MADE_UP_NAME : null,
     item.origin === ORIGINS.added ? "You added this item." : null,
   ].filter(Boolean).map(text => html("p", { class: "reading-note" }, text));
 
@@ -696,11 +693,11 @@ function mountReadingEditor(container, reading, {
     const rows = [];
     boundaries.filter(b => !b.name_stated).forEach(b =>
       rows.push({ item: { kind: "trust_boundary", key: b.key }, label: `${capital(BOUNDARY)} ${b.name}`,
-        why: ["The model made up this name."] }));
+        why: [MADE_UP_NAME] }));
     elements.forEach(e => {
       const between = e.boundary === null ? joined(e) : [];
       const why = [
-        e.name_stated ? null : "The model made up this name.",
+        e.name_stated ? null : MADE_UP_NAME,
         e.type !== "unknown" || added.has(e.key) ? null : "Choose a type.",
         added.has(e.key) ? `The reading added this element, because a ${FLOW} ends at an empty ${BOUNDARY} or group of this name.`
           + (e.type === "unknown" ? " Choose a type, or delete it." : " Accept it, change its type, or delete it.") : null,

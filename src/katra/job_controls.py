@@ -865,7 +865,7 @@ def _stated_value(
     if fact.kind == "attribute":
         if open_attribute(model, ref.element_id, ref.attribute, catalog):
             return None
-        return held_text(getattr(model.get(ref.element_id), ref.attribute))
+        return held_text(model.attribute_value(ref.element_id, ref.attribute))
     return None
 
 

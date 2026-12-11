@@ -54,11 +54,11 @@ from katra.open_facts import (
 from katra.system_model import SystemModel
 
 __all__ = [
-    "Basis",
     "FactQuestion",
     "Fallback",
     "Finding",
     "FollowUpNeeds",
+    "QuestionBasis",
     "choices_of",
     "fact_questions",
     "follow_up_needs",
@@ -67,7 +67,7 @@ __all__ = [
 ]
 
 
-Basis = Literal["evidence", "critic"]
+QuestionBasis = Literal["evidence", "critic"]
 
 
 #: One finding: its framework and its claim ID.
@@ -83,7 +83,7 @@ class FactQuestion:
     #: ``evidence`` where a finding's own grounds cite the fact, which does not
     #: change when the critic is sampled again; ``critic`` where only the
     #: critic's verdict names it, which does.
-    basis: Basis
+    basis: QuestionBasis
     #: What a reader sees: an element's name and the attribute, or the subject.
     label: str
     #: How many still-open findings cite it when it is asked.
@@ -319,7 +319,7 @@ def follow_up_needs(
     )
 
 
-def follow_up_order(needs: FollowUpNeeds) -> list[tuple[Basis, UnknownKey]]:
+def follow_up_order(needs: FollowUpNeeds) -> list[tuple[QuestionBasis, UnknownKey]]:
     """The order the follow-up asks its facts in, each with its basis.
 
     **The findings that wait decide the order** (ADR 0056). The facts the

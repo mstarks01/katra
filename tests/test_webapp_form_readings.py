@@ -23,7 +23,7 @@ from katra import image_reading, store_backends
 from katra.image_reading import ImageModel
 from katra.job_answers import OWNER_FILE_GONE
 from katra.owner_files import OwnerFile
-from katra.readings import DIRECT_READING_LIFETIME
+from katra.readings import DIRECT_READING_LIFETIME, Size
 from tests import test_webapp, test_webapp_images
 from tests.factories import (
     WEB_OWNER,
@@ -598,7 +598,10 @@ class TestTheRemove:
 
     def test_a_remove_never_deletes_a_reading_of_an_owner_file(self, tiers, decode):
         file = OwnerFile.create_image(
-            owner_id=WEB_OWNER, name="Kept", png=DECODED.png, source_size=(30, 15)
+            owner_id=WEB_OWNER,
+            name="Kept",
+            png=DECODED.png,
+            source_size=Size(width=30, height=15),
         )
         app = Form(tiers)
         assert asyncio.run(app.store.add_image(file, DECODED.png, limit=10)) == "added"
@@ -676,7 +679,10 @@ def test_repeated_names_get_numbered_labels_in_list_order(tiers, decode):
     repeated name in the order of the list, across Files rows and direct
     rows."""
     file = OwnerFile.create_image(
-        owner_id=WEB_OWNER, name="net.png", png=DECODED.png, source_size=(30, 15)
+        owner_id=WEB_OWNER,
+        name="net.png",
+        png=DECODED.png,
+        source_size=Size(width=30, height=15),
     )
     app = Form(tiers)
     assert asyncio.run(app.store.add_image(file, DECODED.png, limit=10)) == "added"

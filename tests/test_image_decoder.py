@@ -22,6 +22,7 @@ import pytest
 
 from katra import images, sandbox, sandbox_runner
 from katra.images import DecodedImage, ImageDecoderMissing, ImageRefusal, decode_image
+from katra.readings import Size
 from tests.image_checks import png_chunk
 from tests.source_tree import REPO_ROOT
 
@@ -130,7 +131,7 @@ def test_each_of_the_six_formats_becomes_a_png(fmt):
     colours."""
     decoded = _decoded(_made(fmt, 40, 20))
 
-    assert decoded.source_size == decoded.sent_size == (40, 20)
+    assert decoded.source_size == decoded.sent_size == Size(width=40, height=20)
     assert decoded.png.startswith(b"\x89PNG\r\n\x1a\n")
     assert _near(_pixel(decoded.png, 2, 10), _RED)
     assert _near(_pixel(decoded.png, 37, 10), _BLUE)
@@ -226,8 +227,8 @@ def test_an_image_at_the_limits_decodes(width, height):
     """16,384 px on a side and 49,999,041 pixels are inside the limits."""
     decoded = _decoded(_made("png", width, height))
 
-    assert decoded.source_size == (width, height)
-    assert max(decoded.sent_size) == 2_576
+    assert decoded.source_size == Size(width=width, height=height)
+    assert max(decoded.sent_size.width, decoded.sent_size.height) == 2_576
 
 
 def _with_exif_orientation(jpeg: bytes, orientation: int) -> bytes:
@@ -247,7 +248,7 @@ def test_a_rotated_jpeg_reaches_the_png_upright():
     stored pixels becomes the top half, and the width and the height swap."""
     decoded = _decoded(_with_exif_orientation(_made("jpeg", 64, 32), 6))
 
-    assert decoded.source_size == decoded.sent_size == (32, 64)
+    assert decoded.source_size == decoded.sent_size == Size(width=32, height=64)
     assert _near(_pixel(decoded.png, 16, 4), _RED)
     assert _near(_pixel(decoded.png, 16, 60), _BLUE)
 
@@ -285,8 +286,8 @@ def test_an_animated_gif_keeps_its_first_frame():
 def test_a_long_edge_above_2576_px_becomes_2576_px():
     decoded = _decoded(_made("png", 3_000, 1_000))
 
-    assert decoded.source_size == (3_000, 1_000)
-    assert decoded.sent_size == (2_576, 859)
+    assert decoded.source_size == Size(width=3_000, height=1_000)
+    assert decoded.sent_size == Size(width=2_576, height=859)
 
 
 def test_a_png_above_3_75_mb_shrinks_in_80_percent_steps(monkeypatch):
@@ -296,9 +297,9 @@ def test_a_png_above_3_75_mb_shrinks_in_80_percent_steps(monkeypatch):
     _past_the_upload_limit(monkeypatch)
     decoded = _decoded(_made("jpeg", 2_576, 2_576, "noise"))
 
-    assert decoded.source_size == (2_576, 2_576)
-    assert decoded.sent_size[0] in (2_060, 1_648, 1_318, 1_054)
-    assert decoded.sent_size[0] == decoded.sent_size[1]
+    assert decoded.source_size == Size(width=2_576, height=2_576)
+    assert decoded.sent_size.width in (2_060, 1_648, 1_318, 1_054)
+    assert decoded.sent_size.width == decoded.sent_size.height
     assert len(decoded.png) <= 3_750_000
 
 
@@ -336,7 +337,7 @@ def test_a_decode_inside_the_memory_budget_decodes_under_the_limit(monkeypatch):
     _past_the_upload_limit(monkeypatch)
     decoded = _decoded(_made("tiff", 6_000, 6_000))
 
-    assert decoded.sent_size == (2_576, 2_576)
+    assert decoded.sent_size == Size(width=2_576, height=2_576)
 
 
 def test_the_decoder_reaches_no_file_socket_process_or_program(tmp_path):
@@ -481,7 +482,10 @@ def test_an_icon_centres_the_image_in_a_transparent_square(
     decoded = decode_image(_made("png", width, height), square=32)
 
     assert isinstance(decoded, DecodedImage), decoded
-    assert (decoded.source_size, decoded.sent_size) == ((width, height), (32, 32))
+    assert (decoded.source_size, decoded.sent_size) == (
+        Size(width=width, height=height),
+        Size(width=32, height=32),
+    )
     header = _chunks(decoded.png)[0][1]
     assert struct.unpack(">IIBB", header[:10]) == (32, 32, 8, 6)
     assert [_alpha(decoded.png, x, y) for x, y in inside] == [255, 255]
@@ -492,7 +496,7 @@ def test_an_icon_of_180_px_scales_a_small_image_up():
     decoded = decode_image(_made("png", 64, 64), square=180)
 
     assert isinstance(decoded, DecodedImage), decoded
-    assert decoded.sent_size == (180, 180)
+    assert decoded.sent_size == Size(width=180, height=180)
     assert _alpha(decoded.png, 0, 0) == 255
     assert _near(_pixel(decoded.png, 10, 90), _RED)
     assert _near(_pixel(decoded.png, 170, 90), _BLUE)

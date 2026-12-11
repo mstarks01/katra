@@ -33,6 +33,7 @@ from pydantic import (
 )
 
 from katra.parsing import Sha256Hex
+from katra.readings import Size
 from katra.sources import (
     DIAGRAM_TYPES,
     FORMATS,
@@ -119,12 +120,12 @@ class OwnerFile(BaseModel):
         return self
 
     @property
-    def source_size(self) -> tuple[int, int] | None:
+    def source_size(self) -> Size | None:
         """The width and the height of an image's upload, or ``None`` for a
         text file."""
         if self.source_width is None or self.source_height is None:
             return None
-        return self.source_width, self.source_height
+        return Size(width=self.source_width, height=self.source_height)
 
     @property
     def is_image(self) -> bool:
@@ -157,7 +158,7 @@ class OwnerFile(BaseModel):
 
     @classmethod
     def create_image(
-        cls, *, owner_id: str, name: str, png: bytes, source_size: tuple[int, int]
+        cls, *, owner_id: str, name: str, png: bytes, source_size: Size
     ) -> Self:
         """The row of a new image upload whose decoded PNG is ``png``, with a
         new ID. ``source_size`` is the size of the upload before the shrink.
@@ -169,8 +170,8 @@ class OwnerFile(BaseModel):
             name=name,
             kind="diagram",
             format=IMAGE_FORMAT,
-            source_width=source_size[0],
-            source_height=source_size[1],
+            source_width=source_size.width,
+            source_height=source_size.height,
             sha256=hashlib.sha256(png).hexdigest(),
             size_bytes=len(png),
             created_at=datetime.now(UTC),

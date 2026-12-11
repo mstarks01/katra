@@ -280,7 +280,7 @@ class UnbasedControl(BaseModel):
         keeps a flag only where this holds, and the report's load check
         refuses a flag where it does not.
         """
-        held = getattr(model.get(self.element_id), self.attribute, None)
+        held = model.attribute_value(self.element_id, self.attribute)
         return (
             held is not None
             and held_state(held) == "stated"
@@ -556,7 +556,7 @@ class UnbasedAttribute(BaseModel):
         Assumption. The assembly keeps a flag only where this holds, and the
         report's load check refuses a flag where it does not.
         """
-        held = getattr(model.get(self.element_id), self.attribute, None)
+        held = model.attribute_value(self.element_id, self.attribute)
         return held == self.value and (self.element_id, self.attribute) not in _assumed(
             model
         )

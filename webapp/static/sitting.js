@@ -83,6 +83,10 @@ async function saveDraft() {
 // once, because the mark that draws it and the sentence that explains it have
 // to be about the same row.
 const ERROR = "error";
+// The step after a load that failed.
+const OPEN_AGAIN = "Open the case again.";
+// The message where the case did not load.
+const CASE_NOT_LOADED = "The case did not load. Open it again.";
 
 function railSymbol(state) {
   if (DONE.includes(state)) return ["✓", "complete"];
@@ -104,15 +108,15 @@ function railRow(row) {
   const status = railStatus(row);
   item.title = status;
   const [symbol, cls] = railSymbol(row.review.state);
-  const icon = el("span", "state-icon " + cls, symbol);
+  const icon = newElement("span", "state-icon " + cls, symbol);
   icon.setAttribute("aria-hidden", "true");
   const name = row.number + "  " + row.title;
-  const label = el("span", "label", name);
+  const label = newElement("span", "label", name);
   // A row that will not press has to say why in the row, and not only in the
   // tooltip. A keyboard, a touch screen or a screen reader cannot read a
   // tooltip.
   if (row.review.state === ERROR && row.status) {
-    label.append(el("span", "reason", row.status));
+    label.append(newElement("span", "reason", row.status));
   }
   const readonly = row.state === "signed";
   const clickable = row.pressable || readonly;
@@ -273,7 +277,7 @@ async function openCase(id) {
   updateWalk(id);
   const {body: d, problem} = await answerOf(
     fetch("/api/part-one?case=" + encodeURIComponent(id), {headers: headers}),
-    "The case did not load. Open it again.", "Open the case again.");
+    CASE_NOT_LOADED, OPEN_AGAIN);
   if (mine !== turn) return;
   if (problem) { $("partOne").textContent = problem; return; }
   $("caseTitle").textContent = d.title;
@@ -305,7 +309,7 @@ async function openReadOnly(id) {
   show("readOnly");
   const {body: d, problem} = await answerOf(
     fetch("/api/read-only?case=" + encodeURIComponent(id)),
-    "The case did not load. Open it again.", "Open the case again.");
+    CASE_NOT_LOADED, OPEN_AGAIN);
   if (mine !== turn) return;
   if (problem) { $("readOnlyDocument").textContent = problem; return; }
   $("readOnlyTitle").textContent = d.title;
@@ -333,7 +337,7 @@ async function openSubmit() {
 // markup. Every builder below writes its own elements and puts the case's own
 // words inside them, so a sentence spelling a tag arrives as those characters.
 
-function el(tag, cls, text) {
+function newElement(tag, cls, text) {
   const n = document.createElement(tag);
   if (cls) n.className = cls;
   if (text !== undefined && text !== null) n.textContent = text;
@@ -341,46 +345,46 @@ function el(tag, cls, text) {
 }
 
 function sourceBlock(block, named) {
-  const card = el("div", "card");
+  const card = newElement("div", "card");
   // The section above already names a lone source. A second source is a
   // different document, so there its label is the only thing telling them apart.
   if (named) {
-    const head = el("div", "head");
-    head.append(el("h4", null, block.label));
+    const head = newElement("div", "head");
+    head.append(newElement("h4", null, block.label));
     card.append(head);
   }
-  card.append(el("pre", "verbatim", block.text));
+  card.append(newElement("pre", "verbatim", block.text));
   return card;
 }
 
 function tableBlock(block) {
   const out = document.createDocumentFragment();
-  const table = el("table");
-  const thead = el("thead");
-  const hr = el("tr");
-  const tbody = el("tbody");
-  for (const h of block.headers) hr.append(el("th", null, h));
+  const table = newElement("table");
+  const thead = newElement("thead");
+  const hr = newElement("tr");
+  const tbody = newElement("tbody");
+  for (const h of block.headers) hr.append(newElement("th", null, h));
   thead.append(hr);
   for (const row of block.rows) {
-    const tr = el("tr");
-    for (const cell of row) tr.append(el("td", null, cell));
+    const tr = newElement("tr");
+    for (const cell of row) tr.append(newElement("td", null, cell));
     tbody.append(tr);
   }
   table.append(thead, tbody);
-  const scroll = el("div", "scroll");
+  const scroll = newElement("div", "scroll");
   scroll.append(table);
-  out.append(el("h3", null, block.caption), scroll);
+  out.append(newElement("h3", null, block.caption), scroll);
   return out;
 }
 
 function termsBlock(block) {
   const out = document.createDocumentFragment();
-  const list = el("ul", "terms");
-  out.append(el("h3", null, block.caption));
-  if (block.hint) out.append(el("p", "hint", block.hint));
+  const list = newElement("ul", "terms");
+  out.append(newElement("h3", null, block.caption));
+  if (block.hint) out.append(newElement("p", "hint", block.hint));
   for (const item of block.items) {
-    const li = el("li");
-    li.append(el("code", "id", item.term), " — ", item.text);
+    const li = newElement("li");
+    li.append(newElement("code", "id", item.term), " — ", item.text);
     list.append(li);
   }
   out.append(list);
@@ -396,18 +400,18 @@ function layout(box, blocks) {
   for (const block of blocks) {
     const build = BLOCKS[block.kind];
     if (build) box.append(build(block, named));
-    else box.append(el("p", "note", "This page cannot display part of this case."));
+    else box.append(newElement("p", "note", "This page cannot display part of this case."));
   }
 }
 
 function fieldRow(row) {
-  const li = el("li");
+  const li = newElement("li");
   row.forEach((field, n) => {
     if (n) li.append(" · ");
-    if (field.label) li.append(el("span", "lbl", field.label));
+    if (field.label) li.append(newElement("span", "lbl", field.label));
     field.values.forEach((v, i) => {
       if (i) li.append(", ");
-      li.append(field.code ? el("code", "id", v) : document.createTextNode(v));
+      li.append(field.code ? newElement("code", "id", v) : document.createTextNode(v));
     });
   });
   return li;
@@ -418,35 +422,35 @@ function fieldRow(row) {
 // reader rules the claim against, and the summary says what opens so the
 // reader knows the words are there.
 function standardText(standard) {
-  const details = el("details", "standard");
-  details.append(el("summary", null, "Show the " + standard.label));
-  details.append(el("p", "quote", standard.text));
-  details.append(el("p", "aside", standard.source));
+  const details = newElement("details", "standard");
+  details.append(newElement("summary", null, "Show the " + standard.label));
+  details.append(newElement("p", "quote", standard.text));
+  details.append(newElement("p", "aside", standard.source));
   return details;
 }
 
 function recordCard(record, target, values, answered, framework) {
-  const card = el("div", "card rec");
-  const head = el("div", "head");
-  head.append(el("span", "num", record.label));
-  if (record.identifier) head.append(el("code", "id", record.identifier));
-  head.append(el("h4", null, record.title));
+  const card = newElement("div", "card rec");
+  const head = newElement("div", "head");
+  head.append(newElement("span", "num", record.label));
+  if (record.identifier) head.append(newElement("code", "id", record.identifier));
+  head.append(newElement("h4", null, record.title));
   card.append(head);
   if (record.standard) card.append(standardText(record.standard));
   if (record.fields.length) {
-    const list = el("ul", "fields");
+    const list = newElement("ul", "fields");
     for (const row of record.fields) list.append(fieldRow(row));
     card.append(list);
   }
   if (!target) {
-    card.append(el("p", "aside", "No mark is available for this recorded claim."));
+    card.append(newElement("p", "aside", "No mark is available for this recorded claim."));
     return card;
   }
   // Two claims the identity rule calls one finding share one target, and the
   // second card says so rather than offering a second select.
   const first = answered.get(target.fingerprint);
   if (first !== undefined) {
-    card.append(el("p", "aside",
+    card.append(newElement("p", "aside",
       "The same finding as " + first + " above, so the mark there answers this too."));
     return card;
   }
@@ -460,8 +464,8 @@ function recordCard(record, target, values, answered, framework) {
     o.textContent = value ? value[0].toUpperCase() + value.slice(1) : "—";
     select.append(o);
   }
-  const mark = el("div", "mark");
-  mark.append(el("span", "hint", "Your mark"), select);
+  const mark = newElement("div", "mark");
+  mark.append(newElement("span", "hint", "Your mark"), select);
   card.append(mark);
   return card;
 }
@@ -470,7 +474,7 @@ function recordCard(record, target, values, answered, framework) {
 // changes nothing about the record: every finding in every set still needs a
 // mark before the press.
 function frameworkChoice(name, shownName, details) {
-  const label = el("label");
+  const label = newElement("label");
   const input = document.createElement("input");
   input.type = "checkbox";
   input.checked = true;
@@ -486,7 +490,7 @@ function frameworkChoice(name, shownName, details) {
 async function showSets(id, mine) {
   const {body: sets, problem} = await answerOf(
     fetch("/api/part-two?case=" + encodeURIComponent(id), {headers: headers}),
-    "The findings did not load. Open the case again.", "Open the case again.");
+    "The findings did not load. Open the case again.", OPEN_AGAIN);
   if (movedOn(id, mine)) return;
   // Said beside the case rather than swallowed: a reader who cannot see why
   // the sets stay closed cannot act on it.
@@ -497,20 +501,20 @@ async function showSets(id, mine) {
   }
   const box = $("partTwo");
   const picker = $("frameworkPicker");
-  const fieldset = el("fieldset", "framework-picker");
+  const fieldset = newElement("fieldset", "framework-picker");
   box.replaceChildren();
   picker.replaceChildren();
-  fieldset.append(el("legend", null, "Frameworks shown"));
+  fieldset.append(newElement("legend", null, "Frameworks shown"));
   for (const [name, part] of Object.entries(sets.frameworks)) {
-    const details = el("details", "framework");
+    const details = newElement("details", "framework");
     details.open = true;
     details.dataset.framework = name;
-    details.append(el("summary", null, part.heading));
-    const body = el("div", "framework-body");
-    body.append(el("p", "note", part.question));
+    details.append(newElement("summary", null, part.heading));
+    const body = newElement("div", "framework-body");
+    body.append(newElement("p", "note", part.question));
     const answered = new Map();
     for (const group of part.groups) {
-      body.append(el("h3", null, group.name));
+      body.append(newElement("h3", null, group.name));
       for (const record of group.records) {
         body.append(recordCard(record, byClaim.get(record.title), sets.values, answered, name));
       }
@@ -664,10 +668,10 @@ $("resetReview").addEventListener("click", async () => {
 // --- The results stage -----------------------------------------------------------
 
 function stageRow(row, label, act) {
-  const li = el("li");
-  const line = el("div", "line");
-  const text = el("span", null, row.number + "  " + row.title);
-  const b = el("button", null, label);
+  const li = newElement("li");
+  const line = newElement("div", "line");
+  const text = newElement("span", null, row.number + "  " + row.title);
+  const b = newElement("button", null, label);
   b.addEventListener("click", () => act(row.case));
   line.append(text, b);
   li.append(line);

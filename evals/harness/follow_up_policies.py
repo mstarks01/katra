@@ -42,9 +42,9 @@ from katra.critic import complete_rulings
 from katra.critic_round import rulings_of
 from katra.frameworks import SCHEMAS
 from katra.questions import (
-    Basis,
     Finding,
     FollowUpNeeds,
+    QuestionBasis,
     choices_of,
     fact_questions,
     follow_up_needs,
@@ -56,7 +56,7 @@ from katra.report import Report
 BUDGETS = (1, 2, 3, 5, 10, 15, 20)
 
 
-def _completion_first(needs: FollowUpNeeds) -> list[tuple[Basis, UnknownKey]]:
+def _completion_first(needs: FollowUpNeeds) -> list[tuple[QuestionBasis, UnknownKey]]:
     """The order ADR 0055 shipped: each draft's grounds first, then the facts
     only the critic named, each section in the order that completes the most
     findings, highest band first."""
@@ -115,7 +115,9 @@ def _completing(
 
 
 #: Every order compared, by name.
-POLICIES: Mapping[str, Callable[[FollowUpNeeds], list[tuple[Basis, UnknownKey]]]] = {
+POLICIES: Mapping[
+    str, Callable[[FollowUpNeeds], list[tuple[QuestionBasis, UnknownKey]]]
+] = {
     "shipped": follow_up_order,
     "completion-first": _completion_first,
 }

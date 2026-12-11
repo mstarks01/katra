@@ -39,14 +39,14 @@ from katra.open_facts import attribute_words, element_names, place_words
 from katra.system_model import SystemModel
 
 #: A missing control: the subject it is missing on, and the control.
-ControlKey = tuple[str, str]
+MissingControl = tuple[str, str]
 
 
 @dataclass(frozen=True)
 class Fix:
     """One missing control, and the confirmed findings that rest on it."""
 
-    key: ControlKey
+    key: MissingControl
     #: What a reader sees: the control to add, and where.
     label: str
     #: Every confirmed finding that rests on this control.
@@ -63,7 +63,7 @@ class Fix:
         }
 
 
-def missing_rows(assertions: AssertionCatalog | None) -> Mapping[str, ControlKey]:
+def missing_rows(assertions: AssertionCatalog | None) -> Mapping[str, MissingControl]:
     """Each row that states a control missing, by its ID: its subject and control."""
     if assertions is None:
         return {}
@@ -76,8 +76,8 @@ def missing_rows(assertions: AssertionCatalog | None) -> Mapping[str, ControlKey
 
 
 def missing_controls(
-    claim: Claim, rows: Mapping[str, ControlKey]
-) -> frozenset[ControlKey]:
+    claim: Claim, rows: Mapping[str, MissingControl]
+) -> frozenset[MissingControl]:
     """The controls a claim's grounds state are missing, each with its subject."""
     return frozenset(
         (ground.element_id, ground.attribute)
@@ -90,7 +90,7 @@ def missing_controls(
     )
 
 
-def label_of(key: ControlKey, names: Mapping[str, str], model: SystemModel) -> str:
+def label_of(key: MissingControl, names: Mapping[str, str], model: SystemModel) -> str:
     """The control to add, and where (:func:`~katra.open_facts.place_words`).
 
     A part of a question kind is named by the protection it asks for, because
@@ -112,8 +112,8 @@ def fixes(
 ) -> tuple[Fix, ...]:
     """Every missing control two or more confirmed findings rest on, most first."""
     rows = missing_rows(assertions)
-    rests: dict[ControlKey, list[str]] = defaultdict(list)
-    needs: dict[str, frozenset[ControlKey]] = {}
+    rests: dict[MissingControl, list[str]] = defaultdict(list)
+    needs: dict[str, frozenset[MissingControl]] = {}
     for claim in block.claims:
         if claim.verdict.status != "confirmed":
             continue
@@ -127,7 +127,7 @@ def fixes(
         key=lambda key: (-len(rests[key]), labels[key]),
     )
     rank = {key: position for position, key in enumerate(order)}
-    placed: dict[ControlKey, list[str]] = defaultdict(list)
+    placed: dict[MissingControl, list[str]] = defaultdict(list)
     for claim_id, keys in needs.items():
         grouped = [key for key in keys if key in rank]
         if grouped:

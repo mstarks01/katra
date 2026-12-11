@@ -9,18 +9,20 @@ const ANSWER_LIMITS = JSON.parse(document.getElementById("answer_limits").textCo
 // The answer that says the submitter does not know. The service writes
 // nothing for it, so the fact stays open.
 const DONT_KNOW = "unknown";
+// The words of the answer that says the submitter does not know.
+const DONT_KNOW_WORDS = "I don't know";
 // A count with its noun, and its verb where one follows: "1 finding waits",
 // "2 findings wait". Every page that loads this file words a count with it.
 const counted = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 // A fact answer as one line of text.
 const answerText = (answer) => (answer.facets
   ? Object.entries(answer.facets).map(([facet, value]) => `${facet}: ${value}`).join("; ")
-  : (answer.value === DONT_KNOW ? "I don't know" : answer.value));
+  : (answer.value === DONT_KNOW ? DONT_KNOW_WORDS : answer.value));
 // The answers a facet takes, from the service (fact_answers.FACET_ANSWERS),
 // each under its own words, and then the answer that leaves the facet open.
 const FACET_CHOICES = [
   ...JSON.parse(document.getElementById("facet_answers").textContent).map((answer) => [answer, answer]),
-  ["I don't know", DONT_KNOW],
+  [DONT_KNOW_WORDS, DONT_KNOW],
 ];
 // Whether an input offers "I don't know" where it starts from `before`. With
 // `reopen` false, a known value offers none: the service refuses an answer
@@ -86,7 +88,7 @@ const answerEditor = (q, { choices, prefill, reopen, changed = () => {} }) => {
     input.setAttribute("aria-label", q.label);
     input.append(optionOf("(leave unanswered)", ""));
     for (const { id, name } of choices) input.append(optionOf(name ? `${name} (${id})` : id, id));
-    if (dontKnowOffered) input.append(optionOf("I don't know", DONT_KNOW));
+    if (dontKnowOffered) input.append(optionOf(DONT_KNOW_WORDS, DONT_KNOW));
     input.addEventListener("change", changed);
     set = (next) => { input.value = next; };
     detail = answerDetail((prefill && prefill.detail) || "", q.label);
@@ -108,7 +110,7 @@ const answerEditor = (q, { choices, prefill, reopen, changed = () => {} }) => {
     const state = document.createElement("select");
     state.setAttribute("aria-label", q.label);
     state.append(optionOf("(leave unanswered)", ""), optionOf("There is none", "none"));
-    if (dontKnowOffered) state.append(optionOf("I don't know", DONT_KNOW));
+    if (dontKnowOffered) state.append(optionOf(DONT_KNOW_WORDS, DONT_KNOW));
     state.append(optionOf("A mechanism, in my own words:", "mechanism"));
     // The state is the answer: blank sends nothing, and the text is read
     // only under "mechanism". Typing a mechanism chooses it.
@@ -145,7 +147,7 @@ const answerEditor = (q, { choices, prefill, reopen, changed = () => {} }) => {
     });
     input.addEventListener("input", changed);
     const dontKnow = document.createElement("label");
-    dontKnow.append(box, " I don't know");
+    dontKnow.append(box, ` ${DONT_KNOW_WORDS}`);
     set = (next) => {
       input.value = next;
       box.checked = input.disabled = next === DONT_KNOW;

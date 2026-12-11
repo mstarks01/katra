@@ -2263,14 +2263,20 @@ def test_the_reading_editor_knows_each_value_of_a_reading():
     direction, each kind of a data flow end, each kind of an open end and
     each origin of :mod:`katra.readings`, and a value with no row throws when
     the editor mounts."""
-    from katra.readings import Direction, DrawnKind, ElementType, EndKind, Origin
+    from katra.readings import (
+        Direction,
+        DrawnKind,
+        ElementType,
+        EndKind,
+        ItemOrigin,
+    )
 
     tables = {
         "TYPES": ElementType,
         "DIRECTIONS": Direction,
         "ENDS": EndKind,
         "DRAWN": DrawnKind,
-        "ORIGINS": Origin,
+        "ORIGINS": ItemOrigin,
     }
     for table, values in tables.items():
         assert _table_keys("reading_editor.js", table) == set(get_args(values))
@@ -2407,7 +2413,7 @@ ANSWER_INPUT_MARKERS = (
     "FACET_CHOICES",
     '"There is none"',
     '"A mechanism, in my own words:"',
-    '" I don\'t know"',
+    "` ${DONT_KNOW_WORDS}`",
     "datalist",
     "offersDontKnow",
 )

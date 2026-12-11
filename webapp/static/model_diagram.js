@@ -12,10 +12,13 @@
 // drawing's.
 const modelDiagram = (() => {
   const SVG_NS = "http://www.w3.org/2000/svg";
-  const svg = (tag, attributes = {}, text = null) => {
+  // An SVG node with its attributes, and its children: nodes, or text that
+  // goes in as a text node. A null child adds nothing. The reading editor,
+  // and the report page draw their SVG with it.
+  const svg = (tag, attributes = {}, ...children) => {
     const node = document.createElementNS(SVG_NS, tag);
     Object.entries(attributes).forEach(([name, value]) => node.setAttribute(name, String(value)));
-    if (text != null) node.textContent = text;
+    node.append(...children.filter(child => child != null));
     return node;
   };
   // A label cut to `max` characters; the whole text is in the node's title.
@@ -481,5 +484,5 @@ const modelDiagram = (() => {
     return list;
   }
 
-  return { draw, legend, kindNouns, unplacedName };
+  return { draw, legend, kindNouns, unplacedName, svg };
 })();

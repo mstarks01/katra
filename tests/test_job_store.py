@@ -80,7 +80,13 @@ from katra.objects import (
     object_key,
 )
 from katra.owner_files import OwnerFile
-from katra.readings import DIRECT_READING_LIFETIME, DfdEnd, TypedDfd, new_reading_id
+from katra.readings import (
+    DIRECT_READING_LIFETIME,
+    DfdEnd,
+    Size,
+    TypedDfd,
+    new_reading_id,
+)
 from katra.report import SCHEMA_VERSION, NodeRun, TokenUsage
 from katra.sources import Source, text_digest
 from katra.sql_store import DATABASES, SqlJobStore
@@ -3058,14 +3064,17 @@ class TestOwnerFiles:
 
     def test_an_image_is_a_diagram_in_png(self):
         image = OwnerFile.create_image(
-            owner_id="alice", name="A", png=IMAGE_PNG, source_size=(4032, 3024)
+            owner_id="alice",
+            name="A",
+            png=IMAGE_PNG,
+            source_size=Size(width=4032, height=3024),
         )
         assert (image.kind, image.format, image.is_image) == (
             "diagram",
             "image/png",
             True,
         )
-        assert image.source_size == (4032, 3024)
+        assert image.source_size == Size(width=4032, height=3024)
         with pytest.raises(ValidationError, match="is not"):
             image.model_validate(image.model_dump() | {"kind": "transcript"})
         with pytest.raises(ValidationError, match="size of its upload"):

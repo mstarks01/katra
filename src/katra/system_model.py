@@ -1112,6 +1112,12 @@ class SystemModel(EmittedSystemModel):
         """
         return ModelIndex.of(self).get(element_id)
 
+    def attribute_value(self, element_id: str, attribute: str) -> object:
+        """The value that the element ``element_id`` holds on ``attribute``,
+        or ``None`` where the model holds no such element or the element no
+        such attribute."""
+        return getattr(self.get(element_id), attribute, None)
+
     def capability_facts(self) -> dict[str, CapabilityFact]:
         """What the statements say about each capability they name.
 

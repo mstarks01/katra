@@ -196,6 +196,9 @@ const formDiagrams = (() => {
     row.retry = retry;
     if (state === "missing") row.reading = null;
   };
+  // Mark a row failed from the service's state of its failed reading.
+  const setFailed = (row, body) =>
+    setState(row, "failed", refusalMessage(body) ?? "The service did not read this image.", body.retry === true);
 
   // ---- the state of each reading ----
 
@@ -205,7 +208,7 @@ const formDiagrams = (() => {
     if (asked.status === 404) setState(row, "missing");
     else if (asked.error) return;
     else if (asked.body.state === "unread" || asked.body.state === "reading") setState(row, asked.body.state);
-    else if (asked.body.state === "failed") setState(row, "failed", refusalMessage(asked.body) ?? "The service did not read this image.", asked.body.retry === true);
+    else if (asked.body.state === "failed") setFailed(row, asked.body);
     else {
       row.reading = asked.body;
       setState(row, asked.body.state === "confirmed" ? "confirmed" : "review");
@@ -221,7 +224,7 @@ const formDiagrams = (() => {
       const view = asked.body;
       const confirmed = view.readings.find((each) => each.state === "confirmed");
       const reading = confirmed || view.readings.find((each) => each.state === "draft");
-      if (!confirmed && view.state === "failed") setState(row, "failed", refusalMessage(view) ?? "The service did not read this image.", view.retry === true);
+      if (!confirmed && view.state === "failed") setFailed(row, view);
       else if (!confirmed && (view.state === "unread" || view.state === "reading")) setState(row, view.state);
       else {
         row.readingId = reading.id;

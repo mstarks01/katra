@@ -16,7 +16,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from functools import cache
 
-from katra.readings import DfdEnd, DfdFlow, DrawnKind, Origin, TypedDfd
+from katra.readings import DfdEnd, DfdFlow, DrawnKind, ItemOrigin, TypedDfd
 from katra.system_model import Element, Process, TrustBoundary, derive_element_id
 from katra.validation import ARROW_DIRECTIONS, READING_ARROWS, arrow_pairs
 
@@ -124,7 +124,7 @@ def _drawn_flows(read: TypedDfd, elements: Mapping[str, str]) -> list[_DrawnFlow
     return drawn
 
 
-def _origin(held: bool) -> Origin:
+def _origin(held: bool) -> ItemOrigin:
     return "read" if held else "added"
 
 

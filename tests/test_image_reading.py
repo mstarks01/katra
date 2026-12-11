@@ -11,6 +11,7 @@ import asyncio
 import dataclasses
 import json
 import math
+import struct
 import threading
 from collections.abc import AsyncGenerator, Callable
 from datetime import UTC, datetime, timedelta
@@ -34,7 +35,14 @@ from katra.image_requests import (
     image_request,
     reserved_tokens,
 )
-from katra.images import DecodedImage, ImageDecoderMissing, ImageRefusal
+from katra.images import (
+    LARGEST_SENT,
+    PNG_SIGNATURE,
+    DecodedImage,
+    ImageDecoderMissing,
+    ImageRefusal,
+    sent_bound,
+)
 from katra.jobs import JobRecord, UsageRow, check_bounds
 from katra.ladder import MAX_REASKS
 from katra.model_gate import SamplingRefused
@@ -49,8 +57,9 @@ from katra.readings import (
     RETRY_CAN_SUCCEED,
     ImageRead,
     ReadingRefusal,
+    ReadingRefusalCause,
     ReadingRow,
-    RefusalCause,
+    Size,
     is_reading_id,
     new_reading_id,
 )
@@ -60,12 +69,17 @@ from katra.sampling import TierSampling, load_sampling
 from katra.sources import Source
 from katra.vendors import VENDOR_NAMES, vendor_for
 from tests.factories import PROJECT_ROOT, declared_env, sample_selection
+from tests.image_checks import png_chunk
 from tests.memory_job_store import InMemoryJobStore
 
 SAMPLING = TierSampling(max_output_tokens=16_384)
 SELECTION = TierSelection(vendor="anthropic", model="claude-sonnet-5")
 PNG = b"\x89PNG\r\n\x1a\nnot-decoded-here"
-DECODED = DecodedImage(png=PNG, source_size=(3000, 1500), sent_size=(2576, 1288))
+DECODED = DecodedImage(
+    png=PNG,
+    source_size=Size(width=3000, height=1500),
+    sent_size=Size(width=2576, height=1288),
+)
 BUDGET = BudgetPolicy(
     window_seconds=3600,
     max_jobs_per_window=1,
@@ -150,7 +164,7 @@ class SilentModel(ScriptedModel):
 
 #: A model that fails each reading with the cause of its key: the causes
 #: that a model call gives.
-FAILING_MODELS: dict[RefusalCause, Callable[[], ScriptedModel]] = {
+FAILING_MODELS: dict[ReadingRefusalCause, Callable[[], ScriptedModel]] = {
     "no_dfd": lambda: scripted({"outcome": "no_dfd", "reason": "unreadable"}),
     "refused": lambda: scripted(error=RefusedCompletionError("stopped", "", "cyber")),
     "truncated": lambda: scripted(error=TruncatedCompletionError("cut", "{")),
@@ -209,9 +223,16 @@ class ReadingStore(InMemoryJobStore):
         self.readings.append(row)
 
 
-def _read(model: BaseLlm, store, *, selection=SELECTION, budget=BUDGET):
+def _read(
+    model: BaseLlm,
+    store,
+    *,
+    selection=SELECTION,
+    budget=BUDGET,
+    data=b"the uploaded bytes",
+):
     return read_image(
-        b"the uploaded bytes",
+        data,
         reading_id=new_reading_id(),
         owner_id="owner-1",
         owner_file_id=None,
@@ -223,8 +244,23 @@ def _read(model: BaseLlm, store, *, selection=SELECTION, budget=BUDGET):
     )
 
 
-def run(model: BaseLlm, store, *, selection: TierSelection = SELECTION, budget=BUDGET):
-    return asyncio.run(_read(model, store, selection=selection, budget=budget))
+def run(
+    model: BaseLlm,
+    store,
+    *,
+    selection: TierSelection = SELECTION,
+    budget=BUDGET,
+    data=b"the uploaded bytes",
+):
+    return asyncio.run(
+        _read(model, store, selection=selection, budget=budget, data=data)
+    )
+
+
+def png_header(width: int, height: int) -> bytes:
+    """The first bytes of a PNG whose ``IHDR`` chunk states ``width`` and
+    ``height``."""
+    return PNG_SIGNATURE + png_chunk(b"IHDR", struct.pack(">II", width, height))
 
 
 def usage_of(store) -> list[UsageRow]:
@@ -361,7 +397,7 @@ class TestTheTokenTable:
         assert IMAGE_TOKENS[vendor](*size) == tokens
 
     def test_the_reservation_holds_the_image_the_text_and_the_output_bound(self):
-        tokens = reserved_tokens("anthropic", 16_384)
+        tokens = reserved_tokens("anthropic", 16_384, LARGEST_SENT)
 
         assert tokens > IMAGE_TOKENS["anthropic"](2576, 2576) + 16_384
 
@@ -369,11 +405,11 @@ class TestTheTokenTable:
         """A re-ask sends the image and the first answer again, so the
         reservation is the first call and each re-ask that the adapter can
         make."""
-        first = call_tokens("anthropic", 16_384, 0)
-        again = call_tokens("anthropic", 16_384, 1)
+        first = call_tokens("anthropic", 16_384, 0, LARGEST_SENT)
+        again = call_tokens("anthropic", 16_384, 1, LARGEST_SENT)
 
         assert MAX_REASKS == 1
-        assert reserved_tokens("anthropic", 16_384) == first + again
+        assert reserved_tokens("anthropic", 16_384, LARGEST_SENT) == first + again
         assert again >= first + 16_384 + tokens_of(REASK_ERRORS_MAX_BYTES)
 
     def test_a_real_re_ask_at_the_limits_fits_its_call_estimate(self):
@@ -406,7 +442,7 @@ class TestTheTokenTable:
         )
         sent = IMAGE_TOKENS["anthropic"](2576, 2576) + tokens_of(text_bytes) + bound
 
-        assert sent <= call_tokens("anthropic", bound, 1)
+        assert sent <= call_tokens("anthropic", bound, 1, LARGEST_SENT)
 
     def test_a_row_that_serves_several_families_takes_the_largest_rule(self):
         for vendor in ("bedrock", "openrouter", "vertex"):
@@ -439,8 +475,33 @@ class TestTheReading:
         (usage,) = usage_of(store)
         assert is_reading_id(usage.job_id)
         assert usage.reserved_tokens == row.reserved_tokens
-        assert row.reserved_tokens == reserved_tokens("anthropic", 16_384)
+        assert row.reserved_tokens == reserved_tokens("anthropic", 16_384, LARGEST_SENT)
         assert (usage.measured_tokens, usage.status) == (9_000, "completed")
+
+    def test_a_reading_reserves_for_the_size_of_its_stored_png(self, decode, store):
+        """The stored PNG is the decoder's output, so its header states the
+        size that each call sends, the first one and each re-ask."""
+        run(scripted(), store, data=png_header(2576, 2576))
+        run(scripted(), store, data=png_header(400, 300))
+
+        large, small = usage_of(store)
+        image = IMAGE_TOKENS["anthropic"]
+        assert large.reserved_tokens - small.reserved_tokens == (MAX_REASKS + 1) * (
+            image(2576, 2576) - image(400, 300)
+        )
+
+    @pytest.mark.parametrize(
+        ("png", "bound"),
+        [
+            (png_header(400, 300), Size(width=400, height=300)),
+            (png_header(9_000, 300), Size(width=2_576, height=300)),
+            (b"not a PNG", LARGEST_SENT),
+            (png_header(400, 300)[:20], LARGEST_SENT),
+        ],
+        ids=["stated", "an edge past the bound", "no PNG", "a cut header"],
+    )
+    def test_the_sent_bound_of_each_shape_of_a_stored_png(self, png, bound):
+        assert sent_bound(png) == bound
 
     def test_an_image_with_no_dfd_gives_its_reason_and_writes_no_row(
         self, decode, store
@@ -705,7 +766,9 @@ class TestARefusalFailsTheReading:
         """The tokens of a failed reading leave less for the next one."""
         tight = BUDGET.model_copy(
             update={
-                "max_tokens_per_window": 2 * reserved_tokens("anthropic", 16_384) - 1
+                "max_tokens_per_window": 2
+                * reserved_tokens("anthropic", 16_384, LARGEST_SENT)
+                - 1
             }
         )
         failing = scripted(error=ValueError("down"))
@@ -805,7 +868,7 @@ class TestTheModelRow:
 class TestTheRetryRule:
     def test_each_cause_has_one_retry_answer(self):
         """The retry table answers for each cause of the closed set."""
-        assert set(RETRY_CAN_SUCCEED) == set(get_args(RefusalCause))
+        assert set(RETRY_CAN_SUCCEED) == set(get_args(ReadingRefusalCause))
 
     def test_a_retry_runs_only_where_it_can_give_another_outcome(self):
         """A second reading may run after a busy decoder, a failed call or an
