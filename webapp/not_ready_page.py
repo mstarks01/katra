@@ -71,8 +71,9 @@ async def not_ready(cell: Cell, request: Request) -> Response:
     ``503`` with the reason ``not-ready``, and its message names the error
     only for a caller whose role holds ``settings.read``. A page is a
     route whose response class is HTML. The plain page and the plain
-    message name no vendor, no variable and no error. :func:`ready` and a
-    route that finds the cell empty at its read both answer with it."""
+    message name no vendor, no variable and no error. The ``ready``
+    dependency of :func:`~webapp.main.create_app` and a route that finds the
+    cell empty at its read both answer with it."""
     permissions = held(caller_of(request).role)
     reads_settings = "settings.read" in permissions
     new_install = cell.shape() == "no_vendor"
