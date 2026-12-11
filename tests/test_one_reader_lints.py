@@ -5037,10 +5037,6 @@ _PRODUCT_NAME = re.compile(r"\bKatra\b")
 #: page text, by its site: the file and the function, or the constant that a
 #: module-level assignment names. The reason says why it is not page text.
 PRODUCT_NAME_SITES: dict[Site, str] = {
-    ("src/katra/audit.py", "PRODUCT"): (
-        "the product and service name of each OCSF audit line, which ticket"
-        " #2726 gives the display name"
-    ),
     ("src/katra/brand.py", "DEFAULT_NAME"): (
         "the display name where the deployment sets none, which each page"
         " reads through the Brand"

@@ -41,7 +41,11 @@ Logging and Splunk read with no setup.
 > **Amended by [#2726](https://github.com/mstarks01/katra/issues/2726).**
 > Each line that is not an audit line also carries `service`, after
 > `severity`. It holds the display name of the deployment's **Brand**, and
-> `logger` keeps the Python module path.
+> `logger` keeps the Python module path. An audit line names the Brand as
+> its product and vendor (`metadata.product`) and as the service. A rename
+> changes these fields on each new audit line, so a log system rule that
+> filters on `metadata.product.name` must change with it. A line that the log
+> system already holds keeps the old name.
 
 The row holds the service's own fields, and no log format decides them. A
 table of encoders, keyed by format name, turns a row into a line, and it has
