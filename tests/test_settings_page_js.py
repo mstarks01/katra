@@ -95,6 +95,7 @@ def _run(body: str, page: str = "{}") -> None:
             str(SETTINGS_SCRIPT.with_name("passkey.js")),
             str(SETTINGS_SCRIPT.with_name("recent_login.js")),
             str(SETTINGS_SCRIPT.with_name("leave_guard.js")),
+            str(SETTINGS_SCRIPT.with_name("save_flow.js")),
             str(SETTINGS_SCRIPT),
         ],
         capture_output=True,

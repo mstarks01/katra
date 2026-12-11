@@ -35,14 +35,8 @@ let warnings = [];
 // The disclosures that the person opened, by the id of their part, so a new
 // draw keeps them open.
 const openParts = new Set();
-// The message of a refused setting whose refusal has no message.
-const INVALID_SETTING = "A setting is not valid.";
 // The source of an override that the model tier file sets.
 const TIER_FILE_OVERRIDE = "The model tier file sets this override.";
-// The label of the save button when no save runs.
-const SAVE_LABEL = "Check and save";
-// The message where a request got no answer from the app.
-const NO_APP_ANSWER = "The app did not answer. Check that it runs, then try again.";
 
 const hint = (...text) => h("small", { class: "hint" }, ...text);
 const rowOf = (key) => SETTINGS.rows.find((row) => row.key === key);
@@ -750,7 +744,7 @@ function accessRow(vendor) {
         ? { result: body.result, text: words, remedy: nonEmptyText(body.remedy), command: nonEmptyText(body.command) }
         : { result: "refused", text: words ?? UNEXPECTED_ANSWER };
     } catch {
-      answer = { result: "refused", text: NO_APP_ANSWER };
+      answer = { result: "refused", text: saveFlow.NO_APP_ANSWER };
     }
     accessResults.set(vendor, answer);
     result.replaceChildren(...accessWords(answer));
@@ -1071,7 +1065,7 @@ function breachLines(breaches) {
 
 // The lines that a refusal shows on its row.
 const rowLines = (entry) =>
-  Array.isArray(entry.breaches) && entry.breaches.length ? breachLines(entry.breaches) : [refusalMessage(entry) ?? INVALID_SETTING];
+  Array.isArray(entry.breaches) && entry.breaches.length ? breachLines(entry.breaches) : [refusalMessage(entry) ?? saveFlow.INVALID_SETTING];
 
 // The keys of the rows that show an error, in the order of the last draw,
 // which gives each drawn row a state line.
@@ -1081,24 +1075,16 @@ const errorRows = () => [...stateLines.keys()].filter((key) => rowErrors.has(key
 // counts those rows and links to the first. A refusal with no row shows in
 // full.
 function showErrors(errors) {
-  const box = document.getElementById("save-errors");
-  const rowless = errors.filter((entry) => !rowErrors.has(entry.key));
   const rows = errorRows();
   const fix = rows.length
     ? h("p", {}, rows.length === 1 ? "Fix 1 row: " : `Fix ${rows.length} rows. The first: `, h("a", { href: `#${anchorOf(rows[0])}` }, rowOf(rows[0]).label), ".")
     : null;
-  const listed = rowless.length ? h("ul", {}, rowless.map((entry) => h("li", {}, refusalMessage(entry) ?? INVALID_SETTING))) : null;
-  box.replaceChildren(...[h("b", {}, "The settings were not saved."), fix, listed].filter(Boolean));
-  box.hidden = false;
-  document.getElementById("save-bar").hidden = false;
+  saveFlow.showErrors("The settings were not saved.", errors.filter((entry) => !rowErrors.has(entry.key)), fix);
 }
 
 // The refusal of a check or a save: each error that names a shown row lands
 // on that row, and the box lists the rest.
-function showRefusal(response, payload) {
-  const errors = Array.isArray(payload?.errors) && payload.errors.length
-    ? payload.errors
-    : [{ message: refusalMessage(payload) ?? `The save failed with status ${response.status}.` }];
+function showRefusal(errors) {
   for (const entry of errors) {
     const row = typeof entry.key === "string" ? rowOf(entry.key) : null;
     if (row && visible(row)) rowErrors.set(entry.key, [...(rowErrors.get(entry.key) ?? []), ...rowLines(entry)]);
@@ -1121,39 +1107,17 @@ function changeText(row, value, keyChange) {
   return `${row.label}: ${valueText(row, row.value)} → ${valueText(row, value === null ? row.shipped : value)}`;
 }
 
-// The confirmation of a save that the check passed: each change with its old
-// and its new value, and beside it the effect that the check found; then each
-// stored key that the save deletes, which the person ticks before the save
-// runs. The page states only the effects in the answer of the check; the
-// words of "uncertified" come with the answer of the check.
-function confirmSave(sentChanges, sentRemovals, checked) {
+// The changes of the confirmation of a save that the check passed: each
+// change with its old and its new value, and beside it the effect that the
+// check found. The page states only the effects in the answer of the check;
+// the words of "uncertified" come with the answer of the check.
+function confirmItems(sentChanges, sentRemovals, checked) {
   const uncertified = new Set(checked.uncertified);
   const items = [...sentChanges].map(([key, value]) => [key, changeText(rowOf(key), value, checked.key_changes[key])])
     .filter(([, text]) => text !== null)
     .map(([key, text]) => h("li", {}, text, uncertified.has(key) ? h("small", { class: "hint effect" }, checked.uncertified_note) : null));
   for (const key of sentRemovals) items.push(h("li", {}, "Remove the line ", h("code", {}, key)));
-  const deletes = checked.deletions.length > 0;
-  return confirmAction({
-    title: items.length === 1 ? "Save 1 change?" : `Save ${items.length} changes?`,
-    body: "Each change shows its value now and its value after the save.",
-    details: [h("ul", { class: "save-changes-list" }, items),
-      deletes ? h("ul", { class: "save-deletions" }, checked.deletions.map((item) => h("li", { class: "warning" }, item.words))) : null].filter(Boolean),
-    checks: checked.deletions.map((item) => `Delete the saved ${item.label}`),
-    final: deletes ? "You cannot undo the deletion of a key." : "",
-    action: deletes ? "Save and delete" : "Save",
-    danger: deletes,
-  });
-}
-
-// Post `body` to `url` as JSON. Null where the app did not answer, after the
-// box says so.
-async function post(url, body) {
-  try {
-    return await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  } catch {
-    showErrors([{ message: NO_APP_ANSWER }]);
-    return null;
-  }
+  return items;
 }
 
 // The words of a save that passed. A save that starts the engine links to
@@ -1193,51 +1157,33 @@ async function save() {
     showErrors(numericErrors);
     return;
   }
-  saving = true;
   const layout = document.getElementById("settings-sections");
   const unknown = document.getElementById("unknown-lines");
-  layout.inert = true;
-  unknown.inert = true;
-  layout.setAttribute("aria-busy", "true");
-  const button = document.getElementById("save-changes");
-  button.textContent = "Checking…";
-  panel();
-  document.getElementById("save-errors").hidden = true;
-  document.getElementById("save-status").hidden = true;
-  rowErrors.clear();
-  let cancelled = false;
-  try {
-    // The logo goes in its own field: the base64 of the file, or null for
-    // the default icon (webapp/settings_save.py).
-    const body = { revision: SETTINGS.revision, changes: Object.fromEntries([...sentChanges].filter(([key]) => !rowOf(key).image)), remove: [...sentRemovals] };
-    for (const [key, value] of sentChanges) if (rowOf(key).image) body.logo = value === null ? null : logoUpload;
-    const checkResponse = await post("/settings/check", body);
-    if (!checkResponse || await recentLogin.refused(checkResponse, save)) return;
-    const checked = await jsonOf(checkResponse);
-    if (!checkResponse.ok) {
-      showRefusal(checkResponse, checked);
-      return;
-    }
-    if (!Array.isArray(checked?.uncertified) || !Array.isArray(checked?.deletions) || typeof checked?.key_changes !== "object" || checked.key_changes === null) {
-      showErrors([{ message: "The page could not read the answer of the check. Try again." }]);
-      return;
-    }
-    button.textContent = SAVE_LABEL;
-    if (!(await confirmSave(sentChanges, sentRemovals, checked))) {
-      cancelled = true;
-      return;
-    }
-    button.textContent = "Saving…";
-    // The save sends the change set that the confirmation showed, and names
-    // each key that the person confirmed it deletes.
-    const response = await post("/settings", { ...body, confirmed_deletions: checked.deletions.map((item) => item.variable) });
-    if (!response || await recentLogin.refused(response, save)) return;
-    const payload = await jsonOf(response);
-    if (response.ok && !payload) {
-      showErrors([{ message: "The page could not read the answer of the app. Reload the page to see whether the save landed." }]);
-      return;
-    }
-    if (response.ok) {
+  // The logo goes in its own field: the base64 of the file, or null for the
+  // default icon (webapp/settings_save.py).
+  const body = { revision: SETTINGS.revision, changes: Object.fromEntries([...sentChanges].filter(([key]) => !rowOf(key).image)), remove: [...sentRemovals] };
+  for (const [key, value] of sentChanges) if (rowOf(key).image) body.logo = value === null ? null : logoUpload;
+  await saveFlow.run({
+    button: document.getElementById("save-changes"),
+    busy: (on) => {
+      saving = on;
+      layout.inert = on;
+      unknown.inert = on;
+      if (on) layout.setAttribute("aria-busy", "true");
+      else layout.removeAttribute("aria-busy");
+      panel();
+      if (!on) return;
+      document.getElementById("save-errors").hidden = true;
+      document.getElementById("save-status").hidden = true;
+      rowErrors.clear();
+    },
+    checkUrl: "/settings/check",
+    saveUrl: "/settings",
+    body,
+    readsCheck: (checked) => Array.isArray(checked.uncertified) && typeof checked.key_changes === "object" && checked.key_changes !== null,
+    items: (checked) => confirmItems(sentChanges, sentRemovals, checked),
+    readsSave: (payload) => typeof payload?.settings === "object" && payload.settings !== null,
+    saved: (payload) => {
       const started = SETTINGS.engine !== "ready" && payload.settings.engine === "ready";
       SETTINGS = payload.settings;
       chosenOverrides.clear();
@@ -1247,19 +1193,10 @@ async function save() {
       invalidNumbers.clear();
       render();
       showSaved(started);
-      return;
-    }
-    showRefusal(response, payload);
-  } finally {
-    saving = false;
-    layout.inert = false;
-    unknown.inert = false;
-    layout.removeAttribute("aria-busy");
-    button.textContent = SAVE_LABEL;
-    panel();
-    // A cancelled confirmation gives the focus back to the button that opened it.
-    if (cancelled) button.focus();
-  }
+    },
+    refused: showRefusal,
+    again: save,
+  });
 }
 
 function discard() {
@@ -1294,7 +1231,7 @@ function resetBox() {
         body: JSON.stringify({ confirm: input.value }),
       });
     } catch {
-      said.textContent = NO_APP_ANSWER;
+      said.textContent = saveFlow.NO_APP_ANSWER;
       button.disabled = false;
       return;
     }

@@ -5,8 +5,6 @@
 // /frameworks writes all of them or none. Each value that the server sends
 // reaches the page as a text node, never as markup.
 (() => {
-  // The label of the save button when no save runs.
-  const SAVE_LABEL = "Check and save";
   let data = null;
   // Each unsaved change, by framework name: the new carried state, and the
   // new audience ({teams, accounts}) or null for "Every account".
@@ -203,95 +201,46 @@
     panel();
   }
 
-  // The messages of a refused check or save.
-  function showErrors(payload, status) {
-    const messages = Array.isArray(payload?.errors) && payload.errors.length
-      ? payload.errors.map((entry) => refusalMessage(entry) ?? "A change is not valid.")
-      : [refusalMessage(payload) ?? `The save failed with status ${status}.`];
-    el("save-errors").replaceChildren(h("b", {}, "The frameworks were not saved."), h("ul", {}, messages.map((text) => h("li", {}, text))));
-    el("save-errors").hidden = false;
-    el("save-bar").hidden = false;
-  }
-
-  // The confirmation of a save that the check passed: each change with its
-  // value now and after the save. The check gives the audience now of each
-  // restriction; then each stored key that the save deletes, which the
-  // person ticks before the save runs.
-  function confirmSave(checked) {
-    const items = [
-      ...[...carriedChanges].map(([name, on]) => `${nameOf(name)}: ${carriedWord(!on)} → ${carriedWord(on)}`),
-      ...checked.restrictions.map((entry) => `${nameOf(entry.framework)}: ${restrictionWords(entry.before)} → ${restrictionWords(entry.after)}`),
-    ].map((text) => h("li", {}, text));
-    const deletes = checked.deletions.length > 0;
-    return confirmAction({
-      title: items.length === 1 ? "Save 1 change?" : `Save ${items.length} changes?`,
-      body: "Each change shows its value now and its value after the save. The changes save together, or none of them saves.",
-      details: [h("ul", { class: "save-changes-list" }, items),
-        deletes ? h("ul", {}, checked.deletions.map((item) => h("li", { class: "warning" }, item.words))) : null].filter(Boolean),
-      checks: checked.deletions.map((item) => `Delete the saved ${item.label}`),
-      final: deletes ? "You cannot undo the deletion of a key." : "",
-      action: deletes ? "Save and delete" : "Save",
-      danger: deletes,
-    });
-  }
-
-  async function post(url, body) {
-    try {
-      return await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-    } catch {
-      showErrors({ message: "The app did not answer. Check that it runs, then try again." });
-      return null;
-    }
-  }
+  // The changes of the confirmation of a save that the check passed: each
+  // change with its value now and after the save. The check gives the
+  // audience now of each restriction.
+  const confirmItems = (checked) => [
+    ...[...carriedChanges].map(([name, on]) => `${nameOf(name)}: ${carriedWord(!on)} → ${carriedWord(on)}`),
+    ...checked.restrictions.map((entry) => `${nameOf(entry.framework)}: ${restrictionWords(entry.before)} → ${restrictionWords(entry.after)}`),
+  ].map((text) => h("li", {}, text));
 
   async function save() {
     if (saving || !unsavedCount()) return;
-    saving = true;
-    const button = el("save-changes");
-    button.textContent = "Checking…";
-    el("frameworks").inert = true;
-    el("save-errors").hidden = true;
-    panel();
-    let cancelled = false;
-    try {
-      const body = { revision: data.revision, restrictions: Object.fromEntries(restrictionChanges), confirmed_deletions: [] };
-      if (carriedChanges.size) body.carried = data.frameworks.map((framework) => framework.name).filter(carried);
-      const checkResponse = await post("/frameworks/check", body);
-      if (!checkResponse || await recentLogin.refused(checkResponse, save)) return;
-      const checked = await jsonOf(checkResponse);
-      if (!checkResponse.ok) {
-        showErrors(checked, checkResponse.status);
-        return;
-      }
-      if (!Array.isArray(checked?.restrictions) || !Array.isArray(checked?.deletions)) {
-        showErrors({ message: "The page could not read the answer of the check. Try again." });
-        return;
-      }
-      button.textContent = SAVE_LABEL;
-      if (!(await confirmSave(checked))) {
-        cancelled = true;
-        return;
-      }
-      button.textContent = "Saving…";
-      const response = await post("/frameworks", { ...body, confirmed_deletions: checked.deletions.map((item) => item.variable) });
-      if (!response || await recentLogin.refused(response, save)) return;
-      const payload = await jsonOf(response);
-      if (!response.ok || !payload?.frameworks) {
-        showErrors(payload ?? { message: "The page could not read the answer of the app. Reload the page to see whether the save landed." }, response.status);
-        return;
-      }
-      data = payload.frameworks;
-      carriedChanges.clear();
-      restrictionChanges.clear();
-      el("save-status").textContent = "Saved. A change applies when a run starts.";
-      el("save-status").hidden = false;
-    } finally {
-      saving = false;
-      el("frameworks").inert = false;
-      button.textContent = SAVE_LABEL;
-      draw();
-      if (cancelled) el("save-changes").focus();
-    }
+    const body = { revision: data.revision, restrictions: Object.fromEntries(restrictionChanges), confirmed_deletions: [] };
+    if (carriedChanges.size) body.carried = data.frameworks.map((framework) => framework.name).filter(carried);
+    await saveFlow.run({
+      button: el("save-changes"),
+      busy: (on) => {
+        saving = on;
+        el("frameworks").inert = on;
+        if (on) {
+          el("save-errors").hidden = true;
+          panel();
+        } else {
+          draw();
+        }
+      },
+      checkUrl: "/frameworks/check",
+      saveUrl: "/frameworks",
+      body,
+      readsCheck: (checked) => Array.isArray(checked.restrictions),
+      items: confirmItems,
+      readsSave: (payload) => typeof payload?.frameworks === "object" && payload.frameworks !== null,
+      saved: (payload) => {
+        data = payload.frameworks;
+        carriedChanges.clear();
+        restrictionChanges.clear();
+        el("save-status").textContent = "Saved. A change applies when a run starts.";
+        el("save-status").hidden = false;
+      },
+      refused: (errors) => saveFlow.showErrors("The frameworks were not saved.", errors),
+      again: save,
+    });
   }
 
   function discard() {

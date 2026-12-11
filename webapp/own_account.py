@@ -80,6 +80,7 @@ def _own_page(template: str, script: str) -> Callable[[Request], Awaitable[Respo
                         "passkey.js",
                         "recent_login.js",
                         "confirm_dialog.js",
+                        "save_flow.js",
                         script,
                     ),
                     workspace_style=WORKSPACE_STYLE,

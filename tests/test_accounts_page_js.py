@@ -105,6 +105,7 @@ def _run(body: str, search: str = "") -> None:
             str(STATIC / "passkey.js"),
             str(STATIC / "recent_login.js"),
             str(STATIC / "leave_guard.js"),
+            str(STATIC / "save_flow.js"),
             str(STATIC / "accounts.js"),
         ],
         capture_output=True,
