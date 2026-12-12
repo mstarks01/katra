@@ -37,6 +37,7 @@ import re
 from collections.abc import Iterable
 from pathlib import Path
 from types import FunctionType
+from typing import NamedTuple
 
 import pytest
 
@@ -598,17 +599,27 @@ def script_strings(source: str) -> list[tuple[int, str]]:
     return [line for start, end in texts for line in _numbered(source, start, end)]
 
 
-def script_literals(source: str) -> list[str]:
-    """Each string and template literal in one script, whole, in source order.
+class ScriptLiteral(NamedTuple):
+    """One string or template literal of a script."""
 
-    A template gives its source between the backticks, each ``${...}`` in it.
-    """
+    #: The source between the quotes, each ``${...}`` of a template in it.
+    source: str
+    #: The text of the literal itself: a template without its ``${...}``.
+    text: str
+
+
+def script_literals(source: str) -> list[ScriptLiteral]:
+    """Each string and template literal in one script, whole, in source order."""
     _, literals = _lexed(source)
-    return [source[start:end] for start, end in sorted(literals)]
+    return [
+        ScriptLiteral(source[start:end], text) for start, end, text in sorted(literals)
+    ]
 
 
-def _lexed(source: str) -> tuple[list[tuple[int, int]], list[tuple[int, int]]]:
-    """The spans of the literal text and the spans of the whole literals.
+def _lexed(
+    source: str,
+) -> tuple[list[tuple[int, int]], list[tuple[int, int, str]]]:
+    """The spans of the literal text, and the span and the text of each literal.
 
     A small lexer, so the scan needs no JavaScript parser. It skips ``//`` and
     ``/* */`` comments and regular expressions, and it reads the code inside a
@@ -616,9 +627,9 @@ def _lexed(source: str) -> tuple[list[tuple[int, int]], list[tuple[int, int]]]:
     ``ValueError``, so a shape it does not know fails the lint loudly.
     """
     texts: list[tuple[int, int]] = []
-    literals: list[tuple[int, int]] = []
+    literals: list[tuple[int, int, str]] = []
     holes: list[int] = []  # the brace depth inside each open ``${``
-    templates: list[int] = []  # the start of each open template
+    templates: list[tuple[int, list[str]]] = []  # each open template: start, text
     previous = ""
     index = 0
 
@@ -633,8 +644,10 @@ def _lexed(source: str) -> tuple[list[tuple[int, int]], list[tuple[int, int]]]:
                 )
             index += 2 if source[index] == "\\" else 1
         texts.append((start, index))
+        templates[-1][1].append(source[start:index])
         if source[index] == "`":
-            literals.append((templates.pop(), index))
+            opened, pieces = templates.pop()
+            literals.append((opened, index, "".join(pieces)))
             previous = "string"
             return index + 1
         holes.append(0)
@@ -659,10 +672,10 @@ def _lexed(source: str) -> tuple[list[tuple[int, int]], list[tuple[int, int]]]:
         elif char in "'\"":
             end = _closing(source, index, char)
             texts.append((index + 1, end))
-            literals.append((index + 1, end))
+            literals.append((index + 1, end, source[index + 1 : end]))
             index, previous = end + 1, "string"
         elif char == "`":
-            templates.append(index + 1)
+            templates.append((index + 1, []))
             index = template_text(index + 1)
         elif char == "/" and regex_may_open:
             index, previous = _closing(source, index, "/") + 1, "regex"
@@ -1327,11 +1340,14 @@ def test_the_script_lexer_gives_each_template_whole():
 
     assert literals[2:5] == [
         (
-            'before ${double.replace(/\'/, "inner")} after\n'
-            "second line ${ { key: `nested` }.key }"
+            (
+                'before ${double.replace(/\'/, "inner")} after\n'
+                "second line ${ { key: `nested` }.key }"
+            ),
+            "before  after\nsecond line ",
         ),
-        "inner",
-        "nested",
+        ("inner", "inner"),
+        ("nested", "nested"),
     ]
 
 

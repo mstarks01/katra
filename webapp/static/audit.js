@@ -4,6 +4,9 @@
 // the server sends, and each value of the URL, reaches the page as a text
 // node, never as markup.
 (() => {
+  // The messages where the page could not read the records or check the chain.
+  const recordsNotRead = () => `${brandName()} could not read the records.`;
+  const chainNotChecked = () => `${brandName()} could not check the chain.`;
 
   // The event filter: one group of options for each subject, in the order
   // that the server sends.
@@ -101,12 +104,12 @@
     el("audit-export").href = `/audit/export.jsonl${filter ? `?${filter}` : ""}`;
     const answer = await fetch(`/audit/records${filter ? `?${filter}` : ""}`);
     if (!answer.ok) {
-      show("audit-problem", await messageOf(answer, `${brandName()} could not read the records.`));
+      show("audit-problem", await messageOf(answer, recordsNotRead()));
       return;
     }
     const data = await jsonOf(answer);
     if (!data) {
-      show("audit-problem", `${brandName()} could not read the records.`);
+      show("audit-problem", recordsNotRead());
       return;
     }
     show("audit-problem", "");
@@ -136,12 +139,12 @@
     try {
       const answer = await fetch("/audit/check", {method: "POST"});
       if (!answer.ok) {
-        show("audit-problem", await messageOf(answer, `${brandName()} could not check the chain.`));
+        show("audit-problem", await messageOf(answer, chainNotChecked()));
         return;
       }
       const data = await jsonOf(answer);
       if (!data) {
-        show("audit-problem", `${brandName()} could not check the chain.`);
+        show("audit-problem", chainNotChecked());
         return;
       }
       const broken = data.broken_at;

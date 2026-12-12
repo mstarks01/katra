@@ -11,6 +11,8 @@ const NOT_SET = "Not set";
 const OVERRIDE_CHOICE = "An override";
 // The lead of a stored line that a save removes.
 const REMOVE_THE_LINE = "Remove the line ";
+// The placeholder of a field that shows an example value.
+const exampleText = (row) => `e.g. ${row.example}`;
 
 let SETTINGS = JSON.parse(document.getElementById("settings").textContent);
 
@@ -164,7 +166,7 @@ function changeAndDraw(row, value) {
 }
 
 function textControl(row) {
-  const placeholder = row.example ? `e.g. ${row.example}` : NOT_SET;
+  const placeholder = row.example ? exampleText(row) : NOT_SET;
   const attrs = {
     type: "text", id: `field-${idOf(row.key)}`, "aria-label": row.label, value: pending(row) ?? "", placeholder,
     maxlength: String(row.max_chars ?? SETTINGS.value_chars),
@@ -243,7 +245,7 @@ function numberControl(row) {
   if (row.min != null) attrs.min = String(row.min);
   if (row.max != null) attrs.max = String(row.max);
   if (row.unset) attrs.placeholder = afterReset(row) ?? row.unset;
-  else if (row.example) attrs.placeholder = `e.g. ${row.example}`;
+  else if (row.example) attrs.placeholder = exampleText(row);
   const input = h("input", attrs);
   const note = h("small", { class: "field-error", id: `error-${id}` });
   note.hidden = true;

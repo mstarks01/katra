@@ -6,12 +6,12 @@
 // reaches the page as a text node, never as markup.
 (() => {
   let data = null;
-  // Each unsaved change, by framework name: the new carried state, and the
-  // new audience ({teams, accounts}) or null for "Every account".
   // The audience that lets every account run a framework.
   const EVERY_ACCOUNT = "Every account";
   // A Team as an entry of an audience.
   const teamEntry = (id) => `Team ${teamName(id)}`;
+  // Each unsaved change, by framework name: the new carried state, and the
+  // new audience ({teams, accounts}) or null for "Every account".
   const carriedChanges = new Map();
   const restrictionChanges = new Map();
   let saving = false;

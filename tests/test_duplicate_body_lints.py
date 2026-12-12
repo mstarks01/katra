@@ -24,6 +24,7 @@ scripts is at the end of this module.
 from __future__ import annotations
 
 import ast
+import re
 from collections import Counter, defaultdict
 
 import pytest
@@ -133,24 +134,45 @@ CLIENT_SCRIPTS = [
 ]
 
 
-def is_person_text(text: str) -> bool:
-    """Whether a literal reads as a text for a person: it starts with a capital
-    letter and holds a space.
+#: A word that a space ends: a letter and then a space.
+_WORD_AND_SPACE = re.compile(r"[^\W\d_] ")
 
-    A CSS class list, an element ID, a URL, an HTTP method and a header name
-    each lack one of the two. A lowercase fragment, such as the noun of a
-    count, is not read, because a class list such as ``"tag warn"`` has the
-    same shape.
+#: The characters of a CSS class list: lowercase letters, digits, ``-``, ``_``
+#: and white space.
+_CLASS_LIST = re.compile(r"[a-z0-9_\s-]*")
+
+#: A backslash before a quote, which two spellings of one text may differ by.
+_ESCAPED_QUOTE = re.compile(r"\\(['\"`])")
+
+
+def is_person_text(text: str) -> bool:
+    """Whether the text of a literal reads as a text for a person.
+
+    The text, without the ``${...}`` of a template, holds a letter and then a
+    space, and it holds a character that a CSS class list does not hold. An
+    element ID, a URL, an HTTP method and a header name hold no space. A CSS
+    selector and a media query put punctuation before each space, as in
+    ``".box, .fill"`` and ``"(prefers-color-scheme: dark)"``.
+
+    Two shapes are not read. An all-lowercase text such as the noun of a count,
+    ``"questions are"``, has the shape of a class list such as ``"tag warn"``.
+    A text with punctuation before each space, such as ``e.g. ${row.example}``,
+    has the shape of a selector.
     """
-    return text[:1].isupper() and " " in text
+    return bool(_WORD_AND_SPACE.search(text)) and not _CLASS_LIST.fullmatch(text)
 
 
 def repeated_texts(source: str) -> list[str]:
     """Each text for a person that two or more literals of ``source`` write.
 
-    A template literal compares as its whole source, each ``${...}`` in it.
+    A template compares as its whole source, each ``${...}`` in it, and an
+    escaped quote compares as the quote.
     """
-    counts = Counter(text for text in script_literals(source) if is_person_text(text))
+    counts = Counter(
+        _ESCAPED_QUOTE.sub(r"\1", literal.source)
+        for literal in script_literals(source)
+        if is_person_text(literal.text)
+    )
     return sorted(text for text, count in counts.items() if count > 1)
 
 
@@ -169,16 +191,26 @@ def test_no_client_script_writes_one_text_for_a_person_twice():
 
 
 def test_the_repeated_text_scan_finds_one_when_there_is_one():
-    """Positive check: a repeat fails, and code, comments and a class list do not."""
+    """Positive check: a repeat fails, and code, comments, a class list, a
+    selector, a media query and a header name do not."""
     source = (
         'const a = "Not saved";\n'
         "// Not saved\n"
         'node("p", `Not saved`, "tag warn");\n'
-        'node("p", `Team ${a}`, "tag warn");\n'
-        'node("p", `Team ${b}`, "Content-Type");\n'
+        "node(\"p\", 'Don\\'t go', \"Don't go\");\n"
+        'node("p", `${a} could not read it.`, "tag warn");\n'
+        'node("p", `${a} could not read it.`, `${b} tag-none`);\n'
+        'node("p", `Team ${a}`, `${b} tag-none`);\n'
+        'node("p", `Team ${b}`, "Content-Type", "Content-Type");\n'
+        'q(".box, .fill", ".box, .fill", "(prefers-color-scheme: dark)");\n'
+        'q("(prefers-color-scheme: dark)");\n'
     )
 
-    assert repeated_texts(source) == ["Not saved"]
+    assert repeated_texts(source) == [
+        "${a} could not read it.",
+        "Don't go",
+        "Not saved",
+    ]
 
 
 def test_the_repeated_text_scan_reads_a_real_population():

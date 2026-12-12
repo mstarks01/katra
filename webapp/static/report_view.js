@@ -8,6 +8,7 @@
   //
   // `append` is the primitive that makes this cheap: it takes nodes and
   // strings, and a string always becomes a text node, never markup.
+  const R = JSON.parse(document.getElementById("report").textContent);
   // The state of an answer that did not save.
   const NOT_SAVED = "Not saved";
   // The button that opens a clamped quote.
@@ -16,7 +17,8 @@
   const TRUST_ZONE = "Trust zone";
   // The lead of the list of the items that use one item.
   const USED_BY = "Used by: ";
-  const R = JSON.parse(document.getElementById("report").textContent);
+  // The heading of the analysis of one framework.
+  const frameworkHeading = (block) => `${frameworkName(block.framework)} · v${block.framework_version}`;
   // The units each framework answers for, joined server-side: this page knows
   // no package, so which claim rules on which unit and what a unit says are
   // both handed to it. Same escape, same discipline — every string below is
@@ -795,7 +797,7 @@
     const marks = marksOf(block);
     const section = h("section", { class: "analysis" });
     if (R.analyses.length > 1) {
-      section.append(h("h2", {}, `${frameworkName(block.framework)} · v${block.framework_version}`));
+      section.append(h("h2", {}, frameworkHeading(block)));
     }
     // A requirement ruled out by review is an answer about the requirement,
     // and sits on its unit's row; a draft dismissed for arguing badly is not.
@@ -1526,7 +1528,7 @@
   // it raised nothing about, and what the service dropped or repaired.
   function frameworkNotes(block, marks) {
     const notes = h("section", { class: "analysis" });
-    notes.append(h("h3", {}, `${frameworkName(block.framework)} · v${block.framework_version}`));
+    notes.append(h("h3", {}, frameworkHeading(block)));
     notes.append(h("div", { class: "disclaimer-block" }, block.disclaimer));
     // What this framework considered and raised nothing about, grouped by
     // state, and the deferred group again by the evidence that would settle
