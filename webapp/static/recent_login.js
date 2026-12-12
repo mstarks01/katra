@@ -24,12 +24,9 @@ const recentLogin = (() => {
   banner.setAttribute("role", "status");
   banner.hidden = true;
   const text = document.createElement("p");
-  const button = document.createElement("button");
-  button.type = "button";
-  button.className = "primary";
-  button.textContent = "Confirm your login";
+  const confirmButton = button("Confirm your login", confirmLogin, "primary");
   const problem = document.createElement("p");
-  banner.append(text, button, problem);
+  banner.append(text, confirmButton, problem);
   const dock = document.getElementById("save-dock");
   if (dock) dock.prepend(banner);
   else document.getElementById("main").prepend(banner);
@@ -66,7 +63,8 @@ const recentLogin = (() => {
     else location.assign(url);
   };
 
-  button.addEventListener("click", async () => {
+  // Confirms the login with a passkey, then sends the refused write again.
+  async function confirmLogin() {
     problem.textContent = "";
     try {
       await passkeys.confirm(leave);
@@ -80,11 +78,11 @@ const recentLogin = (() => {
     } catch (error) {
       problem.textContent = error.message;
     }
-  });
+  }
   // Show `words`, with the button where the person must log in.
   const offer = (words, withButton = true) => {
     text.textContent = words;
-    button.hidden = !withButton;
+    confirmButton.hidden = !withButton;
     problem.textContent = "";
     banner.hidden = false;
   };
@@ -93,7 +91,7 @@ const recentLogin = (() => {
     offer("This change needs a recent login. Confirm your login, then try again.");
     // A dialog that the refused write closes gives the focus back to its
     // opener, so the focus moves after the caller's next step.
-    setTimeout(() => button.focus({preventScroll: true}));
+    setTimeout(() => confirmButton.focus({preventScroll: true}));
   };
 
   // The entry of this page and `account`, read once. Each entry of the page

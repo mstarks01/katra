@@ -52,12 +52,7 @@
       const head = document.createElement("h3");
       head.textContent = rows[0].heading;
       group.appendChild(head);
-      rows.forEach(reason => {
-        const button = document.createElement("button");
-        button.textContent = reason.gloss;
-        button.addEventListener("click", () => send("down", reason.code));
-        group.appendChild(button);
-      });
+      rows.forEach(reason => group.appendChild(button(reason.gloss, () => send("down", reason.code))));
       list.appendChild(group);
     });
     el("reasons").classList.remove("open");

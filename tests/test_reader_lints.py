@@ -1025,9 +1025,12 @@ def _page_loads() -> list[tuple[str, list[str]]]:
     return loads
 
 
+#: The names of the helpers of dom.js.
+_DOM_HELPER = r"(?:el|show|showTable|h|svg|button)"
+
 #: A shared script, and the pattern of a call that only it answers.
 SHARED_SCRIPTS = {
-    "dom.js": re.compile(r"(?<![\w.$])(?:el|show|showTable|h|svg|button)\("),
+    "dom.js": re.compile(rf"(?<![\w.$]){_DOM_HELPER}\("),
     "save_flow.js": re.compile(r"\bsaveFlow\."),
     "recent_login.js": re.compile(r"\brecentLogin\."),
     "confirm_dialog.js": re.compile(r"(?<![\w.$])confirmAction\("),
@@ -1069,6 +1072,56 @@ def test_each_page_loads_a_shared_script_before_each_script_that_calls_it(shared
     assert wrong == []
     assert callers
     assert {name for _, names in loads for name in names} >= callers
+
+
+#: A second definition of a dom.js helper, or a hand-built button. A binding
+#: is a definition where it is a ``function`` declaration of the name, or a
+#: ``const``, ``let`` or ``var`` of the name whose value starts with
+#: ``function``, an arrow parameter list and ``=>``, or ``async`` before one of
+#: them. A binding whose value is a call, such as ``const button = h(...)``,
+#: holds an element and is not a definition.
+DOM_HELPER_COPY = re.compile(
+    rf"\bfunction\s*\*?\s*{_DOM_HELPER}\s*\("
+    rf"|\b(?:const|let|var)\s+{_DOM_HELPER}\s*=\s*(?:async\s+)?"
+    r"(?:function\b|\((?:[^()]|\([^()]*\))*\)\s*=>|[\w$]+\s*=>)"
+    r"""|\bcreateElement\(\s*["'`]button["'`]\s*\)"""
+)
+
+
+def test_only_dom_js_defines_a_dom_helper_or_builds_a_button():
+    """No script under ``webapp/static`` other than dom.js defines a function
+    named after a helper of dom.js or calls ``createElement("button")``. Each
+    script calls the helper of dom.js."""
+    copies = [
+        (path.name, match.group())
+        for path in sorted((REPO_ROOT / "webapp" / "static").glob("*.js"))
+        if path.name != "dom.js"
+        for match in DOM_HELPER_COPY.finditer(page_javascript(path.name))
+    ]
+
+    assert copies == []
+
+
+@pytest.mark.parametrize(
+    ("line", "copy"),
+    [
+        ("function button(text) {", True),
+        ("const el = (id) => document.getElementById(id);", True),
+        ("let show = async (box, text) => {", True),
+        ("const h = function (tag) {", True),
+        ("const svg = tag => tag;", True),
+        ("const showTable = (table, empty, count = f()) => {", True),
+        ('const row = document.createElement("button");', True),
+        ('const button = h("button", { type: "button" }, "Undo");', False),
+        ("for (const button of buttons) {", False),
+        ('const remove = button("Delete", () => drop(file), "danger");', False),
+        ("const header = (text) => text;", False),
+    ],
+)
+def test_the_dom_helper_lint_tells_a_definition_from_an_element(line, copy):
+    """The lint finds each shape of a definition and passes a binding that
+    holds an element."""
+    assert bool(DOM_HELPER_COPY.search(line)) is copy
 
 
 def test_each_page_that_loads_passkey_js_loads_service_answer_js_first():

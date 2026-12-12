@@ -38,19 +38,14 @@
         mark.textContent = "This session";
         row.append(mark);
       } else {
-        const button = document.createElement("button");
-        button.type = "button";
-        button.className = "danger";
-        button.textContent = "End";
-        button.addEventListener("click", async () => {
+        row.append(button("End", async () => {
           const sure = await confirmAction({
             title: `End the session of ${session.browser_label}?`,
             body: "The browser of this session must log in again. A job that it started keeps running.",
             action: "End the session",
           });
           if (sure) await end(`/sessions/${encodeURIComponent(session.id)}`, () => `${brandName()} ended the session.`);
-        });
-        row.append(button);
+        }, "danger"));
       }
       list.append(row);
     });
