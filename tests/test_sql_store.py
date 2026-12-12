@@ -1260,17 +1260,30 @@ class TestAStoreFailureAsARunStartsOrEnds:
         assert asyncio.run(store.sweep_orphans(later, asyncio.Event())) == 1
 
     def test_a_report_put_that_hangs(self, env, monkeypatch):
-        # The bound covers every store call, so it leaves room for an SQLite
-        # commit on a loaded runner; only the hanging put reaches it.
-        monkeypatch.setattr(jobs_module, "STORE_TIMEOUT_SECONDS", 1.0)
+        # The bound is short only for the save of the run's outcome, which
+        # reaches it at the hanging put. Each other store call keeps the full
+        # bound, so a slow SQLite commit on a loaded runner reaches none.
+        full = jobs_module.STORE_TIMEOUT_SECONDS
+
+        class EndsUnderAShortBound(CountingRunner):
+            async def run(self, record, on_node):
+                monkeypatch.setattr(jobs_module, "STORE_TIMEOUT_SECONDS", 1.0)
+                return await super().run(record, on_node)
+
+        class HangsUnderTheShortBound(ReportPutFails):
+            async def put(self, key: str, data: bytes) -> None:
+                if key.endswith("/report.json"):
+                    monkeypatch.setattr(jobs_module, "STORE_TIMEOUT_SECONDS", full)
+                await super().put(key, data)
+
         store = SqlJobStore(
             engine_for(env),
-            ReportPutFails(env, hang=True),
+            HangsUnderTheShortBound(env, hang=True),
             migrator="the migration step",
             durable=True,
             process_env=env,
         )
-        stored = executed(store, CountingRunner())
+        stored = executed(store, EndsUnderAShortBound())
         assert stored.status == "failed"
         assert stored.measured_tokens == METERED
 
