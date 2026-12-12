@@ -11947,8 +11947,9 @@ def test_a_member_with_no_framework_open_gets_no_submit_and_no_new_row(browser, 
               window.submits = 0;
               document.getElementById("analyze").addEventListener(
                 "submit", () => { window.submits += 1; });
-              document.getElementById("analysis-name").addEventListener(
-                "keyup", () => { window.enterReleased = true; });
+              document.addEventListener("keyup", () => {
+                window.enterReleased = true;
+              });
             }"""
         )
         page.press("#analysis-name", "Enter")
