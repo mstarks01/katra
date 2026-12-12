@@ -44,8 +44,9 @@ const questionList = ({
     help.className = "question-context";
     const trigger = document.createElement("summary");
     trigger.textContent = "?";
-    trigger.setAttribute("aria-label", "Why this question?");
-    trigger.title = "Why this question?";
+    const WHY_THIS_QUESTION = "Why this question?";
+    trigger.setAttribute("aria-label", WHY_THIS_QUESTION);
+    trigger.title = WHY_THIS_QUESTION;
     const content = document.createElement("div");
     content.className = "question-context-content";
     for (const part of parts) {

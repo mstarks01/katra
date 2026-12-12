@@ -8,6 +8,14 @@
   //
   // `append` is the primitive that makes this cheap: it takes nodes and
   // strings, and a string always becomes a text node, never markup.
+  // The state of an answer that did not save.
+  const NOT_SAVED = "Not saved";
+  // The button that opens a clamped quote.
+  const SHOW_FULL_QUOTE = "Show full quote";
+  // The head of a column of the tables of the model.
+  const TRUST_ZONE = "Trust zone";
+  // The lead of the list of the items that use one item.
+  const USED_BY = "Used by: ";
   const R = JSON.parse(document.getElementById("report").textContent);
   // The units each framework answers for, joined server-side: this page knows
   // no package, so which claim rules on which unit and what a unit says are
@@ -385,11 +393,11 @@
       row.append(body);
       if (ground.text.length > CLAMP_OVER) {
         body.classList.add("clamped");
-        const more = h("button", { class: "more" }, "Show full quote");
+        const more = h("button", { class: "more" }, SHOW_FULL_QUOTE);
         more.type = "button";
         more.addEventListener("click", () => {
           const clamped = body.classList.toggle("clamped");
-          more.textContent = clamped ? "Show full quote" : "Show less";
+          more.textContent = clamped ? SHOW_FULL_QUOTE : "Show less";
         });
         row.append(more);
       }
@@ -863,7 +871,7 @@
   // A question's findings as links, each its ID with its title on hover.
   const usedBy = (findings) => {
     const line = h("div", { class: "meta used-by" });
-    line.append("Used by: ");
+    line.append(USED_BY);
     findings.forEach((key, i) => {
       const t = FINDINGS.get(key);
       const link = h("a", {}, t ? t.id : key);
@@ -1065,7 +1073,7 @@
             body: JSON.stringify({ facts, revision: CORRECTIONS.revision }),
           });
           if (await recentLogin.refused(saved, () => save.click())) {
-            status.textContent = "Not saved";
+            status.textContent = NOT_SAVED;
             saving = save.disabled = false;
             return;
           }
@@ -1074,7 +1082,7 @@
         } catch (error) {
           problem.textContent = error.message || "The connection was interrupted. Your corrections are still on this page.";
           problem.hidden = false;
-          status.textContent = "Not saved";
+          status.textContent = NOT_SAVED;
           saving = save.disabled = false;
         }
       });
@@ -1246,7 +1254,7 @@
       } catch (error) {
         problem.textContent = error.message;
         problem.hidden = Boolean(error.reauth);
-        showState("Not saved");
+        showState(NOT_SAVED);
       } finally {
         setBusy(false);
       }
@@ -1725,15 +1733,15 @@
   const markedValue = (e, attribute) => withMark(e, attribute, [mark(e[attribute])]);
   const ELEMENT_TABLES = [
     { title: "External entities", rows: R.system_model.external_entities,
-      head: ["Name", "Trust zone", "Kind", "Assets"],
+      head: ["Name", TRUST_ZONE, "Kind", "Assets"],
       cells: e => [named(e), zoneCell(e.trust_zone), cell(mark(e.kind)),
         cell(e.assets.length ? e.assets.join(", ") : "none stated")] },
     { title: "Processes", rows: R.system_model.processes,
-      head: ["Name", "Trust zone", "Technology", "Exposure", "Presents"],
+      head: ["Name", TRUST_ZONE, "Technology", "Exposure", "Presents"],
       cells: e => [named(e), zoneCell(e.trust_zone), cell(...markedValue(e, "technology")),
         cell(mark(e.exposure)), cell(mark(e.interface_kind))] },
     { title: "Data stores", rows: R.system_model.data_stores,
-      head: ["Name", "Trust zone", "Technology", "Classification", "Encrypted at rest"],
+      head: ["Name", TRUST_ZONE, "Technology", "Classification", "Encrypted at rest"],
       cells: e => [named(e), zoneCell(e.trust_zone), cell(...markedValue(e, "technology")),
         cell(mark(e.data_classification)), cell(...markedControl(e, "encryption_at_rest"))] },
     { title: "Data flows", rows: R.system_model.data_flows,
@@ -1896,7 +1904,7 @@
       item.append(...correctionNote(q));
       if (q.history) item.append(h("div", { class: "meta" }, HISTORY[q.history]));
       if ((q.findings || []).length) {
-        item.append(h("div", { class: "meta" }, "Used by: " +
+        item.append(h("div", { class: "meta" }, USED_BY +
           q.findings.map(f => (FINDINGS.get(f) || { id: f }).id).join(" \u00b7 ")));
       }
       exportQuestions.append(item);

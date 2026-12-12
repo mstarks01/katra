@@ -1,4 +1,5 @@
-"""Two functions with one body are one rule with two readers.
+"""Two functions with one body are one rule with two readers, and two equal
+texts in one page script are one text with two homes.
 
 The class this repository keeps meeting: a helper copied into a second module,
 or into a test, and then the two drift, and each one's test agrees with it.
@@ -14,16 +15,21 @@ are a coincidence rather than a copy. :data:`FLOOR` counts the nodes of the
 body, because the text of a dump is shorter on one Python version than on
 another, and the lint must give one answer on each version. The fix is always
 the same: one home, and the other site imports it.
+
+A page script that writes one text for a person twice drifts the same way: a
+fix to the words reaches one site and not the other. The scan of client
+scripts is at the end of this module.
 """
 
 from __future__ import annotations
 
 import ast
-from collections import defaultdict
+from collections import Counter, defaultdict
 
 import pytest
 
 from tests.source_tree import PYTHON, REPO_ROOT, TESTS, parse, source_files
+from tests.test_framework_neutrality import script_literals
 
 pytestmark = pytest.mark.lint
 
@@ -117,3 +123,63 @@ def test_the_floor_counts_nodes_so_each_python_version_gives_one_answer():
     assert (_nodes(_LEFT_OUT), _nodes(_COMPARED)) == (FLOOR - 1, FLOOR)
     assert _body_key(ast.parse(_COMPARED).body[0]) is not None
     assert _body_key(ast.parse(_LEFT_OUT).body[0]) is None
+
+
+#: The client scripts of the app's pages.
+CLIENT_SCRIPTS = [
+    path
+    for path in source_files(*PYTHON, suffixes=(".js",))
+    if path.parent == REPO_ROOT / "webapp" / "static"
+]
+
+
+def is_person_text(text: str) -> bool:
+    """Whether a literal reads as a text for a person: it starts with a capital
+    letter and holds a space.
+
+    A CSS class list, an element ID, a URL, an HTTP method and a header name
+    each lack one of the two. A lowercase fragment, such as the noun of a
+    count, is not read, because a class list such as ``"tag warn"`` has the
+    same shape.
+    """
+    return text[:1].isupper() and " " in text
+
+
+def repeated_texts(source: str) -> list[str]:
+    """Each text for a person that two or more literals of ``source`` write.
+
+    A template literal compares as its whole source, each ``${...}`` in it.
+    """
+    counts = Counter(text for text in script_literals(source) if is_person_text(text))
+    return sorted(text for text, count in counts.items() if count > 1)
+
+
+def test_no_client_script_writes_one_text_for_a_person_twice():
+    found = {
+        path.name: repeated
+        for path in CLIENT_SCRIPTS
+        if (repeated := repeated_texts(path.read_text(encoding="utf-8")))
+    }
+
+    assert not found, (
+        f"these scripts write one text for a person twice: {found}. Give each"
+        " text one named const in its script, or one home in a shared script"
+        " such as save_flow.js or dom.js."
+    )
+
+
+def test_the_repeated_text_scan_finds_one_when_there_is_one():
+    """Positive check: a repeat fails, and code, comments and a class list do not."""
+    source = (
+        'const a = "Not saved";\n'
+        "// Not saved\n"
+        'node("p", `Not saved`, "tag warn");\n'
+        'node("p", `Team ${a}`, "tag warn");\n'
+        'node("p", `Team ${b}`, "Content-Type");\n'
+    )
+
+    assert repeated_texts(source) == ["Not saved"]
+
+
+def test_the_repeated_text_scan_reads_a_real_population():
+    assert len(CLIENT_SCRIPTS) > 30

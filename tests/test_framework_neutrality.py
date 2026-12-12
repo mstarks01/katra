@@ -591,13 +591,34 @@ _WORD = re.compile(r"[\w$]+")
 def script_strings(source: str) -> list[tuple[int, str]]:
     """Each line of each string and template literal in one script, numbered.
 
+    The text of a template stops at each ``${`` and starts again after its
+    ``}``.
+    """
+    texts, _ = _lexed(source)
+    return [line for start, end in texts for line in _numbered(source, start, end)]
+
+
+def script_literals(source: str) -> list[str]:
+    """Each string and template literal in one script, whole, in source order.
+
+    A template gives its source between the backticks, each ``${...}`` in it.
+    """
+    _, literals = _lexed(source)
+    return [source[start:end] for start, end in sorted(literals)]
+
+
+def _lexed(source: str) -> tuple[list[tuple[int, int]], list[tuple[int, int]]]:
+    """The spans of the literal text and the spans of the whole literals.
+
     A small lexer, so the scan needs no JavaScript parser. It skips ``//`` and
     ``/* */`` comments and regular expressions, and it reads the code inside a
     template's ``${...}`` as code. A script it cannot lex to the end raises
     ``ValueError``, so a shape it does not know fails the lint loudly.
     """
-    found: list[tuple[int, str]] = []
+    texts: list[tuple[int, int]] = []
+    literals: list[tuple[int, int]] = []
     holes: list[int] = []  # the brace depth inside each open ``${``
+    templates: list[int] = []  # the start of each open template
     previous = ""
     index = 0
 
@@ -611,8 +632,9 @@ def script_strings(source: str) -> list[tuple[int, str]]:
                     f"an open template literal at line {_line(source, start)}"
                 )
             index += 2 if source[index] == "\\" else 1
-        found.extend(_numbered(source, start, index))
+        texts.append((start, index))
         if source[index] == "`":
+            literals.append((templates.pop(), index))
             previous = "string"
             return index + 1
         holes.append(0)
@@ -636,9 +658,11 @@ def script_strings(source: str) -> list[tuple[int, str]]:
             index = end + 2
         elif char in "'\"":
             end = _closing(source, index, char)
-            found.extend(_numbered(source, index + 1, end))
+            texts.append((index + 1, end))
+            literals.append((index + 1, end))
             index, previous = end + 1, "string"
         elif char == "`":
+            templates.append(index + 1)
             index = template_text(index + 1)
         elif char == "/" and regex_may_open:
             index, previous = _closing(source, index, "/") + 1, "regex"
@@ -661,7 +685,7 @@ def script_strings(source: str) -> list[tuple[int, str]]:
             index += 1
     if holes:
         raise ValueError("an open template literal at the end of the script")
-    return found
+    return texts, literals
 
 
 def _numbered(source: str, start: int, end: int) -> list[tuple[int, str]]:
@@ -1294,6 +1318,20 @@ def test_the_script_lexer_reads_each_shape():
         (11, "after a paren"),
         (11, "after a bracket"),
         (12, "kept"),
+    ]
+
+
+def test_the_script_lexer_gives_each_template_whole():
+    """A template is one literal with its holes, and a template in a hole is one too."""
+    literals = script_literals(SCRIPT_SHAPES)
+
+    assert literals[2:5] == [
+        (
+            'before ${double.replace(/\'/, "inner")} after\n'
+            "second line ${ { key: `nested` }.key }"
+        ),
+        "inner",
+        "nested",
     ]
 
 
