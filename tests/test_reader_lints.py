@@ -1025,8 +1025,13 @@ def _page_loads() -> list[tuple[str, list[str]]]:
     return loads
 
 
-#: The names of the helpers of dom.js.
-_DOM_HELPER = r"(?:el|show|showTable|h|svg|button)"
+#: The names of the helpers of dom.js, read from its one destructured export.
+[_DOM_EXPORT] = re.findall(
+    r"^const \{ ([\w, ]+) \} =",
+    (REPO_ROOT / "webapp" / "static" / "dom.js").read_text(encoding="utf-8"),
+    re.MULTILINE,
+)
+_DOM_HELPER = "(?:{})".format(_DOM_EXPORT.replace(", ", "|"))
 
 #: A shared script, and the pattern of a call that only it answers.
 SHARED_SCRIPTS = {
@@ -1079,12 +1084,16 @@ def test_each_page_loads_a_shared_script_before_each_script_that_calls_it(shared
 #: ``const``, ``let`` or ``var`` of the name whose value starts with
 #: ``function``, an arrow parameter list and ``=>``, or ``async`` before one of
 #: them. A binding whose value is a call, such as ``const button = h(...)``,
-#: holds an element and is not a definition.
+#: holds an element and is not a definition. A button is a call of
+#: ``createElement`` whose argument holds the quoted tag ``button`` in any case.
+#: The lint does not read a name after a comma in one declaration, an
+#: assignment with no declaration, or a parameter list with parentheses two
+#: levels deep.
 DOM_HELPER_COPY = re.compile(
     rf"\bfunction\s*\*?\s*{_DOM_HELPER}\s*\("
     rf"|\b(?:const|let|var)\s+{_DOM_HELPER}\s*=\s*(?:async\s+)?"
     r"(?:function\b|\((?:[^()]|\([^()]*\))*\)\s*=>|[\w$]+\s*=>)"
-    r"""|\bcreateElement\(\s*["'`]button["'`]\s*\)"""
+    r"""|\bcreateElement\([^)]*["'`](?i:button)["'`]"""
 )
 
 
@@ -1112,6 +1121,9 @@ def test_only_dom_js_defines_a_dom_helper_or_builds_a_button():
         ("const svg = tag => tag;", True),
         ("const showTable = (table, empty, count = f()) => {", True),
         ('const row = document.createElement("button");', True),
+        ('const row = document.createElement("BUTTON");', True),
+        ('const row = document.createElement(on ? "button" : "span");', True),
+        ('const row = document.createElement("span");', False),
         ('const button = h("button", { type: "button" }, "Undo");', False),
         ("for (const button of buttons) {", False),
         ('const remove = button("Delete", () => drop(file), "danger");', False),
