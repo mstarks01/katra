@@ -154,10 +154,11 @@ def is_person_text(text: str) -> bool:
     selector and a media query put punctuation before each space, as in
     ``".box, .fill"`` and ``"(prefers-color-scheme: dark)"``.
 
-    Two shapes are not read. An all-lowercase text such as the noun of a count,
-    ``"questions are"``, has the shape of a class list such as ``"tag warn"``.
-    A text with punctuation before each space, such as ``e.g. ${row.example}``,
-    has the shape of a selector.
+    Three shapes are not read. A text of one word, such as ``"Name"``, holds no
+    space, like an element ID. A text of lowercase words and digits, such as
+    ``"questions are"`` or ``"2 of 4"``, has the shape of a class list such as
+    ``"tag warn"``. A text with punctuation before each space, such as
+    ``e.g. ${row.example}``, has the shape of a selector.
     """
     return bool(_WORD_AND_SPACE.search(text)) and not _CLASS_LIST.fullmatch(text)
 
