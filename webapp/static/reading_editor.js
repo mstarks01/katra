@@ -47,6 +47,8 @@ function mountReadingEditor(container, reading, {
   const capital = text => text.charAt(0).toUpperCase() + text.slice(1);
   // The note of a name that the image does not state.
   const MADE_UP_NAME = "The model made up this name.";
+  // The end of the label of an element or a trust boundary whose name the model made up.
+  const NAME_MADE_UP = ", name made up";
 
   // The noun of each drawing kind, which the type picker also shows.
   const kindNouns = modelDiagram.kindNouns(typeNouns);
@@ -410,14 +412,14 @@ function mountReadingEditor(container, reading, {
     drawn.querySelectorAll("g.element").forEach(group => {
       const e = elementBy(group.dataset.element);
       group.setAttribute("tabindex", "0");
-      group.setAttribute("aria-label", `${e.name}, ${kindNouns[TYPES[e.type].kind]}${e.name_stated ? "" : ", name made up"}`);
+      group.setAttribute("aria-label", `${e.name}, ${kindNouns[TYPES[e.type].kind]}${e.name_stated ? "" : NAME_MADE_UP}`);
       if (!e.name_stated) group.classList.add("made-up");
     });
     drawn.querySelectorAll("g.zone").forEach(group => {
       const b = boundaryBy(group.dataset.zone);
       if (!b) return;
       group.setAttribute("tabindex", "0");
-      group.setAttribute("aria-label", `${capital(BOUNDARY)} ${b.name}${b.name_stated ? "" : ", name made up"}`);
+      group.setAttribute("aria-label", `${capital(BOUNDARY)} ${b.name}${b.name_stated ? "" : NAME_MADE_UP}`);
       if (!b.name_stated) group.classList.add("made-up");
     });
     const hits = svg("g", { class: "flow-hits" });

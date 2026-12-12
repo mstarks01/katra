@@ -10,6 +10,8 @@
 // field. The session timeouts wait in the save bar, and one save sends them
 // through /sign-in/sessions/check, the confirmation and /sign-in/sessions.
 (() => {
+  // One line of the group mapping.
+  const mappingLine = ([group, role]) => `${group} = ${role}`;
   const send = {"Content-Type": "application/json"};
   let data = {sources: []};
   // The source that the form edits, or null for a new source.
@@ -70,7 +72,7 @@
     }
     add("Group claim", source.group_claim);
     const mapped = Object.entries(source.group_roles || {});
-    add("Group mapping", mapped.map(([group, role]) => `${group} = ${role}`).join("; "));
+    add("Group mapping", mapped.map(mappingLine).join("; "));
     add("MFA rule", source.mfa_rule ? `${source.mfa_rule.claim} in ${source.mfa_rule.values.join(", ")}` : "");
     if (source.kind === "oidc" && source.for_people) {
       add("Back-channel logout URI", `${location.origin}/logout/backchannel/${source.id}`, true);
@@ -194,7 +196,7 @@
     "source-admits": source?.admits || "invitation",
     "source-group-claim": source?.group_claim || "",
     "source-group-roles": Object.entries(source?.group_roles || {})
-      .map(([group, role]) => `${group} = ${role}`).join("\n"),
+      .map(mappingLine).join("\n"),
     "source-mfa-claim": source?.mfa_rule?.claim || "",
     "source-mfa-values": (source?.mfa_rule?.values || []).join(", "),
   });

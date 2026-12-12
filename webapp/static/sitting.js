@@ -20,6 +20,11 @@ let previewAsked = 0;
 function hide(id) { el(id).classList.add("hidden"); }
 function reveal(id) { el(id).classList.remove("hidden"); }
 
+// What the reader does after a request that failed.
+const TRY_AGAIN = "Try again.";
+// The finish button of a case with no record, and of a recorded case.
+const RECORD_REVIEW = "Record review";
+const SAVE_CHANGES = "Save changes";
 const headers = {"Content-Type": "application/json", "X-Sitting-Token": TOKEN};
 
 function post(path, body) {
@@ -31,7 +36,7 @@ function post(path, body) {
 // app, `fallback` for a refusal that is not the app's JSON, and the
 // interrupted sentence for a request that did not arrive or an ok answer that
 // is not JSON. `again` says what the reader does next.
-async function answerOf(request, fallback, again = "Try again.") {
+async function answerOf(request, fallback, again = TRY_AGAIN) {
   const lost = {problem: "The connection was interrupted. " + again};
   let res;
   try {
@@ -63,7 +68,7 @@ async function saveDraft() {
     post("/api/draft", {
       case: id, marks: marksNow(), missing: lines("missing"), notes: el("notes").value,
     }),
-    "Try again.");
+    TRY_AGAIN);
   if (current !== id) return !problem;
   if (problem) el("saveStatus").textContent = "Your draft did not save. " + problem;
   else if (el("saveStatus").textContent === unsaved) el("saveStatus").textContent = "";
@@ -220,7 +225,7 @@ function blank() {
   el("saveStatus").textContent = "";
   el("own").readOnly = false;
   el("lock").disabled = true;
-  el("finish").textContent = "Record review";
+  el("finish").textContent = RECORD_REVIEW;
   reveal("placeholder");
   for (const id of ["two", "done"]) hide(id);
 }
@@ -577,7 +582,7 @@ function gate() {
 }
 
 function finishedNow(done) {
-  el("finish").textContent = done ? "Save changes" : "Record review";
+  el("finish").textContent = done ? SAVE_CHANGES : RECORD_REVIEW;
 }
 
 el("own").addEventListener("input", gate);
@@ -608,7 +613,7 @@ for (const event of ["input", "change"]) {
 el("finish").addEventListener("click", async () => {
   const id = current;
   const mine = turn;
-  const was = el("finish").textContent === "Save changes";
+  const was = el("finish").textContent === SAVE_CHANGES;
   finishing = true;
   updateMarkCounts();
   let d, problem;

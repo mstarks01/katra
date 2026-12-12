@@ -1,4 +1,5 @@
-"""Two functions with one body are one rule with two readers.
+"""Two functions with one body are one rule with two readers, and two equal
+texts in one page script are one text with two homes.
 
 The class this repository keeps meeting: a helper copied into a second module,
 or into a test, and then the two drift, and each one's test agrees with it.
@@ -14,16 +15,22 @@ are a coincidence rather than a copy. :data:`FLOOR` counts the nodes of the
 body, because the text of a dump is shorter on one Python version than on
 another, and the lint must give one answer on each version. The fix is always
 the same: one home, and the other site imports it.
+
+A page script that writes one text for a person twice drifts the same way: a
+fix to the words reaches one site and not the other. The scan of client
+scripts is at the end of this module.
 """
 
 from __future__ import annotations
 
 import ast
-from collections import defaultdict
+import re
+from collections import Counter, defaultdict
 
 import pytest
 
 from tests.source_tree import PYTHON, REPO_ROOT, TESTS, parse, source_files
+from tests.test_framework_neutrality import script_literals
 
 pytestmark = pytest.mark.lint
 
@@ -117,3 +124,95 @@ def test_the_floor_counts_nodes_so_each_python_version_gives_one_answer():
     assert (_nodes(_LEFT_OUT), _nodes(_COMPARED)) == (FLOOR - 1, FLOOR)
     assert _body_key(ast.parse(_COMPARED).body[0]) is not None
     assert _body_key(ast.parse(_LEFT_OUT).body[0]) is None
+
+
+#: The client scripts of the app's pages.
+CLIENT_SCRIPTS = [
+    path
+    for path in source_files(*PYTHON, suffixes=(".js",))
+    if path.parent == REPO_ROOT / "webapp" / "static"
+]
+
+
+#: A word that a space ends: a letter and then a space.
+_WORD_AND_SPACE = re.compile(r"[^\W\d_] ")
+
+#: The characters of a CSS class list: lowercase letters, digits, ``-``, ``_``
+#: and white space.
+_CLASS_LIST = re.compile(r"[a-z0-9_\s-]*")
+
+#: A backslash before a quote, which two spellings of one text may differ by.
+_ESCAPED_QUOTE = re.compile(r"\\(['\"`])")
+
+
+def is_person_text(text: str) -> bool:
+    """Whether the text of a literal reads as a text for a person.
+
+    The text, without the ``${...}`` of a template, holds a letter and then a
+    space, and it holds a character that a CSS class list does not hold. An
+    element ID, a URL, an HTTP method and a header name hold no space. A CSS
+    selector and a media query put punctuation before each space, as in
+    ``".box, .fill"`` and ``"(prefers-color-scheme: dark)"``.
+
+    Three shapes are not read. A text of one word, such as ``"Name"``, holds no
+    space, like an element ID. A text of lowercase words and digits, such as
+    ``"questions are"`` or ``"2 of 4"``, has the shape of a class list such as
+    ``"tag warn"``. A text with punctuation before each space, such as
+    ``e.g. ${row.example}``, has the shape of a selector.
+    """
+    return bool(_WORD_AND_SPACE.search(text)) and not _CLASS_LIST.fullmatch(text)
+
+
+def repeated_texts(source: str) -> list[str]:
+    """Each text for a person that two or more literals of ``source`` write.
+
+    A template compares as its whole source, each ``${...}`` in it, and an
+    escaped quote compares as the quote.
+    """
+    counts = Counter(
+        _ESCAPED_QUOTE.sub(r"\1", literal.source)
+        for literal in script_literals(source)
+        if is_person_text(literal.text)
+    )
+    return sorted(text for text, count in counts.items() if count > 1)
+
+
+def test_no_client_script_writes_one_text_for_a_person_twice():
+    found = {
+        path.name: repeated
+        for path in CLIENT_SCRIPTS
+        if (repeated := repeated_texts(path.read_text(encoding="utf-8")))
+    }
+
+    assert not found, (
+        f"these scripts write one text for a person twice: {found}. Give each"
+        " text one named const in its script, or one home in a shared script"
+        " such as save_flow.js or dom.js."
+    )
+
+
+def test_the_repeated_text_scan_finds_one_when_there_is_one():
+    """Positive check: a repeat fails, and code, comments, a class list, a
+    selector, a media query and a header name do not."""
+    source = (
+        'const a = "Not saved";\n'
+        "// Not saved\n"
+        'node("p", `Not saved`, "tag warn");\n'
+        "node(\"p\", 'Don\\'t go', \"Don't go\");\n"
+        'node("p", `${a} could not read it.`, "tag warn");\n'
+        'node("p", `${a} could not read it.`, `${b} tag-none`);\n'
+        'node("p", `Team ${a}`, `${b} tag-none`);\n'
+        'node("p", `Team ${b}`, "Content-Type", "Content-Type");\n'
+        'q(".box, .fill", ".box, .fill", "(prefers-color-scheme: dark)");\n'
+        'q("(prefers-color-scheme: dark)");\n'
+    )
+
+    assert repeated_texts(source) == [
+        "${a} could not read it.",
+        "Don't go",
+        "Not saved",
+    ]
+
+
+def test_the_repeated_text_scan_reads_a_real_population():
+    assert len(CLIENT_SCRIPTS) > 30

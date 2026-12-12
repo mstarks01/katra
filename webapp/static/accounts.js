@@ -12,6 +12,10 @@
   const ACCOUNTS_NOT_READ = "The accounts and Teams could not be read.";
   // The action that deletes a Team.
   const DELETE_TEAM = "Delete the Team";
+  // The heading of the members of a Team, with their count.
+  const membersHeading = (team) => `Members (${team.members.length})`;
+  // The name of an Invitation that has no note.
+  const NO_NOTE = "No note";
   const send = {"Content-Type": "application/json"};
   // The page draws only after the first load, which gives each limit.
   let data = {accounts: [], keys: [], invitations: []};
@@ -262,7 +266,7 @@
       frameworks.append(...(at ? [", "] : []), link);
     });
     if (!team.frameworks.length) frameworks.append(h("span", { class: "muted" }, "No restriction names this Team."));
-    facts.append(h("dt", {}, `Members (${team.members.length})`), members, h("dt", {}, "Frameworks"), frameworks);
+    facts.append(h("dt", {}, membersHeading(team)), members, h("dt", {}, "Frameworks"), frameworks);
 
     item.append(head, problem, facts);
     return item;
@@ -326,7 +330,7 @@
         : found.length > SUGGESTIONS ? `${SUGGESTIONS} of ${found.length} accounts show. Type more of a name to find another.`
           : "";
     show("member-find-hint", hint);
-    el("member-list-heading").textContent = `Members (${team.members.length})`;
+    el("member-list-heading").textContent = membersHeading(team);
     el("member-list").replaceChildren(...team.members.map((ownerId) => {
       const remove = button("Remove", () => changeMember(team, ownerId, "DELETE", "The account was not removed."));
       remove.setAttribute("aria-label", `Remove ${labelOf(ownerId)}`);
@@ -379,7 +383,7 @@
   const drawInvitations = () => {
     el("invitations").replaceChildren(...data.invitations.map((invitation) => {
       const line = h("tr");
-      line.append(cell(h("strong", {}, invitation.note || "No note")),
+      line.append(cell(h("strong", {}, invitation.note || NO_NOTE)),
         h("td", {}, invitation.role),
         h("td", {}, invitation.made_by ?? "no account"),
         h("td", {}, day(invitation.expires_at)),
@@ -470,7 +474,7 @@
 
   const revokeInvitation = async (invitation) => {
     const sure = await confirmAction({
-      title: `Revoke the Invitation “${invitation.note || "No note"}”?`,
+      title: `Revoke the Invitation “${invitation.note || NO_NOTE}”?`,
       body: "The link of the Invitation stops working.",
       action: "Revoke the Invitation",
     });

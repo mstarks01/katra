@@ -13,6 +13,8 @@
   const OFFERED = PAGE.runnable;
   // The title of the protections card, and of its line in a Control's summary.
   const DOES_TITLE = "What it does";
+  // The step of the protections card.
+  const DOES_STEP = "2 of 4";
   // The title of the scope card, and of its line in a Control's summary.
   const PROTECTS_TITLE = "What it protects";
   // A page shows a framework by its display name and sends its registry name.
@@ -270,12 +272,12 @@
   // protection, and a statement that asks how takes the owner's words.
   const factCard = () => {
     if (!draft.scope.type) {
-      return card(DOES_TITLE, "2 of 4", null,
+      return card(DOES_TITLE, DOES_STEP, null,
         h("p", { class: "hint" }, "Choose what it protects to see the protections it can state."));
     }
     const offered = SCOPES[draft.scope.type].statements;
     if (!offered.length) {
-      return card(DOES_TITLE, "2 of 4", null,
+      return card(DOES_TITLE, DOES_STEP, null,
         h("p", { class: "hint" }, "A Control of the whole application states no fact. It works through the units it covers."));
     }
     const factOfKey = (key) => draft.facts.find((fact) => keyText(fact.key) === keyText(key));
@@ -307,7 +309,7 @@
           on: { input: (event) => { fact.value = event.target.value; } } }) : null);
     };
     const topics = [...new Set(offered.map((one) => one.topic))];
-    return card(DOES_TITLE, "2 of 4", "Tick each protection the part has. Each tick fills a fact that the description leaves open. A fact that the description states stands. A Control needs at least one fact or one row.",
+    return card(DOES_TITLE, DOES_STEP, "Tick each protection the part has. Each tick fills a fact that the description leaves open. A fact that the description states stands. A Control needs at least one fact or one row.",
       h("div", { class: "statements", id: "statements" }, ...topics.map((topic) => h("fieldset", {}, h("legend", {}, topic),
         h("ul", {}, ...offered.map((one, index) => (one.topic === topic ? item(one, index) : null)))))));
   };

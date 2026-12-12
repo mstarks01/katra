@@ -44,8 +44,9 @@ const questionList = ({
     help.className = "question-context";
     const trigger = document.createElement("summary");
     trigger.textContent = "?";
-    trigger.setAttribute("aria-label", "Why this question?");
-    trigger.title = "Why this question?";
+    const WHY_THIS_QUESTION = "Why this question?";
+    trigger.setAttribute("aria-label", WHY_THIS_QUESTION);
+    trigger.title = WHY_THIS_QUESTION;
     const content = document.createElement("div");
     content.className = "question-context-content";
     for (const part of parts) {
@@ -249,7 +250,7 @@ const questionList = ({
   const linkSelect = (q, prefill) => {
     const select = document.createElement("select");
     select.dataset.principal = q.principal;
-    select.append(optionOf("(leave unanswered)", ""));
+    select.append(optionOf(LEAVE_UNANSWERED, ""));
     // The element whose name matches comes first, marked, and is not chosen.
     const match = q.options.filter((option) => option.id === q.suggested);
     for (const option of [...match, ...q.options.filter((option) => option.id !== q.suggested)]) {
@@ -379,7 +380,7 @@ const questionList = ({
     // it: the service keeps the earlier answer to a facet left out.
     const selects = q.facets.map((facet) => {
       const before = (prefill && prefill.facets && prefill.facets[facet.id]) || "";
-      const select = facetSelect(reopen || !before ? "(leave unanswered)" : null, before, reopen);
+      const select = facetSelect(reopen || !before ? LEAVE_UNANSWERED : null, before, reopen);
       select.dataset.key = questionKey(q.key);
       select.dataset.facet = facet.id;
       select.setAttribute("aria-label", `${q.element}: ${facet.question}`);
@@ -536,7 +537,7 @@ const questionList = ({
       box.grid.shared = q.facets.map((facet) => {
         const label = document.createElement("label");
         label.className = "shared-facet";
-        const select = facetSelect("(leave unanswered)", "", reopen);
+        const select = facetSelect(LEAVE_UNANSWERED, "", reopen);
         select.dataset.facet = facet.id;
         select.addEventListener("change", () =>
           applyShared(box, (row) => row.setFacet && row.setFacet(facet.id, select.value)));

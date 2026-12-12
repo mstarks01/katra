@@ -11,6 +11,8 @@ const ANSWER_LIMITS = JSON.parse(document.getElementById("answer_limits").textCo
 const DONT_KNOW = "unknown";
 // The words of the answer that says the submitter does not know.
 const DONT_KNOW_WORDS = "I don't know";
+// The choice of an input that the submitter leaves without an answer.
+const LEAVE_UNANSWERED = "(leave unanswered)";
 // A count with its noun, and its verb where one follows: "1 finding waits",
 // "2 findings wait". Every page that loads this file words a count with it.
 const counted = (n, one, many) => `${n} ${n === 1 ? one : many}`;
@@ -86,7 +88,7 @@ const answerEditor = (q, { choices, prefill, reopen, changed = () => {} }) => {
   if (choices.length) {
     input = document.createElement("select");
     input.setAttribute("aria-label", q.label);
-    input.append(optionOf("(leave unanswered)", ""));
+    input.append(optionOf(LEAVE_UNANSWERED, ""));
     for (const { id, name } of choices) input.append(optionOf(name ? `${name} (${id})` : id, id));
     if (dontKnowOffered) input.append(optionOf(DONT_KNOW_WORDS, DONT_KNOW));
     input.addEventListener("change", changed);
@@ -109,7 +111,7 @@ const answerEditor = (q, { choices, prefill, reopen, changed = () => {} }) => {
     input.setAttribute("aria-label", `${q.label}: the mechanism`);
     const state = document.createElement("select");
     state.setAttribute("aria-label", q.label);
-    state.append(optionOf("(leave unanswered)", ""), optionOf("There is none", "none"));
+    state.append(optionOf(LEAVE_UNANSWERED, ""), optionOf("There is none", "none"));
     if (dontKnowOffered) state.append(optionOf(DONT_KNOW_WORDS, DONT_KNOW));
     state.append(optionOf("A mechanism, in my own words:", "mechanism"));
     // The state is the answer: blank sends nothing, and the text is read
@@ -136,7 +138,7 @@ const answerEditor = (q, { choices, prefill, reopen, changed = () => {} }) => {
     input = document.createElement("input");
     input.type = "text";
     input.maxLength = q.max_length;
-    input.placeholder = "(leave unanswered)";
+    input.placeholder = LEAVE_UNANSWERED;
     input.setAttribute("aria-label", q.label);
     const box = document.createElement("input");
     box.type = "checkbox";
