@@ -6176,24 +6176,25 @@ _EDITOR_REDRAW = """(n) => {
 #: The largest share of the fifth fastest drawing that the fifth fastest work
 #: of the editor can take. The share compares the work of the editor with the
 #: drawing when no other process takes the CPU. On a loaded machine, the
-#: system stops the page for about 4 ms in many redraws, in the drawing or in
-#: the work of the editor, and the median of each part can fall on a stopped
-#: sample or on a sample that ran without a stop. A fast sample of each part
-#: ran without a stop. The fifth fastest, not the fastest, skips the rare
-#: drawing that runs faster than the others under CDP
+#: system stops the page for about 4 ms in many redraws. The stop falls in the
+#: drawing or in the work of the editor, so the median of each part can fall
+#: on a stopped sample or on a sample that ran without a stop. A fast sample
+#: of each part ran without a stop. The fifth fastest, not the fastest, skips
+#: the rare drawing that runs faster than the others under CDP
 #: `Emulation.setCPUThrottlingRate`. The share stays at 0.42 to 0.47 at full
-#: speed, at 0.43 to 0.48 with the CPU 4 or 6 times slower, and at 0.24 to
-#: 0.54 with 12 to 20 processes that use the CPU on 8 cores. 0.75 is 1.39
-#: times the largest share measured, 0.54. A slower editor makes each sample
-#: slower, so the check fails on it at any load.
+#: speed. It stays at 0.43 to 0.48 with the CPU 4 or 6 times slower. It stays
+#: at 0.24 to 0.51 with 12 to 20 processes that use the CPU on 8 cores. It
+#: stays at 0.25 to 0.54 with 16 such processes and 2 other browser loops.
+#: 0.75 is 1.39 times the largest share measured, 0.54. A slower editor makes
+#: each sample slower, so the check fails on it at any load.
 _EDITOR_SHARE_OF_DRAWING = 0.75
 
 
 def test_a_redraw_of_the_editor_is_fast_and_keeps_memory_flat(browser):
     """A redraw of the editor on a reading of 24 elements keeps the drawing
-    under 16 ms, keeps the work of the editor below
-    `_EDITOR_SHARE_OF_DRAWING` of the drawing time, and keeps the JS heap and
-    the DOM flat over 1,500 redraws."""
+    under 16 ms, keeps the fifth fastest work of the editor below
+    `_EDITOR_SHARE_OF_DRAWING` of the fifth fastest drawing, and keeps the JS
+    heap and the DOM flat over 1,500 redraws."""
     page, errors = _editor_page(browser, _large_reading())
     page.focus(_zone_at("Zone 2"))
     page.keyboard.press(" ")
