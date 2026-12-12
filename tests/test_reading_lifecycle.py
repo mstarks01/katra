@@ -204,7 +204,7 @@ class TestTheQueueOfReadings:
         assert events == ["decode", "row deleted", "decode"]
 
 
-async def in_turn(readings: ReadingLifecycle, count: int) -> None:
+async def until_queued(readings: ReadingLifecycle, count: int) -> None:
     """Wait until ``count`` decodes of the owner hold or wait for the turn."""
     async with asyncio.timeout(WAIT_SECONDS):
         while readings.turns._turns.get(WEB_OWNER, (None, 0))[1] < count:
@@ -223,7 +223,7 @@ class TestTheDecodeTurn:
             await until(decoder.started)
             for count, data in enumerate((b"second", b"third"), start=2):
                 tasks.append(asyncio.create_task(upload(readings, data)))
-                await in_turn(readings, count)
+                await until_queued(readings, count)
             decoder.release.set()
             return await asyncio.gather(*tasks)
 
