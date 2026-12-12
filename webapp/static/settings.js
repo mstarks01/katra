@@ -5,6 +5,15 @@
 // Each value lands as text, never as markup. A key field only writes: the page
 // never gets a key, and puts a typed key in no attribute.
 
+// The words of a setting that has no value.
+const NOT_SET = "Not set";
+// The "Runs on" choice of a node that names its own vendor and model.
+const OVERRIDE_CHOICE = "An override";
+// The lead of a stored line that a save removes.
+const REMOVE_THE_LINE = "Remove the line ";
+// The placeholder of a field that shows an example value.
+const exampleText = (row) => `e.g. ${row.example}`;
+
 let SETTINGS = JSON.parse(document.getElementById("settings").textContent);
 
 // Each unsaved change: a Deployment Setting key to its new value, or null for
@@ -157,7 +166,7 @@ function changeAndDraw(row, value) {
 }
 
 function textControl(row) {
-  const placeholder = row.example ? `e.g. ${row.example}` : "Not set";
+  const placeholder = row.example ? exampleText(row) : NOT_SET;
   const attrs = {
     type: "text", id: `field-${idOf(row.key)}`, "aria-label": row.label, value: pending(row) ?? "", placeholder,
     maxlength: String(row.max_chars ?? SETTINGS.value_chars),
@@ -236,7 +245,7 @@ function numberControl(row) {
   if (row.min != null) attrs.min = String(row.min);
   if (row.max != null) attrs.max = String(row.max);
   if (row.unset) attrs.placeholder = afterReset(row) ?? row.unset;
-  else if (row.example) attrs.placeholder = `e.g. ${row.example}`;
+  else if (row.example) attrs.placeholder = exampleText(row);
   const input = h("input", attrs);
   const note = h("small", { class: "field-error", id: `error-${id}` });
   note.hidden = true;
@@ -259,7 +268,7 @@ function choiceControl(row) {
   if (row.unset) {
     select.append(h("option", { value: "", selected: now == null }, row.unset));
   } else if (now == null) {
-    select.append(h("option", { value: "", disabled: true, selected: true }, "Not set"));
+    select.append(h("option", { value: "", disabled: true, selected: true }, NOT_SET));
   }
   for (const option of options) {
     select.append(h("option", { value: option, selected: option === now }, optionText(row, option)));
@@ -428,7 +437,7 @@ function control(row) {
   if (row.secret) return keyControl(row);
   if (row.switch) return flagSwitch(row);
   if (row.source === "process" && row.mark === "changes") return lockedControl(row);
-  if (!editable(row)) return row.value == null ? h("span", { class: "not-set" }, "Not set") : h(row.labels ? "span" : "code", {}, optionText(row, row.value));
+  if (!editable(row)) return row.value == null ? h("span", { class: "not-set" }, NOT_SET) : h(row.labels ? "span" : "code", {}, optionText(row, row.value));
   if (takesNoLevel(row)) return noLevelControl(row);
   if (row.options) return choiceControl(row);
   if (row.numeric) return numberControl(row);
@@ -450,7 +459,7 @@ function modelNote(row) {
 // shows the vendor's display name (`labels`). The value itself stays the
 // registry name.
 const optionText = (row, value) => (row.labels && Object.hasOwn(row.labels, value) ? row.labels[value] : value);
-const shownText = (row, value) => (row.switch ? onOff(value) : value == null ? "Not set" : optionText(row, value));
+const shownText = (row, value) => (row.switch ? onOff(value) : value == null ? NOT_SET : optionText(row, value));
 const vendorName = (vendor) => (Object.hasOwn(SETTINGS.vendor_names, vendor) ? SETTINGS.vendor_names[vendor] : vendor);
 
 // What a row says of its value beside its control, by the source of the value
@@ -818,7 +827,7 @@ function nodeSummary(part) {
   const count = SETTINGS.nodes.rows.filter((node) => node.lane || runsOnOverride(node)).length;
   const said = count === 0 ? "Each node runs on its tier's model." : count === 1 ? "1 node has an override." : `${count} nodes have an override.`;
   const independence = rowOf(SETTINGS.review_independence_row);
-  return [said, independence ? ` Review independence: ${pending(independence) ?? "Not set"}.` : "", ` ${part.summary}`].join("");
+  return [said, independence ? ` Review independence: ${pending(independence) ?? NOT_SET}.` : "", ` ${part.summary}`].join("");
 }
 
 // "Runs on" of a node with override rows: its tier or an override. An
@@ -827,7 +836,7 @@ function nodeSummary(part) {
 // rows.
 function runsOnControl(node) {
   const rows = overrideRows(node);
-  const label = (override) => (override ? "An override" : node.tier_label);
+  const label = (override) => (override ? OVERRIDE_CHOICE : node.tier_label);
   const now = runsOnOverride(node);
   const saved = savedOverride(node);
   if (fixedOverride(node)) {
@@ -886,9 +895,9 @@ function nodeRows(section, details) {
       const rows = overrideRows(node);
       let source;
       if (node.follows) source = hint("Follows ", h("code", {}, node.follows), ".");
-      else if (node.lane) source = [h("span", {}, "An override"), hint(TIER_FILE_OVERRIDE)];
+      else if (node.lane) source = [h("span", {}, OVERRIDE_CHOICE), hint(TIER_FILE_OVERRIDE)];
       else source = runsOnControl(node);
-      const model = rows && runsOnOverride(node) ? rows.map(overrideField) : [`${shown.vendor == null ? "Not set" : vendorName(shown.vendor)} · `, h("code", {}, shown.model ?? "Not set")];
+      const model = rows && runsOnOverride(node) ? rows.map(overrideField) : [`${shown.vendor == null ? NOT_SET : vendorName(shown.vendor)} · `, h("code", {}, shown.model ?? NOT_SET)];
       const line = h(
         "tr",
         { "data-node": node.node },
@@ -1032,7 +1041,7 @@ function panel() {
     list.append(item);
   }
   const saveable = [...changes.keys()].filter((key) => visible(rowOf(key))).length + removals.size;
-  for (const key of removals) list.append(h("li", { "data-key": key }, "Remove the line ", h("code", {}, key)));
+  for (const key of removals) list.append(h("li", { "data-key": key }, REMOVE_THE_LINE, h("code", {}, key)));
   const count = unsavedCount();
   document.getElementById("change-count").textContent = leaveGuard.unsavedText(count);
   document.getElementById("save-bar").hidden = count === 0 && document.getElementById("save-errors").hidden;
@@ -1101,7 +1110,7 @@ function showRefusal(errors) {
 // the check says the save does to their row (settings_save.HiddenChange),
 // never a value.
 const keyWords = { set: "saved", replaced: "replaced", removed: "deleted" };
-const valueText = (row, value) => (value == null || value === "" ? row.unset ?? "Not set" : shownText(row, value));
+const valueText = (row, value) => (value == null || value === "" ? row.unset ?? NOT_SET : shownText(row, value));
 function changeText(row, value, keyChange) {
   if (row.secret || row.image) return Object.hasOwn(keyWords, keyChange) ? `${row.label}: ${keyWords[keyChange]}` : null;
   return `${row.label}: ${valueText(row, row.value)} → ${valueText(row, value === null ? row.shipped : value)}`;
@@ -1116,7 +1125,7 @@ function confirmItems(sentChanges, sentRemovals, checked) {
   const items = [...sentChanges].map(([key, value]) => [key, changeText(rowOf(key), value, checked.key_changes[key])])
     .filter(([, text]) => text !== null)
     .map(([key, text]) => h("li", {}, text, uncertified.has(key) ? h("small", { class: "hint effect" }, checked.uncertified_note) : null));
-  for (const key of sentRemovals) items.push(h("li", {}, "Remove the line ", h("code", {}, key)));
+  for (const key of sentRemovals) items.push(h("li", {}, REMOVE_THE_LINE, h("code", {}, key)));
   return items;
 }
 

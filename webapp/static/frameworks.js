@@ -6,6 +6,10 @@
 // reaches the page as a text node, never as markup.
 (() => {
   let data = null;
+  // The audience that lets every account run a framework.
+  const EVERY_ACCOUNT = "Every account";
+  // A Team as an entry of an audience.
+  const teamEntry = (id) => `Team ${teamName(id)}`;
   // Each unsaved change, by framework name: the new carried state, and the
   // new audience ({teams, accounts}) or null for "Every account".
   const carriedChanges = new Map();
@@ -44,8 +48,8 @@
   const carriedWord = (on) => (on ? "Carried" : "Not carried");
   // The words of a restriction: every account, or the audience.
   function restrictionWords(audience) {
-    if (audience == null) return "Every account";
-    const entries = [...audience.teams.map((id) => `Team ${teamName(id)}`), ...audience.accounts.map(accountName)];
+    if (audience == null) return EVERY_ACCOUNT;
+    const entries = [...audience.teams.map((id) => teamEntry(id)), ...audience.accounts.map(accountName)];
     return entries.length ? `Only ${entries.join(", ")}` : "Only administrators";
   }
 
@@ -109,7 +113,7 @@
   function audienceField(name, audience) {
     const chips = h("div", { class: "chips" });
     for (const id of audience.teams) {
-      chips.append(h("span", { class: "audience-entry" }, `Team ${teamName(id)}`,
+      chips.append(h("span", { class: "audience-entry" }, teamEntry(id),
         linkButton("✕", `Remove the Team ${teamName(id)} from who can run ${nameOf(name)}`, () =>
           setRestriction(name, { ...audience, teams: audience.teams.filter((one) => one !== id) }))));
     }
@@ -145,7 +149,7 @@
     const group = h(
       "div",
       { role: "radiogroup", "aria-labelledby": `who-label-${name}` },
-      radio(name, "every", "Every account", audience == null, () => setRestriction(name, null)),
+      radio(name, "every", EVERY_ACCOUNT, audience == null, () => setRestriction(name, null)),
       radio(name, "some", "Only some Teams and accounts", audience != null,
         () => setRestriction(name, savedRestriction(name) ?? { teams: [], accounts: [] })),
       audience == null ? null : audienceField(name, audience),
