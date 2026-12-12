@@ -39,8 +39,10 @@
   };
 
   // The start time that the page shows where the filter sets none: the
-  // server's default. The query leaves it out while the field still holds
-  // it, so the server decides the default for each filter.
+  // server's default, as the field holds it. The field drops the seconds
+  // of a whole minute, so the page reads the value back from the field. The
+  // query leaves it out while the field still holds it, so the server
+  // decides the default for each filter.
   let defaultSince = "";
 
   // The query of the filter in the form.
@@ -100,22 +102,28 @@
     return tr;
   };
 
+  // Only the newest load draws, so the answer to an older filter that
+  // arrives last does not replace the list of the newest filter.
+  let newest = 0;
   const load = async (filter) => {
+    const mine = ++newest;
     el("audit-export").href = `/audit/export.jsonl${filter ? `?${filter}` : ""}`;
     const answer = await fetch(`/audit/records${filter ? `?${filter}` : ""}`);
     if (!answer.ok) {
-      show("audit-problem", await messageOf(answer, recordsNotRead()));
+      const message = await messageOf(answer, recordsNotRead());
+      if (mine === newest) show("audit-problem", message);
       return;
     }
     const data = await jsonOf(answer);
+    if (mine !== newest) return;
     if (!data) {
       show("audit-problem", recordsNotRead());
       return;
     }
     show("audit-problem", "");
     if (!el("filter-since").value && data.since) {
-      defaultSince = localTime(data.since);
-      el("filter-since").value = defaultSince;
+      el("filter-since").value = localTime(data.since);
+      defaultSince = el("filter-since").value;
     }
     const record = new URLSearchParams(filter).get("record");
     el("audit-one-text").textContent = record ? `The list shows Audit Record ${record} only.` : "";

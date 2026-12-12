@@ -10185,8 +10185,9 @@ def test_the_audit_page_lists_filters_and_checks_the_chain(browser, tiers):
 
 
 def _listed_records(page) -> list[int]:
-    """The record numbers of the Audit page's list, after its read."""
-    page.wait_for_load_state("networkidle")
+    """The record numbers of the Audit page's list as it shows now. A new
+    filter from the form makes no navigation, so the caller waits for a mark
+    of the new list before it reads."""
     return [
         int(text)
         for text in page.eval_on_selector_all(
@@ -10203,13 +10204,14 @@ def test_the_audit_page_reads_its_filter_from_the_url(browser, tiers, monkeypatc
     server refuses shows the message of the same value from the form, and
     stays text. A record filter shows its one record at any age, from the
     URL and from the form, with a line that names it and a link that clears
-    it."""
+    it, also where the server's default start time is a whole minute."""
     from datetime import UTC, datetime, timedelta
     from urllib.parse import quote
 
+    import webapp.audit_page
     from katra.audit import Actor, AuditEntry
     from tests.factories import in_thread
-    from tests.test_audit import at_time
+    from tests.test_audit import _At, at_time
 
     app = web.app_for(tiers, web.PausingRunner(catalog=False), catalog=False)
     served = serve(app)
@@ -10231,6 +10233,13 @@ def test_the_audit_page_reads_its_filter_from_the_url(browser, tiers, monkeypatc
                 AuditEntry(event="logout", outcome="allowed", actor=Actor(name="Cy"))
             )
         )
+    # The server's default start time falls on a whole minute, which the
+    # time field shows without its seconds.
+    monkeypatch.setattr(
+        webapp.audit_page,
+        "datetime",
+        _At(datetime.now(UTC).replace(second=0, microsecond=0)),
+    )
     page, errors = opened(browser, url + "/accounts")
     try:
         page.goto(url + "/audit")
@@ -10244,12 +10253,16 @@ def test_the_audit_page_reads_its_filter_from_the_url(browser, tiers, monkeypatc
         page.select_option("#filter-event", "login_refused")
         with page.expect_response(lambda answer: "/audit/records?" in answer.url):
             page.click("#audit-filters button[type=submit]")
+        # The script draws the list after the answer arrives, and hides the
+        # line of the record filter in the same step.
+        page.wait_for_selector("#audit-one", state="hidden")
         from_form = _listed_records(page)
         link = page.url
         page.go_back()
         left_for = page.url
 
         page.goto(link)
+        page.wait_for_selector("#audit-list tr td")
         from_url = _listed_records(page)
         event_shown = page.input_value("#filter-event")
 

@@ -152,8 +152,8 @@ def test_each_event_has_one_label():
 
 
 class _At:
-    """A stand-in for ``datetime`` in :mod:`katra.audit_records` whose ``now`` is
-    ``when``, so a test writes a row at the time ``when``."""
+    """A stand-in for ``datetime`` whose ``now`` is ``when``, so a test fixes
+    the time that a module reads."""
 
     def __init__(self, when):
         self._when = when
