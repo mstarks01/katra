@@ -124,14 +124,12 @@ function railRow(row) {
   }
   const readonly = row.state === "signed";
   const clickable = row.pressable || readonly;
-  const press = document.createElement(clickable ? "button" : "span");
-  press.className = clickable ? "row" : "row dead";
-  press.setAttribute("aria-label",
-    name + " — " + status + (readonly ? " — read only" : ""));
-  press.append(icon, label);
-  if (row.pressable) press.addEventListener("click", () => openCase(row.case));
-  else if (readonly) press.addEventListener("click", () => openReadOnly(row.case));
-  item.append(press);
+  const open = row.pressable ? () => openCase(row.case) : readonly ? () => openReadOnly(row.case) : null;
+  item.append(h(clickable ? "button" : "span", {
+    class: clickable ? "row" : "row dead",
+    "aria-label": name + " — " + status + (readonly ? " — read only" : ""),
+    on: open && { click: open },
+  }, icon, label));
   return item;
 }
 

@@ -64,12 +64,8 @@
       added.textContent = new Date(file.created_at).toLocaleDateString(undefined, { dateStyle: "medium" });
       const when = document.createElement("td");
       when.append(added);
-      const remove = document.createElement("button");
-      remove.type = "button";
-      remove.className = "danger";
-      remove.textContent = "Delete";
+      const remove = button("Delete", () => deleteFile(file), "danger");
       remove.setAttribute("aria-label", `Delete ${file.name}`);
-      remove.addEventListener("click", () => deleteFile(file));
       const actions = document.createElement("td");
       if (file.format === images.format) {
         const review = document.createElement("a");

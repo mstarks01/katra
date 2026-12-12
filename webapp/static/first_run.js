@@ -158,14 +158,7 @@
   // text, each upload, each chosen file and each diagram count one each.
   const sourceRoom = () => formDiagrams.maxSources
     - (box.value.trim() ? 1 : 0) - held().length - chosen.size - formDiagrams.count();
-  const removeButton = (id) => {
-    const remove = document.createElement("button");
-    remove.type = "button";
-    remove.className = "quiet";
-    remove.textContent = "Remove";
-    remove.addEventListener("click", () => { chosen.delete(id); drawChosen(); });
-    return remove;
-  };
+  const removeButton = (id) => button("Remove", () => { chosen.delete(id); drawChosen(); }, "quiet");
   const drawChosen = () => {
     const present = new Set(ownerFiles.map((file) => file.id));
     const lines = [...chosen].map((id) => {
