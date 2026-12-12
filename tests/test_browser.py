@@ -11938,7 +11938,10 @@ def test_a_member_with_no_framework_open_gets_no_submit_and_no_new_row(browser, 
         assert not page.locator("#go").is_visible()
         assert page.locator("#go").is_disabled()
         assert page.locator('input[name="framework"]').count() == 0
+        # The fields that the browser checks before a submit hold values, so
+        # only the submit button can stop the submit.
         page.fill("#analysis-name", "A name")
+        page.fill("#description", "A web app and its database.")
         # Only a submit of the form sends it to /analyze, and a submit by the
         # Enter key fires before the key is released. The test counts each
         # submit and marks the release.
