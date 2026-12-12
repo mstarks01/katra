@@ -108,14 +108,9 @@
   });
   el("offer-keep").addEventListener("click", () => { el("offer").hidden = true; });
   el("offer-end").addEventListener("click", async () => {
-    // This write keeps a message that the box already shows until it ends,
-    // so it does not go through saveFlow.write, which empties the box first.
-    const answer = await fetch(`/accounts/${encodeURIComponent(account.owner_id)}/sessions`,
-      {method: "DELETE"});
-    if (!answer.ok) {
-      if (!(await recentLogin.refused(answer))) show("passkeys-problem", await messageOf(answer, notChanged()));
-      return;
-    }
+    const answer = await saveFlow.write(`/accounts/${encodeURIComponent(account.owner_id)}/sessions`,
+      {method: "DELETE"}, "passkeys-problem", notChanged());
+    if (!answer) return;
     el("offer").hidden = true;
     await load();
   });

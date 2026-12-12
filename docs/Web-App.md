@@ -1127,7 +1127,8 @@ key" for a USB or NFC key. "Rename" gives it your own name (#2425 D3).
 "Add a passkey" registers a passkey on this device, and then opens its rename
 with the name that Katra gave it. "Remove" asks you to confirm, then removes
 one.
-An add, a rename and a removal each need a login in the last 15 minutes. A
+An add, a rename, a removal and an end of the other sessions each need a
+login in the last 15 minutes. A
 removal ends each session that the passkey started; the sessions of your
 other passkeys stay. The service refuses the removal of a passkey after which
 your account cannot log in, such as your only passkey. After an add or a
