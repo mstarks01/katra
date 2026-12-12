@@ -204,6 +204,13 @@ class TestTheQueueOfReadings:
         assert events == ["decode", "row deleted", "decode"]
 
 
+async def in_turn(readings: ReadingLifecycle, count: int) -> None:
+    """Wait until ``count`` decodes of the owner hold or wait for the turn."""
+    async with asyncio.timeout(WAIT_SECONDS):
+        while readings.turns._turns.get(WEB_OWNER, (None, 0))[1] < count:
+            await asyncio.sleep(0.001)
+
+
 class TestTheDecodeTurn:
     def test_the_waiters_decode_in_the_order_of_arrival(self):
         """A decode of an owner waits while another one runs, and starts when
@@ -214,9 +221,9 @@ class TestTheDecodeTurn:
             readings = await lifecycle(decoder=decoder)
             tasks = [asyncio.create_task(upload(readings, b"first"))]
             await until(decoder.started)
-            for data in (b"second", b"third"):
+            for count, data in enumerate((b"second", b"third"), start=2):
                 tasks.append(asyncio.create_task(upload(readings, data)))
-                await asyncio.sleep(0.01)
+                await in_turn(readings, count)
             decoder.release.set()
             return await asyncio.gather(*tasks)
 
