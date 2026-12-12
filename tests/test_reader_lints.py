@@ -48,6 +48,7 @@ from tests.source_tree import (
     PYTHON,
     REPO_ROOT,
     TESTS,
+    matching,
     parse,
     source_files,
     without,
@@ -1103,7 +1104,7 @@ def test_only_dom_js_defines_a_dom_helper_or_builds_a_button():
     script calls the helper of dom.js."""
     copies = [
         (path.name, match.group())
-        for path in sorted((REPO_ROOT / "webapp" / "static").glob("*.js"))
+        for path in matching("webapp/static/*.js")
         if path.name != "dom.js"
         for match in DOM_HELPER_COPY.finditer(page_javascript(path.name))
     ]
