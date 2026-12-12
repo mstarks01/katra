@@ -6140,9 +6140,11 @@ def _large_reading() -> dict:
     ).model_dump(mode="json")
 
 
-#: The median time of one redraw of the editor and of its drawing alone, in
+#: The median time of one redraw of the editor and of its drawing alone, and
+#: the fifth fastest time of the drawing and of the work of the editor, in
 #: milliseconds, after a warm-up. A click on "Move right" or "Move left" of
-#: the selected trust boundary draws the editor again.
+#: the selected trust boundary draws the editor again. The work of the editor
+#: in one redraw is the redraw time minus the drawing time.
 _EDITOR_REDRAW = """(n) => {
   if (!window.drawing) {
     const draw = modelDiagram.draw;
@@ -6164,16 +6166,26 @@ _EDITOR_REDRAW = """(n) => {
   for (let i = 0; i < 20; i++) redraw();
   const times = Array.from({ length: n }, redraw);
   const median = list => list.sort((a, b) => a - b)[Math.floor(list.length / 2)];
+  const fifthFastest = list => list.sort((a, b) => a - b)[4];
   return { total: median(times.map(t => t[0])), drawing: median(times.map(t => t[1])),
-    editor: median(times.map(t => t[0] - t[1])) };
+    fastDrawing: fifthFastest(times.map(t => t[1])),
+    fastEditor: fifthFastest(times.map(t => t[0] - t[1])) };
 }"""
 
 
-#: The largest share of the drawing time that the work of the editor can take
-#: in one redraw. A slow runner slows the editor and the drawing together, so
-#: the share stays near 0.46 at full speed and near 0.5 with the CPU 4 or 6
-#: times slower (CDP `Emulation.setCPUThrottlingRate`). 0.75 is 1.45 times the
-#: largest share measured, 0.515.
+#: The largest share of the fifth fastest drawing that the fifth fastest work
+#: of the editor can take. The share compares the work of the editor with the
+#: drawing when no other process takes the CPU. On a loaded machine, the
+#: system stops the page for about 4 ms in many redraws, in the drawing or in
+#: the work of the editor, and the median of each part can fall on a stopped
+#: sample or on a sample that ran without a stop. A fast sample of each part
+#: ran without a stop. The fifth fastest, not the fastest, skips the rare
+#: drawing that runs faster than the others under CDP
+#: `Emulation.setCPUThrottlingRate`. The share stays at 0.42 to 0.47 at full
+#: speed, at 0.43 to 0.48 with the CPU 4 or 6 times slower, and at 0.24 to
+#: 0.54 with 12 to 20 processes that use the CPU on 8 cores. 0.75 is 1.39
+#: times the largest share measured, 0.54. A slower editor makes each sample
+#: slower, so the check fails on it at any load.
 _EDITOR_SHARE_OF_DRAWING = 0.75
 
 
@@ -6195,8 +6207,10 @@ def test_a_redraw_of_the_editor_is_fast_and_keeps_memory_flat(browser):
     page.close()
 
     timing = (
-        f"median redraw {times['total']:.2f} ms: drawing {times['drawing']:.2f} ms,"
-        f" editor {times['editor']:.2f} ms"
+        f"median redraw {times['total']:.2f} ms, median drawing"
+        f" {times['drawing']:.2f} ms; fifth fastest drawing"
+        f" {times['fastDrawing']:.2f} ms, fifth fastest work of the editor"
+        f" {times['fastEditor']:.2f} ms"
     )
     memory = (
         f"DOM nodes {nodes_before:.0f} -> {nodes_after:.0f}, "
@@ -6204,7 +6218,8 @@ def test_a_redraw_of_the_editor_is_fast_and_keeps_memory_flat(browser):
     )
     assert errors == []
     assert times["drawing"] < 16, timing
-    assert times["editor"] < _EDITOR_SHARE_OF_DRAWING * times["drawing"], timing
+    limit = _EDITOR_SHARE_OF_DRAWING * times["fastDrawing"]
+    assert times["fastEditor"] < limit, timing
     assert nodes_after <= nodes_before, memory
     assert heap_after < heap_before * 1.1, memory
 
