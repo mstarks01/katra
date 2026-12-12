@@ -2986,7 +2986,6 @@ def test_each_administration_page_asks_before_it_drops_a_change(
         end(page)
     else:
         page.locator(end).first.click()
-    page.wait_for_load_state("networkidle")
     page.wait_for_function("() => window.leaveWarnings === 0")
     audit.click()
     page.wait_for_url("**/audit")
@@ -11933,13 +11932,6 @@ def test_a_member_with_no_framework_open_gets_no_submit_and_no_new_row(browser, 
     errors: list[str] = []
     page.on("pageerror", lambda error: errors.append(str(error)))
     try:
-        posts: list[str] = []
-        page.on(
-            "request",
-            lambda request: (
-                posts.append(request.url) if request.method == "POST" else None
-            ),
-        )
         page.goto("/")
         page.locator("#no-framework").wait_for()
         page.wait_for_load_state("networkidle")
@@ -11947,9 +11939,21 @@ def test_a_member_with_no_framework_open_gets_no_submit_and_no_new_row(browser, 
         assert page.locator("#go").is_disabled()
         assert page.locator('input[name="framework"]').count() == 0
         page.fill("#analysis-name", "A name")
+        # Only a submit of the form sends it to /analyze, and a submit by the
+        # Enter key fires before the key is released. The test counts each
+        # submit and marks the release.
+        page.evaluate(
+            """() => {
+              window.submits = 0;
+              document.getElementById("analyze").addEventListener(
+                "submit", () => { window.submits += 1; });
+              document.getElementById("analysis-name").addEventListener(
+                "keyup", () => { window.enterReleased = true; });
+            }"""
+        )
         page.press("#analysis-name", "Enter")
-        page.wait_for_load_state("networkidle")
-        assert not [url for url in posts if url.endswith("/analyze")], posts
+        page.wait_for_function("() => window.enterReleased")
+        assert page.evaluate("window.submits") == 0
         page.goto("/controls")
         page.click("#new-control")
         page.locator("#no-framework").wait_for()
