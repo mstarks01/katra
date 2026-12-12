@@ -11469,6 +11469,37 @@ def test_an_add_of_a_passkey_already_on_the_device_gets_a_plain_message(
     )
 
 
+def test_an_end_of_the_other_sessions_that_passes_empties_the_problem_box(
+    account_pages,
+):
+    """The button "End the other sessions" sends a write of the page. A
+    refusal shows its message in the passkeys problem box, and a later end
+    that passes empties the box."""
+    page, _, _ = account_pages
+    answers = []
+
+    def first_refused(route):
+        answers.append(route.request.method)
+        if len(answers) == 1:
+            route.fulfill(status=409, json={"message": "The end was refused."})
+        else:
+            route.continue_()
+
+    page.route("**/accounts/operator/sessions", first_refused)
+    page.goto("/account")
+    page.wait_for_selector("#passkeys .row")
+    page.evaluate("() => { document.getElementById('offer').hidden = false; }")
+    page.click("#offer-end")
+    page.wait_for_function(
+        "() => document.getElementById('passkeys-problem').textContent"
+    )
+    assert page.inner_text("#passkeys-problem") == "The end was refused."
+    page.click("#offer-end")
+    page.wait_for_selector("#offer", state="hidden")
+    assert answers == ["DELETE", "DELETE"]
+    assert page.text_content("#passkeys-problem") == ""
+
+
 #: A save of the Frameworks page that changes the restriction of one
 #: framework, from a page of the app; it gives the status of the answer.
 SAVE_ACCESS = """async ([framework, audience]) => {
