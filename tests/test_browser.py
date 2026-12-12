@@ -11475,20 +11475,22 @@ def test_an_end_of_the_other_sessions_that_passes_empties_the_problem_box(
     """The button "End the other sessions" sends a write of the page. A
     refusal shows its message in the passkeys problem box, and a later end
     that passes empties the box."""
-    page, _, _ = account_pages
-    answers = []
+    page, app, _ = account_pages
+    current = app.state.test_session
+    log_in_as(app, "operator")
+    app.state.test_session = current
+    methods = []
 
     def first_refused(route):
-        answers.append(route.request.method)
-        if len(answers) == 1:
+        methods.append(route.request.method)
+        if len(methods) == 1:
             route.fulfill(status=409, json={"message": "The end was refused."})
         else:
             route.continue_()
 
     page.route("**/accounts/operator/sessions", first_refused)
-    page.goto("/account")
-    page.wait_for_selector("#passkeys .row")
-    page.evaluate("() => { document.getElementById('offer').hidden = false; }")
+    page.goto("/account#end-others")
+    page.wait_for_selector("#offer:not([hidden])")
     page.click("#offer-end")
     page.wait_for_function(
         "() => document.getElementById('passkeys-problem').textContent"
@@ -11496,7 +11498,7 @@ def test_an_end_of_the_other_sessions_that_passes_empties_the_problem_box(
     assert page.inner_text("#passkeys-problem") == "The end was refused."
     page.click("#offer-end")
     page.wait_for_selector("#offer", state="hidden")
-    assert answers == ["DELETE", "DELETE"]
+    assert methods == ["DELETE", "DELETE"]
     assert page.text_content("#passkeys-problem") == ""
 
 
