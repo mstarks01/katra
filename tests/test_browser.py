@@ -13410,8 +13410,10 @@ def test_an_edit_during_an_accepted_confirm_stays_and_holds_the_start(image_form
         page.wait_for_timeout(50)
     _rename(page, "Shopper", "Buyer")
     held[0].continue_()
-    page.unroute("**/confirm")
     page.wait_for_timeout(500)
+    # The unroute waits for the answer: an unroute while a request is in
+    # flight can hold that request.
+    page.unroute("**/confirm")
     after_answer = (
         len(analyses),
         page.locator(f"#diagram-review {_element_at('Buyer')}").count(),
@@ -13455,8 +13457,10 @@ def test_an_edit_of_a_draft_during_an_accepted_confirm_stays(image_form):
     _rename(page, "Shopper", "Buyer")
     page.wait_for_timeout(1000)
     held[0].continue_()
-    page.unroute("**/confirm")
     page.wait_for_timeout(500)
+    # The unroute waits for the answer: an unroute while a request is in
+    # flight can hold that request.
+    page.unroute("**/confirm")
     after_answer = (
         len(analyses),
         page.locator(f"#diagram-review {_element_at('Buyer')}").count(),
@@ -14492,6 +14496,187 @@ def _two_rows_in_review(page) -> None:
     page.wait_for_selector("#review-rows li:has-text('b.png · To check')")
     page.evaluate(HELD_SAVE_TIMERS)
     _open_review(page, "a.png")
+
+
+def _close_during_a_confirm(page, *, newer: bool, answer) -> tuple[dict, str, int]:
+    """Rename an element of the draft a.png, hold its confirm, rename again
+    where ``newer``, open b.png, and give the held confirm ``answer(route)``.
+    The reading that the service holds for a.png, the problem line, and the
+    count of the saves that the page sent after the answer."""
+    _two_rows_in_review(page)
+    _rename(page, "Browser", "Shopper")
+    held: list = []
+    page.route("**/confirm", lambda route: held.append(route))
+    page.click("#diagram-review .reading-confirm button")
+    for _ in range(100):
+        if held:
+            break
+        page.wait_for_timeout(50)
+    if newer:
+        _rename(page, "Shopper", "Buyer")
+    page.click("#review-rows li:has-text('b.png') >> button:text-is('Check')")
+    page.wait_for_timeout(300)
+    puts: list[str] = []
+    page.on(
+        "request",
+        lambda request: puts.append(request.url) if request.method == "PUT" else None,
+    )
+    # The route stays: an unroute while the save of the close is in flight
+    # can hold that save.
+    answer(held[0])
+    page.wait_for_selector("#diagram-review canvas.reading-thumb-small")
+    page.wait_for_timeout(300)
+    reading = page.evaluate(
+        """(id) => fetch('/workspace/readings/' + id).then((r) => r.json())
+        .then((row) => ({state: row.state, names: row.dfd.elements.map((e) => e.name)}))""",
+        page.evaluate("formDiagrams.readingIds()[0]"),
+    )
+    return reading, page.inner_text("#diagram-review-problem"), len(puts)
+
+
+def _refuse_the_confirm(route) -> None:
+    route.fulfill(
+        status=422,
+        content_type="application/json",
+        body='{"message": "The test refuses the confirm."}',
+    )
+
+
+@pytest.mark.parametrize(
+    ("newer", "answer", "held", "problem", "saves"),
+    [
+        (
+            False,
+            _refuse_the_confirm,
+            ("draft", "Shopper"),
+            "The service did not confirm a.png. The test refuses the confirm.",
+            1,
+        ),
+        (
+            True,
+            _refuse_the_confirm,
+            ("draft", "Buyer"),
+            "The service did not confirm a.png. The test refuses the confirm.",
+            1,
+        ),
+        (False, lambda route: route.continue_(), ("confirmed", "Shopper"), "", 0),
+        (
+            True,
+            lambda route: route.continue_(),
+            ("confirmed", "Shopper"),
+            (
+                "The service confirmed a.png without your last edit."
+                " Open it to edit it again."
+            ),
+            0,
+        ),
+    ],
+    ids=["refused", "refused-newer-edit", "accepted", "accepted-newer-edit"],
+)
+def test_a_close_during_a_confirm_saves_after_the_answer(
+    image_form, newer, answer, held, problem, saves
+):
+    """A close of a draft's review while its confirm is in flight waits for
+    the answer of the confirm. After a refusal, the close saves the edit
+    and the line says that the service did not confirm the row. After an
+    acceptance, the close sends no save, and the line names an edit that
+    the confirm did not hold."""
+    page, errors = image_form
+    reading, shown, sent = _close_during_a_confirm(page, newer=newer, answer=answer)
+    state, name = held
+
+    assert errors == []
+    assert (reading["state"], name in reading["names"]) == (state, True)
+    assert (shown, sent) == (problem, saves)
+
+
+@pytest.mark.parametrize("newer", [False, True], ids=["one-edit", "newer-edit"])
+def test_a_close_during_a_confirm_that_ends_the_session_sends_no_save(
+    image_form, newer
+):
+    """A 401 of the confirm of a closed review goes to the login, and the
+    close sends no save, also of an edit newer than the confirm."""
+    page, errors = image_form
+    _two_rows_in_review(page)
+    _rename(page, "Browser", "Shopper")
+    held: list = []
+    page.route("**/confirm", lambda route: held.append(route))
+    page.click("#diagram-review .reading-confirm button")
+    for _ in range(100):
+        if held:
+            break
+        page.wait_for_timeout(50)
+    if newer:
+        _rename(page, "Shopper", "Buyer")
+    page.click("#review-rows li:has-text('b.png') >> button:text-is('Check')")
+    page.wait_for_timeout(300)
+    puts: list[str] = []
+    page.on(
+        "request",
+        lambda request: puts.append(request.url) if request.method == "PUT" else None,
+    )
+    with page.expect_navigation(url="**/login**"):
+        held[0].fulfill(
+            status=401,
+            content_type="application/json",
+            body=json.dumps({"reason": "session-ended", "message": "Log in."}),
+        )
+
+    assert errors == []
+    assert puts == []
+
+
+def test_an_accepted_confirm_that_drops_an_edit_starts_no_analysis(image_form):
+    """Where the service accepts the confirm of a closed review that held a
+    newer edit, the step starts no analysis by itself, also with each other
+    image confirmed. The line names the edit that the confirm did not hold,
+    and the person starts the analysis."""
+    page, errors = image_form
+    analyses = _analyses(page)
+    _two_rows_in_review(page)
+    page.click("#review-rows li:has-text('b.png') >> button:text-is('Check')")
+    page.wait_for_function(
+        "() => document.getElementById('diagram-review-name').textContent === 'b.png'"
+    )
+    page.wait_for_selector("#diagram-review canvas.reading-thumb-small")
+    page.click("#diagram-review .reading-confirm button")
+    page.wait_for_selector("#review-rows li:has-text('b.png · Confirmed')")
+    page.wait_for_function(
+        "() => document.getElementById('diagram-review-name').textContent === 'a.png'"
+    )
+    page.wait_for_selector("#diagram-review canvas.reading-thumb-small")
+    _rename(page, "Browser", "Shopper")
+    held: list = []
+    page.route("**/confirm", lambda route: held.append(route))
+    page.click("#diagram-review .reading-confirm button")
+    for _ in range(100):
+        if held:
+            break
+        page.wait_for_timeout(50)
+    _rename(page, "Shopper", "Buyer")
+    page.click("#review-rows li:has-text('b.png') >> button:text-is('Open')")
+    page.wait_for_timeout(300)
+    held[0].continue_()
+    page.wait_for_selector("#review-rows li:has-text('a.png · Confirmed')")
+    page.wait_for_timeout(500)
+    after_answer = (
+        len(analyses),
+        page.evaluate(
+            "document.getElementById('diagram-review-problem')?.textContent ?? null"
+        ),
+    )
+
+    assert after_answer == (
+        0,
+        "The service confirmed a.png without your last edit. Open it to edit it again.",
+    )
+
+    page.wait_for_selector("#review-start:not([hidden])")
+    with page.expect_request("**/analyze"):
+        page.click("#review-start")
+
+    assert errors == []
+    assert len(analyses) == 1
 
 
 def test_a_close_of_the_review_sends_the_unsaved_edit(image_form):

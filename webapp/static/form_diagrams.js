@@ -303,16 +303,16 @@ const formDiagrams = (() => {
   // reads its reading after them.
   let pending = Promise.resolve();
 
-  // Close the review. With `keep`, the review sends the unsaved edit at
-  // once, and the promise gives the errors of that save and of a confirm
-  // that answers after the close, or "", once both end. Without it, the review drops the
-  // unsaved edit.
+  // Close the review. With `keep`, the review sends the unsaved edit of a
+  // draft once no confirm is in flight, and the promise gives the outcome
+  // as `close` of reading_review.js gives it. Without it, the review drops
+  // the unsaved edit.
   const closeReview = (keep) => {
-    let saved = Promise.resolve("");
+    let saved = Promise.resolve({ save: "", confirm: "", dropped: false });
     if (review && keep) {
       saved = review.close();
       // A fault of a closed review stops no later open.
-      pending = Promise.all([pending, saved.catch(() => "")]).then(() => {});
+      pending = Promise.all([pending, saved.catch(() => null)]).then(() => {});
     } else if (review) review.destroy();
     review = null;
     open = null;
@@ -321,6 +321,14 @@ const formDiagrams = (() => {
     if (stepOpen) drawStep();
     return saved;
   };
+
+  // The line that tells the outcome of the close of the review of `name`,
+  // or "".
+  const closeLine = ({ save, confirm, dropped }, name) => [
+    confirm && `The service did not confirm ${name}. ${confirm}`,
+    save && `Your last edit of ${name} is not saved. ${save}`,
+    dropped && `The service confirmed ${name} without your last edit. Open it to edit it again.`,
+  ].filter(Boolean).join(" ");
 
   const say = (id) => (text) => {
     el(id).textContent = text;
@@ -359,9 +367,9 @@ const formDiagrams = (() => {
     // The line stays where another review opened during the save. Where no
     // review is open, the panel shows the line under the name of the row
     // whose edit the service did not keep.
-    const error = await saved;
-    if (error) {
-      say("diagram-review-problem")(`Your last edit of ${left.name} is not saved. ${error}`);
+    const told = closeLine(await saved, left?.name);
+    if (told) {
+      say("diagram-review-problem")(told);
       if (!open) {
         el("diagram-review-name").textContent = left.name;
         el("diagram-review").hidden = false;
@@ -401,10 +409,16 @@ const formDiagrams = (() => {
         if (stepOpen) drawStep();
       },
       sessionEnded,
-      confirmed: (done) => {
+      // A confirm that dropped a newer edit starts nothing by itself: the
+      // next open shows the line about the edit, and the person decides.
+      confirmed: (done, { dropped }) => {
         row.readingId = done.id;
         row.reading = done;
         setState(row, "confirmed");
+        if (dropped) {
+          draw();
+          return;
+        }
         acted = true;
         // Only the review that sent the confirm closes, and it stays open
         // while it holds an edit newer than the confirm.
