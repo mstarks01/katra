@@ -33,7 +33,7 @@ from katra.readings import dfd_text
 from katra.resilience import load_resilience
 from katra.sources import Source, render_sources
 from katra.system_model import UNKNOWN, Assumption
-from katra.validation import validate
+from katra.validation import placed_zones, validate
 from tests.factories import reading_source, valid_model, valid_reading
 from tests.test_sources import DIAGRAM_HEADERS, lines_outside_fences
 from webapp.main import prepare_diagram_reader
@@ -775,6 +775,92 @@ class TestTheGateOfAReading:
             model, sources=sources, diagrams={"Whiteboard": valid_reading()}
         )
         assert [issue.code for issue in issues if issue.is_diagram] == codes
+
+    @pytest.mark.parametrize(
+        "sources",
+        [
+            {"Whiteboard": "flowchart LR"},
+            {"Call notes": "x", "Whiteboard": "flowchart LR"},
+        ],
+    )
+    def test_a_zone_the_model_holds_no_boundary_for_goes_to_the_repair_pass(
+        self, sources
+    ):
+        """An unknown zone records a conflict only where the model holds the
+        trust boundary that the reading names, because only that boundary
+        gives the reading's row a value."""
+        model = valid_model().model_copy(deep=True)
+        model.external_entities[0].trust_zone = UNKNOWN
+        model.trust_boundaries = [
+            zone for zone in model.trust_boundaries if zone.id != "boundary:internet"
+        ]
+        issues = validate(
+            model, sources=sources, diagrams={"Whiteboard": valid_reading()}
+        )
+        diagram = [issue for issue in issues if issue.is_diagram]
+        assert [(i.code, i.element_id, i.field) for i in diagram] == [
+            ("reading-zone-differs", "entity:customer", "trust_zone")
+        ]
+        assert "add a trust boundary named 'Internet'" in diagram[0].message
+
+    def test_an_unknown_zone_beside_its_boundary_keeps_the_placement(self):
+        model = valid_model().model_copy(deep=True)
+        model.external_entities[0].trust_zone = UNKNOWN
+        sources = {"Call notes": "x", "Whiteboard": "flowchart LR"}
+        issues = validate(
+            model, sources=sources, diagrams={"Whiteboard": valid_reading()}
+        )
+        assert [issue for issue in issues if issue.is_diagram] == []
+        placed = [(e.id, z.id) for _, e, z in placed_zones(model, valid_reading())]
+        assert ("entity:customer", "boundary:internet") in placed
+
+    def same_name_store(self, zone: str):
+        """:func:`valid_model` with a Data Store named Web App in ``zone``."""
+        model = valid_model().model_copy(deep=True)
+        model.data_stores.append(
+            model.data_stores[0].model_copy(
+                update={"name": "Web App", "id": "store:web-app", "trust_zone": zone}
+            )
+        )
+        return model
+
+    def test_the_element_of_the_drawn_type_answers_for_the_zone(self):
+        """A Data Store that shares a name with the drawn Process gives the
+        Process no zone and takes no placement."""
+        model = self.same_name_store("boundary:internal-network")
+        model.processes[0].trust_zone = "boundary:internet"
+        issues = validate(model, diagrams={"Whiteboard": valid_reading()})
+        assert [(i.code, i.element_id) for i in issues if i.is_diagram] == [
+            ("reading-zone-differs", "process:web-app")
+        ]
+
+    def test_an_element_of_another_type_takes_no_placement(self):
+        model = self.same_name_store("boundary:internet")
+        assert _reading_codes(model) == []
+        placed = [(e.id, z.id) for _, e, z in placed_zones(model, valid_reading())]
+        assert ("process:web-app", "boundary:internal-network") in placed
+        assert "store:web-app" not in [element for element, _ in placed]
+
+    def test_an_unknown_type_of_two_held_elements_places_neither(self):
+        """A node of type ``unknown`` names no element where the model holds
+        two of its name, so the gate checks no zone and code places neither."""
+        model = self.same_name_store("boundary:internet")
+        elements = list(valid_reading().elements)
+        elements[1] = elements[1].model_copy(update={"type": "unknown"})
+        reading = valid_reading().model_copy(update={"elements": tuple(elements)})
+        assert _reading_codes(model, reading) == []
+        placed = [e.id for _, e, _ in placed_zones(model, reading)]
+        assert "process:web-app" not in placed
+        assert "store:web-app" not in placed
+
+    def test_a_type_that_differs_places_the_one_held_element(self):
+        """Where the model holds one element of the name, of another type, that
+        element answers for the zone."""
+        elements = list(valid_reading().elements)
+        elements[0] = elements[0].model_copy(update={"type": "process"})
+        reading = valid_reading().model_copy(update={"elements": tuple(elements)})
+        placed = [(e.id, z.id) for _, e, z in placed_zones(valid_model(), reading)]
+        assert ("entity:customer", "boundary:internet") in placed
 
     @pytest.mark.parametrize(
         ("label", "other", "basis", "recorded"),

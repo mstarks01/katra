@@ -132,3 +132,32 @@ def test_a_source_that_states_the_set_complete_keeps_it_on_the_join():
         if (row.subject, row.origin) == ("store:orders-db", "reading")
     ]
     assert row.exclusive
+
+
+def test_an_element_of_another_type_with_the_drawn_name_gets_no_row():
+    """A Data Store that shares its name with the drawn Process takes none of
+    the Process's zone."""
+    reading = reading_source()
+    assert reading.reading is not None
+    model = valid_model().model_copy(deep=True)
+    model.data_stores.append(
+        model.data_stores[0].model_copy(
+            update={
+                "name": "Web App",
+                "id": "store:web-app",
+                "trust_zone": "boundary:internet",
+            }
+        )
+    )
+    held = AssertionRecord.of(
+        CatalogProposal(assertions=[]),
+        model,
+        {"Description": DESCRIPTION, reading.label: reading.text},
+        readings={reading.label: reading.reading.dfd},
+    )
+
+    assert sorted(subject for subject, _ in zones(held)) == [
+        "entity:customer",
+        "process:web-app",
+        "store:orders-db",
+    ]

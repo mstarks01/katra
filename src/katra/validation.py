@@ -403,10 +403,12 @@ def _reading_issues(
     a flow between them. An element of that name must also be of the type the
     reading states, unless the type is ``unknown`` or an Assumption on the
     element names the disagreement: its text names one of ``others``, the
-    labels of the job's other Sources. An element that the reading places must
-    be in the trust boundary of that name, unless the model leaves its zone
-    ``unknown`` for a conflict, which needs another Source in the job. Names
-    are compared as :func:`~katra.system_model.normalize_name` spells them.
+    labels of the job's other Sources. Where the reading places an element,
+    the model must hold the trust boundary of that name, and the element of
+    the reading (:func:`drawn_elements`) must be in it, unless the model leaves
+    its zone ``unknown`` for a conflict, which needs another Source in the
+    job. Names are compared as :func:`~katra.system_model.normalize_name`
+    spells them.
     """
     index = {element.name: at for at, element in enumerate(dfd.elements)}
     nodes = {at: (element.name, None) for at, element in enumerate(dfd.elements)}
@@ -428,7 +430,7 @@ def _reading_issues(
             for other in others
         )
     }
-    for drawn, held, boundary in drawn_elements(model, dfd):
+    for drawn, held, element, boundary in drawn_elements(model, dfd):
         if not held:
             continue
         kind = READING_TYPE_CLASSES[drawn.type]
@@ -447,34 +449,56 @@ def _reading_issues(
                 )
             )
         zone = drawn.trust_boundary
-        if zone is not None and not any(
-            (each.trust_zone == UNKNOWN and bool(others))
-            or (boundary is not None and each.trust_zone == boundary.id)
-            for each in held
-        ):
-            issues.append(
-                ValidationIssue(
-                    code="reading-zone-differs",
-                    message=f"the confirmed reading {source_label!r} places"
-                    f" {drawn.name!r} in the trust zone {zone!r}; put it there,"
-                    " or set its trust_zone to unknown where another source"
-                    " places it elsewhere",
-                    element_id=held[0].id,
-                    field="trust_zone",
-                )
+        if zone is None or (boundary is not None and element is None):
+            continue
+        if boundary is None:
+            message = (
+                f"the confirmed reading {source_label!r} places {drawn.name!r}"
+                f" in the trust zone {zone!r}, and the model holds no trust"
+                f" boundary of that name; add a trust boundary named {zone!r},"
+                " then put the element in it, or set its trust_zone to unknown"
+                " where another source places it elsewhere"
             )
+        elif element is not None and (
+            element.trust_zone == boundary.id
+            or (element.trust_zone == UNKNOWN and bool(others))
+        ):
+            continue
+        else:
+            message = (
+                f"the confirmed reading {source_label!r} places {drawn.name!r}"
+                f" in the trust zone {zone!r}; put it there, or set its"
+                " trust_zone to unknown where another source places it"
+                " elsewhere"
+            )
+        issues.append(
+            ValidationIssue(
+                code="reading-zone-differs",
+                message=message,
+                element_id=(element or held[0]).id,
+                field="trust_zone",
+            )
+        )
     return issues
 
 
 def drawn_elements(
     model: SystemModel, dfd: TypedDfd
-) -> list[tuple[DfdElement, list[ZonedElement], TrustBoundary | None]]:
+) -> list[
+    tuple[DfdElement, list[ZonedElement], ZonedElement | None, TrustBoundary | None]
+]:
     """Each element of a confirmed reading, with the model's elements of its
-    name and the model's trust boundary of the zone the reading places it in.
+    name, the one model element that it is, and the model's trust boundary of
+    the zone the reading places it in.
 
     Names are compared as :func:`~katra.system_model.normalize_name` spells
-    them. The trust boundary is ``None`` where the reading places the element
-    in no zone, or where the model holds no trust boundary of that name.
+    them. Elements of different types may share a name, so the element that
+    the reading's element is comes from the elements of its name of the type
+    the reading states, and from all the elements of its name where none has
+    that type or the type is ``unknown``. It is ``None`` where that gives
+    other than one element. The trust boundary is ``None`` where the reading
+    places the element in no zone, or where the model holds no trust boundary
+    of that name.
 
     **The one reader of which model element and which trust boundary a
     reading's element is.** The gate checks types and zones through it, and
@@ -489,16 +513,23 @@ def drawn_elements(
         _slug_or_none(zone.name): zone for zone in model.trust_boundaries
     }
     boundaries.pop(None, None)
-    return [
-        (
-            drawn,
-            by_slug.get(_slug_or_none(drawn.name), []),
-            None
-            if drawn.trust_boundary is None
-            else boundaries.get(_slug_or_none(drawn.trust_boundary)),
+    found = []
+    for drawn in dfd.elements:
+        held = by_slug.get(_slug_or_none(drawn.name), [])
+        kind = READING_TYPE_CLASSES[drawn.type]
+        of_type = [each for each in held if kind is not None and isinstance(each, kind)]
+        candidates = of_type or held
+        found.append(
+            (
+                drawn,
+                held,
+                candidates[0] if len(candidates) == 1 else None,
+                None
+                if drawn.trust_boundary is None
+                else boundaries.get(_slug_or_none(drawn.trust_boundary)),
+            )
         )
-        for drawn in dfd.elements
-    ]
+    return found
 
 
 def placed_zones(
@@ -508,14 +539,14 @@ def placed_zones(
     element and the model's trust boundary of the zone's name (ADR 0162).
 
     An element the reading does not place, an element the model does not
-    hold, and a zone the model holds no trust boundary for are left out: the
-    gate reports the last two.
+    hold, an element that names no one model element and a zone the model
+    holds no trust boundary for are left out: the gate reports the second and
+    the last.
     """
     return [
         (drawn, element, boundary)
-        for drawn, held, boundary in drawn_elements(model, dfd)
-        if boundary is not None
-        for element in held
+        for drawn, _, element, boundary in drawn_elements(model, dfd)
+        if element is not None and boundary is not None
     ]
 
 

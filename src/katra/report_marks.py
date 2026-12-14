@@ -247,7 +247,7 @@ def analyst_added(model: SystemModel, readings: Iterable[TypedDfd]) -> list[str]
     for dfd in readings:
         held: dict[str, list[str]] = {}
         ids: dict[str, str | None] = {}
-        for element, same_name, _ in drawn_elements(model, dfd):
+        for element, same_name, _, _ in drawn_elements(model, dfd):
             held[element.name] = [each.id for each in same_name]
             named.update(held[element.name])
             element_id = reading_element_id(
