@@ -307,6 +307,25 @@ def test_entry_validates_its_name_framework_and_description_limit(page):
     assert page.inner_text("#problem") == "Please select a framework."
 
 
+def test_a_form_that_opens_past_the_description_limit_says_so(page):
+    """The form script reads the length of a description that the page holds
+    when it loads, and states that it is too long."""
+
+    def past_the_limit(route) -> None:
+        html = route.fetch().text()
+        html = re.sub(
+            r'(id="description"[^>]*data-max-bytes=")\d+', r"\g<1>1", html, count=1
+        )
+        html = html.replace("required></textarea>", "required>ab</textarea>", 1)
+        route.fulfill(body=html, content_type="text/html")
+
+    page.route(re.compile(r"/$"), past_the_limit)
+    page.reload()
+    note = page.locator("#description-remaining")
+    assert "too long" in note.inner_text()
+    assert "field-error" in note.get_attribute("class")
+
+
 def test_sidebar_collapses_and_stays_collapsed_on_settings(page):
     page.click("#sidebar-toggle")
     assert "sidebar-collapsed" in page.locator(".workspace").get_attribute("class")
