@@ -135,10 +135,6 @@ from katra.controls import (
     ControlDocument,
     ControlLimits,
     ControlReplacement,
-    EvidenceFile,
-    EvidenceRefusal,
-    check_texts,
-    control_refusal,
     names_another_scope,
 )
 from katra.fact_answers import STORED, FactAnswer, SkipKey
@@ -183,7 +179,6 @@ from katra.jobs import (
     stored_report,
 )
 from katra.objects import (
-    ControlKey,
     CorruptObject,
     DirectImageKey,
     FileKey,
@@ -192,7 +187,6 @@ from katra.objects import (
     ObjectStore,
     check_private,
     direct_image_key,
-    evidence_key,
     file_key,
     key_parts,
     object_key,
@@ -1031,7 +1025,7 @@ async def _reading_by_id(connection: AsyncConnection, reading_id: str) -> Readin
 
 
 #: The ``controls`` table (ADR 0127): one row for each Control, which holds
-#: the authored document as JSON. The document lists the evidence objects.
+#: the authored document as JSON.
 controls = Table(
     "controls",
     METADATA,
@@ -2911,16 +2905,6 @@ class SqlJobStore:
                     )
                 )
                 gone += [direct_image_key(owner_id, image_id) for image_id in images]
-                held_controls = await connection.execute(
-                    select(controls.c.id, controls.c.document).where(
-                        controls.c.owner_id == owner_id
-                    )
-                )
-                gone += [
-                    evidence_key(owner_id, row.id, file.id)
-                    for row in held_controls
-                    for file in _document(row.document).evidence
-                ]
                 audit = await remove_account(
                     connection, owner_id, actor=actor, rp_id=rp_id, jobs=held
                 )
@@ -2963,9 +2947,7 @@ class SqlJobStore:
         one. Then it finds the keys that the rows of the listed job IDs keep
         (:meth:`_kept_keys`), the keys that the rows of the listed Owner File
         IDs keep (:meth:`_kept_file_keys`), the keys that the rows of the
-        listed direct image IDs keep (:meth:`_kept_image_keys`) and the keys
-        that the rows of the
-        listed Control IDs keep (:meth:`_kept_evidence_keys`). A row keeps a
+        listed direct image IDs keep (:meth:`_kept_image_keys`). A row keeps a
         key only under its own owner ID. The sweep deletes each other listed
         key, one at a time, until ``stop`` is set.
         """
@@ -2984,36 +2966,15 @@ class SqlJobStore:
         image_ids = {
             parts.image_id for _, parts in listed if isinstance(parts, DirectImageKey)
         }
-        control_ids = {
-            parts.control_id for _, parts in listed if isinstance(parts, ControlKey)
-        }
         kept = await self._kept_keys(sorted(job_ids))
         kept |= await self._kept_file_keys(sorted(file_ids))
         kept |= await self._kept_image_keys(sorted(image_ids))
-        kept |= await self._kept_evidence_keys(sorted(control_ids))
         removed = 0
         for key in [*partials, *(key for key, _ in listed if key not in kept)]:
             if stop.is_set():
                 break
             removed += await self._remove([key])
         return removed
-
-    async def _kept_evidence_keys(self, control_ids: Sequence[str]) -> set[str]:
-        """The key of each evidence object that a row of ``control_ids`` lists,
-        under the row's own owner ID. One read transaction, with
-        :data:`_ID_BATCH` Control IDs in each query."""
-        query = select(controls.c.id, controls.c.owner_id, controls.c.document)
-        kept: set[str] = set()
-        async with self._transaction() as connection:
-            for start in range(0, len(control_ids), _ID_BATCH):
-                batch = control_ids[start : start + _ID_BATCH]
-                rows = await connection.execute(query.where(controls.c.id.in_(batch)))
-                kept.update(
-                    evidence_key(row.owner_id, row.id, file.id)
-                    for row in rows
-                    for file in _document(row.document).evidence
-                )
-        return kept
 
     async def _kept_image_keys(self, image_ids: Sequence[str]) -> set[str]:
         """The key of each direct image object that a row of ``image_ids``
@@ -3883,52 +3844,17 @@ class SqlJobStore:
             raise LookupError(f"no usage row holds the reading {reading_id}")
 
     async def add_control(
-        self,
-        control: Control,
-        texts: Mapping[str, str],
-        *,
-        limits: ControlLimits,
-    ) -> ControlAdmission | EvidenceRefusal:
-        """Put each evidence text, then count and insert the row in one write
-        transaction (ADR 0127).
-
-        The objects go first, so a row never lists an object that does not
-        exist, and they go again at once where the insert is refused or raises.
-        """
-        refused = control_refusal(control.document, texts, limits=limits)
-        if refused is not None:
-            return refused
-        check_texts(control.document, texts)
+        self, control: Control, *, limits: ControlLimits
+    ) -> ControlAdmission:
+        """Count the owner's Controls and insert the row in one write
+        transaction (ADR 0127)."""
         async with self._transaction() as connection:
             held = select(controls.c.id).where(controls.c.id == control.document.id)
             if await connection.scalar(held) is not None:
                 raise ValueError(
                     f"the store already holds control {control.document.id}"
                 )
-        keys = await self._put_evidence(control, texts)
-        try:
-            outcome = await self._insert_control(control, limit=limits.max_controls)
-        except BaseException:
-            await self._remove(keys)
-            raise
-        if outcome != "added":
-            await self._remove(keys)
-        return outcome
-
-    async def _put_evidence(
-        self, control: Control, texts: Mapping[str, str]
-    ) -> list[str]:
-        """Put each text under its evidence key, and return the keys."""
-        keys = []
-        try:
-            for evidence_id, text in texts.items():
-                key = evidence_key(control.owner_id, control.document.id, evidence_id)
-                await self._objects.put(key, text.encode("utf-8"))
-                keys.append(key)
-        except BaseException:
-            await self._remove(keys)
-            raise
-        return keys
+        return await self._insert_control(control, limit=limits.max_controls)
 
     async def _scope_refusal(
         self, connection: AsyncConnection, control: Control
@@ -4004,46 +3930,14 @@ class SqlJobStore:
         return None if row is None else _control(row)
 
     async def replace_control(
-        self,
-        control: Control,
-        texts: Mapping[str, str],
-        *,
-        limits: ControlLimits,
-        expected_updated_at: datetime,
-    ) -> ControlReplacement | EvidenceRefusal:
-        """Put each new evidence text, then update the row under the owner's
-        lock, then remove each evidence object that the new document no
-        longer lists. A refused or failed update removes the new objects."""
-        held = await self.get_control(control.document.id, control.owner_id)
-        if held is None:
-            return "absent"
-        if held.updated_at != expected_updated_at:
-            return "stale"
-        refused = control_refusal(control.document, texts, limits=limits)
-        if refused is not None:
-            return refused
-        check_texts(control.document, texts, held.document.evidence)
-        keys = await self._put_evidence(control, texts)
-        try:
-            outcome = await self._update_control(control, texts, expected_updated_at)
-        except BaseException:
-            await self._remove(keys)
-            raise
-        if isinstance(outcome, Control):
-            listed = {file.id for file in control.document.evidence}
-            await self._remove(
-                [
-                    evidence_key(control.owner_id, control.document.id, file.id)
-                    for file in outcome.document.evidence
-                    if file.id not in listed
-                ]
-            )
-            return "replaced"
-        await self._remove(keys)
-        return outcome
+        self, control: Control, *, expected_updated_at: datetime
+    ) -> ControlReplacement:
+        """Update the row under the owner's lock."""
+        outcome = await self._update_control(control, expected_updated_at)
+        return "replaced" if isinstance(outcome, Control) else outcome
 
     async def _update_control(
-        self, control: Control, texts: Mapping[str, str], expected_updated_at: datetime
+        self, control: Control, expected_updated_at: datetime
     ) -> Control | Literal["absent", "stale", "name_in_use", "alias_in_use"]:
         """Write the row of ``control`` under the owner's lock, and return the
         Control that it replaced. A row whose ``updated_at`` is not
@@ -4063,7 +3957,6 @@ class SqlJobStore:
                 held = _control(row)
                 if held.updated_at != expected_updated_at:
                     return "stale"
-                check_texts(control.document, texts, held.document.evidence)
                 refused = await self._scope_refusal(connection, control)
                 if refused is not None:
                     return refused
@@ -4077,59 +3970,10 @@ class SqlJobStore:
         return held
 
     async def delete_control(self, control_id: str, owner_id: str) -> bool:
-        """Delete the row, then each evidence object. An object whose delete
-        fails stays for the orphan sweep."""
         owned = (controls.c.id == control_id) & (controls.c.owner_id == owner_id)
         async with self._transaction(writes=True) as connection:
-            row = (
-                await connection.execute(select(controls).where(owned))
-            ).one_or_none()
-            if row is None:
-                return False
-            await connection.execute(delete(controls).where(owned))
-        await self._remove(
-            [
-                evidence_key(owner_id, control_id, file.id)
-                for file in _document(row.document).evidence
-            ]
-        )
-        return True
-
-    async def read_evidence(
-        self, control_id: str, evidence_id: str, owner_id: str
-    ) -> str | None:
-        """The row first, by the Control ID and the owner ID, then the object
-        that the document lists, checked against the document's digest."""
-        file = _evidence_file_of(
-            await self.get_control(control_id, owner_id), evidence_id
-        )
-        if file is None:
-            return None
-        data = await self._objects.get(evidence_key(owner_id, control_id, evidence_id))
-        if (
-            data is None
-            and _evidence_file_of(
-                await self.get_control(control_id, owner_id), evidence_id
-            )
-            is None
-        ):
-            # A delete or a replace removed the file after this read found it.
-            return None
-        if data is None or not hmac.compare_digest(object_digest(data), file.sha256):
-            logger.error(
-                "evidence %s of Control %s of owner %s: its object is missing or"
-                " fails its digest check",
-                evidence_id,
-                control_id,
-                owner_id,
-            )
-            raise CorruptObject(evidence_id)
-        return data.decode("utf-8")
-
-
-def _evidence_file_of(held: Control | None, evidence_id: str) -> EvidenceFile | None:
-    """The evidence file ``evidence_id`` that ``held`` lists, or ``None``."""
-    return None if held is None else held.document.file(evidence_id)
+            deleted = await connection.execute(delete(controls).where(owned))
+        return deleted.rowcount == 1
 
 
 def _document(document: str) -> ControlDocument:

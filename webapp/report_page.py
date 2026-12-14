@@ -59,10 +59,11 @@ from katra.job_answers import (
     built_off_loop,
 )
 from katra.job_controls import (
-    RULING_LISTS,
+    MITIGATION_HEADING,
     SectionEntry,
     control_lines,
     controls_section,
+    row_names,
     section_summary,
 )
 from katra.jobs import JobRecord
@@ -74,7 +75,6 @@ from katra.report_changes import report_changes
 from katra.report_conditions import conditions, corrected_findings
 from katra.report_marks import (
     ADDED_BY_ANALYST,
-    NO_EVIDENCE_LINE,
     refused_count_line,
     rest_only_lines,
     sources_by_claim,
@@ -246,7 +246,12 @@ def render_report(
         report=_page_json(report.model_dump(mode="json")),
         controls=_page_json([entry.model_dump(mode="json") for entry in controls]),
         controls_summary=_page_json(section_summary(controls)),
-        ruling_lists=_page_json(dict(RULING_LISTS)),
+        mitigation=_page_json(
+            {
+                "heading": MITIGATION_HEADING,
+                "rows": row_names(controls),
+            }
+        ),
         report_marks=_page_json(_marks_payload(report)),
         units=_page_json(unit_rows(report)),
         fixes=_page_json(
@@ -330,9 +335,8 @@ def _marks_payload(report: Report) -> dict[str, object]:
     By framework, the payload holds the "Based on" line of each claim, the
     marks of the quotes that left each claim's grounds, the count of those
     quotes, and the Sources that some findings rest on alone. It also holds
-    the mark of each stated control that no Source states, the mark of a
-    ruling that quotes no evidence line, and the words of the mark on each
-    element that the analyst added.
+    the mark of each stated control that no Source states, and the words of
+    the mark on each element that the analyst added.
     """
     sources = {
         block.framework: sources_by_claim(
@@ -341,7 +345,6 @@ def _marks_payload(report: Report) -> dict[str, object]:
         for block in report.analyses
     }
     return {
-        "no_evidence_line": NO_EVIDENCE_LINE,
         "analyst_added": ADDED_BY_ANALYST,
         "sources": {
             framework: {claim: sources_line(entry) for claim, entry in found.items()}
@@ -524,7 +527,7 @@ def _earlier_payload(
 
 def _section(record: JobRecord, report: Report) -> list[SectionEntry]:
     """The report's Controls section, from the job's copy and the report's
-    rulings (ADR 0127). ``record`` holds the copy that
+    mitigating rows (ADR 0172). ``record`` holds the copy that
     :meth:`~katra.job_answers.JobAnswers.answerable` read."""
     return controls_section(
         record.controls,

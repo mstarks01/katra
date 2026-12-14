@@ -67,16 +67,8 @@ def critic_round(
     a time would also change what the model is asked, which is the thing under
     test. The fixtures carry no fan-in marks and no catalog, so the marks are
     empty and the catalog is absent, stated here rather than defaulted.
-
-    The round applies each Control a fixture carries, once by ID, as a job
-    applies its Controls to every draft. Each draft is then shown the Controls
-    that reach its element and its unit, so a fixture's Control reaches
-    another fixture's draft only where the two share an element and a unit.
     """
     drafts = [_draft_of(fixture, package) for fixture in fixtures]
-    controls = {
-        control.id: control for fixture in fixtures for control in fixture.controls
-    }
     # ``quotes_checked`` is what a graph's round holds: every job has sources,
     # so its fan-in ran the check.
     return CriticRound.of(
@@ -85,7 +77,6 @@ def critic_round(
         drafts,
         AnalysisMarks(),
         None,
-        list(controls.values()),
         quotes_checked=True,
         # A fixture carries no applicability, so no unit is ruled in.
         ruled_in=frozenset(),
@@ -560,7 +551,5 @@ async def replay(
         fixtures, model, sources, package, package_loader, prompt_loader
     )
     rulings = parse_rulings(await call(instruction, turn), package)
-    problems = review_issues(
-        round_.drafts, rulings, model, round_.shown(), ruled_in=round_.ruled_in
-    )
+    problems = review_issues(round_.drafts, rulings, model, ruled_in=round_.ruled_in)
     return score(fixtures, rulings, package), list(problems.messages)

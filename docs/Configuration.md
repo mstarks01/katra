@@ -927,14 +927,14 @@ implies a provider was tried.
 
 `attempts = 3`, `timeout_ms = 300000`, `max_source_bytes = 102400`,
 `max_sources = 10`, `max_owner_files = 100`, `max_controls = 50`,
-`max_control_evidence = 10`, `job_deadline_ms = 900000`,
+`job_deadline_ms = 900000`,
 `retry_budget_ratio = 0.1`,
 `max_active_jobs = 3`, `install_running_jobs = 10`,
 `budget_window_seconds = 3600`,
 `max_jobs_per_window = 30`, `max_tokens_per_window = 20000000`,
 `global_max_tokens_per_window = 100000000`, and a `[bounds_by_upstream]` table
 whose one row gives `openai/flex` a `timeout_ms` and a `job_deadline_ms` of
-`1800000` each (`version = 11`). On library
+`1800000` each (`version = 12`). On library
 defaults the LLM nodes never retry and never time out, so a single 429 kills a
 paid-for job; two more bound what one job may carry, the deadline bounds how
 long one may run, and the ceiling bounds how many one caller may run at once.
@@ -1025,8 +1025,7 @@ limit as the backstop behind both.
 
 A job **reserves** an estimate at admission: one token per two bytes of its
 rendered sources, times every model call its framework selection implies, plus
-the instruction bytes of each model node of its graph, plus the evidence text
-of its Controls for the critic and its re-ask. The call count comes
+the instruction bytes of each model node of its graph. The call count comes
 from the package registry, so a framework added later moves it with no edit.
 The rendered sources hold the reading of each diagram, so a diagram reserves
 what Mermaid's reading of it adds (ADR 0156). A byte is the one unit a caller
@@ -1449,7 +1448,6 @@ it with a measurement — see [Tuning the models](../evals/TUNING.md).
 | `KATRA_MAX_SOURCES` | How many sources one job may carry. | 1 to 100 |
 | `KATRA_MAX_OWNER_FILES` | How many Owner Files one owner keeps in the web app's Files section. | 1 to 10,000 |
 | `KATRA_MAX_CONTROLS` | How many Controls one owner keeps in the web app's Controls section. | 1 to 1,000 |
-| `KATRA_MAX_CONTROL_EVIDENCE` | How many evidence files one Control holds. | 1 to 100 |
 | `KATRA_JOB_DEADLINE_MS` | Wall-clock budget for one whole job, milliseconds, where no pinned upstream has a row in `[bounds_by_upstream]`. Turn it down to shed load. | 1 to 86,400,000 |
 | `KATRA_RETRY_BUDGET_RATIO` | Retries as a share of successful requests. Turn it down to give up sooner under sustained failure. | over 0, to 1 |
 | `KATRA_BUDGET_WINDOW_SECONDS` | Width of the rolling budget window. | 1 to 2,592,000 |
@@ -1461,11 +1459,6 @@ it with a measurement — see [Tuning the models](../evals/TUNING.md).
 
 The loader refuses a value outside its range, and so does a save on the
 Settings page. The page shows each range and checks it before it saves.
-
-One more bound applies to two settings together. `max_control_evidence` ×
-`max_source_bytes` must be 16,777,216 bytes (16 MiB) or less, because one
-Control holds that many evidence files of that size. The loader and a Settings
-save refuse a larger product. The shipped values give 1,024,000 bytes.
 
 ### How strictly each override family is checked
 
@@ -1725,7 +1718,6 @@ Bounds enforced before or during analysis:
 | `max_sources` | 10 | Rejected at both entry points; deployment config. |
 | `max_owner_files` | 100 Owner Files per owner | Rejected at the upload to Files; deployment config. |
 | `max_controls` | 50 Controls per owner | Rejected at the save of a Control; deployment config. |
-| `max_control_evidence` | 10 evidence files per Control, each at most `max_source_bytes` | Rejected at the save of a Control; deployment config. |
 | `job_deadline_ms` | 900 s per job, wall clock | `failed` at the deadline; deployment config. |
 | `max_active_jobs` | 3 jobs in flight per owner | `429` at submission; deployment config. |
 | `install_running_jobs` | 10 running jobs across every account | `queued` at submission, and started when a place is free; deployment config. |

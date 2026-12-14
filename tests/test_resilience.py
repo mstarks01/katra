@@ -14,7 +14,7 @@ from typing import Any
 
 import pytest
 
-from katra.controls import MAX_CONTROL_EVIDENCE_TOTAL_BYTES, ControlLimits
+from katra.controls import ControlLimits
 from katra.frameworks.stride.record import STRIDE_CATEGORIES
 from katra.resilience import (
     ATTEMPTS_VAR,
@@ -22,7 +22,6 @@ from katra.resilience import (
     JOB_DEADLINE_MS_CEILING,
     JOB_DEADLINE_MS_VAR,
     MAX_ACTIVE_JOBS_VAR,
-    MAX_CONTROL_EVIDENCE_VAR,
     MAX_CONTROLS_VAR,
     MAX_OWNER_FILES_VAR,
     MAX_SOURCE_BYTES_VAR,
@@ -36,7 +35,6 @@ from katra.resilience import (
     load_resilience,
     numeric_bounds,
 )
-from katra.sources import MAX_SOURCE_BYTES_CEILING
 from tests.factories import secret_env, translator_of
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -50,7 +48,6 @@ VALID = (
     "max_sources = 10\n"
     "max_owner_files = 100\n"
     "max_controls = 50\n"
-    "max_control_evidence = 10\n"
     "job_deadline_ms = 900000\n"
     "retry_budget_ratio = 0.1\n"
     "max_active_jobs = 3\n"
@@ -80,7 +77,6 @@ def config(**kwargs: Any) -> ResilienceConfig:
         "max_sources": 10,
         "max_owner_files": 100,
         "max_controls": 50,
-        "max_control_evidence": 10,
         "job_deadline_ms": 900000,
         "retry_budget_ratio": 0.1,
         "max_active_jobs": 3,
@@ -486,7 +482,6 @@ def test_env_overrides_the_input_bounds(tmp_path):
         (MAX_SOURCES_VAR, "0"),
         (MAX_OWNER_FILES_VAR, "0"),
         (MAX_CONTROLS_VAR, "0"),
-        (MAX_CONTROL_EVIDENCE_VAR, "0"),
     ],
 )
 def test_an_out_of_range_bound_is_rejected_from_the_environment(tmp_path, var, value):
@@ -518,25 +513,16 @@ def test_the_environment_overrides_the_owner_file_count(tmp_path):
     assert loaded.max_owner_files == 7
 
 
-@pytest.mark.parametrize("bound", ["max_controls", "max_control_evidence"])
-def test_each_control_bound_is_required_rather_than_defaulted(tmp_path, bound):
-    """A version 11 file with no Control bound is refused, never read as no
-    bound."""
-    body = "".join(
-        line for line in VALID.splitlines(True) if not line.startswith(bound)
-    )
-    with pytest.raises(ResilienceConfigError, match=bound):
-        load_resilience(write(tmp_path, body), env={})
+def test_the_control_count_is_required_rather_than_defaulted(tmp_path):
+    """A file with no ``max_controls`` is refused, never read as no bound."""
+    path = write(tmp_path, VALID.replace("max_controls = 50\n", ""))
+    with pytest.raises(ResilienceConfigError, match="max_controls"):
+        load_resilience(path, env={})
 
 
-def test_the_environment_overrides_the_control_bounds(tmp_path):
-    loaded = load_resilience(
-        write(tmp_path, VALID),
-        env={MAX_CONTROLS_VAR: "7", MAX_CONTROL_EVIDENCE_VAR: "3"},
-    )
-    assert loaded.control_limits() == ControlLimits(
-        max_controls=7, max_evidence=3, max_evidence_bytes=102400
-    )
+def test_the_environment_overrides_the_control_count(tmp_path):
+    loaded = load_resilience(write(tmp_path, VALID), env={MAX_CONTROLS_VAR: "7"})
+    assert loaded.control_limits() == ControlLimits(max_controls=7)
 
 
 @pytest.mark.parametrize("field", list(ENV_OVERRIDES))
@@ -547,25 +533,6 @@ def test_each_bound_has_a_ceiling_that_the_shipped_file_keeps_under(field):
     assert getattr(shipped, field) <= most
     with pytest.raises(ValueError):
         config(**{field: most * 2})
-
-
-def test_the_evidence_one_control_holds_is_bounded_as_a_whole():
-    """The most evidence files times the most bytes of one file is at most
-    16 MiB, so a Control save's body guard stays bounded at every setting."""
-    files = MAX_CONTROL_EVIDENCE_TOTAL_BYTES // MAX_SOURCE_BYTES_CEILING
-    assert config(max_control_evidence=files, max_source_bytes=MAX_SOURCE_BYTES_CEILING)
-    with pytest.raises(ValueError, match="at most 16,777,216 bytes"):
-        config(
-            max_control_evidence=files + 1, max_source_bytes=MAX_SOURCE_BYTES_CEILING
-        )
-
-
-def test_the_loader_refuses_evidence_over_its_whole_bound(tmp_path):
-    with pytest.raises(ResilienceConfigError, match="max_control_evidence"):
-        load_resilience(
-            write(tmp_path, VALID),
-            env={MAX_CONTROL_EVIDENCE_VAR: "100", MAX_SOURCE_BYTES_VAR: "10485760"},
-        )
 
 
 @pytest.mark.parametrize(

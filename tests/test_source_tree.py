@@ -345,9 +345,6 @@ DATA_WALKS: dict[str, str] = {
         "finds each locked crate in the registry folder of Cargo, which is"
         " outside the repository"
     ),
-    "tests/test_evals_recritic_replay.py:test_each_tracked_fault_set_loads": (
-        "loads each fault set the ledger's run scripts pass, which is run data"
-    ),
     "tests/test_framework_units.py:<module>": (
         "replays the archived reports of the Baselines, which are run data"
     ),

@@ -5,6 +5,8 @@
 - **Relates to**: [ADR 0121](0121-mermaid-s-own-parsers-read-a-diagram-s-structure.md),
   [ADR 0142](0142-the-install-limit-queues-a-job-and-the-account-limit-refuses-it.md),
   and [#2503](https://github.com/mstarks01/katra/issues/2503)
+- **Amended by**: [ADR 0172](0172-a-ticked-control-row-is-true-and-code-decides-coverage.md),
+  which removes the evidence bytes of a critic prompt
 
 ## Context
 
@@ -53,16 +55,13 @@ both surfaces:
    diagram again and can read a structure that the check did not measure.
 2. The rendered sources and each node's instruction must fit the input limit
    of the node's model. The message names the model setting and its limit.
-   A critic and its re-ask also read the evidence text of the job's Controls,
-   so their check counts it too (`katra.job_controls.critic_evidence_bytes`).
-   One critic prompt holds the text of each distinct evidence file once, as
-   a JSON string. The files are those of each copied Control with a ticked
-   row on the critic's framework. The count takes each copy, because the
-   admission does not know which copies apply to the System Model.
 
 **The reservation counts what each model reads**: the rendered sources times
-the calls, plus the instruction bytes of each LLM node of the job's graph,
-plus the evidence bytes of each framework for the critic and its re-ask.
+the calls, plus the instruction bytes of each LLM node of the job's graph.
+
+> **Amended by [ADR 0172](0172-a-ticked-control-row-is-true-and-code-decides-coverage.md).**
+> A Control holds no evidence file, so no check and no reservation counts
+> evidence bytes for a critic.
 
 **Two bytes for each token.** The checks and the reservation count the bytes
 of a prompt as tokens through `budgets.tokens_of`, at `BYTES_PER_TOKEN` = 2.0.

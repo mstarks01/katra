@@ -53,7 +53,7 @@ class TestTheTable:
 class TestTheSeam:
     def issues(self, ref):
         problems = review_issues(
-            [sample_draft("S-01")], rulings_of(ref), valid_model(), {}, ruled_in=()
+            [sample_draft("S-01")], rulings_of(ref), valid_model(), ruled_in=()
         )
         return [m for m in problems.messages if "question" in m]
 
@@ -162,7 +162,7 @@ class TestOneSpellingPerFact:
         (ruling,) = snap_rulings(rulings_of(ECHO), {STORE})
         assert ruling.verdict.related_unknowns == [ECHO]
         problems = review_issues(
-            [sample_draft("S-01")], rulings_of(ECHO), valid_model(), {}, ruled_in=()
+            [sample_draft("S-01")], rulings_of(ECHO), valid_model(), ruled_in=()
         )
         assert any("3 ways at once" in m for m in problems.messages)
 

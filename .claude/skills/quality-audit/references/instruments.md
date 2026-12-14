@@ -76,13 +76,11 @@ each line of the file is a JSON object with `case`, `lane` and `prepare_today`.
 The hold runs before each call and stops before a call that can pass the cap.
 Each output file records the call's binding, route, sampling and token usage.
 
-`python -m evals.harness.run recritic-replay <artifact> --case <case> --framework <package> --faults <file> --draft <id> --fault <shape> --accept-cost <usd>`
-costs one re-ask call. It reads the case's critic first pass from its report,
-applies the one Control the fault set holds, answers each row it shows with the
-refusal the file states, and puts one fault of the shape on the draft.
-`FaultShape` in `evals/harness/recritic_replay.py` lists the shapes: Control
-row faults, and at least one shape for each other kind of problem the check
-names. The round's check must name exactly the problems `PROBLEMS_BY_SHAPE`
+`python -m evals.harness.run recritic-replay <artifact> --case <case> --framework <package> --draft <id> --fault <shape> --accept-cost <usd>`
+costs one re-ask call. It reads the case's critic first pass from its report
+and puts one fault of the shape on the draft. `FaultShape` in
+`evals/harness/recritic_replay.py` lists the shapes: one for each kind of
+problem the check names. The round's check must name exactly the problems `PROBLEMS_BY_SHAPE`
 gives the shape, or the command refuses the view before the call. With `--out
 <file>` it writes the problems the re-ask was sent, its answer, the problems
 that remain and each ruling it changed that no problem named.

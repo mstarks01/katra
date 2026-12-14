@@ -1,6 +1,6 @@
 # 127. A Control is a row with evidence objects, and a job copies it
 
-- **Status**: accepted
+- **Status**: accepted; the evidence parts superseded by [ADR 0172](0172-a-ticked-control-row-is-true-and-code-decides-coverage.md)
 - **Date**: 2026-11-03
 - **Effort**: [#2119](https://github.com/mstarks01/katra/issues/2119), on the
   Controls map [#2111](https://github.com/mstarks01/katra/issues/2111)
@@ -21,6 +21,11 @@ objects, `<owner-id>/<job-id>/sources.json` and
 kind only, and the Files page lists Sources.
 
 ## Decision
+
+> **Superseded in part by [ADR 0172](0172-a-ticked-control-row-is-true-and-code-decides-coverage.md).** A Control holds no evidence
+> file: no evidence object, no `max_control_evidence`, no credential scan of
+> evidence and no `read_evidence`. The `controls` table, the job's copy, the
+> edit, the delete and the `/v1` refusal stand.
 
 **A Control is one row in a `controls` table of its own.** The row holds the
 ID, the owner ID, the name, the time of the last save, and the authored

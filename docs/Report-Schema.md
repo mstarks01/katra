@@ -31,7 +31,7 @@ framework's own findings sit in its own block under `analyses`.
 
 ```python
 class Report:
-    schema_version: str  # "4.3"
+    schema_version: str  # "4.4"
     disclaimer: str  # the SERVICE's: AI-generated, not human-reviewed
     job: Job  # id, status="completed", timestamps, revise_rounds, frameworks
     input: InputRef  # system_name + one ref per submitted source
@@ -89,6 +89,7 @@ class FrameworkAnalysis:
     framework_version: str  # the ruleset version that produced these claims
     disclaimer: str  # the PACKAGE's: what this framework's claims assert
     claims: list[RuledClaim]  # the actionable findings
+    mitigated_claims: list[RuledClaim]  # findings a Control row covers
     rejected_claims: list[RuledClaim]  # the audit trail of drafts the critic ruled out
     scope: list[ScopeEntry]  # units this framework considered and raised nothing about
     applicability: list[ApplicabilityEntry]  # whether each selected unit applies
@@ -104,7 +105,8 @@ class FrameworkAnalysis:
     unresolved_evidence: list[UnresolvedEvidence]
     unknown_claim_identities: list[UnknownClaimIdentity]
     dropped_claims: list[DroppedClaim]
-    returned_claims: list[ReturnedClaim]  # kept against every Control row, unit deferred
+    returned_claims: list[ReturnedClaim]  # kept, no row covers it, unit deferred
+    mitigating_rows: list[MitigatingRow]  # {claim_id, control, unit}; one or more per mitigated claim
     claim_sources: list[ClaimSources] | None  # the Sources each claim rests on; null before 4.2
     fired_rules: list[str]  # this package's deterministic rules that matched
     knowledge_docs: list[str]  # local-corpus documents those rules retrieved
@@ -113,7 +115,15 @@ class FrameworkAnalysis:
 ```
 
 `claims` holds the actionable findings; `rejected_claims` is the audit trail.
-Both are the same type — placement is decided by the verdict.
+`mitigated_claims` holds each finding the critic kept that a ticked row of an
+applied Control covers, and `mitigating_rows` names each row that covers one
+(ADR 0172). Code decides coverage with no model call: a row covers a finding
+on the finest unit only (one ASVS requirement, one STRIDE category), where the
+Control's scope names an element or a trust boundary of the finding, or is the
+whole application. A covered finding sits in no other array, and the report
+lists it under "Mitigation applied". The service verifies no Control. All three
+arrays are the same type — placement is decided by the verdict and by the
+rows.
 
 **Two disclaimers, and they say different things.** The envelope's is about the
 *service*; a block's is about *that framework* — what its claims assert. The two
@@ -225,7 +235,7 @@ an empty list where STRIDE narrows it.
 
 **An ASVS claim never reports a pass.** `confirmed` means the requirement applies
 and the input does not show it satisfied; `needs-info` means the input does not
-settle it; `rejected` with `rejected_because` of `evidence` means the requirement does not apply; `control` means the owner states that a Control covers it, which the service did not verify; a rejection for `reasoning` or `lane` answers nothing about it, and the requirement stays listed in `scope` as `not-raised`. Verification needs
+settle it; `rejected` with `rejected_because` of `evidence` means the requirement does not apply; a rejection for `reasoning` or `lane` answers nothing about it, and the requirement stays listed in `scope` as `not-raised`. Verification needs
 source code, configuration and the people who built the system, and a job here
 carries prose. See
 [ADR 0013](adr/0013-asvs-rules-applicability-and-never-a-pass.md).
@@ -560,17 +570,16 @@ by then. See [ADR 0018](adr/0018-the-repair-rung.md) and [ADR
 
 ```python
 class ReturnedClaim:
-    claim_id: str  # the claim the critic kept against every Control row
+    claim_id: str  # the claim the critic kept that no row covers
     unit: str  # the unit, now listed needs-other-evidence
     needs: str  # the kind of evidence the unit needs
-    refused_controls: list[RefusedControl]  # the critic's refusal of each row
 ```
 
-A Control row keeps a unit that the job cannot settle from the deferred set,
-so the critic can judge the row (ADR 0126). Where the critic keeps the draft
-against every row, the job still carries no evidence of the kind the unit
-needs. The claim leaves `claims`, the unit is listed `needs-other-evidence`
-with its kind, and this entry keeps the critic's refusals.
+A Control row keeps the unit it names from the deferred set, so a finding on it
+can reach the critic and then the coverage rule (ADR 0172). Where the critic
+keeps the draft and no row covers it, the job still carries no evidence of the
+kind the unit needs. The claim leaves `claims`, and the unit is listed
+`needs-other-evidence` with its kind.
 
 ## `dropped_claims` — claims the service dropped for a fault in one entry
 
@@ -1031,7 +1040,6 @@ The kinds. Each is a check the service distinguishes in code, except `confirmed-
 | `duplicate-on-unit` | Archived reports only. A draft naming a catalog unit was rejected as a duplicate. The critic has no duplicate step, so no review writes this kind. |
 | `verdict-shape` | A rejection also names open facts, or a rejection or needs-info states no reason. |
 | `unresolved-unknown` | A `needs-info` names an element or attribute the model does not hold, or names nothing at all. |
-| `control-row` | A ruling answers the Control rows it was shown wrongly: it names a row the draft was not shown, leaves a shown row unanswered, or gives a `control` rejection with no row or with a reason that quotes neither the Control nor its evidence. |
 | `refused-text` | A string of a ruling holds a control, formatting or invisible character, a web address or an e-mail address. |
 | `unbriefed-change` | The re-ask changed a ruling no problem named; the first pass's ruling was kept. |
 
@@ -1068,9 +1076,7 @@ class Verdict:
     reason: str  # required unless confirmed
     related_unknowns: list[UnknownRef]  # required iff needs-info
     immaterial_unknowns: list[UnknownRef]  # unknown grounds the critic dismissed
-    rejected_because: "evidence" | "reasoning" | "lane" | "duplicate" | "control" | None
-    control_row: ControlRowRef | None  # {control, unit}; exactly on a control rejection
-    refused_controls: list[RefusedControl]  # {control, unit, reason}; rows that do not cover it
+    rejected_because: "evidence" | "reasoning" | "lane" | "duplicate" | None
 ```
 
 - `confirmed` — grounded in the model's facts.
@@ -1499,3 +1505,11 @@ version before it. Read it when you load an archived report.
   ([ADR 0164](adr/0164-a-reading-is-a-row-in-both-uploads.md)), and
   `Report.analyst_added`, the items that the analyst added to a confirmed
   reading.
+- **Version 4.4:** `rejected_because` holds no `control`, a verdict carries no
+  `control_row` and no `refused_controls`, a returned claim carries no
+  `refused_controls`, and each block carries `mitigated_claims` and
+  `mitigating_rows`
+  ([ADR 0172](adr/0172-a-ticked-control-row-is-true-and-code-decides-coverage.md)).
+  Not additive: a covered finding leaves `claims` and `rejected_claims`. A route
+  that parses a stored 4.3 job record answers `409` (see
+  [HTTP-API](HTTP-API.md#a-job-from-an-older-schema-version)).

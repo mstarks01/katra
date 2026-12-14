@@ -194,9 +194,7 @@ WEBAPP_MAX_OWNER_FILES = 3
 #: The install limit on running jobs in the webapp tests.
 WEBAPP_PLACES = 10
 #: The bounds on the operator's Controls in the webapp tests.
-WEBAPP_CONTROL_LIMITS = ControlLimits(
-    max_controls=50, max_evidence=10, max_evidence_bytes=10_000
-)
+WEBAPP_CONTROL_LIMITS = ControlLimits(max_controls=50)
 
 # The local operator's own spend: no test here is about a window, and the
 # descriptions some tests send are a hundred kilobytes.
@@ -476,7 +474,7 @@ def _body_routes(client) -> list[tuple[str, str, int]]:
     limits = {
         "/settings": MAX_SETTINGS_SAVE_BYTES,
         "/settings/check": MAX_SETTINGS_SAVE_BYTES,
-        "/workspace/controls": max_control_body_bytes(WEBAPP_CONTROL_LIMITS),
+        "/workspace/controls": max_control_body_bytes(),
         "/setup/options": MAX_LOGIN_BODY_BYTES,
         "/setup/passkey": MAX_LOGIN_BODY_BYTES,
         "/login": MAX_LOGIN_BODY_BYTES,
@@ -903,7 +901,6 @@ def test_each_run_route_answers_a_malformed_id_as_a_missing_run_before_the_store
             others=(
                 "file_id",
                 "control_id",
-                "evidence_id",
                 "owner_id",
                 "key_id",
                 "reading_id",

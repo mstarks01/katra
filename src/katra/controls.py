@@ -1,18 +1,15 @@
 """Controls: an **Owner**'s durable records of the protections the owner's
 systems already have (ADRs 0123, 0124 and 0127).
 
-A Control is one row and its evidence objects. The row holds the authored
-:class:`ControlDocument` as JSON: the scope, the facts it states, the rows that
-name framework units and the list of evidence files. The text of each evidence
-file is an object under :func:`~katra.objects.evidence_key`, and the
-document holds its digest.
+A Control is one row. The row holds the authored :class:`ControlDocument` as
+JSON: the scope, the facts it states and the rows that name framework units.
 """
 
 from __future__ import annotations
 
 import re
 from collections import Counter
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from types import MappingProxyType
@@ -37,14 +34,10 @@ from katra.fact_answers import (
     read_back,
 )
 from katra.frameworks import check_unit
-from katra.owner_files import text_lines, text_refusal
-from katra.parsing import Sha256Hex
 from katra.question_kinds import QUESTION_KINDS, parse_question_kind
 from katra.selection import resolve_names
 from katra.sources import (
     MAX_LABEL_CHARS,
-    EvidenceClass,
-    text_digest,
 )
 from katra.system_model import (
     CONTROL_VALUE_MAX_CHARS,
@@ -54,9 +47,7 @@ from katra.system_model import (
 )
 
 CONTROL_ID = r"^control-[0-9a-f]{32}$"
-EVIDENCE_ID = r"^evidence-[0-9a-f]{32}$"
 CONTROL_ID_PATTERN = re.compile(CONTROL_ID)
-EVIDENCE_ID_PATTERN = re.compile(EVIDENCE_ID)
 
 #: The most facts, rows and aliases one Control holds. Each bound is far over
 #: what one protection states, and keeps one document small.
@@ -369,25 +360,6 @@ class RowOffer:
         return {self.KEY: self}
 
 
-class EvidenceFile(BaseModel):
-    """One evidence file of a Control: everything but its text."""
-
-    model_config = ConfigDict(extra="forbid", frozen=True, serialize_by_alias=True)
-
-    id: str = Field(pattern=EVIDENCE_ID)
-    name: str = Field(min_length=1, max_length=MAX_LABEL_CHARS)
-    evidence_class: EvidenceClass = Field(alias="class")
-    sha256: Sha256Hex
-    size_bytes: int = Field(ge=0)
-
-    @field_validator("name")
-    @classmethod
-    def _plain_name(cls, value: str) -> str:
-        if not value.strip():
-            raise ValueError("Give the evidence file a name.")
-        return plain_name(value)
-
-
 class ControlDocument(BaseModel):
     """What the owner authored: the document that a Control's row holds."""
 
@@ -398,11 +370,6 @@ class ControlDocument(BaseModel):
     scope: ControlScope
     facts: list[FactAnswer] = Field(max_length=MAX_CONTROL_FACTS)
     rows: list[ControlRow]
-    evidence: list[EvidenceFile]
-
-    def file(self, evidence_id: str) -> EvidenceFile | None:
-        """The evidence file ``evidence_id`` of the document, or ``None``."""
-        return next((file for file in self.evidence if file.id == evidence_id), None)
 
     @field_validator("name")
     @classmethod
@@ -464,13 +431,6 @@ class ControlDocument(BaseModel):
             )
         for _, unit in _repeated((row.framework, row.unit) for row in self.rows):
             raise ValueError(f"The row {unit} appears twice.")
-        for name in _repeated(file.name for file in self.evidence):
-            raise ValueError(
-                f"You already have an evidence file named “{name}” on this Control."
-                " Give this file a different name."
-            )
-        for evidence_id in _repeated(file.id for file in self.evidence):
-            raise ValueError(f"The evidence file {evidence_id} appears twice.")
         return self
 
 
@@ -515,47 +475,9 @@ def names_another_scope(scope: ControlScope, other: ControlScope) -> bool:
     return bool(scope.element_ids() & other.element_ids())
 
 
-def check_texts(
-    document: ControlDocument,
-    texts: Mapping[str, str],
-    held: Sequence[EvidenceFile] = (),
-) -> None:
-    """Raise :class:`ValueError` where ``texts`` do not fit the evidence list of
-    ``document``. ``held`` is the evidence that the store holds for the
-    Control.
-
-    A file that the store holds keeps its digest and its size, and takes no
-    text. Each other file takes one text, whose digest and size it states.
-    """
-    kept = {file.id: file for file in held}
-    for evidence_id in texts:
-        if evidence_id in kept or document.file(evidence_id) is None:
-            raise ValueError(f"evidence {evidence_id} is not a new file of the save")
-    for file in document.evidence:
-        if file.id in kept:
-            stored = kept[file.id]
-            if (file.sha256, file.size_bytes) != (stored.sha256, stored.size_bytes):
-                raise ValueError(
-                    f"evidence {file.id} holds another digest than its text"
-                )
-        elif file.id not in texts:
-            raise ValueError(f"evidence {file.id} is new and has no text")
-        elif (file.sha256, file.size_bytes) != (
-            text_digest(texts[file.id]),
-            len(texts[file.id].encode("utf-8")),
-        ):
-            raise ValueError(f"evidence {file.id} holds another digest than its text")
-
-
-#: The most Controls and evidence files a deployment can set
-#: (``resilience.toml``). A body list of Controls or of evidence files takes
-#: these as its static bound.
+#: The most Controls a deployment can set (``resilience.toml``). A body list
+#: of Controls takes it as its static bound.
 MAX_CONTROLS_CEILING = 1000
-MAX_CONTROL_EVIDENCE_CEILING = 100
-#: The most evidence text one Control can hold at any setting: its most
-#: files times the most bytes of one file. This bounds a Control save's body
-#: guard (:func:`~katra.api.max_control_body_bytes`).
-MAX_CONTROL_EVIDENCE_TOTAL_BYTES = 16 * 1024 * 1024
 
 
 @dataclass(frozen=True)
@@ -563,160 +485,3 @@ class ControlLimits:
     """The deployment's bounds on an owner's Controls (``resilience.toml``)."""
 
     max_controls: int
-    max_evidence: int
-    max_evidence_bytes: int
-
-
-@dataclass(frozen=True)
-class EvidenceRefusal:
-    """Why a save of a Control is refused for its evidence: the file at fault,
-    or ``None`` where the count is at fault, and the message."""
-
-    evidence_id: str | None
-    message: str
-
-
-#: The credential shapes the service knows, by the words a refusal names them
-#: with. An evidence file that holds one is refused by line, and the service
-#: redacts nothing (ADR 0127). The table is a list of shapes: it does not find
-#: every credential, and the page and the refusal say so. An assignment of a
-#: name that ends in one of :data:`_CREDENTIAL_NAME` counts only where it sets a
-#: literal value: a quoted string that closes, a quoted or an unquoted run of
-#: 256 characters, or an unquoted value that holds a digit or a symbol and
-#: ends its line or its statement. Such a value ends at optional spaces and
-#: then the end of the line, a ``#`` or a ``;``, and after ``=`` at a ``,``
-#: too. A comma after a value that follows ``:`` does not end it, because it
-#: ends a type, as in ``token: bytes32, n: int``, or a clause of a sentence. A
-#: space and then another character does not end it either, so
-#: ``Password: 12 characters`` and ``password = pw1 + salt`` pass. The rule
-#: has a limit: ``connect(password=pw1, host=h)`` and ``self.token = token1;``
-#: count, because ``pw1`` and ``token1`` read as values. A quoted value does
-#: not count where it starts with a reference or a space, where it is only a
-#: mask of ``*``, or where it joins a name to another string, as
-#: ``"token=" + tok + "x"`` does. So a type name, a
-#: masked value and a joined log string pass. An empty string does not count
-#: either. Each start reads at most 257 characters of a value, so one scan of
-#: a line stays linear.
-CredentialShape = Literal[
-    "a private key block",
-    "a cloud access key ID",
-    "a vendor token",
-    "a password, key, secret or token set to a value",
-]
-_UNQUOTED = r"[^\s'\"#,;()\[\]{}<>]"
-#: The shape of a credential name set to a value, in a line of any file or in
-#: a settings file.
-_ASSIGNMENT: CredentialShape = "a password, key, secret or token set to a value"
-#: The words that end the name of a credential setting.
-_CREDENTIAL_NAME = (
-    r"(?:password|passwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key"
-    r"|credential)"
-)
-CREDENTIAL_SHAPES: Mapping[CredentialShape, re.Pattern[str]] = {
-    "a private key block": re.compile(
-        r"-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----"
-    ),
-    "a cloud access key ID": re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"),
-    "a vendor token": re.compile(
-        r"(?<![\w-])(?:sk-(?:ant-|proj-)?[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{36}"
-        r"|github_pat_[A-Za-z0-9_]{22,}|xox[abposr]-[A-Za-z0-9-]{10,}"
-        r"|glpat-[A-Za-z0-9_-]{20,}|AIza[0-9A-Za-z_-]{35}|[rs]k_live_[A-Za-z0-9]{20,})"
-    ),
-    _ASSIGNMENT: re.compile(
-        rf"(?i)(?<![\w.-])[\w.-]*{_CREDENTIAL_NAME}[\"']?\s*(?:(?P<equals>=)|:)\s*"
-        r"(?:\"(?![$<{%\"\s]|\*+\"|[,)+]\s{0,8}[\w.]{0,64}\s{0,8}(?:[,)+]|\"))"
-        r"(?:[^\"\n]{1,256}\"|[^\"\n]{256})"
-        r"|'(?![$<{%'\s]|\*+'|[,)+]\s{0,8}[\w.]{0,64}\s{0,8}(?:[,)+]|'))"
-        r"(?:[^'\n]{1,256}'|[^'\n]{256})"
-        rf"|(?![$<{{%*])(?:(?={_UNQUOTED}{{0,255}}[\d!@^&*+~?/\\|]){_UNQUOTED}{{1,256}}"
-        r"\s*(?:$|[#;]|(?(equals),|(?!)))"
-        rf"|{_UNQUOTED}{{256}}))"
-    ),
-}
-
-
-#: The name ends of a settings file: a file of ``name = value`` lines, where
-#: a value is always data and never a type name or a variable. A name that
-#: starts with ``.env.``, as ``.env.production`` does, is one too.
-SETTINGS_FILE_ENDS = (".env", ".ini", ".properties", ".cfg", ".conf")
-
-#: A setting at the start of a line of a settings file that gives a credential
-#: name any value: one that is not empty, a reference, a mask, a quote or a
-#: comment. A quoted value is the table's.
-_SETTING = re.compile(
-    rf"(?i)^\s*(?:export\s+)?[\w.-]*{_CREDENTIAL_NAME}\s*[:=]\s*(?![$<{{%*]){_UNQUOTED}"
-)
-
-
-def settings_file(name: str) -> bool:
-    """Whether the file ``name`` is a settings file: its last part ends in one of
-    :data:`SETTINGS_FILE_ENDS` or starts with ``.env.``."""
-    last = name.lower().rpartition("/")[2]
-    return last.endswith(SETTINGS_FILE_ENDS) or last.startswith(".env.")
-
-
-def credential_hit(text: str, *, name: str) -> tuple[int, CredentialShape] | None:
-    """The number of the first line of the file ``name`` with ``text`` that
-    holds a credential shape, and the shape, or ``None``. In a settings file,
-    a credential name set to any value counts too."""
-    settings = settings_file(name)
-    for number, line in enumerate(text_lines(text), start=1):
-        for shape, pattern in CREDENTIAL_SHAPES.items():
-            if pattern.search(line):
-                return number, shape
-        if settings and _SETTING.search(line):
-            return number, _ASSIGNMENT
-    return None
-
-
-def control_refusal(
-    document: ControlDocument, texts: Mapping[str, str], *, limits: ControlLimits
-) -> EvidenceRefusal | None:
-    """Why the evidence of a save of ``document`` is refused, or ``None``.
-
-    **The one rule of evidence content.** ``texts`` holds the text of each new
-    file by its ID. The count comes first. Each new text then passes, in the
-    document's order, the Owner File text rules (strict UTF-8, the size, no
-    control character, some text) and the credential table.
-    """
-    if len(document.evidence) > limits.max_evidence:
-        return EvidenceRefusal(None, evidence_full(limits.max_evidence))
-    for file in document.evidence:
-        if file.id in texts:
-            message = _text_refusal(file.name, texts[file.id], limits)
-            if message is not None:
-                return EvidenceRefusal(file.id, message)
-    return None
-
-
-def evidence_full(max_evidence: int) -> str:
-    """The refusal of a Control over ``max_evidence`` evidence files."""
-    return (
-        f"A Control holds at most {max_evidence} evidence files. Remove a file"
-        " before you add another."
-    )
-
-
-def evidence_too_large(max_bytes: int) -> str:
-    """The refusal of an evidence file over ``max_bytes``."""
-    return (
-        f"This file is larger than the {max_bytes:,} bytes one evidence file can hold."
-    )
-
-
-def _text_refusal(name: str, text: str, limits: ControlLimits) -> str | None:
-    refusal = text_refusal(
-        text,
-        max_bytes=limits.max_evidence_bytes,
-        too_large=evidence_too_large(limits.max_evidence_bytes),
-    )
-    if refusal is not None:
-        return refusal
-    hit = credential_hit(text, name=name)
-    if hit is None:
-        return None
-    number, shape = hit
-    return (
-        f"Line {number} of “{name}” looks like it holds {shape}. The service did"
-        " not save the file. Remove the value, then add the file again."
-    )

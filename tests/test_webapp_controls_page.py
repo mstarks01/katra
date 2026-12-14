@@ -10,12 +10,10 @@ import asyncio
 import csv
 import io
 import json
-import random
 import re
 import shutil
 import subprocess
 import threading
-import time
 from functools import partial
 from types import SimpleNamespace
 from typing import cast
@@ -30,27 +28,21 @@ from katra import PACKAGES, Report, job_answers
 from katra.api import max_body_bytes, max_control_body_bytes
 from katra.claims import (
     UNKNOWN_KEY_FIELDS,
-    ControlRowRef,
-    RefusedControl,
+    MitigatingRow,
     ReturnedClaim,
     UnknownRef,
-    Verdict,
 )
 from katra.controls import (
     ALIASES_FULL,
     CONTROL_ROW_FIELD_MAX_CHARS,
     MAX_CONTROL_ALIASES,
-    MAX_CONTROL_EVIDENCE_CEILING,
     MAX_CONTROL_FACTS,
     MAX_CONTROL_ROWS,
     ROWS_FULL,
     SCOPE_WORDS,
-    Control,
     ControlDocument,
     ControlRow,
     ControlScope,
-    control_refusal,
-    evidence_full,
     scope_phrase,
 )
 from katra.fact_answers import FACT_VALUE_MAX_CHARS
@@ -59,19 +51,15 @@ from katra.frameworks.asvs.catalog import requirement_text
 from katra.job_controls import (
     FACT_MEANINGS,
     MATCH_MEANINGS,
-    CopiedControl,
     controls_section,
 )
 from katra.jobs import JobRecord, PipelineCompleted
-from katra.owner_files import NO_TEXT, NOT_PLAIN_TEXT, NOT_UTF_8
-from katra.report_marks import NO_EVIDENCE_LINE
-from katra.sources import MAX_LABEL_CHARS, text_digest
+from katra.sources import MAX_LABEL_CHARS
 from katra.system_model import ELEMENT_ID_MAX_CHARS, ELEMENT_TYPE_NOUNS
 from tests import test_webapp
-from tests.factories import sample_analysis, sample_threat, valid_model
+from tests.factories import sample_analysis
 from tests.source_tree import REPO_ROOT
-from tests.test_controls import LINE_ENDS, fact, row
-from tests.test_doc_copy_lints import SHIPPED_RESILIENCE
+from tests.test_controls import fact, row
 from tests.test_structural_readers import sound_report
 from tests.test_webapp import LOOPBACK, SAME_ORIGIN, WEBAPP_LIMITS
 from tests.test_webapp_controls import BOB, ORDERS_DB, Owner, ZonedRunner
@@ -97,13 +85,12 @@ def owner(tiers):
 
 
 def body(**changed) -> dict:
-    """A save the page sends: one fact, one row and one new evidence file."""
+    """A save the page sends: one fact and one row."""
     return {
         "name": "Orders DB encrypted at rest",
         "scope": {"type": "store", "name": "Orders DB", "aliases": ["orders database"]},
         "facts": [fact()],
         "rows": [row()],
-        "evidence": [{"name": "rds.tf", "class": "code", "text": "encrypted = on\n"}],
         **changed,
     }
 
@@ -131,28 +118,23 @@ def listed(owner) -> list[dict]:
 
 
 class TestCreate:
-    def test_a_save_is_listed_with_no_evidence_text(self, owner):
+    def test_a_save_is_listed(self, owner):
         created = create(owner)
         assert created.status_code == 201, created.text
         control = created.json()
         assert re.fullmatch(r"control-[0-9a-f]{32}", control["id"])
-        [file] = control["evidence"]
-        assert re.fullmatch(r"evidence-[0-9a-f]{32}", file["id"])
-        assert (file["name"], file["class"], file["size_bytes"]) == (
-            "rds.tf",
-            "code",
-            15,
-        )
-        assert "text" not in file
+        assert "evidence" not in control
         assert control["framework_names"] == {
             row["framework"]: PACKAGES[row["framework"]].display_name
             for row in control["rows"]
         }
         assert listed(owner) == [control]
-        text = asyncio.run(
-            owner.store.read_evidence(control["id"], file["id"], owner.owner_id())
-        )
-        assert text == "encrypted = on\n"
+
+    def test_a_save_that_sends_evidence_is_refused(self, owner):
+        sent = [{"name": "rds.tf", "class": "code", "text": "encrypted = on\n"}]
+        refused = create(owner, evidence=sent)
+        assert refused.status_code == 400, refused.text
+        assert listed(owner) == []
 
     @pytest.mark.parametrize(
         ("changed", "message"),
@@ -257,80 +239,15 @@ class TestCreate:
             " before you add another."
         )
 
-    @pytest.mark.parametrize(
-        ("text", "message"),
-        [
-            (
-                "x" * (LIMITS.max_evidence_bytes + 1),
-                (
-                    f"This file is larger than the {LIMITS.max_evidence_bytes:,}"
-                    " bytes one evidence file can hold."
-                ),
-            ),
-            ("a\x00b", NOT_PLAIN_TEXT),
-            ("  \n", NO_TEXT),
-            (
-                "region = eu\npassword = hunter2!\n",
-                (
-                    "Line 2 of “rds.tf” looks like it holds a password, key, secret"
-                    " or token set to a value. The service did not save the file."
-                    " Remove the value, then add the file again."
-                ),
-            ),
-        ],
-    )
-    def test_each_evidence_refusal(self, owner, text, message):
-        sent = [{"name": "rds.tf", "class": "code", "text": text}]
-        refused = create(owner, evidence=sent)
-        assert refused.status_code == 400, refused.text
-        assert refused.json()["message"] == message
-
-    def test_a_lone_surrogate_is_refused_as_not_utf_8(self, owner):
-        """The digest of a new file encodes strict UTF-8, so the save refuses
-        a lone surrogate before the store reads the evidence rules."""
-        sent = [{"name": "rds.tf", "class": "code", "text": "half \ud800 a pair"}]
-        refused = owner.client.post(
-            "/workspace/controls",
-            content=json.dumps(body(evidence=sent)),
-            headers=SAME_ORIGIN | {"content-type": "application/json"},
-        )
-        assert refused.status_code == 400, refused.text
-        assert refused.json()["message"] == NOT_UTF_8
-
-    def test_the_evidence_count_limit(self, owner):
-        sent = [
-            {"name": f"{number}.txt", "class": "people", "text": "signed\n"}
-            for number in range(LIMITS.max_evidence + 1)
-        ]
-        refused = create(owner, evidence=sent)
-        assert refused.status_code == 400
-        assert refused.json()["message"] == (
-            "A Control holds at most 10 evidence files. Remove a file before you"
-            " add another."
-        )
-
     def test_a_body_past_the_job_guard_reaches_the_control_rules(self, owner):
         """A save with more text than one job's body holds is read, so its
         refusal names the rule it breaks and not the body size."""
-        sent = [
-            {"name": f"{number}.txt", "class": "people", "text": '"' * 10_000}
-            for number in range(LIMITS.max_evidence + 1)
-        ]
-        assert len(json.dumps(body(evidence=sent))) > max_body_bytes(WEBAPP_LIMITS)
-        refused = create(owner, evidence=sent)
+        aliases = [f"{number} " + "a" * 190 for number in range(1200)]
+        scope = {"type": "store", "name": "Orders DB", "aliases": aliases}
+        assert len(json.dumps(body(scope=scope))) > max_body_bytes(WEBAPP_LIMITS)
+        refused = create(owner, scope=scope)
         assert refused.status_code == 400, refused.text
-        assert refused.json()["message"].startswith("A Control holds at most 10")
-
-    def test_the_guard_holds_a_full_control_at_the_shipped_limits(self):
-        limits = SHIPPED_RESILIENCE.control_limits()
-        text = '"' * limits.max_evidence_bytes
-        sent = [
-            {"name": "a" * 200, "class": "code", "text": text}
-            for _ in range(limits.max_evidence)
-        ]
-        full = json.dumps(body(evidence=sent)).encode()
-        assert len(full) > max_body_bytes(SHIPPED_RESILIENCE.source_limits())
-        assert len(full) <= max_control_body_bytes(limits)
+        assert refused.json()["message"] == ALIASES_FULL
 
     def test_the_guard_counts_the_bounds_the_models_state(self):
         """The guard counts each Control field from a constant. A field that
@@ -355,7 +272,6 @@ class TestCreate:
             "scope",
             "facts",
             "rows",
-            "evidence",
         }
         assert set(longest(ControlRow).values()) == {CONTROL_ROW_FIELD_MAX_CHARS}
         keys = longest(UnknownRef)
@@ -365,9 +281,8 @@ class TestCreate:
         )
 
     def test_the_guard_holds_a_control_with_every_field_at_its_bound(self):
-        """Every bounded field at its bound, in 4-byte characters, and evidence
-        text that JSON escapes to twice its bytes, as a page sends it."""
-        limits = SHIPPED_RESILIENCE.control_limits()
+        """Every bounded field at its bound, in 4-byte characters, as a page
+        sends it."""
 
         def wide(chars: int) -> str:
             return "\U0001f600" * chars
@@ -393,32 +308,9 @@ class TestCreate:
                 )
             ]
             * MAX_CONTROL_ROWS,
-            "evidence": [
-                {
-                    "name": label,
-                    "class": "code",
-                    "text": '"' * limits.max_evidence_bytes,
-                }
-            ]
-            * limits.max_evidence,
         }
         full = json.dumps(sent, ensure_ascii=False).encode()
-        assert len(full) <= max_control_body_bytes(limits)
-
-    @pytest.mark.parametrize(
-        "evidence",
-        [
-            [{"name": " ", "class": "code", "text": "x\n"}],
-            [{"name": "a" * 201, "class": "code", "text": "x\n"}],
-            [
-                {"name": "a.txt", "class": "code", "text": "x\n"},
-                {"name": "a.txt", "class": "code", "text": "y\n"},
-            ],
-            [{"name": "a.txt", "class": "secret", "text": "x\n"}],
-        ],
-    )
-    def test_each_evidence_name_and_class_refusal(self, owner, evidence):
-        assert create(owner, evidence=evidence).status_code == 400
+        assert len(full) <= max_control_body_bytes()
 
     def test_an_unknown_key_is_refused(self, owner):
         refused = create(owner, owner_id="someone")
@@ -429,38 +321,21 @@ class TestCreate:
         assert refused.status_code == 400
         assert refused.json()["message"] == "A fact of a Control takes no detail."
 
-    def test_a_list_of_evidence_over_the_ceiling_is_refused(self, owner):
-        sent = [
-            {"name": f"{number}.txt", "class": "people", "text": "signed\n"}
-            for number in range(MAX_CONTROL_EVIDENCE_CEILING + 1)
-        ]
-        assert create(owner, evidence=sent).status_code == 400
-
 
 class TestReplace:
-    def test_an_edit_replaces_the_control_and_keeps_named_evidence(self, owner):
+    def test_an_edit_replaces_the_control(self, owner):
         control = create(owner).json()
-        [kept] = control["evidence"]
-        sent = body(
-            name="Orders DB with KMS",
-            evidence=[
-                {"id": kept["id"], "class": "code"},
-                {"name": "kms.txt", "class": "config", "text": "key = orders\n"},
-            ],
-        ) | {"updated_at": control["updated_at"]}
+        sent = body(name="Orders DB with KMS") | {"updated_at": control["updated_at"]}
         replaced = replace(owner, control["id"], sent)
         assert replaced.status_code == 200, replaced.text
         edited = replaced.json()
         assert edited["id"] == control["id"]
         assert edited["name"] == "Orders DB with KMS"
-        assert [file["name"] for file in edited["evidence"]] == ["rds.tf", "kms.txt"]
-        assert edited["evidence"][0] == kept
         assert listed(owner) == [edited]
 
     def test_an_edit_that_read_an_old_version_is_refused(self, owner):
         control = create(owner).json()
         first = body(name="First") | {"updated_at": control["updated_at"]}
-        first["evidence"] = [{"id": control["evidence"][0]["id"], "class": "code"}]
         assert replace(owner, control["id"], first).status_code == 200
         second = replace(owner, control["id"], first | {"name": "Second"})
         assert second.status_code == 409
@@ -472,17 +347,6 @@ class TestReplace:
         }
         assert second.json()["current"]["name"] == "First"
 
-    def test_a_stale_edit_of_a_removed_file_answers_with_the_saved_version(self, owner):
-        control = create(owner).json()
-        [kept] = control["evidence"]
-        held = {"id": kept["id"], "class": "code"}
-        first = body(evidence=[]) | {"updated_at": control["updated_at"]}
-        assert replace(owner, control["id"], first).status_code == 200
-        stale = body(evidence=[held]) | {"updated_at": control["updated_at"]}
-        answered = replace(owner, control["id"], stale)
-        assert answered.status_code == 409
-        assert answered.json()["current"]["evidence"] == []
-
     @pytest.mark.member
     def test_another_owner_s_control_is_missing(self, owner):
         foreign = owner.keep("Theirs", {"type": "application"}, owner_id=BOB)
@@ -490,74 +354,18 @@ class TestReplace:
         assert replace(owner, foreign, sent).status_code == 404
         assert replace(owner, f"control-{'0' * 32}", sent).status_code == 404
 
-    def test_an_evidence_id_the_control_does_not_hold_is_refused(self, owner):
+    def test_an_edit_that_sends_evidence_is_refused(self, owner):
         control = create(owner).json()
-        sent = body(evidence=[{"id": f"evidence-{'0' * 32}", "class": "code"}]) | {
-            "updated_at": control["updated_at"]
-        }
-        assert replace(owner, control["id"], sent).status_code == 400
-
-    def test_an_edit_gives_a_held_file_the_class_it_names(self, owner):
-        control = create(owner).json()
-        [kept] = control["evidence"]
-        sent = body(evidence=[{"id": kept["id"], "class": "people"}]) | {
-            "updated_at": control["updated_at"]
-        }
-        replaced = replace(owner, control["id"], sent)
-        assert replaced.status_code == 200, replaced.text
-        assert replaced.json()["evidence"] == [kept | {"class": "people"}]
-        text = asyncio.run(
-            owner.store.read_evidence(control["id"], kept["id"], owner.owner_id())
-        )
-        assert text == "encrypted = on\n"
-
-    def test_a_held_file_with_no_class_is_refused(self, owner):
-        control = create(owner).json()
-        sent = body(evidence=[{"id": control["evidence"][0]["id"]}]) | {
-            "updated_at": control["updated_at"]
-        }
+        sent = body(evidence=[]) | {"updated_at": control["updated_at"]}
         assert replace(owner, control["id"], sent).status_code == 400
 
 
-def evidence(owner, control_id: str, evidence_id: str):
-    return owner.client.get(f"/workspace/controls/{control_id}/evidence/{evidence_id}")
-
-
-class TestEvidenceRead:
-    def test_a_file_is_an_attachment_of_plain_text_under_its_name(self, owner):
-        name = 'rds "orders"; filename=x ü.tf'
-        control = create(
-            owner, evidence=[{"name": name, "class": "code", "text": "a = 1\n"}]
-        ).json()
-        [file] = control["evidence"]
-        answered = evidence(owner, control["id"], file["id"])
-        assert answered.status_code == 200
-        assert answered.text == "a = 1\n"
-        assert answered.headers["content-type"] == "text/plain; charset=utf-8"
-        assert answered.headers["x-content-type-options"] == "nosniff"
-        assert answered.headers["content-disposition"] == (
-            'attachment; filename="evidence.txt";'
-            " filename*=UTF-8''rds%20%22orders%22%3B%20filename%3Dx%20%C3%BC.tf"
-        )
-
-    @pytest.mark.member
-    def test_a_file_the_owner_cannot_read_is_missing(self, owner):
-        control = create(owner).json()
-        [file] = control["evidence"]
-        foreign = owner.keep("Theirs", {"type": "application"}, owner_id=BOB)
-        missing = [
-            evidence(owner, control["id"], f"evidence-{'0' * 32}"),
-            evidence(owner, foreign, file["id"]),
-            evidence(owner, f"control-{'0' * 32}", file["id"]),
-            evidence(owner, control["id"], "evidence-x"),
-            evidence(owner, "control-x", file["id"]),
-        ]
-        assert [answered.status_code for answered in missing] == [404] * 5
-        assert missing[0].json()["message"] == (
-            "This evidence file is no longer in the Control."
-        )
-        assert delete(owner, control["id"]).status_code == 204
-        assert evidence(owner, control["id"], file["id"]).status_code == 404
+def test_no_route_reads_an_evidence_file(owner):
+    control = create(owner).json()
+    answered = owner.client.get(
+        f"/workspace/controls/{control['id']}/evidence/evidence-{'0' * 32}"
+    )
+    assert answered.status_code in {404, 405}
 
 
 class TestDelete:
@@ -623,8 +431,12 @@ class TestThePage:
         assert payload["at_limit"] == {
             "aliases": ALIASES_FULL,
             "rows": ROWS_FULL,
-            "evidence": evidence_full(LIMITS.max_evidence),
+            "controls": (
+                "Controls holds 50 Controls, the most it can keep. Delete a Control"
+                " before you add another."
+            ),
         }
+        assert "evidence_classes" not in payload
         # A STRIDE finding always names an element; an ASVS finding may name none.
         assert payload["units"]["stride"]["names_an_element"] is True
         assert payload["units"]["asvs"]["names_an_element"] is False
@@ -637,15 +449,12 @@ class TestThePage:
         assert files < controls < settings
 
 
-class RulingRunner(ZonedRunner):
-    """Rules on the rows of one Control in the report it completes: the
-    critic applies the ``spoofing`` row on two STRIDE drafts, and refuses the
-    ``tampering`` row on a claim that went back to the deferred set."""
+class MitigatingRunner(ZonedRunner):
+    """Completes a report in which the ``spoofing`` row of one Control covers
+    two STRIDE findings, as code decides it (ADR 0172), and a claim on
+    ``tampering`` that no row covers went back to the deferred set."""
 
     control = ""
-    #: Whether the returned claim also refuses the ``spoofing`` row, so the
-    #: row is applied on two drafts and refused on one.
-    mixed = False
 
     async def run(self, job, on_node):
         outcome = await super().run(job, on_node)
@@ -654,54 +463,37 @@ class RulingRunner(ZonedRunner):
         report = outcome.report
         [block] = [one for one in report.analyses if one.framework == "stride"]
         [claim] = block.claims
-        verdict = Verdict(
-            status="rejected",
-            reason="The owner's file says “WAF: on” (WAF.yaml).",
-            rejected_because="control",
-            control_row=ControlRowRef(control=self.control, unit="spoofing"),
-        )
-        returned = ReturnedClaim(
-            claim_id="stride-returned",
-            unit="tampering",
-            needs="code",
-            refused_controls=[
-                RefusedControl(
-                    control=self.control,
-                    unit="tampering",
-                    reason="It shows no <b>signing</b> at https://evil.example.",
-                ),
-                *(
-                    [
-                        RefusedControl(
-                            control=self.control,
-                            unit="spoofing",
-                            reason="It shows no check of the token's issuer.",
-                        )
-                    ]
-                    if self.mixed
-                    else []
-                ),
-            ],
-        )
-        # Two drafts on one row, each ruled on by the same quoted line.
-        ruled = sample_analysis(
+        covered = [claim, claim.model_copy(update={"id": f"{claim.id}-2"})]
+        mitigated = sample_analysis(
             [],
-            [
-                claim.model_copy(update={"verdict": verdict}),
-                claim.model_copy(update={"id": f"{claim.id}-2", "verdict": verdict}),
+            mitigated_claims=covered,
+            mitigating_rows=[
+                MitigatingRow(claim_id=one.id, control=self.control, unit="spoofing")
+                for one in covered
             ],
-            returned_claims=[returned],
+            returned_claims=[
+                ReturnedClaim(
+                    claim_id="stride-returned", unit="tampering", needs="code"
+                )
+            ],
         )
-        analyses = [ruled if one is block else one for one in report.analyses]
+        analyses = [mitigated if one is block else one for one in report.analyses]
         return PipelineCompleted(
             report=report.model_copy(update={"analyses": analyses})
         )
 
 
+def _markdown(text: str) -> str:
+    """``text`` as the Markdown export escapes it."""
+    from webapp.report_export import _text
+
+    return _text(text)
+
+
 @pytest.fixture
-def ruled(tiers):
+def mitigating(tiers):
     owner = Owner(tiers)
-    owner.runner = RulingRunner()
+    owner.runner = MitigatingRunner()
     owner.client = TestClient(
         app_for(tiers, owner.runner, workspace=Workspace(store=owner.store)),
         base_url=LOOPBACK,
@@ -727,9 +519,13 @@ def ruled(tiers):
     return owner, child, (waf, db, gone)
 
 
+#: The words that name the row of the WAF Control that covers both findings.
+WAF_SPOOFING = f"WAF ({PACKAGES['stride'].display_name} spoofing (version 1.0))"
+
+
 class TestTheReportSection:
-    def test_the_json_export_carries_each_fact_state_and_row_outcome(self, ruled):
-        owner, child, _ = ruled
+    def test_the_json_export_carries_each_fact_state_and_row_outcome(self, mitigating):
+        owner, child, _ = mitigating
         exported = owner.client.get(f"/report/{child}/export.json")
         assert exported.status_code == 200, exported.text
         assert "attachment" in exported.headers["content-disposition"]
@@ -739,12 +535,13 @@ class TestTheReportSection:
         assert list(section) == ["WAF", "Encrypted", "Billing"]
         rows = {one["unit"]: one for one in section["WAF"]["rows"]}
         assert {unit: one["outcome"] for unit, one in rows.items()} == {
-            "spoofing": "applied",
-            "tampering": "refused",
+            "spoofing": "mitigates",
+            "tampering": "no-finding",
             "repudiation": "no-finding",
             "denial-of-service": "left-out",
         }
-        assert rows["spoofing"]["tally"] == "Ruled out: 2"
+        assert rows["spoofing"]["findings"] == ["S-01", "S-01-2"]
+        assert rows["tampering"]["findings"] == []
         stride = PACKAGES["stride"].display_name
         assert rows["spoofing"]["title"] == f"{stride} spoofing (version 1.0)"
         assert rows["denial-of-service"]["title"] == (
@@ -752,28 +549,15 @@ class TestTheReportSection:
         )
         assert rows["denial-of-service"]["outcome_text"] == "left out"
         assert rows["repudiation"]["outcome_text"] == "no finding"
-        assert rows["repudiation"]["tally"] == ""
         assert rows["denial-of-service"]["meaning"] == (
             f"Left out: this row names version <b>0.9</b> of {stride}, and the"
-            " analysis ran version 1.0, so the critic did not judge it."
+            " analysis ran version 1.0, so the service did not read it."
         )
-        assert [one["ruling"] for one in rows["spoofing"]["rulings"]] == [
-            "applied",
-            "applied",
+        assert rows["spoofing"]["meaning"].startswith("Mitigates: you state")
+        assert "“Mitigation applied”" in rows["spoofing"]["meaning"]
+        assert [one["outcome"] for one in section["Encrypted"]["rows"]] == [
+            "wider-unit"
         ]
-        assert [one["quoted"] for one in rows["spoofing"]["rulings"]] == [
-            [{"file": "WAF.yaml", "class": "config", "line": 1, "text": "WAF: on"}]
-        ] * 2
-        assert rows["tampering"]["rulings"] == [
-            {
-                "claim": "stride-returned",
-                "ruling": "refused",
-                "reason": "It shows no <b>signing</b> at https://evil.example.",
-                "quoted": [],
-                "unquoted": False,
-            }
-        ]
-        assert rows["repudiation"]["meaning"].startswith("No finding")
         assert section["WAF"]["outcome"] == "application"
         assert section["WAF"]["meaning"] == MATCH_MEANINGS["application"]
         assert [
@@ -787,23 +571,22 @@ class TestTheReportSection:
             "left-out",
             "missing-element",
         )
+        [block] = [
+            one for one in body["report"]["analyses"] if one["framework"] == "stride"
+        ]
+        assert block["claims"] == []
+        assert [one["id"] for one in block["mitigated_claims"]] == ["S-01", "S-01-2"]
 
-    def test_the_markdown_export_gives_each_outcome_its_version_and_sentence(
-        self, ruled
-    ):
-        """A row of each :data:`~katra.job_controls.RowOutcome`
-        shows in the Markdown export with its version, its counts and the
-        sentence the page shows."""
+    def test_the_markdown_export_gives_each_outcome_its_sentence(self, mitigating):
+        """A row of each :data:`~katra.job_controls.RowOutcome` shows in the
+        Markdown export with its version, the sentence the page shows and each
+        finding it covers."""
         from typing import get_args
 
-        from katra.job_controls import (
-            RowOutcome,
-            SectionEntry,
-            SectionRuling,
-        )
+        from katra.job_controls import RowOutcome, SectionEntry
         from webapp.report_export import controls_markdown
 
-        owner, child, _ = ruled
+        owner, child, _ = mitigating
         sent = owner.client.get(f"/report/{child}/export.json").json()["controls"]
         entry = SectionEntry.model_validate(sent[0])
         [template] = entry.rows[:1]
@@ -814,27 +597,7 @@ class TestTheReportSection:
                     "title": f"stride {outcome} (version {template.version})",
                     "outcome": outcome,
                     "meaning": f"The sentence of {outcome}.",
-                    "tally": "Ruled out: 1 · Refused: 1"
-                    if outcome == "partly-applied"
-                    else "",
-                    "rulings": [
-                        SectionRuling(
-                            claim="A-1",
-                            ruling="applied",
-                            reason="yes",
-                            quoted=[],
-                            unquoted=True,
-                        ),
-                        SectionRuling(
-                            claim="A-2",
-                            ruling="refused",
-                            reason="no",
-                            quoted=[],
-                            unquoted=False,
-                        ),
-                    ]
-                    if outcome == "partly-applied"
-                    else [],
+                    "findings": ["A-1"] if outcome == "mitigates" else [],
                 }
             )
             for outcome in get_args(RowOutcome)
@@ -842,15 +605,13 @@ class TestTheReportSection:
         text = "\n".join(controls_markdown([entry.model_copy(update={"rows": rows})]))
         for one in rows:
             label = f" · {one.label}" if one.label else ""
-            tally = f"{one.tally}. " if one.tally else ""
-            assert f"- Row: {one.title}{label} — {tally}{one.meaning}" in text
-        assert "  - Ruled out: A-1. yes" in text
-        assert "  - Refused: A-2. no" in text
+            assert f"- Row: {one.title}{label} — {one.meaning}" in text
+        assert text.count("  - Finding: ") == 1
+        assert "  - Finding: A-1" in text
 
     def test_the_page_and_the_markdown_export_read_the_title_of_a_row(self):
         """The page and the Markdown export read ``SectionRow.title`` for the
-        framework, unit and version of a row, so neither spells that phrase.
-        The CSV export has its own phrase, which ``docs/Web-App.md`` states."""
+        framework, unit and version of a row, so neither spells that phrase."""
         import inspect
 
         from webapp.report_export import controls_markdown
@@ -860,16 +621,17 @@ class TestTheReportSection:
         assert "row.title" in inspect.getsource(controls_markdown)
         assert "(version " not in script + inspect.getsource(controls_markdown)
 
-    def test_the_page_and_the_export_show_one_summary_of_each_stage(self, ruled):
+    def test_the_page_and_the_export_show_one_summary_of_each_stage(self, mitigating):
         from katra.job_controls import SectionEntry, section_summary
 
-        owner, child, _ = ruled
+        owner, child, _ = mitigating
         sent = owner.client.get(f"/report/{child}/export.json").json()["controls"]
         summary = section_summary([SectionEntry.model_validate(one) for one in sent])
+        rows = "1 mitigates, 2 wider unit, 2 no finding, 1 left out."
         assert summary == [
             ("Match", "3 copied: 2 applied, 1 left out."),
             ("Facts", "1 written."),
-            ("Rows", "1 applied, 1 refused, 3 no finding, 1 left out."),
+            ("Rows", rows),
         ]
         page = owner.client.get(f"/report/{child}").text
         assert test_webapp._island(page, "controls_summary") == [
@@ -878,14 +640,13 @@ class TestTheReportSection:
         markdown = owner.client.get(f"/report/{child}/export.md").text
         assert (
             "## Controls\n\n- Match: 3 copied: 2 applied, 1 left out.\n"
-            "- Facts: 1 written.\n"
-            "- Rows: 1 applied, 1 refused, 3 no finding, 1 left out.\n\n### WAF"
+            f"- Facts: 1 written.\n- Rows: {rows}\n\n### WAF"
         ) in markdown
 
-    def test_a_stage_with_no_count_says_none(self, ruled):
+    def test_a_stage_with_no_count_says_none(self, mitigating):
         from katra.job_controls import SectionEntry, section_summary
 
-        owner, child, _ = ruled
+        owner, child, _ = mitigating
         sent = owner.client.get(f"/report/{child}/export.json").json()["controls"]
         billing = SectionEntry.model_validate(sent[2]).model_copy(update={"rows": []})
         assert section_summary([billing]) == [
@@ -894,8 +655,8 @@ class TestTheReportSection:
             ("Rows", "none."),
         ]
 
-    def test_the_markdown_export_carries_the_section_as_text(self, ruled):
-        owner, child, _ = ruled
+    def test_the_markdown_export_carries_the_section_as_text(self, mitigating):
+        owner, child, _ = mitigating
         exported = owner.client.get(f"/report/{child}/export.md")
         assert exported.status_code == 200
         assert exported.headers["content-type"].startswith("text/markdown")
@@ -903,36 +664,18 @@ class TestTheReportSection:
         stride = PACKAGES["stride"].display_name
         assert "## Controls" in text
         assert "### WAF" in text
-        assert (
-            f"- Row: {stride} spoofing (version 1.0) — Ruled out: 2. Applied: the"
-            " critic" in text
-        )
-        assert (
-            f"- Row: {stride} tampering (version 1.0) — Refused: 1. Refused: the"
-            " critic" in text
-        )
+        assert f"- Row: {stride} spoofing (version 1.0) — Mitigates: you state" in text
+        assert "  - Finding: S-01\n  - Finding: S-01-2\n" in text
         assert (
             f"- Row: {stride} denial-of-service (version \\<b\\>0.9\\</b\\>) — Left"
             f" out: this row names version \\<b\\>0.9\\</b\\> of {stride}, and the"
             " analysis ran version 1.0" in text
         )
         assert "<b>0.9" not in text
-        assert "  - Refused: stride-returned. It shows no" in text
-        assert "  - Ruled out: " in text
-        assert ": refused." not in text and ": applied." not in text
-        assert f"- Row: {stride} repudiation (version 1.0) — No finding: no draft" in (
-            text
-        )
+        assert f"- Row: {stride} repudiation (version 1.0) — No finding: no" in text
         assert "— no-finding" not in text
-        assert "It shows no \\<b\\>signing\\</b\\> at https\\://evil.example." in text
-        assert "Evidence: WAF.yaml (config), line 1: WAF: on" in text
         assert "AES-256 — the Control wrote it onto an open fact" in text
-        assert (
-            "Session cookie theft enables account takeover: rejected, because the"
-            " owner states that a Control covers its unit." in text
-        )
-        for key in ("— written", "rejected for", "(confirmed)", "(needs-info)"):
-            assert key not in text
+        assert "— written" not in text
         assert (
             "Protects the process “Billing”: left out, because no part of this"
             " description has the name or an alias." in text
@@ -942,11 +685,32 @@ class TestTheReportSection:
         assert "the store “" not in text
         assert "applied to Orders DB." in text
 
-    def test_the_exports_and_the_pages_read_one_scope_phrase(self, ruled):
+    def test_a_covered_finding_is_listed_only_under_mitigation_applied(
+        self, mitigating
+    ):
+        """A covered finding sits in its own group of the Markdown export,
+        with the row that covers it, and in no other findings list."""
+        owner, child, _ = mitigating
+        text = owner.client.get(f"/report/{child}/export.md").text
+        stride = f"## {PACKAGES['stride'].display_name}"
+        block = text[text.index(stride) :]
+        block = block[: block.index("\n## ", len(stride))]
+        findings = block[block.index("### Findings") :]
+        assert "### Mitigation applied" in block
+        findings = findings[: findings.index("### Mitigation applied")]
+        assert "S-01" not in findings
+        assert "No finding." in findings
+        mitigated = block[block.index("### Mitigation applied") :]
+        assert "- **S-01** Session cookie theft enables account takeover" in mitigated
+        assert "- **S-01-2** Session cookie theft" in mitigated
+        assert mitigated.count(f"  - Control: {_markdown(WAF_SPOOFING)}") == 2
+        assert "### Ruled out" not in block
+
+    def test_the_exports_and_the_pages_read_one_scope_phrase(self, mitigating):
         """The Markdown export, the JSON export, the report page and the
         Controls list (the form page and the Controls page) name each scope
         with :func:`scope_phrase`."""
-        owner, child, _ = ruled
+        owner, child, _ = mitigating
         page = owner.client.get(f"/report/{child}").text
         sent = owner.client.get(f"/report/{child}/export.json").json()["controls"]
         markdown = owner.client.get(f"/report/{child}/export.md").text
@@ -956,48 +720,53 @@ class TestTheReportSection:
             assert entry["scope_phrase"] == phrase
             assert f"Protects {phrase}: " in markdown
 
-    def test_the_page_reads_the_state_words_and_the_ruling_lists(self, ruled):
-        """The page gets the words of each state and the name of each ruling
-        list from the tables that the Markdown export reads."""
-        from katra.job_controls import RESOLUTION_WORDS, RULING_LISTS
+    def test_the_page_reads_the_state_words_and_the_mitigation(self, mitigating):
+        """The page gets the words of each state, the heading of the group of
+        covered findings and the words of each covering row from the service."""
+        from katra.job_controls import MITIGATION_HEADING, RESOLUTION_WORDS
 
-        owner, child, _ = ruled
+        owner, child, (waf, _, _) = mitigating
         page = owner.client.get(f"/report/{child}").text
-        assert test_webapp._island(page, "ruling_lists") == dict(RULING_LISTS)
+        island = test_webapp._island(page, "mitigation")
+        assert island["heading"] == MITIGATION_HEADING
+        assert island["rows"]["stride"][f"{waf} spoofing"] == WAF_SPOOFING
+        assert MITIGATION_HEADING == "Mitigation applied"
         states = {
             entry["state"]: entry["state_text"]
             for entry in test_webapp._island(page, "controls")
         }
         assert states == dict(RESOLUTION_WORDS)
 
-    def test_the_csv_export_holds_a_row_for_each_finding(self, ruled):
-        owner, child, _ = ruled
+    def test_the_csv_export_holds_a_row_for_each_finding(self, mitigating):
+        owner, child, _ = mitigating
         exported = owner.client.get(f"/report/{child}/export.csv")
         assert exported.status_code == 200
         assert exported.headers["content-type"].startswith("text/csv")
         assert 'filename="report.csv"' in exported.headers["content-disposition"]
-        assert exported.text.startswith("\ufeff")
-        header, *rows = csv.reader(exported.text.removeprefix("\ufeff").splitlines())
+        assert exported.text.startswith("﻿")
+        header, *rows = csv.reader(exported.text.removeprefix("﻿").splitlines())
         assert tuple(header) == CSV_COLUMNS
-        assert dict(zip(header, rows[0], strict=True)) == {
+        stride = [dict(zip(header, one, strict=True)) for one in rows]
+        stride = [one for one in stride if one["framework"] == "stride"]
+        assert stride[0] == {
             "framework": "stride",
             "id": "S-01",
             "title": "Session cookie theft enables account takeover",
-            "status": "rejected",
+            "status": "needs-info",
             "severity": "high",
             "category": "spoofing",
             "affected elements": "Customer → Web App",
             "description": "Stolen session cookies let an attacker impersonate"
             " the customer against the web app.",
             "mitigation": "Set HttpOnly and Secure on cookies",
-            "controls": "WAF (spoofing, version 1.0): applied",
+            "controls": WAF_SPOOFING,
             "based on": "Based on: System description",
             "quotes removed": "",
         }
-        assert [one[1] for one in rows] == ["S-01", "S-01-2"]
+        assert [one["id"] for one in stride] == ["S-01", "S-01-2"]
 
-    def test_the_report_page_carries_the_section(self, ruled):
-        owner, child, _ = ruled
+    def test_the_report_page_carries_the_section(self, mitigating):
+        owner, child, _ = mitigating
         page = owner.client.get(f"/report/{child}").text
         assert [entry["name"] for entry in test_webapp._island(page, "controls")] == [
             "WAF",
@@ -1008,10 +777,10 @@ class TestTheReportSection:
             r'<script type="application/json" id="controls"[^>]*>(.*?)</script>',
             page,
         )
-        assert "\\u003cb>signing" in sent
+        assert "\\u003cb>0.9" in sent
 
-    def test_an_unknown_report_is_missing(self, ruled):
-        owner, _, _ = ruled
+    def test_an_unknown_report_is_missing(self, mitigating):
+        owner, _, _ = mitigating
         for path in ("export.md", "export.json", "export.csv"):
             assert owner.client.get(f"/report/job-missing/{path}").status_code == 404
 
@@ -1064,11 +833,13 @@ class TestTheReportSection:
         assert job_answers._ALL_READS.total_tokens == 2
 
     @pytest.mark.parametrize("path", ["", "/export.md", "/export.json", "/export.csv"])
-    def test_the_section_is_computed_off_the_event_loop(self, ruled, monkeypatch, path):
-        """The section scans each line of each evidence file of the job, and
-        on the event loop's thread that scan stops each other request of the
-        web app (#2505)."""
-        owner, child, _ = ruled
+    def test_the_section_is_computed_off_the_event_loop(
+        self, mitigating, monkeypatch, path
+    ):
+        """The section reads each row of each Control of the job, and on the
+        event loop's thread a slow read stops each other request of the web
+        app (#2505)."""
+        owner, child, _ = mitigating
         loops = []
 
         def computing(*args):
@@ -1155,14 +926,23 @@ def test_the_report_page_reads_the_judgement_cells_the_csv_writes(framework):
     ]
 
 
+def _section(owner, child) -> list:
+    """The Controls section of the report of ``child``, as its JSON export
+    sends it."""
+    from katra.job_controls import SectionEntry
+
+    sent = owner.client.get(f"/report/{child}/export.json").json()["controls"]
+    return [SectionEntry.model_validate(one) for one in sent]
+
+
 @pytest.mark.parametrize("lead", ["=", "+", "-", "@", "\t", "\r", "\n", "＝", "＋"])
-def test_a_csv_cell_that_reads_as_a_formula_starts_with_an_apostrophe(ruled, lead):
-    owner, child, _ = ruled
+def test_a_csv_cell_that_reads_as_a_formula_starts_with_an_apostrophe(mitigating, lead):
+    owner, child, _ = mitigating
     body = owner.client.get(f"/report/{child}/export.json").json()["report"]
-    claim = body["analyses"][0]["rejected_claims"][0]
+    claim = body["analyses"][0]["mitigated_claims"][0]
     claim["title"] = f'{lead}HYPERLINK("https://evil.example", "a, b")'
     claim["description"] = 'Two lines,\nwith "quotes".'
-    text = report_csv(Report.model_validate(body), [])
+    text = report_csv(Report.model_validate(body), _section(owner, child))
     row = list(csv.reader(io.StringIO(text)))[1]
     assert row[2] == f'\'{lead}HYPERLINK("https://evil.example", "a, b")'
     assert row[7] == 'Two lines,\nwith "quotes".'
@@ -1187,11 +967,11 @@ def test_a_csv_cell_that_reads_as_a_formula_starts_with_an_apostrophe(ruled, lea
         ("Two lines\r\n\nof text - plain", "Two lines\r\n\nof text - plain"),
     ],
 )
-def test_a_csv_cell_has_no_formula_after_a_separator(ruled, title, cell):
-    owner, child, _ = ruled
+def test_a_csv_cell_has_no_formula_after_a_separator(mitigating, title, cell):
+    owner, child, _ = mitigating
     body = owner.client.get(f"/report/{child}/export.json").json()["report"]
-    body["analyses"][0]["rejected_claims"][0]["title"] = title
-    text = report_csv(Report.model_validate(body), [])
+    body["analyses"][0]["mitigated_claims"][0]["title"] = title
+    text = report_csv(Report.model_validate(body), _section(owner, child))
     for delimiter in ",;\t":
         cells = [
             part
@@ -1216,13 +996,13 @@ def test_a_csv_cell_has_no_formula_after_a_separator(ruled, title, cell):
         ("A well-known key; a second point", "A well-known key; a second point"),
     ],
 )
-def test_a_csv_cell_has_no_formula_after_leading_white_space(ruled, title, cell):
+def test_a_csv_cell_has_no_formula_after_leading_white_space(mitigating, title, cell):
     """A spreadsheet can drop the white space at the start of a cell and read
     the formula after it, so the guard reads past that white space."""
-    owner, child, _ = ruled
+    owner, child, _ = mitigating
     body = owner.client.get(f"/report/{child}/export.json").json()["report"]
-    body["analyses"][0]["rejected_claims"][0]["title"] = title
-    text = report_csv(Report.model_validate(body), [])
+    body["analyses"][0]["mitigated_claims"][0]["title"] = title
+    text = report_csv(Report.model_validate(body), _section(owner, child))
     assert list(csv.reader(io.StringIO(text)))[1][2] == cell
 
 
@@ -1244,27 +1024,6 @@ def test_the_markdown_export_escapes_markup_and_autolinks(value, escaped):
     assert _text(value) == escaped
 
 
-@pytest.mark.parametrize(
-    "sent",
-    [
-        {"name": "waf.yaml", "evidence_class": "config", "text": "waf: on\n"},
-        {"id": "evidence-" + "0" * 32, "evidence_class": "config"},
-    ],
-)
-def test_an_evidence_entry_names_its_class_by_the_key_the_page_sends(sent):
-    """The body's key is ``class``. The field name is no second key."""
-    from pydantic import TypeAdapter, ValidationError
-
-    from webapp.controls_page import HeldEvidence, NewEvidence
-
-    entry = TypeAdapter(NewEvidence | HeldEvidence)
-    with pytest.raises(ValidationError):
-        entry.validate_python(sent)
-    entry.validate_python(
-        {key.replace("evidence_class", "class"): value for key, value in sent.items()}
-    )
-
-
 class TestTheTables:
     """Each table of the pages names each member of its set, so no value
     shows as ``undefined``."""
@@ -1274,7 +1033,6 @@ class TestTheTables:
         page read these sentences from the service, so no script holds one."""
         from katra.job_controls import (
             COVER_MEANINGS,
-            RULING_LISTS,
             USED_STATE_WORDS,
         )
         from tests.test_webapp import page_javascript
@@ -1292,7 +1050,7 @@ class TestTheTables:
             "left out, because",
         ]
         assert not [sentence for sentence in sentences if sentence in scripts]
-        assert not [word for word in RULING_LISTS.values() if f'"{word}"' in scripts]
+        assert '"Mitigation applied"' not in scripts
 
     def test_each_row_meaning_formats_with_the_row_values(self):
         """The section formats every meaning with the row's version, its
@@ -1313,7 +1071,6 @@ class TestTheTables:
             LEFT_OUT_MEANINGS,
             RESOLUTION_WORDS,
             ROW_MEANINGS,
-            RULING_LISTS,
             USED_STATE_WORDS,
             CoverReason,
             FactState,
@@ -1321,20 +1078,16 @@ class TestTheTables:
             MatchOutcome,
             ResolutionState,
             RowOutcome,
-            RowVerdict,
             UsedState,
         )
-        from katra.sources import EvidenceClass
-        from webapp.controls_page import EVIDENCE_LABELS, SCOPE_HINTS
+        from webapp.controls_page import SCOPE_HINTS
 
         assert set(SCOPE_HINTS) == set(get_args(ScopeType))
         assert set(COVER_MEANINGS) == set(get_args(CoverReason))
         assert set(RESOLUTION_WORDS) == set(get_args(ResolutionState))
         assert set(USED_STATE_WORDS) == set(get_args(UsedState))
-        assert set(RULING_LISTS) == set(get_args(RowVerdict))
 
         assert set(SCOPE_WORDS) == set(get_args(ScopeType))
-        assert set(EVIDENCE_LABELS) == set(get_args(EvidenceClass))
         assert set(ROW_MEANINGS) == set(get_args(RowOutcome))
         assert set(FACT_COUNT_WORDS) == set(get_args(FactState))
         assert set(MATCH_MEANINGS) == set(get_args(MatchOutcome))
@@ -1411,7 +1164,6 @@ class TestTheTables:
     def test_each_statement_the_page_offers_is_one_the_document_keeps(self):
         # The page and the document read the protective answer from two
         # places, so each tick must save.
-        from katra.controls import ControlDocument
         from webapp.controls_page import scope_types
 
         for scope_row in scope_types():
@@ -1430,261 +1182,6 @@ class TestTheTables:
                         "scope": scope,
                         "facts": [fact],
                         "rows": [],
-                        "evidence": [],
                     }
                 )
                 assert held.facts, one["label"]
-
-
-EVIDENCE = (
-    "rate_limit:\n"
-    "  enabled: true\n"
-    "  requests: 100 a minute for each client\n"
-    "waf: enabled\n"
-)
-
-
-@pytest.mark.parametrize(
-    ("reason", "lines"),
-    [
-        ("The file says “requests: 100 a minute for each client”.", [3]),
-        ('The file says "waf: enabled" (waf.yaml).', [4]),
-        ("The file says `requests: 100 a minute for each client`.", [3]),
-        ("The file says ‘enabled: true’.", [2]),
-        ("It quotes “enabled”, a word of many lines.", []),
-        ("The file says waf: enabled, with no quotation.", []),
-        ("“waf: enabled” and again “waf: enabled”.", [4]),
-        ("The file says ‘the owner’s requests: 100 a minute for each client’.", [3]),
-    ],
-)
-def test_an_evidence_line_counts_only_where_a_quotation_quotes_it(reason, lines):
-    from katra.job_controls import CopiedEvidence, _EvidenceLines
-
-    file = CopiedEvidence.model_validate(
-        {
-            "id": f"evidence-{'0' * 32}",
-            "name": "waf.yaml",
-            "class": "config",
-            "sha256": "0" * 64,
-            "text": EVIDENCE,
-        }
-    )
-    quoted = _EvidenceLines([file]).quoted([reason])
-    assert sorted({line.line for line in quoted}) == lines
-
-
-@pytest.mark.parametrize("end", LINE_ENDS)
-def test_a_quoted_line_counts_each_line_end_a_text_may_hold(end):
-    """Each line end that ``text_refusal`` lets through starts a line, as it
-    does in an editor."""
-    from katra.job_controls import CopiedEvidence, _EvidenceLines
-
-    file = CopiedEvidence.model_validate(
-        {
-            "id": f"evidence-{'0' * 32}",
-            "name": "waf.yaml",
-            "class": "config",
-            "sha256": "0" * 64,
-            "text": EVIDENCE.replace("\n", end),
-        }
-    )
-    [line] = _EvidenceLines([file]).quoted(["The file says “waf: enabled”."])
-    assert (line.line, line.text) == (4, "waf: enabled")
-
-
-#: A line that an applied ruling quotes, at the head of each padded file.
-PADDED_HEAD = "MFA is enforced on every login through the identity provider policy.\n"
-
-
-def padded_section_seconds(reason: str, rulings: int = 20) -> tuple[float, list]:
-    """The time of one Controls section of a Control at the shipped evidence
-    limits, each file padded with one-letter lines, with ``rulings`` drafts
-    that apply it for ``reason``, and each line a ruling of the row quotes, once."""
-    limits = SHIPPED_RESILIENCE.control_limits()
-    text = PADDED_HEAD + "b\n" * ((limits.max_evidence_bytes - len(PADDED_HEAD)) // 2)
-    files = [
-        {
-            "id": f"evidence-{number:032x}",
-            "name": f"f{number}.py",
-            "class": "code",
-            "sha256": text_digest(text),
-            "size_bytes": len(text.encode()),
-        }
-        for number in range(limits.max_evidence)
-    ]
-    control_id = "control-" + "d" * 32
-    document = ControlDocument.model_validate(
-        {
-            "id": control_id,
-            "name": "Control d",
-            "scope": {"type": "application", "name": ""},
-            "facts": [],
-            "rows": [row("spoofing", framework="stride", version="1.0")],
-            "evidence": files,
-        }
-    )
-    texts = {f"evidence-{number:032x}": text for number in range(limits.max_evidence)}
-    assert control_refusal(document, texts, limits=limits) is None
-    copy = CopiedControl.of(Control.create(owner_id="o", document=document), texts)
-    applied = Verdict(
-        status="rejected",
-        reason=reason,
-        rejected_because="control",
-        control_row=ControlRowRef(control=control_id, unit="spoofing"),
-    )
-    threats = [
-        threat.model_copy(update={"verdict": applied})
-        for threat in (sample_threat(f"S-{n:02d}") for n in range(1, rulings + 1))
-    ]
-    block = sample_analysis([], rejected_threats=threats)
-    start = time.perf_counter()
-    [entry] = controls_section([copy], None, None, valid_model(), [block])
-    lines = {
-        (line.file, line.line): line
-        for ruling in entry.rows[0].rulings
-        for line in ruling.quoted
-    }
-    return time.perf_counter() - start, list(lines.values())
-
-
-def test_a_padded_control_s_section_reads_each_distinct_line_once():
-    """A STRIDE job's count of rulings that quote the Control's name and a
-    line, over ten files of one-letter lines, took 64 s on the event loop
-    (#2505). Each ruling scans the distinct lines, once each."""
-    seconds, quoted = padded_section_seconds(
-        'The draft is covered by "Control d": "MFA is enforced on every login".'
-    )
-    assert [(line.file, line.line) for line in quoted] == [
-        (f"f{number}.py", 1) for number in range(10)
-    ]
-    assert seconds < 5
-
-
-def test_the_evidence_index_quotes_each_line_that_quotes_admits():
-    """The index of :class:`~katra.job_controls._EvidenceLines` reads the
-    rule of :func:`~katra.job_controls._quotes` by length and by search, so
-    the two are held equal over lines and quotations of each length."""
-    from katra.job_controls import (
-        CopiedEvidence,
-        _compared_form,
-        _EvidenceLines,
-        _quotes,
-    )
-
-    rng = random.Random(2505)
-    words = ["waf", "on", "a", "“b”", "mfa", "is", "enforced", "x1", "  "]
-    lines = [
-        " ".join(rng.choice(words) for _ in range(rng.randint(1, 9)))
-        for _ in range(400)
-    ]
-    file = CopiedEvidence.model_validate(
-        {
-            "id": f"evidence-{'0' * 32}",
-            "name": "f.txt",
-            "class": "config",
-            "sha256": "0" * 64,
-            "text": "\n".join(lines),
-        }
-    )
-    evidence = _EvidenceLines([file])
-    # Whole lines, and runs of words cut from the longer lines, which reach
-    # the rule of a part of a line.
-    runs = [
-        " ".join(line.split()[start : start + rng.randint(4, 6)])
-        for line in lines[:150]
-        for start in range(2)
-    ]
-    for quotation in dict.fromkeys(map(_compared_form, lines[:150] + runs)):
-        if not quotation:
-            continue
-        expected = {
-            line
-            for line in lines
-            if any(char.isalnum() for char in line)
-            and _quotes(_compared_form(line), quotation)
-        }
-        assert evidence._quoted_by(quotation) == expected, quotation
-
-
-def name_and_line_section() -> tuple[object, list]:
-    """One block and the Controls section of one Control that two of its
-    drafts apply: one reason quotes only the Control's name, and one quotes a
-    line of its evidence."""
-    control_id = "control-" + "e" * 32
-    document = ControlDocument.model_validate(
-        {
-            "id": control_id,
-            "name": "Control e",
-            "scope": {"type": "application", "name": ""},
-            "facts": [],
-            "rows": [row("spoofing", framework="stride", version="1.0")],
-            "evidence": [
-                {
-                    "id": f"evidence-{'e' * 32}",
-                    "name": "waf.yaml",
-                    "class": "config",
-                    "sha256": text_digest(EVIDENCE),
-                    "size_bytes": len(EVIDENCE.encode()),
-                }
-            ],
-        }
-    )
-    copy = CopiedControl.of(
-        Control.create(owner_id="o", document=document),
-        {f"evidence-{'e' * 32}": EVIDENCE},
-    )
-    reasons = {
-        "S-01": 'The draft is covered by "Control e".',
-        "S-02": 'The file says "waf: enabled".',
-    }
-    threats = [
-        sample_threat(claim_id).model_copy(
-            update={
-                "verdict": Verdict(
-                    status="rejected",
-                    reason=reason,
-                    rejected_because="control",
-                    control_row=ControlRowRef(control=control_id, unit="spoofing"),
-                )
-            }
-        )
-        for claim_id, reason in reasons.items()
-    ]
-    block = sample_analysis([], rejected_threats=threats)
-    return block, controls_section([copy], None, None, valid_model(), [block])
-
-
-class TestTheEvidenceLineOfEachAppliedRuling:
-    """Each ruling that applies a Control shows the evidence lines its own
-    reason quotes, or :data:`~katra.report_marks.NO_EVIDENCE_LINE` where it
-    quotes only the Control's name."""
-
-    def test_each_applied_ruling_holds_the_lines_its_own_reason_quotes(self):
-        _, [entry] = name_and_line_section()
-        name_only, line = entry.rows[0].rulings
-        assert (name_only.claim, name_only.quoted) == ("S-01", [])
-        assert [(one.line, one.text) for one in line.quoted] == [(4, "waf: enabled")]
-
-    def test_the_markdown_export_shows_each_ruling_s_line_or_the_mark(self):
-        from webapp.report_export import controls_markdown
-
-        _, section = name_and_line_section()
-        text = "\n".join(controls_markdown(section))
-        assert (
-            '  - Ruled out: S-01. The draft is covered by "Control e".\n'
-            f"    - {NO_EVIDENCE_LINE}.\n"
-            '  - Ruled out: S-02. The file says "waf: enabled".\n'
-            "    - Evidence: waf.yaml (config), line 4: waf: enabled"
-        ) in text
-
-    def test_the_csv_cell_marks_a_ruling_that_quotes_no_line(self):
-        block, section = name_and_line_section()
-        report = sound_report("stride").model_copy(update={"analyses": [block]})
-        rows = {
-            one["id"]: one["controls"]
-            for one in csv.DictReader(io.StringIO(report_csv(report, section)))
-        }
-        assert rows["S-01"] == (
-            f"Control e (spoofing, version 1.0): applied ({NO_EVIDENCE_LINE})"
-        )
-        assert rows["S-02"] == "Control e (spoofing, version 1.0): applied"

@@ -220,10 +220,8 @@ async def measured_input(
     bounds: PromptBounds,
     *,
     limits: SourceLimits,
-    evidence: Mapping[FrameworkName, int],
 ) -> int:
-    """The bytes of ``sources`` as every LLM node reads them, once they and
-    the ``evidence`` bytes of each critic prompt pass
+    """The bytes of ``sources`` as every LLM node reads them, once they pass
     :meth:`~katra.prompt_bounds.PromptBounds.check` (ADR 0156).
 
     **The one measure of a job before it runs.** The sources are rendered by
@@ -245,7 +243,6 @@ async def measured_input(
         diagram_readings(seed[STATE_DIAGRAM_READINGS]),
         input_bytes,
         limits=limits,
-        evidence=evidence,
     )
     return input_bytes
 

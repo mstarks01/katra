@@ -174,9 +174,8 @@ def test_a_recritic_replay_refuses_a_bad_out_before_the_call(
         artifact=artifact,
         case=case.id,
         framework="stride",
-        faults=tmp_path / "faults.json",
         draft="S-01",
-        fault="row-unanswered",
+        fault="dropped",
         accept_cost="unknown",
         out=missing / "repair.json",
     )

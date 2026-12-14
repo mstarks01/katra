@@ -43,7 +43,6 @@ from katra.assertions import AssertionCatalog
 from katra.claims import (
     AnalysisMarks,
     Claim,
-    ControlRowRef,
     FrameworkName,
     RuledClaim,
     Ruling,
@@ -57,14 +56,11 @@ from katra.critic import (
     merge_retry,
     problem_messages,
     review_issues,
-    shown_rows,
 )
 from katra.frameworks import (
     FrameworkSchemas,
-    package_for,
     schemas_for,
 )
-from katra.job_controls import AppliedControl
 from katra.markdown_loader import MarkdownLoader
 from katra.node_requests import node_instruction, node_request
 from katra.prompts import compose_critic_prompt, compose_recritic_prompt
@@ -213,12 +209,10 @@ class Failed(Unreconciled):
 class CriticRound:
     """One framework's Critic round over what its Fan-In produced.
 
-    The marks, the catalog and the Controls travel together and none has a
-    default. A view built from fewer marks than the first pass read is a
+    The marks and the catalog travel together and neither has a default. A view built from fewer marks than the first pass read is a
     second reader of one draft (#1082): a critic told once that a quote was
     invented must not read the same quote clean on the second look, and a
-    replay must send what the graph sent. ``controls`` is each Control that
-    applies to the job (ADR 0126). ``quotes_checked`` is
+    replay must send what the graph sent. ``quotes_checked`` is
     :attr:`~katra.fan_in.FanIn.quotes_checked`: where it is false,
     no quote carries a mark because no check read one. ``ruled_in`` is each
     unit the package's rule applies, which the check holds the rulings to.
@@ -231,7 +225,6 @@ class CriticRound:
     marks: AnalysisMarks
     quotes_checked: bool
     assertions: AssertionCatalog | None
-    controls: Sequence[AppliedControl]
     ruled_in: frozenset[str]
 
     @classmethod
@@ -242,7 +235,6 @@ class CriticRound:
         drafts: Sequence[Claim],
         marks: AnalysisMarks,
         assertions: AssertionCatalog | None,
-        controls: Sequence[AppliedControl],
         *,
         quotes_checked: bool,
         ruled_in: Collection[str],
@@ -256,7 +248,6 @@ class CriticRound:
             marks,
             quotes_checked,
             assertions,
-            controls,
             frozenset(ruled_in),
         )
 
@@ -272,8 +263,6 @@ class CriticRound:
             repaired=self.marks.repaired_quotes,
             unverified=self.marks.unverified_grounds,
             assertions=self.assertions,
-            package=package_for(self.framework),
-            controls=self.controls,
             model=self.model,
         )
 
@@ -358,17 +347,12 @@ class CriticRound:
             )
         return self._assembled(rulings, problems)
 
-    def shown(self) -> dict[str, dict[ControlRowRef, AppliedControl]]:
-        """The Control rows each draft is shown, each with its Control, which
-        its ruling answers."""
-        return shown_rows(self.drafts, package_for(self.framework), self.controls)
-
     def _rulings_and_problems(
         self, emitted: Sequence[Any]
     ) -> tuple[list[Ruling], ReviewProblems]:
         rulings = self.rulings(emitted)
         return rulings, review_issues(
-            self.drafts, rulings, self.model, self.shown(), ruled_in=self.ruled_in
+            self.drafts, rulings, self.model, ruled_in=self.ruled_in
         )
 
     def _assembled(
@@ -379,7 +363,6 @@ class CriticRound:
             rulings,
             self.model,
             self.schemas,
-            self.shown(),
             ruled_in=self.ruled_in,
         )
         return Accepted(claims=claims, rejected=rejected, settled=list(checked.settled))

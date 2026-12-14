@@ -466,9 +466,7 @@ def test_an_owner_s_answer_keeps_its_label_in_an_unchecked_block():
     assert "your answer; the service did not check it" in text
 
 
-@pytest.mark.parametrize(
-    "step", [None, "evidence", "reasoning", "lane", "duplicate", "control"]
-)
+@pytest.mark.parametrize("step", [None, "evidence", "reasoning", "lane", "duplicate"])
 def test_the_page_rules_out_a_unit_where_the_claim_rules_on_it(step):
     """The page's ``rulesOnUnit`` and ``RuledClaim.rules_on_unit`` are two readers of
     one rule, so each rejection cause is put to both."""
@@ -484,7 +482,6 @@ def test_the_page_rules_out_a_unit_where_the_claim_rules_on_it(step):
         "reasoning",
         "lane",
         "duplicate",
-        "control",
     }
     node = shutil.which("node")
     if node is None:

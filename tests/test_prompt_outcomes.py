@@ -44,10 +44,8 @@ from katra.fan_in import join_drafts
 from katra.frameworks import PACKAGES, schemas_for
 from katra.frameworks.asvs.record import RequirementProposal
 from katra.graph import parse_extraction
-from katra.job_controls import MAX_QUOTATIONS
 from katra.system_model import ModelIndex, normalize_name
 from katra.validation import IssueCode, parse_and_validate, validate
-from tests import test_critic_controls as critic_controls
 from tests.factories import sample_draft, sample_proposal, sample_ruling, valid_model
 from tests.source_tree import REPO_ROOT
 from tests.test_capabilities import _facts
@@ -523,7 +521,6 @@ def a_ruling_whose_fields_do_not_fit_comes_back_to_the_critic(pipeline):  # noqa
         [sample_draft("S-01")],
         AnalysisMarks(),
         None,
-        (),
         quotes_checked=True,
         ruled_in=(),
     )
@@ -533,45 +530,3 @@ def a_ruling_whose_fields_do_not_fit_comes_back_to_the_critic(pipeline):  # noqa
     assert isinstance(outcome, Reask)
     assert [problem.kind for problem in outcome.problems] == ["verdict-shape"]
     assert routed_targets(pipeline, ROUTER_NODE)[graph.ROUTE_REVISE] == RECRITIC_NODE
-
-
-@decides
-def a_control_rejection_that_quotes_neither_comes_back_to_the_critic():
-    # The second reason quotes the evidence line, and one quotation too many.
-    past_the_bound = critic_controls.APPLIED["reason"] + "".join(
-        f" `value{n}`" for n in range(MAX_QUOTATIONS)
-    )
-    for reason in ("rds.tf covers it.", past_the_bound):
-        verdict = {**critic_controls.APPLIED, "reason": reason}
-
-        outcome = critic_controls._round(
-            critic_controls._db(critic_controls._row("V11"))
-        ).first([critic_controls._ruling(**verdict)])
-
-        assert isinstance(outcome, Reask), reason
-        assert [problem.kind for problem in outcome.problems] == ["control-row"]
-
-
-@decides
-def an_evidence_entry_with_no_excerpt_names_an_earlier_entry():
-    drafts = [
-        critic_controls._asvs_draft(unit, "store:orders-db")
-        for unit in ("V11.2.1", "V11.2.2")
-    ]
-
-    view = critic_controls._view(
-        drafts,
-        critic_controls._applied(critic_controls._db(critic_controls._row("V11"))),
-    )
-
-    entries = [
-        entry
-        for draft in view
-        for control in draft["controls"]
-        for entry in control["evidence"]
-    ]
-    assert any("excerpt" not in entry for entry in entries)
-    excerpted: set[str] = set()
-    for entry in entries:
-        assert ("excerpt" in entry) == (entry["sha256"] not in excerpted)
-        excerpted.add(entry["sha256"])

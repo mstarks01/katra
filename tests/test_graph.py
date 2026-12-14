@@ -1785,7 +1785,6 @@ def test_merge_joins_drafts_in_canonical_order():
             drafts,
             marks,
             None,
-            (),
             quotes_checked=True,
             ruled_in=(),
         ).summary()
@@ -2220,8 +2219,6 @@ def test_the_re_ask_reads_one_view_of_a_draft_and_not_a_second():
             repaired=(),
             unverified=(),
             assertions=None,
-            package=PACKAGES["stride"],
-            controls=(),
             model=valid_model(),
         )[0]
     )
@@ -3984,12 +3981,12 @@ class TestThePerFrameworkRoles:
         assert len(set(named)) == len(graph.ROLES)
 
 
-def test_a_mark_on_a_returned_claim_leaves_the_block_with_it(domain_loader):
-    """A claim the critic kept against every Control row goes back to the
-    deferred set, and each mark on it goes with it (ADR 0126). A mark left on
-    the block would name a claim the block does not hold."""
+def _assembled_with_control(domain_loader, control):
+    """The ASVS block that ``assemble`` builds over one kept draft on
+    ``store:orders-db`` with an unverified-quote mark, with ``control``
+    applied and the draft's unit kept from the deferred set by a row."""
     from katra.claims import UnverifiedGround
-    from tests.test_critic_controls import DB_CONTROL, _applied, _asvs_draft, _db, _row
+    from tests.test_control_coverage import _applied, _asvs_draft
 
     asvs = graph.FrameworkNodes("asvs")
     keys = graph.GraphKeys.of(("asvs",))
@@ -4005,15 +4002,12 @@ def test_a_mark_on_a_returned_claim_leaves_the_block_with_it(domain_loader):
         assertions=False,
     )
     draft = _asvs_draft("V11.2.1", "store:orders-db")
-    refused = {"control": DB_CONTROL, "unit": "V11.2.1", "reason": "names no key"}
     ctx.state[graph.STATE_APPLIED_CONTROLS] = [
-        control.model_dump(mode="json") for control in _applied(_db(_row("V11.2.1")))
+        applied.model_dump(mode="json") for applied in _applied(control)
     ]
     ctx.state[asvs.key("drafts")] = [draft.model_dump(mode="json")]
     ctx.state[asvs.key("reviewed")] = {
-        "claims": [
-            {"id": draft.id, "verdict": {"reason": "", "refused_controls": [refused]}}
-        ]
+        "claims": [{"id": draft.id, "verdict": {"reason": ""}}]
     }
     ctx.state[asvs.key("marks")] = AnalysisMarks(
         unverified_grounds=[
@@ -4038,11 +4032,44 @@ def test_a_mark_on_a_returned_claim_leaves_the_block_with_it(domain_loader):
     )
 
     [block] = graph.Analysis.from_state(ctx.state[graph.STATE_ANALYSIS]).analyses
-    assert block.claims == []
+    return draft, block
+
+
+def test_a_mark_on_a_returned_claim_leaves_the_block_with_it(domain_loader):
+    """A kept claim that no Control row covers goes back to the deferred set,
+    and each mark on it goes with it (ADR 0172). A mark left on the block
+    would name a claim the block does not hold."""
+    from tests.test_control_coverage import DB_CONTROL, _copied, _row
+
+    web_app = _copied(
+        DB_CONTROL, {"type": "process", "name": "Web App"}, [_row("V11.2.1")]
+    )
+    draft, block = _assembled_with_control(domain_loader, web_app)
+
+    assert block.claims == block.mitigated_claims == []
     assert [entry.claim_id for entry in block.returned_claims] == [draft.id]
     assert block.unverified_grounds == []
     [entry] = [entry for entry in block.scope if entry.unit == "V11.2.1"]
     assert (entry.state, entry.needs) == ("needs-other-evidence", "config")
+
+
+def test_assembly_moves_a_covered_finding_to_the_mitigated_claims(domain_loader):
+    """Code decides coverage after the critic (ADR 0172): a kept finding that
+    a row covers leaves ``claims`` with its row, keeps its marks, and its unit
+    reads as raised."""
+    from katra.claims import MitigatingRow
+    from tests.test_control_coverage import DB_CONTROL, _db, _row
+
+    draft, block = _assembled_with_control(domain_loader, _db(_row("V11.2.1")))
+
+    assert block.claims == block.returned_claims == []
+    assert [claim.id for claim in block.mitigated_claims] == [draft.id]
+    assert block.mitigating_rows == [
+        MitigatingRow(claim_id=draft.id, control=DB_CONTROL, unit="V11.2.1")
+    ]
+    assert [mark.claim_id for mark in block.unverified_grounds] == [draft.id]
+    assert "V11.2.1" not in {entry.unit for entry in block.scope}
+    assert block.summary.claim_count == 0
 
 
 @pytest.mark.parametrize(

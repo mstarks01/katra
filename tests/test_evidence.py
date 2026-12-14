@@ -48,7 +48,6 @@ from katra.evidence import (
     resolve_proposals,
     unknown_evidence_ref,
 )
-from katra.frameworks import PACKAGES
 from katra.frameworks.stride import STRIDE
 from katra.frameworks.stride.record import (
     DraftThreat,
@@ -720,8 +719,6 @@ class TestTheCriticReadsTheRowItIsAskedToRuleOn:
             only=None,
             repaired=(),
             unverified=(),
-            package=PACKAGES["stride"],
-            controls=(),
             model=valid_model(),
         )
 
@@ -742,8 +739,6 @@ class TestTheCriticReadsTheRowItIsAskedToRuleOn:
             only=None,
             repaired=(),
             unverified=(),
-            package=PACKAGES["stride"],
-            controls=(),
             model=valid_model(),
         )
 
@@ -763,8 +758,6 @@ class TestTheCriticReadsTheRowItIsAskedToRuleOn:
             repaired=(),
             unverified=(),
             assertions=None,
-            package=PACKAGES["stride"],
-            controls=(),
             model=valid_model(),
         )
 

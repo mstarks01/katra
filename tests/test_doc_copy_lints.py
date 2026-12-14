@@ -46,11 +46,7 @@ from katra.claims import (
 )
 from katra.config_files import MAX_VALUE_CHARS
 from katra.conformance import REFERENCE_MODELS
-from katra.controls import (
-    MAX_CONTROL_ALIASES,
-    MAX_CONTROL_EVIDENCE_TOTAL_BYTES,
-    MAX_CONTROL_ROWS,
-)
+from katra.controls import MAX_CONTROL_ALIASES, MAX_CONTROL_ROWS
 from katra.deployment import ConfigPaths
 from katra.diagrams import _install_steps
 from katra.fact_answers import (
@@ -261,7 +257,6 @@ INPUT_LIMITS = {
     "max_sources": SHIPPED_RESILIENCE.max_sources,
     "max_owner_files": SHIPPED_RESILIENCE.max_owner_files,
     "max_controls": SHIPPED_RESILIENCE.max_controls,
-    "max_control_evidence": SHIPPED_RESILIENCE.max_control_evidence,
     "job_deadline_ms": SHIPPED_RESILIENCE.job_deadline_ms,
     "max_active_jobs": SHIPPED_RESILIENCE.max_active_jobs,
     "install_running_jobs": SHIPPED_RESILIENCE.install_running_jobs,
@@ -937,15 +932,10 @@ BOUND_COPIES: list[tuple[Path, str, int]] = [
     (CONFIGURATION, r"a whole number of days from 1 to (\d+)", MAX_RETENTION_DAYS),
     (CONFIGURATION, r"has ([\d,]+) characters or fewer", MAX_VALUE_CHARS),
     (CONFIGURATION, r"must have ([\d,]+) characters or fewer", MAX_VALUE_CHARS),
-    (
-        CONFIGURATION,
-        r"`max_source_bytes` must be ([\d,]+) bytes",
-        MAX_CONTROL_EVIDENCE_TOTAL_BYTES,
-    ),
     (FIRST_RUN, r"keeps at most (\d+) recent runs", MAX_RUNS),
     (WEB_APP, r"At most (\d+) runs for each account\.", MAX_RUNS),
     (WEB_APP, r"A Control holds at most (\d+) aliases", MAX_CONTROL_ALIASES),
-    (WEB_APP, r"A Control holds at most \d+ aliases, (\d+) rows", MAX_CONTROL_ROWS),
+    (WEB_APP, r"A Control holds at most \d+ aliases and (\d+) rows", MAX_CONTROL_ROWS),
     (WEB_APP, r"The app holds at most (\d+) jobs", MAX_RUNS),
     (WEB_APP, r"The bound of (\d+) runs", MAX_RUNS),
     (REPORT_SCHEMA, r"the verbatim span, ≤(\d+) chars", GROUND_TEXT_MAX_CHARS),

@@ -1140,9 +1140,9 @@ class TestAJobDefersWhatItsInputCannotSettle:
         assert with_code == {}
         assert len(kept) == 1
 
-    def test_a_unit_a_control_row_covers_is_kept_whatever_its_kind(self):
-        """A Control row un-defers its unit, and the critic judges the draft
-        against the row (ADR 0126)."""
+    def test_a_unit_a_control_row_names_is_kept_whatever_its_kind(self):
+        """A Control row un-defers the unit it names, so a finding on it can
+        reach the coverage rule (ADR 0172)."""
         kept, deferred = PACKAGES["asvs"].record.partition_proposals(
             [self._proposal("2.4", "config")],
             "encoding-and-sanitization",
@@ -1906,8 +1906,6 @@ class TestADraftStatesItsDirection:
             repaired=(),
             unverified=(),
             assertions=None,
-            package=PACKAGES["stride"],
-            controls=(),
             model=valid_model(),
         )
         assert view["direction"] == "excluded"

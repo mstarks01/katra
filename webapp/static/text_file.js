@@ -1,10 +1,10 @@
 // The browser checks of an uploaded text file, for the direct upload of the
-// form page, for the upload to Files and for an evidence file of a Control.
+// form page and for the upload to Files.
 // Only text leaves the page: the server never receives a file, a file name or
 // a content type.
 //
 // The file's extension finds its row in the format table that the server
-// renders into the page (ADR 0120). An evidence file has no row. The checks
+// renders into the page (ADR 0120). The checks
 // then run cheapest first: the size before a byte is read, then a strict
 // UTF-8 decode, then no control character other than a tab or a line break,
 // then some text. The server holds the same control class in
@@ -40,5 +40,5 @@ const textFile = (() => {
   };
   const kindLabel = (kind) => kind.charAt(0).toUpperCase() + kind.slice(1);
   const size = (bytes) => (bytes < 1024 ? `${bytes} bytes` : `${(bytes / 1024).toFixed(1)} KB`);
-  return { CONTROL, rows, refusals, read, decode, kindLabel, size, formatLabel: (format) => formats[format].label };
+  return { CONTROL, rows, refusals, read, kindLabel, size, formatLabel: (format) => formats[format].label };
 })();

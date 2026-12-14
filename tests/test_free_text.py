@@ -180,7 +180,7 @@ def test_a_subject_an_answer_cannot_quote_still_meets_the_address_rule(subject):
     )
 
     problems = review_issues(
-        [sample_draft("S-01")], [ruling], valid_model(), {}, ruled_in=()
+        [sample_draft("S-01")], [ruling], valid_model(), ruled_in=()
     )
 
     assert [problem.kind for problem in problems.problems] == [
@@ -206,7 +206,7 @@ def test_the_re_ask_names_each_kind_of_character_that_a_quote_refuses(subject):
     )
 
     problems = review_issues(
-        [sample_draft("S-01")], [ruling], valid_model(), {}, ruled_in=()
+        [sample_draft("S-01")], [ruling], valid_model(), ruled_in=()
     )
 
     [problem] = problems.problems

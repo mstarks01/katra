@@ -36,7 +36,7 @@ from katra.evidence import (
     unknown_evidence_ref,
 )
 from katra.fan_in import DraftJoinError, JoinedDrafts, join_drafts
-from katra.frameworks import PACKAGES, schemas_for
+from katra.frameworks import schemas_for
 from katra.frameworks.stride import STRIDE
 from katra.open_facts import reference_labels
 from katra.sources import ANSWERS_LABEL
@@ -83,7 +83,6 @@ def _status(
         [ruling or sample_ruling("S-01")],
         model or valid_model(),
         SCHEMAS,
-        {},
         ruled_in=(),
     )
     claims = [*assembled.claims, *assembled.rejected_claims]
@@ -821,8 +820,6 @@ class TestAnAbsenceUnderAHiddenQualification:
             repaired=(),
             unverified=(),
             assertions=catalog,
-            package=PACKAGES["stride"],
-            controls=(),
             model=model,
         )
         rendered = render_catalog(evidence_catalog(model, catalog), catalog, model)
@@ -841,8 +838,6 @@ class TestAnAbsenceUnderAHiddenQualification:
             repaired=(),
             unverified=(),
             assertions=None,
-            package=PACKAGES["stride"],
-            controls=(),
             model=_with_encryption(UNKNOWN),
         )
 

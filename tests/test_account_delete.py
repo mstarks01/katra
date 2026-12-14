@@ -65,8 +65,7 @@ def seed_work(store, owner_id: str = "bob") -> list[str]:
         job_ids.append(record.id)
     file, text = owner_file(owner_id)
     assert asyncio.run(store.add_file(file, text, limit=100)) == "added"
-    held, texts = control(owner_id)
-    added = asyncio.run(store.add_control(held, texts, limits=CONTROL_LIMITS))
+    added = asyncio.run(store.add_control(control(owner_id), limits=CONTROL_LIMITS))
     assert added == "added", added
     return job_ids
 

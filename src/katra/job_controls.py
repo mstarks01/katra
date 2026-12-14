@@ -2,9 +2,9 @@
 the job's model (ADRs 0124 and 0127).
 
 A submission names Controls by ID, and the job copies each one into the
-object ``<owner-id>/<job-id>/controls.json``: the document, the text of
-each evidence file and the version check of each row. The store writes the copy once, so a later
-edit or delete of a Control changes no job.
+object ``<owner-id>/<job-id>/controls.json``: the document and the version
+check of each row. The store writes the copy once, so a later edit or
+delete of a Control changes no job.
 
 The model exists only after the extraction. So the pause offers each copied
 Control with its :class:`ScopeMatch`, and a pause save states one
@@ -17,24 +17,20 @@ where the fact is open (ADR 0125). :func:`control_facts` is the one reader of
 what each Control writes, and the job row keeps the result with each fact's
 state in ``control_facts``.
 
-The run reads each applied Control as an :class:`AppliedControl`. The
-fan-in keeps each unit a row covers, and the critic judges each row it is
-shown on a draft (ADR 0126). :func:`shown_controls` is the one reader of
-what a draft is shown, and :func:`row_outcome` the one reader of what
-became of a row, from the rulings the report's verdicts hold.
+The run reads each applied Control as an :class:`AppliedControl`. A ticked
+row is true as the owner states it, and code decides which finding it
+covers, with no model call (ADR 0172). :func:`covering_rows` is the one
+reader of which rows cover a finding, and :func:`row_outcome` the one
+reader of what became of a row.
 """
 
 from __future__ import annotations
 
-import re
-from bisect import bisect_left, bisect_right
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from functools import cached_property
-from itertools import accumulate
 from types import MappingProxyType
-from typing import Annotated, Literal, Self, TypeVar, cast, get_args
+from typing import Annotated, Literal, NamedTuple, Self, TypeVar, cast, get_args
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -43,14 +39,12 @@ from katra.answer_sets import AnswerSet
 from katra.assertions import AssertionCatalog
 from katra.claims import (
     Claim,
-    ControlRowRef,
     FrameworkAnalysis,
-    ReturnedClaim,
+    MitigatingRow,
     RuledClaim,
 )
 from katra.controls import (
     CONTROL_ID,
-    EVIDENCE_ID,
     SCOPE_WORDS,
     Control,
     ControlDocument,
@@ -76,9 +70,6 @@ from katra.frameworks import (
 from katra.links import ControlLines
 from katra.model_size import MAX_ELEMENTS
 from katra.open_facts import open_attribute, prepared_model
-from katra.owner_files import text_lines
-from katra.parsing import Sha256Hex
-from katra.sources import EvidenceClass, render
 from katra.system_model import (
     ELEMENT_ID,
     ELEMENT_ID_MAX_CHARS,
@@ -175,18 +166,6 @@ def not_for_this_analysis(name: str) -> str:
     )
 
 
-class CopiedEvidence(BaseModel):
-    """One evidence file as the job copied it, with its text."""
-
-    model_config = ConfigDict(extra="forbid", frozen=True, serialize_by_alias=True)
-
-    id: str = Field(pattern=EVIDENCE_ID)
-    name: str
-    evidence_class: EvidenceClass = Field(alias="class")
-    sha256: Sha256Hex
-    text: str
-
-
 class CopiedRow(BaseModel):
     """One row of a copied Control, with whether its package version is the
     version this build carries. A row of another version is offered
@@ -214,7 +193,6 @@ class CopiedControl(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     document: ControlDocument
-    evidence: list[CopiedEvidence]
     rows: list[CopiedRow]
 
     @property
@@ -222,17 +200,11 @@ class CopiedControl(BaseModel):
         return self.document.id
 
     @classmethod
-    def of(cls, control: Control, texts: Mapping[str, str]) -> Self:
-        """The copy of ``control``, whose evidence text ``texts`` holds by ID."""
+    def of(cls, control: Control) -> Self:
+        """The copy of ``control``."""
         document = control.document
         return cls(
             document=document,
-            evidence=[
-                CopiedEvidence.model_validate(
-                    file.model_dump(exclude={"size_bytes"}) | {"text": texts[file.id]}
-                )
-                for file in document.evidence
-            ],
             rows=[
                 CopiedRow(
                     framework=row.framework,
@@ -567,25 +539,28 @@ def control_offer(
 
 
 class AppliedControl(BaseModel):
-    """One applied Control as the run reads it: its resolved scope, each
-    ticked row and the text of each evidence file (ADR 0126)."""
+    """One applied Control as the run reads it: its resolved scope and each
+    ticked row."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     name: str
     scope: AppliedScope
     rows: list[CopiedRow]
-    evidence: list[CopiedEvidence]
 
     @property
     def id(self) -> str:
         return self.scope.control
 
     def reaches(self, elements: Sequence[str]) -> bool:
-        """Whether the scope is the application or holds one of ``elements``."""
-        return self.scope.outcome == "application" or bool(
-            set(elements) & set(self.scope.element_ids())
-        )
+        """Whether the scope is the whole application, or names an element or
+        a trust boundary of ``elements``: the element of an element scope, or
+        the zone or a ticked element of a zone scope (ADR 0172). The whole
+        application reaches a finding that names no element too."""
+        if self.scope.outcome == "application":
+            return True
+        named = {self.scope.element, *self.scope.element_ids()}
+        return bool(named & set(elements))
 
 
 def applied_controls(
@@ -600,7 +575,6 @@ def applied_controls(
             name=copy.document.name,
             scope=resolution,
             rows=[row for row in copy.rows if row.ticked],
-            evidence=copy.evidence,
         )
         for copy, resolution in zip(
             copies, resolutions(copies, scopes, model), strict=True
@@ -609,166 +583,98 @@ def applied_controls(
     ]
 
 
-def critic_evidence_bytes(
-    copies: Sequence[CopiedControl],
-) -> dict[FrameworkName, int]:
-    """The most bytes of evidence text that one critic prompt holds, by
-    framework, before any draft exists.
+def covering_rows(
+    claim: Claim, package: FrameworkPackage, controls: Sequence[AppliedControl]
+) -> list[MitigatingRow]:
+    """Each row of ``controls`` that covers ``claim``.
 
-    A critic prompt holds the text of each distinct file (by ``sha256``) once,
-    as :func:`~katra.critic.critic_view` renders it: one JSON string. The files
-    are those of each applied Control with a ticked row on the critic's
-    framework. Each copy counts here, because the admission does not know
-    which copies apply to the System Model. A row is ticked only on a
-    framework of ``PACKAGES`` (:func:`current_row`).
+    **The one reader of coverage** (ADR 0172). A ticked row is true as the
+    owner states it, so code decides with no model call. A row covers a
+    claim where it names the claim's unit at the finest grain the package
+    offers (``control_unit_of``), and its Control's scope reaches the claim
+    (:meth:`AppliedControl.reaches`). A row on a unit that holds others
+    covers no claim.
     """
-    shown: dict[FrameworkName, dict[str, int]] = {}
-    for copy in copies:
-        ticked = {row.framework for row in copy.rows if row.ticked}
-        for framework in (cast(FrameworkName, name) for name in ticked):
-            files = shown.setdefault(framework, {})
-            for file in copy.evidence:
-                files[file.sha256] = len(render(file.text).encode())
-    return {framework: sum(files.values()) for framework, files in shown.items()}
-
-
-def shown_controls(
-    draft: Claim, package: FrameworkPackage, controls: Sequence[AppliedControl]
-) -> list[AppliedControl]:
-    """The Controls the critic is shown on ``draft``, each with only the rows
-    on the draft's unit or on a unit that holds it.
-
-    **The one reader of what a draft is shown** (ADR 0126): the critic view
-    renders it, and the review seam checks the rulings against it.
-    """
-    shown = []
-    for control in controls:
-        rows = _rows_on(draft, package, control)
-        if rows and control.reaches(draft.affected_element_ids):
-            shown.append(control.model_copy(update={"rows": rows}))
-    return shown
-
-
-def _rows_on(
-    draft: Claim, package: FrameworkPackage, control: AppliedControl
-) -> list[CopiedRow]:
-    """Each row of ``control`` on the draft's unit or on a unit that holds it."""
-    holding = package.units_holding(package.control_unit_of(draft))
+    unit = package.control_unit_of(claim)
     return [
-        row
+        MitigatingRow(claim_id=claim.id, control=control.id, unit=row.unit)
+        for control in controls
+        if control.reaches(claim.affected_element_ids)
         for row in control.rows
-        if row.framework == package.name and row.unit in holding
+        if row.framework == package.name and row.unit == unit
     ]
 
 
-def unreached_rows(
-    claims: Iterable[Claim], package: FrameworkPackage, control: AppliedControl
-) -> frozenset[str]:
-    """The unit of each row of ``control`` that a claim sits on, where the
-    scope does not reach the claim's elements, so the critic did not see the
-    row on it."""
-    return frozenset(
-        row.unit
-        for claim in claims
-        if not shown_controls(claim, package, [control])
-        for row in _rows_on(claim, package, control)
-    )
+class Mitigated(NamedTuple):
+    """Claims split by :func:`mitigated`: the claims no row covers, the
+    claims a row covers, and each row that covers one."""
+
+    claims: list[RuledClaim]
+    mitigated: list[RuledClaim]
+    rows: list[MitigatingRow]
+
+
+def mitigated(
+    claims: Sequence[RuledClaim],
+    package: FrameworkPackage,
+    controls: Sequence[AppliedControl],
+) -> Mitigated:
+    """``claims`` split by :func:`covering_rows`, in their order."""
+    kept: list[RuledClaim] = []
+    covered: list[RuledClaim] = []
+    rows: list[MitigatingRow] = []
+    for claim in claims:
+        found = covering_rows(claim, package, controls)
+        (covered if found else kept).append(claim)
+        rows += found
+    return Mitigated(kept, covered, rows)
 
 
 def covered_units(
     package: FrameworkPackage, controls: Sequence[AppliedControl]
 ) -> frozenset[str]:
-    """Each unit of ``package`` that a row of ``controls`` covers: the row's
-    unit and each unit inside it."""
-    rows = {
+    """Each unit of ``package`` that a row of ``controls`` names. The
+    fan-in keeps such a unit from the deferred set, so a finding on it can
+    reach the critic and then :func:`covering_rows`. A row covers only the
+    unit it names, so no unit inside it counts (ADR 0172)."""
+    return frozenset(
         row.unit
         for control in controls
         for row in control.rows
         if row.framework == package.name
-    }
-    return frozenset(
-        unit.id for unit in package.units if package.units_holding(unit.id) & rows
     )
 
 
-#: What the critic said of one row on one draft: the row covers the draft, or
-#: it does not.
-RowVerdict = Literal["applied", "refused"]
-
-#: What became of one row over a job: it covered every draft it was shown,
-#: it covered some and the critic refused it on the others, the critic
-#: refused it on every draft it was shown, a finding on its unit lay outside
-#: the scope, no draft was shown it, or it names another package version, so
-#: the job left it out.
-RowOutcome = Literal[
-    "applied", "partly-applied", "refused", "not-reached", "no-finding", "left-out"
-]
-
-#: The list each ruling sits under in the report and the Markdown export, by
-#: what the row did: it ruled the finding out, or the critic refused it. A
-#: refusal says nothing of the finding, which another row can rule out. The
-#: report page reads the table from its ``ruling_lists`` island.
-RULING_LISTS: Mapping[RowVerdict, str] = MappingProxyType(
-    {"applied": "Ruled out", "refused": "Refused"}
-)
+def _finest(package: FrameworkPackage) -> frozenset[str]:
+    """Each unit of ``package`` that no other unit sits inside: the grain
+    of ``control_unit_of``."""
+    wider = {unit.inside for unit in package.units}
+    return frozenset(unit.id for unit in package.units if unit.id not in wider)
 
 
-class RowRuling(BaseModel):
-    """One ruling on one row: the claim, the critic's verdict and its reason."""
-
-    model_config = ConfigDict(extra="forbid", frozen=True)
-
-    claim: str
-    ruling: RowVerdict
-    reason: str
-
-
-def row_rulings(
-    claims: Iterable[RuledClaim], returned: Iterable[ReturnedClaim]
-) -> dict[ControlRowRef, list[RowRuling]]:
-    """Each row a verdict of ``claims`` or an entry of ``returned`` names,
-    against its rulings in that order. The report holds each ruling once, so
-    the job keeps no second record of it."""
-    rulings: dict[ControlRowRef, list[RowRuling]] = {}
-    for claim in claims:
-        verdict = claim.verdict
-        if verdict.control_row is not None:
-            rulings.setdefault(verdict.control_row, []).append(
-                RowRuling(claim=claim.id, ruling="applied", reason=verdict.reason)
-            )
-        for refused in verdict.refused_controls:
-            row = ControlRowRef(control=refused.control, unit=refused.unit)
-            rulings.setdefault(row, []).append(
-                RowRuling(claim=claim.id, ruling="refused", reason=refused.reason)
-            )
-    for entry in returned:
-        for refused in entry.refused_controls:
-            row = ControlRowRef(control=refused.control, unit=refused.unit)
-            rulings.setdefault(row, []).append(
-                RowRuling(claim=entry.claim_id, ruling="refused", reason=refused.reason)
-            )
-    return rulings
+#: What became of one row over a job: it covers a finding, a finding sits on
+#: its unit outside the scope, it names a unit that holds others, no finding
+#: sits on its unit, or it names another package version, so the job left it
+#: out.
+RowOutcome = Literal["mitigates", "not-reached", "wider-unit", "no-finding", "left-out"]
 
 
 def row_outcome(
-    rulings: Sequence[RowRuling], *, ticked: bool, unreached: bool
+    *, ticked: bool, covers: bool, finest: bool, on_unit: bool
 ) -> RowOutcome:
-    """**The one reader of a row's outcome** (ADR 0126): ``applied`` where
-    every ruling applied it, ``partly-applied`` where some did and the
-    others refused it, ``refused`` where every ruling refused it. A row that
-    is not ``ticked`` names another package version, and is ``left-out``. A
-    row with no ruling is ``not-reached`` where ``unreached`` says a finding on
-    its unit lay outside the scope, and ``no-finding`` where none did."""
+    """**The one reader of a row's outcome** (ADR 0172). A row that is not
+    ``ticked`` names another package version, and is ``left-out``. A row
+    that ``covers`` a finding (:func:`covering_rows`) is ``mitigates``. A
+    row on a unit that is not the ``finest`` grain is ``wider-unit``. Else a
+    row is ``not-reached`` where a finding sits ``on_unit``, and
+    ``no-finding`` where none does."""
     if not ticked:
         return "left-out"
-    if not rulings:
-        return "not-reached" if unreached else "no-finding"
-    verdicts = {ruling.ruling for ruling in rulings}
-    if verdicts == {"applied"}:
-        return "applied"
-    if "applied" in verdicts:
-        return "partly-applied"
-    return "refused"
+    if covers:
+        return "mitigates"
+    if not finest:
+        return "wider-unit"
+    return "not-reached" if on_unit else "no-finding"
 
 
 #: What the reopen payload says of a copied Control: its resolution, or
@@ -988,71 +894,38 @@ def refuse_disagreement(
             )
 
 
+#: The heading of the report's section that lists each finding a Control row
+#: covers (ADR 0172).
+MITIGATION_HEADING = "Mitigation applied"
+
 #: What each outcome of a row means, as the report's Controls section says it.
 ROW_MEANINGS: Mapping[RowOutcome, str] = MappingProxyType(
     {
-        "applied": (
-            "Applied: the critic ruled out the findings listed under Ruled out,"
-            " because you state that this Control covers the unit. The service"
-            " verified nothing."
-        ),
-        "partly-applied": (
-            "Partly applied: the critic ruled out the findings listed under Ruled"
-            " out, because you state that this Control covers the unit. It"
-            " refused this row for the findings listed under Refused. The service"
-            " verified nothing."
-        ),
-        "refused": (
-            "Refused: the critic judged that this Control does not show what each"
-            " finding on the unit calls missing, so this row ruled out none of"
-            " them."
+        "mitigates": (
+            "Mitigates: you state that this Control potentially mitigates the"
+            " findings listed here, so the report lists them under"
+            f" “{MITIGATION_HEADING}”. The service verified nothing."
         ),
         "not-reached": (
-            "Not reached: each finding on this unit names no part that this"
-            " Control protects, so the critic did not judge this row, and this row"
-            " ruled out none of them."
+            "Not reached: a finding sits on this unit, and this Control names no"
+            " element or trust boundary of it, so this row covers none."
         ),
-        "no-finding": (
-            "No finding: no draft on this unit reached the critic with this row,"
-            " so nothing was ruled."
+        "wider-unit": (
+            "Covers nothing: this row names a unit that holds others, and a row"
+            " covers a finding only on the unit the finding sits on."
         ),
+        "no-finding": "No finding: no finding sits on this unit.",
         "left-out": (
             "Left out: this row names version {version} of {framework}, and the"
-            " analysis ran version {ran}, so the critic did not judge it."
+            " analysis ran version {ran}, so the service did not read it."
         ),
     }
 )
 
 
-class EvidenceLine(BaseModel):
-    """One line of an evidence file that a ruling's reason quotes, with the
-    file, its class and the line's number."""
-
-    model_config = ConfigDict(extra="forbid", frozen=True, serialize_by_alias=True)
-
-    file: str
-    evidence_class: EvidenceClass = Field(alias="class")
-    line: int
-    text: str
-
-
-class SectionRuling(RowRuling):
-    """One ruling on one row, with each evidence line its own reason quotes.
-
-    ``quoted`` is empty for a ``refused`` ruling, and for an ``applied``
-    ruling whose reason quotes only the Control's name.
-    """
-
-    quoted: list[EvidenceLine]
-    #: Whether the ruling applies the Control and its reason quotes no
-    #: evidence line. The report page and the two exports show
-    #: :data:`~katra.report_marks.NO_EVIDENCE_LINE` beside such a ruling.
-    unquoted: bool
-
-
 class SectionRow(BaseModel):
     """One row of a Control in the report: its unit, its outcome over the
-    job, and each ruling with the evidence lines its reason quotes."""
+    job, and each finding it covers."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -1070,10 +943,9 @@ class SectionRow(BaseModel):
     #: (:data:`ROW_OUTCOME_WORDS`).
     outcome_text: str
     meaning: str
-    #: The count of rulings in each list of :data:`RULING_LISTS` that holds
-    #: one, as in "Ruled out: 2 · Refused: 1"; empty where none does.
-    tally: str
-    rulings: list[SectionRuling]
+    #: The claim ID of each finding this row covers, from the block's
+    #: ``mitigating_rows``.
+    findings: list[str]
 
 
 class SectionFact(BaseModel):
@@ -1194,223 +1066,42 @@ def section_summary(entries: Sequence[SectionEntry]) -> list[tuple[str, str]]:
     ]
 
 
-#: A quotation in a ruling's reason: the text inside a pair of double quotes,
-#: curly single quotes or backticks. A straight single quote is left out,
-#: because an apostrophe is one. A curly closing quote that a word character
-#: follows is an apostrophe, as in “owner’s”, and closes nothing.
-_QUOTATION = re.compile(r"“([^”]+)”|\"([^\"]+)\"|‘(.+?)’(?!\w)|`([^`]+)`")
-
-
-#: The widest straight-quoted span on one line of a reason, so a quotation of
-#: a line that itself holds a straight double quote is read whole. On a line
-#: with two quotations it also spans the text between them, which quotes a
-#: line only where :func:`_quotes` admits it.
-_WIDEST_STRAIGHT_QUOTATION = re.compile(r'"(.+)"')
-
-
-#: The fewest words a quotation holds to quote part of a line: a phrase of a
-#: long line, such as one sentence of a paragraph, and not a word or a value.
-MIN_PART_WORDS = 5
-
-#: :data:`MIN_PART_WORDS` as the critic's prompt and its re-ask problem spell it.
-PART_WORDS_TEXT = {5: "five"}[MIN_PART_WORDS]
-
-#: The most distinct quotations that a ruling's reason carries. The report's
-#: Controls section compares each quotation with each distinct evidence line
-#: of the Control, so the bound holds the cost of one report read.
-MAX_QUOTATIONS = 8
-
-#: :data:`MAX_QUOTATIONS` as the critic's prompt and its re-ask problem spell it.
-QUOTATIONS_TEXT = {8: "eight"}[MAX_QUOTATIONS]
-
-#: The least share of a longer text that a shorter one stands for, to quote
-#: it whole: three parts in four.
-_WHOLE_SHARE = (3, 4)
-
-#: Each curly quote mark, as the straight mark a model may copy it from.
-_STRAIGHT_QUOTES = str.maketrans({"“": '"', "”": '"', "‘": "'", "’": "'"})
-
-
-def _compared_form(text: str) -> str:
-    """``text`` with each run of spaces as one space and each curly quote mark
-    as its straight mark, the form in which :func:`_quotes` compares two
-    texts."""
-    return " ".join(text.translate(_STRAIGHT_QUOTES).split())
-
-
-def _quotes(line: str, quotation: str) -> bool:
-    """Whether ``quotation`` quotes ``line``, each in the form that
-    :func:`_compared_form` gives: the shorter of the two stands in the longer
-    and is at least the :data:`_WHOLE_SHARE` of it, or the quotation stands
-    in the line and holds at least :data:`MIN_PART_WORDS` words. A quotation
-    that spans two lines quotes neither."""
-    share, whole = _WHOLE_SHARE
-    short, long = sorted((line, quotation), key=len)
-    covers = short in long and whole * len(short) >= share * len(long)
-    part = quotation in line and len(quotation.split()) >= MIN_PART_WORDS
-    return covers or part
-
-
-def _quotations(reason: str) -> list[str]:
-    """Each distinct quotation of ``reason``, in the form that
-    :func:`_compared_form` gives, with the empty ones left out. A
-    straight-quoted span also counts at its widest on a line. A reason with
-    more than :data:`MAX_QUOTATIONS` quotes nothing."""
-    found = [text for groups in _QUOTATION.findall(reason) for text in groups]
-    found += _WIDEST_STRAIGHT_QUOTATION.findall(reason)
-    quotations = [text for text in dict.fromkeys(map(_compared_form, found)) if text]
-    return quotations if len(quotations) <= MAX_QUOTATIONS else []
-
-
-def quotes_control(reason: str, control: AppliedControl) -> bool:
-    """Whether ``reason`` quotes the Control's name or a line of its evidence,
-    which is what a ``control`` rejection rests on (ADR 0126), in at most
-    :data:`MAX_QUOTATIONS` quotations. The review seam sends back a
-    ``control`` rejection that quotes neither."""
-    name = _compared_form(control.name)
-    return any(_quotes(name, quotation) for quotation in _quotations(reason)) or bool(
-        _EvidenceLines(control.evidence).quoted([reason])
+def _section_row(row: CopiedRow, control: str, block: FrameworkAnalysis) -> SectionRow:
+    """One row of the copied Control ``control`` in the Controls section,
+    with its outcome over ``block``, the block of the row's framework."""
+    package = PACKAGES[block.framework]
+    findings = [
+        mitigating.claim_id
+        for mitigating in block.mitigating_rows
+        if (mitigating.control, mitigating.unit) == (control, row.unit)
+    ]
+    outcome = row_outcome(
+        ticked=row.ticked,
+        covers=bool(findings),
+        finest=row.unit in _finest(package),
+        on_unit=any(
+            package.control_unit_of(claim) == row.unit
+            for claim in (*block.claims, *block.mitigated_claims)
+        ),
     )
-
-
-#: Where a line of a Control's evidence stands: the index of its file and its
-#: line number.
-_Place = tuple[int, int]
-
-
-class _EvidenceLines:
-    """The lines of one Control's evidence, indexed for :func:`_quotes`. Each
-    distinct line that counts is held once, in the form that :func:`_quotes`
-    compares, in order of length. A quotation finds the lines that hold it
-    in one string search of their joined text, and the lines that it holds
-    by their length. Apart from the lines it quotes, the Python steps of one
-    quotation have a bound that its length sets."""
-
-    def __init__(self, evidence: Sequence[CopiedEvidence]) -> None:
-        self._evidence = evidence
-        self._matches: dict[str, set[str]] = {}
-
-    @cached_property
-    def _raw(self) -> dict[str, list[str]]:
-        """Each distinct line that counts, in the form that
-        :func:`_compared_form` gives, with each line of the evidence that has
-        that form. A line counts where it holds a letter or a digit."""
-        raw: dict[str, list[str]] = {}
-        for line in {line for file in self._evidence for line in text_lines(file.text)}:
-            if any(char.isalnum() for char in line):
-                raw.setdefault(_compared_form(line), []).append(line)
-        return raw
-
-    @cached_property
-    def _texts(self) -> list[str]:
-        """Each key of :attr:`_raw`, shortest first."""
-        return sorted(self._raw, key=len)
-
-    @cached_property
-    def _lengths(self) -> list[int]:
-        return [len(text) for text in self._texts]
-
-    @cached_property
-    def _starts(self) -> list[int]:
-        """Where each of :attr:`_texts` starts in :attr:`_joined`."""
-        return list(accumulate((length + 1 for length in self._lengths), initial=0))
-
-    @cached_property
-    def _joined(self) -> str:
-        """:attr:`_texts` joined by a line end, which no text holds."""
-        return "\n".join(self._texts)
-
-    @cached_property
-    def _places(self) -> dict[str, list[_Place]]:
-        places: dict[str, list[_Place]] = {}
-        for index, file in enumerate(self._evidence):
-            for number, line in enumerate(text_lines(file.text), start=1):
-                places.setdefault(line, []).append((index, number))
-        return places
-
-    def _holding(self, quotation: str) -> set[str]:
-        """Each text at least as long as ``quotation`` that holds it, where
-        :func:`_quotes` admits it: a text of which the quotation is at least
-        the :data:`_WHOLE_SHARE`, or a text of any length for a quotation of
-        :data:`MIN_PART_WORDS` words or more."""
-        size, lengths, starts = len(quotation), self._lengths, self._starts
-        share, whole = _WHOLE_SHARE
-        first = bisect_left(lengths, size)
-        last = (
-            len(lengths)
-            if len(quotation.split()) >= MIN_PART_WORDS
-            else bisect_right(lengths, size * whole // share)
-        )
-        found: set[str] = set()
-        if first >= last:
-            return found
-        at, stop = starts[first], starts[last - 1] + lengths[last - 1]
-        while (at := self._joined.find(quotation, at, stop)) >= 0:
-            index = bisect_right(starts, at) - 1
-            found.add(self._texts[index])
-            at = starts[index + 1]
-        return found
-
-    def _held(self, quotation: str) -> set[str]:
-        """Each text shorter than ``quotation`` that it holds and that is at
-        least the :data:`_WHOLE_SHARE` of it. The cheaper of two ways reads them:
-        each text of such a length, or each part of the quotation of such a
-        length."""
-        size, lengths = len(quotation), self._lengths
-        share, whole = _WHOLE_SHARE
-        shortest = -(-size * share // whole)
-        shorter = self._texts[
-            bisect_left(lengths, shortest) : bisect_left(lengths, size)
-        ]
-        substrings = (size - shortest + 1) ** 2
-        if len(shorter) <= substrings:
-            return {text for text in shorter if text in quotation}
-        return {
-            part
-            for length in range(shortest, size)
-            for start in range(size - length + 1)
-            if (part := quotation[start : start + length]) in self._raw
-        }
-
-    def _quoted_by(self, quotation: str) -> set[str]:
-        """Each line of the evidence that ``quotation`` quotes, as
-        :func:`_quotes` reads it."""
-        if quotation not in self._matches:
-            texts = self._holding(quotation) | self._held(quotation)
-            self._matches[quotation] = {
-                line for text in texts for line in self._raw[text]
-            }
-        return self._matches[quotation]
-
-    def quoted(self, reasons: Iterable[str]) -> list[EvidenceLine]:
-        """Each line that a quotation of one of ``reasons`` quotes, once: the
-        lines of the first reason by file and line, then the lines that the
-        next reason adds. A reason that quotes nothing quotes no line."""
-        found: dict[tuple[str, str, int, str], None] = {}
-        for reason in reasons:
-            lines = set().union(*map(self._quoted_by, _quotations(reason)))
-            places = sorted(
-                (place, line) for line in lines for place in self._places[line]
-            )
-            for (index, number), line in places:
-                file = self._evidence[index]
-                found[file.name, file.evidence_class, number, line.strip()] = None
-        return [
-            EvidenceLine.model_validate(
-                {"file": name, "class": evidence_class, "line": number, "text": text}
-            )
-            for name, evidence_class, number, text in found
-        ]
-
-
-def _section_ruling(ruling: RowRuling, evidence: _EvidenceLines) -> SectionRuling:
-    """``ruling`` with the evidence lines its reason quotes, where it applies
-    the Control."""
-    quoted = evidence.quoted([ruling.reason]) if ruling.ruling == "applied" else []
-    return SectionRuling(
-        **ruling.model_dump(),
-        quoted=quoted,
-        unquoted=ruling.ruling == "applied" and not quoted,
+    return SectionRow(
+        framework=row.framework,
+        unit=row.unit,
+        title=(
+            f"{framework_display_name(row.framework)} {row.unit}"
+            f" (version {row.version})"
+        ),
+        label=package.record.text_of_unit(row.unit),
+        version=row.version,
+        ticked=row.ticked,
+        outcome=outcome,
+        outcome_text=ROW_OUTCOME_WORDS[outcome],
+        meaning=ROW_MEANINGS[outcome].format(
+            version=row.version,
+            framework=framework_display_name(row.framework),
+            ran=block.framework_version,
+        ),
+        findings=findings,
     )
 
 
@@ -1423,24 +1114,13 @@ def controls_section(
 ) -> list[SectionEntry]:
     """The report's Controls section: each copy of the job, what it resolved
     to, each fact it wrote with the state the job row keeps, and each row
-    with its outcome from the rulings ``blocks`` hold (ADRs 0125 and 0126).
-    Nothing here recomputes a fact's state from the model."""
-    rulings = row_rulings(
-        [claim for block in blocks for claim in block.all_claims()],
-        [entry for block in blocks for entry in block.returned_claims],
-    )
+    with its outcome and the findings it covers, as ``blocks`` hold them
+    (ADRs 0125 and 0172). Nothing here recomputes a fact's state from the
+    model, or a row's coverage from the claims."""
     written = {entry.control: entry for entry in facts or ()}
     # Each framework the analysis ran, with its block. The block holds the
     # version the framework ran at: a later build can carry another.
-    blocks_run: dict[str, FrameworkAnalysis] = {
-        block.framework: block for block in blocks
-    }
-    unreached = {
-        (control.id, unit)
-        for control in applied_controls(copies, scopes, model)
-        for block in blocks
-        for unit in unreached_rows(block.claims, PACKAGES[block.framework], control)
-    }
+    blocks_run = {block.framework: block for block in blocks}
     entries = []
     for copy, resolution in zip(
         copies, resolutions(copies, scopes, model), strict=True
@@ -1453,48 +1133,6 @@ def controls_section(
             )
         else:
             reached, outcome, reason = (), None, resolution.reason
-        elements = [
-            SectionElement(id=element.id, name=element.name)
-            for element_id in reached
-            if (element := model.get(element_id)) is not None
-        ]
-        rows = []
-        evidence = _EvidenceLines(copy.evidence)
-        # A row of a framework the analysis did not run has no outcome here.
-        for row in (row for row in copy.rows if row.framework in blocks_run):
-            ruled = rulings.get(ControlRowRef(control=copy.id, unit=row.unit), [])
-            row_result = row_outcome(
-                ruled, ticked=row.ticked, unreached=(copy.id, row.unit) in unreached
-            )
-            block = blocks_run[row.framework]
-            package = PACKAGES[block.framework]
-            counts = Counter(ruling.ruling for ruling in ruled)
-            rows.append(
-                SectionRow(
-                    framework=row.framework,
-                    unit=row.unit,
-                    title=(
-                        f"{framework_display_name(row.framework)} {row.unit}"
-                        f" (version {row.version})"
-                    ),
-                    label=package.record.text_of_unit(row.unit),
-                    version=row.version,
-                    ticked=row.ticked,
-                    outcome=row_result,
-                    outcome_text=ROW_OUTCOME_WORDS[row_result],
-                    meaning=ROW_MEANINGS[row_result].format(
-                        version=row.version,
-                        framework=framework_display_name(row.framework),
-                        ran=block.framework_version,
-                    ),
-                    tally=" · ".join(
-                        f"{heading}: {counts[verdict]}"
-                        for verdict, heading in RULING_LISTS.items()
-                        if counts[verdict]
-                    ),
-                    rulings=[_section_ruling(ruling, evidence) for ruling in ruled],
-                )
-            )
         entry = written.get(copy.id)
         entries.append(
             SectionEntry(
@@ -1507,7 +1145,11 @@ def controls_section(
                 outcome=outcome,
                 reason=reason,
                 meaning=resolution.meaning,
-                elements=elements,
+                elements=[
+                    SectionElement(id=element.id, name=element.name)
+                    for element_id in reached
+                    if (element := model.get(element_id)) is not None
+                ],
                 facts=[
                     SectionFact(
                         label=fact_label(fact.answer.key, model),
@@ -1518,7 +1160,40 @@ def controls_section(
                     )
                     for fact in (entry.facts if entry else ())
                 ],
-                rows=rows,
+                # A row of a framework the analysis did not run has no
+                # outcome here.
+                rows=[
+                    _section_row(row, copy.id, blocks_run[row.framework])
+                    for row in copy.rows
+                    if row.framework in blocks_run
+                ],
             )
         )
     return entries
+
+
+def row_names(section: Sequence[SectionEntry]) -> dict[str, dict[str, str]]:
+    """The words that name each Control row beside a finding it covers: the
+    Control's name and the row's title, by framework and by the row's key,
+    ``"<control> <unit>"``. The report page joins a
+    block's ``mitigating_rows`` to it, and :func:`mitigating_controls` reads
+    it for the two exports."""
+    names: dict[str, dict[str, str]] = {}
+    for entry in section:
+        for row in entry.rows:
+            names.setdefault(row.framework, {})[f"{entry.id} {row.unit}"] = (
+                f"{entry.name} ({row.title})"
+            )
+    return names
+
+
+def mitigating_controls(
+    block: FrameworkAnalysis, section: Sequence[SectionEntry]
+) -> dict[str, list[str]]:
+    """Each mitigated claim of ``block`` against the words that name each
+    row that covers it (:func:`row_names`)."""
+    names = row_names(section).get(block.framework, {})
+    found: dict[str, list[str]] = {}
+    for row in block.mitigating_rows:
+        found.setdefault(row.claim_id, []).append(names[f"{row.control} {row.unit}"])
+    return found

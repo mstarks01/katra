@@ -78,7 +78,6 @@ from katra.job_controls import (
     changes_nothing,
     control_lines,
     control_offer,
-    critic_evidence_bytes,
     not_for_this_analysis,
     resolve_scopes,
 )
@@ -1005,12 +1004,10 @@ class JobAnswers:
     async def control_copies(
         self, owner_id: str, control_ids: Sequence[str]
     ) -> list[CopiedControl]:
-        """A copy of each Control that ``control_ids`` names, with the text of
-        each evidence file (ADR 0127).
+        """A copy of each Control that ``control_ids`` names (ADR 0127).
 
         One read lists the Controls of ``owner_id``. A missing ID and another
-        owner's ID get one refusal, which names no ID, and so does an evidence
-        file that a delete removed during the copy.
+        owner's ID get one refusal, which names no ID.
         """
         if not control_ids:
             return []
@@ -1025,15 +1022,7 @@ class JobAnswers:
             control = owned.get(control_id)
             if control is None:
                 raise Refused(CONTROL_GONE)
-            texts = {}
-            for file in control.document.evidence:
-                text = await self.store.read_evidence(
-                    control_id, file.id, control.owner_id
-                )
-                if text is None:
-                    raise Refused(CONTROL_GONE)
-                texts[file.id] = text
-            copies.append(CopiedControl.of(control, texts))
+            copies.append(CopiedControl.of(control))
         return copies
 
     async def answer(
@@ -1368,21 +1357,17 @@ class JobAnswers:
         the checks of ``runner``'s prompt bounds (ADR 0156).
 
         :func:`~katra.execution.measured_input` renders and checks the
-        sources, and counts the evidence text of the job's Controls in each
-        critic prompt (:func:`~katra.job_controls.critic_evidence_bytes`). A
-        diagram whose reading is over the multiple, and a prompt over a node's
+        sources. A diagram whose reading is over the multiple, and a prompt over a node's
         input limit, raise
         :class:`~katra.prompt_bounds.InputTooLarge` before any model runs. A
         diagram reader that is not installed raises :class:`RunnerUnavailable`,
         because no job with a diagram can run.
         """
-        evidence = critic_evidence_bytes(record.controls)
         try:
             input_bytes = await measured_input(
                 record.whole_sources(),
                 runner.prompt_bounds,
                 limits=self.limits,
-                evidence=evidence,
             )
         except InputTooLarge as exc:
             logger.warning("job %s not admitted: %s", record.id, exc)
@@ -1394,7 +1379,6 @@ class JobAnswers:
             input_bytes,
             record.whole_frameworks(),
             runner.prompt_bounds.instruction_bytes(),
-            evidence,
         )
 
     async def _fail_unstarted(self, job_id: str) -> None:

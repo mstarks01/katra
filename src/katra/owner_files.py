@@ -226,8 +226,7 @@ def text_refusal(text: str, *, max_bytes: int, too_large: str) -> str | None:
     """Why ``text`` is not a plain text file of at most ``max_bytes``, or
     ``None``.
 
-    **The one rule of an uploaded text**, for an Owner File and for an
-    evidence file of a Control. The checks run in the page's order: strict
+    **The one rule of an uploaded text**, for an Owner File. The checks run in the page's order: strict
     UTF-8, the size, no control character, then some text. ``too_large`` is
     the refusal of a text over the size.
     """

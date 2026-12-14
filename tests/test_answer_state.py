@@ -150,7 +150,7 @@ def _copied(document: dict) -> CopiedControl:
     control = Control.create(
         owner_id="alice", document=ControlDocument.model_validate(document)
     )
-    return CopiedControl.of(control, {})
+    return CopiedControl.of(control)
 
 
 ENCRYPTED = {
@@ -159,7 +159,6 @@ ENCRYPTED = {
     "scope": {"type": "store", "name": "Orders DB", "aliases": []},
     "facts": [fact()],
     "rows": [],
-    "evidence": [],
 }
 DB_KEY = ("store:orders-db", "encryption_at_rest", "", "", "", "")
 TLS_KEY = (

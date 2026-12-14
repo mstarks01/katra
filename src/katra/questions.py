@@ -264,6 +264,9 @@ def follow_up_needs(
     **A finding that needs only some facets of a kind**
     (:func:`~katra.fact_answers.needs_of`) waits on it until those
     facets are known, and no longer (ADR 0073).
+
+    A finding a Control row covers (``mitigated_claims``) asks nothing: the
+    owner states a mitigation for it (ADR 0172).
     """
     evidence: dict[Finding, frozenset[UnknownKey]] = {}
     named: dict[Finding, frozenset[UnknownKey]] = {}
@@ -277,7 +280,7 @@ def follow_up_needs(
     facets: dict[Finding, dict[UnknownKey, tuple[str, ...]]] = {}
     for block in analyses:
         rank = PACKAGES[block.framework].rank
-        for claim in block.all_claims():
+        for claim in (*block.claims, *block.rejected_claims):
             finding = (block.framework, claim.id)
             bands[finding] = rank(claim)
             waited = routed(claim.waits_on(), routes)
