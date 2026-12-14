@@ -406,10 +406,10 @@ def _reading_issues(
     unless the type is ``unknown`` or an Assumption on the element names the
     disagreement: its ``attribute`` is
     :data:`~katra.system_model.ELEMENT_TYPE_ATTRIBUTE`, and its text names one
-    of ``others``, the labels of the job's other Sources. Where the reading places an element, the model must hold
-    the trust boundary of that name, and that model element must be in it,
-    unless the model leaves its zone ``unknown`` for a conflict, which needs
-    another Source in the job. A reading's element that gives no one model
+    of ``others``, the labels of the job's other Sources. Where the reading
+    places an element, the model must hold the trust boundary of that name,
+    and that model element must be in it, unless the model leaves its zone
+    ``unknown`` for a conflict, which needs another Source in the job. A reading's element that gives no one model
     element gets an issue where the reading states its type or its zone.
     Names are compared as :func:`~katra.system_model.normalize_name` spells
     them.
