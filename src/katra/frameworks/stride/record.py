@@ -630,7 +630,7 @@ def build_stride_summary(
 class StrideAnalysis(FrameworkAnalysis):
     """The report block one STRIDE analysis fills.
 
-    Narrows the two claim arrays to :class:`Threat` and the summary to
+    Narrows the three claim arrays to :class:`Threat` and the summary to
     :class:`StrideSummary`, and adds the one mark that is about a STRIDE
     judgement rather than about a claim's evidence: a threat offering no
     countermeasure and no reason for offering none. A framework that recommends
@@ -639,6 +639,9 @@ class StrideAnalysis(FrameworkAnalysis):
     """
 
     claims: list[Threat] = Field(default_factory=list)  # type: ignore[assignment]
+    mitigated_claims: list[Threat] = Field(  # type: ignore[assignment]
+        default_factory=list
+    )
     rejected_claims: list[Threat] = Field(  # type: ignore[assignment]
         default_factory=list
     )

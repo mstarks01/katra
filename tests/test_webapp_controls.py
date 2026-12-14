@@ -46,7 +46,6 @@ from katra.jobs import (
 )
 from katra.links import with_link_answers
 from katra.pipeline import _seeded_state
-from katra.sources import text_digest
 from katra.system_model import Assumption, DataStore, ElementControl, TrustBoundary
 from tests import test_webapp
 from tests.factories import WEB_OWNER, memory_store, seed_account, valid_model
@@ -164,12 +163,8 @@ class Owner:
         rows=None,
         facts=None,
         owner_id=WEB_OWNER,
-        text: str | None = None,
     ) -> str:
-        """Keep a Control of ``scope`` with one evidence file, and return its ID.
-        The file holds ``text``, or one line that names the Control."""
-        text = f"{name}: on\n" if text is None else text
-        evidence_id = f"evidence-{uuid4().hex}"
+        """Keep a Control of ``scope``, and return its ID."""
         document = ControlDocument.model_validate(
             {
                 "id": f"control-{uuid4().hex}",
@@ -181,22 +176,12 @@ class Owner:
                     else facts
                 ),
                 "rows": [row()] if rows is None else rows,
-                "evidence": [
-                    {
-                        "id": evidence_id,
-                        "name": f"{name}.yaml",
-                        "class": "config",
-                        "sha256": text_digest(text),
-                        "size_bytes": len(text.encode()),
-                    }
-                ],
             }
         )
         asyncio.run(seed_account(self.store, owner_id))
         outcome = asyncio.run(
             self.store.add_control(
                 Control.create(owner_id=owner_id, document=document),
-                {evidence_id: text},
                 limits=LIMITS,
             )
         )
@@ -555,7 +540,6 @@ class TestTheSubmission:
         ]
         copies = asyncio.run(owner.store.controls(run_id, owner.owner_id()))
         assert [copy.document.name for copy in copies] == ["SSO"]
-        assert copies[0].evidence[0].text == "SSO: on\n"
 
     def test_a_job_that_serves_no_model_lists_each_control_pending(self, owner):
         sso = owner.keep("SSO", {"type": "application"})

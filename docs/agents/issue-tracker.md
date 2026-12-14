@@ -136,15 +136,16 @@ beside it.
   record of a protection the system has, such as a firewall at the edge or a rate limit on an API.
   The spec [#2148](https://github.com/mstarks01/katra/issues/2148) holds the build.
   - A Control writes facts before the lanes, in the `FactAnswer` shape, and names framework units
-    in a table keyed by framework. The critic is the one judge of a row; the service holds no
-    "mitigated" state. Each package declares `units` and `control_unit_of` (ADR 0123).
+    in a table keyed by framework. Each package declares `units` and `control_unit_of`
+    (ADR 0123).
   - A scope is the application, a zone by name or an element by name, with aliases. A match is
     element ID equality, a zone fans out ticked, and the owner confirms each match (ADR 0124).
   - A Control fills only an open fact; own answers lie over it and it lies over carried answers.
     `fact_origin` is the one reader of a fact's rung (ADR 0125).
-  - The critic judges each row in a `control` step, answers every shown row, and a row un-defers
-    its unit through `partition_proposals` (ADR 0126).
-  - A Control is a row in `controls` with evidence objects, a job copies it into
+  - A ticked row is true, and code decides which finding it covers: the finest unit, in the
+    Control's scope. A covered finding is listed under "Mitigation applied", and a row
+    un-defers its unit through `partition_proposals` (ADR 0172).
+  - A Control is a row in `controls` with no evidence, a job copies it into
     `<owner-id>/<job-id>/controls.json`, and `/v1` refuses it with 422 (ADR 0127).
   - The page is variant A of the prototype on the branch `prototype/controls-2118`.
   - A Control on a flow, a suggested Control, an authoring-time warning, who classifies a document,

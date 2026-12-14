@@ -210,14 +210,31 @@
   // the lane excluded it and the critic agreed, while "Does it apply here?" on
   // the same row still carries the rule's own answer, which may be unknown.
   const UNIT_RULING = WORDS.unit_ruling;
+  // The heading of the group of findings a Control row covers, and the words
+  // that name each row, by framework, Control ID and unit
+  // (MITIGATION_HEADING, row_names).
+  const MITIGATION = JSON.parse(document.getElementById("mitigation").textContent);
+  // Each claim of a block against the words that name each row that covers
+  // it, from the block's mitigating_rows and the names of one framework. A
+  // row the names do not hold reads as "", as mitigating_controls reads it.
+  // Own keys only: a key from a stored report never reads an inherited
+  // property of the object.
+  const coveringNames = (rows, names) => {
+    const covering = new Map();
+    rows.forEach(r => {
+      if (!covering.has(r.claim_id)) covering.set(r.claim_id, []);
+      const units = Object.hasOwn(names, r.control) ? names[r.control] : {};
+      covering.get(r.claim_id).push(Object.hasOwn(units, r.unit) ? units[r.unit] : "");
+    });
+    return covering;
+  };
 
   // The same for a claim's verdict, in the service's words (UNIT_VERDICT_WORDS).
   const UNIT_VERDICT = JSON.parse(document.getElementById("unit_verdict_words").textContent);
 
-  // A rejection for `evidence` or `control` rules on the unit a draft names:
-  // for a framework that answers in units, `evidence` means the unit does not
-  // apply, and `control` means the owner states that a Control covers it. Each
-  // is an answer about the requirement, so it belongs on the requirement's own
+  // A rejection for `evidence` rules on the unit a draft names: for a
+  // framework that answers in units, it means the unit does not apply. It is
+  // an answer about the requirement, so it belongs on the requirement's own
   // row and not in the list of drafts that argued badly. Only a block with unit rows reads it so:
   // for a framework whose claims are an open set, an `evidence` rejection is a
   // draft that failed on its own substance, and it stays dismissed. A
@@ -228,7 +245,6 @@
   const rulesOnUnit = (block, c) =>
     answersInUnits(block) && c.verdict.status === "rejected"
     && Object.hasOwn(UNIT_RULING, rulingStep(c));
-  const coveredByControl = (c) => c.verdict.rejected_because === "control";
 
   // Each kind named in its own words, so they read as different *kinds* of
   // justification rather than formattings of one. The two attribute kinds
@@ -305,10 +321,10 @@
       .filter(m => !SETTLED_KINDS.includes(m.kind));
     const settled = (block.unreconciled_rulings || [])
       .filter(m => SETTLED_KINDS.includes(m.kind));
-    // Claims the review kept against every Control row they were shown. The
-    // job holds no evidence of the kind their unit needs, so the unit is listed
-    // as needing other evidence, and the claim is gone from the block. Each
-    // entry keeps the review's reason for each row it refused.
+    // Claims the review kept on a unit that only a Control row kept from the
+    // deferred set, where no row covers them. The job holds no evidence of the
+    // kind their unit needs, so the unit is listed as needing other evidence,
+    // and the claim is gone from the block.
     const returned = (block.returned_claims || []);
     // Whether the fan-in checked this block's quotes. Only `true` says it did:
     // a block from before schema 3.5 holds null, and it reads as unchecked.
@@ -838,6 +854,20 @@
     if (conditional.length) {
       section.append(findingGroup("Conditional findings", conditional.map(t => findingRow(marks, t))));
     }
+    // Each finding a Control row covers, as code decided (ADR 0172), in its
+    // own group and in no other list. Each names the rows that cover it, from
+    // the block's mitigating_rows in the service's words (row_names).
+    const mitigated = bySeverity(block.mitigated_claims || []);
+    if (mitigated.length) {
+      const covering = coveringNames(
+        block.mitigating_rows || [], MITIGATION.rows[block.framework] || {});
+      section.append(findingGroup(MITIGATION.heading, mitigated.map(t => {
+        const row = findingRow(marks, t);
+        row.querySelector(".finding-body").prepend(
+          h("p", { class: "meta" }, `Control: ${(covering.get(t.id) || []).join(" · ")}`));
+        return row;
+      })));
+    }
     if (dismissed.length) {
       section.append(findingGroup("Dismissed findings", dismissed.map(t => findingRow(marks, t))));
     }
@@ -1363,8 +1393,8 @@
 
   // ---- Controls ---------------------------------------------------------------
   // Each Control the job copied: what it matched, each fact it wrote with the
-  // state the job keeps, and each row with its outcome over the job's
-  // rulings (ADR 0127). The service builds every value and sentence here,
+  // state the job keeps, and each row with its outcome and the findings it
+  // covers (ADR 0172). The service builds every value and sentence here,
   // and the scope line starts with the service's phrase (scope_phrase). Each
   // one lands as text.
   const CONTROLS = JSON.parse(document.getElementById("controls").textContent);
@@ -1377,32 +1407,15 @@
     return [`${scope} → `, ...commaList(entry.elements.map((element) => tag(element.id))),
       ` (${entry.meaning})`];
   };
-  // The list each ruling sits under, from the service (RULING_LISTS).
-  const RULING_LISTS = JSON.parse(document.getElementById("ruling_lists").textContent);
-  const NO_EVIDENCE_LINE = MARK_WORDS.no_evidence_line;
   const controlRow = (row) => {
     const open = h("details", { class: "control-row" });
     const summary = h("summary", {}, `${row.title}${row.label ? ` · ${row.label}` : ""} `);
     summary.append(h("span", { class: `tag ${row.outcome}` }, row.outcome_text));
-    const lists = Object.entries(RULING_LISTS)
-      .map(([verdict, heading]) => [heading, row.rulings.filter((ruling) => ruling.ruling === verdict)])
-      .filter(([, rulings]) => rulings.length);
-    if (row.tally) summary.append(" ", h("span", { class: "meta" }, row.tally));
     open.append(summary);
-    for (const [heading, rulings] of lists) {
-      const items = h("ul", { class: "ruling-list" });
-      for (const ruling of rulings) {
-        const item = h("li");
-        item.append(code(ruling.claim), ": ", ruling.reason);
-        // Each evidence line this ruling's own reason quotes, or the mark of
-        // a ruling that quotes only the Control's name (NO_EVIDENCE_LINE).
-        for (const quoted of ruling.quoted) {
-          item.append(h("p", { class: "meta" }, `${quoted.file} · ${quoted.class} · line ${quoted.line}`), h("blockquote", { class: "excerpt" }, quoted.text));
-        }
-        if (ruling.unquoted) item.append(h("p", { class: "meta" }, NO_EVIDENCE_LINE));
-        items.append(item);
-      }
-      open.append(h("p", { class: "ruling-heading" }, heading), items);
+    if (row.findings.length) {
+      const items = h("ul", { class: "finding-list" });
+      row.findings.forEach((claim) => items.append(h("li", {}, code(claim))));
+      open.append(items);
     }
     open.append(h("p", { class: "meta" }, row.meaning));
     return open;
@@ -1411,7 +1424,7 @@
     const section = h("section", { class: "controls-section" });
     section.id = "controls-section";
     section.append(h("h2", {}, "Controls"),
-      h("p", { class: "meta" }, "The Controls this analysis applied, as they were when it ran. The critic judged each row against the findings. A Control settles nothing on its own, and the service verified nothing."));
+      h("p", { class: "meta" }, `The Controls this analysis applied, as they were when it ran. A ticked row covers each finding on its unit that its scope reaches, and the report lists each such finding under “${MITIGATION.heading}”. The service verified nothing.`));
     const summary = h("dl", { class: "controls-summary" });
     for (const [stage, line] of CONTROLS_SUMMARY) summary.append(h("dt", {}, stage), h("dd", {}, line));
     section.append(summary);
@@ -1537,17 +1550,12 @@
     if (block.scope.length) {
       const byState = {};
       block.scope.forEach(e => { (byState[e.state] = byState[e.state] || []).push(e); });
-      const onUnit = block.rejected_claims.filter(c => rulesOnUnit(block, c));
-      const ruledOutClaims = onUnit.filter(c => !coveredByControl(c));
-      const coveredClaims = onUnit.filter(coveredByControl);
+      const ruledOutClaims = block.rejected_claims.filter(c => rulesOnUnit(block, c));
       const lines = [`${counted(block.scope.length, "unit", "units")} with no claim raised`];
       const count = (state) => (byState[state] || []).length;
       if (count("not-applicable")) lines.push(`${count("not-applicable")} ruled out — does not apply`);
       if (ruledOutClaims.length) {
         lines.push(`${ruledOutClaims.length} ruled out by review — does not apply; each on its own row in the report`);
-      }
-      if (coveredClaims.length) {
-        lines.push(`${coveredClaims.length} covered by a Control the owner states — not verified; each on its own row in the report`);
       }
       if (count("undecidable")) {
         lines.push(`${count("undecidable")} undecidable — the input never says whether this framework applies`);
@@ -1599,14 +1607,11 @@
     }
     if (marks.returned.length) {
       const note = h("div", { class: "dropped" });
-      note.append(h("b", {}, `${counted(marks.returned.length, "finding", "findings")} the review kept against every Control row, so each unit needs other evidence`));
+      note.append(h("b", {}, `${counted(marks.returned.length, "finding", "findings")} that no Control row covers, so each unit needs other evidence`));
       const list = h("ul");
       marks.returned.forEach(m => {
         const item = h("li");
         item.append(code(m.claim_id), " — ", code(m.unit), ` needs ${m.needs}`);
-        m.refused_controls.forEach(r => {
-          item.append("; row ", code(r.unit), " of ", code(r.control), " refused: ", prose(r.reason));
-        });
         list.append(item);
       });
       note.append(list);

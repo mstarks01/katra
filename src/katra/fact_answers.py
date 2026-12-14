@@ -79,6 +79,7 @@ from katra.claims import (
     UnknownKey,
     UnknownRef,
 )
+from katra.credentials import credential_hit
 from katra.grounding import normalize
 from katra.open_facts import element_names, label_of, routed
 from katra.parsing import table_entry
@@ -329,13 +330,10 @@ class FactAnswer(BaseModel):
         """Refuse a submitted answer that holds a credential shape.
 
         The answer becomes a line of the answers Source, which the next run
-        sends to the model vendor and the job store keeps. The scan is the
-        Control evidence scan (:func:`~katra.controls.credential_hit`), and
-        an answer read back keeps what the service admitted.
+        sends to the model vendor and the job store keeps. The scan is
+        :func:`~katra.credentials.credential_hit`, and an answer read back
+        keeps what the service admitted.
         """
-        # Imported here: katra.controls imports this module.
-        from katra.controls import credential_hit
-
         if not read_back(info) and credential_hit(text, name=ANSWERS_LABEL):
             raise ValueError(CREDENTIAL_ANSWER)
         return text

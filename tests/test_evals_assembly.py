@@ -28,7 +28,14 @@ from katra.report_marks import claim_sources
 from tests.factories import repo_package_loaders, valid_model
 from tests.source_tree import REPO_ROOT
 from tests.test_assertion_use import ABSENCE, SHOPPERS
-from tests.test_critic_controls import DB_CONTROL, _applied, _asvs_draft, _db, _row
+from tests.test_control_coverage import (
+    DB_CONTROL,
+    _applied,
+    _asvs_draft,
+    _copied,
+    _db,
+    _row,
+)
 from tests.test_evals_descendants import archive  # noqa: F401  (fixture)
 from tests.test_evals_run_grounds import case  # noqa: F401  (fixture)
 from tests.test_graph import (
@@ -407,10 +414,12 @@ def test_a_draft_id_held_twice_is_unavailable(archive, case):  # noqa: F811
     assert row.unexplained == ()
 
 
-def _assembled_with_a_return(loader):
-    """An ASVS block the shipped ``assemble`` node built: one claim the critic
-    kept against every Control row, so its unit went back to the deferred set
-    (ADR 0126), and one kept neighbour."""
+def _assembled_with_a_return(loader, *, covered: bool = False):
+    """An ASVS block the shipped ``assemble`` node built: one kept claim on a
+    unit that only a Control row kept from the deferred set, and one kept
+    neighbour (ADR 0172). The Control covers the claim where ``covered``, so
+    the claim is mitigated; else it names another element, and the claim
+    goes back to the deferred set."""
     asvs = graph.FrameworkNodes("asvs")
     keys = graph.GraphKeys.of(("asvs",))
     model = valid_model()
@@ -426,19 +435,22 @@ def _assembled_with_a_return(loader):
     )
     returned = _asvs_draft("V11.2.1", "store:orders-db")
     neighbour = _asvs_draft("V6.2.1", "process:storefront-api")
-    refused = {"control": DB_CONTROL, "unit": "V11.2.1", "reason": "names no key"}
+    copy = (
+        _db(_row("V11.2.1"))
+        if covered
+        else _copied(
+            DB_CONTROL, {"type": "process", "name": "Web App"}, [_row("V11.2.1")]
+        )
+    )
     ctx.state[graph.STATE_APPLIED_CONTROLS] = [
-        control.model_dump(mode="json") for control in _applied(_db(_row("V11.2.1")))
+        control.model_dump(mode="json") for control in _applied(copy)
     ]
     ctx.state[asvs.key("drafts")] = [
         draft.model_dump(mode="json") for draft in (returned, neighbour)
     ]
     ctx.state[asvs.key("reviewed")] = {
         "claims": [
-            {
-                "id": returned.id,
-                "verdict": {"reason": "", "refused_controls": [refused]},
-            },
+            {"id": returned.id, "verdict": {"reason": ""}},
             {"id": neighbour.id, "verdict": {"reason": ""}},
         ]
     }
@@ -465,6 +477,22 @@ def test_a_returned_claim_is_accounted_and_its_neighbour_kept(
     row = assembly.replay_case(case, block, [returned, neighbour], model, "compared")
 
     assert row.returned_reported == row.returned_replayed == (returned.id,)
+    assert row.replayed == row.reported == (neighbour.id,)
+    assert (row.omitted, row.unexplained, row.refused) == ((), (), "")
+
+
+def test_a_mitigated_claim_is_accounted_and_its_neighbour_kept(
+    case,  # noqa: F811
+    domain_loader,  # noqa: F811
+):
+    block, (covered, neighbour), model = _assembled_with_a_return(
+        domain_loader, covered=True
+    )
+
+    row = assembly.replay_case(case, block, [covered, neighbour], model, "compared")
+
+    assert row.mitigated_reported == row.mitigated_replayed == (covered.id,)
+    assert row.returned_reported == row.returned_replayed == ()
     assert row.replayed == row.reported == (neighbour.id,)
     assert (row.omitted, row.unexplained, row.refused) == ((), (), "")
 

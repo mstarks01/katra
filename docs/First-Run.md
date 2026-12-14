@@ -664,7 +664,7 @@ uses `unknown`; code turns a claim resting on such an attribute into
 A protection that you state on each analysis, such as a WAF at the edge or
 SSO on an API, can be a **Control** instead. Open **Controls** in the
 sidebar, click **Create a Control**, and say what it protects, the protections it states,
-the framework units it covers and the evidence files that show it. The form
+and the framework units it covers. The form
 names your ticked Controls under "Controls", and each one starts ticked.
 **Choose Controls** opens the list. A
 Control that states no fact and covers none of the frameworks you choose, at

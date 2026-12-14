@@ -48,8 +48,6 @@ from katra.claims import (
     ASSERTION_GROUNDS,
     SUBJECT_MAX_CHARS,
     Claim,
-    ControlRowRef,
-    CriticStep,
     ProposedVerdict,
     RepairedQuote,
     RuledClaim,
@@ -63,16 +61,8 @@ from katra.claims import (
     rests_on,
 )
 from katra.evidence import ground_gloss, held_value
-from katra.frameworks import FrameworkPackage, FrameworkSchemas
+from katra.frameworks import FrameworkSchemas
 from katra.free_text import free_text_fault, free_text_faults
-from katra.job_controls import (
-    PART_WORDS_TEXT,
-    QUOTATIONS_TEXT,
-    AppliedControl,
-    CopiedEvidence,
-    quotes_control,
-    shown_controls,
-)
 from katra.open_facts import element_names, place_words, places_words
 from katra.question_kinds import parse_question_kind
 from katra.question_lines import PLACEHOLDER, SYSTEM_WORDS, QuestionLine
@@ -353,11 +343,8 @@ def _refused_text_issues(rulings: Iterable[Ruling]) -> list[UnreconciledRuling]:
     """Every string of a ruling that the free-text rule refuses.
 
     The rule reads each string of a ruling: the reason, the subject of a
-    question, a refused Control's reason and each note a package adds
-    (:mod:`katra.free_text`). A ``control`` rejection's reason quotes the
-    Control's name or a part of a line of its evidence (ADR 0126). Where that
-    line holds an address, the rule refuses the quotation, and the re-ask
-    quotes the name or another part of the line. A character that
+    question and each note a package adds (:mod:`katra.free_text`). A
+    character that
     :func:`_unresolved_unknown_ref_issues` reports in a subject is not
     reported here again (:func:`_judged_text`).
     """
@@ -679,120 +666,6 @@ def _asked_from_lines(
     return worded, issues
 
 
-#: The rows each draft was shown, each with its Control, by draft ID
-#: (:func:`shown_rows`).
-ShownRows = Mapping[str, Mapping[ControlRowRef, AppliedControl]]
-
-
-def shown_rows(
-    drafts: Iterable[Claim],
-    package: FrameworkPackage,
-    controls: Sequence[AppliedControl],
-) -> dict[str, dict[ControlRowRef, AppliedControl]]:
-    """Each draft's ID against the Control rows its ``controls`` key shows,
-    each with its Control."""
-    return {
-        draft.id: {
-            ControlRowRef(control=control.id, unit=row.unit): control
-            for control in shown_controls(draft, package, controls)
-            for row in control.rows
-        }
-        for draft in drafts
-    }
-
-
-def _reaches_control_step(verdict: ProposedVerdict) -> bool:
-    """Whether the critic's control step rules on this verdict's draft (ADR 0126).
-
-    **The one reader** of the steps that reach the control step.
-    ``ONE_READERS`` in ``tests/test_one_reader_lints.py`` holds this rule. A
-    draft kept, or rejected for ``control``, reached the step. A draft rejected
-    for ``evidence``, ``reasoning`` or ``lane`` stopped at an earlier step, so
-    it answers no Control row.
-    """
-    reached: frozenset[CriticStep | None] = frozenset({None, "control"})
-    return verdict.rejected_because in reached
-
-
-def _without_control_rows(verdict: ProposedVerdict, **update: Any) -> ProposedVerdict:
-    """``verdict`` with ``update`` and no Control row: a verdict on a draft that
-    did not reach the control step."""
-    return verdict.model_copy(
-        update={**update, "control_row": None, "refused_controls": []}
-    )
-
-
-def _control_row_issues(
-    rulings: Iterable[Ruling], shown: ShownRows
-) -> list[UnreconciledRuling]:
-    """Every completed ruling whose Control rows do not answer what it was shown.
-
-    A ``control_row`` goes on a ``control`` rejection and on no other, and a
-    ruling names only rows its draft was shown (ADR 0126). A draft that reached
-    the control step, kept or rejected for ``control``, answers each shown row
-    in ``control_row`` or in ``refused_controls``. A draft rejected at an
-    earlier step answers none, and :func:`complete_rulings` drops any row it
-    names. A ``control`` rejection's reason quotes the name or a line of the
-    evidence of the Control it names (:func:`quotes_control`).
-    """
-    issues = []
-    for ruling in rulings:
-        verdict = ruling.verdict
-        rows = shown.get(ruling.id, {})
-        messages = []
-        if verdict.rejected_because == "control" and verdict.control_row is None:
-            messages.append(
-                "is rejected for control and names no control_row: name the row"
-                " whose evidence covers the draft"
-            )
-        if verdict.control_row is not None and verdict.rejected_because != "control":
-            messages.append(
-                "names a control_row on a ruling not rejected for control: a"
-                " control_row goes only on a control rejection"
-            )
-        named = [
-            ControlRowRef(control=ref.control, unit=ref.unit)
-            for ref in (verdict.control_row, *verdict.refused_controls)
-            if ref is not None
-        ]
-        messages += [
-            f"names the row {ref.unit} of {ref.control}, which the draft was not shown"
-            for ref in named
-            if ref not in rows
-        ]
-        applied = rows.get(verdict.control_row) if verdict.control_row else None
-        if (
-            verdict.rejected_because == "control"
-            and applied
-            and not quotes_control(verdict.reason, applied)
-        ):
-            messages.append(
-                f"is rejected for control and its reason quotes neither the name"
-                f" nor a line of the evidence of {applied.id}, or carries more"
-                f" than {QUOTATIONS_TEXT} quotations: quote, in double quotes, the"
-                " line of the excerpt that covers the draft or at least"
-                f" {PART_WORDS_TEXT} words of it, with the document's label, or"
-                " the Control's name"
-            )
-        if _reaches_control_step(verdict):
-            messages += [
-                f"leaves the row {ref.unit} of {ref.control} unanswered: answer it"
-                " in control_row or in refused_controls"
-                for ref in sorted(
-                    rows.keys() - set(named), key=lambda ref: (ref.control, ref.unit)
-                )
-            ]
-        issues += [
-            UnreconciledRuling.of(
-                claim_id=ruling.id,
-                kind="control-row",
-                message=f"claim {ruling.id!r} {message}",
-            )
-            for message in messages
-        ]
-    return issues
-
-
 def _duplicate_id_issues(
     entries: Iterable[Claim | Ruling],
 ) -> list[UnreconciledRuling]:
@@ -848,11 +721,8 @@ def complete_rulings(
     answered a question. A near-miss spelling of a cited fact therefore leaves
     that fact open, and the ruling reads ``needs-info`` on it.
 
-    A rejection at a step before the control step loses its ``control_row``
-    and its ``refused_controls``: the draft did not reach the control step, so
-    it answers no row. Apart from these two removals a rejection passes
-    through untouched, and so does a ruling that names no drafted ID: the
-    reconciliation check owns that.
+    Apart from this removal a rejection passes through untouched, and so does
+    a ruling that names no drafted ID: the reconciliation check owns that.
     """
     by_id = {draft.id: draft.unknown_grounds() for draft in drafts}
     misfiled = {
@@ -866,11 +736,12 @@ def complete_rulings(
             # whatever the critic said (#442). The reason names the lanes the verb
             # belongs to, which is what the audit array must give a reader, and
             # the step is `lane` by construction: the table is the lane check.
-            verdict = _without_control_rows(
-                ruling.verdict,
-                reason=misfiled[ruling.id],
-                related_unknowns=[],
-                rejected_because="lane",
+            verdict = ruling.verdict.model_copy(
+                update={
+                    "reason": misfiled[ruling.id],
+                    "related_unknowns": [],
+                    "rejected_because": "lane",
+                }
             )
             completed.append(ruling.model_copy(update={"verdict": verdict}))
             continue
@@ -881,9 +752,6 @@ def complete_rulings(
         dismissed = ruling.verdict.dismissed_refs()
         derived = [ref for ref in by_id.get(ruling.id, []) if ref.key not in dismissed]
         if ruling.verdict.rejected_because is not None:
-            if not _reaches_control_step(ruling.verdict):
-                verdict = _without_control_rows(ruling.verdict)
-                ruling = ruling.model_copy(update={"verdict": verdict})
             completed.append(ruling)
             continue
         named = {ref.key for ref in ruling.verdict.related_unknowns}
@@ -975,7 +843,6 @@ def review_issues(
     drafts: Sequence[Claim],
     rulings: Sequence[Ruling],
     system_model: SystemModel,
-    shown: ShownRows,
     *,
     ruled_in: Collection[str],
 ) -> ReviewProblems:
@@ -1018,8 +885,7 @@ def review_issues(
     listed here has to be one the re-ask can actually fix, and a draft's bad
     reference never was.
 
-    ``shown`` is the Control rows each draft was shown, each with its Control
-    (:func:`shown_rows`), which the rulings answer. ``ruled_in`` is each unit
+    ``ruled_in`` is each unit
     the package's rule applies (:meth:`~katra.claims.Claim.ruled_in`); a
     package whose rule applies none passes an empty set.
     """
@@ -1034,7 +900,6 @@ def review_issues(
         + _unrejected_exclusion_issues(drafts, rulings)
         + _ruled_in_rejection_issues(drafts, rulings, ruled_in)
         + _unresolved_unknown_ref_issues(rulings, system_model)
-        + _control_row_issues(rulings, shown)
         + _refused_text_issues(rulings)
     )
     problems = [
@@ -1167,7 +1032,6 @@ def assemble_claims(
     rulings: Sequence[Ruling],
     system_model: SystemModel,
     schemas: FrameworkSchemas,
-    shown: ShownRows,
     *,
     ruled_in: Collection[str],
 ) -> AssembledClaims:
@@ -1184,7 +1048,7 @@ def assemble_claims(
     :func:`~katra.fan_in.join_drafts` left them — so the audit array does not inherit
     whatever order the critic happened to emit its rulings in.
     """
-    problems = review_issues(drafts, rulings, system_model, shown, ruled_in=ruled_in)
+    problems = review_issues(drafts, rulings, system_model, ruled_in=ruled_in)
     if problems:
         raise CriticOutputError("; ".join(problems.messages))
 
@@ -1233,8 +1097,6 @@ def _ruling_view(
     repaired: Sequence[RepairedQuote],
     unverified: Sequence[UnverifiedGround],
     assertions: AssertionCatalog | None,
-    package: FrameworkPackage,
-    controls: Sequence[AppliedControl],
     model: SystemModel,
 ) -> list[dict]:
     """The drafts as a critic reads them, with no empty branches.
@@ -1287,7 +1149,6 @@ def _ruling_view(
             {"text": bad.text, "source_label": bad.source_label, "reason": bad.reason}
         )
     views = []
-    excerpted: set[str] = set()
     index = ModelIndex.of(model)
     for draft in drafts:
         view = draft.model_dump(
@@ -1332,49 +1193,8 @@ def _ruling_view(
         # framework whose claims are an open set.
         if text := type(draft).unit_text(draft):
             view["unit_text"] = text
-        # Computed: each applied Control that reaches this draft, with the rows
-        # on its unit and the service's copy of each evidence file. The copy's
-        # text rides on the first draft that shows the file (ADR 0126).
-        if shown := shown_controls(draft, package, controls):
-            view["controls"] = [
-                _control_entry(control, package, excerpted) for control in shown
-            ]
         views.append(view)
     return views
-
-
-def _control_entry(
-    control: AppliedControl, package: FrameworkPackage, excerpted: set[str]
-) -> dict:
-    """One applied Control as a draft's ``controls`` key shows it.
-
-    ``excerpted`` holds the digest of each file an earlier entry of the view
-    carries the text of. A file in it is named by its digest alone, so one
-    view holds each text once; this adds the rest to it.
-    """
-    return {
-        "control": control.id,
-        "name": control.name,
-        "scope": {
-            "outcome": control.scope.outcome,
-            "elements": list(control.scope.element_ids()),
-        },
-        "rows": [
-            {"unit": row.unit, "label": package.record.text_of_unit(row.unit)}
-            for row in control.rows
-        ],
-        "evidence": [_evidence_entry(file, excerpted) for file in control.evidence],
-    }
-
-
-def _evidence_entry(file: CopiedEvidence, excerpted: set[str]) -> dict:
-    """One evidence file of a ``controls`` entry, with its text where no
-    earlier entry of the view carries it."""
-    entry = {"label": file.name, "class": file.evidence_class, "sha256": file.sha256}
-    if file.sha256 not in excerpted:
-        excerpted.add(file.sha256)
-        entry["excerpt"] = file.text
-    return entry
 
 
 def _held_open_rows(draft: Claim, index: ModelIndex) -> list[dict]:
@@ -1427,8 +1247,6 @@ def critic_view(
     repaired: Sequence[RepairedQuote],
     unverified: Sequence[UnverifiedGround],
     assertions: AssertionCatalog | None,
-    package: FrameworkPackage,
-    controls: Sequence[AppliedControl],
     model: SystemModel,
 ) -> list[dict]:
     """The drafts a critic is shown, with everything computed for it already.
@@ -1460,13 +1278,8 @@ def critic_view(
     identity, whose value and scope are digests, so without this the critic is
     asked whether a claim follows from a fact it cannot read.
 
-    ``controls`` is each Control that applies to the job, and ``package`` reads
-    the unit of each draft, so each draft carries the Controls that reach it.
-
     ``model`` is the model the drafts were written against, read for the value
     a field the rows hold open still states (``held_open_facts``).
     """
     chosen = list(drafts) if only is None else [d for d in drafts if d.id in only]
-    return _ruling_view(
-        chosen, repaired, unverified, assertions, package, controls, model
-    )
+    return _ruling_view(chosen, repaired, unverified, assertions, model)

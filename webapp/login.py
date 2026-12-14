@@ -185,7 +185,6 @@ def _work(
 _CONTROL_ROUTES: tuple[tuple[str, str, Verb], ...] = (
     ("PUT", "", "change"),
     ("DELETE", "", "delete"),
-    ("GET", "/evidence/{evidence_id}", "read"),
     ("POST", "/aliases", "change"),
 )
 

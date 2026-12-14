@@ -6558,15 +6558,6 @@ def add_row(page, framework: str, unit: str) -> None:
     page.click(f"[id='unit-add-{framework}-{unit}']")
 
 
-def add_evidence(page, name: str, text: str, evidence_class: str = "config") -> None:
-    page.select_option("#evidence-class", evidence_class)
-    with page.expect_file_chooser() as chosen:
-        page.click("#evidence-file")
-    chosen.value.set_files(
-        {"name": name, "mimeType": "text/plain", "buffer": text.encode()}
-    )
-
-
 def save_control(page) -> None:
     """Save the editor, and wait until the list shows the saved name. A
     notice from an earlier save is already shown, so the notice alone does
@@ -6619,19 +6610,6 @@ def _two_kept_controls(page) -> None:
         keep_control(page, name, {"type": "application"})
     page.reload()
     page.wait_for_selector("#controls-list tr")
-
-
-def _hold_file_reads(page) -> None:
-    """Hold each evidence file read until ``window.releaseReads()``."""
-    page.evaluate(
-        """() => {
-          const decode = textFile.decode;
-          let open;
-          const gate = new Promise((resolve) => { open = resolve; });
-          window.releaseReads = open;
-          textFile.decode = async (...args) => { await gate; return decode(...args); };
-        }"""
-    )
 
 
 def test_a_save_locks_the_editor_and_lands_on_its_own_draft(page):
@@ -6714,69 +6692,6 @@ def test_a_new_editor_shows_no_old_refusal(page):
     assert page.is_hidden("#editor-problem")
 
 
-def test_a_file_read_waits_for_save_and_stays_with_its_draft(page):
-    _two_kept_controls(page)
-    _hold_file_reads(page)
-    page.click('button[aria-label="Edit A"]')
-    add_evidence(page, "a.txt", "for A\n")
-    page.wait_for_selector("#evidence-list li:has-text('Reading…')")
-    assert page.is_disabled("#save-control")
-    assert page.inner_text("#editor-status") == "Save waits for the file read to end."
-    page.click('button[aria-label="Edit B"]')
-    page.click("#leave-discard")
-    page.evaluate("window.releaseReads()")
-    page.wait_for_timeout(200)
-    assert page.input_value("#control-name") == "B"
-    assert page.locator("#evidence-list li").count() == 0
-
-
-def test_a_file_read_after_cancel_changes_nothing(page):
-    _two_kept_controls(page)
-    _hold_file_reads(page)
-    page.click('button[aria-label="Edit A"]')
-    add_evidence(page, "a.txt", "for A\n")
-    page.wait_for_selector("#evidence-list li:has-text('Reading…')")
-    page.click("#cancel-control")
-    page.evaluate("window.releaseReads()")
-    page.wait_for_timeout(200)
-    assert page.locator("#control-name").count() == 0
-
-
-def test_a_finished_file_read_opens_save_again(page):
-    _two_kept_controls(page)
-    _hold_file_reads(page)
-    page.click('button[aria-label="Edit A"]')
-    add_evidence(page, "a.txt", "for A\n")
-    page.wait_for_selector("#evidence-list li:has-text('Reading…')")
-    page.evaluate("window.releaseReads()")
-    page.wait_for_selector("#evidence-list li:not(:has-text('Reading…'))")
-    assert page.is_enabled("#save-control")
-    with page.expect_request("**/workspace/controls/*") as sent:
-        page.click("#save-control")
-    assert sent.value.post_data_json["evidence"] == [
-        {"name": "a.txt", "class": "config", "text": "for A\n"}
-    ]
-
-
-def replace_evidence(page, index: int, name: str, text: str) -> None:
-    with page.expect_file_chooser() as chosen:
-        page.click(f"#evidence-replace-{index}")
-    chosen.value.set_files(
-        {"name": name, "mimeType": "text/plain", "buffer": text.encode()}
-    )
-
-
-def _kept_with_a_file(page, text: str = "storage_encrypted = true\n") -> None:
-    """Save a Control with one evidence file of the class Code, and open it."""
-    page.goto("/controls")
-    new_control(page, "Orders DB encryption")
-    tick(page, "Encrypts its data at rest.", "AES-256")
-    add_evidence(page, "rds.tf", text, "code")
-    page.wait_for_selector("#evidence-remove-0")
-    save_control(page)
-    page.click('button[aria-label="Edit Orders DB encryption"]')
-
-
 def changed(page) -> bool:
     """Whether the page asks before the owner leaves: the draft has changes."""
     return page.evaluate(
@@ -6785,67 +6700,9 @@ def changed(page) -> bool:
     )
 
 
-def evidence_names(page) -> list[str]:
-    return [
-        line.split(" · ")[0]
-        for line in page.locator(
-            "#evidence-list li > span:first-child"
-        ).all_inner_texts()
-    ]
-
-
-def test_view_shows_a_new_file_and_a_held_file_as_text(page):
-    text = "<b>bold</b> = true\n"
-    page.goto("/controls")
-    new_control(page, "Orders DB encryption")
-    add_evidence(page, "rds.tf", text)
-    page.wait_for_selector("#evidence-view-0")
-    page.click("#evidence-view-0")
-    assert page.inner_text("#evidence-text-0") == text
-    assert page.locator("#evidence-text-0 b").count() == 0
-    page.click("#evidence-view-0")
-    assert page.locator("#evidence-text-0").count() == 0
-
-    _kept_with_a_file(page, text)
-    with page.expect_response("**/evidence/*") as answered:
-        page.click("#evidence-view-0")
-    assert answered.value.ok
-    page.wait_for_selector("#evidence-text-0:not(:text-is('Loading…'))")
-    assert page.inner_text("#evidence-text-0") == text
-    assert page.get_attribute("#evidence-view-0", "aria-expanded") == "true"
-    assert not changed(page)
-
-
-def test_a_refused_view_shows_why_and_closes_the_line(page):
-    _kept_with_a_file(page)
-    page.route(
-        "**/evidence/*",
-        lambda route: route.fulfill(
-            status=404,
-            json={"message": "This evidence file is no longer in the Control."},
-        ),
-    )
-    page.click("#evidence-view-0")
-    page.wait_for_selector(
-        "#editor-problem:has-text('This evidence file is no longer in the Control.')"
-    )
-    assert page.locator("#evidence-text-0").count() == 0
-
-
-def test_a_view_answer_that_is_not_json_says_the_service_could_not_read(page):
-    _kept_with_a_file(page)
-    page.route(
-        "**/evidence/*",
-        lambda route: route.fulfill(status=500, body="Internal Server Error"),
-    )
-    page.click("#evidence-view-0")
-    page.wait_for_selector(
-        "#editor-problem:has-text('The service could not read this file.')"
-    )
-
-
 def test_a_save_answer_that_is_not_json_says_the_service_could_not_save(page):
-    _kept_with_a_file(page)
+    _two_kept_controls(page)
+    page.click('button[aria-label="Edit A"]')
     page.route(
         "**/workspace/controls/*",
         lambda route: (
@@ -6854,7 +6711,7 @@ def test_a_save_answer_that_is_not_json_says_the_service_could_not_save(page):
             else route.fallback()
         ),
     )
-    page.fill("#control-name", "Orders DB at rest")
+    page.fill("#control-name", "A at rest")
     page.click("#save-control")
     page.wait_for_selector(
         "#editor-problem:has-text('The service could not save the Control.')"
@@ -6874,70 +6731,6 @@ def test_a_delete_answer_that_is_not_json_says_the_service_could_not_delete(page
     )
 
 
-def test_focus_goes_back_to_replace_after_the_read(page):
-    _kept_with_a_file(page)
-    _hold_file_reads(page)
-    replace_evidence(page, 0, "kms.tf", "kms = true\n")
-    page.wait_for_selector("#evidence-list li:has-text('Reading…')")
-    assert page.evaluate("document.activeElement.id") == "evidence-remove-0"
-    page.evaluate("window.releaseReads()")
-    page.wait_for_selector("#evidence-list li:not(:has-text('Reading…'))")
-    assert page.evaluate("document.activeElement.id") == "evidence-replace-0"
-
-
-def test_download_saves_a_held_file_and_a_new_file_has_none(page):
-    page.goto("/controls")
-    new_control(page, "Orders DB encryption")
-    add_evidence(page, "rds.tf", "a = 1\n")
-    page.wait_for_selector("#evidence-remove-0")
-    assert page.locator("#evidence-download-0").count() == 0
-    page.click("#cancel-control")
-
-    _kept_with_a_file(page)
-    with page.expect_download() as saved:
-        page.click("#evidence-download-0")
-    assert saved.value.suggested_filename == "rds.tf"
-    assert Path(saved.value.path()).read_text() == "storage_encrypted = true\n"
-
-
-def test_a_kind_change_of_a_held_file_reaches_the_save(page):
-    _kept_with_a_file(page)
-    assert page.input_value("#evidence-class-0") == "code"
-    page.select_option("#evidence-class-0", "people")
-    assert changed(page)
-    with page.expect_request("**/workspace/controls/*") as sent:
-        save_control(page)
-    [held] = sent.value.post_data_json["evidence"]
-    assert held["class"] == "people" and set(held) == {"id", "class"}
-    [control] = page.evaluate("fetch('/workspace/controls').then((r) => r.json())")
-    assert control["evidence"][0]["class"] == "people"
-
-
-def test_replace_reads_a_new_file_into_the_line_and_keeps_its_kind(page):
-    _kept_with_a_file(page)
-    add_evidence(page, "waf.yaml", "waf = on\n")
-    page.wait_for_selector("#evidence-remove-1")
-    replace_evidence(page, 0, "kms.tf", "kms = true\n")
-    page.wait_for_selector("#evidence-list li:not(:has-text('Reading…')) >> nth=1")
-    assert evidence_names(page) == ["kms.tf", "waf.yaml"]
-    assert page.input_value("#evidence-class-0") == "code"
-    with page.expect_request("**/workspace/controls/*") as sent:
-        save_control(page)
-    assert sent.value.post_data_json["evidence"][0] == {
-        "name": "kms.tf",
-        "class": "code",
-        "text": "kms = true\n",
-    }
-
-
-def test_a_failed_replace_keeps_the_file_it_read_over(page):
-    _kept_with_a_file(page)
-    replace_evidence(page, 0, "big.txt", "x" * 10_001)
-    page.wait_for_selector("#editor-problem:not([hidden])")
-    assert evidence_names(page) == ["rds.tf"]
-    assert not changed(page)
-
-
 def _save_elsewhere(page, control: str, **changed) -> None:
     """Save the Control named ``control`` as another tab would, with
     ``changed``."""
@@ -6948,9 +6741,7 @@ def _save_elsewhere(page, control: str, **changed) -> None:
           const scope = control.scope.type === 'application'
             ? { type: 'application' } : control.scope;
           const body = { name: control.name, scope, facts: control.facts,
-            rows: control.rows, updated_at: control.updated_at,
-            evidence: control.evidence.map((file) => ({ id: file.id, class: file.class })),
-            ...changed };
+            rows: control.rows, updated_at: control.updated_at, ...changed };
           const sent = await fetch('/workspace/controls/' + control.id, {
             method: 'PUT', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(body) });
@@ -7002,47 +6793,6 @@ def test_open_the_saved_version_drops_the_draft(page):
     assert page.input_value("#control-name") == "A theirs"
     assert page.locator("#stale-note").count() == 0
     assert not changed(page)
-
-
-def test_keep_drops_a_file_the_saved_version_no_longer_holds(page):
-    _kept_with_a_file(page)
-    page.fill("#control-name", "Orders DB mine")
-    _save_elsewhere(page, "Orders DB encryption", evidence=[])
-    page.click("#save-control")
-    page.wait_for_selector("#stale-fields li:has-text('Evidence: None')")
-    page.click("#stale-keep")
-    assert evidence_names(page) == []
-    assert "no longer holds “rds.tf”" in page.inner_text("#controls-notice")
-    save_control(page)
-
-
-def test_keep_keeps_a_file_that_the_other_save_added(page):
-    _kept_with_a_file(page)
-    page.fill("#control-name", "Orders DB mine")
-    added = page.evaluate(
-        """async () => {
-          const [control] = await (await fetch('/workspace/controls')).json();
-          const body = { name: control.name, scope: control.scope,
-            facts: control.facts, rows: control.rows,
-            updated_at: control.updated_at,
-            evidence: [...control.evidence.map((file) => ({ id: file.id, class: file.class })),
-              { name: 'waf.tf', class: 'config', text: 'waf = on\\n' }] };
-          const sent = await fetch('/workspace/controls/' + control.id, {
-            method: 'PUT', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(body) });
-          return sent.status;
-        }"""
-    )
-    assert added == 200
-    page.click("#save-control")
-    page.click("#stale-keep")
-    assert evidence_names(page) == ["rds.tf", "waf.tf"]
-    assert "also holds “waf.tf”, so your changes keep it" in page.inner_text(
-        "#controls-notice"
-    )
-    save_control(page)
-    [control] = page.evaluate("fetch('/workspace/controls').then((r) => r.json())")
-    assert [file["name"] for file in control["evidence"]] == ["rds.tf", "waf.tf"]
 
 
 def test_a_second_stale_save_lists_only_what_changed_since_keep(page):
@@ -7213,10 +6963,8 @@ def test_the_editor_keeps_its_picks_and_focus_across_a_redraw(page):
     rows = page.locator("#rows-list li").all_inner_texts()
     asvs = PACKAGES["asvs"].display_name
     assert [row.split(" · ")[0] for row in rows] == [f"{asvs} V11.2", f"{asvs} V11.2.1"]
-    page.select_option("#evidence-class", "code")
     page.fill("#alias-input", "half typed")
     tick(page, "Encrypts its data at rest.", "AES-256")
-    assert page.input_value("#evidence-class") == "code"
     assert page.input_value("#alias-input") == "half typed"
 
 
@@ -7387,14 +7135,12 @@ def test_each_focusable_control_on_the_controls_page_has_an_id(page):
     element with no ID loses focus when its box draws again."""
     _two_kept_controls(page)
     # Every part of the editor that holds a focusable element: a named scope
-    # with an alias, a fact with its "how" field, a row and an evidence file.
+    # with an alias, a fact with its "how" field and a row.
     new_control(page, "Every part")
     page.fill("#alias-input", "orders")
     page.press("#alias-input", "Enter")
     tick(page, "Encrypts its data at rest.", "AES-256")
     add_row(page, "stride", "spoofing")
-    add_evidence(page, "rds.tf", "storage_encrypted = true\n")
-    page.wait_for_selector("#evidence-remove-0")
     ids = page.evaluate("[...document.querySelectorAll('[id]')].map((node) => node.id)")
     assert len(ids) == len(set(ids)), "an ID occurs twice"
     missing = page.evaluate(
@@ -7525,17 +7271,12 @@ def test_an_alias_after_a_scope_change_ends_its_undo(page):
     assert page.locator("#scope-removed").count() == 0
 
 
-def test_other_edits_and_a_file_read_keep_the_undo(page):
+def test_other_edits_keep_the_undo(page):
     page.goto("/controls")
-    _hold_file_reads(page)
     new_control(page, "Orders DB encryption")
-    add_evidence(page, "rds.tf", "storage_encrypted = true\n")
-    page.wait_for_selector("#evidence-list li:has-text('Reading…')")
     page.select_option("#scope-type", "application")
     page.fill("#control-name", "Edge TLS")
     add_row(page, "stride", "spoofing")
-    page.evaluate("window.releaseReads()")
-    page.wait_for_selector("#evidence-list li:not(:has-text('Reading…'))")
     page.click("#scope-undo")
     assert page.input_value("#scope-name") == "Orders DB"
     assert page.input_value("#control-name") == "Edge TLS"
@@ -7560,20 +7301,6 @@ def test_the_leave_question_names_a_control_with_no_name(page):
     )
 
 
-def test_save_and_open_waits_for_a_file_read(page):
-    _two_kept_controls(page)
-    _hold_file_reads(page)
-    page.click('button[aria-label="Edit A"]')
-    add_evidence(page, "a.txt", "for A\n")
-    page.wait_for_selector("#evidence-list li:has-text('Reading…')")
-    page.click('button[aria-label="Edit B"]')
-    assert page.is_disabled("#leave-save")
-    assert page.inner_text("#leave-wait") == "Save waits for the file read to end."
-    page.evaluate("window.releaseReads()")
-    page.wait_for_selector("#leave-save:enabled")
-    assert page.is_hidden("#leave-wait")
-
-
 def test_save_and_open_keeps_a_draft_opened_during_the_reload(page):
     _two_kept_controls(page)
     page.click('button[aria-label="Edit A"]')
@@ -7596,7 +7323,7 @@ def test_a_new_control_starts_with_what_it_protects(page):
     page.click("#new-control")
     assert page.input_value("#scope-type") == ""
     steps = page.locator(".editor .card-step").all_inner_texts()
-    assert steps == ["1 of 4", "2 of 4", "3 of 4 · optional", "4 of 4 · optional"]
+    assert steps == ["1 of 3", "2 of 3", "3 of 3 · optional"]
     does = page.locator(".q-card:has(h3:text-is('What it does'))")
     assert does.inner_text().endswith(
         "Choose what it protects to see the protections it can state."
@@ -7607,17 +7334,17 @@ def test_a_new_control_starts_with_what_it_protects(page):
     assert page.inner_text("#editor-problem") == "Choose what the Control protects."
     assert page.evaluate("document.activeElement.id") == "scope-type"
     page.select_option("#scope-type", "application")
-    assert "3 of 4 · required" in page.locator(".editor .card-step").all_inner_texts()
+    assert "3 of 3 · required" in page.locator(".editor .card-step").all_inner_texts()
     assert "Add at least one unit." in page.inner_text(
         ".q-card:has(h3:text-is('What it covers'))"
     )
     assert does.inner_text().endswith("It works through the units it covers.")
     page.select_option("#scope-type", "store")
     covers = page.locator(".q-card:has(h3:text-is('What it covers'))")
-    assert "3 of 4 · required" in page.locator(".editor .card-step").all_inner_texts()
+    assert "3 of 3 · required" in page.locator(".editor .card-step").all_inner_texts()
     assert "Tick a protection above, or add at least one unit." in covers.inner_text()
     tick(page, "Encrypts its data at rest.", "AES-256")
-    assert "3 of 4 · optional" in page.locator(".editor .card-step").all_inner_texts()
+    assert "3 of 3 · optional" in page.locator(".editor .card-step").all_inner_texts()
     assert "Tick a protection above" not in covers.inner_text()
     assert page.locator("#scope-name").count() == 1
 
@@ -7627,14 +7354,6 @@ def test_an_existing_control_lists_no_placeholder(page):
     page.click('button[aria-label="Edit A"]')
     assert page.input_value("#scope-type") == "application"
     assert page.locator("#scope-type option[value='']").count() == 0
-
-
-def test_the_evidence_card_asks_the_owner_to_remove_each_credential(page):
-    page.goto("/controls")
-    new_control(page, "Notes")
-    note = page.inner_text("#evidence-note")
-    assert note.startswith("Remove each password, key and token from a file")
-    assert "it does not find every form" in note
 
 
 def test_the_reach_note_says_what_the_whole_application_means(page):
@@ -7694,8 +7413,6 @@ def test_the_controls_page_saves_each_card_and_shows_values_as_text(page):
     tick(page, "The internet cannot reach it.")
     add_row(page, "asvs", "V11.2")
     add_row(page, "stride", "information-disclosure")
-    add_evidence(page, "<b>rds</b>.tf", "storage_encrypted = true\n", "code")
-    page.wait_for_selector("#evidence-list li")
     save_control(page)
     assert page.inner_text("#controls-notice") == f"“{HOSTILE_CONTROL}” is saved."
     assert page.inner_text("#controls-count") == "1 of 50 Controls"
@@ -7710,7 +7427,6 @@ def test_the_controls_page_saves_each_card_and_shows_values_as_text(page):
         f"{PACKAGES['asvs'].display_name} V11.2",
         f"{PACKAGES['stride'].display_name} information-disclosure",
     ]
-    assert cells.nth(4).inner_text() == "<b>rds</b>.tf (Code)"
     assert page.locator("#controls-list img, #controls-list b").count() == 0
     assert page.evaluate("window.ran") is None
     [control] = page.evaluate("fetch('/workspace/controls').then((r) => r.json())")
@@ -7738,7 +7454,7 @@ def test_the_controls_page_saves_each_card_and_shows_values_as_text(page):
         "KMS",
         "Are its backups and snapshots encrypted? yes",
     ]
-    assert edited["evidence"] == control["evidence"]
+    assert "evidence" not in edited
 
 
 def test_the_editor_warns_of_a_row_that_a_part_cannot_reach(page):
@@ -7749,7 +7465,6 @@ def test_the_editor_warns_of_a_row_that_a_part_cannot_reach(page):
         "What it protects",
         "What it does",
         "What it covers",
-        "Evidence",
     ]
     # An empty list takes no space, so no second line shows under the title.
     assert not page.locator("#rows-list").is_visible()
@@ -7766,9 +7481,6 @@ def test_the_editor_warns_of_a_row_that_a_part_cannot_reach(page):
     about.locator("summary").click()
     assert "Tick each protection the part has." in about.inner_text()
     assert "fills a fact that the description leaves open" in about.inner_text()
-    evidence = page.locator(".q-card:has(h3:text-is('Evidence')) .question-help")
-    evidence.locator("summary").click()
-    assert "With no row, a file has no effect." in evidence.inner_text()
 
     page.select_option("#scope-type", "application")
     assert page.locator("#rows-reach").count() == 0
@@ -7808,7 +7520,7 @@ def test_each_save_refusal_shows_its_message(page, fill, message):
     assert page.inner_text("#editor-problem") == message
 
 
-def test_a_repeated_row_and_name_and_a_large_file_are_refused(page):
+def test_a_repeated_row_and_name_are_refused(page):
     page.goto("/controls")
     new_control(page, "WAF")
     add_row(page, "stride", "spoofing")
@@ -7822,13 +7534,6 @@ def test_a_repeated_row_and_name_and_a_large_file_are_refused(page):
     page.wait_for_selector("#editor-problem:not([hidden])")
     assert page.inner_text("#editor-problem") == (
         "You already have a Control named “WAF”. Give this Control a different name."
-    )
-    add_evidence(page, "big.txt", "x" * 10_001)
-    page.wait_for_function(
-        "() => document.querySelector('#editor-problem').textContent.includes('larger')"
-    )
-    assert page.inner_text("#editor-problem") == (
-        "This file is larger than the 10,000 bytes one evidence file can hold."
     )
 
 
@@ -7890,7 +7595,6 @@ def keep_control(page, name: str, scope: dict, *, facts=(), rows=None) -> str:
         "rows": rows
         if rows is not None
         else [{"framework": "stride", "unit": "spoofing", "version": "1.0"}],
-        "evidence": [],
     }
     saved = page.evaluate(
         """(body) => fetch('/workspace/controls', {method: 'POST',
@@ -8689,9 +8393,9 @@ def test_a_failed_reload_keeps_the_last_list_and_its_ticks(zoned_page):
 
 
 def test_the_report_shows_the_controls_section_and_its_downloads(browser, tiers):
-    from tests.test_webapp_controls_page import RulingRunner
+    from tests.test_webapp_controls_page import MitigatingRunner
 
-    runner = RulingRunner()
+    runner = MitigatingRunner()
     with contextmanager(serve)(web.app_for(tiers, runner)) as base:
         context = _new_context(browser, base)
         page = context.new_page()
@@ -8719,11 +8423,10 @@ def test_the_report_shows_the_controls_section_and_its_downloads(browser, tiers)
             "Rows",
         ]
         assert section.locator("img, b").count() == 0
-        page.click("#controls-section summary:has-text('tampering')")
-        assert "It shows no <b>signing</b> at https://evil.example." in (
-            section.inner_text()
-        )
-        assert "applied" in section.inner_text() and "refused" in section.inner_text()
+        page.click("#controls-section summary:has-text('spoofing')")
+        assert "S-01-2" in section.inner_text()
+        assert "mitigates" in section.inner_text()
+        assert "no finding" in section.inner_text()
         assert page.get_attribute("#export-md", "href").endswith("/export.md")
         # The download icon opens its three formats, and Escape closes them.
         assert page.is_hidden("#export-menu")
@@ -8744,14 +8447,17 @@ def test_the_report_shows_the_controls_section_and_its_downloads(browser, tiers)
         assert errors == [], f"the page raised: {errors}"
 
 
-def test_a_row_applied_to_some_findings_shows_partly_applied(browser, tiers):
-    from tests.test_webapp_controls_page import RulingRunner
+def test_a_covered_finding_shows_only_under_mitigation_applied(browser, tiers):
+    """Each finding a Control row covers sits in its own group with the row
+    that covers it, and in no other group of its framework (ADR 0172)."""
+    from tests.test_webapp_controls_page import MitigatingRunner
 
-    runner = RulingRunner()
-    runner.mixed = True
+    runner = MitigatingRunner()
     with contextmanager(serve)(web.app_for(tiers, runner)) as base:
         context = _new_context(browser, base)
         page = context.new_page()
+        errors: list[str] = []
+        page.on("pageerror", lambda error: errors.append(str(error)))
         page.goto("/controls")
         rows = [
             {"framework": "stride", "unit": "spoofing", "version": "1.0"},
@@ -8762,21 +8468,23 @@ def test_a_row_applied_to_some_findings_shows_partly_applied(browser, tiers):
         with page.expect_response("**/answer/**"):
             page.click("#continue")
         page.wait_for_url("**/report/**", timeout=20_000)
-        row = page.locator("#controls-section details.control-row", has_text="spoofing")
-        summary = row.locator("summary").inner_text()
-        assert "partly applied" in summary
-        assert f"{PACKAGES['stride'].display_name} spoofing (version 1.0)" in summary
-        assert "Ruled out: 2 · Refused: 1" in summary
-        row.locator("summary").click()
-        assert row.locator(".ruling-heading").all_inner_texts() == [
-            "Ruled out",
-            "Refused",
-        ]
-        [refused] = row.locator(".ruling-list").nth(1).locator("li").all_inner_texts()
-        assert refused == "stride-returned: It shows no check of the token's issuer."
-        assert "refused this row for the findings listed under Refused" in (
-            row.inner_text()
+        group = page.locator(
+            "details.finding-group",
+            has=page.locator("summary", has_text="Mitigation applied"),
         )
+        assert group.locator("summary").first.inner_text() == "Mitigation applied · 2"
+        group.locator("summary").first.click()
+        assert group.locator("details.finding").count() == 2
+        stride = PACKAGES["stride"].display_name
+        group.locator("details.finding summary").first.click()
+        assert f"Control: WAF ({stride} spoofing (version 1.0))" in group.inner_text()
+        others = page.locator(
+            "details.finding-group",
+            has_not=page.locator("summary", has_text="Mitigation applied"),
+        )
+        assert "S-01" not in " ".join(others.all_inner_texts())
+        row = page.locator("#controls-section details.control-row", has_text="spoofing")
+        assert row.locator("summary .tag").inner_text() == "mitigates"
         old = page.locator(
             "#controls-section details.control-row", has_text="denial-of-service"
         )
@@ -8784,12 +8492,12 @@ def test_a_row_applied_to_some_findings_shows_partly_applied(browser, tiers):
         old.locator("summary").click()
         assert old.locator("p.meta").all_inner_texts() == [
             (
-                f"Left out: this row names version 0.9 of {PACKAGES['stride'].display_name},"
-                " and the analysis"
-                " ran version 1.0, so the critic did not judge it."
+                f"Left out: this row names version 0.9 of {stride},"
+                " and the analysis ran version 1.0, so the service did not read it."
             )
         ]
         context.close()
+        assert errors == [], f"the page raised: {errors}"
 
 
 @pytest.fixture(params=["recorded"])

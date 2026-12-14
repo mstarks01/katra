@@ -100,10 +100,6 @@ UNIT_RULING_WORDS: Mapping[UnitRuling, tuple[str, str]] = MappingProxyType(
             "Excluded by review",
             "A lane excluded it and the critic agreed. The rule's own answer is above.",
         ),
-        "control": (
-            "Covered by a Control",
-            "The owner states that a Control covers it. The service verified nothing.",
-        ),
     }
 )
 

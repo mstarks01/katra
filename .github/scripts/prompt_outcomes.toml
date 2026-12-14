@@ -229,23 +229,6 @@ modules = [
 check = "a_ruling_whose_fields_do_not_fit_comes_back_to_the_critic"
 
 [[outcome]]
-prompt = "prompts/critic.md"
-sentence = """A `control` rejection whose reason quotes neither, or over eight
-quotations, comes back to you."""
-modules = [
-    "src/katra/critic.py",
-    "src/katra/job_controls.py",
-]
-check = "a_control_rejection_that_quotes_neither_comes_back_to_the_critic"
-
-[[outcome]]
-prompt = "prompts/critic.md"
-sentence = """The drafts carry each text once: an entry with no `excerpt` is
-the document with the same `sha256` in an earlier entry."""
-modules = ["src/katra/critic.py"]
-check = "an_evidence_entry_with_no_excerpt_names_an_earlier_entry"
-
-[[outcome]]
 prompt = "frameworks/stride/critic.md"
 sentence = """A threat that reads needs-info is low whatever you rate it,
 because the service sets that rating."""

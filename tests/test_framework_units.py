@@ -29,7 +29,7 @@ from katra.frameworks import (
 )
 from katra.frameworks.asvs.catalog import CHAPTERS, REQUIREMENTS
 from katra.frameworks.asvs.record import DraftRequirementRuling
-from tests.factories import PROJECT_ROOT, carrying
+from tests.factories import PROJECT_ROOT, asvs_draft, carrying, sample_threat
 
 BASELINE_REPORTS = sorted((PROJECT_ROOT / "evals/baselines").rglob("*.report.json"))
 _KEY_OF = {req.id: req.key for req in REQUIREMENTS}
@@ -201,17 +201,23 @@ def test_the_replay_fails_where_control_unit_of_leaves_the_set(
     }
 
 
-def test_a_requirement_sits_in_itself_its_section_and_its_chapter():
-    requirement = next(req for req in REQUIREMENTS if req.id == "V2.1.1")
+@pytest.mark.parametrize(
+    ("framework", "claim", "unit"),
+    [
+        (
+            "stride",
+            sample_threat("I-01", "information-disclosure"),
+            "information-disclosure",
+        ),
+        ("asvs", asvs_draft(), "V6.2.1"),
+    ],
+    ids=["stride", "asvs"],
+)
+def test_a_claim_sits_in_a_unit_no_other_unit_holds(framework, claim, unit):
+    """A Control row covers a finding only on this unit (ADR 0172), so each
+    package names its finest grain."""
+    package = PACKAGES[framework]
+    holders = {held.inside for held in package.units}
 
-    holding = PACKAGES["asvs"].units_holding("V2.1.1")
-
-    assert holding == {"V2.1.1", requirement.section, "V2"}
-
-
-def test_a_stride_lane_sits_in_itself_alone():
-    assert PACKAGES["stride"].units_holding("spoofing") == {"spoofing"}
-
-
-def test_a_unit_the_package_does_not_carry_sits_in_nothing():
-    assert PACKAGES["asvs"].units_holding("V99.1.1") == frozenset()
+    assert package.control_unit_of(claim) == unit
+    assert unit in {held.id for held in package.units} - holders

@@ -2,14 +2,14 @@
 one CSV file.
 
 The Markdown file holds each framework's findings with the Sources each
-rests on, the findings it ruled out, the marks on the system model and the
-report's Controls section. It names each framework by its display name. Each
+rests on, the findings a Control row covers, the findings it ruled out, the
+marks on the system model and the report's Controls section. It names each framework by its display name. Each
 value a submitter, an owner or a model wrote is escaped, so it forms no
 Markdown markup, no HTML, no Markdown link and no GFM autolink. A viewer that
 links any bare domain name can still link one.
 
-The CSV file holds one row for each finding of each framework, the findings it
-ruled out too. It names each framework by its registry name. A cell that a
+The CSV file holds one row for each finding of each framework, the findings a
+Control row covers and the findings it ruled out too. It names each framework by its registry name. A cell that a
 spreadsheet can read as a formula starts with an apostrophe, so the
 spreadsheet shows it as text.
 """
@@ -35,14 +35,14 @@ from katra.claims import (
 )
 from katra.frameworks import framework_display_name, lane_of
 from katra.job_controls import (
-    RULING_LISTS,
+    MITIGATION_HEADING,
     SectionEntry,
+    mitigating_controls,
     section_summary,
 )
 from katra.open_facts import element_names
 from katra.report_marks import (
     ADDED_BY_ANALYST,
-    NO_EVIDENCE_LINE,
     refused_count_line,
     rest_only_lines,
     sources_by_claim,
@@ -76,7 +76,7 @@ def _rejection_clause(verdict: Verdict) -> str:
     return "" if step is None else f", because {REJECTION_MEANINGS[step]}"
 
 
-def _findings(report: Report) -> list[str]:
+def _findings(report: Report, section: Sequence[SectionEntry]) -> list[str]:
     lines: list[str] = []
     for block in report.analyses:
         sources = sources_by_claim(block, report.system_model, report.assertion_catalog)
@@ -104,6 +104,17 @@ def _findings(report: Report) -> list[str]:
         rest = rest_only_lines(block.claims, list(sources.values()))
         if rest:
             lines += ["", *(f"- {_text(line)}." for line in rest)]
+        if block.mitigated_claims:
+            covering = mitigating_controls(block, section)
+            lines += ["", f"### {MITIGATION_HEADING}", ""]
+            for claim in block.mitigated_claims:
+                lines.append(
+                    f"- **{_text(claim.id)}** {_text(claim.title)}"
+                    f" ({VERDICT_LABELS[claim.verdict.status]})."
+                    f" {_text(claim.description)}"
+                )
+                lines += [f"  - Control: {_text(row)}" for row in covering[claim.id]]
+                lines.append(f"  - {_text(sources_line(sources[claim.id]))}")
         if block.rejected_claims:
             lines += ["", "### Ruled out", ""]
             for claim in block.rejected_claims:
@@ -176,24 +187,8 @@ def controls_markdown(section: Sequence[SectionEntry]) -> list[str]:
             )
         for row in entry.rows:
             label = f" · {_text(row.label)}" if row.label else ""
-            tally = f"{_text(row.tally)}. " if row.tally else ""
-            lines.append(
-                f"- Row: {_text(row.title)}{label} — {tally}{_text(row.meaning)}"
-            )
-            for verdict, heading in RULING_LISTS.items():
-                for ruling in row.rulings:
-                    if ruling.ruling != verdict:
-                        continue
-                    lines.append(
-                        f"  - {heading}: {_text(ruling.claim)}. {_text(ruling.reason)}"
-                    )
-                    lines += [
-                        f"    - Evidence: {_text(line.file)} ({line.evidence_class}),"
-                        f" line {line.line}: {_text(line.text)}"
-                        for line in ruling.quoted
-                    ]
-                    if ruling.unquoted:
-                        lines.append(f"    - {NO_EVIDENCE_LINE}.")
+            lines.append(f"- Row: {_text(row.title)}{label} — {_text(row.meaning)}")
+            lines += [f"  - Finding: {_text(claim)}" for claim in row.findings]
         lines.append("")
     return lines
 
@@ -204,7 +199,7 @@ def report_markdown(name: str, report: Report, section: Sequence[SectionEntry]) 
         f"# {_text(name)}",
         "",
         f"Generated {report.job.completed_at.isoformat()}. {_text(report.disclaimer)}",
-        *_findings(report),
+        *_findings(report, section),
         *_model_marks(report),
         *controls_markdown(section),
     ]
@@ -289,28 +284,19 @@ def report_csv(report: Report, section: Sequence[SectionEntry]) -> str:
 
     The category is the claim's lane, as :func:`lane_of` reads it. The
     severity and the mitigation come from :func:`judgement_cells`. The
-    controls cell names each Control row that ruled on the finding, as
-    ``Control name (unit, version X): ruling``, with
-    :data:`~katra.report_marks.NO_EVIDENCE_LINE` in brackets after an
-    ``unquoted`` ruling.
+    controls cell names each Control row that covers the finding
+    (:func:`~katra.job_controls.mitigating_controls`), and it is empty for a
+    finding no row covers.
     """
     names = element_names(report.system_model)
-    rulings: dict[tuple[str, str], list[str]] = {}
-    for entry in section:
-        for row in entry.rows:
-            for ruling in row.rulings:
-                rulings.setdefault((row.framework, ruling.claim), []).append(
-                    f"{entry.name} ({row.unit}, version {row.version}):"
-                    f" {ruling.ruling}"
-                    + (f" ({NO_EVIDENCE_LINE})" if ruling.unquoted else "")
-                )
     out = io.StringIO()
     writer = csv.writer(out)
     writer.writerow(CSV_COLUMNS)
     for block in report.analyses:
         sources = sources_by_claim(block, report.system_model, report.assertion_catalog)
         refused = unverified_by_claim(block)
-        for claim in [*block.claims, *block.rejected_claims]:
+        covering = mitigating_controls(block, section)
+        for claim in block.all_claims():
             judged = judgement_cells(claim)
             cells = (
                 block.framework,
@@ -325,7 +311,7 @@ def report_csv(report: Report, section: Sequence[SectionEntry]) -> str:
                 ),
                 claim.description,
                 judged["mitigations"],
-                " | ".join(rulings.get((block.framework, claim.id), [])),
+                " | ".join(covering.get(claim.id, [])),
                 sources_line(sources[claim.id]),
                 " | ".join(refused.get(claim.id, [])),
             )

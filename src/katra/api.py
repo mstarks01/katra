@@ -86,7 +86,6 @@ from katra.controls import (
     MAX_CONTROL_ALIASES,
     MAX_CONTROL_FACTS,
     MAX_CONTROL_ROWS,
-    ControlLimits,
     ControlRow,
 )
 from katra.deployment import Deployment, FrameworkNotCarried
@@ -182,30 +181,26 @@ def max_body_bytes(limits: SourceLimits) -> int:
 #: The most bytes one character takes in UTF-8.
 _UTF8_MAX_BYTES = 4
 #: The room for the keys, quotes and commas around one item of a Control save:
-#: a name, an alias, a fact, a row or an evidence file.
+#: a name, an alias, a fact or a row.
 _ITEM_FRAMING_BYTES = 256
 
 
-def max_control_body_bytes(limits: ControlLimits) -> int:
+def max_control_body_bytes() -> int:
     """The raw-body guard of a Control save: the guard of a job whose sources
-    are a full Control's evidence and each other field at its bound, in
-    4-byte characters, with room for the framing of each item.
+    are each field of a Control at its bound, in 4-byte characters, with room
+    for the framing of each item.
 
     The web app's ``control_body`` enforces it, and
     ``tests/test_one_reader_lints.py`` refuses another caller.
     """
-    labels = 2 + MAX_CONTROL_ALIASES + limits.max_evidence
+    labels = 2 + MAX_CONTROL_ALIASES
     fact_chars = FACT_VALUE_MAX_CHARS + len(UNKNOWN_KEY_FIELDS) * ELEMENT_ID_MAX_CHARS
     chars = (
         labels * MAX_LABEL_CHARS
         + MAX_CONTROL_FACTS * fact_chars
         + MAX_CONTROL_ROWS * len(ControlRow.model_fields) * CONTROL_ROW_FIELD_MAX_CHARS
     )
-    whole = SourceLimits(
-        max_total_bytes=limits.max_evidence * limits.max_evidence_bytes
-        + chars * _UTF8_MAX_BYTES,
-        max_sources=limits.max_evidence,
-    )
+    whole = SourceLimits(max_total_bytes=chars * _UTF8_MAX_BYTES, max_sources=1)
     items = labels + MAX_CONTROL_FACTS + MAX_CONTROL_ROWS
     return max_body_bytes(whole) + items * _ITEM_FRAMING_BYTES
 

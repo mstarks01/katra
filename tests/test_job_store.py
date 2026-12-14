@@ -12,7 +12,6 @@ import asyncio
 import logging
 import os
 import re
-from collections.abc import Sequence
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import cast, get_args
@@ -37,7 +36,6 @@ from katra.controls import (
     Control,
     ControlDocument,
     ControlLimits,
-    EvidenceRefusal,
 )
 from katra.fact_answers import FactAnswer
 from katra.file_writes import is_partial
@@ -76,7 +74,6 @@ from katra.objects import (
     FilesystemObjectStore,
     ObjectStore,
     build_object_store,
-    evidence_key,
     file_key,
     object_key,
 )
@@ -88,7 +85,7 @@ from katra.readings import (
     new_reading_id,
 )
 from katra.report import SCHEMA_VERSION, NodeRun, TokenUsage
-from katra.sources import Source, text_digest
+from katra.sources import Source
 from katra.sql_store import DATABASES, SqlJobStore
 from katra.store_backends import JOB_STORES, build_store
 from katra.store_settings import StoreConfigError
@@ -3012,9 +3009,8 @@ class TestAccounts:
     def test_a_control_whose_owner_holds_no_account_is_a_defect(self, store):
         if not isinstance(store, SqlJobStore):
             pytest.skip("the in-memory store keeps no account")
-        held, texts = control("nobody")
         with pytest.raises(ValueError, match="holds no account"):
-            asyncio.run(store.add_control(held, texts, limits=CONTROL_LIMITS))
+            asyncio.run(store.add_control(control("nobody"), limits=CONTROL_LIMITS))
 
 
 def owner_file(
@@ -3231,10 +3227,8 @@ class TestOwnerFileObjects:
         assert asyncio.run(store.sweep_orphans(earlier(), asyncio.Event())) == 0
 
 
-#: The bounds of a Control save in the tests: a byte limit far over each text.
-CONTROL_LIMITS = ControlLimits(
-    max_controls=100, max_evidence=3, max_evidence_bytes=1000
-)
+#: The bounds of a Control save in the tests.
+CONTROL_LIMITS = ControlLimits(max_controls=100)
 
 
 def control(
@@ -3242,12 +3236,9 @@ def control(
     name: str = "Orders DB encrypted",
     *,
     scope: tuple[str, str, list[str]] = ("store", "Orders DB", ["orders database"]),
-    files: Sequence[tuple[str, str]] = (("rds.tf", "storage_encrypted = true\n"),),
     control_id: str | None = None,
-) -> tuple[Control, dict[str, str]]:
-    """A new Control of ``owner`` with one evidence file for each pair of a name
-    and a text, and the texts by evidence ID."""
-    texts = {f"evidence-{uuid4().hex}": text for _, text in files}
+) -> Control:
+    """A new Control of ``owner``."""
     scope_type, scope_name, aliases = scope
     document = ControlDocument.model_validate(
         {
@@ -3258,30 +3249,20 @@ def control(
                 {"key": ["", "encryption_at_rest", "", "", "", ""], "value": "AES"}
             ],
             "rows": [],
-            "evidence": [
-                {
-                    "id": evidence_id,
-                    "name": file_name,
-                    "class": "code",
-                    "sha256": text_digest(text),
-                    "size_bytes": len(text.encode("utf-8")),
-                }
-                for evidence_id, (file_name, text) in zip(texts, files, strict=True)
-            ],
         }
     )
-    return Control.create(owner_id=owner, document=document), texts
+    return Control.create(owner_id=owner, document=document)
 
 
 def save(
     store, owner: str = "alice", *, limits: ControlLimits = CONTROL_LIMITS, **made
-) -> tuple[Control, dict[str, str]]:
+) -> Control:
     """Add a new Control of ``owner``, with an account where it holds none."""
-    held, texts = control(owner, **made)
+    held = control(owner, **made)
     asyncio.run(seed_account(store, owner))
-    outcome = asyncio.run(store.add_control(held, texts, limits=limits))
+    outcome = asyncio.run(store.add_control(held, limits=limits))
     assert outcome == "added"
-    return held, texts
+    return held
 
 
 def edited(held: Control, **changed) -> Control:
@@ -3290,87 +3271,59 @@ def edited(held: Control, **changed) -> Control:
     return Control.create(owner_id=held.owner_id, document=document)
 
 
-def evidence_of(held: Control) -> list[str]:
-    return [file.id for file in held.document.evidence]
+def replaced(store, changed: Control, read: Control) -> str:
+    """What a replace of ``read`` by ``changed`` did."""
+    return asyncio.run(
+        store.replace_control(changed, expected_updated_at=read.updated_at)
+    )
 
 
 class TestControls:
-    """ADR 0127: a Control is a row and its evidence, under one owner."""
+    """ADR 0127: a Control is a row, under one owner."""
 
     @pytest.fixture
     def store(self, work_store):
         return work_store
 
     def test_an_added_control_reads_back(self, store):
-        held, texts = save(store)
+        held = save(store)
         assert asyncio.run(store.get_control(held.document.id, "alice")) == held
         assert asyncio.run(store.list_controls("alice")) == [held]
-        [evidence_id] = texts
-        assert (
-            asyncio.run(store.read_evidence(held.document.id, evidence_id, "alice"))
-            == texts[evidence_id]
-        )
 
     def test_the_list_is_the_latest_save_first_and_only_the_owners(self, store):
-        older, _ = save(store, name="Older")
-        newer, texts = control(name="Newer")
+        older = save(store, name="Older")
+        newer = control(name="Newer")
         newer = newer.model_copy(
             update={"updated_at": older.updated_at + timedelta(hours=1)}
         )
-        assert (
-            asyncio.run(store.add_control(newer, texts, limits=CONTROL_LIMITS))
-            == "added"
-        )
+        assert asyncio.run(store.add_control(newer, limits=CONTROL_LIMITS)) == "added"
         save(store, "bob")
         assert [
             held.document.name for held in asyncio.run(store.list_controls("alice"))
         ] == ["Newer", "Older"]
 
     def test_another_owners_control_reads_as_missing_and_stays(self, store):
-        held, texts = save(store)
+        held = save(store)
         save(store, "bob", name="Other")
         control_id = held.document.id
-        [evidence_id] = texts
         foreign = Control.create(owner_id="bob", document=held.document)
         assert asyncio.run(store.get_control(control_id, "bob")) is None
-        assert asyncio.run(store.read_evidence(control_id, evidence_id, "bob")) is None
-        assert (
-            asyncio.run(
-                store.replace_control(
-                    foreign,
-                    {},
-                    limits=CONTROL_LIMITS,
-                    expected_updated_at=held.updated_at,
-                )
-            )
-            == "absent"
-        )
+        assert replaced(store, foreign, held) == "absent"
         assert asyncio.run(store.delete_control(control_id, "bob")) is False
         assert asyncio.run(store.get_control(control_id, "alice")) == held
 
-    def test_an_unlisted_evidence_id_reads_as_missing(self, store):
-        held, _ = save(store)
-        other = f"evidence-{uuid4().hex}"
-        assert (
-            asyncio.run(store.read_evidence(held.document.id, other, "alice")) is None
-        )
-
     def test_a_delete_keeps_nothing(self, store):
-        held, texts = save(store)
+        held = save(store)
         control_id = held.document.id
-        [evidence_id] = texts
         assert asyncio.run(store.delete_control(control_id, "alice")) is True
         assert asyncio.run(store.get_control(control_id, "alice")) is None
         assert asyncio.run(store.list_controls("alice")) == []
-        assert (
-            asyncio.run(store.read_evidence(control_id, evidence_id, "alice")) is None
-        )
         assert asyncio.run(store.delete_control(control_id, "alice")) is False
 
     def test_a_name_the_owner_uses_is_refused(self, store):
-        first, _ = save(store)
-        again, texts = control(name=first.document.name, scope=("process", "API", []))
-        outcome = asyncio.run(store.add_control(again, texts, limits=CONTROL_LIMITS))
+        first = save(store)
+        again = control(name=first.document.name, scope=("process", "API", []))
+        outcome = asyncio.run(store.add_control(again, limits=CONTROL_LIMITS))
         assert outcome == "name_in_use"
         assert asyncio.run(store.list_controls("alice")) == [first]
 
@@ -3382,35 +3335,9 @@ class TestControls:
         limits = replace(CONTROL_LIMITS, max_controls=2)
         save(store, name="One", limits=limits)
         save(store, name="Two", limits=limits)
-        third, texts = control(name="Three")
-        outcome = asyncio.run(store.add_control(third, texts, limits=limits))
+        outcome = asyncio.run(store.add_control(control(name="Three"), limits=limits))
         assert outcome == "over_limit"
         assert len(asyncio.run(store.list_controls("alice"))) == 2
-
-    def test_the_evidence_limit_refuses_one_more_file(self, store):
-        files = [(f"{at}.txt", f"line {at}\n") for at in range(4)]
-        held, texts = control(files=files)
-        asyncio.run(seed_account(store, "alice"))
-        outcome = asyncio.run(store.add_control(held, texts, limits=CONTROL_LIMITS))
-        assert outcome == EvidenceRefusal(
-            None,
-            "A Control holds at most 3 evidence files. Remove a file before you add"
-            " another.",
-        )
-        assert asyncio.run(store.list_controls("alice")) == []
-
-    def test_a_credential_is_refused_by_line_and_nothing_is_kept(self, store):
-        text = "region: eu-west-1\nkey: AKIAIOSFODNN7EXAMPLE\n"
-        held, texts = control(files=[("aws.yaml", text)])
-        asyncio.run(seed_account(store, "alice"))
-        outcome = asyncio.run(store.add_control(held, texts, limits=CONTROL_LIMITS))
-        assert outcome == EvidenceRefusal(
-            next(iter(texts)),
-            "Line 2 of “aws.yaml” looks like it holds a cloud access key ID. The"
-            " service did not save the file. Remove the value, then add the file"
-            " again.",
-        )
-        assert asyncio.run(store.list_controls("alice")) == []
 
     @pytest.mark.parametrize(
         ("theirs", "mine"),
@@ -3423,9 +3350,9 @@ class TestControls:
     def test_an_alias_that_names_another_scope_of_the_type_is_refused(
         self, store, theirs, mine
     ):
-        first, _ = save(store, scope=theirs)
-        again, texts = control(name="Second", scope=mine)
-        outcome = asyncio.run(store.add_control(again, texts, limits=CONTROL_LIMITS))
+        first = save(store, scope=theirs)
+        again = control(name="Second", scope=mine)
+        outcome = asyncio.run(store.add_control(again, limits=CONTROL_LIMITS))
         assert outcome == "alias_in_use"
         assert asyncio.run(store.list_controls("alice")) == [first]
 
@@ -3442,187 +3369,39 @@ class TestControls:
         save(store, owner, name="Second", scope=mine)
 
     def test_a_replace_changes_the_document_in_place(self, store):
-        held, _ = save(store)
+        held = save(store)
         renamed = edited(held, name="Renamed")
-        outcome = asyncio.run(
-            store.replace_control(
-                renamed, {}, limits=CONTROL_LIMITS, expected_updated_at=held.updated_at
-            )
-        )
-        assert outcome == "replaced"
+        assert replaced(store, renamed, held) == "replaced"
         assert asyncio.run(store.list_controls("alice")) == [renamed]
         assert renamed.updated_at > held.updated_at
 
     def test_a_replace_of_a_stale_control_changes_nothing(self, store):
         """Of two edits that read one version, only the first lands."""
-        held, _ = save(store)
+        held = save(store)
         first = edited(held, name="First")
         second = edited(held, name="Second")
-        assert (
-            asyncio.run(
-                store.replace_control(
-                    first,
-                    {},
-                    limits=CONTROL_LIMITS,
-                    expected_updated_at=held.updated_at,
-                )
-            )
-            == "replaced"
-        )
-        assert (
-            asyncio.run(
-                store.replace_control(
-                    second,
-                    {},
-                    limits=CONTROL_LIMITS,
-                    expected_updated_at=held.updated_at,
-                )
-            )
-            == "stale"
-        )
+        assert replaced(store, first, held) == "replaced"
+        assert replaced(store, second, held) == "stale"
         assert asyncio.run(store.get_control(held.document.id, "alice")) == first
-
-    def test_a_replace_adds_and_removes_evidence(self, store):
-        held, texts = save(store)
-        [old] = texts
-        added, new_texts = control(files=[("new.tf", "kms = true\n")])
-        changed = edited(held, evidence=added.document.evidence)
-        assert (
-            asyncio.run(
-                store.replace_control(
-                    changed,
-                    new_texts,
-                    limits=CONTROL_LIMITS,
-                    expected_updated_at=held.updated_at,
-                )
-            )
-            == "replaced"
-        )
-        control_id = held.document.id
-        [new] = new_texts
-        assert asyncio.run(store.read_evidence(control_id, old, "alice")) is None
-        assert (
-            asyncio.run(store.read_evidence(control_id, new, "alice")) == "kms = true\n"
-        )
-
-    def test_a_replace_may_rename_a_kept_file(self, store):
-        held, texts = save(store)
-        [kept] = held.document.evidence
-        changed = edited(held, evidence=[kept.model_copy(update={"name": "main.tf"})])
-        assert (
-            asyncio.run(
-                store.replace_control(
-                    changed,
-                    {},
-                    limits=CONTROL_LIMITS,
-                    expected_updated_at=held.updated_at,
-                )
-            )
-            == "replaced"
-        )
-        assert asyncio.run(
-            store.read_evidence(held.document.id, kept.id, "alice")
-        ) == next(iter(texts.values()))
 
     def test_a_replace_is_refused_on_a_name_or_an_alias_in_use(self, store):
         save(store, name="Taken", scope=("process", "API", ["gateway"]))
-        held, _ = save(store)
-        named = edited(held, name="Taken")
-        assert (
-            asyncio.run(
-                store.replace_control(
-                    named,
-                    {},
-                    limits=CONTROL_LIMITS,
-                    expected_updated_at=held.updated_at,
-                )
-            )
-            == "name_in_use"
-        )
+        held = save(store)
+        assert replaced(store, edited(held, name="Taken"), held) == "name_in_use"
         scope = held.document.scope.model_copy(
             update={"type": "process", "name": "Admin", "aliases": ["gateway"]}
         )
-        aliased = edited(held, scope=scope)
-        assert (
-            asyncio.run(
-                store.replace_control(
-                    aliased,
-                    {},
-                    limits=CONTROL_LIMITS,
-                    expected_updated_at=held.updated_at,
-                )
-            )
-            == "alias_in_use"
-        )
+        assert replaced(store, edited(held, scope=scope), held) == "alias_in_use"
         assert asyncio.run(store.get_control(held.document.id, "alice")) == held
-
-    def test_a_replace_checks_the_new_evidence(self, store):
-        held, _ = save(store)
-        added, texts = control(files=[("pem.txt", "-----BEGIN PRIVATE KEY-----\n")])
-        changed = edited(held, evidence=added.document.evidence)
-        refused = asyncio.run(
-            store.replace_control(
-                changed,
-                texts,
-                limits=CONTROL_LIMITS,
-                expected_updated_at=held.updated_at,
-            )
-        )
-        assert isinstance(refused, EvidenceRefusal)
-        assert refused.message.startswith(
-            "Line 1 of “pem.txt” looks like it holds a private key"
-        )
-        assert asyncio.run(store.get_control(held.document.id, "alice")) == held
-
-    def test_a_kept_file_with_another_digest_is_a_defect(self, store):
-        held, _ = save(store)
-        [kept] = held.document.evidence
-        changed = edited(held, evidence=[kept.model_copy(update={"sha256": "0" * 64})])
-        with pytest.raises(ValueError, match="another digest"):
-            asyncio.run(
-                store.replace_control(
-                    changed,
-                    {},
-                    limits=CONTROL_LIMITS,
-                    expected_updated_at=held.updated_at,
-                )
-            )
-
-    def test_a_new_file_with_no_text_is_a_defect(self, store):
-        held, _ = save(store)
-        added, _ = control(files=[("new.tf", "kms = true\n")])
-        changed = edited(held, evidence=added.document.evidence)
-        with pytest.raises(ValueError, match="no text"):
-            asyncio.run(
-                store.replace_control(
-                    changed,
-                    {},
-                    limits=CONTROL_LIMITS,
-                    expected_updated_at=held.updated_at,
-                )
-            )
-
-    def test_a_text_with_another_digest_is_a_defect(self, store):
-        save(store, name="Seed")
-        held, texts = control()
-        changed = {evidence_id: "changed" for evidence_id in texts}
-        with pytest.raises(ValueError, match="another digest"):
-            asyncio.run(store.add_control(held, changed, limits=CONTROL_LIMITS))
-        assert asyncio.run(store.get_control(held.document.id, "alice")) is None
 
     @pytest.mark.parametrize("owner", ["alice", "bob"])
     def test_a_held_control_id_is_a_defect_and_changes_nothing(self, store, owner):
-        held, texts = save(store)
+        held = save(store)
         save(store, "bob", name="Other")
-        again, new_texts = control(owner, "Again", control_id=held.document.id)
+        again = control(owner, "Again", control_id=held.document.id)
         with pytest.raises(ValueError, match="already holds"):
-            asyncio.run(store.add_control(again, new_texts, limits=CONTROL_LIMITS))
+            asyncio.run(store.add_control(again, limits=CONTROL_LIMITS))
         assert asyncio.run(store.get_control(held.document.id, "alice")) == held
-        [(evidence_id, text)] = texts.items()
-        assert (
-            asyncio.run(store.read_evidence(held.document.id, evidence_id, "alice"))
-            == text
-        )
 
     def test_two_saves_at_one_below_the_limit_admit_one(self, store):
         limits = replace(CONTROL_LIMITS, max_controls=2)
@@ -3633,8 +3412,9 @@ class TestControls:
 
             async def contend(at: int):
                 await start.wait()
-                held, texts = control(name=f"Racer {at}")
-                return await store.add_control(held, texts, limits=limits)
+                return await store.add_control(
+                    control(name=f"Racer {at}"), limits=limits
+                )
 
             racers = [asyncio.create_task(contend(at)) for at in range(2)]
             start.set()
@@ -3645,151 +3425,17 @@ class TestControls:
         assert len(asyncio.run(store.list_controls("alice"))) == 2
 
 
-class TestControlEvidenceObjects:
-    """Each evidence file is an object that one row lists (ADR 0127)."""
+def test_a_control_writes_no_object(held):
+    """A Control is one row: a save, a replace and a delete write no object."""
+    store, objects = held
+    first = save(store)
+    assert replaced(store, edited(first, name="Renamed"), first) == "replaced"
+    asyncio.run(store.delete_control(first.document.id, "alice"))
 
-    def keys(self, objects) -> set[str]:
-        async def listed():
-            return {key async for key, _ in objects.list()}
+    async def listed():
+        return [key async for key, _ in objects.list()]
 
-        return asyncio.run(listed())
-
-    def test_the_text_is_an_object_under_the_evidence_key(self, held):
-        store, objects = held
-        control_row, texts = save(store)
-        [(evidence_id, text)] = texts.items()
-        key = evidence_key("alice", control_row.document.id, evidence_id)
-        assert asyncio.run(objects.get(key)) == text.encode()
-
-    def test_a_refused_save_leaves_no_object(self, held):
-        store, objects = held
-        first, _ = save(store, limits=replace(CONTROL_LIMITS, max_controls=2))
-        before = self.keys(objects)
-        refused = [
-            control(name=first.document.name, scope=("process", "API", [])),
-            control(name="Alias", scope=("store", "Ledger", ["orders-db"])),
-        ]
-        for again, texts in refused:
-            assert asyncio.run(
-                store.add_control(again, texts, limits=CONTROL_LIMITS)
-            ) in {"name_in_use", "alias_in_use"}
-        save(store, name="Second", scope=("process", "API", []))
-        over, texts = control(name="Over", scope=("process", "Admin", []))
-        assert (
-            asyncio.run(
-                store.add_control(
-                    over,
-                    texts,
-                    limits=replace(CONTROL_LIMITS, max_controls=2),
-                )
-            )
-            == "over_limit"
-        )
-        assert len(self.keys(objects) - before) == 1
-        kept = {
-            evidence_key("alice", held.document.id, file.id)
-            for held in asyncio.run(store.list_controls("alice"))
-            for file in held.document.evidence
-        }
-        assert self.keys(objects) == kept
-
-    def test_a_replace_removes_a_dropped_object_and_a_refusal_adds_none(self, held):
-        store, objects = held
-        first, texts = save(store)
-        save(store, name="Taken", scope=("process", "API", []))
-        [old] = texts
-        control_id = first.document.id
-        added, new_texts = control(files=[("new.tf", "kms = true\n")])
-        refused = edited(first, name="Taken", evidence=added.document.evidence)
-        assert (
-            asyncio.run(
-                store.replace_control(
-                    refused,
-                    new_texts,
-                    limits=CONTROL_LIMITS,
-                    expected_updated_at=first.updated_at,
-                )
-            )
-            == "name_in_use"
-        )
-        [new] = new_texts
-        assert asyncio.run(objects.get(evidence_key("alice", control_id, new))) is None
-        changed = edited(first, evidence=added.document.evidence)
-        assert (
-            asyncio.run(
-                store.replace_control(
-                    changed,
-                    new_texts,
-                    limits=CONTROL_LIMITS,
-                    expected_updated_at=first.updated_at,
-                )
-            )
-            == "replaced"
-        )
-        assert asyncio.run(objects.get(evidence_key("alice", control_id, old))) is None
-
-    def test_a_delete_removes_each_object(self, held):
-        store, objects = held
-        first, texts = save(store, files=[("a.txt", "a\n"), ("b.txt", "b\n")])
-        asyncio.run(store.delete_control(first.document.id, "alice"))
-        for evidence_id in texts:
-            key = evidence_key("alice", first.document.id, evidence_id)
-            assert asyncio.run(objects.get(key)) is None
-
-    def test_a_file_that_a_replace_drops_during_a_read_reads_as_missing(self, held):
-        store, objects = held
-        first, texts = save(store)
-        [evidence_id] = texts
-        added, new_texts = control(files=[("new.tf", "kms = true\n")])
-        changed = edited(first, evidence=added.document.evidence)
-        read = objects.get
-
-        async def replaced_first(key: str) -> bytes | None:
-            await store.replace_control(
-                changed,
-                new_texts,
-                limits=CONTROL_LIMITS,
-                expected_updated_at=first.updated_at,
-            )
-            return await read(key)
-
-        objects.get = replaced_first
-        assert (
-            asyncio.run(store.read_evidence(first.document.id, evidence_id, "alice"))
-            is None
-        )
-
-    def test_a_text_that_fails_its_digest_raises(self, held):
-        store, objects = held
-        first, texts = save(store)
-        [evidence_id] = texts
-        key = evidence_key("alice", first.document.id, evidence_id)
-        asyncio.run(objects.delete(key))
-        asyncio.run(objects.put(key, b"changed"))
-        with pytest.raises(CorruptObject):
-            asyncio.run(store.read_evidence(first.document.id, evidence_id, "alice"))
-
-    def test_the_sweep_deletes_an_evidence_object_that_no_row_lists(self, held):
-        store, objects = held
-        first, texts = save(store)
-        control_id = first.document.id
-        [listed] = texts
-        unlisted = evidence_key("alice", control_id, f"evidence-{uuid4().hex}")
-        unknown = evidence_key("alice", f"control-{uuid4().hex}", listed)
-        foreign = evidence_key("bob", control_id, listed)
-        for key in (unlisted, unknown, foreign):
-            asyncio.run(objects.put(key, b"x"))
-        assert asyncio.run(store.sweep_orphans(later(), asyncio.Event())) == 3
-        assert self.keys(objects) == {evidence_key("alice", control_id, listed)}
-        assert asyncio.run(store.read_evidence(control_id, listed, "alice")) is not None
-
-    def test_the_sweep_keeps_a_young_evidence_object(self, held):
-        store, objects = held
-        orphan = evidence_key(
-            "alice", f"control-{uuid4().hex}", f"evidence-{uuid4().hex}"
-        )
-        asyncio.run(objects.put(orphan, b"x"))
-        assert asyncio.run(store.sweep_orphans(earlier(), asyncio.Event())) == 0
+    assert asyncio.run(listed()) == []
 
 
 def _quota(store, rec, **bounds) -> Admission:

@@ -45,7 +45,6 @@ from katra.validation import (
 
 __all__ = [
     "ADDED_BY_ANALYST",
-    "NO_EVIDENCE_LINE",
     "UNBASED_ATTRIBUTE",
     "UNBASED_CONTROL",
     "analyst_added",
@@ -59,12 +58,6 @@ __all__ = [
     "unverified_by_claim",
     "unverified_line",
 ]
-
-#: The mark beside a ruling that applies a Control where its reason quotes
-#: no line of the Control's evidence, only the Control's name.
-#: :func:`~katra.job_controls.quotes_control` lets such a ruling through, so the
-#: reader sees that the ruling rests on the name alone.
-NO_EVIDENCE_LINE = "No evidence line quoted"
 
 #: The mark beside a stated control whose cited Source shares no word with
 #: it (:func:`~katra.basis.unbased_controls`).

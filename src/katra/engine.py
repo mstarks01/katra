@@ -47,7 +47,6 @@ from katra.deployment import Deployment
 from katra.execution import measured_input
 from katra.graph import ENTRY_EXTRACT
 from katra.job_answers import RunnerFor
-from katra.job_controls import critic_evidence_bytes
 from katra.jobs import JobRecord, NodeCallback, PipelineOutcome
 from katra.links import (
     refuse_answers_source,
@@ -294,7 +293,6 @@ class Engine:
                 job.whole_sources(),
                 runner.prompt_bounds,
                 limits=self._limits,
-                evidence=critic_evidence_bytes(job.controls),
             )
         except InputTooLarge as exc:
             raise EngineInputError(str(exc)) from exc

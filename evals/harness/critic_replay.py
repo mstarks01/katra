@@ -83,7 +83,6 @@ from katra.graph import (
     FrameworkNodes,
     parked_quotes_checked,
 )
-from katra.job_controls import AppliedControl
 from katra.markdown_loader import MarkdownLoader
 from katra.system_model import SystemModel
 
@@ -209,8 +208,8 @@ def _from_failure(
     )
 
 
-def round_of(archived: Archived, controls: Sequence[AppliedControl]) -> CriticRound:
-    """The round the archived critic ran, with ``controls`` applied."""
+def round_of(archived: Archived) -> CriticRound:
+    """The round the archived critic ran."""
     record = archived.assertions
     return CriticRound.of(
         archived.framework,
@@ -218,7 +217,6 @@ def round_of(archived: Archived, controls: Sequence[AppliedControl]) -> CriticRo
         archived.drafts,
         archived.marks,
         catalog_of(record),
-        controls,
         quotes_checked=archived.quotes_checked,
         ruled_in=ruled_in_of(archived),
     )
@@ -251,7 +249,7 @@ async def compose(
         prompt_loader,
         FrameworkNodes(archived.framework),
         shared_keys(archived),
-        round_of(archived, ()),
+        round_of(archived),
     )
 
 
@@ -451,7 +449,7 @@ def command_critic_replay(args: argparse.Namespace) -> int:
     for line in agreement_lines(compare(archived, rulings)):
         print(line)
     problems = review_issues(
-        archived.drafts, rulings, archived.model, {}, ruled_in=ruled_in_of(archived)
+        archived.drafts, rulings, archived.model, ruled_in=ruled_in_of(archived)
     ).problems
     kinds = Counter(problem.kind for problem in problems)
     print(

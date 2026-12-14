@@ -28,8 +28,12 @@ and the report.
 where the claim's differs from its draft's; ``None`` keeps the draft's, as it
 does in a real ruling.
 
-**A returned claim.** Assembly sends a claim the critic kept against every
-Control row back to the deferred set (ADR 0126), and the report lists it in
+**A mitigated claim and a returned claim.** Assembly moves a kept claim that
+a Control row covers to ``mitigated_claims`` (ADR 0172). The report names the
+covering rows in ``mitigating_rows`` and does not hold the job's Controls, so
+the replay takes the claims those rows name as the mitigated ones. Assembly
+sends a kept claim that no row covers, on a unit that only a Control row kept
+from the deferred set, back to the deferred set, and the report lists it in
 ``returned_claims`` with its unit and no ruling. The replay runs that step
 again on what it assembles, and checks each returned draft only for being on
 the unit its entry names.
@@ -172,6 +176,8 @@ class AssemblyReplay:
     rejected_replayed: tuple[str, ...]
     returned_reported: tuple[str, ...]
     returned_replayed: tuple[str, ...]
+    mitigated_reported: tuple[str, ...]
+    mitigated_replayed: tuple[str, ...]
     #: Drafts the critic ruled on that the report carries in no array.
     omitted: tuple[str, ...]
     #: Draft IDs the drafts file holds more than once. The fan-in keeps one
@@ -205,6 +211,7 @@ class AssemblyReplay:
                 (set(self.reported) ^ set(self.replayed))
                 | (set(self.rejected_reported) ^ set(self.rejected_replayed))
                 | (set(self.returned_reported) ^ set(self.returned_replayed))
+                | (set(self.mitigated_reported) ^ set(self.mitigated_replayed))
             )
         )
 
@@ -274,6 +281,8 @@ def replay_case(
         rejected_replayed=(),
         returned_reported=tuple(entry.claim_id for entry in block.returned_claims),
         returned_replayed=(),
+        mitigated_reported=tuple(claim.id for claim in block.mitigated_claims),
+        mitigated_replayed=(),
         omitted=tuple(sorted(by_id.keys() - ruled)),
         repeated=tuple(sorted({mark.claim_id for mark in dropped})),
     )
@@ -283,6 +292,9 @@ def replay_case(
     with_drafts = block.model_copy(
         update={
             "claims": [claim for claim in block.claims if claim.id in drafted],
+            "mitigated_claims": [
+                claim for claim in block.mitigated_claims if claim.id in drafted
+            ],
             "rejected_claims": [
                 claim for claim in block.rejected_claims if claim.id in drafted
             ],
@@ -300,7 +312,6 @@ def replay_case(
         ruled_drafts,
         AnalysisMarks(),
         None,
-        (),
         quotes_checked=quote_check_ran(block.quotes_checked),
         ruled_in=block.applied_units(),
     )
@@ -313,8 +324,10 @@ def replay_case(
     # it needs are all the replay reads back. Assembly sends back every kept
     # claim on such a unit, which is what this replays; a returned draft is
     # checked only for being on the unit its entry names.
+    covered = {row.claim_id for row in block.mitigating_rows}
+    mitigated = [claim for claim in outcome.claims if claim.id in covered]
     assembled = returned_to_deferred(
-        outcome.claims,
+        [claim for claim in outcome.claims if claim.id not in covered],
         outcome.rejected,
         {entry.unit: entry.needs for entry in block.returned_claims},
         record,
@@ -324,7 +337,7 @@ def replay_case(
         for draft in by_id.values()
         if returned.get(draft.id) == record.unit_of(draft)
     ]
-    filed = [*assembled.claims, *outcome.rejected]
+    filed = [*assembled.claims, *mitigated, *outcome.rejected]
     # Only a package whose record grades harm has a severity to compare.
     graded = filed if PACKAGES[framework].carries_severity() else []
     compared = _severity_agreement(block, graded) if oracle == "compared" else {}
@@ -335,6 +348,7 @@ def replay_case(
         severity_unchecked=len(graded) - len(compared),
         replayed=tuple(claim.id for claim in assembled.claims),
         rejected_replayed=tuple(claim.id for claim in outcome.rejected),
+        mitigated_replayed=tuple(claim.id for claim in mitigated),
         returned_replayed=(
             *on_unit,
             *(entry.claim_id for entry in assembled.returned),

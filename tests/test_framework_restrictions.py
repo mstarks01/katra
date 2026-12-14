@@ -632,8 +632,7 @@ class TestTheControlsEditor:
             UNIT[RESTRICTED]
         ]
         edit = control_body(name="Renamed", rows=held["rows"]) | {
-            "evidence": [],
-            "updated_at": held["updated_at"],
+            "updated_at": held["updated_at"]
         }
         renamed = client.put(
             f"/workspace/controls/{held['id']}", json=edit, headers=SAME_ORIGIN

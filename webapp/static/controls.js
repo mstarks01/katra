@@ -1,12 +1,10 @@
 // The Controls page: the Controls of the caller's account (ADR 0127). A
-// Control name, an alias, a fact value and an evidence file name reach the
-// page as text nodes or input values, never as markup: `h` appends each
+// Control name, an alias and a fact value reach the page as text nodes or input values, never as markup: `h` appends each
 // string as a text node.
 (() => {
   const PAGE = JSON.parse(el("controls_page").textContent);
   const { units, limits } = PAGE;
   const SCOPES = Object.fromEntries(PAGE.scope_types.map((row) => [row.type, row]));
-  const CLASS_LABEL = Object.fromEntries(PAGE.evidence_classes.map((row) => [row.id, row.label]));
   const FRAMEWORKS = Object.keys(units);
   // A new row offers only the frameworks that the owner can run (ADR 0148).
   // An old row of another framework stays, with its labels from `units`.
@@ -14,7 +12,7 @@
   // The title of the protections card, and of its line in a Control's summary.
   const DOES_TITLE = "What it does";
   // The step of the protections card.
-  const DOES_STEP = "2 of 4";
+  const DOES_STEP = "2 of 3";
   // The title of the scope card, and of its line in a Control's summary.
   const PROTECTS_TITLE = "What it protects";
   // A page shows a framework by its display name and sends its registry name.
@@ -36,12 +34,8 @@
     const text = one.label.replace(/\.$/, "");
     return one.answer === null ? `${text}: ${fact.value}` : text;
   };
-  // A Control's statements, and its evidence files with their class, as the
-  // table and the stale notice show them.
+  // A Control's statements, as the table and the stale notice show them.
   const factTexts = (control) => control.facts.flatMap((fact) => ticks(control.scope.type, fact).map((one) => statementText(fact, one)));
-  const evidenceText = (control) => control.evidence.length
-    ? control.evidence.map((file) => `${file.name} (${CLASS_LABEL[file.class]})`).join(", ")
-    : "None";
   const unitOf = (row) => units[row.framework]?.units.find((unit) => unit.id === row.unit);
   // A row by its framework and unit, and the same with the unit's title.
   const unitRef = (row) => `${frameworkName(row.framework)} ${row.unit}`;
@@ -63,8 +57,7 @@
   const atLimit = () => controls.length >= limits.max_controls;
 
   // ---- The editor ---------------------------------------------------------
-  // A draft holds the Control as the editor shows it. A held evidence file
-  // has an ID and no text; a new one has its text and no ID.
+  // A draft holds the Control as the editor shows it.
   // A new Control starts with no scope type: the owner chooses what it
   // protects first.
   const blank = () => ({
@@ -72,19 +65,15 @@
     scope: { type: "", name: "", aliases: [] },
     facts: [],
     rows: [],
-    evidence: [],
   });
-  // Each start and stop of an edit opens a new session. A file read keeps
-  // the session it started in, and changes no draft of a later one. While a
-  // save runs, the page opens no other draft, so its answer lands on the
-  // draft that sent it.
+  // Each start and stop of an edit opens a new session. While a save runs,
+  // the page opens no other draft, so its answer lands on the draft that
+  // sent it.
   let session = 0;
   let saving = false;
   // The choices of an edit that no draft field holds yet: the framework, the
-  // unit search and the open units of the next row, the evidence kind of the
-  // next file, an alias being typed, the evidence lines that show their text,
-  // the text of each held file the edit read, and the line that Replace reads
-  // a file into. A redraw keeps them; a new edit starts them afresh.
+  // unit search and the open units of the next row, and an alias being
+  // typed. A redraw keeps them; a new edit starts them afresh.
   let pending = {};
   // The draft as the edit opened it, to tell a changed draft from one with
   // no change.
@@ -99,8 +88,7 @@
   // What the last change of "What it protects" removed, which Undo puts
   // back: the scope and the facts before the change, the facts it removed,
   // and the scope and facts after it. Undo lasts until the next edit of the
-  // scope or the facts; it leaves the name, the rows and the evidence as
-  // they are.
+  // scope or the facts; it leaves the name and the rows as they are.
   let removed = null;
   const undoKey = () => JSON.stringify([draft.scope, draft.facts]);
   const dropUndo = () => {
@@ -111,14 +99,11 @@
   const open = (control) => {
     session += 1;
     refuse("");
-    pending = { framework: OFFERED[0], find: "", open: new Set(), evidenceClass: PAGE.evidence_classes[0].id, alias: "",
-      shown: new Set(), texts: new Map(), replacing: null };
+    pending = { framework: OFFERED[0], find: "", open: new Set(), alias: "" };
     removed = null;
     stale = null;
     editing = control ? control.id : "new";
-    draft = control
-      ? JSON.parse(JSON.stringify({ ...control, evidence: control.evidence.map((file) => ({ ...file })) }))
-      : blank();
+    draft = control ? JSON.parse(JSON.stringify(control)) : blank();
     clean = JSON.stringify(draft);
     basis = JSON.parse(clean);
     show("controls-notice", "");
@@ -216,7 +201,7 @@
     // An alias added or removed draws the editor with no input event, so
     // the draw ends the Undo too.
     dropUndo();
-    return card(PROTECTS_TITLE, "1 of 4", named ? SCOPES[draft.scope.type].hint : null,
+    return card(PROTECTS_TITLE, "1 of 3", named ? SCOPES[draft.scope.type].hint : null,
       h("div", { class: "line" },
         h("div", {},
           h("select", { id: "scope-type", "aria-label": PROTECTS_TITLE, on: { change: (event) => {
@@ -395,9 +380,9 @@
     const { tree, count } = OFFERED.length ? unitTree(pending.framework) : { tree: null, count: "" };
     const unplaced = draft.scope.type === "application" || !draft.scope.type ? []
       : [...new Set(draft.rows.filter((row) => !units[row.framework]?.names_an_element).map((row) => frameworkName(row.framework)))];
-    return card("What it covers", required ? "3 of 4 · required" : "3 of 4 · optional", "Each row names one unit this Control covers. The analysis judges each row against the findings on its unit: it rules out a finding that the Control covers, and refuses a row that does not cover the finding.",
+    return card("What it covers", required ? "3 of 3 · required" : "3 of 3 · optional", "Each row names one unit this Control covers. A finding on that unit, on a part that this Control protects, goes to the section “Mitigation applied” of the report. A Control of the whole application protects every part. A row on a chapter or a section covers no finding.",
       required ? h("p", { class: "hint" }, draft.scope.type === "application"
-        ? "Add at least one unit. The analysis judges each one against its findings."
+        ? "Add at least one unit."
         : "Tick a protection above, or add at least one unit.") : null,
       h("ul", { class: "lines", id: "rows-list" }, ...draft.rows.map((row, index) => h("li", {},
         h("span", {}, unitText(row), " ", h("span", { class: "sub" }, `version ${row.version}`)),
@@ -422,138 +407,17 @@
       OFFERED.length ? h("div", { id: "unit-box" }, tree) : null);
   };
 
-  // The page reads an evidence file and keeps only its text, as Files does.
-  // The line keeps its place while the page reads the file. A failed read
-  // puts back `previous`, the line that a Replace read over, or drops the
-  // line where there was none. A Replace disables its button during the
-  // read, so focus waits on the line's Remove button and then goes back.
-  const readEvidence = async (file, entry, previous) => {
-    const own = draft;
-    const mine = session;
-    draw();
-    const lost = () => [document.body, el(`evidence-remove-${own.evidence.indexOf(entry)}`)].includes(document.activeElement);
-    if (previous && document.activeElement === document.body) el(`evidence-remove-${own.evidence.indexOf(entry)}`)?.focus();
-    const read = await textFile.decode(file, limits.max_evidence_bytes);
-    const at = own.evidence.indexOf(entry);
-    if (mine !== session || at < 0) return;
-    const refocus = previous && lost();
-    if (read.error) {
-      if (previous) own.evidence[at] = previous;
-      else own.evidence.splice(at, 1);
-      refuse(read.error);
-    } else {
-      refuse("");
-      own.evidence[at] = {
-        name: entry.name,
-        class: entry.class,
-        size_bytes: new TextEncoder().encode(read.text).length,
-        text: read.text,
-      };
-    }
-    draw();
-    if (refocus) el(`evidence-replace-${at}`)?.focus();
-  };
-  const evidenceUrl = (file) => `/workspace/controls/${encodeURIComponent(editing)}/evidence/${encodeURIComponent(file.id)}`;
-  // View shows a file's text under its line. A new file shows its own text;
-  // a held file's text comes from the service once for each edit.
-  const view = async (file) => {
-    if (pending.shown.delete(file)) {
-      drawEditor();
-      return;
-    }
-    pending.shown.add(file);
-    drawEditor();
-    if (!file.id || pending.texts.has(file.id)) return;
-    const mine = session;
-    let text = null;
-    try {
-      const sent = await fetch(evidenceUrl(file));
-      if (mine !== session) return;
-      if (sent.ok) text = await sent.text();
-      else refuse(await messageOf(sent, "The service could not read this file. Try View again."));
-    } catch {
-      if (mine === session) refuse("The connection was interrupted. Try View again.");
-    }
-    if (mine !== session) return;
-    if (text === null) pending.shown.delete(file);
-    else pending.texts.set(file.id, text);
-    drawEditor();
-  };
-  const evidenceLine = (file, index) => {
-    const text = file.id ? pending.texts.get(file.id) : file.text;
-    const shown = pending.shown.has(file);
-    return h("li", {},
-      h("span", {}, h("b", {}, file.name), file.reading ? " · Reading…" : ` · ${textFile.size(file.size_bytes)}`),
-      h("span", { class: "line-actions" },
-        h("select", { id: `evidence-class-${index}`, "aria-label": `Kind of evidence of ${file.name}`, disabled: Boolean(file.reading),
-          on: { change: (event) => { file.class = event.target.value; drawEditor(); } } },
-        ...PAGE.evidence_classes.map((row) => h("option", { value: row.id, selected: row.id === file.class }, row.label))),
-        file.reading ? null : h("button", { type: "button", class: "quiet", id: `evidence-view-${index}`, "aria-expanded": String(shown),
-          "aria-controls": shown ? `evidence-text-${index}` : null, "aria-label": `${shown ? "Hide" : "View"} the file ${file.name}`,
-          on: { click: () => view(file) } }, shown ? "Hide" : "View"),
-        file.id ? h("a", { class: "button quiet", id: `evidence-download-${index}`, href: evidenceUrl(file),
-          "aria-label": `Download the file ${file.name}` }, "Download") : null,
-        h("button", { type: "button", class: "quiet", id: `evidence-replace-${index}`, disabled: Boolean(file.reading),
-          "aria-label": `Replace the file ${file.name}`, on: { click: () => {
-            pending.replacing = file;
-            el("evidence-replace-file").click();
-          } } }, "Replace"),
-        remove(draft.evidence, index, `the file ${file.name}`, "evidence", "evidence-class")),
-      shown ? h("pre", { class: "evidence-text", id: `evidence-text-${index}` }, text ?? "Loading…") : null);
-  };
-  const evidenceCard = () => {
-    const classPick = h("select", { id: "evidence-class", on: { change: (event) => { pending.evidenceClass = event.target.value; } } },
-      ...PAGE.evidence_classes.map((row) => h("option", { value: row.id, selected: row.id === pending.evidenceClass }, row.label)));
-    const fileInput = h("input", { type: "file", id: "evidence-file", on: { change: (event) => {
-      const [file] = event.target.files;
-      event.target.value = "";
-      if (!file) return;
-      if (draft.evidence.length >= limits.max_evidence) {
-        refuse(PAGE.at_limit.evidence);
-        return;
-      }
-      const entry = { name: file.name.slice(0, limits.name_chars), class: classPick.value, reading: true };
-      draft.evidence.push(entry);
-      readEvidence(file, entry, null);
-    } } });
-    // Replace reads a new file into the line it was clicked on, and keeps the
-    // line's kind.
-    const replaceInput = h("input", { type: "file", id: "evidence-replace-file", hidden: true, on: { change: (event) => {
-      const [file] = event.target.files;
-      event.target.value = "";
-      const previous = pending.replacing;
-      pending.replacing = null;
-      const at = draft.evidence.indexOf(previous);
-      if (!file || at < 0) return;
-      const entry = { name: file.name.slice(0, limits.name_chars), class: previous.class, reading: true };
-      draft.evidence[at] = entry;
-      readEvidence(file, entry, previous);
-    } } });
-    return card("Evidence", "4 of 4 · optional", "A file that shows the protection, as plain text. The analysis shows it beside the rows above, quotes it beside a ruling and never reads it as a description. With no row, a file has no effect. View shows a file's text, Download saves a saved file, and Replace reads a new file into the line. Each change takes effect when you save the Control.",
-      h("p", { class: "hint", id: "evidence-note" }, "Remove each password, key and token from a file before you add it. The service refuses a file that looks like it holds one, but it does not find every form. A credential that it does not find is saved with the file."),
-      h("ul", { class: "lines", id: "evidence-list" }, ...draft.evidence.map(evidenceLine)),
-      replaceInput,
-      h("div", { class: "add-line" },
-        h("div", {}, h("label", { class: "field-label", for: "evidence-class" }, "Kind of evidence"), classPick),
-        h("div", {}, h("label", { class: "field-label", for: "evidence-file" }, "File"), fileInput),
-        h("span", {})));
-  };
-
-  // What a save sends: the document, each held file by its ID and its kind,
-  // and each new file with its text. An edit names the `updated_at` it read.
+  // What a save sends: the document. An edit names the `updated_at` it read.
   const saveBody = () => ({
     name: draft.name,
     scope: draft.scope.type === "application" ? { type: "application" } : draft.scope,
     facts: draft.facts.map((fact) => (fact.facets ? { key: fact.key, facets: fact.facets } : { key: fact.key, value: fact.value.trim() })),
     rows: draft.rows,
-    evidence: draft.evidence.map((file) => (file.id ? { id: file.id, class: file.class } : { name: file.name, class: file.class, text: file.text })),
     ...(editing === "new" ? {} : { updated_at: draft.updated_at }),
   });
-  const reading = () => draft.evidence.some((file) => file.reading);
-  const WAIT_TEXT = "Save waits for the file read to end.";
   // Whether the save succeeded.
   const save = async () => {
-    if (saving || reading()) return false;
+    if (saving) return false;
     if (!draft.scope.type) {
       refuse("Choose what the Control protects.");
       el("scope-type").focus();
@@ -607,13 +471,12 @@
     return true;
   };
   // What a Control holds, field by field, as the stale notice shows it.
-  // The table's cells use the same texts for facts and evidence.
+  // The table's cells use the same text for facts.
   const FIELDS = [
     ["Name", (control) => control.name],
     [PROTECTS_TITLE, (control) => scopeText(control.scope_phrase) + (control.scope.aliases.length ? ` (aliases: ${control.scope.aliases.join(", ")})` : "")],
     [DOES_TITLE, (control) => factTexts(control).join("; ") || "None"],
     ["Rows", rowList],
-    ["Evidence", evidenceText],
   ];
   // The notice of a stale save: each field of the saved version that differs
   // from the version the draft started from, and the two ways on.
@@ -626,30 +489,17 @@
         : h("p", {}, "The saved version holds the same values as the version your changes started from."),
       h("div", { class: "dialog-actions" },
         h("button", { type: "button", id: "stale-open", on: { click: () => open(stale) } }, "Open the saved version"),
-        h("button", { type: "button", id: "stale-keep", class: "primary", disabled: reading(), on: { click: keepDraft } }, "Keep my changes")));
+        h("button", { type: "button", id: "stale-keep", class: "primary", on: { click: keepDraft } }, "Keep my changes")));
   };
   // Keep my changes: the draft takes the saved version's time, so the next
-  // save replaces that version. A held file that the saved version no longer
-  // holds leaves the draft, because no save can keep it. A file that the
-  // other save added joins the draft, because a save deletes each file it
-  // does not list.
+  // save replaces that version.
   const keepDraft = () => {
-    const held = new Set(stale.evidence.map((file) => file.id));
-    const known = new Set(basis.evidence.map((file) => file.id));
-    const gone = draft.evidence.filter((file) => file.id && !held.has(file.id));
-    const added = stale.evidence.filter((file) => !known.has(file.id));
-    draft.evidence = [...draft.evidence.filter((file) => !gone.includes(file)), ...added.map((file) => ({ ...file }))];
     draft.updated_at = stale.updated_at;
     basis = JSON.parse(JSON.stringify(stale));
     stale = null;
     refuse("");
     drawEditor();
-    const names = (files) => files.map((file) => `“${file.name}”`).join(", ");
-    show("controls-notice", [
-      "Save to replace the saved version with your changes.",
-      gone.length ? `The saved version no longer holds ${names(gone)}, so your changes leave ${gone.length === 1 ? "it" : "them"} out.` : "",
-      added.length ? `The saved version also holds ${names(added)}, so your changes keep ${added.length === 1 ? "it" : "them"}.` : "",
-    ].filter(Boolean).join(" "));
+    show("controls-notice", "Save to replace the saved version with your changes.");
     el("save-control").focus();
   };
   const editor = () => h("fieldset", { class: "editor", disabled: saving },
@@ -657,14 +507,14 @@
     h("div", {}, h("label", { class: "field-label", for: "control-name" }, "Name"),
       h("input", { type: "text", id: "control-name", maxlength: limits.name_chars, value: draft.name,
         on: { input: (event) => { draft.name = event.target.value; } } })),
-    scopeCard(), factCard(), rowCard(), evidenceCard(),
+    scopeCard(), factCard(), rowCard(),
     stale ? staleNote() : null,
     editorProblem,
     h("div", { class: "dialog-actions" },
       h("span", { id: "editor-status", class: "hint", role: "status" },
-        saving ? `Saving “${draft.name}”…` : reading() ? WAIT_TEXT : ""),
+        saving ? `Saving “${draft.name}”…` : ""),
       h("button", { type: "button", id: "cancel-control", on: { click: stopEdit } }, "Cancel"),
-      h("button", { type: "button", id: "save-control", class: "primary", disabled: reading(), on: { click: save } }, "Save Control")));
+      h("button", { type: "button", id: "save-control", class: "primary", on: { click: save } }, "Save Control")));
 
   // ---- The table ----------------------------------------------------------
   el("controls-kind").append(...PAGE.scope_types.map((row) => h("option", { value: row.type }, row.label)));
@@ -675,7 +525,7 @@
     const kind = el("controls-kind").value;
     const framework = el("controls-framework").value;
     const shown = controls.filter((control) =>
-      [control.name, scopeText(control.scope_phrase), ...control.scope.aliases, ...control.rows.map(unitText), ...control.rows.map((row) => row.framework), ...control.evidence.map((file) => file.name)]
+      [control.name, scopeText(control.scope_phrase), ...control.scope.aliases, ...control.rows.map(unitText), ...control.rows.map((row) => row.framework)]
         .some((value) => value.toLocaleLowerCase().includes(text))
       && (!kind || control.scope.type === kind)
       && (!framework || control.rows.some((row) => row.framework === framework)));
@@ -697,12 +547,10 @@
           on: { toggle: (event) => { if (event.target.open) detailed.add(control.id); else detailed.delete(control.id); } } },
         h("summary", { id: `more-${control.id}`, "aria-label": `Details of ${control.name}` }, "Details"),
         h("dl", {},
-          h("dt", {}, "Covers"), h("dd", {}, rowList(control)),
-          h("dt", {}, "Evidence"), h("dd", {}, evidenceText(control))))),
+          h("dt", {}, "Covers"), h("dd", {}, rowList(control))))),
       h("td", { class: "wide-only" }, scopeText(control.scope_phrase)),
       h("td", { class: "wide-only" }, h("div", { class: "chips" }, ...control.rows.map((one) => h("span", { class: `chip tint-${FRAMEWORKS.indexOf(one.framework) % 3}`, title: unitText(one) },
         unitRef(one))))),
-      h("td", { class: "wide-only" }, evidenceText(control)),
       h("td", {}, h("time", { datetime: control.updated_at }, day(control.updated_at))),
       h("td", {}, h("div", { class: "row-actions" },
         h("button", { type: "button", id: `edit-${control.id}`, disabled: saving, "aria-label": `Edit ${control.name}`, on: { click: () => startEdit(control) } }, "Edit"),
@@ -718,16 +566,11 @@
   };
   // The editor draws again after a change in it. The table draws on its
   // own, so a filter, a sort or a row tick leaves the editor as it is.
-  // "Save and open" waits for a file read, as Save does.
-  const drawEditor = () => {
-    redraw(el("editor"), draft ? [editor()] : []);
-    el("leave-save").disabled = Boolean(draft) && reading();
-    show("leave-wait", el("leave-save").disabled ? WAIT_TEXT : "");
-  };
+  const drawEditor = () => redraw(el("editor"), draft ? [editor()] : []);
   const drawTable = () => {
     el("controls-count").textContent = `${controls.length} of ${counted(limits.max_controls, "Control", "Controls")}`;
     el("new-control").disabled = saving || atLimit() || editing === "new";
-    show("controls-full", atLimit() ? textFile.refusals.at_limit : "");
+    show("controls-full", atLimit() ? PAGE.at_limit.controls : "");
     const shown = shownControls();
     const picked = controls.filter((control) => chosen.has(control.id));
     const selectShown = el("select-shown");

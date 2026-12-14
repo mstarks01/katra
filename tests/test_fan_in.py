@@ -257,8 +257,6 @@ class TestJoinDrafts:
                 repaired=(),
                 unverified=(),
                 assertions=None,
-                package=PACKAGES["stride"],
-                controls=(),
                 model=valid_model(),
             )
         }
@@ -875,8 +873,6 @@ class TestQuoteVerification:
             only=None,
             unverified=(),
             assertions=None,
-            package=PACKAGES["stride"],
-            controls=(),
             model=valid_model(),
         )
 
@@ -893,8 +889,6 @@ class TestQuoteVerification:
             repaired=(),
             unverified=(),
             assertions=None,
-            package=PACKAGES["stride"],
-            controls=(),
             model=valid_model(),
         )
         assert "repaired_quotes" not in plain
@@ -920,8 +914,6 @@ class TestQuoteVerification:
             only=None,
             repaired=(),
             assertions=None,
-            package=PACKAGES["stride"],
-            controls=(),
             model=valid_model(),
         )
         assert [entry["text"] for entry in view["unverified_quotes"]] == [
@@ -935,8 +927,6 @@ class TestQuoteVerification:
             repaired=(),
             unverified=(),
             assertions=None,
-            package=PACKAGES["stride"],
-            controls=(),
             model=valid_model(),
         )
         assert "unverified_quotes" not in plain

@@ -316,12 +316,10 @@
   .controls-table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
   .controls-table th, .controls-table td { text-align: left; vertical-align: top; padding: 8px; border-bottom: 1px solid var(--hairline); overflow-wrap: anywhere; }
   .controls-table .tag { font-size: 0.78rem; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--hairline); }
-  .controls-table .ruling-heading { margin: 6px 0 2px; font-weight: 600; font-size: 0.86rem; }
-  .controls-table .ruling-list { margin: 0; padding-left: 18px; }
+  .controls-table .finding-list { margin: 0; padding-left: 18px; }
   .controls-summary { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; margin: 8px 0 12px; padding: 8px 10px; border: 1px solid var(--hairline); border-radius: 8px; font-size: 0.9rem; }
   .controls-summary dt { font-weight: 600; }
   .controls-summary dd { margin: 0; }
-  .controls-table blockquote.excerpt { margin: 4px 0; padding: 4px 10px; border-left: 3px solid var(--hairline); white-space: pre-wrap; font-family: ui-monospace, monospace; font-size: 0.82rem; }
   .exporting #about-view, .exporting #export-questions { border-top: 1px solid var(--hairline);
     margin-top: 32px; padding-top: 8px; }
   .export-question { margin: 0 0 12px; break-inside: avoid; }
@@ -435,10 +433,12 @@
      report JSON, every `<` escaped, before serving this page. -->
 <script type="application/json" id="report" nonce="__CSP_NONCE__"><!--report--></script>
 <!-- The Controls section: each Control the job copied, from the job's copy
-     and the report's rulings (ADR 0127). -->
+     and the report's mitigating rows (ADR 0172). The mitigation island holds
+     the heading of the section of findings a Control row covers, and the
+     words that name each row that covers each one. -->
 <script type="application/json" id="controls" nonce="__CSP_NONCE__"><!--controls--></script>
 <script type="application/json" id="controls_summary" nonce="__CSP_NONCE__"><!--controls_summary--></script>
-<script type="application/json" id="ruling_lists" nonce="__CSP_NONCE__"><!--ruling_lists--></script>
+<script type="application/json" id="mitigation" nonce="__CSP_NONCE__"><!--mitigation--></script>
 <script type="application/json" id="report_marks" nonce="__CSP_NONCE__"><!--report_marks--></script>
 
 <!-- The units each framework answers for, with each one's own text, joined by

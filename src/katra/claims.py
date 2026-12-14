@@ -115,21 +115,19 @@ VerdictStatus = Literal["confirmed", "needs-info", "rejected"]
 # argument does not follow even if every open fact it depends on holds, so the
 # draft fails and the unit stays open: a package answering in units lists it
 # as ``not-raised``.
-# ``control`` is the third check: a row of an applied Control covers the
-# draft's unit, as the owner states it, and it rules on the unit (ADR 0126).
 # The vocabulary describes the check rather than what the check was about, so
 # it answers for a package nobody has written.
-RejectionStep = Literal["evidence", "reasoning", "lane", "duplicate", "control"]
+RejectionStep = Literal["evidence", "reasoning", "lane", "duplicate"]
 
 #: The steps whose rejection rules on the unit a draft names.
 #: :meth:`RuledClaim.rules_on_unit` reads them, and the report page words each.
-UnitRuling = Literal["evidence", "control"]
+UnitRuling = Literal["evidence"]
 
 # The steps a critic may fail a draft on. ``duplicate`` is not among them: the
 # critic rules every draft on its own, because every duplicate rejection on
 # record dropped a different finding (QA-2026-10-03-02-E3). It stays in
 # :data:`RejectionStep` because archived reports carry it and are re-scored.
-CriticStep = Literal["evidence", "reasoning", "lane", "control"]
+CriticStep = Literal["evidence", "reasoning", "lane"]
 
 #: How a person reads each verdict status: the label of a finding on the
 #: report page and in the Markdown export.
@@ -165,7 +163,6 @@ REJECTION_MEANINGS: Mapping[RejectionStep, str] = MappingProxyType(
         ),
         "lane": "it was filed under a category or chapter it does not belong to",
         "duplicate": "it repeats another finding",
-        "control": "the owner states that a Control covers its unit",
     }
 )
 
@@ -827,26 +824,21 @@ def rests_on(refs: Sequence[UnknownRef]) -> str:
     return reason
 
 
-#: The bound on a Control ID and a unit ID that a ruling copies. The review
-#: seam checks each against the rows the draft was shown, so the bound is the
-#: only check here.
+#: The bound on a Control ID and a unit ID that a mitigating row names.
 CONTROL_REF_MAX_CHARS = 64
 
 
-class ControlRowRef(BaseModel):
-    """One row of an applied Control: the Control's ID and the row's unit."""
+class MitigatingRow(BaseModel):
+    """One row of an applied Control that covers one finding of a block
+    (ADR 0172): the finding's claim ID, the Control's ID and the row's unit.
+    :func:`~katra.job_controls.covering_rows` is the one reader of which
+    rows cover a finding."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
+    claim_id: str = Field(min_length=1, max_length=CLAIM_ID_MAX_CHARS)
     control: str = Field(max_length=CONTROL_REF_MAX_CHARS)
     unit: str = Field(max_length=CONTROL_REF_MAX_CHARS)
-
-
-class RefusedControl(ControlRowRef):
-    """A row the critic was shown on a draft and that does not cover it, with
-    why. Prose, because the judgement is the critic's (ADR 0126)."""
-
-    reason: str = Field(min_length=1, max_length=REASON_MAX_CHARS)
 
 
 class VerdictFields(BaseModel):
@@ -873,11 +865,6 @@ class VerdictFields(BaseModel):
     #: grounds. A dismissal is a claim somebody can check (#894).
     immaterial_unknowns: list[UnknownRef] = Field(default_factory=list)
     rejected_because: RejectionStep | None = None
-    #: The row that covers the draft, exactly where ``rejected_because`` is
-    #: ``control``. The reason quotes the sentence that covers it.
-    control_row: ControlRowRef | None = None
-    #: Each row the draft was shown that does not cover it.
-    refused_controls: list[RefusedControl] = Field(default_factory=list)
 
     def dismissed_refs(self) -> frozenset[UnknownKey]:
         """``immaterial_unknowns`` as the keys it names, by :attr:`UnknownRef.key`.
@@ -994,11 +981,6 @@ class Verdict(VerdictFields):
             raise ValueError(
                 f"rejected_because is only meaningful for rejected verdicts,"
                 f" not {self.status!r}"
-            )
-        if (self.rejected_because == "control") != (self.control_row is not None):
-            raise ValueError(
-                "a control_row is required on a control rejection, and on no"
-                " other verdict"
             )
         return self
 
@@ -1127,9 +1109,9 @@ class Claim(BaseModel):
         rather than a constant so that the answer changes when the service
         accepts a second kind of input, with no edit to any package.
 
-        ``covered`` is each unit a row of an applied Control covers. A proposal
-        on one is kept whatever kind it names, so the critic judges it against
-        the row (ADR 0126).
+        ``covered`` is each unit a row of an applied Control names. A proposal
+        on one is kept whatever kind it names, so a finding on it can reach the
+        coverage rule (ADR 0172).
 
         ``catalog`` is the job's evidence catalog, which the proposals' evidence
         references name, so a package can read the kind of each ground cited.
@@ -1455,7 +1437,7 @@ class RuledClaim(Claim):
     def rules_on_unit(self) -> bool:
         """Whether this ruling says something about the unit the claim names.
 
-        A rejection has five causes and two of them are rulings. Rejected
+        A rejection has four causes and one of them is a ruling. Rejected
         for ``evidence``, the critic says the unit does not apply to a system of
         this shape, which is an answer. Rejected for ``reasoning``, the critic
         says the *draft's argument* does not hold — it asserted or inferred what
@@ -1463,9 +1445,7 @@ class RuledClaim(Claim):
         open (#659). Rejected for ``lane`` or ``duplicate``, the critic says the
         draft was in the wrong place or was a second copy, and again says
         nothing about the unit. All three leave it unruled, exactly as if no
-        lane had drafted it. Rejected for ``control``, the critic says a row of
-        an applied Control covers the unit, as the owner states it, which is a
-        ruling (ADR 0126). A rejection with no cause, from a report read back,
+        lane had drafted it. A rejection with no cause, from a report read back,
         carries ``None`` and reads as a ruling.
 
         **One reader.** The scope builder that decides which units a block
@@ -2220,12 +2200,6 @@ UNNAMED_CLAIM = "(unnamed)"
 #: * ``verdict-shape`` — a verdict's fields cannot make a coherent verdict;
 #: * ``unresolved-unknown`` — a ``needs-info`` names an element or attribute
 #:   the model does not hold, or names nothing at all;
-#: * ``control-row`` — a ruling names a Control row the draft was not shown,
-#:   names a ``control_row`` on a step other than ``control``, is rejected for
-#:   ``control`` and names no ``control_row``, is rejected for ``control`` with
-#:   a reason that quotes neither the Control's name nor a line of its
-#:   evidence or that carries more than ``MAX_QUOTATIONS`` quotations, or
-#:   leaves a shown row unanswered (ADR 0126);
 #: * ``refused-text`` — a string of a ruling holds a character or an address
 #:   that the free-text rule refuses (:func:`~katra.free_text.free_text_fault`);
 #: * ``unbriefed-change`` — the re-ask changed a ruling no problem named, and
@@ -2247,7 +2221,6 @@ UnreconciledKind = Literal[
     "duplicate-on-unit",
     "verdict-shape",
     "unresolved-unknown",
-    "control-row",
     "refused-text",
     "unbriefed-change",
 ]
@@ -2648,12 +2621,12 @@ class ScopeEntry(BaseModel):
 
 
 class ReturnedClaim(BaseModel):
-    """A claim the critic kept against every Control row it was shown, whose
-    unit went back to the deferred set (ADR 0126).
+    """A claim on a unit that only a Control row kept from the deferred set,
+    which the critic kept and no row covers, so its unit went back to the
+    deferred set (ADR 0172).
 
     The job carries no evidence of the kind the unit needs, so the claim
-    leaves the block and the unit is listed ``needs-other-evidence``. The
-    critic's refusals of the rows stay here, so each row keeps its rulings.
+    leaves the block and the unit is listed ``needs-other-evidence``.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -2661,7 +2634,6 @@ class ReturnedClaim(BaseModel):
     claim_id: str = Field(min_length=1, max_length=CLAIM_ID_MAX_CHARS)
     unit: str = Field(min_length=1, max_length=300)
     needs: str = Field(min_length=1, max_length=100)
-    refused_controls: list[RefusedControl] = Field(default_factory=list)
 
 
 class DecidingFact(BaseModel):
@@ -2900,6 +2872,10 @@ class FrameworkAnalysis(BaseModel):
     # the whole of this rule; it is stated in both places because either one
     # alone would lose it.
     claims: list[SerializeAsAny[RuledClaim]] = Field(default_factory=list)
+    #: Each finding the critic kept that a row of an applied Control covers
+    #: (ADR 0172). It sits in no other array, and the report lists it only in
+    #: the section that says the owner states a mitigation.
+    mitigated_claims: list[SerializeAsAny[RuledClaim]] = Field(default_factory=list)
     rejected_claims: list[SerializeAsAny[RuledClaim]] = Field(default_factory=list)
     scope: list[ScopeEntry] = Field(default_factory=list)
     #: Whether each selected unit applies here, from the framework's rule over
@@ -2923,11 +2899,15 @@ class FrameworkAnalysis(BaseModel):
     unresolved_evidence: list[UnresolvedEvidence] = Field(default_factory=list)
     unknown_claim_identities: list[UnknownClaimIdentity] = Field(default_factory=list)
     dropped_claims: list[DroppedClaim] = Field(default_factory=list)
-    #: Each claim the critic kept against every Control row, whose unit went
-    #: back to the deferred set with the row refusals of its ruling.
+    #: Each claim the critic kept on a unit that only a Control row kept from
+    #: the deferred set, where no row covers it, so its unit went back to the
+    #: deferred set.
     returned_claims: list[ReturnedClaim] = Field(default_factory=list)
-    #: Which Sources each claim of ``claims`` and ``rejected_claims`` rests
-    #: on, in that order (:func:`~katra.report_marks.claim_sources`).
+    #: Each row that covers a claim of ``mitigated_claims``, at least one for
+    #: each such claim (:func:`~katra.job_controls.covering_rows`).
+    mitigating_rows: list[MitigatingRow] = Field(default_factory=list)
+    #: Which Sources each claim of :meth:`all_claims` rests on, in that
+    #: order (:func:`~katra.report_marks.claim_sources`).
     #: ``None`` on a block that no assembly built: a report written before
     #: schema 4.2, or a stub's block.
     claim_sources: list[ClaimSources] | None = None
@@ -3028,8 +3008,9 @@ class FrameworkAnalysis(BaseModel):
         )
 
     def all_claims(self) -> tuple[RuledClaim, ...]:
-        """Both arrays, for the checks that do not care which one a claim is in."""
-        return (*self.claims, *self.rejected_claims)
+        """The three arrays, for the checks that do not care which one a
+        claim is in."""
+        return (*self.claims, *self.mitigated_claims, *self.rejected_claims)
 
     def re_ask_kinds(self, claim_id: str) -> tuple[UnreconciledKind, ...]:
         """Which problems the bounded re-ask met for one claim.
@@ -3163,6 +3144,7 @@ class FrameworkAnalysis(BaseModel):
         """
         return [
             *self._verdict_placement_issues(),
+            *self._mitigation_issues(),
             *self._reference_issues(known_element_ids),
             *self._identity_issues(),
             *self._repaired_mark_issues(),
@@ -3190,7 +3172,30 @@ class FrameworkAnalysis(BaseModel):
             for claim in self.rejected_claims
             if claim.verdict.status != "rejected"
         ]
+        issues += [
+            f"claim {claim.id!r} has a rejected verdict but sits in"
+            " mitigated_claims; it belongs in rejected_claims"
+            for claim in self.mitigated_claims
+            if claim.verdict.status == "rejected"
+        ]
         return issues
+
+    def _mitigation_issues(self) -> list[str]:
+        """Each mitigated claim has a mitigating row, and each row names a
+        mitigated claim."""
+        mitigated = {claim.id for claim in self.mitigated_claims}
+        named = {row.claim_id for row in self.mitigating_rows}
+        return [
+            *(
+                f"mitigated claim {claim_id!r} has no mitigating row"
+                for claim_id in sorted(mitigated - named)
+            ),
+            *(
+                f"mitigating row names claim {claim_id!r}, which is not in"
+                f" the mitigated claims of the {self.framework} analysis"
+                for claim_id in sorted(named - mitigated)
+            ),
+        ]
 
     def _reference_issues(self, known_element_ids: Collection[str]) -> list[str]:
         """Every element ID this block names resolves in the shared model.
@@ -3244,7 +3249,7 @@ class FrameworkAnalysis(BaseModel):
         wrong block, and the pair is exactly what a reader uses to interpret the
         ID beside it.
 
-        A returned claim left the block's two arrays (ADR 0126), so its ID is
+        A returned claim left the block's arrays (ADR 0172), so its ID is
         counted with theirs: one claim sits in one list, once.
         """
         issues = [

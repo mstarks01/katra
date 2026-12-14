@@ -175,8 +175,8 @@ def fan_in(
     ``ruled_in`` is each unit the package's rules say applies, against the
     reason; a draft that rules one of them out is refused, because the rule is
     the one answer to whether a unit applies (#1291). ``covered`` is each
-    unit a row of an applied Control covers, which the package keeps from the
-    deferred set (ADR 0126).
+    unit a row of an applied Control names, which the package keeps from the
+    deferred set (:func:`~katra.job_controls.covered_units`).
 
     Raises :class:`DraftJoinError` when a lane emitted more than
     :data:`~katra.claims.MAX_CLAIMS_PER_BATCH` proposals. This is
@@ -237,7 +237,7 @@ def fan_in(
         if not any(proposal is held for held in kept)
     ]
     # The package says which units a row kept by its answer with no row, so
-    # a draft the critic keeps against every row can go back (ADR 0126).
+    # a kept draft that no row covers can go back (ADR 0172).
     undeferred: dict[str, str] = {}
     if covered:
         for lane in batches:
@@ -360,12 +360,13 @@ def returned_to_deferred(
 ) -> Returned:
     """Each unit a Control row alone kept from the deferred set, back in the
     deferred set with its kind, where a claim on it is kept or is rejected at
-    a step that does not rule on the unit (ADR 0126).
+    a step that does not rule on the unit (ADR 0172).
 
-    The job carries no evidence of the kind such a unit needs. A claim the
-    critic kept refused every row it was shown, so it leaves ``claims`` as a
-    :class:`ReturnedClaim` with those refusals. A claim rejected at a step that
-    does not rule on the unit stays in the rejected array.
+    The job carries no evidence of the kind such a unit needs. ``claims``
+    holds the kept claims that no row covers
+    (:func:`~katra.job_controls.mitigated`), so a kept claim on such a unit
+    leaves ``claims`` as a :class:`ReturnedClaim`. A claim rejected at a step
+    that does not rule on the unit stays in the rejected array.
     """
     back: dict[str, str] = {}
     for claim in (*claims, *rejected):
@@ -378,7 +379,6 @@ def returned_to_deferred(
             claim_id=claim.id,
             unit=unit,
             needs=back[unit],
-            refused_controls=claim.verdict.refused_controls,
         )
         for claim in claims
         if (unit := record.unit_of(claim)) in back

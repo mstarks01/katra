@@ -15,7 +15,8 @@
 - **Amended by**: [ADR 0124](0124-a-control-s-scope-matches-by-element-id-and-the-owner-confirms-it.md)
   and [ADR 0125](0125-a-control-fills-only-an-open-fact.md), on when the owner
   confirms a match; [ADR 0126](0126-the-critic-judges-each-control-row-in-a-control-step.md),
-  on the excerpt ground
+  on the excerpt ground; [ADR 0172](0172-a-ticked-control-row-is-true-and-code-decides-coverage.md), which makes a
+  ticked row true and lets code decide coverage, and removes the documents
 
 ## Context
 
@@ -31,6 +32,11 @@ reads a class set `config`, `code`, `people` in `needs_evidence`, and the #484
 research note names a second job input beside Sources for repository evidence.
 
 ## Decision
+
+> **Amended by [ADR 0172](0172-a-ticked-control-row-is-true-and-code-decides-coverage.md).** A ticked row is true as the owner
+> states it. Code decides which finding a row covers, on the finest unit and
+> in the Control's scope, and the critic judges no row. A Control holds no
+> document.
 
 **A Control acts in two places, and never hides a finding on a word.** Before
 the lanes, it writes facts through the one writer `answered_model`, as an

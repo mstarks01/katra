@@ -32,7 +32,7 @@ from katra.critic_round import (
     critic_request,
     rulings_of,
 )
-from katra.frameworks import PACKAGES, schemas_for
+from katra.frameworks import schemas_for
 from katra.graph import (
     FRAMEWORK_RENDERED_ARTIFACTS,
     STATE_BOUNDARY_CROSSINGS,
@@ -59,7 +59,6 @@ def round_over(*drafts, marks: AnalysisMarks = NO_MARKS) -> CriticRound:
         list(drafts),
         marks,
         None,
-        (),
         quotes_checked=True,
         ruled_in=(),
     )
@@ -158,8 +157,6 @@ class TestTheFirstLook:
             repaired=(),
             unverified=(),
             assertions=None,
-            package=PACKAGES["stride"],
-            controls=(),
             model=valid_model(),
         )
 
@@ -379,7 +376,6 @@ def test_the_round_holds_the_rulings_to_the_units_its_rule_applies():
         [draft],
         AnalysisMarks(),
         None,
-        (),
         quotes_checked=True,
         ruled_in={"V6.2.1"},
     )

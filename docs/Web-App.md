@@ -253,33 +253,34 @@ page to the section and the open rows you had. A print from the browser prints
 the same export. A print leaves out the sidebar, the tabs and the buttons, and
 it always uses the light colours.
 
+Each framework of a report lists each finding that a ticked Control row covers
+in its own group, **Mitigation applied**, and in no other findings list. Code
+decides which finding a row covers, with no model call: the row names the
+finding's unit at the finest grain (one ASVS requirement, one STRIDE category),
+and the Control's scope names an element or a trust boundary of the finding,
+or is the whole application. Each finding in the group names each Control row
+that covers it. The service verifies no Control. The Markdown export lists the
+group under the same heading, and the CSV export names each covering row in
+the `controls` cell of the finding.
+
 **Controls**, under the findings of a job that copied a Control, starts with
 three count lines, one for each stage: the match, the facts and the rows, such
-as "Rows: 2 applied, 1 refused." The Rows line counts every row of the section,
-the rows of a Control that was left out too. Such a row shows `no-finding`, or
-`left-out` where it names another version. The Markdown export shows the same
-lines. Then one table holds each Control: what it matched, the facts it wrote,
-each with the meaning of its state (`written`, `changed` or `stated`), and its
-rows of the frameworks the job ran, each with the outcome `applied`,
-`partly-applied`, `refused`, `not-reached`, `no-finding` or `left-out`. A row
-is `partly-applied` when the critic applied it to some findings and refused it
-for others. A row is `not-reached` when no finding on its unit reached the
-critic with the row, and a finding on its unit names no part that the Control's
-scope holds. A row is `left-out` when it names another version of its framework
-than the version the analysis ran, so the job never showed it to the critic;
-its sentence names both versions. The summary of a row counts its rulings, such
-as "Ruled out: 1 · Refused: 1". A row opens to two lists: "Ruled out" holds
-each finding that the row ruled out, and "Refused" holds each finding for which
-the critic refused the row. A refusal says nothing more of the finding: another
-Control's row can rule it out. Each entry gives the claim ID and the critic's
-reason. The Markdown export labels each ruling with the same list names. Each
-row line of the export also gives the row's version, the same counts and the
-same sentence as the page. The row also shows each line of the evidence that
-the quotation of an applied ruling quotes, by file, class and line, and one
-sentence that says what the outcome means. The match, or the reason that the
-job left a Control out, shows as a sentence from the service. The section reads
-the job's copy and the report's rulings, so a later edit of a Control changes
-nothing here.
+as "Rows: 1 mitigates, 1 no finding." The Rows line counts every row of the
+section, the rows of a Control that was left out too. Such a row shows
+`no-finding`, or `left-out` where it names another version. The Markdown
+export shows the same lines. Then one table holds each Control: what it
+matched, the facts it wrote, each with the meaning of its state (`written`,
+`changed` or `stated`), and its rows of the frameworks the job ran, each with
+the outcome `mitigates`, `not-reached`, `wider-unit`, `no-finding` or
+`left-out`. A row `mitigates` when it covers a finding, and it opens to the
+claim ID of each one. A row is `not-reached` when a finding sits on its unit
+and the Control's scope names no part of it. A row is `wider-unit` when it
+names an ASVS chapter or section, which covers no finding. A row is
+`left-out` when it names another version of its framework than the version
+the analysis ran; its sentence names both versions. The match, or the reason
+that the job left a Control out, shows as a sentence from the service. The
+section reads the job's copy and the report's mitigating rows, so a later
+edit of a Control changes nothing here.
 
 The download icon at the end of the tab row opens a menu of **Download as
 Markdown**, **Download as JSON** and **Download as CSV**. They send
@@ -626,18 +627,17 @@ it.
 - **The list.** The page has the Analyses page's shape: a "Find a Control"
   search box, a "Protects" filter and a "Framework" filter, a select column
   with "Delete selected", and a table of the name, what it protects, what it
-  covers, the evidence and the last update. The Name and Updated columns
+  covers and the last update. The Name and Updated columns
   sort. The facts a Control states show on a line under its name. A line
   above the table gives the count against `max_controls`, such as "4 of 50
   Controls", and "Create a Control" is disabled at the limit. On a screen 640 px
   wide or less, each row keeps its select box, its name and facts, what it
   protects, the last update, "Edit" and "Delete". A "Details" line under the
-  name opens what it covers and the evidence, and stays open when the table
-  redraws.
+  name opens what it covers, and stays open when the table redraws.
 - **The editor.** "Create a Control", "Edit" or a click on a name opens the editor
-  above the table: the name, then four cards in this order: "What it protects",
-  "What it does", "What it covers" and "Evidence". Each card shows its place,
-  such as "1 of 4", says when it is optional or required, and keeps its
+  above the table: the name, then three cards in this order: "What it
+  protects", "What it does" and "What it covers". Each card shows its place,
+  such as "1 of 3", says when it is optional or required, and keeps its
   description behind a "?" beside its title. A new Control starts with nothing
   chosen in "What it protects", and "What it does" asks for that choice first.
   A Control needs at least one fact or one row, so "What it covers" is required
@@ -663,69 +663,33 @@ it.
   protection: a Question Kind or one of its facets, the exposure `internal`, or
   the encryption at rest. "Encrypts its data at rest." also takes how the part
   does it. The service refuses every other fact and every answer that states a
-  weakness or nothing, because a Control states only a protection. "Evidence"
-  takes a plain text file and its class: Configuration, Code or People. The
-  page reads the file with the checks of an Owner File and sends only its text.
-  The analysis shows the file only beside the rows, so with no row a file has
-  no effect. The service refuses a file that looks like it holds a credential,
-  and names the line. The check is a list of shapes and does not find every
-  form, so a note on the card asks you to remove each password, key and token
-  first. In a settings file, a name that ends in `.env`, `.ini`, `.properties`,
-  `.cfg` or `.conf` or that starts with `.env.`, a credential name at the start
-  of a line counts with any plain value. An empty value, a reference such as
-  `${DB_PASSWORD}`, a mask and a comment do not count there, and a quoted value
-  counts as it does in any file. In every other file, a credential name set to
-  a value with no quotes counts where the value holds a digit or a symbol and
-  ends its line or its statement: at the end of the line, before a `#` or a
-  `;`, or, after `=`, before a `,`. The check has a limit there. A keyword
-  argument such as `connect(password=pw1, host=h)` counts, although `pw1` is a
-  variable, and so does a statement such as `self.token = token1;`. Each line
-  has a list of its class and the buttons "View", "Replace" and "Remove", and
-  a file that the Control holds also has "Download". A line that the page
-  still reads has no "View".
-  "View" shows the file's text under the line, as plain text. "Download"
-  saves a file that the Control holds. "Replace" reads a new file into the
-  line and keeps its class. "Remove" takes the file out. A change of the
-  class or the file takes effect at the save. "Save Control" sends the
-  Control, and an edit replaces it and keeps no earlier version. When another
+  weakness or nothing, because a Control states only a protection. "Save
+  Control" sends the Control, and an edit replaces it and keeps no earlier version. When another
   tab or window saved the Control after you opened it, the save keeps your
   changes and lists each field that differs from the version your changes
   started from, as the saved version holds it. "Keep my changes" makes your
-  next save replace that version. It leaves out each file that the saved
-  version no longer holds, and it adds each file that the other save added,
-  because a save deletes each file that it does not list. "Open the saved
-  version" discards your changes. When the editor has changes
+  next save replace that version. "Open the saved version" discards your
+  changes. When the editor has changes
   that you did not save, another Control or "Create a Control" opens a dialog with
   "Stay", "Discard changes" and "Save and open". The browser also asks before
   you leave the page with such changes, or during a save.
-- **The counts.** A Control holds at most 20 aliases, 50 rows and
-  `max_control_evidence` evidence files. The page checks each count before it
-  adds an item, and it shows the sentence that the server uses for the same
+- **The counts.** A Control holds at most 20 aliases and 50 rows. The page
+  checks each count before it adds an item, and it shows the sentence that the server uses for the same
   refusal. A fact of a Control takes no detail: the service refuses a fact
   with a detail, from the page and from `/v1`.
-- **The routes.** `GET /workspace/controls` lists your Controls with no
-  evidence text. `POST /workspace/controls` adds one and answers `201`.
+- **The routes.** `GET /workspace/controls` lists your Controls.
+  `POST /workspace/controls` adds one and answers `201`.
   `PUT /workspace/controls/{control_id}` replaces one, and the body names the
   `updated_at` the page read: a Control that changed since is refused with
-  `409`, and the refusal carries the saved version as `current`. The route
-  checks the version before the evidence list. Each save refuses a document
+  `409`, and the refusal carries the saved version as `current`. Each save
+  refuses a document
   that breaks a rule with `400` and the rule's sentence, such as "Give the
   Control a name.", and refuses a name you
   already use, an alias that another scope holds and a save over the count
-  limit with `409`. A file that the Control holds is sent as its ID and its
-  class, and keeps its text. An evidence file over the byte limit, with a control
-  character, with no text or with a credential shape is refused with `400`.
-  The credential refusal names the line and the shape, and the service
-  redacts nothing.
-  `GET /workspace/controls/{control_id}/evidence/{evidence_id}` answers the
-  text of one file as `text/plain` and as an attachment under the file's name.
-  The service answers only a text that matches the digest that the
-  Control lists. A
-  file of another owner, or a file that the Control does not list, answers
-  `404`.
+  limit with `409`.
 - **Delete.** A dialog says that each analysis that applied the Control keeps
-  its own copy. `DELETE /workspace/controls/{control_id}` removes the row and
-  each evidence file, and keeps nothing. "Delete selected" asks once for the
+  its own copy. `DELETE /workspace/controls/{control_id}` removes the row, and
+  keeps nothing. "Delete selected" asks once for the
   count it shows. Another owner's Control answers as a Control that does not
   exist.
 
@@ -739,8 +703,8 @@ each of your Controls with what it protects and its rows, each ticked. The
 dialog finds a Control by its name, and **Tick all** and **Untick all** act on
 the Controls it shows. It folds the Controls that are not for this analysis
 under a count. The submission sends
-the IDs of the Controls you tick in `controls`, and the job copies each one,
-with the text of each evidence file (ADR 0127). A later edit or delete changes
+the IDs of the Controls you tick in `controls`, and the job copies each one
+(ADR 0127). A later edit or delete changes
 no job. When a ticked Control is gone, the submission is refused, the line
 counts it as missing, and the dialog shows it as "Missing". A Control that states no fact and has no row
 of a selected framework at the version the service carries changes nothing in
@@ -1841,8 +1805,8 @@ page, so the page and the server word a refusal in one way.
 `415`. It refuses a body over the route's limit with `413`, and it stops the
 read at the first byte over the limit. The limit is `MAX_SAVE_BYTES` for the
 two Settings routes. The two Control save routes use `max_control_body_bytes`.
-It takes the most evidence files, each at its largest, and each other field at
-its bound in 4-byte characters, and it doubles that, as the job guard does. So
+It takes each field of a Control at its bound in 4-byte characters, and it
+doubles that, as the job guard does. So
 the routes accept each Control that the rules accept. Each other route is a job route, and it reads its
 body through `_job_body`. There the limit is twice the deployment's
 `max_source_bytes`, the guard that `/v1` also applies.

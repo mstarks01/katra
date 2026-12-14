@@ -444,15 +444,13 @@ def test_a_one_call_replay_refuses_a_word_that_is_not_an_amount(
     )
     monkeypatch.setattr(replay, "load", lambda *_: SimpleNamespace(files=()))
     monkeypatch.setattr(replay, "fault_view", lambda *_: None, raising=False)
-    monkeypatch.setattr(replay, "read_faults", lambda *_: None, raising=False)
     monkeypatch.setattr(replay, "node_call", _no_call)
     args = argparse.Namespace(
         artifact=tmp_path / "a.json",
         case="01-payments-checkout",
         framework="stride",
-        faults=tmp_path / "f.json",
         draft="T-01",
-        fault="row-not-shown",
+        fault="dropped",
         accept_cost="banana",
         out=None,
         raw=None,

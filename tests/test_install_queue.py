@@ -424,7 +424,7 @@ class TestRetention:
 
         store = memory_store()
         file, _ = add(store, "bob")
-        held, _ = save(store, "bob")
+        held = save(store, "bob")
         old = datetime.now(UTC) - timedelta(days=400)
         write(store, update(owner_files_table).values(created_at=old))
         write(store, update(controls_table).values(updated_at=old))

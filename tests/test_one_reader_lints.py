@@ -18,7 +18,7 @@ from collections.abc import Callable, Iterable, Iterator
 from functools import cache, partial
 from itertools import pairwise
 from pathlib import Path
-from typing import TypeGuard, get_args
+from typing import TypeGuard
 
 import pytest
 
@@ -27,7 +27,7 @@ from evals.harness.critic_yield import FATES, OMITTED
 from evals.harness.prices import UnitPrices
 from katra.analysis import CONTROL_ATTRIBUTES
 from katra.authorization import PERMISSIONS
-from katra.claims import UNKNOWN_KEY_FIELDS, CriticStep, Ruling
+from katra.claims import UNKNOWN_KEY_FIELDS, Ruling
 from katra.sql_store import DIGEST_COLUMNS
 from tests.source_tree import (
     EXPERIMENTS_LEFT_OUT,
@@ -852,28 +852,6 @@ def test_the_cell_has_one_reader():
         ("webapp/cell.py", "read"),
         ("webapp/workspace.py", "claim"),
     ]
-
-
-def test_an_evidence_file_by_id_has_one_reader():
-    """Only ``ControlDocument.file`` compares the ID of an evidence file with
-    an ``evidence_id``.
-
-    A second lookup can answer for a different list, so a route and a store
-    would disagree on whether a Control holds a file.
-    """
-
-    def compares(node: ast.AST) -> bool:
-        return (
-            isinstance(node, ast.Compare)
-            and any(
-                _is_attribute(side, "id") for side in (node.left, *node.comparators)
-            )
-            and any(
-                _is_name(side, "evidence_id") for side in (node.left, *node.comparators)
-            )
-        )
-
-    assert _sites(compares) == [("src/katra/controls.py", "file")]
 
 
 def test_a_served_report_has_one_reader():
@@ -2086,14 +2064,6 @@ def test_the_verdict_rule_lint_reads_each_spelling(expression: str, refused: boo
 
 def _reads_a_flow_label(node: ast.AST) -> bool:
     return _loads_attribute(node, "label") and _calls(node.value, "parse_flow_id")
-
-
-def _tests_the_control_step(node: ast.AST) -> bool:
-    """Whether ``node`` spells the steps that reach the control step (none, and
-    ``control``) or the steps that stop before it."""
-    return isinstance(node, ast.Tuple | ast.Set | ast.List) and {
-        getattr(item, "value", object()) for item in node.elts
-    } in ({None, "control"}, set(get_args(CriticStep)) - {"control"})
 
 
 #: The score fields that hold an extraction's endpoint keys.
@@ -3325,12 +3295,6 @@ ONE_READERS: dict[str, _OneReader] = {
         {},
         "",
     ),
-    "the steps that reach the control step": _OneReader(
-        _tests_the_control_step,
-        ("src/katra/critic.py", "_reaches_control_step"),
-        {},
-        "",
-    ),
     "the trust zones of an extraction score": _OneReader(
         _splits_the_zones_of_a_score, ("evals/harness/modes.py", "_zones"), {}, ""
     ),
@@ -3412,10 +3376,15 @@ ONE_READERS: dict[str, _OneReader] = {
         {},
         "",
     ),
-    "what a draft is shown of the Controls": _OneReader(
-        lambda node: _calls(node, "reaches"),
-        ("src/katra/job_controls.py", "shown_controls"),
-        {},
+    "which finding a Control row covers": _OneReader(
+        lambda node: _calls(node, "reaches") or _calls(node, "control_unit_of"),
+        ("src/katra/job_controls.py", "covering_rows"),
+        {
+            ("src/katra/job_controls.py", "_block_index"): (
+                "it lists the units a finding sits on, for the outcome of a"
+                " row that covers none of them"
+            ),
+        },
         "",
     ),
     "which leads a control value may not open with": _OneReader(
@@ -3997,12 +3966,7 @@ ONE_READERS: dict[str, _OneReader] = {
     "the shape of a lane name": _OneReader(
         lambda node: _calls(node, "isalnum"),
         ("src/katra/model_tiers.py", "is_lane_slug"),
-        {
-            ("src/katra/job_controls.py", "_raw"): (
-                "it asks whether a text holds any letter or digit at all, which"
-                " is no rule about the shape of a lane name"
-            ),
-        },
+        {},
         "",
     ),
     "the re-ask follows its critic": _OneReader(

@@ -2,9 +2,8 @@
 
 The page renders each value from here: the units each Framework Package
 offers, with the labels its catalog gives at run time, the facts each scope
-type takes, the evidence classes and the limits. A save sends a document
-with the text of each new evidence file, and :func:`saved_control` builds the
-Control the store keeps.
+type takes and the limits. A save sends a document, and :func:`saved_control`
+builds the Control the store keeps.
 """
 
 from __future__ import annotations
@@ -14,17 +13,15 @@ from datetime import datetime
 from pathlib import Path
 from types import MappingProxyType
 from typing import TypeVar, get_args
-from urllib.parse import quote
 from uuid import uuid4
 
 from fastapi import FastAPI, Request
 from fastapi.responses import (
     HTMLResponse,
     JSONResponse,
-    PlainTextResponse,
     Response,
 )
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, ValidationError
 
 from katra.api import max_control_body_bytes
 from katra.authorization import caller_of, granted_owner
@@ -32,10 +29,7 @@ from katra.claims import FrameworkName, UnknownRef
 from katra.controls import (
     ALIASES_FULL,
     ATTRIBUTE_STATEMENTS,
-    EVIDENCE_ID,
-    EVIDENCE_ID_PATTERN,
     MAX_CONTROL_ALIASES,
-    MAX_CONTROL_EVIDENCE_CEILING,
     MAX_CONTROL_ROWS,
     ROWS_FULL,
     SCOPE_FACT_KINDS,
@@ -46,12 +40,8 @@ from katra.controls import (
     ControlLimits,
     ControlRow,
     ControlScope,
-    EvidenceFile,
-    EvidenceRefusal,
     RowOffer,
     ScopeType,
-    evidence_full,
-    evidence_too_large,
     scope_phrase,
 )
 from katra.errors import refusal_text
@@ -59,9 +49,8 @@ from katra.fact_answers import FactAnswer
 from katra.frameworks import PACKAGES, FrameworkPackage, framework_names
 from katra.job_controls import current_row
 from katra.jobs import WorkStore
-from katra.owner_files import NO_TEXT, NOT_PLAIN_TEXT, NOT_UTF_8
 from katra.question_kinds import QUESTION_KINDS
-from katra.sources import MAX_LABEL_CHARS, EvidenceClass, text_digest
+from katra.sources import MAX_LABEL_CHARS
 from katra.system_model import (
     CONTROL_VALUE_MAX_CHARS,
     Element,
@@ -83,12 +72,6 @@ from webapp.page import (
     render,
     response,
     script_json,
-)
-from webapp.uploads import SOURCE_FORMATS, FileRefusal
-
-#: How the page names each evidence class.
-EVIDENCE_LABELS: Mapping[EvidenceClass, str] = MappingProxyType(
-    {"config": "Configuration", "code": "Code", "people": "People"}
 )
 
 
@@ -276,14 +259,8 @@ def page_data(
             {*runnable, *(row.framework for row in rows)}
         ),
         "scope_types": scope_types(),
-        "evidence_classes": [
-            {"id": evidence_class, "label": label}
-            for evidence_class, label in EVIDENCE_LABELS.items()
-        ],
         "limits": {
             "max_controls": limits.max_controls,
-            "max_evidence": limits.max_evidence,
-            "max_evidence_bytes": limits.max_evidence_bytes,
             "max_aliases": MAX_CONTROL_ALIASES,
             "max_rows": MAX_CONTROL_ROWS,
             "name_chars": MAX_LABEL_CHARS,
@@ -294,30 +271,9 @@ def page_data(
         "at_limit": {
             "aliases": ALIASES_FULL,
             "rows": ROWS_FULL,
-            "evidence": evidence_full(limits.max_evidence),
+            "controls": controls_full(limits),
         },
     }
-
-
-class NewEvidence(BaseModel):
-    """An evidence file the save adds, with its text. The page reads the file
-    and sends its text, so no route takes a file."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    name: str = Field(max_length=MAX_LABEL_CHARS)
-    evidence_class: EvidenceClass = Field(alias="class")
-    text: str
-
-
-class HeldEvidence(BaseModel):
-    """An evidence file the Control holds, which the save keeps with its text
-    and gives the class the owner chose."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    id: str = Field(pattern=EVIDENCE_ID)
-    evidence_class: EvidenceClass = Field(alias="class")
 
 
 class ControlBody(BaseModel):
@@ -333,73 +289,30 @@ class ControlBody(BaseModel):
 
 class ControlSave(ControlBody):
     """The body of ``POST /workspace/controls``. The service gives each new
-    Control and each new evidence file its ID."""
-
-    evidence: list[NewEvidence] = Field(max_length=MAX_CONTROL_EVIDENCE_CEILING)
+    Control its ID."""
 
 
 class ControlEdit(ControlBody):
-    """The body of ``PUT /workspace/controls/{id}``: each held file by its ID,
-    each new file, and the ``updated_at`` the editor read."""
+    """The body of ``PUT /workspace/controls/{id}``, with the ``updated_at``
+    the editor read."""
 
-    evidence: list[HeldEvidence | NewEvidence] = Field(
-        max_length=MAX_CONTROL_EVIDENCE_CEILING
-    )
     updated_at: datetime
 
 
 def saved_control(
-    save: ControlSave | ControlEdit,
-    *,
-    owner_id: str,
-    control_id: str | None = None,
-    held: Sequence[EvidenceFile] = (),
-) -> tuple[Control, dict[str, str]]:
-    """The Control a save writes, and the text of each new evidence file by
-    its ID. ``control_id`` is the edited Control's ID, or ``None`` for a new
-    one, and ``held`` is the evidence the store holds for it. Raises
-    :class:`ValueError` where the save names a file the Control does not hold,
-    or where the document breaks a rule of :class:`ControlDocument`."""
-    kept = {file.id: file for file in held}
-    files: list[EvidenceFile] = []
-    texts: dict[str, str] = {}
-    for sent in save.evidence:
-        if isinstance(sent, HeldEvidence):
-            if sent.id not in kept:
-                raise ValueError("The save names an evidence file this Control lacks.")
-            files.append(
-                kept[sent.id].model_copy(update={"evidence_class": sent.evidence_class})
-            )
-            continue
-        # The digest encodes strict UTF-8 before the store applies
-        # control_refusal, so a lone surrogate is refused here, in the words
-        # text_refusal gives it.
-        try:
-            data = sent.text.encode("utf-8")
-        except UnicodeEncodeError:
-            raise ValueError(NOT_UTF_8) from None
-        evidence_id = f"evidence-{uuid4().hex}"
-        files.append(
-            EvidenceFile.model_validate(
-                {
-                    "id": evidence_id,
-                    "name": sent.name,
-                    "class": sent.evidence_class,
-                    "sha256": text_digest(sent.text),
-                    "size_bytes": len(data),
-                }
-            )
-        )
-        texts[evidence_id] = sent.text
+    save: ControlSave | ControlEdit, *, owner_id: str, control_id: str | None = None
+) -> Control:
+    """The Control a save writes. ``control_id`` is the edited Control's ID,
+    or ``None`` for a new one. Raises :class:`ValueError` where the document
+    breaks a rule of :class:`ControlDocument`."""
     document = ControlDocument(
         id=control_id or f"control-{uuid4().hex}",
         name=save.name,
         scope=save.scope,
         facts=save.facts,
         rows=save.rows,
-        evidence=files,
     )
-    return Control.create(owner_id=owner_id, document=document), texts
+    return Control.create(owner_id=owner_id, document=document)
 
 
 def save_refusal(exc: ValueError) -> str:
@@ -416,7 +329,7 @@ def save_refusal(exc: ValueError) -> str:
 def control_view(control: Control) -> dict[str, object]:
     """What the page shows of a Control: the document, its last save, whether
     each row names the version this service carries, the name the page shows
-    for the framework of each row, and no evidence text."""
+    for the framework of each row."""
     return control.document.model_dump(mode="json") | {
         "updated_at": control.updated_at.isoformat(),
         "scope_phrase": scope_phrase(control.document.scope),
@@ -439,9 +352,6 @@ class _AliasBody(BaseModel):
 _NO_SUCH_CONTROL = "This Control is no longer in Controls."
 
 
-_NO_SUCH_EVIDENCE = "This evidence file is no longer in the Control."
-
-
 _CONTROL_STALE = "This Control changed in another tab or window after you opened it."
 
 
@@ -451,25 +361,11 @@ _CONTROL_ALIAS_IN_USE = (
 )
 
 
-_CONTROL_BODY = "Expected a JSON object with a name, a scope, facts, rows and evidence."
+_CONTROL_BODY = "Expected a JSON object with a name, a scope, facts and rows."
 
 
 #: The model of a Control save's body.
 _ControlBodyT = TypeVar("_ControlBodyT", bound=ControlBody)
-
-
-def evidence_refusals(limits: ControlLimits) -> dict[FileRefusal, str]:
-    """Each :data:`FileRefusal` of the Controls page. The file refusals are
-    those of an evidence file, in the words of
-    :func:`~katra.controls.control_refusal`, and ``at_limit`` is
-    the refusal of a new Control where the owner holds the most Controls."""
-    return {
-        "too_large": evidence_too_large(limits.max_evidence_bytes),
-        "not_utf_8": NOT_UTF_8,
-        "not_plain_text": NOT_PLAIN_TEXT,
-        "no_text": NO_TEXT,
-        "at_limit": controls_full(limits),
-    }
 
 
 def _name_taken(name: str) -> str:
@@ -490,8 +386,8 @@ _CONTROLS_PAGE = (Path(__file__).parent / "controls.html").read_text(encoding="u
 
 def add_control_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
     """Add the Controls page and its JSON routes to ``app``. A route that
-    needs the Deployment reads it from ``cell``. The list, the delete and the
-    evidence read only ``store``, so they answer while the cell is empty."""
+    needs the Deployment reads it from ``cell``. The list and the delete read
+    only ``store``, so they answer while the cell is empty."""
 
     @app.get("/controls", response_class=HTMLResponse)
     async def controls_page(request: Request) -> Response:
@@ -518,7 +414,6 @@ def add_control_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
                     script=client_scripts(
                         "dom.js",
                         "sidebar.js",
-                        "text_file.js",
                         "service_answer.js",
                         "confirm_dialog.js",
                         "controls.js",
@@ -526,8 +421,6 @@ def add_control_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
                     workspace_style=WORKSPACE_STYLE,
                     sidebar=SIDEBAR,
                     theme=THEME_SCRIPT,
-                    source_formats=SOURCE_FORMATS,
-                    file_refusals=script_json(evidence_refusals(limits)),
                     controls_page=script_json(page_data(limits, runnable, rows)),
                 ),
                 request,
@@ -536,8 +429,7 @@ def add_control_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
 
     @app.get("/workspace/controls")
     async def workspace_controls(request: Request) -> Response:
-        """The caller's Controls, the latest save first, with no evidence
-        text."""
+        """The caller's Controls, the latest save first."""
         controls = await store.list_controls(granted_owner(request))
         return JSONResponse([control_view(control) for control in controls])
 
@@ -556,7 +448,7 @@ def add_control_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
         return await model_body(
             request,
             model,
-            max_control_body_bytes(current.control_limits),
+            max_control_body_bytes(),
             fields_refusal(model, _CONTROL_BODY, save_refusal),
             RowOffer(runnable=runnable, held=frozenset(held)).context(),
         )
@@ -567,16 +459,14 @@ def add_control_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
         current = cell.read()
         save = await control_body(request, current, ControlSave, held=())
         try:
-            control, texts = saved_control(save, owner_id=granted_owner(request))
+            control = saved_control(save, owner_id=granted_owner(request))
         except ValueError as exc:
             return json_message(400, save_refusal(exc))
         limits = current.control_limits
-        outcome = await store.add_control(control, texts, limits=limits)
+        outcome = await store.add_control(control, limits=limits)
         match outcome:
             case "added":
                 return JSONResponse(control_view(control), status_code=201)
-            case EvidenceRefusal(message=message):
-                return json_message(400, message)
             case "name_in_use":
                 return json_message(409, _name_taken(save.name))
             case "alias_in_use":
@@ -587,9 +477,8 @@ def add_control_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
     def stale_control(latest: Control) -> JSONResponse:
         """The ``409`` of an edit that read an older version. It carries the
         version the store holds now, so the page can show what changed and
-        keep the owner's draft. The route checks the version before the
-        evidence list, because a stale draft can name a file that the newer
-        version removed; the store checks it again under its lock."""
+        keep the owner's draft. The store checks the version again under its
+        lock."""
         return JSONResponse(
             {"message": _CONTROL_STALE, "current": control_view(latest)},
             status_code=409,
@@ -609,25 +498,17 @@ def add_control_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
         if stored.updated_at != edit.updated_at:
             return stale_control(stored)
         try:
-            control, texts = saved_control(
-                edit,
-                owner_id=stored.owner_id,
-                control_id=control_id,
-                held=stored.document.evidence,
+            control = saved_control(
+                edit, owner_id=stored.owner_id, control_id=control_id
             )
         except ValueError as exc:
             return json_message(400, save_refusal(exc))
         outcome = await store.replace_control(
-            control,
-            texts,
-            limits=current.control_limits,
-            expected_updated_at=edit.updated_at,
+            control, expected_updated_at=edit.updated_at
         )
         match outcome:
             case "replaced":
                 return JSONResponse(control_view(control))
-            case EvidenceRefusal(message=message):
-                return json_message(400, message)
             case "absent":
                 return json_message(404, _NO_SUCH_CONTROL)
             case "stale":
@@ -642,39 +523,11 @@ def add_control_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
 
     @app.delete("/workspace/controls/{control_id}")
     async def delete_control(control_id: str, request: Request) -> Response:
-        """Delete the Control and its evidence, and keep nothing.
+        """Delete the Control, and keep nothing.
         Each job that applied it keeps its own copy (ADR 0127)."""
         if not await store.delete_control(control_id, granted_owner(request)):
             return json_message(404, _NO_SUCH_CONTROL)
         return Response(status_code=204)
-
-    @app.get("/workspace/controls/{control_id}/evidence/{evidence_id}")
-    async def control_evidence(
-        control_id: str, evidence_id: str, request: Request
-    ) -> Response:
-        """The text of one evidence file of the Control, as an
-        attachment under the file's own name: only a text that matches the
-        digest the Control lists."""
-        if not EVIDENCE_ID_PATTERN.fullmatch(evidence_id):
-            return json_message(404, _NO_SUCH_EVIDENCE)
-        owner_id = granted_owner(request)
-        stored = await store.get_control(control_id, owner_id)
-        # read_evidence answers the text only, so the name comes from the
-        # document of the same Control.
-        file = None if stored is None else stored.document.file(evidence_id)
-        if file is None:
-            return json_message(404, _NO_SUCH_EVIDENCE)
-        text = await store.read_evidence(control_id, evidence_id, owner_id)
-        if text is None:
-            return json_message(404, _NO_SUCH_EVIDENCE)
-        # RFC 6266: the plain name is a fixed fallback, and filename* carries
-        # the owner's name percent-encoded, so only letters, digits and
-        # "_.-~" reach the header as themselves.
-        disposition = (
-            'attachment; filename="evidence.txt";'
-            f" filename*=UTF-8''{quote(file.name, safe='')}"
-        )
-        return PlainTextResponse(text, headers={"Content-Disposition": disposition})
 
     @app.post("/workspace/controls/{control_id}/aliases")
     async def keep_this_name(control_id: str, request: Request) -> Response:
@@ -707,8 +560,6 @@ def add_control_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
                 owner_id=control.owner_id,
                 document=document.model_copy(update={"scope": widened}),
             ),
-            {},
-            limits=current.control_limits,
             expected_updated_at=control.updated_at,
         )
         match outcome:
@@ -726,5 +577,3 @@ def add_control_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
                 )
             case "name_in_use":
                 return json_message(409, "Another Control took this name. Try again.")
-            case EvidenceRefusal(message=message):
-                return json_message(409, message)

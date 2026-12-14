@@ -239,7 +239,13 @@ from katra.vendors import ServedTrust, vendor_for_route
 # ``technology`` or ``protocol`` that no word of its cited Source states and
 # that no Assumption covers (ADR 0159). A stored 4.2 job record gets 409
 # ``UnreadableSchema``.
-SCHEMA_VERSION = "4.3"
+#
+# Version 4.4: ``rejected_because`` holds no ``control``, a verdict carries
+# no ``control_row`` and no ``refused_controls``, a returned claim carries no
+# ``refused_controls``, and each block carries ``mitigated_claims`` and
+# ``mitigating_rows`` (ADR 0172). A stored 4.3 job record gets 409
+# ``UnreadableSchema``.
+SCHEMA_VERSION = "4.4"
 
 # The envelope's disclaimer, which is about the *service* rather than about any
 # one framework. It does not say "threat model": that is false of a report

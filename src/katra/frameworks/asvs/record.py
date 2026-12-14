@@ -361,7 +361,8 @@ class DraftRequirementRuling(Claim):
         would answer the requirement instead of only that nothing did.
 
         A requirement in ``covered`` is kept whatever kind it names: a row of
-        an applied Control covers it, and the critic judges the row.
+        an applied Control names it, so a finding on it can reach the
+        coverage rule (ADR 0172).
 
         Code reads the kind as ``prose`` where it can tell (#2364): a
         documentation requirement asks for a document, and a question that
@@ -708,6 +709,9 @@ class AsvsAnalysis(FrameworkAnalysis):
     """
 
     claims: list[RequirementRuling] = Field(default_factory=list)  # type: ignore[assignment]
+    mitigated_claims: list[RequirementRuling] = Field(  # type: ignore[assignment]
+        default_factory=list
+    )
     rejected_claims: list[RequirementRuling] = Field(  # type: ignore[assignment]
         default_factory=list
     )
@@ -832,7 +836,7 @@ class AsvsAnalysis(FrameworkAnalysis):
         ``_level_coverage_issues`` and the identity checks above already see.
         """
         issues = []
-        for claim in (*self.claims, *self.rejected_claims):
+        for claim in (*self.claims, *self.mitigated_claims, *self.rejected_claims):
             requirement = requirement_of(claim.id)
             if not requirement:
                 continue
@@ -867,7 +871,7 @@ class AsvsAnalysis(FrameworkAnalysis):
         asked for.
         """
         expected = {req.id for req in requirements_for(self.level)}
-        every = (*self.claims, *self.rejected_claims)
+        every = self.all_claims()
         named = {requirement_of(claim.id) for claim in every}
         # Appearing and being answered are two facts. A draft the critic sent
         # back for its lane or as a duplicate still appears, in the audit array,

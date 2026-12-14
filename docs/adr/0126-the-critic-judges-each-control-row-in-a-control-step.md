@@ -1,6 +1,6 @@
 # 126. The critic judges each Control row in a control step
 
-- **Status**: accepted
+- **Status**: superseded by [ADR 0172](0172-a-ticked-control-row-is-true-and-code-decides-coverage.md)
 - **Date**: 2026-11-03
 - **Effort**: [#2117](https://github.com/mstarks01/katra/issues/2117), on the
   Controls map [#2111](https://github.com/mstarks01/katra/issues/2111)
@@ -8,6 +8,11 @@
   which rules that no state carries a pass;
   [ADR 0059](0059-the-critic-rules-each-draft-and-rejects-no-duplicate.md),
   which gives the critic its steps
+
+> **Superseded by [ADR 0172](0172-a-ticked-control-row-is-true-and-code-decides-coverage.md).** A ticked row is true, and code
+> decides which finding it covers, with no model call. The critic has no
+> control step and no `controls` key, and no verdict names a row. The
+> un-defer in `partition_proposals` stays.
 
 ## Context
 

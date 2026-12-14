@@ -37,7 +37,6 @@ from collections.abc import (
     Awaitable,
     Callable,
     Iterable,
-    Mapping,
     Sequence,
 )
 from dataclasses import dataclass, field, replace
@@ -80,7 +79,6 @@ from katra.controls import (
     ControlAdmission,
     ControlLimits,
     ControlReplacement,
-    EvidenceRefusal,
 )
 from katra.execution import GraphFailed
 from katra.fact_answers import MAX_HELD_FACTS, FactAnswer, SkipKey
@@ -1537,25 +1535,16 @@ class WorkStore(JobStore, Protocol):
         ...
 
     async def add_control(
-        self,
-        control: Control,
-        texts: Mapping[str, str],
-        *,
-        limits: ControlLimits,
-    ) -> ControlAdmission | EvidenceRefusal:
-        """Keep the Control ``control`` and the text of each evidence file it
-        lists, by evidence ID (ADR 0127).
+        self, control: Control, *, limits: ControlLimits
+    ) -> ControlAdmission:
+        """Keep the Control ``control`` (ADR 0127).
 
-        The evidence passes :func:`~katra.controls.control_refusal`
-        before the store writes anything. **Counting and adding is one step**,
-        as in :meth:`add_file`: an owner who holds ``limits.max_controls``
-        Controls gets ``over_limit``, a scope whose alias names another
-        Control's scope gets ``alias_in_use``
-        (:func:`~katra.controls.names_another_scope`), and a name
-        that the owner already uses gets ``name_in_use``. A text that does not
-        fit the evidence list raises (:func:`~katra.controls.check_texts`) and
-        keeps nothing, and
-        so does a Control ID that the store holds, whoever its owner is.
+        **Counting and adding is one step**, as in :meth:`add_file`: an owner
+        who holds ``limits.max_controls`` Controls gets ``over_limit``, a
+        scope whose alias names another Control's scope gets ``alias_in_use``
+        (:func:`~katra.controls.names_another_scope`), and a name that the
+        owner already uses gets ``name_in_use``. A Control ID that the store
+        holds, whoever its owner is, raises and keeps nothing.
         """
         ...
 
@@ -1569,41 +1558,25 @@ class WorkStore(JobStore, Protocol):
         ...
 
     async def replace_control(
-        self,
-        control: Control,
-        texts: Mapping[str, str],
-        *,
-        limits: ControlLimits,
-        expected_updated_at: datetime,
-    ) -> ControlReplacement | EvidenceRefusal:
+        self, control: Control, *, expected_updated_at: datetime
+    ) -> ControlReplacement:
         """Replace the owner's Control of ``control``'s ID in place, and keep no
         earlier version.
 
-        ``texts`` holds the text of each evidence file that the store does not
-        hold yet. The checks are those of :meth:`add_control` but the count,
-        and a Control that the owner does not hold is ``absent``.
+        The checks are those of :meth:`add_control` but the count, and a
+        Control that the owner does not hold is ``absent``.
         ``expected_updated_at`` is the ``updated_at`` of the Control the
         caller read: where a save changed it since, the replace is ``stale``
         and changes nothing, so of two edits that read one version only the
-        first lands. The store
-        removes each evidence file that the new document no longer lists.
+        first lands.
         """
         ...
 
     async def delete_control(self, control_id: str, owner_id: str) -> bool:
-        """Delete the owned Control and each evidence file, and keep nothing.
+        """Delete the owned Control, and keep nothing.
 
         False where the owner holds no such Control. A job that applied the
         Control keeps its own copy, so a delete changes no job.
-        """
-        ...
-
-    async def read_evidence(
-        self, control_id: str, evidence_id: str, owner_id: str
-    ) -> str | None:
-        """The text of one evidence file of the owned Control, or ``None``
-        where the owner holds no such Control or the Control lists no such
-        file. A text whose digest does not match the document raises.
         """
         ...
 

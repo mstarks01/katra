@@ -20,12 +20,10 @@ from evals.harness.bundle import write_failures, write_reports
 from evals.harness.modes import EvalRunError
 from evals.harness.provenance import REPO_ROOT
 from evals.harness.run_record import loaded
-from katra import graph
 from katra.claims import (
     ARCHIVED_UNRECONCILED_KINDS,
     SETTLED_UNRECONCILED_KINDS,
     ProposedVerdict,
-    RefusedControl,
     Ruling,
     UnknownRef,
     UnreconciledKind,
@@ -37,7 +35,6 @@ from katra.system_model import attribute_names
 from tests import test_evals_run_grounds as grounds
 from tests.eval_factories import PRICED_ROUTE, stub_route
 from tests.factories import asvs_draft, valid_model
-from tests.test_critic_review_replay import EVERY_LANE
 from tests.test_evals_critic_replay import failed
 from tests.test_evals_lane_replay import (  # noqa: F401  (fixtures)
     finished,
@@ -57,11 +54,6 @@ STRIDE_SHAPES = [shape for shape in SHAPES if shape != "confirmed-ruled-out"]
 
 #: The sentence of each shape's first problem, as the round's check words it.
 WORDS = {
-    "row-unanswered": "unanswered: answer it in control_row or in refused_controls",
-    "row-not-shown": "which the draft was not shown",
-    "row-on-other-step": "names a control_row on a ruling not rejected for control",
-    "control-row-missing": "is rejected for control and names no control_row",
-    "control-row-not-shown": "which the draft was not shown",
     "dropped": "critic dropped draft",
     "duplicate-id": "is used by 2 drafts",
     "verdict-shape": "is rejected for reasoning but also names open facts",
@@ -69,28 +61,6 @@ WORDS = {
     "unresolved-unknown": "which element",
     "refused-text": "holds a web address or an e-mail address",
 }
-
-
-def faults_for(archived, refused_by=None) -> recritic_replay.FaultSet:
-    """A fault set that refuses the lane row the Control shows each draft."""
-    return recritic_replay.FaultSet(
-        control=EVERY_LANE,
-        refused={
-            draft.id: [
-                RefusedControl(
-                    control=EVERY_LANE.id,
-                    unit=PACKAGE.control_unit_of(draft),
-                    reason="the audit log names no write to this element",
-                )
-            ]
-            for draft in archived.drafts
-            if refused_by is None or draft.id in refused_by
-        },
-        control_reasons={
-            draft.id: f"the audit log names every write to this element: “{EVERY_LANE.name}”"
-            for draft in archived.drafts
-        },
-    )
 
 
 def sent_and_rebuilt(seen, archived, reask):
@@ -155,10 +125,8 @@ def test_the_shapes_cover_each_kind_a_live_check_names():
 @pytest.mark.parametrize("shape", STRIDE_SHAPES)
 @pytest.mark.usefixtures("open_facts")
 def test_each_fault_gives_its_problems_on_its_draft(archived, shape):
-    faults = faults_for(archived)
-
     for draft in archived.drafts[:2]:
-        view = recritic_replay.fault_view(archived, faults, draft.id, shape)
+        view = recritic_replay.fault_view(archived, draft.id, shape)
 
         assert [(each.kind, each.claim_id) for each in view.reask.problems] == [
             (kind, draft.id) for kind in recritic_replay.PROBLEMS_BY_SHAPE[shape]
@@ -172,9 +140,7 @@ def test_a_draft_that_keeps_its_unit_cannot_be_confirmed_ruled_out(archived):
     draft = archived.drafts[0].id
 
     with pytest.raises(EvalRunError, match="does not rule its unit out"):
-        recritic_replay.fault_view(
-            archived, faults_for(archived), draft, "confirmed-ruled-out"
-        )
+        recritic_replay.fault_view(archived, draft, "confirmed-ruled-out")
 
 
 def test_a_confirmed_exclusion_is_the_one_fault_on_an_asvs_draft():
@@ -184,43 +150,15 @@ def test_a_confirmed_exclusion_is_the_one_fault_on_an_asvs_draft():
         id=draft.id,
         verdict=ProposedVerdict(rejected_because="evidence", reason="not applicable"),
     )
-    faults = recritic_replay.FaultSet(
-        control=EVERY_LANE, refused={}, control_reasons={}
-    )
-
     faulty = recritic_replay.inject(
-        [draft],
-        valid_model(),
-        [ruled],
-        faults,
-        frozenset(),
-        draft.id,
-        "confirmed-ruled-out",
+        [draft], valid_model(), [ruled], draft.id, "confirmed-ruled-out"
     )
 
-    problems = review_issues([draft], faulty, valid_model(), {}, ruled_in=())
+    problems = review_issues([draft], faulty, valid_model(), ruled_in=())
     assert [(each.kind, each.claim_id) for each in problems.problems] == [
         ("verdict-shape", draft.id)
     ]
     assert WORDS["confirmed-ruled-out"] in problems.messages[0]
-
-
-@pytest.mark.parametrize(
-    "path",
-    sorted((REPO_ROOT / "evals" / "experiments").glob("*/faults*.json")),
-    ids=lambda path: f"{path.parent.name}/{path.name}",
-)
-def test_each_tracked_fault_set_loads(path):
-    """A run script in the ledger passes its fault set to the command."""
-    recritic_replay.read_faults(path)
-
-
-def test_a_control_rejection_needs_the_reason_it_is_covered(archived):
-    draft = archived.drafts[0].id
-    faults = faults_for(archived).model_copy(update={"control_reasons": {}})
-
-    with pytest.raises(EvalRunError, match="no reason"):
-        recritic_replay.fault_view(archived, faults, draft, "control-row-missing")
 
 
 @pytest.mark.parametrize("shape", STRIDE_SHAPES)
@@ -237,9 +175,8 @@ def test_each_fault_view_sends_the_graphs_re_ask(
     builder is restored before a second sweep builds its own.
     """
     draft = archived.drafts[0].id
-    view = recritic_replay.fault_view(archived, faults_for(archived), draft, shape)
+    view = recritic_replay.fault_view(archived, draft, shape)
     monkeypatch.setattr(modes, "build_eval_pipeline", BUILD_EVAL_PIPELINE)
-    monkeypatch.setattr(graph, "held_controls", lambda state: [EVERY_LANE])
     seen = record_requests(monkeypatch)
 
     grounds.sweep(
@@ -253,41 +190,27 @@ def test_each_fault_view_sends_the_graphs_re_ask(
     assert sent == [turn], "no node sent this re-ask"
 
 
-def test_a_first_pass_that_leaves_a_shown_row_unanswered_is_refused(archived):
-    """The answered first pass is the clean side, so it must reconcile."""
-    first = archived.drafts[0].id
-    faults = faults_for(archived, refused_by={first})
-
-    with pytest.raises(EvalRunError, match="does not reconcile"):
-        recritic_replay.fault_view(archived, faults, first, "row-unanswered")
-
-
 def answer(view, draft_id, **verdict) -> str:
-    """The re-ask's answer: the faulted draft's clean ruling, with changes."""
+    """The re-ask's answer: the faulted draft's ruling with the first pass's
+    reason before the fault, with changes."""
     (ruling,) = (
         ruling
         for ruling in view.critic_round.canonical(view.reask.emitted)
         if ruling["id"] == draft_id
     )
     clean = view.clean
-    refused = next(
-        claim.verdict.refused_controls
+    reason = next(
+        claim.verdict.reason
         for claim in (*clean.claims, *clean.rejected)
         if claim.id == draft_id
     )
-    ruling["verdict"] |= {
-        "control_row": None,
-        "refused_controls": [ref.model_dump(mode="json") for ref in refused],
-        **verdict,
-    }
+    ruling["verdict"] |= {"reason": reason, **verdict}
     return json.dumps({"claims": [ruling]})
 
 
-def test_a_repair_that_answers_the_row_leaves_no_problem(archived):
+def test_a_repair_that_drops_the_address_leaves_no_problem(archived):
     draft = archived.drafts[0].id
-    view = recritic_replay.fault_view(
-        archived, faults_for(archived), draft, "row-not-shown"
-    )
+    view = recritic_replay.fault_view(archived, draft, "refused-text")
 
     result = recritic_replay.repair(view, answer(view, draft))
 
@@ -299,23 +222,21 @@ def test_a_repair_that_answers_the_row_leaves_no_problem(archived):
     assert result["status"]["repaired"] == result["status"]["answered"]
 
 
-def test_a_repair_that_leaves_the_row_unanswered_still_fails(archived):
+def test_a_repair_that_keeps_the_address_still_fails(archived):
     draft = archived.drafts[0].id
-    view = recritic_replay.fault_view(
-        archived, faults_for(archived), draft, "row-unanswered"
+    view = recritic_replay.fault_view(archived, draft, "refused-text")
+
+    result = recritic_replay.repair(
+        view, answer(view, draft, reason="See https://example.com/notes.")
     )
 
-    result = recritic_replay.repair(view, answer(view, draft, refused_controls=[]))
-
-    assert [problem["kind"] for problem in result["remaining"]] == ["control-row"]
+    assert [problem["kind"] for problem in result["remaining"]] == ["refused-text"]
     assert result["status"]["repaired"] is None
 
 
 def test_a_change_to_a_ruling_no_problem_named_is_unbriefed(archived):
     draft, other = (each.id for each in archived.drafts[:2])
-    view = recritic_replay.fault_view(
-        archived, faults_for(archived), draft, "row-on-other-step"
-    )
+    view = recritic_replay.fault_view(archived, draft, "refused-text")
     repaired = json.loads(answer(view, draft))["claims"]
     changed = json.loads(answer(view, other, reason="changed"))["claims"]
 
@@ -327,9 +248,7 @@ def test_a_change_to_a_ruling_no_problem_named_is_unbriefed(archived):
 
 def test_an_answer_outside_the_contract_is_kept_and_refused(archived):
     draft = archived.drafts[0].id
-    view = recritic_replay.fault_view(
-        archived, faults_for(archived), draft, "row-not-shown"
-    )
+    view = recritic_replay.fault_view(archived, draft, "refused-text")
 
     result = recritic_replay.repair(view, json.dumps({"threats": []}))
 
@@ -369,7 +288,7 @@ def test_the_re_ask_request_is_rebuilt_byte_for_byte(
         if as_stored
         else json.loads(dropped)["claims"]
     )
-    reask = critic_replay.round_of(archived, ()).first(emitted)
+    reask = critic_replay.round_of(archived).first(emitted)
 
     sent, turn = sent_and_rebuilt(seen, archived, reask)
 
@@ -377,20 +296,6 @@ def test_the_re_ask_request_is_rebuilt_byte_for_byte(
         assert sent is None
         return
     assert sent == [turn], "no node sent this re-ask"
-
-
-def test_a_fault_set_that_names_no_draft_is_refused(archived):
-    faults = faults_for(archived)
-    misspelt = faults.model_copy(
-        update={
-            "refused": {**faults.refused, "X-99": faults.refused[archived.drafts[0].id]}
-        }
-    )
-
-    with pytest.raises(EvalRunError, match="names no draft"):
-        recritic_replay.fault_view(
-            archived, misspelt, archived.drafts[0].id, "row-unanswered"
-        )
 
 
 def test_the_command_writes_the_repair_after_its_record(
@@ -404,11 +309,7 @@ def test_the_command_writes_the_repair_after_its_record(
     artifact = finished(out, case.id)
     archived = critic_replay.load(artifact, case.id, "stride")
     draft = archived.drafts[0].id
-    faults = tmp_path / "faults.json"
-    faults.write_text(faults_for(archived).model_dump_json(), encoding="utf-8")
-    view = recritic_replay.fault_view(
-        archived, recritic_replay.read_faults(faults), draft, "row-not-shown"
-    )
+    view = recritic_replay.fault_view(archived, draft, "refused-text")
 
     def scripted(deployment, graph_node, schema, spent, seen):
         async def call(instruction, turn):
@@ -424,9 +325,8 @@ def test_the_command_writes_the_repair_after_its_record(
         artifact=artifact.path,
         case=case.id,
         framework="stride",
-        faults=faults,
         draft=draft,
-        fault="row-not-shown",
+        fault="refused-text",
         accept_cost="unknown",
         out=written,
     )
@@ -441,17 +341,14 @@ def test_the_command_writes_the_repair_after_its_record(
         str(path)
         for path in (
             artifact.path,
-            faults,
             *archived.files,
             *loaded((PACKAGE_LOADER, PROMPT_LOADER)),
         )
     )
-    assert (held["draft"], held["fault"]) == (draft, "row-not-shown")
+    assert (held["draft"], held["fault"]) == (draft, "refused-text")
     assert (held["remaining"], held["unbriefed"]) == ([], [])
 
 
 def test_a_draft_id_that_names_no_draft_is_refused(archived):
     with pytest.raises(EvalRunError, match="no draft X-99"):
-        recritic_replay.fault_view(
-            archived, faults_for(archived), "X-99", "row-unanswered"
-        )
+        recritic_replay.fault_view(archived, "X-99", "dropped")

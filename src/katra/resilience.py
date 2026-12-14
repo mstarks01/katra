@@ -110,8 +110,6 @@ from katra.config_files import (
     validation_problems,
 )
 from katra.controls import (
-    MAX_CONTROL_EVIDENCE_CEILING,
-    MAX_CONTROL_EVIDENCE_TOTAL_BYTES,
     MAX_CONTROLS_CEILING,
     ControlLimits,
 )
@@ -137,7 +135,7 @@ from katra.vendors import UPSTREAM_SLUG
 # guide asks for a timeout above ten minutes, so the shipped row states thirty
 # minutes for both bounds. The table is required, and a deployment that wants
 # no per-upstream bound writes an empty one and means it.
-SUPPORTED_VERSION = 11
+SUPPORTED_VERSION = 12
 
 _ENV_PREFIX = "KATRA_"
 
@@ -147,7 +145,6 @@ MAX_SOURCE_BYTES_VAR = f"{_ENV_PREFIX}MAX_SOURCE_BYTES"
 MAX_SOURCES_VAR = f"{_ENV_PREFIX}MAX_SOURCES"
 MAX_OWNER_FILES_VAR = f"{_ENV_PREFIX}MAX_OWNER_FILES"
 MAX_CONTROLS_VAR = f"{_ENV_PREFIX}MAX_CONTROLS"
-MAX_CONTROL_EVIDENCE_VAR = f"{_ENV_PREFIX}MAX_CONTROL_EVIDENCE"
 JOB_DEADLINE_MS_VAR = f"{_ENV_PREFIX}JOB_DEADLINE_MS"
 RETRY_BUDGET_RATIO_VAR = f"{_ENV_PREFIX}RETRY_BUDGET_RATIO"
 MAX_ACTIVE_JOBS_VAR = f"{_ENV_PREFIX}MAX_ACTIVE_JOBS"
@@ -167,7 +164,6 @@ ENV_OVERRIDES: dict[str, tuple[str, Callable[[str], float]]] = {
     "max_sources": (MAX_SOURCES_VAR, int),
     "max_owner_files": (MAX_OWNER_FILES_VAR, int),
     "max_controls": (MAX_CONTROLS_VAR, int),
-    "max_control_evidence": (MAX_CONTROL_EVIDENCE_VAR, int),
     "job_deadline_ms": (JOB_DEADLINE_MS_VAR, int),
     "retry_budget_ratio": (RETRY_BUDGET_RATIO_VAR, float),
     "max_active_jobs": (MAX_ACTIVE_JOBS_VAR, int),
@@ -243,10 +239,9 @@ class ResilienceConfig(BaseModel):
     #: How many Owner Files one owner keeps (ADR 0118). Owner Files do not
     #: expire, so this bound keeps one owner's store finite.
     max_owner_files: int = Field(ge=1, le=10_000)
-    #: How many Controls one owner keeps, and how many evidence files one
-    #: Control holds (ADR 0127). Controls do not expire either.
+    #: How many Controls one owner keeps (ADR 0127). Controls do not expire
+    #: either.
     max_controls: int = Field(ge=1, le=MAX_CONTROLS_CEILING)
-    max_control_evidence: int = Field(ge=1, le=MAX_CONTROL_EVIDENCE_CEILING)
     job_deadline_ms: int = Field(gt=0, le=JOB_DEADLINE_MS_CEILING)
     retry_budget_ratio: float = Field(gt=0, le=1)
     max_active_jobs: int = Field(ge=1, le=100)
@@ -257,20 +252,6 @@ class ResilienceConfig(BaseModel):
     max_jobs_per_window: int = Field(ge=1, le=100_000)
     max_tokens_per_window: int = Field(ge=1, le=10**12)
     global_max_tokens_per_window: int = Field(ge=1, le=10**12)
-
-    @model_validator(mode="after")
-    def _check_control_evidence_total(self) -> Self:
-        """Refuse more evidence text in one Control than
-        ``MAX_CONTROL_EVIDENCE_TOTAL_BYTES``, so the guard of a Control save's
-        body stays bounded."""
-        total = self.max_control_evidence * self.max_source_bytes
-        if total > MAX_CONTROL_EVIDENCE_TOTAL_BYTES:
-            raise ValueError(
-                f"max_control_evidence × max_source_bytes is {total:,} bytes."
-                f" One Control holds at most {MAX_CONTROL_EVIDENCE_TOTAL_BYTES:,}"
-                " bytes of evidence. Lower one of the two."
-            )
-        return self
 
     @model_validator(mode="after")
     def _check_upstream_keys(self) -> Self:
@@ -344,13 +325,8 @@ class ResilienceConfig(BaseModel):
         )
 
     def control_limits(self) -> ControlLimits:
-        """The bounds on an owner's Controls. One evidence file is at most
-        what one job's sources may carry."""
-        return ControlLimits(
-            max_controls=self.max_controls,
-            max_evidence=self.max_control_evidence,
-            max_evidence_bytes=self.max_source_bytes,
-        )
+        """The bounds on an owner's Controls."""
+        return ControlLimits(max_controls=self.max_controls)
 
     def request_timeout_seconds(self, upstreams: Iterable[str]) -> float:
         """The per-request timeout as LiteLLM wants it: seconds, not milliseconds.

@@ -204,7 +204,7 @@ from katra.frameworks import (
     schemas_for,
 )
 from katra.identity import IDENTITY_VERSION, build_identity
-from katra.job_controls import AppliedControl, covered_units
+from katra.job_controls import AppliedControl, covered_units, mitigated
 from katra.knowledge import (
     MAX_CASES,
     MAX_NOTES,
@@ -866,9 +866,10 @@ STATE_FACT_ANSWERS = "fact_answers"
 # same way. Each is one line of the answers Source, which ``prepare`` composes
 # again so that each quote reads that text.
 STATE_CONTROL_LINES = "control_lines"
-# Each Control that applies to the job, with its resolved scope, its ticked
-# rows and the text of its evidence (ADR 0126), seeded the same way. The
-# fan-in keeps each unit a row covers, and the critic is shown each row.
+# Each Control that applies to the job, with its resolved scope and its
+# ticked rows, seeded the same way. The fan-in keeps each unit a row names,
+# and ``assemble`` moves each finding a row covers to the mitigated claims
+# (ADR 0172).
 STATE_APPLIED_CONTROLS = "applied_controls"
 
 #: The job-wide state keys ``analyze.md`` templates, which every lane of every
@@ -914,8 +915,8 @@ FRAMEWORK_STRUCTURED_ARTIFACTS: tuple[str, ...] = (
     # ``assemble``, and empty for a package that defers nothing.
     "deferred",
     # Unit -> the kind a Control row kept it from ``deferred`` for. Written by
-    # the fan-in, read by ``assemble``, which returns a unit whose draft the
-    # critic kept against every row.
+    # the fan-in, read by ``assemble``, which returns a unit whose kept draft
+    # no row covers.
     "undeferred",
     # Unit -> why the package's own rules ruled it out of this model, before
     # any lane ran. Written by ``prepare``, read by ``assemble``, and empty
@@ -2228,7 +2229,6 @@ def merge_drafts(
         merged.drafts,
         merged.marks,
         held_assertions(state),
-        controls,
         quotes_checked=merged.quotes_checked,
         ruled_in=state.get(nodes.key("ruled_in")) or {},
     )
@@ -2359,7 +2359,6 @@ def _parked_round(
         _drafts_of(state.get(nodes.key("drafts")) if accepted else None, nodes.package),
         AnalysisMarks.model_validate(state.get(nodes.key("marks")) or {}),
         held_assertions(state),
-        held_controls(state),
         quotes_checked=parked_quotes_checked(state, nodes),
         ruled_in=state.get(nodes.key("ruled_in")) or {},
     )
@@ -2741,15 +2740,20 @@ def _framework_block(
     )
     if isinstance(outcome, Failed):
         raise outcome.error
+    # Code decides coverage, with no model call (ADR 0172): a finding a row
+    # covers leaves ``claims`` for ``mitigated_claims``.
+    covered = mitigated(outcome.claims, package, held_controls(state))
     claims, returned, back = returned_to_deferred(
-        outcome.claims,
+        covered.claims,
         outcome.rejected,
         state.get(nodes.key("undeferred")) or {},
         package.record,
     )
     rejected = outcome.rejected
     # A returned claim leaves the block, so each mark on it leaves too.
-    marks = critic_round.marks.on_claims([claim.id for claim in (*claims, *rejected)])
+    marks = critic_round.marks.on_claims(
+        [claim.id for claim in (*claims, *covered.mitigated, *rejected)]
+    )
     retrieved = state.get(nodes.key("retrieved")) or {}
     refusal = _refusal(package, state.get(nodes.key("precondition")))
     return schemas.block(
@@ -2757,10 +2761,11 @@ def _framework_block(
         framework_version=package.version,
         disclaimer=disclaimer,
         claims=claims,
+        mitigated_claims=covered.mitigated,
         rejected_claims=rejected,
         scope=schemas.block.scope_entries(
             lanes=package.lanes,
-            claims=(*claims, *rejected),
+            claims=(*claims, *covered.mitigated, *rejected),
             options=options,
             refusal=refusal,
             deferred={**(state.get(nodes.key("deferred")) or {}), **back},
@@ -2776,6 +2781,7 @@ def _framework_block(
             for row in state.get(nodes.key("coverage")) or []
         ],
         returned_claims=returned,
+        mitigating_rows=covered.rows,
         quotes_checked=critic_round.quotes_checked,
         fired_rules=list(retrieved.get("fired_rules", [])),
         knowledge_docs=list(retrieved.get("knowledge_docs", [])),
@@ -3423,7 +3429,7 @@ def build_pipeline(
             node_sampling=_node_sampling(llm_nodes, resolve_sampling, tier_nodes),
             instruction_sha256=instruction_digest(llm_nodes),
             node_instructions=sizes,
-            prompt_bounds=_prompt_bounds(sizes, binding, tier_nodes, frameworks),
+            prompt_bounds=_prompt_bounds(sizes, binding, tier_nodes),
             frameworks=tuple(frameworks),
             tier_nodes=tier_nodes,
             node_bindings={
@@ -3682,20 +3688,12 @@ def _prompt_bounds(
     sizes: Mapping[str, InstructionSize],
     binding: NodeBinding,
     tier_nodes: Mapping[str, str],
-    frameworks: Sequence[FrameworkName],
 ) -> PromptBounds:
-    """Each LLM node's binding, instruction bytes and input limit, by node,
-    and the framework whose Controls' evidence it reads.
+    """Each LLM node's binding, instruction bytes and input limit, by node.
 
     The input limit is the model's, less the output that the node asks for,
-    because a vendor can count both against one context window. The critic
-    and the re-ask of a framework read the evidence of its Controls.
+    because a vendor can count both against one context window.
     """
-    reviewers = {
-        FrameworkNodes(framework).node(role): framework
-        for framework in frameworks
-        for role in (CRITIC_ROLE, RECRITIC_ROLE)
-    }
     nodes = {}
     for name, size in sizes.items():
         tier_node = tier_nodes[name]
@@ -3705,7 +3703,6 @@ def _prompt_bounds(
             binding=binding.binding_of(tier_node),
             instruction_bytes=size.bytes,
             input_limit=None if limit is None else limit - output,
-            reads_evidence_of=reviewers.get(name),
         )
     return PromptBounds(nodes=nodes)
 

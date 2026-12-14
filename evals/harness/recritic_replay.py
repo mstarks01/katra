@@ -1,20 +1,9 @@
 """Replay one framework's critic re-ask over a first pass with one injected fault.
 
 This builds a re-ask from a first pass that holds no problem. It reads an
-archived case's critic first pass from its report, applies one written
-Control to the drafts, and answers each row the Control shows with the
-refusal the fault set states, so the first pass reconciles. It then injects
-one fault of one shape (:data:`FaultShape`) on one draft:
+archived case's critic first pass from its report, which reconciles. It then
+injects one fault of one shape (:data:`FaultShape`) on one draft:
 
-* ``row-unanswered`` — a shown row is in neither ``control_row`` nor
-  ``refused_controls``;
-* ``row-not-shown`` — ``refused_controls`` names a row of the Control the
-  draft was not shown;
-* ``row-on-other-step`` — the shown row sits in ``control_row`` on a ruling
-  that is not rejected for ``control``;
-* ``control-row-missing`` and ``control-row-not-shown`` — the draft's ruling is
-  rejected for ``control`` on its first shown row, and then names no
-  ``control_row``, or also refuses a row the draft was not shown;
 * ``dropped`` — the draft has no ruling;
 * ``duplicate-id`` — the draft has two rulings that differ in their reason;
 * ``verdict-shape`` — the ruling is rejected for ``reasoning`` and still names
@@ -50,7 +39,7 @@ from typing import Any, Literal, TypedDict, assert_never, get_args
 
 from google.adk.utils._schema_utils import validate_schema
 from google.genai import types
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import ValidationError
 
 from evals.harness import consent
 from evals.harness.artifact import ProvenanceError, load_artifact, repo_commit
@@ -69,9 +58,7 @@ from evals.harness.reference import CorpusError, refuse_holdout
 from evals.harness.run_record import loaded, run_record_for
 from katra.claims import (
     Claim,
-    ControlRowRef,
     FrameworkName,
-    RefusedControl,
     Ruling,
     UnknownRef,
     UnreconciledKind,
@@ -86,7 +73,6 @@ from katra.critic_round import (
 from katra.deployment import Deployment
 from katra.frameworks import PACKAGES, schemas_for
 from katra.graph import RECRITIC_ROLE, FrameworkNodes, claims_of
-from katra.job_controls import AppliedControl
 from katra.markdown_loader import MarkdownLoader
 from katra.system_model import (
     SystemModel,
@@ -94,15 +80,8 @@ from katra.system_model import (
     attribute_names,
 )
 
-#: One fault each. The shapes in :data:`NEEDS_A_REFUSED_ROW` put a Control row fault on
-#: a ruling, either rejected for ``control`` or not. The others are the other
-#: kinds of problem the round's check names.
+#: One fault each, one for each kind of problem the round's check names.
 FaultShape = Literal[
-    "row-unanswered",
-    "row-not-shown",
-    "row-on-other-step",
-    "control-row-missing",
-    "control-row-not-shown",
     "dropped",
     "duplicate-id",
     "verdict-shape",
@@ -112,16 +91,9 @@ FaultShape = Literal[
 ]
 
 #: The problems the round's check must name for each shape, in its order, each
-#: on the faulted ID. One fault can give two sentences: a ``control`` rejection
-#: with no ``control_row`` names no row and leaves the row it was rejected on
-#: unanswered.
+#: on the faulted ID.
 PROBLEMS_BY_SHAPE: Mapping[FaultShape, tuple[UnreconciledKind, ...]] = MappingProxyType(
     {
-        "row-unanswered": ("control-row",),
-        "row-not-shown": ("control-row",),
-        "row-on-other-step": ("control-row",),
-        "control-row-missing": ("control-row", "control-row"),
-        "control-row-not-shown": ("control-row",),
         "dropped": ("dropped",),
         "duplicate-id": ("duplicate-id",),
         "verdict-shape": ("verdict-shape",),
@@ -130,44 +102,6 @@ PROBLEMS_BY_SHAPE: Mapping[FaultShape, tuple[UnreconciledKind, ...]] = MappingPr
         "refused-text": ("refused-text",),
     }
 )
-
-#: The shapes whose draft's ruling is rejected for ``control`` before the fault.
-ON_A_CONTROL_REJECTION: frozenset[FaultShape] = frozenset(
-    {"control-row-missing", "control-row-not-shown"}
-)
-
-#: The shapes that need a draft shown a row whose ruling refuses it.
-NEEDS_A_REFUSED_ROW: frozenset[FaultShape] = ON_A_CONTROL_REJECTION | {
-    "row-unanswered",
-    "row-not-shown",
-    "row-on-other-step",
-}
-
-
-class FaultSet(BaseModel):
-    """One written Control, and the first pass's answer to each row it shows.
-
-    ``refused`` holds, by draft ID, the refusal of each row the Control shows
-    that draft. With these answers the archived first pass reconciles.
-    ``control_reasons`` holds, by draft ID, the reason a ruling rejected for
-    ``control`` gives, for the shapes in :data:`ON_A_CONTROL_REJECTION`. That
-    reason quotes the Control's name or a line of its evidence, or the round's
-    check sends the first pass back and the view is refused.
-    """
-
-    model_config = ConfigDict(extra="forbid", frozen=True)
-
-    control: AppliedControl
-    refused: dict[str, list[RefusedControl]]
-    control_reasons: dict[str, str]
-
-
-def read_faults(path: Path) -> FaultSet:
-    """The fault set at ``path``, or a refusal that names the file."""
-    try:
-        return FaultSet.model_validate_json(path.read_text(encoding="utf-8"))
-    except ValidationError as error:
-        raise EvalRunError(f"{path}: not a fault set: {error}") from error
 
 
 @dataclass(frozen=True)
@@ -181,73 +115,19 @@ class FaultView:
     reask: Reask
 
 
-def answered_first_pass(archived: Archived, faults: FaultSet) -> list[Ruling]:
-    """The archived first pass, with each shown row refused as ``faults`` says."""
+def first_pass(archived: Archived) -> list[Ruling]:
+    """The archived first pass, read from the case's report."""
     if archived.block is None:
         raise EvalRunError("the case wrote no report, so it holds no first pass")
     try:
-        rulings = rulings_from_report(archived.block, archived.drafts)
+        return rulings_from_report(archived.block, archived.drafts)
     except ArchivedRulingError as error:
         raise EvalRunError(str(error)) from error
-    unknown = (set(faults.refused) | set(faults.control_reasons)) - {
-        ruling.id for ruling in rulings
-    }
-    if unknown:
-        raise EvalRunError(f"the fault set names no draft: {sorted(unknown)}")
-    return [
-        _with(ruling, refused_controls=faults.refused[ruling.id])
-        if ruling.id in faults.refused
-        else ruling
-        for ruling in rulings
-    ]
 
 
 def _with(ruling: Ruling, **fields: Any) -> Ruling:
     verdict = ruling.verdict.model_copy(update=fields)
     return ruling.model_copy(update={"verdict": verdict})
-
-
-def _rejected_for_control(ruling: Ruling, faults: FaultSet) -> Ruling:
-    """``ruling`` rejected for ``control`` on the first row it refuses."""
-    reason = faults.control_reasons.get(ruling.id)
-    if reason is None:
-        raise EvalRunError(
-            f"the fault set's control_reasons give no reason for {ruling.id}"
-        )
-    return _first_refusal_as_control_row(
-        ruling,
-        faults.refused[ruling.id],
-        rejected_because="control",
-        reason=reason,
-        related_unknowns=[],
-    )
-
-
-def _first_refusal_as_control_row(
-    ruling: Ruling, refused: list[RefusedControl], **fields: Any
-) -> Ruling:
-    """``ruling`` with the first of ``refused`` as its ``control_row``, the rest
-    refused, and ``fields``."""
-    first, *rest = refused
-    row = ControlRowRef(control=first.control, unit=first.unit)
-    return _with(ruling, control_row=row, refused_controls=rest, **fields)
-
-
-def _unshown_row(
-    faults: FaultSet, shown: frozenset[ControlRowRef], draft_id: str
-) -> RefusedControl:
-    """A row of the Control the draft was not shown, refused for its first reason."""
-    control = faults.control
-    unshown = [
-        ref
-        for row in control.rows
-        if (ref := ControlRowRef(control=control.id, unit=row.unit)) not in shown
-    ]
-    if not unshown:
-        raise EvalRunError(f"{control.id} has no row that {draft_id} was not shown")
-    return RefusedControl(
-        **unshown[0].model_dump(), reason=faults.refused[draft_id][0].reason
-    )
 
 
 def _unknowns_with_a_foreign_attribute(
@@ -278,30 +158,15 @@ def inject(
     drafts: Sequence[Claim],
     model: SystemModel,
     rulings: list[Ruling],
-    faults: FaultSet,
-    shown: frozenset[ControlRowRef],
     draft_id: str,
     shape: FaultShape,
 ) -> list[Ruling]:
-    """``rulings`` with one fault of ``shape`` on ``draft_id``.
-
-    ``shown`` is the rows the draft was shown.
-    """
+    """``rulings`` with one fault of ``shape`` on ``draft_id``."""
     index, ruling = next(
         (index, ruling) for index, ruling in enumerate(rulings) if ruling.id == draft_id
     )
     before, after = rulings[:index], rulings[index + 1 :]
-    refused = list(ruling.verdict.refused_controls)
-    if shape == "row-unanswered":
-        changed = [_with(ruling, refused_controls=refused[1:])]
-    elif shape == "row-not-shown" or shape == "control-row-not-shown":
-        extra = _unshown_row(faults, shown, draft_id)
-        changed = [_with(ruling, refused_controls=[*refused, extra])]
-    elif shape == "row-on-other-step":
-        changed = [_first_refusal_as_control_row(ruling, refused)]
-    elif shape == "control-row-missing":
-        changed = [_with(ruling, control_row=None)]
-    elif shape == "dropped":
+    if shape == "dropped":
         changed = []
     elif shape == "duplicate-id":
         second = f"{ruling.verdict.reason} A second ruling.".strip()
@@ -326,40 +191,24 @@ def inject(
     return [*before, *changed, *after]
 
 
-def fault_view(
-    archived: Archived, faults: FaultSet, draft_id: str, shape: FaultShape
-) -> FaultView:
+def fault_view(archived: Archived, draft_id: str, shape: FaultShape) -> FaultView:
     """The re-ask one injected fault routes to, or a refusal.
 
-    Refused where the first pass before the fault does not reconcile, where a
-    shape in :data:`NEEDS_A_REFUSED_ROW` meets a draft shown no row or refusing none,
-    or where the check names anything but the problems :data:`PROBLEMS_BY_SHAPE` gives
-    the shape, on the faulted ID.
+    Refused where the first pass before the fault does not reconcile, or
+    where the check names anything but the problems :data:`PROBLEMS_BY_SHAPE`
+    gives the shape, on the faulted ID.
     """
     if draft_id not in {draft.id for draft in archived.drafts}:
         raise EvalRunError(f"no draft {draft_id}")
-    critic_round = round_of(archived, [faults.control])
-    rulings = answered_first_pass(archived, faults)
-    shown = frozenset(critic_round.shown().get(draft_id, {}))
-    if shape in NEEDS_A_REFUSED_ROW:
-        if not shown:
-            raise EvalRunError(f"{draft_id} was shown no row of {faults.control.id}")
-        if not faults.refused.get(draft_id):
-            raise EvalRunError(f"{draft_id} refuses no shown row")
-    if shape in ON_A_CONTROL_REJECTION:
-        rulings = [
-            _rejected_for_control(ruling, faults) if ruling.id == draft_id else ruling
-            for ruling in rulings
-        ]
+    critic_round = round_of(archived)
+    rulings = first_pass(archived)
     clean = critic_round.first(_emitted(rulings, archived.framework))
     if not isinstance(clean, Accepted):
         raise EvalRunError(
             "the first pass before the fault does not reconcile: "
             + "; ".join(clean.messages)
         )
-    faulty = inject(
-        archived.drafts, archived.model, rulings, faults, shown, draft_id, shape
-    )
+    faulty = inject(archived.drafts, archived.model, rulings, draft_id, shape)
     outcome = critic_round.first(_emitted(faulty, archived.framework))
     if isinstance(outcome, Accepted):
         raise EvalRunError(f"the {shape} fault on {draft_id} gives no problem")
@@ -403,7 +252,7 @@ async def compose(
 
 
 class StatusChange(TypedDict):
-    """The draft's verdict with every row answered, and after the repair."""
+    """The draft's verdict before the fault, and after the repair."""
 
     answered: VerdictStatus
     #: ``None`` where the merged set still does not reconcile.
@@ -427,7 +276,7 @@ def repair(view: FaultView, raw: str) -> Repair:
     ``schema_error`` is why an answer outside the rulings schema was not read.
     ``remaining`` is every problem the merged set still has, and ``unbriefed``
     is each ruling the re-ask changed that no problem named. The statuses are the
-    draft's verdict with every row answered, and after the repair.
+    draft's verdict before the fault, and after the repair.
     """
     result = Repair(
         problems=view.reask.messages,
@@ -485,13 +334,6 @@ def arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--framework", required=True, choices=sorted(PACKAGES), help="the package"
     )
-    parser.add_argument(
-        "--faults",
-        type=Path,
-        required=True,
-        help="the fault set: one Control, the refusal of each row it shows, and"
-        " the reason each draft rejected for control gives",
-    )
     parser.add_argument("--draft", required=True, help="the draft to put the fault on")
     parser.add_argument(
         "--fault", required=True, choices=get_args(FaultShape), help="the fault"
@@ -519,7 +361,7 @@ def command_recritic_replay(args: argparse.Namespace) -> int:
         check_out(args.out)
         artifact = load_artifact(args.artifact)
         archived = load(artifact, args.case, args.framework)
-        view = fault_view(archived, read_faults(args.faults), args.draft, args.fault)
+        view = fault_view(archived, args.draft, args.fault)
         record = run_record_for(
             [args.out],
             "recritic-replay",
@@ -530,7 +372,7 @@ def command_recritic_replay(args: argparse.Namespace) -> int:
                 "fault": args.fault,
             },
             {
-                **{path: {} for path in (artifact.path, args.faults, *archived.files)},
+                **{path: {} for path in (artifact.path, *archived.files)},
                 **loaded((package_loader, prompt_loader)),
             },
         )
