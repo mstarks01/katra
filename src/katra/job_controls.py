@@ -1069,10 +1069,13 @@ def section_summary(entries: Sequence[SectionEntry]) -> list[tuple[str, str]]:
 @dataclass(frozen=True)
 class _BlockIndex:
     """What the Controls section reads of one block, built once for the
-    block: the block, the claim IDs each row covers by ``(control, unit)``,
-    the units a finding sits on and the finest units of its package."""
+    block: its framework and the version it ran at, the claim IDs each row
+    covers by ``(control, unit)``, the units a finding sits on and the finest
+    units of its package. It holds no claim and no row, so a row of the
+    section reads the block only through this index."""
 
-    block: FrameworkAnalysis
+    framework: FrameworkName
+    framework_version: str
     findings: Mapping[tuple[str, str], list[str]]
     units: frozenset[str]
     finest: frozenset[str]
@@ -1085,7 +1088,8 @@ def _block_index(block: FrameworkAnalysis) -> _BlockIndex:
     for row in block.mitigating_rows:
         findings.setdefault((row.control, row.unit), []).append(row.claim_id)
     return _BlockIndex(
-        block=block,
+        framework=block.framework,
+        framework_version=block.framework_version,
         findings=findings,
         units=frozenset(
             package.control_unit_of(claim)
@@ -1098,8 +1102,7 @@ def _block_index(block: FrameworkAnalysis) -> _BlockIndex:
 def _section_row(row: CopiedRow, control: str, index: _BlockIndex) -> SectionRow:
     """One row of the copied Control ``control`` in the Controls section,
     with its outcome over the block of the row's framework."""
-    block = index.block
-    package = PACKAGES[block.framework]
+    package = PACKAGES[index.framework]
     findings = index.findings.get((control, row.unit), [])
     outcome = row_outcome(
         ticked=row.ticked,
@@ -1122,7 +1125,7 @@ def _section_row(row: CopiedRow, control: str, index: _BlockIndex) -> SectionRow
         meaning=ROW_MEANINGS[outcome].format(
             version=row.version,
             framework=framework_display_name(row.framework),
-            ran=block.framework_version,
+            ran=index.framework_version,
         ),
         findings=findings,
     )
@@ -1217,9 +1220,13 @@ def mitigating_controls(
     block: FrameworkAnalysis, section: Sequence[SectionEntry]
 ) -> dict[str, list[str]]:
     """Each mitigated claim of ``block`` against the words that name each
-    row that covers it (:func:`row_names`)."""
+    row that covers it (:func:`row_names`). A row that the section does not
+    hold is named by an empty string, as the report page's
+    ``coveringNames`` names it."""
     names = row_names(section).get(block.framework, {})
     found: dict[str, list[str]] = {}
     for row in block.mitigating_rows:
-        found.setdefault(row.claim_id, []).append(names[row.control][row.unit])
+        found.setdefault(row.claim_id, []).append(
+            names.get(row.control, {}).get(row.unit, "")
+        )
     return found

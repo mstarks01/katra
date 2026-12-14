@@ -214,6 +214,20 @@
   // that name each row, by framework, Control ID and unit
   // (MITIGATION_HEADING, row_names).
   const MITIGATION = JSON.parse(document.getElementById("mitigation").textContent);
+  // Each claim of a block against the words that name each row that covers
+  // it, from the block's mitigating_rows and the names of one framework. A
+  // row the names do not hold reads as "", as mitigating_controls reads it.
+  // Own keys only: a key from a stored report never reads an inherited
+  // property of the object.
+  const coveringNames = (rows, names) => {
+    const covering = new Map();
+    rows.forEach(r => {
+      if (!covering.has(r.claim_id)) covering.set(r.claim_id, []);
+      const units = Object.hasOwn(names, r.control) ? names[r.control] : {};
+      covering.get(r.claim_id).push(Object.hasOwn(units, r.unit) ? units[r.unit] : "");
+    });
+    return covering;
+  };
 
   // The same for a claim's verdict, in the service's words (UNIT_VERDICT_WORDS).
   const UNIT_VERDICT = JSON.parse(document.getElementById("unit_verdict_words").textContent);
@@ -845,16 +859,8 @@
     // the block's mitigating_rows in the service's words (row_names).
     const mitigated = bySeverity(block.mitigated_claims || []);
     if (mitigated.length) {
-      const names = MITIGATION.rows[block.framework] || {};
-      // Each claim's covering rows, grouped once for the block.
-      const covering = new Map();
-      (block.mitigating_rows || []).forEach(r => {
-        if (!covering.has(r.claim_id)) covering.set(r.claim_id, []);
-        // Own keys only: a key from a stored report never reads an inherited
-        // property of the object.
-        const units = Object.hasOwn(names, r.control) ? names[r.control] : {};
-        covering.get(r.claim_id).push(Object.hasOwn(units, r.unit) ? units[r.unit] : "");
-      });
+      const covering = coveringNames(
+        block.mitigating_rows || [], MITIGATION.rows[block.framework] || {});
       section.append(findingGroup(MITIGATION.heading, mitigated.map(t => {
         const row = findingRow(marks, t);
         row.querySelector(".finding-body").prepend(
