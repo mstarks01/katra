@@ -400,15 +400,17 @@ def _reading_issues(
     zones (ADR 0162).
 
     Each element of the reading is an element of its name, and each data flow
-    a flow between them. An element of that name must also be of the type the
-    reading states, unless the type is ``unknown`` or an Assumption on the
-    element names the disagreement: its text names one of ``others``, the
-    labels of the job's other Sources. Where the reading places an element,
-    the model must hold the trust boundary of that name, and the element of
-    the reading (:func:`drawn_elements`) must be in it, unless the model leaves
-    its zone ``unknown`` for a conflict, which needs another Source in the
-    job. Names are compared as :func:`~katra.system_model.normalize_name`
-    spells them.
+    a flow between them. The one model element that :func:`drawn_elements`
+    gives for a reading's element must be of the type the reading states,
+    unless the type is ``unknown`` or an Assumption on the element names the
+    disagreement: its text names one of ``others``, the labels of the job's
+    other Sources. Where the reading places an element, the model must hold
+    the trust boundary of that name, and that model element must be in it,
+    unless the model leaves its zone ``unknown`` for a conflict, which needs
+    another Source in the job. A reading's element that gives no one model
+    element gets an issue where the reading states its type or its zone.
+    Names are compared as :func:`~katra.system_model.normalize_name` spells
+    them.
     """
     index = {element.name: at for at, element in enumerate(dfd.elements)}
     nodes = {at: (element.name, None) for at, element in enumerate(dfd.elements)}
@@ -434,8 +436,8 @@ def _reading_issues(
         if not held:
             continue
         kind = READING_TYPE_CLASSES[drawn.type]
-        if kind is not None and not any(
-            isinstance(each, kind) or each.id in assumed for each in held
+        if kind is not None and (
+            element is None or not (isinstance(element, kind) or element.id in assumed)
         ):
             issues.append(
                 ValidationIssue(
@@ -444,14 +446,22 @@ def _reading_issues(
                     f" {drawn.name!r} as {drawn.type.replace('_', ' ')};"
                     f" model it as that type, or write an Assumption on it that"
                     " names the label of the source that disagrees",
-                    element_id=held[0].id,
+                    element_id=(element or held[0]).id,
                     field="id",
                 )
             )
         zone = drawn.trust_boundary
-        if zone is None or (boundary is not None and element is None):
+        if zone is None:
             continue
-        if boundary is None:
+        if element is None:
+            message = (
+                f"the confirmed reading {source_label!r} places {drawn.name!r}"
+                f" in the trust zone {zone!r}, and the model holds"
+                f" {len(held)} elements of that name, none of them the one of"
+                " the type the reading draws; keep one element of that name,"
+                " or give exactly one of them the type the reading draws"
+            )
+        elif boundary is None:
             message = (
                 f"the confirmed reading {source_label!r} places {drawn.name!r}"
                 f" in the trust zone {zone!r}, and the model holds no trust"

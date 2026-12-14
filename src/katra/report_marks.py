@@ -232,8 +232,8 @@ def analyst_added(model: SystemModel, readings: Iterable[TypedDfd]) -> list[str]
     flow has the origin ``added``. A reading's flow states no label, so its
     two ends are all of its flow identity that a reading holds.
 
-    The gate pairs a reading's element with each model element of its name,
-    of any type (:func:`~katra.validation.drawn_elements`). So a read item
+    The mark reads each model element of a reading element's name, of any
+    type, from :func:`~katra.validation.drawn_elements`. So a read item
     of the type ``unknown``, or of another type, may be the element the
     model holds. Such an item blocks the mark: an element gets none where a
     second item of the readings has its name, and a data flow gets none

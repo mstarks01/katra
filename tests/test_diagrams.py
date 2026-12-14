@@ -841,14 +841,22 @@ class TestTheGateOfAReading:
         assert ("process:web-app", "boundary:internal-network") in placed
         assert "store:web-app" not in [element for element, _ in placed]
 
-    def test_an_unknown_type_of_two_held_elements_places_neither(self):
-        """A node of type ``unknown`` names no element where the model holds
-        two of its name, so the gate checks no zone and code places neither."""
-        model = self.same_name_store("boundary:internet")
+    @pytest.mark.parametrize(
+        ("drawn", "codes"),
+        [
+            ("unknown", ["reading-zone-differs"]),
+            ("external_entity", ["reading-type-differs", "reading-zone-differs"]),
+        ],
+    )
+    def test_a_name_that_gives_two_elements_goes_to_the_repair_pass(self, drawn, codes):
+        """A placed node names no one element where the model holds two of its
+        name and neither of the drawn type, so the gate reports it and code
+        places neither."""
+        model = self.same_name_store("boundary:internal-network")
         elements = list(valid_reading().elements)
-        elements[1] = elements[1].model_copy(update={"type": "unknown"})
+        elements[1] = elements[1].model_copy(update={"type": drawn})
         reading = valid_reading().model_copy(update={"elements": tuple(elements)})
-        assert _reading_codes(model, reading) == []
+        assert _reading_codes(model, reading) == codes
         placed = [e.id for _, e, _ in placed_zones(model, reading)]
         assert "process:web-app" not in placed
         assert "store:web-app" not in placed
