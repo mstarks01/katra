@@ -28,6 +28,17 @@
   // A page shows a framework by its display name and sends its registry name.
   const frameworkName = (name) => FORM_WORDS.framework_names[name];
 
+  // The messages of the form. Each one sits above the first top-level call,
+  // because a call reads a const only after its declaration runs.
+  const NO_NAME = "Enter an analysis name.";
+  // The refusal of a step while answers are not saved.
+  const UNSAVED_ANSWERS = "Some answers are not saved yet. Save them, then try again.";
+  // The message of a start that failed.
+  const NOT_STARTED = "The service could not start the analysis. Try again.";
+  // The message of a description and files past the size limit.
+  const TOO_LONG = "The description and the files are too long. Remove a file or shorten the description.";
+  const CONTROLS_UNKNOWN = "Your Controls are not known yet. Wait for them to load, retry, or continue without Controls.";
+
   // The picker. A checkbox reaches its own option controls through the row
   // that contains them, never through a selector built from its value: the
   // DOM already says which controls belong to which framework, and reading
@@ -422,14 +433,6 @@
     await submitForm();
   });
 
-  const NO_NAME = "Enter an analysis name.";
-  // The refusal of a step while answers are not saved.
-  const UNSAVED_ANSWERS = "Some answers are not saved yet. Save them, then try again.";
-  // The message of a start that failed.
-  const NOT_STARTED = "The service could not start the analysis. Try again.";
-  // The message of a description and files past the size limit.
-  const TOO_LONG = "The description and the files are too long. Remove a file or shorten the description.";
-  const CONTROLS_UNKNOWN = "Your Controls are not known yet. Wait for them to load, retry, or continue without Controls.";
   // The reason that the form cannot go to the review step or to the
   // analysis, or null: the checks of "Prepare analysis".
   const entryProblem = () => {
