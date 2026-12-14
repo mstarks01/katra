@@ -684,10 +684,10 @@ def _assign(
 ) -> dict[int, int]:
     """Step 3: maximum one-to-one assignment, deterministically.
 
-    :func:`~evals.harness.matching.maximum_match` over the ruled adjacency. ``must-find``
-    references are processed first so that when the matching is not unique, the
-    references the gate depends on are the ones that get satisfied — the
-    matching is still maximum either way, this only settles ties.
+    :func:`~evals.harness.matching.maximum_match` over the ruled adjacency.
+    The order puts the ``must-find`` references first. Where more than one
+    maximum match exists, the references that the gate reads then get their
+    match. The order does not change the count.
     """
     order = sorted(
         range(len(references)),

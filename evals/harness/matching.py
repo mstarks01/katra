@@ -1,8 +1,8 @@
-"""The one maximum one-to-one match of the harness.
+"""The maximum one-to-one match that the STRIDE scorer and the reading
+score call.
 
-A reference item and a produced item pair at most once. Each scorer that
-pairs reference items with produced ones under that rule calls
-:func:`maximum_match`, and gives only its own order of the reference items.
+A reference item and a produced item pair at most once. Each caller gives
+only its own order of the reference items.
 """
 
 from __future__ import annotations
