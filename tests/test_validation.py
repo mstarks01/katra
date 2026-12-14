@@ -139,6 +139,34 @@ class TestReferentialIntegrity:
         assert "invalid-reference" in codes(validate(model))
 
 
+class TestAnAssumptionOnTheElementType:
+    """An Assumption may name the element type, which is no attribute and
+    holds no value, on an element that a reading types."""
+
+    def assumed_type(self, element_id: str):
+        from katra.system_model import ELEMENT_TYPE_ATTRIBUTE
+
+        model = valid_model()
+        model.assumptions[0].element_id = element_id
+        model.assumptions[0].attribute = ELEMENT_TYPE_ATTRIBUTE
+        return [i for i in validate(model) if i.field == "assumptions"]
+
+    @pytest.mark.parametrize(
+        "element_id", ["entity:customer", "process:web-app", "store:orders-db"]
+    )
+    def test_an_element_a_reading_types_takes_it(self, element_id):
+        assert self.assumed_type(element_id) == []
+
+    @pytest.mark.parametrize(
+        "element_id",
+        ["boundary:internet", "flow:entity:customer>process:web-app>login"],
+    )
+    def test_a_flow_or_a_boundary_does_not(self, element_id):
+        model = valid_model()
+        assert element_id in {element.id for element in model.elements()}
+        assert [i.code for i in self.assumed_type(element_id)] == ["invalid-reference"]
+
+
 class TestAssumptionsRecordAnInference:
     """An assumption on an unknown attribute inferred nothing. See #465."""
 
@@ -189,19 +217,21 @@ class TestAssumptionsRecordAnInference:
     def test_every_field_naming_an_attribute_states_the_closed_set(self):
         """Four fields name an attribute, and each one states the enum.
 
-        A model asked for a bounded string writes prose into it: a
-        100-character sentence in ``Assumption.attribute`` passes
-        ``max_length=100``, and the gate refuses it a layer later. The four
-        are tested against the two registry functions rather than against a
-        list here, so a field added to an element type reaches every schema.
+                A model asked for a bounded string writes prose into it: a
+                100-character sentence in ``Assumption.attribute`` passes
+                ``max_length=100``, and the gate refuses it a layer later. The four
+                are tested against the two registry functions rather than against a
+                list here, so a field added to an element type reaches every schema.
 
-        ``Ground`` carries the empty string and an assumption does not, because
-        a ground's attribute is optional and an assumption's names the whole
-        point of the entry. ``assets`` is the mirror of the exception above.
+                ``Ground`` carries the empty string and an assumption does not, because
+                a ground's attribute is optional and an assumption's names the whole
+                point of the entry. ``assets`` is the mirror of the exception above.
+        An assumption also carries ``element_type``, which no ``Ground`` carries.
         """
         from katra.claims import Ground, UnknownRef
         from katra.compact import CompactSystemModel
         from katra.system_model import (
+            ELEMENT_TYPE_ATTRIBUTE,
             SystemModel,
             all_attribute_names,
             assumable_attribute_names,
@@ -211,7 +241,7 @@ class TestAssumptionsRecordAnInference:
             schema = model.model_json_schema()
             return schema["$defs"][defs_name]["properties"]["attribute"]["enum"]
 
-        assumable = list(assumable_attribute_names())
+        assumable = [*assumable_attribute_names(), ELEMENT_TYPE_ATTRIBUTE]
         assert enum_of(SystemModel, "Assumption") == assumable
         assert enum_of(CompactSystemModel, "CompactAssumption") == assumable
 

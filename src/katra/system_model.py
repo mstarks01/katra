@@ -63,6 +63,17 @@ ABSENT_WORD = "none"
 #: is two chances to spell it differently.
 ZONE_ATTRIBUTE = "trust_zone"
 
+#: The names an :class:`Assumption` may carry beside an attribute: the
+#: element type, which is no attribute and holds no value. An entry that names
+#: it records that Sources give the element different types. The gate of a
+#: confirmed reading reads it (:func:`~katra.validation.validate`). A closed set
+#: of its own, so the fields that name an attribute and nothing else, such as a
+#: ``Ground``, do not list it.
+ElementTypeAttribute = Literal["element_type"]
+
+#: The one value of :data:`ElementTypeAttribute`.
+ELEMENT_TYPE_ATTRIBUTE: ElementTypeAttribute = "element_type"
+
 # Controlled asset vocabulary. The validity gate refuses a tag outside it
 # (see katra.validation).
 #
@@ -817,7 +828,7 @@ def assumable_attributes(element: Element) -> tuple[str, ...]:
 
 
 def assumable_attribute_names() -> tuple[str, ...]:
-    """Every name an **Assumption** may carry, over all element types.
+    """Every attribute an **Assumption** may name, over all element types.
 
     The union counterpart of :func:`assumable_attributes`, which answers for
     one element: this answers "could any element carry this name at all", which
@@ -826,18 +837,25 @@ def assumable_attribute_names() -> tuple[str, ...]:
     this to the union of that one over every element type, so a field added to
     a type reaches both the day it lands.
 
-    **Spelled once because four fields name an attribute** -- the two ``Ground``
-    branches, the :class:`Assumption` and its compact form. The enum sat on one
-    of them, so a model was told the closed set in one place and asked for free
-    text in three, and one wrote a whole sentence into
-    ``Assumption.attribute``: legal against ``max_length=100``, and refused by
-    the gate one layer later.
+    The :class:`Assumption` and its compact form state the closed set through
+    :func:`assumption_attribute_names`, which adds the element type. A model
+    told only "a string" writes a sentence into the field.
 
     ``assets`` rides along here and not in :func:`all_attribute_names`, for the
     reason :func:`assumable_attributes` gives: it is the one fact every type
     can hold, so an inference can land on it.
     """
     return (*all_attribute_names(), "assets")
+
+
+def assumption_attribute_names() -> tuple[str, ...]:
+    """Every name an :class:`Assumption` may carry:
+    :func:`assumable_attribute_names` and :data:`ElementTypeAttribute`.
+
+    The enum of the two fields that hold an Assumption's ``attribute``, the
+    full model's and the compact form's.
+    """
+    return (*assumable_attribute_names(), *get_args(ElementTypeAttribute))
 
 
 def derive_element_id(element: Element) -> str:
@@ -897,7 +915,7 @@ class Assumption(BaseModel):
     attribute: str = Field(
         min_length=1,
         max_length=100,
-        json_schema_extra={"enum": list(assumable_attribute_names())},
+        json_schema_extra={"enum": list(assumption_attribute_names())},
     )
     basis: str = Field(min_length=1, max_length=1000)
 

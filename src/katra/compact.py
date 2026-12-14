@@ -126,7 +126,7 @@ from katra.system_model import (
     SystemModel,
     TrustBoundary,
     assets_field,
-    assumable_attribute_names,
+    assumption_attribute_names,
     follow_by_slug,
 )
 from katra.validation import ValidationIssue, parse_and_validate
@@ -341,7 +341,7 @@ class CompactAssumption(BaseModel):
     attribute: str = Field(
         min_length=1,
         max_length=100,
-        json_schema_extra={"enum": list(assumable_attribute_names())},
+        json_schema_extra={"enum": list(assumption_attribute_names())},
     )
     basis: str = Field(min_length=1, max_length=1000)
 
