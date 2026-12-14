@@ -13287,13 +13287,10 @@ def test_the_review_shows_the_server_refusal_of_a_name(image_form):
     assert after_open == ""
 
 
-def test_a_failed_confirm_of_a_confirmed_reading_starts_no_analysis(image_form):
-    """While the confirm of an edited confirmed reading is in flight, the
-    step holds back the start, and a click of it starts nothing. A refused
-    confirm keeps the edit in the review, shows the refusal and sends no
-    analysis. The next confirm sends one analysis of the confirmed reading
-    that holds the edit."""
-    page, errors = image_form
+def _confirmed_files_image_in_review(page) -> dict:
+    """Confirm a Files image ``Network``, select it on the form, open the
+    step and the review of its confirmed reading, and give the service's
+    answer about the image."""
     added = _files_image(page, "Network")
     page.evaluate(
         """([url, dfd]) => fetch(url, {method: 'POST',
@@ -13303,15 +13300,6 @@ def test_a_failed_confirm_of_a_confirmed_reading_starts_no_analysis(image_form):
             f"/workspace/files/{added['id']}/readings/{added['reading']['id']}/confirm",
             added["reading"]["dfd"],
         ],
-    )
-    analyses: list[dict] = []
-    page.on(
-        "request",
-        lambda request: (
-            analyses.append(request.post_data_json)
-            if request.url.endswith("/analyze")
-            else None
-        ),
     )
     page.click("#upload")
     page.click("#upload-files")
@@ -13323,7 +13311,41 @@ def test_a_failed_confirm_of_a_confirmed_reading_starts_no_analysis(image_form):
         "#review-rows li:has-text('Network · Confirmed') >> button:text-is('Open')"
     )
     page.wait_for_selector("#diagram-review .reading-confirm-note")
+    return added
+
+
+def _analyses(page) -> list[dict]:
+    """The bodies of the ``/analyze`` requests that the page sends from now."""
+    sent: list[dict] = []
+    page.on(
+        "request",
+        lambda request: (
+            sent.append(request.post_data_json)
+            if request.url.endswith("/analyze")
+            else None
+        ),
+    )
+    return sent
+
+
+def test_a_failed_confirm_of_a_confirmed_reading_starts_no_analysis(image_form):
+    """While the open review holds an edit of a confirmed reading that no
+    confirm kept, and while its confirm is in flight, the step holds back
+    the start, and a click of it starts nothing. A refused confirm keeps the
+    edit in the review, shows the refusal, keeps the start held back and
+    sends no analysis. The next confirm that the service accepts sends one
+    analysis of the confirmed reading that holds the edit."""
+    page, errors = image_form
+    added = _confirmed_files_image_in_review(page)
+    analyses = _analyses(page)
+    before_edit = page.is_visible("#review-start")
     _rename(page, "Browser", "Shopper")
+    edited_hidden = page.is_hidden("#review-start")
+    page.eval_on_selector("#review-start", "(start) => start.click()")
+    page.wait_for_timeout(300)
+
+    assert (before_edit, edited_hidden, len(analyses)) == (True, True, 0)
+
     held: list = []
     page.route("**/confirm", lambda route: held.append(route))
     page.click("#diagram-review .reading-confirm button")
@@ -13344,12 +13366,16 @@ def test_a_failed_confirm_of_a_confirmed_reading_starts_no_analysis(image_form):
         ".textContent.includes('The test refuses')"
     )
     page.wait_for_timeout(300)
+    page.eval_on_selector("#review-start", "(start) => start.click()")
+    page.wait_for_timeout(300)
     after_refusal = (
+        page.is_hidden("#review-start"),
         len(analyses),
         page.locator(f"#diagram-review {_element_at('Shopper')}").count(),
     )
 
-    assert (start_hidden, after_refusal) == (True, (0, 1))
+    assert start_hidden
+    assert after_refusal == (True, 0, 1)
 
     page.unroute("**/confirm")
     with page.expect_request("**/analyze"):
@@ -13364,6 +13390,115 @@ def test_a_failed_confirm_of_a_confirmed_reading_starts_no_analysis(image_form):
     assert errors == []
     assert [analysis["readings"] for analysis in analyses] == [[confirmed["id"]]]
     assert "Shopper" in [element["name"] for element in confirmed["dfd"]["elements"]]
+
+
+def test_an_edit_during_an_accepted_confirm_stays_and_holds_the_start(image_form):
+    """An edit that the person makes while a confirm is in flight stays in
+    the review after the service accepts the confirm, and the step holds
+    back the start. The next confirm sends one analysis of the reading with
+    that edit."""
+    page, errors = image_form
+    added = _confirmed_files_image_in_review(page)
+    analyses = _analyses(page)
+    _rename(page, "Browser", "Shopper")
+    held: list = []
+    page.route("**/confirm", lambda route: held.append(route))
+    page.click("#diagram-review .reading-confirm button")
+    for _ in range(100):
+        if held:
+            break
+        page.wait_for_timeout(50)
+    _rename(page, "Shopper", "Buyer")
+    held[0].continue_()
+    page.unroute("**/confirm")
+    page.wait_for_timeout(500)
+    after_answer = (
+        len(analyses),
+        page.locator(f"#diagram-review {_element_at('Buyer')}").count(),
+        page.is_hidden("#review-start"),
+    )
+
+    assert after_answer == (0, 1, True)
+
+    with page.expect_request("**/analyze"):
+        page.click("#diagram-review .reading-confirm button")
+    page.wait_for_selector("#review-panel", state="hidden")
+    listed = page.evaluate(
+        "(id) => fetch('/workspace/files/' + id + '/readings').then((r) => r.json())",
+        added["id"],
+    )
+    confirmed = next(r for r in listed["readings"] if r["state"] == "confirmed")
+
+    assert errors == []
+    assert [analysis["readings"] for analysis in analyses] == [[confirmed["id"]]]
+    assert "Buyer" in [element["name"] for element in confirmed["dfd"]["elements"]]
+
+
+def test_an_edit_of_a_draft_during_an_accepted_confirm_stays(image_form):
+    """A draft sends no save while its confirm is in flight, so an edit
+    made then stays in the review after the service accepts the confirm,
+    and the step holds back the start. The next confirm sends one analysis
+    of the reading with that edit."""
+    page, errors = image_form
+    analyses = _analyses(page)
+    _add_images(page, "net.png")
+    _to_step(page)
+    page.wait_for_selector("#diagram-review canvas.reading-thumb-small")
+    _rename(page, "Browser", "Shopper")
+    held: list = []
+    page.route("**/confirm", lambda route: held.append(route))
+    page.click("#diagram-review .reading-confirm button")
+    for _ in range(100):
+        if held:
+            break
+        page.wait_for_timeout(50)
+    _rename(page, "Shopper", "Buyer")
+    page.wait_for_timeout(1000)
+    held[0].continue_()
+    page.unroute("**/confirm")
+    page.wait_for_timeout(500)
+    after_answer = (
+        len(analyses),
+        page.locator(f"#diagram-review {_element_at('Buyer')}").count(),
+        page.is_hidden("#review-start"),
+    )
+
+    assert after_answer == (0, 1, True)
+
+    with page.expect_request("**/analyze"):
+        page.click("#diagram-review .reading-confirm button")
+    page.wait_for_selector("#review-panel", state="hidden")
+    reading = analyses[0]["readings"][0]
+    names = page.evaluate(
+        """(id) => fetch('/workspace/readings/' + id).then((r) => r.json())
+        .then((row) => row.dfd.elements.map((e) => e.name))""",
+        reading,
+    )
+
+    assert errors == []
+    assert len(analyses) == 1
+    assert "Buyer" in names
+
+
+def test_the_close_of_a_review_drops_its_edit_and_frees_the_start(image_form):
+    """An edit of a confirmed reading holds back the start while its review
+    is open. A leave of the step drops the edit, so the step shows the start
+    again, and the analysis reads the confirmed reading."""
+    page, errors = image_form
+    added = _confirmed_files_image_in_review(page)
+    analyses = _analyses(page)
+    _rename(page, "Browser", "Shopper")
+    edited_hidden = page.is_hidden("#review-start")
+    page.click("#review-back")
+    page.wait_for_selector("#description-panel:not([hidden])")
+    _to_step(page)
+    page.wait_for_selector("#review-start:not([hidden])")
+    with page.expect_request("**/analyze"):
+        page.click("#review-start")
+
+    assert errors == []
+    assert edited_hidden
+    assert [analysis["readings"] for analysis in analyses] == [[added["reading"]["id"]]]
 
 
 def _files_image(page, name: str, *, read: bool = True) -> dict:

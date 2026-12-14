@@ -157,11 +157,13 @@ const formDiagrams = (() => {
 
   // ---- the list of the review step ----
 
-  // Whether the analysis can start: each image is confirmed, and no confirm
-  // is in flight. A confirm of a confirmed reading can fail, and the row
-  // then keeps its earlier reading, not the edit.
+  // Whether the analysis can start: each image is confirmed, no confirm is
+  // in flight, and the open review holds no edit that the service did not
+  // keep. The analysis reads only the reading that the service holds, so a
+  // refused confirm or an edit with no confirm keeps the earlier reading.
   const ready = () => rows.length > 0
-    && rows.every((row) => row.state === "confirmed" && !row.confirming);
+    && rows.every((row) => row.state === "confirmed" && !row.confirming)
+    && !review?.holdsEdit();
 
   const drawStep = () => {
     syncLines(el("review-rows"), [], stepLines, (row) => ({
@@ -316,6 +318,7 @@ const formDiagrams = (() => {
     open = null;
     el("diagram-review").hidden = true;
     el("diagram-review-host").replaceChildren();
+    if (stepOpen) drawStep();
     return saved;
   };
 
@@ -389,9 +392,12 @@ const formDiagrams = (() => {
       categories: categories(),
       problem: say("diagram-review-problem"),
       notice: say("diagram-review-notice"),
-      // A confirm in flight changes only the start of the step.
+      // A confirm in flight and an edit change only the start of the step.
       busy: (state) => {
         row.confirming = state;
+        if (stepOpen) drawStep();
+      },
+      edited: () => {
         if (stepOpen) drawStep();
       },
       sessionEnded,
@@ -400,8 +406,9 @@ const formDiagrams = (() => {
         row.reading = done;
         setState(row, "confirmed");
         acted = true;
-        // Only the review that sent the confirm closes.
-        if (review === mounted) closeReview();
+        // Only the review that sent the confirm closes, and it stays open
+        // while it holds an edit newer than the confirm.
+        if (review === mounted && !mounted.holdsEdit()) closeReview();
         settle();
       },
     });
