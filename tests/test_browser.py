@@ -13232,6 +13232,42 @@ def test_a_files_image_is_reviewed_in_the_step_and_its_confirm_writes_to_files(
     }
 
 
+def test_the_review_shows_the_server_refusal_of_a_name(image_form):
+    """Only the server's confirm reads the rule of normalized names. The
+    review shows its refusal in the problem line, keeps the edit and sends
+    no analysis. The close of that review after a saved fix shows no
+    refusal again."""
+    page, errors = image_form
+    analyses: list[str] = []
+    page.on(
+        "request",
+        lambda request: (
+            analyses.append(request.url) if request.url.endswith("/analyze") else None
+        ),
+    )
+    _add_images(page, "a.png", "b.png")
+    _to_step(page)
+    page.wait_for_selector("#review-rows li:has-text('b.png · To check')")
+    _open_review(page, "a.png")
+    _rename(page, "Browser", "東京")
+    page.click("#diagram-review .reading-confirm button")
+    page.wait_for_function(
+        "() => document.getElementById('diagram-review-problem')"
+        ".textContent.includes('no letter A to Z')"
+    )
+    problem = page.inner_text("#diagram-review-problem")
+    kept = page.locator(f"#diagram-review {_element_at('東京')}").count()
+    _rename(page, "東京", "Shopper")
+    _open_review(page, "b.png")
+    page.wait_for_timeout(300)
+    after_open = page.inner_text("#diagram-review-problem")
+
+    assert errors == []
+    assert "'東京'" in problem and "add a letter or a digit" in problem
+    assert (kept, analyses) == (1, [])
+    assert after_open == ""
+
+
 def test_a_failed_confirm_of_a_confirmed_reading_starts_no_analysis(image_form):
     """While the confirm of an edited confirmed reading is in flight, the
     step holds back the start, and a click of it starts nothing. A refused

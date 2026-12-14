@@ -302,8 +302,8 @@ const formDiagrams = (() => {
   let pending = Promise.resolve();
 
   // Close the review. With `keep`, the review sends the unsaved edit at
-  // once, and the promise gives the errors of that save and of a confirm in
-  // flight, or "", once both end. Without it, the review drops the
+  // once, and the promise gives the errors of that save and of a confirm
+  // that answers after the close, or "", once both end. Without it, the review drops the
   // unsaved edit.
   const closeReview = (keep) => {
     let saved = Promise.resolve("");
@@ -412,8 +412,9 @@ const formDiagrams = (() => {
 
   // Start the analysis once. `settle` calls it only when the step is
   // `ready`: no draft and no confirm in flight, so the close sends nothing
-  // and gives "". A refusal leaves the step for the form, which shows the
-  // reason.
+  // and gives "". An edit of a confirmed reading that no confirm kept stays
+  // out of the analysis. A refusal leaves the step for the form, which shows
+  // the reason.
   const finish = async () => {
     if (started) return;
     started = true;

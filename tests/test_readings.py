@@ -457,23 +457,23 @@ class TestTheConfirm:
     @pytest.mark.parametrize(
         ("added", "refusal"),
         [
-            ({"name": "Web-App"}, "'Web App' and 'Web-App' give one ID, 'web-app'"),
+            (
+                {"name": "Web-App"},
+                "'Web App' and 'Web-App' have one normalized name, 'web-app'",
+            ),
             ({"name": "Web-App", "type": "data_store"}, "'Web App' and 'Web-App'"),
             ({"name": "東京"}, "'東京' holds no letter A to Z and no digit"),
         ],
     )
-    def test_confirm_is_refused_for_an_element_name_with_no_id_of_its_own(
+    def test_confirm_is_refused_for_an_element_name_the_gate_cannot_match(
         self, added, refusal
     ):
-        """Each element name gives an ID through ``normalize_name``, and no
-        two element names give one ID, of one type or of two."""
+        """Each element name has a normalized name (``normalize_name``), and
+        no two element names have one, of one type or of two."""
         reading = valid_reading().model_dump(mode="json")
         reading["elements"].append(reading["elements"][1] | added)
-        dfd = TypedDfd.model_validate(reading)
         with pytest.raises(NotConfirmable, match=re.escape(refusal)):
-            require_confirmable(dfd)
-        with pytest.raises(NotConfirmable):
-            confirmed(dfd)
+            confirmed(TypedDfd.model_validate(reading))
 
     @pytest.mark.parametrize(
         ("name", "refusal"),
@@ -482,7 +482,7 @@ class TestTheConfirm:
             ("東京", "'東京' holds no letter A to Z and no digit"),
         ],
     )
-    def test_confirm_is_refused_for_a_trust_boundary_name_with_no_id_of_its_own(
+    def test_confirm_is_refused_for_a_trust_boundary_name_the_gate_cannot_match(
         self, name, refusal
     ):
         reading = valid_reading().model_dump(mode="json")
@@ -490,13 +490,20 @@ class TestTheConfirm:
             reading["trust_boundaries"][0] | {"name": name}
         )
         with pytest.raises(NotConfirmable, match=re.escape(refusal)):
-            require_confirmable(TypedDfd.model_validate(reading))
+            confirmed(TypedDfd.model_validate(reading))
 
     def test_an_element_and_a_trust_boundary_may_share_a_name(self):
         reading = valid_reading().model_dump(mode="json")
         reading["elements"].append(reading["elements"][1] | {"name": "Internet"})
         dfd = TypedDfd.model_validate(reading)
-        assert require_confirmable(dfd) is dfd
+        assert confirmed(dfd) == dfd
+
+    def test_a_stored_confirmed_reading_of_such_names_still_loads(self):
+        """Only the confirm reads the rule of normalized names."""
+        reading = valid_reading().model_dump(mode="json")
+        reading["elements"].append(reading["elements"][1] | {"name": "東京"})
+        row = reading_row("alice")
+        assert ReadingRow.model_validate(row.model_dump() | {"dfd": reading})
 
     def test_a_flat_reading_refuses_a_reference_to_nothing(self):
         with pytest.raises(ValidationError, match="names no element"):

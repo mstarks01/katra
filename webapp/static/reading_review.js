@@ -25,7 +25,8 @@
 //   keep its form and go to the login. Nothing by default.
 //
 // close() sends the unsaved edit of a draft at once, and its promise gives
-// the errors of that save and of a confirm in flight, or "", once both end.
+// the errors of that save and of a confirm that answers after the close, or
+// "", once both end.
 // destroy() drops the unsaved edit. After
 // either, a confirm that answers still calls confirmed(row), and no answer
 // changes a line or the editor.
@@ -118,8 +119,8 @@ function mountReadingReview(host, row, {
     saveTimer = setTimeout(saveDraft, SAVE_DELAY_MS);
   };
 
-  // The confirm in flight, or a resolved promise. It gives the error of the
-  // confirm, or "".
+  // The confirm in flight, or a resolved promise. It gives the error of a
+  // confirm that answers after the close, or "".
   let confirmation = Promise.resolve("");
 
   const onConfirm = (dfd) => {
@@ -139,9 +140,10 @@ function mountReadingReview(host, row, {
       if (!done.error) confirmed(done.body);
       return done.error || "";
     }
+    // The problem line shows the refusal, so the close does not give it.
     if (done.error) {
       problem(done.error);
-      return done.error;
+      return "";
     }
     problem("");
     if (sent === saves && !unsaved) editor.takeOrigins(done.body.dfd);
@@ -154,8 +156,8 @@ function mountReadingReview(host, row, {
   });
   return {
     // Close the review and send the unsaved edit of a draft at once. The
-    // promise gives the errors of the last save and of a confirm in flight,
-    // or "", once both end.
+    // promise gives the errors of the last save and of a confirm that
+    // answers after the close, or "", once both end.
     close() {
       closed = true;
       const flushed = saveDraft();
