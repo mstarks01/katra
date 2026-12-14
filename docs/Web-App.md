@@ -555,8 +555,12 @@ other sources of the form.
   only an image that is `unread` or `failed`. The analysis starts (`POST /analyze`) when you confirm the last
   image or remove it, and the questions follow as on a form with no image.
   Where each image is confirmed already when the step opens, "Start the
-  analysis" starts it. Where the service refuses the analysis, the step
-  returns to the form, which shows the reason.
+  analysis" starts it. The step hides that button while a confirm is in
+  flight, and while the open review holds an edit that the service did not
+  keep: an edit of a confirmed reading before its confirm, or an edit that
+  the service refused. The analysis reads only the readings that the
+  service holds. Where the service refuses the analysis, the step returns
+  to the form, which shows the reason.
 - **Back and reload.** "Back to the form" and the Back button of the browser
   return to the form, which keeps each confirm. Each way back to the form,
   also a refused analysis, goes back to the history entry before the step,
@@ -573,8 +577,11 @@ other sources of the form.
   confirm changes the reading in Files for later analyses. The thumbnail of a
   direct row is the file that the page holds, drawn on a canvas. When the
   person opens another row's review, the page sends the unsaved edit of a
-  draft at once. An edit of a confirmed reading goes only with its confirm,
-  so the close drops it. Each review opens after the saves and the confirms
+  draft at once, also an edit whose confirm the service refused. An edit of
+  a confirmed reading goes only with its confirm, so the close drops it. An
+  edit that the person makes while a confirm is in flight stays in the
+  review after the service accepts the confirm, and waits for the next
+  confirm. Each review opens after the saves and the confirms
   that the closed reviews still send. Where that save fails, a line names the
   row whose last edit the service did not keep.
   While the form selects a framework whose package declares element

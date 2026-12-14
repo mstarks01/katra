@@ -13392,6 +13392,48 @@ def test_a_failed_confirm_of_a_confirmed_reading_starts_no_analysis(image_form):
     assert "Shopper" in [element["name"] for element in confirmed["dfd"]["elements"]]
 
 
+def test_an_edit_during_an_accepted_confirm_stays_and_holds_the_start(image_form):
+    """An edit that the person makes while a confirm is in flight stays in
+    the review after the service accepts the confirm, and the step holds
+    back the start. The next confirm sends one analysis of the reading with
+    that edit."""
+    page, errors = image_form
+    added = _confirmed_files_image_in_review(page)
+    analyses = _analyses(page)
+    _rename(page, "Browser", "Shopper")
+    held: list = []
+    page.route("**/confirm", lambda route: held.append(route))
+    page.click("#diagram-review .reading-confirm button")
+    for _ in range(100):
+        if held:
+            break
+        page.wait_for_timeout(50)
+    _rename(page, "Shopper", "Buyer")
+    held[0].continue_()
+    page.unroute("**/confirm")
+    page.wait_for_timeout(500)
+    after_answer = (
+        len(analyses),
+        page.locator(f"#diagram-review {_element_at('Buyer')}").count(),
+        page.is_hidden("#review-start"),
+    )
+
+    assert after_answer == (0, 1, True)
+
+    with page.expect_request("**/analyze"):
+        page.click("#diagram-review .reading-confirm button")
+    page.wait_for_selector("#review-panel", state="hidden")
+    listed = page.evaluate(
+        "(id) => fetch('/workspace/files/' + id + '/readings').then((r) => r.json())",
+        added["id"],
+    )
+    confirmed = next(r for r in listed["readings"] if r["state"] == "confirmed")
+
+    assert errors == []
+    assert [analysis["readings"] for analysis in analyses] == [[confirmed["id"]]]
+    assert "Buyer" in [element["name"] for element in confirmed["dfd"]["elements"]]
+
+
 def test_the_close_of_a_review_drops_its_edit_and_frees_the_start(image_form):
     """An edit of a confirmed reading holds back the start while its review
     is open. A leave of the step drops the edit, so the step shows the start

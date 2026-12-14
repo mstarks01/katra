@@ -156,6 +156,9 @@ function mountReadingReview(host, row, {
       return "";
     }
     problem("");
+    // The review now holds the confirmed reading: a newer edit waits for
+    // its confirm, as each edit of a confirmed reading does.
+    row = done.body;
     if (sent === saves && !unsaved) editor.takeOrigins(done.body.dfd);
     confirmed(done.body);
     return "";

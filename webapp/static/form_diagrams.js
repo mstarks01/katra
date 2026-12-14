@@ -406,8 +406,9 @@ const formDiagrams = (() => {
         row.reading = done;
         setState(row, "confirmed");
         acted = true;
-        // Only the review that sent the confirm closes.
-        if (review === mounted) closeReview();
+        // Only the review that sent the confirm closes, and it stays open
+        // while it holds an edit newer than the confirm.
+        if (review === mounted && !mounted.holdsEdit()) closeReview();
         settle();
       },
     });
