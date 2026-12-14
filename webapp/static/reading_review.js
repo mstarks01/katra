@@ -7,8 +7,9 @@
 //
 //   const review = mountReadingReview(host, row, {
 //     url, typeNouns, limits, imageUrl, imageFile, confirmNote, categories,
-//     problem, notice, busy, confirmed, sessionEnded });
+//     problem, notice, busy, confirmed, sessionEnded, edited });
 //   review.close().then((error) => ...);
+//   review.holdsEdit();
 //   review.destroy();
 //
 // - row: a reading row as the service answers it (webapp.image_files.reading_view);
@@ -22,7 +23,12 @@
 // - busy(state): called with true while a confirm runs, and false after it;
 // - confirmed(row): called with the confirmed row;
 // - sessionEnded(): called on a 401 of a save or a confirm, so the page can
-//   keep its form and go to the login. Nothing by default.
+//   keep its form and go to the login. Nothing by default;
+// - edited(): called after each edit. Nothing by default.
+//
+// holdsEdit() gives whether the review holds an edit that the service did
+// not keep yet: an edit of a draft before its save, or an edit of a
+// confirmed reading before a confirm that the service accepts.
 //
 // close() sends the unsaved edit of a draft at once, and its promise gives
 // the errors of that save and of a confirm that answers after the close, or
@@ -49,7 +55,7 @@ async function readingRequest(method, url, body, fallback) {
 
 function mountReadingReview(host, row, {
   url, typeNouns, limits, imageUrl, imageFile, confirmNote, categories = [], problem, notice, busy, confirmed,
-  sessionEnded = () => {},
+  sessionEnded = () => {}, edited = () => {},
 }) {
   // The time that the review waits after an edit before it saves the draft.
   const SAVE_DELAY_MS = 600;
@@ -111,6 +117,7 @@ function mountReadingReview(host, row, {
 
   const onChange = (dfd) => {
     unsaved = dfd;
+    edited();
     if (row.state !== "draft") {
       notice("The service keeps your edits of a confirmed reading when you confirm it.");
       return;
@@ -134,6 +141,9 @@ function mountReadingReview(host, row, {
     busy(true);
     const done = await readingRequest("POST", `${url}/confirm`, { dfd }, "The service did not confirm the reading.");
     if (done.status === 401) sessionEnded();
+    // A refused confirm kept no edit: the edit waits again for the next
+    // confirm, or, for a draft, for the save of the close.
+    if (done.error && !closed && sent === saves && !unsaved) unsaved = dfd;
     confirming = false;
     busy(false);
     if (closed) {
@@ -164,6 +174,7 @@ function mountReadingReview(host, row, {
       editor.destroy();
       return Promise.all([flushed, confirmation]).then((errors) => errors.filter(Boolean).join(" "));
     },
+    holdsEdit: () => unsaved !== null,
     // Remove the review and drop the unsaved edit.
     destroy() {
       closed = true;
