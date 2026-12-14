@@ -13232,6 +13232,85 @@ def test_a_files_image_is_reviewed_in_the_step_and_its_confirm_writes_to_files(
     }
 
 
+def test_a_failed_confirm_of_a_confirmed_reading_starts_no_analysis(image_form):
+    """While the confirm of an edited confirmed reading is in flight, the
+    step holds back the start, and a click of it starts nothing. A refused
+    confirm keeps the edit in the review, shows the refusal and sends no
+    analysis. The next confirm sends one analysis of the confirmed reading
+    that holds the edit."""
+    page, errors = image_form
+    added = _files_image(page, "Network")
+    page.evaluate(
+        """([url, dfd]) => fetch(url, {method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({dfd})})""",
+        [
+            f"/workspace/files/{added['id']}/readings/{added['reading']['id']}/confirm",
+            added["reading"]["dfd"],
+        ],
+    )
+    analyses: list[dict] = []
+    page.on(
+        "request",
+        lambda request: (
+            analyses.append(request.post_data_json)
+            if request.url.endswith("/analyze")
+            else None
+        ),
+    )
+    page.click("#upload")
+    page.click("#upload-files")
+    page.wait_for_selector("#files-dialog[open] #files-rows label")
+    page.check("#files-rows input[type=checkbox]")
+    page.click("#files-select")
+    _to_step(page)
+    page.click(
+        "#review-rows li:has-text('Network · Confirmed') >> button:text-is('Open')"
+    )
+    page.wait_for_selector("#diagram-review .reading-confirm-note")
+    _rename(page, "Browser", "Shopper")
+    held: list = []
+    page.route("**/confirm", lambda route: held.append(route))
+    page.click("#diagram-review .reading-confirm button")
+    for _ in range(100):
+        if held:
+            break
+        page.wait_for_timeout(50)
+    start_hidden = page.is_hidden("#review-start")
+    page.eval_on_selector("#review-start", "(start) => start.click()")
+    held[0].fulfill(
+        status=422,
+        content_type="application/json",
+        body='{"message": "The test refuses the confirm."}',
+    )
+    page.wait_for_function(
+        "() => !document.getElementById('review-start')"
+        " || document.getElementById('diagram-review-problem')"
+        ".textContent.includes('The test refuses')"
+    )
+    page.wait_for_timeout(300)
+    after_refusal = (
+        len(analyses),
+        page.locator(f"#diagram-review {_element_at('Shopper')}").count(),
+    )
+
+    assert (start_hidden, after_refusal) == (True, (0, 1))
+
+    page.unroute("**/confirm")
+    with page.expect_request("**/analyze"):
+        page.click("#diagram-review .reading-confirm button")
+    page.wait_for_selector("#review-panel", state="hidden")
+    listed = page.evaluate(
+        "(id) => fetch('/workspace/files/' + id + '/readings').then((r) => r.json())",
+        added["id"],
+    )
+    confirmed = next(r for r in listed["readings"] if r["state"] == "confirmed")
+
+    assert errors == []
+    assert [analysis["readings"] for analysis in analyses] == [[confirmed["id"]]]
+    assert "Shopper" in [element["name"] for element in confirmed["dfd"]["elements"]]
+
+
 def _files_image(page, name: str, *, read: bool = True) -> dict:
     """Upload ``TINY_PNG`` to Files as the image ``name``, and give the
     service's answer. With ``read``, start the file's reading and add its
