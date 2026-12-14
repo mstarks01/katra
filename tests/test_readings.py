@@ -465,7 +465,7 @@ class TestTheConfirm:
             ({"name": "東京"}, "'東京' holds no letter A to Z and no digit"),
         ],
     )
-    def test_confirm_is_refused_for_an_element_name_the_gate_cannot_match(
+    def test_confirm_is_refused_for_an_element_name_with_no_distinct_normalized_name(
         self, added, refusal
     ):
         """Each element name has a normalized name (``normalize_name``), and
@@ -482,7 +482,7 @@ class TestTheConfirm:
             ("東京", "'東京' holds no letter A to Z and no digit"),
         ],
     )
-    def test_confirm_is_refused_for_a_trust_boundary_name_the_gate_cannot_match(
+    def test_confirm_is_refused_for_a_trust_boundary_name_with_no_distinct_normalized_name(
         self, name, refusal
     ):
         reading = valid_reading().model_dump(mode="json")
