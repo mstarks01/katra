@@ -842,24 +842,72 @@ class TestTheGateOfAReading:
         assert "store:web-app" not in [element for element, _ in placed]
 
     @pytest.mark.parametrize(
-        ("drawn", "codes"),
+        ("drawn", "zone", "code", "offer"),
         [
-            ("unknown", ["reading-zone-differs"]),
-            ("external_entity", ["reading-type-differs", "reading-zone-differs"]),
+            ("unknown", "Internal Network", "reading-zone-differs", None),
+            (
+                "external_entity",
+                "Internal Network",
+                "reading-zone-differs",
+                "model exactly one of them as the type external entity",
+            ),
+            (
+                "external_entity",
+                None,
+                "reading-type-differs",
+                "model exactly one of them as the type external entity",
+            ),
         ],
     )
-    def test_a_name_that_gives_two_elements_goes_to_the_repair_pass(self, drawn, codes):
-        """A placed node names no one element where the model holds two of its
-        name and neither of the drawn type, so the gate reports it and code
-        places neither."""
+    def test_a_name_that_gives_two_elements_goes_to_the_repair_pass(
+        self, drawn, zone, code, offer
+    ):
+        """A node names no one element where the model holds two of its name
+        and neither of the drawn type. Where the reading states its type or
+        its zone, the gate gives one issue that asks for one element of the
+        name, and code places neither element. An Assumption on one of them
+        does not clear the issue."""
         model = self.same_name_store("boundary:internal-network")
+        model.assumptions = [
+            Assumption(
+                assumption="The reading draws a process.",
+                element_id="store:web-app",
+                attribute="technology",
+                basis="Call notes calls it a database",
+            )
+        ]
         elements = list(valid_reading().elements)
-        elements[1] = elements[1].model_copy(update={"type": drawn})
+        elements[1] = elements[1].model_copy(
+            update={"type": drawn, "trust_boundary": zone}
+        )
         reading = valid_reading().model_copy(update={"elements": tuple(elements)})
-        assert _reading_codes(model, reading) == codes
+        issues = [
+            issue
+            for issue in validate(
+                model,
+                sources={"Call notes": "a database", "Whiteboard": "flowchart LR"},
+                diagrams={"Whiteboard": reading},
+            )
+            if issue.is_diagram
+        ]
+        assert [issue.code for issue in issues] == [code]
+        assert "keep one element of that name" in issues[0].message
+        assert "Assumption" not in issues[0].message
+        assert (offer is None) is ("model exactly one" not in issues[0].message)
+        if offer is not None:
+            assert offer in issues[0].message
         placed = [e.id for _, e, _ in placed_zones(model, reading)]
         assert "process:web-app" not in placed
         assert "store:web-app" not in placed
+
+    def test_an_unknown_unplaced_node_of_two_elements_has_nothing_to_check(self):
+        model = self.same_name_store("boundary:internal-network")
+        elements = list(valid_reading().elements)
+        elements[1] = elements[1].model_copy(
+            update={"type": "unknown", "trust_boundary": None}
+        )
+        reading = valid_reading().model_copy(update={"elements": tuple(elements)})
+        assert _reading_codes(model, reading) == []
 
     def test_a_type_that_differs_places_the_one_held_element(self):
         """Where the model holds one element of the name, of another type, that

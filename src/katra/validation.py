@@ -436,8 +436,15 @@ def _reading_issues(
         if not held:
             continue
         kind = READING_TYPE_CLASSES[drawn.type]
-        if kind is not None and (
-            element is None or not (isinstance(element, kind) or element.id in assumed)
+        zone = drawn.trust_boundary
+        if element is None:
+            if kind is not None or zone is not None:
+                issues.append(
+                    _unresolved_issue(source_label, drawn, held, zone is not None)
+                )
+            continue
+        if kind is not None and not (
+            isinstance(element, kind) or element.id in assumed
         ):
             issues.append(
                 ValidationIssue(
@@ -446,22 +453,13 @@ def _reading_issues(
                     f" {drawn.name!r} as {drawn.type.replace('_', ' ')};"
                     f" model it as that type, or write an Assumption on it that"
                     " names the label of the source that disagrees",
-                    element_id=(element or held[0]).id,
+                    element_id=element.id,
                     field="id",
                 )
             )
-        zone = drawn.trust_boundary
         if zone is None:
             continue
-        if element is None:
-            message = (
-                f"the confirmed reading {source_label!r} places {drawn.name!r}"
-                f" in the trust zone {zone!r}, and the model holds"
-                f" {len(held)} elements of that name, none of them the one of"
-                " the type the reading draws; keep one element of that name,"
-                " or give exactly one of them the type the reading draws"
-            )
-        elif boundary is None:
+        if boundary is None:
             message = (
                 f"the confirmed reading {source_label!r} places {drawn.name!r}"
                 f" in the trust zone {zone!r}, and the model holds no trust"
@@ -469,9 +467,8 @@ def _reading_issues(
                 " then put the element in it, or set its trust_zone to unknown"
                 " where another source places it elsewhere"
             )
-        elif element is not None and (
-            element.trust_zone == boundary.id
-            or (element.trust_zone == UNKNOWN and bool(others))
+        elif element.trust_zone == boundary.id or (
+            element.trust_zone == UNKNOWN and bool(others)
         ):
             continue
         else:
@@ -485,11 +482,45 @@ def _reading_issues(
             ValidationIssue(
                 code="reading-zone-differs",
                 message=message,
-                element_id=(element or held[0]).id,
+                element_id=element.id,
                 field="trust_zone",
             )
         )
     return issues
+
+
+def _unresolved_issue(
+    source_label: str,
+    drawn: DfdElement,
+    held: Sequence[ZonedElement],
+    placed: bool,
+) -> ValidationIssue:
+    """The one issue of a reading's element that names no one model element
+    of its name (:func:`drawn_elements`): a ``reading-zone-differs`` issue
+    where the reading places it (``placed``), else a
+    ``reading-type-differs`` issue.
+
+    Only a change to the model's elements of that name clears it, so the
+    message offers no Assumption and no zone.
+    """
+    words = drawn.type.replace("_", " ")
+    message = (
+        f"the confirmed reading {source_label!r} draws {drawn.name!r}, and the"
+        f" model holds {len(held)} elements of that name"
+    )
+    if READING_TYPE_CLASSES[drawn.type] is None:
+        message += "; keep one element of that name"
+    else:
+        message += (
+            f" and none of the type {words}; keep one element of that name,"
+            f" or model exactly one of them as the type {words}"
+        )
+    return ValidationIssue(
+        code="reading-zone-differs" if placed else "reading-type-differs",
+        message=message,
+        element_id=held[0].id,
+        field="trust_zone" if placed else "id",
+    )
 
 
 def drawn_elements(
