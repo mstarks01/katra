@@ -26,7 +26,7 @@ from evals.harness.reading_set import (
     score_reading,
 )
 from evals.harness.reference import CorpusError, development_cases, load_corpus
-from katra.readings import ImageRead, TypedDfd, flatten
+from katra.readings import ImageRead, ReadEdge, TypedDfd, flatten
 from katra.system_model import (
     UNKNOWN,
     DataStore,
@@ -107,12 +107,12 @@ def fake_read(model: SystemModel, **changes) -> ImageRead:
     )
 
 
-def _export(name: str) -> ReadingCase:
-    """The committed export entry ``name`` of the reading set."""
+def _committed(name: str) -> ReadingCase:
+    """The committed entry ``name`` of the reading set."""
     return next(entry for entry in load_readings() if entry.name == name)
 
 
-def _without(entry: ReadingCase, read: ImageRead, slug: str) -> tuple:
+def _without(entry: ReadingCase, read: ImageRead, slug: str) -> tuple[ReadEdge, ...]:
     """The edges of ``read``, a :func:`fake_read` of ``entry``, less the edge
     of the answer flow whose ID ends with ``slug``."""
     return tuple(
@@ -422,7 +422,7 @@ class TestTheScore:
     def test_each_drawn_flow_finds_at_most_one_answer_flow(self):
         """Two answer flows on the same directed endpoints need two drawn
         flows. One drawn flow finds one of them, and its crossing counts once."""
-        entry = _export(PARALLEL_CASE)
+        entry = _committed(PARALLEL_CASE)
         read = fake_read(entry.answer)
         whole = score_reading(entry, read)
         assert whole.flows_found == whole.flows == 8
@@ -436,7 +436,7 @@ class TestTheScore:
     def test_a_two_way_flow_finds_one_answer_flow_in_either_order(self):
         """A drawn flow with two directions finds an answer flow in either
         order of its endpoints, but only one answer flow."""
-        entry = _export(PARALLEL_CASE)
+        entry = _committed(PARALLEL_CASE)
         read = fake_read(entry.answer)
         kept = _without(entry, read, "live-job-status")
         names = {e.id: e.name for e in entry.answer.zoned_elements()}
@@ -467,7 +467,7 @@ class TestTheScore:
         the console. The two-way flow sorts first, so a greedy pass gives it
         to the flow from the API and leaves the flow to the API with none. The
         maximum match finds both."""
-        entry = _export(PARALLEL_CASE)
+        entry = _committed(PARALLEL_CASE)
         flows = list(entry.answer.data_flows)
         live = next(i for i, f in enumerate(flows) if f.id.endswith(">live-job-status"))
         flows[live] = flows[live].model_copy(
@@ -620,6 +620,15 @@ class TestTheCommand:
         )
         assert self._run(tmp_path) == 1
         assert "gated entries: fails" in capsys.readouterr().out
+
+    def test_an_unread_gate_exits_1(self, tmp_path, capsys):
+        """With no data flow diagram in any image, no gated figure has a
+        denominator, so the gate is unread."""
+        _save_reads(
+            tmp_path, lambda entry: ImageRead(outcome="no_dfd", reason="unreadable")
+        )
+        assert self._run(tmp_path) == 1
+        assert "gated entries: unread" in capsys.readouterr().out
 
     def test_a_missing_read_names_its_entry_and_exits_1(self, tmp_path, capsys):
         entries = _save_reads(tmp_path, lambda entry: fake_read(entry.answer))

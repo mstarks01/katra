@@ -48,6 +48,7 @@ from evals.harness.alignment import (
     element_type,
     retyped,
 )
+from evals.harness.matching import maximum_match
 from evals.harness.modes import ExtractionResult, ExtractionScore, score_extraction
 from evals.harness.rates import ratio, shown_figure
 from evals.harness.reference import (
@@ -403,7 +404,10 @@ class ReadingScore:
     #: under any type.
     found: Mapping[str, str]
     #: The answer's data flows, and how many the reading finds by endpoints.
-    #: Each drawn flow finds at most one answer flow (:func:`_matched_flows`).
+    #: Each drawn flow finds at most one answer flow: the maximum match of
+    #: :func:`~evals.harness.matching.maximum_match`, over the answer flows
+    #: and their candidates in sorted ID order. A drawn flow of two
+    #: directions or none is a candidate in either order of its endpoints.
     flows: int
     flows_found: int
     #: The answer's data flows that cross a trust boundary, and how many of
@@ -476,41 +480,6 @@ def _zone_agreement(
     return "right" if zone_of.get(answer_zone) == produced_zone else "wrong"
 
 
-def _matched_flows(candidates: Mapping[str, Sequence[str]]) -> dict[str, str]:
-    """Each answer flow that the reading finds, against the one drawn flow
-    that finds it.
-
-    ``candidates`` maps each answer flow ID to the drawn flow IDs between its
-    found endpoints, in either order for a drawn flow of two directions or
-    none. A drawn flow finds at most one answer flow, so two answer flows on
-    the same endpoints need two drawn flows.
-
-    The match is a maximum bipartite match by augmenting paths (Kuhn's
-    algorithm), over the answer flows in sorted ID order and each one's
-    candidates in sorted ID order, so one reading always gets the same match.
-    A greedy pass does not give the maximum: it can give a two-way drawn flow
-    to an answer flow that a one-way drawn flow also finds, and leave the
-    reverse answer flow with no drawn flow. An augmenting path moves the first
-    answer flow to the one-way drawn flow. Each path visits a drawn flow once,
-    so its depth is at most the drawn flows of the reading.
-    """
-    holder: dict[str, str] = {}
-
-    def place(answer_flow: str, seen: set[str]) -> bool:
-        for drawn in candidates[answer_flow]:
-            if drawn in seen:
-                continue
-            seen.add(drawn)
-            if drawn not in holder or place(holder[drawn], seen):
-                holder[drawn] = answer_flow
-                return True
-        return False
-
-    for answer_flow in sorted(candidates):
-        place(answer_flow, set())
-    return {answer_flow: drawn for drawn, answer_flow in holder.items()}
-
-
 def score_reading(entry: ReadingCase, read: TypedDfd | ImageRead) -> ReadingScore:
     """Score ``read`` against the answer of ``entry``."""
     converted = reading_model(read)
@@ -532,7 +501,7 @@ def score_reading(entry: ReadingCase, read: TypedDfd | ImageRead) -> ReadingScor
             if source is None or destination is None
             else sorted(directed.get((source, destination), []))
         )
-    matched = _matched_flows(candidates)
+    matched = maximum_match(sorted(candidates), candidates)
     answer_crosses = {
         flow_id for flow_id, one in crossings_by_flow(answer).items() if one.decided
     }
