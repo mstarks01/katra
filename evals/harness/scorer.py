@@ -61,6 +61,7 @@ from evals.harness.content import structural
 from evals.harness.fingerprint import key_claim
 from evals.harness.identity import CaseFlows, ClaimPair, ClaimRuling, Matcher
 from evals.harness.ledger import Ledger, Vote
+from evals.harness.matching import maximum_match
 from evals.harness.rates import (
     complete_mean,
     jaccard,
@@ -683,34 +684,16 @@ def _assign(
 ) -> dict[int, int]:
     """Step 3: maximum one-to-one assignment, deterministically.
 
-    Kuhn's augmenting-path algorithm over the ruled adjacency. ``must-find``
-    references are processed first so that when the matching is not unique, the
-    references the gate depends on are the ones that get satisfied — the
-    matching is still maximum either way, this only settles ties.
+    :func:`~evals.harness.matching.maximum_match` over the ruled adjacency.
+    The order puts the ``must-find`` references first. Where more than one
+    maximum match exists, the references that the gate reads then get their
+    match. The order does not change the count.
     """
-    taken: dict[int, int] = {}  # position in produced -> reference index
-
-    def augment(reference_index: int, visited: set[int]) -> bool:
-        for position in candidates.get(reference_index, ()):
-            if position in visited:
-                continue
-            visited.add(position)
-            holder = taken.get(position)
-            if holder is None or augment(holder, visited):
-                taken[position] = reference_index
-                return True
-        return False
-
     order = sorted(
         range(len(references)),
         key=lambda index: (not references[index].must_find, index),
     )
-    for reference_index in order:
-        augment(reference_index, set())
-
-    # ``taken`` is the authoritative view: an earlier reference may have been
-    # bumped to a different position by a later augmenting path.
-    return {reference_index: position for position, reference_index in taken.items()}
+    return maximum_match(order, candidates)
 
 
 def _matched_pair(

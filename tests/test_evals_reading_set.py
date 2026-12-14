@@ -4,6 +4,7 @@ No test calls a model or runs the set."""
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import json
 import shutil
@@ -15,6 +16,7 @@ from evals.harness import reading_set
 from evals.harness.reading_set import (
     GATED_KINDS,
     READING_GATE,
+    ReadingCase,
     ReadingSetError,
     load_reading,
     load_readings,
@@ -24,7 +26,7 @@ from evals.harness.reading_set import (
     score_reading,
 )
 from evals.harness.reference import CorpusError, development_cases, load_corpus
-from katra.readings import ImageRead, TypedDfd, flatten
+from katra.readings import ImageRead, ReadEdge, TypedDfd, flatten
 from katra.system_model import (
     UNKNOWN,
     DataStore,
@@ -34,6 +36,9 @@ from katra.system_model import (
 
 CORPUS = reading_set.CORPUS
 CASE = "01-payments-checkout"
+#: An export whose answer holds two flows on the same directed endpoints:
+#: Dispatch requests and Live job status, from the console to the API.
+PARALLEL_CASE = "13-dispatch-control-plane-export"
 HOLDOUT = "21-partner-export-api"
 PNG = b"\x89PNG\r\n\x1a\n"
 
@@ -99,6 +104,21 @@ def fake_read(model: SystemModel, **changes) -> ImageRead:
                 if {names[flow.source], names[flow.destination]} <= kept
             ],
         }
+    )
+
+
+def _committed(name: str) -> ReadingCase:
+    """The committed entry ``name`` of the reading set."""
+    return next(entry for entry in load_readings() if entry.name == name)
+
+
+def _without(entry: ReadingCase, read: ImageRead, slug: str) -> tuple[ReadEdge, ...]:
+    """The edges of ``read``, a :func:`fake_read` of ``entry``, less the edge
+    of the answer flow whose ID ends with ``slug``."""
+    return tuple(
+        edge
+        for flow, edge in zip(entry.answer.data_flows, read.edges, strict=True)
+        if not flow.id.endswith(f">{slug}")
     )
 
 
@@ -399,6 +419,92 @@ class TestTheScore:
         score = score_reading(case_entry, ImageRead.model_validate(read))
         assert score.flows_found == score.flows - 1
 
+    def test_each_drawn_flow_finds_at_most_one_answer_flow(self):
+        """Two answer flows on the same directed endpoints need two drawn
+        flows. One drawn flow finds one of them, and its crossing counts once."""
+        entry = _committed(PARALLEL_CASE)
+        read = fake_read(entry.answer)
+        whole = score_reading(entry, read)
+        assert whole.flows_found == whole.flows == 8
+        assert whole.crossings_found == whole.crossings
+
+        kept = _without(entry, read, "live-job-status")
+        score = score_reading(entry, read.model_copy(update={"edges": kept}))
+        assert (score.flows_found, score.flows) == (7, 8)
+        assert score.crossings_found == whole.crossings - 1
+
+    def test_a_two_way_flow_finds_one_answer_flow_in_either_order(self):
+        """A drawn flow with two directions finds an answer flow in either
+        order of its endpoints, but only one answer flow."""
+        entry = _committed(PARALLEL_CASE)
+        read = fake_read(entry.answer)
+        kept = _without(entry, read, "live-job-status")
+        names = {e.id: e.name for e in entry.answer.zoned_elements()}
+        dispatch = next(
+            i
+            for i, f in enumerate(entry.answer.data_flows)
+            if f.id.endswith(">dispatch-requests")
+        )
+        edges = [edge.model_dump() for edge in kept]
+        flow = entry.answer.data_flows[dispatch]
+        edges[dispatch].update(
+            source={"kind": "node", "name": names[flow.destination]},
+            target={"kind": "node", "name": names[flow.source]},
+            direction="two_ways",
+        )
+        drawn = read.model_dump() | {"edges": edges}
+        score = score_reading(entry, ImageRead.model_validate(drawn))
+        assert (score.flows_found, score.flows) == (7, 8)
+
+        drawn["edges"].append(edges[dispatch] | {"data": "Live job status"})
+        score = score_reading(entry, ImageRead.model_validate(drawn))
+        assert (score.flows_found, score.flows) == (8, 8)
+        assert score.crossings_found == score.crossings
+
+    def test_the_match_is_the_largest_one(self):
+        """The answer holds one flow each way between the console and the API.
+        The reading draws a two-way flow and a one-way flow from the API to
+        the console. The two-way flow sorts first, so a greedy pass gives it
+        to the flow from the API and leaves the flow to the API with none. The
+        maximum match finds both."""
+        entry = _committed(PARALLEL_CASE)
+        flows = list(entry.answer.data_flows)
+        live = next(i for i, f in enumerate(flows) if f.id.endswith(">live-job-status"))
+        flows[live] = flows[live].model_copy(
+            update={
+                "id": "flow:process:dispatch-api>process:dispatch-console"
+                ">live-job-status",
+                "source": flows[live].destination,
+                "destination": flows[live].source,
+            }
+        )
+        entry = dataclasses.replace(
+            entry, answer=entry.answer.model_copy(update={"data_flows": flows})
+        )
+        read = fake_read(entry.answer)
+        names = {e.id: e.name for e in entry.answer.zoned_elements()}
+        console, api = names["process:dispatch-console"], names["process:dispatch-api"]
+        edges = [
+            edge.model_dump()
+            for edge in read.edges
+            if {edge.source.name, edge.target.name} != {console, api}
+        ]
+        one_end = {"kind": "node", "name": api}
+        other_end = {"kind": "node", "name": console}
+        for data, direction in (("a both", "two_ways"), ("z one", "one_way")):
+            edges.append(
+                {
+                    "source": one_end,
+                    "target": other_end,
+                    "direction": direction,
+                    "data": data,
+                    "protocol": "",
+                }
+            )
+        drawn = read.model_dump() | {"edges": edges}
+        score = score_reading(entry, ImageRead.model_validate(drawn))
+        assert (score.flows_found, score.flows) == (8, 8)
+
     def test_a_typed_dfd_scores_as_its_image_read(self, case_entry):
         read = fake_read(case_entry.answer)
         assert (
@@ -460,23 +566,75 @@ def test_the_committed_set_holds_an_export_of_each_development_case():
         assert entry.image.read_bytes().startswith(PNG), entry.name
 
 
-def test_the_command_scores_one_saved_read_for_each_entry(tmp_path, capsys):
-    """``run.py readings --reads`` scores the read of each entry and reads the
-    gate; a missing read refuses the command by its entry."""
-    from evals.harness.run import main
-
+def _save_reads(folder: Path, read_of) -> tuple[ReadingCase, ...]:
+    """Write ``read_of(entry)`` as the saved read of each entry of the set."""
     entries = load_readings()
     for entry in entries:
-        (tmp_path / f"{entry.name}.json").write_text(
-            fake_read(entry.answer).model_dump_json(), encoding="utf-8"
+        (folder / f"{entry.name}.json").write_text(
+            read_of(entry).model_dump_json(), encoding="utf-8"
         )
-    assert main(["readings", "--reads", str(tmp_path)]) == 0
-    printed = capsys.readouterr().out
-    assert f"over {len(entries)} gated entries: passes" in printed
+    return entries
 
-    (tmp_path / f"{entries[-1].name}.json").unlink()
-    assert main(["readings", "--reads", str(tmp_path)]) == 1
-    assert entries[-1].name in capsys.readouterr().err
+
+class TestTheCommand:
+    """``run.py readings --reads`` scores the saved read of each entry and
+    exits 0 only where the gate passes."""
+
+    @staticmethod
+    def _run(folder: Path) -> int:
+        from evals.harness.run import main
+
+        return main(["readings", "--reads", str(folder)])
+
+    def test_a_gate_that_passes_exits_0(self, tmp_path, capsys):
+        entries = _save_reads(tmp_path, lambda entry: fake_read(entry.answer))
+        assert self._run(tmp_path) == 0
+        assert f"over {len(entries)} gated entries: passes" in capsys.readouterr().out
+
+    def test_a_gate_that_fails_exits_1(self, tmp_path, capsys):
+        _save_reads(
+            tmp_path,
+            lambda entry: fake_read(
+                entry.answer,
+                **{e.id: {"type": "data_store"} for e in entry.answer.processes},
+            ),
+        )
+        assert self._run(tmp_path) == 1
+        assert "gated entries: fails" in capsys.readouterr().out
+
+    def test_unread_images_fail_the_gate_and_exit_1(self, tmp_path, capsys):
+        """One perfect read of a gated export with flows keeps each
+        denominator above zero; each other entry has no data flow diagram."""
+        kept = next(
+            entry
+            for entry in load_readings()
+            if entry.gated and entry.answer.data_flows
+        )
+        _save_reads(
+            tmp_path,
+            lambda entry: (
+                fake_read(entry.answer)
+                if entry.name == kept.name
+                else ImageRead(outcome="no_dfd", reason="unreadable")
+            ),
+        )
+        assert self._run(tmp_path) == 1
+        assert "gated entries: fails" in capsys.readouterr().out
+
+    def test_an_unread_gate_exits_1(self, tmp_path, capsys):
+        """With no data flow diagram in any image, no gated figure has a
+        denominator, so the gate is unread."""
+        _save_reads(
+            tmp_path, lambda entry: ImageRead(outcome="no_dfd", reason="unreadable")
+        )
+        assert self._run(tmp_path) == 1
+        assert "gated entries: unread" in capsys.readouterr().out
+
+    def test_a_missing_read_names_its_entry_and_exits_1(self, tmp_path, capsys):
+        entries = _save_reads(tmp_path, lambda entry: fake_read(entry.answer))
+        (tmp_path / f"{entries[-1].name}.json").unlink()
+        assert self._run(tmp_path) == 1
+        assert entries[-1].name in capsys.readouterr().err
 
 
 def test_a_rebuild_removes_only_the_export_of_a_case_that_is_no_development_case(

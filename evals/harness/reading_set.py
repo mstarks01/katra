@@ -48,6 +48,7 @@ from evals.harness.alignment import (
     element_type,
     retyped,
 )
+from evals.harness.matching import maximum_match
 from evals.harness.modes import ExtractionResult, ExtractionScore, score_extraction
 from evals.harness.rates import ratio, shown_figure
 from evals.harness.reference import (
@@ -402,12 +403,18 @@ class ReadingScore:
     #: Each answer element against the reading's element that stands for it,
     #: under any type.
     found: Mapping[str, str]
-    #: The answer's data flows, and how many the reading has between the
-    #: found endpoints.
+    #: The answer's data flows, and how many the reading finds by endpoints.
+    #: Each drawn flow finds at most one answer flow: the maximum match of
+    #: :func:`~evals.harness.matching.maximum_match`, over the answer flows
+    #: and their candidates in sorted ID order. A drawn flow of two
+    #: directions or none is a candidate in either order of its endpoints.
     flows: int
     flows_found: int
-    #: The answer's data flows that cross a trust boundary, and how many the
-    #: reading finds by endpoints and also crosses.
+    #: The answer's data flows that cross a trust boundary, and how many of
+    #: them the reading finds with a drawn flow that also crosses, in the
+    #: match of :attr:`flows_found`. Each maximum match gives the same count:
+    #: the flows of one pair of endpoints all cross or all do not, because a
+    #: crossing reads only the zones of its two endpoints.
     crossings: int
     crossings_found: int
     types: Mapping[Agreement, int]
@@ -481,28 +488,29 @@ def score_reading(entry: ReadingCase, read: TypedDfd | ImageRead) -> ReadingScor
     found = _found(answer, produced, alignment)
     zone_of = {pair.reference: pair.produced for pair in alignment.pairs}
 
-    directed: dict[tuple[str, str], list[DataFlow]] = {}
+    directed: dict[tuple[str, str], list[str]] = {}
     for flow in produced.data_flows:
-        directed.setdefault(_ends(flow), []).append(flow)
+        directed.setdefault(_ends(flow), []).append(flow.id)
         if flow.id in converted.undirected:
-            directed.setdefault(_ends(flow)[::-1], []).append(flow)
+            directed.setdefault(_ends(flow)[::-1], []).append(flow.id)
+    candidates: dict[str, list[str]] = {}
+    for flow in answer.data_flows:
+        source, destination = found.get(flow.source), found.get(flow.destination)
+        candidates[flow.id] = (
+            []
+            if source is None or destination is None
+            else sorted(directed.get((source, destination), []))
+        )
+    matched = maximum_match(sorted(candidates), candidates)
     answer_crosses = {
         flow_id for flow_id, one in crossings_by_flow(answer).items() if one.decided
     }
     produced_crosses = {
         flow_id for flow_id, one in crossings_by_flow(produced).items() if one.decided
     }
-    flows_found = crossings_found = 0
-    for flow in answer.data_flows:
-        source, destination = found.get(flow.source), found.get(flow.destination)
-        matches = (
-            []
-            if source is None or destination is None
-            else directed.get((source, destination), [])
-        )
-        flows_found += bool(matches)
-        if flow.id in answer_crosses:
-            crossings_found += any(each.id in produced_crosses for each in matches)
+    crossings_found = sum(
+        matched.get(flow_id) in produced_crosses for flow_id in answer_crosses
+    )
 
     types: Counter[Agreement] = Counter(dict.fromkeys(get_args(Agreement), 0))
     zones: Counter[Agreement] = Counter(dict.fromkeys(get_args(Agreement), 0))
@@ -539,7 +547,7 @@ def score_reading(entry: ReadingCase, read: TypedDfd | ImageRead) -> ReadingScor
         elements=len(answer.zoned_elements()),
         found=found,
         flows=len(answer.data_flows),
-        flows_found=flows_found,
+        flows_found=len(matched),
         crossings=len(answer_crosses),
         crossings_found=crossings_found,
         types=types,
@@ -655,14 +663,18 @@ def arguments(parser: argparse.ArgumentParser) -> None:
         "--reads",
         type=Path,
         help="a folder with one <entry>.json for each entry of the set: the"
-        " ImageRead that a model returned for its image",
+        " ImageRead that a model returned for its image. The command then"
+        " exits 0 only where the gate passes",
     )
 
 
 def command_readings(args: argparse.Namespace) -> int:
     """List each entry of the set, or score the reads of ``--reads``. It runs
     no model. A missing or invalid read refuses the command by its entry, so
-    the gate never reads a part of the set as the whole."""
+    the gate never reads a part of the set as the whole.
+
+    With ``--reads``, the command returns 0 only where the gate passes, and 1
+    where it fails or is unread."""
     try:
         entries = load_readings()
     except ReadingSetError as error:
@@ -687,4 +699,4 @@ def command_readings(args: argparse.Namespace) -> int:
             return 1
         scores.append(score_reading(entry, read))
     print(render(scores))
-    return 0
+    return 0 if read_gate(scores, READING_GATE).passed else 1
