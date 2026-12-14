@@ -3,6 +3,7 @@ edge-end rules (ADR 0162)."""
 
 from __future__ import annotations
 
+import re
 from typing import get_args
 
 import pytest
@@ -25,7 +26,7 @@ from katra.readings import (
     require_confirmable,
 )
 from katra.system_model import DataFlow, ExternalEntity, Process
-from tests.factories import reading_row
+from tests.factories import reading_row, valid_reading
 
 
 def node(name, group=None, type="process", technology="", stated=True):
@@ -452,6 +453,57 @@ class TestTheConfirm:
         more = flatten(read([*nodes, node("One more")], boundaries, edges))
         with pytest.raises(ValueError, match="delete"):
             require_confirmable(more)
+
+    @pytest.mark.parametrize(
+        ("added", "refusal"),
+        [
+            (
+                {"name": "Web-App"},
+                "'Web App' and 'Web-App' have one normalized name, 'web-app'",
+            ),
+            ({"name": "Web-App", "type": "data_store"}, "'Web App' and 'Web-App'"),
+            ({"name": "東京"}, "'東京' holds no letter A to Z and no digit"),
+        ],
+    )
+    def test_confirm_is_refused_for_an_element_name_with_no_distinct_normalized_name(
+        self, added, refusal
+    ):
+        """Each element name has a normalized name (``normalize_name``), and
+        no two element names have one, of one type or of two."""
+        reading = valid_reading().model_dump(mode="json")
+        reading["elements"].append(reading["elements"][1] | added)
+        with pytest.raises(NotConfirmable, match=re.escape(refusal)):
+            confirmed(TypedDfd.model_validate(reading))
+
+    @pytest.mark.parametrize(
+        ("name", "refusal"),
+        [
+            ("internal network", "'Internal Network' and 'internal network'"),
+            ("東京", "'東京' holds no letter A to Z and no digit"),
+        ],
+    )
+    def test_confirm_is_refused_for_a_trust_boundary_name_with_no_distinct_normalized_name(
+        self, name, refusal
+    ):
+        reading = valid_reading().model_dump(mode="json")
+        reading["trust_boundaries"].append(
+            reading["trust_boundaries"][0] | {"name": name}
+        )
+        with pytest.raises(NotConfirmable, match=re.escape(refusal)):
+            confirmed(TypedDfd.model_validate(reading))
+
+    def test_an_element_and_a_trust_boundary_may_share_a_name(self):
+        reading = valid_reading().model_dump(mode="json")
+        reading["elements"].append(reading["elements"][1] | {"name": "Internet"})
+        dfd = TypedDfd.model_validate(reading)
+        assert confirmed(dfd) == dfd
+
+    def test_a_stored_confirmed_reading_of_such_names_still_loads(self):
+        """Only the confirm reads the rule of normalized names."""
+        reading = valid_reading().model_dump(mode="json")
+        reading["elements"].append(reading["elements"][1] | {"name": "東京"})
+        row = reading_row("alice")
+        assert ReadingRow.model_validate(row.model_dump() | {"dfd": reading})
 
     def test_a_flat_reading_refuses_a_reference_to_nothing(self):
         with pytest.raises(ValidationError, match="names no element"):

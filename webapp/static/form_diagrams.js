@@ -157,6 +157,12 @@ const formDiagrams = (() => {
 
   // ---- the list of the review step ----
 
+  // Whether the analysis can start: each image is confirmed, and no confirm
+  // is in flight. A confirm of a confirmed reading can fail, and the row
+  // then keeps its earlier reading, not the edit.
+  const ready = () => rows.length > 0
+    && rows.every((row) => row.state === "confirmed" && !row.confirming);
+
   const drawStep = () => {
     syncLines(el("review-rows"), [], stepLines, (row) => ({
       text: `${row.name} · ${wordsOf(row)}`,
@@ -169,7 +175,7 @@ const formDiagrams = (() => {
     }));
     // Each image is confirmed, and no confirm or remove of the step started
     // the analysis: the person starts it.
-    el("review-start").hidden = started || !rows.length || rows.some((row) => row.state !== "confirmed");
+    el("review-start").hidden = started || !ready();
   };
 
   const draw = () => {
@@ -279,8 +285,7 @@ const formDiagrams = (() => {
     schedule();
     if (!stepOpen || started) return;
     for (const row of rows.filter((each) => each.state === "unread")) read(row, "first");
-    const done = rows.every((row) => row.state === "confirmed");
-    if (done && acted) {
+    if (ready() && acted) {
       await finish();
       return;
     }
@@ -297,8 +302,8 @@ const formDiagrams = (() => {
   let pending = Promise.resolve();
 
   // Close the review. With `keep`, the review sends the unsaved edit at
-  // once, and the promise gives the error of that save, or "", once that
-  // save and a confirm in flight end. Without it, the review drops the
+  // once, and the promise gives the errors of that save and of a confirm
+  // that answers after the close, or "", once both end. Without it, the review drops the
   // unsaved edit.
   const closeReview = (keep) => {
     let saved = Promise.resolve("");
@@ -384,7 +389,11 @@ const formDiagrams = (() => {
       categories: categories(),
       problem: say("diagram-review-problem"),
       notice: say("diagram-review-notice"),
-      busy: () => {},
+      // A confirm in flight changes only the start of the step.
+      busy: (state) => {
+        row.confirming = state;
+        if (stepOpen) drawStep();
+      },
       sessionEnded,
       confirmed: (done) => {
         row.readingId = done.id;
@@ -401,8 +410,11 @@ const formDiagrams = (() => {
 
   // ---- the review step ----
 
-  // Start the analysis once. A refusal leaves the step for the form, which
-  // shows the reason.
+  // Start the analysis once. `settle` calls it only when the step is
+  // `ready`: no draft and no confirm in flight, so the close sends nothing
+  // and gives "". An edit of a confirmed reading that no confirm kept stays
+  // out of the analysis. A refusal leaves the step for the form, which shows
+  // the reason.
   const finish = async () => {
     if (started) return;
     started = true;

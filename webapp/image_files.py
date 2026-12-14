@@ -453,7 +453,7 @@ def add_image_file_routes(
     ) -> Response:
         """Confirm the edited reading ``reading_id`` of the file ``file_id``,
         or of a direct upload where ``file_id`` is ``None``. The server
-        checks the reading again (:func:`~katra.readings.require_confirmable`)
+        checks the reading again (:func:`~katra.readings.confirmed`)
         and refuses it with its reason."""
         body = await reading_body(request)
         try:

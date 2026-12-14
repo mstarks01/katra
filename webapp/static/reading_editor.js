@@ -169,7 +169,9 @@ function mountReadingEditor(container, reading, {
   };
 
   // Why Confirm is refused, or null: katra.readings.require_confirmable, which
-  // the server applies again.
+  // the server applies again. The server's confirm also refuses names by
+  // their normalized name (katra.readings.confirmed); only the server reads
+  // that rule, and the review shows its refusal in the problem line.
   const refusal = () => {
     const open = flows.reduce((n, f) => n + (f.source.kind !== "element") + (f.destination.kind !== "element"), 0);
     if (open) {

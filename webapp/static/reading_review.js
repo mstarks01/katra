@@ -25,7 +25,8 @@
 //   keep its form and go to the login. Nothing by default.
 //
 // close() sends the unsaved edit of a draft at once, and its promise gives
-// the error of that save, or "", once that save and a confirm in flight end.
+// the errors of that save and of a confirm that answers after the close, or
+// "", once both end.
 // destroy() drops the unsaved edit. After
 // either, a confirm that answers still calls confirmed(row), and no answer
 // changes a line or the editor.
@@ -118,8 +119,9 @@ function mountReadingReview(host, row, {
     saveTimer = setTimeout(saveDraft, SAVE_DELAY_MS);
   };
 
-  // The confirm in flight, or a resolved promise.
-  let confirmation = Promise.resolve();
+  // The confirm in flight, or a resolved promise. It gives the error of a
+  // confirm that answers after the close, or "".
+  let confirmation = Promise.resolve("");
 
   const onConfirm = (dfd) => {
     if (!confirming) confirmation = sendConfirm(dfd);
@@ -136,15 +138,17 @@ function mountReadingReview(host, row, {
     busy(false);
     if (closed) {
       if (!done.error) confirmed(done.body);
-      return;
+      return done.error || "";
     }
+    // The problem line shows the refusal, so the close does not give it.
     if (done.error) {
       problem(done.error);
-      return;
+      return "";
     }
     problem("");
     if (sent === saves && !unsaved) editor.takeOrigins(done.body.dfd);
     confirmed(done.body);
+    return "";
   };
 
   const editor = mountReadingEditor(host, row.dfd, {
@@ -152,13 +156,13 @@ function mountReadingReview(host, row, {
   });
   return {
     // Close the review and send the unsaved edit of a draft at once. The
-    // promise gives the error of the last save, or "", once the saves and a
-    // confirm in flight end.
+    // promise gives the errors of the last save and of a confirm that
+    // answers after the close, or "", once both end.
     close() {
       closed = true;
       const flushed = saveDraft();
       editor.destroy();
-      return Promise.all([flushed, confirmation]).then(([error]) => error);
+      return Promise.all([flushed, confirmation]).then((errors) => errors.filter(Boolean).join(" "));
     },
     // Remove the review and drop the unsaved edit.
     destroy() {
