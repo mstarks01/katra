@@ -943,6 +943,45 @@ class TestAConflictIsAskedFirst:
             "password",
         ]
 
+    def test_a_repaired_boundary_carries_the_reading_zone_to_the_question(self):
+        """A model that adds the trust boundary the reading names, and leaves
+        the element ``unknown`` for a conflict, passes the gate, and the zone
+        of the reading reaches the question beside the other Source's zone."""
+        from katra.assertions import AssertionRecord, CatalogProposal
+        from katra.validation import validate
+        from tests.factories import reading_source
+        from tests.test_reading_rows import membership
+
+        customer = "entity:customer"
+        said_inside = "The customer connects from the internal network."
+        drawn = reading_source("Whiteboard")
+        assert drawn.reading is not None
+        model = valid_model()
+        model.get(customer).trust_zone = UNKNOWN
+        sources = {"Description": said_inside, drawn.label: drawn.text}
+        readings = {drawn.label: drawn.reading.dfd}
+        issues = validate(model, sources=sources, diagrams=readings)
+        assert [issue for issue in issues if issue.is_diagram] == []
+        catalog = AssertionRecord.of(
+            CatalogProposal(
+                assertions=[
+                    membership(customer, "Internal Network", "Description", said_inside)
+                ]
+            ),
+            model,
+            sources,
+            readings=readings,
+        ).catalog
+        asked = early_questions(model, {"stride": {}}, catalog, readings={"Whiteboard"})
+        key = UnknownRef(element_id=customer, attribute=ZONE_ATTRIBUTE).key
+        (question,) = [question for question in asked if question.key == key]
+
+        assert question.conflict is not None
+        assert value_ids(question.conflict) == (
+            "boundary:internal-network",
+            "boundary:internet",
+        )
+
     def test_a_conflict_needs_no_prior_rate_and_passes_the_floor(self):
         """The prior names no zone here, and a conflict is asked all the same,
         for each framework the job runs, over the floor."""

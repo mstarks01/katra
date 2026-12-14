@@ -115,10 +115,14 @@ def image_request(png: bytes, sampling: TierSampling) -> LlmRequest:
 
 
 def _claude_tokens(width: int, height: int) -> int:
-    """Claude: one token for each 28 px square, up to the 4,784 tokens at
-    which Claude 4.7 and later shrink an image. An earlier Claude shrinks at
-    1,568, so the bound holds for it too."""
-    return min(math.ceil(width / 28) * math.ceil(height / 28), 4_784)
+    """Claude: the larger of the two Claude rules, up to the 4,784 tokens at
+    which Claude 4.7 and later shrink an image. Claude 4.7 and later count one
+    token for each 28 px square. An earlier Claude counts width x height /
+    750, and shrinks an image at 1,568 tokens, so the bound holds for it
+    too."""
+    squares = math.ceil(width / 28) * math.ceil(height / 28)
+    area = math.ceil(width * height / 750)
+    return min(max(squares, area), 4_784)
 
 
 def _gpt_tokens(width: int, height: int) -> int:

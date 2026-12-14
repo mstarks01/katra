@@ -437,6 +437,32 @@ class NotConfirmable(ValueError):
     person what to change."""
 
 
+def _require_distinct_normalized_names(names: Sequence[str], what: str) -> None:
+    """Raise :class:`NotConfirmable` where a name of ``names`` has an empty
+    normalized name, or where two of them have one normalized name. The
+    gate matches a reading's names to the model's by the normalized name
+    (:func:`~katra.system_model.normalize_name`)."""
+    # katra.system_model imports this module through katra.sources.
+    from katra.system_model import normalize_name
+
+    by_slug: dict[str, str] = {}
+    for name in names:
+        try:
+            slug = normalize_name(name)
+        except ValueError:
+            raise NotConfirmable(
+                f"the {what} name {name!r} holds no letter A to Z and no digit,"
+                " so its normalized name is empty; add a letter or a digit to"
+                " the name"
+            ) from None
+        first = by_slug.setdefault(slug, name)
+        if first != name:
+            raise NotConfirmable(
+                f"the {what} names {first!r} and {name!r} have one normalized"
+                f" name, {slug!r}; rename one of them"
+            )
+
+
 def require_confirmable(dfd: TypedDfd) -> TypedDfd:
     """``dfd``, or :class:`NotConfirmable` while a flow end is not an element,
     while an element that the edge-end rules added waits for the person, or
@@ -464,8 +490,19 @@ def require_confirmable(dfd: TypedDfd) -> TypedDfd:
 def confirmed(dfd: TypedDfd) -> TypedDfd:
     """``dfd`` as a person confirms it: :func:`require_confirmable`, then
     with no mark of the edge-end rules, because a confirmed end is the
-    person's claim (ADR 0162)."""
+    person's claim (ADR 0162).
+
+    The confirm also refuses an element name or a trust boundary name with
+    an empty normalized name, and two names of one list with one normalized
+    name. Only the confirm reads this rule, so a stored confirmed reading
+    still loads."""
     require_confirmable(dfd)
+    _require_distinct_normalized_names(
+        [element.name for element in dfd.elements], "element"
+    )
+    _require_distinct_normalized_names(
+        [boundary.name for boundary in dfd.trust_boundaries], "trust boundary"
+    )
     return dfd.model_copy(
         update={"end_marks": (), "added_elements": (), "open_groups": ()}
     )

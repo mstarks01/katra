@@ -307,6 +307,25 @@ def test_entry_validates_its_name_framework_and_description_limit(page):
     assert page.inner_text("#problem") == "Please select a framework."
 
 
+def test_a_form_that_opens_past_the_description_limit_says_so(page):
+    """The form script reads the length of a description that the page holds
+    when it loads, and states that it is too long."""
+
+    def past_the_limit(route) -> None:
+        html = route.fetch().text()
+        html = re.sub(
+            r'(id="description"[^>]*data-max-bytes=")\d+', r"\g<1>1", html, count=1
+        )
+        html = html.replace("required></textarea>", "required>ab</textarea>", 1)
+        route.fulfill(body=html, content_type="text/html")
+
+    page.route(re.compile(r"/$"), past_the_limit)
+    page.reload()
+    note = page.locator("#description-remaining")
+    assert "too long" in note.inner_text()
+    assert "field-error" in note.get_attribute("class")
+
+
 def test_sidebar_collapses_and_stays_collapsed_on_settings(page):
     page.click("#sidebar-toggle")
     assert "sidebar-collapsed" in page.locator(".workspace").get_attribute("class")
@@ -13230,6 +13249,121 @@ def test_a_files_image_is_reviewed_in_the_step_and_its_confirm_writes_to_files(
         "confirmed": added["reading"]["id"],
         "draft": None,
     }
+
+
+def test_the_review_shows_the_server_refusal_of_a_name(image_form):
+    """Only the server's confirm reads the rule of normalized names. The
+    review shows its refusal in the problem line, keeps the edit and sends
+    no analysis. The close of that review after a saved fix shows no
+    refusal again."""
+    page, errors = image_form
+    analyses: list[str] = []
+    page.on(
+        "request",
+        lambda request: (
+            analyses.append(request.url) if request.url.endswith("/analyze") else None
+        ),
+    )
+    _add_images(page, "a.png", "b.png")
+    _to_step(page)
+    page.wait_for_selector("#review-rows li:has-text('b.png · To check')")
+    _open_review(page, "a.png")
+    _rename(page, "Browser", "東京")
+    page.click("#diagram-review .reading-confirm button")
+    page.wait_for_function(
+        "() => document.getElementById('diagram-review-problem')"
+        ".textContent.includes('no letter A to Z')"
+    )
+    problem = page.inner_text("#diagram-review-problem")
+    kept = page.locator(f"#diagram-review {_element_at('東京')}").count()
+    _rename(page, "東京", "Shopper")
+    _open_review(page, "b.png")
+    page.wait_for_timeout(300)
+    after_open = page.inner_text("#diagram-review-problem")
+
+    assert errors == []
+    assert "'東京'" in problem and "add a letter or a digit" in problem
+    assert (kept, analyses) == (1, [])
+    assert after_open == ""
+
+
+def test_a_failed_confirm_of_a_confirmed_reading_starts_no_analysis(image_form):
+    """While the confirm of an edited confirmed reading is in flight, the
+    step holds back the start, and a click of it starts nothing. A refused
+    confirm keeps the edit in the review, shows the refusal and sends no
+    analysis. The next confirm sends one analysis of the confirmed reading
+    that holds the edit."""
+    page, errors = image_form
+    added = _files_image(page, "Network")
+    page.evaluate(
+        """([url, dfd]) => fetch(url, {method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({dfd})})""",
+        [
+            f"/workspace/files/{added['id']}/readings/{added['reading']['id']}/confirm",
+            added["reading"]["dfd"],
+        ],
+    )
+    analyses: list[dict] = []
+    page.on(
+        "request",
+        lambda request: (
+            analyses.append(request.post_data_json)
+            if request.url.endswith("/analyze")
+            else None
+        ),
+    )
+    page.click("#upload")
+    page.click("#upload-files")
+    page.wait_for_selector("#files-dialog[open] #files-rows label")
+    page.check("#files-rows input[type=checkbox]")
+    page.click("#files-select")
+    _to_step(page)
+    page.click(
+        "#review-rows li:has-text('Network · Confirmed') >> button:text-is('Open')"
+    )
+    page.wait_for_selector("#diagram-review .reading-confirm-note")
+    _rename(page, "Browser", "Shopper")
+    held: list = []
+    page.route("**/confirm", lambda route: held.append(route))
+    page.click("#diagram-review .reading-confirm button")
+    for _ in range(100):
+        if held:
+            break
+        page.wait_for_timeout(50)
+    start_hidden = page.is_hidden("#review-start")
+    page.eval_on_selector("#review-start", "(start) => start.click()")
+    held[0].fulfill(
+        status=422,
+        content_type="application/json",
+        body='{"message": "The test refuses the confirm."}',
+    )
+    page.wait_for_function(
+        "() => !document.getElementById('review-start')"
+        " || document.getElementById('diagram-review-problem')"
+        ".textContent.includes('The test refuses')"
+    )
+    page.wait_for_timeout(300)
+    after_refusal = (
+        len(analyses),
+        page.locator(f"#diagram-review {_element_at('Shopper')}").count(),
+    )
+
+    assert (start_hidden, after_refusal) == (True, (0, 1))
+
+    page.unroute("**/confirm")
+    with page.expect_request("**/analyze"):
+        page.click("#diagram-review .reading-confirm button")
+    page.wait_for_selector("#review-panel", state="hidden")
+    listed = page.evaluate(
+        "(id) => fetch('/workspace/files/' + id + '/readings').then((r) => r.json())",
+        added["id"],
+    )
+    confirmed = next(r for r in listed["readings"] if r["state"] == "confirmed")
+
+    assert errors == []
+    assert [analysis["readings"] for analysis in analyses] == [[confirmed["id"]]]
+    assert "Shopper" in [element["name"] for element in confirmed["dfd"]["elements"]]
 
 
 def _files_image(page, name: str, *, read: bool = True) -> dict:
