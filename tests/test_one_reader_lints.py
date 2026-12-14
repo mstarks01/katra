@@ -3380,7 +3380,7 @@ ONE_READERS: dict[str, _OneReader] = {
         lambda node: _calls(node, "reaches") or _calls(node, "control_unit_of"),
         ("src/katra/job_controls.py", "covering_rows"),
         {
-            ("src/katra/job_controls.py", "of"): (
+            ("src/katra/job_controls.py", "_block_index"): (
                 "it lists the units a finding sits on, for the outcome of a"
                 " row that covers none of them"
             ),

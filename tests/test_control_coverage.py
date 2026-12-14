@@ -8,7 +8,8 @@ from __future__ import annotations
 import pytest
 from pydantic import ValidationError
 
-from katra.claims import MitigatingRow, QuoteCandidate
+from katra import job_controls
+from katra.claims import MAX_CLAIMS_PER_BATCH, MitigatingRow, QuoteCandidate
 from katra.controls import Control, ControlDocument
 from katra.critic_round import Accepted, CriticRound
 from katra.fact_answers import FactAnswer
@@ -167,13 +168,25 @@ class TestTheOneReaderOfCoverage:
         }
 
 
+#: For each package, a draft on one finest unit and on the elements given,
+#: with that unit.
+DRAFTS_ON = {
+    "stride": lambda *elements: (
+        sample_draft("T-01", "tampering", affected_element_ids=list(elements)),
+        "tampering",
+    ),
+    "asvs": lambda *elements: (_asvs_draft("V11.2.1", *elements), "V11.2.1"),
+}
+
+
+def test_the_draft_table_names_each_package():
+    assert set(DRAFTS_ON) == set(PACKAGES)
+
+
 def _draft_on(framework: FrameworkName, *elements: str):
     """A draft of ``framework`` on its finest unit and on ``elements``, with
-    that unit."""
-    if framework == "stride":
-        draft = sample_draft("T-01", "tampering", affected_element_ids=list(elements))
-        return draft, "tampering"
-    return _asvs_draft("V11.2.1", *elements), "V11.2.1"
+    that unit (:data:`DRAFTS_ON`)."""
+    return DRAFTS_ON[framework](*elements)
 
 
 @pytest.mark.parametrize("framework", sorted(PACKAGES))
@@ -488,16 +501,11 @@ def test_a_control_whose_fact_its_part_cannot_take_cannot_apply():
         refuse_disagreement([written], valid_model(), None)
 
 
-def test_the_section_reads_each_row_of_a_block_once_at_the_limits():
-    """The Controls section indexes a block's mitigating rows once, so its
-    work grows with the rows and the claims, not with their product. At the
-    STRIDE claim bound (each lane at ``MAX_CLAIMS_PER_BATCH``) and 50
-    Controls of six rows that each cover every claim, it takes well under a
-    second."""
-    import time
-
-    from katra.claims import MAX_CLAIMS_PER_BATCH
-
+def test_the_section_reads_each_row_of_a_block_once_at_the_limits(monkeypatch):
+    """The Controls section builds one index of a block and reads every row
+    of every Control against it, at the STRIDE claim bound (each lane at
+    ``MAX_CLAIMS_PER_BATCH``) and 50 Controls of six rows that each cover
+    every claim."""
     lanes = PACKAGES["stride"].lanes
     ids = [f"control-{index:032x}" for index in range(50)]
     copies = [
@@ -518,9 +526,14 @@ def test_the_section_reads_each_row_of_a_block_once_at_the_limits():
         for control in ids
     ]
     block = sample_analysis([], mitigated_claims=threats, mitigating_rows=rows)
+    built = []
+    index = job_controls._block_index
+    monkeypatch.setattr(
+        job_controls, "_block_index", lambda one: built.append(one) or index(one)
+    )
 
-    started = time.perf_counter()
     section = controls_section(copies, None, None, valid_model(), [block])
 
-    assert time.perf_counter() - started < 1.0
+    assert built == [block]
+    assert sum(len(entry.rows) for entry in section) == len(ids) * len(lanes)
     assert len(section[0].rows[0].findings) == len(threats)

@@ -850,7 +850,10 @@
       const covering = new Map();
       (block.mitigating_rows || []).forEach(r => {
         if (!covering.has(r.claim_id)) covering.set(r.claim_id, []);
-        covering.get(r.claim_id).push((names[r.control] || {})[r.unit]);
+        // Own keys only: a key from a stored report never reads an inherited
+        // property of the object.
+        const units = Object.hasOwn(names, r.control) ? names[r.control] : {};
+        covering.get(r.claim_id).push(Object.hasOwn(units, r.unit) ? units[r.unit] : "");
       });
       section.append(findingGroup(MITIGATION.heading, mitigated.map(t => {
         const row = findingRow(marks, t);

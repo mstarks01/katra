@@ -1077,21 +1077,22 @@ class _BlockIndex:
     units: frozenset[str]
     finest: frozenset[str]
 
-    @classmethod
-    def of(cls, block: FrameworkAnalysis) -> _BlockIndex:
-        package = PACKAGES[block.framework]
-        findings: dict[tuple[str, str], list[str]] = {}
-        for row in block.mitigating_rows:
-            findings.setdefault((row.control, row.unit), []).append(row.claim_id)
-        return cls(
-            block=block,
-            findings=findings,
-            units=frozenset(
-                package.control_unit_of(claim)
-                for claim in (*block.claims, *block.mitigated_claims)
-            ),
-            finest=_finest(package),
-        )
+
+def _block_index(block: FrameworkAnalysis) -> _BlockIndex:
+    """The :class:`_BlockIndex` of ``block``."""
+    package = PACKAGES[block.framework]
+    findings: dict[tuple[str, str], list[str]] = {}
+    for row in block.mitigating_rows:
+        findings.setdefault((row.control, row.unit), []).append(row.claim_id)
+    return _BlockIndex(
+        block=block,
+        findings=findings,
+        units=frozenset(
+            package.control_unit_of(claim)
+            for claim in (*block.claims, *block.mitigated_claims)
+        ),
+        finest=_finest(package),
+    )
 
 
 def _section_row(row: CopiedRow, control: str, index: _BlockIndex) -> SectionRow:
@@ -1142,7 +1143,7 @@ def controls_section(
     written = {entry.control: entry for entry in facts or ()}
     # Each framework the analysis ran, with its block. The block holds the
     # version the framework ran at: a later build can carry another.
-    blocks_run = {block.framework: _BlockIndex.of(block) for block in blocks}
+    blocks_run = {block.framework: _block_index(block) for block in blocks}
     entries = []
     for copy, resolution in zip(
         copies, resolutions(copies, scopes, model), strict=True
