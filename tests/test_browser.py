@@ -13434,6 +13434,52 @@ def test_an_edit_during_an_accepted_confirm_stays_and_holds_the_start(image_form
     assert "Buyer" in [element["name"] for element in confirmed["dfd"]["elements"]]
 
 
+def test_an_edit_of_a_draft_during_an_accepted_confirm_stays(image_form):
+    """A draft sends no save while its confirm is in flight, so an edit
+    made then stays in the review after the service accepts the confirm,
+    and the step holds back the start. The next confirm sends one analysis
+    of the reading with that edit."""
+    page, errors = image_form
+    analyses = _analyses(page)
+    _add_images(page, "net.png")
+    _to_step(page)
+    page.wait_for_selector("#diagram-review canvas.reading-thumb-small")
+    _rename(page, "Browser", "Shopper")
+    held: list = []
+    page.route("**/confirm", lambda route: held.append(route))
+    page.click("#diagram-review .reading-confirm button")
+    for _ in range(100):
+        if held:
+            break
+        page.wait_for_timeout(50)
+    _rename(page, "Shopper", "Buyer")
+    page.wait_for_timeout(1000)
+    held[0].continue_()
+    page.unroute("**/confirm")
+    page.wait_for_timeout(500)
+    after_answer = (
+        len(analyses),
+        page.locator(f"#diagram-review {_element_at('Buyer')}").count(),
+        page.is_hidden("#review-start"),
+    )
+
+    assert after_answer == (0, 1, True)
+
+    with page.expect_request("**/analyze"):
+        page.click("#diagram-review .reading-confirm button")
+    page.wait_for_selector("#review-panel", state="hidden")
+    reading = analyses[0]["readings"][0]
+    names = page.evaluate(
+        """(id) => fetch('/workspace/readings/' + id).then((r) => r.json())
+        .then((row) => row.dfd.elements.map((e) => e.name))""",
+        reading,
+    )
+
+    assert errors == []
+    assert len(analyses) == 1
+    assert "Buyer" in names
+
+
 def test_the_close_of_a_review_drops_its_edit_and_frees_the_start(image_form):
     """An edit of a confirmed reading holds back the start while its review
     is open. A leave of the step drops the edit, so the step shows the start

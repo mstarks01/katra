@@ -81,10 +81,13 @@ function mountReadingReview(host, row, {
   };
 
   // Send the unsaved edit, and each edit that the person makes during that
-  // save, one at a time. The answer is the last save's error, or "".
+  // save, one at a time. The answer is the last save's error, or "". While
+  // a confirm of the open review is in flight, no save goes: the confirm
+  // would write its older reading over it, or the draft would be gone. The
+  // edit waits for the answer of the confirm, and a close sends it.
   const sendSaves = async () => {
     let error = "";
-    while (unsaved && row.state === "draft") {
+    while (unsaved && row.state === "draft" && (!confirming || closed)) {
       const dfd = unsaved;
       unsaved = null;
       const sent = ++saves;

@@ -578,10 +578,12 @@ other sources of the form.
   direct row is the file that the page holds, drawn on a canvas. When the
   person opens another row's review, the page sends the unsaved edit of a
   draft at once, also an edit whose confirm the service refused. An edit of
-  a confirmed reading goes only with its confirm, so the close drops it. An
-  edit that the person makes while a confirm is in flight stays in the
+  a confirmed reading goes only with its confirm, so the close drops it. The
+  review sends no save while its confirm is in flight. An edit that the
+  person makes then, of a draft or of a confirmed reading, stays in the
   review after the service accepts the confirm, and waits for the next
-  confirm. Each review opens after the saves and the confirms
+  confirm. After a refused confirm, the edit of a draft goes with the next
+  edit or with the close. Each review opens after the saves and the confirms
   that the closed reviews still send. Where that save fails, a line names the
   row whose last edit the service did not keep.
   While the form selects a framework whose package declares element
