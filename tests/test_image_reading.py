@@ -424,10 +424,11 @@ class TestTheTokenTable:
         [
             # 92 x 92 squares of 28 px, held at the 4,784-token shrink.
             ("anthropic", (2576, 2576), 4_784),
-            # 1920 x 1080 is not shrunk: 69 x 39 squares are 2,691, and an
-            # earlier Claude counts 1920 x 1080 / 750, which is 2,765.
+            # 1920 x 1080: the 28 px rule gives 69 x 39 squares, 2,691; the
+            # width x height / 750 rule gives 2,765. The larger rule counts.
             ("anthropic", (1920, 1080), 2_765),
-            # 36 x 36 squares are 1,296; an earlier Claude counts 1,334.
+            # 36 x 36 squares are 1,296; the width x height / 750 rule
+            # gives 1,334.
             ("anthropic", (1000, 1000), 1_334),
             # 81 x 81 patches of 32 px, times 1.2.
             ("openai", (2576, 2576), 7_874),
@@ -457,12 +458,13 @@ class TestTheTokenTable:
     )
     def test_claude_counts_no_fewer_tokens_than_either_claude_rule(self, size):
         """The Claude rule is never below the 28 px rule of Claude 4.7 and
-        later or the width x height / 750 rule of an earlier Claude, up to
-        the 4,784 tokens at which each Claude shrinks the image."""
+        later, up to the 4,784 tokens at which those models shrink an image.
+        It is never below the width x height / 750 rule of an earlier
+        Claude, up to the 1,568 tokens at which that model shrinks it."""
         width, height = size
-        squares = math.ceil(width / 28) * math.ceil(height / 28)
-        area = math.ceil(width * height / 750)
-        assert IMAGE_TOKENS["anthropic"](*size) >= min(max(squares, area), 4_784)
+        tokens = IMAGE_TOKENS["anthropic"](width, height)
+        assert tokens >= min(math.ceil(width / 28) * math.ceil(height / 28), 4_784)
+        assert tokens >= min(math.ceil(width * height / 750), 1_568)
 
     def test_the_reservation_holds_the_image_the_text_and_the_output_bound(self):
         tokens = reserved_tokens("anthropic", 16_384, LARGEST_SENT)

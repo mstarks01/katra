@@ -313,7 +313,9 @@ def test_a_form_that_opens_past_the_description_limit_says_so(page):
 
     def past_the_limit(route) -> None:
         html = route.fetch().text()
-        html = re.sub(r'data-max-bytes="\d+"', 'data-max-bytes="1"', html, count=1)
+        html = re.sub(
+            r'(id="description"[^>]*data-max-bytes=")\d+', r"\g<1>1", html, count=1
+        )
         html = html.replace("required></textarea>", "required>ab</textarea>", 1)
         route.fulfill(body=html, content_type="text/html")
 
