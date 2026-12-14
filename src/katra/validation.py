@@ -911,7 +911,7 @@ def _type_assumption_issues(
 ) -> list[ValidationIssue]:
     """An assumption on the element type sits on an element of a type that a
     confirmed reading states (:data:`READING_TYPE_CLASSES`), because the
-    reading gate reads it there."""
+    gate of a confirmed reading reads it there."""
     typed = tuple(kind for kind in READING_TYPE_CLASSES.values() if kind)
     if isinstance(element, typed):
         return []
