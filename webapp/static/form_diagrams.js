@@ -70,6 +70,8 @@ const formDiagrams = (() => {
   let sessionEnded = () => {};
   // What the leave of the step runs on the form.
   let left = () => {};
+  // Show a line in the form's problem area, which first_run.js gives.
+  let formLine = () => {};
   // Whether the review step shows, whether it started the analysis, and
   // whether the person confirmed or removed an image in it.
   let stepOpen = false;
@@ -311,6 +313,7 @@ const formDiagrams = (() => {
     let saved = Promise.resolve({ save: "", confirm: "", dropped: false });
     if (review && keep) {
       saved = review.close();
+      tellClose(saved, open);
       // A fault of a closed review stops no later open.
       pending = Promise.all([pending, saved.catch(() => null)]).then(() => {});
     } else if (review) review.destroy();
@@ -335,6 +338,25 @@ const formDiagrams = (() => {
     el(id).hidden = !text;
   };
 
+  // Show the line of the close of the review of `row` once the close ends:
+  // the one writer of that line, for each way that closes a review. While
+  // the step shows, the line goes to the review panel, under the name of
+  // `row` where no review is open; after a leave of the step, it goes to the
+  // form's problem area.
+  const tellClose = (saved, row) => saved.then((outcome) => {
+    const told = closeLine(outcome, row.name);
+    if (!told) return;
+    if (!stepOpen) {
+      formLine(told);
+      return;
+    }
+    say("diagram-review-problem")(told);
+    if (!open) {
+      el("diagram-review-name").textContent = row.name;
+      el("diagram-review").hidden = false;
+    }
+  }, () => {});
+
   // The reading row of a row, or null, and the error of a request that
   // failed: a direct row's reading comes with its state; a Files row's comes
   // from the file's readings.
@@ -357,24 +379,14 @@ const formDiagrams = (() => {
   // review still sends, so it reads the newest reading of its row.
   const openReview = async (row) => {
     const ticket = ++opens;
-    const left = open;
-    const saved = closeReview(true);
+    closeReview(true);
     open = row;
     el("diagram-review-name").textContent = row.name;
     say("diagram-review-problem")("");
     say("diagram-review-notice")("");
     el("diagram-review").hidden = false;
-    // The line stays where another review opened during the save. Where no
-    // review is open, the panel shows the line under the name of the row
-    // whose edit the service did not keep.
-    const told = closeLine(await saved, left?.name);
-    if (told) {
-      say("diagram-review-problem")(told);
-      if (!open) {
-        el("diagram-review-name").textContent = left.name;
-        el("diagram-review").hidden = false;
-      }
-    }
+    // `tellClose` writes the line of the closed review before `pending`
+    // ends, so the line of this open keeps it.
     await pending;
     // A later open or a Remove of the row ends this open.
     const ended = () => ticket !== opens || open !== row;
@@ -585,13 +597,15 @@ const formDiagrams = (() => {
     // `onChange` runs after each change of the list. `hasMermaid` says
     // whether the form holds a Mermaid upload, whose row heads the list.
     // `start` starts the analysis, and its promise gives whether it started.
-    init({ onChange, hasMermaid, start, ready, ended, onLeave }) {
+    // `problem` shows a line in the form's problem area.
+    init({ onChange, hasMermaid, start, ready, ended, onLeave, problem }) {
       changed = onChange;
       mermaid = hasMermaid;
       startAnalysis = start;
       canEnter = ready;
       sessionEnded = ended;
       left = onLeave;
+      formLine = problem;
     },
     isImage,
     // Why the form takes no image, for an image name where it takes none.

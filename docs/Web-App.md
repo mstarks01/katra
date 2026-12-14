@@ -588,8 +588,12 @@ other sources of the form.
   the closed reviews still send. A line names the row where the service
   refused the confirm of a closed review, where it did not keep the last
   edit, or where it accepted the confirm of a closed review but not the
-  newer edit that the review held. After that last answer, the step does
-  not start the analysis by itself. After a 401 of a save or a confirm, the
+  newer edit that the review held. The line shows for each way that closes
+  a review and keeps its edit: in the review panel while the step shows,
+  and in the problem area of the form after "Back to the form", the Back
+  button or a move to another panel. After the answer of a confirm that
+  dropped a newer edit, the step does not start the analysis by itself.
+  After a 401 of a save or a confirm, the
   page goes to the login and drops the unsaved edit, so it sends no save.
   While the form selects a framework whose package declares element
   categories, a row of squares under the type of the selected element shows

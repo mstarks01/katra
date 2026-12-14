@@ -14679,6 +14679,69 @@ def test_an_accepted_confirm_that_drops_an_edit_starts_no_analysis(image_form):
     assert len(analyses) == 1
 
 
+@pytest.mark.parametrize(
+    ("newer", "answer", "held", "line"),
+    [
+        (
+            False,
+            _refuse_the_confirm,
+            "draft",
+            "The service did not confirm net.png. The test refuses the confirm.",
+        ),
+        (False, lambda route: route.continue_(), "confirmed", ""),
+        (
+            True,
+            lambda route: route.continue_(),
+            "confirmed",
+            (
+                "The service confirmed net.png without your last edit."
+                " Open it to edit it again."
+            ),
+        ),
+    ],
+    ids=["refused", "accepted", "accepted-newer-edit"],
+)
+def test_back_during_a_confirm_shows_its_outcome_on_the_form(
+    image_form, newer, answer, held, line
+):
+    """A move back to the form while a confirm is in flight closes the
+    review. The form's problem area shows the line of that close once the
+    confirm answers, and the service holds the confirmed edit."""
+    page, errors = image_form
+    _add_images(page, "net.png")
+    _to_step(page)
+    page.wait_for_selector("#diagram-review canvas.reading-thumb-small")
+    page.evaluate(HELD_SAVE_TIMERS)
+    _rename(page, "Browser", "Shopper")
+    held_routes: list = []
+    page.route("**/confirm", lambda route: held_routes.append(route))
+    page.click("#diagram-review .reading-confirm button")
+    for _ in range(100):
+        if held_routes:
+            break
+        page.wait_for_timeout(50)
+    if newer:
+        _rename(page, "Shopper", "Buyer")
+    page.click("#review-back")
+    page.wait_for_selector("#description-panel:not([hidden])")
+    answer(held_routes[0])
+    page.wait_for_timeout(800)
+    page.unroute("**/confirm")
+    shown = page.evaluate(
+        "() => { const p = document.getElementById('problem');"
+        " return p.hidden ? '' : p.textContent; }"
+    )
+    reading = page.evaluate(
+        """(id) => fetch('/workspace/readings/' + id).then((r) => r.json())
+        .then((row) => ({state: row.state, names: row.dfd.elements.map((e) => e.name)}))""",
+        page.evaluate("formDiagrams.readingIds()[0]"),
+    )
+
+    assert errors == []
+    assert shown == line
+    assert (reading["state"], "Shopper" in reading["names"]) == (held, True)
+
+
 def test_a_close_of_the_review_sends_the_unsaved_edit(image_form):
     """An unsaved edit goes to the service at once when the
     person opens another row's review, and that review opens after the save."""

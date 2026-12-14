@@ -373,6 +373,10 @@
     },
     ended: () => toLogin(),
     onLeave: () => dropKept(stepKey),
+    problem: (line) => {
+      problem.textContent = line;
+      problem.hidden = false;
+    },
   });
   // Nodes and strings, never markup. replaceChildren() inserts a string as a
   // text node, so a source label or a validator message that spells markup
