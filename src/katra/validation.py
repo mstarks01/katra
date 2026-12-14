@@ -52,6 +52,7 @@ from katra.system_model import (
     CONTROL_FIELDS,
     CORE_ASSET_TAGS,
     ELEMENT_GROUPS,
+    ELEMENT_TYPE_ATTRIBUTE,
     LIVE_CONTEXT,
     UNKNOWN,
     Assumption,
@@ -403,14 +404,15 @@ def _reading_issues(
     a flow between them. The one model element that :func:`drawn_elements`
     gives for a reading's element must be of the type the reading states,
     unless the type is ``unknown`` or an Assumption on the element names the
-    disagreement: its text names one of ``others``, the labels of the job's
-    other Sources. Where the reading places an element, the model must hold
-    the trust boundary of that name, and that model element must be in it,
-    unless the model leaves its zone ``unknown`` for a conflict, which needs
-    another Source in the job. A reading's element that gives no one model
-    element gets an issue where the reading states its type or its zone.
-    Names are compared as :func:`~katra.system_model.normalize_name` spells
-    them.
+    disagreement: its ``attribute`` is
+    :data:`~katra.system_model.ELEMENT_TYPE_ATTRIBUTE`, and its text names one
+    of ``others``, the labels of the job's other Sources. Where the reading
+    places an element, the model must hold the trust boundary of that name,
+    and that model element must be in it, unless the model leaves its zone
+    ``unknown`` for a conflict, which needs another Source in the job. A
+    reading's element that gives no one model element gets an issue where the
+    reading states its type or its zone. Names are compared as
+    :func:`~katra.system_model.normalize_name` spells them.
     """
     index = {element.name: at for at, element in enumerate(dfd.elements)}
     nodes = {at: (element.name, None) for at, element in enumerate(dfd.elements)}
@@ -427,7 +429,8 @@ def _reading_issues(
     assumed = {
         assumption.element_id
         for assumption in model.assumptions
-        if any(
+        if assumption.attribute == ELEMENT_TYPE_ATTRIBUTE
+        and any(
             _names(f"{assumption.assumption} {assumption.basis}", other, source_label)
             for other in others
         )
@@ -451,8 +454,9 @@ def _reading_issues(
                     code="reading-type-differs",
                     message=f"the confirmed reading {source_label!r} draws"
                     f" {drawn.name!r} as {drawn.type.replace('_', ' ')};"
-                    f" model it as that type, or write an Assumption on it that"
-                    " names the label of the source that disagrees",
+                    " model it as that type, or write an Assumption on it with"
+                    f" the attribute {ELEMENT_TYPE_ATTRIBUTE!r} that names the"
+                    " label of the source that disagrees",
                     element_id=element.id,
                     field="id",
                 )
@@ -858,6 +862,9 @@ def _assumption_issues(
     word. A control the input states is *absent* is left alone: "there is no
     authentication here" is a fact a model can infer, and refusing it would
     delete the one inference most worth recording.
+
+    An assumption on the element type names no attribute and no value, so
+    :func:`_type_assumption_issues` checks it instead of the last two rules.
     """
     element = by_id.get(assumption.element_id)
     if element is None:
@@ -870,6 +877,8 @@ def _assumption_issues(
                 field="assumptions",
             )
         ]
+    if assumption.attribute == ELEMENT_TYPE_ATTRIBUTE:
+        return _type_assumption_issues(assumption, element)
     legal = assumable_attributes(element)
     if assumption.attribute not in legal:
         return [
@@ -895,6 +904,27 @@ def _assumption_issues(
             )
         ]
     return []
+
+
+def _type_assumption_issues(
+    assumption: Assumption, element: Element
+) -> list[ValidationIssue]:
+    """An assumption on the element type sits on an element of a type that a
+    confirmed reading states (:data:`READING_TYPE_CLASSES`), because the
+    gate of a confirmed reading reads it there."""
+    typed = tuple(kind for kind in READING_TYPE_CLASSES.values() if kind)
+    if isinstance(element, typed):
+        return []
+    return [
+        ValidationIssue(
+            code="invalid-reference",
+            message=f"assumption names attribute {assumption.attribute!r} on"
+            f" {assumption.element_id!r}; only an external entity, a process"
+            " or a data store takes it",
+            element_id=assumption.element_id,
+            field="assumptions",
+        )
+    ]
 
 
 def _citation_issues(

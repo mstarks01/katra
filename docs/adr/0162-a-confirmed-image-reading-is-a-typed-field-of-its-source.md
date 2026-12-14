@@ -84,8 +84,12 @@ its node names. A node that names none states no zone.
 **A difference is repaired, or it is a conflict.** The gate reports a type or
 zone that differs from the reading as a validity issue, so the Repair Pass
 gets it. Extraction may differ from the reading only where it records a
-conflict with another Source: `unknown` for a zone, and an Assumption that
-names the disagreement for a type. The reading does not outrank another
+conflict with another Source: `unknown` for a zone, and for a type an
+Assumption on the element whose `attribute` is `element_type` and whose text
+names the label of another Source. `element_type` is a closed set of its own
+beside the attributes an Assumption may name, because the type is no
+attribute and holds no value. An Assumption on another attribute says nothing
+about the type, so it records no type conflict. The reading does not outrank another
 Source.
 
 **A zone conflict is an Assertion conflict.** Code writes a

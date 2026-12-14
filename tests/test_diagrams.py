@@ -32,7 +32,7 @@ from katra.mermaid import model_mermaid
 from katra.readings import dfd_text
 from katra.resilience import load_resilience
 from katra.sources import Source, render_sources
-from katra.system_model import UNKNOWN, Assumption
+from katra.system_model import ELEMENT_TYPE_ATTRIBUTE, UNKNOWN, Assumption
 from katra.validation import placed_zones, validate
 from tests.factories import reading_source, valid_model, valid_reading
 from tests.test_sources import DIAGRAM_HEADERS, lines_outside_fences
@@ -720,15 +720,18 @@ class TestTheGateOfAReading:
         assert _reading_codes(valid_model(), reading) == []
 
     @pytest.mark.parametrize(
-        ("basis", "recorded"),
+        ("attribute", "basis", "recorded"),
         [
-            ("Call notes calls the customer a person", True),
-            ("the customer logs in from a browser", False),
+            (ELEMENT_TYPE_ATTRIBUTE, "Call notes calls the customer a person", True),
+            (ELEMENT_TYPE_ATTRIBUTE, "the customer logs in from a browser", False),
+            ("kind", "Call notes calls the customer a person", False),
         ],
     )
     def test_an_assumption_that_names_another_source_records_a_type_conflict(
-        self, basis, recorded
+        self, attribute, basis, recorded
     ):
+        """Only an Assumption on the element type that names another Source
+        records a type conflict."""
         elements = list(valid_reading().elements)
         elements[0] = elements[0].model_copy(update={"type": "process"})
         reading = valid_reading().model_copy(update={"elements": tuple(elements)})
@@ -737,7 +740,7 @@ class TestTheGateOfAReading:
             Assumption(
                 assumption="The reading draws a process.",
                 element_id="entity:customer",
-                attribute="kind",
+                attribute=attribute,
                 basis=basis,
             )
         ]
@@ -750,6 +753,33 @@ class TestTheGateOfAReading:
             )
         ]
         assert ("reading-type-differs" not in codes) is recorded
+
+    def test_an_assumption_on_another_attribute_keeps_the_type_issue(self):
+        """An Assumption that names another Source about another attribute
+        says nothing about the type."""
+        elements = list(valid_reading().elements)
+        elements[2] = elements[2].model_copy(update={"type": "process"})
+        reading = valid_reading().model_copy(update={"elements": tuple(elements)})
+        model = valid_model().model_copy(deep=True)
+        model.assumptions = [
+            Assumption(
+                element_id="store:orders-db",
+                attribute="technology",
+                assumption="The database uses Postgres.",
+                basis="Notes mention Postgres.",
+            )
+        ]
+        issues = [
+            issue
+            for issue in validate(
+                model,
+                sources={"Notes": "Postgres", "Image": "flowchart LR"},
+                diagrams={"Image": reading},
+            )
+            if issue.is_diagram
+        ]
+        assert [issue.code for issue in issues] == ["reading-type-differs"]
+        assert repr(ELEMENT_TYPE_ATTRIBUTE) in issues[0].message
 
     def test_a_zone_that_differs_goes_to_the_repair_pass(self):
         model = valid_model().model_copy(deep=True)
@@ -938,7 +968,7 @@ class TestTheGateOfAReading:
             Assumption(
                 assumption="The reading draws a process.",
                 element_id="entity:customer",
-                attribute="kind",
+                attribute=ELEMENT_TYPE_ATTRIBUTE,
                 basis=basis,
             )
         ]
