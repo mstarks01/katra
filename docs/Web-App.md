@@ -577,15 +577,19 @@ other sources of the form.
   confirm changes the reading in Files for later analyses. The thumbnail of a
   direct row is the file that the page holds, drawn on a canvas. When the
   person opens another row's review, the page sends the unsaved edit of a
-  draft at once, also an edit whose confirm the service refused. An edit of
-  a confirmed reading goes only with its confirm, so the close drops it. The
-  review sends no save while its confirm is in flight. An edit that the
-  person makes then, of a draft or of a confirmed reading, stays in the
-  review after the service accepts the confirm, and waits for the next
-  confirm. After a refused confirm, the edit of a draft goes with the next
-  edit or with the close. Each review opens after the saves and the confirms
-  that the closed reviews still send. Where that save fails, a line names the
-  row whose last edit the service did not keep.
+  draft, also an edit whose confirm the service refused. An edit of a
+  confirmed reading goes only with its confirm, so the close drops it. The
+  review sends no save while its confirm is in flight, also after a close:
+  the close waits for the answer of the confirm. An edit that the person
+  makes then, of a draft or of a confirmed reading, stays in the review
+  after the service accepts the confirm, and waits for the next confirm.
+  After a refused confirm, the edit of a draft goes with the next edit or
+  with the close. Each review opens after the saves and the confirms that
+  the closed reviews still send. A line names the row where the service
+  refused the confirm of a closed review, where it did not keep the last
+  edit, or where it accepted the confirm of a closed review but not the
+  newer edit that the review held. After a 401 of that confirm, the page goes to the login and sends no
+  save.
   While the form selects a framework whose package declares element
   categories, a row of squares under the type of the selected element shows
   the threat categories to consider for that type, from the table of that

@@ -8,7 +8,7 @@
 //   const review = mountReadingReview(host, row, {
 //     url, typeNouns, limits, imageUrl, imageFile, confirmNote, categories,
 //     problem, notice, busy, confirmed, sessionEnded, edited });
-//   review.close().then((error) => ...);
+//   review.close().then(({ save, confirm, dropped }) => ...);
 //   review.holdsEdit();
 //   review.destroy();
 //
@@ -30,12 +30,13 @@
 // not keep yet: an edit of a draft before its save, or an edit of a
 // confirmed reading before a confirm that the service accepts.
 //
-// close() sends the unsaved edit of a draft at once, and its promise gives
-// the errors of that save and of a confirm that answers after the close, or
-// "", once both end.
-// destroy() drops the unsaved edit. After
-// either, a confirm that answers still calls confirmed(row), and no answer
-// changes a line or the editor.
+// close() sends the unsaved edit of a draft once no confirm is in flight.
+// Its promise gives, once the save ends: `save`, the error of that save, or
+// ""; `confirm`, the refusal of a confirm that answers after the close, or
+// ""; and `dropped`, whether a confirm that the service accepted after the
+// close left an edit that the confirm did not hold. destroy() drops the
+// unsaved edit. After either, a confirm that answers still calls
+// confirmed(row), and no answer changes a line or the editor.
 
 // A request to the service. A failed one gives the server's message, or
 // `fallback` where the answer is not the service's JSON.
@@ -82,12 +83,14 @@ function mountReadingReview(host, row, {
 
   // Send the unsaved edit, and each edit that the person makes during that
   // save, one at a time. The answer is the last save's error, or "". While
-  // a confirm of the open review is in flight, no save goes: the confirm
-  // would write its older reading over it, or the draft would be gone. The
-  // edit waits for the answer of the confirm, and a close sends it.
+  // a confirm is in flight, no save goes: the confirm would write its older
+  // reading over it, or the draft would be gone. The edit waits for the
+  // answer of the confirm. A refusal leaves the edit to the next save, and
+  // an acceptance makes the review hold a confirmed reading, which takes no
+  // save.
   const sendSaves = async () => {
     let error = "";
-    while (unsaved && row.state === "draft" && (!confirming || closed)) {
+    while (unsaved && row.state === "draft" && !confirming) {
       const dfd = unsaved;
       unsaved = null;
       const sent = ++saves;
@@ -129,9 +132,11 @@ function mountReadingReview(host, row, {
     saveTimer = setTimeout(saveDraft, SAVE_DELAY_MS);
   };
 
-  // The confirm in flight, or a resolved promise. It gives the error of a
-  // confirm that answers after the close, or "".
-  let confirmation = Promise.resolve("");
+  // The confirm in flight, or a resolved promise. It gives what the close
+  // tells of a confirm that answers after the close: its refusal, or "", and
+  // whether the service accepted it with a newer edit in the review.
+  const NOTHING_TO_TELL = { confirm: "", dropped: false };
+  let confirmation = Promise.resolve(NOTHING_TO_TELL);
 
   const onConfirm = (dfd) => {
     if (!confirming) confirmation = sendConfirm(dfd);
@@ -145,40 +150,40 @@ function mountReadingReview(host, row, {
     const done = await readingRequest("POST", `${url}/confirm`, { dfd }, "The service did not confirm the reading.");
     if (done.status === 401) sessionEnded();
     // A refused confirm kept no edit: the edit waits again for the next
-    // confirm, or, for a draft, for the save of the close.
-    if (done.error && !closed && sent === saves && !unsaved) unsaved = dfd;
+    // confirm, or, for a draft, for its save. After a 401 no request can
+    // succeed, so the edit goes.
+    if (done.error && done.status !== 401 && sent === saves && !unsaved) unsaved = dfd;
+    // The review now holds the confirmed reading: a newer edit waits for
+    // its confirm, as each edit of a confirmed reading does.
+    if (!done.error) row = done.body;
     confirming = false;
     busy(false);
     if (closed) {
-      if (!done.error) confirmed(done.body);
-      return done.error || "";
+      if (done.error) return { confirm: done.error, dropped: false };
+      confirmed(done.body);
+      return { confirm: "", dropped: unsaved !== null };
     }
     // The problem line shows the refusal, so the close does not give it.
     if (done.error) {
       problem(done.error);
-      return "";
+      return NOTHING_TO_TELL;
     }
     problem("");
-    // The review now holds the confirmed reading: a newer edit waits for
-    // its confirm, as each edit of a confirmed reading does.
-    row = done.body;
     if (sent === saves && !unsaved) editor.takeOrigins(done.body.dfd);
     confirmed(done.body);
-    return "";
+    return NOTHING_TO_TELL;
   };
 
   const editor = mountReadingEditor(host, row.dfd, {
     typeNouns, limits, imageUrl, imageFile, confirmNote, categories, onChange, onConfirm,
   });
   return {
-    // Close the review and send the unsaved edit of a draft at once. The
-    // promise gives the errors of the last save and of a confirm that
-    // answers after the close, or "", once both end.
+    // Close the review. Once no confirm is in flight, send the unsaved edit
+    // of a draft, and give the outcome, as the comment at the top says.
     close() {
       closed = true;
-      const flushed = saveDraft();
       editor.destroy();
-      return Promise.all([flushed, confirmation]).then((errors) => errors.filter(Boolean).join(" "));
+      return confirmation.then(async ({ confirm, dropped }) => ({ save: await saveDraft(), confirm, dropped }));
     },
     holdsEdit: () => unsaved !== null,
     // Remove the review and drop the unsaved edit.
