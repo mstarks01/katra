@@ -21,9 +21,12 @@
 //   None by default;
 // - problem(text) and notice(text): show a line, or clear it with "";
 // - busy(state): called with true while a confirm runs, and false after it;
-// - confirmed(row): called with the confirmed row;
+// - confirmed(row, { dropped }): called with the confirmed row; `dropped` is
+//   true where the review was closed and held an edit newer than the
+//   confirm, which the confirm did not hold;
 // - sessionEnded(): called on a 401 of a save or a confirm, so the page can
-//   keep its form and go to the login. Nothing by default;
+//   keep its form and go to the login. The review then drops its unsaved
+//   edit, because no request can succeed. Nothing by default;
 // - edited(): called after each edit. Nothing by default.
 //
 // holdsEdit() gives whether the review holds an edit that the service did
@@ -74,6 +77,13 @@ function mountReadingReview(host, row, {
   // to the confirm may change the problem line or the editor's lists.
   let saves = 0;
 
+  // A 401: no request can succeed, so the review drops its unsaved edit and
+  // sends no save of it.
+  const endSession = () => {
+    unsaved = null;
+    sessionEnded();
+  };
+
   const stopSave = () => {
     if (saveTimer) clearTimeout(saveTimer);
     saveTimer = null;
@@ -95,7 +105,7 @@ function mountReadingReview(host, row, {
       unsaved = null;
       const sent = ++saves;
       const saved = await readingRequest("PUT", url, { dfd }, "The service did not save the edit.");
-      if (saved.status === 401) sessionEnded();
+      if (saved.status === 401) endSession();
       // A confirm or a destroy stopped the saves.
       if (sent !== saves) return "";
       error = saved.error || "";
@@ -148,11 +158,10 @@ function mountReadingReview(host, row, {
     confirming = true;
     busy(true);
     const done = await readingRequest("POST", `${url}/confirm`, { dfd }, "The service did not confirm the reading.");
-    if (done.status === 401) sessionEnded();
     // A refused confirm kept no edit: the edit waits again for the next
-    // confirm, or, for a draft, for its save. After a 401 no request can
-    // succeed, so the edit goes.
-    if (done.error && done.status !== 401 && sent === saves && !unsaved) unsaved = dfd;
+    // confirm, or, for a draft, for its save.
+    if (done.status === 401) endSession();
+    else if (done.error && sent === saves && !unsaved) unsaved = dfd;
     // The review now holds the confirmed reading: a newer edit waits for
     // its confirm, as each edit of a confirmed reading does.
     if (!done.error) row = done.body;
@@ -160,8 +169,9 @@ function mountReadingReview(host, row, {
     busy(false);
     if (closed) {
       if (done.error) return { confirm: done.error, dropped: false };
-      confirmed(done.body);
-      return { confirm: "", dropped: unsaved !== null };
+      const dropped = unsaved !== null;
+      confirmed(done.body, { dropped });
+      return { confirm: "", dropped };
     }
     // The problem line shows the refusal, so the close does not give it.
     if (done.error) {
@@ -170,7 +180,7 @@ function mountReadingReview(host, row, {
     }
     problem("");
     if (sent === saves && !unsaved) editor.takeOrigins(done.body.dfd);
-    confirmed(done.body);
+    confirmed(done.body, { dropped: false });
     return NOTHING_TO_TELL;
   };
 

@@ -409,10 +409,16 @@ const formDiagrams = (() => {
         if (stepOpen) drawStep();
       },
       sessionEnded,
-      confirmed: (done) => {
+      // A confirm that dropped a newer edit starts nothing by itself: the
+      // next open shows the line about the edit, and the person decides.
+      confirmed: (done, { dropped }) => {
         row.readingId = done.id;
         row.reading = done;
         setState(row, "confirmed");
+        if (dropped) {
+          draw();
+          return;
+        }
         acted = true;
         // Only the review that sent the confirm closes, and it stays open
         // while it holds an edit newer than the confirm.

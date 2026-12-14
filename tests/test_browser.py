@@ -14590,9 +14590,12 @@ def test_a_close_during_a_confirm_saves_after_the_answer(
     assert (shown, sent) == (problem, saves)
 
 
-def test_a_close_during_a_confirm_that_ends_the_session_sends_no_save(image_form):
+@pytest.mark.parametrize("newer", [False, True], ids=["one-edit", "newer-edit"])
+def test_a_close_during_a_confirm_that_ends_the_session_sends_no_save(
+    image_form, newer
+):
     """A 401 of the confirm of a closed review goes to the login, and the
-    close sends no save."""
+    close sends no save, also of an edit newer than the confirm."""
     page, errors = image_form
     _two_rows_in_review(page)
     _rename(page, "Browser", "Shopper")
@@ -14603,6 +14606,8 @@ def test_a_close_during_a_confirm_that_ends_the_session_sends_no_save(image_form
         if held:
             break
         page.wait_for_timeout(50)
+    if newer:
+        _rename(page, "Shopper", "Buyer")
     page.click("#review-rows li:has-text('b.png') >> button:text-is('Check')")
     page.wait_for_timeout(300)
     puts: list[str] = []
@@ -14619,6 +14624,59 @@ def test_a_close_during_a_confirm_that_ends_the_session_sends_no_save(image_form
 
     assert errors == []
     assert puts == []
+
+
+def test_an_accepted_confirm_that_drops_an_edit_starts_no_analysis(image_form):
+    """Where the service accepts the confirm of a closed review that held a
+    newer edit, the step starts no analysis by itself, also with each other
+    image confirmed. The line names the edit that the confirm did not hold,
+    and the person starts the analysis."""
+    page, errors = image_form
+    analyses = _analyses(page)
+    _two_rows_in_review(page)
+    page.click("#review-rows li:has-text('b.png') >> button:text-is('Check')")
+    page.wait_for_function(
+        "() => document.getElementById('diagram-review-name').textContent === 'b.png'"
+    )
+    page.wait_for_selector("#diagram-review canvas.reading-thumb-small")
+    page.click("#diagram-review .reading-confirm button")
+    page.wait_for_selector("#review-rows li:has-text('b.png · Confirmed')")
+    page.wait_for_function(
+        "() => document.getElementById('diagram-review-name').textContent === 'a.png'"
+    )
+    page.wait_for_selector("#diagram-review canvas.reading-thumb-small")
+    _rename(page, "Browser", "Shopper")
+    held: list = []
+    page.route("**/confirm", lambda route: held.append(route))
+    page.click("#diagram-review .reading-confirm button")
+    for _ in range(100):
+        if held:
+            break
+        page.wait_for_timeout(50)
+    _rename(page, "Shopper", "Buyer")
+    page.click("#review-rows li:has-text('b.png') >> button:text-is('Open')")
+    page.wait_for_timeout(300)
+    held[0].continue_()
+    page.wait_for_selector("#review-rows li:has-text('a.png · Confirmed')")
+    page.wait_for_timeout(500)
+    after_answer = (
+        len(analyses),
+        page.evaluate(
+            "document.getElementById('diagram-review-problem')?.textContent ?? null"
+        ),
+    )
+
+    assert after_answer == (
+        0,
+        "The service confirmed a.png without your last edit. Open it to edit it again.",
+    )
+
+    page.wait_for_selector("#review-start:not([hidden])")
+    with page.expect_request("**/analyze"):
+        page.click("#review-start")
+
+    assert errors == []
+    assert len(analyses) == 1
 
 
 def test_a_close_of_the_review_sends_the_unsaved_edit(image_form):
