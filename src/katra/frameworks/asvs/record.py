@@ -361,7 +361,8 @@ class DraftRequirementRuling(Claim):
         would answer the requirement instead of only that nothing did.
 
         A requirement in ``covered`` is kept whatever kind it names: a row of
-        an applied Control covers it, and the critic judges the row.
+        an applied Control names it, so a finding on it can reach the
+        coverage rule (ADR 0172).
 
         Code reads the kind as ``prose`` where it can tell (#2364): a
         documentation requirement asks for a document, and a question that

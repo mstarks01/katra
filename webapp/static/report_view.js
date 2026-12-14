@@ -211,7 +211,7 @@
   // the same row still carries the rule's own answer, which may be unknown.
   const UNIT_RULING = WORDS.unit_ruling;
   // The heading of the group of findings a Control row covers, and the words
-  // that name each row, by framework and "<control> <unit>"
+  // that name each row, by framework, Control ID and unit
   // (MITIGATION_HEADING, row_names).
   const MITIGATION = JSON.parse(document.getElementById("mitigation").textContent);
 
@@ -846,13 +846,16 @@
     const mitigated = bySeverity(block.mitigated_claims || []);
     if (mitigated.length) {
       const names = MITIGATION.rows[block.framework] || {};
+      // Each claim's covering rows, grouped once for the block.
+      const covering = new Map();
+      (block.mitigating_rows || []).forEach(r => {
+        if (!covering.has(r.claim_id)) covering.set(r.claim_id, []);
+        covering.get(r.claim_id).push((names[r.control] || {})[r.unit]);
+      });
       section.append(findingGroup(MITIGATION.heading, mitigated.map(t => {
-        const covering = (block.mitigating_rows || [])
-          .filter(r => r.claim_id === t.id)
-          .map(r => names[`${r.control} ${r.unit}`]);
         const row = findingRow(marks, t);
         row.querySelector(".finding-body").prepend(
-          h("p", { class: "meta" }, `Control: ${covering.join(" · ")}`));
+          h("p", { class: "meta" }, `Control: ${(covering.get(t.id) || []).join(" · ")}`));
         return row;
       })));
     }

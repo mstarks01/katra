@@ -25,13 +25,12 @@ on:
       - tests/memory_job_store.py
       - tests/ocsf_schema.py
       - tests/passkeys.py
-      - tests/source_tree.py
       - tests/sql_stores.py
       - tests/test_api.py
       - tests/test_compact.py
       - tests/test_contradicted_answers.py
+      - tests/test_control_coverage.py
       - tests/test_controls.py
-      - tests/test_critic_controls.py
       - tests/test_cross_predicate_conflicts.py
       - tests/test_deployment.py
       - tests/test_evals_follow_up_policies.py
@@ -67,13 +66,12 @@ on:
       - tests/memory_job_store.py
       - tests/ocsf_schema.py
       - tests/passkeys.py
-      - tests/source_tree.py
       - tests/sql_stores.py
       - tests/test_api.py
       - tests/test_compact.py
       - tests/test_contradicted_answers.py
+      - tests/test_control_coverage.py
       - tests/test_controls.py
-      - tests/test_critic_controls.py
       - tests/test_cross_predicate_conflicts.py
       - tests/test_deployment.py
       - tests/test_evals_follow_up_policies.py

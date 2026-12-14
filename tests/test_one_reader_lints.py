@@ -3377,9 +3377,14 @@ ONE_READERS: dict[str, _OneReader] = {
         "",
     ),
     "which finding a Control row covers": _OneReader(
-        lambda node: _calls(node, "reaches"),
+        lambda node: _calls(node, "reaches") or _calls(node, "control_unit_of"),
         ("src/katra/job_controls.py", "covering_rows"),
-        {},
+        {
+            ("src/katra/job_controls.py", "of"): (
+                "it lists the units a finding sits on, for the outcome of a"
+                " row that covers none of them"
+            ),
+        },
         "",
     ),
     "which leads a control value may not open with": _OneReader(

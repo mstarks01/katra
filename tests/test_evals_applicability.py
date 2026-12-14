@@ -148,6 +148,7 @@ class Block:
         self.claims = list(claims)
         self.scope = list(scope)
         self.rejected_claims = list(rejected_claims)
+        self.mitigated_claims: list = []
         self.unreconciled_rulings = list(unreconciled_rulings)
         self.dropped_claims = list(dropped_claims)
         self.unresolved_references = list(unresolved_references)
@@ -621,6 +622,7 @@ class RuledBlock:
     def __init__(self, claims, rejected_claims=(), returned_claims=()):
         self.claims = list(claims)
         self.rejected_claims = list(rejected_claims)
+        self.mitigated_claims: list = []
         self.returned_claims = list(returned_claims)
 
 
@@ -812,6 +814,7 @@ class DispositionBlock:
     def __init__(self, claims=(), rejected_claims=(), scope=()):
         self.claims = list(claims)
         self.rejected_claims = list(rejected_claims)
+        self.mitigated_claims: list = []
         self.scope = list(scope)
 
     all_claims = FrameworkAnalysis.all_claims

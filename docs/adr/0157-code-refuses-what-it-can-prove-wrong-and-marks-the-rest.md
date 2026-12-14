@@ -5,7 +5,9 @@
 - **Amends**: [ADR 0009](0009-a-bad-reference-costs-its-entry.md), whose
   quote that fails its check stayed in the claim's grounds.
 - **Amended by**: [ADR 0159](0159-a-stated-technology-or-protocol-that-no-source-states-gets-a-mark.md),
-  which adds the source check of a stated `technology` and `protocol`.
+  which adds the source check of a stated `technology` and `protocol`, and
+  [ADR 0172](0172-a-ticked-control-row-is-true-and-code-decides-coverage.md), which removes the mark of a ruling that applies
+  a Control.
 - **Relates to**: [ADR 0002](0002-finding-level-attribution.md),
   [ADR 0126](0126-the-critic-judges-each-control-row-in-a-control-step.md),
   and [#2508](https://github.com/mstarks01/katra/issues/2508)
@@ -60,6 +62,9 @@ measured rate.
   `claim_sources` against its one reader on load.
 - **Each ruling that applies a Control** shows the evidence lines its reason
   quotes, or "No evidence line quoted".
+
+  > **Amended by [ADR 0172](0172-a-ticked-control-row-is-true-and-code-decides-coverage.md).** No ruling applies a Control,
+  > and a Control holds no evidence, so this mark is gone.
 
 [ADR 0159](0159-a-stated-technology-or-protocol-that-no-source-states-gets-a-mark.md)
 decides the source check of a stated `technology` and `protocol`. Its first

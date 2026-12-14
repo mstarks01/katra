@@ -167,6 +167,39 @@ class TestTheOneReaderOfCoverage:
         }
 
 
+def _draft_on(framework: FrameworkName, *elements: str):
+    """A draft of ``framework`` on its finest unit and on ``elements``, with
+    that unit."""
+    if framework == "stride":
+        draft = sample_draft("T-01", "tampering", affected_element_ids=list(elements))
+        return draft, "tampering"
+    return _asvs_draft("V11.2.1", *elements), "V11.2.1"
+
+
+@pytest.mark.parametrize("framework", sorted(PACKAGES))
+class TestEachPackage:
+    """The rule reads only ``units`` and ``control_unit_of``, so each package
+    takes each case of the scope."""
+
+    def test_an_element_scope_covers_a_finding_on_its_element(self, framework):
+        draft, unit = _draft_on(framework, "store:orders-db")
+        rows = _db(_row(unit, framework))
+
+        assert _covers(draft, rows, framework=framework) == {(DB_CONTROL, unit)}
+
+    def test_an_element_scope_misses_a_finding_on_another_element(self, framework):
+        draft, unit = _draft_on(framework, "process:web-app")
+        rows = _db(_row(unit, framework))
+
+        assert _covers(draft, rows, framework=framework) == set()
+
+    def test_a_whole_application_control_covers_a_finding_anywhere(self, framework):
+        draft, unit = _draft_on(framework, "process:web-app")
+        rows = _app(_row(unit, framework))
+
+        assert _covers(draft, rows, framework=framework) == {(APP_CONTROL, unit)}
+
+
 class TestTheSplit:
     def test_a_covered_claim_leaves_the_claims_with_its_rows(self):
         covered = sample_threat("S-01", "spoofing")
@@ -453,3 +486,41 @@ def test_a_control_whose_fact_its_part_cannot_take_cannot_apply():
     )
     with pytest.raises(ValueError, match="The Control “Audit” cannot apply:"):
         refuse_disagreement([written], valid_model(), None)
+
+
+def test_the_section_reads_each_row_of_a_block_once_at_the_limits():
+    """The Controls section indexes a block's mitigating rows once, so its
+    work grows with the rows and the claims, not with their product. At the
+    STRIDE claim bound (each lane at ``MAX_CLAIMS_PER_BATCH``) and 50
+    Controls of six rows that each cover every claim, it takes well under a
+    second."""
+    import time
+
+    from katra.claims import MAX_CLAIMS_PER_BATCH
+
+    lanes = PACKAGES["stride"].lanes
+    ids = [f"control-{index:032x}" for index in range(50)]
+    copies = [
+        _copied(
+            control,
+            {"type": "application", "name": ""},
+            [_row(lane, "stride") for lane in lanes],
+        )
+        for control in ids
+    ]
+    threats = [
+        sample_threat(f"S-{index:04d}")
+        for index in range(len(lanes) * MAX_CLAIMS_PER_BATCH)
+    ]
+    rows = [
+        MitigatingRow(claim_id=threat.id, control=control, unit="spoofing")
+        for threat in threats
+        for control in ids
+    ]
+    block = sample_analysis([], mitigated_claims=threats, mitigating_rows=rows)
+
+    started = time.perf_counter()
+    section = controls_section(copies, None, None, valid_model(), [block])
+
+    assert time.perf_counter() - started < 1.0
+    assert len(section[0].rows[0].findings) == len(threats)

@@ -29,7 +29,6 @@ from katra.api import max_body_bytes, max_control_body_bytes
 from katra.claims import (
     UNKNOWN_KEY_FIELDS,
     MitigatingRow,
-    ReturnedClaim,
     UnknownRef,
 )
 from katra.controls import (
@@ -451,8 +450,7 @@ class TestThePage:
 
 class MitigatingRunner(ZonedRunner):
     """Completes a report in which the ``spoofing`` row of one Control covers
-    two STRIDE findings, as code decides it (ADR 0172), and a claim on
-    ``tampering`` that no row covers went back to the deferred set."""
+    two STRIDE findings, as code decides it (ADR 0172)."""
 
     control = ""
 
@@ -470,11 +468,6 @@ class MitigatingRunner(ZonedRunner):
             mitigating_rows=[
                 MitigatingRow(claim_id=one.id, control=self.control, unit="spoofing")
                 for one in covered
-            ],
-            returned_claims=[
-                ReturnedClaim(
-                    claim_id="stride-returned", unit="tampering", needs="code"
-                )
             ],
         )
         analyses = [mitigated if one is block else one for one in report.analyses]
@@ -729,7 +722,7 @@ class TestTheReportSection:
         page = owner.client.get(f"/report/{child}").text
         island = test_webapp._island(page, "mitigation")
         assert island["heading"] == MITIGATION_HEADING
-        assert island["rows"]["stride"][f"{waf} spoofing"] == WAF_SPOOFING
+        assert island["rows"]["stride"][waf]["spoofing"] == WAF_SPOOFING
         assert MITIGATION_HEADING == "Mitigation applied"
         states = {
             entry["state"]: entry["state_text"]

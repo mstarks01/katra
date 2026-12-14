@@ -10,7 +10,10 @@
   [ADR 0127](0127-a-control-is-a-row-with-evidence-objects-and-a-job-copies-it.md)
 - **Amends**: [ADR 0123](0123-a-control-writes-facts-and-names-the-units-the-critic-judges.md),
   where it names the critic as the judge of a row and a document as evidence
-  beside Sources
+  beside Sources; [ADR 0156](0156-the-admission-measures-the-rendered-sources-against-each-model.md),
+  whose admission counted the evidence bytes of a critic prompt; and
+  [ADR 0157](0157-code-refuses-what-it-can-prove-wrong-and-marks-the-rest.md),
+  whose mark of a ruling that applies a Control is gone
 - **Relates to**: [ADR 0013](0013-asvs-rules-applicability-and-never-a-pass.md),
   which rules that no state carries a pass;
   [ADR 0125](0125-a-control-fills-only-an-open-fact.md), the facts a

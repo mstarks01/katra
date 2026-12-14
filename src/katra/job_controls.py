@@ -1066,23 +1066,45 @@ def section_summary(entries: Sequence[SectionEntry]) -> list[tuple[str, str]]:
     ]
 
 
-def _section_row(row: CopiedRow, control: str, block: FrameworkAnalysis) -> SectionRow:
+@dataclass(frozen=True)
+class _BlockIndex:
+    """What the Controls section reads of one block, built once for the
+    block: the block, the claim IDs each row covers by ``(control, unit)``,
+    the units a finding sits on and the finest units of its package."""
+
+    block: FrameworkAnalysis
+    findings: Mapping[tuple[str, str], list[str]]
+    units: frozenset[str]
+    finest: frozenset[str]
+
+    @classmethod
+    def of(cls, block: FrameworkAnalysis) -> _BlockIndex:
+        package = PACKAGES[block.framework]
+        findings: dict[tuple[str, str], list[str]] = {}
+        for row in block.mitigating_rows:
+            findings.setdefault((row.control, row.unit), []).append(row.claim_id)
+        return cls(
+            block=block,
+            findings=findings,
+            units=frozenset(
+                package.control_unit_of(claim)
+                for claim in (*block.claims, *block.mitigated_claims)
+            ),
+            finest=_finest(package),
+        )
+
+
+def _section_row(row: CopiedRow, control: str, index: _BlockIndex) -> SectionRow:
     """One row of the copied Control ``control`` in the Controls section,
-    with its outcome over ``block``, the block of the row's framework."""
+    with its outcome over the block of the row's framework."""
+    block = index.block
     package = PACKAGES[block.framework]
-    findings = [
-        mitigating.claim_id
-        for mitigating in block.mitigating_rows
-        if (mitigating.control, mitigating.unit) == (control, row.unit)
-    ]
+    findings = index.findings.get((control, row.unit), [])
     outcome = row_outcome(
         ticked=row.ticked,
         covers=bool(findings),
-        finest=row.unit in _finest(package),
-        on_unit=any(
-            package.control_unit_of(claim) == row.unit
-            for claim in (*block.claims, *block.mitigated_claims)
-        ),
+        finest=row.unit in index.finest,
+        on_unit=row.unit in index.units,
     )
     return SectionRow(
         framework=row.framework,
@@ -1120,7 +1142,7 @@ def controls_section(
     written = {entry.control: entry for entry in facts or ()}
     # Each framework the analysis ran, with its block. The block holds the
     # version the framework ran at: a later build can carry another.
-    blocks_run = {block.framework: block for block in blocks}
+    blocks_run = {block.framework: _BlockIndex.of(block) for block in blocks}
     entries = []
     for copy, resolution in zip(
         copies, resolutions(copies, scopes, model), strict=True
@@ -1172,16 +1194,19 @@ def controls_section(
     return entries
 
 
-def row_names(section: Sequence[SectionEntry]) -> dict[str, dict[str, str]]:
+#: The words that name each Control row, by framework, Control ID and unit.
+RowNames = dict[str, dict[str, dict[str, str]]]
+
+
+def row_names(section: Sequence[SectionEntry]) -> RowNames:
     """The words that name each Control row beside a finding it covers: the
-    Control's name and the row's title, by framework and by the row's key,
-    ``"<control> <unit>"``. The report page joins a
-    block's ``mitigating_rows`` to it, and :func:`mitigating_controls` reads
-    it for the two exports."""
-    names: dict[str, dict[str, str]] = {}
+    Control's name and the row's title, by framework, Control ID and unit.
+    The report page joins a block's ``mitigating_rows`` to it, and
+    :func:`mitigating_controls` reads it for the two exports."""
+    names: RowNames = {}
     for entry in section:
         for row in entry.rows:
-            names.setdefault(row.framework, {})[f"{entry.id} {row.unit}"] = (
+            names.setdefault(row.framework, {}).setdefault(entry.id, {})[row.unit] = (
                 f"{entry.name} ({row.title})"
             )
     return names
@@ -1195,5 +1220,5 @@ def mitigating_controls(
     names = row_names(section).get(block.framework, {})
     found: dict[str, list[str]] = {}
     for row in block.mitigating_rows:
-        found.setdefault(row.claim_id, []).append(names[f"{row.control} {row.unit}"])
+        found.setdefault(row.claim_id, []).append(names[row.control][row.unit])
     return found
