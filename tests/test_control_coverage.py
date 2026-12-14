@@ -5,6 +5,8 @@ each covered finding, and each row's outcome in the report's Controls section.
 
 from __future__ import annotations
 
+import json
+
 import pytest
 from pydantic import ValidationError
 
@@ -30,7 +32,9 @@ from katra.job_controls import (
     covered_units,
     covering_rows,
     mitigated,
+    mitigating_controls,
     refuse_disagreement,
+    row_names,
     row_outcome,
 )
 from katra.system_model import SystemModel
@@ -42,6 +46,7 @@ from tests.factories import (
     sample_threat,
     valid_model,
 )
+from tests.test_webapp import run_viewer_helpers
 
 DB_CONTROL = "control-" + "d" * 32
 APP_CONTROL = "control-" + "a" * 32
@@ -497,8 +502,9 @@ def test_a_control_whose_fact_its_part_cannot_take_cannot_apply():
 
 def test_the_section_reads_each_row_of_a_block_once_at_the_limits(monkeypatch):
     """The Controls section builds one index of a block, which holds no row
-    of the block, and reads every row of every Control against it, at the STRIDE claim bound (each lane at
-    ``MAX_CLAIMS_PER_BATCH``) and 50 Controls of six rows that each cover
+    of the block, and reads every row of every Control against it. The
+    inputs are at the STRIDE claim bound (each lane at
+    ``MAX_CLAIMS_PER_BATCH``), with 50 Controls of six rows that each cover
     every claim."""
     lanes = PACKAGES["stride"].lanes
     ids = [f"control-{index:032x}" for index in range(50)]
@@ -537,47 +543,31 @@ def test_the_page_and_the_exports_name_a_covering_row_alike():
     """``mitigating_controls`` and the report page's ``coveringNames`` read
     one join: each row by its Control and unit, an empty name for a row that
     the section does not hold, and no inherited property of a key."""
-    import json
-    import re
-    import shutil
-    import subprocess
-
-    from katra.job_controls import mitigating_controls, row_names
-    from tests.test_webapp import viewer_javascript
-
     copy = _app(_row("spoofing", "stride"))
     block = sample_analysis(
         [],
         mitigated_claims=[sample_threat()],
         mitigating_rows=[
-            MitigatingRow(claim_id="S-01", control=APP_CONTROL, unit="spoofing"),
-            MitigatingRow(claim_id="S-01", control=APP_CONTROL, unit="tampering"),
-            MitigatingRow(claim_id="S-01", control="constructor", unit="spoofing"),
+            MitigatingRow(claim_id="S-01", control=control, unit=unit)
+            for control, unit in (
+                (APP_CONTROL, "spoofing"),
+                (APP_CONTROL, "tampering"),
+                ("constructor", "name"),
+                (APP_CONTROL, "constructor"),
+            )
         ],
     )
     section = controls_section([copy], None, None, valid_model(), [block])
     exported = mitigating_controls(block, section)
-    assert exported == {"S-01": ["Control a (STRIDE spoofing (version 1.0))", "", ""]}
+    stride = PACKAGES["stride"].display_name
+    assert exported == {
+        "S-01": [f"Control a ({stride} spoofing (version 1.0))", "", "", ""]
+    }
 
-    node = shutil.which("node")
-    if node is None:
-        pytest.skip("no node on PATH to run the report page's script")
-    [join] = re.findall(
-        r"const coveringNames = .*?\n  \};\n", viewer_javascript(), re.DOTALL
-    )
     rows = [row.model_dump() for row in block.mitigating_rows]
     names = row_names(section)["stride"]
-    program = (
-        f"{join}console.log(JSON.stringify(Object.fromEntries(coveringNames("
+    printed = run_viewer_helpers(
+        "console.log(JSON.stringify(Object.fromEntries(coveringNames("
         f"{json.dumps(rows)}, {json.dumps(names)}))));"
     )
-    done = subprocess.run(
-        [node, "-"],
-        input=program,
-        capture_output=True,
-        text=True,
-        timeout=30,
-        check=False,
-    )
-    assert done.returncode == 0, done.stderr
-    assert json.loads(done.stdout) == exported
+    assert printed == exported
