@@ -341,6 +341,10 @@ _THE_WALK = frozenset({"tests/source_tree.py", "tests/test_source_tree.py"})
 #: ``path:scope``, with the reason. Every other test reads a named set through
 #: :mod:`tests.source_tree`.
 DATA_WALKS: dict[str, str] = {
+    "tests/image_checks.py:check_that_the_reader_reaches_nothing_outside_its_bundle": (
+        "lists the temporary folder of the probe's bundle, which the check"
+        " makes, to find each file that the probe wrote there"
+    ),
     "tests/test_license_lints.py:_crate_licenses": (
         "finds each locked crate in the registry folder of Cargo, which is"
         " outside the repository"

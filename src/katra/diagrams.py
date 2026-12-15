@@ -24,11 +24,15 @@ reading the diagram another way would make the same job run two ways on two
 deployments. Its message names the install and the build.
 
 **Node runs in a sandbox** (ADR 0165). The seccomp launcher
-:mod:`katra.sandbox` refuses each socket, each new process and each call that
-acts on another process. Node's permission model lets the reader read only the
-directory of its bundle, and start no child process, worker, addon or WASI
-instance. The permission model does not check the files of ``node:sqlite``,
-so Node runs with ``--no-experimental-sqlite`` and loads no such module.
+:mod:`katra.sandbox` refuses each socket, each new process, each call that
+acts on another process, each open of a file for a write and each call that
+makes, changes or deletes a file or a folder. So the reader writes no file,
+also where Node or V8 writes a file that the permission model does not check,
+such as a trace log or a heap snapshot. Node's permission model lets the
+reader read only the directory of its bundle, and start no child process,
+worker, addon or WASI instance. The permission model does not check the
+files of ``node:sqlite``, so Node runs with ``--no-experimental-sqlite`` and
+loads no such module.
 """
 
 from __future__ import annotations
