@@ -557,6 +557,10 @@ const formDiagrams = (() => {
     reader.readAsDataURL(file);
   });
 
+  // The service takes one image upload of an account at a time, so each
+  // image of the form waits for the upload before it.
+  let uploads = Promise.resolve();
+
   // An image over the size limit gets a refused row with the reason, so the
   // refusal shows beside the image's name.
   const addDirect = async (file) => {
@@ -569,6 +573,15 @@ const formDiagrams = (() => {
     }
     setState(row, "checking");
     draw();
+    const sent = uploads.then(() => sendDirect(row, file));
+    uploads = sent.catch(() => {});
+    await sent;
+  };
+
+  // Read the image of `row` and send it. A row that a Remove took from the
+  // list sends nothing.
+  const sendDirect = async (row, file) => {
+    if (!rows.includes(row)) return;
     let data;
     try {
       data = await base64Of(file);
