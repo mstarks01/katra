@@ -469,7 +469,7 @@ async def body_unread(request: Request, exc: BodyUnread) -> JSONResponse:
 
 
 #: The slowest body that :func:`read_body` waits for, in bytes a second.
-BODY_MIN_RATE = 128 * 1024
+BODY_MIN_RATE = 32 * 1024
 #: The seconds that each body read gets in addition to its rate.
 BODY_GRACE_SECONDS = 10.0
 #: The answer to a body that does not arrive in its time.
