@@ -241,9 +241,9 @@ process.exit(0);
 #: Node's permission model refuses each file outside the bundle's directory,
 #: each process and each worker with ``ERR_ACCESS_DENIED``. Node loads no
 #: ``node:sqlite``, so the reader opens no database file that the permission
-#: model does not check. The seccomp filter
-#: refuses each socket with ``EACCES``, and a signal to the service and a
-#: change of its priority with ``EPERM``.
+#: model does not check. The seccomp filter refuses each socket with
+#: ``EACCES``, and a signal to the service and a change of its priority with
+#: ``EPERM``.
 _SANDBOX_REACHES = {
     "read its own bundle": "reached",
     "read secret.key": "ERR_ACCESS_DENIED",

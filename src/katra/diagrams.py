@@ -229,9 +229,9 @@ def read_diagram(text: str) -> DiagramReading:
     beside it or Node is missing, where Node is older than
     :data:`NODE_FLOOR`, where Node cannot run, or where the sandbox cannot
     start. A reading that runs past :data:`READ_TIMEOUT_SECONDS`, that
-    writes past its output limit, or that Node ends with no JSON object on
-    its last line, or that gives a structure of a shape that
-    :class:`DiagramStructure` refuses, is a refusal: the fault is in the
+    writes past its output limit, that Node ends with no JSON object on its
+    last line, or that gives a structure of a shape that
+    :class:`DiagramStructure` refuses, is a refusal. The fault is in the
     diagram, and extraction can still read its text.
     """
     # Node checks each read at the real path of the file, so the script and

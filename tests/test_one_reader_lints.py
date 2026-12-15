@@ -499,6 +499,10 @@ NEWLINE_SPLITS: dict[Site, str] = {
         "CommonMark ends a line only at \\n, \\r\\n or \\r, and the body's"
         " \\r\\n and \\r become \\n first"
     ),
+    ("src/katra/diagrams.py", "read_diagram"): (
+        "console.log in diagram_reader/read.mjs ends each line with \\n, and a"
+        " label in the JSON line can hold U+0085 or U+2028"
+    ),
     ("src/katra/evidence.py", "catalog_refs"): (
         "the inverse of the \\n join of render_catalog's rows"
     ),
