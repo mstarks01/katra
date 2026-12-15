@@ -18,8 +18,14 @@ reading of a direct upload (:meth:`ReadingLifecycle.start_direct`) by its
 reading ID. Each method reads the store under the caller's owner, so another
 owner's file or reading reads as a missing one.
 
-Two rules order the work of one owner, and this module holds both:
+Three rules order the work of one owner, and this module holds each:
 
+- **The upload slot** (:class:`UploadSlots`). An owner sends one image body
+  at a time. The route takes the slot before it reads the body, and gives it
+  back when the upload ends. A second upload of the owner gets the refusal
+  of the cause ``busy`` at once, and the app does not read its body. So the
+  process holds at most one image body of each owner, while it reads, decodes
+  or waits for the decode turn.
 - **The decode turn** (:class:`DecodeTurns`). An owner decodes one image at
   a time, so one Account cannot hold every place of the decoder pool. An
   upload and a reading take the turn before the decode. The turn ends when
@@ -41,7 +47,7 @@ import asyncio
 import contextlib
 import logging
 from collections import deque
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterator
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Literal, TypeVar
@@ -74,6 +80,7 @@ __all__ = [
     "BUSY_WAIT_SECONDS",
     "NO_DECODER",
     "START_READS",
+    "UPLOAD_BUSY",
     "DecodeTurn",
     "DecodeTurns",
     "FileStatus",
@@ -82,6 +89,7 @@ __all__ = [
     "ImageStatus",
     "ReadingLifecycle",
     "StartKind",
+    "UploadSlots",
     "read_again_kind",
     "starts",
     "stored_state",
@@ -98,6 +106,13 @@ BUSY_WAIT_SECONDS = 1.5 * DECODE_TIMEOUT_SECONDS
 #: :data:`BUSY_WAIT_SECONDS`.
 _BUSY = ReadingRefusal(
     "An image of yours is in the decode. Wait for it, then send the next one.",
+    "busy",
+)
+
+#: The refusal of an image upload while another upload of its owner runs.
+UPLOAD_BUSY = ReadingRefusal(
+    "An image of yours is on its way to the service. Wait for it, then send"
+    " the next one.",
     "busy",
 )
 
@@ -255,6 +270,28 @@ class DecodeTurns:
             self._turns[owner_id] = (lock, users - 1)
 
 
+class UploadSlots:
+    """The upload slot of each owner: one image body of an owner in the
+    process at a time."""
+
+    def __init__(self) -> None:
+        self._owners: set[str] = set()
+
+    @contextlib.contextmanager
+    def hold(self, owner_id: str) -> Iterator[ReadingRefusal | None]:
+        """Hold the slot of ``owner_id`` for the block, and give ``None``; or
+        give :data:`UPLOAD_BUSY` where another upload of the owner holds it.
+        The block reads no body after the refusal."""
+        if owner_id in self._owners:
+            yield UPLOAD_BUSY
+            return
+        self._owners.add(owner_id)
+        try:
+            yield None
+        finally:
+            self._owners.discard(owner_id)
+
+
 @dataclass(frozen=True)
 class _ReadTarget:
     """What one reading reads: the stored PNG, the size of its upload, the
@@ -302,6 +339,7 @@ class ReadingLifecycle:
     decode: Decoder
     now: Callable[[], datetime] = _utc_now
     turns: DecodeTurns = field(default_factory=DecodeTurns)
+    uploads: UploadSlots = field(default_factory=UploadSlots)
     _running: dict[str, _Running] = field(default_factory=dict)
     _queues: dict[str, deque[str]] = field(default_factory=dict)
     _tasks: set[asyncio.Task[None]] = field(default_factory=set)

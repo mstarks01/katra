@@ -19,6 +19,7 @@ import time
 from collections.abc import Callable
 from typing import Any, Self, get_args
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
@@ -33,14 +34,17 @@ from katra.images import (
     decode_image,
 )
 from katra.job_answers import OWNER_FILE_GONE
+from katra.reading_lifecycle import UPLOAD_BUSY
 from katra.readings import DfdEnd, ReadingRefusalCause
 from tests import test_webapp
 from tests.factories import (
     WEB_OWNER,
     dfd_element,
     dfd_flow,
+    in_thread,
     memory_store,
     seed_account,
+    seed_login,
 )
 from tests.test_image_reading import (
     DECODED,
@@ -61,9 +65,10 @@ from tests.test_webapp import (
     stub_settings,
     uploaded,
 )
+from webapp import page
 from webapp.cell import Startup
 from webapp.image_files import IMAGE_BODY_LIMIT, READING_REFUSAL_STATUS
-from webapp.login import NOT_FOUND
+from webapp.login import NOT_FOUND, SESSION_COOKIE
 from webapp.main import create_app
 from webapp.workspace import Workspace
 
@@ -509,6 +514,154 @@ class TestTheUpload:
         assert "secret" not in refused.text
         assert "'the sandbox said <secret words>'" in caplog.text
         assert listed == []
+
+
+#: The two routes that take the body of an image.
+IMAGE_ROUTES = ("/workspace/files/images", "/workspace/readings")
+#: The owner of a second account.
+OTHER_OWNER = "another-account"
+#: The longest that a test of the upload slot runs.
+SLOT_TEST_SECONDS = 3.0
+
+
+class HeldBody:
+    """A request body that sends its first half, and then waits for
+    ``release`` before it sends the rest. ``opened`` is set when the
+    app reads the first chunk."""
+
+    def __init__(self, body: bytes) -> None:
+        self._body = body
+        self.opened = asyncio.Event()
+        self.release = asyncio.Event()
+
+    async def __aiter__(self):
+        half = len(self._body) // 2
+        yield self._body[:half]
+        self.opened.set()
+        await self.release.wait()
+        yield self._body[half:]
+
+
+class WatchedBody:
+    """A request body that records whether the app reads it."""
+
+    def __init__(self, body: bytes) -> None:
+        self._body = body
+        self.read = False
+
+    async def __aiter__(self):
+        self.read = True
+        yield self._body
+
+
+async def _sent(client, path: str, body) -> httpx.Response:
+    return await client.post(
+        path,
+        content=body,
+        headers=SAME_ORIGIN | {"Content-Type": "application/json"},
+    )
+
+
+def _image_json(name: str = "Network diagram") -> bytes:
+    return json.dumps(image_body(name)).encode()
+
+
+@pytest.mark.parametrize("path", IMAGE_ROUTES)
+class TestTheUploadSlot:
+    """Each owner sends one image body at a time: a second upload of the
+    owner gets the busy refusal before the app reads its body. Each body
+    read ends at its time limit."""
+
+    @staticmethod
+    def _run(app: Images, steps) -> None:
+        async def run() -> None:
+            transport = httpx.ASGITransport(app=app.client.app)
+            async with (
+                asyncio.timeout(SLOT_TEST_SECONDS),
+                httpx.AsyncClient(
+                    transport=transport, base_url=LOOPBACK, cookies=app.client.cookies
+                ) as client,
+            ):
+                await steps(client)
+
+        asyncio.run(run())
+
+    def test_a_second_upload_of_an_owner_is_refused_before_its_body_is_read(
+        self, tiers, decode, path
+    ):
+        app = Images(tiers)
+        held = HeldBody(_image_json())
+        watched = WatchedBody(_image_json())
+        answers: dict[str, httpx.Response] = {}
+
+        async def steps(client) -> None:
+            first = asyncio.create_task(_sent(client, path, held))
+            await held.opened.wait()
+            answers["second"] = await _sent(client, path, watched)
+            held.release.set()
+            answers["first"] = await first
+            answers["after"] = await _sent(client, path, _image_json("Later diagram"))
+
+        self._run(app, steps)
+        second = answers["second"]
+        assert (second.status_code, second.json()["message"]) == (
+            409,
+            UPLOAD_BUSY.message,
+        )
+        assert not watched.read
+        assert answers["first"].status_code == 201, answers["first"].text
+        assert answers["after"].status_code == 201, answers["after"].text
+
+    def test_an_upload_of_another_owner_is_not_held(self, tiers, decode, path):
+        app = Images(tiers)
+        held = HeldBody(_image_json())
+        answers: dict[str, httpx.Response] = {}
+        asyncio.run(seed_account(app.store, OTHER_OWNER))
+        accounts = app.client.app.state.access.tables.accounts
+        other = in_thread(seed_login(accounts, OTHER_OWNER, role="member"))
+
+        async def steps(client) -> None:
+            first = asyncio.create_task(_sent(client, path, held))
+            await held.opened.wait()
+            client.cookies.set(SESSION_COOKIE, other)
+            answers["other"] = await _sent(client, path, _image_json("Other diagram"))
+            held.release.set()
+            answers["first"] = await first
+
+        self._run(app, steps)
+        assert answers["other"].status_code == 201, answers["other"].text
+        assert answers["first"].status_code == 201, answers["first"].text
+
+    def test_a_refused_body_gives_the_slot_back(self, tiers, decode, path):
+        app = Images(tiers)
+        answers: dict[str, httpx.Response] = {}
+
+        async def steps(client) -> None:
+            answers["refused"] = await _sent(client, path, b"not json")
+            answers["after"] = await _sent(client, path, _image_json("Later diagram"))
+
+        self._run(app, steps)
+        assert answers["refused"].status_code == 400
+        assert answers["after"].status_code == 201, answers["after"].text
+
+    def test_a_body_past_its_time_limit_is_refused_and_gives_the_slot_back(
+        self, tiers, decode, path, monkeypatch
+    ):
+        monkeypatch.setattr(page, "BODY_GRACE_SECONDS", 0.2)
+        monkeypatch.setattr(page, "BODY_MIN_RATE", IMAGE_BODY_LIMIT * 1_000)
+        app = Images(tiers)
+        held = HeldBody(_image_json())
+        answers: dict[str, httpx.Response] = {}
+
+        async def steps(client) -> None:
+            answers["late"] = await _sent(client, path, held)
+            held.release.set()
+            answers["after"] = await _sent(client, path, _image_json("Later diagram"))
+
+        self._run(app, steps)
+        late = answers["late"]
+        assert (late.status_code, late.json()["message"]) == (408, page.BODY_LATE)
+        assert answers["after"].status_code == 201, answers["after"].text
 
 
 class TestTheImage:

@@ -41,6 +41,7 @@ frame. Splitting them across modules is how one of them gets edited alone.
 
 from __future__ import annotations
 
+import asyncio
 import html
 import json
 import re
@@ -467,23 +468,44 @@ async def body_unread(request: Request, exc: BodyUnread) -> JSONResponse:
     return JSONResponse({"message": str(exc)}, status_code=exc.status)
 
 
+#: The slowest body that :func:`read_body` waits for, in bytes a second.
+BODY_MIN_RATE = 128 * 1024
+#: The seconds that each body read gets in addition to its rate.
+BODY_GRACE_SECONDS = 10.0
+#: The answer to a body that does not arrive in its time.
+BODY_LATE = "The request did not arrive in time. Send it again."
+
+
 async def read_body(
     request: Request, limit: int, media_type: str, refusal: str
 ) -> bytes:
     """The request's body as bytes. **The one reader of a write route's
     body.** It refuses a media type other than ``media_type`` with a 415 and
     ``refusal``, and a body longer than ``limit`` bytes with a 413, and it
-    stops the read at the first byte over the limit. Each refusal raises
+    stops the read at the first byte over the limit. It refuses a body that
+    does not arrive in :func:`body_seconds` with a 408, so a slow sender
+    cannot hold a body in memory for a long time. Each refusal raises
     :class:`BodyUnread`, which the app answers."""
     sent = request.headers.get("content-type", "").partition(";")[0]
     if sent.strip().lower() != media_type:
         raise BodyUnread(415, refusal)
     data = bytearray()
-    async for chunk in request.stream():
-        data += chunk
-        if len(data) > limit:
-            raise BodyUnread(413, f"This request is at most {limit:,} bytes.")
+    try:
+        async with asyncio.timeout(body_seconds(limit)):
+            async for chunk in request.stream():
+                data += chunk
+                if len(data) > limit:
+                    raise BodyUnread(413, f"This request is at most {limit:,} bytes.")
+    except TimeoutError:
+        raise BodyUnread(408, BODY_LATE) from None
     return bytes(data)
+
+
+def body_seconds(limit: int) -> float:
+    """How long :func:`read_body` waits for a body of at most ``limit``
+    bytes: the time of ``limit`` bytes at :data:`BODY_MIN_RATE`, and
+    :data:`BODY_GRACE_SECONDS`."""
+    return BODY_GRACE_SECONDS + limit / BODY_MIN_RATE
 
 
 async def json_body(request: Request, limit: int) -> object:

@@ -10,6 +10,7 @@ starts runs on the loop of the app between two requests.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -23,6 +24,7 @@ from katra.image_reading import ImageModel
 from katra.images import Size
 from katra.job_answers import OWNER_FILE_GONE
 from katra.owner_files import OwnerFile
+from katra.reading_lifecycle import UploadSlots
 from tests import test_webapp, test_webapp_images
 from tests.factories import (
     WEB_OWNER,
@@ -286,9 +288,19 @@ class TestTheDirectUpload:
                 app.settled(reading_id)
             assert app.start() not in started
 
-    def test_parallel_uploads_hold_at_most_the_source_limit(self, tiers, decode):
+    def test_parallel_uploads_hold_at_most_the_source_limit(
+        self, tiers, decode, monkeypatch
+    ):
         """The count and the hold of a reading are one step, so uploads that
-        arrive at once still hold at most the source limit."""
+        arrive at once still hold at most the source limit. The test opens
+        the upload slot of the owner, so the uploads reach the count at
+        once."""
+
+        @contextlib.contextmanager
+        def open_slot(self, owner_id: str):
+            yield None
+
+        monkeypatch.setattr(UploadSlots, "hold", open_slot)
         model = HeldModel(model="held", answer=scripted().answer)
         limit = WEBAPP_LIMITS.max_sources
         with Form(tiers, model) as app:
