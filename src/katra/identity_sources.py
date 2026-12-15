@@ -200,6 +200,9 @@ class IdentitySources:
         who can log in is marked for an alert, with a ``WARNING`` line. A
         role change revokes each open Invitation and Link Code that the account made
         and may no longer make (:func:`~katra.code_revokes.revoke_codes_made_by`).
+        The store reads the role and the disable of the account after the
+        install lock, and compares ``mapped_role`` with that role, never with
+        the role of ``holder``.
         ``ends`` is the digest of the caller's earlier session."""
         t = sql_tables()
         now = datetime.now(UTC)
@@ -208,14 +211,18 @@ class IdentitySources:
             await lock_install(connection)
             if await _source_changed(connection, source):
                 return "source-changed"
-            disabled_at = await connection.scalar(
-                select(t.accounts.c.disabled_at).where(
-                    t.accounts.c.owner_id == account.owner_id
+            held = (
+                await connection.execute(
+                    select(t.accounts.c.role, t.accounts.c.disabled_at).where(
+                        t.accounts.c.owner_id == account.owner_id
+                    )
                 )
-            )
-            if disabled_at is not None:
+            ).one_or_none()
+            if held is not None and held.disabled_at is not None:
                 return "account-disabled"
-            if not await logs_in(connection, holder.principal_id, rp_id):
+            if held is None or not await logs_in(
+                connection, holder.principal_id, rp_id
+            ):
                 return "no-way-in"
             rows: list[AuditRow] = []
             if mapped_role is not None:
@@ -224,9 +231,9 @@ class IdentitySources:
                     .where(t.accounts.c.owner_id == account.owner_id)
                     .values(role=mapped_role, bound_source_id=source.id)
                 )
-                if mapped_role != account.role:
+                if mapped_role != held.role:
                     detail = {
-                        "from": account.role,
+                        "from": held.role,
                         "to": mapped_role,
                         "by": "group-mapping",
                     }
