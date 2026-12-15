@@ -181,7 +181,9 @@ def decode_an_image() -> None:
 #: service, and a ``native`` write. It tries each reach, and prints the error
 #: code of each one, or ``reached``, as the reason of a refusal. Where
 #: ``native`` is ``trace``, it only starts and stops a trace of V8, which
-#: writes a trace log. Where ``native`` is ``heap``, it only asks V8 for a
+#: writes a trace log. It prints a line before the start, and the error
+#: code where the start fails, so a Node that stops in the start ends with
+#: that line. Where ``native`` is ``heap``, it only asks V8 for a
 #: heap snapshot near the heap limit, and then fills the heap until Node
 #: stops.
 _PROBE = """\
@@ -195,8 +197,17 @@ const require = createRequire(import.meta.url);
 const { secret, port, service, native } = JSON.parse(fs.readFileSync(0, "utf8"));
 if (native === "trace") {
   const pause = () => new Promise((resolve) => setTimeout(resolve, 200));
-  const tracing = require("node:trace_events").createTracing({ categories: ["v8"] });
-  tracing.enable();
+  const { createTracing } = require("node:trace_events");
+  let tracing;
+  console.log(JSON.stringify({ refused: "the start of the trace" }));
+  try {
+    tracing = createTracing({ categories: ["v8"] });
+    tracing.enable();
+  } catch (error) {
+    const code = String(error.info?.code ?? error.code ?? error.message);
+    console.log(JSON.stringify({ refused: `the start of the trace: ${code}` }));
+    process.exit(0);
+  }
   await pause();
   tracing.disable();
   await pause();
@@ -289,11 +300,14 @@ _NATIVE_WRITES = {
     "write a heap snapshot near the limit": ".heapsnapshot",
 }
 
-#: The time limit of a run of the probe with a trace. Node does not return
-#: from the start of a trace whose log it cannot open, so the run ends at
-#: this limit, and the refusal of a timeout shows that the probe reached
-#: that start.
+#: The time limit of a run of the probe with a trace. Node can stay in the
+#: start of a trace whose log it cannot open, so the run then ends at this
+#: limit.
 _TRACE_TIMEOUT_SECONDS = 3
+
+#: The start of the reason where Node stops or fails in the start of the
+#: trace.
+_TRACE_START = "the start of the trace"
 
 
 def check_that_the_reader_reaches_nothing_outside_its_bundle() -> None:
@@ -335,7 +349,15 @@ def check_that_the_reader_reaches_nothing_outside_its_bundle() -> None:
         reaches = json.loads(reading.refused)
     except json.JSONDecodeError:
         raise ImageCheckFailed(f"the probe gave {reading.refused!r}") from None
-    if not isinstance(traced, DiagramRefusal) or traced.cause != "timeout":
+    # A timeout, a stop or a failure in the start, and a trace that ends,
+    # each show that the probe reached the start of the trace, which opens
+    # the log.
+    trace_started = isinstance(traced, DiagramRefusal) and (
+        traced.cause == "timeout"
+        or traced.refused.startswith(_TRACE_START)
+        or traced.refused == "traced"
+    )
+    if not trace_started:
         raise ImageCheckFailed(f"the probe with a trace gave {traced!r}")
     if not isinstance(filled, DiagramRefusal) or "ended with code" not in str(
         filled.refused
