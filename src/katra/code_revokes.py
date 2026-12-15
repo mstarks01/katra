@@ -19,7 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 from katra.account_rows import invitation_open, link_code_open, sql_tables
 from katra.audit import Actor, AuditEntry, AuditRow
 from katra.audit_records import append
-from katra.authorization import PERMISSIONS, Permission
+from katra.authorization import PERMISSIONS
 
 #: Why a code ends before its use: an administrator revokes it, or an
 #: administrator changes the role of the account that made it, disables that
@@ -29,12 +29,15 @@ CodeRevoke = Literal[
     "administrator-revoked", "role-changed", "account-disabled", "account-deleted"
 ]
 
+#: The permission that makes each kind of code.
+CodePermission = Literal["invitations.create", "link_codes.create"]
+
 
 async def may_make(
-    connection: AsyncConnection, owner_id: str | None, permission: Permission
+    connection: AsyncConnection, owner_id: str | None, permission: CodePermission
 ) -> bool:
     """Whether the account ``owner_id`` may make a code that ``permission``
-    covers, ``invitations.create`` or ``link_codes.create`` (ADRs 0137, 0144).
+    covers (ADRs 0137, 0144).
 
     The rule reads the account row in the caller's write transaction, after
     :func:`~katra.account_rows.lock_install`, so no change of the account

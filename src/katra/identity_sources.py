@@ -199,7 +199,7 @@ class IdentitySources:
         of ADR 0143 does not run: a change that leaves no ``administrator``
         who can log in is marked for an alert, with a ``WARNING`` line. A
         role change revokes each open Invitation and Link Code that the account made
-        (:func:`~katra.code_revokes.revoke_codes_made_by`).
+        and may no longer make (:func:`~katra.code_revokes.revoke_codes_made_by`).
         ``ends`` is the digest of the caller's earlier session."""
         t = sql_tables()
         now = datetime.now(UTC)

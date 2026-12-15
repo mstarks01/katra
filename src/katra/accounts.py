@@ -203,8 +203,8 @@ class Accounts:
         an administrator who can log in (ADR 0143). A Machine Account keeps
         the ``member`` role (ADR 0146). Each request reads the account again,
         so the change applies at the next request. The change revokes each
-        open Invitation and Link Code that the account made
-        (:func:`revoke_codes_made_by`)."""
+        open Invitation and Link Code that the account made and may no longer
+        make (:func:`revoke_codes_made_by`)."""
         t = sql_tables()
         which = t.accounts.c.owner_id == owner_id
         try:
