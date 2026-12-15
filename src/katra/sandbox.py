@@ -7,8 +7,9 @@
 itself with the command through ``execve``. So the command and each thread of
 it run under the filter, and no process of the command runs without it.
 
-The row of the parser in :data:`CONFINEMENTS` gives the mode of its filter.
-A ``deny`` filter refuses each system call of its table with the errno of the
+Each filter refuses each system call above :data:`NEWEST_CALL` with
+``ENOSYS``. The row of the parser in :data:`CONFINEMENTS` gives the mode of
+its filter. A ``deny`` filter refuses each system call of its table with the errno of the
 table. It also refuses a ``clone`` that makes a process and not a thread, a
 ``clone`` with a namespace flag, each call of :data:`PROCESS_TARGETS` that
 names another process, a process group or a user, each ``fcntl``,
@@ -164,15 +165,14 @@ SystemCall = Literal[
     "setxattr",
     "lsetxattr",
     "fsetxattr",
-    "setxattrat",
     "removexattr",
     "lremovexattr",
     "fremovexattr",
-    "removexattrat",
     "open_by_handle_at",
 ]
 
-#: The x86_64 number of each system call that the filter reads.
+#: The x86_64 number of each system call that the filter reads. Each number
+#: is at or below :data:`NEWEST_CALL`.
 _X86_64: dict[SystemCall, int] = {
     "read": 0,
     "write": 1,
@@ -281,13 +281,18 @@ _X86_64: dict[SystemCall, int] = {
     "setxattr": 188,
     "lsetxattr": 189,
     "fsetxattr": 190,
-    "setxattrat": 463,
     "removexattr": 197,
     "lremovexattr": 198,
     "fremovexattr": 199,
-    "removexattrat": 466,
     "open_by_handle_at": 304,
 }
+
+#: The newest system call that each filter lets reach its table:
+#: ``fchmodat2`` of Linux 6.6. Each filter refuses each higher number with
+#: ``ENOSYS``, because a call that a later kernel adds can change a file or
+#: act on another process, and no table names it. A parser then gets the
+#: answer of a kernel that has no such call.
+NEWEST_CALL = _X86_64["fchmodat2"]
 
 #: Each system call that the diagram reader never makes, and the errno it
 #: gets: each network socket, each new process, ``io_uring``, ``ptrace``, the
@@ -369,11 +374,9 @@ READER_DENIED: Mapping[SystemCall, int] = {
     "setxattr": errno.EPERM,
     "lsetxattr": errno.EPERM,
     "fsetxattr": errno.EPERM,
-    "setxattrat": errno.EPERM,
     "removexattr": errno.EPERM,
     "lremovexattr": errno.EPERM,
     "fremovexattr": errno.EPERM,
-    "removexattrat": errno.EPERM,
     "open_by_handle_at": errno.EPERM,
 }
 
@@ -430,23 +433,17 @@ class Confinement(NamedTuple):
     ``None``. Node reserves more address space than it uses, so the diagram
     reader gets its memory limit from a Node option instead.
 
-    ``newest_call`` is ``None``, or a system call number: the filter refuses
-    each higher number with ``ENOSYS``. The C library and libuv of Node can
-    try a call that a newer kernel adds, so the reader's row holds ``None``.
     """
 
     mode: FilterMode
     calls: Mapping[SystemCall, int] | frozenset[SystemCall]
     address_space: int | None
-    newest_call: int | None
 
 
 #: The limits of each parser, by its name on the command line.
 CONFINEMENTS: Mapping[Parser, Confinement] = {
-    "diagram-reader": Confinement("deny", READER_DENIED, None, None),
-    "image-decoder": Confinement(
-        "allow", DECODER_ALLOWED, 512 * 1024**2, _X86_64["fchmodat2"]
-    ),
+    "diagram-reader": Confinement("deny", READER_DENIED, None),
+    "image-decoder": Confinement("allow", DECODER_ALLOWED, 512 * 1024**2),
 }
 
 
@@ -599,7 +596,7 @@ def filter_program(
     """The instructions of the filter of ``confinement``.
 
     Each filter kills a call of another architecture, refuses each x32 call,
-    and refuses each call above ``newest_call`` with ``ENOSYS``. Then a
+    and refuses each call above :data:`NEWEST_CALL` with ``ENOSYS``. Then a
     ``deny`` filter refuses its calls and each call that names a process but
     ``own_pid``, and an ``allow`` filter lets through its calls and the
     ``execveat`` of ``exec_fd``.
@@ -611,12 +608,9 @@ def filter_program(
         _op(_LOAD_WORD, _NR),
         _op(_JUMP_AT_LEAST, _X32_SYSCALL_BIT, 0, 1),
         _op(_RETURN, _ERRNO | errno.ENOSYS),
+        _op(_JUMP_AT_LEAST, NEWEST_CALL + 1, 0, 1),
+        _op(_RETURN, _ERRNO | errno.ENOSYS),
     ]
-    if confinement.newest_call is not None:
-        ops += [
-            _op(_JUMP_AT_LEAST, confinement.newest_call + 1, 0, 1),
-            _op(_RETURN, _ERRNO | errno.ENOSYS),
-        ]
     match confinement.mode:
         case "allow":
             if not isinstance(confinement.calls, frozenset) or exec_fd is None:

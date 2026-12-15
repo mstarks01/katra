@@ -139,6 +139,14 @@ permission model, and the service is not dumpable.**
   makes no such call. Node does not return from the start of a trace whose
   log it cannot open, so such a reader runs to the time limit, and the read
   is a refusal.
+- **Each filter refuses each call newer than `fchmodat2`.** A `deny` table
+  refuses only the calls that it names, and a later kernel adds calls that
+  can change a file or act on another process, such as `file_setattr`. So
+  each filter gives `ENOSYS` to each number above `NEWEST_CALL`, the number
+  of `fchmodat2` (Linux 6.6). A parser then gets the answer of a kernel that
+  has no such call. A trace of the reader on each diagram of
+  `evals/diagrams/` with Node 22.22.1 and glibc 2.43 shows no call above
+  `fchmodat2`. The table of the filter holds no number above `NEWEST_CALL`.
 - **A call that only reads a fact of another process goes through** (ruling
   37). Such a call, for example `sched_getaffinity` or `getpriority`, changes
   nothing, and `/proc` shows the same facts to each process of the user. Each
@@ -147,7 +155,8 @@ permission model, and the service is not dumpable.**
   `tests/fixtures/x86_64_system_calls.tsv` holds the x86_64 table of Linux
   7.0, from `asm/unistd_64.h` of `linux-libc-dev` 7.0.0, with what each call
   can do to another process: `acts`, `reads`, `own` or `none`. The test fails
-  where a call that `acts` has no rule of the reader. A new kernel table goes
+  where a call that `acts`, at or below `NEWEST_CALL`, has no rule of the
+  reader. A new kernel table goes
   into the file with a row for each new call.
 - **One runner for each parser.** `katra.sandbox_runner.run` runs a parser
   through the launcher, writes its input, and keeps its stdout and its stderr
@@ -195,8 +204,9 @@ permission model, and the service is not dumpable.**
   A second test runs a Python program under the filter alone, so that the
   filter has a test of its own with no permission model of Node. That
   program also sets the CPU limit, the nice value, the CPUs, the I/O priority
-  and the scheduling policy of its parent, and of itself, and it opens,
-  makes, renames, links, deletes and changes a file.
+  and the scheduling policy of its parent, and of itself, it opens, makes,
+  renames, links, deletes and changes a file, and it makes a call newer than
+  `fchmodat2`.
 
 The Kubernetes pod of the deployment guide sets `seccompProfile` to
 `RuntimeDefault`, so that the runtime's default profile sits under the

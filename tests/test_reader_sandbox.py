@@ -220,6 +220,7 @@ attempt(
     ),
 )
 attempt("empty a file by its path", lambda: os.truncate(kept, 0))
+attempt("a call newer than fchmodat2", lambda: checked(libc.syscall(453, 0, 0, 0)))
 print(json.dumps(reaches))
 """
 
@@ -248,7 +249,8 @@ def test_the_filter_refuses_each_socket_process_namespace_signal_and_write(
     """The filter alone refuses each of them to native code, also a pipe
     whose ``SIGIO`` goes to the parent, each call that acts on the parent, on
     a process group or on a user, and each call that opens a file for a
-    write or changes a file or a folder. It lets a thread start, a signal
+    write or changes a file or a folder. A call newer than ``fchmodat2``
+    gets ``ENOSYS``. It lets a thread start, a signal
     reach the process itself, the process set its own limits and its thread
     name, a thread read its own CPUs by its thread ID, and the process open a
     file to read."""
@@ -319,6 +321,7 @@ def test_the_filter_refuses_each_socket_process_namespace_signal_and_write(
         "change the times of a file": "EPERM",
         "set the attributes of a file that it opened to read": "EPERM",
         "empty a file by its path": "EPERM",
+        "a call newer than fchmodat2": "ENOSYS",
     }
     assert sorted(path.name for path in tmp_path.iterdir()) == ["kept.txt"]
     assert kept.read_text(encoding="utf-8") == "kept"
@@ -413,8 +416,9 @@ def _table() -> list[dict[str, str]]:
 def test_each_call_that_acts_on_another_process_has_a_rule_of_the_reader():
     """Each call of the x86_64 table that can act on another process, a
     process group or a user is in the closed list of calls that must name
-    the reader, in the reader's table of refused calls, or is a call whose
-    commands that name a process the filter refuses."""
+    the reader, in the reader's table of refused calls, is a call whose
+    commands that name a process the filter refuses, or is newer than
+    :data:`katra.sandbox.NEWEST_CALL`."""
     rows = _table()
     ruled = (
         set(sandbox.PROCESS_TARGETS)
@@ -424,7 +428,11 @@ def test_each_call_that_acts_on_another_process_has_a_rule_of_the_reader():
 
     assert {row["target"] for row in rows} <= set(get_args(_Reach))
     assert len(rows) == len({row["name"] for row in rows}) == 385
-    unruled = [row["name"] for row in rows if row["target"] == "acts"]
+    unruled = [
+        row["name"]
+        for row in rows
+        if row["target"] == "acts" and int(row["number"]) <= sandbox.NEWEST_CALL
+    ]
     assert [name for name in unruled if name not in ruled] == []
     assert {
         row["name"] for row in rows if row["name"] in sandbox.PROCESS_TARGETS
@@ -437,6 +445,9 @@ def test_each_call_that_acts_on_another_process_has_a_rule_of_the_reader():
 
 
 def test_each_number_of_the_filter_is_the_number_of_the_table():
+    """Each number of the filter is the number of the x86_64 table, and no
+    number is above the cut-off, where the filter refuses each call."""
     numbers = {row["name"]: int(row["number"]) for row in _table()}
 
     assert {name: numbers[name] for name in sandbox._X86_64} == sandbox._X86_64
+    assert max(sandbox._X86_64.values()) <= sandbox.NEWEST_CALL
