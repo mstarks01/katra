@@ -1827,7 +1827,10 @@ It takes each field of a Control at its bound in 4-byte characters, and it
 doubles that, as the job guard does. So
 the routes accept each Control that the rules accept. Each other route is a job route, and it reads its
 body through `_job_body`. There the limit is twice the deployment's
-`max_source_bytes`, the guard that `/v1` also applies.
+`max_source_bytes`, the guard that `/v1` also applies. It refuses a body
+that does not arrive in `body_seconds` of the route's limit with `408`.
+`body_seconds` in `katra/api.py` gives 10 seconds, plus 1 second for each
+32 KiB of the limit, and `/v1` applies the same rule to its guard.
 
 **Every page carries a strict nonce CSP,** `default-src 'none'` with a fresh
 per-response nonce on each inline block and no `'unsafe-inline'` anywhere. A

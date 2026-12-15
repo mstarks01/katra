@@ -1901,6 +1901,19 @@ def test_the_raw_body_guard_has_one_reader():
     ]
 
 
+def test_the_body_time_limit_has_one_reader():
+    """Only ``body_seconds`` reads the rate and the grace of a body read, and
+    only the ``/v1`` body guard and the web app's ``read_body`` ask it, so
+    the two apps wait the same time for a body of one size."""
+    assert _sites(
+        lambda node: _loads(node, "BODY_MIN_RATE") or _loads(node, "BODY_GRACE_SECONDS")
+    ) == [("src/katra/api.py", "body_seconds")]
+    assert _sites(lambda node: _calls(node, "body_seconds")) == [
+        ("src/katra/api.py", "__call__"),
+        ("webapp/page.py", "read_body"),
+    ]
+
+
 # The rules a docstring calls "the one reader" of, each with its own match.
 
 

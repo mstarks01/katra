@@ -322,6 +322,12 @@ coarse guard derived from the byte budget. The guard covers every `POST` route,
 and it runs before authentication, so an
 over-sized body is refused whether or not it carries a token.
 
+The same guard limits the time of each body. A `POST` body must arrive in
+10 seconds, plus 1 second for each 32 KiB of the guard: about 16 seconds
+with the shipped limits. A body that does not
+arrive in that time gets `408` with the detail `request body did not arrive in
+time`. The web app applies the same time limit to the limit of each route.
+
 ### How many jobs you may run at once
 
 Every rejection above is about the submission. One is about **you**: a token may

@@ -10,9 +10,11 @@ from datetime import UTC, datetime, timedelta
 from typing import ClassVar, get_args
 from uuid import UUID, uuid4
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
+from katra import api
 from katra.api import (
     _REFUSALS,
     BodyLimitMiddleware,
@@ -1443,6 +1445,73 @@ class TestBodyCapOnEveryPost:
                 path, content=over_cap, headers={"content-type": "application/json"}
             )
             assert response.status_code == 413, path
+
+
+#: The longest that a test of the body time limit runs.
+BODY_TEST_SECONDS = 3.0
+
+
+class StalledBody:
+    """A request body that sends its first byte and then sends nothing
+    more."""
+
+    async def __aiter__(self):
+        yield b"{"
+        await asyncio.Event().wait()
+
+
+class TestTheBodyTimeLimit:
+    """Each POST body arrives in :func:`~katra.api.body_seconds` of the cap,
+    or ``/v1`` answers a 408 problem before the route runs. A disconnect
+    reaches the app, and the app answers nothing."""
+
+    def test_every_post_route_refuses_a_late_body(self, monkeypatch):
+        monkeypatch.setattr(api, "BODY_GRACE_SECONDS", 0.2)
+        monkeypatch.setattr(api, "BODY_MIN_RATE", max_body_bytes(TEST_LIMITS) * 1_000)
+        client, _ = make_client()
+        paths = [
+            route.path
+            for route in client.app.routes
+            if "POST" in getattr(route, "methods", ())
+        ]
+        assert "/v1/jobs" in paths
+
+        async def sent(path: str) -> httpx.Response:
+            transport = httpx.ASGITransport(app=client.app)
+            async with (
+                asyncio.timeout(BODY_TEST_SECONDS),
+                httpx.AsyncClient(transport=transport, base_url="http://t") as http,
+            ):
+                return await http.post(
+                    path,
+                    content=StalledBody(),
+                    headers=auth() | {"content-type": "application/json"},
+                )
+
+        for path in paths:
+            response = asyncio.run(sent(path))
+            assert response.status_code == 408, path
+            assert response.headers["content-type"] == "application/problem+json"
+            assert response.json()["detail"] == api.BODY_LATE_DETAIL
+
+    def test_a_disconnect_reaches_the_app_with_no_answer(self):
+        seen: list[dict] = []
+
+        async def inner(scope, receive, send):
+            seen.append(await receive())
+
+        middleware = BodyLimitMiddleware(inner, max_bytes=lambda: 16)
+        sent: list[dict] = []
+
+        async def receive():
+            return {"type": "http.disconnect"}
+
+        async def send(message):
+            sent.append(message)
+
+        scope = {"type": "http", "method": "POST", "headers": []}
+        asyncio.run(middleware(scope, receive, send))
+        assert (seen, sent) == ([{"type": "http.disconnect"}], [])
 
 
 class TestConsumptionBudgets:
