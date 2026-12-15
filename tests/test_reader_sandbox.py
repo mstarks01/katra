@@ -27,7 +27,8 @@ _FILTERED = """\
 import ctypes, errno, fcntl, json, os, resource, socket, struct, sys, threading
 
 parent = os.getppid()
-cpu_limit, nice = json.loads(sys.argv[1])
+cpu_limit, nice, folder = json.loads(sys.argv[1])
+kept = os.path.join(folder, "kept.txt")
 libc = ctypes.CDLL(None, use_errno=True)
 reaches = {}
 
@@ -166,6 +167,59 @@ attempt(
         libc.prctl(62, 0, parent, 0, ctypes.byref(ctypes.c_ulong()))
     ),
 )
+
+
+def raw_open(call, *args):
+    os.close(checked(libc.syscall(call, *args)))
+
+def read_by_descriptor(reach):
+    fd = os.open(kept, os.O_RDONLY)
+    try:
+        reach(fd)
+    finally:
+        os.close(fd)
+
+attempt("open a file to read", lambda: os.close(os.open(kept, os.O_RDONLY)))
+attempt("open a file to write", lambda: os.close(os.open(kept, os.O_WRONLY)))
+attempt("open a file to read and write", lambda: os.close(os.open(kept, os.O_RDWR)))
+attempt(
+    "open a file to append",
+    lambda: os.close(os.open(kept, os.O_RDONLY | os.O_APPEND)),
+)
+attempt(
+    "empty a file on open",
+    lambda: os.close(os.open(kept, os.O_RDONLY | os.O_TRUNC)),
+)
+attempt(
+    "create a file",
+    lambda: os.close(os.open(os.path.join(folder, "new.txt"), os.O_RDONLY | os.O_CREAT)),
+)
+attempt(
+    "create a file with open",
+    lambda: raw_open(2, os.path.join(folder, "new.txt").encode(), os.O_WRONLY | os.O_CREAT, 0o600),
+)
+attempt(
+    "open a file with openat2",
+    lambda: raw_open(437, -100, kept.encode(), ctypes.create_string_buffer(24), 24),
+)
+attempt("make a folder", lambda: os.mkdir(os.path.join(folder, "made")))
+attempt("rename a file", lambda: os.rename(kept, os.path.join(folder, "moved.txt")))
+attempt("link a file", lambda: os.link(kept, os.path.join(folder, "linked.txt")))
+attempt("make a symbolic link", lambda: os.symlink(kept, os.path.join(folder, "sym.txt")))
+attempt("delete a file", lambda: os.unlink(kept))
+attempt("change the mode of a file", lambda: os.chmod(kept, 0o644))
+attempt(
+    "change the mode of a file that it opened to read",
+    lambda: read_by_descriptor(lambda fd: os.fchmod(fd, 0o644)),
+)
+attempt("change the times of a file", lambda: os.utime(kept))
+attempt(
+    "set the attributes of a file that it opened to read",
+    lambda: read_by_descriptor(
+        lambda fd: fcntl.ioctl(fd, 0x40086602, struct.pack("l", 0x40))
+    ),
+)
+attempt("empty a file by its path", lambda: os.truncate(kept, 0))
 print(json.dumps(reaches))
 """
 
@@ -188,15 +242,23 @@ def test_the_reader_reaches_no_file_socket_process_or_signal():
     image_checks.check_that_the_reader_reaches_nothing_outside_its_bundle()
 
 
-def test_the_filter_refuses_each_socket_process_namespace_and_signal():
+def test_the_filter_refuses_each_socket_process_namespace_signal_and_write(
+    tmp_path,
+):
     """The filter alone refuses each of them to native code, also a pipe
-    whose ``SIGIO`` goes to the parent, and each call that acts on the
-    parent, on a process group or on a user. It lets a thread start, a signal
+    whose ``SIGIO`` goes to the parent, each call that acts on the parent, on
+    a process group or on a user, and each call that opens a file for a
+    write or changes a file or a folder. It lets a thread start, a signal
     reach the process itself, the process set its own limits and its thread
-    name, and a thread read its own CPUs by its thread ID."""
+    name, a thread read its own CPUs by its thread ID, and the process open a
+    file to read."""
+    kept = tmp_path / "kept.txt"
+    kept.write_text("kept", encoding="utf-8")
+    kept.chmod(0o600)
     given = [
         resource.getrlimit(resource.RLIMIT_CPU),
         os.getpriority(os.PRIO_PROCESS, 0),
+        str(tmp_path),
     ]
     done = _launch(
         sandbox.command(
@@ -239,7 +301,28 @@ def test_the_filter_refuses_each_socket_process_namespace_and_signal():
         "set the scheduling policy of the parent": "EPERM",
         "set its own thread name with PR_SET_NAME": "reached",
         "read the core scheduling cookie of the parent": "EPERM",
+        "open a file to read": "reached",
+        "open a file to write": "EPERM",
+        "open a file to read and write": "EPERM",
+        "open a file to append": "EPERM",
+        "empty a file on open": "EPERM",
+        "create a file": "EPERM",
+        "create a file with open": "EPERM",
+        "open a file with openat2": "ENOSYS",
+        "make a folder": "EPERM",
+        "rename a file": "EPERM",
+        "link a file": "EPERM",
+        "make a symbolic link": "EPERM",
+        "delete a file": "EPERM",
+        "change the mode of a file": "EPERM",
+        "change the mode of a file that it opened to read": "EPERM",
+        "change the times of a file": "EPERM",
+        "set the attributes of a file that it opened to read": "EPERM",
+        "empty a file by its path": "EPERM",
     }
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["kept.txt"]
+    assert kept.read_text(encoding="utf-8") == "kept"
+    assert kept.stat().st_mode & 0o777 == 0o600
 
 
 def test_a_host_that_is_not_x86_64_runs_no_command():
@@ -336,7 +419,7 @@ def test_each_call_that_acts_on_another_process_has_a_rule_of_the_reader():
     ruled = (
         set(sandbox.PROCESS_TARGETS)
         | set(sandbox.READER_DENIED)
-        | set(sandbox._PROCESS_COMMANDS)
+        | set(sandbox._REFUSED_COMMANDS)
     )
 
     assert {row["target"] for row in rows} <= set(get_args(_Reach))

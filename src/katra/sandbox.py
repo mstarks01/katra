@@ -11,9 +11,12 @@ The row of the parser in :data:`CONFINEMENTS` gives the mode of its filter.
 A ``deny`` filter refuses each system call of its table with the errno of the
 table. It also refuses a ``clone`` that makes a process and not a thread, a
 ``clone`` with a namespace flag, each call of :data:`PROCESS_TARGETS` that
-names another process, a process group or a user, and each ``fcntl``,
-``ioctl`` or ``prctl`` command of :data:`_PROCESS_COMMANDS` that acts on
-another process. :data:`READER_DENIED` is the table of the diagram reader.
+names another process, a process group or a user, each ``fcntl``,
+``ioctl`` or ``prctl`` command of :data:`_REFUSED_COMMANDS`, and each
+``open`` or ``openat`` of :data:`_OPEN_FLAGS` with a flag that writes.
+:data:`READER_DENIED` is the table of the diagram reader.
+It refuses each other call that makes, changes or deletes a file or a
+folder, so the reader opens a file only to read it and writes no file.
 
 An ``allow`` filter lets through only the calls of its table, and refuses
 each other call with ``EPERM``. :data:`DECODER_ALLOWED` is the table of the
@@ -127,6 +130,46 @@ SystemCall = Literal[
     "quotactl_fd",
     "process_mrelease",
     "prctl",
+    "open",
+    "openat",
+    "openat2",
+    "creat",
+    "mkdir",
+    "mkdirat",
+    "mknod",
+    "mknodat",
+    "rename",
+    "renameat",
+    "renameat2",
+    "link",
+    "linkat",
+    "symlink",
+    "symlinkat",
+    "unlink",
+    "unlinkat",
+    "rmdir",
+    "truncate",
+    "ftruncate",
+    "chmod",
+    "fchmod",
+    "fchmodat",
+    "chown",
+    "fchown",
+    "lchown",
+    "fchownat",
+    "utime",
+    "utimes",
+    "futimesat",
+    "utimensat",
+    "setxattr",
+    "lsetxattr",
+    "fsetxattr",
+    "setxattrat",
+    "removexattr",
+    "lremovexattr",
+    "fremovexattr",
+    "removexattrat",
+    "open_by_handle_at",
 ]
 
 #: The x86_64 number of each system call that the filter reads.
@@ -204,15 +247,58 @@ _X86_64: dict[SystemCall, int] = {
     "quotactl_fd": 443,
     "process_mrelease": 448,
     "prctl": 157,
+    "open": 2,
+    "openat": 257,
+    "openat2": 437,
+    "creat": 85,
+    "mkdir": 83,
+    "mkdirat": 258,
+    "mknod": 133,
+    "mknodat": 259,
+    "rename": 82,
+    "renameat": 264,
+    "renameat2": 316,
+    "link": 86,
+    "linkat": 265,
+    "symlink": 88,
+    "symlinkat": 266,
+    "unlink": 87,
+    "unlinkat": 263,
+    "rmdir": 84,
+    "truncate": 76,
+    "ftruncate": 77,
+    "chmod": 90,
+    "fchmod": 91,
+    "fchmodat": 268,
+    "chown": 92,
+    "fchown": 93,
+    "lchown": 94,
+    "fchownat": 260,
+    "utime": 132,
+    "utimes": 235,
+    "futimesat": 261,
+    "utimensat": 280,
+    "setxattr": 188,
+    "lsetxattr": 189,
+    "fsetxattr": 190,
+    "setxattrat": 463,
+    "removexattr": 197,
+    "lremovexattr": 198,
+    "fremovexattr": 199,
+    "removexattrat": 466,
+    "open_by_handle_at": 304,
 }
 
 #: Each system call that the diagram reader never makes, and the errno it
 #: gets: each network socket, each new process, ``io_uring``, ``ptrace``, the
-#: memory of another process, each namespace and mount call, and each call
-#: that can name another process, a process group or a user where the filter
-#: cannot read the name, or where the reader has no use for the call.
-#: ``clone3`` and ``io_uring_setup`` get ``ENOSYS``, so that the C library
-#: and libuv use ``clone`` and plain reads in their place.
+#: memory of another process, each namespace and mount call, each call that
+#: can name another process, a process group or a user where the filter
+#: cannot read the name, or where the reader has no use for the call, and
+#: each call that makes, changes or deletes a file or a folder. ``clone3``,
+#: ``io_uring_setup`` and ``openat2`` get ``ENOSYS``, so that the C library
+#: and libuv use ``clone``, plain reads and ``openat`` in their place. The
+#: filter cannot read the flags of ``openat2``, which are in a struct, and it
+#: reads the flags of ``open`` and ``openat`` through :data:`_OPEN_FLAGS`.
 READER_DENIED: Mapping[SystemCall, int] = {
     "socket": errno.EACCES,
     "socketpair": errno.EACCES,
@@ -250,6 +336,45 @@ READER_DENIED: Mapping[SystemCall, int] = {
     "keyctl": errno.EPERM,
     "quotactl": errno.EPERM,
     "quotactl_fd": errno.EPERM,
+    "openat2": errno.ENOSYS,
+    "fchmodat2": errno.EPERM,
+    "creat": errno.EPERM,
+    "mkdir": errno.EPERM,
+    "mkdirat": errno.EPERM,
+    "mknod": errno.EPERM,
+    "mknodat": errno.EPERM,
+    "rename": errno.EPERM,
+    "renameat": errno.EPERM,
+    "renameat2": errno.EPERM,
+    "link": errno.EPERM,
+    "linkat": errno.EPERM,
+    "symlink": errno.EPERM,
+    "symlinkat": errno.EPERM,
+    "unlink": errno.EPERM,
+    "unlinkat": errno.EPERM,
+    "rmdir": errno.EPERM,
+    "truncate": errno.EPERM,
+    "ftruncate": errno.EPERM,
+    "chmod": errno.EPERM,
+    "fchmod": errno.EPERM,
+    "fchmodat": errno.EPERM,
+    "chown": errno.EPERM,
+    "fchown": errno.EPERM,
+    "lchown": errno.EPERM,
+    "fchownat": errno.EPERM,
+    "utime": errno.EPERM,
+    "utimes": errno.EPERM,
+    "futimesat": errno.EPERM,
+    "utimensat": errno.EPERM,
+    "setxattr": errno.EPERM,
+    "lsetxattr": errno.EPERM,
+    "fsetxattr": errno.EPERM,
+    "setxattrat": errno.EPERM,
+    "removexattr": errno.EPERM,
+    "lremovexattr": errno.EPERM,
+    "fremovexattr": errno.EPERM,
+    "removexattrat": errno.EPERM,
+    "open_by_handle_at": errno.EPERM,
 }
 
 #: Each system call that the image decoder makes, from a trace of the
@@ -346,7 +471,7 @@ class Target(NamedTuple):
 #: it names the parser itself: by its process ID, or by 0 where 0 names the
 #: caller. Each other call that can act on another process is in
 #: :data:`READER_DENIED`, or its commands that act on another process are in
-#: :data:`_PROCESS_COMMANDS`. A call that only reads a fact of another process,
+#: :data:`_REFUSED_COMMANDS`. A call that only reads a fact of another process,
 #: such as ``getpriority``, goes through. The filter reads no thread ID, so a
 #: thread of the parser that names itself by its own thread ID gets ``EPERM``.
 #: ``kill`` with 0 names the process group of the caller, which holds the
@@ -378,20 +503,49 @@ class Commands(NamedTuple):
     refused: tuple[int, ...]
 
 
-#: The commands that act on another process, by the call that takes them.
+#: The commands that a ``deny`` filter refuses, by the call that takes them.
 #: ``fcntl`` ``F_SETOWN``, ``F_SETSIG`` and ``F_SETOWN_EX``, and ``ioctl``
 #: ``FIOSETOWN`` and ``SIOCSPGRP``, set which process gets the signals of a
 #: file, or which signal an ``O_ASYNC`` file sends. ``ioctl`` ``TIOCSPGRP``
 #: sets the process group that gets the signals of a terminal, and
 #: ``TIOCSTI`` puts input in a terminal that another process reads.
 #: ``prctl`` ``PR_SCHED_CORE`` reads or sets the core scheduling cookie of
-#: another process, a thread group or a process group. A ``deny`` filter
-#: refuses each command, and lets through each other command of the call.
-_PROCESS_COMMANDS: dict[SystemCall, Commands] = {
+#: another process, a thread group or a process group. ``ioctl``
+#: ``FS_IOC_SETFLAGS``, ``FS_IOC_FSSETXATTR``, ``FS_IOC_SETVERSION``,
+#: ``FS_IOC_ENABLE_VERITY`` and ``FS_IOC_SET_ENCRYPTION_POLICY`` change a
+#: file or a folder through a descriptor that is open only to read. A
+#: ``deny`` filter refuses each command, and lets through each other command
+#: of the call.
+_REFUSED_COMMANDS: dict[SystemCall, Commands] = {
     "fcntl": Commands(1, (8, 10, 15)),
-    "ioctl": Commands(1, (0x8901, 0x8902, 0x5410, 0x5412)),
+    "ioctl": Commands(
+        1,
+        (
+            0x8901,
+            0x8902,
+            0x5410,
+            0x5412,
+            0x40086602,
+            0x401C5820,
+            0x40087602,
+            0x40806685,
+            0x800C6613,
+        ),
+    ),
     "prctl": Commands(0, (62,)),
 }
+
+#: The index of the flags argument of each call that opens a file by its
+#: path. A ``deny`` filter refuses each open with a flag of
+#: :data:`_WRITE_FLAGS` with ``EPERM``, so the parser opens a file only to
+#: read it. Node's permission model does not check some files that Node and
+#: V8 write, such as a trace log or a heap snapshot. This rule refuses each
+#: such write.
+_OPEN_FLAGS: dict[SystemCall, int] = {"open": 1, "openat": 2}
+
+#: ``O_WRONLY``, ``O_RDWR``, ``O_CREAT``, ``O_TRUNC`` and ``O_APPEND``. An
+#: ``O_TMPFILE`` open also needs ``O_WRONLY`` or ``O_RDWR``.
+_WRITE_FLAGS = os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_TRUNC | os.O_APPEND
 
 #: The ``clone`` flag of a thread, and each namespace flag of ``clone``.
 _CLONE_THREAD = 0x00010000
@@ -501,8 +655,9 @@ def _allowed(allowed: frozenset[SystemCall], exec_fd: int) -> list[bytes]:
 
 
 def _denied(denied: Mapping[SystemCall, int], own_pid: int) -> list[bytes]:
-    """Refuse ``denied``, and each call of :data:`PROCESS_TARGETS` that
-    names a process but ``own_pid``, and let through each other call."""
+    """Refuse ``denied``, each open of :data:`_OPEN_FLAGS` for a write, and
+    each call of :data:`PROCESS_TARGETS` that names a process but
+    ``own_pid``, and let through each other call."""
     ops = []
     for name, code in denied.items():
         ops += [_op(_JUMP_EQUAL, _X86_64[name], 0, 1), _op(_RETURN, _ERRNO | code)]
@@ -514,7 +669,7 @@ def _denied(denied: Mapping[SystemCall, int], own_pid: int) -> list[bytes]:
         _op(_RETURN, _ALLOW),
         _op(_RETURN, _ERRNO | errno.EPERM),
     ]
-    for name, commands in _PROCESS_COMMANDS.items():
+    for name, commands in _REFUSED_COMMANDS.items():
         count = len(commands.refused)
         ops += [
             _op(_JUMP_EQUAL, _X86_64[name], 0, count + 3),
@@ -525,6 +680,14 @@ def _denied(denied: Mapping[SystemCall, int], own_pid: int) -> list[bytes]:
             for index, command in enumerate(commands.refused)
         ]
         ops += [_op(_RETURN, _ALLOW), _op(_RETURN, _ERRNO | errno.EPERM)]
+    for name, argument in _OPEN_FLAGS.items():
+        ops += [
+            _op(_JUMP_EQUAL, _X86_64[name], 0, 4),
+            _op(_LOAD_WORD, _arg(argument)),
+            _op(_JUMP_ANY_BIT, _WRITE_FLAGS, 0, 1),
+            _op(_RETURN, _ERRNO | errno.EPERM),
+            _op(_RETURN, _ALLOW),
+        ]
     for name, target in PROCESS_TARGETS.items():
         block = _target_block(target, own_pid)
         ops += [_op(_JUMP_EQUAL, _X86_64[name], 0, len(block)), *block]

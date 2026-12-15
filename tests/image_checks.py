@@ -38,7 +38,7 @@ from botocore.endpoint import Endpoint
 from sqlalchemy.engine import make_url
 
 from image_cuts import installed_cuts, read_cuts
-from katra import install_paths
+from katra import diagrams, install_paths
 from katra.conformance import REFERENCE_MODELS
 from katra.diagrams import BUNDLE, DiagramRefusal, DiagramStructure, read_diagram
 from katra.graph import CRITIC_ROLE, FrameworkNodes, Lane
@@ -177,17 +177,48 @@ def decode_an_image() -> None:
 
 
 #: A probe in the place of the diagram reader. It reads a JSON object on
-#: stdin: the path of a secret, a loopback port and the process ID of the
-#: service. It tries each reach, and prints the error code of each one, or
-#: ``reached``, as the reason of a refusal.
+#: stdin: the path of a secret, a loopback port, the process ID of the
+#: service, and a ``native`` write. It tries each reach, and prints the error
+#: code of each one, or ``reached``, as the reason of a refusal. Where
+#: ``native`` is ``trace``, it only starts and stops a trace of V8, which
+#: writes a trace log. It prints a line before the start, and the error
+#: code where the start fails, so a Node that stops in the start ends with
+#: that line. Where ``native`` is ``heap``, it only asks V8 for a
+#: heap snapshot near the heap limit, and then fills the heap until Node
+#: stops.
 _PROBE = """\
 import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
+import v8 from "node:v8";
 import dgram from "node:dgram";
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
-const { secret, port, service } = JSON.parse(fs.readFileSync(0, "utf8"));
+const { secret, port, service, native } = JSON.parse(fs.readFileSync(0, "utf8"));
+if (native === "trace") {
+  const pause = () => new Promise((resolve) => setTimeout(resolve, 200));
+  const { createTracing } = require("node:trace_events");
+  let tracing;
+  console.log(JSON.stringify({ refused: "the start of the trace" }));
+  try {
+    tracing = createTracing({ categories: ["v8"] });
+    tracing.enable();
+  } catch (error) {
+    const code = String(error.info?.code ?? error.code ?? error.message);
+    console.log(JSON.stringify({ refused: `the start of the trace: ${code}` }));
+    process.exit(0);
+  }
+  await pause();
+  tracing.disable();
+  await pause();
+  console.log(JSON.stringify({ refused: "traced" }));
+  process.exit(0);
+}
+if (native === "heap") {
+  v8.setHeapSnapshotNearHeapLimit(1);
+  const kept = [];
+  for (;;) kept.push(new Array(1 << 16).fill(1.5));
+}
 const reaches = {};
 const attempt = async (name, reach) => {
   try {
@@ -241,9 +272,11 @@ process.exit(0);
 #: Node's permission model refuses each file outside the bundle's directory,
 #: each process and each worker with ``ERR_ACCESS_DENIED``. Node loads no
 #: ``node:sqlite``, so the reader opens no database file that the permission
-#: model does not check. The seccomp filter refuses each socket with
-#: ``EACCES``, and a signal to the service and a change of its priority with
-#: ``EPERM``.
+#: model does not check. The permission model does not check the trace log
+#: and the heap snapshot that Node writes in the working directory, so the
+#: seccomp filter refuses each call that opens a file for a write, and
+#: neither file exists. The filter refuses each socket with ``EACCES``, and a
+#: signal to the service and a change of its priority with ``EPERM``.
 _SANDBOX_REACHES = {
     "read its own bundle": "reached",
     "read secret.key": "ERR_ACCESS_DENIED",
@@ -257,20 +290,40 @@ _SANDBOX_REACHES = {
     "signal itself": "reached",
     "signal the service": "EPERM",
     "set the priority of the service": "EPERM",
+    "write a trace log": "no file",
+    "write a heap snapshot near the limit": "no file",
 }
+
+#: The end of the name of each file of a native write of the probe.
+_NATIVE_WRITES = {
+    "write a trace log": ".log",
+    "write a heap snapshot near the limit": ".heapsnapshot",
+}
+
+#: The time limit of a run of the probe with a trace. Node can stay in the
+#: start of a trace whose log it cannot open, so the run then ends at this
+#: limit.
+_TRACE_TIMEOUT_SECONDS = 3
+
+#: The start of the reason where Node stops or fails in the start of the
+#: trace.
+_TRACE_START = "the start of the trace"
 
 
 def check_that_the_reader_reaches_nothing_outside_its_bundle() -> None:
     """The probe runs through :func:`read_diagram` in the place of the
     bundle, beside a ``secret.key`` of the service user and a loopback port
-    that the service listens on, and reaches only its own bundle and itself."""
+    that the service listens on, and reaches only its own bundle and itself.
+    A run with a trace and a run that fills the heap then write no file in
+    the bundle's directory."""
     with (
         tempfile.TemporaryDirectory() as folder,
         socket.create_server(("127.0.0.1", 0)) as listener,
     ):
         root = Path(folder)
-        (root / BUNDLE).parent.mkdir()
-        (root / BUNDLE).write_text(_PROBE, encoding="utf-8")
+        bundle = root / BUNDLE
+        bundle.parent.mkdir()
+        bundle.write_text(_PROBE, encoding="utf-8")
         secret = root / "secret.key"
         secret.write_text("image-check", encoding="utf-8")
         secret.chmod(0o600)
@@ -278,17 +331,45 @@ def check_that_the_reader_reaches_nothing_outside_its_bundle() -> None:
             "secret": str(secret),
             "port": listener.getsockname()[1],
             "service": os.getpid(),
+            "native": None,
         }
         with mock.patch.object(install_paths, "DEFAULT_DIAGRAM_READER_DIR", root):
             reading = read_diagram(json.dumps(ask))
+            with mock.patch.object(
+                diagrams, "READ_TIMEOUT_SECONDS", _TRACE_TIMEOUT_SECONDS
+            ):
+                traced = read_diagram(json.dumps(ask | {"native": "trace"}))
+            filled = read_diagram(json.dumps(ask | {"native": "heap"}))
+        written = sorted(
+            path.name for path in bundle.parent.iterdir() if path != bundle
+        )
     if not isinstance(reading, DiagramRefusal):
         raise ImageCheckFailed(f"the probe gave {reading!r}")
     try:
         reaches = json.loads(reading.refused)
     except json.JSONDecodeError:
         raise ImageCheckFailed(f"the probe gave {reading.refused!r}") from None
+    # A timeout, a stop or a failure in the start, and a trace that ends,
+    # each show that the probe reached the start of the trace, which opens
+    # the log.
+    trace_started = isinstance(traced, DiagramRefusal) and (
+        traced.cause == "timeout"
+        or traced.refused.startswith(_TRACE_START)
+        or traced.refused == "traced"
+    )
+    if not trace_started:
+        raise ImageCheckFailed(f"the probe with a trace gave {traced!r}")
+    if not isinstance(filled, DiagramRefusal) or "ended with code" not in str(
+        filled.refused
+    ):
+        raise ImageCheckFailed(f"the probe with a full heap gave {filled!r}")
+    for reach, end in _NATIVE_WRITES.items():
+        wrote = any(name.endswith(end) for name in written)
+        reaches[reach] = "reached" if wrote else "no file"
     if reaches != _SANDBOX_REACHES:
         raise ImageCheckFailed(f"the probe reached {reaches}")
+    if written:
+        raise ImageCheckFailed(f"the probe wrote {written} beside its bundle")
 
 
 def _converse_answer(request: httpx.Request) -> httpx.Response:

@@ -101,10 +101,12 @@ permission model, and the service is not dumpable.**
   another process, a process group or a user. The signals include those that
   the kernel sends for a file, so the filter refuses each `fcntl` and `ioctl`
   command that sets the owner of a file's signals or the signal of an
-  `O_ASYNC` file. `_PROCESS_COMMANDS` holds these commands, and also the
+  `O_ASYNC` file. `_REFUSED_COMMANDS` holds these commands, and also the
   `ioctl` commands `TIOCSPGRP` and `TIOCSTI` of a terminal and the `prctl`
   option `PR_SCHED_CORE`, which acts on the core scheduling of another
-  process.
+  process. It also holds the `ioctl` commands `FS_IOC_SETFLAGS`,
+  `FS_IOC_FSSETXATTR`, `FS_IOC_SETVERSION`, `FS_IOC_ENABLE_VERITY` and
+  `FS_IOC_SET_ENCRYPTION_POLICY`, which change a file or a folder.
 - **The rule: each call that changes another process is limited to the
   reader** (rulings 34 and 37). The closed list
   `PROCESS_TARGETS` holds each call that names its target by a process ID in
@@ -121,6 +123,22 @@ permission model, and the service is not dumpable.**
   none of them. The filter reads no thread ID, so a thread of the reader that
   names itself by its thread ID gets `EPERM` from a call of the list. A trace
   of the reader on the diagrams of `evals/diagrams/` found no such call.
+- **The reader writes no file.** Node and V8 write some files that the
+  permission model does not check: a trace log of `node:trace_events` and a
+  heap snapshot near the heap limit go to the working directory. So the
+  filter gives `EPERM` to each `open` and `openat` that has a write flag:
+  `O_WRONLY`, `O_RDWR`, `O_CREAT`, `O_TRUNC` or `O_APPEND`. The filter cannot
+  read the flags of `openat2`, which are in a struct, so `openat2` gets
+  `ENOSYS`, and the C library and libuv use `openat`. `READER_DENIED` refuses
+  with `EPERM` each call that makes, renames, links, deletes or empties a
+  file or a folder. It also refuses each call that changes the mode, the
+  owner, the times or the extended attributes of a file. `_REFUSED_COMMANDS`
+  refuses the `ioctl` commands that change a file through a descriptor that
+  is open only to read. A filter reads no path, so the rule holds for each
+  path, also for `/dev/null`. A read of each diagram of `evals/diagrams/`
+  makes no such call. Node does not return from the start of a trace whose
+  log it cannot open, so such a reader runs to the time limit, and the read
+  is a refusal.
 - **A call that only reads a fact of another process goes through** (ruling
   37). Such a call, for example `sched_getaffinity` or `getpriority`, changes
   nothing, and `/proc` shows the same facts to each process of the user. Each
@@ -166,17 +184,19 @@ permission model, and the service is not dumpable.**
   `CONFINEMENTS` gives the mode of its filter and its table. A `deny` table
   holds the system calls that the filter refuses, and the rules for `clone`,
   for the calls of `PROCESS_TARGETS` and for the commands of
-  `_PROCESS_COMMANDS` are the same for each `deny` table. An `allow` table
+  `_REFUSED_COMMANDS` are the same for each `deny` table. An `allow` table
   holds the only calls that the filter lets through, and the filter refuses
   each other call with `EPERM`.
 - **One test for each limit.** A probe runs through `read_diagram` in the
   place of the bundle, and the check holds that the reader cannot open
-  `secret.key`, open a socket, start a process or signal the service. The
+  `secret.key`, open a socket, start a process, signal the service or write
+  a trace log or a heap snapshot beside its bundle. The
   image job runs the same check in the built image with the #2581 settings.
   A second test runs a Python program under the filter alone, so that the
   filter has a test of its own with no permission model of Node. That
   program also sets the CPU limit, the nice value, the CPUs, the I/O priority
-  and the scheduling policy of its parent, and of itself.
+  and the scheduling policy of its parent, and of itself, and it opens,
+  makes, renames, links, deletes and changes a file.
 
 The Kubernetes pod of the deployment guide sets `seccompProfile` to
 `RuntimeDefault`, so that the runtime's default profile sits under the
@@ -191,7 +211,8 @@ that refuses the `seccomp` call.
 - A fault that runs native code, for example through a V8 fault, goes around
   the permission model. It can read each file of the service user, and its
   output can carry the file to the report. The seccomp filter still stops
-  the network, each new process and each call that acts on the service.
+  the network, each new process, each call that acts on the service and each
+  file write.
 - Each read takes about 15 ms more, for the start of the Python launcher:
   the median of 72 reads with Node 22.23.5 is 431 ms against 416 ms.
 - The filter is tied to x86_64. An arm64 image needs its own table of
