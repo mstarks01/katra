@@ -101,10 +101,11 @@ permission model, and the service is not dumpable.**
   another process, a process group or a user. The signals include those that
   the kernel sends for a file, so the filter refuses each `fcntl` and `ioctl`
   command that sets the owner of a file's signals or the signal of an
-  `O_ASYNC` file. `_PROCESS_COMMANDS` holds these commands, and also the
+  `O_ASYNC` file. `_REFUSED_COMMANDS` holds these commands, and also the
   `ioctl` commands `TIOCSPGRP` and `TIOCSTI` of a terminal and the `prctl`
   option `PR_SCHED_CORE`, which acts on the core scheduling of another
-  process.
+  process. It also holds the `ioctl` commands `FS_IOC_SETFLAGS` and
+  `FS_IOC_FSSETXATTR`, which change the attributes of a file.
 - **The rule: each call that changes another process is limited to the
   reader** (rulings 34 and 37). The closed list
   `PROCESS_TARGETS` holds each call that names its target by a process ID in
@@ -124,13 +125,14 @@ permission model, and the service is not dumpable.**
 - **The reader writes no file.** Node and V8 write some files that the
   permission model does not check: a trace log of `node:trace_events` and a
   heap snapshot near the heap limit go to the working directory. So the
-  filter refuses each `open` and `openat` with `O_WRONLY`, `O_RDWR`,
-  `O_CREAT`, `O_TRUNC` or `O_APPEND` with `EPERM`. The filter cannot read the
-  flags of `openat2`, which are in a struct, so `openat2` gets `ENOSYS`, and
-  the C library and libuv use `openat`. `READER_DENIED` refuses each call
-  that makes, renames, links, deletes or empties a file or a folder, or that
-  changes the mode, the owner, the times or the extended attributes of a
-  file, with `EPERM`. A filter reads no path, so the rule holds for each
+  filter gives `EPERM` to each `open` and `openat` that has a write flag:
+  `O_WRONLY`, `O_RDWR`, `O_CREAT`, `O_TRUNC` or `O_APPEND`. The filter cannot
+  read the flags of `openat2`, which are in a struct, so `openat2` gets
+  `ENOSYS`, and the C library and libuv use `openat`. `READER_DENIED` refuses
+  with `EPERM` each call that makes, renames, links, deletes or empties a
+  file or a folder. It also refuses each call that changes the mode, the
+  owner, the times or the extended attributes of a file. `_REFUSED_COMMANDS`
+  refuses the `ioctl` commands that change the attributes of a file. A filter reads no path, so the rule holds for each
   path, also for `/dev/null`. A read of each diagram of `evals/diagrams/`
   makes no such call. Node does not return from the start of a trace whose
   log it cannot open, so such a reader runs to the time limit, and the read
@@ -180,7 +182,7 @@ permission model, and the service is not dumpable.**
   `CONFINEMENTS` gives the mode of its filter and its table. A `deny` table
   holds the system calls that the filter refuses, and the rules for `clone`,
   for the calls of `PROCESS_TARGETS` and for the commands of
-  `_PROCESS_COMMANDS` are the same for each `deny` table. An `allow` table
+  `_REFUSED_COMMANDS` are the same for each `deny` table. An `allow` table
   holds the only calls that the filter lets through, and the filter refuses
   each other call with `EPERM`.
 - **One test for each limit.** A probe runs through `read_diagram` in the

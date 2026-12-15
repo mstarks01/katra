@@ -12,8 +12,7 @@ A ``deny`` filter refuses each system call of its table with the errno of the
 table. It also refuses a ``clone`` that makes a process and not a thread, a
 ``clone`` with a namespace flag, each call of :data:`PROCESS_TARGETS` that
 names another process, a process group or a user, each ``fcntl``,
-``ioctl`` or ``prctl`` command of :data:`_PROCESS_COMMANDS` that acts on
-another process, and each ``open`` or ``openat`` of :data:`_OPEN_FLAGS` with
+``ioctl`` or ``prctl`` command of :data:`_REFUSED_COMMANDS`, and each ``open`` or ``openat`` of :data:`_OPEN_FLAGS` with
 a flag that writes. :data:`READER_DENIED` is the table of the diagram reader.
 It refuses each other call that makes, changes or deletes a file or a
 folder, so the reader opens a file only to read it and writes no file.
@@ -471,7 +470,7 @@ class Target(NamedTuple):
 #: it names the parser itself: by its process ID, or by 0 where 0 names the
 #: caller. Each other call that can act on another process is in
 #: :data:`READER_DENIED`, or its commands that act on another process are in
-#: :data:`_PROCESS_COMMANDS`. A call that only reads a fact of another process,
+#: :data:`_REFUSED_COMMANDS`. A call that only reads a fact of another process,
 #: such as ``getpriority``, goes through. The filter reads no thread ID, so a
 #: thread of the parser that names itself by its own thread ID gets ``EPERM``.
 #: ``kill`` with 0 names the process group of the caller, which holds the
@@ -503,27 +502,29 @@ class Commands(NamedTuple):
     refused: tuple[int, ...]
 
 
-#: The commands that act on another process, by the call that takes them.
+#: The commands that a ``deny`` filter refuses, by the call that takes them.
 #: ``fcntl`` ``F_SETOWN``, ``F_SETSIG`` and ``F_SETOWN_EX``, and ``ioctl``
 #: ``FIOSETOWN`` and ``SIOCSPGRP``, set which process gets the signals of a
 #: file, or which signal an ``O_ASYNC`` file sends. ``ioctl`` ``TIOCSPGRP``
 #: sets the process group that gets the signals of a terminal, and
 #: ``TIOCSTI`` puts input in a terminal that another process reads.
 #: ``prctl`` ``PR_SCHED_CORE`` reads or sets the core scheduling cookie of
-#: another process, a thread group or a process group. A ``deny`` filter
+#: another process, a thread group or a process group. ``ioctl``
+#: ``FS_IOC_SETFLAGS`` and ``FS_IOC_FSSETXATTR`` change the attributes of a
+#: file through a descriptor that is open only to read. A ``deny`` filter
 #: refuses each command, and lets through each other command of the call.
-_PROCESS_COMMANDS: dict[SystemCall, Commands] = {
+_REFUSED_COMMANDS: dict[SystemCall, Commands] = {
     "fcntl": Commands(1, (8, 10, 15)),
-    "ioctl": Commands(1, (0x8901, 0x8902, 0x5410, 0x5412)),
+    "ioctl": Commands(1, (0x8901, 0x8902, 0x5410, 0x5412, 0x40086602, 0x401C5820)),
     "prctl": Commands(0, (62,)),
 }
 
 #: The index of the flags argument of each call that opens a file by its
 #: path. A ``deny`` filter refuses each open with a flag of
 #: :data:`_WRITE_FLAGS` with ``EPERM``, so the parser opens a file only to
-#: read it. Node's permission model does not check each file that Node and
-#: V8 write, such as a trace log or a heap snapshot, and this rule refuses
-#: each such write.
+#: read it. Node's permission model does not check some files that Node and
+#: V8 write, such as a trace log or a heap snapshot. This rule refuses each
+#: such write.
 _OPEN_FLAGS: dict[SystemCall, int] = {"open": 1, "openat": 2}
 
 #: ``O_WRONLY``, ``O_RDWR``, ``O_CREAT``, ``O_TRUNC`` and ``O_APPEND``. An
@@ -652,7 +653,7 @@ def _denied(denied: Mapping[SystemCall, int], own_pid: int) -> list[bytes]:
         _op(_RETURN, _ALLOW),
         _op(_RETURN, _ERRNO | errno.EPERM),
     ]
-    for name, commands in _PROCESS_COMMANDS.items():
+    for name, commands in _REFUSED_COMMANDS.items():
         count = len(commands.refused)
         ops += [
             _op(_JUMP_EQUAL, _X86_64[name], 0, count + 3),

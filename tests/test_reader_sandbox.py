@@ -213,6 +213,12 @@ attempt(
     lambda: read_by_descriptor(lambda fd: os.fchmod(fd, 0o644)),
 )
 attempt("change the times of a file", lambda: os.utime(kept))
+attempt(
+    "set the attributes of a file that it opened to read",
+    lambda: read_by_descriptor(
+        lambda fd: fcntl.ioctl(fd, 0x40086602, struct.pack("l", 0x40))
+    ),
+)
 attempt("empty a file by its path", lambda: os.truncate(kept, 0))
 print(json.dumps(reaches))
 """
@@ -311,6 +317,7 @@ def test_the_filter_refuses_each_socket_process_namespace_signal_and_write(
         "change the mode of a file": "EPERM",
         "change the mode of a file that it opened to read": "EPERM",
         "change the times of a file": "EPERM",
+        "set the attributes of a file that it opened to read": "EPERM",
         "empty a file by its path": "EPERM",
     }
     assert sorted(path.name for path in tmp_path.iterdir()) == ["kept.txt"]
@@ -412,7 +419,7 @@ def test_each_call_that_acts_on_another_process_has_a_rule_of_the_reader():
     ruled = (
         set(sandbox.PROCESS_TARGETS)
         | set(sandbox.READER_DENIED)
-        | set(sandbox._PROCESS_COMMANDS)
+        | set(sandbox._REFUSED_COMMANDS)
     )
 
     assert {row["target"] for row in rows} <= set(get_args(_Reach))

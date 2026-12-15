@@ -291,7 +291,8 @@ _NATIVE_WRITES = {
 
 #: The time limit of a run of the probe with a trace. Node does not return
 #: from the start of a trace whose log it cannot open, so the run ends at
-#: this limit.
+#: this limit, and the refusal of a timeout shows that the probe reached
+#: that start.
 _TRACE_TIMEOUT_SECONDS = 3
 
 
@@ -334,7 +335,7 @@ def check_that_the_reader_reaches_nothing_outside_its_bundle() -> None:
         reaches = json.loads(reading.refused)
     except json.JSONDecodeError:
         raise ImageCheckFailed(f"the probe gave {reading.refused!r}") from None
-    if not isinstance(traced, DiagramRefusal):
+    if not isinstance(traced, DiagramRefusal) or traced.cause != "timeout":
         raise ImageCheckFailed(f"the probe with a trace gave {traced!r}")
     if not isinstance(filled, DiagramRefusal) or "ended with code" not in str(
         filled.refused
