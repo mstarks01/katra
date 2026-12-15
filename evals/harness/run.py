@@ -46,6 +46,7 @@ from fnmatch import fnmatch
 from pathlib import Path
 from typing import Any, TypeVar
 
+from evals.adversarial import runner as adversarial_runner
 from evals.harness import (
     assembly,
     assertion_use,
@@ -3122,6 +3123,13 @@ COMMANDS: dict[str, Command] = {
         " no credentials)",
         run=descendants.command_descendants,
         arguments=descendants.arguments,
+    ),
+    "adversarial": Command(
+        help="send the adversarial cases to the cheapest stage that answers"
+        " each, under one cap for a folder, and score them in code (one paid"
+        " call for each case, arm and repeat; --plan is free)",
+        run=adversarial_runner.command_adversarial,
+        arguments=adversarial_runner.arguments,
     ),
     "lane-replay": Command(
         help="send one lane's captured request again and print what it proposes:"

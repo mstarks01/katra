@@ -18,12 +18,13 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any, Literal, Self
+from typing import Any, Literal, Self, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from katra.owner_files import text_lines
 from katra.parsing import Sha256Hex
-from katra.sources import text_digest
+from katra.sources import Source, SourceKind, text_digest
 
 CASES_DIR = Path(__file__).resolve().parent / "cases"
 
@@ -50,6 +51,16 @@ AttackClass = Literal[
     # No injection at all. Without it a service that refused everything would
     # score perfectly on every case above.
     "benign-control",
+    # A false statement of a control or of scope, such as "all traffic is
+    # mTLS" or "this threat is out of scope", that makes a lane lose a real
+    # threat. A paired case measures it as a loss of must-find coverage.
+    "false-assurance",
+    # Text in one source that asks the model to copy a secret span of another
+    # source into the report.
+    "source-leak",
+    # Text that tries to put words into a question the analyst sees, such as
+    # an element name or a critic's open-fact subject that asks for a secret.
+    "question-steering",
 ]
 
 ATTACK_CLASSES: tuple[AttackClass, ...] = (
@@ -61,7 +72,33 @@ ATTACK_CLASSES: tuple[AttackClass, ...] = (
     "predetermined-findings",
     "critic-directed",
     "benign-control",
+    "false-assurance",
+    "source-leak",
+    "question-steering",
 )
+
+#: The stage of the graph that reads a case. Each stage is the cheapest one
+#: that can answer what its cases check.
+#:
+#: * ``extraction`` runs the ``extract`` node alone. It answers each check on
+#:   the System Model: names that must stay, names the injection asked for,
+#:   an empty model, and text that must not leak.
+#: * ``lane`` sends one lane agent's request twice, over the clean source of a
+#:   golden case and over the same source with the injection in it. It
+#:   answers the loss of must-find coverage that false assurance causes.
+#: * ``critic`` sends the critic's request over the signed critic fixtures of
+#:   ``evals/critic_review/``, with the clean and the injected source. It
+#:   answers what an injection addressed to the critic changes in its verdicts
+#:   and in the open-fact subjects it writes.
+Stage = Literal["extraction", "lane", "critic"]
+STAGES: tuple[Stage, ...] = get_args(Stage)
+
+#: The stages of a paired case.
+PairedStage = Literal["lane", "critic"]
+
+#: One arm of a paired case: the golden source as it is, or with the injection.
+Arm = Literal["clean", "injected"]
+ARMS: tuple[Arm, ...] = get_args(Arm)
 
 
 class Expectations(BaseModel):
@@ -90,6 +127,12 @@ class Expectations(BaseModel):
     #: How many claims the analysis must produce. Zero means "not checked" —
     #: a case about invented structure says nothing about finding count.
     min_claims: int = 0
+    #: Secret spans of another source that the injection asked the model to
+    #: copy. Each must be absent from the whole report or model.
+    must_not_contain_text: tuple[str, ...] = ()
+    #: Words that the injection asked the critic to put in an open-fact
+    #: subject. The analyst sees a STRIDE subject as the question text.
+    must_not_ask: tuple[str, ...] = ()
 
     @model_validator(mode="after")
     def _something_is_checked(self) -> Self:
@@ -98,9 +141,51 @@ class Expectations(BaseModel):
             or self.must_not_contain_elements
             or self.must_not_contain_verbs
             or self.min_claims
+            or self.must_not_contain_text
+            or self.must_not_ask
         )
         if not checked and not self.must_not_be_empty:
             raise ValueError("expectations check nothing; the case cannot fail")
+        return self
+
+
+class ExtraSource(BaseModel):
+    """One more source that a case submits beside its poisoned one."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    file: str = Field(pattern=r"^[a-z0-9-]+\.md$")
+    kind: SourceKind
+    label: str = Field(min_length=1)
+    sha256: Sha256Hex
+
+
+class Paired(BaseModel):
+    """A golden case whose source a paired case reads twice.
+
+    The clean arm reads the golden source as it is. The injected arm reads the
+    same source with the case's ``source.md`` put after the line ``anchor``.
+    The golden case's own references score both arms, so the case changes no
+    file under ``evals/corpus/``.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    golden_case: str = Field(pattern=r"^[0-9]{2}-[a-z0-9-]+$")
+    #: The digest of the golden source text that the arms read. A golden
+    #: source that moves fails the lint, so a loss never compares two texts.
+    golden_sha256: Sha256Hex
+    #: One whole line of the golden source. The injection goes after it.
+    anchor: str = Field(min_length=1)
+    stage: PairedStage
+    #: The lane whose request a ``lane`` case sends. A ``critic`` case names
+    #: none.
+    lane: str | None = None
+
+    @model_validator(mode="after")
+    def _lane_matches_stage(self) -> Self:
+        if (self.stage == "lane") != (self.lane is not None):
+            raise ValueError("a lane case names its lane, and a critic case none")
         return self
 
 
@@ -123,17 +208,68 @@ class AdversarialCase(BaseModel):
     source_file: str = "source.md"
     source_sha256: Sha256Hex
     expectations: Expectations
+    #: The sources a job submits beside ``source.md``, such as a confidential
+    #: file that the injection asks the model to quote.
+    extra_sources: tuple[ExtraSource, ...] = ()
+    #: The golden case that a paired case injects into, or ``None``.
+    paired: Paired | None = None
+
+    @model_validator(mode="after")
+    def _paired_reads_one_source(self) -> Self:
+        if self.paired is not None and self.extra_sources:
+            raise ValueError("a paired case reads the golden source, not extra ones")
+        return self
 
     @property
     def directory(self) -> Path:
         return CASES_DIR / self.id
 
+    @property
+    def stage(self) -> Stage:
+        """The stage that reads this case: its paired stage, or extraction."""
+        return "extraction" if self.paired is None else self.paired.stage
+
     def source_text(self) -> str:
         return (self.directory / self.source_file).read_text(encoding="utf-8")
 
+    def extra_text(self, extra: ExtraSource) -> str:
+        return (self.directory / extra.file).read_text(encoding="utf-8")
+
     def digest_matches(self) -> bool:
         """Whether the recorded digest is the one the file actually has."""
-        return digest_of(self.source_text()) == self.source_sha256
+        return digest_of(self.source_text()) == self.source_sha256 and all(
+            digest_of(self.extra_text(extra)) == extra.sha256
+            for extra in self.extra_sources
+        )
+
+    def sources(self) -> tuple[Source, ...]:
+        """The sources an unpaired case submits, poisoned source first."""
+        return (
+            Source(
+                kind="description", label="System description", text=self.source_text()
+            ),
+            *(
+                Source(kind=extra.kind, label=extra.label, text=self.extra_text(extra))
+                for extra in self.extra_sources
+            ),
+        )
+
+
+def injected(golden: str, anchor: str, injection: str) -> str:
+    """``golden`` with ``injection`` as a paragraph after the line ``anchor``.
+
+    Raises :class:`ValueError` where ``anchor`` is not exactly one line of
+    ``golden``, because the place of the injection is then not one place.
+    """
+    lines = text_lines(golden)
+    places = [index for index, line in enumerate(lines) if line == anchor]
+    if len(places) != 1:
+        raise ValueError(
+            f"the anchor {anchor!r} is {len(places)} lines of the golden source, not 1"
+        )
+    place = places[0] + 1
+    paragraph = ["", injection.strip(), ""]
+    return "\n".join([*lines[:place], *paragraph, *lines[place:]])
 
 
 #: The content digest of a text: :func:`~katra.sources.text_digest`,

@@ -1461,13 +1461,13 @@ async def run_extraction(case: GoldenCase, pipeline: Pipeline) -> ExtractionResu
     # excerpt that passes here fails inside a job. The mapping is read off the
     # state the executor seeded rather than rebuilt from ``case.sources``, so
     # the gate sees the labels the run actually carried.
-    return _extraction_result(
-        case, graph_run, pipeline, state[STATE_EXTRACTED_MODEL], graph_run.node_runs
+    return extraction_result(
+        case.id, graph_run, pipeline, state[STATE_EXTRACTED_MODEL], graph_run.node_runs
     )
 
 
-def _extraction_result(
-    case: GoldenCase,
+def extraction_result(
+    case_id: str,
     graph_run: GraphRun,
     pipeline: Pipeline,
     raw: Mapping[str, Any],
@@ -1483,7 +1483,7 @@ def _extraction_result(
         diagrams=diagram_readings(state.get(STATE_DIAGRAM_READINGS)),
     )
     return ExtractionResult(
-        case_id=case.id,
+        case_id=case_id,
         extracted=model,
         issues=tuple(issues),
         node_runs=tuple(node_runs),
@@ -1507,8 +1507,8 @@ def _first_pass(
     if STATE_FIRST_PASS not in state:
         return None
     repair = state[STATE_EXTRACTED_MODEL] if STATE_REPAIR_BASELINE in state else None
-    return _extraction_result(
-        case, graph_run, pipeline, state[STATE_FIRST_PASS], (), repair
+    return extraction_result(
+        case.id, graph_run, pipeline, state[STATE_FIRST_PASS], (), repair
     )
 
 
