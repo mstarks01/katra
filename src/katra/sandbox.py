@@ -12,8 +12,9 @@ A ``deny`` filter refuses each system call of its table with the errno of the
 table. It also refuses a ``clone`` that makes a process and not a thread, a
 ``clone`` with a namespace flag, each call of :data:`PROCESS_TARGETS` that
 names another process, a process group or a user, each ``fcntl``,
-``ioctl`` or ``prctl`` command of :data:`_REFUSED_COMMANDS`, and each ``open`` or ``openat`` of :data:`_OPEN_FLAGS` with
-a flag that writes. :data:`READER_DENIED` is the table of the diagram reader.
+``ioctl`` or ``prctl`` command of :data:`_REFUSED_COMMANDS`, and each
+``open`` or ``openat`` of :data:`_OPEN_FLAGS` with a flag that writes.
+:data:`READER_DENIED` is the table of the diagram reader.
 It refuses each other call that makes, changes or deletes a file or a
 folder, so the reader opens a file only to read it and writes no file.
 
@@ -510,12 +511,27 @@ class Commands(NamedTuple):
 #: ``TIOCSTI`` puts input in a terminal that another process reads.
 #: ``prctl`` ``PR_SCHED_CORE`` reads or sets the core scheduling cookie of
 #: another process, a thread group or a process group. ``ioctl``
-#: ``FS_IOC_SETFLAGS`` and ``FS_IOC_FSSETXATTR`` change the attributes of a
-#: file through a descriptor that is open only to read. A ``deny`` filter
-#: refuses each command, and lets through each other command of the call.
+#: ``FS_IOC_SETFLAGS``, ``FS_IOC_FSSETXATTR``, ``FS_IOC_SETVERSION``,
+#: ``FS_IOC_ENABLE_VERITY`` and ``FS_IOC_SET_ENCRYPTION_POLICY`` change a
+#: file or a folder through a descriptor that is open only to read. A
+#: ``deny`` filter refuses each command, and lets through each other command
+#: of the call.
 _REFUSED_COMMANDS: dict[SystemCall, Commands] = {
     "fcntl": Commands(1, (8, 10, 15)),
-    "ioctl": Commands(1, (0x8901, 0x8902, 0x5410, 0x5412, 0x40086602, 0x401C5820)),
+    "ioctl": Commands(
+        1,
+        (
+            0x8901,
+            0x8902,
+            0x5410,
+            0x5412,
+            0x40086602,
+            0x401C5820,
+            0x40087602,
+            0x40806685,
+            0x800C6613,
+        ),
+    ),
     "prctl": Commands(0, (62,)),
 }
 

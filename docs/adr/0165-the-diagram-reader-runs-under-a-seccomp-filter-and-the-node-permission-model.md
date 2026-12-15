@@ -104,8 +104,9 @@ permission model, and the service is not dumpable.**
   `O_ASYNC` file. `_REFUSED_COMMANDS` holds these commands, and also the
   `ioctl` commands `TIOCSPGRP` and `TIOCSTI` of a terminal and the `prctl`
   option `PR_SCHED_CORE`, which acts on the core scheduling of another
-  process. It also holds the `ioctl` commands `FS_IOC_SETFLAGS` and
-  `FS_IOC_FSSETXATTR`, which change the attributes of a file.
+  process. It also holds the `ioctl` commands `FS_IOC_SETFLAGS`,
+  `FS_IOC_FSSETXATTR`, `FS_IOC_SETVERSION`, `FS_IOC_ENABLE_VERITY` and
+  `FS_IOC_SET_ENCRYPTION_POLICY`, which change a file or a folder.
 - **The rule: each call that changes another process is limited to the
   reader** (rulings 34 and 37). The closed list
   `PROCESS_TARGETS` holds each call that names its target by a process ID in
@@ -132,7 +133,8 @@ permission model, and the service is not dumpable.**
   with `EPERM` each call that makes, renames, links, deletes or empties a
   file or a folder. It also refuses each call that changes the mode, the
   owner, the times or the extended attributes of a file. `_REFUSED_COMMANDS`
-  refuses the `ioctl` commands that change the attributes of a file. A filter reads no path, so the rule holds for each
+  refuses the `ioctl` commands that change a file through a descriptor that
+  is open only to read. A filter reads no path, so the rule holds for each
   path, also for `/dev/null`. A read of each diagram of `evals/diagrams/`
   makes no such call. Node does not return from the start of a trace whose
   log it cannot open, so such a reader runs to the time limit, and the read
