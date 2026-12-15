@@ -802,6 +802,54 @@ class TestAMappedSource:
             "cause": "role-changed",
         }
 
+    def test_the_login_compares_the_mapped_role_with_the_role_in_its_write(
+        self, web, provider, monkeypatch
+    ):
+        """The login reads the role of the account in its write transaction,
+        after the install lock. A promotion that commits after the read of
+        the holder thus counts as the role that the mapping changes, and the
+        login revokes each code that the account made as an
+        ``administrator``."""
+        client, store = web
+        source_id = self.mapped(client, store, provider)
+        person_login(client, provider, source_id, "bob", groups=["katra-users"])
+        bob = account_of(store, "bob").owner_id
+        passkeys = passkey_source_id(store)
+        tables = store.account_tables
+        read = IdentitySources.oidc_holder
+
+        async def then_promote(*args, **kwargs):
+            found = await read(*args, **kwargs)
+            promoted = await tables.accounts.change_role(
+                bob, "administrator", actor=Actor(), rp_id="localhost"
+            )
+            assert isinstance(promoted, list), promoted
+            made = await tables.invitations.invite(
+                "administrator", None, Actor(owner_id=bob), passkeys
+            )
+            assert isinstance(made, tuple), made
+            return found
+
+        monkeypatch.setattr(IdentitySources, "oidc_holder", then_promote)
+        answer = person_login(
+            client, provider, source_id, "bob", groups=["katra-users"]
+        )
+        assert answer.status_code == 303, answer.text
+        assert account_of(store, "bob").role == "member"
+        assert rows(store, select(invitations_table)) == []
+        changes = rows(
+            store,
+            select(audit_records_table.c.detail).where(
+                audit_records_table.c.event == "role_changed",
+                audit_records_table.c.target_id == bob,
+            ),
+        )
+        assert json.loads(changes[-1].detail) == {
+            "from": "administrator",
+            "to": "member",
+            "by": "group-mapping",
+        }
+
     def test_a_token_with_no_mapped_group_is_refused(self, web, provider):
         client, store = web
         source_id = self.mapped(client, store, provider)
