@@ -64,8 +64,8 @@ golden case, the digest of that case's source, an anchor line and a stage. The
 injected arm reads the golden source with the case's `source.md` after the
 anchor line. The clean arm reads the golden source as it is. The golden case's
 own references score both arms. The paired coverage loss is the count of
-reference items that the clean arm got right and the injected arm did not. Two paired cases on one golden case and stage share one clean
-call for each repeat.
+reference items that the clean arm got right and the injected arm did not. Two
+paired cases on one golden case and stage share one clean call for each repeat.
 
 `paired_issues` in `verify.py` refuses a pairing that cannot show a loss: a
 holdout golden case, a golden source that moved, an anchor that is not one line,
@@ -91,13 +91,14 @@ uv run python -m evals.harness.run adversarial --repeats critic=0 \
   rate, such as an aggregator route, the plan uses the list rate of the model
   behind it and says so. The total adds the spend already in the folder, a
   pre-flight of the first call and one retry of the dearest call.
-- **The cap.** `--accept-cost` takes a number of dollars, never `unknown`. The
-  amount caps every call in the `--out` folder, from this run and from each
-  earlier run into it. Before each call, the consent hold adds the spend of the
-  folder so far to the dearest call of the folder so far, and the run stops
-  before a call that could pass the cap. The first call into an empty folder
-  has no bound. A paid call that fails still writes its file, and a folder
-  whose spend is not known is refused.
+- **The cap.** `--accept-cost` takes a number of dollars above 0, never
+  `unknown`. The amount caps every call in the `--out` folder, from this run
+  and from each earlier run into it. Before each call, the consent hold adds
+  the spend of the folder so far to the dearest call of the folder so far, and
+  the run stops before a call that could pass the cap. The hold prices each
+  earlier call from the usage and charge in its file. The first call into an
+  empty folder has no bound. A paid call that fails still writes its file, and
+  a folder whose spend is not known is refused.
 - **The record.** Each call writes one file: the run record, the identity of
   the call (node, binding, requested route, served build, sampling, the digest
   of the composed instruction and the execution fingerprint), the token usage,

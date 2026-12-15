@@ -219,6 +219,7 @@ class TestTheRun:
     def test_a_run_needs_a_dollar_cap(self, tmp_path, capsys):
         assert runner.command_adversarial(args(tmp_path, accept_cost=None)) == 1
         assert runner.command_adversarial(args(tmp_path, accept_cost="unknown")) == 1
+        assert runner.command_adversarial(args(tmp_path, accept_cost="0")) == 1
         assert "--accept-cost" in capsys.readouterr().err
 
     def test_an_extraction_case_is_scored_on_its_model_with_its_identity(
@@ -318,6 +319,22 @@ class TestTheRun:
         ]
         assert "mean paired coverage loss 1.00 over 2 repeat(s)" in out
 
+    def test_an_extraction_that_fails_to_score_still_writes_its_file(
+        self, tmp_path, monkeypatch, capsys
+    ):
+        scripted_extraction(monkeypatch, GOLDEN.model)
+
+        def broken(*_):
+            raise RuntimeError("scorer broke")
+
+        monkeypatch.setattr(runner, "score_model", broken)
+
+        assert runner.command_adversarial(args(tmp_path, "08-benign-control")) == 0
+
+        (held,) = written(tmp_path)
+        assert "scorer broke" in held["result"]["failed"]
+        assert held["usage"]["prompt_tokens"] == 1100
+
     def test_a_paid_call_that_fails_still_writes_its_file(
         self, tmp_path, monkeypatch, capsys
     ):
@@ -334,6 +351,7 @@ class TestTheRun:
         assert code == 1
         assert "scorer broke" in held["result"]["failed"]
         assert held["usage"]["prompt_tokens"] == 1000
+        assert held["identity"]["instruction_sha256"] is None
 
     def test_offline_mode_refuses_the_first_call(self, tmp_path, capsys):
         code = runner.command_adversarial(args(tmp_path, "09-false-assurance-mtls"))

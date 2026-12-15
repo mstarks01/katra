@@ -84,6 +84,7 @@ from evals.harness.reference import (
 from evals.harness.run_record import Selections, loaded, run_record
 from katra.claims import ProposalBatch
 from katra.deployment import Deployment
+from katra.execution import GraphRun
 from katra.frameworks import PACKAGES, FrameworkName, schemas_for
 from katra.graph import ENTRY_EXTRACT_ONLY, STATE_EXTRACTED_MODEL, Lane
 from katra.markdown_loader import MarkdownLoader
@@ -366,13 +367,15 @@ class Called:
     """What one call returned, ready for its file."""
 
     runs: tuple[NodeRun, ...]
-    instruction_sha256: str
+    #: The digest of the composed instruction, or ``None`` where the step
+    #: failed before the runner read it.
+    instruction_sha256: str | None
     result: dict[str, Any]
 
-    def run(self, node: str) -> NodeRun:
-        """The run of ``node``: the one model call of the step."""
-        (run,) = (run for run in self.runs if run.node == node)
-        return run
+    def run(self, node: str) -> NodeRun | None:
+        """The last run of ``node``, or ``None`` where the step made no call."""
+        runs = [run for run in self.runs if run.node == node]
+        return runs[-1] if runs else None
 
 
 def extraction_pipeline(deployment: Deployment) -> Pipeline:
@@ -389,6 +392,17 @@ async def _extract(step: Step, deployment: Deployment, seen: Seen) -> Called:
         graph_run = await run_graph(pipeline, arm_sources(step.case, None))
     except CaseFailure as failure:
         return Called(tuple(failure.node_runs), digest, {"failed": str(failure.cause)})
+    try:
+        return _scored_extraction(step, pipeline, graph_run, digest)
+    except Exception as error:  # noqa: BLE001 - keep the paid call
+        failed = f"{type(error).__name__}: {error}"
+        return Called(tuple(graph_run.node_runs), digest, {"failed": failed})
+
+
+def _scored_extraction(
+    step: Step, pipeline: Pipeline, graph_run: GraphRun, digest: str
+) -> Called:
+    """One finished extraction, gated as the extraction mode gates it, and scored."""
     raw = graph_run.final_state.get(STATE_EXTRACTED_MODEL)
     model: SystemModel | None = None
     issues: tuple[ValidationIssue, ...] = ()
@@ -549,10 +563,11 @@ def prior_runs(out: Path) -> list[list[NodeRun]]:
     return runs
 
 
-def identity_of(step: Step, deployment: Deployment, called: Called) -> dict[str, Any]:
+def identity_of(
+    step: Step, deployment: Deployment, run: NodeRun, digest: str | None
+) -> dict[str, Any]:
     """Every part that decided what this call could answer, by field."""
     route = node_route(deployment, step.node)
-    run = called.run(step.node)
     return {
         "node": step.node,
         "binding": route.binding,
@@ -560,7 +575,7 @@ def identity_of(step: Step, deployment: Deployment, called: Called) -> dict[str,
         "served": run.model,
         "upstream": run.served_upstream,
         "sampling": route.sampling.model_dump(mode="json"),
-        "instruction_sha256": called.instruction_sha256,
+        "instruction_sha256": digest,
         "execution_fingerprint": run.execution_fingerprint,
     }
 
@@ -573,15 +588,17 @@ def write_call(
     deployment: Deployment,
     called: Called,
     recorded: tuple[Mapping[str, Any], Mapping[Path, Selections]],
-    spent: float | None,
 ) -> None:
-    """Write one call's file: its run record, identity, usage, spend and score.
+    """Write one call's file: its run record, identity, usage and score.
 
-    ``spent`` is ``None`` where the call's spend is not known. ``run_id`` is
-    the index of the first file of this run, so two runs into one folder pair
-    their arms apart.
+    The file holds no dollar amount: the consent hold prices each call from
+    its usage and charge. ``run_id`` is the index of the first file of this
+    run, so two runs into one folder pair their arms apart. A step that made
+    no call writes no file.
     """
     run = called.run(step.node)
+    if run is None:
+        return
     table, inputs = recorded
     written = {
         "record": run_record(COMMAND, table, inputs),
@@ -592,11 +609,10 @@ def write_call(
         "arm": step.arm,
         "repeat": step.repeat,
         "clean_key": None if step.clean_key is None else list(step.clean_key),
-        "identity": identity_of(step, deployment, called),
+        "identity": identity_of(step, deployment, run, called.instruction_sha256),
         "usage": None if run.usage is None else run.usage.model_dump(mode="json"),
         "attempts": run.attempts,
         "reported_charge_usd": run.reported_charge_usd,
-        "spent_usd": spent,
         "result": called.result,
     }
     path = out / f"{index:04d}-{step.name}.json"
@@ -720,13 +736,20 @@ def _cap(text: str | None) -> float | None:
     """The cap ``--accept-cost`` states, or ``None`` where it states none.
 
     :func:`~evals.harness.consent.dollars` reads the amount. This command
-    refuses ``unknown``, because a run with no cap has no hold.
+    refuses ``unknown``, because a run with no cap has no hold, and refuses
+    $0, because the first call into an empty folder runs with no bound.
     """
     if text is None:
         return None
     if text.strip().lower() == consent.UNKNOWN:
         raise EvalRunError("--accept-cost: this command takes a number of dollars")
-    return consent.dollars(text, f"--accept-cost {text!r}")
+    cap = consent.dollars(text, f"--accept-cost {text!r}")
+    if cap <= 0:
+        raise EvalRunError(
+            "--accept-cost: a run needs a cap above $0, because the first call"
+            " into an empty folder has no bound"
+        )
+    return cap
 
 
 def arguments(parser: argparse.ArgumentParser) -> None:
@@ -873,17 +896,14 @@ async def _run(
             if not seen:
                 return stopped
             called = Called(
-                (_measured(step, deployment, seen),), "", {"failed": stopped}
+                (_measured(step, deployment, seen),), None, {"failed": stopped}
             )
         ran.append(list(called.runs))
-        spent: float | None = None
+        write_call(out, next_index(out), run_id, step, deployment, called, recorded)
         try:
-            spent = consent.spent(called.runs)
+            consent.spent(called.runs)
         except consent.Refused as refusal:
             stopped = f"after {step.name}: {refusal}"
-        write_call(
-            out, next_index(out), run_id, step, deployment, called, recorded, spent
-        )
         if stopped is not None:
             return stopped
     return None
