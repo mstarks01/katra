@@ -250,10 +250,9 @@ def test_the_filter_refuses_each_socket_process_namespace_signal_and_write(
     whose ``SIGIO`` goes to the parent, each call that acts on the parent, on
     a process group or on a user, and each call that opens a file for a
     write or changes a file or a folder. A call newer than ``fchmodat2``
-    gets ``ENOSYS``. It lets a thread start, a signal
-    reach the process itself, the process set its own limits and its thread
-    name, a thread read its own CPUs by its thread ID, and the process open a
-    file to read."""
+    gets ``ENOSYS``. It lets a thread start, a signal reach the process
+    itself, the process set its own limits and its thread name, a thread read
+    its own CPUs by its thread ID, and the process open a file to read."""
     kept = tmp_path / "kept.txt"
     kept.write_text("kept", encoding="utf-8")
     kept.chmod(0o600)
@@ -446,7 +445,8 @@ def test_each_call_that_acts_on_another_process_has_a_rule_of_the_reader():
 
 def test_each_number_of_the_filter_is_the_number_of_the_table():
     """Each number of the filter is the number of the x86_64 table, and no
-    number is above the cut-off, where the filter refuses each call."""
+    number is above :data:`katra.sandbox.NEWEST_CALL`. Each filter refuses
+    each call above that number."""
     numbers = {row["name"]: int(row["number"]) for row in _table()}
 
     assert {name: numbers[name] for name in sandbox._X86_64} == sandbox._X86_64

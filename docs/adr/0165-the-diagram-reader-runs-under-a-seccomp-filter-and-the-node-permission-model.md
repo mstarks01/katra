@@ -156,8 +156,8 @@ permission model, and the service is not dumpable.**
   7.0, from `asm/unistd_64.h` of `linux-libc-dev` 7.0.0, with what each call
   can do to another process: `acts`, `reads`, `own` or `none`. The test fails
   where a call that `acts`, at or below `NEWEST_CALL`, has no rule of the
-  reader. A new kernel table goes
-  into the file with a row for each new call.
+  reader. A new kernel table goes into the file with a row for each new
+  call.
 - **One runner for each parser.** `katra.sandbox_runner.run` runs a parser
   through the launcher, writes its input, and keeps its stdout and its stderr
   up to the limits of the caller. Past a limit or past the time limit, it

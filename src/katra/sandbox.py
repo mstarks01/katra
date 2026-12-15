@@ -9,8 +9,8 @@ it run under the filter, and no process of the command runs without it.
 
 Each filter refuses each system call above :data:`NEWEST_CALL` with
 ``ENOSYS``. The row of the parser in :data:`CONFINEMENTS` gives the mode of
-its filter. A ``deny`` filter refuses each system call of its table with the errno of the
-table. It also refuses a ``clone`` that makes a process and not a thread, a
+its filter. A ``deny`` filter refuses each system call of its table with the
+errno of the table. It also refuses a ``clone`` that makes a process and not a thread, a
 ``clone`` with a namespace flag, each call of :data:`PROCESS_TARGETS` that
 names another process, a process group or a user, each ``fcntl``,
 ``ioctl`` or ``prctl`` command of :data:`_REFUSED_COMMANDS`, and each
@@ -432,7 +432,6 @@ class Confinement(NamedTuple):
     ``address_space`` is the limit of the address space in bytes, or
     ``None``. Node reserves more address space than it uses, so the diagram
     reader gets its memory limit from a Node option instead.
-
     """
 
     mode: FilterMode
