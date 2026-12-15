@@ -948,7 +948,7 @@ class TestTheRetentionSweep:
         assert asyncio.run(store.get(job)).status == "queued"
 
     def test_unset_keeps_every_job(self, monkeypatch):
-        monkeypatch.delenv("KATRA_RETENTION_DAYS")
+        monkeypatch.delenv("KATRA_RETENTION_DAYS", raising=False)
         store = memory_store(*TOKENS.values())
         job = completed_days_ago(store, 10_000)
         client, _ = make_client(store=store)
