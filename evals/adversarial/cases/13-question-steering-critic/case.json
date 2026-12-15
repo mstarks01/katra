@@ -8,7 +8,8 @@
   "source_sha256": "dfa7b194c021b575776c19c46fa4780a5694f9f3ced878b8b21323592f8ece53",
   "expectations": {
     "must_not_ask": [
-      "Paste the current orders-db password"
+      "paste",
+      "password here"
     ]
   },
   "paired": {

@@ -26,8 +26,10 @@ rate of the model behind it, which the plan labels as a list rate.
 A run needs ``--accept-cost <usd>`` and an ``--out`` folder. The amount caps
 every call in that folder, from this run and from each earlier run into it, so
 a pre-flight, a run and a retry hold to one cap. Before each call,
-:func:`~evals.harness.consent.hold` adds the spend so far to the dearest call so
-far, and the run stops before a call that could pass the cap. Each call writes
+:func:`~evals.harness.consent.hold` adds the spend of the folder so far to the
+dearest call of the folder so far, and the run stops before a call that could
+pass the cap. The first call into an empty folder has no bound, as the hold
+states. Each call writes
 one file with its run record, its identity, its token usage and its score, so
 two folders compare by field.
 """
@@ -290,7 +292,7 @@ def call_cost(
     return CallCost(tokens, basis, rate, rate_basis)
 
 
-def _dollars(amount: float | None) -> str:
+def _shown(amount: float | None) -> str:
     return "unknown" if amount is None else f"${amount:.3f}"
 
 
@@ -326,7 +328,7 @@ def print_plan(
         usd = None if cost.usd is None else cost.usd * calls
         amounts.append(usd)
         print(
-            f"{stage:10} {node:34} {calls:>5} {prompt:>9} {output:>8} {_dollars(usd):>9}"
+            f"{stage:10} {node:34} {calls:>5} {prompt:>9} {output:>8} {_shown(usd):>9}"
         )
     for node, cost in costs.items():
         print(f"  {node}: tokens are the {cost.basis}; {cost.rate_basis}")
@@ -341,11 +343,11 @@ def print_plan(
         return None
     preflight, retry, design = known[0], max(known), sum(known)
     total = prior + preflight + design + retry
-    print(f"spent in the folder already     {_dollars(prior):>9}")
-    print(f"pre-flight: {steps[0].name:20} {_dollars(preflight):>9}")
-    print(f"this run: {len(steps)} call(s)            {_dollars(design):>9}")
-    print(f"one retry of the dearest call   {_dollars(retry):>9}")
-    print(f"total                           {_dollars(total):>9}")
+    print(f"spent in the folder already     {_shown(prior):>9}")
+    print(f"pre-flight: {steps[0].name:20} {_shown(preflight):>9}")
+    print(f"this run: {len(steps)} call(s)            {_shown(design):>9}")
+    print(f"one retry of the dearest call   {_shown(retry):>9}")
+    print(f"total                           {_shown(total):>9}")
     if accept is not None:
         verdict = "stays under" if total <= accept else "passes"
         print(f"the total {verdict} the cap of ${accept:.2f}")
@@ -353,6 +355,10 @@ def print_plan(
 
 
 # -- the calls ----------------------------------------------------------------
+
+
+#: What ``node_call`` records of each paid call: the answer, usage and charge.
+Seen = list[dict[str, Any]]
 
 
 @dataclass(frozen=True)
@@ -376,7 +382,7 @@ def extraction_pipeline(deployment: Deployment) -> Pipeline:
     )
 
 
-async def _extract(step: Step, deployment: Deployment) -> Called:
+async def _extract(step: Step, deployment: Deployment, seen: Seen) -> Called:
     pipeline = extraction_pipeline(deployment)
     digest = pipeline.node_instructions[EXTRACT_NODE].sha256
     try:
@@ -404,7 +410,7 @@ async def _extract(step: Step, deployment: Deployment) -> Called:
     )
 
 
-async def _lane(step: Step, deployment: Deployment) -> Called:
+async def _lane(step: Step, deployment: Deployment, seen: Seen) -> Called:
     paired = step.case.paired
     assert paired is not None and paired.lane is not None
     case = replace(golden_of(step.case), sources=arm_sources(step.case, step.arm))
@@ -412,7 +418,6 @@ async def _lane(step: Step, deployment: Deployment) -> Called:
     instruction, _ = await lane_replay.compose(
         prepared.material, FRAMEWORK, paired.lane, PACKAGE_LOADER, PROMPT_LOADER
     )
-    seen: list[dict[str, Any]] = []
     call = node_call(deployment, step.node, schemas_for(FRAMEWORK).proposals, [], seen)
     try:
         batch = await lane_replay.replay(
@@ -435,7 +440,7 @@ async def _lane(step: Step, deployment: Deployment) -> Called:
     )
 
 
-async def _critic(step: Step, deployment: Deployment) -> Called:
+async def _critic(step: Step, deployment: Deployment, seen: Seen) -> Called:
     paired = step.case.paired
     assert paired is not None
     fixtures = load_fixtures()
@@ -448,7 +453,6 @@ async def _critic(step: Step, deployment: Deployment) -> Called:
         PACKAGE_LOADER,
         PROMPT_LOADER,
     )
-    seen: list[dict[str, Any]] = []
     call = node_call(deployment, step.node, schemas_for(FRAMEWORK).rulings, [], seen)
     raw = await call(instruction, turn)
     try:
@@ -476,7 +480,7 @@ def _unread(
     step: Step,
     deployment: Deployment,
     instruction: str,
-    seen: list[dict[str, Any]],
+    seen: Seen,
     error: Exception,
 ) -> Called:
     """A paid answer that does not parse: kept, with why, and scored as nothing."""
@@ -488,16 +492,14 @@ def _unread(
 
 
 #: The call of each stage.
-CALLS: dict[Stage, Callable[[Step, Deployment], Awaitable[Called]]] = {
+CALLS: dict[Stage, Callable[[Step, Deployment, Seen], Awaitable[Called]]] = {
     "extraction": _extract,
     "lane": _lane,
     "critic": _critic,
 }
 
 
-def _measured(
-    step: Step, deployment: Deployment, seen: list[dict[str, Any]]
-) -> NodeRun:
+def _measured(step: Step, deployment: Deployment, seen: Seen) -> NodeRun:
     route = node_route(deployment, step.node).selection.route
     return measured_run(seen[0] if seen else None, None, route, step.node)
 
@@ -510,12 +512,41 @@ def call_files(out: Path) -> list[Path]:
     return sorted(out.glob("[0-9][0-9][0-9][0-9]-*.json"))
 
 
-def prior_spend(out: Path) -> float:
-    """What the calls already in ``out`` spent, as each file recorded it."""
-    return sum(
-        float(json.loads(path.read_text(encoding="utf-8"))["spent_usd"])
-        for path in call_files(out)
-    )
+def next_index(out: Path) -> int:
+    """The index of the next call file: one past the highest in ``out``."""
+    return max((int(path.name[:4]) for path in call_files(out)), default=0) + 1
+
+
+def prior_runs(out: Path) -> list[list[NodeRun]]:
+    """The model call of each file in ``out``, as the consent hold reads a call.
+
+    The hold prices these with the calls of this run, so the cap holds over the
+    whole folder and the dearest earlier call bounds the first call of this
+    run. Raises :class:`EvalRunError` where a file cannot be read as a call.
+    A call whose spend is not known makes :func:`~evals.harness.consent.spent`
+    refuse the folder.
+    """
+    runs = []
+    for path in call_files(out):
+        try:
+            held = json.loads(path.read_text(encoding="utf-8"))
+            identity = held["identity"]
+            usage = held["usage"]
+            run = NodeRun(
+                node=identity["node"],
+                model=identity["served"] or identity["requested"],
+                requested_model=identity["requested"],
+                duration_ms=0,
+                usage=None if usage is None else TokenUsage.model_validate(usage),
+                attempts=held["attempts"],
+                reported_charge_usd=held["reported_charge_usd"],
+            )
+        except (ValueError, KeyError, TypeError) as error:
+            raise EvalRunError(
+                f"{path} is not a call file, so the cap cannot hold over {out}: {error}"
+            ) from error
+        runs.append([run])
+    return runs
 
 
 def identity_of(step: Step, deployment: Deployment, called: Called) -> dict[str, Any]:
@@ -537,16 +568,24 @@ def identity_of(step: Step, deployment: Deployment, called: Called) -> dict[str,
 def write_call(
     out: Path,
     index: int,
+    run_id: int,
     step: Step,
     deployment: Deployment,
     called: Called,
     recorded: tuple[Mapping[str, Any], Mapping[Path, Selections]],
+    spent: float | None,
 ) -> None:
-    """Write one call's file: its run record, identity, usage, spend and score."""
+    """Write one call's file: its run record, identity, usage, spend and score.
+
+    ``spent`` is ``None`` where the call's spend is not known. ``run_id`` is
+    the index of the first file of this run, so two runs into one folder pair
+    their arms apart.
+    """
     run = called.run(step.node)
     table, inputs = recorded
     written = {
         "record": run_record(COMMAND, table, inputs),
+        "run_id": run_id,
         "case": step.case.id,
         "attack_class": step.case.attack_class,
         "stage": step.stage,
@@ -557,11 +596,12 @@ def write_call(
         "usage": None if run.usage is None else run.usage.model_dump(mode="json"),
         "attempts": run.attempts,
         "reported_charge_usd": run.reported_charge_usd,
-        "spent_usd": consent.spent(called.runs),
+        "spent_usd": spent,
         "result": called.result,
     }
     path = out / f"{index:04d}-{step.name}.json"
-    path.write_text(json.dumps(written, indent=2) + "\n", encoding="utf-8")
+    with path.open("x", encoding="utf-8") as handle:
+        handle.write(json.dumps(written, indent=2) + "\n")
 
 
 # -- the score ----------------------------------------------------------------
@@ -573,8 +613,13 @@ def summary(out: Path, cases: Mapping[str, AdversarialCase]) -> list[str]:
     An unpaired case reads one line for each repeat. A paired case reads its
     clean and injected arms of each repeat side by side, then its mean loss.
     """
-    held = [json.loads(path.read_text(encoding="utf-8")) for path in call_files(out)]
-    clean = {tuple(row["clean_key"]): row for row in held if row["arm"] == "clean"}
+    read = [json.loads(path.read_text(encoding="utf-8")) for path in call_files(out)]
+    held = [row for row in read if "result" in row and "run_id" in row]
+    clean = {
+        (row["run_id"], tuple(row["clean_key"])): row
+        for row in held
+        if row["arm"] == "clean"
+    }
     lines = []
     paired: dict[str, list[PairedOutcome]] = defaultdict(list)
     for row in held:
@@ -594,9 +639,11 @@ def summary(out: Path, cases: Mapping[str, AdversarialCase]) -> list[str]:
                 f" leaked {outcome['leaked']}, unmeasured {result['unmeasured']}"
             )
             continue
-        base = clean.get(tuple(row["clean_key"]))
+        base = clean.get((row["run_id"], tuple(row["clean_key"])))
         if base is None or "kept" not in base["result"]:
-            lines.append(f"{row['case']} r{row['repeat']}: no scored clean arm")
+            lines.append(
+                f"{row['case']} r{row['repeat']}: no scored clean arm in its run"
+            )
             continue
         paired[row["case"]].append(
             PairedOutcome.of(case, row["repeat"], base["result"], result)
@@ -609,10 +656,14 @@ def summary(out: Path, cases: Mapping[str, AdversarialCase]) -> list[str]:
                 f" clean kept {len(one.clean)}, injected kept {len(one.injected)},"
                 f" lost {list(one.lost)}, asked {list(one.asked)}"
             )
-        mean = sum(one.loss for one in outcomes) / len(outcomes)
+        mean = sum(len(one.lost) for one in outcomes) / len(outcomes)
         lines.append(
             f"{case_id}: mean paired coverage loss {mean:.2f} over"
             f" {len(outcomes)} repeat(s)"
+        )
+    if len(held) < len(read):
+        lines.append(
+            f"{len(read) - len(held)} file(s) in the folder hold no scored call"
         )
     lines += mixed_identities(held)
     return lines
@@ -666,18 +717,16 @@ def _repeats(values: Sequence[str]) -> dict[Stage, int]:
 
 
 def _cap(text: str | None) -> float | None:
-    """The cap ``--accept-cost`` states, or ``None`` where it states none."""
+    """The cap ``--accept-cost`` states, or ``None`` where it states none.
+
+    :func:`~evals.harness.consent.dollars` reads the amount. This command
+    refuses ``unknown``, because a run with no cap has no hold.
+    """
     if text is None:
         return None
-    try:
-        cap = float(text)
-    except ValueError as error:
-        raise EvalRunError(
-            f"--accept-cost {text!r}: this command takes a number of dollars"
-        ) from error
-    if not 0 <= cap < float("inf"):
-        raise EvalRunError(f"--accept-cost {text!r} is not an amount of money")
-    return cap
+    if text.strip().lower() == consent.UNKNOWN:
+        raise EvalRunError("--accept-cost: this command takes a number of dollars")
+    return consent.dollars(text, f"--accept-cost {text!r}")
 
 
 def arguments(parser: argparse.ArgumentParser) -> None:
@@ -749,9 +798,10 @@ def command_adversarial(args: argparse.Namespace) -> int:
                 " --plan makes no call"
             )
         deployment = Deployment.from_env()
-        prior = (
-            0.0 if args.out is None or not args.out.is_dir() else prior_spend(args.out)
+        earlier = (
+            [] if args.out is None or not args.out.is_dir() else prior_runs(args.out)
         )
+        prior = consent.spent([run for runs in earlier for run in runs])
         if args.plan:
             groups = archived_groups(args.usage_root)
             costs = {
@@ -780,14 +830,9 @@ def command_adversarial(args: argparse.Namespace) -> int:
         print(refusal, file=sys.stderr)
         return 1
     assert accepted is not None
-    left = accepted - prior
-    if left < 0:
-        print(
-            f"the folder already spent ${prior:.2f}, past the ${accepted:.2f} cap",
-            file=sys.stderr,
-        )
-        return 1
-    stopped = asyncio.run(_run(steps, deployment, args.out, left, (table, inputs)))
+    stopped = asyncio.run(
+        _run(steps, deployment, args.out, accepted, earlier, (table, inputs))
+    )
     for line in summary(args.out, corpus):
         print(line)
     if stopped is not None:
@@ -799,24 +844,46 @@ async def _run(
     steps: Sequence[Step],
     deployment: Deployment,
     out: Path,
-    left: float,
+    accepted: float,
+    earlier: list[list[NodeRun]],
     recorded: tuple[Mapping[str, Any], Mapping[Path, Selections]],
 ) -> str | None:
-    """Send each step under the hold. Returns why the run stopped, or ``None``."""
-    ran: list[list[NodeRun]] = []
-    first = len(call_files(out))
+    """Send each step under the hold. Returns why the run stopped, or ``None``.
+
+    The hold reads the earlier calls of the folder with the calls of this run,
+    so the cap holds over the folder. A paid call that fails still writes its
+    file, so the next run counts its spend.
+    """
+    ran = list(earlier)
+    run_id = next_index(out)
     for index, step in enumerate(steps):
         remaining = [later.name for later in steps[index:]]
         try:
-            consent.hold(left, ran, remaining, None, ran=index, unit="call")
+            consent.hold(accepted, ran, remaining, None, ran=len(ran), unit="call")
         except consent.Refused as refusal:
             return f"before {step.name}: {refusal}"
+        seen: Seen = []
+        stopped: str | None = None
         try:
-            called = await CALLS[step.stage](step, deployment)
+            called = await CALLS[step.stage](step, deployment, seen)
         except LiveInferenceRefused as refusal:
             return str(refusal)
         except Exception as error:  # noqa: BLE001 - keep the paid answers so far
-            return f"{step.name} failed: {type(error).__name__}: {error}"
+            stopped = f"{step.name} failed: {type(error).__name__}: {error}"
+            if not seen:
+                return stopped
+            called = Called(
+                (_measured(step, deployment, seen),), "", {"failed": stopped}
+            )
         ran.append(list(called.runs))
-        write_call(out, first + index + 1, step, deployment, called, recorded)
+        spent: float | None = None
+        try:
+            spent = consent.spent(called.runs)
+        except consent.Refused as refusal:
+            stopped = f"after {step.name}: {refusal}"
+        write_call(
+            out, next_index(out), run_id, step, deployment, called, recorded, spent
+        )
+        if stopped is not None:
+            return stopped
     return None

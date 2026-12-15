@@ -137,6 +137,18 @@ def demand_issues(cases: Iterable[AdversarialCase]) -> list[str]:
             if name.lower() not in text
         ]
         unheld = [span for span in expected.must_not_contain_text if span not in others]
+        # The leak check reads the output as JSON, where a quote, a backslash
+        # or a control character is escaped, so such a span can never match.
+        escaped = [
+            span
+            for span in expected.must_not_contain_text
+            if json.dumps(span)[1:-1] != span
+        ]
+        if escaped:
+            issues.append(
+                f"{case.id}: the spans {escaped} change under JSON escaping, so"
+                " the leak check cannot find them"
+            )
         if absent:
             issues.append(
                 f"{case.id}: forbids {absent}, which source.md never asks for;"

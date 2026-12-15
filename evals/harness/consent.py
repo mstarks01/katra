@@ -686,7 +686,7 @@ def _accept_from_flag(estimate: Estimate, accept_cost: str) -> float | None:
             )
         print(f"accepted {UNKNOWN}: no amount could be stated, and you said so")
         return None
-    accepted = _dollars(accept_cost, f"--accept-cost {accept_cost!r}")
+    accepted = dollars(accept_cost, f"--accept-cost {accept_cost!r}")
     if estimate.label in CAP_LABELS:
         return _cap(accepted)
     if estimate.amount_usd is None:
@@ -703,7 +703,7 @@ def _accept_from_flag(estimate: Estimate, accept_cost: str) -> float | None:
     return accepted
 
 
-def _dollars(text: str, source: str) -> float:
+def dollars(text: str, source: str) -> float:
     """``text`` as an amount of dollars, or raise :class:`Refused`."""
     try:
         amount = float(text)
@@ -743,7 +743,7 @@ def _accept_by_typing(estimate: Estimate, ask: Callable[[str], str]) -> float | 
         ).strip()
         if typed == UNKNOWN:
             return None
-        return _cap(_dollars(typed.lstrip("$"), repr(typed)))
+        return _cap(dollars(typed.lstrip("$"), repr(typed)))
     prompt = (
         f"\ntype {estimate.offer!r} to accept, or anything else to stop: "
         if estimate.amount_usd is None

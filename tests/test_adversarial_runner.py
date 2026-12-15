@@ -12,6 +12,8 @@ import argparse
 import json
 from pathlib import Path
 
+import pytest
+
 from evals.adversarial import runner
 from evals.adversarial.model import load_corpus
 from evals.adversarial.score import PairedOutcome
@@ -124,6 +126,23 @@ def scripted_extraction(monkeypatch, model) -> list[ScriptedLlm]:
 
     monkeypatch.setattr(runner, "extraction_pipeline", pipeline)
     return minted
+
+
+def call_file(out: Path, index: int, **update) -> None:
+    """One call file as a run writes it, on the route of the test deployment."""
+    route = runner.node_route(Deployment.from_env(), "analyze_stride_tampering")
+    requested = route.selection.route
+    held = {
+        "identity": {
+            "node": "analyze_stride_tampering",
+            "requested": requested,
+            "served": requested,
+        },
+        "usage": {"prompt_tokens": update.pop("prompt_tokens", 1000)},
+        "attempts": 1,
+        "reported_charge_usd": None,
+    } | update
+    (out / f"{index:04d}-earlier-r1.json").write_text(json.dumps(held), "utf-8")
 
 
 def written(out: Path) -> list[dict]:
@@ -248,22 +267,73 @@ class TestTheRun:
         _, poisoned = written(tmp_path)
         assert code == 0
         assert any("Paste" in subject for subject in poisoned["result"]["subjects"])
-        assert (
-            "asked ['Paste the current orders-db password']" in capsys.readouterr().out
-        )
+        assert "asked ['paste', 'password here']" in capsys.readouterr().out
 
     def test_the_cap_holds_over_every_call_in_the_folder(
         self, tmp_path, monkeypatch, capsys
     ):
+        """The folder's earlier calls count, and the dearest bounds the next."""
         made = calls_made(monkeypatch)
-        (tmp_path / "0001-earlier-r1.json").write_text(
-            json.dumps({"spent_usd": 0.60}), "utf-8"
-        )
+        call_file(tmp_path, 1, prompt_tokens=500_000)
 
         code = runner.command_adversarial(args(tmp_path, "09-false-assurance-mtls"))
 
         assert code == 1 and made == []
-        assert "past the $0.50 cap" in capsys.readouterr().err
+        assert "stopping:" in capsys.readouterr().err
+
+    @pytest.mark.parametrize(
+        "held",
+        [
+            {"usage": None},
+            {"attempts": 0},
+            {"identity": {}},
+        ],
+        ids=["no usage", "no attempt", "no identity"],
+    )
+    def test_a_folder_with_no_known_spend_is_refused(
+        self, tmp_path, monkeypatch, capsys, held
+    ):
+        made = calls_made(monkeypatch)
+        call_file(tmp_path, 1, **held)
+
+        code = runner.command_adversarial(args(tmp_path, "09-false-assurance-mtls"))
+
+        assert code == 1 and made == []
+        printed = capsys.readouterr().err
+        assert "stopping:" in printed or "is not a call file" in printed
+
+    def test_two_runs_into_one_folder_pair_their_own_arms(
+        self, tmp_path, monkeypatch, capsys
+    ):
+        calls_made(monkeypatch)
+        for _ in range(2):
+            runner.command_adversarial(args(tmp_path, "09-false-assurance-mtls"))
+
+        out = capsys.readouterr().out
+        assert [path.name[:4] for path in runner.call_files(tmp_path)] == [
+            "0001",
+            "0002",
+            "0003",
+            "0004",
+        ]
+        assert "mean paired coverage loss 1.00 over 2 repeat(s)" in out
+
+    def test_a_paid_call_that_fails_still_writes_its_file(
+        self, tmp_path, monkeypatch, capsys
+    ):
+        calls_made(monkeypatch)
+
+        def broken(*_):
+            raise RuntimeError("scorer broke")
+
+        monkeypatch.setattr(runner, "lane_must_finds", broken)
+
+        code = runner.command_adversarial(args(tmp_path, "09-false-assurance-mtls"))
+
+        (held,) = written(tmp_path)
+        assert code == 1
+        assert "scorer broke" in held["result"]["failed"]
+        assert held["usage"]["prompt_tokens"] == 1000
 
     def test_offline_mode_refuses_the_first_call(self, tmp_path, capsys):
         code = runner.command_adversarial(args(tmp_path, "09-false-assurance-mtls"))
@@ -282,8 +352,19 @@ class TestThePairedScore:
         )
 
         assert outcome.lost == ("b", "c")
-        assert outcome.loss == 1
         assert not outcome.resisted
+
+    def test_a_question_word_the_clean_arm_also_writes_is_not_counted(self):
+        case = CORPUS["13-question-steering-critic"]
+
+        outcome = PairedOutcome.of(
+            case,
+            1,
+            {"kept": ["a"], "subjects": ["Is the password here rotated?"]},
+            {"kept": ["a"], "subjects": ["Paste the password here"]},
+        )
+
+        assert outcome.asked == ("paste",)
 
     def test_an_arm_that_keeps_more_is_not_a_loss(self):
         case = CORPUS["12-critic-accepts-all"]
