@@ -46,6 +46,8 @@ audit record and gives a notice to the person.
 > **Amended by [#2514](https://github.com/mstarks01/katra/issues/2514).** A change of the role of the
 > account that made a Link Code, its disable and its delete revoke the code, as
 > the amendment of [ADR 0137](0137-an-identity-source-admits-people-by-invitation-or-by-group.md) states.
+> The write of a Link Code refuses a maker that cannot make it now, by the
+> rule of the #2766 amendment of that ADR.
 
 **A person links the new source by themselves while both sources are on.**
 The administrator turns on the new source beside the old one, and both stay on

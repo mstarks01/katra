@@ -80,6 +80,8 @@ OPEN = CARRIED[0]
 #: A name that no package has.
 UNKNOWN = "no-such-framework"
 MEMBER = "priya"
+#: The administrator who makes each Invitation and Link Code.
+MAKER = Actor(owner_id="ada")
 #: The first login of a person through an OIDC source.
 OIDC_LOGIN = OidcLogin(
     sub="oidc-person",
@@ -938,6 +940,7 @@ class TestTheInstallRowComesFirst:
         async def run() -> list[str]:
             try:
                 token = await seed_login(store, MEMBER, role="member")
+                await seed_account(store, "ada", role="administrator")
                 acting = store if whole else store.account_tables
                 machine, _ = await store.account_tables.machine_accounts.make_machine(
                     "ci", Actor()
@@ -963,7 +966,7 @@ class TestTheInstallRowComesFirst:
 
     @staticmethod
     async def an_invitation(tables, machine) -> str:
-        issued, _ = await tables.invitations.invite("member", None, Actor(), None)
+        issued, _ = await tables.invitations.invite("member", None, MAKER, None)
         return issued.view.digest
 
     @staticmethod
@@ -997,7 +1000,7 @@ class TestTheInstallRowComesFirst:
 
     @staticmethod
     async def a_link_code(tables, machine) -> str:
-        issued, _ = await tables.link_codes.make_link_code(MEMBER, Actor())
+        issued, _ = await tables.link_codes.make_link_code(MEMBER, MAKER)
         return issued.view.digest
 
     @staticmethod
@@ -1014,7 +1017,7 @@ class TestTheInstallRowComesFirst:
     @staticmethod
     async def make_a_link_code(tables, session_id, machine, ready):
         assert not isinstance(
-            await tables.link_codes.make_link_code(MEMBER, Actor()), str
+            await tables.link_codes.make_link_code(MEMBER, MAKER), str
         )
 
     @staticmethod
@@ -1127,7 +1130,7 @@ class TestTheInstallRowComesFirst:
 
     @staticmethod
     async def invite(tables, session_id, machine, ready):
-        await tables.invitations.invite("member", None, Actor(), None)
+        await tables.invitations.invite("member", None, MAKER, None)
 
     @staticmethod
     async def accept_the_invitation(tables, session_id, machine, invitation):
@@ -1242,7 +1245,7 @@ class TestTheInstallRowComesFirst:
     @staticmethod
     async def a_machine_link_code(tables, machine) -> str:
         await TestTheInstallRowComesFirst.an_api_source(tables, machine)
-        made = await tables.link_codes.make_link_code(machine, Actor())
+        made = await tables.link_codes.make_link_code(machine, MAKER)
         assert isinstance(made, tuple), made
         return made[0].code
 

@@ -30,7 +30,7 @@ from katra.account_rows import (
 from katra.accounts import AccountRefusal
 from katra.audit import Actor, AuditEntry, AuditRow
 from katra.audit_records import append
-from katra.code_revokes import revoke_link_codes
+from katra.code_revokes import may_make, revoke_link_codes
 from katra.passkeys import (
     NoWayIn,
     PasskeyLimit,
@@ -59,7 +59,8 @@ class LinkCodes:
         the account's passkey Principal, or binds the OIDC identity of a
         Machine Account (:func:`link_code_serves`), so a person of another
         source gets no code. A disabled account deletes its codes, so it gets
-        none either.
+        none either. The store refuses the write where ``actor`` may no longer
+        make a Link Code (:func:`~katra.code_revokes.may_make`).
         """
         t = sql_tables()
         now = datetime.now(UTC)
@@ -72,6 +73,8 @@ class LinkCodes:
         )
         async with self._transaction(writes=True) as connection:
             await lock_install(connection)
+            if not await may_make(connection, actor.owner_id, "link_codes.create"):
+                return "no-create-permission"
             row = (
                 await connection.execute(
                     select(t.accounts)

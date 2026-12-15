@@ -317,12 +317,14 @@ class AccountDeletion:
 #: which a Link Code cannot serve (:func:`link_code_serves`).
 #: ``jobs-in-flight`` and ``job-count`` refuse an account delete: a job of
 #: the account runs or is queued, or the typed job count is not the
-#: account's job count.
+#: account's job count. ``no-create-permission`` refuses a Link Code whose
+#: maker may no longer make one (:func:`~katra.code_revokes.may_make`).
 AccountRefusal = Literal[
     "no-account",
     "machine-account",
     "no-passkey-account",
     "account-disabled",
+    "no-create-permission",
     "no-administrator",
     "jobs-in-flight",
     "job-count",

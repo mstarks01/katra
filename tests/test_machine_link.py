@@ -28,6 +28,7 @@ AUDIENCE = "katra-api"
 async def _seed(store) -> None:
     await seed_account(store, "ci", kind="machine")
     await seed_account(store, "priya", kind="person")
+    await seed_account(store, "operator", role="administrator")
     async with store._transaction(writes=True) as connection:
         await connection.execute(
             insert(identity_sources_table).values(
@@ -62,7 +63,9 @@ def token(provider: FakeProvider, sub: str = "ci-client") -> str:
 
 def code_for(store, owner_id: str = "ci") -> str:
     made = asyncio.run(
-        store.account_tables.link_codes.make_link_code(owner_id, Actor())
+        store.account_tables.link_codes.make_link_code(
+            owner_id, Actor(owner_id="operator")
+        )
     )
     assert isinstance(made, tuple), made
     return made[0].code
