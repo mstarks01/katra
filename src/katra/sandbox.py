@@ -7,17 +7,17 @@
 itself with the command through ``execve``. So the command and each thread of
 it run under the filter, and no process of the command runs without it.
 
-Each filter refuses each system call above :data:`NEWEST_CALL` with
-``ENOSYS``. The row of the parser in :data:`CONFINEMENTS` gives the mode of
-its filter. A ``deny`` filter refuses each system call of its table with the
-errno of the table. It also refuses a ``clone`` that makes a process and not a thread, a
+Each filter refuses each system call above :data:`NEWEST_CALL` with ``ENOSYS``.
+The row of the parser in :data:`CONFINEMENTS` gives the mode of its filter. A
+``deny`` filter refuses each system call of its table with the errno of the
+table. It also refuses a ``clone`` that makes a process and not a thread, a
 ``clone`` with a namespace flag, each call of :data:`PROCESS_TARGETS` that
-names another process, a process group or a user, each ``fcntl``,
-``ioctl`` or ``prctl`` command of :data:`_REFUSED_COMMANDS`, and each
-``open`` or ``openat`` of :data:`_OPEN_FLAGS` with a flag that writes.
-:data:`READER_DENIED` is the table of the diagram reader.
-It refuses each other call that makes, changes or deletes a file or a
-folder, so the reader opens a file only to read it and writes no file.
+names another process, a process group or a user, each ``fcntl``, ``ioctl`` or
+``prctl`` command of :data:`_REFUSED_COMMANDS`, and each ``open`` or ``openat``
+of :data:`_OPEN_FLAGS` with a flag that writes. :data:`READER_DENIED` is the
+table of the diagram reader. It refuses each other call that makes, changes or
+deletes a file or a folder, so the reader opens a file only to read it and
+writes no file.
 
 An ``allow`` filter lets through only the calls of its table, and refuses
 each other call with ``EPERM``. :data:`DECODER_ALLOWED` is the table of the
