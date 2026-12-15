@@ -178,6 +178,26 @@ def max_body_bytes(limits: SourceLimits) -> int:
     return limits.max_total_bytes * _BODY_SLACK
 
 
+#: The slowest body that a body read waits for, in bytes a second.
+BODY_MIN_RATE = 32 * 1024
+#: The seconds that each body read gets in addition to its rate.
+BODY_GRACE_SECONDS = 10.0
+#: The ``/v1`` detail of a body that does not arrive in its time.
+BODY_LATE_DETAIL = "request body did not arrive in time"
+
+
+def body_seconds(limit: int) -> float:
+    """How long a body read waits for a body of at most ``limit`` bytes: the
+    time of ``limit`` bytes at :data:`BODY_MIN_RATE`, and
+    :data:`BODY_GRACE_SECONDS`.
+
+    **The one reader of the time limit.** :class:`BodyLimitMiddleware` applies
+    it on ``/v1``, and the web app's ``read_body`` applies it on each write
+    route. ``tests/test_one_reader_lints.py`` refuses a second reader.
+    """
+    return BODY_GRACE_SECONDS + limit / BODY_MIN_RATE
+
+
 #: The most bytes one character takes in UTF-8.
 _UTF8_MAX_BYTES = 4
 #: The room for the keys, quotes and commas around one item of a Control save:
@@ -270,6 +290,10 @@ class BodyLimitMiddleware:
     does not already do — the JSON body is buffered whole to be parsed — and
     the buffer is bounded by the cap it enforces.
 
+    The drain ends at :func:`body_seconds` of the cap, and a body that does
+    not arrive in that time gets a 408. So a slow sender cannot hold a
+    connection and its buffer for a long time, also before authentication.
+
     The cap is the deployment's byte budget with slack, not the budget itself:
     this exists only to refuse an absurd payload before the JSON is parsed, and
     :class:`~katra.sources.SourceLimits` remains the contract.
@@ -290,19 +314,25 @@ class BodyLimitMiddleware:
             await self._refuse(scope, receive, send)
             return
 
+        cap = self._cap()
         body = bytearray()
         disconnected = False
-        while True:
-            message = await receive()
-            if message["type"] == "http.disconnect":
-                disconnected = True
-                break
-            body += message.get("body", b"")
-            if len(body) > self._cap():
-                await self._refuse(scope, receive, send)
-                return
-            if not message.get("more_body", False):
-                break
+        try:
+            async with asyncio.timeout(body_seconds(cap)):
+                while len(body) <= cap:
+                    message = await receive()
+                    if message["type"] == "http.disconnect":
+                        disconnected = True
+                        break
+                    body += message.get("body", b"")
+                    if not message.get("more_body", False):
+                        break
+        except TimeoutError:
+            await _problem_response(408, BODY_LATE_DETAIL)(scope, receive, send)
+            return
+        if len(body) > cap:
+            await self._refuse(scope, receive, send)
+            return
 
         await self._app(scope, _replay(bytes(body), disconnected, receive), send)
 

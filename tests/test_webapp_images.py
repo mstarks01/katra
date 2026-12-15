@@ -23,6 +23,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
+from katra import api
 from katra.image_reading import ImageModel
 from katra.images import (
     MAX_IMAGE_BYTES,
@@ -647,8 +648,8 @@ class TestTheUploadSlot:
     def test_a_body_past_its_time_limit_is_refused_and_gives_the_slot_back(
         self, tiers, decode, path, monkeypatch
     ):
-        monkeypatch.setattr(page, "BODY_GRACE_SECONDS", 0.2)
-        monkeypatch.setattr(page, "BODY_MIN_RATE", IMAGE_BODY_LIMIT * 1_000)
+        monkeypatch.setattr(api, "BODY_GRACE_SECONDS", 0.2)
+        monkeypatch.setattr(api, "BODY_MIN_RATE", IMAGE_BODY_LIMIT * 1_000)
         app = Images(tiers)
         held = HeldBody(_image_json())
         answers: dict[str, httpx.Response] = {}

@@ -59,6 +59,7 @@ from starlette.datastructures import MutableHeaders
 from starlette.requests import Request
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from katra.api import body_seconds
 from katra.brand import ICON_RELS, Brand, Logo
 from katra.errors import refusal_line
 
@@ -468,10 +469,6 @@ async def body_unread(request: Request, exc: BodyUnread) -> JSONResponse:
     return JSONResponse({"message": str(exc)}, status_code=exc.status)
 
 
-#: The slowest body that :func:`read_body` waits for, in bytes a second.
-BODY_MIN_RATE = 32 * 1024
-#: The seconds that each body read gets in addition to its rate.
-BODY_GRACE_SECONDS = 10.0
 #: The answer to a body that does not arrive in its time.
 BODY_LATE = "The request did not arrive in time. Send it again."
 
@@ -483,7 +480,7 @@ async def read_body(
     body.** It refuses a media type other than ``media_type`` with a 415 and
     ``refusal``, and a body longer than ``limit`` bytes with a 413, and it
     stops the read at the first byte over the limit. It refuses a body that
-    does not arrive in :func:`body_seconds` with a 408, so a slow sender
+    does not arrive in :func:`~katra.api.body_seconds` with a 408, so a slow sender
     cannot hold a body in memory for a long time. Each refusal raises
     :class:`BodyUnread`, which the app answers."""
     sent = request.headers.get("content-type", "").partition(";")[0]
@@ -499,13 +496,6 @@ async def read_body(
     except TimeoutError:
         raise BodyUnread(408, BODY_LATE) from None
     return bytes(data)
-
-
-def body_seconds(limit: int) -> float:
-    """How long :func:`read_body` waits for a body of at most ``limit``
-    bytes: the time of ``limit`` bytes at :data:`BODY_MIN_RATE`, and
-    :data:`BODY_GRACE_SECONDS`."""
-    return BODY_GRACE_SECONDS + limit / BODY_MIN_RATE
 
 
 async def json_body(request: Request, limit: int) -> object:
