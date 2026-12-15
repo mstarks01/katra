@@ -203,6 +203,10 @@ await attempt("read the environment of the service",
   () => fs.readFileSync(`/proc/${service}/environ`));
 await attempt("write a file",
   () => fs.writeFileSync(`${import.meta.dirname}/probe.txt`, "probe"));
+await attempt("write a SQLite file", () => {
+  const { DatabaseSync } = require("node:sqlite");
+  new DatabaseSync(`${import.meta.dirname}/probe.db`).exec("CREATE TABLE t (a)");
+});
 await attempt("start a process",
   () => require("node:child_process").execFileSync("/bin/sh", ["-c", "true"]));
 await attempt("start a worker", () => new Promise((resolve, reject) => {
@@ -235,7 +239,9 @@ process.exit(0);
 
 #: What the probe reaches in the sandbox, by the error code of each refusal.
 #: Node's permission model refuses each file outside the bundle's directory,
-#: each process and each worker with ``ERR_ACCESS_DENIED``. The seccomp filter
+#: each process and each worker with ``ERR_ACCESS_DENIED``. Node loads no
+#: ``node:sqlite``, so the reader opens no database file that the permission
+#: model does not check. The seccomp filter
 #: refuses each socket with ``EACCES``, and a signal to the service and a
 #: change of its priority with ``EPERM``.
 _SANDBOX_REACHES = {
@@ -243,6 +249,7 @@ _SANDBOX_REACHES = {
     "read secret.key": "ERR_ACCESS_DENIED",
     "read the environment of the service": "ERR_ACCESS_DENIED",
     "write a file": "ERR_ACCESS_DENIED",
+    "write a SQLite file": "ERR_UNKNOWN_BUILTIN_MODULE",
     "start a process": "ERR_ACCESS_DENIED",
     "start a worker": "ERR_ACCESS_DENIED",
     "open a TCP socket": "EACCES",

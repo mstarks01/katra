@@ -27,7 +27,8 @@ deployments. Its message names the install and the build.
 :mod:`katra.sandbox` refuses each socket, each new process and each call that
 acts on another process. Node's permission model lets the reader read only the
 directory of its bundle, and start no child process, worker, addon or WASI
-instance.
+instance. The permission model does not check the files of ``node:sqlite``,
+so Node runs with ``--no-experimental-sqlite`` and loads no such module.
 """
 
 from __future__ import annotations
@@ -229,9 +230,9 @@ def read_diagram(text: str) -> DiagramReading:
     :data:`NODE_FLOOR`, where Node cannot run, or where the sandbox cannot
     start. A reading that runs past :data:`READ_TIMEOUT_SECONDS`, that
     writes past its output limit, or that Node ends with no JSON object on
-    its last line, is a refusal: the fault is in the diagram, and extraction
-    can still read its text. A structure of a shape that :class:`DiagramStructure`
-    refuses raises its :class:`~pydantic.ValidationError`.
+    its last line, or that gives a structure of a shape that
+    :class:`DiagramStructure` refuses, is a refusal: the fault is in the
+    diagram, and extraction can still read its text.
     """
     # Node checks each read at the real path of the file, so the script and
     # the directory that Node may read are real paths.
@@ -258,6 +259,7 @@ def read_diagram(text: str) -> DiagramReading:
                 "--permission",
                 f"--allow-fs-read={script.parent}/",
                 f"--max-old-space-size={READ_MEMORY_MB}",
+                "--no-experimental-sqlite",
                 str(script),
             ],
             data,
@@ -296,9 +298,11 @@ def read_diagram(text: str) -> DiagramReading:
             f"the diagram reader needs Node {NODE_FLOOR} or newer: {node}"
             f" refused its options; {stderr}"
         )
+    # A line feed alone ends a line: ``splitlines`` also splits a label at
+    # U+0085 and U+2028.
     try:
-        found = json.loads(stdout.strip().splitlines()[-1])
-    except (IndexError, json.JSONDecodeError, RecursionError):
+        found = json.loads(stdout.strip().split("\n")[-1])
+    except (json.JSONDecodeError, RecursionError):
         found = None
     if not isinstance(found, dict):
         return DiagramRefusal(
@@ -306,7 +310,14 @@ def read_diagram(text: str) -> DiagramReading:
             cause="reader",
         )
     if "structure" in found:
-        return DiagramStructure.model_validate(found["structure"])
+        try:
+            return DiagramStructure.model_validate(found["structure"])
+        except ValidationError as exc:
+            return DiagramRefusal(
+                refused="the reader gave a structure of the wrong shape:"
+                f" {refusal_text(exc)}",
+                cause="reader",
+            )
     return DiagramRefusal(
         refused=str(found.get("refused", "the reader gave no reading")),
         cause="reader",
@@ -328,17 +339,13 @@ def reader_fault() -> str | None:
 
     It reads one small flowchart, so it asks :func:`read_diagram` the same
     question that a diagram Source asks. Each outcome but a structure is a
-    fault: an install fault, a refusal, and a structure of the wrong shape.
+    fault: an install fault, and a refusal, which includes a structure of the
+    wrong shape.
     """
     try:
         reading = read_diagram("flowchart LR\n  a --> b\n")
     except DiagramReaderMissing as missing:
         return str(missing)
-    except ValidationError as exc:
-        return (
-            "the diagram reader gave a structure of the wrong shape:"
-            f" {refusal_text(exc)}"
-        )
     if isinstance(reading, DiagramRefusal):
         return f"the diagram reader refused a valid flowchart: {reading.refused}"
     return None

@@ -341,6 +341,25 @@ class TestTheReader:
             ("one", "subnet", 5)
         ]
 
+    def test_a_part_in_a_part_that_is_no_group_is_refused(self):
+        """A service ``in`` a service gives a structure of the wrong shape, so
+        the reading is a refusal, and extraction reads the diagram as text."""
+        reading = read_diagram(
+            "architecture-beta\n"
+            "    service a(server)[A]\n"
+            "    service b(server)[B] in a\n"
+        )
+        assert isinstance(reading, DiagramRefusal)
+        assert reading.cause == "reader"
+        assert reading.refused.startswith("the reader gave a structure of the wrong")
+
+    def test_a_label_that_holds_a_next_line_character_is_read(self):
+        """Only a line feed ends a line of the reader's output, so a label
+        keeps U+0085, which ``str.splitlines`` reads as a line end."""
+        reading = read_diagram("flowchart LR\n  a[x\u0085y] --> b\n")
+        assert isinstance(reading, DiagramStructure)
+        assert names(reading) == ["x\u0085y", "b"]
+
     @pytest.mark.parametrize(
         "text",
         [
