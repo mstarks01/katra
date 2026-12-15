@@ -28,7 +28,7 @@ from katra.account_rows import (
 from katra.audit import Actor, AuditEntry, AuditRow
 from katra.audit_records import append
 from katra.authorization import PASSKEY_SOURCE_OFF_ROLES
-from katra.code_revokes import revoke_invitations
+from katra.code_revokes import may_make, revoke_invitations
 from katra.identity_sources import source_rows
 from katra.passkeys import insert_person
 from katra.sessions import new_session
@@ -46,15 +46,17 @@ class Invitations:
         note: str | None,
         actor: Actor,
         source_id: str | None,
-    ) -> tuple[IssuedInvitation, list[AuditRow]] | InvitationTargetRefusal:
+    ) -> tuple[IssuedInvitation, list[AuditRow]] | NewInvitationRefusal:
         """Make an Invitation of ``role`` on the source ``source_id`` (ADR
         0137): the passkey source, or an OIDC source for people with no group
         mapping. With no ``source_id``, the source is the OIDC source for
         people that is on where one is, and the passkey source otherwise
         (:func:`_invitation_target`).
 
-        The code is 256 random bits, and the store keeps only its digest. The
-        Invitation expires after :data:`INVITATION_LIFE`.
+        The store refuses the write where ``actor`` may no longer make an
+        Invitation (:func:`~katra.code_revokes.may_make`). The code is 256
+        random bits, and the store keeps only its digest. The Invitation
+        expires after :data:`INVITATION_LIFE`.
         """
         t = sql_tables()
         now = datetime.now(UTC)
@@ -69,6 +71,8 @@ class Invitations:
         )
         async with self._transaction(writes=True) as connection:
             await lock_install(connection)
+            if not await may_make(connection, actor.owner_id, "invitations.create"):
+                return "no-create-permission"
             target = await _invitation_target(connection, source_id, role)
             if not isinstance(target, SourceRow):
                 return target
@@ -242,6 +246,11 @@ class Invitations:
 #: ``mapped-source`` is a source with a group mapping, and ``source-off`` a
 #: ``member`` Invitation of the passkey source while it is off.
 InvitationTargetRefusal = Literal["no-source", "mapped-source", "source-off"]
+
+#: Why the store refuses to make an Invitation: a refusal of its source, or
+#: ``no-create-permission``, a maker that may no longer make an Invitation
+#: (:func:`~katra.code_revokes.may_make`).
+NewInvitationRefusal = Literal[InvitationTargetRefusal, "no-create-permission"]
 
 
 #: Why the store refuses the use of an Invitation (ADR 0137).

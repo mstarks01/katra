@@ -203,8 +203,8 @@ class Accounts:
         an administrator who can log in (ADR 0143). A Machine Account keeps
         the ``member`` role (ADR 0146). Each request reads the account again,
         so the change applies at the next request. The change revokes each
-        open Invitation and Link Code that the account made
-        (:func:`revoke_codes_made_by`)."""
+        open Invitation and Link Code that the account made and may no longer
+        make (:func:`revoke_codes_made_by`)."""
         t = sql_tables()
         which = t.accounts.c.owner_id == owner_id
         try:
@@ -317,12 +317,14 @@ class AccountDeletion:
 #: which a Link Code cannot serve (:func:`link_code_serves`).
 #: ``jobs-in-flight`` and ``job-count`` refuse an account delete: a job of
 #: the account runs or is queued, or the typed job count is not the
-#: account's job count.
+#: account's job count. ``no-create-permission`` refuses a Link Code whose
+#: maker may no longer make one (:func:`~katra.code_revokes.may_make`).
 AccountRefusal = Literal[
     "no-account",
     "machine-account",
     "no-passkey-account",
     "account-disabled",
+    "no-create-permission",
     "no-administrator",
     "jobs-in-flight",
     "job-count",

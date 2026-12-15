@@ -15,6 +15,10 @@ import pytest
 from sqlalchemy import select
 
 from katra.account_model import Actor
+from katra.accounts import Accounts
+from katra.code_revokes import may_make
+from katra.invitations import Invitations
+from katra.link_codes import LinkCodes
 from katra.sql_store import accounts as accounts_table
 from katra.sql_store import audit_records as audit_records_table
 from katra.sql_store import invitations as invitations_table
@@ -25,6 +29,7 @@ from tests.test_administration import act_as, invite, options
 from tests.test_login import rows
 from tests.test_machine_accounts import SAME_ORIGIN
 from tests.test_webapp import tiers  # noqa: F401
+from webapp.accounts_page import _INVITATION_REFUSED, _REFUSED
 from webapp.login import NO_INVITATION, SESSION_COOKIE
 
 #: The web app over a new store, logged in as the administrator ``operator``.
@@ -170,3 +175,107 @@ def test_a_disable_and_a_delete_record_each_link_code_of_the_account(
         owner_id,
         {"cause": cause},
     )
+
+
+#: Each change of ``bob`` that another administrator commits after the guard
+#: of a request of ``bob`` and before its write, as a call on the store.
+LATE_CHANGES = {
+    "demote": lambda accounts, actor: accounts.change_role(
+        "bob", "member", actor=actor, rp_id="localhost"
+    ),
+    "disable": lambda accounts, actor: accounts.set_enabled(
+        "bob", False, actor=actor, rp_id="localhost"
+    ),
+}
+
+
+def change_before(monkeypatch, store_class, method: str, change: str) -> None:
+    """Run the ``change`` of ``bob`` in its own transaction before each call
+    of ``method`` on ``store_class`` that ``bob`` makes, after the guard of
+    the request."""
+    write = getattr(store_class, method)
+
+    async def late(self, *args):
+        [actor] = [arg for arg in args if isinstance(arg, Actor)]
+        if actor.owner_id == "bob":
+            accounts = Accounts(self._transaction)
+            changed = await LATE_CHANGES[change](accounts, Actor(owner_id="operator"))
+            assert isinstance(changed, list), changed
+        return await write(self, *args)
+
+    monkeypatch.setattr(store_class, method, late)
+
+
+def bobs_codes(store) -> list[str]:
+    """The digest of each Invitation and Link Code that ``bob`` made."""
+    return [
+        row.digest
+        for table in (invitations_table, link_codes_table)
+        for row in rows(store, select(table).where(table.c.created_by == "bob"))
+    ]
+
+
+@pytest.mark.parametrize("change", LATE_CHANGES)
+def test_an_invitation_write_after_a_change_of_its_maker_is_refused(
+    web, monkeypatch, change
+):
+    """The write of an Invitation reads its maker in its transaction, and
+    refuses a maker that no longer holds ``invitations.create``."""
+    client, store = web
+    act_as(client, store, "bob", role="administrator")
+    change_before(monkeypatch, Invitations, "invite", change)
+    refused = client.post(
+        "/accounts/invitations", json={"role": "administrator"}, headers=SAME_ORIGIN
+    )
+    assert refused.status_code == 409, refused.text
+    assert refused.json()["message"] == _INVITATION_REFUSED["no-create-permission"]
+    assert bobs_codes(store) == []
+
+
+@pytest.mark.parametrize("change", LATE_CHANGES)
+def test_a_link_code_write_after_a_change_of_its_maker_is_refused(
+    web, monkeypatch, change
+):
+    """The write of a Link Code reads its maker in its transaction, and
+    refuses a maker that no longer holds ``link_codes.create``."""
+    client, store = web
+    owner_id, _ = person(client, store)
+    act_as(client, store, "bob", role="administrator")
+    change_before(monkeypatch, LinkCodes, "make_link_code", change)
+    refused = client.post(f"/accounts/{owner_id}/link-codes", headers=SAME_ORIGIN)
+    assert (refused.status_code, refused.json()["message"]) == (
+        _REFUSED["no-create-permission"]
+    )
+    assert bobs_codes(store) == []
+
+
+def test_the_rule_refuses_each_shape_of_a_maker_that_may_not_make_a_code(web):
+    """:func:`may_make` refuses an actor with no account, a missing account,
+    a role that does not hold the permission and a disabled account."""
+    client, store = web
+    for owner_id, role in [("bob", "administrator"), ("carol", "member")]:
+        act_as(client, store, owner_id, role=role)
+    act_as(client, store, "dave", role="administrator")
+    transaction = store.account_tables.accounts._transaction
+
+    async def answers() -> dict[str | None, list[bool]]:
+        changed = await Accounts(transaction).set_enabled(
+            "dave", False, actor=Actor(owner_id="operator"), rp_id="localhost"
+        )
+        assert isinstance(changed, list), changed
+        async with transaction(writes=True) as connection:
+            return {
+                owner_id: [
+                    await may_make(connection, owner_id, permission)
+                    for permission in ("invitations.create", "link_codes.create")
+                ]
+                for owner_id in ("bob", "carol", "dave", "nobody", None)
+            }
+
+    assert asyncio.run(answers()) == {
+        "bob": [True, True],
+        "carol": [False, False],
+        "dave": [False, False],
+        "nobody": [False, False],
+        None: [False, False],
+    }

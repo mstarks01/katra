@@ -2431,6 +2431,21 @@ class _OneReader:
     within: str
 
 
+def _tests_a_role_of_a_permission_row(node: ast.AST) -> bool:
+    """A membership test on the roles of one row of ``PERMISSIONS``, such as
+    ``role in PERMISSIONS[permission].roles``."""
+    return (
+        isinstance(node, ast.Compare)
+        and any(isinstance(op, (ast.In, ast.NotIn)) for op in node.ops)
+        and any(
+            _is_attribute(compared, "roles")
+            and isinstance(compared.value, ast.Subscript)
+            and _is_name(compared.value.value, "PERMISSIONS")
+            for compared in node.comparators
+        )
+    )
+
+
 def _tests_a_nodes_table(node: ast.AST) -> bool:
     """A membership test on a ``nodes`` attribute of any owner, such as
     ``binding in sampling.nodes``."""
@@ -3160,6 +3175,12 @@ ONE_READERS: dict[str, _OneReader] = {
             ),
         },
         "evals/harness/",
+    ),
+    "whether an account may make an Invitation or a Link Code now (#2766)": _OneReader(
+        _tests_a_role_of_a_permission_row,
+        ("src/katra/code_revokes.py", "may_make"),
+        {},
+        "src/",
     ),
     "the Audit Record of an Invitation revoke (#2514)": _OneReader(
         lambda node: _is_constant(node, "invitation_revoked"),

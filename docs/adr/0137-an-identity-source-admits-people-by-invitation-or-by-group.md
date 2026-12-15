@@ -50,6 +50,13 @@ types their own name when the invitation is used.
 > to make it. The Accounts page and the account page show the maker of each
 > open Invitation and Link Code.
 
+> **Amended by [#2766](https://github.com/mstarks01/katra/issues/2766).** The
+> write of an Invitation and the write of a Link Code read the account of the
+> maker in the write transaction. The service refuses the write where that
+> account has no role that makes the code, or is disabled, or is gone. The
+> revokes of the amendment above read the same rule, so a request that starts
+> before the change of its maker makes no code after it.
+
 **A refused person sees a plain refusal page, and the service stores nothing
 about them.**
 

@@ -430,6 +430,7 @@ def test_a_refusal_with_no_client_address_writes_no_row():
         ("LIMITS", "LimitedRoute"),
         ("PERMISSIONS", "Permission"),
         ("_REFUSED", "AccountRefusal"),
+        ("_INVITATION_REFUSED", "NewInvitationRefusal"),
         ("_PASSKEY_REFUSED", "PasskeyRefusal"),
         ("_PASSKEY_ADD_REFUSED", "PasskeyAddRefusal"),
         ("_SOURCE_REFUSED", "SourceRefusal"),
@@ -444,6 +445,7 @@ def test_each_table_answers_for_its_closed_set(table, closed):
     from katra.accounts import AccountRefusal
     from katra.audiences import AudienceRefusal
     from katra.identity_sources import SourceRefusal
+    from katra.invitations import NewInvitationRefusal
     from katra.passkeys import PasskeyAddRefusal, PasskeyRefusal
     from webapp import accounts_page, audiences_page, identity_sources
     from webapp import login as web_login
@@ -455,6 +457,7 @@ def test_each_table_answers_for_its_closed_set(table, closed):
         "LIMITS": rate_limit,
         "PERMISSIONS": authorization,
         "_REFUSED": accounts_page,
+        "_INVITATION_REFUSED": accounts_page,
         "_PASSKEY_REFUSED": accounts_page,
         "_PASSKEY_ADD_REFUSED": web_login,
         "_SOURCE_REFUSED": identity_sources,
@@ -465,6 +468,7 @@ def test_each_table_answers_for_its_closed_set(table, closed):
         "LimitedRoute": rate_limit.LimitedRoute,
         "Permission": authorization.Permission,
         "AccountRefusal": AccountRefusal,
+        "NewInvitationRefusal": NewInvitationRefusal,
         "PasskeyRefusal": PasskeyRefusal,
         "PasskeyAddRefusal": PasskeyAddRefusal,
         "SourceRefusal": SourceRefusal,

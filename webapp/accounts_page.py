@@ -47,7 +47,7 @@ from katra.authorization import (
 from katra.budgets import LimitOverride
 from katra.characters import plain_name
 from katra.config_files import schema_bounds
-from katra.invitations import InvitationTargetRefusal
+from katra.invitations import NewInvitationRefusal
 from katra.jobs import WorkStore
 from katra.passkeys import PasskeyRefusal
 from katra.store_backends import audited_account_delete
@@ -132,6 +132,10 @@ _REFUSED: dict[AccountRefusal, tuple[int, str]] = {
         "The account has no passkey login, so a Link Code cannot add a passkey.",
     ),
     "account-disabled": (409, "The account is disabled. Re-enable it first."),
+    "no-create-permission": (
+        409,
+        "Your account cannot make a Link Code now. Its role or its status changed.",
+    ),
     "jobs-in-flight": (
         409,
         (
@@ -173,7 +177,7 @@ _Refusal = TypeVar("_Refusal", bound=str)
 
 
 #: The message of each refusal of a new Invitation; each answers 409.
-_INVITATION_REFUSED: dict[InvitationTargetRefusal, str] = {
+_INVITATION_REFUSED: dict[NewInvitationRefusal, str] = {
     "no-source": "No identity source for people has this ID.",
     "mapped-source": (
         "This identity source cannot take an Invitation: a source with a"
@@ -182,6 +186,9 @@ _INVITATION_REFUSED: dict[InvitationTargetRefusal, str] = {
     "source-off": (
         "The passkey source is off, so only a passkey administrator logs in"
         " through it. Invite through the source that is on."
+    ),
+    "no-create-permission": (
+        "Your account cannot make an Invitation now. Its role or its status changed."
     ),
 }
 
