@@ -410,7 +410,7 @@ jobs:
 
     # The job pulls each Docker Hub image from mirror.gcr.io, the Docker Hub
     # cache of Google, with the same digest. Docker Hub limits an anonymous
-    # pull, and a pull from the cache does not count to that limit (https://docs.cloud.google.com/artifact-registry/docs/pull-cached-dockerhub-images).
+    # pull, and a pull from the cache does not count toward that limit (https://docs.cloud.google.com/artifact-registry/docs/pull-cached-dockerhub-images).
     services:
       postgres:
         image: mirror.gcr.io/library/postgres:17.6@sha256:00bc86618629af00d2937fdc5a5d63db3ff8450acf52f0636ec813c7f4902929
