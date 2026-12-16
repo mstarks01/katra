@@ -15,6 +15,7 @@ from __future__ import annotations
 import asyncio
 import errno
 import logging
+import re
 import ssl
 from collections.abc import Mapping
 from types import MappingProxyType
@@ -33,6 +34,7 @@ from litellm.exceptions import RateLimitType
 # anything here reaches litellm's own tables.
 from katra import model_gate  # noqa: F401
 from katra.binding import build_tier_adapters
+from katra.call_metrics import CallTiming, Unmeasured
 from katra.conformance import REFERENCE_MODELS
 from katra.connect_limit import CONNECT_TIMEOUT_SECONDS
 from katra.provider import (
@@ -538,7 +540,7 @@ class TestRefuseRetry:
         refusal = pol.refuse_retry(1, long_wait)
 
         assert refusal is RetryRefusal.WAIT_TOO_LONG
-        raised = pol.give_up(refusal, 1, long_wait, TEST_PLACE)
+        raised = pol.give_up(refusal, 1, long_wait, TEST_PLACE, _NO_TIMES)
         assert raised is long_wait.cause, (
             "the caller loses the provider's own exception to a budget error"
             " the budget did not cause"
@@ -1031,6 +1033,26 @@ class TestTheStormItself:
         assert pol.budget.tokens < 1.0
 
 
+#: A time in the text of :class:`katra.call_metrics.CallTiming`.
+_TIME = r"\d+\.\d\d s"
+
+#: The times of an attempt whose client reports no phase.
+_NO_TIMES = CallTiming(
+    connect=Unmeasured.NOT_SEEN, first_byte=Unmeasured.NOT_SEEN, total=0.0
+)
+
+#: Whether a call of each vendor row takes the timing hooks. litellm keeps
+#: the ``httpx.Timeout`` of an ``openai`` and a ``bedrock`` call, so the call
+#: names no client of its own (``katra.connect_limit``).
+_TIMES_THE_FIRST_BYTE: Mapping[VendorName, bool] = {
+    "anthropic": True,
+    "bedrock": False,
+    "gemini": True,
+    "openai": False,
+    "openrouter": True,
+    "vertex": True,
+}
+
 #: Text that a provider's error message quotes back from the request.
 _ECHO = "ECHO-OF-THE-PROMPT"
 
@@ -1131,10 +1153,12 @@ def test_a_failed_call_names_its_place_and_not_the_message(monkeypatch, caplog):
     (line,) = [
         record.getMessage() for record in caplog.records if record.name == "katra.retry"
     ]
-    assert line == (
-        f"{place}: the model call failed at attempt 1/3"
-        " (invalid_request: BadRequestError); not_retryable"
-    )
+    assert re.fullmatch(
+        re.escape(f"{place}: the model call failed at attempt 1/3")
+        + rf" \(invalid_request: BadRequestError; first byte in {_TIME},"
+        + rf" total {_TIME}\); not_retryable",
+        line,
+    ), line
     assert str(raised.__cause__) == f"invalid_request: BadRequestError ({place})"
     assert raised.__cause__.__cause__ is raised, "the chain keeps the cause"
     assert "placeholder-1" not in line
@@ -1214,6 +1238,12 @@ def test_a_call_that_cannot_connect_fails_as_a_network_failure(
     (line,) = [r.getMessage() for r in caplog.records if r.name == "katra.retry"]
     assert f"host {seen[0].url.host}" in line
     assert "(network: " in line
+    # The mock transport sends no trace event, so the line holds no connect
+    # phase.
+    times = rf"; no first byte after {_TIME}, total {_TIME}\)"
+    if not _TIMES_THE_FIRST_BYTE[vendor]:
+        times = rf"; total {_TIME}\)"
+    assert re.search(times, line), line
 
 
 @pytest.mark.usefixtures("supplied_transport")
@@ -1309,3 +1339,156 @@ def test_an_answer_with_a_status_is_never_a_network_failure():
         ),
     )
     assert classify(mapped).kind is FailureKind.AUTHENTICATION
+
+
+#: The text of each answer of :data:`_ANSWERS`.
+_ANSWER_TEXT = "TEXT-OF-THE-ANSWER"
+
+#: One answer of each vendor row in the shape that its API sends, with input
+#: 11, output 7 and, where the API reports one, thinking 5. The Gemini API
+#: counts the thinking apart from the output, and litellm adds the two.
+_ANSWERS: Mapping[VendorName, dict[str, Any]] = {
+    "anthropic": {
+        "id": "msg_1",
+        "type": "message",
+        "role": "assistant",
+        "model": "served",
+        "content": [{"type": "text", "text": _ANSWER_TEXT}],
+        "stop_reason": "end_turn",
+        "usage": {"input_tokens": 11, "output_tokens": 7},
+    },
+    "bedrock": {
+        "output": {
+            "message": {"role": "assistant", "content": [{"text": _ANSWER_TEXT}]}
+        },
+        "stopReason": "end_turn",
+        "usage": {"inputTokens": 11, "outputTokens": 7, "totalTokens": 18},
+        "metrics": {"latencyMs": 1},
+    },
+    **{
+        vendor: {
+            "candidates": [
+                {
+                    "content": {"role": "model", "parts": [{"text": _ANSWER_TEXT}]},
+                    "finishReason": "STOP",
+                }
+            ],
+            "usageMetadata": {
+                "promptTokenCount": 11,
+                "candidatesTokenCount": 7,
+                "thoughtsTokenCount": 5,
+                "totalTokenCount": 23,
+            },
+        }
+        for vendor in ("gemini", "vertex")
+    },
+    **{
+        vendor: {
+            "id": "chatcmpl-1",
+            "object": "chat.completion",
+            "created": 0,
+            "model": "served",
+            "choices": [
+                {
+                    "index": 0,
+                    "message": {"role": "assistant", "content": _ANSWER_TEXT},
+                    "finish_reason": "stop",
+                }
+            ],
+            "usage": {
+                "prompt_tokens": 11,
+                "completion_tokens": 7,
+                "total_tokens": 18,
+                "completion_tokens_details": {"reasoning_tokens": 5},
+            },
+        }
+        for vendor in ("openai", "openrouter")
+    },
+}
+
+
+def _call_on(
+    monkeypatch: pytest.MonkeyPatch,
+    vendor: VendorName,
+    handle: Any,
+    attempts: int = 3,
+) -> Any:
+    """One ``extract`` call on the base tier of ``vendor``, to ``handle``
+    through :func:`tests.factories.inject_transport`. A Vertex token is a fake
+    one, so no request leaves the machine."""
+    from litellm.llms.vertex_ai.vertex_llm_base import VertexBase
+
+    async def fake_token(*_: Any, **__: Any) -> tuple[str, str]:
+        return "not-a-real-token", "placeholder-1"
+
+    monkeypatch.setattr(VertexBase, "_ensure_access_token_async", fake_token)
+    modes = vendor_for(vendor).credential_modes
+    mode = modes[0]
+    resilience = load_resilience(PROJECT_ROOT / "config" / "resilience.toml", env={})
+    adapter = build_tier_adapters(
+        tiers_for(vendor, mode if len(modes) > 1 else None),
+        load_sampling(PROJECT_ROOT / "config" / "sampling.toml", env={}),
+        resilience.model_copy(update={"attempts": attempts}),
+        env={**declared_env(vendor, mode), **_ADDRESSED[vendor]},
+    )["base"]
+    inject_transport(adapter, vendor, handle)
+    request = LlmRequest(
+        model=adapter.model,
+        contents=[types.Content(role="user", parts=[types.Part(text="x")])],
+        config=types.GenerateContentConfig(labels={NODE_LABEL: "extract"}),
+    )
+    return asyncio.run(collected(adapter.generate_content_async(request, False)))
+
+
+@pytest.mark.usefixtures("supplied_transport")
+@pytest.mark.parametrize("vendor", VENDOR_NAMES)
+def test_an_answered_call_logs_its_times_and_its_tokens(monkeypatch, caplog, vendor):
+    """Each answered call writes one INFO line: the place, the attempt, the
+    first byte where the call's client takes the timing hooks, the total and
+    the token counts that the answer reports. The line holds no text of the
+    request or of the answer (OWASP LLM02)."""
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json=_ANSWERS[vendor])
+
+    with caplog.at_level(logging.INFO, logger="katra.retry"):
+        _call_on(monkeypatch, vendor, answer)
+
+    (line,) = [r.getMessage() for r in caplog.records if r.name == "katra.retry"]
+    first_byte = f"first byte in {_TIME}, " if _TIMES_THE_FIRST_BYTE[vendor] else ""
+    tokens = {
+        "anthropic": "input 11, output 7",
+        "bedrock": "input 11, output 7",
+        "gemini": "input 11, output 12, thinking 5",
+        "openai": "input 11, output 7, thinking 5",
+        "openrouter": "input 11, output 7, thinking 5",
+        "vertex": "input 11, output 12, thinking 5",
+    }[vendor]
+    assert re.fullmatch(
+        r"node extract on tiers\.base, vendor .+, host [^:]+: attempt 1/3"
+        rf" answered \({first_byte}total {_TIME}\); tokens: {tokens}",
+        line,
+    ), line
+    assert _ANSWER_TEXT not in line
+
+
+@pytest.mark.usefixtures("supplied_transport")
+def test_a_call_with_no_answer_logs_the_time_it_waited(monkeypatch, caplog):
+    """A call whose answer does not arrive in time names the time that it
+    waited for the first byte in its failure line."""
+
+    def no_answer(request: httpx.Request) -> httpx.Response:
+        raise httpx.ReadTimeout("no answer in time", request=request)
+
+    with (
+        caplog.at_level(logging.ERROR, logger="katra.retry"),
+        pytest.raises(litellm.Timeout),
+    ):
+        _call_on(monkeypatch, "vertex", no_answer, attempts=1)
+
+    (line,) = [r.getMessage() for r in caplog.records if r.name == "katra.retry"]
+    assert re.search(
+        rf"failed at attempt 1/1 \(timeout: Timeout; no first byte after {_TIME},"
+        rf" total {_TIME}\); attempts_spent$",
+        line,
+    ), line

@@ -1412,22 +1412,38 @@ AMBIENT_KEY_VARS: Mapping[VendorName, tuple[str, ...]] = MappingProxyType(
 )
 
 
-def _injecting_client_class(client_cls: type, client: Any) -> type:
-    """``client_cls``, handing litellm ``client`` instead of a real connection.
+def _injecting_client_class(
+    client_cls: type, client_for: Callable[[Mapping[str, list] | None], Any]
+) -> type:
+    """``client_cls``, handing litellm the client of ``client_for`` instead of
+    a real connection.
 
     Takes the class rather than naming one, the way
     :func:`katra.charges.charge_capturing_client_class` does — the
     translator under test may be carrying either ADK's own client or the
     charge-capturing subclass, and this must not care which.
+
+    Each call gets the event hooks that the tier's own client gives a call
+    to its model (:func:`katra.connect_limit.connect_bounding_client_class`),
+    or no hooks where that client gives none.
     """
 
     class _Injecting(client_cls):
         async def acompletion(self, model, messages, tools, **kwargs):
+            hooks_for = getattr(self, "event_hooks_for", None)
+            hooks = hooks_for(model) if hooks_for is not None else None
             return await super().acompletion(
-                model, messages, tools, client=client, **kwargs
+                model, messages, tools, client=client_for(hooks), **kwargs
             )
 
     return _Injecting
+
+
+#: Each vendor row that :func:`inject_transport` reaches: through the OpenAI
+#: SDK for ``openai``, and through litellm's ``AsyncHTTPHandler`` for the rest.
+_INJECTABLE_VENDORS = frozenset(
+    {"openai", "openrouter", "anthropic", "vertex", "gemini", "bedrock"}
+)
 
 
 def inject_transport(
@@ -1445,6 +1461,10 @@ def inject_transport(
     takes. The injection therefore has to know which, and a vendor litellm
     reaches a third way raises here rather than quietly running against
     nothing.
+
+    Each call gets a new client over ``handle``, with the event hooks that the
+    tier's own client gives that call, so the call log times it as it times a
+    real call.
 
     The seam is the client ADK already exposes for testability, so nothing in
     ``src/`` learns that a test is running, and the kwargs the adapter was built
@@ -1465,25 +1485,28 @@ def inject_transport(
     from litellm.llms.custom_httpx.http_handler import AsyncHTTPHandler
     from openai import AsyncOpenAI
 
-    connection = httpx.AsyncClient(transport=httpx.MockTransport(handle))
-    client: Any
-    if vendor == "openai":
-        client = AsyncOpenAI(api_key=SDK_CLIENT_KEY, http_client=connection)
-    elif vendor in ("openrouter", "anthropic", "vertex", "gemini", "bedrock"):
-        client = AsyncHTTPHandler()
-        client.client = connection
-    else:  # pragma: no cover - a vendor reached through neither of those
+    if vendor not in _INJECTABLE_VENDORS:  # pragma: no cover - reached another way
         raise NotImplementedError(
             f"no transport seam for {vendor!r}: litellm reaches it through a"
             " client this file has not met, and a call that fell through here"
             " would reach the real provider"
         )
 
+    def client_for(hooks: Mapping[str, list] | None) -> Any:
+        connection = httpx.AsyncClient(
+            transport=httpx.MockTransport(handle), event_hooks=hooks
+        )
+        if vendor == "openai":
+            return AsyncOpenAI(api_key=SDK_CLIENT_KEY, http_client=connection)
+        client = AsyncHTTPHandler()
+        client.client = connection
+        return client
+
     # One layer in: the adapter is an ``ExecutedLlm`` over the seam, and the
     # translator holding the tier's credential is on the provider side of it.
     translator = translator_of(adapter)
     inner = translator.llm_client
-    injecting = _injecting_client_class(type(inner), client)
+    injecting = _injecting_client_class(type(inner), client_for)
     # ADK's own client takes no arguments; the charge-capturing one carries the
     # vendor and the arrangement its tier declared. Asked of the instance being
     # replaced rather than decided from the vendor, so the two stay one seam.

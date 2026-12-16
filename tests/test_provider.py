@@ -22,6 +22,7 @@ from google.adk.models.llm_response import LlmResponse
 from google.genai import types
 from pydantic import BaseModel
 
+from katra.call_metrics import CallTiming, Unmeasured
 from katra.charges import CHARGE_METADATA_KEY, UPSTREAM_METADATA_KEY
 from katra.ladder import Ladder
 from katra.provider import (
@@ -368,7 +369,13 @@ class TestTheAdapterOverTheSeam:
         )
 
         raised = policy(attempts=1).give_up(
-            RetryRefusal.NOT_RETRYABLE, 1, crossed, TEST_PLACE
+            RetryRefusal.NOT_RETRYABLE,
+            1,
+            crossed,
+            TEST_PLACE,
+            CallTiming(
+                connect=Unmeasured.NOT_SEEN, first_byte=Unmeasured.NOT_SEEN, total=0.0
+            ),
         )
 
         assert isinstance(raised, RuntimeError)

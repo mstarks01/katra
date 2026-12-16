@@ -75,6 +75,7 @@ from enum import StrEnum
 
 import httpx
 
+from katra.call_metrics import CallTiming, CallTokens
 from katra.ladder import SchemaRefusal, refusal_of
 from katra.model_tiers import Binding, binding_source
 from katra.refusal_categories import (
@@ -774,22 +775,47 @@ class RetryPolicy:
             return RetryRefusal.WAIT_TOO_LONG
         return None if self.budget.withdraw() else RetryRefusal.BUDGET_SPENT
 
+    def log_answer(
+        self,
+        attempt: int,
+        place: CallPlace,
+        timing: CallTiming,
+        tokens: CallTokens,
+    ) -> None:
+        """Say that one attempt answered, with its times and its token counts.
+
+        The line holds no text of the request or of the answer (OWASP LLM02).
+        """
+        logger.info(
+            "%s: attempt %d/%d answered (%s); %s",
+            place,
+            attempt,
+            self.attempts,
+            timing,
+            tokens,
+        )
+
     def log_retry(
-        self, attempt: int, failure: ProviderFailure, place: CallPlace
+        self,
+        attempt: int,
+        failure: ProviderFailure,
+        place: CallPlace,
+        timing: CallTiming,
     ) -> None:
         """Say that one attempt failed and another is coming.
 
-        Names the place, the kind and the exception **type**, never the
-        provider's message: a message can quote the prompt back, and this line
-        goes to an ordinary log (OWASP LLM02).
+        Names the place, the kind, the exception **type** and the times that
+        the attempt reached, never the provider's message: a message can quote
+        the prompt back, and this line goes to an ordinary log (OWASP LLM02).
         """
         logger.warning(
-            "%s: attempt %d/%d failed (%s: %s); retrying",
+            "%s: attempt %d/%d failed (%s: %s; %s); retrying",
             place,
             attempt,
             self.attempts,
             failure.kind.value,
             failure.detail,
+            timing,
         )
 
     def give_up(
@@ -798,9 +824,11 @@ class RetryPolicy:
         attempt: int,
         failure: ProviderFailure,
         place: CallPlace,
+        timing: CallTiming,
     ) -> BaseException:
         """What to raise when no further attempt is coming, after one log line
-        that names the place, the kind, the exception type and the refusal.
+        that names the place, the kind, the exception type, the times that the
+        attempt reached and the refusal.
 
         A run killed by an empty budget and a run killed by an unretryable 400
         both stop on their first failure, but they mean opposite things to
@@ -819,12 +847,13 @@ class RetryPolicy:
         for a refusal a ``Retry-After`` made.
         """
         logger.error(
-            "%s: the model call failed at attempt %d/%d (%s: %s); %s",
+            "%s: the model call failed at attempt %d/%d (%s: %s; %s); %s",
             place,
             attempt,
             self.attempts,
             failure.kind.value,
             failure.detail,
+            timing,
             refusal.value,
         )
         if refusal is not RetryRefusal.BUDGET_SPENT:

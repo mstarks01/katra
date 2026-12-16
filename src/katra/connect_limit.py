@@ -30,6 +30,13 @@ for each other provider:
 * :func:`connect_bounding_client_class` gives litellm a client for each other
   call. A hook of that client sets the connect phase of each request.
 
+That client of each call also takes the hooks of
+:func:`katra.call_metrics.watched_hooks`, so the log line of the call holds the
+time of the first response byte. A call where litellm keeps the
+``httpx.Timeout`` names no client of its own: litellm reaches the OpenAI SDK
+client or its own kept client, which it builds from the credential. The log
+line of such a call holds the total time alone.
+
 The limit does not reach the token fetch of a Vertex AI call. litellm gets the
 token through ``google.auth``, which opens its own connection, and takes no
 timeout from the service.
@@ -40,6 +47,8 @@ from __future__ import annotations
 from typing import Any
 
 import httpx
+
+from katra.call_metrics import watched_hooks
 
 #: The longest wait for a connection to a model endpoint, in seconds.
 CONNECT_TIMEOUT_SECONDS = 10.0
@@ -82,28 +91,36 @@ def connect_bounding_client_class(client_cls: type) -> type:
     """A ``LiteLLMClient`` subclass that bounds the connect phase of each call.
 
     Where litellm drops the connect phase of :func:`request_timeout`, each
-    call gets its own litellm client, with the call's timeout and a hook that
-    bounds the connect phase of each request. The call closes the client at its
-    end. A call that names its own client keeps that client:
-    ``tests.factories.inject_transport`` names one for its mock transport.
+    call gets its own litellm client, with the call's timeout and the hooks of
+    ``event_hooks_for``. The call closes the client at its end. A call that
+    names its own client keeps that client: ``tests.factories.inject_transport``
+    names one for its mock transport, with the hooks of
+    ``event_hooks_for``.
     """
     from litellm.llms.custom_httpx.http_handler import AsyncHTTPHandler
 
     class ConnectBoundingClient(client_cls):
         """One tier's client, which bounds the connect phase of each call."""
 
+        def event_hooks_for(self, model: Any) -> dict[str, list] | None:
+            """The event hooks of the own client of a call to ``model``: the
+            connect bound and the timing hooks. ``None`` where litellm keeps
+            the ``httpx.Timeout``, because the call then names no client."""
+            if _keeps_the_timeout(model):
+                return None
+            timing = watched_hooks()
+            return {**timing, "request": [_bound_connect, *timing["request"]]}
+
         async def acompletion(
             self, model: Any, messages: Any, tools: Any, **kwargs: Any
         ) -> Any:
-            if "client" in kwargs or _keeps_the_timeout(model):
+            hooks = None if "client" in kwargs else self.event_hooks_for(model)
+            if hooks is None:
                 return await super().acompletion(model, messages, tools, **kwargs)
             # The call's own timeout, for each provider that sends a request
             # with no timeout of its own. A handler with no timeout sends that
             # request with no limit.
-            client = AsyncHTTPHandler(
-                timeout=kwargs.get("timeout"),
-                event_hooks={"request": [_bound_connect]},
-            )
+            client = AsyncHTTPHandler(timeout=kwargs.get("timeout"), event_hooks=hooks)
             try:
                 return await super().acompletion(
                     model, messages, tools, client=client, **kwargs

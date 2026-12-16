@@ -15017,8 +15017,9 @@ _VERTEX_PLACE = CallPlace(
 
 @pytest.mark.parametrize("kind", [FailureKind.NETWORK, FailureKind.INVALID_REQUEST])
 def test_a_failed_run_says_what_failed_where_and_the_next_step(browser, tiers, kind):
-    """The form and the reopened analysis each show the words of the stored
-    failure, as one line of the page's own message styles."""
+    """The form and the Reports panel of the reopened analysis each show the
+    words of the stored failure as the page's problem line. The panel does not
+    say that reports will appear."""
     from katra.jobs import JobFailure
     from tests.factories import FailedCallRunner
     from webapp.page_words import failure_line
@@ -15045,8 +15046,70 @@ def test_a_failed_run_says_what_failed_where_and_the_next_step(browser, tiers, k
         page.goto("/?view=analyses")
         page.click("#analysis-rows a:text-is('Orders')")
         page.wait_for_selector("#analysis-state:text-is('Failed')")
-        reopened = page.inner_text("#workspace-message")
+        panel = page.locator("#reports-panel")
+        reopened = panel.locator(".problem").inner_text(timeout=3_000)
+        panel_text = panel.inner_text()
+        hint = page.inner_text("#workspace-message")
         context.close()
     assert errors == [], f"the page raised: {errors}"
     assert shown == words
     assert reopened == words
+    assert "will appear" not in panel_text
+    assert hint == ""
+
+
+def _start_on_the_form(page) -> None:
+    """Fill the form with one framework and start the run from it."""
+    page.goto("/")
+    page.fill("#analysis-name", "Orders")
+    page.fill("#description", "A web app talks to a database.")
+    open_frameworks(page)
+    page.locator('input[name="framework"]').first.check()
+    close_frameworks(page)
+    page.click("#go")
+
+
+def test_the_badge_shows_failed_when_the_stream_ends_with_a_failure(browser, tiers):
+    """The status badge of the form shows the failed state when the stream
+    ends with ``failed``, with no reload, and the Stop button goes away. The
+    run fails only after the badge shows the running state."""
+    from tests.factories import FailedCallRunner
+
+    release = threading.Event()
+
+    class HeldFailure(FailedCallRunner):
+        async def run(self, job, on_node):
+            await asyncio.to_thread(release.wait, 10)
+            return await super().run(job, on_node)
+
+    errors: list[str] = []
+    for url in serve(web.app_for(tiers, HeldFailure())):
+        context = _new_context(browser, url)
+        page = context.new_page()
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        _start_on_the_form(page)
+        page.wait_for_selector("#analysis-state:text-is('In progress')")
+        release.set()
+        page.wait_for_selector("#problem:not([hidden])")
+        page.wait_for_selector("#analysis-state:text-is('Failed')", timeout=3_000)
+        stop_shown = page.is_visible("#stop-run")
+        context.close()
+    assert errors == [], f"the page raised: {errors}"
+    assert not stop_shown
+
+
+def test_the_badge_shows_stopped_when_the_stream_ends_with_a_stop(browser, hanging):
+    """The status badge of the form shows the stopped state when the stream
+    ends with ``stopped``, with no reload."""
+    context = _new_context(browser, hanging)
+    page = context.new_page()
+    errors: list[str] = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    _start_on_the_form(page)
+    page.wait_for_selector("#stop-run", state="visible")
+    page.click("#stop-run")
+    confirmation(page).get_by_role("button", name="Stop the analysis").click()
+    page.wait_for_selector("#problem:has-text('You stopped the analysis.')")
+    page.wait_for_selector("#analysis-state:text-is('Stopped')", timeout=3_000)
+    context.close()
+    assert errors == [], f"the page raised: {errors}"
