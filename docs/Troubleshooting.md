@@ -95,10 +95,13 @@ run that waits too long in total.
 The job page says that the server could not connect to a host.
 
 **Cause.** The connect phase of one call has its own limit of 10 seconds,
-apart from the time limit of the answer. A server with no route to the
-vendor, a host name that does not resolve, a refused connection or a
-connect phase that does not end in 10 seconds gives a `network` failure. The
-retry loop tries again, so a run with three attempts fails in about 30 seconds.
+apart from the time limit of the answer. The connect phase is the name lookup
+and the TCP and TLS handshake with the endpoint or with the proxy. A server
+with no route to the vendor, a host name that does not resolve, a refused
+connection, a proxy that refuses the tunnel, a certificate that does not
+verify, or a connect phase that does not end in 10 seconds gives a `network`
+failure. The retry loop tries again, so a run with three attempts fails in
+about 30 seconds.
 
 The limit does not reach the token fetch of a Vertex AI call. That fetch goes
 through `google.auth`, which opens its own connection.
@@ -156,5 +159,8 @@ uv run python -c "import logging, runpy; logging.getLogger('LiteLLM').setLevel(l
 ```
 
 **Warning.** The debug lines hold the full prompts and the answers. The prompts
-hold the text that a person submitted. Use this only on a server that you
-control, and delete the log when you are done.
+hold the text that a person submitted. The lines also name the project and the
+endpoint URLs. They go to the same log stream as each other line, so a log
+shipper also gets them. Use this only on a server that you control, send the
+output to a local file and not to a shipped log, and stop the wrapper when you
+are done. Then delete the file.

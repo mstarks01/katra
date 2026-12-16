@@ -14986,7 +14986,7 @@ def test_a_confirm_that_answers_after_its_row_opens_again_keeps_that_review(
 #: A failed call of the extraction step on Vertex AI.
 _VERTEX_PLACE = CallPlace(
     node="extract",
-    binding="tiers.base",
+    binding="base",
     vendor="vertex",
     model="gemini-2.5-flash",
     host="aiplatform.googleapis.com",
@@ -15001,7 +15001,11 @@ def test_a_failed_run_says_what_failed_where_and_the_next_step(browser, tiers, k
     from tests.factories import FailedCallRunner
     from webapp.page_words import failure_line
 
-    words = failure_line(JobFailure(kind=kind, place=_VERTEX_PLACE), "Katra")
+    words = failure_line(
+        JobFailure(kind=kind, place=_VERTEX_PLACE),
+        DEFAULT_NAME,
+        "the mapping of the system",
+    )
     errors: list[str] = []
     for url in serve(web.app_for(tiers, FailedCallRunner(kind, _VERTEX_PLACE))):
         context = _new_context(browser, url)

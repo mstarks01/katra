@@ -245,13 +245,14 @@ def test_every_adapter_kwarg_comes_from_a_closed_set():
 
     Eight sources, all of them code or deploy-time config: the route from the
     vendor registry, one literal, the per-request timeout from
-    `config/resilience.toml` with the connect limit, the tier's sampling constructor kwargs, the
-    kwargs each rung of its `structured_output` ladder adds (ADR 0058), the
-    vendor's credential kwargs, the upstream pin the deployment declared for a
-    gateway vendor, and the client, which is ADK's or the charge-capturing
-    one over the connect limit layer, each with or without the prompt-cache layer, chosen by registry facts
-    and carrying the arrangement this deployment declared. A further spread would be the thing to look at, which
-    is why the count is asserted rather than the names alone.
+    `config/resilience.toml` with the connect limit, the tier's sampling
+    constructor kwargs, the kwargs each rung of its `structured_output` ladder
+    adds (ADR 0058), the vendor's credential kwargs, the upstream pin the
+    deployment declared for a gateway vendor, and the client, which is ADK's or
+    the charge-capturing one over the connect limit layer, each with or without
+    the prompt-cache layer, chosen by registry facts and carrying the
+    arrangement this deployment declared. A further spread would be the thing
+    to look at, which is why the count is asserted rather than the names alone.
     """
     source = (PACKAGE / "binding.py").read_text(encoding="utf-8")
     call = re.search(r"    return translating\((.*?)\n    \)", source, re.DOTALL)

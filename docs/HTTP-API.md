@@ -179,7 +179,7 @@ flowchart LR
   job that the web app submitted waits for the web app. The
   job deadline starts when the job takes its place, so the wait does not
   count.
-- `failed` — the run did not end. The `error` holds a generic message. Where
+- `failed` — the run stopped on an error. The `error` holds a generic message. Where
   a model call failed or the job deadline stopped the run, `failure` holds
   the kind and the place, and no text of the provider. The `kind` is one of
   `network`, `timeout`, `invalid_request`, `authentication`,

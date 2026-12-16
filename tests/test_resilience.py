@@ -330,7 +330,7 @@ def test_the_timeout_reaching_litellm_is_the_one_the_file_states(
     # Stated as the wall-clock bound an operator set, so the assertion fails
     # with the number they would recognise rather than with a bare ratio.
     assert timeout.read == 300.0
-    assert timeout.connect == CONNECT_TIMEOUT_SECONDS
+    assert timeout.connect == timeout.pool == CONNECT_TIMEOUT_SECONDS
 
 
 class _StopBeforeTheRequest(Exception):

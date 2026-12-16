@@ -3383,9 +3383,8 @@ class TestAFailedRun:
         page = client.get(f"/workspace/runs/{run}").json()
 
         words = (
-            "Acme Review could not connect to api.anthropic.com in the unnamed step"
-            " (Anthropic, model fake-strong-001). Check the network or the proxy of"
-            " the server."
+            "Acme Review could not connect to api.anthropic.com (Anthropic, model"
+            " fake-strong-001). Check the network or the proxy of the server."
         )
         assert page["failure"] == words
         assert f"event: failed\ndata: {json.dumps({'message': words})}" in stream

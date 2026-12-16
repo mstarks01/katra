@@ -59,12 +59,15 @@ from tests.test_webapp import (
 from tests.test_webapp_questions import HeldAfterExtract, app_for, client_for
 from webapp.progress import (
     INITIAL_PROGRESS_WORDS,
+    STAGE_ORDER,
+    STAGE_WORK,
     STEP_STAGES,
     STEP_WORDS,
     ProgressMode,
     ProgressStage,
     progress_line,
     run_stages,
+    step_work,
 )
 from webapp.workspace import Workspace
 
@@ -170,6 +173,30 @@ def test_the_tables_name_each_step():
     assert set(STEP_STAGES) == set(get_args(graph.NodeStep))
     assert set(STEP_WORDS) == set(get_args(graph.NodeStep))
     assert set(INITIAL_PROGRESS_WORDS) == set(STARTS)
+
+
+def test_each_stage_names_its_work():
+    assert set(STAGE_WORK) == set(STAGE_ORDER)
+
+
+@pytest.mark.parametrize("selection", SELECTIONS, ids="+".join)
+def test_each_model_node_of_each_built_graph_names_its_work(selection):
+    """The line of a failed job names the work of each node that calls a
+    model: a lane by its framework, and each other node by its stage."""
+    lanes = {
+        lane.node_name
+        for name in selection
+        for lane in graph.FrameworkNodes(name).lanes
+    }
+    for node, step in graph.step_by_graph_node(selection).items():
+        work = step_work(node, selection)
+        if node in lanes:
+            assert work is not None and work.endswith(" analysis")
+        else:
+            stage = STEP_STAGES[step]
+            assert work == (None if stage is None else STAGE_WORK[stage])
+    assert step_work(None, selection) is None
+    assert step_work("not-a-node", selection) is None
 
 
 @pytest.mark.parametrize("selection", SELECTIONS, ids="+".join)

@@ -8,10 +8,17 @@ phase, so a network that cannot connect fails in seconds, and
 :func:`katra.retry.classify` names that failure ``network``.
 
 The limit is a constant and not a configuration value. A connect phase is a
-TCP and TLS handshake with the vendor's endpoint, or with a proxy in front of
-it. It does not grow with the size of a request or with the speed of a
-model, so no deployment needs another value. A connect phase longer than 10
-seconds means that the network or the proxy does not work.
+name lookup and a TCP and TLS handshake with the vendor's endpoint, or with a
+proxy in front of it. It does not grow with the size of a request or with the
+speed of a model, so no deployment needs another value. A connect phase longer
+than 10 seconds means that the network or the proxy does not work.
+
+The limit sets two phases of an ``httpx`` timeout: ``connect``, and ``pool``,
+which is the wait for a free place in the pool. The aiohttp transport of
+litellm reads ``connect`` as the bound of the handshake with one address, and
+``pool`` as the bound of the whole connect, with the name lookup and each
+address. The ``httpx`` transport reads ``connect`` as the bound of the
+handshake, with the name lookup.
 
 The limit reaches the transport on two paths, because the pinned litellm keeps
 an ``httpx.Timeout`` only for the providers that
@@ -40,22 +47,26 @@ CONNECT_TIMEOUT_SECONDS = 10.0
 
 def request_timeout(seconds: float) -> httpx.Timeout:
     """The timeout of one model request: ``seconds`` for each phase, and the
-    connect limit for the connect phase. A request limit below the connect
-    limit bounds the connect phase too."""
-    return httpx.Timeout(seconds, connect=min(seconds, CONNECT_TIMEOUT_SECONDS))
+    connect limit for the connect phase and the pool. A request limit below the
+    connect limit bounds those two phases too."""
+    bound = min(seconds, CONNECT_TIMEOUT_SECONDS)
+    return httpx.Timeout(seconds, connect=bound, pool=bound)
 
 
 async def _bound_connect(request: httpx.Request) -> None:
-    """Set the connect phase of ``request`` to the connect limit, or to its
-    own limit where that is shorter."""
+    """Set the connect phase and the pool of ``request`` to the connect limit,
+    or to the request's own limit where that is shorter. An ``httpx`` timeout
+    of ``None`` has no limit, so the connect limit stands there."""
     phases = request.extensions.get("timeout", {})
-    stated = phases.get("connect")
-    bound = (
-        CONNECT_TIMEOUT_SECONDS
-        if stated is None
-        else min(stated, CONNECT_TIMEOUT_SECONDS)
-    )
-    request.extensions["timeout"] = {**phases, "connect": bound}
+    request.extensions["timeout"] = {
+        **phases,
+        **{
+            phase: CONNECT_TIMEOUT_SECONDS
+            if phases.get(phase) is None
+            else min(phases[phase], CONNECT_TIMEOUT_SECONDS)
+            for phase in ("connect", "pool")
+        },
+    }
 
 
 def _keeps_the_timeout(model: str) -> bool:
@@ -72,9 +83,9 @@ def connect_bounding_client_class(client_cls: type) -> type:
 
     Where litellm drops the connect phase of :func:`request_timeout`, each
     call gets its own litellm client, with the call's timeout and a hook that
-    bounds the connect phase of each request, and the call closes the client at
-    its end. A call that names its
-    own client keeps that client.
+    bounds the connect phase of each request. The call closes the client at its
+    end. A call that names its own client keeps that client:
+    ``tests.factories.inject_transport`` names one for its mock transport.
     """
     from litellm.llms.custom_httpx.http_handler import AsyncHTTPHandler
 
@@ -87,7 +98,8 @@ def connect_bounding_client_class(client_cls: type) -> type:
             if "client" in kwargs or _keeps_the_timeout(model):
                 return await super().acompletion(model, messages, tools, **kwargs)
             # The call's own timeout, for each provider that sends a request
-            # with no timeout of its own, where ``None`` means no limit.
+            # with no timeout of its own. A handler with no timeout sends that
+            # request with no limit.
             client = AsyncHTTPHandler(
                 timeout=kwargs.get("timeout"),
                 event_hooks={"request": [_bound_connect]},

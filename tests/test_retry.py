@@ -15,6 +15,7 @@ from __future__ import annotations
 import asyncio
 import errno
 import logging
+import ssl
 from collections.abc import Mapping
 from types import MappingProxyType
 from typing import Any, ClassVar
@@ -1203,6 +1204,7 @@ def test_a_call_that_cannot_connect_fails_as_a_network_failure(
     assert seen, "the call reached the transport"
     for sent in seen:
         assert sent.extensions["timeout"]["connect"] == CONNECT_TIMEOUT_SECONDS
+        assert sent.extensions["timeout"]["pool"] == CONNECT_TIMEOUT_SECONDS
         assert sent.extensions["timeout"]["read"] == 300.0
     failed = raised.value.__cause__
     assert isinstance(failed, ProviderCallFailed)
@@ -1265,3 +1267,43 @@ def test_a_read_timeout_stays_a_timeout():
             )
     except litellm.Timeout as mapped:
         assert classify(mapped).kind is FailureKind.TIMEOUT
+
+
+def _raised_in(cause: BaseException, raised: BaseException) -> BaseException:
+    """``raised``, raised while ``cause`` is handled, so ``cause`` is its
+    context."""
+    try:
+        try:
+            raise cause
+        except type(cause):
+            raise raised
+    except type(raised) as caught:
+        return caught
+
+
+@pytest.mark.parametrize(
+    "cause",
+    [
+        httpx.ProxyError("the proxy refused the tunnel"),
+        ssl.SSLCertVerificationError("the certificate does not verify"),
+    ],
+)
+def test_a_proxy_refusal_and_a_certificate_failure_are_network_failures(cause):
+    """Neither call reached the provider."""
+    mapped = _raised_in(
+        cause,
+        APIConnectionError(message="failed", llm_provider="vertex_ai", model="m"),
+    )
+    assert classify(mapped).kind is FailureKind.NETWORK
+
+
+def test_an_answer_with_a_status_is_never_a_network_failure():
+    """A 401 that litellm raises while a connect error of an earlier, recovered
+    try is handled is an answer of the provider: the connection opened."""
+    mapped = _raised_in(
+        httpx.ConnectError("an earlier try"),
+        litellm.AuthenticationError(
+            message="refused", llm_provider="vertex_ai", model="m"
+        ),
+    )
+    assert classify(mapped).kind is FailureKind.AUTHENTICATION

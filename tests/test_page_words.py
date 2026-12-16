@@ -275,9 +275,11 @@ def test_each_kind_of_failure_has_words():
 @pytest.mark.parametrize("kind", sorted(_JOB_FAILURE_KINDS))
 def test_the_failure_line_names_the_brand_and_never_the_default_name(kind):
     """The words name the deployment's display name, the vendor's display
-    name, the model and the step, and no word of the software's own name."""
-    place = None if kind == "deadline" else replace(TEST_PLACE, node="extract")
-    line = page_words.failure_line(JobFailure(kind=kind, place=place), "Acme Review")
+    name, the model and the work of the step, and never the default name."""
+    place = None if kind == "deadline" else TEST_PLACE
+    line = page_words.failure_line(
+        JobFailure(kind=kind, place=place), "Acme Review", "the review of the findings"
+    )
 
     assert DEFAULT_NAME not in line
     assert "{" not in line
@@ -286,12 +288,34 @@ def test_the_failure_line_names_the_brand_and_never_the_default_name(kind):
     else:
         assert "Anthropic" in line
         assert "fake-strong-001" in line
-        assert "the extract step" in line
+        assert "during the review of the findings" in line
+
+
+def test_a_failure_line_with_no_known_step_names_none():
+    line = page_words.failure_line(
+        JobFailure(kind=FailureKind.UNAVAILABLE, place=TEST_PLACE), "Acme", None
+    )
+
+    assert line.startswith("Anthropic had a server error (model fake-strong-001).")
 
 
 def test_the_network_line_names_the_host_and_the_next_step():
     place = replace(TEST_PLACE, vendor="vertex", host="aiplatform.googleapis.com")
-    line = page_words.failure_line(JobFailure(kind="network", place=place), "Acme")
+    line = page_words.failure_line(
+        JobFailure(kind="network", place=place), "Acme", "the mapping of the system"
+    )
 
-    assert line.startswith("Acme could not connect to aiplatform.googleapis.com")
+    assert line.startswith(
+        "Acme could not connect to aiplatform.googleapis.com during the mapping"
+    )
     assert line.endswith("Check the network or the proxy of the server.")
+
+
+@pytest.mark.parametrize("doc", ["Troubleshooting.md", "HTTP-API.md"])
+def test_each_doc_list_of_failure_kinds_names_each_kind(doc):
+    """The docs spell the kinds by hand, so a new kind fails here until each
+    list names it."""
+    text = (PROJECT_ROOT / "docs" / doc).read_text(encoding="utf-8")
+    assert [
+        kind for kind in sorted(_JOB_FAILURE_KINDS) if f"`{kind}`" not in text
+    ] == []

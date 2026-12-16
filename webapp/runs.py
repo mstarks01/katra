@@ -65,7 +65,7 @@ from webapp.job_refusals import REFUSAL_STATUS, refusal_key
 from webapp.login import check_stream, count_or_refuse
 from webapp.page import brand_of, fields_refusal, json_body, json_message, model_body
 from webapp.page_words import READ_FROM_AN_IMAGE, FilesUsedNote, failure_line
-from webapp.progress import progress_line
+from webapp.progress import progress_line, step_work
 from webapp.workspace import Workspace, job_or_none
 
 _STILL_RUNNING = "This analysis is still running. Stop it, then delete it."
@@ -209,8 +209,14 @@ def _owned_by_viewer(record: JobRecord, request: Request) -> bool:
 
 def _failure_words(record: JobRecord, brand: str) -> str | None:
     """The words of the failure that a failed job stores, or ``None`` where it
-    stores none."""
-    return None if record.failure is None else failure_line(record.failure, brand)
+    stores none. An envelope of another schema version holds no selection, so
+    its words name no step."""
+    failure = record.failure
+    if failure is None:
+        return None
+    frameworks = [selection.name for selection in record.frameworks or ()]
+    node = None if failure.place is None else failure.place.node
+    return failure_line(failure, brand, step_work(node, frameworks))
 
 
 def _frame(event: EndFrame, data: dict[str, object]) -> str:
@@ -252,8 +258,9 @@ async def _stream(
     description was refused, or why a run failed. The questions frame says
     whether the viewer's account owns the job (``owned_by_viewer``): the page
     continues a pause that asks nothing only for its owner. The failed frame
-    names the display name ``brand`` where the job stores a failure. A refusal of ``check``,
-    or a client that left (``gone``), ends the stream with no such frame.
+    names the display name ``brand`` where the job stores a failure. A refusal
+    of ``check``, or a client that left (``gone``), ends the stream with no such
+    frame.
     """
 
     def frame(event: JobEvent) -> str | None:

@@ -588,7 +588,7 @@ class _Layers:
     @classmethod
     def build(cls, base: type | None = None) -> Self:
         """Compose the layers once for one build, over the client class
-        ``base``, or ADK's own client."""
+        ``base``, or ADK's own client under the connect limit."""
         # Deferred so that importing this module never runs the ADK LiteLLM import
         # for callers that only want the helpers; by this point ``model_gate`` has
         # already pinned the cost map, so the ordering guarantee holds either way.

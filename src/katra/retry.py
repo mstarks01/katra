@@ -68,6 +68,7 @@ import logging
 import math
 import random
 import socket
+import ssl
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
@@ -531,20 +532,46 @@ def causes(exc: BaseException) -> Iterator[BaseException]:
 _CONNECT_ERRNOS = frozenset({errno.ENETUNREACH, errno.EHOSTUNREACH, errno.ECONNREFUSED})
 
 
-def _failed_to_connect(exc: BaseException) -> bool:
-    """Whether the chain of ``exc`` shows a connect phase that failed.
+#: The status codes that litellm gives a call that never reached the
+#: provider: ``408`` on its ``Timeout`` and ``500`` on its
+#: ``APIConnectionError``. Any other status is an answer of the provider, so
+#: the connection opened.
+_TRANSPORT_STATUS_CODES = frozenset({408, 500})
 
-    Each shape that a connect failure arrives in, on each client that litellm
-    uses: ``httpx.ConnectError`` and ``httpx.ConnectTimeout`` from an ``httpx``
-    transport, which the aiohttp transport of litellm also raises; a
-    ``socket.gaierror`` for a name that does not resolve; and an ``OSError``
-    with an ``errno`` of :data:`_CONNECT_ERRNOS`, which is what the
-    ``requests`` client of ``google.auth`` keeps in its chain. litellm maps
-    each one to ``Timeout`` or ``APIConnectionError``, so the status code
-    alone reads it as a timeout of the model or as a server error.
+#: The exceptions of a connect phase that failed: no route, no listener or no
+#: name (``httpx.ConnectError``), no connection in time
+#: (``httpx.ConnectTimeout``), a proxy that refused the tunnel
+#: (``httpx.ProxyError``), a name that does not resolve (``socket.gaierror``),
+#: and a certificate that does not verify, as from a proxy that intercepts TLS
+#: (``ssl.SSLCertVerificationError``).
+_CONNECT_FAILURES = (
+    httpx.ConnectError,
+    httpx.ConnectTimeout,
+    httpx.ProxyError,
+    socket.gaierror,
+    ssl.SSLCertVerificationError,
+)
+
+
+def _failed_to_connect(exc: BaseException) -> bool:
+    """Whether ``exc`` is a call whose connect phase failed.
+
+    The chain holds one of :data:`_CONNECT_FAILURES`, or an ``OSError`` with
+    an ``errno`` of :data:`_CONNECT_ERRNOS`, which is what the ``requests``
+    client of ``google.auth`` keeps in its chain. The aiohttp transport of
+    litellm raises the ``httpx`` types too. litellm maps each one to
+    ``Timeout`` or ``APIConnectionError``, so the status code alone reads it as
+    a timeout of the model or as a server error. An exception with any other
+    status is an answer of the provider, whatever its chain holds.
+
+    A connect timeout through ``requests`` carries no ``errno``, and it keeps
+    the kind that its status code gives.
     """
+    status = getattr(exc, "status_code", None)
+    if status is not None and status not in _TRANSPORT_STATUS_CODES:
+        return False
     return any(
-        isinstance(link, (httpx.ConnectError, httpx.ConnectTimeout, socket.gaierror))
+        isinstance(link, _CONNECT_FAILURES)
         or (isinstance(link, OSError) and link.errno in _CONNECT_ERRNOS)
         for link in causes(exc)
     )
