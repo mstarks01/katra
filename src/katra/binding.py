@@ -92,6 +92,7 @@ from katra.charges import (
     charge_capturing_client_class,
     charge_reporting_llm_class,
 )
+from katra.connect_limit import connect_bounding_client_class, request_timeout
 from katra.ladder import RUNG_KWARGS, Ladder, Rung, rungs_for, would_send
 
 # Imported before anything that could pull in ``litellm``: this module's import
@@ -446,9 +447,12 @@ def _translator(
         # adapter rather than on each node's ``generate_content_config``,
         # because the value is one number for the whole deployment and this
         # is the one seam where its unit is LiteLLM's own.
+        # The connect phase has its own, shorter limit (:mod:`katra.connect_limit`).
         **{
-            _TIMEOUT_KWARG: resilience.request_timeout_seconds(
-                tiers.upstreams_for(selection.vendor)
+            _TIMEOUT_KWARG: request_timeout(
+                resilience.request_timeout_seconds(
+                    tiers.upstreams_for(selection.vendor)
+                )
             )
         },
         **tier_sampling.constructor_kwargs(),
@@ -584,7 +588,7 @@ class _Layers:
     @classmethod
     def build(cls, base: type | None = None) -> Self:
         """Compose the layers once for one build, over the client class
-        ``base``, or ADK's own client."""
+        ``base``, or ADK's own client under the connect limit."""
         # Deferred so that importing this module never runs the ADK LiteLLM import
         # for callers that only want the helpers; by this point ``model_gate`` has
         # already pinned the cost map, so the ordering guarantee holds either way.
@@ -603,7 +607,7 @@ class _Layers:
         # The refusal layer is under a tier's client only where its vendor row
         # states a body shape that the layer reads. A refusal on any other tier
         # gives "refusal category not read" on the error.
-        base = base or LiteLLMClient
+        base = base or connect_bounding_client_class(LiteLLMClient)
         refusal_client = refusal_capturing_client_class(base)
         plain_clients: dict[RefusalShape, type] = {
             shape: refusal_client if layered else base

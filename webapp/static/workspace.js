@@ -345,7 +345,8 @@ const workspace = (() => {
         location.replace("/report/" + encodeURIComponent(data.run));
       } else {
         showPanel("reports-panel");
-        if (data.status === "failed") message("The analysis failed. Open an earlier paused run to retry, or start a new analysis.");
+        // A failure that the service names comes with its own next step.
+        if (data.status === "failed") message(data.failure ?? "The analysis failed. Open an earlier paused run to retry, or start a new analysis.");
         if (data.status === "stopped") message("You stopped the analysis. Open an earlier paused run to retry, or start a new analysis.");
         if (data.status === "completed" && !served) message("The report of this analysis is withheld.");
       }

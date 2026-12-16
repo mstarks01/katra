@@ -727,6 +727,7 @@ jobs = Table(
     Column("control_facts", _Json, nullable=False),
     Column("checkpoint", _Json, nullable=False),
     Column("validation_issues", _Json, nullable=False),
+    Column("failure", _Json, nullable=False),
     Column("certification", _Json, nullable=False),
     Column("unreported_nodes", _Json, nullable=False),
     Column("sources_sha256", String(64), nullable=False),

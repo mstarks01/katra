@@ -9,13 +9,14 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterator, Mapping
+from dataclasses import replace
 from typing import get_args
 
 import pytest
 
 from katra.answer_state import EmptyListReason
 from katra.assertions import FACET_ANSWERS
-from katra.brand import DEFAULT_BRAND
+from katra.brand import DEFAULT_BRAND, DEFAULT_NAME
 from katra.claims import (
     FrameworkName,
     GroundKind,
@@ -27,9 +28,11 @@ from katra.claims import (
 from katra.fact_answers import FactStatus
 from katra.frameworks import PreconditionResult
 from katra.job_state import PageStatus
+from katra.jobs import JobFailure
 from katra.report import SourceRef
 from katra.report_changes import Change, FindingChange
-from tests.factories import report_state, sample_report
+from katra.retry import FailureKind
+from tests.factories import TEST_PLACE, report_state, sample_report
 from tests.test_webapp import PROJECT_ROOT, _island, page_javascript
 from webapp import page_words, review
 from webapp.report_page import render_report
@@ -257,3 +260,62 @@ def test_each_template_holds_only_the_fields_its_script_fills():
     script = page_javascript("first_run.js")
     assert 'gate_notes[state].replace("{name}", frameworkName(name))' in script
     assert 'empty_list[data.early_stop].replace("{held_back}", heldBack)' in script
+
+
+#: Each kind of failure that a failed job stores.
+_JOB_FAILURE_KINDS = {*FailureKind, "deadline"}
+
+
+def test_each_kind_of_failure_has_words():
+    """A kind of failure that the table lacks raises a ``KeyError`` on the
+    page, so a new member of ``FailureKind`` fails here first."""
+    assert set(page_words.FAILURE_WORDS) == _JOB_FAILURE_KINDS
+
+
+@pytest.mark.parametrize("kind", sorted(_JOB_FAILURE_KINDS))
+def test_the_failure_line_names_the_brand_and_never_the_default_name(kind):
+    """The words name the deployment's display name, the vendor's display
+    name, the model and the work of the step, and never the default name."""
+    place = None if kind == "deadline" else TEST_PLACE
+    line = page_words.failure_line(
+        JobFailure(kind=kind, place=place), "Acme Review", "the review of the findings"
+    )
+
+    assert DEFAULT_NAME not in line
+    assert "{" not in line
+    if place is None:
+        assert "Acme Review" in line
+    else:
+        assert "Anthropic" in line
+        assert "fake-strong-001" in line
+        assert "during the review of the findings" in line
+
+
+def test_a_failure_line_with_no_known_step_names_none():
+    line = page_words.failure_line(
+        JobFailure(kind=FailureKind.UNAVAILABLE, place=TEST_PLACE), "Acme", None
+    )
+
+    assert line.startswith("Anthropic had a server error (model fake-strong-001).")
+
+
+def test_the_network_line_names_the_host_and_the_next_step():
+    place = replace(TEST_PLACE, vendor="vertex", host="aiplatform.googleapis.com")
+    line = page_words.failure_line(
+        JobFailure(kind="network", place=place), "Acme", "the mapping of the system"
+    )
+
+    assert line.startswith(
+        "Acme could not connect to aiplatform.googleapis.com during the mapping"
+    )
+    assert line.endswith("Check the network or the proxy of the server.")
+
+
+@pytest.mark.parametrize("doc", ["Troubleshooting.md", "HTTP-API.md"])
+def test_each_doc_list_of_failure_kinds_names_each_kind(doc):
+    """The docs spell the kinds by hand, so a new kind fails here until each
+    list names it."""
+    text = (PROJECT_ROOT / "docs" / doc).read_text(encoding="utf-8")
+    assert [
+        kind for kind in sorted(_JOB_FAILURE_KINDS) if f"`{kind}`" not in text
+    ] == []

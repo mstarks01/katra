@@ -1066,6 +1066,13 @@ pair — the ceiling decides how much runs together, the rate decides how often.
 Size the token budgets against **your** provider quota and the framework
 selections you offer, never against the shipped numbers.
 
+The connect phase of each request, with the name lookup, has its own limit of
+10 seconds, apart from `timeout_ms`. A server that cannot connect to the vendor
+then fails in seconds, with the failure kind `network`, and not after the full
+`timeout_ms`. The limit is a constant in `katra.connect_limit` and not a key of
+this file. See
+[Troubleshooting](Troubleshooting.md#a-call-fails-at-once-with-network).
+
 `job_deadline_ms` is the only bound on a **job as a whole**, and the per-call
 knobs cannot substitute for it. `timeout_ms` bounds one request at 300 s,
 `attempts` allows 3 of them per node, and the graph runs seven LLM stages in

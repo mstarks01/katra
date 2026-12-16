@@ -613,10 +613,10 @@ def test_the_pipeline_binds_retry_and_timeout():
     # provider SDK's max_retries from it, and the loop runs one level up in
     # katra.retry, where a shared budget can bound it.
     assert translator_of(critic.model)._additional_args["num_retries"] == 0
-    assert translator_of(critic.model)._additional_args["timeout"] == 300.0
+    assert translator_of(critic.model)._additional_args["timeout"].read == 300.0
     assert translator_of(critic.model)._additional_args[
         "timeout"
-    ] == deployment.resilience.request_timeout_seconds(upstreams=())
+    ].read == deployment.resilience.request_timeout_seconds(upstreams=())
 
 
 OPENROUTER_ENV = {
@@ -651,7 +651,10 @@ def test_a_pin_on_a_slow_upstream_reads_that_upstream_bounds():
     pipeline = deployment.pipeline(DEFAULT_FRAMEWORKS)
     nodes = {node.name: node for node in pipeline.workflow.graph.nodes}
 
-    assert translator_of(nodes[CRITIC_NODE].model)._additional_args["timeout"] == 1800.0
+    assert (
+        translator_of(nodes[CRITIC_NODE].model)._additional_args["timeout"].read
+        == 1800.0
+    )
     assert deployment.job_deadline_seconds() == 1800.0
     assert deployment.tiers.pinned_upstreams() == ("openai/flex",)
 
@@ -661,7 +664,10 @@ def test_a_pin_on_an_upstream_with_no_row_reads_the_base_timeout():
     pipeline = Deployment.from_env(env=env).pipeline(DEFAULT_FRAMEWORKS)
     nodes = {node.name: node for node in pipeline.workflow.graph.nodes}
 
-    assert translator_of(nodes[CRITIC_NODE].model)._additional_args["timeout"] == 300.0
+    assert (
+        translator_of(nodes[CRITIC_NODE].model)._additional_args["timeout"].read
+        == 300.0
+    )
     assert Deployment.from_env(env=env).job_deadline_seconds() == 900.0
 
 

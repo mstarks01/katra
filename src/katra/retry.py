@@ -63,12 +63,17 @@ provider has already said is incomplete.
 from __future__ import annotations
 
 import asyncio
+import errno
 import logging
 import math
 import random
-from collections.abc import Callable, Mapping, Sequence
+import socket
+import ssl
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
+
+import httpx
 
 from katra.ladder import SchemaRefusal, refusal_of
 from katra.model_tiers import Binding, binding_source
@@ -470,15 +475,17 @@ class FailureKind(StrEnum):
     names what it saw. A kind that decided retrying for itself would be the
     two-readers failure — the rule and its test agreeing about a shape the provider does not send.
 
-    The members are #824's own list and nothing beyond it. A truncated
-    completion is deliberately **not** one: the provider reported that call a
-    success, and :func:`reject_unfinished` refuses it above the seam, so it
-    never arrives as a failure to name. A member nothing can produce reads as
-    coverage.
+    ``network`` is a call that never reached the provider: the connect
+    phase failed or did not end in time (:func:`_failed_to_connect`). Each
+    other member names what the provider answered. A truncated completion is
+    deliberately **not** one: the provider reported that call a success, and
+    :func:`reject_unfinished` refuses it above the seam, so it never arrives
+    as a failure to name. A member nothing can produce reads as coverage.
     """
 
     AUTHENTICATION = "authentication"
     INVALID_REQUEST = "invalid_request"
+    NETWORK = "network"
     QUOTA_EXHAUSTED = "quota_exhausted"
     THROTTLED = "throttled"
     TIMEOUT = "timeout"
@@ -500,6 +507,74 @@ _KIND_FOR_STATUS: Mapping[int, FailureKind] = {
     422: FailureKind.INVALID_REQUEST,
     504: FailureKind.TIMEOUT,
 }
+
+
+def causes(exc: BaseException) -> Iterator[BaseException]:
+    """``exc`` and each exception in its chain, through ``__cause__`` and
+    ``__context__``, each one time."""
+    pending = [exc]
+    seen: set[int] = set()
+    while pending:
+        link = pending.pop()
+        if id(link) in seen:
+            continue
+        seen.add(id(link))
+        yield link
+        pending.extend(
+            chained
+            for chained in (link.__context__, link.__cause__)
+            if chained is not None
+        )
+
+
+#: The ``errno`` values of a connect phase that failed: no route to the
+#: network, no route to the host, and no listener on the port.
+_CONNECT_ERRNOS = frozenset({errno.ENETUNREACH, errno.EHOSTUNREACH, errno.ECONNREFUSED})
+
+
+#: The status codes that litellm gives a call that never reached the
+#: provider: ``408`` on its ``Timeout`` and ``500`` on its
+#: ``APIConnectionError``. Any other status is an answer of the provider, so
+#: the connection opened.
+_TRANSPORT_STATUS_CODES = frozenset({408, 500})
+
+#: The exceptions of a connect phase that failed: no route, no listener or no
+#: name (``httpx.ConnectError``), no connection in time
+#: (``httpx.ConnectTimeout``), a proxy that refused the tunnel
+#: (``httpx.ProxyError``), a name that does not resolve (``socket.gaierror``),
+#: and a certificate that does not verify, as from a proxy that intercepts TLS
+#: (``ssl.SSLCertVerificationError``).
+_CONNECT_FAILURES = (
+    httpx.ConnectError,
+    httpx.ConnectTimeout,
+    httpx.ProxyError,
+    socket.gaierror,
+    ssl.SSLCertVerificationError,
+)
+
+
+def _failed_to_connect(exc: BaseException) -> bool:
+    """Whether ``exc`` is a call whose connect phase failed.
+
+    The chain holds one of :data:`_CONNECT_FAILURES`, or an ``OSError`` with
+    an ``errno`` of :data:`_CONNECT_ERRNOS`, which is what the ``requests``
+    client of ``google.auth`` keeps in its chain. The aiohttp transport of
+    litellm raises the ``httpx`` types too. litellm maps each one to
+    ``Timeout`` or ``APIConnectionError``, so the status code alone reads it as
+    a timeout of the model or as a server error. An exception with any other
+    status is an answer of the provider, whatever its chain holds.
+
+    A connect timeout through ``requests`` carries no ``errno``, and it keeps
+    the kind that its status code gives.
+    """
+    status = getattr(exc, "status_code", None)
+    if status is not None and status not in _TRANSPORT_STATUS_CODES:
+        return False
+    return any(
+        isinstance(link, _CONNECT_FAILURES)
+        or (isinstance(link, OSError) and link.errno in _CONNECT_ERRNOS)
+        for link in causes(exc)
+    )
 
 
 @dataclass(frozen=True)
@@ -585,8 +660,11 @@ def _kind_of(exc: BaseException, retryable: bool) -> FailureKind:
     answer :func:`classify` already decided. A 429 splits on the same dimension
     :data:`_RATE_LIMIT_CLEARS_WITH_TIME` reads — a window that reopens is a
     throttle, a cap that does not is a spent quota — so the two meanings of one
-    status code stay distinguishable in a record.
+    status code stay distinguishable in a record. A connect phase that
+    failed is ``network`` whatever status code litellm gave it.
     """
+    if _failed_to_connect(exc):
+        return FailureKind.NETWORK
     status = getattr(exc, "status_code", None)
     try:
         code = int(status)  # type: ignore[arg-type]

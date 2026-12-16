@@ -15,16 +15,19 @@ from collections.abc import Callable, Mapping, Sequence
 from types import MappingProxyType
 from typing import Literal, get_args
 
+from katra.claims import FrameworkName
 from katra.graph import (
     ENTRY_EXTRACT,
     ENTRY_HEAD_ONLY,
     Entry,
+    FrameworkNodes,
     NodeStep,
     entry_steps,
     step_by_graph_node,
 )
 from katra.job_state import JobState, RunOrigin, RunStart
 from katra.jobs import JobEvent, JobRecord, completed_nodes, is_follow_up
+from webapp.page_words import FRAMEWORK_NAMES
 
 #: Which progress line a run gets: ``to-questions`` where the run stops to ask
 #: a person, and ``to-report`` for each other run.
@@ -124,6 +127,36 @@ STEP_WORDS: Mapping[NodeStep, Mapping[ProgressMode, str]] = MappingProxyType(
         "assemble": _same("Putting your report together…"),
     }
 )
+
+
+#: The work of each Progress Stage, as the line of a failed job names it.
+STAGE_WORK: Mapping[ProgressStage, str] = MappingProxyType(
+    {
+        "map": "the mapping of the system",
+        "details": "the check of the system details",
+        "checks": "the choice of the checks",
+        "questions": "the preparation of the questions",
+        "findings": "the review of the findings",
+        "report": "the assembly of the report",
+    }
+)
+
+
+def step_work(node: str | None, frameworks: Sequence[FrameworkName]) -> str | None:
+    """The work of the graph node ``node`` in a run of ``frameworks``, as the
+    line of a failed job names it: the analysis of a framework for a lane, and
+    the work of its Progress Stage for each other node. ``None`` where the run
+    holds no such node, or the node completes no stage."""
+    lanes = {
+        lane.node_name: name
+        for name in frameworks
+        for lane in FrameworkNodes(name).lanes
+    }
+    if node in lanes:
+        return f"the {FRAMEWORK_NAMES[lanes[node]]} analysis"
+    step = step_by_graph_node(frameworks).get(node or "")
+    stage = None if step is None else STEP_STAGES[step]
+    return None if stage is None else STAGE_WORK[stage]
 
 
 def progress_mode(asks: bool) -> ProgressMode:

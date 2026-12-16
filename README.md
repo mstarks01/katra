@@ -174,6 +174,8 @@ See [Concepts](docs/Concepts.md) for the full plain-language glossary.
 - [Configuration](docs/Configuration.md) — models, credentials, sampling,
   resilience, and input limits.
 - [HTTP API](docs/HTTP-API.md) — run the service behind an authenticated API.
+- [Troubleshooting](docs/Troubleshooting.md) — find the cause of a failed
+  model call or a slow run.
 - [Architecture](docs/Architecture.md) — implementation details and extension
   points.
 - [Contributing](CONTRIBUTING.md) — development and evaluation workflow.
