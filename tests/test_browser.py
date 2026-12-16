@@ -2173,6 +2173,28 @@ def test_a_thinking_row_follows_its_tier_model_and_resets_to_the_default(
     assert typed_selects == 0
 
 
+def test_a_thinking_level_gets_no_model_note(browser, tmp_path):
+    """The note of a model outside the model list sits only under a model
+    row. A thinking row whose level the model takes shows no such note."""
+    from tests.test_settings_env import hand_written, settings_app
+
+    app, _ = settings_app(
+        tmp_path,
+        hand_written(
+            KATRA_MODEL_STRONG_MODEL="gemini-2.5-flash",
+            KATRA_SAMPLING_STRONG_THINKING="low",
+        ),
+    )
+    strong = '[data-key="sampling.strong.thinking"]'
+    for url in serve(app):
+        page, errors = opened(browser, url + "/settings")
+        page.wait_for_selector(f"{strong} select")
+        said = page.locator(strong).inner_text()
+        page.close()
+    assert errors == [], f"the settings page raised: {errors}"
+    assert "Not in the model list" not in said
+
+
 def test_the_settings_page_saves_a_key_with_the_vendor_that_needs_it(browser, tmp_path):
     from katra.secret_key import decrypt
     from tests.test_settings_env import KEY, hand_written, settings_app, stored
@@ -3130,7 +3152,7 @@ def test_the_model_of_read_image_suggests_only_the_models_that_read_images(
     assert lists[-1] == "image-models-openai"
     assert all(name.startswith("image-models-") for name in lists)
     assert other.startswith("models-")
-    assert offered == list(image_models("openai"))
+    assert offered == list(image_models("openai", read_list=True))
     assert set(offered) < set(tool_models("openai"))
     assert "The save checks whether it reads images" in note
 
@@ -3170,7 +3192,7 @@ def test_a_node_override_suggests_the_models_of_its_own_vendor(browser, tmp_path
         page.close()
     assert errors == [], f"the settings page raised: {errors}"
     assert lists == ("models-openai", "image-models-openai")
-    assert offered == list(image_models("openai"))
+    assert offered == list(image_models("openai", read_list=True))
     assert moved == "models-gemini"
     assert kept == "a-model-of-my-own"
 

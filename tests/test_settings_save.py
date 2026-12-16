@@ -26,16 +26,18 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select, update
 
-from katra import secret_key
+from katra import model_gate, secret_key
 from katra.audit import AuditRow
 from katra.audit_records import stored_row
 from katra.certification import CertifyResult, UncertifiedNode
 from katra.claims import FRAMEWORK_NAMES
 from katra.model_gate import ModelGateError, SamplingRefused, tool_models
 from katra.model_tiers import REVIEW_INDEPENDENCE_VAR, node_env_vars_for
+from katra.offline import OFFLINE_ENV
 from katra.secret_key import SecretKey, decrypt, encrypt, key_id_of
 from katra.sql_store import audit_records as audit_records_table
 from katra.sql_store import sessions as sessions_table
+from katra.vendors import VENDOR_NAMES
 from tests.factories import PROJECT_ROOT, TEST_TIER_ENV, refuse_to_make_a_key
 from tests.test_runtime_certification import FP_A, CertifyingRunner
 from tests.test_settings_env import (
@@ -536,6 +538,30 @@ class TestARefusedSave:
         assert data["image_node"] == "read_image"
         assert data["image_models"]["openai"]
         assert set(data["image_models"]["openai"]) <= set(data["models"]["openai"])
+
+    def test_the_page_reads_the_list_of_a_bound_vendor_only(
+        self, tmp_path, monkeypatch
+    ):
+        """The page reads a vendor's own list of image models only for a
+        vendor that a binding selects. Each other vendor gets the image models
+        of the pinned map, with no read."""
+        monkeypatch.delenv(OFFLINE_ENV, raising=False)
+        monkeypatch.setattr(model_gate, "_listed", {})
+        monkeypatch.setattr(model_gate, "_failures", {})
+        read: list[str] = []
+        for name in VENDOR_NAMES:
+            monkeypatch.setitem(
+                model_gate.IMAGE_MODEL_LISTS,
+                name,
+                lambda name=name: read.append(name) or frozenset(),
+            )
+
+        data = page_data(App(tmp_path).client.get("/settings"))
+
+        assert sorted(read) == ["anthropic", "openai"]
+        assert data["image_models"]["openrouter"] == list(
+            model_gate.image_models("openrouter", read_list=False)
+        )
 
     def test_each_value_rule_refusal_is_listed_once_with_no_value(self, tmp_path):
         app = App(tmp_path)

@@ -81,6 +81,7 @@ from katra.model_tiers import (
     READ_IMAGE_NODE,
     TIER_NAMES,
     VARIABLE_OVERRIDE_NODES,
+    ModelTierConfig,
     ReviewIndependence,
     TierName,
     charges_env_var_for,
@@ -270,6 +271,7 @@ def settings_view(
     page = _known(stored.values)
     merged = _merged(process_env, page)
     files = _Files(merged)
+    tier_path, tiers = _tier_config(files, merged)
     value = _values(process_env, stored, page, merged, files)
     values = {key: value(key) for key in SETTINGS}
     owners = _vendor_rows()
@@ -361,9 +363,9 @@ def settings_view(
         "access_unavailable": ACCESS_WORDS["not_available"].message,
         "vendor_rows": [tier_setting_key(tier, "vendor") for tier in TIER_NAMES],
         "lane_vendors": _lane_vendors(files),
-        "nodes": _node_panel(files, merged),
+        "nodes": _node_panel(tier_path, tiers),
         "models": {vendor: list(tool_models(vendor)) for vendor in VENDOR_NAMES},
-        "image_models": {vendor: list(image_models(vendor)) for vendor in VENDOR_NAMES},
+        "image_models": _image_models(tiers),
         "image_node": READ_IMAGE_NODE,
         "review_independence_row": REVIEW_INDEPENDENCE_KEY,
         "no_thinking": {
@@ -647,8 +649,8 @@ def _thinking_keys(tier: TierName) -> dict[str, str]:
     keys of the tier's vendor row and model row, so the page parses no key."""
     return {
         "tier": tier,
-        "vendor_key": tier_setting_key(tier, "vendor"),
-        "model_key": tier_setting_key(tier, "model"),
+        "tier_vendor_key": tier_setting_key(tier, "vendor"),
+        "tier_model_key": tier_setting_key(tier, "model"),
     }
 
 
@@ -739,24 +741,50 @@ def _lane_vendors(files: _Files) -> list[str]:
     )
 
 
-def _node_panel(files: _Files, merged: Mapping[str, str]) -> dict[str, Any]:
+def _tier_config(
+    files: _Files, merged: Mapping[str, str]
+) -> tuple[Path | None, ModelTierConfig | ConfigError]:
+    """The model tier file and its config, read from the settings in
+    ``merged`` by the loader of the startup, or the refusal of the loader.
+    The path is ``None`` where the loader refuses it or the file does not
+    parse."""
+    try:
+        path, _ = files.lookup("model_tiers", ())
+    except ConfigError as exc:
+        return None, exc
+    try:
+        return path, load_model_tiers(path, merged)
+    except ConfigError as exc:
+        return path, exc
+
+
+def _image_models(tiers: ModelTierConfig | ConfigError) -> dict[str, list[str]]:
+    """The image models that the page suggests for each vendor. The page
+    reads a vendor's own list only for a vendor that a binding selects
+    (:attr:`~katra.model_tiers.ModelTierConfig.bound_vendors`), and reads no
+    list where the loader refuses the config."""
+    bound = () if isinstance(tiers, ConfigError) else tiers.bound_vendors
+    return {
+        vendor: list(image_models(vendor, read_list=vendor in bound))
+        for vendor in VENDOR_NAMES
+    }
+
+
+def _node_panel(
+    path: Path | None, tiers: ModelTierConfig | ConfigError
+) -> dict[str, Any]:
     """The model tier file (``file``), the refusal of the loader, and one row
     for each LLM node (:func:`_node_row`), then one row for each lane
-    override, read from the settings in ``merged`` by the loader of the
-    startup, after the ``analyze`` node of its framework.
+    override of ``tiers``, after the ``analyze`` node of its framework.
 
     Where the loader refuses the file or its path, the data holds the refusal
     and no lane row, and ``file`` is ``None`` where the file does not parse
     or its path is refused.
     """
-    path: Path | None = None
     lanes: dict[str, list[dict[str, Any]]] = {}
     refusal = None
-    try:
-        path, _ = files.lookup("model_tiers", ())
-        tiers = load_model_tiers(path, merged)
-    except ConfigError as exc:
-        refusal = str(exc)
+    if isinstance(tiers, ConfigError):
+        refusal = str(tiers)
     else:
         for node, selection in sorted(tiers.nodes.items()):
             framework = framework_of_lane_key(node)

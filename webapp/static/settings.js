@@ -108,7 +108,8 @@ const visible = (row) =>
 
 // The vendor whose models a tier's model row suggests: the vendor that the
 // unsaved changes choose for the tier. The server puts the vendor row's key
-// on the model row.
+// (`vendor_key`) on a model row and on no other row of the settings. A row of
+// the node panel carries its own `vendor_key` for its override.
 function suggests(row) {
   const vendor = row.vendor_key && rowOf(row.vendor_key);
   return vendor ? pending(vendor) : null;
@@ -310,8 +311,8 @@ function flagSwitch(row) {
 // row's tier and the keys of that tier's vendor row and model row.
 function thinkingModel(row) {
   if (!row.tier) return null;
-  const vendor = rowOf(row.vendor_key);
-  const model = rowOf(row.model_key);
+  const vendor = rowOf(row.tier_vendor_key);
+  const model = rowOf(row.tier_model_key);
   return vendor && model ? { vendor: pending(vendor), model: pending(model) } : null;
 }
 
@@ -331,7 +332,7 @@ function noLevelControl(row) {
   // to the tier's model field.
   remove.addEventListener("click", () => {
     changeAndDraw(row, null);
-    (document.getElementById(`undo-${idOf(row.key)}`) ?? document.getElementById(`field-${idOf(row.model_key)}`))?.focus();
+    (document.getElementById(`undo-${idOf(row.key)}`) ?? document.getElementById(`field-${idOf(row.tier_model_key)}`))?.focus();
   });
   return [said, remove];
 }
