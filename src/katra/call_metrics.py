@@ -101,6 +101,10 @@ _CONNECTED_EVENTS: tuple[ConnectedEvent, ...] = get_args(ConnectedEvent)
 #: The trace event of ``httpcore`` that starts a connect phase.
 _CONNECT_STARTED = "connection.connect_tcp.started"
 
+#: The trace event of ``httpcore`` that starts the TLS handshake of a connect
+#: phase.
+_TLS_STARTED = "connection.start_tls.started"
+
 
 @dataclass
 class _Clock:
@@ -127,6 +131,9 @@ class _Clock:
         """The ``trace`` extension of a request: marks the connect phase."""
         if event == _CONNECT_STARTED:
             self.connecting = True
+        if event == _TLS_STARTED:
+            # The connect phase ends only when the TLS handshake ends too.
+            self.connected = None
         if event in _CONNECTED_EVENTS:
             self.connected = self._since_start()
 

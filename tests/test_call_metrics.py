@@ -88,6 +88,18 @@ def test_an_answer_on_a_kept_connection_has_no_connect_phase():
     assert isinstance(timing.first_byte, float)
 
 
+def test_a_tls_handshake_that_does_not_end_is_no_connection():
+    timing = _requested(
+        (
+            "connection.connect_tcp.started",
+            "connection.connect_tcp.complete",
+            "connection.start_tls.started",
+        ),
+        False,
+    )
+    assert (timing.connect, timing.first_byte) == (NOT_REACHED, NOT_REACHED)
+
+
 def test_a_kept_connection_with_no_answer_waits_for_the_first_byte():
     timing = _requested(
         (
