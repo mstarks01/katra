@@ -179,7 +179,14 @@ flowchart LR
   job that the web app submitted waits for the web app. The
   job deadline starts when the job takes its place, so the wait does not
   count.
-- `failed` — an internal error; only a generic message is exposed. A job that
+- `failed` — the run did not end. The `error` holds a generic message. Where
+  a model call failed or the job deadline stopped the run, `failure` holds
+  the kind and the place, and no text of the provider. The `kind` is one of
+  `network`, `timeout`, `invalid_request`, `authentication`,
+  `quota_exhausted`, `throttled`, `unavailable`, `unknown` and `deadline`.
+  The `place` names the `binding`, the `vendor`, the `model`, the endpoint
+  `host` and, where the call has one, the graph `node`. A `deadline` failure
+  has no `place`. A job that
   is `running` when the service stops also fails, at the next startup, with
   the message "the service restarted during the analysis; submit the job
   again". The service never runs it again on its own, because that is a

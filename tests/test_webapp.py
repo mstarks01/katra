@@ -37,7 +37,7 @@ from katra.api import (
     max_body_bytes,
     max_control_body_bytes,
 )
-from katra.brand import DEFAULT_BRAND
+from katra.brand import DEFAULT_BRAND, DEFAULT_NAME
 from katra.budgets import BudgetPolicy
 from katra.claims import UNKNOWN_KEY_FIELDS
 from katra.controls import ControlLimits
@@ -3355,3 +3355,39 @@ def test_a_member_s_sidebar_has_no_settings_link(client):
 
 def test_an_administrator_s_sidebar_has_the_settings_link(client):
     assert 'id="settings-nav"' in client.get("/files").text
+
+
+class TestAFailedRun:
+    """The page of a failed run shows the words of its stored failure, with the
+    deployment's display name."""
+
+    def started(self, tiers) -> tuple[TestClient, str]:
+        from katra.brand import BRAND_NAME_VAR
+        from tests.factories import FailedCallRunner
+
+        app = create_app(
+            startup_for(tiers, FailedCallRunner()),
+            workspace=Workspace(store=memory_store()),
+            env={BRAND_NAME_VAR: "Acme Review"},
+        )
+        client = TestClient(app, base_url=LOOPBACK)
+        started = client.post(
+            "/analyze", json=posted("A web app."), headers=SAME_ORIGIN
+        )
+        assert started.status_code == 200, started.text
+        return client, started.json()["run"]
+
+    def test_the_stream_and_the_snapshot_name_the_failure(self, tiers):
+        client, run = self.started(tiers)
+        stream = client.get(f"/events/{run}").text
+        page = client.get(f"/workspace/runs/{run}").json()
+
+        words = (
+            "Acme Review could not connect to api.anthropic.com in the unnamed step"
+            " (Anthropic, model fake-strong-001). Check the network or the proxy of"
+            " the server."
+        )
+        assert page["failure"] == words
+        assert f"event: failed\ndata: {json.dumps({'message': words})}" in stream
+        assert DEFAULT_NAME not in page["failure"]
+        assert "hunter2" not in stream + json.dumps(page)

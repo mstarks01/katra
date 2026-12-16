@@ -91,6 +91,7 @@ from katra.job_controls import (
 from katra.links import MAX_HELD_LINKS
 from katra.owner_files import FileAdmission, OwnerFile
 from katra.prompt_bounds import PromptBounds
+from katra.provider import ProviderCallFailed
 from katra.readings import (
     DirectImage,
     ReadingRefusal,
@@ -104,6 +105,7 @@ from katra.report import (
     NodeRun,
     Report,
 )
+from katra.retry import CallPlace, FailureKind, causes
 from katra.sources import Source
 from katra.system_model import SystemModel
 from katra.validation import ValidationIssue
@@ -263,6 +265,7 @@ RECORD_FIELDS: dict[str, EnvelopeHold] = {
     "events": "always",
     "validation_issues": "always",
     "error": "always",
+    "failure": "always",
     "report": "never",
     # The report route serves a report of any version, and the certification
     # gate reads this field first, so a withheld report stays withheld.
@@ -329,6 +332,46 @@ RESTART_ERRORS: dict[JobStatus, str] = {
     "running": RESTART_FAILURE_MESSAGE,
     "queued": NEVER_STARTED_MESSAGE,
 }
+
+#: Why a failed job failed: each kind of failed model call, and ``deadline``,
+#: a run that the job deadline stopped.
+JobFailureKind = FailureKind | Literal["deadline"]
+
+
+class JobFailure(BaseModel):
+    """What a failed job stores about its failure, for its owner to read.
+
+    ``place`` is where the failed model call went, and ``None`` for
+    ``deadline``. Each value comes from the configuration that built the call
+    and from the service's own failure kind. None is text from the provider or
+    a traceback, so the record holds no internal detail (OWASP A09). The host
+    is a public endpoint of the vendor and no secret.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    kind: JobFailureKind
+    place: CallPlace | None = None
+
+    @model_validator(mode="after")
+    def _place_matches_kind(self) -> Self:
+        if (self.place is None) != (self.kind == "deadline"):
+            raise ValueError("a failed call names its place, and a deadline none")
+        return self
+
+
+def failure_of(error: BaseException) -> JobFailure | None:
+    """The failure of the first failed model call in the chain of ``error``,
+    or ``None`` where no model call failed."""
+    return next(
+        (
+            JobFailure(kind=link.failure.kind, place=link.place)
+            for link in causes(error)
+            if isinstance(link, ProviderCallFailed) and link.place is not None
+        ),
+        None,
+    )
+
 
 #: The error of a queued job whose account an administrator disabled
 #: (ADR 0143): the error names the disable. A job holds no error code.
@@ -605,6 +648,9 @@ class JobRecord(BaseModel):
     events: list[JobEvent] = Field(default_factory=list)
     validation_issues: list[ValidationIssue] = Field(default_factory=list)
     error: str | None = None
+    # What a failed job's owner reads about the failure, or ``None`` where the
+    # job did not fail in a model call or at the deadline.
+    failure: JobFailure | None = None
     report: Report | None = None
     # The certification verdict for this run, or None if the job produced no
     # report. It lives on the record rather than on the report because every
@@ -2009,6 +2055,7 @@ async def _store_outcome(store: JobStore, record: JobRecord) -> bool:
                 )
                 stored.transition("failed")
                 stored.error = record.error or GENERIC_FAILURE_MESSAGE
+                stored.failure = record.failure
                 await store.save(stored)
     except Exception:
         logger.exception(_LEFT_TO_THE_RESTART_SCAN, record.id)
@@ -2146,6 +2193,7 @@ async def execute_job(
         )
         record.transition("failed")
         record.error = DEADLINE_FAILURE_MESSAGE
+        record.failure = JobFailure(kind="deadline")
         await _store_outcome(store, record)
         return
     except Exception as error:
@@ -2155,6 +2203,7 @@ async def execute_job(
             record.unreported_nodes = list(error.node_runs)
         record.transition("failed")
         record.error = GENERIC_FAILURE_MESSAGE
+        record.failure = failure_of(error)
         await _store_outcome(store, record)
         return
 

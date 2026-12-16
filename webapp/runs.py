@@ -63,8 +63,8 @@ from katra.store_backends import audited_delete, requested_cause
 from webapp.cell import Cell, Current
 from webapp.job_refusals import REFUSAL_STATUS, refusal_key
 from webapp.login import check_stream, count_or_refuse
-from webapp.page import fields_refusal, json_body, json_message, model_body
-from webapp.page_words import READ_FROM_AN_IMAGE, FilesUsedNote
+from webapp.page import brand_of, fields_refusal, json_body, json_message, model_body
+from webapp.page_words import READ_FROM_AN_IMAGE, FilesUsedNote, failure_line
 from webapp.progress import progress_line
 from webapp.workspace import Workspace, job_or_none
 
@@ -207,6 +207,12 @@ def _owned_by_viewer(record: JobRecord, request: Request) -> bool:
     return owns(caller_of(request), record.owner_id)
 
 
+def _failure_words(record: JobRecord, brand: str) -> str | None:
+    """The words of the failure that a failed job stores, or ``None`` where it
+    stores none."""
+    return None if record.failure is None else failure_line(record.failure, brand)
+
+
 def _frame(event: EndFrame, data: dict[str, object]) -> str:
     return f"event: {event}\ndata: {json.dumps(data)}\n\n"
 
@@ -229,6 +235,7 @@ async def _stream(
     *,
     owner_id: str,
     owned_by_viewer: bool,
+    brand: str,
     check: Callable[[], Awaitable[StreamClose | None]],
     gone: Callable[[], Awaitable[bool]],
 ) -> AsyncIterator[str]:
@@ -244,7 +251,8 @@ async def _stream(
     a pause asks, where a report is, why a report is withheld, why a
     description was refused, or why a run failed. The questions frame says
     whether the viewer's account owns the job (``owned_by_viewer``): the page
-    continues a pause that asks nothing only for its owner. A refusal of ``check``,
+    continues a pause that asks nothing only for its owner. The failed frame
+    names the display name ``brand`` where the job stores a failure. A refusal of ``check``,
     or a client that left (``gone``), ends the stream with no such frame.
     """
 
@@ -329,7 +337,8 @@ async def _stream(
     elif status == "stopped":
         yield _frame("stopped", {})
     else:
-        yield _frame("failed", {"message": record.error or "The analysis failed."})
+        message = _failure_words(record, brand) or record.error
+        yield _frame("failed", {"message": message or "The analysis failed."})
 
 
 class FilesUsedEntry(TypedDict):
@@ -451,6 +460,7 @@ def add_run_routes(app: FastAPI, cell: Cell, workspace: Workspace) -> None:
         if payload["continuing"]:
             asked = None
         payload["error"] = record.error
+        payload["failure"] = _failure_words(record, brand_of(request).name)
         payload["issues"] = [
             {"code": issue.code, "message": issue.message}
             for issue in record.validation_issues
@@ -689,6 +699,7 @@ def add_run_routes(app: FastAPI, cell: Cell, workspace: Workspace) -> None:
             None if ended(record) else await _running_line(workspace, record),
             owner_id=record.owner_id,
             owned_by_viewer=_owned_by_viewer(record, request),
+            brand=brand_of(request).name,
             check=partial(check_stream, request, run_id),
             gone=request.is_disconnected,
         )

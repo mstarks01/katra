@@ -63,12 +63,16 @@ provider has already said is incomplete.
 from __future__ import annotations
 
 import asyncio
+import errno
 import logging
 import math
 import random
-from collections.abc import Callable, Mapping, Sequence
+import socket
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
+
+import httpx
 
 from katra.ladder import SchemaRefusal, refusal_of
 from katra.model_tiers import Binding, binding_source
@@ -470,15 +474,17 @@ class FailureKind(StrEnum):
     names what it saw. A kind that decided retrying for itself would be the
     two-readers failure — the rule and its test agreeing about a shape the provider does not send.
 
-    The members are #824's own list and nothing beyond it. A truncated
-    completion is deliberately **not** one: the provider reported that call a
-    success, and :func:`reject_unfinished` refuses it above the seam, so it
-    never arrives as a failure to name. A member nothing can produce reads as
-    coverage.
+    ``network`` is a call that never reached the provider: the connect
+    phase failed or did not end in time (:func:`_failed_to_connect`). Each
+    other member names what the provider answered. A truncated completion is
+    deliberately **not** one: the provider reported that call a success, and
+    :func:`reject_unfinished` refuses it above the seam, so it never arrives
+    as a failure to name. A member nothing can produce reads as coverage.
     """
 
     AUTHENTICATION = "authentication"
     INVALID_REQUEST = "invalid_request"
+    NETWORK = "network"
     QUOTA_EXHAUSTED = "quota_exhausted"
     THROTTLED = "throttled"
     TIMEOUT = "timeout"
@@ -500,6 +506,48 @@ _KIND_FOR_STATUS: Mapping[int, FailureKind] = {
     422: FailureKind.INVALID_REQUEST,
     504: FailureKind.TIMEOUT,
 }
+
+
+def causes(exc: BaseException) -> Iterator[BaseException]:
+    """``exc`` and each exception in its chain, through ``__cause__`` and
+    ``__context__``, each one time."""
+    pending = [exc]
+    seen: set[int] = set()
+    while pending:
+        link = pending.pop()
+        if id(link) in seen:
+            continue
+        seen.add(id(link))
+        yield link
+        pending.extend(
+            chained
+            for chained in (link.__context__, link.__cause__)
+            if chained is not None
+        )
+
+
+#: The ``errno`` values of a connect phase that failed: no route to the
+#: network, no route to the host, and no listener on the port.
+_CONNECT_ERRNOS = frozenset({errno.ENETUNREACH, errno.EHOSTUNREACH, errno.ECONNREFUSED})
+
+
+def _failed_to_connect(exc: BaseException) -> bool:
+    """Whether the chain of ``exc`` shows a connect phase that failed.
+
+    Each shape that a connect failure arrives in, on each client that litellm
+    uses: ``httpx.ConnectError`` and ``httpx.ConnectTimeout`` from an ``httpx``
+    transport, which the aiohttp transport of litellm also raises; a
+    ``socket.gaierror`` for a name that does not resolve; and an ``OSError``
+    with an ``errno`` of :data:`_CONNECT_ERRNOS`, which is what the
+    ``requests`` client of ``google.auth`` keeps in its chain. litellm maps
+    each one to ``Timeout`` or ``APIConnectionError``, so the status code
+    alone reads it as a timeout of the model or as a server error.
+    """
+    return any(
+        isinstance(link, (httpx.ConnectError, httpx.ConnectTimeout, socket.gaierror))
+        or (isinstance(link, OSError) and link.errno in _CONNECT_ERRNOS)
+        for link in causes(exc)
+    )
 
 
 @dataclass(frozen=True)
@@ -585,8 +633,11 @@ def _kind_of(exc: BaseException, retryable: bool) -> FailureKind:
     answer :func:`classify` already decided. A 429 splits on the same dimension
     :data:`_RATE_LIMIT_CLEARS_WITH_TIME` reads — a window that reopens is a
     throttle, a cap that does not is a spent quota — so the two meanings of one
-    status code stay distinguishable in a record.
+    status code stay distinguishable in a record. A connect phase that
+    failed is ``network`` whatever status code litellm gave it.
     """
+    if _failed_to_connect(exc):
+        return FailureKind.NETWORK
     status = getattr(exc, "status_code", None)
     try:
         code = int(status)  # type: ignore[arg-type]

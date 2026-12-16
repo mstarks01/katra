@@ -13,6 +13,7 @@ part that genuinely depends on them.
 from __future__ import annotations
 
 import asyncio
+import errno
 import logging
 from collections.abc import Mapping
 from types import MappingProxyType
@@ -31,6 +32,7 @@ from litellm.exceptions import RateLimitType
 # anything here reaches litellm's own tables.
 from katra import model_gate  # noqa: F401
 from katra.binding import build_tier_adapters
+from katra.connect_limit import CONNECT_TIMEOUT_SECONDS
 from katra.provider import (
     NODE_LABEL,
     ExecutedLlm,
@@ -42,6 +44,7 @@ from katra.resilience import load_resilience
 from katra.retry import (
     _RATE_LIMIT_CLEARS_WITH_TIME,
     _RETRY_AFTER_CEILING_SECONDS,
+    FailureKind,
     RefusedCompletionError,
     RetryBudget,
     RetryBudgetExhausted,
@@ -1132,3 +1135,133 @@ def test_a_failed_call_names_its_place_and_not_the_message(monkeypatch, caplog):
     assert str(raised.__cause__) == f"invalid_request: BadRequestError ({place})"
     assert raised.__cause__.__cause__ is raised, "the chain keeps the cause"
     assert "placeholder-1" not in line
+
+
+#: The two ways that a transport refuses the connect phase: no route, no
+#: listener or no name, and a connect phase that did not end in time.
+_CONNECT_FAILURES = (httpx.ConnectError, httpx.ConnectTimeout)
+
+
+@pytest.mark.timeout(3)
+@pytest.mark.usefixtures("supplied_transport")
+@pytest.mark.parametrize("failure", _CONNECT_FAILURES)
+@pytest.mark.parametrize("vendor", VENDOR_NAMES)
+def test_a_call_that_cannot_connect_fails_as_a_network_failure(
+    monkeypatch, caplog, vendor, failure
+):
+    """Each request reaches its transport with the connect limit, apart from
+    the answer limit. A transport that never connects gives a ``network``
+    failure, and the log line names the host. The transport is the one that
+    litellm makes for its own clients, so the client that the service gives
+    litellm is the client under test."""
+    from litellm.caching.llm_caching_handler import LLMClientCache
+    from litellm.llms.custom_httpx.http_handler import AsyncHTTPHandler
+    from litellm.llms.vertex_ai.vertex_llm_base import VertexBase
+
+    seen: list[httpx.Request] = []
+
+    def refuse(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        raise failure("the transport never connects", request=request)
+
+    async def fake_token(*_: Any, **__: Any) -> tuple[str, str]:
+        return "not-a-real-token", "placeholder-1"
+
+    monkeypatch.setattr(VertexBase, "_ensure_access_token_async", fake_token)
+    monkeypatch.setattr(
+        AsyncHTTPHandler,
+        "_create_async_transport",
+        staticmethod(lambda **_: httpx.MockTransport(refuse)),
+    )
+    monkeypatch.setattr(
+        AsyncHTTPHandler,
+        "_create_httpx_proxy_mounts",
+        staticmethod(lambda *_, **__: None),
+    )
+    monkeypatch.setattr(litellm, "in_memory_llm_clients_cache", LLMClientCache())
+    modes = vendor_for(vendor).credential_modes
+    mode = modes[0]
+    resilience = load_resilience(PROJECT_ROOT / "config" / "resilience.toml", env={})
+    adapter = build_tier_adapters(
+        tiers_for(vendor, mode if len(modes) > 1 else None),
+        load_sampling(PROJECT_ROOT / "config" / "sampling.toml", env={}),
+        resilience.model_copy(update={"attempts": 1}),
+        env={**declared_env(vendor, mode), **_ADDRESSED[vendor]},
+    )["base"]
+    request = LlmRequest(
+        model=adapter.model,
+        contents=[types.Content(role="user", parts=[types.Part(text="x")])],
+        config=types.GenerateContentConfig(labels={NODE_LABEL: "extract"}),
+    )
+
+    with (
+        caplog.at_level(logging.ERROR, logger="katra.retry"),
+        pytest.raises(Exception) as raised,
+    ):
+        asyncio.run(collected(adapter.generate_content_async(request, False)))
+
+    assert seen, "the call reached the transport"
+    for sent in seen:
+        assert sent.extensions["timeout"]["connect"] == CONNECT_TIMEOUT_SECONDS
+        assert sent.extensions["timeout"]["read"] == 300.0
+    failed = raised.value.__cause__
+    assert isinstance(failed, ProviderCallFailed)
+    assert failed.failure.kind is FailureKind.NETWORK
+    (line,) = [r.getMessage() for r in caplog.records if r.name == "katra.retry"]
+    assert f"host {seen[0].url.host}" in line
+    assert "(network: " in line
+
+
+@pytest.mark.usefixtures("supplied_transport")
+def test_a_vertex_token_fetch_with_no_route_fails_as_a_network_failure(monkeypatch):
+    """The token fetch of a Vertex AI call goes through ``google.auth`` and
+    ``requests``. A fetch with no route to the network keeps the ``OSError`` in
+    the chain, and the failure is ``network``."""
+    import requests
+    from google.auth.exceptions import TransportError
+    from litellm.llms.vertex_ai.vertex_llm_base import VertexBase
+
+    async def no_route(*_: Any, **__: Any) -> tuple[str, str]:
+        try:
+            try:
+                raise OSError(errno.ENETUNREACH, "Network is unreachable")
+            except OSError as unreachable:
+                raise requests.exceptions.ConnectionError(unreachable) from unreachable
+        except requests.exceptions.ConnectionError as caught:
+            raise TransportError(caught) from caught
+
+    monkeypatch.setattr(VertexBase, "_ensure_access_token_async", no_route)
+    adapter = build_tier_adapters(
+        tiers_for("vertex", None),
+        load_sampling(PROJECT_ROOT / "config" / "sampling.toml", env={}),
+        load_resilience(PROJECT_ROOT / "config" / "resilience.toml", env={}).model_copy(
+            update={"attempts": 1}
+        ),
+        env={**declared_env("vertex", "iam"), **_ADDRESSED["vertex"]},
+    )["base"]
+    request = LlmRequest(
+        model=adapter.model,
+        contents=[types.Content(role="user", parts=[types.Part(text="x")])],
+        config=types.GenerateContentConfig(labels={NODE_LABEL: "extract"}),
+    )
+
+    with pytest.raises(Exception) as raised:
+        asyncio.run(collected(adapter.generate_content_async(request, False)))
+
+    failed = raised.value.__cause__
+    assert isinstance(failed, ProviderCallFailed)
+    assert failed.failure.kind is FailureKind.NETWORK
+
+
+def test_a_read_timeout_stays_a_timeout():
+    """Only the connect phase is a network failure: a timeout of the answer
+    stays ``timeout``."""
+    try:
+        try:
+            raise httpx.ReadTimeout("the model did not answer")
+        except httpx.ReadTimeout:
+            raise litellm.Timeout(
+                message="timed out", model="m", llm_provider="vertex_ai"
+            )
+    except litellm.Timeout as mapped:
+        assert classify(mapped).kind is FailureKind.TIMEOUT

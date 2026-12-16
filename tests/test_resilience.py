@@ -14,6 +14,7 @@ from typing import Any
 
 import pytest
 
+from katra.connect_limit import CONNECT_TIMEOUT_SECONDS
 from katra.controls import ControlLimits
 from katra.frameworks.stride.record import STRIDE_CATEGORIES
 from katra.resilience import (
@@ -324,10 +325,12 @@ def test_the_timeout_reaching_litellm_is_the_one_the_file_states(
     with pytest.raises(_StopBeforeTheRequest):
         asyncio.run(drive())
 
-    assert received["timeout"] == resilience.request_timeout_seconds(upstreams=())
+    timeout = received["timeout"]
+    assert timeout.read == resilience.request_timeout_seconds(upstreams=())
     # Stated as the wall-clock bound an operator set, so the assertion fails
     # with the number they would recognise rather than with a bare ratio.
-    assert received["timeout"] == 300.0
+    assert timeout.read == 300.0
+    assert timeout.connect == CONNECT_TIMEOUT_SECONDS
 
 
 class _StopBeforeTheRequest(Exception):
@@ -574,3 +577,10 @@ def test_the_configuration_guide_states_each_range():
         else:
             stated = (_stated(floor), None)
         assert numeric_bounds(field) == (*stated, _stated(ceiling)), var
+
+
+def test_a_request_limit_below_the_connect_limit_bounds_the_connect_phase():
+    from katra.connect_limit import request_timeout
+
+    assert request_timeout(0.5).connect == 0.5
+    assert request_timeout(300.0).connect == CONNECT_TIMEOUT_SECONDS

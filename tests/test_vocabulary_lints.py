@@ -690,6 +690,14 @@ _CATALOG_ROW_IDS = (
 #: its members as a type. :func:`test_no_open_declaration_outlives_its_table`
 #: refuses an entry that names no such table.
 OPEN: dict[tuple[str, str], str] = {
+    ("katra.retry", "_CONNECT_ERRNOS"): (
+        "errno values of the operating system, which the errno module and not"
+        " a Literal of the service states"
+    ),
+    ("webapp.page_words", "FAILURE_WORDS"): (
+        "each member of the StrEnum FailureKind and deadline; a StrEnum is no"
+        " Literal, and test_page_words holds the keys to the enum"
+    ),
     ("katra.sampling", "OVERRIDE_PARAMS"): (
         "the override variables that env_var_for spells, whose str keys and"
         " not a Literal state them; each value is a SamplingParam"

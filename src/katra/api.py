@@ -115,6 +115,7 @@ from katra.jobs import (
     Admission,
     DeleteRefusal,
     Envelope,
+    JobFailure,
     JobRecord,
     JobStatus,
     JobStore,
@@ -515,6 +516,7 @@ class JobStatusView(BaseModel):
     progress: list[NodeCompletion]
     validation_issues: list[ValidationIssue] | None = None
     error: str | None = None
+    failure: JobFailure | None = None
 
 
 def _answers(request: Request) -> JobAnswers:
@@ -971,6 +973,7 @@ def _status_view(record: Envelope) -> JobStatusView:
         ],
         validation_issues=record.validation_issues or None,
         error=record.error,
+        failure=record.failure,
     )
 
 

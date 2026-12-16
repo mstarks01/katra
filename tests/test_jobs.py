@@ -14,6 +14,7 @@ from katra.jobs import (
     DEADLINE_FAILURE_MESSAGE,
     GENERIC_FAILURE_MESSAGE,
     InvalidTransitionError,
+    JobFailure,
     JobRecord,
     NodeCallback,
     PipelineCompleted,
@@ -29,6 +30,7 @@ from katra.report import (
     Report,
     TokenUsage,
 )
+from katra.retry import FailureKind
 from katra.sources import Source
 from katra.sql_store import SqlJobStore
 from katra.store_backends import build_store
@@ -36,6 +38,8 @@ from katra.store_settings import StoreConfigError
 from katra.validation import ValidationIssue
 from tests.factories import (
     NO_MODEL_NODES,
+    TEST_PLACE,
+    FailedCallRunner,
     StubPipelineRunner,
     admit,
     sample_selection,
@@ -359,6 +363,18 @@ class TestExecuteJob:
         assert "hunter2" not in record.error
         assert record.report is None
 
+    def test_a_failed_model_call_stores_its_kind_and_place(self):
+        """The record holds the kind and the place of the failed call, and no
+        text of the provider."""
+        record = self.run_with(FailedCallRunner())
+        assert record.status == "failed"
+        assert record.error == GENERIC_FAILURE_MESSAGE
+        assert record.failure == JobFailure(kind=FailureKind.NETWORK, place=TEST_PLACE)
+        assert "hunter2" not in record.model_dump_json()
+
+    def test_a_failure_that_is_no_model_call_stores_no_failure(self):
+        assert self.run_with(FailingRunner()).failure is None
+
     def test_a_graph_that_raised_mid_run_keeps_a_larger_reservation(self):
         """The runs that finished are a floor on the spend: the raising node's
         own call is not among them. So the reservation stays where it is the
@@ -409,6 +425,7 @@ class TestJobDeadline:
         record = TestExecuteJob.run_with(HangingRunner(), deadline_seconds=0.05)
         assert record.error == DEADLINE_FAILURE_MESSAGE
         assert record.error != GENERIC_FAILURE_MESSAGE
+        assert record.failure == JobFailure(kind="deadline")
 
     def test_the_nodes_that_landed_before_the_deadline_are_kept(self):
         """The partial progress is the diagnostic; it is not a partial report."""
@@ -560,3 +577,11 @@ class TestTheStop:
         record = _stopped(StubPipelineRunner())
         assert record.status == "completed"
         assert record.report is not None
+
+
+@pytest.mark.parametrize(
+    ("kind", "place"), [("deadline", TEST_PLACE), (FailureKind.NETWORK, None)]
+)
+def test_a_failure_names_a_place_exactly_when_a_call_failed(kind, place):
+    with pytest.raises(ValueError, match="names its place"):
+        JobFailure(kind=kind, place=place)

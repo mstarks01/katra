@@ -77,6 +77,7 @@ from katra.claims import (
 from katra.compact import FULL_FORMAT, ExtractionFormat
 from katra.conformance import REFERENCE_MODELS
 from katra.engine import Engine
+from katra.execution import GraphFailed
 from katra.fact_answers import FactAnswer
 from katra.frameworks import (
     PACKAGES,
@@ -129,7 +130,7 @@ from katra.model_tiers import (
 from katra.pipeline import AdkPipelineRunner
 from katra.principals import Identity
 from katra.prompt_bounds import PromptBounds
-from katra.provider import InProcessExecutor
+from katra.provider import InProcessExecutor, ProviderCallFailed
 from katra.readings import ImageFacts, ReadingRow, ReadingState, TypedDfd
 from katra.report import (
     FrameworkSelection,
@@ -138,7 +139,12 @@ from katra.report import (
     NodeRun,
     Report,
 )
-from katra.retry import ATTEMPTS_METADATA_KEY, CallPlace
+from katra.retry import (
+    ATTEMPTS_METADATA_KEY,
+    CallPlace,
+    FailureKind,
+    ProviderFailure,
+)
 from katra.sampling import SamplingConfig, load_sampling
 from katra.sources import DEFAULT_DESCRIPTION_LABEL, Source, SourceLimits
 from katra.system_model import (
@@ -1872,6 +1878,30 @@ def in_thread(work: Any) -> Any:
 
 #: The prompt bounds of a stand-in runner: no LLM node, so nothing to measure.
 NO_MODEL_NODES = PromptBounds(nodes=MappingProxyType({}))
+
+
+class FailedCallRunner:
+    """A lane whose model call failed with ``kind`` at ``place``, raised in the
+    chain that the retry loop and the graph driver give."""
+
+    prompt_bounds = NO_MODEL_NODES
+
+    def __init__(
+        self, kind: FailureKind = FailureKind.NETWORK, place: CallPlace = TEST_PLACE
+    ) -> None:
+        self.failure = ProviderFailure(
+            kind=kind, retryable=False, retry_after_seconds=None, detail="Error"
+        )
+        self.place = place
+
+    async def run(self, job: JobRecord, on_node: NodeCallback) -> PipelineOutcome:
+        try:
+            try:
+                raise ConnectionError("provider text that quotes hunter2")
+            except ConnectionError as cause:
+                raise cause from ProviderCallFailed(self.failure, self.place)
+        except ConnectionError as raised:
+            raise GraphFailed(raised, []) from raised
 
 
 class StubPipelineRunner:

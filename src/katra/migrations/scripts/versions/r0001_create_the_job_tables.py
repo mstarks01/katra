@@ -31,6 +31,7 @@ _JSON_COLUMNS = (
     "control_facts",
     "checkpoint",
     "validation_issues",
+    "failure",
     "certification",
     "unreported_nodes",
 )

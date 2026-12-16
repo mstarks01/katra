@@ -38,6 +38,7 @@ from katra.images import Size, png_size
 from katra.jobs import Checkpoint, PipelineAwaiting, PipelineCompleted
 from katra.owner_files import NOT_UTF_8
 from katra.report_marks import ADDED_BY_ANALYST, UNBASED_ATTRIBUTE
+from katra.retry import CallPlace, FailureKind
 from katra.sources import DEFAULT_DESCRIPTION_LABEL
 from katra.system_model import (
     Assumption,
@@ -14980,3 +14981,46 @@ def test_a_confirm_that_answers_after_its_row_opens_again_keeps_that_review(
 
     assert errors == []
     assert (reads_while_held, heading, editors) == (0, "a.png", 1)
+
+
+#: A failed call of the extraction step on Vertex AI.
+_VERTEX_PLACE = CallPlace(
+    node="extract",
+    binding="tiers.base",
+    vendor="vertex",
+    model="gemini-2.5-flash",
+    host="aiplatform.googleapis.com",
+)
+
+
+@pytest.mark.parametrize("kind", [FailureKind.NETWORK, FailureKind.INVALID_REQUEST])
+def test_a_failed_run_says_what_failed_where_and_the_next_step(browser, tiers, kind):
+    """The form and the reopened analysis each show the words of the stored
+    failure, as one line of the page's own message styles."""
+    from katra.jobs import JobFailure
+    from tests.factories import FailedCallRunner
+    from webapp.page_words import failure_line
+
+    words = failure_line(JobFailure(kind=kind, place=_VERTEX_PLACE), "Katra")
+    errors: list[str] = []
+    for url in serve(web.app_for(tiers, FailedCallRunner(kind, _VERTEX_PLACE))):
+        context = _new_context(browser, url)
+        page = context.new_page()
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.goto("/")
+        page.fill("#analysis-name", "Orders")
+        page.fill("#description", "A web app talks to a database.")
+        open_frameworks(page)
+        page.locator('input[name="framework"]').first.check()
+        close_frameworks(page)
+        page.click("#go")
+        page.wait_for_selector("#problem:not([hidden])")
+        shown = page.inner_text("#problem")
+        page.goto("/?view=analyses")
+        page.click("#analysis-rows a:text-is('Orders')")
+        page.wait_for_selector("#analysis-state:text-is('Failed')")
+        reopened = page.inner_text("#workspace-message")
+        context.close()
+    assert errors == [], f"the page raised: {errors}"
+    assert shown == words
+    assert reopened == words

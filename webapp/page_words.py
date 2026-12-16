@@ -27,8 +27,11 @@ from katra.frameworks import PACKAGES, PreconditionResult, framework_names
 from katra.job_state import (
     PageStatus,
 )
+from katra.jobs import JobFailure, JobFailureKind
 from katra.report_changes import Change, FindingChange
+from katra.retry import FailureKind
 from katra.sources import SourceKind
+from katra.vendors import VENDORS
 
 #: The name a page shows for each framework. A URL, a form value, stored data
 #: and the ``/v1`` API keep the registry name.
@@ -155,6 +158,75 @@ def change_line(change: FindingChange) -> str:
             if status is not None
         }
     )
+
+
+#: What a failed job's page says about each kind of failure: what failed,
+#: where, and the next step. ``{brand}`` is the deployment's display name.
+#: Each kind of a failed model call also takes ``{step}``, the graph node,
+#: ``{vendor}``, the vendor's display name, ``{model}`` and ``{host}``.
+FAILURE_WORDS: Mapping[JobFailureKind, str] = MappingProxyType(
+    {
+        FailureKind.NETWORK: (
+            "{brand} could not connect to {host} in the {step} step"
+            " ({vendor}, model {model}). Check the network or the proxy of the"
+            " server."
+        ),
+        FailureKind.TIMEOUT: (
+            "{vendor} did not answer in time in the {step} step (model {model})."
+            " Try again later, or ask the administrator to raise the timeout of"
+            " one call on the Settings page."
+        ),
+        FailureKind.INVALID_REQUEST: (
+            "{vendor} refused the request in the {step} step (model {model})."
+            " Ask the administrator to check the model of this tier on the"
+            " Settings page."
+        ),
+        FailureKind.AUTHENTICATION: (
+            "{vendor} refused the credential in the {step} step (model {model})."
+            " Ask the administrator to check the {vendor} credential on the"
+            " Settings page."
+        ),
+        FailureKind.QUOTA_EXHAUSTED: (
+            "{vendor} refused the request in the {step} step, because a quota or"
+            " a spend limit is used up (model {model}). Ask the administrator to"
+            " raise the limit at {vendor}, or try again after the limit resets."
+        ),
+        FailureKind.THROTTLED: (
+            "{vendor} limited the rate of requests in the {step} step"
+            " (model {model}). Try again in a few minutes."
+        ),
+        FailureKind.UNAVAILABLE: (
+            "{vendor} had a server error in the {step} step (model {model})."
+            " Try again later."
+        ),
+        FailureKind.UNKNOWN: (
+            "The call to {vendor} failed in the {step} step (model {model})."
+            " The server log names the cause."
+        ),
+        "deadline": (
+            "The analysis took longer than the time limit of {brand}, and"
+            " {brand} stopped it. Try again, or ask the administrator to raise"
+            " the job deadline on the Settings page."
+        ),
+    }
+)
+
+
+def failure_line(failure: JobFailure, brand: str) -> str:
+    """The words of ``failure`` on its job's page, with the display name
+    ``brand``."""
+    place = failure.place
+    names = (
+        {}
+        if place is None
+        else {
+            "step": place.node or "unnamed",
+            "vendor": VENDORS[place.vendor].display_name,
+            "model": place.model,
+            "host": place.host,
+        }
+    )
+    return FAILURE_WORDS[failure.kind].format(brand=brand, **names)
 
 
 #: The note beside a Source that a model read from an image.

@@ -727,6 +727,25 @@ class TestPoll:
         assert "hunter2" not in response.text
         assert body["error"] == "internal error while running the analysis pipeline"
 
+    def test_a_failed_model_call_shows_its_kind_and_place(self):
+        """The poll response holds the failure that the record stores, and no
+        text of the provider."""
+        from tests.factories import FailedCallRunner
+
+        client, _ = make_client(runner=FailedCallRunner())
+        job_id = submit(client)
+        response = client.get(f"/v1/jobs/{job_id}", headers=auth())
+        assert response.json()["failure"] == {
+            "kind": "network",
+            "place": {
+                "binding": "strong",
+                "vendor": "anthropic",
+                "model": "fake-strong-001",
+                "host": "api.anthropic.com",
+            },
+        }
+        assert "hunter2" not in response.text
+
     def test_unknown_job_is_404_problem(self):
         client, _ = make_client()
         response = client.get("/v1/jobs/job-missing", headers=auth())

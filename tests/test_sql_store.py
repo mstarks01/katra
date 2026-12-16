@@ -45,6 +45,7 @@ from katra.jobs import (
     GENERIC_FAILURE_MESSAGE,
     RESTART_FAILURE_MESSAGE,
     Checkpoint,
+    JobFailure,
     JobRecord,
     JobStatus,
     JobStore,
@@ -62,6 +63,7 @@ from katra.jobs import (
 )
 from katra.objects import CorruptObject, build_object_store, object_key
 from katra.report import NodeRun, Report, TokenUsage
+from katra.retry import FailureKind
 from katra.sources import Source
 from katra.sql_store import (
     METADATA,
@@ -83,6 +85,7 @@ from tests.factories import (
     DEFAULT_FRAMEWORKS,
     NO_MODEL_NODES,
     SEEDING_BUDGET,
+    TEST_PLACE,
     TOKENS,
     WEB_OWNER,
     admit,
@@ -611,6 +614,7 @@ def every_field(owner_id: str = "alice") -> JobRecord:
     record.certification = CertifyResult(certified=True)
     record.unreported_nodes = [NodeRun(node="extract", model="m", duration_ms=10)]
     record.error = "a stored message"
+    record.failure = JobFailure(kind=FailureKind.NETWORK, place=TEST_PLACE)
     record.continue_refusal = "Untick one."
     record.started_at = record.created_at
     record.surface = "v1"
