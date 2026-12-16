@@ -108,7 +108,8 @@ const visible = (row) =>
 
 // The vendor whose models a tier's model row suggests: the vendor that the
 // unsaved changes choose for the tier. The server puts the vendor row's key
-// (`vendor_key`) on a model row and on no other row.
+// (`vendor_key`) on a model row and on no other row of the settings. A row of
+// the node panel carries its own `vendor_key` for its override.
 function suggests(row) {
   const vendor = row.vendor_key && rowOf(row.vendor_key);
   return vendor ? pending(vendor) : null;

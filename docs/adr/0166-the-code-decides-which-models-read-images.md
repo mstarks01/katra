@@ -70,7 +70,7 @@ name the Settings page.
   the next save of the settings or the next start.
 - The Settings page reads a vendor's own list only for a vendor that a
   binding selects. For each other vendor, the page suggests the image models
-  of the pinned map. The save still asks `reads_images`, so it reads the list
+  of the pinned map. The save asks `reads_images`, so it reads the list
   of the vendor that the save chooses.
 - The build runs the image-request check on the row of `read_image`
   whenever its model reads images, and that check needs `max_output_tokens`
