@@ -33,6 +33,7 @@ from litellm.exceptions import RateLimitType
 # anything here reaches litellm's own tables.
 from katra import model_gate  # noqa: F401
 from katra.binding import build_tier_adapters
+from katra.conformance import REFERENCE_MODELS
 from katra.connect_limit import CONNECT_TIMEOUT_SECONDS
 from katra.provider import (
     NODE_LABEL,
@@ -1122,8 +1123,9 @@ def test_a_failed_call_names_its_place_and_not_the_message(monkeypatch, caplog):
             monkeypatch, "vertex", {VERTEX_LOCATION_VAR: "global"}
         )
 
+    base, _ = REFERENCE_MODELS["vertex"]
     place = (
-        "node extract on tiers.base, vendor vertex, model gemini-2.5-flash,"
+        f"node extract on tiers.base, vendor vertex, model {base},"
         " host aiplatform.googleapis.com"
     )
     (line,) = [

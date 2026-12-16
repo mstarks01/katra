@@ -44,7 +44,7 @@ binding, the vendor, the model, the endpoint host, the kind and the exception
 type. For example:
 
 ```text
-node extract on tiers.base, vendor vertex, model gemini-2.5-flash, host aiplatform.googleapis.com: the model call failed at attempt 3/3 (network: APIConnectionError); attempts_spent
+node extract on tiers.base, vendor vertex, model gemini-3.5-flash-lite, host aiplatform.googleapis.com: the model call failed at attempt 3/3 (network: APIConnectionError); attempts_spent
 ```
 
 The line holds no text of the provider, because that text can quote the

@@ -108,7 +108,7 @@ prohibited here (see the header of `evals-live.yml` for why).
 | Placeholder | Meaning | Supplied as |
 |---|---|---|
 | `<PROJECT_ID>` | the GCP project billing the evals | `--project-id` |
-| `<LOCATION>` | Vertex region, e.g. `us-central1` | `--location` |
+| `<LOCATION>` | Vertex location, e.g. `global` | `--location` |
 | `<OWNER>/<REPO>` | the GitHub repository full name, e.g. `mstarks01/katra` | `--repo`, else `origin` |
 | `<REPO_ID>` | the numeric ID of that repository | derived from `<OWNER>/<REPO>` |
 | `<PROJECT_NUMBER>` | numeric id of that project | derived from `<PROJECT_ID>` |
@@ -230,34 +230,35 @@ gh workflow run "Evals (live Vertex)" -f mode=extraction
 
 ## Cost
 
-Confirmed against Vertex list pricing (standard tier, July 2026) for the models
-`evals-live.yml` selects — `gemini-2.5-flash` on the `base` tier and
-`gemini-2.5-pro` on the `strong` tier:
+Read from the Vertex pricing page on 2026-12-16 (Standard, global endpoint)
+for the models `evals-live.yml` selects — `gemini-3.5-flash-lite` on the `base`
+tier and `gemini-3.8-flash` on the `strong` tier. Neither model has a higher
+price above 200K input tokens:
 
-| Model | Input ≤200K | Output ≤200K |
+| Model | Input | Output |
 |---|---|---|
-| Gemini 2.5 Pro | $1.25 / 1M | $10.00 / 1M |
-| Gemini 2.5 Flash | $0.30 / 1M | $2.50 / 1M |
+| Gemini 3.8 Flash, to 2026-12-31 | $0.75 / 1M | $3.75 / 1M |
+| Gemini 3.8 Flash, from 2027-01-01 | $1.50 / 1M | $7.50 / 1M |
+| Gemini 3.5 Flash-Lite | $0.30 / 1M | $2.50 / 1M |
 
 A full `end-to-end` sweep is thirteen cases × (one `base` extraction + six
 `strong` category agents + one `strong` critic). Scoring adds nothing to that:
 claim matching is the identity rule, which is code, and no model is asked.
-Output tokens dominate at $10/1M, and the eight-way `strong` fan-out is the
-whole bill. The original "~$0.30/case" estimate is the right order of magnitude
-for a run that stays inside the corpus's 8–20 element sizing, but it is an
-estimate, not a quote. **What binds is quota and nondeterminism, not dollars** —
-which is why the workflow runs cases one at a time and allows a single live run
-at once.
+Output tokens dominate at $7.50/1M from 2027-01-01 ($3.75/1M to 2026-12-31),
+and the eight-way `strong` fan-out is the whole bill. The original
+"~$0.30/case" estimate is the right order of magnitude for a run that stays
+inside the corpus's 8–20 element sizing, but it is an estimate, not a quote.
+**What binds is quota and nondeterminism, not dollars** — which is why the
+workflow runs cases one at a time and allows a single live run at once.
 
 ## First-run checklist: the model strings
 
-The model strings in `evals-live.yml` have never been exercised.
-An earlier pass corrected them from `gemini-2.5-{pro,flash}-002` — a Gemini
-1.5-era naming convention that does not resolve — to the stable identifiers
-`gemini-2.5-pro` and `gemini-2.5-flash`, and restated the rule that guards them:
-use the most specific *stable* identifier, never `-latest`, `-preview`, or
-`-exp`. That correction was made from documentation, not from a run, because
-**no run in this repo has ever reached Vertex** — there are no credentials here.
+The model strings in `evals-live.yml` have never been exercised. They are the
+GA identifiers `gemini-3.8-flash` and `gemini-3.5-flash-lite`, and the rule
+that guards them is: use the most specific *stable* identifier, never
+`-latest`, `-preview`, or `-exp`. The choice comes from documentation, not from
+a run, because **no run in this repo has ever reached Vertex** — there are no
+credentials here.
 
 So the first live run is still the first real test of these strings. On the
 first run after the setup above:
@@ -276,8 +277,9 @@ runs it offline against the repository: no workflow, no provider, no
 credentials.
 
 A `404 Publisher Model not found` in step 1 is a config bug, not a CI bug.
+Each model page lists `global`, `us` and `eu` for Standard PayGo and no single
+region, so set `GCP_LOCATION` to one of those three. A region such as
+`us-central1` fails on the model.
 
-**Deadline:** Gemini 2.5 retires on Vertex **2026-10-16**. The 3.x models were
-still preview-stage as of 2026-07-21 and so fail the pin rule. Moving generation
-means re-baselining every tracked metric — see
-[TUNING](../evals/TUNING.md) for that loop.
+A change of model generation means a new Baseline for every tracked metric —
+see [TUNING](../evals/TUNING.md) for that loop.

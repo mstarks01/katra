@@ -30,6 +30,7 @@ requires the live lanes, and they remain unprovisioned — see
 
 from __future__ import annotations
 
+import datetime
 import re
 from collections.abc import Mapping
 from dataclasses import FrozenInstanceError
@@ -1149,6 +1150,43 @@ def test_no_reference_model_fronts_a_build():
         f"these reference models front a build rather than naming one:"
         f" {fronting}. Pin the build the alias resolves to — the matrix says"
         f" which build was profiled, and an alias is one the provider moves."
+    )
+
+
+@pytest.mark.timeout(3)
+def test_no_reference_model_is_past_its_retirement_date():
+    """A reference model is one that its vendor still serves.
+
+    The pinned map records a ``deprecation_date`` for some entries. A
+    reference model whose date is today or earlier names a model that new
+    projects cannot call, so the matrix and the live lanes name a pair that
+    an operator cannot use. The map can hold a model under its bare name and
+    under its route, each with its own date, so the rule reads both spellings
+    and takes the earliest date. The rule reads the date of today, so it
+    fails on the day a vendor retires a reference model.
+    """
+    import litellm
+
+    def retirement(vendor: str, model: str) -> datetime.date | None:
+        spellings = {model, vendor_for(vendor).route(model)}
+        dates = [
+            datetime.date.fromisoformat(date)
+            for key in spellings
+            if (date := litellm.model_cost.get(key, {}).get("deprecation_date"))
+        ]
+        return min(dates, default=None)
+
+    today = datetime.datetime.now(tz=datetime.UTC).date()
+    retired = {
+        f"{vendor}/{model}": date.isoformat()
+        for vendor, models in REFERENCE_MODELS.items()
+        for model in models
+        if (date := retirement(vendor, model)) and date <= today
+    }
+
+    assert not retired, (
+        f"the pinned map retires these reference models on or before {today}:"
+        f" {retired}. Choose a pair that the vendor serves."
     )
 
 

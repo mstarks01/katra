@@ -434,8 +434,10 @@ class TestTheTokenTable:
             ("openai", (2576, 2576), 7_874),
             # The tile rule is the larger one for a small image: one tile.
             ("openai", (100, 100), 255),
-            ("gemini", (384, 384), 258),
-            ("gemini", (1536, 800), 4 * 258),
+            # The Gemini 3 default of 1,120 is larger than 4 tiles of 258.
+            ("gemini", (1536, 800), 1_120),
+            # 4 x 4 tiles of 768 px are larger than the Gemini 3 default.
+            ("gemini", (2576, 2576), 16 * 258),
             ("vertex", (2576, 2576), 7_874),
         ],
     )
@@ -465,6 +467,17 @@ class TestTheTokenTable:
         tokens = IMAGE_TOKENS["anthropic"](width, height)
         assert tokens >= min(math.ceil(width / 28) * math.ceil(height / 28), 4_784)
         assert tokens >= min(math.ceil(width * height / 750), 1_568)
+
+    @pytest.mark.timeout(3)
+    @pytest.mark.parametrize("size", [(28, 28), (384, 384), (1536, 800), (2576, 2576)])
+    def test_gemini_counts_no_fewer_tokens_than_either_gemini_rule(self, size):
+        """The Gemini rule is never below the 1,120 tokens that Gemini 3 and
+        later count for one image at the default media resolution. It is
+        never below the 768 px tile rule of Gemini 2.5."""
+        width, height = size
+        tokens = IMAGE_TOKENS["gemini"](width, height)
+        assert tokens >= 1_120
+        assert tokens >= math.ceil(width / 768) * math.ceil(height / 768) * 258
 
     def test_the_reservation_holds_the_image_the_text_and_the_output_bound(self):
         tokens = reserved_tokens("anthropic", 16_384, LARGEST_SENT)

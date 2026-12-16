@@ -302,9 +302,9 @@ GEMINI_DROPPED = {"pattern", "default", "title"}
 
 #: A Gemini in the spelling of each vendor that serves Gemini.
 GEMINI_ON: dict[VendorName, str] = {
-    "gemini": "gemini-2.5-flash",
-    "openrouter": "google/gemini-2.5-flash",
-    "vertex": "gemini-2.5-flash",
+    "gemini": "gemini-3.5-flash-lite",
+    "openrouter": "google/gemini-3.5-flash-lite",
+    "vertex": "gemini-3.5-flash-lite",
 }
 
 #: The keys whose value maps a name to a schema. A name there is not a keyword.
@@ -338,7 +338,7 @@ def _gemini_answer(request: httpx.Request) -> httpx.Response:
                 }
             ],
             "usageMetadata": {"promptTokenCount": 1, "candidatesTokenCount": 1},
-            "modelVersion": "gemini-2.5-flash",
+            "modelVersion": "gemini-3.5-flash-lite",
         },
     )
 
