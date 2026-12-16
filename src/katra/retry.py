@@ -69,14 +69,13 @@ import math
 import random
 import socket
 import ssl
-from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Any, Self
 
 import httpx
 
-from katra.call_timing import CallTiming
+from katra.call_metrics import CallTiming, CallTokens
 from katra.ladder import SchemaRefusal, refusal_of
 from katra.model_tiers import Binding, binding_source
 from katra.refusal_categories import (
@@ -634,51 +633,6 @@ class CallPlace:
             f"node {self.node or '(no node label)'} on {binding_source(self.binding)},"
             f" vendor {self.vendor}, model {self.model}, host {self.host}"
         )
-
-
-#: Each count of :class:`CallTokens`, with its field on the usage that ADK
-#: maps from litellm's answer, and its word in the log line.
-_TOKEN_FIELDS = (
-    ("input", "prompt_token_count"),
-    ("output", "candidates_token_count"),
-    ("thinking", "thoughts_token_count"),
-)
-
-
-@dataclass(frozen=True)
-class CallTokens:
-    """The token counts that one answer reports: input, output and thinking.
-
-    A count is ``None`` where the answer reports none. ADK maps litellm's
-    ``reasoning_tokens`` to the thinking count, and leaves it unset where the
-    vendor reports no such count. The output count holds the thinking count:
-    the OpenAI API counts it so, and litellm adds the two counts of a Gemini
-    answer. ``str()`` is the one text of the counts.
-    """
-
-    input: int | None
-    output: int | None
-    thinking: int | None
-
-    @classmethod
-    def of(cls, usages: Iterable[Any]) -> Self:
-        """The counts of the usage of each response of one answer, added.
-        A usage of ``None`` adds nothing."""
-        totals: dict[str, int | None] = dict.fromkeys(word for word, _ in _TOKEN_FIELDS)
-        for usage in usages:
-            for word, field in _TOKEN_FIELDS:
-                count = getattr(usage, field, None)
-                if count is not None:
-                    totals[word] = (totals[word] or 0) + count
-        return cls(**totals)
-
-    def __str__(self) -> str:
-        counts = [
-            f"{word} {getattr(self, word)}"
-            for word, _ in _TOKEN_FIELDS
-            if getattr(self, word) is not None
-        ]
-        return "tokens: " + (", ".join(counts) or "none reported")
 
 
 def classify(exc: BaseException) -> ProviderFailure:

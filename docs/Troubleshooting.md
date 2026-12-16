@@ -72,9 +72,9 @@ The line leaves out a phase that the transport does not report:
 
 - The connect phase shows only on the `httpx` transport of litellm. The default
   transport of litellm, aiohttp, does not report it.
-- The first byte does not show on the `openai` and `bedrock` rows. litellm
-  uses its own client for those calls, and the service cannot add a hook to
-  that client.
+- The first byte does not show on the `openai` and `bedrock` rows. The service
+  gives those calls no client of its own, so litellm uses the client that it
+  keeps. That client has no timing hook.
 
 A long time to the first byte with a short read means that the vendor was slow
 to start the answer. Compare the token counts with the time: a large output

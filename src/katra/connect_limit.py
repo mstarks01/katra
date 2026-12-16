@@ -31,7 +31,7 @@ for each other provider:
   call. A hook of that client sets the connect phase of each request.
 
 That client of each call also takes the hooks of
-:func:`katra.call_timing.watched_hooks`, so the log line of the call holds the
+:func:`katra.call_metrics.watched_hooks`, so the log line of the call holds the
 time of the first response byte. A call where litellm keeps the
 ``httpx.Timeout`` names no client of its own: litellm reaches the OpenAI SDK
 client or its own kept client, which it builds from the credential. The log
@@ -48,7 +48,7 @@ from typing import Any
 
 import httpx
 
-from katra.call_timing import watched_hooks
+from katra.call_metrics import watched_hooks
 
 #: The longest wait for a connection to a model endpoint, in seconds.
 CONNECT_TIMEOUT_SECONDS = 10.0

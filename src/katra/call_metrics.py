@@ -1,4 +1,5 @@
-"""The times of one attempt of a model call, for its log line.
+"""The times and the token counts of one attempt of a model call, for its
+log line.
 
 The retry loop opens a clock with :func:`timed` for each attempt.
 :func:`watched_hooks` gives the ``httpx`` event hooks that write the times of
@@ -23,18 +24,21 @@ Three phases, and what can measure each one:
   The aiohttp transport of litellm, which is its default, takes no trace
   extension, so a call on that transport does not measure it.
 
+:class:`CallTokens` holds the token counts that the answer reports, and its
+``str()`` is the one text of the counts.
+
 No value here holds text of the request or of the answer (OWASP LLM02).
 """
 
 from __future__ import annotations
 
 import time
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Any, Literal, get_args
+from typing import Any, Literal, Self, get_args
 
 import httpx
 
@@ -94,6 +98,9 @@ ConnectedEvent = Literal[
 ]
 _CONNECTED_EVENTS: tuple[ConnectedEvent, ...] = get_args(ConnectedEvent)
 
+#: The trace event of ``httpcore`` that starts a connect phase.
+_CONNECT_STARTED = "connection.connect_tcp.started"
+
 
 @dataclass
 class _Clock:
@@ -102,8 +109,8 @@ class _Clock:
     started: float
     #: Whether the attempt's client took the hooks of :func:`watched_hooks`.
     watched: bool = False
-    #: Whether the transport sent a trace event for the last request.
-    traced: bool = False
+    #: Whether the transport started a connect phase for the last request.
+    connecting: bool = False
     connected: float | None = None
     first_byte: float | None = None
 
@@ -112,13 +119,14 @@ class _Clock:
 
     def sent(self) -> None:
         """Clear the marks of an earlier request of the same attempt."""
-        self.traced = False
+        self.connecting = False
         self.connected = None
         self.first_byte = None
 
     async def trace(self, event: str, _info: Mapping[str, Any]) -> None:
         """The ``trace`` extension of a request: marks the connect phase."""
-        self.traced = True
+        if event == _CONNECT_STARTED:
+            self.connecting = True
         if event in _CONNECTED_EVENTS:
             self.connected = self._since_start()
 
@@ -137,12 +145,12 @@ class _Clock:
         connect: Phase
         if self.connected is not None:
             connect = self.connected
-        elif not self.traced or self.first_byte is not None:
-            # No trace, or an answer on a kept connection, which has no
+        elif self.connecting:
+            connect = Unmeasured.NOT_REACHED
+        else:
+            # No trace, or a request on a kept connection, which has no
             # connect phase of its own.
             connect = Unmeasured.NOT_SEEN
-        else:
-            connect = Unmeasured.NOT_REACHED
         return CallTiming(
             connect=connect, first_byte=first_byte, total=self._since_start()
         )
@@ -184,3 +192,48 @@ def watched_hooks() -> dict[str, list[Callable[..., Any]]]:
     if clock is not None:
         clock.watched = True
     return {"request": [_on_request], "response": [_on_response]}
+
+
+#: Each count of :class:`CallTokens`, with its field on the usage that ADK
+#: maps from litellm's answer, and its word in the log line.
+_TOKEN_FIELDS = (
+    ("input", "prompt_token_count"),
+    ("output", "candidates_token_count"),
+    ("thinking", "thoughts_token_count"),
+)
+
+
+@dataclass(frozen=True)
+class CallTokens:
+    """The token counts that one answer reports: input, output and thinking.
+
+    A count is ``None`` where the answer reports none. ADK maps litellm's
+    ``reasoning_tokens`` to the thinking count, and leaves it unset where the
+    vendor reports no such count. The output count holds the thinking count:
+    the OpenAI API counts it so, and litellm adds the two counts of a Gemini
+    answer. ``str()`` is the one text of the counts.
+    """
+
+    input: int | None
+    output: int | None
+    thinking: int | None
+
+    @classmethod
+    def of(cls, usages: Iterable[Any]) -> Self:
+        """The counts of the usage of each response of one answer, added.
+        A usage of ``None`` adds nothing."""
+        totals: dict[str, int | None] = dict.fromkeys(word for word, _ in _TOKEN_FIELDS)
+        for usage in usages:
+            for word, field in _TOKEN_FIELDS:
+                count = getattr(usage, field, None)
+                if count is not None:
+                    totals[word] = (totals[word] or 0) + count
+        return cls(**totals)
+
+    def __str__(self) -> str:
+        counts = [
+            f"{word} {getattr(self, word)}"
+            for word, _ in _TOKEN_FIELDS
+            if getattr(self, word) is not None
+        ]
+        return "tokens: " + (", ".join(counts) or "none reported")

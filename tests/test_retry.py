@@ -34,7 +34,7 @@ from litellm.exceptions import RateLimitType
 # anything here reaches litellm's own tables.
 from katra import model_gate  # noqa: F401
 from katra.binding import build_tier_adapters
-from katra.call_timing import CallTiming, Unmeasured
+from katra.call_metrics import CallTiming, Unmeasured
 from katra.conformance import REFERENCE_MODELS
 from katra.connect_limit import CONNECT_TIMEOUT_SECONDS
 from katra.provider import (
@@ -1033,7 +1033,7 @@ class TestTheStormItself:
         assert pol.budget.tokens < 1.0
 
 
-#: A time in the text of :class:`katra.call_timing.CallTiming`.
+#: A time in the text of :class:`katra.call_metrics.CallTiming`.
 _TIME = r"\d+\.\d\d s"
 
 #: The times of an attempt whose client reports no phase.

@@ -66,7 +66,7 @@ from google.adk.utils._schema_utils import validate_schema
 from google.genai import types
 from pydantic import BaseModel, ValidationError
 
-from katra.call_timing import timed
+from katra.call_metrics import CallTokens, timed
 from katra.charges import CHARGE_METADATA_KEY, UPSTREAM_METADATA_KEY
 from katra.ladder import (
     MAX_REASKS,
@@ -82,7 +82,6 @@ from katra.prompt_cache import CACHE_WRITE_METADATA_KEY
 from katra.refusal_categories import REFUSAL_CATEGORY_METADATA_KEY
 from katra.retry import (
     CallPlace,
-    CallTokens,
     ProviderFailure,
     RetryPolicy,
     classify,

@@ -22,7 +22,7 @@ from google.adk.models.llm_response import LlmResponse
 from google.genai import types
 from pydantic import BaseModel
 
-from katra.call_timing import CallTiming, Unmeasured
+from katra.call_metrics import CallTiming, Unmeasured
 from katra.charges import CHARGE_METADATA_KEY, UPSTREAM_METADATA_KEY
 from katra.ladder import Ladder
 from katra.provider import (

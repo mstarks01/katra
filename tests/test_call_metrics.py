@@ -1,4 +1,5 @@
-"""The times of one attempt of a model call, and the one text of them."""
+"""The times and the token counts of one attempt of a model call, and the
+one text of each."""
 
 from __future__ import annotations
 
@@ -8,8 +9,13 @@ from types import SimpleNamespace
 import httpx
 import pytest
 
-from katra.call_timing import CallTiming, Unmeasured, timed, watched_hooks
-from katra.retry import CallTokens
+from katra.call_metrics import (
+    CallTiming,
+    CallTokens,
+    Unmeasured,
+    timed,
+    watched_hooks,
+)
 
 NOT_SEEN = Unmeasured.NOT_SEEN
 NOT_REACHED = Unmeasured.NOT_REACHED
@@ -80,6 +86,17 @@ def test_an_answer_on_a_kept_connection_has_no_connect_phase():
     timing = _requested(("http11.send_request_headers.started",), True)
     assert timing.connect is NOT_SEEN
     assert isinstance(timing.first_byte, float)
+
+
+def test_a_kept_connection_with_no_answer_waits_for_the_first_byte():
+    timing = _requested(
+        (
+            "http11.send_request_headers.started",
+            "http11.receive_response_headers.started",
+        ),
+        False,
+    )
+    assert (timing.connect, timing.first_byte) == (NOT_SEEN, NOT_REACHED)
 
 
 def test_a_transport_with_no_trace_does_not_see_the_connect_phase():
