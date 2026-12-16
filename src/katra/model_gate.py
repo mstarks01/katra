@@ -41,7 +41,7 @@ import sys
 import time
 from collections.abc import Callable, Mapping
 from functools import cache
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Any, Literal, get_args
 
 import httpx
 
@@ -504,15 +504,18 @@ def image_models(name: VendorName) -> tuple[str, ...]:
     return tuple(sorted(names))
 
 
-#: The keywords that the ``keywords_dropped`` rule removes.
-_DROPPED_KEYWORDS = frozenset({"pattern", "default", "title"})
+#: A keyword that the ``keywords_dropped`` rule removes.
+DroppedKeyword = Literal["pattern", "default", "title"]
+_DROPPED_KEYWORDS: frozenset[DroppedKeyword] = frozenset(get_args(DroppedKeyword))
 
-#: The keywords whose value maps a name to a schema. Each name is data, so a
+#: A keyword whose value maps a name to a schema. Each name is data, so a
 #: property called ``title`` stays.
-_NAMED_SCHEMAS = frozenset({"properties", "$defs", "patternProperties"})
+NamedSchemaKeyword = Literal["properties", "$defs", "patternProperties"]
+_NAMED_SCHEMAS: frozenset[NamedSchemaKeyword] = frozenset(get_args(NamedSchemaKeyword))
 
-#: The keywords whose value is data and holds no schema.
-_LITERAL_KEYWORDS = frozenset({"enum", "const", "examples", "required"})
+#: A keyword whose value is data and holds no schema.
+LiteralKeyword = Literal["enum", "const", "examples", "required"]
+_LITERAL_KEYWORDS: frozenset[LiteralKeyword] = frozenset(get_args(LiteralKeyword))
 
 
 def _keywords_dropped(schema: Any) -> Any:

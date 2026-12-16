@@ -308,7 +308,7 @@ GEMINI_ON: dict[VendorName, str] = {
 }
 
 #: The keys whose value maps a name to a schema. A name there is not a keyword.
-_NAMED = {"properties", "$defs"}
+_NAMED = {"properties", "$defs", "patternProperties"}
 
 
 def _keywords(schema: Any) -> set[str]:

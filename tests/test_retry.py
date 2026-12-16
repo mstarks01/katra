@@ -1118,4 +1118,5 @@ def test_a_failed_call_names_its_place_and_not_the_message(monkeypatch, caplog):
         " (invalid_request: BadRequestError); not_retryable"
     )
     assert str(raised.__cause__) == f"invalid_request: BadRequestError ({place})"
+    assert raised.__cause__.__cause__ is raised, "the chain keeps the cause"
     assert "placeholder-1" not in line

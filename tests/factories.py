@@ -1434,8 +1434,8 @@ def inject_transport(
     litellm reaches a vendor through one of two clients, and which one is its
     decision rather than the registry's: the OpenAI SDK where the provider is
     OpenAI-compatible and it has an SDK for it, and its own ``AsyncHTTPHandler``
-    where it composes the request itself — which is the path every OpenRouter,
-    Anthropic, Vertex and Gemini Developer API call takes. The injection therefore has to know which,
+    where it composes the request itself — which is the path every
+    OpenRouter, Anthropic, Vertex, Gemini Developer API and Bedrock call takes. The injection therefore has to know which,
     and a vendor litellm reaches a third way raises here rather than quietly
     running against nothing.
 

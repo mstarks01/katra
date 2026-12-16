@@ -354,9 +354,9 @@ class ProviderCallFailed(Exception):
     implementation elsewhere fills the value and leaves ``cause`` empty, which
     is the difference this type exists to make visible.
 
-    ``place`` is where the call went, where the retry loop knows it. The text
-    names it, so a traceback of a failed job says which node, binding, vendor,
-    model and host failed.
+    The retry loop sets ``place``. It names the node, the binding, the vendor,
+    the model and the host of the call, and the text of the error holds it, so
+    the traceback of a failed job names them.
     """
 
     def __init__(
@@ -606,9 +606,11 @@ class ExecutedLlm(BaseLlm):
                 # could name a rule that did not fire.
                 refusal = self.retry_policy.refuse_retry(attempt, last)
                 if refusal is not None:
+                    placed = ProviderCallFailed(last, place)
+                    placed.__cause__ = failed.__cause__
                     raise self.retry_policy.give_up(
                         refusal, attempt, last, place
-                    ) from ProviderCallFailed(last, place)
+                    ) from placed
                 self.retry_policy.log_retry(attempt, last, place)
                 await self.retry_policy.sleep_before_retry(attempt, last)
             else:
