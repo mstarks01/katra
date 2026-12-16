@@ -408,9 +408,12 @@ jobs:
     permissions:
       contents: read
 
+    # The job pulls each Docker Hub image from mirror.gcr.io, the Docker Hub
+    # cache of Google, with the same digest. Docker Hub limits an anonymous
+    # pull, and a pull from the cache does not count to that limit (https://docs.cloud.google.com/artifact-registry/docs/pull-cached-dockerhub-images).
     services:
       postgres:
-        image: postgres:17.6@sha256:00bc86618629af00d2937fdc5a5d63db3ff8450acf52f0636ec813c7f4902929
+        image: mirror.gcr.io/library/postgres:17.6@sha256:00bc86618629af00d2937fdc5a5d63db3ff8450acf52f0636ec813c7f4902929
         env:
           POSTGRES_PASSWORD: lane
         ports:
@@ -419,7 +422,7 @@ jobs:
           --health-cmd pg_isready --health-interval 2s --health-timeout 5s
           --health-retries 30
       postgres-plain:
-        image: postgres:17.6@sha256:00bc86618629af00d2937fdc5a5d63db3ff8450acf52f0636ec813c7f4902929
+        image: mirror.gcr.io/library/postgres:17.6@sha256:00bc86618629af00d2937fdc5a5d63db3ff8450acf52f0636ec813c7f4902929
         env:
           POSTGRES_PASSWORD: lane
         ports:
@@ -428,7 +431,7 @@ jobs:
           --health-cmd pg_isready --health-interval 2s --health-timeout 5s
           --health-retries 30
       fake-gcs:
-        image: fsouza/fake-gcs-server:1.56.1@sha256:797ce226d62f947c009dc40246b30cfb456b8473d8241407f9d6f2c04e4d69ef
+        image: mirror.gcr.io/fsouza/fake-gcs-server:1.56.1@sha256:797ce226d62f947c009dc40246b30cfb456b8473d8241407f9d6f2c04e4d69ef
         env:
           FAKE_GCS_BACKEND: memory
           FAKE_GCS_SCHEME: http
