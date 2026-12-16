@@ -39,16 +39,52 @@ jq -rR '(fromjson? | "\(.time) \(.severity) \(.logger // "audit"): \(.message)")
 The command keeps each line that is not JSON as it is. Send the server output
 into it, for example `uv run python webapp/main.py 2>&1 | jq -rR '...'`.
 
-A failed model call writes a `katra.retry` line. The line names the node, the
-binding, the vendor, the model, the endpoint host, the kind and the exception
-type. For example:
+Each model call writes one `katra.retry` line for each attempt. The line names
+the node, the binding, the vendor, the model and the endpoint host. Then it
+gives the attempt number and the times of the attempt.
+
+An attempt that answers writes an `INFO` line with the token counts of the
+answer:
 
 ```text
-node extract on tiers.base, vendor vertex, model gemini-3.5-flash-lite, host aiplatform.googleapis.com: the model call failed at attempt 3/3 (network: APIConnectionError); attempts_spent
+node extract on tiers.base, vendor vertex, model gemini-3.5-flash-lite, host aiplatform.googleapis.com: attempt 1/3 answered (first byte in 2.41 s, total 2.58 s); tokens: input 1200, output 340, thinking 120
 ```
 
-The line holds no text of the provider, because that text can quote the
-prompt.
+A failed attempt writes a `WARNING` line when the loop tries again, and an
+`ERROR` line when it stops. The line names the kind, the exception type and
+the times that the attempt reached:
+
+```text
+node extract on tiers.base, vendor vertex, model gemini-3.5-flash-lite, host aiplatform.googleapis.com: the model call failed at attempt 3/3 (timeout: Timeout; no first byte after 300.01 s, total 300.01 s); attempts_spent
+```
+
+Each time counts from the start of the attempt:
+
+| Text | What it means |
+|---|---|
+| `connected in` | The connect phase ended: the name lookup and the TCP and TLS handshake. |
+| `first byte in` | The response headers arrived. The rest of the time is the read of the answer. |
+| `total` | The attempt ended, with an answer or with a failure. |
+| `no connection after` | The connect phase did not end before the attempt failed. |
+| `no first byte after` | No response headers arrived before the attempt failed. |
+
+The line leaves out a phase that the transport does not report:
+
+- The connect phase shows only on the `httpx` transport of litellm. The default
+  transport of litellm, aiohttp, does not report it.
+- The first byte does not show on the `openai` and `bedrock` rows. litellm
+  uses its own client for those calls, and the service cannot add a hook to
+  that client.
+
+A long time to the first byte with a short read means that the vendor was slow
+to start the answer. Compare the token counts with the time: a large output
+count explains a long read.
+
+The output count holds the thinking count. The thinking count shows only where
+the vendor reports it.
+
+The line holds no text of the prompt, of the answer or of the provider's
+message, because that text can quote the prompt.
 
 ## A Vertex AI call fails with a bare 400 error
 

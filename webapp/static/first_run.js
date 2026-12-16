@@ -1903,6 +1903,9 @@
       else working(line.words);
     };
     const stream = new EventSource("/events/" + encodeURIComponent(runId));
+    // A stream that ends with the run on this page reads the run again, so
+    // the status badge and the Stop button show the state that it ended in.
+    const ended = () => { if (typeof workspace !== "undefined") workspace.track(runId); };
     // A stream that breaks, or that the service refuses because the account
     // holds the most streams it may (429), leaves the run to the status
     // answer, which the workspace reads every 1.5 seconds.
@@ -1915,6 +1918,7 @@
       stream.close();
       idle();
       showQuestions(JSON.parse(event.data));
+      ended();
     });
     // A job with Controls and no questions continues at its pause at once.
     stream.addEventListener("continuing", shown);
@@ -1944,14 +1948,17 @@
         issues.append(item);
       }
       fail(lead, issues);
+      ended();
     });
     stream.addEventListener("stopped", () => {
       stream.close();
       fail("You stopped the analysis.");
+      ended();
     });
     stream.addEventListener("failed", (event) => {
       stream.close();
       fail(refusalMessage(JSON.parse(event.data)) ?? "The analysis failed.");
+      ended();
     });
   };
 

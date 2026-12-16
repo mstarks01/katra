@@ -69,12 +69,14 @@ import math
 import random
 import socket
 import ssl
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
+from typing import Any, Self
 
 import httpx
 
+from katra.call_timing import CallTiming
 from katra.ladder import SchemaRefusal, refusal_of
 from katra.model_tiers import Binding, binding_source
 from katra.refusal_categories import (
@@ -634,6 +636,51 @@ class CallPlace:
         )
 
 
+#: Each count of :class:`CallTokens`, with its field on the usage that ADK
+#: maps from litellm's answer, and its word in the log line.
+_TOKEN_FIELDS = (
+    ("input", "prompt_token_count"),
+    ("output", "candidates_token_count"),
+    ("thinking", "thoughts_token_count"),
+)
+
+
+@dataclass(frozen=True)
+class CallTokens:
+    """The token counts that one answer reports: input, output and thinking.
+
+    A count is ``None`` where the answer reports none. ADK maps litellm's
+    ``reasoning_tokens`` to the thinking count, and leaves it unset where the
+    vendor reports no such count. The output count holds the thinking count:
+    the OpenAI API counts it so, and litellm adds the two counts of a Gemini
+    answer. ``str()`` is the one text of the counts.
+    """
+
+    input: int | None
+    output: int | None
+    thinking: int | None
+
+    @classmethod
+    def of(cls, usages: Iterable[Any]) -> Self:
+        """The counts of the usage of each response of one answer, added.
+        A usage of ``None`` adds nothing."""
+        totals: dict[str, int | None] = dict.fromkeys(word for word, _ in _TOKEN_FIELDS)
+        for usage in usages:
+            for word, field in _TOKEN_FIELDS:
+                count = getattr(usage, field, None)
+                if count is not None:
+                    totals[word] = (totals[word] or 0) + count
+        return cls(**totals)
+
+    def __str__(self) -> str:
+        counts = [
+            f"{word} {getattr(self, word)}"
+            for word, _ in _TOKEN_FIELDS
+            if getattr(self, word) is not None
+        ]
+        return "tokens: " + (", ".join(counts) or "none reported")
+
+
 def classify(exc: BaseException) -> ProviderFailure:
     """One provider failure as a value, read off the exception exactly once.
 
@@ -774,22 +821,47 @@ class RetryPolicy:
             return RetryRefusal.WAIT_TOO_LONG
         return None if self.budget.withdraw() else RetryRefusal.BUDGET_SPENT
 
+    def log_answer(
+        self,
+        attempt: int,
+        place: CallPlace,
+        timing: CallTiming,
+        tokens: CallTokens,
+    ) -> None:
+        """Say that one attempt answered, with its times and its token counts.
+
+        The line holds no text of the request or of the answer (OWASP LLM02).
+        """
+        logger.info(
+            "%s: attempt %d/%d answered (%s); %s",
+            place,
+            attempt,
+            self.attempts,
+            timing,
+            tokens,
+        )
+
     def log_retry(
-        self, attempt: int, failure: ProviderFailure, place: CallPlace
+        self,
+        attempt: int,
+        failure: ProviderFailure,
+        place: CallPlace,
+        timing: CallTiming,
     ) -> None:
         """Say that one attempt failed and another is coming.
 
-        Names the place, the kind and the exception **type**, never the
-        provider's message: a message can quote the prompt back, and this line
-        goes to an ordinary log (OWASP LLM02).
+        Names the place, the kind, the exception **type** and the times that
+        the attempt reached, never the provider's message: a message can quote
+        the prompt back, and this line goes to an ordinary log (OWASP LLM02).
         """
         logger.warning(
-            "%s: attempt %d/%d failed (%s: %s); retrying",
+            "%s: attempt %d/%d failed (%s: %s; %s); retrying",
             place,
             attempt,
             self.attempts,
             failure.kind.value,
             failure.detail,
+            timing,
         )
 
     def give_up(
@@ -798,9 +870,11 @@ class RetryPolicy:
         attempt: int,
         failure: ProviderFailure,
         place: CallPlace,
+        timing: CallTiming,
     ) -> BaseException:
         """What to raise when no further attempt is coming, after one log line
-        that names the place, the kind, the exception type and the refusal.
+        that names the place, the kind, the exception type, the times that the
+        attempt reached and the refusal.
 
         A run killed by an empty budget and a run killed by an unretryable 400
         both stop on their first failure, but they mean opposite things to
@@ -819,12 +893,13 @@ class RetryPolicy:
         for a refusal a ``Retry-After`` made.
         """
         logger.error(
-            "%s: the model call failed at attempt %d/%d (%s: %s); %s",
+            "%s: the model call failed at attempt %d/%d (%s: %s; %s); %s",
             place,
             attempt,
             self.attempts,
             failure.kind.value,
             failure.detail,
+            timing,
             refusal.value,
         )
         if refusal is not RetryRefusal.BUDGET_SPENT:

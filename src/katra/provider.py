@@ -66,6 +66,7 @@ from google.adk.utils._schema_utils import validate_schema
 from google.genai import types
 from pydantic import BaseModel, ValidationError
 
+from katra.call_timing import timed
 from katra.charges import CHARGE_METADATA_KEY, UPSTREAM_METADATA_KEY
 from katra.ladder import (
     MAX_REASKS,
@@ -81,6 +82,7 @@ from katra.prompt_cache import CACHE_WRITE_METADATA_KEY
 from katra.refusal_categories import REFUSAL_CATEGORY_METADATA_KEY
 from katra.retry import (
     CallPlace,
+    CallTokens,
     ProviderFailure,
     RetryPolicy,
     classify,
@@ -597,25 +599,33 @@ class ExecutedLlm(BaseLlm):
         """
         last: ProviderFailure | None = None
         for attempt in range(1, self.retry_policy.attempts + 1):
-            try:
-                results = await self.executor.generate(request)
-            except ProviderCallFailed as failed:
-                last = failed.failure
-                # Asked once, and the answer says which rule refused. The
-                # conditions overlap, so a second reader that re-derived it
-                # could name a rule that did not fire.
-                refusal = self.retry_policy.refuse_retry(attempt, last)
-                if refusal is not None:
-                    placed = ProviderCallFailed(last, place)
-                    placed.__cause__ = failed.__cause__
-                    raise self.retry_policy.give_up(
-                        refusal, attempt, last, place
-                    ) from placed
-                self.retry_policy.log_retry(attempt, last, place)
-                await self.retry_policy.sleep_before_retry(attempt, last)
-            else:
-                self.retry_policy.budget.credit()
-                return results, attempt
+            with timed() as clock:
+                try:
+                    results = await self.executor.generate(request)
+                except ProviderCallFailed as failed:
+                    last = failed.failure
+                    timing = clock.timing()
+                    # Asked once, and the answer says which rule refused. The
+                    # conditions overlap, so a second reader that re-derived it
+                    # could name a rule that did not fire.
+                    refusal = self.retry_policy.refuse_retry(attempt, last)
+                    if refusal is not None:
+                        placed = ProviderCallFailed(last, place)
+                        placed.__cause__ = failed.__cause__
+                        raise self.retry_policy.give_up(
+                            refusal, attempt, last, place, timing
+                        ) from placed
+                    self.retry_policy.log_retry(attempt, last, place, timing)
+                    await self.retry_policy.sleep_before_retry(attempt, last)
+                else:
+                    self.retry_policy.budget.credit()
+                    self.retry_policy.log_answer(
+                        attempt,
+                        place,
+                        clock.timing(),
+                        CallTokens.of(result.usage for result in results),
+                    )
+                    return results, attempt
         raise AssertionError(f"retry loop fell through: {last!r}")
 
 
