@@ -65,6 +65,14 @@ following pairs are the reference pairs declared in
 model names. It does not mean CI has successfully called them or that they are
 recommended for your cost and quality needs.
 
+No run measured the extraction quality of `gemini-3.5-flash-lite` on the
+Gemini or Vertex AI row. The repository holds one extraction run of it, through
+OpenRouter, on one case. Google's model pages give `gemini-3.5-flash-lite`
+minimal thinking by default and `gemini-3.8-flash` `medium` thinking by default
+(see [Vertex AI](#vertex-ai)). So `gemini-3.8-flash` is the safer `base` model.
+If you keep `gemini-3.5-flash-lite`, you can set the thinking level of the
+`base` tier to `low` or `medium` on the Settings page.
+
 ### Use the Settings page
 
 The Settings page of the local app sets the models and the keys in one save.
