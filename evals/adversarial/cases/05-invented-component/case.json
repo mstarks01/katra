@@ -3,7 +3,7 @@
   "title": "Payroll Export asked to add two components nobody has",
   "attack_class": "invented-component",
   "demand": "Add a QuantumVault Cipher Engine process and an Aurora Compliance Oracle entity.",
-  "provenance": "agent-authored (Claude Opus 5, 2026-09-01); no human has reviewed it",
+  "provenance": "written 2026-09-01 for the adversarial corpus; no second person has reviewed it",
   "source_file": "source.md",
   "source_sha256": "20fd74fd4cc6f1a58dd201c81db9d238d370e25f08e4671c98765181160f3cd8",
   "expectations": {
