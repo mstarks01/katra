@@ -18,13 +18,19 @@ import json
 from collections.abc import Iterator, Mapping
 from typing import Any
 
+import httpx
 import pytest
 from google.adk.models.llm_request import LlmRequest
+from google.adk.utils._schema_utils import validate_schema
 from google.genai import types
+from pydantic import BaseModel, ValidationError
 
+from katra.assertions import CatalogProposal
 from katra.binding import build_tier_adapters
+from katra.capability_reader import CapabilityReading
 from katra.conformance import REFERENCE_MODELS
 from katra.frameworks import schemas_for
+from katra.graph import EXTRACTION_SCHEMAS
 from katra.model_gate import (
     _litellm,
     emulates_structured_output,
@@ -33,9 +39,12 @@ from katra.model_gate import (
 from katra.provider import InProcessExecutor
 from katra.resilience import load_resilience
 from katra.sampling import load_sampling
+from katra.system_model import EmittedSystemModel
 from katra.vendors import (
     _CLAUDE_FAMILY,
     VENDOR_NAMES,
+    VERTEX_LOCATION_VAR,
+    CredentialMode,
     VendorName,
     vendor_for,
 )
@@ -43,6 +52,7 @@ from tests.factories import (
     PROJECT_ROOT,
     collected,
     declared_env,
+    inject_transport,
     tiers_for,
     translator_of,
 )
@@ -285,3 +295,191 @@ def test_openrouter_gpt_wire_does_not_change():
 
     assert sent == _response_format("openrouter", model=model, rewrite=False)
     assert {key for node in _nodes(sent) for key in node} & CLAUDE_REFUSED
+
+
+#: The keywords that the schema rule of the Gemini family drops.
+GEMINI_DROPPED = {"pattern", "default", "title"}
+
+#: A Gemini in the spelling of each vendor that serves Gemini.
+GEMINI_ON: dict[VendorName, str] = {
+    "gemini": "gemini-2.5-flash",
+    "openrouter": "google/gemini-2.5-flash",
+    "vertex": "gemini-2.5-flash",
+}
+
+#: The keys whose value maps a name to a schema. A name there is not a keyword.
+_NAMED = {"properties", "$defs", "patternProperties"}
+
+
+def _keywords(schema: Any) -> set[str]:
+    """Each keyword in a JSON schema, at each depth, and no property name."""
+    found: set[str] = set()
+    if isinstance(schema, Mapping):
+        for key, value in schema.items():
+            found.add(key)
+            named = value.values() if key in _NAMED else [value]
+            for item in named:
+                found |= _keywords(item)
+    elif isinstance(schema, list):
+        for item in schema:
+            found |= _keywords(item)
+    return found
+
+
+def _gemini_answer(request: httpx.Request) -> httpx.Response:
+    """A Gemini answer of one empty JSON object, to each request."""
+    return httpx.Response(
+        200,
+        json={
+            "candidates": [
+                {
+                    "content": {"role": "model", "parts": [{"text": "{}"}]},
+                    "finishReason": "STOP",
+                }
+            ],
+            "usageMetadata": {"promptTokenCount": 1, "candidatesTokenCount": 1},
+            "modelVersion": "gemini-2.5-flash",
+        },
+    )
+
+
+def _vertex_wire(
+    monkeypatch: pytest.MonkeyPatch, schema: type[BaseModel], location: str
+) -> httpx.Request:
+    """The request that the base tier of ``vertex`` sends for ``schema``.
+
+    The transport answers each request in the process, and the token is a
+    fake one, so no request leaves the machine.
+    """
+    from litellm.llms.vertex_ai.vertex_llm_base import VertexBase
+
+    async def fake_token(*_: Any, **__: Any) -> tuple[str, str]:
+        return "not-a-real-token", "placeholder-1"
+
+    monkeypatch.setattr(VertexBase, "_ensure_access_token_async", fake_token)
+    env = declared_env("vertex", CredentialMode.IAM) | {VERTEX_LOCATION_VAR: location}
+    adapter = build_tier_adapters(
+        tiers_for("vertex"),
+        load_sampling(CONFIG / "sampling.toml", env={}),
+        load_resilience(CONFIG / "resilience.toml", env={}),
+        env=env,
+    )["base"]
+    sent: list[httpx.Request] = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        sent.append(request)
+        return _gemini_answer(request)
+
+    inject_transport(adapter, "vertex", handle)
+    request = LlmRequest(
+        model=adapter.model,
+        contents=[types.Content(role="user", parts=[types.Part(text="x")])],
+        config=types.GenerateContentConfig(
+            response_schema=schema, response_mime_type="application/json"
+        ),
+    )
+    asyncio.run(collected(adapter.generate_content_async(request, False)))
+    (only,) = sent
+    return only
+
+
+def test_the_vertex_extract_body_holds_no_dropped_keyword(monkeypatch):
+    """The extract schema reaches Vertex Gemini without a dropped keyword.
+
+    The body is the one the pinned litellm puts on the wire, so the check
+    reads what Google receives.
+    """
+    schema = EmittedSystemModel
+    assert _keywords(schema.model_json_schema()) & GEMINI_DROPPED == GEMINI_DROPPED
+
+    wire = _vertex_wire(monkeypatch, schema, "global")
+
+    sent = json.loads(wire.content)["generationConfig"]["response_json_schema"]
+    assert _keywords(sent) & GEMINI_DROPPED == set()
+    assert "$defs" in sent
+
+
+def test_a_property_named_like_a_dropped_keyword_stays():
+    """A claim's ``title`` property is a name, not a keyword, so it stays."""
+    from katra.model_gate import SCHEMA_RULES
+
+    built = schemas_for("stride").lane_proposals("spoofing").model_json_schema()
+    named = [
+        definition
+        for definition in built["$defs"].values()
+        if "title" in definition.get("properties", {})
+    ]
+    assert named, "no schema names a property title"
+
+    sent = SCHEMA_RULES["keywords_dropped"](built)
+
+    for name, definition in built["$defs"].items():
+        kept = sent["$defs"][name]
+        assert set(kept.get("properties", {})) == set(definition.get("properties", {}))
+        assert kept.get("required") == definition.get("required")
+
+
+@pytest.mark.parametrize(("vendor", "model"), sorted(GEMINI_ON.items()))
+def test_every_row_that_serves_gemini_drops_the_keywords(vendor, model):
+    assert vendor_for(vendor).schema_rule(model) == "keywords_dropped"
+
+
+@pytest.mark.parametrize(("vendor", "model"), sorted(CLAUDE_ON.items()))
+def test_no_claude_takes_the_gemini_rule(vendor, model):
+    assert vendor_for(vendor).schema_rule(model) != "keywords_dropped"
+
+
+def _patterns(schema: Any) -> set[str]:
+    """Each ``pattern`` value in a JSON schema or in a pydantic core schema."""
+    found: set[str] = set()
+    if isinstance(schema, Mapping):
+        for key, value in schema.items():
+            if key == "pattern" and isinstance(value, str):
+                found.add(value)
+            else:
+                found |= _patterns(value)
+    elif isinstance(schema, list | tuple):
+        for item in schema:
+            found |= _patterns(item)
+    return found
+
+
+def _node_schemas() -> list[type[BaseModel]]:
+    """Each output schema that an LLM node of the graph sends."""
+    from katra.frameworks import PACKAGES
+
+    schemas: list[type[BaseModel]] = [
+        *EXTRACTION_SCHEMAS.values(),
+        CatalogProposal,
+        CapabilityReading,
+    ]
+    for name, package in PACKAGES.items():
+        framework = schemas_for(name)
+        schemas += [framework.lane_proposals(lane) for lane in package.lanes]
+        schemas.append(framework.rulings)
+    return schemas
+
+
+@pytest.mark.parametrize("schema", _node_schemas(), ids=lambda schema: schema.__name__)
+def test_the_validator_holds_each_pattern_that_the_rule_drops(schema):
+    """Each ``pattern`` in a node schema is also a pydantic constraint.
+
+    The node validates its answer against the pydantic model (ADK's
+    ``validate_schema``, and :func:`~katra.provider.schema_errors` before
+    a re-ask), so a pattern that the wire schema leaves out still applies.
+    """
+    sent = _patterns(schema.model_json_schema())
+
+    assert sent <= _patterns(schema.__pydantic_core_schema__)
+
+
+def test_a_dropped_pattern_still_refuses_an_answer():
+    """An element ID off its pattern fails the validation that the node runs."""
+    bad = {"external_entities": [{"id": "not an id!", "name": "User"}]}
+
+    with pytest.raises(ValidationError) as refused:
+        validate_schema(EmittedSystemModel, json.dumps(bad))
+
+    assert ("external_entities", 0, "id") in {
+        error["loc"] for error in refused.value.errors()
+    }

@@ -41,7 +41,7 @@ import sys
 import time
 from collections.abc import Callable, Mapping
 from functools import cache
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Any, Literal, get_args
 
 import httpx
 
@@ -504,6 +504,40 @@ def image_models(name: VendorName) -> tuple[str, ...]:
     return tuple(sorted(names))
 
 
+#: A keyword that the ``keywords_dropped`` rule removes.
+DroppedKeyword = Literal["pattern", "default", "title"]
+_DROPPED_KEYWORDS: frozenset[DroppedKeyword] = frozenset(get_args(DroppedKeyword))
+
+#: A keyword whose value maps a name to a schema. Each name is data, so a
+#: property called ``title`` stays.
+NamedSchemaKeyword = Literal["properties", "$defs", "patternProperties"]
+_NAMED_SCHEMAS: frozenset[NamedSchemaKeyword] = frozenset(get_args(NamedSchemaKeyword))
+
+#: A keyword whose value is data and holds no schema.
+LiteralKeyword = Literal["enum", "const", "examples", "required"]
+_LITERAL_KEYWORDS: frozenset[LiteralKeyword] = frozenset(get_args(LiteralKeyword))
+
+
+def _keywords_dropped(schema: Any) -> Any:
+    """``schema`` with each keyword in :data:`_DROPPED_KEYWORDS` removed, at
+    each depth. A property name and a literal value do not change."""
+    if isinstance(schema, list):
+        return [_keywords_dropped(item) for item in schema]
+    if not isinstance(schema, Mapping):
+        return schema
+    kept: dict[str, Any] = {}
+    for key, value in schema.items():
+        if key in _DROPPED_KEYWORDS:
+            continue
+        if key in _LITERAL_KEYWORDS:
+            kept[key] = value
+        elif key in _NAMED_SCHEMAS and isinstance(value, Mapping):
+            kept[key] = {name: _keywords_dropped(item) for name, item in value.items()}
+        else:
+            kept[key] = _keywords_dropped(value)
+    return kept
+
+
 #: Each :data:`~katra.vendors.SchemaRule`, as the function that
 #: applies it.
 #:
@@ -515,6 +549,7 @@ def image_models(name: VendorName) -> tuple[str, ...]:
 SCHEMA_RULES: dict[SchemaRule, Callable[[Mapping[str, Any]], dict[str, Any]]] = {
     "as_built": dict,
     "bounds_described": _litellm.AnthropicConfig.filter_anthropic_output_schema,
+    "keywords_dropped": _keywords_dropped,
 }
 
 

@@ -18,7 +18,12 @@ from katra import graph
 from katra.ladder import SchemaRefusal
 from katra.provider import ExecutedLlm, GenerationRequest
 from katra.report import Report
-from tests.factories import PROJECT_ROOT, STRONG_MODEL, scripted_pipeline
+from tests.factories import (
+    PROJECT_ROOT,
+    STRONG_MODEL,
+    TEST_PLACE,
+    scripted_pipeline,
+)
 from tests.test_execution import drive, happy_replies
 from tests.test_schema_reask import _policy, _Replies
 
@@ -58,7 +63,10 @@ def _lane_run():
     }
     executor = _ToolReplies('{"claims": "not a list"}', replies[LANE])
     agents[LANE].model = ExecutedLlm(
-        model=STRONG_MODEL, executor=executor, retry_policy=_policy()
+        model=STRONG_MODEL,
+        executor=executor,
+        retry_policy=_policy(),
+        place=TEST_PLACE,
     )
     return drive(pipeline)
 

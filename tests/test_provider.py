@@ -43,6 +43,7 @@ from katra.retry import (
     classify,
 )
 from katra.system_model import SystemModel
+from tests.factories import TEST_PLACE
 
 CREDENTIAL = "sk-not-a-real-key-and-it-must-not-travel"
 
@@ -327,7 +328,10 @@ class TestTheAdapterOverTheSeam:
         """Structural, which is all this seam asks of an implementation — and
         what a second one will be measured against."""
         translator = ExecutedLlm(
-            model="x/y", executor=_Scripted(results=[]), retry_policy=policy()
+            model="x/y",
+            executor=_Scripted(results=[]),
+            retry_policy=policy(),
+            place=TEST_PLACE,
         )
 
         assert isinstance(
@@ -338,7 +342,10 @@ class TestTheAdapterOverTheSeam:
     def test_the_executor_is_handed_the_projection_and_nothing_else(self):
         executor = _Scripted(results=[GenerationResult.of(LlmResponse())])
         adapter = ExecutedLlm(
-            model="openai/gpt-4o", executor=executor, retry_policy=policy()
+            model="openai/gpt-4o",
+            executor=executor,
+            retry_policy=policy(),
+            place=TEST_PLACE,
         )
 
         async def drive():
@@ -361,7 +368,7 @@ class TestTheAdapterOverTheSeam:
         )
 
         raised = policy(attempts=1).give_up(
-            RetryRefusal.NOT_RETRYABLE, 1, crossed, "openai/gpt-4o"
+            RetryRefusal.NOT_RETRYABLE, 1, crossed, TEST_PLACE
         )
 
         assert isinstance(raised, RuntimeError)

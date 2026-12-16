@@ -71,10 +71,12 @@ from dataclasses import dataclass
 from enum import StrEnum
 
 from katra.ladder import SchemaRefusal, refusal_of
+from katra.model_tiers import Binding, binding_source
 from katra.refusal_categories import (
     CATEGORY_NOT_READ,
     REFUSAL_CATEGORY_METADATA_KEY,
 )
+from katra.vendors import VendorName
 
 logger = logging.getLogger(__name__)
 
@@ -532,6 +534,31 @@ class ProviderFailure:
     schema_refusal: SchemaRefusal | None = None
 
 
+@dataclass(frozen=True)
+class CallPlace:
+    """Where one provider call goes: the node, its binding, the vendor row,
+    the model and the endpoint host.
+
+    Each value comes from the configuration that built the adapter, and none
+    comes from the provider's answer. The host is a host name alone, with no
+    path, so no project ID and no prompt text reaches a log line (OWASP
+    LLM02). ``node`` is ``None`` where the request carries no node label.
+    ``str()`` is the one text of a place, for each log line and each error.
+    """
+
+    node: str | None
+    binding: Binding
+    vendor: VendorName
+    model: str
+    host: str
+
+    def __str__(self) -> str:
+        return (
+            f"node {self.node or '(no node label)'} on {binding_source(self.binding)},"
+            f" vendor {self.vendor}, model {self.model}, host {self.host}"
+        )
+
+
 def classify(exc: BaseException) -> ProviderFailure:
     """One provider failure as a value, read off the exception exactly once.
 
@@ -669,16 +696,18 @@ class RetryPolicy:
             return RetryRefusal.WAIT_TOO_LONG
         return None if self.budget.withdraw() else RetryRefusal.BUDGET_SPENT
 
-    def log_retry(self, attempt: int, failure: ProviderFailure, model: str) -> None:
+    def log_retry(
+        self, attempt: int, failure: ProviderFailure, place: CallPlace
+    ) -> None:
         """Say that one attempt failed and another is coming.
 
-        Names the kind and the exception **type**, never the provider's
-        message: a message can quote the prompt back, and this line goes to an
-        ordinary log (OWASP LLM02).
+        Names the place, the kind and the exception **type**, never the
+        provider's message: a message can quote the prompt back, and this line
+        goes to an ordinary log (OWASP LLM02).
         """
         logger.warning(
             "%s: attempt %d/%d failed (%s: %s); retrying",
-            model,
+            place,
             attempt,
             self.attempts,
             failure.kind.value,
@@ -690,9 +719,10 @@ class RetryPolicy:
         refusal: RetryRefusal,
         attempt: int,
         failure: ProviderFailure,
-        model: str,
+        place: CallPlace,
     ) -> BaseException:
-        """What to raise when no further attempt is coming.
+        """What to raise when no further attempt is coming, after one log line
+        that names the place, the kind, the exception type and the refusal.
 
         A run killed by an empty budget and a run killed by an unretryable 400
         both stop on their first failure, but they mean opposite things to
@@ -710,18 +740,19 @@ class RetryPolicy:
         from the same three fields can name the wrong cause, such as the budget
         for a refusal a ``Retry-After`` made.
         """
-        if refusal is not RetryRefusal.BUDGET_SPENT:
-            return failure.cause or RuntimeError(
-                f"{failure.kind.value}: {failure.detail}"
-            )
         logger.error(
-            "%s: retry budget exhausted at attempt %d/%d after %s;"
-            " failing fast rather than adding to the storm",
-            model,
+            "%s: the model call failed at attempt %d/%d (%s: %s); %s",
+            place,
             attempt,
             self.attempts,
+            failure.kind.value,
             failure.detail,
+            refusal.value,
         )
+        if refusal is not RetryRefusal.BUDGET_SPENT:
+            return failure.cause or RuntimeError(
+                f"{failure.kind.value}: {failure.detail} ({place})"
+            )
         return RetryBudgetExhausted(
             f"retry budget exhausted while retrying {failure.detail}"
         )

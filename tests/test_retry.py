@@ -13,9 +13,12 @@ part that genuinely depends on them.
 from __future__ import annotations
 
 import asyncio
+import logging
+from collections.abc import Mapping
 from types import MappingProxyType
-from typing import ClassVar
+from typing import Any, ClassVar
 
+import httpx
 import litellm
 import pytest
 from google.adk.models.llm_request import LlmRequest
@@ -27,12 +30,15 @@ from litellm.exceptions import RateLimitType
 # Imported through ``model_gate`` so the model-cost map is pinned before
 # anything here reaches litellm's own tables.
 from katra import model_gate  # noqa: F401
+from katra.binding import build_tier_adapters
 from katra.provider import (
+    NODE_LABEL,
     ExecutedLlm,
     GenerationResult,
     ProviderCallFailed,
 )
 from katra.refusal_categories import REFUSAL_CATEGORY_METADATA_KEY
+from katra.resilience import load_resilience
 from katra.retry import (
     _RATE_LIMIT_CLEARS_WITH_TIME,
     _RETRY_AFTER_CEILING_SECONDS,
@@ -47,7 +53,16 @@ from katra.retry import (
     _retry_after_seconds,
     classify,
 )
-from katra.vendors import VENDOR_NAMES, vendor_for
+from katra.sampling import load_sampling
+from katra.vendors import VENDOR_NAMES, VERTEX_LOCATION_VAR, VendorName, vendor_for
+from tests.factories import (
+    PROJECT_ROOT,
+    TEST_PLACE,
+    collected,
+    declared_env,
+    inject_transport,
+    tiers_for,
+)
 
 #: The loop projects whatever request it is handed and passes the projection
 #: to the executor, which here ignores it. One empty request stands in for
@@ -174,7 +189,9 @@ def drive(base: FakeExecutor, pol: RetryPolicy, stream: bool = False) -> list:
     ``binding`` builds — so the loop under test is the one that runs in
     production, with only what sits on the far side of the seam replaced.
     """
-    adapter = ExecutedLlm(model=base.model, executor=base, retry_policy=pol)
+    adapter = ExecutedLlm(
+        model=base.model, executor=base, retry_policy=pol, place=TEST_PLACE
+    )
 
     async def scenario():
         return [r async for r in adapter.generate_content_async(_ANY_REQUEST, stream)]
@@ -516,7 +533,7 @@ class TestRefuseRetry:
         refusal = pol.refuse_retry(1, long_wait)
 
         assert refusal is RetryRefusal.WAIT_TOO_LONG
-        raised = pol.give_up(refusal, 1, long_wait, "openrouter/m")
+        raised = pol.give_up(refusal, 1, long_wait, TEST_PLACE)
         assert raised is long_wait.cause, (
             "the caller loses the provider's own exception to a budget error"
             " the budget did not cause"
@@ -701,6 +718,18 @@ class TestRetryingAdapter:
             drive(base, policy(attempts=3, capacity=0.5))
         assert base.calls == 1
 
+    def test_an_exhausted_budget_keeps_the_provider_exception_in_the_chain(self):
+        """The chain runs from the budget error through the place to the cause."""
+        throttled = rate_limited()
+        base = FakeExecutor(outcomes=[throttled])
+        with pytest.raises(RetryBudgetExhausted) as raised:
+            drive(base, policy(attempts=3, capacity=0.5))
+
+        placed = raised.value.__cause__
+        assert isinstance(placed, ProviderCallFailed)
+        assert placed.place is not None
+        assert placed.__cause__ is throttled
+
     def test_a_partial_generator_never_reaches_the_caller(self):
         """Buffering is what makes the retry safe rather than duplicating."""
         base = FakeExecutor(
@@ -797,7 +826,10 @@ class TestTruncationIsRefused:
                 ]
 
         adapter = ExecutedLlm(
-            model="fake/model", executor=TwoParts(), retry_policy=policy()
+            model="fake/model",
+            executor=TwoParts(),
+            retry_policy=policy(),
+            place=TEST_PLACE,
         )
         with pytest.raises(TruncatedCompletionError):
             asyncio.run(_drain(adapter))
@@ -856,6 +888,7 @@ class TestAFilterStopIsRefused:
             model="fake/model",
             executor=FakeExecutor(outcomes=[refused()]),
             retry_policy=policy(),
+            place=TEST_PLACE,
         )
 
         async def scenario():
@@ -953,7 +986,9 @@ class TestTheStormItself:
     def fan_out(pol: RetryPolicy, lanes: int = 6) -> int:
         executors = [FakeExecutor(outcomes=[rate_limited()] * 10) for _ in range(lanes)]
         adapters = [
-            ExecutedLlm(model="fake/model", executor=one, retry_policy=pol)
+            ExecutedLlm(
+                model="fake/model", executor=one, retry_policy=pol, place=TEST_PLACE
+            )
             for one in executors
         ]
 
@@ -989,3 +1024,111 @@ class TestTheStormItself:
         second = self.fan_out(pol, lanes=6)
         assert second < first
         assert pol.budget.tokens < 1.0
+
+
+#: Text that a provider's error message quotes back from the request.
+_ECHO = "ECHO-OF-THE-PROMPT"
+
+
+def _refused_call(
+    monkeypatch: pytest.MonkeyPatch, vendor: VendorName, env: Mapping[str, str]
+) -> tuple[list[httpx.Request], BaseException]:
+    """One ``extract`` call on the base tier of ``vendor``, which the transport
+    refuses with a 400 error that quotes :data:`_ECHO`.
+
+    Each answer comes from the process, and a Vertex token is a fake one, so no
+    request leaves the machine.
+    """
+    from litellm.llms.vertex_ai.vertex_llm_base import VertexBase
+
+    async def fake_token(*_: Any, **__: Any) -> tuple[str, str]:
+        return "not-a-real-token", "placeholder-1"
+
+    monkeypatch.setattr(VertexBase, "_ensure_access_token_async", fake_token)
+    modes = vendor_for(vendor).credential_modes
+    mode = modes[0]
+    adapter = build_tier_adapters(
+        tiers_for(vendor, mode if len(modes) > 1 else None),
+        load_sampling(PROJECT_ROOT / "config" / "sampling.toml", env={}),
+        load_resilience(PROJECT_ROOT / "config" / "resilience.toml", env={}),
+        env={**declared_env(vendor, mode), **env},
+    )["base"]
+    sent: list[httpx.Request] = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        sent.append(request)
+        message = f"Request contains an invalid argument: {_ECHO}"
+        return httpx.Response(
+            400,
+            json={"error": {"code": 400, "message": message, "type": "invalid"}},
+        )
+
+    inject_transport(adapter, vendor, handle)
+    request = LlmRequest(
+        model=adapter.model,
+        contents=[types.Content(role="user", parts=[types.Part(text="x")])],
+        config=types.GenerateContentConfig(labels={NODE_LABEL: "extract"}),
+    )
+    with pytest.raises(Exception) as raised:
+        asyncio.run(collected(adapter.generate_content_async(request, False)))
+    return sent, raised.value
+
+
+#: Each vendor row, with the addressing values of one deployment.
+_ADDRESSED: dict[VendorName, dict[str, str]] = {
+    "vertex": {VERTEX_LOCATION_VAR: "global"},
+    "anthropic": {},
+    "openai": {},
+    "bedrock": {},
+    "gemini": {},
+    "openrouter": {},
+}
+
+
+@pytest.mark.usefixtures("supplied_transport")
+@pytest.mark.parametrize("vendor", VENDOR_NAMES)
+def test_the_place_names_the_host_that_the_request_reaches(monkeypatch, vendor):
+    """The host of the place is the host on the wire, for each vendor row."""
+    sent, raised = _refused_call(monkeypatch, vendor, _ADDRESSED[vendor])
+
+    (request,) = sent
+    failed = raised.__cause__
+    assert isinstance(failed, ProviderCallFailed)
+    assert failed.place is not None
+    assert failed.place.host == request.url.host
+
+
+@pytest.mark.usefixtures("supplied_transport")
+@pytest.mark.parametrize("location", ["global", "us-central1", "eu"])
+def test_the_vertex_host_follows_the_location(monkeypatch, location):
+    sent, raised = _refused_call(monkeypatch, "vertex", {VERTEX_LOCATION_VAR: location})
+
+    failed = raised.__cause__
+    assert isinstance(failed, ProviderCallFailed)
+    assert failed.place is not None
+    assert failed.place.host == sent[0].url.host
+
+
+@pytest.mark.usefixtures("supplied_transport")
+def test_a_failed_call_names_its_place_and_not_the_message(monkeypatch, caplog):
+    """The log line and the error text name the node, the binding, the vendor,
+    the model and the host, and never the provider's message (OWASP LLM02)."""
+    with caplog.at_level(logging.WARNING, logger="katra.retry"):
+        _, raised = _refused_call(
+            monkeypatch, "vertex", {VERTEX_LOCATION_VAR: "global"}
+        )
+
+    place = (
+        "node extract on tiers.base, vendor vertex, model gemini-2.5-flash,"
+        " host aiplatform.googleapis.com"
+    )
+    (line,) = [
+        record.getMessage() for record in caplog.records if record.name == "katra.retry"
+    ]
+    assert line == (
+        f"{place}: the model call failed at attempt 1/3"
+        " (invalid_request: BadRequestError); not_retryable"
+    )
+    assert str(raised.__cause__) == f"invalid_request: BadRequestError ({place})"
+    assert raised.__cause__.__cause__ is raised, "the chain keeps the cause"
+    assert "placeholder-1" not in line
