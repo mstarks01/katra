@@ -138,12 +138,15 @@ def _gpt_tokens(width: int, height: int) -> int:
 
 
 def _gemini_tokens(width: int, height: int) -> int:
-    """Gemini: 258 tokens for an image of 384 px or less on each side, else
-    258 for each 768 px tile. Gemini 2.5 on Vertex counts 258 for each image,
-    which the tile rule bounds."""
-    if width <= 384 and height <= 384:
-        return 258
-    return math.ceil(width / 768) * math.ceil(height / 768) * 258
+    """Gemini: the larger of the two Gemini rules. Gemini 3 and later count
+    1,120 tokens for one image at the default media resolution, which this
+    service does not change (the media resolution page of the Gemini API,
+    read 2026-12-16). Gemini 2.5 counts 258 for each 768 px tile.
+
+      https://aistudio.google.com/docs/media-resolution
+    """
+    tiles = math.ceil(width / 768) * math.ceil(height / 768)
+    return max(1_120, tiles * 258)
 
 
 def _any_tokens(width: int, height: int) -> int:

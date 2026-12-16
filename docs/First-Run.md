@@ -286,10 +286,12 @@ Set `global`. Google's model pages for `gemini-3.8-flash` and
 `gemini-3.5-flash-lite` list three locations for pay-as-you-go use: `global`,
 and the `us` and `eu` multi-region endpoints. They list no single region, so a
 region such as `us-central1` builds a valid host and then fails on the model
-of each request. Set `us` or `eu` if your processing must stay in that
-jurisdiction. Google states that no endpoint guarantees data residency. Check
-the model page of each model you select before you set a different location:
+of each request. Google's locations page states that the `us` and `eu`
+endpoints keep ML processing in that jurisdiction, and that no endpoint
+guarantees data residency. Check the model page of each model you select
+before you set a different location:
 
+- <https://docs.cloud.google.com/vertex-ai/generative-ai/docs/learn/locations>
 - <https://docs.cloud.google.com/vertex-ai/generative-ai/docs/models/gemini/3-8-flash>
 - <https://docs.cloud.google.com/vertex-ai/generative-ai/docs/models/gemini/3-5-flash-lite>
 

@@ -244,7 +244,7 @@ price above 200K input tokens:
 A full `end-to-end` sweep is thirteen cases × (one `base` extraction + six
 `strong` category agents + one `strong` critic). Scoring adds nothing to that:
 claim matching is the identity rule, which is code, and no model is asked.
-Output tokens dominate at $7.50/1M, and the eight-way `strong` fan-out is the
+Output tokens dominate at $7.50/1M from 2027-01-01 ($3.75/1M to 2026-12-31), and the eight-way `strong` fan-out is the
 whole bill. The original "~$0.30/case" estimate is the right order of magnitude
 for a run that stays inside the corpus's 8–20 element sizing, but it is an
 estimate, not a quote. **What binds is quota and nondeterminism, not dollars** —

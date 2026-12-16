@@ -202,6 +202,11 @@ REFERENCE_MODELS: dict[str, tuple[str, ...]] = {
     #                                       2027-09-02 or later
     #     gemini-3.5-flash-lite             GA from 2026-07-21, retirement
     #                                       2027-07-21 or later
+    #
+    # The pinned map gives ``gemini-3.5-flash-lite`` the date 2027-07-21, so
+    # ``test_no_reference_model_is_past_its_retirement_date`` fails on that
+    # day, and this pair needs a new read of Google's pages before then.
+    #
     #     a Gemini 3.x Pro                  preview only (gemini-3.1-pro-preview),
     #                                       and the form rule refuses a preview
     #
