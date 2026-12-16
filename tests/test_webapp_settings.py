@@ -164,9 +164,10 @@ class TestTheRows:
             vendor_var, model_var = env_vars_for(tier)
             row = rows[sampling_key(tier, "thinking")]
             assert row["tier"] == tier
-            assert SETTINGS[row["vendor_key"]].variable == vendor_var
-            assert SETTINGS[row["model_key"]].variable == model_var
-            assert rows[row["model_key"]]["vendor_key"] == row["vendor_key"]
+            assert SETTINGS[row["tier_vendor_key"]].variable == vendor_var
+            assert SETTINGS[row["tier_model_key"]].variable == model_var
+            assert rows[row["tier_model_key"]]["vendor_key"] == row["tier_vendor_key"]
+            assert "vendor_key" not in row
 
     def test_each_sampling_row_has_the_control_of_its_loader(self, tmp_path):
         """A number with its kind and its range, a switch for a boolean, and a

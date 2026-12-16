@@ -489,13 +489,14 @@ def reads_images(vendor: Vendor, model: str) -> bool:
     return model in listed_image_models(vendor.name)
 
 
-def image_models(name: VendorName) -> tuple[str, ...]:
+def image_models(name: VendorName, *, read_list: bool) -> tuple[str, ...]:
     """The models that the Settings page suggests for the row that
     ``read_image`` runs on: each one that :func:`reads_images` passes, from
-    :func:`tool_models` and from the vendor's own list."""
+    :func:`tool_models` and, where ``read_list`` is true, from the vendor's
+    own list."""
     vendor = vendor_for(name)
     names = {model for model, vision in _tool_entries(name).items() if vision}
-    for model in listed_image_models(name):
+    for model in listed_image_models(name) if read_list else ():
         try:
             vendor.validate_model(model, f"the model list of {name}")
         except ValueError:

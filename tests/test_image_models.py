@@ -147,7 +147,7 @@ class TestTheVendorList:
             json.dumps({"data": [_row(UNMAPPED, ["image"], ["tools"])]}).encode(),
         )
 
-        assert UNMAPPED in image_models("openrouter")
+        assert UNMAPPED in image_models("openrouter", read_list=True)
 
 
 def test_each_suggested_image_model_reads_images():
@@ -155,5 +155,7 @@ def test_each_suggested_image_model_reads_images():
     :func:`reads_images` for every vendor."""
     for name in VENDOR_NAMES:
         vendor = vendor_for(name)
-        assert all(reads_images(vendor, model) for model in image_models(name))
-    assert image_models("anthropic")
+        assert all(
+            reads_images(vendor, model) for model in image_models(name, read_list=True)
+        )
+    assert image_models("anthropic", read_list=True)
