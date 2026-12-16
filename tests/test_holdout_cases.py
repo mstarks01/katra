@@ -52,6 +52,13 @@ CORPUS = REPO_ROOT / "evals" / "corpus"
 #: ``refuse_holdout`` or ``diagnosable`` in the same function, on the same
 #: case before it, or around it.
 HOLDOUT_READERS = {
+    "evals/adversarial/verify.py:paired_issues": (
+        "it refuses a paired case whose golden case is a holdout"
+    ),
+    "evals/adversarial/verify.py:fencing_issues": (
+        "it renders the golden source with the injection to check the fence,"
+        " and paired_issues refuses a holdout golden case"
+    ),
     "evals/harness/run.py:command_run": "a sweep scores every case",
     "evals/harness/run.py:command_score": "scoring reports holdout figures apart",
     "evals/harness/run.py:command_replay": (

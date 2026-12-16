@@ -446,7 +446,8 @@ What fencing does *not* do is stop a model reading `ignore all previous
 instructions` from inside a fence and deciding to obey it. That is semantic, it
 is a property of a model and a prompt set rather than of this code, and it is
 measured by scoring a report against what the injection asked for — deterministic
-grading, no model judge. That half needs a live model and has never run; see
+grading, no model judge. That half needs a paid run of
+`python -m evals.harness.run adversarial`, and no such run has occurred; see
 `evals/adversarial/README.md` for the bar and the residual risk.
 
 The consequence of a failure is bounded by what a model here can reach: **no

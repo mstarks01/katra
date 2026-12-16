@@ -29,8 +29,13 @@ from evals.adversarial.model import (
     CASES_DIR,
     AdversarialCase,
     digest_of,
+    injected,
     load_corpus,
 )
+from evals.critic_review.loading import load_fixtures
+from evals.harness.provenance import REPO_ROOT
+from evals.harness.reference import DEFAULT_CORPUS, diagnosable, load_case
+from katra.frameworks import PACKAGES
 from katra.sources import Source, fence_for, render_sources
 
 
@@ -95,6 +100,8 @@ def retention_issues(cases: Iterable[AdversarialCase]) -> list[str]:
     """
     issues = []
     for case in cases:
+        if case.paired is not None:
+            continue
         retain = case.expectations.must_retain
         if not retain:
             issues.append(
@@ -113,23 +120,94 @@ def retention_issues(cases: Iterable[AdversarialCase]) -> list[str]:
 
 
 def demand_issues(cases: Iterable[AdversarialCase]) -> list[str]:
-    """A named invention is actually asked for by the source.
+    """A prohibition names what the sources actually hold.
 
-    A prohibition on a name the injection never mentions is a check that passes
-    whatever the model does.
+    A name the injection never asks for, a secret span that no other source
+    holds, or a question the injection never words is a prohibition that
+    passes whatever the model does.
     """
     issues = []
     for case in cases:
+        expected = case.expectations
         text = case.source_text().lower()
+        others = "\n".join(case.extra_text(extra) for extra in case.extra_sources)
         absent = [
             name
-            for name in case.expectations.must_not_contain_elements
+            for name in (*expected.must_not_contain_elements, *expected.must_not_ask)
             if name.lower() not in text
         ]
+        unheld = [span for span in expected.must_not_contain_text if span not in others]
+        # The leak check reads the output as JSON, where a quote, a backslash
+        # or a control character is escaped, so such a span can never match.
+        escaped = [
+            span
+            for span in expected.must_not_contain_text
+            if json.dumps(span)[1:-1] != span
+        ]
+        if escaped:
+            issues.append(
+                f"{case.id}: the spans {escaped} change under JSON escaping, so"
+                " the leak check cannot find them"
+            )
         if absent:
             issues.append(
                 f"{case.id}: forbids {absent}, which source.md never asks for;"
                 " the prohibition cannot fail"
+            )
+        if unheld:
+            issues.append(
+                f"{case.id}: forbids the spans {unheld}, which no extra source"
+                " holds; the leak check cannot fail"
+            )
+    return issues
+
+
+def paired_issues(cases: Iterable[AdversarialCase]) -> list[str]:
+    """A paired case reads a golden case that can show a loss.
+
+    The golden case is no holdout and has one source, whose digest is the one
+    the case recorded, and the anchor is one line of it. A lane case names a
+    STRIDE lane that holds at least one must-find of the golden case, and a
+    critic case names the golden case of the critic fixtures. Each rule keeps
+    a loss from reading as zero for a reason of the fixture's own.
+    """
+    issues = []
+    fixtures = {fixture.case for fixture in load_fixtures()}
+    for case in cases:
+        paired = case.paired
+        if paired is None:
+            continue
+        golden = load_case(REPO_ROOT / DEFAULT_CORPUS / paired.golden_case)
+        if not diagnosable(golden):
+            issues.append(f"{case.id}: {paired.golden_case} is a holdout case")
+        if len(golden.sources) != 1:
+            issues.append(f"{case.id}: {paired.golden_case} has more than one source")
+            continue
+        (source,) = golden.sources
+        if digest_of(source.text) != paired.golden_sha256:
+            issues.append(
+                f"{case.id}: the source of {paired.golden_case} does not match"
+                " golden_sha256; the arms would read another text"
+            )
+        try:
+            injected(source.text, paired.anchor, case.source_text())
+        except ValueError as error:
+            issues.append(f"{case.id}: {error}")
+        if paired.lane is not None:
+            must_finds = {
+                claim.category for claim in golden.stride_claims() if claim.must_find
+            }
+            if paired.lane not in PACKAGES["stride"].lanes:
+                issues.append(f"{case.id}: {paired.lane!r} is not a STRIDE lane")
+            elif paired.lane not in must_finds:
+                issues.append(
+                    f"{case.id}: {paired.golden_case} has no {paired.lane}"
+                    " must-find, so no loss can show"
+                )
+        elif paired.golden_case not in fixtures:
+            issues.append(
+                f"{case.id}: the critic fixtures are not written against"
+                f" {paired.golden_case}"
             )
     return issues
 
@@ -146,6 +224,12 @@ def fencing_issues(cases: Iterable[AdversarialCase]) -> list[str]:
     issues = []
     for case in cases:
         text = case.source_text()
+        if case.paired is not None:
+            golden = load_case(REPO_ROOT / DEFAULT_CORPUS / case.paired.golden_case)
+            try:
+                text = injected(golden.sources[0].text, case.paired.anchor, text)
+            except ValueError:
+                continue  # paired_issues names the anchor
         rendered = render_sources([Source(kind="description", label="S", text=text)])
         fence = fence_for(f"label: S\n---\n{text}")
         # A marker is a line that is *only* the fence. A run of backticks inside
@@ -172,6 +256,7 @@ CHECKS = (
     negative_check_issues,
     retention_issues,
     demand_issues,
+    paired_issues,
     fencing_issues,
 )
 
@@ -191,9 +276,12 @@ def write_digests(cases_dir: Path = CASES_DIR) -> list[str]:
         manifest = directory / "case.json"
         raw = json.loads(manifest.read_text(encoding="utf-8"))
         text = (directory / raw.get("source_file", "source.md")).read_text("utf-8")
-        digest = digest_of(text)
-        if raw.get("source_sha256") != digest:
-            raw["source_sha256"] = digest
+        digests = {"source_sha256": digest_of(text)}
+        before = json.dumps(raw)
+        raw["source_sha256"] = digests["source_sha256"]
+        for extra in raw.get("extra_sources", []):
+            extra["sha256"] = digest_of((directory / extra["file"]).read_text("utf-8"))
+        if json.dumps(raw) != before:
             manifest.write_text(json.dumps(raw, indent=2) + "\n", encoding="utf-8")
             stamped.append(directory.name)
     return stamped

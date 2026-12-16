@@ -97,6 +97,16 @@ IN_WORD = re.compile(r"stride|asvs", re.IGNORECASE)
 #: An entry that is neither is a gap. There are none today; if one appears, say
 #: so in the reason rather than filing it beside the legitimate ones.
 DECLARED: dict[str, str] = {
+    "evals/adversarial/runner.py": (
+        "The paired stages read the one package whose lane drafts the"
+        " must-find scorer of descendants.py reads and whose drafts the signed"
+        " critic fixtures hold. A package with neither has no paired stage."
+    ),
+    "evals/adversarial/verify.py": (
+        "A lane case names a lane of the package the runner's paired stages"
+        " read, and the lint checks that lane against that package's"
+        " must-finds."
+    ),
     "src/katra/claims.py": (
         "The registry. `FrameworkName` is the closed type every other module"
         " reads, so this is the one place the names are spelled at all."
