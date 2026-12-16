@@ -138,7 +138,7 @@ from katra.report import (
     NodeRun,
     Report,
 )
-from katra.retry import ATTEMPTS_METADATA_KEY
+from katra.retry import ATTEMPTS_METADATA_KEY, CallPlace
 from katra.sampling import SamplingConfig, load_sampling
 from katra.sources import DEFAULT_DESCRIPTION_LABEL, Source, SourceLimits
 from katra.system_model import (
@@ -176,6 +176,15 @@ DEFAULT_FRAMEWORKS: tuple[FrameworkName, ...] = ("stride",)
 # reaches both ``served_trust`` values.
 BASE_MODEL = "vertex_ai/fake-base-001"
 STRONG_MODEL = "anthropic/fake-strong-001"
+
+#: The place of an adapter that a test builds by hand.
+TEST_PLACE = CallPlace(
+    node=None,
+    binding="strong",
+    vendor="anthropic",
+    model="fake-strong-001",
+    host="api.anthropic.com",
+)
 
 #: The single route the eval harness's stand-ins answer on. One name, so the
 #: three modules that drive a sweep offline cannot disagree about what a sweep
@@ -1425,8 +1434,8 @@ def inject_transport(
     litellm reaches a vendor through one of two clients, and which one is its
     decision rather than the registry's: the OpenAI SDK where the provider is
     OpenAI-compatible and it has an SDK for it, and its own ``AsyncHTTPHandler``
-    where it composes the request itself — which is the path every OpenRouter
-    and every Anthropic call takes. The injection therefore has to know which,
+    where it composes the request itself — which is the path every OpenRouter,
+    Anthropic, Vertex and Gemini Developer API call takes. The injection therefore has to know which,
     and a vendor litellm reaches a third way raises here rather than quietly
     running against nothing.
 
@@ -1453,7 +1462,7 @@ def inject_transport(
     client: Any
     if vendor == "openai":
         client = AsyncOpenAI(api_key=SDK_CLIENT_KEY, http_client=connection)
-    elif vendor in ("openrouter", "anthropic"):
+    elif vendor in ("openrouter", "anthropic", "vertex", "gemini", "bedrock"):
         client = AsyncHTTPHandler()
         client.client = connection
     else:  # pragma: no cover - a vendor reached through neither of those

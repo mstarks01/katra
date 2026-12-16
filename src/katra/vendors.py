@@ -87,9 +87,11 @@ RefusalShape = Literal["stop-details", "none"]
 #: ``as_built`` sends the schema pydantic builds. ``bounds_described`` moves the
 #: length, range and count bounds that Claude's constrained decoding refuses
 #: into each field's ``description``, so the model still reads them and the
-#: provider does not refuse the request. The pydantic validators apply every
-#: bound when the response arrives, on both rules.
-SchemaRule = Literal["as_built", "bounds_described"]
+#: provider does not refuse the request. ``keywords_dropped`` removes each
+#: ``pattern``, ``default`` and ``title`` keyword, which the Gemini family's
+#: native schema does not take as a constraint. The pydantic validators apply
+#: every bound, pattern and default when the response arrives, on each rule.
+SchemaRule = Literal["as_built", "bounds_described", "keywords_dropped"]
 
 #: The company that made a model, as a **Source Vendor**. It is not the vendor
 #: that serves the model: ``openrouter`` and ``bedrock`` serve models from many
@@ -773,6 +775,23 @@ _OPENROUTER_CLAUDE_RULE = _FormRule(
 _CLAUDE_BOUNDS = _SchemaRuleFor(family=_CLAUDE_FAMILY, rule="bounds_described")
 
 
+# Google lists the JSON Schema keywords that Gemini structured output takes.
+# Neither the Gemini API list nor the Vertex AI list names ``pattern`` or
+# ``default``. Both pages write that a complex schema fails with a 400
+# ``INVALID_ARGUMENT`` error that names no field, and that each constraint in
+# the schema adds to the limit (read 2026-12-16). A long ``pattern`` is the
+# largest constraint that this service's schemas carry. ``title`` is a hint on
+# the Gemini API list, and here it only repeats a field name. So the rule drops
+# the three keywords. It keeps ``$ref`` and ``$defs``: the Gemini API page
+# documents them, and an inlined schema is larger. The limit belongs to the
+# model family, so each row that serves Gemini gives the family this entry.
+#
+#   https://aistudio.google.com/docs/structured-output
+#   https://docs.cloud.google.com/vertex-ai/generative-ai/docs/multimodal/control-generated-output
+_GEMINI_FAMILY = re.compile(_GATEWAY_SEGMENT + r"gemini-")
+_GEMINI_KEYWORDS = _SchemaRuleFor(family=_GEMINI_FAMILY, rule="keywords_dropped")
+
+
 def _every_model(rule: SchemaRule) -> _SchemaRuleFor:
     """The entry that answers for every model a row's earlier entries do not."""
     return _SchemaRuleFor(family=re.compile(""), rule=rule)
@@ -1407,7 +1426,7 @@ VENDORS: dict[VendorName, Vendor] = {
         # A Claude model on Vertex answers in Anthropic's message shape, but no
         # measurement shows that its body holds ``stop_details``.
         refusal_shape="none",
-        schema_rules=(_CLAUDE_BOUNDS, _every_model("as_built")),
+        schema_rules=(_CLAUDE_BOUNDS, _GEMINI_KEYWORDS, _every_model("as_built")),
         # Vertex admits no raw-API-key path under any adapter
         # (``BerriAI/litellm#21036``), so ``vertex + api_key`` is
         # unrepresentable rather than validated against. Under ``IAM`` it
@@ -1600,7 +1619,7 @@ VENDORS: dict[VendorName, Vendor] = {
         # A Gemini body names a harm category in ``safetyRatings``, which the
         # service does not read.
         refusal_shape="none",
-        schema_rules=(_CLAUDE_BOUNDS, _every_model("as_built")),
+        schema_rules=(_CLAUDE_BOUNDS, _GEMINI_KEYWORDS, _every_model("as_built")),
         # The Developer API takes a key and nothing else. It is a different
         # provider from ``vertex`` rather than a second mode on it:
         # ``get_llm_provider`` resolves ``gemini/`` and ``vertex_ai/`` to two
@@ -1713,8 +1732,9 @@ VENDORS: dict[VendorName, Vendor] = {
         # Anthropic with its structured-outputs beta header, and documents no
         # rewrite of the keywords Claude refuses (its structured-outputs and
         # provider-routing pages, read 2026-10-02). The pinned litellm forwards
-        # every bound unchanged on this path.
-        schema_rules=(_CLAUDE_BOUNDS, _every_model("as_built")),
+        # every bound unchanged on this path. A Gemini behind the gateway is
+        # the same family, so it takes the Gemini entry.
+        schema_rules=(_CLAUDE_BOUNDS, _GEMINI_KEYWORDS, _every_model("as_built")),
         # A bearer token and nothing else. litellm reads ``OPENROUTER_API_KEY``
         # and then ``OR_API_KEY`` out of the process environment whenever
         # ``api_key`` is absent; the registry declares neither, and the key is

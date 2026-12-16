@@ -504,6 +504,37 @@ def image_models(name: VendorName) -> tuple[str, ...]:
     return tuple(sorted(names))
 
 
+#: The keywords that the ``keywords_dropped`` rule removes.
+_DROPPED_KEYWORDS = frozenset({"pattern", "default", "title"})
+
+#: The keywords whose value maps a name to a schema. Each name is data, so a
+#: property called ``title`` stays.
+_NAMED_SCHEMAS = frozenset({"properties", "$defs", "patternProperties"})
+
+#: The keywords whose value is data and holds no schema.
+_LITERAL_KEYWORDS = frozenset({"enum", "const", "examples", "required"})
+
+
+def _keywords_dropped(schema: Any) -> Any:
+    """``schema`` with each keyword in :data:`_DROPPED_KEYWORDS` removed, at
+    each depth. A property name and a literal value do not change."""
+    if isinstance(schema, list):
+        return [_keywords_dropped(item) for item in schema]
+    if not isinstance(schema, Mapping):
+        return schema
+    kept: dict[str, Any] = {}
+    for key, value in schema.items():
+        if key in _DROPPED_KEYWORDS:
+            continue
+        if key in _LITERAL_KEYWORDS:
+            kept[key] = value
+        elif key in _NAMED_SCHEMAS and isinstance(value, Mapping):
+            kept[key] = {name: _keywords_dropped(item) for name, item in value.items()}
+        else:
+            kept[key] = _keywords_dropped(value)
+    return kept
+
+
 #: Each :data:`~katra.vendors.SchemaRule`, as the function that
 #: applies it.
 #:
@@ -515,6 +546,7 @@ def image_models(name: VendorName) -> tuple[str, ...]:
 SCHEMA_RULES: dict[SchemaRule, Callable[[Mapping[str, Any]], dict[str, Any]]] = {
     "as_built": dict,
     "bounds_described": _litellm.AnthropicConfig.filter_anthropic_output_schema,
+    "keywords_dropped": _keywords_dropped,
 }
 
 

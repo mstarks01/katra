@@ -85,6 +85,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from functools import partial
 from typing import TYPE_CHECKING, Any, Self
+from urllib.parse import urlsplit
 
 from katra.budgets import widest_llm_calls
 from katra.charges import (
@@ -126,6 +127,7 @@ from katra.refusal_categories import (
     refusal_reporting_llm_class,
 )
 from katra.resilience import ResilienceConfig
+from katra.retry import CallPlace
 from katra.sampling import (
     GATE_NAMES,
     SamplingConfig,
@@ -138,6 +140,7 @@ from katra.sampling import (
 from katra.vendors import (
     RefusalShape,
     Vendor,
+    VendorName,
     claude_generation,
     openai_reasoning_model,
     require_sdk,
@@ -155,6 +158,30 @@ if TYPE_CHECKING:
 # time because it is accepted as ``**kwargs`` — a misspelling would otherwise be
 # swallowed and silently revert retry to a single try.
 _NUM_RETRIES_KWARG = "num_retries"
+
+
+def _vertex_host(kwargs: Mapping[str, str]) -> str:
+    """The host of the saved location, by the pinned litellm's own rule."""
+    from litellm.llms.vertex_ai.common_utils import get_vertex_base_url
+
+    return urlsplit(get_vertex_base_url(kwargs["vertex_location"])).netloc
+
+
+#: The endpoint host that a call of each vendor row reaches, from the kwargs
+#: that :meth:`~katra.vendors.Vendor.credential_kwargs` gives. Each fixed host
+#: is the pinned litellm's default for the row, as no row takes a base URL.
+#: The host names a place, and no row reads a secret here.
+_ENDPOINT_HOSTS: dict[VendorName, Callable[[Mapping[str, str]], str]] = {
+    "vertex": _vertex_host,
+    "anthropic": lambda _: "api.anthropic.com",
+    "openai": lambda _: "api.openai.com",
+    "bedrock": lambda kwargs: (
+        f"bedrock-runtime.{kwargs['aws_region_name']}.amazonaws.com"
+    ),
+    "gemini": lambda _: "generativelanguage.googleapis.com",
+    "openrouter": lambda _: "openrouter.ai",
+}
+
 
 # The per-request timeout, in LiteLLM's own unit of seconds.
 #
@@ -651,8 +678,19 @@ def _adapter(
     # The tier's configuration — the credential, the seed, the reasoning
     # effort, the request timeout — stays on the translator, which is the
     # provider side of the seam. What crosses is one call's own request.
+    kwargs = vendor.credential_kwargs(env, tiers.credential_mode(selection.vendor))
+    place = CallPlace(
+        node=None,
+        binding=binding,
+        vendor=selection.vendor,
+        model=selection.model,
+        host=_ENDPOINT_HOSTS[selection.vendor](kwargs),
+    )
     return ExecutedLlm(
-        model=selection.route, executor=build(layers), retry_policy=policy
+        model=selection.route,
+        executor=build(layers),
+        retry_policy=policy,
+        place=place,
     )
 
 

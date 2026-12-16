@@ -30,6 +30,7 @@ from katra.report import NodeRun, TokenUsage
 from katra.retry import ATTEMPTS_METADATA_KEY, RetryBudget, RetryPolicy
 from tests.factories import (
     STRONG_MODEL,
+    TEST_PLACE,
     collected,
     scripted_pipeline,
     scripted_usage,
@@ -76,7 +77,9 @@ def _policy() -> RetryPolicy:
 
 
 def _ask(executor: _Replies, schema: type[BaseModel] | None = _Answer):
-    adapter = ExecutedLlm(model="x/y", executor=executor, retry_policy=_policy())
+    adapter = ExecutedLlm(
+        model="x/y", executor=executor, retry_policy=_policy(), place=TEST_PLACE
+    )
     request = LlmRequest(
         model="x/y",
         contents=[types.Content(role="user", parts=[types.Part(text="go")])],
@@ -185,7 +188,10 @@ def test_a_graph_run_survives_one_bad_lane_answer():
     }
     executor = _Replies('{"claims": "not a list"}', replies[lane])
     agents[lane].model = ExecutedLlm(
-        model=STRONG_MODEL, executor=executor, retry_policy=_policy()
+        model=STRONG_MODEL,
+        executor=executor,
+        retry_policy=_policy(),
+        place=TEST_PLACE,
     )
 
     run = drive(pipeline)

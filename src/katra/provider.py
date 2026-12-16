@@ -80,6 +80,7 @@ from katra.offline import refuse_live_inference
 from katra.prompt_cache import CACHE_WRITE_METADATA_KEY
 from katra.refusal_categories import REFUSAL_CATEGORY_METADATA_KEY
 from katra.retry import (
+    CallPlace,
     ProviderFailure,
     RetryPolicy,
     classify,
@@ -352,11 +353,19 @@ class ProviderCallFailed(Exception):
     loses a traceback or an exception type a caller was already catching. An
     implementation elsewhere fills the value and leaves ``cause`` empty, which
     is the difference this type exists to make visible.
+
+    ``place`` is where the call went, where the retry loop knows it. The text
+    names it, so a traceback of a failed job says which node, binding, vendor,
+    model and host failed.
     """
 
-    def __init__(self, failure: ProviderFailure) -> None:
-        super().__init__(f"{failure.kind.value}: {failure.detail}")
+    def __init__(
+        self, failure: ProviderFailure, place: CallPlace | None = None
+    ) -> None:
+        where = "" if place is None else f" ({place})"
+        super().__init__(f"{failure.kind.value}: {failure.detail}{where}")
         self.failure = failure
+        self.place = place
 
 
 @runtime_checkable
@@ -530,6 +539,9 @@ class ExecutedLlm(BaseLlm):
 
     executor: ProviderExecutor
     retry_policy: RetryPolicy
+    #: Where this adapter's calls go. ``node`` is ``None`` here, and each call
+    #: names its own node.
+    place: CallPlace
 
     async def generate_content_async(
         self, llm_request: LlmRequest, stream: bool = False
@@ -566,14 +578,16 @@ class ExecutedLlm(BaseLlm):
         keeps its one job — surviving transport failures — and a truncation is
         never mistaken for one of them.
         """
-        results, attempt = await self._attempt_with_retries(request)
+        results, attempt = await self._attempt_with_retries(
+            request, replace(self.place, node=node)
+        )
         reject_unfinished(
             [result.into_response() for result in results], self.model, node
         )
         return list(results), attempt
 
     async def _attempt_with_retries(
-        self, request: GenerationRequest
+        self, request: GenerationRequest, place: CallPlace
     ) -> tuple[Sequence[GenerationResult], int]:
         """Ask until an answer arrives, the policy refuses, or the budget is out.
 
@@ -593,9 +607,9 @@ class ExecutedLlm(BaseLlm):
                 refusal = self.retry_policy.refuse_retry(attempt, last)
                 if refusal is not None:
                     raise self.retry_policy.give_up(
-                        refusal, attempt, last, self.model
-                    ) from failed
-                self.retry_policy.log_retry(attempt, last, self.model)
+                        refusal, attempt, last, place
+                    ) from ProviderCallFailed(last, place)
+                self.retry_policy.log_retry(attempt, last, place)
                 await self.retry_policy.sleep_before_retry(attempt, last)
             else:
                 self.retry_policy.budget.credit()
