@@ -1435,9 +1435,10 @@ def inject_transport(
     decision rather than the registry's: the OpenAI SDK where the provider is
     OpenAI-compatible and it has an SDK for it, and its own ``AsyncHTTPHandler``
     where it composes the request itself — which is the path every
-    OpenRouter, Anthropic, Vertex, Gemini Developer API and Bedrock call takes. The injection therefore has to know which,
-    and a vendor litellm reaches a third way raises here rather than quietly
-    running against nothing.
+    OpenRouter, Anthropic, Vertex, Gemini Developer API and Bedrock call
+    takes. The injection therefore has to know which, and a vendor litellm
+    reaches a third way raises here rather than quietly running against
+    nothing.
 
     The seam is the client ADK already exposes for testability, so nothing in
     ``src/`` learns that a test is running, and the kwargs the adapter was built

@@ -718,6 +718,18 @@ class TestRetryingAdapter:
             drive(base, policy(attempts=3, capacity=0.5))
         assert base.calls == 1
 
+    def test_an_exhausted_budget_keeps_the_provider_exception_in_the_chain(self):
+        """The chain runs from the budget error through the place to the cause."""
+        throttled = rate_limited()
+        base = FakeExecutor(outcomes=[throttled])
+        with pytest.raises(RetryBudgetExhausted) as raised:
+            drive(base, policy(attempts=3, capacity=0.5))
+
+        placed = raised.value.__cause__
+        assert isinstance(placed, ProviderCallFailed)
+        assert placed.place is not None
+        assert placed.__cause__ is throttled
+
     def test_a_partial_generator_never_reaches_the_caller(self):
         """Buffering is what makes the retry safe rather than duplicating."""
         base = FakeExecutor(
