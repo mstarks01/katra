@@ -54,10 +54,10 @@ following pairs are the reference pairs declared in
 | --- | --- | --- | --- |
 | Anthropic | `claude-sonnet-5` | `claude-opus-5-5` | `KATRA_ANTHROPIC_API_KEY_FILE` |
 | Bedrock | `global.anthropic.claude-sonnet-4-6` | `global.anthropic.claude-opus-5-5` | `KATRA_BEDROCK_API_KEY_FILE`, `KATRA_BEDROCK_REGION` |
-| Gemini | `gemini-2.5-flash` | `gemini-2.5-pro` | `KATRA_GEMINI_API_KEY_FILE` |
+| Gemini | `gemini-3.5-flash-lite` | `gemini-3.8-flash` | `KATRA_GEMINI_API_KEY_FILE` |
 | OpenAI | `gpt-4o-2024-08-06` | `gpt-5.6-sol` | `KATRA_OPENAI_API_KEY_FILE` |
 | OpenRouter | `anthropic/claude-sonnet-5` | `anthropic/claude-opus-5.5` | `KATRA_OPENROUTER_API_KEY_FILE` |
-| Vertex AI | `gemini-2.5-flash` | `gemini-2.5-pro` | `KATRA_VERTEX_PROJECT`, `KATRA_VERTEX_LOCATION` |
+| Vertex AI | `gemini-3.5-flash-lite` | `gemini-3.8-flash` | `KATRA_VERTEX_PROJECT`, `KATRA_VERTEX_LOCATION` |
 
 <!-- /every-vendor -->
 
@@ -279,19 +279,19 @@ gcloud auth application-default login
 gcloud services enable aiplatform.googleapis.com --project your-gcp-project
 
 export KATRA_VERTEX_PROJECT=your-gcp-project
-export KATRA_VERTEX_LOCATION=us-central1
+export KATRA_VERTEX_LOCATION=global
 ```
 
-`us-central1` serves both models in the table above. Check Google's [model
-endpoint locations](https://docs.cloud.google.com/vertex-ai/generative-ai/docs/learn/locations)
-table before you name a different one: `gemini-2.5-pro` serves fewer locations
-than `gemini-2.5-flash`, so a location can bind `base` and then fail `strong` on
-its first request. Read on 2026-09-12, `asia-northeast3`, `asia-south1`,
-`asia-southeast1`, `australia-southeast1`, `europe-west2`, `europe-west3` and
-`southamerica-east1` serve the base model alone, and the `us` and `eu`
-multi-region endpoints serve neither model. Set `global` to serve both from
-anywhere; Google states that the global endpoint carries its own quota and
-supports no data residency requirement.
+Set `global`. Google's model pages for `gemini-3.8-flash` and
+`gemini-3.5-flash-lite` list three locations for pay-as-you-go use: `global`,
+and the `us` and `eu` multi-region endpoints. They list no single region, so a
+region such as `us-central1` builds a valid host and then fails on the model
+of each request. Set `us` or `eu` if your processing must stay in that
+jurisdiction. Google states that no endpoint guarantees data residency. Check
+the model page of each model you select before you set a different location:
+
+- <https://docs.cloud.google.com/vertex-ai/generative-ai/docs/models/gemini/3-8-flash>
+- <https://docs.cloud.google.com/vertex-ai/generative-ai/docs/models/gemini/3-5-flash-lite>
 
 The Vertex identity needs `roles/aiplatform.user`. Katra passes no
 credential to Vertex: it passes the project and the location, and Google's own

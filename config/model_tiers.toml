@@ -13,7 +13,7 @@
 # names are a separate namespace; `tier_node_by_graph_node` in graph.py maps
 # between the two.
 #
-# WHY A PAIR, NOT A ROUTER STRING: `vertex_ai/gemini-2.5-pro` would have to be
+# WHY A PAIR, NOT A ROUTER STRING: `vertex_ai/gemini-3.8-flash` would have to be
 # parsed back apart by all three consumers that need the vendor as a key — the
 # credential mode it implies, the family-branching pinned-form rule, and the
 # build-time sampling gate — and `vertex_ai/` is not one provider (LiteLLM
@@ -48,7 +48,7 @@
 # vendor tables below. The Settings page saves the same variables, and a
 # process variable wins over a saved one. `_MODEL` alone is the ops case
 # (retune on a deployed revision without an image rebuild). `_VENDOR` alone is a build-time error — a cross-vendor pair
-# like anthropic + gemini-2.5-pro passes every downstream check and would die on
+# like anthropic + gemini-3.8-flash passes every downstream check and would die on
 # node one of a paid-for job. Any unrecognised KATRA_MODEL_* var also raises,
 # so a deployment that sets KATRA_MODEL_FLASH fails loudly instead of being
 # silently ignored.
@@ -179,11 +179,11 @@ review_independence = "shared"
 #   anthropic   base "claude-sonnet-5"       strong "claude-opus-5-5"
 #   bedrock     base "global.anthropic.claude-sonnet-4-6"
 #               strong "global.anthropic.claude-opus-5-5"
-#   gemini      base "gemini-2.5-flash"      strong "gemini-2.5-pro"
+#   gemini      base "gemini-3.5-flash-lite" strong "gemini-3.8-flash"
 #   openai      base "gpt-4o-2024-08-06"     strong "gpt-5.6-sol"
 #   openrouter  base "anthropic/claude-sonnet-5"
 #               strong "anthropic/claude-opus-5.5"
-#   vertex      base "gemini-2.5-flash"      strong "gemini-2.5-pro"
+#   vertex      base "gemini-3.5-flash-lite" strong "gemini-3.8-flash"
 #
 # `gemini` and `vertex` name the same models. They are two vendors because they
 # are two routes: the Gemini Developer API takes an API key, Vertex takes a

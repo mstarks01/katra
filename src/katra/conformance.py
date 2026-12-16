@@ -149,7 +149,8 @@ REFERENCE_MODELS: dict[str, tuple[str, ...]] = {
     # The weights the ``vertex`` pair names, behind the Developer API. The
     # same identifiers on purpose: the matrix is where the two routes to one
     # family show their one difference, and a different pair would hide it.
-    "gemini": ("gemini-2.5-flash", "gemini-2.5-pro"),
+    # The ``vertex`` row gives the reason for the pair.
+    "gemini": ("gemini-3.5-flash-lite", "gemini-3.8-flash"),
     # A build in each tier, never a name pointing at one. OpenAI fronts its
     # builds with a bare name and chooses which build that name means, so a
     # matrix naming the bare name would be a claim about whichever build OpenAI
@@ -187,41 +188,53 @@ REFERENCE_MODELS: dict[str, tuple[str, ...]] = {
     # keeps every region out of the Execution Identity whatever the operator
     # sets.
     #
-    # **The two tiers do not serve the same set of locations.** Read from
-    # Google's model endpoint locations table on 2026-09-12, which is
-    # documentation and not a call — nobody has provisioned a Vertex project,
-    # and [#843](https://github.com/mstarks01/katra/issues/843) asked
-    # whether the global endpoint is required:
+    # **The pair is the two GA models that Google names in place of Gemini
+    # 2.5.** Read from Google's pages on 2026-12-16, which is documentation
+    # and not a call:
     #
-    #     both tiers  global, us-central1, us-east1, us-east4, us-east5,
-    #                 us-south1, us-west1, us-west4, northamerica-northeast1,
-    #                 europe-west1, europe-west4, europe-west8, europe-west9,
-    #                 europe-central2, europe-north1, europe-southwest1,
-    #                 asia-northeast1
-    #     base alone  asia-northeast3, asia-south1, asia-southeast1,
-    #                 australia-southeast1, europe-west2, europe-west3,
-    #                 southamerica-east1
-    #     neither     the ``us`` and ``eu`` multi-region endpoints
+    #     gemini-2.5-pro, gemini-2.5-flash  Vertex retires both on 2026-10-20.
+    #                                       The Gemini API marks both
+    #                                       deprecated and sends a request for
+    #                                       2.5 Pro to gemini-3.8-flash and one
+    #                                       for 2.5 Flash to
+    #                                       gemini-3.5-flash-lite.
+    #     gemini-3.8-flash                  GA from 2026-09-02, retirement
+    #                                       2027-09-02 or later
+    #     gemini-3.5-flash-lite             GA from 2026-07-21, retirement
+    #                                       2027-07-21 or later
+    #     a Gemini 3.x Pro                  preview only (gemini-3.1-pro-preview),
+    #                                       and the form rule refuses a preview
+    #
+    # The pinned map holds both models under ``vertex_ai/`` and ``gemini/``.
+    # Both take the ``low``, ``medium`` and ``high`` thinking levels, both
+    # serve 65,536 output tokens, and both take the ``keywords_dropped``
+    # schema rule. The Gemini 4 models that Vertex lists as GA are not in the
+    # pinned map.
+    #
+    # **Both models serve the same three locations.** Each model page lists
+    # ``global`` and the ``us`` and ``eu`` multi-regions for Standard PayGo,
+    # and lists no single region such as ``us-central1``. So ``global`` is the
+    # location that ``docs/First-Run.md`` writes.
     #
     # The pinned translator reaches all three shapes:
     # ``vertex_ai.common_utils.get_vertex_base_url`` sends ``global`` to
     # ``aiplatform.googleapis.com``, a multi-region to
     # ``aiplatform.{geo}.rep.googleapis.com`` and a region to
-    # ``{region}-aiplatform.googleapis.com``. So a multi-region value builds a
-    # valid host and then fails on the model, which is the shape that needs the
-    # table above rather than a URL check.
+    # ``{region}-aiplatform.googleapis.com``. So a single region builds a valid
+    # host and then fails on the model, which is the shape that needs the
+    # model pages rather than a URL check.
     #
-    # The global endpoint is one option and never a requirement, and
-    # ``us-central1`` — the location ``docs/First-Run.md`` writes — serves both
-    # tiers. A location from the second row binds ``base`` and then fails
-    # ``strong`` on its first request. That consequence is written in
-    # ``docs/First-Run.md`` rather than guarded here: the location is the
-    # operator's value, Google adds regions to its own table, and a set frozen
-    # in this module would reject a valid location the day after Google
-    # widens it.
+    # That consequence is written in ``docs/First-Run.md`` rather than guarded
+    # here: the location is the operator's value, Google adds locations to its
+    # own pages, and a set frozen in this module would reject a valid location
+    # the day after Google widens it.
     #
+    #   https://docs.cloud.google.com/vertex-ai/generative-ai/docs/learn/model-versions
+    #   https://docs.cloud.google.com/vertex-ai/generative-ai/docs/models/gemini/3-8-flash
+    #   https://docs.cloud.google.com/vertex-ai/generative-ai/docs/models/gemini/3-5-flash-lite
     #   https://docs.cloud.google.com/vertex-ai/generative-ai/docs/learn/locations
-    "vertex": ("gemini-2.5-flash", "gemini-2.5-pro"),
+    #   https://aistudio.google.com/docs/models
+    "vertex": ("gemini-3.5-flash-lite", "gemini-3.8-flash"),
 }
 
 

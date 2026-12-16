@@ -1583,7 +1583,7 @@ lists for the vendor of the tier. A model that the map does not list shows a
 note. The note is not a refusal: the map lags each new model.
 
 Each text field that is not a key shows an example value that its loader
-accepts, such as "e.g. us-central1". A field that no value passes shows "Not
+accepts, such as "e.g. global". A field that no value passes shows "Not
 set", for example the upstreams of a vendor that routes to one provider.
 
 A stored setting that this version does not read shows with its key. The

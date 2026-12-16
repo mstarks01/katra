@@ -67,7 +67,7 @@ review_independence = "shared"
 
 [tiers.base]
 vendor = "vertex"
-model = "gemini-2.5-flash"
+model = "gemini-3.5-flash-lite"
 
 [tiers.strong]
 vendor = "anthropic"
@@ -1413,7 +1413,7 @@ want. The same pattern covers `sampling.toml` and `resilience.toml`.
 
 `_MODEL` **alone** is the ordinary case — retune a tier's model on a deployed
 revision. `_VENDOR` alone is a **startup error**: a mismatched pair such as
-`anthropic` + `gemini-2.5-pro` passes every downstream check and would only die
+`anthropic` + `gemini-3.8-flash` passes every downstream check and would only die
 on the first node of a paid-for job.
 
 Any unrecognised `KATRA_MODEL_*` variable also raises. That is deliberate: a

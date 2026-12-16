@@ -18,7 +18,7 @@
 # Usage:
 #   .github/scripts/setup-workload-identity.sh \
 #       --project-id  <PROJECT_ID> \
-#       --location    us-central1 \
+#       --location    global \
 #       [--repo        mstarks01/katra] \
 #       [--trusted-ref refs/heads/main] \
 #       [--dry-run]
@@ -82,7 +82,7 @@ command -v gcloud >/dev/null || die "gcloud not found; install the Google Cloud 
 command -v gh     >/dev/null || die "gh not found; install the GitHub CLI"
 
 [[ -n "$PROJECT_ID" ]] || die "--project-id is required"
-[[ -n "$LOCATION"   ]] || die "--location is required (Vertex region, e.g. us-central1)"
+[[ -n "$LOCATION"   ]] || die "--location is required (Vertex location, e.g. global)"
 
 gcloud auth list --filter=status:ACTIVE --format='value(account)' | grep -q . \
   || die "no active gcloud account; run: gcloud auth login"

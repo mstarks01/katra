@@ -30,6 +30,7 @@ requires the live lanes, and they remain unprovisioned — see
 
 from __future__ import annotations
 
+import datetime
 import re
 from collections.abc import Mapping
 from dataclasses import FrozenInstanceError
@@ -1149,6 +1150,34 @@ def test_no_reference_model_fronts_a_build():
         f"these reference models front a build rather than naming one:"
         f" {fronting}. Pin the build the alias resolves to — the matrix says"
         f" which build was profiled, and an alias is one the provider moves."
+    )
+
+
+@pytest.mark.timeout(3)
+def test_no_reference_model_is_past_its_retirement_date():
+    """A reference model is one that its vendor still serves.
+
+    The pinned map records a ``deprecation_date`` for some entries. A
+    reference model whose date is today or earlier names a model that new
+    projects cannot call, so the matrix and the live lanes name a pair that
+    an operator cannot use. The rule reads the date of today, so it fails on
+    the day a vendor retires a reference model.
+    """
+    import litellm
+
+    today = datetime.datetime.now(tz=datetime.UTC).date()
+    retired = {
+        f"{vendor}/{model}": date
+        for vendor, models in REFERENCE_MODELS.items()
+        for model in models
+        if (key := catalogue_key(vendor, model, litellm.model_cost))
+        and (date := litellm.model_cost[key].get("deprecation_date"))
+        and datetime.date.fromisoformat(date) <= today
+    }
+
+    assert not retired, (
+        f"the pinned map retires these reference models on or before {today}:"
+        f" {retired}. Choose a pair that the vendor serves."
     )
 
 
