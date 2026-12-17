@@ -299,7 +299,8 @@ async def _stream(
     try:
         record = await job_or_none(answers.envelope(run_id, owner_id))
     except UnreadableSchema as refusal:
-        yield _frame("failed", {"message": refusal_message(refusal, brand)})
+        words = refusal_message(refusal, brand) or NOT_STARTED
+        yield _frame("failed", {"message": words})
         return
     if record is None:
         return
@@ -338,7 +339,8 @@ async def _stream(
         try:
             answers.servable(record)
         except Withheld as refusal:
-            yield _frame("failed", {"message": str(refusal)})
+            words = refusal_message(refusal, brand) or NOT_STARTED
+            yield _frame("failed", {"message": words})
             return
         yield _frame("done", {})
     elif status == "rejected":

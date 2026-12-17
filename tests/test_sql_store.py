@@ -1082,11 +1082,13 @@ class TestAStoredValueThisServiceDoesNotList:
             pages = [
                 client.get(f"/workspace/runs/{on_the_web.id}"),
                 client.get(f"/report/{on_the_web.id}"),
+                client.get(f"/events/{on_the_web.id}"),
             ]
         with TestClient(app_over(store)) as client:
             problem = client.get(f"/v1/jobs/{on_v1.id}/report", headers=auth())
         words = f"{DEFAULT_NAME} could not read this analysis. Submit it again."
         assert [(page.status_code, page.json()["message"]) for page in pages] == [
+            (409, words),
             (409, words),
             (409, words),
         ]

@@ -26,9 +26,11 @@ class WorkspaceFull(Exception):
 
 #: Each typed refusal of the job operations and of the answer rules, with the
 #: status the page is answered under: the ``/v1`` table, and the refusals that
-#: only this app answers by a table. The message is the refusal's own, which
-#: names the submitter's choices and the frameworks the form offers, and never a
-#: setting of this deployment.
+#: only this app answers by a table. :func:`refusal_message` gives the words:
+#: the page's own words for some refusals, such as ``UnreadableSchema``, and the
+#: refusal's own message for each other one. The refusal's own message names the
+#: submitter's choices and the frameworks the form offers, and never a setting
+#: of this deployment.
 REFUSAL_STATUS: dict[type[Exception], int] = {
     **JOB_REFUSAL_STATUS,
     Withheld: 409,
