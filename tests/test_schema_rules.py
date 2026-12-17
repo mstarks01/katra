@@ -21,13 +21,14 @@ from typing import Any
 import httpx
 import pytest
 from google.adk.models.llm_request import LlmRequest
+from google.adk.models.llm_response import LlmResponse
 from google.adk.utils._schema_utils import validate_schema
 from google.genai import types
 from pydantic import BaseModel, ValidationError
 
 from katra.assertions import CatalogProposal
 from katra.binding import build_tier_adapters
-from katra.capability_reader import CapabilityReading
+from katra.capability_reader import CapabilityReading, CapabilityRow
 from katra.conformance import REFERENCE_MODELS
 from katra.frameworks import schemas_for
 from katra.graph import EXTRACTION_SCHEMAS
@@ -344,16 +345,16 @@ def _gemini_answer(text: str) -> httpx.Response:
     )
 
 
-def _vertex_wire(
+def _vertex_exchange(
     monkeypatch: pytest.MonkeyPatch,
     schema: type[BaseModel],
     location: str,
-    answer: str = "{}",
-) -> httpx.Request:
-    """The request that the base tier of ``vertex`` sends for ``schema``.
+    answer: str,
+) -> tuple[list[httpx.Request], list[LlmResponse]]:
+    """Each request that the base tier of ``vertex`` sends for ``schema``, and
+    each response that the adapter yields.
 
-    The transport gives ``answer`` as the text of the reply. It must be valid
-    for ``schema``, or the node asks again.
+    The transport gives ``answer`` as the text of each reply.
 
     The transport answers each request in the process, and the token is a
     fake one, so no request leaves the machine.
@@ -385,8 +386,21 @@ def _vertex_wire(
             response_schema=schema, response_mime_type="application/json"
         ),
     )
-    asyncio.run(collected(adapter.generate_content_async(request, False)))
-    (only,) = sent
+    responses = asyncio.run(collected(adapter.generate_content_async(request, False)))
+    return sent, responses
+
+
+def _vertex_wire(
+    monkeypatch: pytest.MonkeyPatch,
+    schema: type[BaseModel],
+    location: str,
+    answer: str = "{}",
+) -> httpx.Request:
+    """The request that the base tier of ``vertex`` sends for ``schema``.
+
+    ``answer`` must be valid for ``schema``, or the node asks again.
+    """
+    (only,), _ = _vertex_exchange(monkeypatch, schema, location, answer)
     return only
 
 
@@ -655,3 +669,37 @@ def test_no_large_enum_loses_its_type_or_hides_in_a_union(schema):
         members = [*node.get("anyOf", []), *node.get("oneOf", [])]
         total = sum(len(member.get("enum", ())) for member in members)
         assert total <= MAX_GEMINI_ENUM_VALUES
+
+
+def test_only_the_capability_key_has_an_enum_over_the_limit():
+    """The capability key checks its value in a validator. A new ``enum`` over
+    the limit fails here, so its field gets such a check before Gemini loses
+    the ``enum``."""
+    over = {
+        tuple(values)
+        for schema in _node_schemas()
+        for values in _enums(schema.model_json_schema())
+        if len(values) > MAX_GEMINI_ENUM_VALUES
+    }
+
+    capability = CapabilityRow.model_json_schema()["properties"]["capability"]
+    assert over == {tuple(capability["enum"])}
+
+
+def test_a_gemini_asks_again_for_a_key_outside_the_table(monkeypatch):
+    """A wrong key gets one re-ask. A wrong key in the last answer still passes
+    the validation that ADK runs, so the node does not fail."""
+    answer = json.dumps(
+        {
+            "capabilities": [
+                {"capability": "teleport", "source_label": "a", "quote": "b"}
+            ]
+        }
+    )
+
+    sent, responses = _vertex_exchange(monkeypatch, CapabilityReading, "global", answer)
+
+    assert len(sent) == 2
+    assert "capabilities.0.capability" in sent[1].content.decode()
+    text = "".join(part.text or "" for part in responses[-1].content.parts)
+    validate_schema(CapabilityReading, text)

@@ -5,13 +5,13 @@ from __future__ import annotations
 import asyncio
 import dataclasses
 import json
+import logging
 from collections.abc import Iterable
 from types import MappingProxyType
 from typing import Literal
 
 import pytest
 from google.adk.utils._schema_utils import validate_schema
-from pydantic import ValidationError
 
 from katra import frameworks, graph
 from katra.budgets import llm_calls_for
@@ -107,14 +107,8 @@ class TestTheChecks:
 
         assert statement.source_label == DEFAULT_DESCRIPTION_LABEL
 
-    def test_a_key_outside_the_table_fails_the_schema(self):
-        """The schema check refuses the key, so the node asks again."""
-        answer = {"capabilities": [_answer_row("teleport")]}
-
-        with pytest.raises(ValidationError):
-            validate_schema(CapabilityReading, json.dumps(answer))
-
     def test_the_re_ask_names_the_field_of_a_key_outside_the_table(self):
+        """The re-ask check refuses the key, so the node asks again."""
         answer = json.dumps({"capabilities": [_answer_row("teleport")]})
 
         errors = schema_errors(CapabilityReading, [_answered(answer)])
@@ -123,10 +117,31 @@ class TestTheChecks:
         assert "capabilities.0.capability" in errors
         assert "teleport" not in errors
 
-    def test_each_key_of_the_table_passes_the_schema(self):
-        answer = {"capabilities": [_answer_row(key) for key in CAPABILITIES]}
+    def test_each_key_of_the_table_passes_the_re_ask_check(self):
+        answer = json.dumps(
+            {"capabilities": [_answer_row(key) for key in CAPABILITIES]}
+        )
 
-        validate_schema(CapabilityReading, json.dumps(answer))
+        assert schema_errors(CapabilityReading, [_answered(answer)]) is None
+
+    def test_a_key_outside_the_table_passes_the_node_s_validation(self):
+        """After the last re-ask, a wrong key does not end the job."""
+        answer = json.dumps({"capabilities": [_answer_row("teleport")]})
+
+        validate_schema(CapabilityReading, answer)
+        CapabilityReading.model_validate_json(answer)
+
+    def test_a_key_outside_the_table_is_dropped_with_a_warning(self, caplog):
+        row = _row("teleport", "Customers log in")
+
+        with caplog.at_level(logging.WARNING, logger="katra.capability_reader"):
+            stated = _stated(_row("database", "orders are stored in Postgres"), row)
+
+        assert "teleport" not in stated
+        assert "database" in stated
+        assert [record.getMessage() for record in caplog.records] == [
+            "dropped capability row 1: its key is not in the capability table"
+        ]
 
     def test_a_row_that_quotes_the_answers_is_dropped(self):
         """An answer writes its own capability; a row quoting it would look

@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Mapping, Sequence
+from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Literal
 
 if TYPE_CHECKING:
@@ -53,6 +54,12 @@ OUTPUT_TOOL_NAME = "submit_answer"
 #: times where an answer fails its output schema, a node run records at most
 #: this many, and a reading reserves its tokens for each of them.
 MAX_REASKS = 1
+
+#: The validation context of the re-ask check
+#: (:func:`~katra.provider.schema_errors`). A validator that reads it refuses
+#: an answer only there: the adapter asks again, and the node's own validation
+#: after the last re-ask lets the answer through.
+REASK_CONTEXT: Mapping[str, bool] = MappingProxyType({"reask": True})
 
 #: The translator arguments each rung adds. ``response_format=None`` keeps any
 #: structured-output field off the wire, because ADK applies the translator's

@@ -222,8 +222,10 @@ reads the sources and the capability table, which leaves out each capability a
 statement already names, and proposes each capability the
 text says the application has, with the source's own words. The schema check
 of the node refuses a key that is not in the table, and the node asks again.
-The `stated` node then checks each row in code: the label must name one of the
-job's sources, and the quote must be in that source. It
+The `stated` node then checks each row in code: the key must be in the table,
+the label must name one of the job's sources, and the quote must be in that
+source. It drops a row whose key is not in the table and logs a warning with
+the index of the row. It
 writes each row that passes into the valid model as `present`. A capability
 that an answer, a closed field or another statement already names stays as it
 is, and a later answer replaces what the reader wrote. The reader states no
