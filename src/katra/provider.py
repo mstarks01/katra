@@ -62,7 +62,7 @@ from typing import Any, Protocol, Self, runtime_checkable
 from google.adk.models.base_llm import BaseLlm
 from google.adk.models.llm_request import LlmRequest
 from google.adk.models.llm_response import LlmResponse
-from google.adk.utils._schema_utils import validate_schema
+from google.adk.utils._schema_utils import is_basemodel_schema, validate_schema
 from google.genai import types
 from pydantic import BaseModel, ValidationError
 
@@ -72,6 +72,7 @@ from katra.ladder import (
     MAX_REASKS,
     OUTPUT_TOOL_NAME,
     PATH_OF_RUNG,
+    REASK_CONTEXT,
     Ladder,
     Rung,
     SchemaPath,
@@ -767,9 +768,11 @@ def schema_errors(schema: Any, results: Sequence[GenerationResult]) -> str | Non
 
     ADK validates a node's output with ``validate_schema`` over the joined text
     parts that are not thoughts, and skips an answer with no text. This asks the
-    same function the same question, so a re-ask fires exactly where ADK would
-    end the job. Each error names its location and its message, and never the
-    input value, so a re-ask does not repeat the answer back at length.
+    same question, so a re-ask fires where ADK would end the job. A model
+    schema is validated under :data:`~katra.ladder.REASK_CONTEXT`, so a re-ask
+    also fires where a check that only the re-ask applies fails. Each error
+    names its location and its message, and never the input value, so a re-ask
+    does not repeat the answer back at length.
     """
     if schema is None or not results or results[-1].content is None:
         return None
@@ -778,7 +781,10 @@ def schema_errors(schema: Any, results: Sequence[GenerationResult]) -> str | Non
     if not text.strip():
         return None
     try:
-        validate_schema(schema, text)
+        if is_basemodel_schema(schema):
+            schema.model_validate_json(text, context=REASK_CONTEXT)
+        else:
+            validate_schema(schema, text)
     except ValidationError as exc:
         return _bounded_errors(
             [

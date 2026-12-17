@@ -101,8 +101,13 @@ error. The service removes the `pattern`, `default` and `title` keywords from
 the schema of each node for a Gemini model on the `vertex`, `gemini` and
 `openrouter` rows. It also removes `maxItems` from each array whose items are
 an `enum`, because Vertex AI refuses that pair. Each other `maxItems` stays.
+It removes an `enum` of more than 100 values, because Vertex AI refuses a large
+`enum`. So the capability key of the `capabilities` node goes as a plain string.
 The validation of each node still applies each pattern, each default and each
-length bound when the answer arrives.
+length bound when the answer arrives. A capability key that is not in the
+capability table gets one re-ask. If the last answer still holds that key, the
+service drops the row and logs `dropped capability row <n>: its key is not in
+the capability table`, where `<n>` is the index of the row.
 
 **Next step.** Read the `katra.retry` line for the node and the model. Check
 that the model name is correct and that the location serves the model. Use the

@@ -91,8 +91,12 @@ RefusalShape = Literal["stop-details", "none"]
 #: ``pattern``, ``default`` and ``title`` keyword, which the Gemini family's
 #: native schema does not take as a constraint. It also removes ``maxItems``
 #: from an array of ``enum`` items: Gemini applies ``maxItems``, but Vertex AI
-#: refuses it on that array with a 400 error. The pydantic validators apply
-#: every bound, pattern and default when the response arrives, on each rule.
+#: refuses it on that array with a 400 error. It removes an ``enum`` of more
+#: than ``MAX_GEMINI_ENUM_VALUES`` values, which Vertex AI also refuses with a
+#: 400 error. The capability key holds the one such ``enum``, and its validator
+#: checks the key in the re-ask check (``REASK_CONTEXT``); a test fails for any
+#: other ``enum`` over the limit. The pydantic validators apply every bound,
+#: pattern and default when the response arrives, on each rule.
 SchemaRule = Literal["as_built", "bounds_described", "keywords_dropped"]
 
 #: The company that made a model, as a **Source Vendor**. It is not the vendor
