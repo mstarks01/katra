@@ -1384,7 +1384,8 @@ def test_the_stop_buttons_stop_a_running_analysis(browser, hanging):
     page.click("#stop-run")
     confirmation(page).get_by_role("button", name="Stop the analysis").click()
     page.wait_for_selector("#analysis-state:text-is('Stopped')")
-    assert page.inner_text("#workspace-message").startswith("You stopped the analysis.")
+    stopped = page.locator("#reports-panel .problem").inner_text(timeout=3_000)
+    assert stopped.startswith("You stopped the analysis.")
     context.close()
     assert errors == [], f"the page raised: {errors}"
 
@@ -15113,3 +15114,32 @@ def test_the_badge_shows_stopped_when_the_stream_ends_with_a_stop(browser, hangi
     page.wait_for_selector("#analysis-state:text-is('Stopped')", timeout=3_000)
     context.close()
     assert errors == [], f"the page raised: {errors}"
+
+
+def test_a_stopped_run_shows_the_stop_in_its_reports_panel(browser, hanging):
+    """The Reports panel of a reopened stopped analysis shows the stop as the
+    page's problem line. The panel does not say that reports will appear."""
+    context = _new_context(browser, hanging)
+    page = context.new_page()
+    errors: list[str] = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    _start_on_the_form(page)
+    page.wait_for_selector("#stop-run", state="visible")
+    page.click("#stop-run")
+    confirmation(page).get_by_role("button", name="Stop the analysis").click()
+    page.wait_for_selector("#analysis-state:text-is('Stopped')")
+    page.goto("/?view=analyses")
+    page.click("#analysis-rows a:text-is('Orders')")
+    page.wait_for_selector("#analysis-state:text-is('Stopped')")
+    panel = page.locator("#reports-panel")
+    reopened = panel.locator(".problem").inner_text(timeout=3_000)
+    panel_text = panel.inner_text()
+    hint = page.inner_text("#workspace-message")
+    context.close()
+    assert errors == [], f"the page raised: {errors}"
+    assert reopened == (
+        "You stopped the analysis. Open an earlier paused run to retry,"
+        " or start a new analysis."
+    )
+    assert "will appear" not in panel_text
+    assert hint == ""
