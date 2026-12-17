@@ -420,6 +420,10 @@ ACCESS_WORDS: dict[AccessResult, AccessWords] = {
         "The saved settings hold no credentials for this vendor.",
         "Save them, then test.",
     ),
+    "no_settings": AccessWords(
+        "No settings are saved yet, so the test has nothing to read.",
+        "Click Check and save, then test the access.",
+    ),
     "not_loaded": AccessWords(
         "The saved settings did not load, so the test cannot read them.",
         "Correct the error at the top of the page.",
