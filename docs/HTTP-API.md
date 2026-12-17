@@ -1185,10 +1185,16 @@ app applies too:
   "loggers": {
     "katra": {"level": "INFO"},
     "webapp": {"level": "INFO"},
-    "uvicorn": {"level": "INFO"}
+    "uvicorn": {"level": "INFO"},
+    "google.auth._default": {"level": "ERROR"}
   }
 }
 ```
+
+The configuration writes only the errors of `google.auth._default`. That
+logger warns when a Google login carries no project. The service reads the
+Vertex project from `KATRA_VERTEX_PROJECT` and never from the login, so the
+warning is not a fault.
 
 ```bash
 uvicorn --factory katra:create_app --log-config /etc/katra/logging.json --no-proxy-headers
