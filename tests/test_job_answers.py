@@ -13,6 +13,7 @@ import json
 import logging
 from dataclasses import replace
 from datetime import UTC, datetime
+from types import SimpleNamespace
 
 import pytest
 
@@ -24,6 +25,7 @@ from katra.answer_state import (
     SourcesOverLimit,
     StaleRevision,
 )
+from katra.brand import DEFAULT_BRAND
 from katra.claims import FrameworkName, UnknownRef
 from katra.deployment import FrameworkNotCarried
 from katra.errors import ConfigError
@@ -1239,7 +1241,8 @@ class TestAContradictionIsNamed:
         from webapp import job_refusals
 
         refused = Refused("refused", (self.PART, self.ANCESTOR))
-        page = asyncio.run(job_refusals._refused(400, None, refused))
+        request = SimpleNamespace(state=SimpleNamespace(brand=DEFAULT_BRAND))
+        page = asyncio.run(job_refusals._refused(400, request, refused))
         problem = asyncio.run(api._refusal_response(400, None, refused))
         named = {"part": list(self.PART), "ancestor": list(self.ANCESTOR)}
         assert json.loads(page.body) == {"message": "refused", "contradiction": named}

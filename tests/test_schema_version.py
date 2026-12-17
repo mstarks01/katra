@@ -15,6 +15,7 @@ import re
 import pytest
 
 from katra.answer_sets import AnswerSet
+from katra.brand import DEFAULT_NAME
 from katra.claims import UnknownRef, Verdict
 from katra.fact_answers import FactAnswer
 from katra.jobs import JobRecord
@@ -149,6 +150,10 @@ WEB_PARSING_ROUTES = [
 ]
 
 
+#: What a web page says for a record that this service cannot read.
+UNREADABLE_WORDS = f"{DEFAULT_NAME} could not read this analysis. Submit it again."
+
+
 def web_call(client, method: str, job: str, route: str, body):
     return client.request(method, f"{route}/{job}", json=body, headers=SAME_ORIGIN)
 
@@ -162,6 +167,9 @@ def test_a_web_route_refuses_a_record_of_another_schema_version(
     ok,
     tiers,  # noqa: F811
 ):
+    """A web route that parses a record of another schema version answers
+    409. A write route says that the brand could not read the analysis, and
+    names no schema version."""
     client, store = seeded_client(tiers)
     job, stored = seed(store)
     body = body(client, job) if callable(body) else body
@@ -171,10 +179,7 @@ def test_a_web_route_refuses_a_record_of_another_schema_version(
 
     assert response.status_code == 409, response.text
     if method == "POST":
-        message = response.json()["message"]
-        assert f"schema version {OLDER}" in message
-        assert f"schema version {SCHEMA_VERSION}" in message
-        assert message.endswith("submit the job again")
+        assert response.json()["message"] == UNREADABLE_WORDS
 
 
 @pytest.mark.parametrize(("seed", "method", "route", "body", "ok"), WEB_PARSING_ROUTES)
@@ -233,7 +238,7 @@ def test_a_submission_refuses_to_carry_answers_from_a_record_of_another_version(
     response = submit_carrying(client, earlier)
 
     assert response.status_code == 409, response.text
-    assert "submit the job again" in response.json()["message"]
+    assert response.json()["message"] == UNREADABLE_WORDS
 
 
 def test_the_report_and_the_status_serve_a_record_of_another_schema_version():

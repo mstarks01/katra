@@ -61,7 +61,12 @@ from katra.sources import (
 )
 from katra.store_backends import audited_delete, requested_cause
 from webapp.cell import Cell, Current
-from webapp.job_refusals import REFUSAL_STATUS, refusal_key
+from webapp.job_refusals import (
+    NOT_STARTED,
+    REFUSAL_STATUS,
+    refusal_key,
+    refusal_message,
+)
 from webapp.login import check_stream, count_or_refuse
 from webapp.page import brand_of, fields_refusal, json_body, json_message, model_body
 from webapp.page_words import READ_FROM_AN_IMAGE, FilesUsedNote, failure_line
@@ -294,7 +299,8 @@ async def _stream(
     try:
         record = await job_or_none(answers.envelope(run_id, owner_id))
     except UnreadableSchema as refusal:
-        yield _frame("failed", {"message": str(refusal)})
+        words = refusal_message(refusal, brand) or NOT_STARTED
+        yield _frame("failed", {"message": words})
         return
     if record is None:
         return
@@ -316,7 +322,8 @@ async def _stream(
             payload = await answers.questions(run_id, record.owner_id)
         except tuple(REFUSAL_STATUS) as refusal:
             # The response has started, so a refusal is a frame, never a status.
-            yield _frame("failed", {"message": str(refusal)})
+            words = refusal_message(refusal, brand) or NOT_STARTED
+            yield _frame("failed", {"message": words})
             return
         not_continued = refusal_key(await workspace.why_not_continued(record))
         yield _frame(
@@ -332,7 +339,8 @@ async def _stream(
         try:
             answers.servable(record)
         except Withheld as refusal:
-            yield _frame("failed", {"message": str(refusal)})
+            words = refusal_message(refusal, brand) or NOT_STARTED
+            yield _frame("failed", {"message": words})
             return
         yield _frame("done", {})
     elif status == "rejected":
@@ -589,7 +597,9 @@ def add_run_routes(app: FastAPI, cell: Cell, workspace: Workspace) -> None:
                         readings=submission.readings,
                         controls=submission.controls,
                     ),
-                    start=workspace.start(current.deadline_seconds, answers),
+                    start=workspace.start(
+                        current.deadline_seconds, answers, brand_of(request).name
+                    ),
                     caller_role=caller_of(request).role,
                 )
         except SelectionError as exc:
@@ -641,7 +651,9 @@ def add_run_routes(app: FastAPI, cell: Cell, workspace: Workspace) -> None:
                 run_id,
                 owner_id,
                 submitted,
-                start=workspace.start(current.deadline_seconds, answers),
+                start=workspace.start(
+                    current.deadline_seconds, answers, brand_of(request).name
+                ),
                 caller_role=caller_of(request).role,
                 control_scopes=control_scopes,
             )
@@ -675,7 +687,9 @@ def add_run_routes(app: FastAPI, cell: Cell, workspace: Workspace) -> None:
                 owner_id,
                 amendment.text,
                 revision=amendment.revision,
-                start=workspace.start(current.deadline_seconds, answers),
+                start=workspace.start(
+                    current.deadline_seconds, answers, brand_of(request).name
+                ),
                 caller_role=caller_of(request).role,
             )
         return JSONResponse(
