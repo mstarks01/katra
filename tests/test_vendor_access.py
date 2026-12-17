@@ -34,6 +34,7 @@ from katra.vendors import VENDORS, CredentialMode, VendorName
 from tests.factories import PROJECT_ROOT
 from tests.test_settings_save import App, hand_written
 from tests.test_webapp import SAME_ORIGIN
+from tests.test_webapp_settings import page_data
 from webapp.settings_page import ACCESS_WORDS, IAM_SETUP, access_answer
 
 #: A key that no vendor holds, so a page or a log line that carries it leaked it.
@@ -694,10 +695,45 @@ class TestTheRoute:
         assert "RefreshError" in caplog.text
 
     def test_settings_that_do_not_load_send_nothing(self, tmp_path, monkeypatch):
+        """Saved settings that do not load give ``not_loaded``, and the page
+        shows the error banner that its words point to."""
         no_send(monkeypatch)
         app = App(tmp_path, rows=hand_written(KATRA_MODEL_BASE_VENDOR="nobody"))
 
         assert post(app).json()["result"] == "not_loaded"
+        assert page_data(app.client.get("/settings"))["failure"] is not None
+
+    def test_a_new_install_asks_for_a_save_and_sends_nothing(
+        self, tmp_path, monkeypatch
+    ):
+        """A new install has no saved settings and no error banner, so the test
+        asks for a save first."""
+        no_send(monkeypatch)
+        app = App(tmp_path, rows={})
+
+        answer = post(app, "vertex")
+
+        assert answer.json()["result"] == "no_settings"
+        assert answer.json() == access_answer("vertex", "no_settings")
+        data = page_data(app.client.get("/settings"))
+        assert (data["engine"], data["failure"]) == ("no_vendor", None)
+
+    def test_a_failed_build_with_loaded_tiers_runs_the_test(
+        self, tmp_path, monkeypatch
+    ):
+        """Where the tiers load and the credentials fail, the page shows the
+        banner and the test still reads the saved settings."""
+        no_send(monkeypatch)
+        rows = hand_written(
+            KATRA_MODEL_BASE_VENDOR="gemini", KATRA_MODEL_BASE_MODEL="gemini-3.8-flash"
+        )
+        app = App(tmp_path, rows=rows)
+
+        answer = post(app, "gemini")
+
+        data = page_data(app.client.get("/settings"))
+        assert (data["engine"], data["failure"] is not None) == ("failed", True)
+        assert answer.json() == access_answer("gemini", "not_saved")
 
     @pytest.mark.member
     def test_a_member_is_refused_and_sends_nothing(self, tmp_path, monkeypatch):

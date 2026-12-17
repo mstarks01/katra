@@ -364,11 +364,15 @@ class DeploymentSettings:
         """Send the access call of ``vendor`` with the credentials of the
         Deployment that the cell holds now: the saved settings, never the
         unsaved changes of a page (:func:`~katra.vendor_access.check_access`).
-        The mode is ``None`` where the saved settings declare none, and the
-        test does not run where the saved settings did not load."""
+        The mode is ``None`` where the saved settings declare none. The test
+        does not run where no tiers loaded: a new install names no vendor and
+        model for each tier, and each other cell holds a config that did not
+        load."""
         cell = self._cell
         loaded = cell.startup.loaded
         if loaded is None:
+            if cell.shape() == "no_vendor":
+                return "no_settings"
             return "not_loaded"
         mode: CredentialMode | None = None
         with suppress(ValueError):
