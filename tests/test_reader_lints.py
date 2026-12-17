@@ -50,8 +50,8 @@ from tests.source_tree import (
     TESTS,
     imports,
     matching,
-    module_file,
     parse,
+    source_file,
     source_files,
     without,
 )
@@ -883,13 +883,6 @@ def _bound_literals(tree: ast.Module) -> set[str]:
     }
 
 
-def _source_module(dotted: str) -> Path | None:
-    """The file of the module ``dotted`` in this tree, or ``None``."""
-    roots = (REPO_ROOT / "src", REPO_ROOT)
-    found = (module_file(dotted, root) for root in roots if dotted)
-    return next((path for path in found if path is not None), None)
-
-
 def _literal_aliases(tree: ast.Module) -> set[str]:
     """Each name of ``tree`` that stands for a ``Literal[...]``: a module-level
     binding, or a name that an import brings in from a module of this tree
@@ -897,7 +890,7 @@ def _literal_aliases(tree: ast.Module) -> set[str]:
     imported = set()
     for name, target in imports(tree).items():
         module, _, bound = target.rpartition(".")
-        source = _source_module(module)
+        source = source_file(module)
         if source is not None and bound in _bound_literals(parse(source)):
             imported.add(name)
     return _bound_literals(tree) | imported
@@ -905,7 +898,8 @@ def _literal_aliases(tree: ast.Module) -> set[str]:
 
 def _word_choices(tree: ast.Module) -> list[tuple[int, str]]:
     """Each ``"a" if test else "b"`` that is not the value a function returns
-    under a ``Literal`` alias of its module, with its function's name."""
+    under a ``Literal`` alias that :func:`_literal_aliases` names, with its
+    function's name."""
     aliases = _literal_aliases(tree)
     typed = {
         id(node.value)

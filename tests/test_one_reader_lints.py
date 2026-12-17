@@ -35,7 +35,9 @@ from tests.source_tree import (
     REPO_ROOT,
     TESTS,
     imports,
+    module_name,
     parse,
+    source_file,
     source_files,
     without,
 )
@@ -1763,6 +1765,15 @@ def test_a_dotted_module_name_reaches_its_file_through_module_file():
         # follows no import.
         ("tests/test_vendor_neutrality.py", "_shipped_modules"),
     ]
+
+
+def test_each_source_file_is_the_file_of_its_module_name():
+    """``source_file`` and ``module_name`` state the place of a module in two
+    directions, so each one gives back what the other takes. A script under
+    ``.github/scripts`` runs by its path, and no import names it."""
+    paths = source_files(*(root for root in PYTHON if root != ".github/scripts"))
+
+    assert [path for path in paths if source_file(module_name(path)) != path] == []
 
 
 _PATH_PARSE = re.compile(r"location\.pathname\??\.(?:split|match)\(")
