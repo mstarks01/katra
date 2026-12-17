@@ -589,8 +589,10 @@ GROUND_TEXT_MAX_CHARS = 1000
 # affected elements. They bound an emission that is not a lane's work at all,
 # and none of them constrains what the service has actually produced.
 #
-# Every one below the first bounds a *nested* array and is carried by the field,
-# so the model is asked for the shape the service accepts.
+# Each of the last four bounds a *nested* array of a lane proposal and is
+# carried by the field, so the model is asked for the shape the service accepts.
+# :data:`MAX_GROUNDS_PER_CLAIM` bounds the grounds of a claim, which the service
+# builds and no model emits.
 # :data:`MAX_CLAIMS_PER_BATCH` bounds the root array and is carried by
 # :func:`~katra.fan_in.fan_in` instead: a root-level array of objects
 # with ``maxItems`` is a shape at least one vendor's structured output refuses

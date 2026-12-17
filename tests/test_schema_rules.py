@@ -570,7 +570,6 @@ def test_a_dropped_max_items_still_refuses_an_answer():
     }
 
 
-@pytest.mark.parametrize("schema", _node_schemas(), ids=lambda schema: schema.__name__)
 def _hides_an_enum(items: Any, definitions: Mapping[str, Any]) -> bool:
     """Whether ``items`` holds an ``enum`` behind a ``$ref``, ``anyOf`` or ``oneOf``."""
     if not isinstance(items, Mapping):
