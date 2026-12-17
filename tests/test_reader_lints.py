@@ -48,7 +48,9 @@ from tests.source_tree import (
     PYTHON,
     REPO_ROOT,
     TESTS,
+    imports,
     matching,
+    module_file,
     parse,
     source_files,
     without,
@@ -867,8 +869,8 @@ NOT_A_CLOSED_SET: dict[str, str] = {
 }
 
 
-def _literal_aliases(tree: ast.Module) -> set[str]:
-    """Each module-level name bound to a ``Literal[...]``."""
+def _bound_literals(tree: ast.Module) -> set[str]:
+    """Each module-level name that ``tree`` binds to a ``Literal[...]``."""
     return {
         target.id
         for node in tree.body
@@ -879,6 +881,26 @@ def _literal_aliases(tree: ast.Module) -> set[str]:
         for target in node.targets
         if isinstance(target, ast.Name)
     }
+
+
+def _source_module(dotted: str) -> Path | None:
+    """The file of the module ``dotted`` in this tree, or ``None``."""
+    roots = (REPO_ROOT / "src", REPO_ROOT)
+    found = (module_file(dotted, root) for root in roots if dotted)
+    return next((path for path in found if path is not None), None)
+
+
+def _literal_aliases(tree: ast.Module) -> set[str]:
+    """Each name of ``tree`` that stands for a ``Literal[...]``: a module-level
+    binding, or a name that an import brings in from a module of this tree
+    that binds it so. The scan reads the source module and never imports it."""
+    imported = set()
+    for name, target in imports(tree).items():
+        module, _, bound = target.rpartition(".")
+        source = _source_module(module)
+        if source is not None and bound in _bound_literals(parse(source)):
+            imported.add(name)
+    return _bound_literals(tree) | imported
 
 
 def _word_choices(tree: ast.Module) -> list[tuple[int, str]]:
@@ -954,6 +976,30 @@ def test_the_word_choice_scan_finds_one_when_there_is_one():
     )
 
     assert _word_choices(ast.parse(probe)) == [(5, "payload")]
+
+
+def test_the_word_choice_scan_reads_an_imported_literal_alias():
+    """A function typed with a ``Literal`` alias that an import brings in
+    returns a typed choice. The scan reads the source module of the alias."""
+    probe = (
+        "from katra.vendor_access import AccessResult\n"
+        "def result(found) -> AccessResult:\n"
+        '    return "works" if found else "other"\n'
+    )
+
+    assert _word_choices(ast.parse(probe)) == []
+
+
+def test_the_word_choice_scan_flags_an_imported_name_that_is_no_literal():
+    """An imported name that its source module does not bind to a
+    ``Literal[...]`` types no choice."""
+    probe = (
+        "from katra.vendors import CredentialMode\n"
+        "def mode(found) -> CredentialMode:\n"
+        '    return "iam" if found else "api_key"\n'
+    )
+
+    assert _word_choices(ast.parse(probe)) == [(3, "mode")]
 
 
 def _client_script_loads() -> list[tuple[str, list[str]]]:

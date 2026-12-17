@@ -371,9 +371,7 @@ class DeploymentSettings:
         cell = self._cell
         loaded = cell.startup.loaded
         if loaded is None:
-            if cell.shape() == "no_vendor":
-                return "no_settings"
-            return "not_loaded"
+            return "no_settings" if cell.shape() == "no_vendor" else "not_loaded"
         mode: CredentialMode | None = None
         with suppress(ValueError):
             mode = loaded.config.credential_mode(vendor)
