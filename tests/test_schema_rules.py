@@ -298,7 +298,7 @@ def test_openrouter_gpt_wire_does_not_change():
 
 
 #: The keywords that the schema rule of the Gemini family drops.
-GEMINI_DROPPED = {"pattern", "default", "title"}
+GEMINI_DROPPED = {"pattern", "default", "title", "maxItems"}
 
 #: A Gemini in the spelling of each vendor that serves Gemini.
 GEMINI_ON: dict[VendorName, str] = {
@@ -481,5 +481,48 @@ def test_a_dropped_pattern_still_refuses_an_answer():
         validate_schema(EmittedSystemModel, json.dumps(bad))
 
     assert ("external_entities", 0, "id") in {
+        error["loc"] for error in refused.value.errors()
+    }
+
+
+def _max_items(schema: Any) -> list[int]:
+    """Each ``maxItems`` value in a JSON schema, or each list ``max_length``
+    in a pydantic core schema."""
+    found: list[int] = []
+    if isinstance(schema, Mapping):
+        for key, value in schema.items():
+            is_bound = key == "maxItems" or (
+                key == "max_length" and schema.get("type") == "list"
+            )
+            if is_bound and isinstance(value, int):
+                found.append(value)
+            else:
+                found += _max_items(value)
+    elif isinstance(schema, list | tuple):
+        for item in schema:
+            found += _max_items(item)
+    return found
+
+
+@pytest.mark.parametrize("schema", _node_schemas(), ids=lambda schema: schema.__name__)
+def test_the_validator_holds_each_max_items_that_the_rule_drops(schema):
+    """Each ``maxItems`` in a node schema is also a pydantic list bound."""
+    sent = set(_max_items(schema.model_json_schema()))
+
+    assert sent <= set(_max_items(schema.__pydantic_core_schema__))
+
+
+def test_a_dropped_max_items_still_refuses_an_answer():
+    """An ``assets`` list over its bound fails the validation that the node runs."""
+    from katra.system_model import CORE_ASSET_TAGS
+
+    tag = min(CORE_ASSET_TAGS)
+    over = [tag] * (len(CORE_ASSET_TAGS) * 4 + 1)
+    bad = {"external_entities": [{"id": "user", "name": "User", "assets": over}]}
+
+    with pytest.raises(ValidationError) as refused:
+        validate_schema(EmittedSystemModel, json.dumps(bad))
+
+    assert ("external_entities", 0, "assets") in {
         error["loc"] for error in refused.value.errors()
     }

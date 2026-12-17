@@ -88,9 +88,11 @@ RefusalShape = Literal["stop-details", "none"]
 #: length, range and count bounds that Claude's constrained decoding refuses
 #: into each field's ``description``, so the model still reads them and the
 #: provider does not refuse the request. ``keywords_dropped`` removes each
-#: ``pattern``, ``default`` and ``title`` keyword, which the Gemini family's
-#: native schema does not take as a constraint. The pydantic validators apply
-#: every bound, pattern and default when the response arrives, on each rule.
+#: ``pattern``, ``default``, ``title`` and ``maxItems`` keyword, which the
+#: Gemini family's native schema does not take as a constraint. Vertex AI
+#: refuses a ``maxItems`` on an array of ``enum`` items with a 400 error. The
+#: pydantic validators apply every bound, pattern and default when the response
+#: arrives, on each rule.
 SchemaRule = Literal["as_built", "bounds_described", "keywords_dropped"]
 
 #: The company that made a model, as a **Source Vendor**. It is not the vendor

@@ -506,7 +506,7 @@ def image_models(name: VendorName, *, read_list: bool) -> tuple[str, ...]:
 
 
 #: A keyword that the ``keywords_dropped`` rule removes.
-DroppedKeyword = Literal["pattern", "default", "title"]
+DroppedKeyword = Literal["pattern", "default", "title", "maxItems"]
 _DROPPED_KEYWORDS: frozenset[DroppedKeyword] = frozenset(get_args(DroppedKeyword))
 
 #: A keyword whose value maps a name to a schema. Each name is data, so a
