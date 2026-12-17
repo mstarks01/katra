@@ -421,16 +421,24 @@ def test_the_vertex_extract_body_holds_no_dropped_keyword(monkeypatch):
 
 
 def test_a_gemini_keeps_max_items_on_an_array_without_an_enum(monkeypatch):
-    """The ``grounds`` cap of a lane claim reaches Vertex Gemini."""
-    from katra.claims import MAX_GROUNDS_PER_CLAIM
+    """Each ``maxItems`` of a lane schema reaches Vertex Gemini unchanged.
 
+    No array of the lane schema holds ``enum`` items, so the rule drops none.
+    """
     schema = schemas_for("stride").lane_proposals("spoofing")
+    built = [
+        node["maxItems"]
+        for node in _nodes(schema.model_json_schema())
+        if "maxItems" in node and "enum" not in node.get("items", {})
+    ]
+    assert built, "the lane schema holds no maxItems"
 
     wire = _vertex_wire(monkeypatch, schema, "global", answer='{"claims": []}')
 
-    sent = _wire_schema(wire)
-    bounds = [node["maxItems"] for node in _nodes(sent) if "maxItems" in node]
-    assert MAX_GROUNDS_PER_CLAIM in bounds
+    sent = [
+        node["maxItems"] for node in _nodes(_wire_schema(wire)) if "maxItems" in node
+    ]
+    assert sorted(sent) == sorted(built)
 
 
 def test_a_property_named_like_a_dropped_keyword_stays():
@@ -563,17 +571,38 @@ def test_a_dropped_max_items_still_refuses_an_answer():
 
 
 @pytest.mark.parametrize("schema", _node_schemas(), ids=lambda schema: schema.__name__)
-def test_no_bounded_array_reaches_its_enum_through_a_ref(schema):
-    """The rule reads an ``enum`` on ``items`` itself, so none sits behind a ``$ref``."""
+def _hides_an_enum(items: Any, definitions: Mapping[str, Any]) -> bool:
+    """Whether ``items`` holds an ``enum`` behind a ``$ref``, ``anyOf`` or ``oneOf``."""
+    if not isinstance(items, Mapping):
+        return False
+    target = definitions.get(items.get("$ref", "").rsplit("/")[-1], {})
+    members = [*items.get("anyOf", []), *items.get("oneOf", [])]
+    return "enum" in target or any(
+        "enum" in member or _hides_an_enum(member, definitions) for member in members
+    )
+
+
+def test_a_hidden_enum_is_found():
+    """Without this, the test below would pass on nothing."""
+    definitions = {"Tag": {"enum": ["a"]}}
+
+    assert _hides_an_enum({"$ref": "#/$defs/Tag"}, definitions)
+    assert _hides_an_enum({"anyOf": [{"enum": ["a"]}, {"type": "null"}]}, {})
+    assert _hides_an_enum({"oneOf": [{"$ref": "#/$defs/Tag"}]}, definitions)
+    assert not _hides_an_enum({"enum": ["a"]}, definitions)
+
+
+@pytest.mark.parametrize("schema", _node_schemas(), ids=lambda schema: schema.__name__)
+def test_no_bounded_array_hides_its_enum_from_the_rule(schema):
+    """The rule reads an ``enum`` on ``items`` itself. So no bounded array
+    holds its ``enum`` behind a ``$ref``, an ``anyOf`` or a ``oneOf``."""
     built = schema.model_json_schema()
     definitions = built.get("$defs", {})
 
-    behind_refs = [
+    hidden = [
         node["maxItems"]
         for node in _nodes(built)
-        if "maxItems" in node
-        and "enum"
-        in definitions.get(node.get("items", {}).get("$ref", "").rsplit("/")[-1], {})
+        if "maxItems" in node and _hides_an_enum(node.get("items"), definitions)
     ]
 
-    assert behind_refs == []
+    assert hidden == []
