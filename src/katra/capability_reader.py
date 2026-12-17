@@ -12,9 +12,12 @@ silent about most of what an application lacks, and a "no" from one choice
 already costs the owner little (ADR 0084). A wrong "present" makes a
 requirement apply that does not; it cannot rule one out.
 
+**A row names a key of the table.** The schema check refuses any other key, so
+the node asks the model again.
+
 **A row carries its words, or it is dropped.** Code keeps a row only where its
-key is in the table and its quote is in the submitted source its label names,
-under the validity gate's own matcher. Where that source does not hold the
+quote is in the submitted source its label names, under the validity gate's own
+matcher. Where that source does not hold the
 quote, the one submitted source that does is the label
 (:func:`~katra.grounding.holding_label`); where several or none do, the row is
 dropped. The answers source is not one of them: an answer writes its own capability
@@ -31,8 +34,9 @@ for capabilities lost element identity (ADR 0051).
 from __future__ import annotations
 
 from collections.abc import Mapping
+from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
 from katra.capabilities import CAPABILITIES, parse_capability_key
 from katra.grounding import holding_label, normalize, verify_normalized
@@ -45,12 +49,24 @@ from katra.system_model import (
 )
 
 
+def _table_key(name: str) -> str:
+    """``name``, where it is a key of the capability table.
+
+    The ``keywords_dropped`` rule removes the ``enum`` of the schema for a
+    Gemini model, so this check holds the model to the table. It runs on each
+    vendor row. The error names no key, so a re-ask does not repeat the answer.
+    """
+    if parse_capability_key(name) is None:
+        raise ValueError("the key is not in the capability table")
+    return name
+
+
 class CapabilityRow(BaseModel):
     """One capability the sources state, and the words that state it."""
 
     model_config = ConfigDict(extra="forbid")
 
-    capability: str = Field(
+    capability: Annotated[str, AfterValidator(_table_key)] = Field(
         min_length=1,
         max_length=60,
         json_schema_extra={"enum": [*sorted(CAPABILITIES)]},
@@ -89,8 +105,7 @@ def with_stated_capabilities(
     """The model with each checked row of ``reading`` written as present.
 
     **The one writer of a capability the sources state.** A row is dropped
-    where its key is not in the table, a statement already names its
-    capability, or its label's source does not hold its quote and no single
+    where a statement already names its capability, or its label's source does not hold its quote and no single
     other submitted source does. Where exactly one does, that source is the
     label (:func:`~katra.grounding.holding_label`).
     """
@@ -102,7 +117,7 @@ def with_stated_capabilities(
     }
     updated = model.model_copy(deep=True)
     for row in reading.capabilities:
-        if parse_capability_key(row.capability) is None or row.capability in named:
+        if row.capability in named:
             continue
         label = canonical(row.source_label, list(folded))
         if not (label and verify_normalized(row.quote, folded[label])):

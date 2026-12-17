@@ -519,13 +519,21 @@ LiteralKeyword = Literal["enum", "const", "examples", "required"]
 _LITERAL_KEYWORDS: frozenset[LiteralKeyword] = frozenset(get_args(LiteralKeyword))
 
 
+#: The most values that the ``keywords_dropped`` rule leaves in one ``enum``.
+#: Google publishes no limit. A measurement on Vertex AI gives a 400 error for
+#: an ``enum`` of 128 values and a 200 for one of 120, so the limit sits below
+#: that pass.
+MAX_GEMINI_ENUM_VALUES = 100
+
+
 def _keywords_dropped(schema: Any) -> Any:
     """``schema`` with each keyword in :data:`_DROPPED_KEYWORDS` removed, at
     each depth. A property name and a literal value do not change.
 
     ``maxItems`` goes only from an array whose ``items`` holds an ``enum``.
     Vertex AI refuses that pair with a 400 error, and Gemini applies each other
-    ``maxItems``.
+    ``maxItems``. An ``enum`` of more than :data:`MAX_GEMINI_ENUM_VALUES` values
+    goes, and its field stays a plain string.
     """
     if isinstance(schema, list):
         return [_keywords_dropped(item) for item in schema]
@@ -533,9 +541,14 @@ def _keywords_dropped(schema: Any) -> Any:
         return schema
     items = schema.get("items")
     enum_items = isinstance(items, Mapping) and "enum" in items
+    large_enum = len(schema.get("enum", ())) > MAX_GEMINI_ENUM_VALUES
     kept: dict[str, Any] = {}
     for key, value in schema.items():
-        if key in _DROPPED_KEYWORDS or (key == "maxItems" and enum_items):
+        if (
+            key in _DROPPED_KEYWORDS
+            or (key == "maxItems" and enum_items)
+            or (key == "enum" and large_enum)
+        ):
             continue
         if key in _LITERAL_KEYWORDS:
             kept[key] = value
