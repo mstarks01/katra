@@ -99,8 +99,10 @@ argument." and names no field.
 **Cause.** Google documents that a complex response schema fails with this
 error. The service removes the `pattern`, `default` and `title` keywords from
 the schema of each node for a Gemini model on the `vertex`, `gemini` and
-`openrouter` rows. The validation of each node still applies each pattern and
-each default when the answer arrives.
+`openrouter` rows. It also removes `maxItems` from each array whose items are
+an `enum`, because Vertex AI refuses that pair. Each other `maxItems` stays.
+The validation of each node still applies each pattern, each default and each
+length bound when the answer arrives.
 
 **Next step.** Read the `katra.retry` line for the node and the model. Check
 that the model name is correct and that the location serves the model. Use the

@@ -326,14 +326,14 @@ def _keywords(schema: Any) -> set[str]:
     return found
 
 
-def _gemini_answer(request: httpx.Request) -> httpx.Response:
-    """A Gemini answer of one empty JSON object, to each request."""
+def _gemini_answer(text: str) -> httpx.Response:
+    """A Gemini answer whose one part is ``text``."""
     return httpx.Response(
         200,
         json={
             "candidates": [
                 {
-                    "content": {"role": "model", "parts": [{"text": "{}"}]},
+                    "content": {"role": "model", "parts": [{"text": text}]},
                     "finishReason": "STOP",
                 }
             ],
@@ -344,9 +344,15 @@ def _gemini_answer(request: httpx.Request) -> httpx.Response:
 
 
 def _vertex_wire(
-    monkeypatch: pytest.MonkeyPatch, schema: type[BaseModel], location: str
+    monkeypatch: pytest.MonkeyPatch,
+    schema: type[BaseModel],
+    location: str,
+    answer: str = "{}",
 ) -> httpx.Request:
     """The request that the base tier of ``vertex`` sends for ``schema``.
+
+    The transport gives ``answer`` as the text of the reply. It must be valid
+    for ``schema``, or the node asks again.
 
     The transport answers each request in the process, and the token is a
     fake one, so no request leaves the machine.
@@ -368,7 +374,7 @@ def _vertex_wire(
 
     def handle(request: httpx.Request) -> httpx.Response:
         sent.append(request)
-        return _gemini_answer(request)
+        return _gemini_answer(answer)
 
     inject_transport(adapter, "vertex", handle)
     request = LlmRequest(
@@ -383,20 +389,56 @@ def _vertex_wire(
     return only
 
 
+def _enum_array_bounds(schema: Any) -> list[int]:
+    """Each ``maxItems`` on an array whose ``items`` holds an ``enum``."""
+    return [
+        node["maxItems"]
+        for node in _nodes(schema)
+        if "maxItems" in node and "enum" in node.get("items", {})
+    ]
+
+
+def _wire_schema(wire: httpx.Request) -> Any:
+    return json.loads(wire.content)["generationConfig"]["response_json_schema"]
+
+
 def test_the_vertex_extract_body_holds_no_dropped_keyword(monkeypatch):
     """The extract schema reaches Vertex Gemini without a dropped keyword.
 
     The body is the one the pinned litellm puts on the wire, so the check
-    reads what Google receives.
+    reads what Google receives. The five ``assets`` arrays lose ``maxItems``.
     """
     schema = EmittedSystemModel
-    assert _keywords(schema.model_json_schema()) & GEMINI_DROPPED == GEMINI_DROPPED
+    built = schema.model_json_schema()
+    assert _keywords(built) & GEMINI_DROPPED == GEMINI_DROPPED
+    assert len(_enum_array_bounds(built)) == 5
 
-    wire = _vertex_wire(monkeypatch, schema, "global")
+    sent = _wire_schema(_vertex_wire(monkeypatch, schema, "global"))
 
-    sent = json.loads(wire.content)["generationConfig"]["response_json_schema"]
     assert _keywords(sent) & GEMINI_DROPPED == set()
+    assert _enum_array_bounds(sent) == []
     assert "$defs" in sent
+
+
+def test_a_gemini_keeps_max_items_on_an_array_without_an_enum(monkeypatch):
+    """Each ``maxItems`` of a lane schema reaches Vertex Gemini unchanged.
+
+    No array of the lane schema holds ``enum`` items, so the rule drops none.
+    """
+    schema = schemas_for("stride").lane_proposals("spoofing")
+    built = [
+        node["maxItems"]
+        for node in _nodes(schema.model_json_schema())
+        if "maxItems" in node and "enum" not in node.get("items", {})
+    ]
+    assert built, "the lane schema holds no maxItems"
+
+    wire = _vertex_wire(monkeypatch, schema, "global", answer='{"claims": []}')
+
+    sent = [
+        node["maxItems"] for node in _nodes(_wire_schema(wire)) if "maxItems" in node
+    ]
+    assert sorted(sent) == sorted(built)
 
 
 def test_a_property_named_like_a_dropped_keyword_stays():
@@ -483,3 +525,83 @@ def test_a_dropped_pattern_still_refuses_an_answer():
     assert ("external_entities", 0, "id") in {
         error["loc"] for error in refused.value.errors()
     }
+
+
+def _max_items(schema: Any) -> list[int]:
+    """Each ``maxItems`` value in a JSON schema, or each list ``max_length``
+    in a pydantic core schema."""
+    found: list[int] = []
+    if isinstance(schema, Mapping):
+        for key, value in schema.items():
+            is_bound = key == "maxItems" or (
+                key == "max_length" and schema.get("type") == "list"
+            )
+            if is_bound and isinstance(value, int):
+                found.append(value)
+            else:
+                found += _max_items(value)
+    elif isinstance(schema, list | tuple):
+        for item in schema:
+            found += _max_items(item)
+    return found
+
+
+@pytest.mark.parametrize("schema", _node_schemas(), ids=lambda schema: schema.__name__)
+def test_the_validator_holds_each_max_items_that_the_rule_drops(schema):
+    """Each ``maxItems`` in a node schema is also a pydantic list bound."""
+    sent = set(_max_items(schema.model_json_schema()))
+
+    assert sent <= set(_max_items(schema.__pydantic_core_schema__))
+
+
+def test_a_dropped_max_items_still_refuses_an_answer():
+    """An ``assets`` list over its bound fails the validation that the node runs."""
+    from katra.system_model import CORE_ASSET_TAGS
+
+    tag = min(CORE_ASSET_TAGS)
+    over = [tag] * (len(CORE_ASSET_TAGS) * 4 + 1)
+    bad = {"external_entities": [{"id": "user", "name": "User", "assets": over}]}
+
+    with pytest.raises(ValidationError) as refused:
+        validate_schema(EmittedSystemModel, json.dumps(bad))
+
+    assert ("external_entities", 0, "assets") in {
+        error["loc"] for error in refused.value.errors()
+    }
+
+
+def _hides_an_enum(items: Any, definitions: Mapping[str, Any]) -> bool:
+    """Whether ``items`` holds an ``enum`` behind a ``$ref``, ``anyOf`` or ``oneOf``."""
+    if not isinstance(items, Mapping):
+        return False
+    target = definitions.get(items.get("$ref", "").rsplit("/")[-1], {})
+    members = [*items.get("anyOf", []), *items.get("oneOf", [])]
+    return "enum" in target or any(
+        "enum" in member or _hides_an_enum(member, definitions) for member in members
+    )
+
+
+def test_a_hidden_enum_is_found():
+    """Without this, the test below would pass on nothing."""
+    definitions = {"Tag": {"enum": ["a"]}}
+
+    assert _hides_an_enum({"$ref": "#/$defs/Tag"}, definitions)
+    assert _hides_an_enum({"anyOf": [{"enum": ["a"]}, {"type": "null"}]}, {})
+    assert _hides_an_enum({"oneOf": [{"$ref": "#/$defs/Tag"}]}, definitions)
+    assert not _hides_an_enum({"enum": ["a"]}, definitions)
+
+
+@pytest.mark.parametrize("schema", _node_schemas(), ids=lambda schema: schema.__name__)
+def test_no_bounded_array_hides_its_enum_from_the_rule(schema):
+    """The rule reads an ``enum`` on ``items`` itself. So no bounded array
+    holds its ``enum`` behind a ``$ref``, an ``anyOf`` or a ``oneOf``."""
+    built = schema.model_json_schema()
+    definitions = built.get("$defs", {})
+
+    hidden = [
+        node["maxItems"]
+        for node in _nodes(built)
+        if "maxItems" in node and _hides_an_enum(node.get("items"), definitions)
+    ]
+
+    assert hidden == []

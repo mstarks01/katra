@@ -89,7 +89,9 @@ RefusalShape = Literal["stop-details", "none"]
 #: into each field's ``description``, so the model still reads them and the
 #: provider does not refuse the request. ``keywords_dropped`` removes each
 #: ``pattern``, ``default`` and ``title`` keyword, which the Gemini family's
-#: native schema does not take as a constraint. The pydantic validators apply
+#: native schema does not take as a constraint. It also removes ``maxItems``
+#: from an array of ``enum`` items: Gemini applies ``maxItems``, but Vertex AI
+#: refuses it on that array with a 400 error. The pydantic validators apply
 #: every bound, pattern and default when the response arrives, on each rule.
 SchemaRule = Literal["as_built", "bounds_described", "keywords_dropped"]
 
