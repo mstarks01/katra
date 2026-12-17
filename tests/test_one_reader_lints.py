@@ -1769,9 +1769,11 @@ def test_a_dotted_module_name_reaches_its_file_through_module_file():
 
 def test_each_source_file_is_the_file_of_its_module_name():
     """``source_file`` and ``module_name`` state the place of a module in two
-    directions, so each one gives back what the other takes. A script under
-    ``.github/scripts`` runs by its path, and no import names it."""
-    paths = source_files(*(root for root in PYTHON if root != ".github/scripts"))
+    directions, so each one gives back what the other takes."""
+    paths = without(
+        source_files(*PYTHON),
+        {".github/scripts": "a script here runs by its path, and no import names it"},
+    )
 
     assert [path for path in paths if source_file(module_name(path)) != path] == []
 
