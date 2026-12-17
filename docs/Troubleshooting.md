@@ -39,6 +39,10 @@ jq -rR '(fromjson? | "\(.time) \(.severity) \(.logger // "audit"): \(.message)")
 The command keeps each line that is not JSON as it is. Send the server output
 into it, for example `uv run python webapp/main.py 2>&1 | jq -rR '...'`.
 
+The Google warning "No project ID could be determined" is not a fault: the
+service reads the Vertex project from its own setting, never from the Google
+login. The log configuration of the service does not write that warning.
+
 Each model call writes one `katra.retry` line for each attempt. The line names
 the node, the binding, the vendor, the model and the endpoint host. Then it
 gives the attempt number and the times of the attempt.

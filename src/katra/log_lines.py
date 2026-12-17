@@ -136,5 +136,9 @@ LOG_CONFIG = {
         "katra": {"level": "INFO"},
         "webapp": {"level": "INFO"},
         "uvicorn": {"level": "INFO"},
+        # google.auth.default() warns when the login carries no project. The
+        # service reads the Vertex project from its own setting and never from
+        # the login, so that warning points to the wrong setting.
+        "google.auth._default": {"level": "ERROR"},
     },
 }

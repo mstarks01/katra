@@ -269,3 +269,33 @@ def test_a_new_revision_changes_the_name_of_the_next_v1_line(
 
     lines = [line for line in log_lines() if line.get("logger") == "katra.test"]
     assert [line["service"] for line in lines] == ["Acme Security", "Other Name"]
+
+
+def test_an_adc_login_with_no_project_writes_no_warning(
+    log_lines, tmp_path, monkeypatch
+):
+    """``google.auth.default()`` with a login that carries no project writes no
+    WARNING line. The service reads the Vertex project from its own setting,
+    never from the login."""
+    import google.auth
+
+    login = tmp_path / "application_default_credentials.json"
+    login.write_text(
+        json.dumps(
+            {
+                "type": "authorized_user",
+                "client_id": "a-client",
+                "client_secret": "a-secret",
+                "refresh_token": "a-token",
+            }
+        )
+    )
+    monkeypatch.setenv("GOOGLE_APPLICATION_CREDENTIALS", str(login))
+    monkeypatch.setenv("CLOUDSDK_CONFIG", str(tmp_path / "gcloud"))
+    for name in ("GOOGLE_CLOUD_PROJECT", "GCLOUD_PROJECT", "CLOUDSDK_CORE_PROJECT"):
+        monkeypatch.delenv(name, raising=False)
+
+    _, project = google.auth.default()
+
+    assert project is None
+    assert [line for line in log_lines() if line["severity"] == "WARNING"] == []
