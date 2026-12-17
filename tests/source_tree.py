@@ -208,6 +208,15 @@ def module_name(path: Path) -> str:
     return ".".join(parts)
 
 
+def source_file(dotted: str) -> Path | None:
+    """The source file of the module ``dotted`` in this repository, under
+    ``src/`` or the repository root, or ``None``. It is the inverse of
+    :func:`module_name`."""
+    roots = (REPO_ROOT / "src", REPO_ROOT)
+    found = (module_file(dotted, root) for root in roots if dotted)
+    return next((path for path in found if path is not None), None)
+
+
 #: The statements that define a name.
 DEFINITIONS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
 
