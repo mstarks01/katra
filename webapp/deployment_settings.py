@@ -365,8 +365,9 @@ class DeploymentSettings:
         Deployment that the cell holds now: the saved settings, never the
         unsaved changes of a page (:func:`~katra.vendor_access.check_access`).
         The mode is ``None`` where the saved settings declare none. The test
-        does not run where no tiers loaded: a new install has no saved
-        settings, and each other cell shows the error banner of the page."""
+        does not run where no tiers loaded: a new install names no vendor and
+        model for each tier, and each other cell holds a config that did not
+        load."""
         cell = self._cell
         loaded = cell.startup.loaded
         if loaded is None:

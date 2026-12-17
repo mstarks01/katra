@@ -421,7 +421,8 @@ ACCESS_WORDS: dict[AccessResult, AccessWords] = {
         "Save them, then test.",
     ),
     "no_settings": AccessWords(
-        "No settings are saved yet, so the test has nothing to read.",
+        "No vendor and model are saved for each tier yet, so the test has nothing"
+        " to read.",
         "Click Check and save, then test the access.",
     ),
     "not_loaded": AccessWords(

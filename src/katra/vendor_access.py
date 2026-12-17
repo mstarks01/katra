@@ -40,11 +40,12 @@ logger = logging.getLogger(__name__)
 #: key, accepted the key but gave it no access, could not be reached, did not
 #: answer in time, or answered with another status; offline mode or a retired
 #: setting refused the call; the saved credential mode of the vendor has no
-#: access call; the saved settings hold no credentials for it; no settings are
-#: saved yet; or the saved settings did not load. In the ``iam`` mode: the login chain found no
-#: credentials, the login expired or the vendor refused it, the vendor refused
-#: the permission, the saved project, location or region does not exist for
-#: the vendor, or the login library did not load.
+#: access call; the saved settings hold no credentials for it; no vendor and
+#: model are saved for each tier yet; or the saved settings did not load. In
+#: the ``iam`` mode: the login chain found no credentials, the login expired or
+#: the vendor refused it, the vendor refused the permission, the saved project,
+#: location or region does not exist for the vendor, or the login library did
+#: not load.
 AccessResult = Literal[
     "works",
     "key_not_accepted",
