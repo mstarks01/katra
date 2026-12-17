@@ -506,7 +506,7 @@ def image_models(name: VendorName, *, read_list: bool) -> tuple[str, ...]:
 
 
 #: A keyword that the ``keywords_dropped`` rule removes.
-DroppedKeyword = Literal["pattern", "default", "title", "maxItems"]
+DroppedKeyword = Literal["pattern", "default", "title"]
 _DROPPED_KEYWORDS: frozenset[DroppedKeyword] = frozenset(get_args(DroppedKeyword))
 
 #: A keyword whose value maps a name to a schema. Each name is data, so a
@@ -521,14 +521,21 @@ _LITERAL_KEYWORDS: frozenset[LiteralKeyword] = frozenset(get_args(LiteralKeyword
 
 def _keywords_dropped(schema: Any) -> Any:
     """``schema`` with each keyword in :data:`_DROPPED_KEYWORDS` removed, at
-    each depth. A property name and a literal value do not change."""
+    each depth. A property name and a literal value do not change.
+
+    ``maxItems`` goes only from an array whose ``items`` holds an ``enum``.
+    Vertex AI refuses that pair with a 400 error, and Gemini applies each other
+    ``maxItems``.
+    """
     if isinstance(schema, list):
         return [_keywords_dropped(item) for item in schema]
     if not isinstance(schema, Mapping):
         return schema
+    items = schema.get("items")
+    enum_items = isinstance(items, Mapping) and "enum" in items
     kept: dict[str, Any] = {}
     for key, value in schema.items():
-        if key in _DROPPED_KEYWORDS:
+        if key in _DROPPED_KEYWORDS or (key == "maxItems" and enum_items):
             continue
         if key in _LITERAL_KEYWORDS:
             kept[key] = value

@@ -298,7 +298,7 @@ def test_openrouter_gpt_wire_does_not_change():
 
 
 #: The keywords that the schema rule of the Gemini family drops.
-GEMINI_DROPPED = {"pattern", "default", "title", "maxItems"}
+GEMINI_DROPPED = {"pattern", "default", "title"}
 
 #: A Gemini in the spelling of each vendor that serves Gemini.
 GEMINI_ON: dict[VendorName, str] = {
@@ -326,14 +326,14 @@ def _keywords(schema: Any) -> set[str]:
     return found
 
 
-def _gemini_answer(request: httpx.Request) -> httpx.Response:
-    """A Gemini answer of one empty JSON object, to each request."""
+def _gemini_answer(text: str) -> httpx.Response:
+    """A Gemini answer whose one part is ``text``."""
     return httpx.Response(
         200,
         json={
             "candidates": [
                 {
-                    "content": {"role": "model", "parts": [{"text": "{}"}]},
+                    "content": {"role": "model", "parts": [{"text": text}]},
                     "finishReason": "STOP",
                 }
             ],
@@ -344,9 +344,15 @@ def _gemini_answer(request: httpx.Request) -> httpx.Response:
 
 
 def _vertex_wire(
-    monkeypatch: pytest.MonkeyPatch, schema: type[BaseModel], location: str
+    monkeypatch: pytest.MonkeyPatch,
+    schema: type[BaseModel],
+    location: str,
+    answer: str = "{}",
 ) -> httpx.Request:
     """The request that the base tier of ``vertex`` sends for ``schema``.
+
+    The transport gives ``answer`` as the text of the reply. It must be valid
+    for ``schema``, or the node asks again.
 
     The transport answers each request in the process, and the token is a
     fake one, so no request leaves the machine.
@@ -368,7 +374,7 @@ def _vertex_wire(
 
     def handle(request: httpx.Request) -> httpx.Response:
         sent.append(request)
-        return _gemini_answer(request)
+        return _gemini_answer(answer)
 
     inject_transport(adapter, "vertex", handle)
     request = LlmRequest(
@@ -383,20 +389,48 @@ def _vertex_wire(
     return only
 
 
+def _enum_array_bounds(schema: Any) -> list[int]:
+    """Each ``maxItems`` on an array whose ``items`` holds an ``enum``."""
+    return [
+        node["maxItems"]
+        for node in _nodes(schema)
+        if "maxItems" in node and "enum" in node.get("items", {})
+    ]
+
+
+def _wire_schema(wire: httpx.Request) -> Any:
+    return json.loads(wire.content)["generationConfig"]["response_json_schema"]
+
+
 def test_the_vertex_extract_body_holds_no_dropped_keyword(monkeypatch):
     """The extract schema reaches Vertex Gemini without a dropped keyword.
 
     The body is the one the pinned litellm puts on the wire, so the check
-    reads what Google receives.
+    reads what Google receives. The five ``assets`` arrays lose ``maxItems``.
     """
     schema = EmittedSystemModel
-    assert _keywords(schema.model_json_schema()) & GEMINI_DROPPED == GEMINI_DROPPED
+    built = schema.model_json_schema()
+    assert _keywords(built) & GEMINI_DROPPED == GEMINI_DROPPED
+    assert len(_enum_array_bounds(built)) == 5
 
-    wire = _vertex_wire(monkeypatch, schema, "global")
+    sent = _wire_schema(_vertex_wire(monkeypatch, schema, "global"))
 
-    sent = json.loads(wire.content)["generationConfig"]["response_json_schema"]
     assert _keywords(sent) & GEMINI_DROPPED == set()
+    assert _enum_array_bounds(sent) == []
     assert "$defs" in sent
+
+
+def test_a_gemini_keeps_max_items_on_an_array_without_an_enum(monkeypatch):
+    """The ``grounds`` cap of a lane claim reaches Vertex Gemini."""
+    from katra.claims import MAX_GROUNDS_PER_CLAIM
+
+    schema = schemas_for("stride").lane_proposals("spoofing")
+
+    wire = _vertex_wire(monkeypatch, schema, "global", answer='{"claims": []}')
+
+    sent = _wire_schema(wire)
+    bounds = [node["maxItems"] for node in _nodes(sent) if "maxItems" in node]
+    assert MAX_GROUNDS_PER_CLAIM in bounds
 
 
 def test_a_property_named_like_a_dropped_keyword_stays():
@@ -526,3 +560,20 @@ def test_a_dropped_max_items_still_refuses_an_answer():
     assert ("external_entities", 0, "assets") in {
         error["loc"] for error in refused.value.errors()
     }
+
+
+@pytest.mark.parametrize("schema", _node_schemas(), ids=lambda schema: schema.__name__)
+def test_no_bounded_array_reaches_its_enum_through_a_ref(schema):
+    """The rule reads an ``enum`` on ``items`` itself, so none sits behind a ``$ref``."""
+    built = schema.model_json_schema()
+    definitions = built.get("$defs", {})
+
+    behind_refs = [
+        node["maxItems"]
+        for node in _nodes(built)
+        if "maxItems" in node
+        and "enum"
+        in definitions.get(node.get("items", {}).get("$ref", "").rsplit("/")[-1], {})
+    ]
+
+    assert behind_refs == []
