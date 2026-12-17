@@ -75,10 +75,14 @@ const workspace = (() => {
       link.href = "/report/" + encodeURIComponent(report.run);
       el("report-list").append(link);
     });
-    // A failed analysis makes no report, so its panel shows the failure in
-    // the style of the form's problem line. A failure that the service names
-    // comes with its own next step.
-    if (!data.reports.length && data.status === "failed") el("report-list").append(h("div", { class: "problem" }, data.failure ?? "The analysis failed. Open an earlier paused run to retry, or start a new analysis."));
+    // A failed or stopped analysis makes no report, so its panel shows how it
+    // ended in the style of the form's problem line. A failure that the
+    // service names comes with its own next step.
+    const ended = {
+      failed: data.failure ?? "The analysis failed. Open an earlier paused run to retry, or start a new analysis.",
+      stopped: "You stopped the analysis. Open an earlier paused run to retry, or start a new analysis.",
+    }[data.status];
+    if (!data.reports.length && ended) el("report-list").append(h("div", { class: "problem" }, ended));
     else if (!data.reports.length) el("report-list").append(h("p", { class: "muted" }, "Your reports will appear here after the analysis finishes."));
   };
   const fetchRun = async (id) => {
@@ -349,7 +353,6 @@ const workspace = (() => {
         location.replace("/report/" + encodeURIComponent(data.run));
       } else {
         showPanel("reports-panel");
-        if (data.status === "stopped") message("You stopped the analysis. Open an earlier paused run to retry, or start a new analysis.");
         if (data.status === "completed" && !served) message("The report of this analysis is withheld.");
       }
     } catch (error) { if (ticket === generation) message(error.message); }
