@@ -118,15 +118,16 @@ class Workspace:
         #: account at a time counts, admits and deletes (:meth:`make_room`).
         self._account_locks: defaultdict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
 
-    def start(self, deadline_seconds: float, answers: JobAnswers) -> Start:
+    def start(self, deadline_seconds: float, answers: JobAnswers, brand: str) -> Start:
         """What runs an admitted job on this process's event loop, under
-        ``deadline_seconds``. A job keeps the runner, the deadline and the job
-        operations that it got at admission, whatever the cell holds later."""
+        ``deadline_seconds``. A job keeps the runner, the deadline, the job
+        operations and the display name ``brand`` that it got at admission,
+        whatever the cell holds later."""
 
         def run(record: JobRecord, runner: PipelineRunner) -> None:
             stop = StopSignal()
             task = asyncio.create_task(
-                self._run(answers, record, runner, deadline_seconds, stop)
+                self._run(answers, record, runner, deadline_seconds, stop, brand)
             )
             # Held so the task is not garbage-collected mid-flight, and so
             # :meth:`stop` can reach it.
@@ -142,6 +143,7 @@ class Workspace:
         runner: PipelineRunner,
         deadline_seconds: float,
         stop: StopSignal,
+        brand: str,
     ) -> None:
         """Run the job, then continue it where it pauses for its Controls
         alone (ADR 0125). The continue runs in the job's own task, so a read
@@ -155,13 +157,17 @@ class Workspace:
                 stop=stop,
             )
             if record.continues_at_pause and not stop.requested:
-                await self._continue(answers, record, deadline_seconds)
+                await self._continue(answers, record, deadline_seconds, brand)
         finally:
             if self._claims is not None:
                 self._claims.wake()
 
     async def _continue(
-        self, answers: JobAnswers, record: JobRecord, deadline_seconds: float
+        self,
+        answers: JobAnswers,
+        record: JobRecord,
+        deadline_seconds: float,
+        brand: str,
     ) -> None:
         """Continue the paused job ``record`` with no own answers, and store
         the page's words for a refusal, which leaves the job paused."""
@@ -170,10 +176,10 @@ class Workspace:
                 await answers.continue_at_pause(
                     record.id,
                     record.owner_id,
-                    start=self.start(deadline_seconds, answers),
+                    start=self.start(deadline_seconds, answers, brand),
                 )
         except Exception as refusal:
-            words = refusal_message(refusal)
+            words = refusal_message(refusal, brand)
             if words is None:
                 logger.exception("job %s did not continue at its pause", record.id)
                 words = NOT_STARTED
@@ -197,7 +203,9 @@ class Workspace:
         if current is None:
             return False
         return await current.answers.claim(
-            start=self.start(current.deadline_seconds, current.answers),
+            start=self.start(
+                current.deadline_seconds, current.answers, cell.brand.name
+            ),
             yields=yields,
         )
 

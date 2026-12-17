@@ -13,8 +13,8 @@ from katra.answer_state import AlreadyResumed, SourcesOverLimit, StaleRevision
 from katra.api import JOB_REFUSAL_STATUS
 from katra.job_answers import NotAdmitted, Refused, Withheld
 from katra.job_state import NotContinuedReason, StoredRefusal
-from katra.jobs import RefusalOutcome
-from webapp.page import json_message
+from katra.jobs import RefusalOutcome, UnreadableSchema
+from webapp.page import display_name, json_message
 
 logger = logging.getLogger("webapp")
 
@@ -66,7 +66,7 @@ _ADMISSION_MESSAGES: dict[RefusalOutcome, str] = {
 
 async def _refused(status: int, request: Request, exc: Exception) -> JSONResponse:
     fields = exc.fields() if isinstance(exc, Refused) else {}
-    words = refusal_message(exc) or NOT_STARTED
+    words = refusal_message(exc, display_name(request)) or NOT_STARTED
     return JSONResponse({"message": words, **fields}, status_code=status)
 
 
@@ -98,10 +98,11 @@ def refusal_key(refusal: NotContinuedReason | None) -> dict[str, str]:
             return {}
 
 
-def refusal_message(refusal: Exception) -> str | None:
+def refusal_message(refusal: Exception, brand: str) -> str | None:
     """What the page says for a typed refusal of the job operations, or
-    ``None`` for any other exception. Each handler of these refusals and the
-    continue at a pause (ADR 0125) take the words from here."""
+    ``None`` for any other exception. Each handler of these refusals, each
+    end frame of the run stream and the continue at a pause (ADR 0125) take
+    the words from here. ``brand`` is the display name of the app."""
     if isinstance(refusal, NotAdmitted):
         # An outcome missing from the table gets no words: it is this app's
         # defect, and the server log names it.
@@ -115,13 +116,16 @@ def refusal_message(refusal: Exception) -> str | None:
         return _STALE_MESSAGE
     if isinstance(refusal, SourcesOverLimit):
         return refusal.breach.message
+    if isinstance(refusal, UnreadableSchema):
+        # The page names no schema version: the owner can only submit again.
+        return f"{brand} could not read this analysis. Submit it again."
     if isinstance(refusal, tuple(REFUSAL_STATUS)):
         return str(refusal)
     return None
 
 
 async def _not_admitted(request: Request, exc: NotAdmitted) -> JSONResponse:
-    words = refusal_message(exc)
+    words = refusal_message(exc, display_name(request))
     if words is not None:
         return json_message(409, words)
     logger.error("job was not admitted: %s", exc.admission.outcome)
@@ -130,7 +134,9 @@ async def _not_admitted(request: Request, exc: NotAdmitted) -> JSONResponse:
 
 async def _worded(status: int, request: Request, exc: Exception) -> JSONResponse:
     """The page's words for ``exc``, under ``status``."""
-    return json_message(status, refusal_message(exc) or NOT_STARTED)
+    return json_message(
+        status, refusal_message(exc, display_name(request)) or NOT_STARTED
+    )
 
 
 def add_refusal_handlers(app: FastAPI) -> None:

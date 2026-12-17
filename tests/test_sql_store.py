@@ -36,6 +36,7 @@ from katra import jobs as jobs_module
 from katra import store_backends
 from katra.answer_sets import AnswerSet, SentAnswers
 from katra.api import create_app
+from katra.brand import DEFAULT_NAME
 from katra.budgets import BudgetPolicy
 from katra.carried_renames import ElementRename
 from katra.certification import CertifyResult
@@ -44,6 +45,7 @@ from katra.job_controls import AppliedScope, ControlFact, ControlFacts
 from katra.jobs import (
     GENERIC_FAILURE_MESSAGE,
     RESTART_FAILURE_MESSAGE,
+    SCHEMA_VERSION,
     Checkpoint,
     JobFailure,
     JobRecord,
@@ -1062,6 +1064,38 @@ class TestAStoredValueThisServiceDoesNotList:
         with web_over(store, tiers) as client:
             page = client.get(f"/workspace/runs/{record.id}")
         assert page.status_code == 409, page.text
+
+    def test_the_pages_name_the_brand_and_v1_keeps_its_own_words(
+        self,
+        env,
+        tiers,  # noqa: F811
+    ):
+        """Each web page of an unreadable job says that the brand could not read
+        the analysis and asks for a new submission. The ``/v1`` problem keeps
+        the refusal's own words, with both schema versions."""
+        store = build_store(env)
+        on_the_web = completed_job(store, WEB_OWNER)
+        on_v1 = completed_job(store)
+        for record in (on_the_web, on_v1):
+            store_unlisted(database_of(env), record.id, "an issue code")
+        with web_over(store, tiers) as client:
+            pages = [
+                client.get(f"/workspace/runs/{on_the_web.id}"),
+                client.get(f"/report/{on_the_web.id}"),
+            ]
+        with TestClient(app_over(store)) as client:
+            problem = client.get(f"/v1/jobs/{on_v1.id}/report", headers=auth())
+        words = f"{DEFAULT_NAME} could not read this analysis. Submit it again."
+        assert [(page.status_code, page.json()["message"]) for page in pages] == [
+            (409, words),
+            (409, words),
+        ]
+        own_words = (
+            f"this service (schema version {SCHEMA_VERSION}) cannot read the job,"
+            f" which was stored under schema version {SCHEMA_VERSION}; submit the"
+            " job again"
+        )
+        assert (problem.status_code, problem.json()["detail"]) == (409, own_words)
 
     @pytest.mark.parametrize("case", UNLISTED_EVENTS)
     def test_events_after_raises_unreadable_and_never_repeats_the_text(self, env, case):
