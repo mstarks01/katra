@@ -5,7 +5,8 @@ production read it from the same place. ``base`` and ``strong`` carry their own
 params. A node with a model override may also carry its own block, under
 ``[nodes."<node>"]``: another vendor can need other values. A node with an
 override and no block uses its tier's block. An empty block gives the default
-of each field, and :meth:`SamplingConfig.for_binding` gives its output cap. A block for a node with no model override is refused when the
+of each field, and :meth:`SamplingConfig.for_binding` gives its output cap.
+A block for a node with no model override is refused when the
 deployment loads, by :meth:`SamplingConfig.override_problems`. The
 node-to-binding walk lives once in the tier config, and this module reuses it
 through :meth:`~katra.model_tiers.ModelTierConfig.binding_of` rather than
@@ -365,10 +366,10 @@ class SamplingConfig(BaseModel):
     #: Node key -> the block of a node with a model override. A node with an
     #: override and no entry here uses its tier's block.
     nodes: dict[str, TierSampling] = Field(default_factory=dict)
-    #: Binding -> its :func:`output_cap`, which :meth:`for_binding` gives
-    #: where the binding's block sets no ``max_output_tokens``.
+    #: Binding -> its :func:`output_cap`, for each binding whose block sets no
+    #: ``max_output_tokens``. :meth:`for_binding` gives it, and
     #: :meth:`with_output_caps` writes it.
-    output_caps: dict[str, int] = Field(default_factory=dict)
+    output_caps: dict[Binding, int] = Field(default_factory=dict)
 
     @model_validator(mode="after")
     def _check_complete(self) -> Self:
@@ -423,21 +424,26 @@ class SamplingConfig(BaseModel):
         """The resolved sampling params for one binding: the block that
         :meth:`tier_block_of` names, or the override's own block, with the
         binding's output cap where the block sets none."""
-        tier = self.tier_block_of(binding)
-        block = self.nodes[binding] if tier is None else self.for_tier(tier)
+        block = self._block_of(binding)
         cap = self.output_caps.get(binding)
-        if block.max_output_tokens is not None or cap is None:
+        if cap is None:
             return block
         return block.model_copy(update={"max_output_tokens": cap})
 
+    def _block_of(self, binding: Binding) -> TierSampling:
+        """The block of ``binding`` as the file and the overrides set it."""
+        tier = self.tier_block_of(binding)
+        return self.nodes[binding] if tier is None else self.for_tier(tier)
+
     def with_output_caps(self, ceilings: Mapping[Binding, int | None]) -> Self:
         """This config, with the :func:`output_cap` of each binding in
-        ``ceilings``, which maps a binding to its model's output ceiling, or
-        to ``None`` where the ceiling is unknown. An override takes the target
-        of its node's tier."""
+        ``ceilings`` whose block sets no ``max_output_tokens``. ``ceilings``
+        maps a binding to its model's output ceiling, or to ``None`` where the
+        ceiling is unknown. An override takes the target of its node's tier."""
         caps = {
             binding: output_cap(tier_named(binding) or tier_of_node(binding), ceiling)
             for binding, ceiling in ceilings.items()
+            if self._block_of(binding).max_output_tokens is None
         }
         return self.model_copy(update={"output_caps": caps})
 

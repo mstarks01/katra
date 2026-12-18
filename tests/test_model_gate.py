@@ -27,6 +27,7 @@ from katra.model_gate import (
     assert_kwarg_supported,
     check_supported,
     emulates_structured_output,
+    input_ceiling,
     native_structured_output,
     no_thinking_models,
     output_ceiling,
@@ -454,6 +455,12 @@ class TestOutputCeiling:
             "katra.model_gate.model_info", lambda *_: {"max_output_tokens": 0}
         )
         assert output_ceiling(vendor_for("openrouter"), "openrouter/auto") is None
+
+    def test_a_zero_input_ceiling_is_an_unknown_one(self, monkeypatch):
+        monkeypatch.setattr(
+            "katra.model_gate.model_info", lambda *_: {"max_input_tokens": 0}
+        )
+        assert input_ceiling(vendor_for("openrouter"), "openrouter/auto") is None
 
     def test_an_unmapped_model_raises_the_type_model_info_catches(self):
         from katra.model_gate import _litellm

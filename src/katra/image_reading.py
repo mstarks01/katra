@@ -228,7 +228,7 @@ def reading_tokens(reader: ImageModel, sent: Size) -> int | ReadingRefusal:
         )
     output_bound = reader.sampling.max_output_tokens
     if output_bound is None:
-        # The build refuses such a binding (katra.binding).
+        # katra.binding.fit_output_caps gives each binding a cap.
         raise ValueError(
             "read_image needs max_output_tokens in the sampling block of its"
             " binding, so that its reservation has a bound"

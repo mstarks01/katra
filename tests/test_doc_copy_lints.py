@@ -72,6 +72,7 @@ from katra.model_tiers import (
 from katra.resilience import ResilienceConfig, load_resilience
 from katra.sampling import (
     OFFERED_PARAMS,
+    OUTPUT_TARGETS,
     TierSampling,
     env_var_for,
     load_sampling,
@@ -325,6 +326,18 @@ def test_the_sampling_table_is_the_param_surface_and_the_shipped_values():
         assert pinned_values(state) == {
             tier: str(value).lower() for tier, value in loaded.items()
         }, param
+
+
+def test_the_sampling_prose_states_the_output_targets():
+    """The doc and the comment of the shipped file state each target that
+    ``OUTPUT_TARGETS`` holds."""
+    doc = section(CONFIGURATION, "### Sampling")
+    comment = SHIPPED_PATHS.sampling.read_text(encoding="utf-8")
+
+    for tier, target in OUTPUT_TARGETS.items():
+        spelled = f"{target:,} for `{tier}`"
+        assert spelled in doc, spelled
+        assert f"{target:,} on {tier}" in comment, tier
 
 
 def test_the_sampling_section_states_the_shipped_version():

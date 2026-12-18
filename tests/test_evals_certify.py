@@ -221,6 +221,30 @@ def test_a_cap_that_code_chose_stays_out_of_the_file(tmp_path):
     assert load_manifest(manifest_copy).blessed_for("strong")
 
 
+def test_a_stated_cap_equal_to_the_rule_is_re_pinned(tmp_path):
+    """A block that states a cap is the operator's, whatever its value."""
+    sampling_copy, manifest_copy = _promote_setup(tmp_path)
+    pinned = SAMPLING_PATH.read_text(encoding="utf-8").replace(
+        "[tiers.base]\n", "[tiers.base]\nmax_output_tokens = 16384\n"
+    )
+    sampling_copy.write_text(pinned, encoding="utf-8")
+    measured = load_sampling(
+        sampling_copy, env={"KATRA_SAMPLING_BASE_MAX_OUTPUT_TOKENS": "49152"}
+    ).with_output_caps({"base": None, "strong": None})
+
+    promote(
+        measured,
+        keys(base="vertex_ai/build-001"),
+        build=build_identity(),
+        sampling_path=sampling_copy,
+        manifest_path=manifest_copy,
+    )
+
+    assert (
+        load_sampling(sampling_copy, env={}).for_tier("base").max_output_tokens == 49152
+    )
+
+
 def test_a_cap_that_code_did_not_choose_is_not_pinned_in_a_silent_file(tmp_path):
     sampling_copy, manifest_copy = _promote_setup(tmp_path)
     measured = load_sampling(

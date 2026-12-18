@@ -483,9 +483,7 @@ Where the model reads no image, the Files page and the analysis form take no
 image and say why, and the Settings page refuses a save. The Settings page
 offers only the models that read images on the row of `read_image`. The build
 checks the row offline: the request that LiteLLM gets for an image must hold
-one `image_url` part with the PNG in a user message, and the row's sampling
-block holds a `max_output_tokens`, from the file or from the cap that the service
-chooses.
+one `image_url` part with the PNG in a user message.
 
 **`read_image` runs on the `base` tier.** A deployment that gives an override
 to `extract`, `repair`, `assert` and `capabilities` still needs a `base` pair,

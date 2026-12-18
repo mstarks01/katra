@@ -947,10 +947,11 @@ def _tiers_env(vendor: VendorName, model: str) -> dict[str, str]:
     return env | declared_env(vendor, mode)
 
 
-#: For each vendor row, a model whose output ceiling is below the base
-#: target and one whose ceiling is at or above the strong target.
+#: For each vendor row, a model whose output ceiling is below the target of
+#: one tier or more, and one whose ceiling is at or above each target. The
+#: model map holds no Anthropic model below the base target.
 _CEILING_MODELS = {
-    "vertex": ("mistral-large-2411", "gemini-2.5-pro"),
+    "vertex": ("mistral-large-2411", "claude-opus-4-7"),
     "anthropic": ("claude-sonnet-4-5", "claude-opus-5-5"),
     "openai": ("gpt-4o", "gpt-5.6"),
     "bedrock": ("meta.llama3-8b-instruct-v1:0", "anthropic.claude-opus-4-7"),

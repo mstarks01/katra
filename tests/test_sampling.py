@@ -131,6 +131,7 @@ class TestOutputCaps:
         capped = config.with_output_caps({"base": 8192, "strong": 8192})
 
         assert capped.for_binding("base").max_output_tokens == 200000
+        assert capped.output_caps == {"strong": 8192}
 
     def test_an_override_takes_the_target_of_its_node_tier(self, config_path):
         config = load_sampling(config_path(config_toml()), env={})

@@ -245,8 +245,8 @@ class RunProvenance(BaseModel):
     tiers_config_version: int
     sampling: dict[Binding, TierSampling]
     #: Binding -> the output cap that code chose for it, as
-    #: :attr:`~katra.sampling.SamplingConfig.output_caps` holds it. A
-    #: promotion writes no ``max_output_tokens`` that equals it.
+    #: :attr:`~katra.sampling.SamplingConfig.output_caps` holds it: a binding
+    #: whose block set no cap. A promotion writes no cap for such a binding.
     output_caps: dict[Binding, int] = Field(default_factory=dict)
     node_runs: dict[str, tuple[NodeExecution, ...]]
 
