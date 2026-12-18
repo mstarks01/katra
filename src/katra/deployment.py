@@ -59,7 +59,7 @@ from dataclasses import dataclass, field
 from functools import cached_property
 from pathlib import Path
 from types import MappingProxyType
-from typing import Literal, Self
+from typing import Literal, NamedTuple, Self
 
 from katra.binding import (
     NodeBinding,
@@ -86,6 +86,7 @@ from katra.graph import (
     ModelResolver,
     Pipeline,
     build_pipeline,
+    model_nodes,
     tier_node_by_graph_node,
 )
 from katra.install_paths import (
@@ -261,6 +262,13 @@ class FrameworkNotCarried(ConfigError):
     framework, and both drivers answer it with the 422 of a submission that
     names such a framework (ADR 0148).
     """
+
+
+class Passes(NamedTuple):
+    """Whether a graph holds the assertion pass and the capability reader."""
+
+    assertions: bool
+    capability_reader: bool
 
 
 @dataclass(frozen=True)
@@ -496,6 +504,7 @@ class Deployment:
         """
         selection = self.selection(frameworks)
         extracts = entry in EXTRACTING_ENTRIES
+        passes = self._passes(selection, entry)
         if resolve_model is None:
             adapters = build_tier_adapters(
                 self.tiers, self.sampling, self.resilience, env=self.env
@@ -515,6 +524,13 @@ class Deployment:
             # extract — so this install's choice reaches the graphs that have one
             # and the others are built for the route they actually run.
             extraction_format=self.extraction_format if extracts else FULL_FORMAT,
+            assertions=passes.assertions,
+            capability_reader=passes.capability_reader,
+        )
+
+    def _passes(self, selection: Sequence[FrameworkName], entry: Entry) -> Passes:
+        """The two pass switches of the graph of ``selection`` and ``entry``."""
+        return Passes(
             # The pass sits ahead of ``prepare``, so only an entry that builds
             # one carries it; the extraction and assertion eval entries run
             # their one node and stop.
@@ -527,6 +543,20 @@ class Deployment:
                 and entry in READING_ENTRIES
                 and reads_capabilities(selection)
             ),
+        )
+
+    def model_nodes(
+        self, frameworks: Sequence[FrameworkName], entry: Entry
+    ) -> frozenset[str]:
+        """The name of each node that calls a model in the graph that
+        :meth:`pipeline` builds for ``frameworks`` and ``entry``, with no build."""
+        selection = self.selection(frameworks)
+        passes = self._passes(selection, entry)
+        return model_nodes(
+            selection,
+            entry,
+            assertions=passes.assertions,
+            capability_reader=passes.capability_reader,
         )
 
     @property

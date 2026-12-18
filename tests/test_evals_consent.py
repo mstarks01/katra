@@ -63,7 +63,7 @@ def priced(monkeypatch):
 TIER_NODES = {"extract": "base", "critic": "strong"}
 
 
-def artifact_document(usage, seed=1, cases=("01-a-case",)):
+def artifact_document(usage, seed=1, cases=("01-a-case",), mode="end-to-end"):
     """One admissible artifact whose nodes carry the tiers ``ROUTES`` names.
 
     ``usage`` is ``{node: (prompt, cached, completion)}``. The borrowed
@@ -97,7 +97,7 @@ def artifact_document(usage, seed=1, cases=("01-a-case",)):
     )
     return {
         "artifact_version": ARTIFACT_VERSION,
-        "mode": "end-to-end",
+        "mode": mode,
         "cases": list(cases),
         "mode_output": [{"case": case} for case in cases],
         "trusted": False,
@@ -131,6 +131,7 @@ def merged(
     usage=None,
     recorded_prices=(),
     cases=("01-a-case",),
+    mode="end-to-end",
 ):
     """A merged Baseline on disk: the manifest, and one artifact per sweep.
 
@@ -138,7 +139,7 @@ def merged(
     actual answers only an exact-identity match. ``sweeps`` repeats the pair,
     which is what a Baseline gaining runs looks like. ``recorded_prices`` is
     what this Baseline was priced at when it ran, which the drift disclosure
-    compares against the map of today.
+    compares against the map of today. ``mode`` is the mode of each sweep.
     """
     directory = root / "evals" / "baselines" / name
     directory.mkdir(parents=True)
@@ -146,7 +147,11 @@ def merged(
     for index in range(sweeps):
         filename = f"ada-{index:04d}.json"
         (directory / filename).write_text(
-            json.dumps(artifact_document(usage or EVEN_USAGE, seed=index, cases=cases)),
+            json.dumps(
+                artifact_document(
+                    usage or EVEN_USAGE, seed=index, cases=cases, mode=mode
+                )
+            ),
             encoding="utf-8",
         )
         entries.append(
@@ -176,6 +181,160 @@ def node(model="openai/gpt-5.6", completion=1000):
         duration_ms=10,
         usage=TokenUsage(prompt_tokens=0, completion_tokens=completion),
     )
+
+
+#: A Baseline that is not this run's configuration, so it lends its counts.
+LENDER = {**IDENTITY, "repo_commit": "e" * 40}
+
+
+class TestTheNodesThisRunFires:
+    """The estimate prices only the nodes that this run sends to a model."""
+
+    def test_a_lender_node_this_run_does_not_fire_adds_nothing(self, tmp_path, priced):
+        merged(tmp_path / "both", "other", LENDER, actual=0.60)
+        merged(
+            tmp_path / "one",
+            "other",
+            LENDER,
+            actual=0.60,
+            usage={"extract": EVEN_USAGE["extract"]},
+        )
+        fired = {"extract": "base"}
+
+        estimate = consent.estimate(IDENTITY, ROUTES, fired, tmp_path / "both")
+
+        assert estimate.label == "estimated"
+        assert estimate.amount_usd == pytest.approx(
+            consent.estimate(IDENTITY, ROUTES, fired, tmp_path / "one").amount_usd
+        )
+
+    def test_a_fired_node_the_lender_holds_no_count_for_is_unpriced_and_named(
+        self, tmp_path, priced
+    ):
+        merged(
+            tmp_path,
+            "other",
+            LENDER,
+            actual=0.60,
+            usage={"critic": EVEN_USAGE["critic"]},
+            mode="analysis",
+        )
+
+        estimate = consent.estimate(IDENTITY, ROUTES, TIER_NODES, tmp_path)
+
+        assert estimate.label == "unpriced"
+        assert estimate.amount_usd is None
+        assert (
+            "this run sends extract to a model, and other holds no count for it"
+            in estimate.lines[-1]
+        )
+
+    def test_a_lender_that_lacks_a_node_gives_way_to_one_that_holds_each(
+        self, tmp_path, priced
+    ):
+        merged(
+            tmp_path,
+            "closer",
+            LENDER,
+            actual=0.60,
+            usage={"critic": EVEN_USAGE["critic"]},
+            mode="analysis",
+        )
+        merged(tmp_path, "farther", {**LENDER, "corpus_digest": "f" * 64}, actual=0.60)
+
+        estimate = consent.estimate(IDENTITY, ROUTES, TIER_NODES, tmp_path)
+
+        assert estimate.label == "estimated"
+        assert "borrowed from farther" in " ".join(estimate.lines)
+
+    def test_an_exact_match_that_ran_other_nodes_is_not_a_recorded_number(
+        self, tmp_path, priced
+    ):
+        """The identity names no mode, so a Baseline of the same identity
+        whose sweeps ran a node that this run does not fire records another
+        run's cost."""
+        merged(tmp_path, "one", IDENTITY, actual=0.60)
+
+        estimate = consent.estimate(IDENTITY, ROUTES, {"extract": "base"}, tmp_path)
+
+        assert estimate.label == "estimated"
+
+    def test_a_node_of_the_lender_graph_that_never_fired_counts_zero(
+        self, tmp_path, priced
+    ):
+        """The re-ask is a node of the lender's graph, so a lender that
+        recorded no call of it recorded that it fired on no case."""
+        merged(tmp_path, "other", LENDER, actual=0.60, mode="analysis")
+        fired = {"critic": "strong", "recritic_stride": "strong"}
+
+        estimate = consent.estimate(IDENTITY, ROUTES, fired, tmp_path)
+
+        assert estimate.label == "estimated"
+        assert estimate.amount_usd == pytest.approx(
+            consent.estimate(
+                IDENTITY, ROUTES, {"critic": "strong"}, tmp_path
+            ).amount_usd
+        )
+
+    @pytest.mark.parametrize(
+        ("mode", "frameworks"),
+        [("extraction", []), ("end-to-end", ["stride"]), ("end-to-end", [])],
+    )
+    def test_a_sweep_that_extracts_is_unpriced_on_the_stride_baselines(
+        self, monkeypatch, capsys, tmp_path, mode, frameworks
+    ):
+        """Each merged Baseline ran the analysis mode over STRIDE, so none
+        holds a count for ``extract``."""
+
+        def stop(*_args, **_kwargs):
+            raise AssertionError("the gate let an unpriced sweep run")
+
+        monkeypatch.setattr(run, "_run_mode", stop)
+        argv = [
+            "run",
+            "--mode",
+            mode,
+            "--case",
+            "01-payments-checkout",
+            "--accept-cost",
+            "0.50",
+            "--out",
+            str(tmp_path / "sweep.json"),
+            *(f"--framework={name}" for name in frameworks),
+        ]
+
+        assert run.main(argv) == 1
+
+        printed = capsys.readouterr().out
+        assert "[unpriced]" in printed
+        assert "this run sends extract to a model" in printed
+        assert "sends analyze_stride_spoofing" not in printed
+
+    def test_an_analysis_sweep_of_stride_stays_estimated(
+        self, monkeypatch, capsys, tmp_path
+    ):
+        """The Baselines ran this mode, so each node it fires has a count."""
+
+        def stop(*_args, **_kwargs):
+            raise AssertionError("the gate let a sweep over its amount run")
+
+        monkeypatch.setattr(run, "_run_mode", stop)
+        argv = [
+            "run",
+            "--mode",
+            "analysis",
+            "--case",
+            "01-payments-checkout",
+            "--framework=stride",
+            "--accept-cost",
+            "0",
+            "--out",
+            str(tmp_path / "sweep.json"),
+        ]
+
+        assert run.main(argv) == 1
+
+        assert "[estimated]" in capsys.readouterr().out
 
 
 class TestTheEstimate:
@@ -1057,6 +1216,13 @@ class TestAnAcceptedAmountIsAnAmountOfMoney:
         assert consent._accept_from_flag(offer, "50.00") == 50.00
 
 
+def repriced_sweep(directory, routes):
+    """The repriced sweep that a test writes in ``directory``, or ``None``
+    where it does not load or does not price."""
+    artifact = consent._lender_artifact(directory, "sweep.json")
+    return None if artifact is None else consent._reprice(artifact, routes)
+
+
 class TestABorrowedMeanCountsTheCasesThatRan:
     def test_a_case_that_a_framework_selection_skipped_is_not_counted(
         self, tmp_path, priced
@@ -1070,7 +1236,7 @@ class TestABorrowedMeanCountsTheCasesThatRan:
         (directory / "sweep.json").write_text(json.dumps(document), encoding="utf-8")
         routes = {node: ROUTES[tier] for node, tier in TIER_NODES.items()}
 
-        repriced = consent._reprice(directory, "sweep.json", routes)
+        repriced = repriced_sweep(directory, routes)
 
         assert repriced is not None
         assert repriced[1] == 1
@@ -1086,7 +1252,7 @@ class TestABorrowedMeanCountsTheCasesThatRan:
         (directory / "sweep.json").write_text(json.dumps(document), encoding="utf-8")
         routes = {node: ROUTES[tier] for node, tier in TIER_NODES.items()}
 
-        assert consent._reprice(directory, "sweep.json", routes) is None
+        assert repriced_sweep(directory, routes) is None
 
 
 class TestABorrowedArtifactStaysInsideItsBaseline:
@@ -1098,14 +1264,14 @@ class TestABorrowedArtifactStaysInsideItsBaseline:
         directory = tmp_path / "baseline"
         directory.mkdir()
 
-        assert consent._reprice(directory, "/etc/hostname", {}) is None
+        assert consent._lender_artifact(directory, "/etc/hostname") is None
 
     def test_a_traversing_artifact_name_is_refused(self, tmp_path):
         directory = tmp_path / "baseline"
         directory.mkdir()
         (tmp_path / "elsewhere.json").write_text("{}", encoding="utf-8")
 
-        assert consent._reprice(directory, "../elsewhere.json", {}) is None
+        assert consent._lender_artifact(directory, "../elsewhere.json") is None
 
 
 class TestASweepNamesTheCorpusItRead:

@@ -235,6 +235,24 @@ def test_the_steps_of_an_entry_are_the_steps_of_each_graph_it_builds(selection):
 
 
 @pytest.mark.parametrize("selection", SELECTIONS, ids="+".join)
+def test_the_model_nodes_of_an_entry_are_the_model_nodes_of_each_graph_it_builds(
+    selection,
+):
+    """``model_nodes`` answers without a build, so each build checks it."""
+    tier_nodes = graph.tier_node_by_graph_node(selection)
+    for built in built_graphs(selection):
+        assert (
+            graph.model_nodes(
+                selection,
+                built.entry,
+                assertions=built.assertions,
+                capability_reader=built.capability_reader,
+            )
+            == built.nodes & tier_nodes.keys()
+        ), built
+
+
+@pytest.mark.parametrize("selection", SELECTIONS, ids="+".join)
 def test_the_steps_of_an_entry_refuse_each_graph_the_builder_refuses(selection):
     """A refusal of the builder that ``entry_steps`` does not share would let
     it answer for a graph that no job runs. The capability reader of a

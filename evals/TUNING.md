@@ -67,7 +67,7 @@ number is:
 | --- | --- |
 | `recorded` | A merged Baseline ran this exact configuration and cost this. A real number. |
 | `estimated` | Another Baseline's token counts, repriced for your models. A best guess. |
-| `unpriced` | No number exists — a tier's model is absent from the price map, its vendor is a gateway with no one rate per model, or no merged Baseline exists to calibrate from. Never a zero. |
+| `unpriced` | No number exists — a tier's model is absent from the price map, its vendor is a gateway with no one rate per model, no merged Baseline exists to calibrate from, or no Baseline holds a count for each node that your run sends to a model. Never a zero. |
 | `charged` | No number exists before the calls, as for `unpriced`, but each route with no price reports the whole charge of each call after it. A number you accept caps the run. |
 | `capped` | A replay on a priced route. No number exists before the calls, because the length of each answer is not known, but the hold prices each call from the token usage it reports. A number you accept caps the run. |
 
