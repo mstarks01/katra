@@ -330,6 +330,16 @@ class TestTheRequest:
             rule_1.split()
         )
 
+    def test_the_instruction_states_the_dfd_values_of_reason_and_note(self):
+        """The sent schema requires both keys, and a DFD with a reason fails."""
+        instruction = image_request(PNG, SAMPLING).config.system_instruction
+        assert isinstance(instruction, str)
+
+        assert (
+            "set `outcome` to `dfd`, `reason` to null and `note` to an empty string"
+            in " ".join(instruction.split())
+        )
+
     def test_the_model_fills_a_schema_of_closed_sets(self):
         schema = json.dumps(ImageRead.model_json_schema())
 

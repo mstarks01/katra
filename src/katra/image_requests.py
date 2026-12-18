@@ -32,7 +32,7 @@ from katra.budgets import tokens_of
 from katra.images import Size
 from katra.ladder import MAX_REASKS
 from katra.model_tiers import READ_IMAGE_NODE
-from katra.provider import NODE_LABEL, REASK_ERRORS_MAX_BYTES, reask_text
+from katra.provider import NODE_LABEL, REASK_ERRORS_MAX_BYTES, reask_text, sent_schema
 from katra.readings import ImageRead
 from katra.sampling import TierSampling
 from katra.vendors import VendorName
@@ -62,7 +62,8 @@ diagram of another kind (such as a sequence diagram, a chart or a mind map),
 `unreadable` when you cannot read the labels, or `other` with a `note`. Write
 the `note` in your own words.
 
-Otherwise set `outcome` to `dfd`, and write these items.
+Otherwise set `outcome` to `dfd`, `reason` to null and `note` to an empty
+string, and write these items.
 
 1. A node for each box, shape or icon that is a component of the system. Give
    its `name` as the image writes it. If the image gives no name, make one up
@@ -185,7 +186,7 @@ def call_tokens(vendor: VendorName, output_bound: int, reasks: int, sent: Size) 
     answer adds ``output_bound``, and each re-ask turn adds its fixed text and
     its errors, which :data:`~katra.provider.REASK_ERRORS_MAX_BYTES` bounds.
     """
-    text = _INSTRUCTION + _USER_TEXT + json.dumps(ImageRead.model_json_schema())
+    text = _INSTRUCTION + _USER_TEXT + json.dumps(sent_schema(ImageRead))
     turn = tokens_of(len(reask_text("x" * REASK_ERRORS_MAX_BYTES).encode()))
     return (
         IMAGE_TOKENS[vendor](sent.width, sent.height)
