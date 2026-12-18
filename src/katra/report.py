@@ -317,13 +317,14 @@ class TokenUsage(BaseModel):
 
     NOTHING HERE IS DERIVED, and that is the point. ``total_tokens`` is
     recorded rather than summed, and no validator asserts a relationship
-    between the parts, because the parts do not agree across vendors on what
-    they contain: Gemini reports ``thoughts`` *outside* ``candidates``, while
-    an OpenAI-family reasoning model counts them *inside* completion tokens.
-    A sum check would fail honest data from one of them, and a derived total
-    would silently mean two different things depending on who answered. Same
-    rule NodeRun already applies to ``model`` and ``requested_model``: record
-    both, compute neither.
+    between the parts, because the vendor APIs do not agree on what they
+    contain: Gemini reports ``thoughts`` *outside* ``candidates``, while an
+    OpenAI-family reasoning model counts them *inside* completion tokens.
+    litellm adds the Gemini thinking count to ``completion_tokens``, so this
+    record holds the thinking inside ``completion_tokens`` on each vendor row.
+    That sum is the translator's rule, and a check here would hold this record
+    to it. NodeRun applies the same rule to ``model`` and ``requested_model``:
+    record both, compute neither.
 
     ``reasoning_tokens`` is the field this record exists for. It is spent
     against the tier's ``max_output_tokens`` and it is invisible in the

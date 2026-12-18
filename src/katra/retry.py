@@ -133,6 +133,11 @@ _MAX_TOKENS_FINISH_REASON = "MAX_TOKENS"
 # safety refusal arrives here, with whatever text it wrote before it stopped.
 _SAFETY_FINISH_REASON = "SAFETY"
 
+#: The share of ``max_output_tokens`` at which an answered call logs a
+#: WARNING. A call at this share finished, and a larger input can stop the
+#: same node at the cap. :meth:`RetryPolicy.log_answer` is its one reader.
+CAP_WARNING_SHARE = 0.75
+
 # The remedy half of every truncation message.
 TRUNCATION_REMEDY = (
     "Raise max_output_tokens for this node's tier in config/sampling.toml, or"
@@ -772,10 +777,18 @@ class RetryPolicy:
         place: CallPlace,
         timing: CallTiming,
         tokens: CallTokens,
+        cap: int | None,
     ) -> None:
         """Say that one attempt answered, with its times and its token counts.
 
-        The line holds no text of the request or of the answer (OWASP LLM02).
+        ``cap`` is the ``max_output_tokens`` that the request carried, or
+        ``None`` where it carried none. Where the output count reaches
+        :data:`CAP_WARNING_SHARE` of ``cap``, a WARNING follows. The output
+        count holds the thinking tokens on each vendor row (see
+        :class:`~katra.call_metrics.CallTokens`), and each vendor counts them
+        against the cap, so the share adds no thinking count.
+
+        The lines hold no text of the request or of the answer (OWASP LLM02).
         """
         logger.info(
             "%s: attempt %d/%d answered (%s); %s",
@@ -785,6 +798,19 @@ class RetryPolicy:
             timing,
             tokens,
         )
+        if cap and tokens.output is not None:
+            share = tokens.output / cap
+            if share >= CAP_WARNING_SHARE:
+                logger.warning(
+                    "%s: the answer used %d of max_output_tokens %d (share %.2f,"
+                    " warning share %.2f); the output count holds any thinking"
+                    " tokens",
+                    place,
+                    tokens.output,
+                    cap,
+                    share,
+                    CAP_WARNING_SHARE,
+                )
 
     def log_retry(
         self,

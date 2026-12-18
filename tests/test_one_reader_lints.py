@@ -2939,6 +2939,12 @@ def _shows_a_code_point(node: ast.AST) -> bool:
 
 #: Each rule a docstring calls "the one reader" of, by the rule's name.
 ONE_READERS: dict[str, _OneReader] = {
+    "the share of the output cap that warns (#2804)": _OneReader(
+        lambda node: _loads(node, "CAP_WARNING_SHARE"),
+        ("src/katra/retry.py", "log_answer"),
+        {},
+        "src/",
+    ),
     "the bytes that one token counts (ADR 0156)": _OneReader(
         lambda node: _loads(node, "BYTES_PER_TOKEN"),
         ("src/katra/budgets.py", "tokens_of"),

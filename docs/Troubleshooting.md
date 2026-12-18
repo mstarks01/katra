@@ -79,6 +79,29 @@ another model for the tier. For `empty_answer` and `invalid_answer`, submit
 the analysis again. If each run fails in the same way, choose another model
 for the tier.
 
+## The log warns that an answer used most of the output limit
+
+**Symptom.** The server log shows a `WARNING` line on the `katra.retry`
+logger after an attempt answered:
+
+```text
+node critic_stride on tiers.strong, vendor vertex, model gemini-3.8-flash, host aiplatform.googleapis.com: the answer used 56668 of max_output_tokens 64000 (share 0.89, warning share 0.75); the output count holds any thinking tokens
+```
+
+**Cause.** The answer of the node used 75% or more of the output limit of
+its tier. The call finished, and the job continues. A larger input, such as a
+system with more elements or more drafts, can stop the same node at the
+limit. Then the job fails with `truncated`. The count is the output count
+that the vendor reports, and it holds the thinking tokens of the model. Each
+vendor counts the thinking tokens against the same limit. The line holds no
+text of the answer.
+
+**Next step.** Raise the output limit of the tier in **Advanced sampling** on
+the Settings page, if the published ceiling of the model is higher than the
+limit. If the limit is already at the ceiling of the model, choose a model
+with a higher ceiling. Issue #2804 tracks the work that makes the output of
+each node smaller.
+
 ## Read the log lines
 
 The server writes each log line as one JSON object. Use `jq` to show each

@@ -624,6 +624,7 @@ class ExecutedLlm(BaseLlm):
                         place,
                         clock.timing(),
                         CallTokens.of(result.usage for result in results),
+                        request.sampling.get("max_output_tokens"),
                     )
                     return results, attempt
         raise AssertionError(f"retry loop fell through: {last!r}")
