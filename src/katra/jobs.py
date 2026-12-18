@@ -82,7 +82,7 @@ from katra.controls import (
     ControlReplacement,
 )
 from katra.critic import CriticNotReconciled
-from katra.execution import GraphFailed
+from katra.execution import AnswerFailureKind, GraphFailed, ModelAnswerFailed
 from katra.fact_answers import MAX_HELD_FACTS, FactAnswer, SkipKey
 from katra.job_controls import (
     ControlFacts,
@@ -335,20 +335,22 @@ RESTART_ERRORS: dict[JobStatus, str] = {
     "queued": NEVER_STARTED_MESSAGE,
 }
 
-#: A kind of failure that is no failed model call: ``deadline``, a run that
-#: the job deadline stopped, and ``critic_unreconciled``, a critic whose one
-#: re-ask did not reconcile.
+#: A kind of failure that names no place of a model call: ``deadline``, a run
+#: that the job deadline stopped, and ``critic_unreconciled``, a critic whose
+#: one re-ask did not reconcile.
 RunFailureKind = Literal["deadline", "critic_unreconciled"]
 
-#: Why a failed job failed: each kind of failed model call, and each
-#: :data:`RunFailureKind`.
-JobFailureKind = FailureKind | RunFailureKind
+#: Why a failed job failed: each kind of failed model call, each
+#: :data:`~katra.execution.AnswerFailureKind` of a model answer that ended
+#: the run, and each :data:`RunFailureKind`.
+JobFailureKind = FailureKind | AnswerFailureKind | RunFailureKind
 
 
 class JobFailure(BaseModel):
     """What a failed job stores about its failure, for its owner to read.
 
-    ``place`` is where the failed model call went, and ``None`` for each
+    ``place`` is where the failed model call went, or the call of the model
+    node whose answer ended the run, and ``None`` for each
     :data:`RunFailureKind`. ``framework`` and ``node`` name the framework and
     the graph node of the re-ask of ``critic_unreconciled``, and are ``None``
     for each other kind. Each value comes from the configuration that built
@@ -368,7 +370,9 @@ class JobFailure(BaseModel):
     @model_validator(mode="after")
     def _fields_match_kind(self) -> Self:
         if (self.place is None) != (self.kind in get_args(RunFailureKind)):
-            raise ValueError("a failed call names its place, and no other kind does")
+            raise ValueError(
+                "a failed call or answer names its place, and no other kind does"
+            )
         reviewed = self.kind == "critic_unreconciled"
         named = (self.framework is not None, self.node is not None)
         if named != (reviewed, reviewed):
@@ -380,8 +384,9 @@ class JobFailure(BaseModel):
 
 
 def failure_of(error: BaseException) -> JobFailure | None:
-    """The failure of the first failed model call or critic that did not
-    reconcile in the chain of ``error``, or ``None`` where neither is in it."""
+    """The failure of the first failed model call, failed model answer or
+    critic that did not reconcile in the chain of ``error``, or ``None`` where
+    none is in it."""
     return next(
         (
             failure
@@ -396,6 +401,8 @@ def _failure_of_link(link: BaseException) -> JobFailure | None:
     """The failure that the one exception ``link`` names, or ``None``."""
     if isinstance(link, ProviderCallFailed) and link.place is not None:
         return JobFailure(kind=link.failure.kind, place=link.place)
+    if isinstance(link, ModelAnswerFailed):
+        return JobFailure(kind=link.kind, place=link.place)
     if isinstance(link, CriticNotReconciled):
         return JobFailure(
             kind="critic_unreconciled", framework=link.framework, node=link.node

@@ -24,15 +24,17 @@ from __future__ import annotations
 import asyncio
 from collections import defaultdict
 from collections.abc import Awaitable, Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, Literal
 
 import anyio.to_thread
 from google.adk import Runner
+from google.adk.agents import LlmAgent
 from google.adk.apps import App
 from google.adk.sessions import BaseSessionService, InMemorySessionService
 from google.genai import types
+from pydantic import ValidationError
 
 from katra.charges import CHARGE_METADATA_KEY, UPSTREAM_METADATA_KEY
 from katra.claims import (
@@ -52,6 +54,7 @@ from katra.graph import (
     GraphProducedNothing,
     Pipeline,
     Rejected,
+    SilentNodeError,
     diagram_readings,
     result_of,
     revise_rounds,
@@ -65,6 +68,7 @@ from katra.provider import (
     REASKS_METADATA_KEY,
     SCHEMA_FALLBACK_METADATA_KEY,
     SCHEMA_PATH_METADATA_KEY,
+    ExecutedLlm,
 )
 from katra.report import (
     InputRef,
@@ -73,7 +77,12 @@ from katra.report import (
     Report,
     TokenUsage,
 )
-from katra.retry import ATTEMPTS_METADATA_KEY
+from katra.retry import (
+    ATTEMPTS_METADATA_KEY,
+    CallPlace,
+    RefusedCompletionError,
+    TruncatedCompletionError,
+)
 from katra.sources import Source, SourceLimits, render_sources
 from katra.vendors import join_served
 
@@ -111,6 +120,81 @@ class GraphFailed(Exception):
         self.cause = cause
         self.node_runs = tuple(node_runs)
         self.state = dict(state or {})
+
+
+#: How the answer of a model node ended the run: ``truncated``, the provider
+#: stopped the answer at the output token limit; ``content_filter``, the
+#: provider stopped it at its content filter; ``empty_answer``, the node wrote
+#: nothing; ``invalid_answer``, the answer failed its schema after the last
+#: re-ask.
+AnswerFailureKind = Literal[
+    "truncated", "content_filter", "empty_answer", "invalid_answer"
+]
+
+
+class ModelAnswerFailed(RuntimeError):
+    """The answer of one model node ended the run.
+
+    ``kind`` comes from the type of the error, and ``place`` from the graph
+    node and the configuration of its adapter. Neither holds text of the
+    model, so a job record can hold both.
+    """
+
+    def __init__(self, kind: AnswerFailureKind, place: CallPlace) -> None:
+        super().__init__(f"{kind}: {place}")
+        self.kind: AnswerFailureKind = kind
+        self.place = place
+
+
+def _node_of_path(path: str) -> str:
+    """The graph node of the ADK node path ``path``: its last segment, with
+    no run number (``analysis_pipeline@1/extract@1`` is ``extract``)."""
+    return path.rsplit("/", 1)[-1].split("@", 1)[0]
+
+
+def _answer_failure(
+    error: Exception, agents: Mapping[str, LlmAgent]
+) -> ModelAnswerFailed | None:
+    """The failed answer of a model node that ``error`` names, or ``None``.
+
+    A :class:`~katra.graph.SilentNodeError` names the node that wrote nothing.
+    Each other kind is an error that a node of ``agents`` raised, and ADK
+    names that node in the ``error_node_path`` of the ``__context__`` of the
+    error. A ``ValidationError`` counts only where its title is the output
+    schema of that node, so a check of the service code stays a general
+    failure. The node needs an adapter with a place: an adapter of a test
+    has none.
+    """
+    kind: AnswerFailureKind | None
+    node: str | None
+    if isinstance(error, SilentNodeError):
+        kind, node = "empty_answer", error.node
+    else:
+        path = getattr(error.__context__, "error_node_path", None)
+        node = None if path is None else _node_of_path(path)
+        kind = _raised_answer_kind(error, agents.get(node or ""))
+    agent = agents.get(node or "")
+    adapter = None if agent is None else agent.model
+    if kind is None or node is None or not isinstance(adapter, ExecutedLlm):
+        return None
+    return ModelAnswerFailed(kind, replace(adapter.place, node=node))
+
+
+def _raised_answer_kind(
+    error: Exception, agent: LlmAgent | None
+) -> AnswerFailureKind | None:
+    """The kind of failed answer that the model node ``agent`` raised as
+    ``error``, or ``None``."""
+    if agent is None:
+        return None
+    if isinstance(error, TruncatedCompletionError):
+        return "truncated"
+    if isinstance(error, RefusedCompletionError):
+        return "content_filter"
+    schema = getattr(agent.output_schema, "__name__", None)
+    if isinstance(error, ValidationError) and error.title == schema:
+        return "invalid_answer"
+    return None
 
 
 @dataclass(frozen=True)
@@ -448,6 +532,7 @@ class GraphExecutor:
         )
         self._predecessors = _predecessors_of(pipeline)
         self._node_names = _node_names_of(pipeline)
+        self._agents = pipeline.model_agents()
 
     async def run(
         self,
@@ -476,7 +561,10 @@ class GraphExecutor:
         A node that raises propagates as :class:`GraphFailed`, carrying the
         node runs that finished before it: the caller decides what a partial
         run means, and nothing here converts a failure into a run that looks
-        short or into one that looks free.
+        short or into one that looks free. Where the error is the failed
+        answer of a model node (:func:`_answer_failure`), the
+        :class:`ModelAnswerFailed` sits between the two in the chain, and
+        ``cause`` stays the error.
         """
         seed = await seed_off_the_loop(sources, extra_state)
         rendered = seed[STATE_INPUT_TEXT]
@@ -529,11 +617,16 @@ class GraphExecutor:
             failed = await self._session_service.get_session(
                 app_name=self._app_name, user_id=user_id, session_id=session.id
             )
-            raise GraphFailed(
+            graph_failed = GraphFailed(
                 exc,
                 self._node_runs(finishes, started_at),
                 emitted_state(failed.state if failed else {}),
-            ) from exc
+            )
+            answer_failed = _answer_failure(exc, self._agents)
+            if answer_failed is None:
+                raise graph_failed from exc
+            answer_failed.__cause__ = exc
+            raise graph_failed from answer_failed
         finally:
             await self._session_service.delete_session(
                 app_name=self._app_name, user_id=user_id, session_id=session.id
@@ -800,5 +893,5 @@ def _finished_nodes(event, known: set[str]) -> list[str]:
     """
     node_info = getattr(event, "node_info", None)
     paths = getattr(node_info, "output_for", None) or []
-    names = (path.rsplit("/", 1)[-1].split("@", 1)[0] for path in paths)
+    names = (_node_of_path(path) for path in paths)
     return [name for name in names if name in known]

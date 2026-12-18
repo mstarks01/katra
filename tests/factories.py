@@ -50,7 +50,6 @@ import httpx
 from fastapi import FastAPI
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
-from google.adk.agents.llm_agent import LlmAgent
 from google.adk.models.base_llm import BaseLlm
 from google.adk.models.llm_response import LlmResponse
 from google.genai import types
@@ -78,7 +77,7 @@ from katra.compact import FULL_FORMAT, ExtractionFormat
 from katra.conformance import REFERENCE_MODELS
 from katra.critic import CriticNotReconciled, CriticOutputError
 from katra.engine import Engine
-from katra.execution import GraphFailed
+from katra.execution import AnswerFailureKind, GraphFailed, ModelAnswerFailed
 from katra.fact_answers import FactAnswer
 from katra.frameworks import (
     PACKAGES,
@@ -131,7 +130,14 @@ from katra.model_tiers import (
 from katra.pipeline import AdkPipelineRunner
 from katra.principals import Identity
 from katra.prompt_bounds import PromptBounds
-from katra.provider import InProcessExecutor, ProviderCallFailed
+from katra.provider import (
+    ExecutedLlm,
+    GenerationRequest,
+    GenerationResult,
+    InProcessExecutor,
+    ProviderCallFailed,
+    ProviderExecutor,
+)
 from katra.readings import ImageFacts, ReadingRow, ReadingState, TypedDfd
 from katra.report import (
     FrameworkSelection,
@@ -145,6 +151,8 @@ from katra.retry import (
     CallPlace,
     FailureKind,
     ProviderFailure,
+    RetryBudget,
+    RetryPolicy,
 )
 from katra.sampling import SamplingConfig, load_sampling
 from katra.sources import DEFAULT_DESCRIPTION_LABEL, Source, SourceLimits
@@ -1805,11 +1813,10 @@ def scripted_pipeline(
         capability_reader=capability_reader,
     )
 
-    graph = pipeline.workflow.graph
     models = {
-        node.name: node.model
-        for node in (graph.nodes if graph else ())
-        if isinstance(node, LlmAgent) and isinstance(node.model, ScriptedLlm)
+        name: node.model
+        for name, node in pipeline.model_agents().items()
+        if isinstance(node.model, ScriptedLlm)
     }
     if len(models) != len(minted):
         raise AssertionError(
@@ -1946,6 +1953,72 @@ class CriticFailedRunner:
             ) from CriticOutputError(CRITIC_PROBLEMS)
         except CriticNotReconciled as raised:
             raise GraphFailed(raised, []) from raised
+
+
+#: The node of :class:`AnswerFailedRunner`: a STRIDE lane.
+ANSWER_FAILED_NODE = "analyze_stride_spoofing"
+
+
+class AnswerFailedRunner:
+    """A STRIDE lane whose answer ended the run with ``kind``, raised in the
+    chain that the graph driver gives."""
+
+    prompt_bounds = NO_MODEL_NODES
+
+    def __init__(self, kind: AnswerFailureKind) -> None:
+        self.kind: AnswerFailureKind = kind
+
+    async def run(self, job: JobRecord, on_node: NodeCallback) -> PipelineOutcome:
+        place = replace(TEST_PLACE, node=ANSWER_FAILED_NODE)
+        raised = RuntimeError("model text that quotes hunter2")
+        typed = ModelAnswerFailed(self.kind, place)
+        typed.__cause__ = raised
+        raise GraphFailed(raised, []) from typed
+
+
+def scripted_result(
+    content: types.Content | None, finish_reason: str = "STOP"
+) -> GenerationResult:
+    """One answer of a provider, with ``content`` and ``finish_reason``."""
+    return GenerationResult(
+        content=content,
+        served_model="served",
+        usage=scripted_usage(),
+        finish_reason=finish_reason,
+        reported_charge_usd=None,
+        served_upstream=None,
+        cache_write_tokens=None,
+        schema_path=None,
+        refusal_category=None,
+    )
+
+
+class ScriptedExecutor:
+    """An executor that gives each call the next of ``results``."""
+
+    def __init__(self, *results: GenerationResult) -> None:
+        self.results = list(results)
+        self.calls = 0
+
+    async def generate(self, request: GenerationRequest) -> list[GenerationResult]:
+        self.calls += 1
+        return [self.results[self.calls - 1]]
+
+
+def on_executed_adapter(
+    pipeline: Pipeline, node: str, executor: ProviderExecutor
+) -> None:
+    """Bind ``node`` of ``pipeline`` to an :class:`ExecutedLlm` at
+    :data:`TEST_PLACE` over ``executor``, so the node takes the path of a
+    production call: the retry loop, the finish-reason check and the schema
+    re-ask."""
+    agent = pipeline.model_agents()[node]
+    agent.model = ExecutedLlm(
+        model=STRONG_MODEL,
+        executor=executor,
+        retry_policy=RetryPolicy(attempts=1, budget=RetryBudget(capacity=1, ratio=0.1)),
+        place=TEST_PLACE,
+    )
 
 
 class StubPipelineRunner:

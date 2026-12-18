@@ -47,6 +47,7 @@ from tests.factories import (
     DESCRIPTION_TEXT,
     PROJECT_ROOT,
     STRONG_MODEL,
+    TEST_PLACE,
     TEST_TIER_ENV,
     ChargedLlm,
     RetriedLlm,
@@ -971,3 +972,95 @@ def test_a_deadline_in_a_node_body_returns_the_node_token(monkeypatch):
 
     assert asyncio.run(scenario()) == (1, 0, False)
     assert ended.is_set()
+
+
+class _NodeFailed(Exception):
+    """The ``__context__`` that ADK gives the error of a failed node: it names
+    the path of the node."""
+
+    def __init__(self, path: str) -> None:
+        super().__init__(path)
+        self.error_node_path = path
+
+
+class TestTheFailedAnswer:
+    """Which error of a run is the failed answer of a model node."""
+
+    LANE = graph.Lane("stride", "spoofing").node_name
+
+    def agents(self, *, executed: bool = True):
+        from tests.factories import ScriptedExecutor, on_executed_adapter
+
+        pipeline, _ = scripted_pipeline(happy_replies())
+        if executed:
+            on_executed_adapter(pipeline, self.LANE, ScriptedExecutor())
+        return pipeline.model_agents()
+
+    def raised_in(self, error: Exception, node: str) -> Exception:
+        error.__context__ = _NodeFailed(f"analysis_pipeline@1/{node}@1")
+        return error
+
+    def schema_error(self, schema) -> Exception:
+        from pydantic import ValidationError
+
+        try:
+            schema.model_validate_json("not json")
+        except ValidationError as error:
+            return error
+        raise AssertionError("the schema took text that is no JSON")
+
+    def test_a_schema_error_of_the_node_s_output_schema_is_an_invalid_answer(self):
+        agents = self.agents()
+        error = self.raised_in(
+            self.schema_error(agents[self.LANE].output_schema), self.LANE
+        )
+
+        failed = execution._answer_failure(error, agents)
+
+        assert failed is not None
+        assert failed.kind == "invalid_answer"
+        assert failed.place == dataclasses.replace(TEST_PLACE, node=self.LANE)
+
+    def test_a_schema_error_of_another_model_stays_general(self):
+        """A check of the service code inside the node is no failed answer."""
+        from katra.system_model import SystemModel
+
+        error = self.raised_in(self.schema_error(SystemModel), self.LANE)
+
+        assert execution._answer_failure(error, self.agents()) is None
+
+    def test_a_schema_error_of_a_code_node_stays_general(self):
+        agents = self.agents()
+        error = self.raised_in(
+            self.schema_error(agents[self.LANE].output_schema), "merge_stride"
+        )
+
+        assert execution._answer_failure(error, agents) is None
+
+    def test_another_error_of_a_model_node_stays_general(self):
+        """ADK raises a ``ValueError`` for a call of a tool that the node does
+        not have; its message is the only sign, so it stays general."""
+        error = self.raised_in(ValueError("Tool 'nope' not found."), self.LANE)
+
+        assert execution._answer_failure(error, self.agents()) is None
+
+    def test_a_node_with_no_place_stays_general(self):
+        """An adapter with no place, as in a test, names nothing to store."""
+        from katra.retry import TruncatedCompletionError
+
+        error = self.raised_in(TruncatedCompletionError("cut", "{"), self.LANE)
+
+        assert execution._answer_failure(error, self.agents(executed=False)) is None
+
+    def test_a_silent_node_names_the_node_that_wrote_nothing(self):
+        """The error comes from the code node that found the hole, and names
+        the model node."""
+        error = self.raised_in(
+            graph.SilentNodeError("nothing was written", self.LANE), "merge_stride"
+        )
+
+        failed = execution._answer_failure(error, self.agents())
+
+        assert failed is not None
+        assert failed.kind == "empty_answer"
+        assert failed.place.node == self.LANE

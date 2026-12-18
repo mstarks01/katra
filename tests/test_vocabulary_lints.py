@@ -703,8 +703,9 @@ OPEN: dict[tuple[str, str], str] = {
         " a Literal of the service states"
     ),
     ("webapp.page_words", "FAILURE_WORDS"): (
-        "each member of the StrEnum FailureKind and of RunFailureKind; a"
-        " StrEnum is no Literal, and test_page_words holds the keys to both"
+        "each member of the StrEnum FailureKind, of AnswerFailureKind and of"
+        " RunFailureKind; a StrEnum is no Literal, and test_page_words holds"
+        " the keys to the three"
     ),
     ("katra.sampling", "OVERRIDE_PARAMS"): (
         "the override variables that env_var_for spells, whose str keys and"

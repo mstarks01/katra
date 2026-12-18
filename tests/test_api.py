@@ -761,6 +761,26 @@ class TestPoll:
         }
         assert "hunter2" not in response.text
 
+    def test_a_failed_model_answer_shows_its_kind_and_node(self):
+        """The poll response names the kind and the place of the node whose
+        answer ended the run, and no text of the model."""
+        from tests.factories import AnswerFailedRunner
+
+        client, _ = make_client(runner=AnswerFailedRunner("truncated"))
+        job_id = submit(client)
+        response = client.get(f"/v1/jobs/{job_id}", headers=auth())
+        assert response.json()["failure"] == {
+            "kind": "truncated",
+            "place": {
+                "node": "analyze_stride_spoofing",
+                "binding": "strong",
+                "vendor": "anthropic",
+                "model": "fake-strong-001",
+                "host": "api.anthropic.com",
+            },
+        }
+        assert "hunter2" not in response.text
+
     def test_unknown_job_is_404_problem(self):
         client, _ = make_client()
         response = client.get("/v1/jobs/job-missing", headers=auth())

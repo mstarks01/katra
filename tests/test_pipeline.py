@@ -16,7 +16,6 @@ from itertools import permutations
 
 import pytest
 from fastapi.testclient import TestClient
-from google.adk.agents import LlmAgent
 from google.adk.models import LlmResponse
 
 from katra import graph
@@ -1122,9 +1121,7 @@ def test_every_node_s_system_text_starts_with_its_stable_prefix():
         replies[graph.FrameworkNodes(name).node(graph.CRITIC_ROLE)] = fixture.ruling
     pipeline, models = build(replies, frameworks=tuple(PACKAGES))
     templates = {
-        node.name: node.instruction
-        for node in pipeline.workflow.graph.nodes
-        if isinstance(node, LlmAgent)
+        name: node.instruction for name, node in pipeline.model_agents().items()
     }
 
     outcome = asyncio.run(adk_runner(pipeline).run(pair_job(tuple(PACKAGES)), None))

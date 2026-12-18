@@ -22,7 +22,6 @@ repo's own text, which is exactly the thing under measurement.
 from __future__ import annotations
 
 import pytest
-from google.adk.agents import LlmAgent
 
 from evals.harness.instruction import SHARED, NodeInstruction, artifact, collect, totals
 from katra.claims import FrameworkName
@@ -48,12 +47,7 @@ class TestTheNumberIsTheBuiltInstructions:
         built node's own ``instruction`` string.
         """
         built = pipeline_for(*PACKAGES)
-        graph = built.workflow.graph
-        nodes = {
-            node.name: node.instruction
-            for node in (graph.nodes if graph else ())
-            if isinstance(node, LlmAgent)
-        }
+        nodes = {name: node.instruction for name, node in built.model_agents().items()}
 
         assert nodes, "the built graph exposed no LLM node to check against"
         for row in collect([built]):

@@ -12,20 +12,28 @@ from __future__ import annotations
 
 import asyncio
 import json
+from dataclasses import replace
 
 import pytest
+from google.genai import types
 
 from evals.harness import fan_in_accounting
 from katra import fan_in as fan_in_module
 from katra import graph
+from katra.assertions import CatalogProposal
 from katra.critic import CriticOutputError
-from katra.frameworks import PACKAGES, FrameworkName, schemas_for
+from katra.execution import AnswerFailureKind
+from katra.frameworks import PACKAGES, FrameworkName, reads_capabilities, schemas_for
 from katra.jobs import JobFailure, PipelineCompleted, failure_of
 from tests.factories import (
     EMPTY_CLAIMS,
     SCRIPTED_FRAMEWORKS,
+    TEST_PLACE,
+    ScriptedExecutor,
     adk_runner,
     emitted,
+    on_executed_adapter,
+    scripted_result,
     valid_model,
 )
 from tests.factories import scripted_pipeline as build
@@ -63,6 +71,10 @@ def _replies(framework: FrameworkName, critic: str, recritic: str) -> dict[str, 
 
 def _run(framework: FrameworkName, replies: dict[str, str]):
     pipeline, _ = build(replies, frameworks=(framework,))
+    return _drive(framework, pipeline)
+
+
+def _drive(framework: FrameworkName, pipeline: graph.Pipeline):
     visited: list[str] = []
 
     async def on_node(node: str) -> None:
@@ -204,3 +216,145 @@ def test_a_proposal_the_fan_in_drops_silently_is_unexplained(
     assert len(row.proposals) == emitted_count
     assert row.unexplained == ((fixture.claim_id,) if fault else ())
     assert second_id in row.kept
+
+
+def _text(text: str) -> types.Content:
+    return types.Content(role="model", parts=[types.Part(text=text)])
+
+
+def _answers(kind: AnswerFailureKind, reply: str):
+    """What the provider answers a node, so that its answer ends the run with
+    ``kind``: one answer, or an answer and the answer to its re-ask."""
+    return {
+        "truncated": (scripted_result(_text(reply[:10]), "MAX_TOKENS"),),
+        "content_filter": (scripted_result(_text(""), "SAFETY"),),
+        "empty_answer": (scripted_result(_text("")),),
+        "invalid_answer": (
+            scripted_result(_text("not json")),
+            scripted_result(_text("not json")),
+        ),
+    }[kind]
+
+
+def _caught_failure(framework: FrameworkName, pipeline: graph.Pipeline):
+    with pytest.raises(Exception) as caught:
+        _drive(framework, pipeline)
+    return failure_of(caught.value)
+
+
+@pytest.mark.parametrize("fault", [True, False])
+@pytest.mark.parametrize(
+    "kind", ["truncated", "content_filter", "empty_answer", "invalid_answer"]
+)
+@pytest.mark.parametrize("framework", sorted(PACKAGES))
+def test_a_lane_answer_that_ends_the_run_names_its_kind_and_place(
+    framework, kind, fault
+):
+    """A lane answer that stops at the output limit or the content filter,
+    that is empty, or that fails its schema after the re-ask, ends the job
+    with a typed failure. The failure names the lane node and the place of
+    its call. The same answer with no fault finishes the run."""
+    fixture = SCRIPTED_FRAMEWORKS[framework]
+    lane = graph.Lane(framework, fixture.lane).node_name
+    replies = _replies(framework, fixture.ruling, fixture.ruling)
+    pipeline, _ = build(replies, frameworks=(framework,))
+    answers = (
+        _answers(kind, fixture.proposal)
+        if fault
+        else (scripted_result(_text(fixture.proposal)),)
+    )
+    on_executed_adapter(pipeline, lane, ScriptedExecutor(*answers))
+
+    if fault:
+        assert _caught_failure(framework, pipeline) == JobFailure(
+            kind=kind, place=replace(TEST_PLACE, node=lane)
+        )
+    else:
+        outcome, _ = _drive(framework, pipeline)
+        assert isinstance(outcome, PipelineCompleted)
+
+
+#: Each model node that belongs to no one framework, with each framework whose
+#: graph holds it and the pass that puts it in the graph. The graph holds the
+#: capability reader only for a framework that applies its units by a rule
+#: over capabilities.
+_SHARED_NODES = [
+    *(
+        (node, framework, passes)
+        for framework in sorted(PACKAGES)
+        for node, passes in (
+            (graph.EXTRACT_NODE, {}),
+            (graph.ASSERT_NODE, {"assertions": True}),
+        )
+    ),
+    *(
+        (graph.CAPABILITIES_NODE, framework, {"capability_reader": True})
+        for framework in sorted(PACKAGES)
+        if reads_capabilities((framework,))
+    ),
+]
+
+
+@pytest.mark.parametrize("fault", [True, False])
+@pytest.mark.parametrize(("node", "framework", "passes"), _SHARED_NODES)
+def test_a_shared_node_that_writes_nothing_names_its_place(
+    node, framework, passes, fault
+):
+    """A model node that belongs to no one framework and writes nothing ends
+    the job with ``empty_answer`` and its place. Its scripted answer finishes
+    the run."""
+    ruling = SCRIPTED_FRAMEWORKS[framework].ruling
+    replies = _replies(framework, ruling, ruling)
+    if passes.get("assertions"):
+        replies[graph.ASSERT_NODE] = CatalogProposal(assertions=[]).model_dump_json()
+    pipeline, models = build(replies, frameworks=(framework,), **passes)
+    answers = (
+        _answers("empty_answer", "")
+        if fault
+        else (scripted_result(_text(models[node].reply)),)
+    )
+    on_executed_adapter(pipeline, node, ScriptedExecutor(*answers))
+
+    if fault:
+        assert _caught_failure(framework, pipeline) == JobFailure(
+            kind="empty_answer", place=replace(TEST_PLACE, node=node)
+        )
+    else:
+        outcome, _ = _drive(framework, pipeline)
+        assert isinstance(outcome, PipelineCompleted)
+
+
+@pytest.mark.parametrize("framework", sorted(PACKAGES))
+def test_a_failed_call_and_a_failed_answer_name_one_node(framework):
+    """A failed call names its node by the label of its request, and a failed
+    answer by the node path that ADK gives. The two rules name the same node."""
+    from katra.provider import ProviderCallFailed
+    from katra.retry import FailureKind, ProviderFailure
+
+    class _CallFails:
+        async def generate(self, request):
+            raise ProviderCallFailed(
+                ProviderFailure(
+                    kind=FailureKind.NETWORK,
+                    retryable=False,
+                    retry_after_seconds=None,
+                    detail="ConnectionError",
+                )
+            )
+
+    fixture = SCRIPTED_FRAMEWORKS[framework]
+    lane = graph.Lane(framework, fixture.lane).node_name
+    replies = _replies(framework, fixture.ruling, fixture.ruling)
+    places = []
+    for executor in (
+        _CallFails(),
+        ScriptedExecutor(*_answers("truncated", fixture.proposal)),
+    ):
+        pipeline, _ = build(replies, frameworks=(framework,))
+        on_executed_adapter(pipeline, lane, executor)
+        failure = _caught_failure(framework, pipeline)
+        assert failure is not None
+        assert failure.place is not None
+        places.append(failure.place.node)
+
+    assert places == [lane, lane]

@@ -3,6 +3,7 @@
 import asyncio
 import json
 import logging
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -385,6 +386,22 @@ class TestExecuteJob:
         )
         assert "hunter2" not in record.model_dump_json()
 
+    @pytest.mark.parametrize(
+        "kind", ["truncated", "content_filter", "empty_answer", "invalid_answer"]
+    )
+    def test_a_failed_model_answer_stores_its_kind_and_place(self, kind):
+        """The record holds the kind and the place of the node whose answer
+        ended the run, and no text of the model."""
+        from tests.factories import ANSWER_FAILED_NODE, AnswerFailedRunner
+
+        record = self.run_with(AnswerFailedRunner(kind))
+        assert record.status == "failed"
+        assert record.error == GENERIC_FAILURE_MESSAGE
+        assert record.failure == JobFailure(
+            kind=kind, place=replace(TEST_PLACE, node=ANSWER_FAILED_NODE)
+        )
+        assert "hunter2" not in record.model_dump_json()
+
     def test_a_failure_that_is_no_model_call_stores_no_failure(self):
         assert self.run_with(FailingRunner()).failure is None
 
@@ -598,9 +615,11 @@ class TestTheStop:
         ("deadline", TEST_PLACE),
         ("critic_unreconciled", TEST_PLACE),
         (FailureKind.NETWORK, None),
+        ("truncated", None),
+        ("empty_answer", None),
     ],
 )
-def test_a_failure_names_a_place_exactly_when_a_call_failed(kind, place):
+def test_a_failure_names_a_place_exactly_when_a_call_or_answer_failed(kind, place):
     with pytest.raises(ValueError, match="names its place"):
         JobFailure(kind=kind, place=place)
 

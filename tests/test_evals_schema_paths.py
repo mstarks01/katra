@@ -10,8 +10,6 @@ from __future__ import annotations
 import argparse
 from dataclasses import replace
 
-from google.adk.agents import LlmAgent
-
 from evals.harness.run import COMMANDS
 from evals.harness.schema_paths import NO_SCHEMA, schema_paths, sweep
 from katra import graph
@@ -56,11 +54,7 @@ class _ToolReplies(_Replies):
 def _lane_run():
     replies = happy_replies()
     pipeline, _ = scripted_pipeline(replies)
-    agents = {
-        node.name: node
-        for node in pipeline.workflow.graph.nodes
-        if isinstance(node, LlmAgent)
-    }
+    agents = pipeline.model_agents()
     executor = _ToolReplies('{"claims": "not a list"}', replies[LANE])
     agents[LANE].model = ExecutedLlm(
         model=STRONG_MODEL,

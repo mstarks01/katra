@@ -751,6 +751,20 @@ def test_every_canonical_llm_node_is_a_graph_node(pipeline):
     assert set(pipeline.node_models) <= set(TIER_NODES)
 
 
+def test_the_model_agents_are_the_nodes_with_a_recorded_model():
+    """``model_agents`` reads the built graph and ``node_models`` the list of
+    model nodes at build time. A graph with every package and both passes
+    holds the same names in both."""
+    from katra.frameworks import PACKAGES
+    from tests.factories import scripted_pipeline
+
+    full, _ = scripted_pipeline(
+        {}, frameworks=tuple(sorted(PACKAGES)), assertions=True, capability_reader=True
+    )
+
+    assert set(full.model_agents()) == set(full.node_models)
+
+
 def test_llm_nodes_bind_their_resolved_model(pipeline):
     tiers = repo_tiers()
     for name, node in nodes_by_name(pipeline).items():
@@ -1937,8 +1951,9 @@ def test_merge_fails_closed_when_a_category_agent_emitted_nothing():
     message = str(excinfo.value)
     assert "1 of 6 stride lane agents wrote nothing" in message
     assert "drafts_stride_denial_of_service" in message
-    # The message has to name the knob, like every other wall in this service.
-    assert "max_output_tokens" in message
+    # The message has to name the next step, like every other wall in this
+    # service.
+    assert "use another model for this node's tier" in message
 
 
 def test_merge_drops_and_marks_a_claim_about_a_hallucinated_element():
@@ -3614,9 +3629,7 @@ class TestTheInstructionDigest:
         wrote — which is what makes it safe to publish beside a report.
         """
         instructions = "".join(
-            node.instruction
-            for node in pipeline.workflow.graph.nodes
-            if isinstance(node, LlmAgent)
+            node.instruction for node in pipeline.model_agents().values()
         )
         assert "{system_model}" in instructions
         assert "{input_text}" in instructions

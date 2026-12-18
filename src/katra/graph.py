@@ -94,7 +94,7 @@ One of those checks is for silence rather than for malformed content. An LLM
 node that emits no text writes no ``output_key``, so the absence arrives where
 the next node reads state, rather than as anything that raised. ``validate`` and
 each framework's ``merge`` name it, as :class:`SilentNodeError`, instead of
-reading it as an empty value. That is what stops a truncated lane agent deleting
+reading it as an empty value. That is what stops a silent lane agent deleting
 a lane from a report that still finishes green.
 
 On security: the submitted text is untrusted, and it reaches the extraction
@@ -248,7 +248,6 @@ from katra.report import (
     disclaimer_for,
 )
 from katra.report_marks import analyst_added, claim_sources
-from katra.retry import TRUNCATION_REMEDY
 from katra.sampling import (
     SamplingResolver,
     TierSampling,
@@ -1158,21 +1157,17 @@ class SilentNodeError(RuntimeError):
     Not a malformed emission — *no* emission. ADK writes a node's ``output_key``
     only from a final event carrying a non-thought text part, so a completion
     that comes back with no text writes no key at all, raises nothing, and
-    leaves the hole to be discovered downstream. The usual cause is truncation:
-    the response was cut off at ``max_output_tokens``, which reasoning tokens
-    are spent against as well.
+    leaves the hole to be discovered downstream.
 
-    That shape is a **vendor behaviour, not the shape of truncation**. Anthropic
-    and Vertex return no text; OpenAI returns the fragment it had written, which
-    never reaches here because it writes its key like any other answer.
-    :class:`~katra.retry.TruncatedCompletionError` catches that one
-    upstream, off ``finish_reason``, before a validator sees a partial document
-    and misreports it as malformed. This class remains the net for the silent
-    half, where nothing but the absent key says anything happened at all.
+    A stop at ``max_output_tokens`` or at the content filter never reaches
+    here: :func:`~katra.retry.reject_unfinished` reads ``finish_reason`` on
+    every response, with text or without, and fails the node first. So this
+    class is the net for an empty answer with a normal stop, which includes
+    each stop that litellm does not map and reports as ``stop``.
 
     Absence is deliberately **not** read as emptiness. An agent that finds no
     threats in its lane emits ``{"threats": []}`` and its key is written; a
-    truncated one writes nothing. The two look identical once a missing key is
+    silent one writes nothing. The two look identical once a missing key is
     defaulted to an empty list, which is how a silently dropped lane would
     reach a finished report.
 
@@ -1180,21 +1175,24 @@ class SilentNodeError(RuntimeError):
     rejecting it — the same split :func:`fail_review` makes, and the reason this
     is a ``RuntimeError`` beside :class:`~katra.pipeline.PipelineError`
     rather than a ``ValueError`` beside the input errors.
+
+    ``node`` is the model node that wrote nothing, or the first of several.
+    The graph names it and the model does not, so a job record can hold it.
     """
 
+    def __init__(self, message: str, node: str) -> None:
+        super().__init__(message)
+        self.node = node
 
-# Every SilentNodeError says the same two things: nothing was written, and here
-# is the knob. Kept in one place because the two raise sites are one bug.
-#
-# Only the first half is this module's. The knob is the same one
-# :class:`~katra.retry.TruncatedCompletionError` names, because the two
-# are one failure seen from either side of a vendor difference, so the remedy is
-# imported rather than restated.
-_TRUNCATION_HINT = (
-    "The node completed without emitting any text, which is what a completion"
-    " truncated at max_output_tokens looks like on a vendor that returns no"
-    " partial output — reasoning tokens are spent against that cap too."
-    f" {TRUNCATION_REMEDY}"
+
+# Every SilentNodeError says the same two things: nothing was written, and the
+# next step. Kept in one place because the raise sites are one failure.
+_SILENT_HINT = (
+    "The node completed without emitting any text, and the provider reported a"
+    " normal stop, not one at max_output_tokens or at its content filter. The"
+    " pinned litellm reports each stop that it does not map, such as"
+    " model_context_window_exceeded or pause_turn, as a normal stop. Run the"
+    " job again, or use another model for this node's tier."
 )
 
 
@@ -1574,7 +1572,8 @@ def validate_extraction(
     if extracted_model is None:
         raise SilentNodeError(
             f"nothing was written to {STATE_EXTRACTED_MODEL!r}, so there is no"
-            f" model to validate. {_TRUNCATION_HINT}"
+            f" model to validate. {_SILENT_HINT}",
+            EXTRACT_NODE,
         )
     state = keys.state(ctx)
     sources = seeded_source_texts(source_texts)
@@ -1996,7 +1995,8 @@ def _resolve_assertions(state: SessionState, model: SystemModel) -> AssertionRec
             raise SilentNodeError(
                 f"nothing was written to {STATE_ASSERTION_PROPOSAL!r}, so the"
                 " assertion pass this deployment selected never ran."
-                f" {_TRUNCATION_HINT}"
+                f" {_SILENT_HINT}",
+                ASSERT_NODE,
             )
         record = AssertionRecord.of(
             CatalogProposal.model_validate(proposed),
@@ -2190,7 +2190,7 @@ def merge_drafts(
     than a list of findings, so a lane that never ran is not a smaller report —
     it is a different method, and one whose absence nothing downstream can see: a
     critic rules what it is given, a summary counts what exists, and a breakdown
-    omits a lane with no claims rather than carrying a zero. A truncated agent
+    omits a lane with no claims rather than carrying a zero. A silent agent
     would delete a lane of the analysis and finish green.
 
     A lane that ran and found nothing is a different thing and stays legal — it
@@ -2213,7 +2213,8 @@ def merge_drafts(
         raise SilentNodeError(
             f"{len(silent)} of {len(lanes)} {nodes.name} lane agents wrote"
             f" nothing ({written}), so those lanes were never analyzed."
-            f" {_TRUNCATION_HINT}"
+            f" {_SILENT_HINT}",
+            silent[0].node_name,
         )
     sources = seeded_source_texts(source_texts)
     proposal_batch = nodes.schemas.proposals
@@ -2936,6 +2937,15 @@ class Pipeline:
     #: would name a transport nothing in that run used.
     extraction_format: ExtractionFormat | None = FULL_FORMAT
 
+    def model_agents(self) -> dict[str, LlmAgent]:
+        """Each node of the built graph that calls a model, by its name."""
+        graph = self.workflow.graph
+        return {
+            node.name: node
+            for node in (graph.nodes if graph else ())
+            if isinstance(node, LlmAgent)
+        }
+
 
 def _generate_content_config(sampling: TierSampling) -> types.GenerateContentConfig:
     """One node's own tier's decoding params, and nothing else.
@@ -3163,7 +3173,8 @@ def _stated_node_func(keys: GraphKeys) -> Callable[..., Any]:
             raise SilentNodeError(
                 f"nothing was written to {STATE_CAPABILITY_READING!r}, so the"
                 " capability reader this deployment selected never ran."
-                f" {_TRUNCATION_HINT}"
+                f" {_SILENT_HINT}",
+                CAPABILITIES_NODE,
             )
         model = SystemModel.model_validate(valid_model)
         updated = with_stated_capabilities(
