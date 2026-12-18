@@ -108,7 +108,8 @@ def smoke_report(**overrides: object) -> Report:
     """
     report = sample_report()
     sampling = {
-        tier: params.model_dump() for tier, params in DEPLOYMENT.sampling.tiers.items()
+        tier: DEPLOYMENT.sampling.for_binding(tier).model_dump()
+        for tier in DEPLOYMENT.sampling.tiers
     }
     fields = {
         **report.model_dump(),
