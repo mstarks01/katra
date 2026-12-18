@@ -50,7 +50,6 @@ import httpx
 from fastapi import FastAPI
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
-from google.adk.agents.llm_agent import LlmAgent
 from google.adk.models.base_llm import BaseLlm
 from google.adk.models.llm_response import LlmResponse
 from google.genai import types
@@ -137,6 +136,7 @@ from katra.provider import (
     GenerationResult,
     InProcessExecutor,
     ProviderCallFailed,
+    ProviderExecutor,
 )
 from katra.readings import ImageFacts, ReadingRow, ReadingState, TypedDfd
 from katra.report import (
@@ -1813,11 +1813,10 @@ def scripted_pipeline(
         capability_reader=capability_reader,
     )
 
-    graph = pipeline.workflow.graph
     models = {
-        node.name: node.model
-        for node in (graph.nodes if graph else ())
-        if isinstance(node, LlmAgent) and isinstance(node.model, ScriptedLlm)
+        name: node.model
+        for name, node in pipeline.model_agents().items()
+        if isinstance(node.model, ScriptedLlm)
     }
     if len(models) != len(minted):
         raise AssertionError(
@@ -2007,20 +2006,16 @@ class ScriptedExecutor:
 
 
 def on_executed_adapter(
-    pipeline: Pipeline, node: str, *results: GenerationResult
+    pipeline: Pipeline, node: str, executor: ProviderExecutor
 ) -> None:
     """Bind ``node`` of ``pipeline`` to an :class:`ExecutedLlm` at
-    :data:`TEST_PLACE` that answers with ``results``, so the node takes the
-    path of a production call: the finish-reason check and the schema re-ask."""
-    graph = pipeline.workflow.graph
-    (agent,) = (
-        each
-        for each in (graph.nodes if graph else ())
-        if isinstance(each, LlmAgent) and each.name == node
-    )
+    :data:`TEST_PLACE` over ``executor``, so the node takes the path of a
+    production call: the retry loop, the finish-reason check and the schema
+    re-ask."""
+    agent = pipeline.model_agents()[node]
     agent.model = ExecutedLlm(
         model=STRONG_MODEL,
-        executor=ScriptedExecutor(*results),
+        executor=executor,
         retry_policy=RetryPolicy(attempts=1, budget=RetryBudget(capacity=1, ratio=0.1)),
         place=TEST_PLACE,
     )

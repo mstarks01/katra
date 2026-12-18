@@ -133,13 +133,7 @@ _MAX_TOKENS_FINISH_REASON = "MAX_TOKENS"
 # safety refusal arrives here, with whatever text it wrote before it stopped.
 _SAFETY_FINISH_REASON = "SAFETY"
 
-# The remedy half of every truncation message, shared with
-# ``graph._TRUNCATION_HINT`` because a run can reach truncation from either
-# direction and both want the operator to turn the same knob. It lives in this
-# module for a mechanical reason: ``retry`` imports only ``ladder`` and
-# ``refusal_categories``, which import nothing from the package when they
-# load, so ``graph`` can import *it* without the cycle the other direction
-# would make.
+# The remedy half of every truncation message.
 TRUNCATION_REMEDY = (
     "Raise max_output_tokens for this node's tier in config/sampling.toml, or"
     " reduce what the node is asked to produce."
@@ -163,20 +157,17 @@ class UnfinishedCompletionError(RuntimeError):
 class TruncatedCompletionError(UnfinishedCompletionError):
     """A completion stopped at ``max_output_tokens`` with its output half-written.
 
-    The vendor-visible twin of :class:`~katra.graph.SilentNodeError`,
-    and the reason both exist: *providers do not agree on what truncation looks
-    like*. Anthropic and Vertex return no text at all, so the node writes no
-    ``output_key`` and the hole is found downstream by a node that can name it.
-    OpenAI returns the **partial** text, which ADK hands to ``validate_schema``
-    unaware that it is a fragment — the run then dies inside pydantic on a
-    ``ValidationError`` naming a column offset, with the drafts already paid
-    for and nothing in the message pointing at the cap.
+    *Providers do not agree on what truncation looks like.* Anthropic and
+    Vertex return no text at all, which would write no ``output_key`` and
+    surface downstream as :class:`~katra.graph.SilentNodeError`. OpenAI
+    returns the **partial** text, which ADK would hand to ``validate_schema``
+    unaware that it is a fragment, and the run would die inside pydantic on a
+    ``ValidationError`` naming a column offset.
 
     So this is checked where the difference is still visible. ``finish_reason``
-    says truncation outright on both paths, which is strictly better evidence
-    than :class:`~katra.graph.SilentNodeError`'s inference from an
-    absent key — it names the node's model and fires before the partial text
-    reaches a validator that will misdescribe it.
+    says truncation outright on both paths, so this error names the node's
+    model and fires before the node writes nothing or a validator sees a
+    fragment.
 
     **Deliberately not retryable.** It carries no status code, so
     :func:`_is_transient` answers no, and it must stay that way: the same

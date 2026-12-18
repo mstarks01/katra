@@ -23,12 +23,13 @@ from katra import graph
 from katra.assertions import CatalogProposal
 from katra.critic import CriticOutputError
 from katra.execution import AnswerFailureKind
-from katra.frameworks import PACKAGES, FrameworkName, schemas_for
+from katra.frameworks import PACKAGES, FrameworkName, reads_capabilities, schemas_for
 from katra.jobs import JobFailure, PipelineCompleted, failure_of
 from tests.factories import (
     EMPTY_CLAIMS,
     SCRIPTED_FRAMEWORKS,
     TEST_PLACE,
+    ScriptedExecutor,
     adk_runner,
     emitted,
     on_executed_adapter,
@@ -262,7 +263,7 @@ def test_a_lane_answer_that_ends_the_run_names_its_kind_and_place(
         if fault
         else (scripted_result(_text(fixture.proposal)),)
     )
-    on_executed_adapter(pipeline, lane, *answers)
+    on_executed_adapter(pipeline, lane, ScriptedExecutor(*answers))
 
     if fault:
         assert _caught_failure(framework, pipeline) == JobFailure(
@@ -273,13 +274,24 @@ def test_a_lane_answer_that_ends_the_run_names_its_kind_and_place(
         assert isinstance(outcome, PipelineCompleted)
 
 
-#: Each node that serves each framework, with a framework whose graph holds it
-#: and the pass that puts it in the graph. The capability reader runs only for
-#: a framework that applies its units by a rule over capabilities.
+#: Each model node that belongs to no one framework, with each framework whose
+#: graph holds it and the pass that puts it in the graph. The graph holds the
+#: capability reader only for a framework that applies its units by a rule
+#: over capabilities.
 _SHARED_NODES = [
-    (graph.EXTRACT_NODE, "stride", {}),
-    (graph.ASSERT_NODE, "stride", {"assertions": True}),
-    (graph.CAPABILITIES_NODE, "asvs", {"capability_reader": True}),
+    *(
+        (node, framework, passes)
+        for framework in sorted(PACKAGES)
+        for node, passes in (
+            (graph.EXTRACT_NODE, {}),
+            (graph.ASSERT_NODE, {"assertions": True}),
+        )
+    ),
+    *(
+        (graph.CAPABILITIES_NODE, framework, {"capability_reader": True})
+        for framework in sorted(PACKAGES)
+        if reads_capabilities((framework,))
+    ),
 ]
 
 
@@ -288,8 +300,9 @@ _SHARED_NODES = [
 def test_a_shared_node_that_writes_nothing_names_its_place(
     node, framework, passes, fault
 ):
-    """A node that serves each framework and writes nothing ends the job with
-    ``empty_answer`` and its place. Its scripted answer finishes the run."""
+    """A model node that belongs to no one framework and writes nothing ends
+    the job with ``empty_answer`` and its place. Its scripted answer finishes
+    the run."""
     ruling = SCRIPTED_FRAMEWORKS[framework].ruling
     replies = _replies(framework, ruling, ruling)
     if passes.get("assertions"):
@@ -300,7 +313,7 @@ def test_a_shared_node_that_writes_nothing_names_its_place(
         if fault
         else (scripted_result(_text(models[node].reply)),)
     )
-    on_executed_adapter(pipeline, node, *answers)
+    on_executed_adapter(pipeline, node, ScriptedExecutor(*answers))
 
     if fault:
         assert _caught_failure(framework, pipeline) == JobFailure(
@@ -309,3 +322,39 @@ def test_a_shared_node_that_writes_nothing_names_its_place(
     else:
         outcome, _ = _drive(framework, pipeline)
         assert isinstance(outcome, PipelineCompleted)
+
+
+@pytest.mark.parametrize("framework", sorted(PACKAGES))
+def test_a_failed_call_and_a_failed_answer_name_one_node(framework):
+    """A failed call names its node by the label of its request, and a failed
+    answer by the node path that ADK gives. The two rules name the same node."""
+    from katra.provider import ProviderCallFailed
+    from katra.retry import FailureKind, ProviderFailure
+
+    class _CallFails:
+        async def generate(self, request):
+            raise ProviderCallFailed(
+                ProviderFailure(
+                    kind=FailureKind.NETWORK,
+                    retryable=False,
+                    retry_after_seconds=None,
+                    detail="ConnectionError",
+                )
+            )
+
+    fixture = SCRIPTED_FRAMEWORKS[framework]
+    lane = graph.Lane(framework, fixture.lane).node_name
+    replies = _replies(framework, fixture.ruling, fixture.ruling)
+    places = []
+    for executor in (
+        _CallFails(),
+        ScriptedExecutor(*_answers("truncated", fixture.proposal)),
+    ):
+        pipeline, _ = build(replies, frameworks=(framework,))
+        on_executed_adapter(pipeline, lane, executor)
+        failure = _caught_failure(framework, pipeline)
+        assert failure is not None
+        assert failure.place is not None
+        places.append(failure.place.node)
+
+    assert places == [lane, lane]

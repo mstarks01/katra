@@ -989,19 +989,12 @@ class TestTheFailedAnswer:
     LANE = graph.Lane("stride", "spoofing").node_name
 
     def agents(self, *, executed: bool = True):
-        from google.adk.agents import LlmAgent
-
-        from tests.factories import on_executed_adapter
+        from tests.factories import ScriptedExecutor, on_executed_adapter
 
         pipeline, _ = scripted_pipeline(happy_replies())
         if executed:
-            on_executed_adapter(pipeline, self.LANE)
-        built = pipeline.workflow.graph
-        return {
-            node.name: node
-            for node in (built.nodes if built else ())
-            if isinstance(node, LlmAgent)
-        }
+            on_executed_adapter(pipeline, self.LANE, ScriptedExecutor())
+        return pipeline.model_agents()
 
     def raised_in(self, error: Exception, node: str) -> Exception:
         error.__context__ = _NodeFailed(f"analysis_pipeline@1/{node}@1")

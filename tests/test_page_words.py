@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterator, Mapping
 from dataclasses import replace
-from typing import get_args
+from typing import cast, get_args
 
 import pytest
 
@@ -283,8 +283,7 @@ def _failure(kind: JobFailureKind) -> JobFailure:
     run failure."""
     if kind in _PLACED_KINDS:
         return JobFailure(kind=kind, place=TEST_PLACE)
-    (failure,) = (each for name, each in _RUN_FAILURES.items() if name == kind)
-    return failure
+    return _RUN_FAILURES[cast(RunFailureKind, kind)]
 
 
 def test_each_kind_of_failure_has_words():

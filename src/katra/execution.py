@@ -532,12 +532,7 @@ class GraphExecutor:
         )
         self._predecessors = _predecessors_of(pipeline)
         self._node_names = _node_names_of(pipeline)
-        graph = pipeline.workflow.graph
-        self._agents = {
-            node.name: node
-            for node in (graph.nodes if graph else ())
-            if isinstance(node, LlmAgent)
-        }
+        self._agents = pipeline.model_agents()
 
     async def run(
         self,
@@ -627,11 +622,11 @@ class GraphExecutor:
                 self._node_runs(finishes, started_at),
                 emitted_state(failed.state if failed else {}),
             )
-            typed = _answer_failure(exc, self._agents)
-            if typed is None:
+            answer_failed = _answer_failure(exc, self._agents)
+            if answer_failed is None:
                 raise graph_failed from exc
-            typed.__cause__ = exc
-            raise graph_failed from typed
+            answer_failed.__cause__ = exc
+            raise graph_failed from answer_failed
         finally:
             await self._session_service.delete_session(
                 app_name=self._app_name, user_id=user_id, session_id=session.id

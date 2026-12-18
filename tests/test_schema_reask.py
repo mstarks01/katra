@@ -10,7 +10,6 @@ from __future__ import annotations
 import asyncio
 import re
 
-from google.adk.agents import LlmAgent
 from google.adk.models.llm_request import LlmRequest
 from google.genai import types
 from pydantic import BaseModel, Field
@@ -181,11 +180,7 @@ def test_a_graph_run_survives_one_bad_lane_answer():
     lane = graph.Lane("stride", "spoofing").node_name
     replies = happy_replies()
     pipeline, _ = scripted_pipeline(replies)
-    agents = {
-        node.name: node
-        for node in pipeline.workflow.graph.nodes
-        if isinstance(node, LlmAgent)
-    }
+    agents = pipeline.model_agents()
     executor = _Replies('{"claims": "not a list"}', replies[lane])
     agents[lane].model = ExecutedLlm(
         model=STRONG_MODEL,

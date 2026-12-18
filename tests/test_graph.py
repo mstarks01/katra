@@ -1937,8 +1937,9 @@ def test_merge_fails_closed_when_a_category_agent_emitted_nothing():
     message = str(excinfo.value)
     assert "1 of 6 stride lane agents wrote nothing" in message
     assert "drafts_stride_denial_of_service" in message
-    # The message has to name the knob, like every other wall in this service.
-    assert "max_output_tokens" in message
+    # The message has to name the next step, like every other wall in this
+    # service.
+    assert "use another model for this node's tier" in message
 
 
 def test_merge_drops_and_marks_a_claim_about_a_hallucinated_element():
@@ -3614,9 +3615,7 @@ class TestTheInstructionDigest:
         wrote — which is what makes it safe to publish beside a report.
         """
         instructions = "".join(
-            node.instruction
-            for node in pipeline.workflow.graph.nodes
-            if isinstance(node, LlmAgent)
+            node.instruction for node in pipeline.model_agents().values()
         )
         assert "{system_model}" in instructions
         assert "{input_text}" in instructions

@@ -162,9 +162,9 @@ def change_line(change: FindingChange) -> str:
 
 #: What a failed job's page says about each kind of failure: what failed,
 #: where, and the next step. ``{brand}`` is the deployment's display name.
-#: Each kind of a failed model call or a failed model answer also takes
-#: ``{during}``, the work of the step that failed or nothing, ``{vendor}``,
-#: the vendor's display name, ``{model}`` and ``{host}``. ``critic_unreconciled`` also takes
+#: Each kind of a failed model call or answer also takes ``{during}``, the
+#: work of the step that failed or nothing, ``{vendor}``, the vendor's display
+#: name, ``{model}`` and ``{host}``. ``critic_unreconciled`` also takes
 #: ``{framework}``, the framework's display name.
 FAILURE_WORDS: Mapping[JobFailureKind, str] = MappingProxyType(
     {
@@ -217,7 +217,7 @@ FAILURE_WORDS: Mapping[JobFailureKind, str] = MappingProxyType(
         "empty_answer": (
             "{vendor} sent an empty answer{during} (model {model})."
             " Submit the analysis again. If each run fails in the same way,"
-            " ask the administrator to raise the output limit of this tier on"
+            " ask the administrator to choose another model for this tier on"
             " the Settings page."
         ),
         "invalid_answer": (

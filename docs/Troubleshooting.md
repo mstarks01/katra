@@ -24,7 +24,7 @@ and no traceback. The `/v1` poll response holds the same facts in its
 | `unknown` | The call failed for a reason that the service does not classify. |
 | `truncated` | The vendor stopped the answer of a node at the output limit of its tier. |
 | `content_filter` | The vendor stopped the answer of a node at its content filter. |
-| `empty_answer` | A node got an answer with no text, so it wrote nothing. |
+| `empty_answer` | A node got an answer with no text and a normal stop, so it wrote nothing. |
 | `invalid_answer` | The answer of a node did not fit its schema, also after its one re-ask. |
 | `deadline` | The run took longer than the job deadline. |
 | `critic_unreconciled` | The critic of a framework did not rule on each draft, also after its one re-ask. |
@@ -62,8 +62,10 @@ next step:
   reasoning tokens of the model count against the same limit.
 - `content_filter`: the content filter of the vendor stopped the answer. The
   same request stops the same way again.
-- `empty_answer`: the answer had no text. The usual cause is the output
-  limit of the tier, on a vendor that sends no part of a cut answer.
+- `empty_answer`: the answer had no text, and the vendor reported a normal
+  stop. A stop at the output limit or at the content filter shows its own
+  kind. The service reads a stop that litellm does not know, such as
+  `model_context_window_exceeded` or `pause_turn`, as a normal stop.
 - `invalid_answer`: the answer did not fit the schema of the node. The
   service asked the model again one time with the errors, and the second
   answer did not fit either.
@@ -71,11 +73,11 @@ next step:
 The line holds no text of the answer. The server log names the node, the
 model and, for `invalid_answer`, the fields that failed.
 
-**Next step.** For `truncated` and `empty_answer`, raise the output limit of
-the tier in **Advanced sampling** on the Settings page. For
-`content_filter`, choose another model for the tier. For `invalid_answer`,
-submit the analysis again. If each run fails in the same way, choose another
-model for the tier.
+**Next step.** For `truncated`, raise the output limit of the tier in
+**Advanced sampling** on the Settings page. For `content_filter`, choose
+another model for the tier. For `empty_answer` and `invalid_answer`, submit
+the analysis again. If each run fails in the same way, choose another model
+for the tier.
 
 ## Read the log lines
 
