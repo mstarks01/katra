@@ -86,7 +86,7 @@ for the tier.
 logger after an attempt answered:
 
 ```text
-node critic_stride on tiers.strong, vendor vertex, model gemini-3.8-flash, host aiplatform.googleapis.com: the answer used 56668 of max_output_tokens 64000 (share 0.89, warning share 0.75); the output count holds any thinking tokens
+node critic_stride on tiers.strong, vendor vertex, model gemini-3.8-flash, host aiplatform.googleapis.com: the answer used 50000 of max_output_tokens 65536 (share 0.76, warning share 0.75); the output count holds any thinking tokens
 ```
 
 **Cause.** The answer of the node used the warning share of the output limit
