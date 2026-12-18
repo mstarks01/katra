@@ -125,6 +125,9 @@ StructuredOutput = Literal["auto", "native", "tool"]
 #: member is a key that can carry an override.
 TargetNode = Literal["read_image"]
 
+#: A key of :data:`OUTPUT_TARGETS`: a tier, or a node with a target of its own.
+OutputTargetKey = TierName | TargetNode
+
 #: The ``max_output_tokens`` of a block that sets none, where its model serves
 #: that much, by tier and by node. A node with no row takes the row of its
 #: tier. ``base`` holds the System Model of a large source with room to think.
@@ -133,10 +136,7 @@ TargetNode = Literal["read_image"]
 #: ``read_image`` holds one Reading of a diagram image. An upload reserves its
 #: cap once for the first call and once for each schema re-ask
 #: (:func:`~katra.image_requests.reserved_tokens`), so a small target lets the
-#: usage budget take more uploads.
-#: A key of :data:`OUTPUT_TARGETS`: a tier, or a node with a target of its own.
-OutputTargetKey = TierName | TargetNode
-
+#: token window of an account take more uploads.
 OUTPUT_TARGETS: dict[OutputTargetKey, int] = {
     "base": 49152,
     "strong": 65536,
