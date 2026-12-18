@@ -90,11 +90,6 @@ For a script, pass the number you accept:
 python -m evals.harness.run run --mode analysis --out sweep.json --accept-cost 5.00
 ```
 
-The merged Baselines ran the `analysis` mode over STRIDE with no assertion
-pass. So a sweep that extracts, a sweep with ASVS selected and a sweep with the
-assertion pass on are `unpriced` until a merged Baseline holds a count for
-`extract`, the ASVS nodes or `assert`.
-
 The run refuses if the estimate is higher than that; raise the flag and mean
 it. `--accept-cost unknown` accepts an unstatable cost the same way. Under the
 `charged` label the number is a cap, because no estimate exists to compare it
