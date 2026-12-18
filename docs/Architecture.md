@@ -396,13 +396,15 @@ points:
   the deadline. No partial report is produced
   ([ADR 0109](adr/0109-a-person-can-stop-a-run-and-the-job-ends-stopped.md)).
 
-That last guarantee is enforced, not assumed. An LLM node whose completion is
-truncated writes no output key at all — ADK saves one only from a final event
-carrying text — so "the agent errored" and "the agent found nothing" arrive
-as an *absent* key and an *empty* one. `merge_drafts` distinguishes them and
-fails the job on the first, naming the lanes and the knob; `validate_extraction`
-does the same one node earlier. Read as equivalent, a truncated agent would
-delete a sixth of the analysis and finish green, because the critic rules what
+That last guarantee is enforced, not assumed. A completion that stops at
+`max_output_tokens` or at the content filter fails its node first
+(`reject_unfinished`). An LLM node whose answer has no text and a normal stop
+writes no output key at all — ADK saves one only from a final event carrying
+text — so "the agent wrote nothing" and "the agent found nothing" arrive as an
+*absent* key and an *empty* one. `merge_drafts` distinguishes them and fails
+the job on the first, naming the lanes and the next step; `validate_extraction`
+does the same one node earlier. Read as equivalent, a silent agent would
+delete a lane of the analysis and finish green, because the critic rules what
 it is handed and `by_category` omits a lane with no threats rather than
 carrying a zero.
 

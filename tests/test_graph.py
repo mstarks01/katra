@@ -751,6 +751,20 @@ def test_every_canonical_llm_node_is_a_graph_node(pipeline):
     assert set(pipeline.node_models) <= set(TIER_NODES)
 
 
+def test_the_model_agents_are_the_nodes_with_a_recorded_model():
+    """``model_agents`` reads the built graph and ``node_models`` the list of
+    model nodes at build time. A graph with every package and both passes
+    holds the same names in both."""
+    from katra.frameworks import PACKAGES
+    from tests.factories import scripted_pipeline
+
+    full, _ = scripted_pipeline(
+        {}, frameworks=tuple(sorted(PACKAGES)), assertions=True, capability_reader=True
+    )
+
+    assert set(full.model_agents()) == set(full.node_models)
+
+
 def test_llm_nodes_bind_their_resolved_model(pipeline):
     tiers = repo_tiers()
     for name, node in nodes_by_name(pipeline).items():

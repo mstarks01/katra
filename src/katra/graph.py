@@ -2190,7 +2190,7 @@ def merge_drafts(
     than a list of findings, so a lane that never ran is not a smaller report —
     it is a different method, and one whose absence nothing downstream can see: a
     critic rules what it is given, a summary counts what exists, and a breakdown
-    omits a lane with no claims rather than carrying a zero. A truncated agent
+    omits a lane with no claims rather than carrying a zero. A silent agent
     would delete a lane of the analysis and finish green.
 
     A lane that ran and found nothing is a different thing and stays legal — it
