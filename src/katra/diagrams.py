@@ -42,7 +42,6 @@ import os
 import re
 import shutil
 import subprocess
-from contextlib import suppress
 from pathlib import Path
 from typing import Annotated, Literal, Self
 
@@ -66,6 +65,7 @@ __all__ = [
     "DiagramStructure",
     "PartType",
     "install_reader",
+    "node_meets_floor",
     "node_names",
     "read_diagram",
     "reader_fault",
@@ -247,8 +247,7 @@ def read_diagram(text: str) -> DiagramReading:
             f"the diagram reader is not installed: {script} does not exist;"
             f" run: {install}"
         )
-    path = os.environ.get("PATH", os.defpath)
-    node = shutil.which("node", path=path)
+    path, node = _node()
     if node is None:
         raise DiagramReaderMissing(
             f"a diagram Source needs Node to read it; install Node, then run: {install}"
@@ -355,6 +354,39 @@ def reader_fault() -> str | None:
     return None
 
 
+def _node() -> tuple[str, str | None]:
+    """The ``PATH`` of the service, and the Node on it, or ``None``."""
+    path = os.environ.get("PATH", os.defpath)
+    return path, shutil.which("node", path=path)
+
+
+def node_meets_floor(timeout: float) -> bool:
+    """Whether the Node on ``PATH`` is :data:`NODE_FLOOR` or newer: it runs an
+    empty program with ``--permission``, the option that an older Node
+    refuses, as :func:`read_diagram` reads that refusal.
+
+    A missing Node, or one that cannot start, does not meet the floor. A Node
+    that does not end in ``timeout`` seconds says nothing of its release, so
+    it counts as one that meets it, and a reading names its fault.
+    """
+    path, node = _node()
+    if node is None:
+        return False
+    try:
+        done = subprocess.run(
+            [node, "--permission", "-e", ""],
+            capture_output=True,
+            timeout=timeout,
+            env={"PATH": path},
+            check=False,
+        )
+    except OSError:
+        return False
+    except subprocess.TimeoutExpired:
+        return True
+    return done.returncode != _BAD_OPTION
+
+
 def _install_steps() -> tuple[list[str], list[str]]:
     """The install of the reader's locked packages, then the build of its
     bundle. ``--ignore-scripts`` runs no package's own install script."""
@@ -362,14 +394,15 @@ def _install_steps() -> tuple[list[str], list[str]]:
     return ["npm", "ci", "--ignore-scripts", *prefix], ["npm", "run", "build", *prefix]
 
 
-def install_reader() -> None:
-    """Install the reader's locked packages and build its bundle (ADR 0122).
+def install_reader() -> str:
+    """Install the reader's locked packages and build its bundle (ADR 0122),
+    and give the output of the step that failed, or ``""``.
 
     It does nothing where npm is missing or cannot run, and it stops at a
     failed step, because :func:`reader_fault` then names the steps for a
     person to run.
     """
-    with suppress(OSError, subprocess.SubprocessError):
+    try:
         for step in _install_steps():
             subprocess.run(
                 step,
@@ -377,3 +410,10 @@ def install_reader() -> None:
                 timeout=INSTALL_TIMEOUT_SECONDS,
                 check=True,
             )
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
+        return b"".join(part or b"" for part in (exc.stdout, exc.stderr)).decode(
+            errors="replace"
+        )
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return ""

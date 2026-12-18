@@ -28,10 +28,45 @@ quick where the program is up to date. The first build installs the Rust
 release that `image_decoder/rust-toolchain.toml` pins, so it needs rustup and a
 network connection, and it can take some minutes. A distribution's `cargo`
 package does not read that file, so its build fails; the app uses rustup's
-cargo first where both are installed. Where the build fails and no program is
-built, the app starts with image upload off, and the log, the Files page and
-the analysis form say why. Where a program is built and a new build fails, the
-app runs the program it has and logs why.
+cargo first where both are installed. The build also needs a C linker, `cc`.
+Where the build fails and no program is built, the app starts with image upload
+off. Where a program is built and a new build fails, the app runs the program it
+has and logs why.
+
+At its start, the app checks what the diagram reader and the image program
+need: rustup's cargo, `cc`, Node 22.13 or newer with npm, and a kernel that accepts the
+sandbox's seccomp filter. Where one or more is missing, the log gives one
+warning that names each missing item with the command that fixes it. Where the
+output of a first build or install shows a network fault, the warning names
+that too. The Files page and the analysis form name each missing item of image
+upload with the same text.
+
+### WSL and Ubuntu
+
+On Windows, run the app in WSL 2. WSL 1 has no kernel that accepts the
+sandbox's seccomp filter. To change a distribution to WSL 2, run this command in
+Windows:
+
+```sh
+wsl --set-version <distro> 2
+```
+
+In the Ubuntu distribution, install these items before the first start:
+
+1. A C compiler and linker, which Rust uses to build the image program:
+   `sudo apt install build-essential`.
+2. Rust from [rustup](https://rustup.rs), not the `cargo` package of Ubuntu.
+3. Node 22.13 or newer, from [nvm](https://github.com/nvm-sh/nvm)
+   (`nvm install 22`) or from
+   [NodeSource](https://github.com/nodesource/distributions). The `nodejs`
+   package of an older Ubuntu release is older than Node 22.
+
+The first start needs a network connection, because it downloads the Rust
+release, the crates and the reader's packages.
+
+Docker Desktop with the WSL 2 backend runs the [container](#run-the-app-in-a-container)
+with nothing to set up: the image holds Node, the diagram reader and the image
+program, so `docker compose up --build` needs no other install.
 
 ## 2. Select models and provide credentials
 

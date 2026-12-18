@@ -1,0 +1,189 @@
+"""What image upload and the diagram reader need of the host, and the fix of
+each need that the host does not meet (ADRs 0122, 0165, 0167).
+
+:func:`image_needs` and :func:`diagram_needs` give the unmet needs. The
+start log, the Files page and the analysis form show the text of
+:func:`fix_list`, so each names every unmet need with its fix.
+
+Each check is quick and makes no network call. A check that runs a program
+waits at most :data:`CHECK_TIMEOUT_SECONDS`. Only the output of a build or of
+an install shows a network fault, so only the start log, which holds that
+output, names one.
+"""
+
+from __future__ import annotations
+
+import shutil
+import subprocess
+import sys
+from collections.abc import Iterable, Mapping
+from functools import cache
+from typing import Literal, get_args
+
+from katra import sandbox, sandbox_runner
+from katra.diagrams import NODE_FLOOR, node_meets_floor
+from katra.images import rustup_installed
+
+__all__ = [
+    "CHECK_TIMEOUT_SECONDS",
+    "FIXES",
+    "Need",
+    "diagram_needs",
+    "fix_list",
+    "image_needs",
+    "kernel_accepts_filter",
+    "shows_network_fault",
+    "start_warning",
+]
+
+#: A need of the host: rustup's cargo, a C linker for the build of the image
+#: decoder, Node and npm for the diagram reader, a kernel that accepts the seccomp
+#: filter of :mod:`katra.sandbox`, and a network connection for a first build
+#: or install. The order is the order of :func:`fix_list`.
+Need = Literal["rustup", "linker", "node", "npm", "kernel", "network"]
+
+#: The longest wait of one check that runs a program, in seconds.
+CHECK_TIMEOUT_SECONDS = 10
+
+#: What is missing for each need, then the fix. The text holds no path of the
+#: host and no value of the environment, because a page shows it.
+FIXES: Mapping[Need, str] = {
+    "rustup": (
+        "Rust from rustup is not installed. Install Rust from https://rustup.rs,"
+        " not from a package of the Linux distribution."
+    ),
+    "linker": (
+        'No C linker ("cc") is installed, and Rust needs one to build the image'
+        ' decoder. On Debian or Ubuntu, run "sudo apt install build-essential".'
+    ),
+    "node": (
+        f"Node {NODE_FLOOR} or newer is not installed. Install it with nvm"
+        ' ("nvm install 22") or from NodeSource'
+        " (https://github.com/nodesource/distributions)."
+    ),
+    "npm": (
+        "npm is not installed, and the app needs it to install the diagram"
+        " reader. Install npm with Node: nvm and NodeSource install both."
+    ),
+    "kernel": (
+        "The kernel does not accept the seccomp filter of the sandbox, which"
+        ' needs x86_64 Linux. On WSL 1, run "wsl --set-version <distro> 2"'
+        " in Windows."
+    ),
+    "network": (
+        "The first build or install could not download its files. Connect this"
+        " computer to the internet."
+    ),
+}
+
+#: The words of a network fault in the output of rustup, cargo or npm, in
+#: lower case.
+_NETWORK_WORDS = (
+    "could not resolve host",
+    "couldn't resolve host",
+    "could not connect to server",
+    "failed to connect to",
+    "could not download file",
+    "error sending request",
+    "connection refused",
+    "operation timed out",
+    "err! network",
+    "error network",
+    "enotfound",
+    "eai_again",
+    "econnrefused",
+    "econnreset",
+    "etimedout",
+)
+
+
+def shows_network_fault(output: str) -> bool:
+    """Whether the output of a failed build or install names a network
+    fault."""
+    lowered = output.lower()
+    return any(words in lowered for words in _NETWORK_WORDS)
+
+
+@cache
+def kernel_accepts_filter() -> bool:
+    """Whether the kernel accepts the seccomp filter: the launcher of
+    :mod:`katra.sandbox` runs an empty Python program under the filter of the
+    diagram reader.
+
+    The launcher exits with :data:`~katra.sandbox.FAULT_EXIT` only where it
+    cannot put on the filter. A program that does not start or does not end
+    in time says nothing of the kernel, so it counts as a kernel that accepts
+    the filter, and the parser's own run names its fault. The kernel does not
+    change while the app runs, so the check runs one time.
+    """
+    try:
+        done = sandbox_runner.run(
+            "diagram-reader",
+            [sys.executable, "-I", "-S", "-c", ""],
+            b"",
+            sandbox_runner.RunLimits(CHECK_TIMEOUT_SECONDS, 4_096, 4_096),
+            env={},
+        )
+    except (OSError, subprocess.TimeoutExpired, sandbox_runner.OutputTooLarge):
+        return True
+    return done.returncode != sandbox.FAULT_EXIT
+
+
+def _unmet(checks: Iterable[tuple[Need, bool]]) -> tuple[Need, ...]:
+    """The needs of ``checks`` that are not met."""
+    return tuple(need for need, met in checks if not met)
+
+
+def image_needs(*, decoder_built: bool, build_output: str) -> tuple[Need, ...]:
+    """The unmet needs of image upload. A decoder that is not built needs
+    rustup, a C linker and, where ``build_output`` shows a network fault, a
+    network connection. Each decoder needs the kernel of the sandbox."""
+    builds: tuple[tuple[Need, bool], ...] = (
+        ()
+        if decoder_built
+        else (
+            ("rustup", rustup_installed()),
+            ("linker", shutil.which("cc") is not None),
+            ("network", not shows_network_fault(build_output)),
+        )
+    )
+    return _unmet((*builds, ("kernel", kernel_accepts_filter())))
+
+
+def diagram_needs(install_output: str) -> tuple[Need, ...]:
+    """The unmet needs of a diagram reader that cannot read: Node, npm, the
+    kernel of the sandbox and, where ``install_output`` shows a network
+    fault, a network connection."""
+    return _unmet(
+        (
+            ("node", node_meets_floor(CHECK_TIMEOUT_SECONDS)),
+            ("npm", shutil.which("npm") is not None),
+            ("kernel", kernel_accepts_filter()),
+            ("network", not shows_network_fault(install_output)),
+        )
+    )
+
+
+def fix_list(needs: Iterable[Need]) -> str:
+    """The fix of each need of ``needs``, numbered in the order of
+    :data:`Need`, then the restart."""
+    named = set(needs)
+    ordered = [need for need in get_args(Need) if need in named]
+    items = " ".join(f"({n}) {FIXES[need]}" for n, need in enumerate(ordered, 1))
+    return f"Do each fix, then start the app again: {items}"
+
+
+def start_warning(
+    *, images: tuple[Need, ...], diagrams: tuple[Need, ...]
+) -> str | None:
+    """The one start warning that names each unmet need of image upload and
+    of the diagram reader, or ``None`` where each need is met."""
+    off = [
+        name
+        for name, needs in (("image upload", images), ("the diagram reader", diagrams))
+        if needs
+    ]
+    if not off:
+        return None
+    verb = "are" if len(off) > 1 else "is"
+    return f"{' and '.join(off)} {verb} off. {fix_list((*images, *diagrams))}"

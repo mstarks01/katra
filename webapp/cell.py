@@ -22,8 +22,9 @@ from katra.budgets import BudgetPolicy
 from katra.certification import CertificationGate
 from katra.controls import ControlLimits
 from katra.deployment import Deployment
+from katra.host_needs import Need, fix_list, image_needs
 from katra.image_reading import ImageModel
-from katra.images import BUILD_HINT, DECODER
+from katra.images import DECODER
 from katra.job_answers import JobAnswers, RunnerFor
 from katra.jobs import WorkStore
 from katra.model_gate import reads_images
@@ -34,9 +35,12 @@ from katra.sources import SourceLimits
 logger = logging.getLogger("webapp")
 
 
-#: Why image upload is off where the image decoder is not built.
+#: Why image upload is off where the image decoder is not built and each
+#: need of :func:`~katra.host_needs.image_needs` is met: the start log of the
+#: app names the fault of the build.
 DECODER_NOT_BUILT = (
-    f"The image decoder of this service is not built: the operator can {BUILD_HINT}."
+    "The image decoder of this service is not built. The start log of the app"
+    " names the cause."
 )
 #: Why image upload is off where the model of read_image reads no image.
 MODEL_READS_NO_IMAGE = (
@@ -54,13 +58,17 @@ class ImagesOff:
     reason: str
 
 
-def images_off(*, decoder_built: bool, model_reads: bool) -> ImagesOff | None:
+def images_off(
+    *, needs: tuple[Need, ...], decoder_built: bool, model_reads: bool
+) -> ImagesOff | None:
     """Why image upload is off, naming each cause, or ``None`` where it is
-    on."""
+    on. ``needs`` are the unmet needs of the host, and the fix list of
+    :func:`~katra.host_needs.fix_list` names each one."""
     causes = [
         text
         for applies, text in (
-            (not decoder_built, DECODER_NOT_BUILT),
+            (bool(needs), fix_list(needs)),
+            (not needs and not decoder_built, DECODER_NOT_BUILT),
             (not model_reads, MODEL_READS_NO_IMAGE),
         )
         if applies
@@ -316,14 +324,19 @@ def build_startup(env: Mapping[str, str]) -> Startup:
 
 def image_upload(deployment: Deployment) -> ImageModel | ImagesOff:
     """The model that ``read_image`` runs on in ``deployment``, or why image
-    upload is off: the image decoder is not built (ADR 0167), or the model
-    reads no image (ADR 0166). The build of its adapter runs the checks of
-    each binding, the image-request check too. The sampling is the sampling
-    of the node ``read_image``, so it holds the cap of its own target."""
+    upload is off: a need of the host is not met, the image decoder is not
+    built (ADR 0167), or the model reads no image (ADR 0166). The build of its
+    adapter runs the checks of each binding, the image-request check too. The
+    sampling is the sampling of the node ``read_image``, so it holds the cap of
+    its own target."""
     binding = deployment.tiers.binding_of(READ_IMAGE_NODE)
     selection = deployment.tiers.selection_for(binding)
+    built = DECODER.is_file()
     off = images_off(
-        decoder_built=DECODER.is_file(),
+        # The cell holds no build output, so the start log alone names a
+        # network fault.
+        needs=image_needs(decoder_built=built, build_output=""),
+        decoder_built=built,
         model_reads=reads_images(selection.vendor_entry, selection.model),
     )
     if off is not None:

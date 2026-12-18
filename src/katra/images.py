@@ -36,7 +36,7 @@ import struct
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal, assert_never, get_args
+from typing import Literal, NamedTuple, assert_never, get_args
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -209,14 +209,6 @@ DecodeOutcome = DecodedImage | ImageRefusal
 #: locked crate.
 BUILD_TIMEOUT_SECONDS = 900
 
-#: What a person runs where the decoder is not built. A distribution's cargo
-#: package ignores ``rust-toolchain.toml``, so it lacks the pinned release and
-#: the musl target.
-BUILD_HINT = (
-    "install Rust with rustup (https://rustup.rs), not a distribution package,"
-    " then start the app again"
-)
-
 
 def _cargo() -> str | None:
     """Rustup's cargo in ``$CARGO_HOME/bin``, else the cargo on ``PATH``.
@@ -230,11 +222,27 @@ def _cargo() -> str | None:
     return str(rustup) if rustup.is_file() else shutil.which("cargo")
 
 
-#: The reason :func:`build_decoder` gives where no cargo is installed.
-NO_CARGO = "cargo is not installed"
+def rustup_installed() -> bool:
+    """Whether the cargo of :func:`_cargo` is rustup's: rustup puts each
+    cargo that it installs beside ``rustup``. A distribution's cargo package
+    ignores ``rust-toolchain.toml``, so it lacks the pinned release and the
+    musl target."""
+    cargo = _cargo()
+    return cargo is not None and Path(cargo).with_name("rustup").is_file()
 
 
-def build_decoder() -> str | None:
+class BuildFault(NamedTuple):
+    """Why a build of the decoder failed, and the output of cargo."""
+
+    reason: str
+    output: str
+
+
+#: The fault of :func:`build_decoder` where no cargo is installed.
+NO_CARGO = BuildFault("cargo is not installed", "")
+
+
+def build_decoder() -> BuildFault | None:
     """Build the decoder in ``image_decoder/`` from its locked crates, and
     give why the build failed, or ``None`` where it passed. Cargo builds again
     only what changed, so a build of a decoder that is up to date is quick."""
@@ -251,12 +259,25 @@ def build_decoder() -> str | None:
             check=True,
         )
     except subprocess.CalledProcessError as exc:
-        return f"cargo build failed: {_first_error(exc.stderr)}"
-    except subprocess.TimeoutExpired:
-        return f"cargo build took longer than {BUILD_TIMEOUT_SECONDS} seconds"
+        return BuildFault(f"cargo build failed: {_first_error(exc.stderr)}", exc.stderr)
+    except subprocess.TimeoutExpired as exc:
+        return BuildFault(
+            f"cargo build took longer than {BUILD_TIMEOUT_SECONDS} seconds",
+            _text(exc.stderr),
+        )
     except (OSError, subprocess.SubprocessError) as exc:
-        return f"cargo build did not run: {exc}"
-    return None if DECODER.is_file() else f"cargo build wrote no {DECODER}"
+        return BuildFault(f"cargo build did not run: {exc}", "")
+    if DECODER.is_file():
+        return None
+    return BuildFault(f"cargo build wrote no {DECODER}", "")
+
+
+def _text(output: str | bytes | None) -> str:
+    """The output that a timeout kept: :mod:`subprocess` gives the bytes of
+    a run with ``text=True`` too, or ``None`` where it kept none."""
+    if isinstance(output, bytes):
+        return output.decode(errors="replace")
+    return output or ""
 
 
 def _first_error(stderr: str) -> str:
