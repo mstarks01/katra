@@ -79,6 +79,30 @@ another model for the tier. For `empty_answer` and `invalid_answer`, submit
 the analysis again. If each run fails in the same way, choose another model
 for the tier.
 
+## The log warns that an answer used most of the output limit
+
+**Symptom.** The server log shows a `WARNING` line on the `katra.retry`
+logger after an attempt answered:
+
+```text
+node critic_stride on tiers.strong, vendor vertex, model gemini-3.8-flash, host aiplatform.googleapis.com: the answer used 56668 of max_output_tokens 64000 (share 0.89, warning share 0.75); the output count holds any thinking tokens
+```
+
+**Cause.** The answer of the node used the warning share of the output limit
+of its tier, or more. The line gives the share of the answer and the warning
+share. The call finished, and the job continues. A larger input, such as a
+system with more elements or more drafts, can stop the same node at the
+limit. Then the job fails with `truncated`. The count is the output count
+that the vendor reports, and it holds the thinking tokens of the model. Each
+vendor counts the thinking tokens against the same limit. The line holds no
+text of the answer.
+
+**Next step.** Raise the output limit of the tier in **Advanced sampling** on
+the Settings page, if the published ceiling of the model is higher than the
+limit. If the limit is already at the ceiling of the model, choose a model
+with a higher ceiling. Issue #2804 names the nodes whose output grows with
+the size of the system.
+
 ## Read the log lines
 
 The server writes each log line as one JSON object. Use `jq` to show each
@@ -105,6 +129,10 @@ answer:
 ```text
 node extract on tiers.base, vendor vertex, model gemini-3.5-flash-lite, host aiplatform.googleapis.com: attempt 1/3 answered (first byte in 2.41 s, total 2.58 s); tokens: input 1200, output 340, thinking 120
 ```
+
+An attempt that answers close to its output limit also writes a `WARNING`
+line. See
+[The log warns that an answer used most of the output limit](#the-log-warns-that-an-answer-used-most-of-the-output-limit).
 
 A failed attempt writes a `WARNING` line when the loop tries again, and an
 `ERROR` line when it stops. The line names the kind, the exception type and

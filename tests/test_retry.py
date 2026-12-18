@@ -34,7 +34,7 @@ from litellm.exceptions import RateLimitType
 # anything here reaches litellm's own tables.
 from katra import model_gate  # noqa: F401
 from katra.binding import build_tier_adapters
-from katra.call_metrics import CallTiming, Unmeasured
+from katra.call_metrics import CallTiming, CallTokens, Unmeasured
 from katra.conformance import REFERENCE_MODELS
 from katra.connect_limit import CONNECT_TIMEOUT_SECONDS
 from katra.provider import (
@@ -48,6 +48,7 @@ from katra.resilience import load_resilience
 from katra.retry import (
     _RATE_LIMIT_CLEARS_WITH_TIME,
     _RETRY_AFTER_CEILING_SECONDS,
+    CAP_WARNING_SHARE,
     FailureKind,
     RefusedCompletionError,
     RetryBudget,
@@ -1412,6 +1413,7 @@ def _call_on(
     vendor: VendorName,
     handle: Any,
     attempts: int = 3,
+    cap: int | None = None,
 ) -> Any:
     """One ``extract`` call on the base tier of ``vendor``, to ``handle``
     through :func:`tests.factories.inject_transport`. A Vertex token is a fake
@@ -1435,7 +1437,9 @@ def _call_on(
     request = LlmRequest(
         model=adapter.model,
         contents=[types.Content(role="user", parts=[types.Part(text="x")])],
-        config=types.GenerateContentConfig(labels={NODE_LABEL: "extract"}),
+        config=types.GenerateContentConfig(
+            labels={NODE_LABEL: "extract"}, max_output_tokens=cap
+        ),
     )
     return asyncio.run(collected(adapter.generate_content_async(request, False)))
 
@@ -1470,6 +1474,125 @@ def test_an_answered_call_logs_its_times_and_its_tokens(monkeypatch, caplog, ven
         line,
     ), line
     assert _ANSWER_TEXT not in line
+
+
+def _cap_warnings(caplog: pytest.LogCaptureFixture) -> list[str]:
+    return [
+        r.getMessage()
+        for r in caplog.records
+        if r.name == "katra.retry" and r.levelno == logging.WARNING
+    ]
+
+
+@pytest.mark.parametrize(("output", "warned"), [(740, False), (750, True)])
+def test_an_answer_warns_at_the_share_of_its_cap(caplog, output, warned):
+    """An answered call whose output count reaches :data:`CAP_WARNING_SHARE`
+    of its ``max_output_tokens`` writes one WARNING that names the place, the
+    count, the cap and the share. A call below the share writes none."""
+    assert CAP_WARNING_SHARE == 0.75
+    timing = CallTiming(connect=Unmeasured.NOT_SEEN, first_byte=1.0, total=2.0)
+    tokens = CallTokens(input=11, output=output, thinking=None)
+    with caplog.at_level(logging.INFO, logger="katra.retry"):
+        policy().log_answer(1, TEST_PLACE, timing, tokens, cap=1000)
+
+    line = (
+        f"{TEST_PLACE}: the answer used {output} of max_output_tokens 1000"
+        f" (share {output / 1000:.2f}, warning share 0.75); the output count holds any"
+        " thinking tokens"
+    )
+    assert _cap_warnings(caplog) == ([line] if warned else [])
+
+
+@pytest.mark.parametrize(
+    ("output", "cap"), [(None, 1000), (1000, None)], ids=["no-count", "no-cap"]
+)
+def test_an_answer_with_no_count_or_no_cap_warns_of_nothing(caplog, output, cap):
+    """With no output count or no cap, the share is unknown, and the call
+    writes its INFO line alone."""
+    timing = CallTiming(connect=Unmeasured.NOT_SEEN, first_byte=1.0, total=2.0)
+    tokens = CallTokens(input=11, output=output, thinking=None)
+    with caplog.at_level(logging.INFO, logger="katra.retry"):
+        policy().log_answer(1, TEST_PLACE, timing, tokens, cap=cap)
+    assert _cap_warnings(caplog) == []
+
+
+#: The text of the thinking of each answer of :data:`_THINKING_ANSWERS`.
+#: It is short, so the thinking count that litellm estimates from it is less
+#: than the output count of 7, as in a real answer.
+_THINKING_TEXT = "Q7Z"
+
+#: Each answer of :data:`_ANSWERS`, with thinking. An Anthropic or Bedrock
+#: answer gets a thinking block and keeps its output count of 7, which holds
+#: the thinking. The other rows already report thinking 5.
+_THINKING_ANSWERS: Mapping[VendorName, dict[str, Any]] = {
+    **_ANSWERS,
+    "anthropic": {
+        **_ANSWERS["anthropic"],
+        "content": [
+            {"type": "thinking", "thinking": _THINKING_TEXT, "signature": "s"},
+            {"type": "text", "text": _ANSWER_TEXT},
+        ],
+    },
+    "bedrock": {
+        **_ANSWERS["bedrock"],
+        "output": {
+            "message": {
+                "role": "assistant",
+                "content": [
+                    {
+                        "reasoningContent": {
+                            "reasoningText": {"text": _THINKING_TEXT, "signature": "s"}
+                        }
+                    },
+                    {"text": _ANSWER_TEXT},
+                ],
+            }
+        },
+    },
+}
+
+#: Whether an answer of :data:`_THINKING_ANSWERS` reaches the share of a cap
+#: of 16. The output count of each vendor row holds the thinking tokens once.
+#: The Gemini answer has output 12, with its thinking 5 added to the
+#: candidate count 7. Each other answer has output 7 with its thinking inside.
+#: A share that added the thinking count again would warn on those rows too.
+_REACHES_THE_SHARE: Mapping[VendorName, bool] = {
+    "anthropic": False,
+    "bedrock": False,
+    "gemini": True,
+    "openai": False,
+    "openrouter": False,
+    "vertex": True,
+}
+
+
+@pytest.mark.usefixtures("supplied_transport")
+@pytest.mark.parametrize("vendor", VENDOR_NAMES)
+def test_the_share_counts_the_thinking_tokens_once(monkeypatch, caplog, vendor):
+    """The share reads the output count that litellm reports for each vendor
+    row, with the request's own ``max_output_tokens`` as the cap. The line
+    holds no text of the answer or of the thinking (OWASP LLM02)."""
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json=_THINKING_ANSWERS[vendor])
+
+    with caplog.at_level(logging.INFO, logger="katra.retry"):
+        _call_on(monkeypatch, vendor, answer, cap=16)
+
+    answered = [
+        r.getMessage()
+        for r in caplog.records
+        if r.name == "katra.retry" and r.levelno == logging.INFO
+    ]
+    (line,) = answered
+    output = 12 if _REACHES_THE_SHARE[vendor] else 7
+    assert re.search(rf"tokens: input 11, output {output}, thinking [1-5]$", line)
+    warnings = _cap_warnings(caplog)
+    assert bool(warnings) is _REACHES_THE_SHARE[vendor], warnings
+    for line in warnings:
+        assert "the answer used 12 of max_output_tokens 16" in line
+        assert _ANSWER_TEXT not in line
+        assert _THINKING_TEXT not in line
 
 
 @pytest.mark.usefixtures("supplied_transport")
