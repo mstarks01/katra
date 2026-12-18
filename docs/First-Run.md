@@ -89,7 +89,8 @@ says Katra is not ready and asks the member to ask an administrator.
    page shows the fields of each vendor that you choose.
 3. Click **Check and save**.
 4. Click **Test access** of each vendor, to check the saved key with the
-   vendor.
+   vendor. The test also asks the vendor for each model that a tier or an
+   override selects, and names a model that the vendor does not serve.
 
 The save that gives each tier its model starts the engine. The message of the
 save says that Katra is ready, and links to the form of a new analysis.
@@ -192,7 +193,10 @@ foundation model in each Region associated with it."
 To check the identity and the region, press "Test access" on the Amazon
 Bedrock row of the Settings page. The test lists the foundation models of the
 region and runs no model, so the identity also needs
-`bedrock:ListFoundationModels`. Its words name the remedy of each failure.
+`bedrock:ListFoundationModels`. For each selected model, the test reads the
+inference profile (`bedrock:GetInferenceProfile`) of a scoped ID such as
+`us.anthropic.…`, or the foundation model (`bedrock:GetFoundationModel`) of
+another ID. Its words name the remedy of each failure.
 
 ### Gemini
 
@@ -311,7 +315,12 @@ Run, bind a service account instead and set no file at all.
 
 To check the login, the project and the location, press "Test access" on the
 Vertex AI row of the Settings page. The test lists the models of the project
-and runs no model. Its words name the remedy of each failure.
+and runs no model. For each selected Gemini model, it counts the tokens of one
+word at the saved location, so a model that Vertex AI does not serve there gets
+its own result. The count needs `aiplatform.endpoints.predict`, which
+`roles/aiplatform.user` holds. A Claude model on Vertex AI gets no model
+check, because Google's Claude token count names no model in its URL. Its
+words name the remedy of each failure.
 
 The tiers may use different vendors. In that case, set credentials for each
 vendor that a tier or an override selects. You may also select models through

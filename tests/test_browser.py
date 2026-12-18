@@ -1949,7 +1949,7 @@ def test_the_vertex_access_test_shows_the_login_command(
         state = result.get_attribute("data-result")
         command = result.locator("code").inner_text()
         page.close()
-    answer = access_answer("vertex", "no_login")
+    answer = access_answer("vertex", "no_login", None)
     assert errors == [], f"the settings page raised: {errors}"
     assert state == "no_login"
     assert said == f"{answer['message']} {answer['remedy']} {answer['command']}"

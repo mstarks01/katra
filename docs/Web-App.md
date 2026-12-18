@@ -1352,10 +1352,20 @@ and the parts of each section, and each setting names its part.
   <tier>" or "a node override". A vendor in the `iam` mode shows
   its login command with a Copy button. The heading names the vendor by its
   display name. Each vendor has a "Test access" button. The test sends one
-  request with the saved credentials, never the unsaved changes. No request
-  runs a model.
+  access request, and one request for each model that a tier or an override
+  selects on the vendor, with the saved credentials, never the unsaved
+  changes. No request runs a model.
   - Anthropic, OpenAI and Gemini list their models. Amazon Bedrock lists its
     foundation models. OpenRouter gives the facts of the key.
+  - For each selected model, Anthropic, OpenAI and Gemini get the model.
+    OpenRouter lists the endpoints of the model. Amazon Bedrock gets the
+    inference profile of a scoped ID, such as `us.anthropic.…`, or else the
+    foundation model. Vertex AI counts the tokens of one word with a Gemini
+    model at the saved location, because its global model entry stays after
+    Vertex AI retires the model. A Claude model on Vertex AI gets no model
+    request, because Google's Claude token count names no model in its URL. A `404` names the model that the vendor does not serve.
+    Anthropic keeps a retired model in its list, so the test reads the
+    `lifecycle` of the answer, and `retired` names the model too.
   - In the `iam` mode the test reads the login chain of the platform. Vertex
     AI reads Google's Application Default Credentials. It lists the models of
     the saved project and location, on the host that a run uses.
@@ -1369,7 +1379,9 @@ and the parts of each section, and each setting names its part.
     find no credentials, expire, or get a refusal. The vendor can refuse the
     permission. The saved project, location or region can be wrong. The login
     library can fail to load. The app can fail to reach the vendor. The
-    vendor can take more than 5 seconds, or give another error.
+    vendor can take more than 5 seconds, or give another error. The vendor
+    may not serve a selected model: the words name the model and tell you to
+    choose another model on the Settings page.
   - A login result shows the login command of the vendor: `gcloud auth
     application-default login` or `aws sso login`.
   - The page never shows the vendor's answer, a key, a token, an account, an
@@ -1378,8 +1390,9 @@ and the parts of each section, and each setting names its part.
     library.
   - Under `KATRA_OFFLINE`, or while the process sets a variable that the
     service does not read, the test sends no request and says so.
-  - Each test writes a `vendor_access_tested` Audit Record. One account can
-    run 10 tests in a minute.
+  - Each test writes a `vendor_access_tested` Audit Record, which names the
+    model where a model request gave the result. One account can run 10
+    tests in a minute.
 - **Analysis** holds the optional passes and "Require a certified
   configuration". Its lead links to the Frameworks page, which holds the
   carried frameworks. The closed panel "Advanced

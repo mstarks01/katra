@@ -10,6 +10,7 @@ does, except where a fake login answers first.
 from __future__ import annotations
 
 import asyncio
+import json
 import re
 import sys
 import threading
@@ -29,10 +30,16 @@ from litellm.llms.vertex_ai.common_utils import get_vertex_base_url
 from katra import vendor_access
 from katra.rate_limit import LIMITS
 from katra.settings_variables import settings_env
-from katra.vendor_access import ACCESS_CALLS, AccessResult, check_access
+from katra.vendor_access import (
+    ACCESS_CALLS,
+    MODEL_CALLS,
+    AccessOutcome,
+    AccessResult,
+    check_access,
+)
 from katra.vendors import VENDORS, CredentialMode, VendorName
 from tests.factories import PROJECT_ROOT
-from tests.test_settings_save import App, hand_written
+from tests.test_settings_save import BASE_MODEL, App, hand_written
 from tests.test_webapp import SAME_ORIGIN
 from tests.test_webapp_settings import page_data
 from webapp.settings_page import ACCESS_WORDS, IAM_SETUP, access_answer
@@ -70,18 +77,38 @@ def access_of(
     mode: CredentialMode | None = CredentialMode.API_KEY,
     env=None,
 ) -> tuple[AccessResult, list[httpx.Request]]:
-    """The result of the access test of ``vendor`` through a stub transport
-    that gives ``answer``, and each request that reached it."""
+    """The result of the access test of ``vendor`` with no selected model
+    through a stub transport that gives ``answer``, and each request that
+    reached it."""
+    outcome, sent = outcome_of(vendor, answer, mode, env, models=())
+    assert outcome.model is None
+    return outcome.result, sent
+
+
+def outcome_of(
+    vendor: VendorName,
+    answer: Callable[[httpx.Request], httpx.Response],
+    mode: CredentialMode | None = CredentialMode.API_KEY,
+    env=None,
+    *,
+    models: tuple[str, ...],
+) -> tuple[AccessOutcome, list[httpx.Request]]:
+    """The outcome of the access test of ``vendor`` with ``models`` through a
+    stub transport that gives ``answer``, and each request that reached it."""
     sent: list[httpx.Request] = []
 
     def stub(request: httpx.Request) -> httpx.Response:
         sent.append(request)
         return answer(request)
 
-    async def run() -> AccessResult:
+    async def run() -> AccessOutcome:
         async with httpx.AsyncClient(transport=httpx.MockTransport(stub)) as client:
             return await check_access(
-                vendor, saved_env(vendor) if env is None else env, mode, client
+                vendor,
+                saved_env(vendor) if env is None else env,
+                mode,
+                client,
+                models=models,
             )
 
     return asyncio.run(run()), sent
@@ -583,6 +610,346 @@ def test_offline_mode_asks_no_login(monkeypatch):
     assert (seen["scopes"], loads) == ([], [])
 
 
+#: A model of each vendor with an ``api_key`` call, and the path of the
+#: request that asks the vendor for it.
+MODEL_PATHS: dict[VendorName, tuple[str, str]] = {
+    "anthropic": ("claude-sonnet-5", "/v1/models/claude-sonnet-5"),
+    "openai": ("gpt-4o-2024-08-06", "/v1/models/gpt-4o-2024-08-06"),
+    "gemini": ("gemini-3.8-flash", "/v1beta/models/gemini-3.8-flash"),
+    "openrouter": (
+        "anthropic/claude-sonnet-5",
+        "/api/v1/models/anthropic/claude-sonnet-5/endpoints",
+    ),
+    "bedrock": (
+        "amazon.nova-pro-v1:0",
+        "/foundation-models/amazon.nova-pro-v1%3A0",
+    ),
+}
+
+#: The body of a model that a vendor serves. Only Anthropic's answer is read.
+SERVED = {"lifecycle": "active"}
+
+
+def model_answer(
+    model_status: int, body=None
+) -> Callable[[httpx.Request], httpx.Response]:
+    """Answer the access request with ``200`` and each model request with
+    ``model_status`` and ``body``."""
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        if request.url.path in {"/v1/models", "/v1beta/models", "/api/v1/key"}:
+            return httpx.Response(200, json={})
+        if request.url.path.endswith(("/foundation-models", "/models")):
+            return httpx.Response(200, json={})
+        return httpx.Response(model_status, json=SERVED if body is None else body)
+
+    return answer
+
+
+def test_each_key_vendor_has_a_model_path():
+    assert set(MODEL_PATHS) == set(TESTED)
+
+
+@pytest.mark.usefixtures("supplied_transport")
+class TestTheModelCall:
+    """The request of each selected model: it names the model in the path of
+    the vendor's own call, carries the saved key, and runs no model."""
+
+    @pytest.mark.parametrize("vendor", TESTED)
+    def test_a_served_model_works(self, vendor, caplog):
+        model, path = MODEL_PATHS[vendor]
+
+        outcome, [listed, asked] = outcome_of(
+            vendor, model_answer(200), models=(model,)
+        )
+
+        assert outcome == AccessOutcome("works", None)
+        assert asked.method == "GET"
+        assert asked.url.scheme == "https"
+        assert asked.url.host == listed.url.host
+        assert asked.url.raw_path.decode() == path
+        assert not asked.content
+        assert any(KEY in value for value in asked.headers.values())
+        assert KEY not in str(asked.url)
+        assert KEY not in caplog.text
+
+    @pytest.mark.parametrize("vendor", TESTED)
+    def test_a_model_that_the_vendor_does_not_serve_is_named(self, vendor, caplog):
+        model, _ = MODEL_PATHS[vendor]
+
+        outcome, _ = outcome_of(vendor, model_answer(404), models=(model,))
+
+        assert outcome == AccessOutcome("model_not_served", model)
+        assert model in caplog.text
+        assert KEY not in caplog.text
+
+    @pytest.mark.parametrize("vendor", TESTED)
+    @pytest.mark.parametrize(
+        ("status", "expected"),
+        [(401, "key_not_accepted"), (403, "key_no_access"), (500, "other")],
+    )
+    def test_a_refused_model_request_names_the_refusal(self, vendor, status, expected):
+        model, _ = MODEL_PATHS[vendor]
+
+        outcome, _ = outcome_of(vendor, model_answer(status), models=(model,))
+
+        assert outcome == AccessOutcome(expected, model)
+
+    @pytest.mark.parametrize("vendor", TESTED)
+    def test_a_failed_access_request_comes_first(self, vendor):
+        model, _ = MODEL_PATHS[vendor]
+
+        outcome, _ = outcome_of(vendor, lambda _: httpx.Response(401), models=(model,))
+
+        assert outcome == AccessOutcome("key_not_accepted", None)
+
+    @pytest.mark.parametrize("vendor", TESTED)
+    def test_no_network_for_a_model_is_no_network(self, vendor):
+        model, path = MODEL_PATHS[vendor]
+
+        def answer(request: httpx.Request) -> httpx.Response:
+            if request.url.raw_path.decode() == path:
+                raise httpx.ConnectError("stub", request=request)
+            return model_answer(200)(request)
+
+        outcome, _ = outcome_of(vendor, answer, models=(model,))
+
+        assert outcome == AccessOutcome("no_network", model)
+
+    def test_each_model_is_asked_once_and_the_first_failure_is_named(self):
+        def answer(request: httpx.Request) -> httpx.Response:
+            missing = request.url.path.endswith("gpt-5.6-sol")
+            return httpx.Response(404 if missing else 200)
+
+        outcome, sent = outcome_of(
+            "openai", answer, models=("gpt-4o-2024-08-06", "gpt-5.6-sol")
+        )
+
+        assert outcome == AccessOutcome("model_not_served", "gpt-5.6-sol")
+        assert len(sent) == 3
+
+    def test_a_model_that_the_vendor_rule_refuses_sends_nothing(self):
+        outcome, sent = outcome_of(
+            "openai", model_answer(200), models=("gpt-4o-latest",)
+        )
+
+        assert (outcome, sent) == (AccessOutcome("other", "gpt-4o-latest"), [])
+
+    def test_a_model_that_is_not_a_path_segment_sends_nothing(self):
+        outcome, sent = outcome_of(
+            "openrouter", model_answer(200), models=("anthropic/..",)
+        )
+
+        assert (outcome, sent) == (AccessOutcome("other", "anthropic/.."), [])
+
+    def test_offline_mode_asks_for_no_model(self, monkeypatch):
+        monkeypatch.setenv("KATRA_OFFLINE", "1")
+
+        outcome, sent = outcome_of(
+            "openai", model_answer(200), models=("gpt-4o-2024-08-06",)
+        )
+
+        assert (outcome, sent) == (AccessOutcome("offline", None), [])
+
+    @pytest.mark.parametrize("suffix", ["exacto", "nitro", "floor", "free"])
+    def test_an_openrouter_suffix_is_sent_quoted(self, suffix):
+        """A routing suffix stays in the model ID of the endpoints call,
+        quoted, and a ``404`` names the model with its suffix."""
+        model = f"anthropic/claude-sonnet-5:{suffix}"
+
+        outcome, [_, asked] = outcome_of(
+            "openrouter", model_answer(404), models=(model,)
+        )
+
+        assert outcome == AccessOutcome("model_not_served", model)
+        assert asked.url.raw_path.decode() == (
+            f"/api/v1/models/anthropic/claude-sonnet-5%3A{suffix}/endpoints"
+        )
+
+    @pytest.mark.parametrize(
+        ("model", "path"),
+        [
+            (
+                "global.anthropic.claude-sonnet-4-6",
+                "/inference-profiles/global.anthropic.claude-sonnet-4-6",
+            ),
+            (
+                "us.amazon.nova-pro-v1:0",
+                "/inference-profiles/us.amazon.nova-pro-v1%3A0",
+            ),
+            (
+                "anthropic.claude-sonnet-4-6",
+                "/foundation-models/anthropic.claude-sonnet-4-6",
+            ),
+        ],
+    )
+    def test_a_bedrock_profile_and_a_foundation_model(self, model, path):
+        """A model ID with a scope segment is an inference profile."""
+        _, [_, asked] = outcome_of("bedrock", model_answer(200), models=(model,))
+
+        assert asked.url.raw_path.decode() == path
+
+
+@pytest.mark.usefixtures("supplied_transport")
+class TestTheAnthropicLifecycle:
+    """Anthropic keeps a retired model in its list, so the test reads the
+    ``lifecycle`` of the answer and no other field."""
+
+    def test_each_lifecycle_has_an_answer(self):
+        assert set(vendor_access._ANTHROPIC_SERVES) == set(
+            get_args(vendor_access.AnthropicLifecycle)
+        )
+
+    @pytest.mark.parametrize(
+        ("body", "expected"),
+        [
+            ({"lifecycle": "active"}, "works"),
+            ({"lifecycle": "deprecated"}, "works"),
+            ({"lifecycle": "retired"}, "model_not_served"),
+            ({"lifecycle": "sunset"}, "other"),
+            ({"lifecycle": None}, "other"),
+            ({"lifecycle": ["retired"]}, "other"),
+            ({"id": "claude-sonnet-5"}, "other"),
+            (["lifecycle"], "other"),
+            ("retired", "other"),
+        ],
+    )
+    def test_each_shape_has_its_result(self, body, expected, caplog):
+        outcome, _ = outcome_of(
+            "anthropic", model_answer(200, body), models=("claude-sonnet-5",)
+        )
+
+        named = None if expected == "works" else "claude-sonnet-5"
+        assert outcome == AccessOutcome(expected, named)
+        assert KEY not in caplog.text
+
+    def test_a_body_that_is_not_json_is_other(self):
+        def answer(request: httpx.Request) -> httpx.Response:
+            if request.url.path == "/v1/models":
+                return httpx.Response(200)
+            return httpx.Response(200, text="not json")
+
+        outcome, _ = outcome_of("anthropic", answer, models=("claude-sonnet-5",))
+
+        assert outcome == AccessOutcome("other", "claude-sonnet-5")
+
+    def test_a_long_body_is_other(self):
+        long = {"lifecycle": "active", "pad": "x" * vendor_access._MAX_BODY_BYTES}
+
+        outcome, _ = outcome_of(
+            "anthropic", model_answer(200, long), models=("claude-sonnet-5",)
+        )
+
+        assert outcome == AccessOutcome("other", "claude-sonnet-5")
+
+    @pytest.mark.parametrize("vendor", [v for v in TESTED if v != "anthropic"])
+    def test_no_other_vendor_reads_the_body(self, vendor):
+        assert MODEL_CALLS[vendor].serves is None
+
+
+@pytest.mark.usefixtures("supplied_transport")
+class TestTheVertexModel:
+    """The model check of Vertex AI counts the tokens of one word with the
+    model at the saved location: the global get of a publisher model answers
+    ``200`` for a model that Vertex AI no longer serves."""
+
+    PLACE = (
+        "https://us-central1-aiplatform.googleapis.com/v1/projects/test-project"
+        "/locations/us-central1/publishers"
+    )
+
+    def outcome(self, answer, *models):
+        return outcome_of(
+            "vertex", answer, CredentialMode.IAM, env=VERTEX_ENV, models=models
+        )
+
+    def test_a_gemini_model_counts_its_tokens(self, monkeypatch):
+        seen = fake_login(monkeypatch)
+
+        outcome, [listed, asked] = self.outcome(model_answer(200), "gemini-3.8-flash")
+
+        assert outcome == AccessOutcome("works", None)
+        assert len(seen["scopes"]) == 1
+        assert asked.method == "POST"
+        assert str(asked.url) == (
+            f"{self.PLACE}/google/models/gemini-3.8-flash:countTokens"
+        )
+        assert json.loads(asked.content) == {
+            "contents": [{"role": "user", "parts": [{"text": "hi"}]}]
+        }
+        assert asked.headers["Authorization"] == f"Bearer {TOKEN}"
+        assert listed.headers["Authorization"] == f"Bearer {TOKEN}"
+
+    def test_a_claude_model_gets_only_the_access_check(self, monkeypatch):
+        """Google's Claude token count names no model in its URL, so a Claude
+        model on Vertex AI gets no model request."""
+        fake_login(monkeypatch)
+
+        outcome, [listed, asked] = self.outcome(
+            model_answer(404), "claude-opus-5-5", "gemini-3.8-flash"
+        )
+
+        assert outcome == AccessOutcome("model_not_served", "gemini-3.8-flash")
+        assert listed.url.path.endswith("/models")
+        assert asked.url.path.endswith("/google/models/gemini-3.8-flash:countTokens")
+
+    def test_each_vertex_publisher_has_a_count_or_a_reason(self):
+        rule = VENDORS["vertex"].source_vendor_rule
+        makers = set(getattr(rule, "makers", {}).values())
+
+        assert set(vendor_access._VERTEX_COUNTS) == makers
+        reasons = [
+            count.reason
+            for count in vendor_access._VERTEX_COUNTS.values()
+            if isinstance(count, vendor_access._NoModelCheck)
+        ]
+        assert reasons
+        assert all(reason.strip() for reason in reasons)
+
+    def test_a_retired_model_is_named(self, monkeypatch):
+        fake_login(monkeypatch)
+
+        outcome, _ = self.outcome(model_answer(404), "gemini-2.5-flash")
+
+        assert outcome == AccessOutcome("model_not_served", "gemini-2.5-flash")
+
+    def test_a_refused_count_is_a_refused_permission(self, monkeypatch):
+        fake_login(monkeypatch)
+
+        outcome, _ = self.outcome(model_answer(403), "gemini-3.8-flash")
+
+        assert outcome == AccessOutcome("permission_refused", "gemini-3.8-flash")
+
+    def test_a_failed_login_asks_for_no_model(self, monkeypatch):
+        fake_login(monkeypatch, FakeCredentials(exceptions.RefreshError("expired")))
+
+        outcome, sent = self.outcome(model_answer(200), "gemini-3.8-flash")
+
+        assert (outcome, sent) == (AccessOutcome("login_refused", None), [])
+
+
+@pytest.mark.usefixtures("supplied_transport")
+def test_one_aws_login_signs_each_bedrock_request(monkeypatch):
+    loads, _ = fake_aws(monkeypatch)
+
+    outcome, sent = outcome_of(
+        "bedrock",
+        model_answer(200),
+        CredentialMode.IAM,
+        env=BEDROCK_ENV,
+        models=("global.anthropic.claude-sonnet-4-6", "amazon.nova-pro-v1:0"),
+    )
+
+    assert outcome == AccessOutcome("works", None)
+    assert len(loads) == 1
+    assert len(sent) == 3
+    for request in sent:
+        assert request.headers["Authorization"].startswith(
+            "AWS4-HMAC-SHA256 Credential=AKIDNOTAREALKEY/"
+        )
+        assert AWS_SECRET not in str(request.headers)
+
+
 @pytest.mark.parametrize(
     "vendor",
     [name for name, calls in ACCESS_CALLS.items() if CredentialMode.IAM in calls],
@@ -594,7 +961,7 @@ def test_each_iam_call_has_its_setup_and_each_remedy(vendor):
     setup = IAM_SETUP[vendor]
     assert setup is not None
     for result in get_args(AccessResult):
-        answer = access_answer(vendor, result)
+        answer = access_answer(vendor, result, None)
         words = ACCESS_WORDS[result]
         if words.setup is not None:
             assert answer["remedy"] == getattr(setup, words.setup)
@@ -606,7 +973,7 @@ def test_each_credential_mode_has_its_refusals():
 
 
 def test_a_key_vendor_shows_no_login_command():
-    assert access_answer("openai", "login_refused")["command"] is None
+    assert access_answer("openai", "login_refused", None)["command"] is None
 
 
 def test_each_result_has_its_words():
@@ -644,7 +1011,7 @@ class TestTheRoute:
         answer = post(app)
 
         assert answer.status_code == 200, answer.text
-        assert answer.json() == access_answer("openai", "offline")
+        assert answer.json() == access_answer("openai", "offline", None)
         assert answer.json()["message"].startswith("Offline mode")
 
     def test_it_writes_an_audit_record(self, tmp_path, monkeypatch):
@@ -673,9 +1040,39 @@ class TestTheRoute:
         answer = post(app)
 
         assert answer.json()["result"] == "works"
-        [request] = sent
-        assert request.headers["Authorization"] == "Bearer sk-not-a-real-key"
+        listed, *asked = sent
+        assert listed.url.path == "/v1/models"
+        assert f"/v1/models/{BASE_MODEL}" in [request.url.path for request in asked]
+        for request in sent:
+            assert request.headers["Authorization"] == "Bearer sk-not-a-real-key"
         assert "sk-not-a-real-key" not in answer.text
+
+    def test_a_model_that_the_vendor_does_not_serve_is_named(
+        self, tmp_path, monkeypatch, supplied_transport
+    ):
+        """The answer and the Audit Record name the selected model that the
+        vendor does not serve, and the words name the remedy."""
+
+        async def stub(client, request, **kwargs):
+            missing = request.url.path == f"/v1/models/{BASE_MODEL}"
+            return httpx.Response(404 if missing else 200)
+
+        monkeypatch.setattr(httpx.AsyncClient, "send", stub)
+        app = App(tmp_path)
+
+        answer = post(app)
+
+        assert answer.json() == access_answer("openai", "model_not_served", BASE_MODEL)
+        assert BASE_MODEL in answer.json()["message"]
+        assert "Choose another model" in answer.json()["remedy"]
+        [record] = [
+            row for row in app.records() if row.entry.event == "vendor_access_tested"
+        ]
+        assert dict(record.entry.detail) == {
+            "vendor": "openai",
+            "result": "model_not_served",
+            "model": BASE_MODEL,
+        }
 
     def test_a_vertex_test_gives_the_remedy_and_no_detail(
         self, tmp_path, monkeypatch, supplied_transport, caplog
@@ -688,7 +1085,7 @@ class TestTheRoute:
 
         answer = post(app, "vertex")
 
-        assert answer.json() == access_answer("vertex", "login_refused")
+        assert answer.json() == access_answer("vertex", "login_refused", None)
         assert answer.json()["command"] == "gcloud auth application-default login"
         assert ACCOUNT not in answer.text
         assert TOKEN not in answer.text
@@ -714,7 +1111,7 @@ class TestTheRoute:
         answer = post(app, "vertex")
 
         assert answer.json()["result"] == "no_settings"
-        assert answer.json() == access_answer("vertex", "no_settings")
+        assert answer.json() == access_answer("vertex", "no_settings", None)
         data = page_data(app.client.get("/settings"))
         assert (data["engine"], data["failure"]) == ("no_vendor", None)
 
@@ -733,7 +1130,7 @@ class TestTheRoute:
 
         data = page_data(app.client.get("/settings"))
         assert (data["engine"], data["failure"] is not None) == ("failed", True)
-        assert answer.json() == access_answer("gemini", "not_saved")
+        assert answer.json() == access_answer("gemini", "not_saved", None)
 
     @pytest.mark.member
     def test_a_member_is_refused_and_sends_nothing(self, tmp_path, monkeypatch):

@@ -109,6 +109,12 @@ OWN_VOCABULARIES: dict[str, frozenset] = {
     # and a `principal` row (ADR 0146). Its `api_key` is the word that
     # CredentialMode uses, and a Machine Account has no `iam`.
     "katra.machine_accounts._LAST_USE": frozenset(get_args(CredentialKind)),
+    # The token count of each publisher that Vertex AI serves, or the reason
+    # why it has none, keyed by the Source Vendor that a Vertex model ID names. Its `anthropic` is the word
+    # that VENDOR_NAMES uses, and the set is the makers of the Vertex row.
+    "katra.vendor_access._VERTEX_COUNTS": frozenset(
+        getattr(VENDORS["vertex"].source_vendor_rule, "makers", {}).values()
+    ),
 }
 
 #: Every vendor name, as one alternation, built from the registry. Written down
@@ -172,12 +178,15 @@ DECLARED: dict[str, str] = {
         " the vendor whose list it reads."
     ),
     "src/katra/vendor_access.py": (
-        "ACCESS_CALLS is a table keyed by vendor: the request of each"
-        " credential mode of each vendor that tests the saved credentials and"
-        " runs no model, with a comment that names the vendor page that states"
-        " it. Each URL names the vendor's own host, which no other vendor"
-        " serves, and the Google login step serves the one vendor whose row"
-        " reads Google's Application Default Credentials."
+        "ACCESS_CALLS and MODEL_CALLS are tables keyed by vendor: the request"
+        " of each credential mode of each vendor that tests the saved"
+        " credentials, and the request that asks each vendor for one selected"
+        " model. Each request runs no model and has a comment that names the"
+        " vendor page that states it. Each URL names the vendor's own host, which no"
+        " other vendor serves. The Google login step serves the one vendor"
+        " whose row reads Google's Application Default Credentials, and"
+        " _VERTEX_COUNTS and _ANTHROPIC_SERVES read the answer shapes that"
+        " each one vendor page states."
     ),
     "src/katra/conformance.py": (
         "REFERENCE_MODELS is a table keyed by vendor: the pair the offline"
@@ -367,16 +376,18 @@ def test_the_scan_finds_the_tables_we_already_know_about(tables):
 
     The failure one level up from the one this module fixes: a check that reads
     a registry is worth what its reader finds, and a reflective reader that
-    silently matched no table would report a clean tree forever. These four
+    silently matched no table would report a clean tree forever. These five
     are the tables that remain keyed by vendor: the registry itself, which
     nests every other per-vendor fact as a required field, the reference
-    matrix, the token rule of an image, and the access call of each vendor.
+    matrix, the token rule of an image, the access call of each vendor, and
+    the model call of each vendor.
     """
     expected = {
         "katra.vendors.VENDORS",
         "katra.conformance.REFERENCE_MODELS",
         "katra.image_requests.IMAGE_TOKENS",
         "katra.vendor_access.ACCESS_CALLS",
+        "katra.vendor_access.MODEL_CALLS",
     }
     assert expected <= set(tables), (
         f"the scan no longer finds: {sorted(expected - set(tables))}."

@@ -404,11 +404,20 @@ class _SourceSegment:
     makers: Mapping[str, SourceVendor]
     after: str
 
+    def _match(self, model: str) -> re.Match[str] | None:
+        keys = "|".join(map(re.escape, self.makers))
+        return re.match(rf"({self.before})({keys}){self.after}", model)
+
     def read(self, model: str) -> SourceVendor | None:
         """The source vendor that ``model`` names, or ``None``."""
-        keys = "|".join(map(re.escape, self.makers))
-        found = re.match(rf"{self.before}({keys}){self.after}", model)
-        return None if found is None else self.makers[found.group(1)]
+        found = self._match(model)
+        return None if found is None else self.makers[found.group(2)]
+
+    def scope(self, model: str) -> str | None:
+        """The text of ``model`` before its source vendor, such as Bedrock's
+        ``us.``, or ``None`` where it has none or names no source vendor."""
+        found = self._match(model)
+        return (found.group(1) or None) if found is not None else None
 
 
 # Floating forms, rejected for every vendor and family. This half stays an
@@ -1224,6 +1233,13 @@ class Vendor:
         """
         rule = self.source_vendor_rule
         return rule.read(model) if isinstance(rule, _SourceSegment) else rule
+
+    def scope_of(self, model: str) -> str | None:
+        """The scope segment of ``model`` before its **Source Vendor**, such as
+        Bedrock's ``us.`` of an inference profile, or ``None`` where ``model``
+        has none."""
+        rule = self.source_vendor_rule
+        return rule.scope(model) if isinstance(rule, _SourceSegment) else None
 
     def route(self, model: str) -> str:
         """The router string LiteLLM dispatches on, e.g. ``vertex_ai/gemini-2.5-pro``.

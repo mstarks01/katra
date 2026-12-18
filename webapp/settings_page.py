@@ -408,6 +408,11 @@ ACCESS_WORDS: dict[AccessResult, AccessWords] = {
         "The vendor gave an error.",
         "The log of the app has the status code or the type of the error.",
     ),
+    "model_not_served": AccessWords(
+        "The vendor does not serve the model {model}, which a tier or an override"
+        " selects.",
+        "Choose another model for it on this page, then save and test again.",
+    ),
     "offline": AccessWords(
         "Offline mode (KATRA_OFFLINE) or a setting that the service does not"
         " read refused the call, so the test sent no request.",
@@ -454,10 +459,13 @@ ACCESS_WORDS: dict[AccessResult, AccessWords] = {
 }
 
 
-def access_answer(vendor: VendorName, result: AccessResult) -> dict[str, str | None]:
+def access_answer(
+    vendor: VendorName, result: AccessResult, model: str | None
+) -> dict[str, str | None]:
     """The answer of an access test of ``vendor`` with ``result``: its words,
     its remedy and the login command, from :data:`ACCESS_WORDS` and, where the
-    words name it, the :data:`IAM_SETUP` row of the vendor."""
+    words name it, the :data:`IAM_SETUP` row of the vendor. The words of
+    ``model_not_served`` name ``model``."""
     words = ACCESS_WORDS[result]
     setup = IAM_SETUP[vendor]
     remedy = words.remedy
@@ -465,7 +473,9 @@ def access_answer(vendor: VendorName, result: AccessResult) -> dict[str, str | N
         remedy = getattr(setup, words.setup)
     return {
         "result": result,
-        "message": words.message,
+        "message": words.message
+        if model is None
+        else words.message.replace("{model}", model),
         "remedy": remedy,
         "command": setup.command if words.command and setup is not None else None,
     }
