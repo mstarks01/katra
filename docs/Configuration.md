@@ -340,6 +340,42 @@ than an exception to the rule above. The mode passes no credential material and
 lets ADC resolve whatever the platform supplies — a Workload Identity binding,
 a metadata server, or that variable. The deployment still declares the
 mechanism in config first; only then may the SDK discover the material.
+LiteLLM reads `VERTEXAI_CREDENTIALS` before that chain when the service passes
+no credential, and an empty credential does not stop that read. So a tier on
+`vertex` does not build while that variable has a value, and the error names
+the variable. Test access then sends no request, and the log of the app names
+the variable.
+
+#### Vertex AI with a service account
+
+On a server, run the `vertex` row as a service account, not as a gcloud user
+login:
+
+1. Make a service account for the service alone.
+2. Give the account the Vertex AI User role (`roles/aiplatform.user`) on the
+   project that `KATRA_VERTEX_PROJECT` names. Enable the Vertex AI API
+   (`aiplatform.googleapis.com`) in that project.
+3. Give the identity to the process:
+   - On Cloud Run, on GKE with Workload Identity or on GCE, attach the account
+     to the service. Set no key file. The metadata server gives the identity.
+   - On a different server, download a JSON key of the account. Give the file
+     permissions that only the service user can read, such as mode `0400`.
+     Set `GOOGLE_APPLICATION_CREDENTIALS` to the path of the file.
+4. Set `KATRA_VERTEX_PROJECT` and `KATRA_VERTEX_LOCATION`. Each call goes to
+   the project that `KATRA_VERTEX_PROJECT` names, not to the project of the
+   key file. An account of a different project works when it has the role in
+   this project.
+5. Do not set `VERTEXAI_CREDENTIALS`.
+6. Press "Test access" on the Vertex AI row of the Settings page. The test
+   reads the same chain as a run.
+
+A token of the account lasts one hour. LiteLLM keeps the credential for the
+life of the process and gets a new token before each token expires. So a
+job that runs for more than one hour needs no other setting.
+
+The `gcs` object store in the `iam` mode accepts only the identity of the
+metadata server. A process that sets `GOOGLE_APPLICATION_CREDENTIALS` cannot
+use that mode. See [The `gcs` object store](HTTP-API.md#the-gcs-object-store).
 
 **Pinning** means naming a model specifically enough that it won't quietly
 change under you. The check is per model *family* and deliberately loose: it

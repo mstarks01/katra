@@ -53,7 +53,12 @@ from katra.model_tiers import (
 )
 from katra.sampling import SamplingConfig, SamplingConfigError
 from katra.vendor_access import AccessResult
-from katra.vendors import VENDOR_NAMES, VENDORS, VendorName
+from katra.vendors import (
+    APPLICATION_CREDENTIALS_VAR,
+    VENDOR_NAMES,
+    VENDORS,
+    VendorName,
+)
 
 #: What the page does with a setting.
 Mark = Literal["changes", "shows", "excluded"]
@@ -327,15 +332,21 @@ class IamSetup:
 IAM_SETUP: dict[VendorName, IamSetup | None] = {
     "vertex": IamSetup(
         note=(
-            "Uses your Google login, so this page stores no key. Run this once"
-            " on this machine:"
+            "Uses the Google identity of the app, so this page stores no key: an"
+            " attached service account, a key file in"
+            f" {APPLICATION_CREDENTIALS_VAR}, or your login. For a login, run"
+            " this once on this machine:"
         ),
         command="gcloud auth application-default login",
         login=(
             "Run this command as the user that runs the app, or attach a"
             " service account, then test again:"
         ),
-        refused="Log in again with this command, then test again:",
+        refused=(
+            "If the app runs as a service account, check that the account and"
+            " its key are still active. Otherwise log in again with this"
+            " command. Then test again:"
+        ),
         permission=(
             "Give the account the Vertex AI User role (roles/aiplatform.user) on"
             " the project, and enable the Vertex AI API (aiplatform.googleapis.com)"

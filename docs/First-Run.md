@@ -310,8 +310,9 @@ before you set a different location:
 The Vertex identity needs `roles/aiplatform.user`. Katra passes no
 credential to Vertex: it passes the project and the location, and Google's own
 Application Default Credentials chain resolves the identity. The `gcloud`
-command above writes the file that chain finds on a workstation. On GKE or Cloud
-Run, bind a service account instead and set no file at all.
+command above writes the file that chain finds on a workstation. On a server,
+use a service account; see
+[Vertex AI with a service account](Configuration.md#vertex-ai-with-a-service-account).
 
 To check the login, the project and the location, press "Test access" on the
 Vertex AI row of the Settings page. The test lists the models of the project
