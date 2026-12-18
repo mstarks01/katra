@@ -656,6 +656,12 @@ ladder of formats, best first (ADR 0058):
 
 Below `native`, the model usually follows the schema, but nothing makes it.
 
+On each rung that sends the schema, the schema marks each top-level property
+as required, also a property with a default. So a model cannot leave out a
+list such as `data_flows`, but it can send an empty list. The validation of
+each node does not change: an answer or a stored model without a top-level key
+still loads.
+
 At startup, the service asks the installed library which rungs each
 `(vendor, model)` supports, and removes the others. `forced_tool` is also
 removed where the tier sets `thinking`, because Anthropic refuses a forced tool

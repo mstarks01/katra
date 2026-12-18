@@ -39,7 +39,7 @@ from katra.model_gate import (
     emulates_structured_output,
     schema_support,
 )
-from katra.provider import InProcessExecutor
+from katra.provider import GenerationRequest, InProcessExecutor, schema_as_tool
 from katra.resilience import load_resilience
 from katra.sampling import load_sampling
 from katra.system_model import EmittedSystemModel
@@ -59,6 +59,7 @@ from tests.factories import (
     tiers_for,
     translator_of,
 )
+from tests.test_vendor_neutrality import _model_facing_schemas
 
 #: Every call here ends at a client the test supplies, never at a network.
 pytestmark = pytest.mark.usefixtures("supplied_transport")
@@ -703,3 +704,66 @@ def test_a_gemini_asks_again_for_a_key_outside_the_table(monkeypatch):
     assert "capabilities.0.capability" in sent[1].content.decode()
     text = "".join(part.text or "" for part in responses[-1].content.parts)
     validate_schema(CapabilityReading, text)
+
+
+#: The root lists of each extraction schema. A model that may leave them out
+#: answers with an almost empty system model.
+ROOT_LISTS = {
+    "external_entities",
+    "processes",
+    "data_stores",
+    "data_flows",
+    "trust_boundaries",
+    "assumptions",
+}
+
+
+def _schema_request(schema: type[BaseModel]) -> GenerationRequest:
+    """The projection of one request that binds ``schema``."""
+    request = LlmRequest(
+        model="m",
+        contents=[types.Content(role="user", parts=[types.Part(text="x")])],
+        config=types.GenerateContentConfig(response_schema=schema),
+    )
+    return GenerationRequest.project("m", request)
+
+
+@pytest.mark.parametrize(
+    "schema", EXTRACTION_SCHEMAS.values(), ids=lambda schema: schema.__name__
+)
+def test_the_vertex_extract_body_requires_each_root_list(monkeypatch, schema):
+    """Vertex Gemini receives the schema with no change to ``required``, so
+    the root lists must be required in the schema that the service sends."""
+    assert set(schema.model_json_schema()["properties"]) == ROOT_LISTS
+
+    sent = _wire_schema(_vertex_wire(monkeypatch, schema, "global"))
+
+    assert set(sent["required"]) == ROOT_LISTS
+
+
+@pytest.mark.parametrize(
+    "schema", EXTRACTION_SCHEMAS.values(), ids=lambda schema: schema.__name__
+)
+def test_the_tool_rung_requires_each_root_list(schema):
+    """The tool rung sends the schema as the tool's parameters, on each vendor."""
+    tooled = schema_as_tool(_schema_request(schema).into_llm_request())
+
+    assert tooled.config is not None
+    (tool,) = tooled.config.tools or ()
+    (declaration,) = tool.function_declarations or ()
+    assert set((declaration.parameters_json_schema or {})["required"]) == ROOT_LISTS
+
+
+@pytest.mark.parametrize(
+    "schema",
+    _model_facing_schemas().values(),
+    ids=lambda schema: schema.__name__,
+)
+def test_each_node_schema_sends_each_root_key_as_required(schema):
+    """No model may leave a top-level key out of its answer. A new top-level
+    key with a default reaches the model as required too; the model still
+    decides what the key holds, an empty list included."""
+    sent = _schema_request(schema).output_schema
+
+    assert sent is not None
+    assert sent["required"] == list(sent["properties"])

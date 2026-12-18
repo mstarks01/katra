@@ -32,7 +32,7 @@ from katra.budgets import tokens_of
 from katra.images import Size
 from katra.ladder import MAX_REASKS
 from katra.model_tiers import READ_IMAGE_NODE
-from katra.provider import NODE_LABEL, REASK_ERRORS_MAX_BYTES, reask_text
+from katra.provider import NODE_LABEL, REASK_ERRORS_MAX_BYTES, reask_text, sent_schema
 from katra.readings import ImageRead
 from katra.sampling import TierSampling
 from katra.vendors import VendorName
@@ -185,7 +185,7 @@ def call_tokens(vendor: VendorName, output_bound: int, reasks: int, sent: Size) 
     answer adds ``output_bound``, and each re-ask turn adds its fixed text and
     its errors, which :data:`~katra.provider.REASK_ERRORS_MAX_BYTES` bounds.
     """
-    text = _INSTRUCTION + _USER_TEXT + json.dumps(ImageRead.model_json_schema())
+    text = _INSTRUCTION + _USER_TEXT + json.dumps(sent_schema(ImageRead))
     turn = tokens_of(len(reask_text("x" * REASK_ERRORS_MAX_BYTES).encode()))
     return (
         IMAGE_TOKENS[vendor](sent.width, sent.height)

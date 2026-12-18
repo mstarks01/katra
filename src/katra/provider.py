@@ -894,6 +894,22 @@ def _instruction_text(config: Any) -> str | None:
     return "".join(texts) or None
 
 
+def sent_schema(schema: type[BaseModel]) -> dict[str, Any]:
+    """The JSON schema of ``schema`` as a model receives it, on each vendor row
+    and each rung.
+
+    Each top-level property is ``required``, a property with a default too. A
+    model that may leave a key out can answer with an almost empty object, so
+    the presence of each key is a schema fact, and the model decides only
+    what each value holds: an empty list stays a valid answer. The class's own
+    validation does not change, so a stored value without the key still loads.
+    """
+    built = schema.model_json_schema()
+    if "properties" in built:
+        built["required"] = list(built["properties"])
+    return built
+
+
 def _schema_json(schema: Any) -> Mapping[str, Any] | None:
     """One output schema as a plain JSON schema, or ``None`` where none is set.
 
@@ -907,7 +923,7 @@ def _schema_json(schema: Any) -> Mapping[str, Any] | None:
     if isinstance(schema, Mapping):
         return dict(schema)
     if isinstance(schema, type) and issubclass(schema, BaseModel):
-        return schema.model_json_schema()
+        return sent_schema(schema)
     dumped = getattr(schema, "model_dump", None)
     if dumped is not None:
         return dumped(exclude_none=True, mode="json")

@@ -249,6 +249,17 @@ class TestSchema:
         model = valid_model()
         assert SystemModel.model_validate_json(model.model_dump_json()) == model
 
+    @pytest.mark.parametrize(
+        "key", EmittedSystemModel.model_json_schema()["properties"]
+    )
+    def test_a_stored_model_without_a_root_list_still_loads(self, key):
+        """The schema that a model receives requires each root list. The
+        validation of a stored model does not, so an older report loads."""
+        stored = valid_model().model_dump(mode="json")
+        del stored[key]
+
+        assert getattr(SystemModel.model_validate(stored), key) == []
+
 
 class TestLookups:
     def test_get_finds_elements_of_every_type(self):
