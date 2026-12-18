@@ -4036,12 +4036,17 @@ ONE_READERS: dict[str, _OneReader] = {
             and isinstance(node.ctx, ast.Load)
         ),
         ("src/katra/sampling.py", "output_target"),
-        {
-            ("src/katra/sampling.py", MODULE_OWNER): (
-                "TARGET_NODES names the keys of the table that are nodes, and"
-                " reads no target"
-            ),
-        },
+        {},
+        "",
+    ),
+    "the sampling of each node": _OneReader(
+        lambda node: (
+            _calls(node, "for_binding")
+            and bool(node.args)
+            and _calls(node.args[0], "binding_of")
+        ),
+        ("src/katra/sampling.py", "for_node"),
+        {},
         "",
     ),
     "the shape of a lane name": _OneReader(

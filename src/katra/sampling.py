@@ -30,9 +30,10 @@ Four things about the surface:
 * ``max_output_tokens`` is never left to the vendor, because the default
   differs by vendor: Anthropic derives a 5,120 to 8,192 cap only
   when the caller is silent. A block that sets a value keeps it. A block that
-  sets none gets :func:`output_cap`: the target of its tier, or of its node
-  where :data:`OUTPUT_TARGETS` has a row for it, or its model's published
-  ceiling where that is lower. An undersized cap does not truncate visibly. The completion returns
+  sets none gets :func:`output_cap`: the target of its node where
+  :data:`OUTPUT_TARGETS` has a row for it, else the target of its tier, or
+  its model's published ceiling where that is lower. An undersized cap does
+  not truncate visibly. The completion returns
   no text, the node writes no output key, and the next FunctionNode fails to
   bind. ``binding.py`` checks each binding's value against its model's
   published ceiling, which :func:`~katra.model_gate.check_supported` cannot:
@@ -75,7 +76,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
-from typing import Any, Literal, Self
+from typing import Any, Literal, Self, get_args
 
 from google.genai import types
 from pydantic import (
@@ -90,7 +91,6 @@ from pydantic import (
 from katra.config_files import read_toml, validation_problems
 from katra.errors import ConfigError
 from katra.model_tiers import (
-    READ_IMAGE_NODE,
     TIER_NAMES,
     Binding,
     TierName,
@@ -121,6 +121,10 @@ ReasoningEffort = Literal["low", "medium", "high"]
 #: alone and refuses a model without it. ``tool`` allows the two tool rungs.
 StructuredOutput = Literal["auto", "native", "tool"]
 
+#: Each node with an output target of its own, apart from its tier's. Each
+#: member is a key that can carry an override.
+TargetNode = Literal["read_image"]
+
 #: The ``max_output_tokens`` of a block that sets none, where its model serves
 #: that much, by tier and by node. A node with no row takes the row of its
 #: tier. ``base`` holds the System Model of a large source with room to think.
@@ -130,16 +134,14 @@ StructuredOutput = Literal["auto", "native", "tool"]
 #: cap once for the first call and once for each schema re-ask
 #: (:func:`~katra.image_requests.reserved_tokens`), so a small target lets the
 #: usage budget take more uploads.
-OUTPUT_TARGETS: dict[Binding, int] = {
+OUTPUT_TARGETS: dict[TierName | TargetNode, int] = {
     "base": 49152,
     "strong": 65536,
-    READ_IMAGE_NODE: 16384,
+    "read_image": 16384,
 }
 
 #: Each node with a row of its own in :data:`OUTPUT_TARGETS`.
-TARGET_NODES: tuple[str, ...] = tuple(
-    key for key in OUTPUT_TARGETS if tier_named(key) is None
-)
+TARGET_NODES: tuple[TargetNode, ...] = get_args(TargetNode)
 
 
 def output_target(binding: Binding) -> int:
@@ -148,7 +150,9 @@ def output_target(binding: Binding) -> int:
 
     **The one reader of :data:`OUTPUT_TARGETS`.**
     """
-    own = OUTPUT_TARGETS.get(binding)
+    own = next(
+        (target for key, target in OUTPUT_TARGETS.items() if key == binding), None
+    )
     return own if own is not None else OUTPUT_TARGETS[tier_of_node(binding)]
 
 
@@ -457,6 +461,17 @@ class SamplingConfig(BaseModel):
             return block
         return block.model_copy(update={"max_output_tokens": cap})
 
+    def for_node(self, node: str, binding_of: Callable[[str], Binding]) -> TierSampling:
+        """The resolved sampling params of one node: the block of the binding
+        that ``binding_of`` gives, with the cap of the node itself where it is
+        a node of :data:`TARGET_NODES`.
+
+        **The one reader of the sampling of a node.**
+        """
+        if node in TARGET_NODES:
+            return self.for_binding(node)
+        return self.for_binding(binding_of(node))
+
     def _block_of(self, binding: Binding) -> TierSampling:
         """The block of ``binding`` as the file and the overrides set it."""
         tier = self.tier_block_of(binding)
@@ -506,7 +521,7 @@ def make_resolve_sampling(
     """
 
     def resolve_sampling(node: str) -> TierSampling:
-        return config.for_binding(binding_of(node))
+        return config.for_node(node, binding_of)
 
     return resolve_sampling
 

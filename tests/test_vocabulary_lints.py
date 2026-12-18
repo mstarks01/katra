@@ -707,11 +707,6 @@ OPEN: dict[tuple[str, str], str] = {
         " RunFailureKind; a StrEnum is no Literal, and test_page_words holds"
         " the keys to the three"
     ),
-    ("katra.sampling", "OUTPUT_TARGETS"): (
-        "a key is a tier or a node with a target of its own, so no one Literal"
-        " states the keys; test_sampling holds each key to TierName or to"
-        " is_override_key"
-    ),
     ("katra.sampling", "OVERRIDE_PARAMS"): (
         "the override variables that env_var_for spells, whose str keys and"
         " not a Literal state them; each value is a SamplingParam"

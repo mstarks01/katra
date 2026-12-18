@@ -523,8 +523,8 @@ other sources of the form.
   `read_image` once for each call that it can make. Where no block sets that
   cap, it is the target of `read_image` or the ceiling of its model, the lower
   of the two (see [Configuration](Configuration.md#sampling)). The server
-  decodes the image at once, so a bad image fails at upload. It answers `201` with the new reading ID and the
-  state `unread`. The upload makes no model call, and a Remove or a form that
+  decodes the image at once, so a bad image fails at upload. It answers `201`
+  with the new reading ID and the state `unread`. The upload makes no model call, and a Remove or a form that
   you leave costs no model call. The store keeps the decoded image as an
   object, and its state, until its reading writes a row, so a restart keeps
   it. An account holds at most `max_sources` images that are stored, read,

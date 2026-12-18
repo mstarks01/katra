@@ -390,9 +390,11 @@ class DeploymentSettings:
         mode: CredentialMode | None = None
         with suppress(ValueError):
             mode = config.credential_mode(vendor)
-        selections = map(config.selection_for, config.bindings)
         models = tuple(
-            dict.fromkeys(each.model for each in selections if each.vendor == vendor)
+            dict.fromkeys(
+                config.selection_for(binding).model
+                for binding in config.bindings_on(vendor)
+            )
         )
         return await check_access(vendor, cell.env, mode, client, models=models)
 

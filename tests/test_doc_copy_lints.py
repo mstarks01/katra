@@ -334,10 +334,10 @@ def test_the_sampling_prose_states_the_output_targets():
     doc = section(CONFIGURATION, "### Sampling")
     comment = SHIPPED_PATHS.sampling.read_text(encoding="utf-8")
 
-    for tier, target in OUTPUT_TARGETS.items():
-        spelled = f"{target:,} for `{tier}`"
+    for key, target in OUTPUT_TARGETS.items():
+        spelled = f"{target:,} for `{key}`"
         assert spelled in doc, spelled
-        assert f"{target:,} on {tier}" in comment, tier
+        assert f"{target:,} on {key}" in comment, key
 
 
 def test_the_sampling_section_states_the_shipped_version():

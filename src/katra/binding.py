@@ -426,19 +426,17 @@ def low_ceilings(
     """Each binding of ``tiers`` on ``vendor`` whose cap that code chose is
     below its :func:`~katra.sampling.output_target`, in the order of
     :attr:`~katra.model_tiers.ModelTierConfig.bindings`. ``sampling`` holds
-    the caps of :func:`fit_output_caps`. A binding whose block states a cap
-    is not one, and an unknown ceiling gives the target, so it is not one
-    either."""
+    the caps of :func:`fit_output_caps`, which read each ceiling through
+    :func:`~katra.model_gate.output_ceiling`. A cap below the target is the
+    ceiling of the model. A binding whose block states a cap is not one, and
+    an unknown ceiling gives the target, so it is not one either."""
     found = []
-    for binding in tiers.bindings:
-        selection = tiers.selection_for(binding)
+    for binding in tiers.bindings_on(vendor):
         cap = sampling.output_caps.get(binding)
         target = output_target(binding)
-        if selection.vendor != vendor or cap is None or cap >= target:
-            continue
-        ceiling = output_ceiling(selection.vendor_entry, selection.model)
-        if ceiling is not None:
-            found.append(LowCeiling(binding, selection.model, ceiling, target))
+        if cap is not None and cap < target:
+            model = tiers.selection_for(binding).model
+            found.append(LowCeiling(binding, model, cap, target))
     return tuple(found)
 
 
@@ -581,12 +579,14 @@ def build_tier_adapters(
     # build order does not vary with how a config file happens to list its
     # nodes. Which bindings a node runs on comes from the config.
     sampling = fit_output_caps(sampling, tiers)
+    image_sampling = sampling.for_node(READ_IMAGE_NODE, tiers.binding_of)
     return {
         binding: _adapter(
             binding,
             tiers.selection_for(binding),
             sampling.for_binding(binding),
             _sampling_source(binding, sampling),
+            image_sampling=image_sampling,
             tiers=tiers,
             resilience=resilience,
             env=env,
@@ -620,6 +620,7 @@ def build_adapter(
         selection,
         tier_sampling,
         sampling_source,
+        image_sampling=None,
         tiers=tiers,
         resilience=resilience,
         env=env,
@@ -685,13 +686,17 @@ def _adapter(
     tier_sampling: TierSampling,
     sampling_source: str,
     *,
+    image_sampling: TierSampling | None,
     tiers: ModelTierConfig,
     resilience: ResilienceConfig,
     env: Mapping[str, str],
     layers: _Layers,
     policy: Any,
 ) -> ExecutedLlm:
-    """One binding's adapter: every build-time check, then the rungs."""
+    """One binding's adapter: every build-time check, then the rungs.
+    ``image_sampling`` is the sampling of ``read_image``, for the
+    image-request check of its binding, or ``None`` for an adapter that no
+    node runs on."""
     vendor = selection.vendor_entry
     source = binding_source(binding)
 
@@ -727,10 +732,12 @@ def _adapter(
         resilience=resilience,
         env=env,
     )
-    if binding == tiers.binding_of(READ_IMAGE_NODE) and reads_images(
-        vendor, selection.model
+    if (
+        image_sampling is not None
+        and binding == tiers.binding_of(READ_IMAGE_NODE)
+        and reads_images(vendor, selection.model)
     ):
-        _check_image_request(build, selection, tier_sampling, binding)
+        _check_image_request(build, selection, image_sampling, binding)
     # The tier's configuration — the credential, the seed, the reasoning
     # effort, the request timeout — stays on the translator, which is the
     # provider side of the seam. What crosses is one call's own request.

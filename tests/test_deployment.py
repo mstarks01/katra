@@ -11,6 +11,7 @@ from __future__ import annotations
 import re
 import tomllib
 from pathlib import Path
+from typing import get_args
 
 import pytest
 from fastapi.testclient import TestClient
@@ -52,8 +53,8 @@ from katra.model_gate import (
     output_ceiling,
 )
 from katra.model_tiers import SUPPORTED_VERSION as TIERS_SUPPORTED_VERSION
-from katra.model_tiers import ModelConfigError
-from katra.sampling import OUTPUT_TARGETS
+from katra.model_tiers import ModelConfigError, TierName
+from katra.sampling import output_target
 from katra.system_model import EmittedSystemModel
 from katra.vendors import VENDORS, ProviderAuthError, VendorName, vendor_for
 from tests.factories import (
@@ -982,9 +983,9 @@ def test_a_silent_cap_is_the_tier_target_bounded_by_the_ceiling(vendor, model):
 
     deployment = Deployment.from_env(env=_tiers_env(vendor, model))
 
-    for tier, target in OUTPUT_TARGETS.items():
+    for tier in get_args(TierName):
         cap = deployment.sampling.for_binding(tier).max_output_tokens
-        assert cap == min(target, ceiling)
+        assert cap == min(output_target(tier), ceiling)
 
 
 @pytest.mark.parametrize(
@@ -997,9 +998,9 @@ def test_a_tier_below_its_target_is_a_low_ceiling(vendor, model):
     ceiling = output_ceiling(vendor_for(vendor), model)
     deployment = Deployment.from_env(env=_tiers_env(vendor, model))
     expected = tuple(
-        LowCeiling(tier, model, ceiling, OUTPUT_TARGETS[tier])
-        for tier in ("base", "strong")
-        if ceiling < OUTPUT_TARGETS[tier]
+        LowCeiling(tier, model, ceiling, output_target(tier))
+        for tier in get_args(TierName)
+        if ceiling < output_target(tier)
     )
 
     found = low_ceilings(deployment.sampling, deployment.tiers, vendor)
@@ -1011,7 +1012,7 @@ def test_a_tier_below_its_target_is_a_low_ceiling(vendor, model):
 
 def test_each_vendor_row_has_a_low_ceiling_case():
     lows = {
-        vendor: output_ceiling(vendor_for(vendor), below) < OUTPUT_TARGETS["strong"]
+        vendor: output_ceiling(vendor_for(vendor), below) < output_target("strong")
         for vendor, (below, _) in _CEILING_MODELS.items()
     }
     assert all(lows.values()), lows
@@ -1076,8 +1077,8 @@ def test_an_unknown_ceiling_gives_the_tier_target():
 
     sampling = Deployment.from_env(env=env).sampling
 
-    for tier, target in OUTPUT_TARGETS.items():
-        assert sampling.for_binding(tier).max_output_tokens == target
+    for tier in get_args(TierName):
+        assert sampling.for_binding(tier).max_output_tokens == output_target(tier)
 
 
 def test_an_override_takes_its_own_model_ceiling():

@@ -114,10 +114,24 @@ class TestShippedConfig:
 
 
 class TestOutputCaps:
-    def test_the_targets_name_each_tier_and_only_override_keys(self):
-        assert set(get_args(TierName)) <= set(OUTPUT_TARGETS)
-        assert all(is_override_key(node) for node in TARGET_NODES)
+    def test_the_targets_name_each_tier_and_each_target_node(self):
         assert set(OUTPUT_TARGETS) == {*get_args(TierName), *TARGET_NODES}
+
+    def test_each_target_node_can_carry_an_override(self):
+        assert TARGET_NODES == (READ_IMAGE_NODE,)
+        assert all(is_override_key(node) for node in TARGET_NODES)
+
+    def test_a_target_node_takes_its_own_cap_and_a_graph_node_its_binding(
+        self, config_path
+    ):
+        config = load_sampling(config_path(config_toml()), env={})
+        capped = config.with_output_caps(
+            {"base": None, "strong": None, READ_IMAGE_NODE: None}
+        )
+        binding_of = {"extract": "base", READ_IMAGE_NODE: "base"}.__getitem__
+
+        assert capped.for_node(READ_IMAGE_NODE, binding_of).max_output_tokens == (16384)
+        assert capped.for_node("extract", binding_of).max_output_tokens == 49152
 
     def test_a_node_with_no_row_takes_the_target_of_its_tier(self):
         assert output_target("extract") == OUTPUT_TARGETS["base"]

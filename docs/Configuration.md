@@ -572,7 +572,7 @@ loader rejects, never a silent fallback.
 | Param | Shipped state | Notes |
 | --- | --- | --- |
 | `temperature` | **unset** | No value is legal on every model: Claude 4.7+ rejects the parameter, and OpenAI's reasoning families take only their own default of `1`. Set one per tier if you want a stated value — see below. |
-| `max_output_tokens` | **unset** | The service never leaves the cap to the vendor. A tier that sets none gets the target of its tier, or its model's output ceiling where that is lower — see below. |
+| `max_output_tokens` | **unset** | The service never leaves the cap to the vendor. A tier that sets none gets the target of its tier, or its model's output ceiling where that is lower. `read_image` has a target of its own — see below. |
 | `candidate_count` | pinned `1` | Reserved; the loader **rejects any value ≠ 1**. |
 | `constrain_output` | pinned `true` | Send this tier's node schema to the provider. Set `false` where the provider's schema compiler won't take it — see below. |
 | `structured_output` | pinned `auto` | How the schema travels: native output, or a forced tool call. See [How a tier sends its schema](#how-a-tier-sends-its-schema). |
@@ -590,10 +590,11 @@ Gemini accepts it at build time and then fails the request.
 
 **The service chooses `max_output_tokens` where a tier sets none.** The cap is
 the target of the tier, or the output ceiling of the tier's model where that is
-lower. The targets are 49,152 for `base` and 65,536 for `strong`. They are in
-`katra.sampling.OUTPUT_TARGETS`. Where the model map states no ceiling for the
-model, such as `openrouter/auto`, the tier gets its target. An override with no
-`max_output_tokens` gets the target of its node's tier and the ceiling of the
+lower. The targets are 49,152 for `base`, 65,536 for `strong` and 16,384 for
+`read_image`. They are in `katra.sampling.OUTPUT_TARGETS`. Where the model map
+states no ceiling for the model, such as `openrouter/auto`, the tier gets its
+target. An override with no `max_output_tokens` gets the target of its node,
+or of its node's tier where the node has no target, and the ceiling of the
 override's model. A value that you set stays as you set it. The service never
 sends a request with no cap, because Anthropic derives a 5,120 to 8,192 cap
 when the request states none.
@@ -605,9 +606,8 @@ when the request states none.
 | `gpt-4.1` (ceiling 32,768) | 32,768 | 32,768 |
 | `gpt-4o` (ceiling 16,384) | 16,384 | 16,384 |
 
-`read_image` has a target of its own: 16,384 for `read_image`. Where no block
-sets its cap, `read_image` sends the lower of 16,384 and the ceiling of its
-model, on the `base` tier and on an override. An image upload reserves the cap
+Where no block sets the cap of `read_image`, it sends the lower of its own
+target and the ceiling of its model, on the `base` tier and on an override. An image upload reserves the cap
 of `read_image` in the token window of the account once for the first call and
 once for each schema re-ask. A small target lets the window take more uploads.
 A value that the `base` block or the block of `[nodes."read_image"]` sets

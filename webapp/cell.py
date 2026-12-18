@@ -318,8 +318,8 @@ def image_upload(deployment: Deployment) -> ImageModel | ImagesOff:
     """The model that ``read_image`` runs on in ``deployment``, or why image
     upload is off: the image decoder is not built (ADR 0167), or the model
     reads no image (ADR 0166). The build of its adapter runs the checks of
-    each binding, the image-request check too. The sampling is the block of
-    ``read_image`` itself, so it holds the cap of its own target."""
+    each binding, the image-request check too. The sampling is the sampling
+    of the node ``read_image``, so it holds the cap of its own target."""
     binding = deployment.tiers.binding_of(READ_IMAGE_NODE)
     selection = deployment.tiers.selection_for(binding)
     off = images_off(
@@ -334,7 +334,9 @@ def image_upload(deployment: Deployment) -> ImageModel | ImagesOff:
     return ImageModel(
         model=adapters[binding],
         selection=selection,
-        sampling=deployment.sampling.for_binding(READ_IMAGE_NODE),
+        sampling=deployment.sampling.for_node(
+            READ_IMAGE_NODE, deployment.tiers.binding_of
+        ),
     )
 
 
