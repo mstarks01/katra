@@ -1,7 +1,7 @@
 # Troubleshooting
 
-This page lists symptoms of a failed model call or a slow run. For each
-symptom, it gives the cause and the next step. Start with the job page, then
+This page lists symptoms of a failed model call, a failed review or a slow
+run. For each symptom, it gives the cause and the next step. Start with the job page, then
 read the server log.
 
 ## What the job page shows
@@ -23,9 +23,25 @@ and no traceback. The `/v1` poll response holds the same facts in its
 | `unavailable` | The vendor had a server error. |
 | `unknown` | The call failed for a reason that the service does not classify. |
 | `deadline` | The run took longer than the job deadline. |
+| `critic_unreconciled` | The critic of a framework did not rule on each draft, also after its one re-ask. |
 
 A job that failed for another reason shows a general line. The server log
 then holds the cause.
+
+## The review of a framework did not rule on each finding
+
+**Symptom.** The job page says that the service asked the review of a
+framework two times and that the review did not rule on each finding. The
+`/v1` poll response shows the kind `critic_unreconciled`.
+
+**Cause.** The critic of the framework left out a draft, ruled on a draft two
+times, or gave a verdict that breaks a rule of the review. The re-ask of the
+critic did not repair it. The line names no draft, because the model writes
+the draft IDs. The server log names each problem.
+
+**Next step.** Submit the analysis again. The critic is a model, so a second
+run can reconcile. If each run fails the same way, choose another model for
+the critic on the Settings page.
 
 ## Read the log lines
 

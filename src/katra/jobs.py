@@ -53,6 +53,7 @@ from typing import (
     Self,
     TypeGuard,
     cast,
+    get_args,
 )
 from uuid import uuid4
 
@@ -80,6 +81,7 @@ from katra.controls import (
     ControlLimits,
     ControlReplacement,
 )
+from katra.critic import CriticNotReconciled
 from katra.execution import GraphFailed
 from katra.fact_answers import MAX_HELD_FACTS, FactAnswer, SkipKey
 from katra.job_controls import (
@@ -333,44 +335,72 @@ RESTART_ERRORS: dict[JobStatus, str] = {
     "queued": NEVER_STARTED_MESSAGE,
 }
 
-#: Why a failed job failed: each kind of failed model call, and ``deadline``,
-#: a run that the job deadline stopped.
-JobFailureKind = FailureKind | Literal["deadline"]
+#: A kind of failure that is no failed model call: ``deadline``, a run that
+#: the job deadline stopped, and ``critic_unreconciled``, a critic whose one
+#: re-ask did not reconcile.
+RunFailureKind = Literal["deadline", "critic_unreconciled"]
+
+#: Why a failed job failed: each kind of failed model call, and each
+#: :data:`RunFailureKind`.
+JobFailureKind = FailureKind | RunFailureKind
 
 
 class JobFailure(BaseModel):
     """What a failed job stores about its failure, for its owner to read.
 
-    ``place`` is where the failed model call went, and ``None`` for
-    ``deadline``. Each value comes from the configuration that built the call
-    and from the service's own failure kind. None is text from the provider or
-    a traceback, so the record holds no internal detail (OWASP A09). The host
-    is a public endpoint of the vendor and no secret.
+    ``place`` is where the failed model call went, and ``None`` for each
+    :data:`RunFailureKind`. ``framework`` and ``node`` name the framework and
+    the graph node of the re-ask of ``critic_unreconciled``, and are ``None``
+    for each other kind. Each value comes from the configuration that built
+    the call, from the graph and from the service's own failure kind. None is
+    text from the provider or the model, or a traceback, so the record holds
+    no internal detail (OWASP A09). The host is a public endpoint of the
+    vendor and no secret.
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     kind: JobFailureKind
     place: CallPlace | None = None
+    framework: FrameworkName | None = None
+    node: str | None = None
 
     @model_validator(mode="after")
-    def _place_matches_kind(self) -> Self:
-        if (self.place is None) != (self.kind == "deadline"):
-            raise ValueError("a failed call names its place, and a deadline none")
+    def _fields_match_kind(self) -> Self:
+        if (self.place is None) != (self.kind in get_args(RunFailureKind)):
+            raise ValueError("a failed call names its place, and no other kind does")
+        reviewed = self.kind == "critic_unreconciled"
+        named = (self.framework is not None, self.node is not None)
+        if named != (reviewed, reviewed):
+            raise ValueError(
+                "a critic that did not reconcile names its framework and node,"
+                " and no other kind does"
+            )
         return self
 
 
 def failure_of(error: BaseException) -> JobFailure | None:
-    """The failure of the first failed model call in the chain of ``error``,
-    or ``None`` where no model call failed."""
+    """The failure of the first failed model call or critic that did not
+    reconcile in the chain of ``error``, or ``None`` where neither is in it."""
     return next(
         (
-            JobFailure(kind=link.failure.kind, place=link.place)
-            for link in causes(error)
-            if isinstance(link, ProviderCallFailed) and link.place is not None
+            failure
+            for failure in map(_failure_of_link, causes(error))
+            if failure is not None
         ),
         None,
     )
+
+
+def _failure_of_link(link: BaseException) -> JobFailure | None:
+    """The failure that the one exception ``link`` names, or ``None``."""
+    if isinstance(link, ProviderCallFailed) and link.place is not None:
+        return JobFailure(kind=link.failure.kind, place=link.place)
+    if isinstance(link, CriticNotReconciled):
+        return JobFailure(
+            kind="critic_unreconciled", framework=link.framework, node=link.node
+        )
+    return None
 
 
 #: The error of a queued job whose account an administrator disabled

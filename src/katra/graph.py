@@ -170,6 +170,7 @@ from katra.compact import (
     parse_extraction,
 )
 from katra.coverage import lane_scope
+from katra.critic import CriticNotReconciled
 from katra.critic_round import (
     Accepted,
     CriticRound,
@@ -2393,7 +2394,9 @@ def fail_review(valid_model: dict, ctx, keys: GraphKeys, nodes: FrameworkNodes) 
     check found problems on the second look. Raising propagates out of the
     runner as a failed job — not a *rejected* one: rejection means the input
     failed the validity gate and carries ``ValidationIssue``s, whereas a critic
-    that will not return its own drafts whole is our defect and has none.
+    that will not return its own drafts whole is our defect and has none. The
+    error is :class:`~katra.critic.CriticNotReconciled`, which names the
+    framework and the re-ask node, so the job stores a typed failure.
 
     The two keys are read from state for the reason :func:`route_review` gives,
     and it matters most of all here: this is the node a silent critic *reaches*,
@@ -2408,7 +2411,9 @@ def fail_review(valid_model: dict, ctx, keys: GraphKeys, nodes: FrameworkNodes) 
         state, SystemModel.model_validate(valid_model), nodes
     ).outcome(claims_of(state.get(nodes.key("reviewed"))))
     if isinstance(outcome, Failed):
-        raise outcome.error
+        raise CriticNotReconciled(
+            str(outcome.error), nodes.name, nodes.node(RECRITIC_ROLE)
+        ) from outcome.error
     raise AssertionError("fail_review reached on reconciled critic output")
 
 

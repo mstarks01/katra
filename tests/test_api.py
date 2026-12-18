@@ -746,6 +746,21 @@ class TestPoll:
         }
         assert "hunter2" not in response.text
 
+    def test_a_critic_that_did_not_reconcile_shows_its_framework_and_node(self):
+        """The poll response names the kind, the framework and the re-ask node,
+        and no draft ID or other text of the model."""
+        from tests.factories import CriticFailedRunner
+
+        client, _ = make_client(runner=CriticFailedRunner())
+        job_id = submit(client)
+        response = client.get(f"/v1/jobs/{job_id}", headers=auth())
+        assert response.json()["failure"] == {
+            "kind": "critic_unreconciled",
+            "framework": "stride",
+            "node": "recritic_stride",
+        }
+        assert "hunter2" not in response.text
+
     def test_unknown_job_is_404_problem(self):
         client, _ = make_client()
         response = client.get("/v1/jobs/job-missing", headers=auth())
