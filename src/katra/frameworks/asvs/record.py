@@ -33,7 +33,7 @@ from __future__ import annotations
 
 from collections.abc import Collection, Mapping, Sequence
 from functools import cache
-from typing import Annotated, Any, Literal, cast
+from typing import Annotated, Any, ClassVar, Literal, cast
 
 from pydantic import (
     BaseModel,
@@ -200,6 +200,10 @@ class DraftRequirementRuling(Claim):
 
     model_config = ConfigDict(extra="forbid")
 
+    #: The question line of each requirement. An ID that names no requirement,
+    #: which a stored report can hold, has no line.
+    QUESTION_LINES: ClassVar[Mapping[str, QuestionLine]] = QUESTION_LINES
+
     chapter: AsvsChapter
     # The lane's own statement of what the draft is (ADR 0028), carried from
     # the proposal so the critic reads it beside the grounds: an ``excluded``
@@ -304,12 +308,6 @@ class DraftRequirementRuling(Claim):
     def unit_of(cls, draft: Claim) -> str:
         """The requirement a draft rules on, which is this framework's unit."""
         return requirement_of(draft.id)
-
-    @classmethod
-    def question_line(cls, draft: Claim) -> QuestionLine | None:
-        """The question line of the requirement a draft rules on, or ``None``
-        for an ID that names no requirement, which a stored report can hold."""
-        return QUESTION_LINES.get(cls.unit_of(draft))
 
     @classmethod
     def unsupported(cls, proposal: Any) -> str:
@@ -641,6 +639,8 @@ class RequirementRulings(RulingBatch):
     """What the ASVS critic and its re-ask emit."""
 
     model_config = ConfigDict(extra="forbid")
+
+    ruled_record = RequirementRuling
 
     claims: list[RequirementRulingProposal]  # type: ignore[assignment]
 

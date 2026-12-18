@@ -1008,6 +1008,19 @@ element type — `notes`, say — with suspicion. Such an entry often hides a
 question about something the model does not describe, and it passes every check
 while saying nothing.
 
+**The schema that a critic receives** states the four spellings that a critic
+writes as four closed objects in an `anyOf` (`katra.claims.REFERENCE_SHAPES`):
+`element_id` with a `question` and optional `facets`, `element_id` with an
+`attribute`, a `subject`, and an `assertion`. Each string field in a shape is
+required and is not empty. So an entry that names no fact, or that mixes two
+spellings, does not fit the schema. This applies to a framework whose claims
+hold no question line (STRIDE). A framework whose claims hold a question line
+(ASVS) keeps the flat shape. There, an entry that names only an element, or no
+field, asks the claim's own question line. On a Claude model, `minLength`
+becomes text in the field's `description`, so only the enums of `attribute`
+and `question` refuse an empty value there. The report validates the flat
+shape, so a report with an entry of any spelling loads.
+
 ### `unreconciled_rulings`
 
 How the critic's rulings failed to reconcile with its drafts, one entry per

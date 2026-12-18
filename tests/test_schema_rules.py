@@ -29,8 +29,10 @@ from pydantic import BaseModel, ValidationError
 from katra.assertions import CatalogProposal
 from katra.binding import build_tier_adapters
 from katra.capability_reader import CapabilityReading, CapabilityRow
+from katra.claims import REFERENCE_SHAPES
 from katra.conformance import REFERENCE_MODELS
-from katra.frameworks import schemas_for
+from katra.frameworks import SCHEMAS, schemas_for
+from katra.frameworks.stride.record import ThreatRulings
 from katra.graph import EXTRACTION_SCHEMAS
 from katra.model_gate import (
     MAX_GEMINI_ENUM_VALUES,
@@ -585,11 +587,16 @@ def test_a_dropped_max_items_still_refuses_an_answer():
     }
 
 
+def _ref_name(node: Mapping[str, Any]) -> str:
+    """The name in ``$defs`` that the ``$ref`` of ``node`` points to, or ``""``."""
+    return node.get("$ref", "").rsplit("/")[-1]
+
+
 def _hides_an_enum(items: Any, definitions: Mapping[str, Any]) -> bool:
     """Whether ``items`` holds an ``enum`` behind a ``$ref``, ``anyOf`` or ``oneOf``."""
     if not isinstance(items, Mapping):
         return False
-    target = definitions.get(items.get("$ref", "").rsplit("/")[-1], {})
+    target = definitions.get(_ref_name(items), {})
     members = [*items.get("anyOf", []), *items.get("oneOf", [])]
     return "enum" in target or any(
         "enum" in member or _hides_an_enum(member, definitions) for member in members
@@ -670,6 +677,88 @@ def test_no_large_enum_loses_its_type_or_hides_in_a_union(schema):
         members = [*node.get("anyOf", []), *node.get("oneOf", [])]
         total = sum(len(member.get("enum", ())) for member in members)
         assert total <= MAX_GEMINI_ENUM_VALUES
+
+
+def _reached_enums(
+    schema: Any, definitions: Mapping[str, Any], seen: frozenset[str] = frozenset()
+) -> list[list[Any]]:
+    """Each ``enum`` list in ``schema`` at each depth, behind a ``$ref`` too.
+
+    A definition already on the path is not read again, so a ref cycle ends.
+    """
+    found: list[list[Any]] = []
+    for node in _nodes(schema):
+        if "enum" in node:
+            found.append(node["enum"])
+        name = _ref_name(node)
+        if name in definitions and name not in seen:
+            found += _reached_enums(definitions[name], definitions, seen | {name})
+    return found
+
+
+def _member_enums(
+    node: Mapping[str, Any], definitions: Mapping[str, Any]
+) -> dict[str, list[Any]]:
+    """The values of each ``enum`` inside the object members of the ``anyOf``
+    or ``oneOf`` of ``node``, at each depth and behind each ``$ref``, by the
+    property that holds it."""
+    found: dict[str, list[Any]] = {}
+    for member in [*node.get("anyOf", []), *node.get("oneOf", [])]:
+        member = definitions.get(_ref_name(member), member)
+        for name, field in member.get("properties", {}).items():
+            for values in _reached_enums(field, definitions):
+                found.setdefault(name, []).extend(values)
+    return found
+
+
+def test_an_enum_in_an_object_member_of_a_union_is_found():
+    """Without this, the test below would pass on nothing."""
+    sent = _schema_request(ThreatRulings).output_schema or {}
+    definitions = sent["$defs"]
+
+    found = _member_enums(definitions["UnknownRef"], definitions)
+
+    assert {"attribute", "question", "facets"} <= found.keys()
+
+
+def test_an_enum_behind_a_ref_in_a_union_member_is_counted():
+    """An enum class goes as a ``$ref`` to ``$defs``, and a ref cycle ends."""
+    definitions = {
+        "Tag": {"enum": ["a", "b"], "type": "string"},
+        "Node": {
+            "type": "object",
+            "properties": {"tag": {"$ref": "#/$defs/Tag"}},
+        },
+        "Loop": {
+            "type": "object",
+            "properties": {"next": {"$ref": "#/$defs/Loop"}},
+        },
+    }
+    union = {
+        "anyOf": [
+            {"type": "object", "properties": {"tag": {"$ref": "#/$defs/Tag"}}},
+            {"$ref": "#/$defs/Node"},
+            {"$ref": "#/$defs/Loop"},
+        ]
+    }
+
+    found = _member_enums(union, definitions)
+
+    assert found == {"tag": ["a", "b", "a", "b"]}
+
+
+@pytest.mark.parametrize("schema", _node_schemas(), ids=lambda schema: schema.__name__)
+def test_no_object_member_of_a_union_holds_an_enum_over_the_limit(schema):
+    """The rule reads the ``enum`` of one node, so an object member of an
+    ``anyOf`` or a ``oneOf`` holds no ``enum`` over the limit. The values of
+    one property count together across the members, as Vertex AI counts the
+    values of a field together."""
+    sent = _schema_request(schema).output_schema or {}
+    definitions = sent.get("$defs", {})
+
+    for node in _nodes(sent):
+        for name, values in _member_enums(node, definitions).items():
+            assert len(values) <= MAX_GEMINI_ENUM_VALUES, name
 
 
 def test_only_the_capability_key_has_an_enum_over_the_limit():
@@ -767,3 +856,82 @@ def test_each_node_schema_sends_each_root_key_as_required(schema):
 
     assert sent is not None
     assert sent["required"] == list(sent["properties"])
+
+
+#: The rulings schema of each framework whose claims hold no question line, so
+#: its references go as the closed shapes of ``REFERENCE_SHAPES``.
+SHAPED_RULINGS = [
+    schemas.rulings
+    for schemas in SCHEMAS.values()
+    if not schemas.ruled_record.QUESTION_LINES
+]
+
+
+def _shapes(schema: Mapping[str, Any]) -> list[Mapping[str, Any]]:
+    """The members of the reference ``anyOf`` in a sent rulings schema."""
+    return schema["$defs"]["UnknownRef"]["anyOf"]
+
+
+def _required_values(shape: Mapping[str, Any]) -> dict[str, Any]:
+    """Each required string field of one shape, against what refuses ``""``
+    there: ``minLength``, or an ``enum`` without ``""``."""
+    properties = shape["properties"]
+    return {
+        name: properties[name].get("minLength", properties[name].get("enum"))
+        for name in shape["required"]
+        if properties[name]["type"] == "string"
+    }
+
+
+@pytest.mark.parametrize("rule", sorted(SCHEMA_RULES))
+@pytest.mark.parametrize("schema", SHAPED_RULINGS, ids=lambda schema: schema.__name__)
+def test_each_rule_keeps_the_reference_shapes(rule, schema):
+    """Each rule keeps the closed shapes and their required fields. An enum
+    keeps its refusal of ``""`` on each rule. Only ``bounds_described`` moves
+    ``minLength`` into the description, as Claude refuses it."""
+    sent = SCHEMA_RULES[rule](_schema_request(schema).output_schema or {})
+
+    shapes = _shapes(sent)
+    assert [set(shape["properties"]) for shape in shapes] == [
+        set(fields) for fields in REFERENCE_SHAPES.values()
+    ]
+    for shape in shapes:
+        assert shape["additionalProperties"] is False
+        for name, refusal in _required_values(shape).items():
+            if isinstance(refusal, list):
+                assert refusal and "" not in refusal, name
+            elif rule == "bounds_described":
+                assert refusal is None
+                assert "minimum length: 1" in shape["properties"][name]["description"]
+            else:
+                assert refusal == 1, name
+
+
+@pytest.mark.parametrize("schema", SHAPED_RULINGS, ids=lambda schema: schema.__name__)
+def test_the_strict_openai_transform_keeps_the_reference_shapes(schema):
+    """ADK's strict transform requires each property of each shape and keeps
+    each shape closed, so ``facets`` becomes required there and nothing else
+    changes."""
+    from google.adk.models.lite_llm import _to_litellm_response_format
+
+    sent = _schema_request(schema).output_schema or {}
+    strict = _to_litellm_response_format(dict(sent), "openai/gpt-5.6-terra")
+
+    assert strict is not None
+    shapes = _shapes(strict["json_schema"]["schema"])
+    assert [shape["required"] for shape in shapes] == [
+        sorted(fields) for fields in REFERENCE_SHAPES.values()
+    ]
+    assert all(shape["additionalProperties"] is False for shape in shapes)
+
+
+def test_the_vertex_rulings_body_holds_the_reference_shapes(monkeypatch):
+    """The shapes reach Vertex Gemini as the ``anyOf`` of the sent schema."""
+    wire = _vertex_wire(monkeypatch, ThreatRulings, "global", answer='{"claims": []}')
+
+    shapes = _shapes(_wire_schema(wire))
+
+    assert [shape["required"] for shape in shapes] == [
+        [name for name in fields if name != "facets"]
+        for fields in REFERENCE_SHAPES.values()
+    ]

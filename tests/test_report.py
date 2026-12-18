@@ -855,10 +855,20 @@ class TestUnknownRefAttributeEnum:
 
     @pytest.mark.parametrize("framework", sorted(PACKAGES))
     def test_every_packages_rulings_schema_carries_the_enum(self, framework):
+        """A shape that requires the attribute drops ``""`` from the enum."""
         schema = schemas_for(framework).rulings.model_json_schema()
-        attribute = schema["$defs"]["UnknownRef"]["properties"]["attribute"]
+        ref = schema["$defs"]["UnknownRef"]
+        attributes = [
+            shape["properties"]["attribute"]
+            for shape in ref.get("anyOf", [ref])
+            if "attribute" in shape["properties"]
+        ]
 
-        assert attribute["enum"] == ["", *all_attribute_names()]
+        assert attributes
+        for attribute in attributes:
+            assert [name for name in attribute["enum"] if name] == list(
+                all_attribute_names()
+            )
 
     def test_the_enum_is_the_union_of_every_element_types_attributes(self):
         """Held to the registry: one instance of each element type."""

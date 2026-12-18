@@ -124,6 +124,10 @@ UNIONS = (UnionType, Union)
 #: suppression: the constant still has to stay a subset, which
 #: :func:`test_no_declaration_outlives_its_subset` checks.
 PARTIAL: dict[tuple[str, str], str] = {
+    ("katra.claims", "REFERENCE_SHAPES"): (
+        "the spellings that a critic writes; no critic names a capability, so"
+        " the capability field stays off the schema that a critic receives"
+    ),
     ("katra.vendor_access", "_VERTEX_COUNTS"): (
         "the source vendors whose models the Vertex AI row serves; the parity"
         " test holds the keys to the makers of that row"
