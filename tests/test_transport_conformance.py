@@ -41,7 +41,7 @@ from katra.binding import build_tier_adapters, fit_output_caps
 from katra.conformance import REFERENCE_MODELS
 from katra.model_gate import output_ceiling
 from katra.resilience import load_resilience
-from katra.sampling import TierSampling, load_sampling, output_cap
+from katra.sampling import TierSampling, load_sampling
 from katra.system_model import SystemModel
 from katra.vendors import ProviderAuthError, VendorName, vendor_for
 from tests.factories import (
@@ -248,10 +248,10 @@ def test_a_set_ceiling_reaches_the_wire(wire):
     body = wire.body
     cap = body.get("max_completion_tokens", body.get("max_tokens"))
     selection = tiers_for(VENDOR).tiers["base"]
-    ceiling = output_ceiling(selection.vendor_entry, selection.model)
 
-    assert cap is not None
-    assert cap == output_cap("base", ceiling)
+    # The published ceiling of the base model, which is below the base target.
+    assert output_ceiling(selection.vendor_entry, selection.model) == 16384
+    assert cap == 16384
 
 
 def test_the_credential_never_rides_in_the_body(wire):
