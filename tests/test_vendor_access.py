@@ -414,6 +414,20 @@ class TestTheVertexLogin:
 
         assert (result, sent) == ("no_library", [])
 
+    def test_an_ambient_vertex_credential_sends_no_request(self, monkeypatch, caplog):
+        """A run refuses ``VERTEXAI_CREDENTIALS``, so the test sends nothing,
+        and the log names the variable and never its value."""
+        seen = fake_login(monkeypatch)
+        env = {**VERTEX_ENV, "VERTEXAI_CREDENTIALS": KEY}
+
+        result, sent = access_of(
+            "vertex", lambda _: httpx.Response(200), CredentialMode.IAM, env=env
+        )
+
+        assert (result, sent, seen["scopes"]) == ("offline", [], [])
+        assert "refuses VERTEXAI_CREDENTIALS" in caplog.text
+        assert KEY not in caplog.text
+
     def test_no_saved_project_asks_no_login(self, monkeypatch):
         seen = fake_login(monkeypatch)
 

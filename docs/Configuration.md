@@ -340,9 +340,11 @@ than an exception to the rule above. The mode passes no credential material and
 lets ADC resolve whatever the platform supplies — a Workload Identity binding,
 a metadata server, or that variable. The deployment still declares the
 mechanism in config first; only then may the SDK discover the material.
-LiteLLM reads `VERTEXAI_CREDENTIALS` before that chain, and no value of a
-kwarg stops that read. So a tier on `vertex` does not build while that
-variable has a value, and the error names the variable.
+LiteLLM reads `VERTEXAI_CREDENTIALS` before that chain when the service passes
+no credential, and an empty credential does not stop that read. So a tier on
+`vertex` does not build while that variable has a value, and the error names
+the variable. Test access then sends no request, and the log of the app names
+the variable.
 
 #### Vertex AI with a service account
 

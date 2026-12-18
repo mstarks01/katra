@@ -165,6 +165,11 @@ class ProviderAuthError(ConfigError):
     """
 
 
+class AmbientCredentialError(ProviderAuthError):
+    """A variable that a credential source refuses has a value in the
+    environment, so litellm would read an undeclared credential from it."""
+
+
 class CredentialMode(StrEnum):
     """How a vendor is authenticated.
 
@@ -328,16 +333,17 @@ class _CredentialSource:
     no credential material has to say so to any provider whose SDK would
     otherwise read one from the environment on its own.
 
-    ``refused_env`` holds the variables that litellm reads a credential from
+    ``refused_env`` maps each variable that litellm reads a credential from
     in place of an omitted kwarg, where no ``fixed`` value turns that read off
-    because litellm treats each empty value as no value. A set variable stops
-    the tier, and the message names the variable and never its value. Every
-    pair states it, empty or not.
+    because litellm treats each empty value as no value, to what the operator
+    sets in its place. A set variable stops the tier with
+    :class:`AmbientCredentialError`, and the message names the variable and
+    the replacement, and never the value. Every pair states it, empty or not.
     """
 
     env: tuple[_CredentialVar, ...]
     fixed: Mapping[str, str]
-    refused_env: tuple[str, ...]
+    refused_env: Mapping[str, str]
 
 
 def _api_key_var(vendor: VendorName) -> str:
@@ -350,7 +356,7 @@ def _api_key_source(vendor: VendorName) -> _CredentialSource:
     return _CredentialSource(
         env=(_CredentialVar("api_key", _api_key_var(vendor), secret=True, shape=None),),
         fixed={},
-        refused_env=(),
+        refused_env={},
     )
 
 
@@ -1352,12 +1358,15 @@ class Vendor:
         report, and out of the fingerprint, plus rotation.
         """
         source = self._source_for(mode)
-        if ambient := [var for var in source.refused_env if env.get(var)]:
-            raise ProviderAuthError(
-                f"vendor {self.name!r} refuses {', '.join(ambient)}: the model"
-                " calls would read a credential from it that this deployment"
-                " does not declare; unset it, and for a key file set"
-                f" {APPLICATION_CREDENTIALS_VAR} instead"
+        if ambient := [
+            f"{var} ({instead})"
+            for var, instead in source.refused_env.items()
+            if env.get(var)
+        ]:
+            raise AmbientCredentialError(
+                f"vendor {self.name!r} refuses {'; '.join(ambient)}: the model"
+                " calls would read a credential that this deployment does not"
+                " declare; unset each one"
             )
         kwargs = dict(source.fixed)
         kwargs.update(
@@ -1499,7 +1508,11 @@ VENDORS: dict[VendorName, Vendor] = {
                     ),
                 ),
                 fixed={},
-                refused_env=(VERTEX_AMBIENT_CREDENTIALS_VAR,),
+                refused_env={
+                    VERTEX_AMBIENT_CREDENTIALS_VAR: (
+                        f"for a key file, set {APPLICATION_CREDENTIALS_VAR}"
+                    )
+                },
             ),
         },
         form_rules=(_CLAUDE_RULE, _CATCH_ALL),
@@ -1606,7 +1619,7 @@ VENDORS: dict[VendorName, Vendor] = {
                     ),
                 ),
                 fixed={},
-                refused_env=(),
+                refused_env={},
             ),
             # Under ``IAM`` Bedrock passes the region and **no credential**.
             # litellm then falls to its terminal branch and boto3's own chain
@@ -1630,7 +1643,7 @@ VENDORS: dict[VendorName, Vendor] = {
                     ),
                 ),
                 fixed={"api_key": ""},
-                refused_env=(),
+                refused_env={},
             ),
         },
         # Bedrock reads the Claude family under its own spelling. Everything

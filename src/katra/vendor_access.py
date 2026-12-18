@@ -42,6 +42,7 @@ from litellm.llms.vertex_ai.common_utils import get_vertex_base_url
 
 from katra.offline import live_call_refusal
 from katra.vendors import (
+    AmbientCredentialError,
     CredentialMode,
     ProviderAuthError,
     SourceVendor,
@@ -632,6 +633,9 @@ async def check_access(
         return AccessOutcome("not_available", None)
     try:
         kwargs = vendor_for(vendor).credential_kwargs(env, mode)
+    except AmbientCredentialError as exc:
+        logger.warning("the access test of %s sends no request: %s", vendor, exc)
+        return AccessOutcome("offline", None)
     except ProviderAuthError:
         return AccessOutcome("not_saved", None)
     refusal = live_call_refusal(f"the access test of {vendor}")

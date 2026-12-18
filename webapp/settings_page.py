@@ -53,7 +53,12 @@ from katra.model_tiers import (
 )
 from katra.sampling import SamplingConfig, SamplingConfigError
 from katra.vendor_access import AccessResult
-from katra.vendors import VENDOR_NAMES, VENDORS, VendorName
+from katra.vendors import (
+    APPLICATION_CREDENTIALS_VAR,
+    VENDOR_NAMES,
+    VENDORS,
+    VendorName,
+)
 
 #: What the page does with a setting.
 Mark = Literal["changes", "shows", "excluded"]
@@ -327,8 +332,10 @@ class IamSetup:
 IAM_SETUP: dict[VendorName, IamSetup | None] = {
     "vertex": IamSetup(
         note=(
-            "Uses your Google login, so this page stores no key. Run this once"
-            " on this machine:"
+            "Uses the Google identity of the app, so this page stores no key: an"
+            " attached service account, a key file in"
+            f" {APPLICATION_CREDENTIALS_VAR}, or your login. For a login, run"
+            " this once on this machine:"
         ),
         command="gcloud auth application-default login",
         login=(

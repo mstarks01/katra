@@ -329,8 +329,8 @@ class TestPlatformIdentity:
 
     def test_an_ambient_vertex_credential_stops_the_tier(self):
         """litellm reads ``VERTEXAI_CREDENTIALS`` in place of ADC when the
-        adapter passes no ``vertex_credentials``, and no kwarg value turns
-        that read off. So the registry refuses the variable, and the message
+        adapter passes no ``vertex_credentials``, and an empty kwarg does
+        not turn that read off. So the registry refuses the variable, and the message
         names the variable and never its value."""
         value = '{"type": "service_account", "private_key": "not-a-key"}'
         env = {
