@@ -130,7 +130,7 @@ COMPLETE_OPTIONS: dict[FrameworkName, dict] = {"stride": {}, "asvs": {"level": 2
 
 
 #: The cell of a service whose model reads no image.
-MODEL_OFF = images_off(decoder_built=True, model_reads=False)
+MODEL_OFF = images_off(needs=(), decoder_built=True, model_reads=False)
 
 
 def stub_settings(runner=None, catalog: bool = False, images=MODEL_OFF) -> Settings:

@@ -9,7 +9,7 @@ import subprocess
 import pytest
 
 from katra import images, install_paths
-from katra.images import BUILD_HINT, NO_CARGO, build_decoder
+from katra.images import NO_CARGO, BuildFault, build_decoder
 from tests.test_settings_save import App
 from webapp import main
 from webapp.cell import DECODER_NOT_BUILT, MODEL_READS_NO_IMAGE, images_off
@@ -33,7 +33,7 @@ def built(monkeypatch, tmp_path):
 
 class TestTheBuild:
     def test_no_cargo_is_the_reason(self, no_cargo_on_path, built):
-        assert build_decoder() == "cargo is not installed"
+        assert build_decoder() == NO_CARGO
 
     def test_rustup_s_cargo_runs_before_the_one_on_path(
         self, no_cargo_on_path, built, monkeypatch
@@ -75,8 +75,8 @@ class TestTheBuild:
         monkeypatch.setattr(shutil, "which", lambda _: "/usr/bin/cargo")
         monkeypatch.setattr(subprocess, "run", fail)
 
-        assert build_decoder() == (
-            "cargo build failed: error[E0463]: can't find crate for `std`"
+        assert build_decoder() == BuildFault(
+            "cargo build failed: error[E0463]: can't find crate for `std`", stderr
         )
 
     def test_a_timeout_says_so(self, no_cargo_on_path, built, monkeypatch):
@@ -86,7 +86,7 @@ class TestTheBuild:
         monkeypatch.setattr(shutil, "which", lambda _: "/usr/bin/cargo")
         monkeypatch.setattr(subprocess, "run", slow)
 
-        assert build_decoder() == "cargo build took longer than 900 seconds"
+        assert build_decoder().reason == "cargo build took longer than 900 seconds"
 
     def test_a_build_that_writes_no_decoder_says_so(
         self, no_cargo_on_path, built, monkeypatch
@@ -94,7 +94,7 @@ class TestTheBuild:
         monkeypatch.setattr(shutil, "which", lambda _: "/usr/bin/cargo")
         monkeypatch.setattr(subprocess, "run", lambda argv, **kwargs: None)
 
-        assert build_decoder() == f"cargo build wrote no {built}"
+        assert build_decoder().reason == f"cargo build wrote no {built}"
 
 
 class TestTheStart:
@@ -135,7 +135,9 @@ class TestTheStart:
         self, decoder, monkeypatch, caplog
     ):
         decoder.touch()
-        monkeypatch.setattr(main, "build_decoder", lambda: "cargo build failed: x")
+        monkeypatch.setattr(
+            main, "build_decoder", lambda: BuildFault("cargo build failed: x", "")
+        )
 
         with caplog.at_level(logging.INFO, logger="webapp"):
             main.prepare_image_decoder()
@@ -143,7 +145,7 @@ class TestTheStart:
         [warning] = caplog.records
         assert "runs the decoder it has: cargo build failed: x" in warning.getMessage()
 
-    def test_a_failed_build_warns_with_the_fix_and_the_app_starts(
+    def test_a_failed_build_warns_with_its_reason_and_the_app_starts(
         self, decoder, monkeypatch, caplog
     ):
         monkeypatch.setattr(main, "build_decoder", lambda: NO_CARGO)
@@ -152,21 +154,21 @@ class TestTheStart:
             main.prepare_image_decoder()
 
         [warning] = [r for r in caplog.records if r.levelname == "WARNING"]
-        assert NO_CARGO in warning.getMessage()
-        assert BUILD_HINT in warning.getMessage()
+        assert NO_CARGO.reason in warning.getMessage()
 
 
 class TestThePages:
     def test_the_reason_names_each_cause(self):
-        assert images_off(decoder_built=True, model_reads=True) is None
-        assert images_off(decoder_built=False, model_reads=True).reason == (
+        assert images_off(needs=(), decoder_built=True, model_reads=True) is None
+        assert images_off(needs=(), decoder_built=False, model_reads=True).reason == (
             f"Image upload is off. {DECODER_NOT_BUILT}"
         )
-        both = images_off(decoder_built=False, model_reads=False).reason
+        both = images_off(needs=(), decoder_built=False, model_reads=False).reason
         assert DECODER_NOT_BUILT in both
         assert MODEL_READS_NO_IMAGE in both
 
     def test_a_missing_decoder_turns_image_upload_off(self, monkeypatch, tmp_path):
+        monkeypatch.setattr("webapp.cell.image_needs", lambda **_: ())
         decoder = tmp_path / "decoder"
         decoder.touch()
         monkeypatch.setattr("webapp.cell.DECODER", decoder)

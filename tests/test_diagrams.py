@@ -12,7 +12,14 @@ from pathlib import Path
 
 import pytest
 
-from katra import deployment, execution, install_paths, sandbox, sandbox_runner
+from katra import (
+    deployment,
+    execution,
+    host_needs,
+    install_paths,
+    sandbox,
+    sandbox_runner,
+)
 from katra.diagrams import (
     BUNDLE,
     NODE_FLOOR,
@@ -561,9 +568,12 @@ class TestTheReader:
     @pytest.mark.parametrize("outcome", sorted(FAULTS))
     def test_the_app_warns_and_starts_on_each_fault(self, outcome, monkeypatch, caplog):
         """ADR 0122: where the second reading also fails, the app logs a
-        warning and still starts. A failed npm run is ignored too."""
+        warning and still starts. A failed npm run is ignored too. The kernel
+        check keeps its answer for the process, so the fake run does not
+        reach it."""
         run, named = FAULTS[outcome]
         monkeypatch.setattr(sandbox_runner, "run", run)
+        monkeypatch.setattr(host_needs, "kernel_accepts_filter", lambda: True)
         monkeypatch.setattr(subprocess, "run", _failed_npm)
         with caplog.at_level(logging.WARNING, logger="webapp"):
             prepare_diagram_reader()

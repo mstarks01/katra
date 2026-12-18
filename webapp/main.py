@@ -119,8 +119,9 @@ from fastapi import Depends, FastAPI, Request
 from katra import ConfigError
 from katra.account_model import session_timeouts
 from katra.diagrams import install_reader, reader_fault
+from katra.host_needs import Need, diagram_needs, image_needs, start_warning
 from katra.image_reading import Decoder
-from katra.images import BUILD_HINT, DECODER, NO_CARGO, build_decoder, decode_image
+from katra.images import DECODER, NO_CARGO, build_decoder, decode_image
 from katra.log_lines import LOG_CONFIG, RequestIds, name_lines_from
 from katra.network import HSTS, NetworkSettings, network_settings
 from katra.rate_limit import RateLimiter
@@ -344,50 +345,65 @@ def create_app(
     return app
 
 
-def prepare_diagram_reader() -> None:
+def prepare_parsers() -> None:
+    """Prepare the diagram reader and the image decoder, then log one warning
+    that names each unmet need of the host with its fix, where one is not
+    met."""
+    diagrams = prepare_diagram_reader()
+    images = prepare_image_decoder()
+    if warning := start_warning(images=images, diagrams=diagrams):
+        logger.warning("%s", warning)
+
+
+def prepare_diagram_reader() -> tuple[Need, ...]:
     """Install the diagram reader's packages and build its bundle where the
     reader cannot read a valid flowchart, then read one again (ADR 0122).
 
     Where the second reading also fails, it logs a warning that names the
-    fault, and it returns, so the app still starts: a job with no diagram
-    does not need the reader.
+    fault, and it returns the unmet needs of the reader, so the app still
+    starts: a job with no diagram does not need the reader.
     """
     if reader_fault() is None:
-        return
+        return ()
     logger.info("installing and building the diagram reader")
-    install_reader()
-    if fault := reader_fault():
-        logger.warning("the diagram reader cannot read a diagram Source: %s", fault)
+    output = install_reader()
+    fault = reader_fault()
+    if fault is None:
+        return ()
+    logger.warning("the diagram reader cannot read a diagram Source: %s", fault)
+    return diagram_needs(output)
 
 
-def prepare_image_decoder() -> None:
+def prepare_image_decoder() -> tuple[Need, ...]:
     """Build the image decoder where cargo is installed, so a decoder whose
-    source changed is built again (ADR 0167).
+    source changed is built again (ADR 0167), and give the unmet needs of
+    image upload.
 
     Cargo builds only what changed. Where the build fails, it logs a warning
     that names the reason, and it returns, so the app still starts: with the
-    decoder it has, or with image upload off and the fix in the warning. An
-    install with a decoder and no cargo, such as the container image, logs
-    nothing.
+    decoder it has, or with image upload off. An install with a decoder and
+    no cargo, such as the container image, logs nothing.
     """
     built = DECODER.is_file()
     if not built:
         logger.info("building the image decoder; a first build can take minutes")
     fault = build_decoder()
-    if fault is None or (built and fault == NO_CARGO):
-        return
-    if built:
-        logger.warning(
-            "the image decoder did not build again, so the app runs the decoder"
-            " it has: %s",
-            fault,
-        )
-    else:
-        logger.warning(
-            "the image decoder is not built, so image upload is off: %s; %s",
-            fault,
-            BUILD_HINT,
-        )
+    if fault is not None and not (built and fault == NO_CARGO):
+        if built:
+            logger.warning(
+                "the image decoder did not build again, so the app runs the"
+                " decoder it has: %s",
+                fault.reason,
+            )
+        else:
+            logger.warning(
+                "the image decoder is not built, so image upload is off: %s",
+                fault.reason,
+            )
+    return image_needs(
+        decoder_built=DECODER.is_file(),
+        build_output="" if fault is None else fault.output,
+    )
 
 
 def server_config(app: FastAPI, network: NetworkSettings) -> Config:
@@ -435,8 +451,7 @@ if __name__ == "__main__":
         network.port,
         network.origin,
     )
-    prepare_diagram_reader()
-    prepare_image_decoder()
+    prepare_parsers()
     # At Ctrl+C the server shuts down, then sends the signal again, which
     # ends the process as a KeyboardInterrupt. uvicorn.run() catches it too.
     with suppress(KeyboardInterrupt):
