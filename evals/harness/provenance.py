@@ -244,6 +244,10 @@ class RunProvenance(BaseModel):
     sampling_config_version: int
     tiers_config_version: int
     sampling: dict[Binding, TierSampling]
+    #: Binding -> the output cap that code chose for it, as
+    #: :attr:`~katra.sampling.SamplingConfig.output_caps` holds it. A
+    #: promotion writes no ``max_output_tokens`` that equals it.
+    output_caps: dict[Binding, int] = Field(default_factory=dict)
     node_runs: dict[str, tuple[NodeExecution, ...]]
 
     @model_validator(mode="after")
@@ -322,7 +326,11 @@ class RunProvenance(BaseModel):
         """
         try:
             return SamplingConfig.model_validate(
-                {"version": self.sampling_config_version, "tiers": dict(self.sampling)}
+                {
+                    "version": self.sampling_config_version,
+                    "tiers": dict(self.sampling),
+                    "output_caps": dict(self.output_caps),
+                }
             )
         except ValidationError as exc:
             raise ProvenanceError(f"the recorded sampling is unusable: {exc}") from exc
@@ -391,6 +399,7 @@ class RunProvenance(BaseModel):
             "sampling": {
                 tier: sampling.model_dump() for tier, sampling in self.sampling.items()
             },
+            "output_caps": dict(self.output_caps),
             "node_runs": {
                 node: [execution.to_json() for execution in executions]
                 for node, executions in sorted(self.node_runs.items())
@@ -542,5 +551,10 @@ def provenance_of(
         sampling_config_version=sampling.version,
         tiers_config_version=tiers_config_version,
         sampling=sampling_by_binding(sampling, bindings),
+        output_caps={
+            binding: sampling.output_caps[binding]
+            for binding in bindings
+            if binding in sampling.output_caps
+        },
         node_runs={node: tuple(runs) for node, runs in node_runs.items()},
     )

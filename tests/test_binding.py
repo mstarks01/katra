@@ -13,7 +13,7 @@ import dataclasses
 
 import pytest
 
-from katra.binding import NodeBinding, build_tier_adapters
+from katra.binding import NodeBinding, build_tier_adapters, fit_output_caps
 from katra.graph import tier_node_by_graph_node
 from katra.model_gate import ModelGateError, SamplingRefused
 from katra.model_tiers import ModelConfigError, load_model_tiers
@@ -74,9 +74,10 @@ def test_both_sampling_views_come_from_one_config(tiers, tmp_path):
 def test_the_tier_map_is_not_re_derived(tiers, sampling):
     """The node -> tier walk comes from the tier config, as everywhere else."""
     binding = NodeBinding.from_configs(tiers, sampling, _resolver)
+    fitted = fit_output_caps(sampling, tiers)
 
-    assert binding.resolve_sampling("extract") == sampling.for_tier("base")
-    assert binding.resolve_sampling("critic/stride") == sampling.for_tier("strong")
+    assert binding.resolve_sampling("extract") == fitted.for_binding("base")
+    assert binding.resolve_sampling("critic/stride") == fitted.for_binding("strong")
     # recritic shares the critic's tier, so it shares the params by construction.
     assert binding.resolve_sampling("recritic/stride") == binding.resolve_sampling(
         "critic/stride"

@@ -582,6 +582,14 @@ class TestUnsupportedParamsAreHandledClearly:
         assert adapters["base"] is not None
 
 
+def _uncapped(blocks):
+    """Each block of ``blocks`` with no output cap."""
+    return {
+        key: block.model_copy(update={"max_output_tokens": None})
+        for key, block in blocks.items()
+    }
+
+
 class TestSchemasAreProviderIndependent:
     """ "extraction / analyst / critic schema can be produced", identically."""
 
@@ -600,13 +608,14 @@ class TestSchemasAreProviderIndependent:
 
         ``node_models`` is the one field that must differ, and only by the
         prefix: it is the route each node asked for, which is where the vendor
-        is *supposed* to appear.
+        is *supposed* to appear. The output cap follows the ceiling of each
+        model, so the comparison leaves it out.
         """
         reference = _pipeline_for("vertex")
         candidate = _pipeline_for(vendor)
 
-        assert candidate.node_sampling == reference.node_sampling
-        assert candidate.tier_sampling == reference.tier_sampling
+        assert _uncapped(candidate.node_sampling) == _uncapped(reference.node_sampling)
+        assert _uncapped(candidate.tier_sampling) == _uncapped(reference.tier_sampling)
         assert set(candidate.node_models) == set(reference.node_models)
 
         prefix = vendor_for(vendor).prefix

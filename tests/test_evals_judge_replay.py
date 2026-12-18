@@ -431,10 +431,14 @@ def test_a_judge_through_an_aggregator_is_read_by_its_slug(
 
 def test_the_judge_samples_as_the_strong_block_does():
     """The judge's sampling holds the values of the ``strong`` block of the
-    shipped sampling file: the judgement tier."""
+    shipped sampling file, the judgement tier, and states its own cap."""
     shipped = load_sampling(REPO_ROOT / "config" / "sampling.toml", env={})
+    judge = judge_replay.JUDGE_SAMPLING
 
-    assert judge_replay.JUDGE_SAMPLING == shipped.for_tier("strong")
+    assert judge.max_output_tokens is not None
+    assert judge.model_copy(update={"max_output_tokens": None}) == shipped.for_tier(
+        "strong"
+    )
 
 
 @pytest.mark.parametrize(

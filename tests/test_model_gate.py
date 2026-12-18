@@ -422,9 +422,9 @@ class TestAModelThatRefusesTheParameterAtAll:
 class TestOutputCeiling:
     """What the cost map says each model will actually produce.
 
-    The sampling caps are sized against measured output and then checked against
-    these numbers at build time, so a map that moves under a version bump has to
-    surface here rather than as a 400 on node one.
+    A tier that sets no cap gets the lower of its target and these numbers, and
+    a stated cap is checked against them at build time, so a map that moves
+    under a version bump has to surface here rather than as a 400 on node one.
     """
 
     def test_the_supported_param_gate_does_not_see_an_over_ceiling_ask(self):
@@ -447,6 +447,13 @@ class TestOutputCeiling:
         # The same open-world residual check_supported carries: refusing to run
         # a model the pinned map has not caught up with is the worse failure.
         assert output_ceiling(vendor_for("openai"), "gpt-6-unreleased") is None
+
+    def test_a_zero_ceiling_is_an_unknown_one(self, monkeypatch):
+        # The map gives 0 where it does not know the limit.
+        monkeypatch.setattr(
+            "katra.model_gate.model_info", lambda *_: {"max_output_tokens": 0}
+        )
+        assert output_ceiling(vendor_for("openrouter"), "openrouter/auto") is None
 
     def test_an_unmapped_model_raises_the_type_model_info_catches(self):
         from katra.model_gate import _litellm

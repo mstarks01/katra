@@ -40,15 +40,20 @@
 #   worse than unportable: gemini-2.5-pro + none PASSES the build-time gate as
 #   thinkingBudget: 0 and then fails with a 400 at request time.
 #
-#   max_output_tokens is PINNED. Anthropic derives a 5,120-8,192 cap only when
-#   the caller is silent, so pinning it makes the request say what the file says.
+#   max_output_tokens is never left to the vendor. Anthropic derives a
+#   5,120-8,192 cap only when the caller is silent, so every request states one.
+#   A tier that sets a value here sends that value. A tier that sets none sends
+#   the target of its tier (49,152 on base, 65,536 on strong), or the published
+#   output ceiling of its model where that is lower. Where the model map states
+#   no ceiling, the tier sends its target. The code holds the targets in
+#   katra.sampling.OUTPUT_TARGETS.
 #
-#   A PINNED CAP IS A FAILURE MODE, not just a bound: a completion truncated at
-#   the cap comes back with no text at all, so the node writes no output key and
-#   the next FunctionNode fails to bind its parameter. Nothing in the response is
-#   malformed, so no gate and no validator sees it. That is why the two values
-#   below are sized against measured output rather than left at a round number,
-#   and why binding.py checks each against its model's published ceiling.
+#   A CAP IS A FAILURE MODE, not just a bound: a completion truncated at the
+#   cap comes back with no text at all, so the node writes no output key and
+#   the next FunctionNode fails to bind its parameter. Nothing in the response
+#   is malformed, so no gate and no validator sees it. Reasoning tokens are
+#   spent against the same cap. binding.py refuses a value that a tier sets
+#   above its model's published ceiling.
 #
 # THE VALUE CHECK ON `thinking` IS OURS. reasoning_effort = "banana" passes the
 # provider gate on o3, so a pydantic Literal catches it here — the same class of
@@ -115,51 +120,7 @@
 
 version = 6
 
-# SIZING THE TWO CAPS. Measured, not chosen: token counts below are o200k_base
-# over artifacts in this repo, and reasoning tokens are spent against the same
-# cap, so each value is the measured output plus room to think.
-#
-#   base   extract emits one SystemModel. Across the 12 corpus cases that is a
-#          median of 1,810 tokens and a max of 2,565 — but the corpus systems are
-#          small, and max_source_bytes admits 100 KiB of transcript, which
-#          describes a far larger one. 16,384 is ~6x the largest measured model.
-#          The weaker-evidence half of this pair: 8,192 has not been observed to
-#          truncate here.
-#
-#   strong TWO DIFFERENT EMITTERS SHARE THIS TIER, and sizing it against the
-#          smaller of them is what put 32,768 here. The critic emits one RULING
-#          per draft — an ID, a verdict, a confidence, and a replacement
-#          severity only where it corrected one, not the draft re-transcribed —
-#          roughly 60-90 tokens per ruled threat, so a 36-draft ruling is
-#          ~3,000 tokens of visible output. But the six analyze/<category>
-#          agents are on this tier too, and they emit the DRAFTS: ~400 tokens
-#          per threat with its grounds, a ~14,400-token whole draft.
-#          Those are the tier's real high-water mark, and nothing here was
-#          sized against them.
-#
-#          64,000 rather than a round 65,536, and that is the binding
-#          constraint rather than a preference: it is the FLOOR OF THE CEILING
-#          SET across the models a deployment may select on this tier — Claude
-#          Sonnet 4.6 publishes exactly 64,000, Gemini 2.5 Pro 65,535, and the
-#          Claude Opus and GPT-5.6 families 128,000. One token more and
-#          binding.py's ceiling check fails the build for any deployment
-#          running Sonnet here. That is the right direction for this to break
-#          in: a model with a lower ceiling refuses to start rather than
-#          truncating mid-run.
-#
-#          STILL NOT A MEASURED VALUE. It is the most headroom available
-#          without narrowing which models the service can run, which is a
-#          different claim from "enough" — reasoning tokens are spent against
-#          this same cap, and on a high-effort reasoning model they are most of
-#          it. It gives 2x the room the truncation was observed at. A sweep
-#          must still measure a real number for this tier, in both directions.
-#
-# base is unchanged and cannot rise: 16,384 is exactly gpt-4o's published
-# ceiling, so it is already at the floor of its own ceiling set. It has not
-# been observed to truncate.
-
 [tiers.base]
-max_output_tokens = 16384 # pinned: silence means a vendor-derived cap (see above)
 candidate_count = 1      # reserved Self-MoA lever; loader rejects != 1
 constrain_output = true  # send this tier's node schema to the provider.
                          # Leave it true: setting it false is not currently a
@@ -169,6 +130,8 @@ structured_output = "auto" # the best format the pair supports, falling
                            # "native" refuses a model without it; "tool"
                            # covers a model the map marks native and the
                            # provider refuses.
+# max_output_tokens unset -> the tier target, or the model's output ceiling
+#                   where that is lower (see above). Set a value to state one.
 # temperature       unset -> the model's own default. Set a value to state one;
 #                   a tier that does cannot then run Claude >= 4.7, which
 #                   rejects the param, and an OpenAI reasoning family accepts
@@ -184,7 +147,6 @@ structured_output = "auto" # the best format the pair supports, falling
 #                   "high"; the wire value each becomes is the vendor's business
 
 [tiers.strong]
-max_output_tokens = 64000 # pinned: silence means a vendor-derived cap (see above)
 candidate_count = 1      # reserved Self-MoA lever; loader rejects != 1
 constrain_output = true  # send this tier's node schema to the provider.
                          # Leave it true: setting it false is not currently a
@@ -194,6 +156,8 @@ structured_output = "auto" # the best format the pair supports, falling
                            # "native" refuses a model without it; "tool"
                            # covers a model the map marks native and the
                            # provider refuses.
+# max_output_tokens unset -> the tier target, or the model's output ceiling
+#                   where that is lower (see above). Set a value to state one.
 # temperature       unset -> the model's own default. Set a value to state one;
 #                   a tier that does cannot then run Claude >= 4.7, which
 #                   rejects the param, and an OpenAI reasoning family accepts
@@ -211,9 +175,10 @@ structured_output = "auto" # the best format the pair supports, falling
 # OVERRIDE BLOCKS. A node with a model override in config/model_tiers.toml may
 # carry its own block here, under the same key: another vendor can need other
 # values. Optional, and none ships. A node with an override and no block uses
-# its tier's block above. An empty block gives the defaults of each field: no
-# max_output_tokens, so the vendor's own cap. A block for a node with no model
-# override is a load error. The re-ask follows its critic, so it uses its
+# its tier's block above. An empty block gives the defaults of each field: a
+# max_output_tokens of the node's tier target, or the override model's output
+# ceiling where that is lower. A block for a node with no model override is a
+# load error. The re-ask follows its critic, so it uses its
 # critic's block.
 #
 # [nodes."critic/stride"]

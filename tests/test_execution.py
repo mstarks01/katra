@@ -25,6 +25,7 @@ from evals.harness.instruments import (
     usage_by_node,
 )
 from katra import execution, graph
+from katra.binding import fit_output_caps
 from katra.compact import COMPACT_FORMAT, FULL_FORMAT
 from katra.deployment import Deployment
 from katra.execution import (
@@ -407,11 +408,13 @@ def test_base_and_strong_nodes_get_different_identities(graph_run):
 
     assert extract_fp and critic_fp and extract_fp != critic_fp
 
-    sampling = load_sampling(PROJECT_ROOT / "config" / "sampling.toml", env={})
+    sampling = fit_output_caps(
+        load_sampling(PROJECT_ROOT / "config" / "sampling.toml", env={}), repo_tiers()
+    )
     critic_run = nodes[CRITIC]
     assert critic_fp == sample_fingerprint(
         served_route(STRONG_MODEL),
-        sampling.for_tier("strong"),
+        sampling.for_binding("strong"),
         requested=critic_run.requested_model,
         instructions=critic_run.instruction_sha256,
     )

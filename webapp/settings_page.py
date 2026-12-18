@@ -696,7 +696,7 @@ SAMPLING_UNSET: dict[sampling.SamplingParam, str] = {
     "temperature": "Model default",
     "top_p": "Model default",
     "seed": "None",
-    "max_output_tokens": "Model default",
+    "max_output_tokens": "Fits the model",
     "thinking": "Model default",
 }
 

@@ -363,13 +363,10 @@ def _check_output_ceiling(
 ) -> None:
     """Fail closed when a binding asks for more output than its model will serve.
 
-    ``max_output_tokens`` is pinned rather than left to a vendor-derived
-    default, and the value that fits a tier's job is a property of the *job* —
-    the critic rules on every draft in one pass — while the ceiling is a
-    property of the model. The two are set independently and there is no reason
-    they agree, so the pair is checked here: every provider accepts the
-    parameter, and an over-ceiling value is rejected by the serving model at
-    request time, which is node one of a paid-for job.
+    The cap that code chooses (:func:`~katra.sampling.output_cap`) is never
+    above the ceiling, so only a value that a config sets can fail here. Every
+    provider accepts the parameter, and an over-ceiling value is rejected by
+    the serving model at request time, which is node one of a paid-for job.
 
     An unrecognised model yields no ceiling and is not gated, the same
     open-world residual :func:`check_supported` documents.
@@ -388,6 +385,23 @@ def _check_output_ceiling(
         f" Lower max_output_tokens in {sampling_source}, or"
         " select a model whose ceiling covers it — a binding that asks for more"
         " than the model will produce is rejected on its first request.",
+    )
+
+
+def fit_output_caps(sampling: SamplingConfig, tiers: ModelTierConfig) -> SamplingConfig:
+    """``sampling`` with the output cap of each binding of ``tiers``, from the
+    output ceiling of the binding's model (:func:`~katra.sampling.output_cap`).
+
+    The deployment load, :func:`build_tier_adapters` and
+    :meth:`NodeBinding.from_configs` each call it, so a config that no
+    Deployment loaded gets the same caps. A second call gives the same config.
+    """
+    selections = {binding: tiers.selection_for(binding) for binding in tiers.bindings}
+    return sampling.with_output_caps(
+        {
+            binding: output_ceiling(selection.vendor_entry, selection.model)
+            for binding, selection in selections.items()
+        }
     )
 
 
@@ -529,6 +543,7 @@ def build_tier_adapters(
     # Walked in the config's fixed order rather than the node map's, so the
     # build order does not vary with how a config file happens to list its
     # nodes. Which bindings a node runs on comes from the config.
+    sampling = fit_output_caps(sampling, tiers)
     return {
         binding: _adapter(
             binding,
@@ -784,13 +799,6 @@ def _check_image_request(
     from katra.provider import GenerationRequest
 
     source = binding_source(binding)
-    if tier_sampling.max_output_tokens is None:
-        raise SamplingRefused(
-            binding,
-            "max_output_tokens",
-            f"{source}: a row that reads images needs max_output_tokens, so that"
-            " a reading reserves a bound of its output",
-        )
     executor = build(_Layers.build(_probe_client()))
     request = GenerationRequest.project(
         selection.route, image_request(_PROBE_PNG, tier_sampling)
@@ -905,6 +913,7 @@ class NodeBinding:
         The node -> binding walk comes from ``tiers`` and is not re-derived; both
         sampling views come from ``sampling`` and cannot disagree.
         """
+        sampling = fit_output_caps(sampling, tiers)
         return cls(
             resolve_model=resolve_model,
             resolve_sampling=make_resolve_sampling(sampling, tiers.binding_of),

@@ -4,8 +4,8 @@ Decoding parameters are pinned per tier in a versioned TOML file, and eval and
 production read it from the same place. ``base`` and ``strong`` carry their own
 params. A node with a model override may also carry its own block, under
 ``[nodes."<node>"]``: another vendor can need other values. A node with an
-override and no block uses its tier's block. An empty block gives the vendor's
-defaults. A block for a node with no model override is refused when the
+override and no block uses its tier's block. An empty block gives the default
+of each field, and :meth:`SamplingConfig.for_binding` gives its output cap. A block for a node with no model override is refused when the
 deployment loads, by :meth:`SamplingConfig.override_problems`. The
 node-to-binding walk lives once in the tier config, and this module reuses it
 through :meth:`~katra.model_tiers.ModelTierConfig.binding_of` rather than
@@ -26,17 +26,17 @@ Four things about the surface:
   excluded. ``auto`` raises on two vendors. ``off`` is worse than unportable:
   ``gemini-2.5-pro`` with ``none`` passes the gate as ``thinkingBudget: 0`` and
   then returns a 400 at request time.
-* ``max_output_tokens`` is pinned, because the default is vendor-dependent.
-  Anthropic derives a 5,120 to 8,192 cap only when the caller is silent. The
-  file pins it per tier, at a value sized against measured output: the tiers
-  emit different things, and the strong tier rules on every draft in one pass
-  and reasons against the same cap, so it needs several times what one
-  extraction does. Undersizing it does not truncate visibly. The completion
-  returns no text, the node writes no output key, and the next FunctionNode
-  fails to bind. ``binding.py`` checks each tier's value against its model's
-  published ceiling, which :func:`~katra.model_gate.check_supported`
-  cannot: every provider accepts the param, and only the serving model objects
-  to the value.
+* ``max_output_tokens`` is never left to the vendor, because the default
+  differs by vendor: Anthropic derives a 5,120 to 8,192 cap only
+  when the caller is silent. A block that sets a value keeps it. A block that
+  sets none gets :func:`output_cap`: the target of its tier in
+  :data:`OUTPUT_TARGETS`, or its model's published ceiling where that is
+  lower. An undersized cap does not truncate visibly. The completion returns
+  no text, the node writes no output key, and the next FunctionNode fails to
+  bind. ``binding.py`` checks each binding's value against its model's
+  published ceiling, which :func:`~katra.model_gate.check_supported` cannot:
+  every provider accepts the param, and only the serving model objects to the
+  value.
 * ``constrain_output`` decides whether the node's schema is sent at all.
   Constrained generation is the default and the better answer where a provider
   will take it. Whether a provider will take it is a property of the schema and
@@ -118,6 +118,22 @@ ReasoningEffort = Literal["low", "medium", "high"]
 #: down to the schema stated in the request. ``native`` allows the first rung
 #: alone and refuses a model without it. ``tool`` allows the two tool rungs.
 StructuredOutput = Literal["auto", "native", "tool"]
+
+#: The ``max_output_tokens`` of a tier whose block sets none, where its model
+#: serves that much. ``base`` holds the System Model of a large source with
+#: room to think. ``strong`` holds a whole critic ruling or lane draft, with
+#: room to think: one STRIDE critic used 28,916 output tokens, thinking
+#: included, on case 01.
+OUTPUT_TARGETS: dict[TierName, int] = {"base": 49152, "strong": 65536}
+
+
+def output_cap(tier: TierName, ceiling: int | None) -> int:
+    """The ``max_output_tokens`` of a binding on ``tier`` whose block sets
+    none: the tier's target, or the model's output ``ceiling`` where that is
+    lower. An unknown ceiling gives the target."""
+    target = OUTPUT_TARGETS[tier]
+    return target if ceiling is None else min(target, ceiling)
+
 
 #: Each field of :class:`TierSampling`, by name.
 SamplingParam = Literal[
@@ -349,6 +365,10 @@ class SamplingConfig(BaseModel):
     #: Node key -> the block of a node with a model override. A node with an
     #: override and no entry here uses its tier's block.
     nodes: dict[str, TierSampling] = Field(default_factory=dict)
+    #: Binding -> its :func:`output_cap`, which :meth:`for_binding` gives
+    #: where the binding's block sets no ``max_output_tokens``.
+    #: :meth:`with_output_caps` writes it.
+    output_caps: dict[str, int] = Field(default_factory=dict)
 
     @model_validator(mode="after")
     def _check_complete(self) -> Self:
@@ -401,9 +421,25 @@ class SamplingConfig(BaseModel):
 
     def for_binding(self, binding: Binding) -> TierSampling:
         """The resolved sampling params for one binding: the block that
-        :meth:`tier_block_of` names, or the override's own block."""
+        :meth:`tier_block_of` names, or the override's own block, with the
+        binding's output cap where the block sets none."""
         tier = self.tier_block_of(binding)
-        return self.nodes[binding] if tier is None else self.for_tier(tier)
+        block = self.nodes[binding] if tier is None else self.for_tier(tier)
+        cap = self.output_caps.get(binding)
+        if block.max_output_tokens is not None or cap is None:
+            return block
+        return block.model_copy(update={"max_output_tokens": cap})
+
+    def with_output_caps(self, ceilings: Mapping[Binding, int | None]) -> Self:
+        """This config, with the :func:`output_cap` of each binding in
+        ``ceilings``, which maps a binding to its model's output ceiling, or
+        to ``None`` where the ceiling is unknown. An override takes the target
+        of its node's tier."""
+        caps = {
+            binding: output_cap(tier_named(binding) or tier_of_node(binding), ceiling)
+            for binding, ceiling in ceilings.items()
+        }
+        return self.model_copy(update={"output_caps": caps})
 
 
 SamplingResolver = Callable[[str], TierSampling]

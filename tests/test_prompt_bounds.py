@@ -30,6 +30,7 @@ from katra.prompt_bounds import (
     PromptBounds,
 )
 from katra.report import FrameworkSelection
+from katra.sampling import OUTPUT_TARGETS
 from katra.sources import Source, SourceLimits, structure_text
 from tests import test_webapp
 from tests.factories import (
@@ -85,8 +86,8 @@ def check(limit: int, source: Source, input_bytes: int = 0) -> None:
 
 
 #: The input limit of a 200k-token model that a lane runs on, less the
-#: 64,000 output tokens that the shipped sampling asks of a lane.
-LANE_ON_200K = 200_000 - 64_000
+#: output tokens that the shipped sampling asks of a lane.
+LANE_ON_200K = 200_000 - OUTPUT_TARGETS["strong"]
 
 
 class TestTheMultiple:

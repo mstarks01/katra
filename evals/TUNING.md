@@ -771,7 +771,7 @@ STRONG
 
   temperature:         unset
   top_p:               unset
-  max_output_tokens:   64000
+  max_output_tokens:   65535
   ...
 
   fingerprint:

@@ -187,7 +187,7 @@ class TestTheRows:
             1,
             None,
             None,
-            model_default,
+            "Fits the model",
         ]
         assert control("constrain_output", ("switch", "value")) == [True, "true"]
         assert control("structured_output", ("options", "value", "unset")) == [

@@ -16,9 +16,10 @@ from typing import get_args
 import pytest
 from pydantic import ValidationError
 
-from katra.model_tiers import ModelTierConfig, TierSelection
+from katra.model_tiers import ModelTierConfig, TierName, TierSelection
 from katra.sampling import (
     OFFERED_PARAMS,
+    OUTPUT_TARGETS,
     SUPPORTED_VERSION,
     SamplingConfig,
     SamplingConfigError,
@@ -27,6 +28,7 @@ from katra.sampling import (
     env_var_for,
     load_sampling,
     make_resolve_sampling,
+    output_cap,
     sampling_by_binding,
 )
 from tests.factories import sample_fingerprint
@@ -96,12 +98,48 @@ class TestShippedConfig:
             assert sampling.frequency_penalty is None
             assert sampling.thinking is None
 
-    def test_max_output_tokens_is_pinned_not_silent(self):
-        # Silence is not neutral: Anthropic derives a 5,120-8,192 cap only when
-        # the caller says nothing, so an unset value means the vendor decides.
+    def test_the_shipped_file_leaves_each_cap_to_the_rule(self):
+        # A tier that sets no cap gets output_cap at deployment load.
         config = load_sampling(SAMPLING_PATH, env={})
         for tier in ("base", "strong"):
-            assert config.for_tier(tier).max_output_tokens is not None
+            assert config.for_tier(tier).max_output_tokens is None
+
+
+class TestOutputCaps:
+    def test_the_targets_name_each_tier(self):
+        assert set(OUTPUT_TARGETS) == set(get_args(TierName))
+
+    @pytest.mark.parametrize(
+        ("ceiling", "cap"),
+        [(8192, 8192), (49152, 49152), (128000, 49152), (None, 49152)],
+    )
+    def test_the_cap_is_the_target_bounded_by_a_known_ceiling(self, ceiling, cap):
+        assert output_cap("base", ceiling) == cap
+
+    def test_a_silent_block_takes_the_cap_of_its_binding(self, config_path):
+        config = load_sampling(config_path(config_toml()), env={})
+
+        capped = config.with_output_caps({"base": 8192, "strong": None})
+
+        assert capped.for_binding("base").max_output_tokens == 8192
+        assert capped.for_binding("strong").max_output_tokens == 65536
+
+    def test_a_stated_cap_stays_as_written(self, config_path):
+        body = "max_output_tokens = 200000\n"
+        config = load_sampling(config_path(config_toml(base_body=body)), env={})
+
+        capped = config.with_output_caps({"base": 8192, "strong": 8192})
+
+        assert capped.for_binding("base").max_output_tokens == 200000
+
+    def test_an_override_takes_the_target_of_its_node_tier(self, config_path):
+        config = load_sampling(config_path(config_toml()), env={})
+
+        capped = config.with_output_caps({"critic/stride": None, "extract": 4096})
+
+        assert capped.for_binding("critic/stride").max_output_tokens == 65536
+        assert capped.for_binding("extract").max_output_tokens == 4096
+        assert capped.for_binding("strong").max_output_tokens is None
 
 
 class TestVersionCutover:

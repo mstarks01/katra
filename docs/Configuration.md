@@ -484,7 +484,8 @@ image and say why, and the Settings page refuses a save. The Settings page
 offers only the models that read images on the row of `read_image`. The build
 checks the row offline: the request that LiteLLM gets for an image must hold
 one `image_url` part with the PNG in a user message, and the row's sampling
-block must set `max_output_tokens`.
+block holds a `max_output_tokens`, from the file or from the cap that the service
+chooses.
 
 **`read_image` runs on the `base` tier.** A deployment that gives an override
 to `extract`, `repair`, `assert` and `capabilities` still needs a `base` pair,
@@ -573,7 +574,7 @@ loader rejects, never a silent fallback.
 | Param | Shipped state | Notes |
 | --- | --- | --- |
 | `temperature` | **unset** | No value is legal on every model: Claude 4.7+ rejects the parameter, and OpenAI's reasoning families take only their own default of `1`. Set one per tier if you want a stated value — see below. |
-| `max_output_tokens` | pinned `16384` base / `64000` strong | Must be pinned: silence means a *vendor-derived* cap. Sized against measured output — see below. |
+| `max_output_tokens` | **unset** | The service never leaves the cap to the vendor. A tier that sets none gets the target of its tier, or its model's output ceiling where that is lower — see below. |
 | `candidate_count` | pinned `1` | Reserved; the loader **rejects any value ≠ 1**. |
 | `constrain_output` | pinned `true` | Send this tier's node schema to the provider. Set `false` where the provider's schema compiler won't take it — see below. |
 | `structured_output` | pinned `auto` | How the schema travels: native output, or a forced tool call. See [How a tier sends its schema](#how-a-tier-sends-its-schema). |
@@ -589,24 +590,37 @@ and `"off"` are **not** accepted —
 `"auto"` raises on two vendors, and `"off"` is worse than unportable, since
 Gemini accepts it at build time and then fails the request.
 
-The two `max_output_tokens` values differ because the tiers emit different
-things, and they are **sized against measured output rather than chosen round**.
-`extract` produces one System Model — a median of 1,810 tokens across the twelve
-corpus cases, max 2,565. The critic emits one *ruling* per draft — an ID, a
-verdict, a confidence, and a replacement severity only where it corrected one —
-rather than the draft re-transcribed, which is roughly 60–90 tokens per ruled
-threat against about 400 for a re-transcribed draft. Its cap is
-therefore generous rather than tight: reasoning tokens are spent against this
-same cap, and on the strong tier that is where nearly all of it goes.
+**The service chooses `max_output_tokens` where a tier sets none.** The cap is
+the target of the tier, or the output ceiling of the tier's model where that is
+lower. The targets are 49,152 for `base` and 65,536 for `strong`. They are in
+`katra.sampling.OUTPUT_TARGETS`. Where the model map states no ceiling for the
+model, such as `openrouter/auto`, the tier gets its target. An override with no
+`max_output_tokens` gets the target of its node's tier and the ceiling of the
+override's model. A value that you set stays as you set it. The service never
+sends a request with no cap, because Anthropic derives a 5,120 to 8,192 cap
+when the request states none.
+
+| Model | `base` cap | `strong` cap |
+| --- | --- | --- |
+| `gemini-3.8-flash` (ceiling 65,536) | 49,152 | 65,536 |
+| `claude-opus-5-5` (ceiling 128,000) | 49,152 | 65,536 |
+| `gpt-4.1` (ceiling 32,768) | 32,768 | 32,768 |
+| `gpt-4o` (ceiling 16,384) | 16,384 | 16,384 |
+
+The targets hold large outputs. On case 01, `extract` used 4,292 output
+tokens for six elements, and the STRIDE critic used 28,916. Each count holds
+the reasoning tokens. A source
+that names more elements needs more. Reasoning tokens count against the same
+cap.
 
 That matters more than a bound usually does, because **truncation at the cap is
 silent**. A completion cut off mid-generation comes back with no text part, so
 the node writes no output key, no validator sees anything malformed, and the
-next deterministic node fails to bind its parameter. Sizing these two values is
+next deterministic node fails to bind its parameter. A large cap is
 what prevents that; the graph routing a missing critic ruling into its re-ask is
 what makes it legible when it happens anyway.
 
-A tier asking for more than its model will serve **fails the build**: every
+A tier that sets a value above what its model will serve **fails the build**: every
 provider accepts `max_output_tokens`, so the supported-param gate cannot see an
 over-ceiling value and the serving model rejects it at request time instead. The
 ceiling is read from the pinned model map per `(vendor, model)` — 16,384 on
@@ -1477,7 +1491,7 @@ override's own sampling block has no variable.
 | `KATRA_SAMPLING_{TIER}_TOP_P` | Overrides the tier's `top_p`. |
 | `KATRA_SAMPLING_{TIER}_SEED` | Overrides the tier's `seed`. |
 | `KATRA_SAMPLING_{TIER}_THINKING` | Overrides the tier's `thinking` (`low`/`medium`/`high`). |
-| `KATRA_SAMPLING_{TIER}_MAX_OUTPUT_TOKENS` | Overrides the tier's `max_output_tokens`. |
+| `KATRA_SAMPLING_{TIER}_MAX_OUTPUT_TOKENS` | Sets the tier's `max_output_tokens`, in place of the cap that the service chooses. |
 | `KATRA_SAMPLING_{TIER}_CONSTRAIN_OUTPUT` | Overrides the tier's `constrain_output`. Only the literals `true` and `false` are accepted — anything else raises. |
 | `KATRA_SAMPLING_{TIER}_STRUCTURED_OUTPUT` | Overrides the tier's `structured_output` (`auto`/`native`/`tool`). |
 

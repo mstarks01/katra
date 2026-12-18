@@ -73,8 +73,9 @@ next step:
 The line holds no text of the answer. The server log names the node, the
 model and, for `invalid_answer`, the fields that failed.
 
-**Next step.** For `truncated`, raise the output limit of the tier in
-**Advanced sampling** on the Settings page. For `content_filter`, choose
+**Next step.** For `truncated`, set a higher output limit for the tier in
+**Advanced sampling** on the Settings page, up to the output ceiling of the
+model, or choose a model with a higher ceiling. For `content_filter`, choose
 another model for the tier. For `empty_answer` and `invalid_answer`, submit
 the analysis again. If each run fails in the same way, choose another model
 for the tier.

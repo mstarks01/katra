@@ -704,14 +704,29 @@ class TestPromoteCommand:
         sampling_copy, _ = promotion_env
         # A param the file pins: promotion re-pins those, and refuses to pin one
         # the file deliberately leaves unset.
+        pinned = sampling_copy.read_text(encoding="utf-8").replace(
+            "[tiers.base]\n", "[tiers.base]\nmax_output_tokens = 16384\n"
+        )
+        sampling_copy.write_text(pinned, encoding="utf-8")
         measured = load_sampling(
-            SAMPLING_PATH, env={"KATRA_SAMPLING_BASE_MAX_OUTPUT_TOKENS": "12288"}
+            sampling_copy, env={"KATRA_SAMPLING_BASE_MAX_OUTPUT_TOKENS": "12288"}
         )
         artifact = write_artifact(tmp_path, provenance(measured))
 
         assert main(["promote", str(artifact), "--yes"]) == 0
 
         assert "max_output_tokens = 12288" in sampling_copy.read_text(encoding="utf-8")
+
+    def test_the_artifact_carries_the_caps_that_code_chose(self, tmp_path):
+        """A promotion reads the caps back, so it writes none that code chose."""
+        measured = load_sampling(SAMPLING_PATH, env={}).with_output_caps(
+            {"base": 8192, "strong": None}
+        )
+        record = provenance(measured)
+
+        assert record.output_caps == {"base": 8192, "strong": 65536}
+        assert record.sampling_config().output_caps == record.output_caps
+        assert record.to_json()["output_caps"] == record.output_caps
 
 
 class TestTheTreeIsRecorded:
