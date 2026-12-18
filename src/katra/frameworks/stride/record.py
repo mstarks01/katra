@@ -570,6 +570,8 @@ class ThreatRulings(RulingBatch):
 
     model_config = ConfigDict(extra="forbid")
 
+    ruled_record = Threat
+
     claims: list[ThreatRuling]  # type: ignore[assignment]  # narrowed; see ThreatProposals
 
 

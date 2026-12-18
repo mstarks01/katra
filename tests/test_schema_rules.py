@@ -29,8 +29,10 @@ from pydantic import BaseModel, ValidationError
 from katra.assertions import CatalogProposal
 from katra.binding import build_tier_adapters
 from katra.capability_reader import CapabilityReading, CapabilityRow
+from katra.claims import REFERENCE_SHAPES
 from katra.conformance import REFERENCE_MODELS
-from katra.frameworks import schemas_for
+from katra.frameworks import SCHEMAS, schemas_for
+from katra.frameworks.stride.record import ThreatRulings
 from katra.graph import EXTRACTION_SCHEMAS
 from katra.model_gate import (
     MAX_GEMINI_ENUM_VALUES,
@@ -767,3 +769,82 @@ def test_each_node_schema_sends_each_root_key_as_required(schema):
 
     assert sent is not None
     assert sent["required"] == list(sent["properties"])
+
+
+#: The rulings schema of each framework whose claims hold no question line, so
+#: its references go as the closed shapes of ``REFERENCE_SHAPES``.
+SHAPED_RULINGS = [
+    schemas.rulings
+    for schemas in SCHEMAS.values()
+    if not schemas.ruled_record.QUESTION_LINES
+]
+
+
+def _shapes(schema: Mapping[str, Any]) -> list[Mapping[str, Any]]:
+    """The members of the reference ``anyOf`` in a sent rulings schema."""
+    return schema["$defs"]["UnknownRef"]["anyOf"]
+
+
+def _required_values(shape: Mapping[str, Any]) -> dict[str, Any]:
+    """Each required string field of one shape, against what refuses ``""``
+    there: ``minLength``, or an ``enum`` without ``""``."""
+    properties = shape["properties"]
+    return {
+        name: properties[name].get("minLength", properties[name].get("enum"))
+        for name in shape["required"]
+        if properties[name]["type"] == "string"
+    }
+
+
+@pytest.mark.parametrize("rule", sorted(SCHEMA_RULES))
+@pytest.mark.parametrize("schema", SHAPED_RULINGS, ids=lambda schema: schema.__name__)
+def test_each_rule_keeps_the_reference_shapes(rule, schema):
+    """Each rule keeps the closed shapes and their required fields. An enum
+    keeps its refusal of ``""`` on each rule. Only ``bounds_described`` moves
+    ``minLength`` into the description, as Claude refuses it."""
+    sent = SCHEMA_RULES[rule](_schema_request(schema).output_schema or {})
+
+    shapes = _shapes(sent)
+    assert [set(shape["properties"]) for shape in shapes] == [
+        set(fields) for fields in REFERENCE_SHAPES.values()
+    ]
+    for shape in shapes:
+        assert shape["additionalProperties"] is False
+        for name, refusal in _required_values(shape).items():
+            if isinstance(refusal, list):
+                assert refusal and "" not in refusal, name
+            elif rule == "bounds_described":
+                assert refusal is None
+                assert "minimum length: 1" in shape["properties"][name]["description"]
+            else:
+                assert refusal == 1, name
+
+
+@pytest.mark.parametrize("schema", SHAPED_RULINGS, ids=lambda schema: schema.__name__)
+def test_the_strict_openai_transform_keeps_the_reference_shapes(schema):
+    """ADK's strict transform requires each property of each shape and keeps
+    each shape closed, so ``facets`` becomes required there and nothing else
+    changes."""
+    from google.adk.models.lite_llm import _to_litellm_response_format
+
+    sent = _schema_request(schema).output_schema or {}
+    strict = _to_litellm_response_format(dict(sent), "openai/gpt-5.6-terra")
+
+    assert strict is not None
+    shapes = _shapes(strict["json_schema"]["schema"])
+    assert [shape["required"] for shape in shapes] == [
+        sorted(fields) for fields in REFERENCE_SHAPES.values()
+    ]
+    assert all(shape["additionalProperties"] is False for shape in shapes)
+
+
+def test_the_vertex_rulings_body_holds_the_reference_shapes(monkeypatch):
+    """The shapes reach Vertex Gemini as the ``anyOf`` of the sent schema."""
+    wire = _vertex_wire(monkeypatch, ThreatRulings, "global", answer='{"claims": []}')
+
+    shapes = _shapes(_wire_schema(wire))
+
+    assert [shape["required"] for shape in shapes] == [
+        [name for name in fields if name != "facets"]
+        for fields in REFERENCE_SHAPES.values()
+    ]

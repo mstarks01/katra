@@ -589,6 +589,8 @@ class FrameworkSchemas:
         :class:`~katra.claims.RuledClaim`. The draft side is the
         package's ``record`` member, because that is what the gate checks and
         what the resolver builds; this is the shape the report carries.
+        ``rulings`` names it, so one class states which record a ruling
+        makes.
     ``block``
         The :class:`~katra.claims.FrameworkAnalysis` subclass this
         framework's output validates as, narrowing the claim arrays and the
@@ -612,10 +614,14 @@ class FrameworkSchemas:
 
     proposals: type[ProposalBatch]
     rulings: type[RulingBatch]
-    ruled_record: type[RuledClaim]
     block: type[FrameworkAnalysis]
     key_field: str
     lane_proposals: Callable[[str], type[ProposalBatch]]
+
+    @property
+    def ruled_record(self) -> type[RuledClaim]:
+        """The record that a ruling of :attr:`rulings` makes of its draft."""
+        return self.rulings.ruled_record
 
 
 def lane_of(claim: Claim) -> str | None:
@@ -647,7 +653,6 @@ def _asvs_schemas() -> FrameworkSchemas:
     from katra.frameworks.asvs.record import (
         AsvsAnalysis,
         RequirementProposals,
-        RequirementRuling,
         RequirementRulings,
         lane_proposals,
     )
@@ -655,7 +660,6 @@ def _asvs_schemas() -> FrameworkSchemas:
     return FrameworkSchemas(
         proposals=RequirementProposals,
         rulings=RequirementRulings,
-        ruled_record=RequirementRuling,
         block=AsvsAnalysis,
         key_field="requirement",
         lane_proposals=lane_proposals,
@@ -674,7 +678,6 @@ def _stride_package() -> FrameworkPackage:
 def _stride_schemas() -> FrameworkSchemas:
     from katra.frameworks.stride.record import (
         StrideAnalysis,
-        Threat,
         ThreatProposals,
         ThreatRulings,
     )
@@ -682,7 +685,6 @@ def _stride_schemas() -> FrameworkSchemas:
     return FrameworkSchemas(
         proposals=ThreatProposals,
         rulings=ThreatRulings,
-        ruled_record=Threat,
         block=StrideAnalysis,
         key_field="sequence",
         lane_proposals=lambda lane: ThreatProposals,

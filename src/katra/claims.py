@@ -341,12 +341,13 @@ _KIND_ORDER: tuple[Spelling, ...] = (
 class UnknownRef(BaseModel):
     """What a ``needs-info`` verdict says has to be answered.
 
-    Five spellings in one flat shape (:attr:`spellings`), which is the answer
-    :class:`Ground` and :class:`Verdict` already give to "tagged variant in a
-    provider-facing schema". A union here would compile to ``oneOf``, and
-    ``Ground`` records at length what an uncompilable grammar costs. The first
-    two are below; the ``assertion``, ``question`` and ``capability`` fields
-    state the other three.
+    Five spellings in one flat shape (:attr:`spellings`). The class validates
+    the flat shape, so a stored reference of any spelling loads. The schema
+    that a critic receives can state the spellings as closed objects in an
+    ``anyOf`` (:func:`reference_shapes`), which every vendor row takes; no
+    ``oneOf`` reaches a vendor. The first two spellings are below; the
+    ``assertion``, ``question`` and ``capability`` fields state the other
+    three.
 
     * **An unknown in the model** — ``element_id`` with ``attribute``. The fact
       has a place in the **System Model**, so naming it tells the submitter
@@ -368,7 +369,7 @@ class UnknownRef(BaseModel):
     a framework nobody has written yet: **a framework may need a fact the
     system model has no slot for.**
 
-    Nothing here is a shape error, deliberately, exactly as
+    Nothing here is a validation error, deliberately, exactly as
     :class:`ProposedVerdict` carries no rule between its own fields. Which
     spelling a ruling used, and whether it says anything, is asked at the review
     seam — where a failure routes to the bounded re-ask rather than killing the
@@ -540,6 +541,61 @@ UNKNOWN_KEY_FIELDS = (
     "question",
     "capability",
 )
+
+#: The shapes of a sound reference that a critic writes, by spelling, as the
+#: fields each shape holds. Each string field of a shape is required and not
+#: empty; ``facets`` is optional and can be empty. A ``capability`` is not here, because no
+#: critic names one. :func:`reference_shapes` builds the schema from this
+#: table, and a test holds the schema and
+#: :func:`~katra.critic.review_issues` to one rule.
+REFERENCE_SHAPES: Mapping[Spelling, tuple[str, ...]] = MappingProxyType(
+    {
+        "question": ("element_id", "question", "facets"),
+        "attribute": ("element_id", "attribute"),
+        "subject": ("subject",),
+        "assertion": ("assertion",),
+    }
+)
+
+
+def _filled(field: Mapping[str, Any]) -> dict[str, Any]:
+    """The JSON schema of one :class:`UnknownRef` field, with a value required.
+
+    A string field loses ``""`` from its ``enum``, or takes ``minLength`` 1.
+    The ``default`` goes, because the shape requires the field.
+    """
+    kept = {key: value for key, value in field.items() if key != "default"}
+    if kept.get("type") != "string":
+        return kept
+    if "enum" in kept:
+        kept["enum"] = [value for value in kept["enum"] if value]
+    else:
+        kept["minLength"] = 1
+    return kept
+
+
+def reference_shapes(flat: Mapping[str, Any]) -> dict[str, Any]:
+    """The JSON schema ``flat`` of :class:`UnknownRef` as an ``anyOf`` of the
+    closed shapes in :data:`REFERENCE_SHAPES`.
+
+    So a reference that names no open fact, or that mixes two spellings, does
+    not fit. The schema keeps no ``description`` of the class: a vendor
+    transform copies a parent ``description`` into each member.
+    """
+    properties = flat["properties"]
+    return {
+        "anyOf": [
+            {
+                "type": "object",
+                "properties": {name: _filled(properties[name]) for name in fields},
+                "required": [
+                    name for name in fields if properties[name].get("type") == "string"
+                ],
+                "additionalProperties": False,
+            }
+            for fields in REFERENCE_SHAPES.values()
+        ]
+    }
 
 
 def name_unknown(ref: UnknownRef) -> str:
@@ -1034,6 +1090,11 @@ class Claim(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
+    #: The question line of each unit, by unit ID (:meth:`question_line`).
+    #: Empty for a framework whose claims hold no question line, so its
+    #: critic receives the closed reference shapes (:class:`RulingBatch`).
+    QUESTION_LINES: ClassVar[Mapping[str, QuestionLine]] = MappingProxyType({})
+
     id: str = Field(min_length=1, max_length=CLAIM_ID_MAX_CHARS)
     framework: FrameworkName
     framework_version: str = Field(min_length=1, max_length=100)
@@ -1258,14 +1319,13 @@ class Claim(BaseModel):
         """The one question a ``needs-info`` ruling on this draft asks, or ``None``.
 
         A framework whose claims carry a catalog unit holds one question line
-        per unit, and the review seam words each open fact that is not a
-        field, an assertion, a question kind or a capability from that line
-        (:func:`~katra.critic.review_issues`). The neutral answer is
-        ``None``: a framework with no closed set of units keeps the critic's
-        free-text ``subject``.
+        per unit in :attr:`QUESTION_LINES`, and the review seam words each
+        open fact that is not a field, an assertion, a question kind or a
+        capability from that line (:func:`~katra.critic.review_issues`).
+        ``None`` for a unit with no line: a framework with no closed set of
+        units keeps the critic's free-text ``subject``.
         """
-        del draft
-        return None
+        return cls.QUESTION_LINES.get(cls.unit_of(draft))
 
     def unknown_grounds(self) -> list[UnknownRef]:
         """The open facts this claim's own grounds cite, in ground order, once each.
@@ -1811,7 +1871,29 @@ class RulingBatch(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
+    #: The record a ruling of this batch makes of its draft. Each subclass
+    #: names its own, and :class:`~katra.frameworks.FrameworkSchemas` reads it.
+    ruled_record: ClassVar[type[RuledClaim]]
+
     claims: list[Ruling]
+
+    @classmethod
+    def model_json_schema(cls, *args: Any, **kwargs: Any) -> dict[str, Any]:
+        """The JSON schema of the batch, with the reference shapes where they
+        apply.
+
+        Where the claims of :attr:`ruled_record` hold no question line, each
+        :class:`UnknownRef` is one of :func:`reference_shapes`. Where they hold
+        one, a reference that names only an element, or nothing, asks the
+        claim's line, so the flat shape stays. Validation does not change, so
+        a stored ruling of any shape loads.
+        """
+        built = super().model_json_schema(*args, **kwargs)
+        definitions = built.get("$defs", {})
+        name = UnknownRef.__name__
+        if name in definitions and not cls.ruled_record.QUESTION_LINES:
+            definitions[name] = reference_shapes(definitions[name])
+        return built
 
 
 class UnverifiedGround(BaseModel):
