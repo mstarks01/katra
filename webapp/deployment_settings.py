@@ -31,7 +31,12 @@ from katra.secret_key import (
 )
 from katra.settings_rows import AlsoWrites, SettingsRows
 from katra.settings_variables import build_revision, overridden
-from katra.vendor_access import ACCESS_TIMEOUT_SECONDS, AccessResult, check_access
+from katra.vendor_access import (
+    ACCESS_TIMEOUT_SECONDS,
+    AccessOutcome,
+    AccessResult,
+    check_access,
+)
 from katra.vendors import VENDORS, CredentialMode, VendorName
 from webapp.admin_pages import admin_menu, page_banners
 from webapp.audit_page import record_read
@@ -139,6 +144,13 @@ async def _rotate_key(settings: SettingsRows, keys: LoadedKeys) -> None:
             "each stored secret is now under the new key; remove %s",
             SECRET_OLD_KEY_FILE_VAR,
         )
+
+
+def _unloaded_result(cell: Cell) -> AccessResult:
+    """The result of an access test where no tiers loaded: ``no_settings`` for
+    a new install, which names no vendor and model for each tier, and
+    ``not_loaded`` for a config that did not load."""
+    return "no_settings" if cell.shape() == "no_vendor" else "not_loaded"
 
 
 class DeploymentSettings:
@@ -360,22 +372,28 @@ class DeploymentSettings:
 
     async def test_access(
         self, vendor: VendorName, client: httpx.AsyncClient
-    ) -> AccessResult:
+    ) -> AccessOutcome:
         """Send the access call of ``vendor`` with the credentials of the
         Deployment that the cell holds now: the saved settings, never the
         unsaved changes of a page (:func:`~katra.vendor_access.check_access`).
-        The mode is ``None`` where the saved settings declare none. The test
-        does not run where no tiers loaded: a new install names no vendor and
-        model for each tier, and each other cell holds a config that did not
-        load."""
+        The test asks for each model that a binding selects on ``vendor``: a
+        bound tier or an override. The mode is ``None`` where the saved
+        settings declare none. The test does not run where no tiers loaded: a
+        new install names no vendor and model for each tier, and each other
+        cell holds a config that did not load."""
         cell = self._cell
         loaded = cell.startup.loaded
         if loaded is None:
-            return "no_settings" if cell.shape() == "no_vendor" else "not_loaded"
+            return AccessOutcome(_unloaded_result(cell), None)
+        config = loaded.config
         mode: CredentialMode | None = None
         with suppress(ValueError):
-            mode = loaded.config.credential_mode(vendor)
-        return await check_access(vendor, cell.env, mode, client)
+            mode = config.credential_mode(vendor)
+        selections = map(config.selection_for, config.bindings)
+        models = tuple(
+            dict.fromkeys(each.model for each in selections if each.vendor == vendor)
+        )
+        return await check_access(vendor, cell.env, mode, client, models=models)
 
     async def page_data(self, role: Role) -> dict[str, Any]:
         """The data of the Settings page for a caller of ``role``, with the
@@ -676,7 +694,8 @@ def add_settings_routes(
         test writes a ``vendor_access_tested`` Audit Record, and the
         ``vendor_tests`` row of the limiter bounds the tests of one account.
         The answer holds the words, the remedy and the login command of the
-        result (:func:`~webapp.settings_page.access_answer`)."""
+        result (:func:`~webapp.settings_page.access_answer`). Where a model
+        request gave the result, the record and the words name the model."""
         caller = caller_of(request)
         count_or_refuse(
             request,
@@ -685,15 +704,18 @@ def add_settings_routes(
             "Too many access tests. Wait a minute, then test again.",
         )
         async with httpx.AsyncClient(timeout=ACCESS_TIMEOUT_SECONDS) as client:
-            result = await settings.test_access(vendor, client)
+            outcome = await settings.test_access(vendor, client)
+        detail: dict[str, str] = {"vendor": vendor, "result": outcome.result}
+        if outcome.model is not None:
+            detail["model"] = outcome.model
         entry = AuditEntry(
             event="vendor_access_tested",
             outcome="allowed",
             actor=caller.actor,
-            detail={"vendor": vendor, "result": result},
+            detail=detail,
         )
         emit(await access(request).tables.audit_records.audit(entry))
-        return JSONResponse(access_answer(vendor, result))
+        return JSONResponse(access_answer(vendor, outcome.result, outcome.model))
 
     @app.delete("/settings/secrets")
     async def reset_secrets(request: Request) -> Response:
