@@ -2400,6 +2400,16 @@ class SignedFactsLlm(BaseLlm):
         )
 
 
+#: The node of the ``direct-facts`` graph that answers from the signed facts,
+#: and so calls no model.
+SIGNED_FACTS_NODE = ASSERT_NODE
+
+
+def _direct_facts_deployment(deployment: Deployment) -> Deployment:
+    """``deployment`` with the assertion pass on, as the ``direct-facts`` graph runs."""
+    return replace(deployment, assertions=True)
+
+
 def build_direct_facts_pipeline(
     deployment: Deployment,
     frameworks: Sequence[FrameworkName],
@@ -2414,7 +2424,7 @@ def build_direct_facts_pipeline(
     tier adapter; ``shipped`` replaces those adapters for an offline test,
     which has no credentials for the check building them runs.
     """
-    deployment = replace(deployment, assertions=True)
+    deployment = _direct_facts_deployment(deployment)
     if shipped is None:
         adapters = build_tier_adapters(
             deployment.tiers,
@@ -2423,7 +2433,7 @@ def build_direct_facts_pipeline(
             env=deployment.env,
         )
         shipped = make_resolve_model(adapters, deployment.tiers)
-    signed_node = tier_node_by_graph_node(frameworks)[ASSERT_NODE]
+    signed_node = tier_node_by_graph_node(frameworks)[SIGNED_FACTS_NODE]
 
     def resolve(node: str) -> str | BaseLlm:
         configured = shipped(node)
@@ -2432,7 +2442,9 @@ def build_direct_facts_pipeline(
         route = configured if isinstance(configured, str) else configured.model
         return SignedFactsLlm(model=route)
 
-    return deployment.pipeline(frameworks, entry=ENTRY_PREPARE, resolve_model=resolve)
+    return deployment.pipeline(
+        frameworks, entry=MODE_ENTRIES["direct-facts"], resolve_model=resolve
+    )
 
 
 async def run_direct_facts(
@@ -2624,6 +2636,20 @@ EXTRACTING_MODES: frozenset[SweepMode] = frozenset(
 REPORTING_MODES: frozenset[SweepMode] = frozenset(
     {"analysis", "answered", "direct-facts", "end-to-end", "withheld"}
 )
+
+
+def model_nodes(
+    mode: SweepMode, deployment: Deployment, frameworks: Sequence[FrameworkName]
+) -> frozenset[str]:
+    """The name of each node that a sweep of ``mode`` over ``frameworks`` sends
+    to a model: each model node of the graph that the sweep builds, less the
+    node that the ``direct-facts`` graph answers from the signed facts."""
+    if mode == "direct-facts":
+        built = _direct_facts_deployment(deployment).model_nodes(
+            frameworks, MODE_ENTRIES[mode]
+        )
+        return built - {SIGNED_FACTS_NODE}
+    return deployment.model_nodes(frameworks, MODE_ENTRIES[mode])
 
 
 def render_extraction(scores: Sequence[ExtractionScore]) -> None:

@@ -1000,6 +1000,24 @@ def _binding_routes(deployment: Deployment) -> dict[str, str]:
     }
 
 
+def _fired_nodes(
+    cases: Sequence[GoldenCase],
+    mode: modes.SweepMode,
+    deployment: Deployment,
+    only: Sequence[FrameworkName],
+) -> frozenset[str]:
+    """The name of each node that a sweep of ``mode`` over ``cases`` sends to
+    a model, over the frameworks that :func:`_run_mode` builds a graph for."""
+    selections = {modes.select_frameworks(case, tuple(only)) for case in cases}
+    return frozenset().union(
+        *(
+            modes.model_nodes(mode, deployment, frameworks)
+            for frameworks in selections
+            if frameworks
+        )
+    )
+
+
 def _would_be_identity(
     cases: Sequence[GoldenCase],
     deployment: Deployment,
@@ -1159,7 +1177,10 @@ def command_run(args: argparse.Namespace) -> int:
     estimate = consent.estimate(
         _would_be_identity(cases, deployment, commit, corpus, args),
         _binding_routes(deployment),
-        {node: deployment.binding_of(node) for node in deployment.tier_nodes},
+        {
+            node: deployment.binding_of(node)
+            for node in _fired_nodes(cases, args.mode, deployment, args.framework)
+        },
         REPO_ROOT,
         cases=len(cases),
     )

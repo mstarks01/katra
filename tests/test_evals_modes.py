@@ -79,6 +79,7 @@ from tests.eval_factories import ruled_position
 from tests.factories import (
     DEFAULT_FRAMEWORKS,
     EVAL_MODEL,
+    TEST_TIER_ENV,
     ScriptedLlm,
     emitted,
     valid_model,
@@ -2625,3 +2626,41 @@ class TestAStateAgreementIsJoinedToItsBasis:
 
         # Every replaced value agreed; only the checkable ones can be charged.
         assert score.state_agrees_unbased < replaced
+
+
+@pytest.mark.parametrize("assertions", ["false", "true"])
+@pytest.mark.parametrize("mode", sorted(modes.MODE_ENTRIES))
+def test_the_model_nodes_of_a_mode_are_the_model_nodes_of_its_graph(mode, assertions):
+    """A sweep sends each model node of the graph it builds to a model, but
+    the node that the ``direct-facts`` graph answers from the signed facts."""
+    deployment = Deployment.from_env(
+        env={**TEST_TIER_ENV, "KATRA_ASSERTIONS": assertions}
+    )
+    frameworks = ("stride",)
+
+    def resolve(_node: str) -> BaseLlm:
+        return ScriptedLlm(model=EVAL_MODEL, reply="{}")
+
+    if mode == "direct-facts":
+        pipeline = modes.build_direct_facts_pipeline(
+            deployment, frameworks, shipped=resolve
+        )
+        answered = {modes.SIGNED_FACTS_NODE}
+    elif mode == "heads" and assertions == "false":
+        pytest.skip("the heads mode refuses a deployment that builds no catalog")
+    else:
+        pipeline = modes.build_eval_pipeline(
+            modes.MODE_ENTRIES[mode],
+            frameworks=frameworks,
+            deployment=deployment,
+            resolve_model=resolve,
+        )
+        answered = set()
+    workflow = pipeline.workflow.graph
+    assert workflow is not None
+    built = {node.name for node in workflow.nodes}
+
+    assert (
+        modes.model_nodes(mode, deployment, frameworks)
+        == (built & tier_node_by_graph_node(frameworks).keys()) - answered
+    )

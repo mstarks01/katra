@@ -15,7 +15,8 @@ Every amount carries one of five labels, always.
 ``unpriced``
     No number exists. A tier's model is absent from the price map, or its
     vendor is a gateway in front of many providers and so has no one rate, or
-    no merged Baseline exists to calibrate from. It is never a zero.
+    no merged Baseline exists to calibrate from, or the lender holds no count
+    for a node that this run sends to a model. It is never a zero.
 ``charged``
     No number exists before the calls, as for ``unpriced``, but each route
     without a price reports the whole charge of each call after the call
@@ -67,11 +68,14 @@ from pathlib import Path
 from typing import Any, Literal, get_args
 
 from evals.harness import baseline
-from evals.harness.artifact import load_artifact
+from evals.harness.artifact import EvalArtifact, load_artifact
+from evals.harness.modes import MODE_ENTRIES
 from evals.harness.prices import UnitPrices, price_calls, unit_prices
 from evals.harness.rates import mean
 from katra.budgets import retried_prompt_tokens
 from katra.charges import records_reported_charge
+from katra.frameworks import PACKAGES
+from katra.graph import model_nodes
 from katra.markdown_loader import RESOLVE_ERRORS
 from katra.model_tiers import ModelTierConfig, TierSelection
 from katra.report import (
@@ -353,7 +357,8 @@ def _normalised(value: object) -> object:
 class Borrowed:
     """One lender's repriced counts, and what it did not share with this run."""
 
-    amount_usd: float
+    #: ``None`` exactly when :attr:`unheld` names a node.
+    amount_usd: float | None
     source: str
     differs: tuple[str, ...] = ()
     #: ``(named, lender)`` when this run names a different number of cases
@@ -362,6 +367,9 @@ class Borrowed:
     #: mean thirteen times over, and a lender that ran thirteen lends one case
     #: a thirteenth.
     scaled: tuple[int, int] | None = None
+    #: Each node that this run sends to a model and that the lender holds no
+    #: count for, as :func:`_held` reads the lender.
+    unheld: tuple[str, ...] = ()
 
 
 def _recorded_prices(manifest: dict[str, Any]) -> dict[str, UnitPrices]:
@@ -449,9 +457,11 @@ def estimate(
 
     ``identity`` is the five-part Baseline identity this sweep would carry,
     ``routes`` is the requested route per tier, and ``node_tiers`` is the tier
-    this run gives each graph node. An exact identity match is a ``recorded``
-    number; any other Baseline lends its per-node token counts, repriced with
-    this run's models, for an ``estimated`` one.
+    of each graph node that this run sends to a model. An exact identity match
+    is a ``recorded`` number; any other Baseline lends its token counts for
+    those nodes, repriced with this run's models, for an ``estimated`` one. A
+    node that the lender holds no count for makes the estimate ``unpriced``,
+    and a line names each such node.
 
     ``cases`` is how many cases this run names. A lender's counts are a whole
     sweep's over however many cases it ran, so a run that names a different
@@ -504,14 +514,21 @@ def estimate(
             " repriced for this run's nodes and routes, so no amount can be stated"
         )
         return Estimate(label="unpriced", amount_usd=None, lines=tuple(lines))
-    lines.append(
-        f"token counts borrowed from {borrowed.source}, each node repriced at"
-        " this run's route for its tier"
-    )
     lines += [
         f"the closest Baseline is not this configuration: {borrowed.source} {reason}"
         for reason in borrowed.differs
     ]
+    if borrowed.amount_usd is None:
+        lines += [
+            f"this run sends {node} to a model, and {borrowed.source} holds no"
+            " count for it, so no amount can be stated"
+            for node in borrowed.unheld
+        ]
+        return Estimate(label="unpriced", amount_usd=None, lines=tuple(lines))
+    lines.append(
+        f"token counts borrowed from {borrowed.source}, each node repriced at"
+        " this run's route for its tier"
+    )
     if borrowed.scaled is not None:
         named, lender = borrowed.scaled
         lines.append(
@@ -563,6 +580,10 @@ def _borrow(
     The mean across the chosen lender's sweeps, because one sweep is one
     sample and ``TUNING.md`` records what single-run numbers cost this
     project before.
+
+    **A node this run fires that the lender holds no count for ends the
+    borrowing.** The lender that ranks first states no amount, and names each
+    such node; a second Baseline does not lend the missing count.
     """
     ranked = sorted(
         baselines,
@@ -574,8 +595,19 @@ def _borrow(
     for directory, manifest in ranked:
         priced = []
         lender_cases = 0
+        source = str(manifest.get("name"))
+        lender = manifest.get("identity", {})
+        differs = _differences(identity, lender)
         for entry in manifest.get("sweeps", []):
-            repriced = _reprice(directory, str(entry.get("artifact", "")), node_routes)
+            artifact = _lender_artifact(directory, str(entry.get("artifact", "")))
+            if artifact is None:
+                continue
+            unheld = sorted(
+                set(node_routes) - _held(artifact, lender.get("frameworks", []))
+            )
+            if unheld:
+                return Borrowed(None, source, differs, unheld=tuple(unheld))
+            repriced = _reprice(artifact, node_routes)
             if repriced is not None:
                 amount, lender_cases = repriced
                 priced.append(amount)
@@ -591,28 +623,13 @@ def _borrow(
                 average = average * cases / lender_cases
                 scaled = (cases, lender_cases)
             return Borrowed(
-                amount_usd=average,
-                source=str(manifest.get("name")),
-                differs=_differences(identity, manifest.get("identity", {})),
-                scaled=scaled,
+                amount_usd=average, source=source, differs=differs, scaled=scaled
             )
     return None
 
 
-def _reprice(
-    directory: Path,
-    artifact_name: str,
-    node_routes: Mapping[str, str],
-) -> tuple[float, int] | None:
-    """One recorded sweep's usage, as if this run's models had served it, and the cases it ran.
-
-    ``None`` rather than a number whenever the answer would rest on a guess:
-    an artifact that will not load, a node provenance never recorded, a node
-    that ``node_routes`` gives no route, or a route the price map misses.
-    ``node_routes`` is this run's route for each node: the route of the tier
-    that this run gives the node. The caller tries the next Baseline, and states
-    ``unpriced`` when none answers — never a zero, which is the one outcome
-    #334 forbids outright.
+def _lender_artifact(directory: Path, artifact_name: str) -> EvalArtifact | None:
+    """One sweep of a lender, or ``None`` where it will not load.
 
     The name is joined here rather than by the caller, so the join and the
     check that it stayed inside the directory sit together. ``artifact`` comes
@@ -625,7 +642,45 @@ def _reprice(
         resolved = path.resolve()
         if not resolved.is_relative_to(directory.resolve()):
             return None
-        artifact = load_artifact(resolved)
+        return load_artifact(resolved)
+    except RESOLVE_ERRORS:
+        return None
+
+
+def _held(artifact: EvalArtifact, frameworks: Sequence[str]) -> frozenset[str]:
+    """Each node that one sweep of a lender holds a count for.
+
+    That is each node with recorded usage, and each model node of the graph
+    that the sweep's mode builds for ``frameworks`` with neither pass. A node
+    of that graph with no usage fired on no case, so its count is zero. The
+    sweep records no pass switch: a pass node holds a count only where the
+    sweep recorded its usage. A framework outside :data:`PACKAGES` holds only
+    its recorded usage.
+    """
+    built = model_nodes(
+        [name for name in PACKAGES if name in frameworks],
+        MODE_ENTRIES[artifact.mode],
+        assertions=False,
+        capability_reader=False,
+    )
+    return built | set(baseline.usage_of(artifact))
+
+
+def _reprice(
+    artifact: EvalArtifact, node_routes: Mapping[str, str]
+) -> tuple[float, int] | None:
+    """One recorded sweep's usage of this run's nodes, as if this run's models
+    had served it, and the cases it ran.
+
+    ``node_routes`` is this run's route for each node that it sends to a
+    model: the route of the tier that this run gives the node. A node of the
+    lender outside it adds nothing. ``None`` rather than a number whenever the
+    answer would rest on a guess: a node provenance never recorded, a route the
+    price map misses, or no call to price. The caller tries the next Baseline,
+    and states ``unpriced`` when none answers — never a zero, which is the one
+    outcome #334 forbids outright.
+    """
+    try:
         ran = len(artifact.ran_cases())
     except RESOLVE_ERRORS:
         return None
@@ -633,10 +688,10 @@ def _reprice(
     calls: list[tuple[str, str, TokenUsage]] = []
     rates: dict[str, UnitPrices] = {}
     for node, usage in sorted(baseline.usage_of(artifact).items()):
-        if not artifact.provenance.node_runs.get(node):
-            return None
         route = node_routes.get(node)
         if route is None:
+            continue
+        if not artifact.provenance.node_runs.get(node):
             return None
         prices = unit_prices(route)
         if prices is None:

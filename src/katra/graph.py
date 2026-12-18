@@ -614,6 +614,26 @@ def entry_steps(
     return frozenset(steps)
 
 
+def model_nodes(
+    frameworks: Sequence[FrameworkName],
+    entry: Entry,
+    *,
+    assertions: bool,
+    capability_reader: bool,
+) -> frozenset[str]:
+    """The name of each node that calls a model in the graph that
+    :func:`build_pipeline` builds for ``frameworks``, ``entry`` and the two
+    pass switches, with no build. Raises :class:`ValueError` as
+    :func:`entry_steps` does."""
+    steps = entry_steps(
+        entry, assertions=assertions, capability_reader=capability_reader
+    )
+    step_of = step_by_graph_node(frameworks)
+    return frozenset(
+        node for node in tier_node_by_graph_node(frameworks) if step_of[node] in steps
+    )
+
+
 # --- Routes -----------------------------------------------------------------
 
 Entry = Literal[
