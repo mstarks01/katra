@@ -320,10 +320,10 @@ class TokenUsage(BaseModel):
     between the parts, because the vendor APIs do not agree on what they
     contain: Gemini reports ``thoughts`` *outside* ``candidates``, while an
     OpenAI-family reasoning model counts them *inside* completion tokens.
-    litellm adds the Gemini thinking count to ``completion_tokens``, so this
-    record holds the thinking inside ``completion_tokens`` on each vendor row.
-    That sum is the translator's rule, and a check here would hold this record
-    to it. NodeRun applies the same rule to ``model`` and ``requested_model``:
+    litellm adds the Gemini thinking count to ``completion_tokens`` where the
+    candidate count does not hold it. So this record holds the thinking inside
+    ``completion_tokens`` on each vendor row. litellm makes that sum, and a
+    check here would repeat the rule of litellm. NodeRun applies the same rule to ``model`` and ``requested_model``:
     record both, compute neither.
 
     ``reasoning_tokens`` is the field this record exists for. It is spent

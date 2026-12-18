@@ -218,7 +218,8 @@ class CallTokens:
     ``reasoning_tokens`` to the thinking count, and leaves it unset where the
     vendor reports no such count. The output count holds the thinking count
     on each vendor row: the Anthropic, Bedrock, OpenAI and OpenRouter APIs
-    count it so, and litellm adds the two counts of a Gemini answer. Where a
+    count it so, and litellm adds the thinking count of a Gemini answer where
+    the candidate count does not hold it. Where a
     vendor reports no thinking count, the output count still holds the
     thinking tokens. ``str()`` is the one text of the counts.
     """

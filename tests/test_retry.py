@@ -1497,7 +1497,7 @@ def test_an_answer_warns_at_the_share_of_its_cap(caplog, output, warned):
 
     line = (
         f"{TEST_PLACE}: the answer used {output} of max_output_tokens 1000"
-        " (share 0.75, warning share 0.75); the output count holds any"
+        f" (share {output / 1000:.2f}, warning share 0.75); the output count holds any"
         " thinking tokens"
     )
     assert _cap_warnings(caplog) == ([line] if warned else [])
@@ -1516,11 +1516,44 @@ def test_an_answer_with_no_count_or_no_cap_warns_of_nothing(caplog, output, cap)
     assert _cap_warnings(caplog) == []
 
 
-#: Whether an answer of :data:`_ANSWERS` reaches the share of a cap of 16. The
-#: output count of each vendor row holds the thinking tokens once: the Gemini
-#: answer has output 12 with its thinking 5 added, and an OpenAI-family answer
-#: has output 7 with its thinking 5 inside. A share that added the thinking
-#: count again would warn on the OpenAI-family rows too.
+#: The text of the thinking of each answer of :data:`_THINKING_ANSWERS`.
+_THINKING_TEXT = "TEXT-OF-THE-THINKING"
+
+#: Each answer of :data:`_ANSWERS`, with thinking. An Anthropic or Bedrock
+#: answer gets a thinking block and keeps its output count of 7, which holds
+#: the thinking. The other rows already report thinking 5.
+_THINKING_ANSWERS: Mapping[VendorName, dict[str, Any]] = {
+    **_ANSWERS,
+    "anthropic": {
+        **_ANSWERS["anthropic"],
+        "content": [
+            {"type": "thinking", "thinking": _THINKING_TEXT, "signature": "s"},
+            {"type": "text", "text": _ANSWER_TEXT},
+        ],
+    },
+    "bedrock": {
+        **_ANSWERS["bedrock"],
+        "output": {
+            "message": {
+                "role": "assistant",
+                "content": [
+                    {
+                        "reasoningContent": {
+                            "reasoningText": {"text": _THINKING_TEXT, "signature": "s"}
+                        }
+                    },
+                    {"text": _ANSWER_TEXT},
+                ],
+            }
+        },
+    },
+}
+
+#: Whether an answer of :data:`_THINKING_ANSWERS` reaches the share of a cap
+#: of 16. The output count of each vendor row holds the thinking tokens once.
+#: The Gemini answer has output 12, with its thinking 5 added to the
+#: candidate count 7. Each other answer has output 7 with its thinking inside.
+#: A share that added the thinking count again would warn on those rows too.
 _REACHES_THE_SHARE: Mapping[VendorName, bool] = {
     "anthropic": False,
     "bedrock": False,
@@ -1536,19 +1569,27 @@ _REACHES_THE_SHARE: Mapping[VendorName, bool] = {
 def test_the_share_counts_the_thinking_tokens_once(monkeypatch, caplog, vendor):
     """The share reads the output count that litellm reports for each vendor
     row, with the request's own ``max_output_tokens`` as the cap. The line
-    holds no text of the answer (OWASP LLM02)."""
+    holds no text of the answer or of the thinking (OWASP LLM02)."""
 
     def answer(request: httpx.Request) -> httpx.Response:
-        return httpx.Response(200, json=_ANSWERS[vendor])
+        return httpx.Response(200, json=_THINKING_ANSWERS[vendor])
 
     with caplog.at_level(logging.INFO, logger="katra.retry"):
         _call_on(monkeypatch, vendor, answer, cap=16)
 
+    answered = [
+        r.getMessage()
+        for r in caplog.records
+        if r.name == "katra.retry" and r.levelno == logging.INFO
+    ]
+    assert len(answered) == 1
+    assert "thinking" in answered[0], answered
     warnings = _cap_warnings(caplog)
-    assert len(warnings) == _REACHES_THE_SHARE[vendor], warnings
+    assert bool(warnings) is _REACHES_THE_SHARE[vendor], warnings
     for line in warnings:
         assert "the answer used 12 of max_output_tokens 16" in line
         assert _ANSWER_TEXT not in line
+        assert _THINKING_TEXT not in line
 
 
 @pytest.mark.usefixtures("supplied_transport")
