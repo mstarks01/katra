@@ -605,6 +605,18 @@ when the request states none.
 | `gpt-4.1` (ceiling 32,768) | 32,768 | 32,768 |
 | `gpt-4o` (ceiling 16,384) | 16,384 | 16,384 |
 
+`read_image` has a target of its own: 16,384 for `read_image`. Where no block
+sets its cap, `read_image` sends the lower of 16,384 and the ceiling of its
+model, on the `base` tier and on an override. An image upload reserves the cap
+of `read_image` in the token window of the account once for the first call and
+once for each schema re-ask. A small target lets the window take more uploads.
+A value that the `base` block or the block of `[nodes."read_image"]` sets
+stays as you set it.
+
+Where the cap of a tier or an override is the ceiling of its model, below the
+target, "Test access" on the Settings page warns that a large description can
+stop with `truncated` on this model. A cap that you set gives no warning.
+
 The targets hold large outputs. On case 01, `extract` used 4,292 output
 tokens for six elements, and the STRIDE critic used 28,916. Each count holds
 the reasoning tokens. A source

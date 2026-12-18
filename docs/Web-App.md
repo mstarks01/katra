@@ -519,8 +519,11 @@ other sources of the form.
 
 - **The direct upload.** `POST /workspace/readings` takes the name and the
   bytes of one image as base64. The server refuses an account whose token
-  window does not take a reading, and decodes the image at once, so a bad
-  image fails at upload. It answers `201` with the new reading ID and the
+  window does not take a reading. A reading reserves the output cap of
+  `read_image` once for each call that it can make. Where no block sets that
+  cap, it is the target of `read_image` or the ceiling of its model, the lower
+  of the two (see [Configuration](Configuration.md#sampling)). The server
+  decodes the image at once, so a bad image fails at upload. It answers `201` with the new reading ID and the
   state `unread`. The upload makes no model call, and a Remove or a form that
   you leave costs no model call. The store keeps the decoded image as an
   object, and its state, until its reading writes a row, so a restart keeps
@@ -1384,6 +1387,14 @@ and the parts of each section, and each setting names its part.
     choose another model on the Settings page.
   - A login result shows the login command of the vendor: `gcloud auth
     application-default login` or `aws sso login`.
+  - A test that works also warns about each tier or override on the vendor
+    whose model writes fewer output tokens than the target of that tier (see
+    [Configuration](Configuration.md#sampling)). The warning names the model,
+    its output ceiling, the tier or the override, and the target. It says that
+    a large description can stop with `truncated` on this model. A cap that
+    the config states gives no warning, and a model with no known ceiling
+    gives none. The route `POST /settings/vendors/<vendor>/test` puts each
+    warning in the `warnings` list of its answer.
   - The page never shows the vendor's answer, a key, a token, an account, an
     ARN or a credential path. The log holds the status code or the type of
     the error. For a login error, the log also holds the message of the login

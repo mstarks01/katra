@@ -21,6 +21,7 @@ from katra.account_model import Role, session_timeouts
 from katra.audiences import AudienceStore
 from katra.audit import Actor, AuditEntry, AuditFilter, AuditRow, emit
 from katra.authorization import caller_of, held
+from katra.binding import LowCeiling, low_ceilings
 from katra.brand import Brand, logo_icon, read_brand
 from katra.jobs import WorkStore
 from katra.secret_key import (
@@ -395,6 +396,16 @@ class DeploymentSettings:
         )
         return await check_access(vendor, cell.env, mode, client, models=models)
 
+    def low_ceilings(self, vendor: VendorName) -> tuple[LowCeiling, ...]:
+        """Each binding on ``vendor`` in the tiers that the cell holds now
+        whose model writes fewer output tokens than its target
+        (:func:`~katra.binding.low_ceilings`), or none where no tiers
+        loaded."""
+        loaded = self._cell.startup.loaded
+        if loaded is None:
+            return ()
+        return low_ceilings(loaded.sampling, loaded.config, vendor)
+
     async def page_data(self, role: Role) -> dict[str, Any]:
         """The data of the Settings page for a caller of ``role``, with the
         state of the cell and the note of each row that :meth:`warned` names.
@@ -695,7 +706,10 @@ def add_settings_routes(
         ``vendor_tests`` row of the limiter bounds the tests of one account.
         The answer holds the words, the remedy and the login command of the
         result (:func:`~webapp.settings_page.access_answer`). Where a model
-        request gave the result, the record and the words name the model."""
+        request gave the result, the record and the words name the model. A
+        test that works also warns about each binding on ``vendor`` whose
+        model writes fewer output tokens than its target, where no block
+        states its cap (:meth:`DeploymentSettings.low_ceilings`)."""
         caller = caller_of(request)
         count_or_refuse(
             request,
@@ -705,6 +719,8 @@ def add_settings_routes(
         )
         async with httpx.AsyncClient(timeout=ACCESS_TIMEOUT_SECONDS) as client:
             outcome = await settings.test_access(vendor, client)
+        works = outcome.result == "works"
+        low = settings.low_ceilings(vendor) if works else ()
         detail: dict[str, str] = {"vendor": vendor, "result": outcome.result}
         if outcome.model is not None:
             detail["model"] = outcome.model
@@ -715,7 +731,7 @@ def add_settings_routes(
             detail=detail,
         )
         emit(await access(request).tables.audit_records.audit(entry))
-        return JSONResponse(access_answer(vendor, outcome.result, outcome.model))
+        return JSONResponse(access_answer(vendor, outcome.result, outcome.model, low))
 
     @app.delete("/settings/secrets")
     async def reset_secrets(request: Request) -> Response:

@@ -482,7 +482,7 @@ class TestAServiceAccountKeyFile:
         result, sent = vertex_access(lambda _: httpx.Response(200))
 
         assert (result, sent) == ("login_refused", [])
-        assert "service account" in access_answer("vertex", result, None)["remedy"]
+        assert "service account" in access_answer("vertex", result, None, ())["remedy"]
 
 
 #: The saved settings of Amazon Bedrock in the ``iam`` mode, and an AWS key
@@ -1022,7 +1022,7 @@ def test_each_iam_call_has_its_setup_and_each_remedy(vendor):
     setup = IAM_SETUP[vendor]
     assert setup is not None
     for result in get_args(AccessResult):
-        answer = access_answer(vendor, result, None)
+        answer = access_answer(vendor, result, None, ())
         words = ACCESS_WORDS[result]
         if words.setup is not None:
             assert answer["remedy"] == getattr(setup, words.setup)
@@ -1034,7 +1034,7 @@ def test_each_credential_mode_has_its_refusals():
 
 
 def test_a_key_vendor_shows_no_login_command():
-    assert access_answer("openai", "login_refused", None)["command"] is None
+    assert access_answer("openai", "login_refused", None, ())["command"] is None
 
 
 def test_each_result_has_its_words():
@@ -1072,8 +1072,9 @@ class TestTheRoute:
         answer = post(app)
 
         assert answer.status_code == 200, answer.text
-        assert answer.json() == access_answer("openai", "offline", None)
+        assert answer.json() == access_answer("openai", "offline", None, ())
         assert answer.json()["message"].startswith("Offline mode")
+        assert answer.json()["warnings"] == []
 
     def test_it_writes_an_audit_record(self, tmp_path, monkeypatch):
         no_send(monkeypatch)
@@ -1101,6 +1102,9 @@ class TestTheRoute:
         answer = post(app)
 
         assert answer.json()["result"] == "works"
+        [warning] = answer.json()["warnings"]
+        assert f"The model {BASE_MODEL} writes at most 32768 output tokens" in warning
+        assert "the target of the base tier is 49152" in warning
         listed, *asked = sent
         assert listed.url.path == "/v1/models"
         assert f"/v1/models/{BASE_MODEL}" in [request.url.path for request in asked]
@@ -1123,7 +1127,9 @@ class TestTheRoute:
 
         answer = post(app)
 
-        assert answer.json() == access_answer("openai", "model_not_served", BASE_MODEL)
+        assert answer.json() == access_answer(
+            "openai", "model_not_served", BASE_MODEL, ()
+        )
         assert BASE_MODEL in answer.json()["message"]
         assert "Choose another model" in answer.json()["remedy"]
         [record] = [
@@ -1146,7 +1152,7 @@ class TestTheRoute:
 
         answer = post(app, "vertex")
 
-        assert answer.json() == access_answer("vertex", "login_refused", None)
+        assert answer.json() == access_answer("vertex", "login_refused", None, ())
         assert answer.json()["command"] == "gcloud auth application-default login"
         assert ACCOUNT not in answer.text
         assert TOKEN not in answer.text
@@ -1172,7 +1178,7 @@ class TestTheRoute:
         answer = post(app, "vertex")
 
         assert answer.json()["result"] == "no_settings"
-        assert answer.json() == access_answer("vertex", "no_settings", None)
+        assert answer.json() == access_answer("vertex", "no_settings", None, ())
         data = page_data(app.client.get("/settings"))
         assert (data["engine"], data["failure"]) == ("no_vendor", None)
 
@@ -1191,7 +1197,7 @@ class TestTheRoute:
 
         data = page_data(app.client.get("/settings"))
         assert (data["engine"], data["failure"] is not None) == ("failed", True)
-        assert answer.json() == access_answer("gemini", "not_saved", None)
+        assert answer.json() == access_answer("gemini", "not_saved", None, ())
 
     @pytest.mark.member
     def test_a_member_is_refused_and_sends_nothing(self, tmp_path, monkeypatch):

@@ -16,11 +16,18 @@ from typing import get_args
 import pytest
 from pydantic import ValidationError
 
-from katra.model_tiers import ModelTierConfig, TierName, TierSelection
+from katra.model_tiers import (
+    READ_IMAGE_NODE,
+    ModelTierConfig,
+    TierName,
+    TierSelection,
+    is_override_key,
+)
 from katra.sampling import (
     OFFERED_PARAMS,
     OUTPUT_TARGETS,
     SUPPORTED_VERSION,
+    TARGET_NODES,
     SamplingConfig,
     SamplingConfigError,
     SamplingParam,
@@ -29,6 +36,7 @@ from katra.sampling import (
     load_sampling,
     make_resolve_sampling,
     output_cap,
+    output_target,
     sampling_by_binding,
 )
 from tests.factories import sample_fingerprint
@@ -106,8 +114,15 @@ class TestShippedConfig:
 
 
 class TestOutputCaps:
-    def test_the_targets_name_each_tier(self):
-        assert set(OUTPUT_TARGETS) == set(get_args(TierName))
+    def test_the_targets_name_each_tier_and_only_override_keys(self):
+        assert set(get_args(TierName)) <= set(OUTPUT_TARGETS)
+        assert all(is_override_key(node) for node in TARGET_NODES)
+        assert set(OUTPUT_TARGETS) == {*get_args(TierName), *TARGET_NODES}
+
+    def test_a_node_with_no_row_takes_the_target_of_its_tier(self):
+        assert output_target("extract") == OUTPUT_TARGETS["base"]
+        assert output_target("critic/stride") == OUTPUT_TARGETS["strong"]
+        assert output_target(READ_IMAGE_NODE) == 16384
 
     @pytest.mark.parametrize(
         ("ceiling", "cap"),

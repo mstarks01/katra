@@ -22,6 +22,7 @@ variables of :data:`SETTINGS` against
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import ClassVar, Literal, TypeVar
 
@@ -34,6 +35,7 @@ from katra import (
     store_backends,
 )
 from katra.account_model import SESSION_IDLE_VAR, SESSION_LIFETIME_VAR
+from katra.binding import LowCeiling
 from katra.brand import BRAND_NAME_VAR, LOGO_ROW
 from katra.certification import certified_bindings
 from katra.config_files import refused_var
@@ -49,6 +51,7 @@ from katra.model_tiers import (
     credentials_env_var_for,
     env_vars_for,
     node_env_vars_for,
+    tier_named,
     upstreams_env_var_for,
 )
 from katra.sampling import SamplingConfig, SamplingConfigError
@@ -470,13 +473,37 @@ ACCESS_WORDS: dict[AccessResult, AccessWords] = {
 }
 
 
+#: The warning of a test that works, for each binding whose model writes
+#: fewer output tokens than the target of the binding (:class:`LowCeiling`).
+LOW_CEILING_WORDS = (
+    "The model {model} writes at most {ceiling} output tokens, and the target"
+    " of {binding} is {target}. The output limit of {binding} is {ceiling}, so a"
+    ' large description can stop with "truncated" on this model. To analyze a'
+    " large description, choose a model with a higher output limit."
+)
+
+
+def low_ceiling_warning(low: LowCeiling) -> str:
+    """The words of :data:`LOW_CEILING_WORDS` for ``low``. A tier is "the
+    <tier> tier", and an override is "the override of <node>"."""
+    tier = tier_named(low.binding)
+    binding = f"the override of {low.binding}" if tier is None else f"the {tier} tier"
+    return LOW_CEILING_WORDS.format(
+        model=low.model, ceiling=low.ceiling, binding=binding, target=low.target
+    )
+
+
 def access_answer(
-    vendor: VendorName, result: AccessResult, model: str | None
-) -> dict[str, str | None]:
+    vendor: VendorName,
+    result: AccessResult,
+    model: str | None,
+    low: Sequence[LowCeiling],
+) -> dict[str, str | None | list[str]]:
     """The answer of an access test of ``vendor`` with ``result``: its words,
     its remedy and the login command, from :data:`ACCESS_WORDS` and, where the
     words name it, the :data:`IAM_SETUP` row of the vendor. The words of
-    ``model_not_served`` name ``model``."""
+    ``model_not_served`` name ``model``. ``warnings`` holds the words of each
+    of ``low``."""
     words = ACCESS_WORDS[result]
     setup = IAM_SETUP[vendor]
     remedy = words.remedy
@@ -489,6 +516,7 @@ def access_answer(
         else words.message.replace("{model}", model),
         "remedy": remedy,
         "command": setup.command if words.command and setup is not None else None,
+        "warnings": [low_ceiling_warning(each) for each in low],
     }
 
 

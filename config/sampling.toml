@@ -45,7 +45,9 @@
 #   A tier that sets a value here sends that value. A tier that sets none sends
 #   the target of its tier (49,152 on base, 65,536 on strong), or the published
 #   output ceiling of its model where that is lower. Where the model map states
-#   no ceiling, the tier sends its target. The code holds the targets in
+#   no ceiling, the tier sends its target. read_image has a target of its own
+#   (16,384 on read_image), because an image upload reserves its cap once for
+#   each call that it can make. The code holds the targets in
 #   katra.sampling.OUTPUT_TARGETS.
 #
 #   A CAP IS A FAILURE MODE, not just a bound: a completion truncated at the

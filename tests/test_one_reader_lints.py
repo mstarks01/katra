@@ -4012,7 +4012,7 @@ ONE_READERS: dict[str, _OneReader] = {
                 "it picks the tier block for an override that has no block of"
                 " its own, and binding_of has already given it that binding"
             ),
-            ("src/katra/sampling.py", "with_output_caps"): (
+            ("src/katra/sampling.py", "output_target"): (
                 "it picks the output target of an override from the tier of its"
                 " node, and binding_of has already given it that binding"
             ),
@@ -4025,6 +4025,21 @@ ONE_READERS: dict[str, _OneReader] = {
                 " page picks one with the unsaved changes, which no loaded"
                 " config holds yet, and a browser test holds the page's"
                 " answer equal to binding_of"
+            ),
+        },
+        "",
+    ),
+    "the output target of each binding": _OneReader(
+        lambda node: (
+            isinstance(node, ast.Name)
+            and node.id == "OUTPUT_TARGETS"
+            and isinstance(node.ctx, ast.Load)
+        ),
+        ("src/katra/sampling.py", "output_target"),
+        {
+            ("src/katra/sampling.py", MODULE_OWNER): (
+                "TARGET_NODES names the keys of the table that are nodes, and"
+                " reads no target"
             ),
         },
         "",

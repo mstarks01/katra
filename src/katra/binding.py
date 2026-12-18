@@ -131,11 +131,13 @@ from katra.resilience import ResilienceConfig
 from katra.retry import CallPlace
 from katra.sampling import (
     GATE_NAMES,
+    TARGET_NODES,
     SamplingConfig,
     SamplingResolver,
     TierSampling,
     env_var_for,
     make_resolve_sampling,
+    output_target,
     sampling_by_binding,
 )
 from katra.vendors import (
@@ -389,20 +391,55 @@ def _check_output_ceiling(
 
 
 def fit_output_caps(sampling: SamplingConfig, tiers: ModelTierConfig) -> SamplingConfig:
-    """``sampling`` with the output cap of each binding of ``tiers``, from the
-    output ceiling of the binding's model (:func:`~katra.sampling.output_cap`).
+    """``sampling`` with the output cap of each binding of ``tiers``, and of
+    each node of :data:`~katra.sampling.TARGET_NODES`, from the output ceiling
+    of the model that it runs on (:func:`~katra.sampling.output_cap`).
 
     The deployment load, :func:`build_tier_adapters` and
     :meth:`NodeBinding.from_configs` each call it, so a config that no
     Deployment loaded gets the same caps. A second call gives the same config.
     """
     selections = {binding: tiers.selection_for(binding) for binding in tiers.bindings}
+    selections |= {node: selections[tiers.binding_of(node)] for node in TARGET_NODES}
     return sampling.with_output_caps(
         {
             binding: output_ceiling(selection.vendor_entry, selection.model)
             for binding, selection in selections.items()
         }
     )
+
+
+@dataclass(frozen=True)
+class LowCeiling:
+    """A binding whose model serves fewer output tokens than the target of the
+    binding, where no block states its cap: the cap is the ceiling."""
+
+    binding: Binding
+    model: str
+    ceiling: int
+    target: int
+
+
+def low_ceilings(
+    sampling: SamplingConfig, tiers: ModelTierConfig, vendor: VendorName
+) -> tuple[LowCeiling, ...]:
+    """Each binding of ``tiers`` on ``vendor`` whose cap that code chose is
+    below its :func:`~katra.sampling.output_target`, in the order of
+    :attr:`~katra.model_tiers.ModelTierConfig.bindings`. ``sampling`` holds
+    the caps of :func:`fit_output_caps`. A binding whose block states a cap
+    is not one, and an unknown ceiling gives the target, so it is not one
+    either."""
+    found = []
+    for binding in tiers.bindings:
+        selection = tiers.selection_for(binding)
+        cap = sampling.output_caps.get(binding)
+        target = output_target(binding)
+        if selection.vendor != vendor or cap is None or cap >= target:
+            continue
+        ceiling = output_ceiling(selection.vendor_entry, selection.model)
+        if ceiling is not None:
+            found.append(LowCeiling(binding, selection.model, ceiling, target))
+    return tuple(found)
 
 
 def _check_supported(
