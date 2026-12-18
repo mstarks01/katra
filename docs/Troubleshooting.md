@@ -80,6 +80,24 @@ another model for the tier. For `empty_answer` and `invalid_answer`, submit
 the analysis again. If each run fails in the same way, choose another model
 for the tier.
 
+## Test access works and warns about a low output ceiling
+
+**Symptom.** "Test access" on the Settings page says that the access works.
+Below that, a warning says that a model writes at most a number of output
+tokens, below the target of a tier or an override, and that a large
+description can stop with `truncated` on this model.
+
+**Cause.** The config states no `max_output_tokens` for that tier or
+override, so its cap is the output ceiling of its model, which is below the
+target (see [Configuration](Configuration.md#sampling)). A small description
+runs. A description with many elements can need more output than the ceiling
+allows.
+
+**Next step.** To analyze a large description, choose a model with a higher
+output limit for the tier or the override. To keep the model, do nothing: the
+warning stays while the ceiling is below the target. A cap that you set in
+**Advanced sampling** stops the warning, but it cannot go above the ceiling.
+
 ## The log warns that an answer used most of the output limit
 
 **Symptom.** The server log shows a `WARNING` line on the `katra.retry`

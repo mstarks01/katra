@@ -16,11 +16,18 @@ from typing import get_args
 import pytest
 from pydantic import ValidationError
 
-from katra.model_tiers import ModelTierConfig, TierName, TierSelection
+from katra.model_tiers import (
+    READ_IMAGE_NODE,
+    ModelTierConfig,
+    TierName,
+    TierSelection,
+    is_override_key,
+)
 from katra.sampling import (
     OFFERED_PARAMS,
     OUTPUT_TARGETS,
     SUPPORTED_VERSION,
+    TARGET_NODES,
     SamplingConfig,
     SamplingConfigError,
     SamplingParam,
@@ -29,6 +36,7 @@ from katra.sampling import (
     load_sampling,
     make_resolve_sampling,
     output_cap,
+    output_target,
     sampling_by_binding,
 )
 from tests.factories import sample_fingerprint
@@ -106,8 +114,31 @@ class TestShippedConfig:
 
 
 class TestOutputCaps:
-    def test_the_targets_name_each_tier(self):
-        assert set(OUTPUT_TARGETS) == set(get_args(TierName))
+    def test_the_targets_name_each_tier_and_each_target_node(self):
+        assert set(OUTPUT_TARGETS) == {*get_args(TierName), *TARGET_NODES}
+
+    def test_each_target_node_can_carry_an_override(self):
+        assert TARGET_NODES == (READ_IMAGE_NODE,)
+        assert all(is_override_key(node) for node in TARGET_NODES)
+
+    def test_a_target_node_takes_its_own_cap_and_a_graph_node_its_binding(
+        self, config_path
+    ):
+        config = load_sampling(config_path(config_toml()), env={})
+        capped = config.with_output_caps(
+            {"base": None, "strong": None, READ_IMAGE_NODE: None}
+        )
+        binding_of = {"extract": "base", READ_IMAGE_NODE: "base"}.__getitem__
+
+        read_image = capped.for_node(READ_IMAGE_NODE, binding_of)
+
+        assert read_image.max_output_tokens == 16384
+        assert capped.for_node("extract", binding_of).max_output_tokens == 49152
+
+    def test_a_node_with_no_row_takes_the_target_of_its_tier(self):
+        assert output_target("extract") == OUTPUT_TARGETS["base"]
+        assert output_target("critic/stride") == OUTPUT_TARGETS["strong"]
+        assert output_target(READ_IMAGE_NODE) == 16384
 
     @pytest.mark.parametrize(
         ("ceiling", "cap"),

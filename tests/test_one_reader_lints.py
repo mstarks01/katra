@@ -4012,7 +4012,7 @@ ONE_READERS: dict[str, _OneReader] = {
                 "it picks the tier block for an override that has no block of"
                 " its own, and binding_of has already given it that binding"
             ),
-            ("src/katra/sampling.py", "with_output_caps"): (
+            ("src/katra/sampling.py", "output_target"): (
                 "it picks the output target of an override from the tier of its"
                 " node, and binding_of has already given it that binding"
             ),
@@ -4027,6 +4027,26 @@ ONE_READERS: dict[str, _OneReader] = {
                 " answer equal to binding_of"
             ),
         },
+        "",
+    ),
+    "the output target of each binding": _OneReader(
+        lambda node: (
+            isinstance(node, ast.Name)
+            and node.id == "OUTPUT_TARGETS"
+            and isinstance(node.ctx, ast.Load)
+        ),
+        ("src/katra/sampling.py", "output_target"),
+        {},
+        "",
+    ),
+    "the sampling of each node": _OneReader(
+        lambda node: (
+            _calls(node, "for_binding")
+            and bool(node.args)
+            and _calls(node.args[0], "binding_of")
+        ),
+        ("src/katra/sampling.py", "for_node"),
+        {},
         "",
     ),
     "the shape of a lane name": _OneReader(

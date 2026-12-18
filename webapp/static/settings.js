@@ -721,11 +721,13 @@ function savedMode(vendor) {
 }
 
 // The words of one result of an access test: what the test found, its
-// remedy, and the command that the remedy names, in a `code` element.
+// remedy, the command that the remedy names, in a `code` element, and each
+// warning of the answer, in its own block.
 function accessWords(answer) {
   const words = [answer.text];
   if (answer.remedy) words.push(" ", answer.remedy);
   if (answer.command) words.push(" ", h("code", {}, answer.command));
+  for (const warning of answer.warnings ?? []) words.push(h("span", { class: "access-warning" }, warning));
   return words;
 }
 
@@ -751,7 +753,7 @@ function accessRow(vendor) {
       const body = await jsonOf(response);
       const words = refusalMessage(body);
       answer = response.ok && typeof body?.result === "string" && words
-        ? { result: body.result, text: words, remedy: nonEmptyText(body.remedy), command: nonEmptyText(body.command) }
+        ? { result: body.result, text: words, remedy: nonEmptyText(body.remedy), command: nonEmptyText(body.command), warnings: Array.isArray(body.warnings) ? body.warnings.filter((warning) => typeof warning === "string") : [] }
         : { result: "refused", text: words ?? UNEXPECTED_ANSWER };
     } catch {
       answer = { result: "refused", text: saveFlow.NO_APP_ANSWER };

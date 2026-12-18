@@ -45,7 +45,9 @@
 #   A tier that sets a value here sends that value. A tier that sets none sends
 #   the target of its tier (49,152 on base, 65,536 on strong), or the published
 #   output ceiling of its model where that is lower. Where the model map states
-#   no ceiling, the tier sends its target. The code holds the targets in
+#   no ceiling, the tier sends its target. read_image has a target of its own
+#   (16,384 on read_image), because an image upload reserves its cap once for
+#   each call that it can make. The code holds the targets in
 #   katra.sampling.OUTPUT_TARGETS.
 #
 #   A CAP IS A FAILURE MODE, not just a bound: a completion truncated at the
@@ -130,8 +132,9 @@ structured_output = "auto" # the best format the pair supports, falling
                            # "native" refuses a model without it; "tool"
                            # covers a model the map marks native and the
                            # provider refuses.
-# max_output_tokens unset -> the tier target, or the model's output ceiling
-#                   where that is lower (see above). Set a value to state one.
+# max_output_tokens unset -> the tier target (read_image: its own target), or
+#                   the model's output ceiling where that is lower (see
+#                   above). Set a value to state one.
 # temperature       unset -> the model's own default. Set a value to state one;
 #                   a tier that does cannot then run Claude >= 4.7, which
 #                   rejects the param, and an OpenAI reasoning family accepts
@@ -176,10 +179,10 @@ structured_output = "auto" # the best format the pair supports, falling
 # carry its own block here, under the same key: another vendor can need other
 # values. Optional, and none ships. A node with an override and no block uses
 # its tier's block above. An empty block gives the defaults of each field: a
-# max_output_tokens of the node's tier target, or the override model's output
-# ceiling where that is lower. A block for a node with no model override is a
-# load error. The re-ask follows its critic, so it uses its
-# critic's block.
+# max_output_tokens of the node's own target, or of its tier's target where
+# the node has none, or the override model's output ceiling where that is
+# lower. A block for a node with no model override is a load error. The re-ask
+# follows its critic, so it uses its critic's block.
 #
 # [nodes."critic/stride"]
 # max_output_tokens = 64000

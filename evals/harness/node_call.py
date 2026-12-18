@@ -64,7 +64,9 @@ def node_route(deployment: Deployment, graph_node: str) -> NodeRoute:
     return NodeRoute(
         binding,
         deployment.tiers.selection_for(binding),
-        deployment.sampling.for_binding(binding),
+        deployment.sampling.for_node(
+            deployment.tier_nodes[graph_node], deployment.tiers.binding_of
+        ),
     )
 
 

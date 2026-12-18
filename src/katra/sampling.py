@@ -30,9 +30,10 @@ Four things about the surface:
 * ``max_output_tokens`` is never left to the vendor, because the default
   differs by vendor: Anthropic derives a 5,120 to 8,192 cap only
   when the caller is silent. A block that sets a value keeps it. A block that
-  sets none gets :func:`output_cap`: the target of its tier in
-  :data:`OUTPUT_TARGETS`, or its model's published ceiling where that is
-  lower. An undersized cap does not truncate visibly. The completion returns
+  sets none gets :func:`output_cap`: the target of its node where
+  :data:`OUTPUT_TARGETS` has a row for it, else the target of its tier, or
+  its model's published ceiling where that is lower. An undersized cap does
+  not truncate visibly. The completion returns
   no text, the node writes no output key, and the next FunctionNode fails to
   bind. ``binding.py`` checks each binding's value against its model's
   published ceiling, which :func:`~katra.model_gate.check_supported` cannot:
@@ -75,7 +76,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
-from typing import Any, Literal, Self
+from typing import Any, Literal, Self, get_args
 
 from google.genai import types
 from pydantic import (
@@ -120,19 +121,51 @@ ReasoningEffort = Literal["low", "medium", "high"]
 #: alone and refuses a model without it. ``tool`` allows the two tool rungs.
 StructuredOutput = Literal["auto", "native", "tool"]
 
-#: The ``max_output_tokens`` of a tier whose block sets none, where its model
-#: serves that much. ``base`` holds the System Model of a large source with
-#: room to think. ``strong`` holds a whole critic ruling or lane draft, with
-#: room to think: one STRIDE critic used 28,916 output tokens, thinking
-#: included, on case 01.
-OUTPUT_TARGETS: dict[TierName, int] = {"base": 49152, "strong": 65536}
+#: Each node with an output target of its own, apart from its tier's. Each
+#: member is a key that can carry an override.
+TargetNode = Literal["read_image"]
+
+#: A key of :data:`OUTPUT_TARGETS`: a tier, or a node with a target of its own.
+OutputTargetKey = TierName | TargetNode
+
+#: The ``max_output_tokens`` of a block that sets none, where its model serves
+#: that much, by tier and by node. A node with no row takes the row of its
+#: tier. ``base`` holds the System Model of a large source with room to think.
+#: ``strong`` holds a whole critic ruling or lane draft, with room to think:
+#: one STRIDE critic used 28,916 output tokens, thinking included, on case 01.
+#: ``read_image`` holds one Reading of a diagram image. An upload reserves its
+#: cap once for the first call and once for each schema re-ask
+#: (:func:`~katra.image_requests.reserved_tokens`), so a small target lets the
+#: token window of an account take more uploads.
+OUTPUT_TARGETS: dict[OutputTargetKey, int] = {
+    "base": 49152,
+    "strong": 65536,
+    "read_image": 16384,
+}
+
+#: Each node with a row of its own in :data:`OUTPUT_TARGETS`.
+TARGET_NODES: tuple[TargetNode, ...] = get_args(TargetNode)
 
 
-def output_cap(tier: TierName, ceiling: int | None) -> int:
-    """The ``max_output_tokens`` of a binding on ``tier`` whose block sets
-    none: the tier's target, or the model's output ``ceiling`` where that is
+def output_target(binding: Binding) -> int:
+    """The target of ``binding``: its own row in :data:`OUTPUT_TARGETS`, or
+    else the row of its node's tier.
+
+    **The one reader of :data:`OUTPUT_TARGETS`.**
+    """
+    # A scan, not a lookup: a binding is any str, and the table's keys are
+    # the Literal members.
+    own = next(
+        (target for key, target in OUTPUT_TARGETS.items() if key == binding), None
+    )
+    return own if own is not None else OUTPUT_TARGETS[tier_of_node(binding)]
+
+
+def output_cap(binding: Binding, ceiling: int | None) -> int:
+    """The ``max_output_tokens`` of ``binding`` where its block sets none: its
+    :func:`output_target`, or the model's output ``ceiling`` where that is
     lower. An unknown ceiling gives the target."""
-    target = OUTPUT_TARGETS[tier]
+    target = output_target(binding)
     return target if ceiling is None else min(target, ceiling)
 
 
@@ -367,7 +400,8 @@ class SamplingConfig(BaseModel):
     #: override and no entry here uses its tier's block.
     nodes: dict[str, TierSampling] = Field(default_factory=dict)
     #: Binding -> its :func:`output_cap`, for each binding whose block sets no
-    #: ``max_output_tokens``. :meth:`for_binding` gives it, and
+    #: ``max_output_tokens``, and for each node of :data:`TARGET_NODES` whose
+    #: block sets none. :meth:`for_binding` gives it, and
     #: :meth:`with_output_caps` writes it.
     output_caps: dict[Binding, int] = Field(default_factory=dict)
 
@@ -432,6 +466,17 @@ class SamplingConfig(BaseModel):
             return block
         return block.model_copy(update={"max_output_tokens": cap})
 
+    def for_node(self, node: str, binding_of: Callable[[str], Binding]) -> TierSampling:
+        """The resolved sampling params of one node: the block of the binding
+        that ``binding_of`` gives, with the cap of the node itself where it is
+        a node of :data:`TARGET_NODES`.
+
+        **The one reader of the sampling of a node.**
+        """
+        if node in TARGET_NODES:
+            return self.for_binding(node)
+        return self.for_binding(binding_of(node))
+
     def _block_of(self, binding: Binding) -> TierSampling:
         """The block of ``binding`` as the file and the overrides set it."""
         tier = self.tier_block_of(binding)
@@ -440,10 +485,10 @@ class SamplingConfig(BaseModel):
     def with_output_caps(self, ceilings: Mapping[Binding, int | None]) -> Self:
         """This config, with the :func:`output_cap` of each binding in
         ``ceilings`` whose block sets no ``max_output_tokens``. ``ceilings``
-        maps a binding to its model's output ceiling, or to ``None`` where the
-        ceiling is unknown. An override takes the target of its node's tier."""
+        maps a binding, or a node of :data:`TARGET_NODES`, to its model's
+        output ceiling, or to ``None`` where the ceiling is unknown."""
         caps = {
-            binding: output_cap(tier_named(binding) or tier_of_node(binding), ceiling)
+            binding: output_cap(binding, ceiling)
             for binding, ceiling in ceilings.items()
             if self._block_of(binding).max_output_tokens is None
         }
@@ -481,7 +526,7 @@ def make_resolve_sampling(
     """
 
     def resolve_sampling(node: str) -> TierSampling:
-        return config.for_binding(binding_of(node))
+        return config.for_node(node, binding_of)
 
     return resolve_sampling
 

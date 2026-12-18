@@ -1922,6 +1922,37 @@ def test_the_access_test_shows_its_result_beside_its_button(browser, tmp_path, w
 
 
 @pytest.mark.parametrize("width", [1280, 390])
+def test_an_access_test_that_works_shows_each_low_ceiling_warning(
+    browser, tmp_path, width, monkeypatch, supplied_transport
+):
+    """A test that works on a vendor whose model writes fewer output tokens
+    than the target of its tier shows the warning of the route below the
+    result. A stub answers each request with ``200``, so no request leaves."""
+    import httpx
+
+    from tests.test_settings_env import hand_written, settings_app
+
+    async def works(client, request, **kwargs):
+        return httpx.Response(200)
+
+    monkeypatch.setattr(httpx.AsyncClient, "send", works)
+    app, _ = settings_app(tmp_path, hand_written())
+    for url in serve(app):
+        page, errors = opened(browser, url + "/settings")
+        page.set_viewport_size({"width": width, "height": 900})
+        page.locator("#test-openai").click()
+        warning = page.locator("#test-result-openai .access-warning")
+        warning.wait_for()
+        said = warning.inner_text()
+        state = page.locator("#test-result-openai").get_attribute("data-result")
+        page.close()
+    assert errors == [], f"the settings page raised: {errors}"
+    assert state == "works"
+    assert said.startswith("The model gpt-4.1-mini writes at most 32768 output")
+    assert "the target of the base tier is 49152" in said
+
+
+@pytest.mark.parametrize("width", [1280, 390])
 def test_the_vertex_access_test_shows_the_login_command(
     browser, tmp_path, width, monkeypatch, supplied_transport
 ):
@@ -1949,7 +1980,7 @@ def test_the_vertex_access_test_shows_the_login_command(
         state = result.get_attribute("data-result")
         command = result.locator("code").inner_text()
         page.close()
-    answer = access_answer("vertex", "no_login", None)
+    answer = access_answer("vertex", "no_login", None, ())
     assert errors == [], f"the settings page raised: {errors}"
     assert state == "no_login"
     assert said == f"{answer['message']} {answer['remedy']} {answer['command']}"

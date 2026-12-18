@@ -11,12 +11,14 @@ from __future__ import annotations
 import re
 import tomllib
 from pathlib import Path
+from typing import get_args
 
 import pytest
 from fastapi.testclient import TestClient
 
 from katra import graph
 from katra.api import create_app
+from katra.binding import LowCeiling, low_ceilings
 from katra.budgets import widest_llm_calls
 from katra.certification import MANIFEST_VERSION
 from katra.compact import (
@@ -41,6 +43,9 @@ from katra.errors import ConfigError
 from katra.framework_config import CARRIED_VAR, FrameworkConfigError
 from katra.frameworks import PACKAGES, reads_capabilities
 from katra.graph import FrameworkNodes
+from katra.image_reading import ImageModel, reading_tokens
+from katra.image_requests import reserved_tokens
+from katra.images import LARGEST_SENT
 from katra.ladder import OUTPUT_TOOL_NAME
 from katra.model_gate import (
     ModelGateError,
@@ -48,8 +53,8 @@ from katra.model_gate import (
     output_ceiling,
 )
 from katra.model_tiers import SUPPORTED_VERSION as TIERS_SUPPORTED_VERSION
-from katra.model_tiers import ModelConfigError
-from katra.sampling import OUTPUT_TARGETS
+from katra.model_tiers import ModelConfigError, TierName
+from katra.sampling import output_target
 from katra.system_model import EmittedSystemModel
 from katra.vendors import VENDORS, ProviderAuthError, VendorName, vendor_for
 from tests.factories import (
@@ -62,6 +67,8 @@ from tests.factories import (
     secret_env,
     translator_of,
 )
+from webapp import cell
+from webapp.settings_page import low_ceiling_warning
 
 # This install's one package's critic nodes. Named per framework, because two
 # packages each bring their own critic and its bounded re-ask.
@@ -976,9 +983,91 @@ def test_a_silent_cap_is_the_tier_target_bounded_by_the_ceiling(vendor, model):
 
     deployment = Deployment.from_env(env=_tiers_env(vendor, model))
 
-    for tier, target in OUTPUT_TARGETS.items():
+    for tier in get_args(TierName):
         cap = deployment.sampling.for_binding(tier).max_output_tokens
-        assert cap == min(target, ceiling)
+        assert cap == min(output_target(tier), ceiling)
+
+
+@pytest.mark.parametrize(
+    ("vendor", "model"),
+    [(vendor, model) for vendor, pair in _CEILING_MODELS.items() for model in pair],
+)
+def test_a_tier_below_its_target_is_a_low_ceiling(vendor, model):
+    """Each tier whose model serves less than the tier's target is a
+    :class:`LowCeiling` on its vendor, and on no other vendor."""
+    ceiling = output_ceiling(vendor_for(vendor), model)
+    deployment = Deployment.from_env(env=_tiers_env(vendor, model))
+    expected = tuple(
+        LowCeiling(tier, model, ceiling, output_target(tier))
+        for tier in get_args(TierName)
+        if ceiling < output_target(tier)
+    )
+
+    found = low_ceilings(deployment.sampling, deployment.tiers, vendor)
+    other = next(name for name in VENDORS if name != vendor)
+
+    assert found == expected
+    assert low_ceilings(deployment.sampling, deployment.tiers, other) == ()
+
+
+def test_each_vendor_row_has_a_low_ceiling_case():
+    lows = {
+        vendor: output_ceiling(vendor_for(vendor), below) < output_target("strong")
+        for vendor, (below, _) in _CEILING_MODELS.items()
+    }
+    assert all(lows.values()), lows
+
+
+def test_a_ceiling_of_8192_warns_on_both_tiers_with_its_numbers():
+    model = "meta.llama3-8b-instruct-v1:0"
+    deployment = Deployment.from_env(env=_tiers_env("bedrock", model))
+
+    found = low_ceilings(deployment.sampling, deployment.tiers, "bedrock")
+
+    assert found == (
+        LowCeiling("base", model, 8192, 49152),
+        LowCeiling("strong", model, 8192, 65536),
+    )
+    assert low_ceiling_warning(found[0]) == (
+        f"The model {model} writes at most 8192 output tokens, and the target of"
+        " the base tier is 49152. The output limit of the base tier is 8192, so a"
+        ' large description can stop with "truncated" on this model. To analyze'
+        " a large description, choose a model with a higher output limit."
+    )
+
+
+def test_an_unknown_ceiling_is_no_low_ceiling():
+    deployment = Deployment.from_env(env=_tiers_env("openrouter", "openrouter/auto"))
+
+    assert low_ceilings(deployment.sampling, deployment.tiers, "openrouter") == ()
+
+
+def test_a_stated_cap_is_no_low_ceiling():
+    model = "meta.llama3-8b-instruct-v1:0"
+    env = _tiers_env("bedrock", model) | {
+        "KATRA_SAMPLING_BASE_MAX_OUTPUT_TOKENS": "8192"
+    }
+    deployment = Deployment.from_env(env=env)
+
+    found = low_ceilings(deployment.sampling, deployment.tiers, "bedrock")
+
+    assert found == (LowCeiling("strong", model, 8192, 65536),)
+
+
+def test_an_override_below_its_target_names_the_override():
+    env = VERTEX_ENV | {
+        "KATRA_MODEL_NODE_CRITIC_STRIDE_VENDOR": "openai",
+        "KATRA_MODEL_NODE_CRITIC_STRIDE_MODEL": "gpt-4o",
+    }
+    env |= declared_env("openai", vendor_for("openai").credential_modes[0])
+    deployment = Deployment.from_env(env=env)
+
+    [found] = low_ceilings(deployment.sampling, deployment.tiers, "openai")
+
+    assert found == LowCeiling("critic/stride", "gpt-4o", 16384, 65536)
+    assert "the target of the override of critic/stride is 65536" in (
+        low_ceiling_warning(found)
+    )
 
 
 def test_an_unknown_ceiling_gives_the_tier_target():
@@ -988,8 +1077,8 @@ def test_an_unknown_ceiling_gives_the_tier_target():
 
     sampling = Deployment.from_env(env=env).sampling
 
-    for tier, target in OUTPUT_TARGETS.items():
-        assert sampling.for_binding(tier).max_output_tokens == target
+    for tier in get_args(TierName):
+        assert sampling.for_binding(tier).max_output_tokens == output_target(tier)
 
 
 def test_an_override_takes_its_own_model_ceiling():
@@ -1050,6 +1139,50 @@ def test_a_value_exactly_at_the_ceiling_still_builds():
     pipeline = Deployment.from_env(env=env).pipeline(DEFAULT_FRAMEWORKS)
 
     assert pipeline.tier_sampling["strong"].max_output_tokens == 65535
+
+
+def _image_reader(monkeypatch, env):
+    """The model that ``read_image`` runs on in the Deployment of ``env``, as
+    the web app builds it."""
+    monkeypatch.setattr(cell, "DECODER", Path(__file__))
+    reader = cell.image_upload(Deployment.from_env(env=env))
+    assert isinstance(reader, ImageModel), reader
+    return reader
+
+
+@pytest.mark.parametrize(
+    ("env", "cap"),
+    [
+        (_tiers_env("vertex", "gemini-3.8-flash") | VERTEX_ENV, 16384),
+        (_tiers_env("openai", "gpt-4-turbo"), 4096),
+        (
+            VERTEX_ENV
+            | {
+                "KATRA_MODEL_NODE_READ_IMAGE_VENDOR": "vertex",
+                "KATRA_MODEL_NODE_READ_IMAGE_MODEL": "gemini-3.8-flash",
+            },
+            16384,
+        ),
+    ],
+    ids=["shared-base", "ceiling-below-target", "override"],
+)
+def test_read_image_takes_its_own_target_bounded_by_the_ceiling(monkeypatch, env, cap):
+    """``read_image`` with no stated cap reserves at its own target, or at the
+    ceiling of its model where that is lower."""
+    reader = _image_reader(monkeypatch, env)
+
+    assert reader.sampling.max_output_tokens == cap
+    assert reading_tokens(reader, LARGEST_SENT) == reserved_tokens(
+        reader.selection.vendor, cap, LARGEST_SENT
+    )
+
+
+def test_a_stated_cap_of_read_image_stays_as_written(monkeypatch):
+    env = VERTEX_ENV | {"KATRA_SAMPLING_BASE_MAX_OUTPUT_TOKENS": "40000"}
+
+    reader = _image_reader(monkeypatch, env)
+
+    assert reader.sampling.max_output_tokens == 40000
 
 
 def test_the_emulated_fixture_still_emulates():

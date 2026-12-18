@@ -131,11 +131,13 @@ from katra.resilience import ResilienceConfig
 from katra.retry import CallPlace
 from katra.sampling import (
     GATE_NAMES,
+    TARGET_NODES,
     SamplingConfig,
     SamplingResolver,
     TierSampling,
     env_var_for,
     make_resolve_sampling,
+    output_target,
     sampling_by_binding,
 )
 from katra.vendors import (
@@ -389,20 +391,53 @@ def _check_output_ceiling(
 
 
 def fit_output_caps(sampling: SamplingConfig, tiers: ModelTierConfig) -> SamplingConfig:
-    """``sampling`` with the output cap of each binding of ``tiers``, from the
-    output ceiling of the binding's model (:func:`~katra.sampling.output_cap`).
+    """``sampling`` with the output cap of each binding of ``tiers``, and of
+    each node of :data:`~katra.sampling.TARGET_NODES`, from the output ceiling
+    of the model that it runs on (:func:`~katra.sampling.output_cap`).
 
     The deployment load, :func:`build_tier_adapters` and
     :meth:`NodeBinding.from_configs` each call it, so a config that no
     Deployment loaded gets the same caps. A second call gives the same config.
     """
     selections = {binding: tiers.selection_for(binding) for binding in tiers.bindings}
+    selections |= {node: selections[tiers.binding_of(node)] for node in TARGET_NODES}
     return sampling.with_output_caps(
         {
             binding: output_ceiling(selection.vendor_entry, selection.model)
             for binding, selection in selections.items()
         }
     )
+
+
+@dataclass(frozen=True)
+class LowCeiling:
+    """A binding whose model serves fewer output tokens than the target of the
+    binding, where no block states its cap: the cap is the ceiling."""
+
+    binding: Binding
+    model: str
+    ceiling: int
+    target: int
+
+
+def low_ceilings(
+    sampling: SamplingConfig, tiers: ModelTierConfig, vendor: VendorName
+) -> tuple[LowCeiling, ...]:
+    """Each binding of ``tiers`` on ``vendor`` whose cap that code chose is
+    below its :func:`~katra.sampling.output_target`, in the order of
+    :attr:`~katra.model_tiers.ModelTierConfig.bindings`. ``sampling`` holds
+    the caps of :func:`fit_output_caps`, which read each ceiling through
+    :func:`~katra.model_gate.output_ceiling`. A cap below the target is the
+    ceiling of the model. A binding whose block states a cap is not one, and
+    an unknown ceiling gives the target, so it is not one either."""
+    found = []
+    for binding in tiers.bindings_on(vendor):
+        cap = sampling.output_caps.get(binding)
+        target = output_target(binding)
+        if cap is not None and cap < target:
+            model = tiers.selection_for(binding).model
+            found.append(LowCeiling(binding, model, cap, target))
+    return tuple(found)
 
 
 def _check_supported(
@@ -544,12 +579,14 @@ def build_tier_adapters(
     # build order does not vary with how a config file happens to list its
     # nodes. Which bindings a node runs on comes from the config.
     sampling = fit_output_caps(sampling, tiers)
+    image_sampling = sampling.for_node(READ_IMAGE_NODE, tiers.binding_of)
     return {
         binding: _adapter(
             binding,
             tiers.selection_for(binding),
             sampling.for_binding(binding),
             _sampling_source(binding, sampling),
+            image_sampling=image_sampling,
             tiers=tiers,
             resilience=resilience,
             env=env,
@@ -583,6 +620,7 @@ def build_adapter(
         selection,
         tier_sampling,
         sampling_source,
+        image_sampling=None,
         tiers=tiers,
         resilience=resilience,
         env=env,
@@ -648,13 +686,17 @@ def _adapter(
     tier_sampling: TierSampling,
     sampling_source: str,
     *,
+    image_sampling: TierSampling | None,
     tiers: ModelTierConfig,
     resilience: ResilienceConfig,
     env: Mapping[str, str],
     layers: _Layers,
     policy: Any,
 ) -> ExecutedLlm:
-    """One binding's adapter: every build-time check, then the rungs."""
+    """One binding's adapter: every build-time check, then the rungs.
+    ``image_sampling`` is the sampling of ``read_image``, for the
+    image-request check of its binding, or ``None`` for an adapter that no
+    node runs on."""
     vendor = selection.vendor_entry
     source = binding_source(binding)
 
@@ -690,10 +732,12 @@ def _adapter(
         resilience=resilience,
         env=env,
     )
-    if binding == tiers.binding_of(READ_IMAGE_NODE) and reads_images(
-        vendor, selection.model
+    if (
+        image_sampling is not None
+        and binding == tiers.binding_of(READ_IMAGE_NODE)
+        and reads_images(vendor, selection.model)
     ):
-        _check_image_request(build, selection, tier_sampling, binding)
+        _check_image_request(build, selection, image_sampling, binding)
     # The tier's configuration — the credential, the seed, the reasoning
     # effort, the request timeout — stays on the translator, which is the
     # provider side of the seam. What crosses is one call's own request.

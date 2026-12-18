@@ -641,11 +641,7 @@ class ModelTierConfig(BaseModel):
             allowed = vendor_for(vendor).credential_modes
             if len(allowed) > 1:
                 names = ", ".join(sorted(m.value for m in allowed))
-                bindings = ", ".join(
-                    binding
-                    for binding in self.bindings
-                    if self.selection_for(binding).vendor == vendor
-                )
+                bindings = ", ".join(self.bindings_on(vendor))
                 problems.append(
                     f"vendor {vendor!r} (selected by: {bindings}) allows more"
                     f" than one credential mode ({names}); declare the one this"
@@ -901,6 +897,15 @@ class ModelTierConfig(BaseModel):
         return (
             *(tier for tier in TIER_NAMES if tier in self.bound_tiers),
             *sorted(self.nodes),
+        )
+
+    def bindings_on(self, vendor: VendorName) -> tuple[Binding, ...]:
+        """Each binding of :attr:`bindings` whose selection is on ``vendor``,
+        in the same order."""
+        return tuple(
+            binding
+            for binding in self.bindings
+            if self.selection_for(binding).vendor == vendor
         )
 
     def selection_for(self, binding: Binding) -> TierSelection:
