@@ -2656,11 +2656,6 @@ def test_the_model_nodes_of_a_mode_are_the_model_nodes_of_its_graph(mode, assert
             resolve_model=resolve,
         )
         answered = set()
-    workflow = pipeline.workflow.graph
-    assert workflow is not None
-    built = {node.name for node in workflow.nodes}
-
-    assert (
-        modes.model_nodes(mode, deployment, frameworks)
-        == (built & tier_node_by_graph_node(frameworks).keys()) - answered
+    assert modes.model_nodes(mode, deployment, frameworks) == (
+        set(pipeline.node_sampling) - answered
     )

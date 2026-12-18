@@ -62,7 +62,7 @@ from __future__ import annotations
 
 import json
 import math
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal, get_args
@@ -357,8 +357,7 @@ def _normalised(value: object) -> object:
 class Borrowed:
     """One lender's repriced counts, and what it did not share with this run."""
 
-    #: ``None`` exactly when :attr:`unheld` names a node.
-    amount_usd: float | None
+    amount_usd: float
     source: str
     differs: tuple[str, ...] = ()
     #: ``(named, lender)`` when this run names a different number of cases
@@ -367,9 +366,16 @@ class Borrowed:
     #: mean thirteen times over, and a lender that ran thirteen lends one case
     #: a thirteenth.
     scaled: tuple[int, int] | None = None
-    #: Each node that this run sends to a model and that the lender holds no
-    #: count for, as :func:`_held` reads the lender.
-    unheld: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class Unheld:
+    """A lender that holds no count for some node that this run sends to a
+    model, as :func:`_held` reads the lender."""
+
+    source: str
+    differs: tuple[str, ...]
+    nodes: tuple[str, ...]
 
 
 def _recorded_prices(manifest: dict[str, Any]) -> dict[str, UnitPrices]:
@@ -461,7 +467,9 @@ def estimate(
     is a ``recorded`` number; any other Baseline lends its token counts for
     those nodes, repriced with this run's models, for an ``estimated`` one. A
     node that the lender holds no count for makes the estimate ``unpriced``,
-    and a line names each such node.
+    and a line names each such node. The identity names no mode, so a
+    ``recorded`` match also needs each sweep of the Baseline to hold a count
+    for each node of this run and usage for no other node.
 
     ``cases`` is how many cases this run names. A lender's counts are a whole
     sweep's over however many cases it ran, so a run that names a different
@@ -473,8 +481,9 @@ def estimate(
     """
     baselines = _merged_baselines(root)
     lines: list[str] = []
-    for _, manifest in baselines:
-        if manifest.get("identity") == identity:
+    for directory, manifest in baselines:
+        exact = manifest.get("identity") == identity
+        if exact and _ran_these_nodes(directory, manifest, node_tiers.keys()):
             actual = _recorded_actual(manifest)
             if actual is not None:
                 lines.append(
@@ -518,11 +527,11 @@ def estimate(
         f"the closest Baseline is not this configuration: {borrowed.source} {reason}"
         for reason in borrowed.differs
     ]
-    if borrowed.amount_usd is None:
+    if isinstance(borrowed, Unheld):
         lines += [
             f"this run sends {node} to a model, and {borrowed.source} holds no"
             " count for it, so no amount can be stated"
-            for node in borrowed.unheld
+            for node in borrowed.nodes
         ]
         return Estimate(label="unpriced", amount_usd=None, lines=tuple(lines))
     lines.append(
@@ -556,7 +565,7 @@ def _borrow(
     node_routes: Mapping[str, str],
     identity: dict[str, Any],
     cases: int | None,
-) -> Borrowed | None:
+) -> Borrowed | Unheld | None:
     """The most comparable Baseline's recorded token counts, at this run's prices.
 
     **The counts are borrowed, not the total.** Each of the lender's nodes
@@ -581,9 +590,10 @@ def _borrow(
     sample and ``TUNING.md`` records what single-run numbers cost this
     project before.
 
-    **A node this run fires that the lender holds no count for ends the
-    borrowing.** The lender that ranks first states no amount, and names each
-    such node; a second Baseline does not lend the missing count.
+    **A lender lends only when it holds a count for each node this run
+    fires.** A lender that does not is passed over whole, so two Baselines
+    never lend one figure. Where no lender holds each node, the first lender
+    in the ranking comes back as :class:`Unheld`, to name the nodes.
     """
     ranked = sorted(
         baselines,
@@ -592,12 +602,14 @@ def _borrow(
             str(pair[1].get("name")),
         ),
     )
+    first_unheld: Unheld | None = None
     for directory, manifest in ranked:
         priced = []
         lender_cases = 0
         source = str(manifest.get("name"))
         lender = manifest.get("identity", {})
         differs = _differences(identity, lender)
+        unheld: list[str] = []
         for entry in manifest.get("sweeps", []):
             artifact = _lender_artifact(directory, str(entry.get("artifact", "")))
             if artifact is None:
@@ -606,11 +618,14 @@ def _borrow(
                 set(node_routes) - _held(artifact, lender.get("frameworks", []))
             )
             if unheld:
-                return Borrowed(None, source, differs, unheld=tuple(unheld))
+                break
             repriced = _reprice(artifact, node_routes)
             if repriced is not None:
                 amount, lender_cases = repriced
                 priced.append(amount)
+        if unheld:
+            first_unheld = first_unheld or Unheld(source, differs, tuple(unheld))
+            continue
         average = mean(priced)
         if average is not None:
             scaled = None
@@ -625,7 +640,7 @@ def _borrow(
             return Borrowed(
                 amount_usd=average, source=source, differs=differs, scaled=scaled
             )
-    return None
+    return first_unheld
 
 
 def _lender_artifact(directory: Path, artifact_name: str) -> EvalArtifact | None:
@@ -645,6 +660,22 @@ def _lender_artifact(directory: Path, artifact_name: str) -> EvalArtifact | None
         return load_artifact(resolved)
     except RESOLVE_ERRORS:
         return None
+
+
+def _ran_these_nodes(
+    directory: Path, manifest: dict[str, Any], fired: Collection[str]
+) -> bool:
+    """Whether each sweep of a Baseline holds a count for each node of
+    ``fired``, and recorded usage for no other node."""
+    frameworks = manifest.get("identity", {}).get("frameworks", [])
+    for entry in manifest.get("sweeps", []):
+        artifact = _lender_artifact(directory, str(entry.get("artifact", "")))
+        if artifact is None:
+            return False
+        unheld = set(fired) - _held(artifact, frameworks)
+        if unheld or not set(baseline.usage_of(artifact)) <= set(fired):
+            return False
+    return True
 
 
 def _held(artifact: EvalArtifact, frameworks: Sequence[str]) -> frozenset[str]:

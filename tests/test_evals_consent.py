@@ -229,6 +229,36 @@ class TestTheNodesThisRunFires:
             in estimate.lines[-1]
         )
 
+    def test_a_lender_that_lacks_a_node_gives_way_to_one_that_holds_each(
+        self, tmp_path, priced
+    ):
+        merged(
+            tmp_path,
+            "closer",
+            LENDER,
+            actual=0.60,
+            usage={"critic": EVEN_USAGE["critic"]},
+            mode="analysis",
+        )
+        merged(tmp_path, "farther", {**LENDER, "corpus_digest": "f" * 64}, actual=0.60)
+
+        estimate = consent.estimate(IDENTITY, ROUTES, TIER_NODES, tmp_path)
+
+        assert estimate.label == "estimated"
+        assert "borrowed from farther" in " ".join(estimate.lines)
+
+    def test_an_exact_match_that_ran_other_nodes_is_not_a_recorded_number(
+        self, tmp_path, priced
+    ):
+        """The identity names no mode, so a Baseline of the same identity
+        whose sweeps ran a node that this run does not fire records another
+        run's cost."""
+        merged(tmp_path, "one", IDENTITY, actual=0.60)
+
+        estimate = consent.estimate(IDENTITY, ROUTES, {"extract": "base"}, tmp_path)
+
+        assert estimate.label == "estimated"
+
     def test_a_node_of_the_lender_graph_that_never_fired_counts_zero(
         self, tmp_path, priced
     ):
