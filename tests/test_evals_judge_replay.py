@@ -30,7 +30,7 @@ from katra.claim_identity import report_rows
 from katra.model_tiers import TierSelection, charges_env_var_for
 from katra.offline import OFFLINE_ENV
 from katra.report import TokenUsage
-from katra.sampling import load_sampling
+from katra.sampling import OUTPUT_TARGETS, load_sampling
 from tests.eval_factories import sweep_document, write_report_sweep
 
 CASE = "01-payments-checkout"
@@ -431,10 +431,14 @@ def test_a_judge_through_an_aggregator_is_read_by_its_slug(
 
 def test_the_judge_samples_as_the_strong_block_does():
     """The judge's sampling holds the values of the ``strong`` block of the
-    shipped sampling file: the judgement tier."""
+    shipped sampling file, the judgement tier, and states its own cap."""
     shipped = load_sampling(REPO_ROOT / "config" / "sampling.toml", env={})
+    judge = judge_replay.JUDGE_SAMPLING
 
-    assert judge_replay.JUDGE_SAMPLING == shipped.for_tier("strong")
+    assert judge.max_output_tokens == OUTPUT_TARGETS["strong"]
+    assert judge.model_copy(update={"max_output_tokens": None}) == shipped.for_tier(
+        "strong"
+    )
 
 
 @pytest.mark.parametrize(

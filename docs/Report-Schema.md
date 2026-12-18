@@ -1193,7 +1193,7 @@ class TokenUsage:
 ```
 
 - **`sampling`** lists the decoding parameters each binding actually used, once
-  per binding: `{"base": {"temperature": null, "max_output_tokens": 16384, ...},
+  per binding: `{"base": {"temperature": null, "max_output_tokens": 49152, ...},
   "strong": {...}}`. A deployment with an override also lists the override's
   key, such as `"critic/stride"`. A parameter left to the model's default shows as `null`,
   which is what the shipped `temperature` looks like here. Values are whatever the param resolves

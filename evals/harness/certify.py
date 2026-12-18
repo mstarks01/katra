@@ -337,17 +337,22 @@ def _wanted_values(sampling: SamplingConfig) -> dict[tuple[str, str], str]:
     """The ``(section, file key) -> serialized value`` a promotion means to write.
 
     A section is a block's header as the file spells it: ``tiers.<tier>`` or
-    ``nodes."<node>"``.
+    ``nodes."<node>"``. The ``max_output_tokens`` of a binding in
+    ``output_caps`` is not written: its block set none, and the file leaves it
+    to the same rule.
     """
-    blocks = {
-        **{f"tiers.{tier}": block for tier, block in sampling.tiers.items()},
-        **{f'nodes."{node}"': block for node, block in sampling.nodes.items()},
+    blocks: dict[tuple[str, Binding], TierSampling] = {
+        **{(f"tiers.{tier}", tier): block for tier, block in sampling.tiers.items()},
+        **{(f'nodes."{node}"', node): block for node, block in sampling.nodes.items()},
     }
     wanted: dict[tuple[str, str], str] = {}
-    for section, block in blocks.items():
+    for (section, binding), block in blocks.items():
+        capped = binding in sampling.output_caps
         for param, value in block.model_dump().items():
-            if value is not None and param not in _NOT_PROMOTABLE:
-                wanted[(section, param)] = _file_value(param, value)
+            code_chose = param == "max_output_tokens" and capped
+            if value is None or param in _NOT_PROMOTABLE or code_chose:
+                continue
+            wanted[(section, param)] = _file_value(param, value)
     return wanted
 
 

@@ -80,7 +80,7 @@ from katra.basis import (
 from katra.basis import (
     Coverage as BasisCoverage,
 )
-from katra.binding import build_tier_adapters, make_resolve_model
+from katra.binding import build_tier_adapters, fit_output_caps, make_resolve_model
 from katra.claims import (
     Claim,
     FrameworkName,
@@ -1406,7 +1406,9 @@ def build_eval_pipeline(
             " deployment builds no pass that makes one"
         )
     if sampling is not None:
-        deployment = replace(deployment, sampling=sampling)
+        deployment = replace(
+            deployment, sampling=fit_output_caps(sampling, deployment.tiers)
+        )
     return deployment.pipeline(frameworks, entry=entry, resolve_model=resolve_model)
 
 

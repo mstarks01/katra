@@ -438,12 +438,13 @@ class TestASamplingValueTheModelRefuses:
             ),
             pytest.param(
                 {
+                    "sampling.strong.max_output_tokens": "64000",
                     "nodes.critic/stride.vendor": "openai",
                     "nodes.critic/stride.model": "gpt-4o-2024-08-06",
                 },
                 "nodes.critic/stride.model",
                 "serves at most 16384 output tokens",
-                id="an override model under its tier's output limit",
+                id="an override model under its tier's stated output limit",
             ),
         ],
     )

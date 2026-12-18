@@ -168,9 +168,13 @@ def _promote_setup(tmp_path):
 
 def test_promote_reprints_values_in_place_and_writes_the_manifest(tmp_path):
     sampling_copy, manifest_copy = _promote_setup(tmp_path)
-    winner = load_sampling(SAMPLING_PATH, env={})
     # A param the file pins, since those are the only ones promotion may
     # rewrite: an unset one raises rather than being quietly uncommented.
+    pinned = SAMPLING_PATH.read_text(encoding="utf-8").replace(
+        "[tiers.base]\n", "[tiers.base]\nmax_output_tokens = 16384 # a stated cap\n"
+    )
+    sampling_copy.write_text(pinned, encoding="utf-8")
+    winner = load_sampling(sampling_copy, env={})
     roomier = winner.for_tier("base").model_copy(update={"max_output_tokens": 12288})
     winner = winner.model_copy(update={"tiers": {**winner.tiers, "base": roomier}})
 
@@ -186,13 +190,76 @@ def test_promote_reprints_values_in_place_and_writes_the_manifest(tmp_path):
     assert "max_output_tokens = 12288" in rewritten
     # The rewritten line keeps its own comment — the file's whole value is its
     # record, and the edited line is where losing one would matter most.
-    assert "pinned: silence means a vendor-derived cap" in rewritten
+    assert "# a stated cap" in rewritten
     assert "# top_p" in rewritten  # unset lines untouched
     # The manifest reloads and its fingerprints are single-sourced from `winner`.
     reloaded = load_manifest(manifest_copy)
     assert reloaded.blessed_for("base") == manifest.blessed_for("base")
     assert reloaded.blessed_for("base")
     assert reloaded.blessed_for("strong")
+
+
+def test_a_cap_that_code_chose_stays_out_of_the_file(tmp_path):
+    """A sweep on the shipped file ran on the cap that code chose for its
+    model, and the file leaves the cap to that same rule."""
+    sampling_copy, manifest_copy = _promote_setup(tmp_path)
+    winner = load_sampling(SAMPLING_PATH, env={}).with_output_caps(
+        {"base": None, "strong": 32768}
+    )
+
+    promote(
+        winner,
+        keys(base="vertex_ai/build-001", strong="vertex_ai/build-001"),
+        build=build_identity(),
+        sampling_path=sampling_copy,
+        manifest_path=manifest_copy,
+    )
+
+    rewritten = load_sampling(sampling_copy, env={})
+    assert rewritten.for_tier("base").max_output_tokens is None
+    assert rewritten.for_tier("strong").max_output_tokens is None
+    assert load_manifest(manifest_copy).blessed_for("strong")
+
+
+def test_a_stated_cap_equal_to_the_rule_is_re_pinned(tmp_path):
+    """A block that states a cap is the operator's, whatever its value."""
+    sampling_copy, manifest_copy = _promote_setup(tmp_path)
+    pinned = SAMPLING_PATH.read_text(encoding="utf-8").replace(
+        "[tiers.base]\n", "[tiers.base]\nmax_output_tokens = 16384\n"
+    )
+    sampling_copy.write_text(pinned, encoding="utf-8")
+    measured = load_sampling(
+        sampling_copy, env={"KATRA_SAMPLING_BASE_MAX_OUTPUT_TOKENS": "49152"}
+    ).with_output_caps({"base": None, "strong": None})
+
+    promote(
+        measured,
+        keys(base="vertex_ai/build-001"),
+        build=build_identity(),
+        sampling_path=sampling_copy,
+        manifest_path=manifest_copy,
+    )
+
+    assert (
+        load_sampling(sampling_copy, env={}).for_tier("base").max_output_tokens == 49152
+    )
+
+
+def test_a_cap_that_code_did_not_choose_is_not_pinned_in_a_silent_file(tmp_path):
+    sampling_copy, manifest_copy = _promote_setup(tmp_path)
+    measured = load_sampling(
+        SAMPLING_PATH, env={"KATRA_SAMPLING_BASE_MAX_OUTPUT_TOKENS": "12288"}
+    ).with_output_caps({"base": None, "strong": None})
+
+    with pytest.raises(CertificationError, match="tiers.base.max_output_tokens"):
+        promote(
+            measured,
+            keys(base="vertex_ai/build-001"),
+            build=build_identity(),
+            sampling_path=sampling_copy,
+            manifest_path=manifest_copy,
+        )
+    assert not manifest_copy.exists()
 
 
 def test_promoting_a_param_the_file_leaves_unset_raises(tmp_path):

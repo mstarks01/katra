@@ -27,6 +27,7 @@ from katra.assertions import (
     CatalogProposal,
     assertion_id,
 )
+from katra.binding import fit_output_caps
 from katra.claims import ProposedVerdict, UnknownRef
 from katra.frameworks import PACKAGES, FrameworkName
 from katra.frameworks.asvs.catalog import requirements_for
@@ -489,9 +490,11 @@ def test_report_stamps_the_per_tier_sampling_clear_block():
     pipeline, _ = build(happy_replies())
     outcome, _ = run(pipeline, job())
 
-    sampling = load_sampling(PROJECT_ROOT / "config" / "sampling.toml", env={})
+    sampling = fit_output_caps(
+        load_sampling(PROJECT_ROOT / "config" / "sampling.toml", env={}), repo_tiers()
+    )
     assert outcome.report.sampling == {
-        tier: params.model_dump() for tier, params in sampling.tiers.items()
+        tier: sampling.for_binding(tier).model_dump() for tier in sampling.tiers
     }
 
 
@@ -516,7 +519,8 @@ def test_a_tier_running_a_reasoning_effort_still_produces_a_report():
     # Round-trips rather than merely surviving: a value stored in a type the
     # fingerprint cannot be recomputed from would satisfy the line above and
     # leave every hash in the report unverifiable.
-    assert TierSampling(**outcome.report.sampling["strong"]) == sampling.for_tier(
+    fitted = fit_output_caps(sampling, repo_tiers())
+    assert TierSampling(**outcome.report.sampling["strong"]) == fitted.for_binding(
         "strong"
     )
 

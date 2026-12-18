@@ -128,7 +128,7 @@ from katra.model_tiers import (
 )
 from katra.offline import LiveInferenceRefused
 from katra.report import NodeRun, TokenUsage
-from katra.sampling import TierSampling
+from katra.sampling import OUTPUT_TARGETS, TierSampling
 from katra.sources import text_digest
 from katra.system_model import EXCERPT_MAX_CHARS, FLOW_ID_VERSION, SystemModel
 from katra.vendors import VENDOR_NAMES
@@ -138,9 +138,10 @@ JUDGE_NODE = "judge"
 
 #: The judge's sampling, pinned here because the judge is no node and has no
 #: block in ``config/sampling.toml``. It holds the values of the ``strong``
-#: block of that file: a pinned output cap and every other param at its
-#: default.
-JUDGE_SAMPLING = TierSampling(max_output_tokens=64000)
+#: block of that file, and it states the ``strong`` target as its output cap,
+#: because the judge runs on no binding that
+#: :func:`~katra.binding.fit_output_caps` reaches.
+JUDGE_SAMPLING = TierSampling(max_output_tokens=OUTPUT_TARGETS["strong"])
 
 #: Where an error message sends an operator who must change the judge's sampling.
 JUDGE_SAMPLING_SOURCE = "JUDGE_SAMPLING in evals/harness/judge_replay.py"

@@ -49,12 +49,14 @@ from katra.model_gate import (
 )
 from katra.model_tiers import SUPPORTED_VERSION as TIERS_SUPPORTED_VERSION
 from katra.model_tiers import ModelConfigError
+from katra.sampling import OUTPUT_TARGETS
 from katra.system_model import EmittedSystemModel
-from katra.vendors import ProviderAuthError, vendor_for
+from katra.vendors import VENDORS, ProviderAuthError, VendorName, vendor_for
 from tests.factories import (
     DEFAULT_FRAMEWORKS,
     PROJECT_ROOT,
     TOKENS,
+    declared_env,
     memory_store,
     rungs_of,
     secret_env,
@@ -928,36 +930,117 @@ def test_asking_for_more_output_than_the_model_serves_fails_the_build():
     assert "config/sampling.toml" in message
 
 
-def test_the_shipped_caps_clear_the_ceilings_of_a_selectable_model():
-    """The raised caps are only safe if the gate they rely on agrees."""
-    pipeline = Deployment.from_env(env=VERTEX_ENV).pipeline(DEFAULT_FRAMEWORKS)
+def _tiers_env(vendor: VendorName, model: str) -> dict[str, str]:
+    """Both tiers on ``model`` of ``vendor``, with a placeholder credential."""
+    entry = vendor_for(vendor)
+    mode = entry.credential_modes[0]
+    env = {
+        "KATRA_MODEL_BASE_VENDOR": vendor,
+        "KATRA_MODEL_BASE_MODEL": model,
+        "KATRA_MODEL_STRONG_VENDOR": vendor,
+        "KATRA_MODEL_STRONG_MODEL": model,
+    }
+    if len(entry.credential_modes) > 1:
+        env[f"KATRA_MODEL_CREDENTIALS_{vendor.upper()}"] = mode.value
+    if vendor == "openrouter":
+        env["KATRA_MODEL_CHARGES_OPENROUTER"] = "direct"
+    return env | declared_env(vendor, mode)
 
-    assert pipeline.tier_sampling["base"].max_output_tokens == 16384
-    assert pipeline.tier_sampling["strong"].max_output_tokens == 64000
+
+#: For each vendor row, a model whose output ceiling is below the target of
+#: one tier or more, and one whose ceiling is at or above each target. The
+#: model map holds no Anthropic model below the base target.
+_CEILING_MODELS = {
+    "vertex": ("mistral-large-2411", "claude-opus-4-7"),
+    "anthropic": ("claude-sonnet-4-5", "claude-opus-5-5"),
+    "openai": ("gpt-4o", "gpt-5.6"),
+    "bedrock": ("meta.llama3-8b-instruct-v1:0", "anthropic.claude-opus-4-7"),
+    "gemini": ("gemma-4-31b-it", "gemini-2.5-pro"),
+    "openrouter": ("openai/gpt-4o", "anthropic/claude-opus-4.7"),
+}
+
+
+def test_each_vendor_row_has_ceiling_models():
+    assert set(_CEILING_MODELS) == set(VENDORS)
 
 
 @pytest.mark.parametrize(
     ("vendor", "model"),
+    [(vendor, model) for vendor, pair in _CEILING_MODELS.items() for model in pair],
+)
+def test_a_silent_cap_is_the_tier_target_bounded_by_the_ceiling(vendor, model):
+    """A tier that sets no ``max_output_tokens`` gets the lower of its target
+    and the output ceiling of its model."""
+    ceiling = output_ceiling(vendor_for(vendor), model)
+    assert ceiling is not None, f"{vendor}/{model} left the cost map"
+
+    deployment = Deployment.from_env(env=_tiers_env(vendor, model))
+
+    for tier, target in OUTPUT_TARGETS.items():
+        cap = deployment.sampling.for_binding(tier).max_output_tokens
+        assert cap == min(target, ceiling)
+
+
+def test_an_unknown_ceiling_gives_the_tier_target():
+    """``openrouter/auto`` has no output ceiling in the model map."""
+    env = _tiers_env("openrouter", "openrouter/auto")
+    assert output_ceiling(vendor_for("openrouter"), "openrouter/auto") is None
+
+    sampling = Deployment.from_env(env=env).sampling
+
+    for tier, target in OUTPUT_TARGETS.items():
+        assert sampling.for_binding(tier).max_output_tokens == target
+
+
+def test_an_override_takes_its_own_model_ceiling():
+    """An override with no block of its own gets its node tier's target,
+    bounded by the ceiling of the override's model, not of the tier's."""
+    env = (
+        _tiers_env("vertex", "gemini-2.5-pro")
+        | VERTEX_ENV
+        | {
+            "KATRA_MODEL_NODE_CRITIC_STRIDE_VENDOR": "openai",
+            "KATRA_MODEL_NODE_CRITIC_STRIDE_MODEL": "gpt-4o",
+        }
+        | declared_env("openai", vendor_for("openai").credential_modes[0])
+    )
+
+    pipeline = Deployment.from_env(env=env).pipeline(DEFAULT_FRAMEWORKS)
+
+    assert pipeline.tier_sampling["critic/stride"].max_output_tokens == 16384
+    assert pipeline.tier_sampling["strong"].max_output_tokens == 65535
+
+
+def test_an_explicit_cap_stays_as_written():
+    env = VERTEX_ENV | {"KATRA_SAMPLING_BASE_MAX_OUTPUT_TOKENS": "1000"}
+
+    pipeline = Deployment.from_env(env=env).pipeline(DEFAULT_FRAMEWORKS)
+
+    assert pipeline.tier_sampling["base"].max_output_tokens == 1000
+    assert pipeline.tier_sampling["strong"].max_output_tokens == 65535
+
+
+@pytest.mark.parametrize(
+    ("vendor", "model", "base", "strong"),
     [
-        ("vertex", "gemini-2.5-pro"),
-        ("anthropic", "claude-sonnet-4-6"),
-        ("anthropic", "claude-opus-5"),
-        ("openai", "gpt-5.6"),
+        ("vertex", "gemini-3.8-flash", 49152, 65536),
+        ("anthropic", "claude-opus-5-5", 49152, 65536),
+        ("openai", "gpt-4.1", 32768, 32768),
+        ("openrouter", "deepseek/deepseek-chat-v3.1", 32768, 32768),
     ],
 )
-def test_the_strong_cap_fits_every_model_selectable_on_that_tier(vendor, model):
-    """What pins ``strong`` to 64,000 rather than a rounder 65,536.
+def test_the_shipped_config_builds_on_each_vendor(vendor, model, base, strong):
+    """The shipped sampling file sets no cap, so a model of each vendor builds
+    with no value set by hand."""
+    env = _tiers_env(vendor, model) | {
+        "KATRA_VERTEX_PROJECT": "test-project",
+        "KATRA_VERTEX_LOCATION": "us-central1",
+    }
 
-    The tier is not a Vertex tier — a deployment picks its vendor, so the cap
-    has to clear the *lowest* ceiling any of them publishes, and Claude Sonnet
-    4.6's 64,000 is that floor. This asks litellm directly rather than through a
-    build, so a model whose ceiling drops below the shipped cap surfaces here as
-    a named failure instead of as a build wall in somebody's deployment.
-    """
-    ceiling = output_ceiling(vendor_for(vendor), model)
+    pipeline = Deployment.from_env(env=env).pipeline(DEFAULT_FRAMEWORKS)
 
-    assert ceiling is not None, f"{vendor}/{model} left the cost map"
-    assert ceiling >= 64000
+    assert pipeline.tier_sampling["base"].max_output_tokens == base
+    assert pipeline.tier_sampling["strong"].max_output_tokens == strong
 
 
 def test_a_value_exactly_at_the_ceiling_still_builds():

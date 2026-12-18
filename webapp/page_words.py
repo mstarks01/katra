@@ -207,7 +207,8 @@ FAILURE_WORDS: Mapping[JobFailureKind, str] = MappingProxyType(
         "truncated": (
             "{vendor} stopped the answer at the output limit{during}"
             " (model {model}). Ask the administrator to raise the output limit"
-            " of this tier on the Settings page."
+            " of this tier on the Settings page, or to choose a model with a"
+            " higher output limit."
         ),
         "content_filter": (
             "{vendor} stopped the answer at its content filter{during}"

@@ -21,12 +21,14 @@ from typing import ClassVar
 
 import pytest
 
+from katra.binding import fit_output_caps
 from katra.conformance import REFERENCE_MODELS
 from katra.model_gate import (
     ModelGateError,
     assert_kwarg_supported,
     check_supported,
     emulates_structured_output,
+    input_ceiling,
     native_structured_output,
     no_thinking_models,
     output_ceiling,
@@ -422,9 +424,9 @@ class TestAModelThatRefusesTheParameterAtAll:
 class TestOutputCeiling:
     """What the cost map says each model will actually produce.
 
-    The sampling caps are sized against measured output and then checked against
-    these numbers at build time, so a map that moves under a version bump has to
-    surface here rather than as a 400 on node one.
+    A tier that sets no cap gets the lower of its target and these numbers, and
+    a stated cap is checked against them at build time, so a map that moves
+    under a version bump has to surface here rather than as a 400 on node one.
     """
 
     def test_the_supported_param_gate_does_not_see_an_over_ceiling_ask(self):
@@ -447,6 +449,19 @@ class TestOutputCeiling:
         # The same open-world residual check_supported carries: refusing to run
         # a model the pinned map has not caught up with is the worse failure.
         assert output_ceiling(vendor_for("openai"), "gpt-6-unreleased") is None
+
+    def test_a_zero_ceiling_is_an_unknown_one(self, monkeypatch):
+        # The map gives 0 where it does not know the limit.
+        monkeypatch.setattr(
+            "katra.model_gate.model_info", lambda *_: {"max_output_tokens": 0}
+        )
+        assert output_ceiling(vendor_for("openrouter"), "openrouter/auto") is None
+
+    def test_a_zero_input_ceiling_is_an_unknown_one(self, monkeypatch):
+        monkeypatch.setattr(
+            "katra.model_gate.model_info", lambda *_: {"max_input_tokens": 0}
+        )
+        assert input_ceiling(vendor_for("openrouter"), "openrouter/auto") is None
 
     def test_an_unmapped_model_raises_the_type_model_info_catches(self):
         from katra.model_gate import _litellm
@@ -610,13 +625,15 @@ def test_every_documented_vendor_passes_the_gate_on_shipped_sampling(
         base_model,
         strong_model,
     )
-    sampling = load_sampling(root / "config" / "sampling.toml", env={})
+    sampling = fit_output_caps(
+        load_sampling(root / "config" / "sampling.toml", env={}), tiers
+    )
     for tier in ("base", "strong"):
         selection = tiers.tiers[tier]
         check_supported(
             selection.vendor_entry,
             selection.model,
-            sampling.for_tier(tier).gate_params(),
+            sampling.for_binding(tier).gate_params(),
             source=f"tiers.{tier}",
         )
 

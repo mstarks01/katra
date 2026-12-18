@@ -328,7 +328,8 @@ def test_the_truncated_line_names_the_step_and_the_setting():
     assert line == (
         "Anthropic stopped the answer at the output limit during the STRIDE"
         " analysis (model fake-strong-001). Ask the administrator to raise the"
-        " output limit of this tier on the Settings page."
+        " output limit of this tier on the Settings page, or to choose a model"
+        " with a higher output limit."
     )
 
 

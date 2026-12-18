@@ -1709,7 +1709,7 @@ def test_the_settings_page_edits_a_sampling_value_in_a_grid_of_the_tiers(
     assert listed == ["Base tier temperature"]
     assert undone == ""
     assert bar_hidden
-    assert cleared[0] == "16384" and "Unsaved" not in cleared[1]
+    assert cleared[0] == "Fits the model" and "Unsaved" not in cleared[1]
 
 
 def test_the_settings_page_shows_a_file_override_on_its_node(browser, tmp_path):

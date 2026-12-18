@@ -64,6 +64,7 @@ from typing import Literal, NamedTuple, Self
 from katra.binding import (
     NodeBinding,
     build_tier_adapters,
+    fit_output_caps,
     make_resolve_model,
 )
 from katra.certification import (
@@ -395,7 +396,7 @@ class Deployment:
             raise ConfigError("; ".join(problems))
         return cls(
             tiers=tiers,
-            sampling=sampling,
+            sampling=fit_output_caps(sampling, tiers),
             resilience=load_resilience(paths.resilience, env=env),
             manifest=load_manifest(paths.blessed_fingerprints),
             carried_frameworks=frameworks,

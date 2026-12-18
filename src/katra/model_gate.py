@@ -609,12 +609,13 @@ def input_ceiling(vendor: Vendor, model: str) -> int | None:
 
 def _ceiling(vendor: Vendor, model: str, key: str) -> int | None:
     """The integer ``key`` of litellm's entry for this ``(vendor, model)``,
-    or ``None`` where the model is unmapped or the entry holds no integer."""
+    or ``None`` where the model is unmapped or the entry holds no positive
+    integer. The map gives 0 for a model whose limit it does not know."""
     info = model_info(vendor, model)
     if info is None:
         return None
     ceiling = info.get(key)
-    return ceiling if isinstance(ceiling, int) else None
+    return ceiling if isinstance(ceiling, int) and ceiling > 0 else None
 
 
 def emulates_structured_output(vendor: Vendor, model: str) -> bool:

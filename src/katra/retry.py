@@ -140,8 +140,9 @@ CAP_WARNING_SHARE = 0.75
 
 # The remedy half of every truncation message.
 TRUNCATION_REMEDY = (
-    "Raise max_output_tokens for this node's tier in config/sampling.toml, or"
-    " reduce what the node is asked to produce."
+    "Set a higher max_output_tokens for this node's tier in config/sampling.toml,"
+    " up to the output ceiling of the model, choose a model with a higher"
+    " ceiling, or reduce what the node is asked to produce."
 )
 
 
