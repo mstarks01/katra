@@ -327,6 +327,31 @@ class TestPlatformIdentity:
         assert "GOOGLE_APPLICATION_CREDENTIALS" not in env
         assert vendor_for("vertex").credential_kwargs(env, CredentialMode.IAM)
 
+    def test_an_ambient_vertex_credential_stops_the_tier(self):
+        """litellm reads ``VERTEXAI_CREDENTIALS`` in place of ADC when the
+        adapter passes no ``vertex_credentials``, and no kwarg value turns
+        that read off. So the registry refuses the variable, and the message
+        names the variable and never its value."""
+        value = '{"type": "service_account", "private_key": "not-a-key"}'
+        env = {
+            "KATRA_VERTEX_PROJECT": "my-project",
+            "KATRA_VERTEX_LOCATION": "global",
+            "VERTEXAI_CREDENTIALS": value,
+        }
+        with pytest.raises(ProviderAuthError, match="VERTEXAI_CREDENTIALS") as excinfo:
+            vendor_for("vertex").credential_kwargs(env, CredentialMode.IAM)
+        assert value not in str(excinfo.value)
+        assert "GOOGLE_APPLICATION_CREDENTIALS" in str(excinfo.value)
+
+    def test_an_empty_ambient_vertex_credential_is_an_absence(self):
+        # litellm reads an empty value as no value, so it reads ADC.
+        env = {
+            "KATRA_VERTEX_PROJECT": "my-project",
+            "KATRA_VERTEX_LOCATION": "global",
+            "VERTEXAI_CREDENTIALS": "",
+        }
+        assert vendor_for("vertex").credential_kwargs(env, CredentialMode.IAM)
+
     def test_the_registry_names_no_credentials_file_at_all(self):
         # An operator who sets it still gets it, through ADC's own chain.
         # Nothing here names it or requires it.

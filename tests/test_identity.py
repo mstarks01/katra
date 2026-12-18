@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
+import json
 import re
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import ClassVar
 
@@ -474,3 +476,84 @@ class TestAPlatformIdentityModePassesNoAmbientCredential:
         authorization = self._authorization(kwargs.get("api_key"))
         assert self.AMBIENT not in authorization
         assert authorization.startswith("AWS4-HMAC-SHA256")
+
+
+class TestAVertexIdentityModeReadsTheChainOfGoogle:
+    """The Vertex row passes no credential, so litellm resolves one with
+    ``google.auth.default()`` and keeps it for the life of the process. The
+    installed library is driven offline: a key file that no Google account
+    holds, a stub token endpoint, and a clock the test moves."""
+
+    @pytest.fixture
+    def tokens(self, monkeypatch, tmp_path, key_info):
+        """A service account key file in ``GOOGLE_APPLICATION_CREDENTIALS``.
+        Each request of the Google transport gets a new one-hour token, and
+        the returned list holds the URL of each request."""
+        import google.auth._helpers
+        from google.auth.transport import requests as google_requests
+
+        key_file = tmp_path / "key.json"
+        key_file.write_text(json.dumps(key_info), encoding="utf-8")
+        monkeypatch.setenv("GOOGLE_APPLICATION_CREDENTIALS", str(key_file))
+        monkeypatch.delenv("VERTEXAI_CREDENTIALS", raising=False)
+        sent: list[str] = []
+
+        class _Answer:
+            def __init__(self, token: str):
+                self.status = 200
+                self.headers: dict[str, str] = {}
+                self.data = json.dumps(
+                    {"access_token": token, "expires_in": 3600}
+                ).encode()
+
+        def answer(self, url, method="GET", body=None, headers=None, **kwargs):
+            sent.append(url)
+            return _Answer(f"token-{len(sent)}")
+
+        monkeypatch.setattr(google_requests.Request, "__call__", answer)
+        # google-auth compares naive UTC times.
+        self.now = datetime(2026, 12, 18, 12, 0, tzinfo=UTC).replace(tzinfo=None)
+        monkeypatch.setattr(google.auth._helpers, "utcnow", lambda: self.now)
+        return sent
+
+    def test_litellm_reads_each_refused_variable_of_vertex(self, monkeypatch):
+        """The refusal of the Vertex row rests on this read: with no
+        ``vertex_credentials`` kwarg, litellm takes the variable and not the
+        chain of Google."""
+        from litellm.llms.vertex_ai.vertex_llm_base import VertexBase
+
+        source = vendor_for("vertex").credential_sources[CredentialMode.IAM]
+        assert source.refused_env
+        for var in source.refused_env:
+            monkeypatch.setenv(var, "ambient")
+            assert VertexBase.get_vertex_ai_credentials({}) == "ambient"
+            monkeypatch.delenv(var)
+
+    def test_a_job_longer_than_one_token_gets_a_new_token(self, tokens):
+        """A token lasts one hour. litellm keeps the credential of the key
+        file and asks for a new token after each token expires, and the
+        saved project addresses each call."""
+        from litellm.llms.vertex_ai.vertex_llm_base import VertexBase
+
+        vertex = VertexBase()
+        kwargs = vendor_for("vertex").credential_kwargs(
+            {
+                "KATRA_VERTEX_PROJECT": "saved-project",
+                "KATRA_VERTEX_LOCATION": "global",
+            },
+            CredentialMode.IAM,
+        )
+
+        def token() -> tuple[str, str]:
+            return asyncio.run(
+                vertex.get_access_token_async(None, kwargs["vertex_project"])
+            )
+
+        first = token()
+        self.now += timedelta(minutes=30)
+        assert token() == first
+        self.now += timedelta(minutes=31)
+
+        assert first == ("token-1", "saved-project")
+        assert token() == ("token-2", "saved-project")
+        assert tokens == ["https://oauth2.googleapis.com/token"] * 2

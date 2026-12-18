@@ -20,6 +20,7 @@ import os
 from typing import TYPE_CHECKING
 
 from katra.store_settings import StoreConfigError
+from katra.vendors import APPLICATION_CREDENTIALS_VAR
 
 if TYPE_CHECKING:
     from google.auth.compute_engine import Credentials
@@ -27,9 +28,6 @@ if TYPE_CHECKING:
 #: The one OAuth scope of the token: read and write of objects, and no other
 #: API of the identity.
 STORAGE_SCOPE = "https://www.googleapis.com/auth/devstorage.read_write"
-
-#: The variable that ``google.auth.default()`` reads first.
-APPLICATION_CREDENTIALS_VAR = "GOOGLE_APPLICATION_CREDENTIALS"
 
 #: The type that the metadata server gives, as the refusal names it.
 ACCEPTED_TYPE = "google.auth.compute_engine.Credentials"

@@ -424,6 +424,53 @@ class TestTheVertexLogin:
         assert (result, sent, seen["scopes"]) == ("not_saved", [], [])
 
 
+@pytest.mark.usefixtures("supplied_transport")
+class TestAServiceAccountKeyFile:
+    """The real login chain of Google reads a service account key file from
+    ``GOOGLE_APPLICATION_CREDENTIALS``. No Google account holds the key, and
+    a stub answers the token endpoint."""
+
+    @pytest.fixture
+    def token_answer(self, monkeypatch, tmp_path, key_info):
+        """Put the key file in place, and answer each token request with the
+        status and the body that the test sets. The return holds both."""
+        key_file = tmp_path / "key.json"
+        key_file.write_text(json.dumps(key_info), encoding="utf-8")
+        monkeypatch.setenv("GOOGLE_APPLICATION_CREDENTIALS", str(key_file))
+        answer = {"status": 200, "body": {"access_token": TOKEN, "expires_in": 3600}}
+
+        class _Response:
+            def __init__(self):
+                self.headers: dict[str, str] = {}
+                self.status = answer["status"]
+                self.data = json.dumps(answer["body"]).encode()
+
+        def transport(self, url, method="GET", body=None, headers=None, **kwargs):
+            assert url == key_info["token_uri"]
+            return _Response()
+
+        monkeypatch.setattr(google_requests.Request, "__call__", transport)
+        return answer
+
+    def test_a_working_key_works(self, token_answer):
+        result, [request] = vertex_access(lambda _: httpx.Response(200, json={}))
+
+        assert result == "works"
+        assert request.headers["Authorization"] == f"Bearer {TOKEN}"
+
+    def test_a_refused_key_names_the_service_account_in_its_remedy(self, token_answer):
+        token_answer["status"] = 400
+        token_answer["body"] = {
+            "error": "invalid_grant",
+            "error_description": "Invalid JWT Signature.",
+        }
+
+        result, sent = vertex_access(lambda _: httpx.Response(200))
+
+        assert (result, sent) == ("login_refused", [])
+        assert "service account" in access_answer("vertex", result, None)["remedy"]
+
+
 #: The saved settings of Amazon Bedrock in the ``iam`` mode, and an AWS key
 #: pair that the fake chain gives.
 BEDROCK_ENV = {"KATRA_BEDROCK_REGION": "us-east-1"}

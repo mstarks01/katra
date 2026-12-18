@@ -335,7 +335,11 @@ IAM_SETUP: dict[VendorName, IamSetup | None] = {
             "Run this command as the user that runs the app, or attach a"
             " service account, then test again:"
         ),
-        refused="Log in again with this command, then test again:",
+        refused=(
+            "If the app runs as a service account, check that the account and"
+            " its key are still active. Otherwise log in again with this"
+            " command. Then test again:"
+        ),
         permission=(
             "Give the account the Vertex AI User role (roles/aiplatform.user) on"
             " the project, and enable the Vertex AI API (aiplatform.googleapis.com)"
