@@ -423,7 +423,9 @@ class SamplingConfig(BaseModel):
     def for_binding(self, binding: Binding) -> TierSampling:
         """The resolved sampling params for one binding: the block that
         :meth:`tier_block_of` names, or the override's own block, with the
-        binding's output cap where the block sets none."""
+        binding's entry in :attr:`output_caps` where one exists.
+        :meth:`with_output_caps` writes an entry only for a block that sets
+        no cap."""
         block = self._block_of(binding)
         cap = self.output_caps.get(binding)
         if cap is None:
