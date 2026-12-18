@@ -751,6 +751,21 @@ class TestTheModelCall:
 
         assert (outcome, sent) == (AccessOutcome("offline", None), [])
 
+    @pytest.mark.parametrize("suffix", ["exacto", "nitro", "floor", "free"])
+    def test_an_openrouter_suffix_is_sent_quoted(self, suffix):
+        """A routing suffix stays in the model ID of the endpoints call,
+        quoted, and a ``404`` names the model with its suffix."""
+        model = f"anthropic/claude-sonnet-5:{suffix}"
+
+        outcome, [_, asked] = outcome_of(
+            "openrouter", model_answer(404), models=(model,)
+        )
+
+        assert outcome == AccessOutcome("model_not_served", model)
+        assert asked.url.raw_path.decode() == (
+            f"/api/v1/models/anthropic/claude-sonnet-5%3A{suffix}/endpoints"
+        )
+
     @pytest.mark.parametrize(
         ("model", "path"),
         [
@@ -865,19 +880,31 @@ class TestTheVertexModel:
         assert asked.headers["Authorization"] == f"Bearer {TOKEN}"
         assert listed.headers["Authorization"] == f"Bearer {TOKEN}"
 
-    def test_a_claude_model_counts_its_tokens(self, monkeypatch):
+    def test_a_claude_model_gets_only_the_access_check(self, monkeypatch):
+        """Google's Claude token count names no model in its URL, so a Claude
+        model on Vertex AI gets no model request."""
         fake_login(monkeypatch)
 
-        _, [_, asked] = self.outcome(model_answer(200), "claude-opus-5-5")
-
-        assert asked.method == "POST"
-        assert str(asked.url) == (
-            f"{self.PLACE}/anthropic/models/count-tokens:rawPredict"
+        outcome, [listed, asked] = self.outcome(
+            model_answer(404), "claude-opus-5-5", "gemini-3.8-flash"
         )
-        assert json.loads(asked.content) == {
-            "model": "claude-opus-5-5",
-            "messages": [{"role": "user", "content": "hi"}],
-        }
+
+        assert outcome == AccessOutcome("model_not_served", "gemini-3.8-flash")
+        assert listed.url.path.endswith("/models")
+        assert asked.url.path.endswith("/google/models/gemini-3.8-flash:countTokens")
+
+    def test_each_vertex_publisher_has_a_count_or_a_reason(self):
+        rule = VENDORS["vertex"].source_vendor_rule
+        makers = set(getattr(rule, "makers", {}).values())
+
+        assert set(vendor_access._VERTEX_COUNTS) == makers
+        reasons = [
+            count.reason
+            for count in vendor_access._VERTEX_COUNTS.values()
+            if isinstance(count, vendor_access._NoModelCheck)
+        ]
+        assert reasons
+        assert all(reason.strip() for reason in reasons)
 
     def test_a_retired_model_is_named(self, monkeypatch):
         fake_login(monkeypatch)

@@ -1360,9 +1360,10 @@ and the parts of each section, and each setting names its part.
   - For each selected model, Anthropic, OpenAI and Gemini get the model.
     OpenRouter lists the endpoints of the model. Amazon Bedrock gets the
     inference profile of a scoped ID, such as `us.anthropic.…`, or else the
-    foundation model. Vertex AI counts the tokens of one word with the model
-    at the saved location, because its global model entry stays after Vertex
-    AI retires the model. A `404` names the model that the vendor does not serve.
+    foundation model. Vertex AI counts the tokens of one word with a Gemini
+    model at the saved location, because its global model entry stays after
+    Vertex AI retires the model. A Claude model on Vertex AI gets no model
+    request, because Google's Claude token count names no model in its URL. A `404` names the model that the vendor does not serve.
     Anthropic keeps a retired model in its list, so the test reads the
     `lifecycle` of the answer, and `retired` names the model too.
   - In the `iam` mode the test reads the login chain of the platform. Vertex

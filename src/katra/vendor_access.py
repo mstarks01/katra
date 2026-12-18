@@ -141,12 +141,13 @@ class AccessCall:
 @dataclass(frozen=True)
 class ModelCall:
     """The request that asks a vendor for one selected model and runs no
-    model, and the reader of the body of a success. ``serves`` is ``None``
-    where a success alone says that the vendor serves the model. ``request``
-    and ``serves`` raise ``ValueError`` where they cannot read the model or
-    the body."""
+    model, and the reader of the body of a success. ``request`` gives ``None``
+    where the vendor has no model check for the model, and ``serves`` is
+    ``None`` where a success alone says that the vendor serves the model.
+    ``request`` and ``serves`` raise ``ValueError`` where they cannot read the
+    model or the body."""
 
-    request: Callable[[_Kwargs, str], httpx.Request]
+    request: Callable[[_Kwargs, str], httpx.Request | None]
     serves: Callable[[bytes], bool] | None
 
 
@@ -342,31 +343,41 @@ def _gemini_count(model: str) -> tuple[str, dict[str, Any]]:
     }
 
 
-def _claude_count(model: str) -> tuple[str, dict[str, Any]]:
-    # https://docs.cloud.google.com/vertex-ai/generative-ai/docs/partner-models/claude/count-tokens
-    return "anthropic/models/count-tokens:rawPredict", {
-        "model": model,
-        "messages": [{"role": "user", "content": "hi"}],
-    }
+@dataclass(frozen=True)
+class _NoModelCheck:
+    """A publisher of Vertex AI whose models get no model check, and why."""
+
+    reason: str
 
 
 #: The token count of each publisher that the Vertex AI row serves, keyed by
 #: the source vendor that the model ID names: the path after ``publishers/``
-#: and the body. A count runs no model. Google does not document a charge for
-#: it. The global ``publishers.models.get`` call is not the check, because it
-#: answers ``200`` for a model that Vertex AI no longer serves.
-_VERTEX_COUNTS: dict[SourceVendor, Callable[[str], tuple[str, dict[str, Any]]]] = {
+#: and the body, or the reason why the publisher has no model check. A count
+#: runs no model. Google does not document a charge for it. The global
+#: ``publishers.models.get`` call is not the check, because it answers ``200``
+#: for a model that Vertex AI no longer serves.
+_VERTEX_COUNTS: dict[
+    SourceVendor, Callable[[str], tuple[str, dict[str, Any]]] | _NoModelCheck
+] = {
     "google": _gemini_count,
-    "anthropic": _claude_count,
+    # https://docs.cloud.google.com/vertex-ai/generative-ai/docs/partner-models/claude/count-tokens
+    "anthropic": _NoModelCheck(
+        "the Claude token count names no model in its URL, so its 404 does not"
+        " show that one model is not served"
+    ),
 }
 
 
-def _vertex_model(kwargs: _Kwargs, model: str) -> httpx.Request:
-    """The token count of one word with ``model`` at the saved location."""
+def _vertex_model(kwargs: _Kwargs, model: str) -> httpx.Request | None:
+    """The token count of one word with ``model`` at the saved location, or
+    ``None`` where the publisher of ``model`` has no model check."""
     publisher = vendor_for("vertex").source_vendor_of(model)
     count = None if publisher is None else _VERTEX_COUNTS.get(publisher)
     if count is None:
         raise ValueError("the model names no publisher that Vertex AI serves")
+    if isinstance(count, _NoModelCheck):
+        logger.info("the access test asks Vertex AI for no model: %s", count.reason)
+        return None
     path, body = count(model)
     return httpx.Request(
         "POST", f"{_vertex_place(kwargs)}/publishers/{path}", json=body
@@ -609,9 +620,9 @@ async def check_access(
     models: Sequence[str],
 ) -> AccessOutcome:
     """Send the access call of ``vendor`` and a request for each of
-    ``models`` through ``client``, with the credentials of ``env`` in the
-    saved credential ``mode``, or ``None`` where the saved settings declare no
-    mode for the vendor. The result of the access request comes first, then
+    ``models`` that the vendor has a model check for, through ``client``,
+    with the credentials of ``env`` in the saved credential ``mode``, or
+    ``None`` where the saved settings declare no mode for the vendor. The result of the access request comes first, then
     the first model, in the order of ``models``, that has a result other than
     ``works``."""
     if mode is None:
@@ -631,16 +642,20 @@ async def check_access(
         access = call.request(kwargs)
     except _NoRequest as exc:
         return AccessOutcome(exc.result, None)
+    checked: list[str] = []
     asked: list[httpx.Request] = []
     for model in models:
         try:
             vendor_for(vendor).validate_model(model, "the selected model")
-            asked.append(MODEL_CALLS[vendor].request(kwargs, model))
+            request = MODEL_CALLS[vendor].request(kwargs, model)
         except ValueError as exc:
             logger.warning(
                 "the access test of %s cannot ask for a model: %s", vendor, exc
             )
             return AccessOutcome("other", model)
+        if request is not None:
+            checked.append(model)
+            asked.append(request)
     read = MODEL_CALLS[vendor].serves is not None
     try:
         async with asyncio.timeout(ACCESS_TIMEOUT_SECONDS):
@@ -657,7 +672,7 @@ async def check_access(
     result = first if isinstance(first, str) else _status_result(vendor, mode, first[0])
     if result != "works":
         return AccessOutcome(result, None)
-    for model, answer in zip(models, answers, strict=True):
+    for model, answer in zip(checked, answers, strict=True):
         result = _model_result(vendor, mode, model, answer)
         if result != "works":
             return AccessOutcome(result, model)
