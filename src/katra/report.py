@@ -323,8 +323,8 @@ class TokenUsage(BaseModel):
     litellm adds the Gemini thinking count to ``completion_tokens`` where the
     candidate count does not hold it. So this record holds the thinking inside
     ``completion_tokens`` on each vendor row. litellm makes that sum, and a
-    check here would repeat the rule of litellm. NodeRun applies the same rule to ``model`` and ``requested_model``:
-    record both, compute neither.
+    check here would repeat the rule of litellm. NodeRun applies the same rule
+    to ``model`` and ``requested_model``: record both, compute neither.
 
     ``reasoning_tokens`` is the field this record exists for. It is spent
     against the tier's ``max_output_tokens`` and it is invisible in the

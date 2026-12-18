@@ -1517,7 +1517,9 @@ def test_an_answer_with_no_count_or_no_cap_warns_of_nothing(caplog, output, cap)
 
 
 #: The text of the thinking of each answer of :data:`_THINKING_ANSWERS`.
-_THINKING_TEXT = "TEXT-OF-THE-THINKING"
+#: It is short, so the thinking count that litellm estimates from it is less
+#: than the output count of 7, as in a real answer.
+_THINKING_TEXT = "Q7Z"
 
 #: Each answer of :data:`_ANSWERS`, with thinking. An Anthropic or Bedrock
 #: answer gets a thinking block and keeps its output count of 7, which holds
@@ -1582,8 +1584,9 @@ def test_the_share_counts_the_thinking_tokens_once(monkeypatch, caplog, vendor):
         for r in caplog.records
         if r.name == "katra.retry" and r.levelno == logging.INFO
     ]
-    assert len(answered) == 1
-    assert "thinking" in answered[0], answered
+    (line,) = answered
+    output = 12 if _REACHES_THE_SHARE[vendor] else 7
+    assert re.search(rf"tokens: input 11, output {output}, thinking [1-5]$", line)
     warnings = _cap_warnings(caplog)
     assert bool(warnings) is _REACHES_THE_SHARE[vendor], warnings
     for line in warnings:
