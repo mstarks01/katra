@@ -62,7 +62,8 @@ diagram of another kind (such as a sequence diagram, a chart or a mind map),
 `unreadable` when you cannot read the labels, or `other` with a `note`. Write
 the `note` in your own words.
 
-Otherwise set `outcome` to `dfd`, and write these items.
+Otherwise set `outcome` to `dfd`, `reason` to null and `note` to an empty
+string, and write these items.
 
 1. A node for each box, shape or icon that is a component of the system. Give
    its `name` as the image writes it. If the image gives no name, make one up
