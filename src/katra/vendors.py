@@ -122,6 +122,13 @@ _API_KEY_TEMPLATE = "KATRA_{vendor}_API_KEY" + SECRET_FILE_SUFFIX
 VERTEX_PROJECT_VAR = "KATRA_VERTEX_PROJECT"
 VERTEX_LOCATION_VAR = "KATRA_VERTEX_LOCATION"
 
+#: The variable that litellm reads a Vertex AI credential from when the
+#: adapter passes none. The ``vertex`` row refuses it.
+VERTEX_AMBIENT_CREDENTIALS_VAR = "VERTEXAI_CREDENTIALS"
+
+#: The variable that ``google.auth.default()`` reads first.
+APPLICATION_CREDENTIALS_VAR = "GOOGLE_APPLICATION_CREDENTIALS"
+
 # Bedrock addresses a region rather than a project. Required under both of its
 # credential modes and not a credential under either, so it is reported as a
 # variable an operator must set and never redacted out of provider error text.
@@ -156,6 +163,11 @@ class ProviderAuthError(ConfigError):
     Messages name the environment variable, never its value (OWASP A09): a key
     echoed into a log or a problem+json body has leaked.
     """
+
+
+class AmbientCredentialError(ProviderAuthError):
+    """A variable that a credential source refuses has a value in the
+    environment, so litellm would read an undeclared credential from it."""
 
 
 class CredentialMode(StrEnum):
@@ -320,10 +332,18 @@ class _CredentialSource:
     Stated as a property rather than as one vendor's name: a mode that passes
     no credential material has to say so to any provider whose SDK would
     otherwise read one from the environment on its own.
+
+    ``refused_env`` maps each variable that litellm reads a credential from
+    in place of an omitted kwarg, where no ``fixed`` value turns that read off
+    because litellm treats each empty value as no value, to what the operator
+    sets in its place. A set variable stops the tier with
+    :class:`AmbientCredentialError`, and the message names the variable and
+    the replacement, and never the value. Every pair states it, empty or not.
     """
 
     env: tuple[_CredentialVar, ...]
     fixed: Mapping[str, str]
+    refused_env: Mapping[str, str]
 
 
 def _api_key_var(vendor: VendorName) -> str:
@@ -336,6 +356,7 @@ def _api_key_source(vendor: VendorName) -> _CredentialSource:
     return _CredentialSource(
         env=(_CredentialVar("api_key", _api_key_var(vendor), secret=True, shape=None),),
         fixed={},
+        refused_env={},
     )
 
 
@@ -1337,6 +1358,16 @@ class Vendor:
         report, and out of the fingerprint, plus rotation.
         """
         source = self._source_for(mode)
+        if ambient := [
+            f"{var} ({instead})"
+            for var, instead in source.refused_env.items()
+            if env.get(var)
+        ]:
+            raise AmbientCredentialError(
+                f"vendor {self.name!r} refuses {'; '.join(ambient)}: the model"
+                " calls would read a credential that this deployment does not"
+                " declare; unset each one"
+            )
         kwargs = dict(source.fixed)
         kwargs.update(
             {entry.kwarg: self._require(env, entry, mode) for entry in source.env}
@@ -1457,7 +1488,9 @@ VENDORS: dict[VendorName, Vendor] = {
         # runs and resolves whatever identity the platform supplies — a
         # Workload Identity binding, a metadata server, or an operator's own
         # ``GOOGLE_APPLICATION_CREDENTIALS``, through ADC's chain rather than
-        # through anything this registry names.
+        # through anything this registry names. litellm reads
+        # ``VERTEXAI_CREDENTIALS`` before that chain whenever the kwarg is
+        # absent or empty, so the pair refuses that variable.
         credential_sources={
             CredentialMode.IAM: _CredentialSource(
                 env=(
@@ -1475,6 +1508,11 @@ VENDORS: dict[VendorName, Vendor] = {
                     ),
                 ),
                 fixed={},
+                refused_env={
+                    VERTEX_AMBIENT_CREDENTIALS_VAR: (
+                        f"for a key file, set {APPLICATION_CREDENTIALS_VAR}"
+                    )
+                },
             ),
         },
         form_rules=(_CLAUDE_RULE, _CATCH_ALL),
@@ -1581,6 +1619,7 @@ VENDORS: dict[VendorName, Vendor] = {
                     ),
                 ),
                 fixed={},
+                refused_env={},
             ),
             # Under ``IAM`` Bedrock passes the region and **no credential**.
             # litellm then falls to its terminal branch and boto3's own chain
@@ -1604,6 +1643,7 @@ VENDORS: dict[VendorName, Vendor] = {
                     ),
                 ),
                 fixed={"api_key": ""},
+                refused_env={},
             ),
         },
         # Bedrock reads the Claude family under its own spelling. Everything
