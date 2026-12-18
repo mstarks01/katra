@@ -37,10 +37,11 @@ import pytest
 from google.adk.models.llm_request import LlmRequest
 from google.genai import types
 
-from katra.binding import build_tier_adapters
+from katra.binding import build_tier_adapters, fit_output_caps
 from katra.conformance import REFERENCE_MODELS
+from katra.model_gate import output_ceiling
 from katra.resilience import load_resilience
-from katra.sampling import TierSampling, load_sampling
+from katra.sampling import TierSampling, load_sampling, output_cap
 from katra.system_model import SystemModel
 from katra.vendors import ProviderAuthError, VendorName, vendor_for
 from tests.factories import (
@@ -141,15 +142,16 @@ def _adapter(wire: _Wire, base: TierSampling | None = None):
         sampling = sampling.model_copy(
             update={"tiers": {**sampling.tiers, "base": base}}
         )
+    tiers = tiers_for(VENDOR)
     adapters = build_tier_adapters(
-        tiers_for(VENDOR),
+        tiers,
         sampling,
         load_resilience(CONFIG / "resilience.toml", env={}),
         env=secret_env("KATRA_OPENAI_API_KEY_FILE", FAKE_KEY),
     )
     adapter = adapters["base"]
     inject_transport(adapter, VENDOR, wire.handle)
-    return adapter, sampling.for_tier("base")
+    return adapter, fit_output_caps(sampling, tiers).for_binding("base")
 
 
 def _request(
@@ -235,7 +237,8 @@ def test_an_unset_param_is_absent_rather_than_null(wire):
 
 
 def test_a_set_ceiling_reaches_the_wire(wire):
-    """The pinned output cap, which the gate checks against the model's own.
+    """The output cap of the tier, which the shipped file leaves to the rule:
+    the base target, bounded by the ceiling of the model.
 
     Read under either spelling: which of ``max_tokens`` and
     ``max_completion_tokens`` litellm sends is its business and varies by model
@@ -243,14 +246,12 @@ def test_a_set_ceiling_reaches_the_wire(wire):
     """
     _send(wire)
     body = wire.body
-    ceiling = body.get("max_completion_tokens", body.get("max_tokens"))
+    cap = body.get("max_completion_tokens", body.get("max_tokens"))
+    selection = tiers_for(VENDOR).tiers["base"]
+    ceiling = output_ceiling(selection.vendor_entry, selection.model)
 
-    assert (
-        ceiling
-        == load_sampling(CONFIG / "sampling.toml", env={})
-        .for_tier("base")
-        .max_output_tokens
-    )
+    assert cap is not None
+    assert cap == output_cap("base", ceiling)
 
 
 def test_the_credential_never_rides_in_the_body(wire):
@@ -282,7 +283,9 @@ def test_turning_off_constraint_suppresses_the_schema_on_the_wire(wire):
     library's internals, and this is what holds it: the node still carries its
     schema, and the request carries none.
     """
-    shipped = load_sampling(CONFIG / "sampling.toml", env={}).for_tier("base")
+    shipped = fit_output_caps(
+        load_sampling(CONFIG / "sampling.toml", env={}), tiers_for(VENDOR)
+    ).for_binding("base")
     unconstrained = shipped.model_copy(update={"constrain_output": False})
 
     _send(wire, unconstrained)
@@ -313,9 +316,12 @@ class TestWhichKeyAuthenticates:
         as a build that passes none would — the point being what litellm then
         does, rather than how the kwarg goes missing.
         """
-        sampling = load_sampling(CONFIG / "sampling.toml", env={})
+        tiers = tiers_for(GATEWAY)
+        sampling = fit_output_caps(
+            load_sampling(CONFIG / "sampling.toml", env={}), tiers
+        )
         adapters = build_tier_adapters(
-            tiers_for(GATEWAY),
+            tiers,
             sampling,
             load_resilience(CONFIG / "resilience.toml", env={}),
             env=dict(env),
@@ -326,7 +332,7 @@ class TestWhichKeyAuthenticates:
         inject_transport(adapter, GATEWAY, wire.handle)
 
         async def drive():
-            request = _request(sampling.for_tier("base"))
+            request = _request(sampling.for_binding("base"))
             return [r async for r in adapter.generate_content_async(request, False)]
 
         asyncio.run(drive())

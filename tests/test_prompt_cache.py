@@ -17,7 +17,7 @@ from google.adk.models.llm_request import LlmRequest
 from google.genai import types
 
 from evals.harness.prices import UnitPrices, unit_prices
-from katra.binding import build_tier_adapters
+from katra.binding import build_tier_adapters, fit_output_caps
 from katra.execution import event_usage
 from katra.model_tiers import TierName
 from katra.prompt_cache import (
@@ -189,7 +189,8 @@ def _sent(
     )
     adapter = adapters[tier]
     inject_transport(adapter, vendor, wire.handle)
-    config = sampling.for_tier(tier).to_generate_content_config()
+    fitted = fit_output_caps(sampling, tiers_for(vendor, models=models))
+    config = fitted.for_binding(tier).to_generate_content_config()
     config.system_instruction = PREFIX + REST
 
     async def drive():

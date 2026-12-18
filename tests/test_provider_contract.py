@@ -54,7 +54,7 @@ from google.adk.models.llm_request import LlmRequest
 from google.adk.runners import InMemoryRunner
 from google.genai import types
 
-from katra.binding import build_tier_adapters
+from katra.binding import build_tier_adapters, fit_output_caps
 from katra.charges import CHARGE_METADATA_KEY, UPSTREAM_METADATA_KEY
 from katra.conformance import REFERENCE_MODELS
 from katra.execution import (
@@ -202,7 +202,7 @@ def bound(vendor: VendorName, provider: _Provider):
     )
     adapter = adapters["base"]
     inject_transport(adapter, vendor, provider.handle)
-    return adapter, sampling.for_tier("base")
+    return adapter, fit_output_caps(sampling, tiers_for(vendor)).for_binding("base")
 
 
 def responses_from(vendor: VendorName, provider: _Provider) -> list:

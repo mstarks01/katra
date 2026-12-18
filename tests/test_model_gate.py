@@ -21,6 +21,7 @@ from typing import ClassVar
 
 import pytest
 
+from katra.binding import fit_output_caps
 from katra.conformance import REFERENCE_MODELS
 from katra.model_gate import (
     ModelGateError,
@@ -624,13 +625,15 @@ def test_every_documented_vendor_passes_the_gate_on_shipped_sampling(
         base_model,
         strong_model,
     )
-    sampling = load_sampling(root / "config" / "sampling.toml", env={})
+    sampling = fit_output_caps(
+        load_sampling(root / "config" / "sampling.toml", env={}), tiers
+    )
     for tier in ("base", "strong"):
         selection = tiers.tiers[tier]
         check_supported(
             selection.vendor_entry,
             selection.model,
-            sampling.for_tier(tier).gate_params(),
+            sampling.for_binding(tier).gate_params(),
             source=f"tiers.{tier}",
         )
 
