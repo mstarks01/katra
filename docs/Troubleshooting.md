@@ -1,7 +1,7 @@
 # Troubleshooting
 
-This page lists symptoms of a failed model call, a failed review or a slow
-run. For each symptom, it gives the cause and the next step. Start with the job page, then
+This page lists symptoms of a failed model call, a failed model answer, a
+failed review or a slow run. For each symptom, it gives the cause and the next step. Start with the job page, then
 read the server log.
 
 ## What the job page shows
@@ -22,6 +22,10 @@ and no traceback. The `/v1` poll response holds the same facts in its
 | `throttled` | The vendor limited the rate of requests. |
 | `unavailable` | The vendor had a server error. |
 | `unknown` | The call failed for a reason that the service does not classify. |
+| `truncated` | The vendor stopped the answer of a node at the output limit of its tier. |
+| `content_filter` | The vendor stopped the answer of a node at its content filter. |
+| `empty_answer` | A node got an answer with no text, so it wrote nothing. |
+| `invalid_answer` | The answer of a node did not fit its schema, also after its one re-ask. |
 | `deadline` | The run took longer than the job deadline. |
 | `critic_unreconciled` | The critic of a framework did not rule on each draft, also after its one re-ask. |
 
@@ -42,6 +46,36 @@ the draft IDs. The server log names each problem.
 **Next step.** Submit the analysis again. The critic is a model, so a second
 run can reconcile. If each run fails the same way, choose another model for
 the critic on the Settings page.
+
+## The answer of a model node ended the run
+
+**Symptom.** The job page says that the vendor stopped the answer, sent an
+empty answer or sent an answer in the wrong form. The line names the step,
+the vendor and the model. The `/v1` poll response shows the kind
+`truncated`, `content_filter`, `empty_answer` or `invalid_answer`, and the
+`place` names the graph `node`.
+
+**Cause.** The call itself did not fail, but its answer cannot go to the
+next step:
+
+- `truncated`: the answer used all of the output limit of the tier. The
+  reasoning tokens of the model count against the same limit.
+- `content_filter`: the content filter of the vendor stopped the answer. The
+  same request stops the same way again.
+- `empty_answer`: the answer had no text. The usual cause is the output
+  limit of the tier, on a vendor that sends no part of a cut answer.
+- `invalid_answer`: the answer did not fit the schema of the node. The
+  service asked the model again one time with the errors, and the second
+  answer did not fit either.
+
+The line holds no text of the answer. The server log names the node, the
+model and, for `invalid_answer`, the fields that failed.
+
+**Next step.** For `truncated` and `empty_answer`, raise the output limit of
+the tier in **Advanced sampling** on the Settings page. For
+`content_filter`, choose another model for the tier. For `invalid_answer`,
+submit the analysis again. If each run fails in the same way, choose another
+model for the tier.
 
 ## Read the log lines
 

@@ -25,6 +25,7 @@ from katra.claims import (
     UnitRuling,
     VerdictStatus,
 )
+from katra.execution import AnswerFailureKind
 from katra.fact_answers import FactStatus
 from katra.frameworks import PreconditionResult
 from katra.job_state import PageStatus
@@ -262,7 +263,7 @@ def test_each_template_holds_only_the_fields_its_script_fills():
     assert 'empty_list[data.early_stop].replace("{held_back}", heldBack)' in script
 
 
-#: A failure of each kind that is no failed model call.
+#: A failure of each kind that names no place.
 _RUN_FAILURES: dict[RunFailureKind, JobFailure] = {
     "deadline": JobFailure(kind="deadline"),
     "critic_unreconciled": JobFailure(
@@ -270,21 +271,26 @@ _RUN_FAILURES: dict[RunFailureKind, JobFailure] = {
     ),
 }
 
+#: Each kind of failure that names a place: a failed call or a failed answer.
+_PLACED_KINDS = {*FailureKind, *get_args(AnswerFailureKind)}
+
 #: Each kind of failure that a failed job stores.
-_JOB_FAILURE_KINDS = {*FailureKind, *_RUN_FAILURES}
+_JOB_FAILURE_KINDS = {*_PLACED_KINDS, *_RUN_FAILURES}
 
 
 def _failure(kind: JobFailureKind) -> JobFailure:
-    """A failure of ``kind``: a failed call at the test place, or a run failure."""
-    if isinstance(kind, FailureKind):
+    """A failure of ``kind``: a failed call or answer at the test place, or a
+    run failure."""
+    if kind in _PLACED_KINDS:
         return JobFailure(kind=kind, place=TEST_PLACE)
-    return _RUN_FAILURES[kind]
+    (failure,) = (each for name, each in _RUN_FAILURES.items() if name == kind)
+    return failure
 
 
 def test_each_kind_of_failure_has_words():
     """A kind of failure that the table lacks raises a ``KeyError`` on the
-    page, so a new member of ``FailureKind`` or ``RunFailureKind`` fails here
-    first."""
+    page, so a new member of ``FailureKind``, ``AnswerFailureKind`` or
+    ``RunFailureKind`` fails here first."""
     assert set(_RUN_FAILURES) == set(get_args(RunFailureKind))
     assert set(page_words.FAILURE_WORDS) == _JOB_FAILURE_KINDS
 
@@ -312,6 +318,18 @@ def test_the_critic_line_names_the_framework_and_the_next_step():
     assert line == (
         "Acme asked the STRIDE review two times, and the review did not rule on"
         " each finding. Submit the analysis again."
+    )
+
+
+def test_the_truncated_line_names_the_step_and_the_setting():
+    line = page_words.failure_line(
+        JobFailure(kind="truncated", place=TEST_PLACE), "Acme", "the STRIDE analysis"
+    )
+
+    assert line == (
+        "Anthropic stopped the answer at the output limit during the STRIDE"
+        " analysis (model fake-strong-001). Ask the administrator to raise the"
+        " output limit of this tier on the Settings page."
     )
 
 

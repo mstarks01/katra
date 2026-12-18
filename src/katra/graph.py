@@ -1180,7 +1180,14 @@ class SilentNodeError(RuntimeError):
     rejecting it — the same split :func:`fail_review` makes, and the reason this
     is a ``RuntimeError`` beside :class:`~katra.pipeline.PipelineError`
     rather than a ``ValueError`` beside the input errors.
+
+    ``node`` is the model node that wrote nothing, or the first of several.
+    The graph names it and the model does not, so a job record can hold it.
     """
+
+    def __init__(self, message: str, node: str) -> None:
+        super().__init__(message)
+        self.node = node
 
 
 # Every SilentNodeError says the same two things: nothing was written, and here
@@ -1574,7 +1581,8 @@ def validate_extraction(
     if extracted_model is None:
         raise SilentNodeError(
             f"nothing was written to {STATE_EXTRACTED_MODEL!r}, so there is no"
-            f" model to validate. {_TRUNCATION_HINT}"
+            f" model to validate. {_TRUNCATION_HINT}",
+            EXTRACT_NODE,
         )
     state = keys.state(ctx)
     sources = seeded_source_texts(source_texts)
@@ -1996,7 +2004,8 @@ def _resolve_assertions(state: SessionState, model: SystemModel) -> AssertionRec
             raise SilentNodeError(
                 f"nothing was written to {STATE_ASSERTION_PROPOSAL!r}, so the"
                 " assertion pass this deployment selected never ran."
-                f" {_TRUNCATION_HINT}"
+                f" {_TRUNCATION_HINT}",
+                ASSERT_NODE,
             )
         record = AssertionRecord.of(
             CatalogProposal.model_validate(proposed),
@@ -2213,7 +2222,8 @@ def merge_drafts(
         raise SilentNodeError(
             f"{len(silent)} of {len(lanes)} {nodes.name} lane agents wrote"
             f" nothing ({written}), so those lanes were never analyzed."
-            f" {_TRUNCATION_HINT}"
+            f" {_TRUNCATION_HINT}",
+            silent[0].node_name,
         )
     sources = seeded_source_texts(source_texts)
     proposal_batch = nodes.schemas.proposals
@@ -3163,7 +3173,8 @@ def _stated_node_func(keys: GraphKeys) -> Callable[..., Any]:
             raise SilentNodeError(
                 f"nothing was written to {STATE_CAPABILITY_READING!r}, so the"
                 " capability reader this deployment selected never ran."
-                f" {_TRUNCATION_HINT}"
+                f" {_TRUNCATION_HINT}",
+                CAPABILITIES_NODE,
             )
         model = SystemModel.model_validate(valid_model)
         updated = with_stated_capabilities(

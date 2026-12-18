@@ -3407,3 +3407,31 @@ class TestAFailedRun:
         assert page["failure"] == words
         assert f"event: failed\ndata: {json.dumps({'message': words})}" in stream
         assert "hunter2" not in stream + json.dumps(page)
+
+    @pytest.mark.parametrize(
+        ("kind", "start"),
+        [
+            ("truncated", "Anthropic stopped the answer at the output limit"),
+            ("content_filter", "Anthropic stopped the answer at its content filter"),
+            ("empty_answer", "Anthropic sent an empty answer"),
+            ("invalid_answer", "Anthropic sent an answer in the wrong form"),
+        ],
+    )
+    def test_a_failed_model_answer_names_the_step_and_the_model(
+        self, tiers, kind, start
+    ):
+        """The line names the framework of the lane, the vendor and the model,
+        and no text of the model."""
+        from tests.factories import AnswerFailedRunner
+
+        client, run = self.started(tiers, AnswerFailedRunner(kind))
+        stream = client.get(f"/events/{run}").text
+        page = client.get(f"/workspace/runs/{run}").json()
+
+        assert page["failure"].startswith(
+            f"{start} during the STRIDE analysis (model fake-strong-001)"
+        )
+        assert (
+            f"event: failed\ndata: {json.dumps({'message': page['failure']})}" in stream
+        )
+        assert "hunter2" not in stream + json.dumps(page)
