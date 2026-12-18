@@ -3361,12 +3361,12 @@ class TestAFailedRun:
     """The page of a failed run shows the words of its stored failure, with the
     deployment's display name."""
 
-    def started(self, tiers) -> tuple[TestClient, str]:
+    def started(self, tiers, runner=None) -> tuple[TestClient, str]:
         from katra.brand import BRAND_NAME_VAR
         from tests.factories import FailedCallRunner
 
         app = create_app(
-            startup_for(tiers, FailedCallRunner()),
+            startup_for(tiers, runner or FailedCallRunner()),
             workspace=Workspace(store=memory_store()),
             env={BRAND_NAME_VAR: "Acme Review"},
         )
@@ -3389,4 +3389,21 @@ class TestAFailedRun:
         assert page["failure"] == words
         assert f"event: failed\ndata: {json.dumps({'message': words})}" in stream
         assert DEFAULT_NAME not in page["failure"]
+        assert "hunter2" not in stream + json.dumps(page)
+
+    def test_a_critic_that_did_not_reconcile_names_the_framework(self, tiers):
+        """The line names the framework and the next step, and no draft ID or
+        other text of the model."""
+        from tests.factories import CriticFailedRunner
+
+        client, run = self.started(tiers, CriticFailedRunner())
+        stream = client.get(f"/events/{run}").text
+        page = client.get(f"/workspace/runs/{run}").json()
+
+        words = (
+            "Acme Review asked the STRIDE review two times, and the review did"
+            " not rule on each finding. Submit the analysis again."
+        )
+        assert page["failure"] == words
+        assert f"event: failed\ndata: {json.dumps({'message': words})}" in stream
         assert "hunter2" not in stream + json.dumps(page)

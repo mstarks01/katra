@@ -76,6 +76,7 @@ from katra.claims import (
 )
 from katra.compact import FULL_FORMAT, ExtractionFormat
 from katra.conformance import REFERENCE_MODELS
+from katra.critic import CriticNotReconciled, CriticOutputError
 from katra.engine import Engine
 from katra.execution import GraphFailed
 from katra.fact_answers import FactAnswer
@@ -1924,6 +1925,26 @@ class FailedCallRunner:
             except ConnectionError as cause:
                 raise cause from ProviderCallFailed(self.failure, self.place)
         except ConnectionError as raised:
+            raise GraphFailed(raised, []) from raised
+
+
+#: The problems of a critic that did not reconcile, as a model writes them:
+#: a draft ID and a name of the model's own words.
+CRITIC_PROBLEMS = "dropped draft 'T-hunter2'; ruling 'S-01' names attribute 'hunter2'"
+
+
+class CriticFailedRunner:
+    """A STRIDE critic whose re-ask did not reconcile, raised in the chain that
+    ``fail_review`` and the graph driver give."""
+
+    prompt_bounds = NO_MODEL_NODES
+
+    async def run(self, job: JobRecord, on_node: NodeCallback) -> PipelineOutcome:
+        try:
+            raise CriticNotReconciled(
+                CRITIC_PROBLEMS, "stride", "recritic_stride"
+            ) from CriticOutputError(CRITIC_PROBLEMS)
+        except CriticNotReconciled as raised:
             raise GraphFailed(raised, []) from raised
 
 

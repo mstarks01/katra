@@ -526,7 +526,7 @@ def test_a_critic_that_fails_its_gate_is_captured_and_the_sweep_continues(
     assert run.payloads[0]["run_failure"].startswith(f"{case.id}: ")
     assert list(run.failed_states) == [case.id]
     captured = run.failed_states[case.id]
-    assert captured["error"].startswith("CriticOutputError(")
+    assert captured["error"].startswith("CriticNotReconciled(")
     assert {"drafts_stride", "reviewed_stride"} <= captured["state"].keys()
     assert STATE_INPUT_TEXT not in captured["state"]
 

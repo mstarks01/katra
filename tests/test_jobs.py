@@ -372,6 +372,19 @@ class TestExecuteJob:
         assert record.failure == JobFailure(kind=FailureKind.NETWORK, place=TEST_PLACE)
         assert "hunter2" not in record.model_dump_json()
 
+    def test_a_critic_that_did_not_reconcile_stores_its_framework_and_node(self):
+        """The record names the kind, the framework and the re-ask node, and
+        no draft ID or other text of the model."""
+        from tests.factories import CriticFailedRunner
+
+        record = self.run_with(CriticFailedRunner())
+        assert record.status == "failed"
+        assert record.error == GENERIC_FAILURE_MESSAGE
+        assert record.failure == JobFailure(
+            kind="critic_unreconciled", framework="stride", node="recritic_stride"
+        )
+        assert "hunter2" not in record.model_dump_json()
+
     def test_a_failure_that_is_no_model_call_stores_no_failure(self):
         assert self.run_with(FailingRunner()).failure is None
 
@@ -580,8 +593,29 @@ class TestTheStop:
 
 
 @pytest.mark.parametrize(
-    ("kind", "place"), [("deadline", TEST_PLACE), (FailureKind.NETWORK, None)]
+    ("kind", "place"),
+    [
+        ("deadline", TEST_PLACE),
+        ("critic_unreconciled", TEST_PLACE),
+        (FailureKind.NETWORK, None),
+    ],
 )
 def test_a_failure_names_a_place_exactly_when_a_call_failed(kind, place):
     with pytest.raises(ValueError, match="names its place"):
         JobFailure(kind=kind, place=place)
+
+
+@pytest.mark.parametrize(
+    ("kind", "place", "framework", "node"),
+    [
+        ("critic_unreconciled", None, None, "recritic_stride"),
+        ("critic_unreconciled", None, "stride", None),
+        ("deadline", None, "stride", "recritic_stride"),
+        (FailureKind.NETWORK, TEST_PLACE, "stride", None),
+    ],
+)
+def test_a_failure_names_a_framework_exactly_when_a_critic_did_not_reconcile(
+    kind, place, framework, node
+):
+    with pytest.raises(ValueError, match="names its framework and node"):
+        JobFailure(kind=kind, place=place, framework=framework, node=node)

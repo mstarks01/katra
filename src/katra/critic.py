@@ -48,6 +48,7 @@ from katra.claims import (
     ASSERTION_GROUNDS,
     SUBJECT_MAX_CHARS,
     Claim,
+    FrameworkName,
     ProposedVerdict,
     RepairedQuote,
     RuledClaim,
@@ -90,6 +91,22 @@ SEVERITY_ORDER: tuple[SeverityLevel, ...] = tuple(reversed(get_args(SeverityLeve
 
 class CriticOutputError(ValueError):
     """The critic's output does not account for exactly the drafts it saw."""
+
+
+class CriticNotReconciled(CriticOutputError):
+    """A framework's critic and its one re-ask did not reconcile, so the job
+    fails.
+
+    ``framework`` and ``node``, the graph node of the re-ask, come from the
+    graph and not from the model, so a job record can hold them. The message
+    names drafts and attributes that the model wrote, so it goes to the server
+    log only.
+    """
+
+    def __init__(self, problems: str, framework: FrameworkName, node: str) -> None:
+        super().__init__(problems)
+        self.framework = framework
+        self.node = node
 
 
 class AssembledClaims(NamedTuple):

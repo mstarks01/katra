@@ -164,7 +164,8 @@ def change_line(change: FindingChange) -> str:
 #: where, and the next step. ``{brand}`` is the deployment's display name.
 #: Each kind of a failed model call also takes ``{during}``, the work of the
 #: step that failed or nothing, ``{vendor}``, the vendor's display name,
-#: ``{model}`` and ``{host}``.
+#: ``{model}`` and ``{host}``. ``critic_unreconciled`` also takes
+#: ``{framework}``, the framework's display name.
 FAILURE_WORDS: Mapping[JobFailureKind, str] = MappingProxyType(
     {
         FailureKind.NETWORK: (
@@ -208,6 +209,10 @@ FAILURE_WORDS: Mapping[JobFailureKind, str] = MappingProxyType(
             " {brand} stopped it. Try again, or ask the administrator to raise"
             " the job deadline on the Settings page."
         ),
+        "critic_unreconciled": (
+            "{brand} asked the {framework} review two times, and the review did"
+            " not rule on each finding. Submit the analysis again."
+        ),
     }
 )
 
@@ -215,18 +220,18 @@ FAILURE_WORDS: Mapping[JobFailureKind, str] = MappingProxyType(
 def failure_line(failure: JobFailure, brand: str, work: str | None) -> str:
     """The words of ``failure`` on its job's page, with the display name
     ``brand`` and the work of the step that failed, where one is known."""
+    names = {"brand": brand}
     place = failure.place
-    names = (
-        {}
-        if place is None
-        else {
+    if place is not None:
+        names |= {
             "during": "" if work is None else f" during {work}",
             "vendor": VENDORS[place.vendor].display_name,
             "model": place.model,
             "host": place.host,
         }
-    )
-    return FAILURE_WORDS[failure.kind].format(brand=brand, **names)
+    if failure.framework is not None:
+        names["framework"] = FRAMEWORK_NAMES[failure.framework]
+    return FAILURE_WORDS[failure.kind].format(**names)
 
 
 #: The note beside a Source that a model read from an image.

@@ -20,7 +20,7 @@ from katra import fan_in as fan_in_module
 from katra import graph
 from katra.critic import CriticOutputError
 from katra.frameworks import PACKAGES, FrameworkName, schemas_for
-from katra.jobs import PipelineCompleted
+from katra.jobs import JobFailure, PipelineCompleted, failure_of
 from tests.factories import (
     EMPTY_CLAIMS,
     SCRIPTED_FRAMEWORKS,
@@ -94,7 +94,8 @@ def test_a_first_pass_that_drops_the_draft_is_repaired_by_the_re_ask(framework, 
 @pytest.mark.parametrize("framework", sorted(PACKAGES))
 def test_a_re_ask_that_still_drops_the_draft_fails_the_job(framework, fault):
     """Terminal failure: the bounded repair runs once, and a second pass that
-    still rules on nothing ends the job, naming the draft."""
+    still rules on nothing ends the job, naming the draft in the error, and
+    the job stores a typed failure that names the framework and the node."""
     fixture = SCRIPTED_FRAMEWORKS[framework]
     recritic = EMPTY_CLAIMS if fault else fixture.ruling
     replies = _replies(framework, EMPTY_CLAIMS, recritic)
@@ -108,6 +109,11 @@ def test_a_re_ask_that_still_drops_the_draft_fails_the_job(framework, fault):
             chain.append(error)
             error = error.__cause__ or error.__context__
         assert any(isinstance(link, CriticOutputError) for link in chain)
+        assert failure_of(caught.value) == JobFailure(
+            kind="critic_unreconciled",
+            framework=framework,
+            node=graph.FrameworkNodes(framework).node(graph.RECRITIC_ROLE),
+        )
     else:
         outcome, _ = _run(framework, replies)
         assert isinstance(outcome, PipelineCompleted)

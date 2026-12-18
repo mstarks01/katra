@@ -28,7 +28,7 @@ from katra.claims import (
 from katra.fact_answers import FactStatus
 from katra.frameworks import PreconditionResult
 from katra.job_state import PageStatus
-from katra.jobs import JobFailure
+from katra.jobs import JobFailure, JobFailureKind, RunFailureKind
 from katra.report import SourceRef
 from katra.report_changes import Change, FindingChange
 from katra.retry import FailureKind
@@ -262,13 +262,30 @@ def test_each_template_holds_only_the_fields_its_script_fills():
     assert 'empty_list[data.early_stop].replace("{held_back}", heldBack)' in script
 
 
+#: A failure of each kind that is no failed model call.
+_RUN_FAILURES: dict[RunFailureKind, JobFailure] = {
+    "deadline": JobFailure(kind="deadline"),
+    "critic_unreconciled": JobFailure(
+        kind="critic_unreconciled", framework="stride", node="recritic_stride"
+    ),
+}
+
 #: Each kind of failure that a failed job stores.
-_JOB_FAILURE_KINDS = {*FailureKind, "deadline"}
+_JOB_FAILURE_KINDS = {*FailureKind, *_RUN_FAILURES}
+
+
+def _failure(kind: JobFailureKind) -> JobFailure:
+    """A failure of ``kind``: a failed call at the test place, or a run failure."""
+    if isinstance(kind, FailureKind):
+        return JobFailure(kind=kind, place=TEST_PLACE)
+    return _RUN_FAILURES[kind]
 
 
 def test_each_kind_of_failure_has_words():
     """A kind of failure that the table lacks raises a ``KeyError`` on the
-    page, so a new member of ``FailureKind`` fails here first."""
+    page, so a new member of ``FailureKind`` or ``RunFailureKind`` fails here
+    first."""
+    assert set(_RUN_FAILURES) == set(get_args(RunFailureKind))
     assert set(page_words.FAILURE_WORDS) == _JOB_FAILURE_KINDS
 
 
@@ -276,19 +293,26 @@ def test_each_kind_of_failure_has_words():
 def test_the_failure_line_names_the_brand_and_never_the_default_name(kind):
     """The words name the deployment's display name, the vendor's display
     name, the model and the work of the step, and never the default name."""
-    place = None if kind == "deadline" else TEST_PLACE
-    line = page_words.failure_line(
-        JobFailure(kind=kind, place=place), "Acme Review", "the review of the findings"
-    )
+    failure = _failure(kind)
+    line = page_words.failure_line(failure, "Acme Review", "the review of the findings")
 
     assert DEFAULT_NAME not in line
     assert "{" not in line
-    if place is None:
+    if failure.place is None:
         assert "Acme Review" in line
     else:
         assert "Anthropic" in line
         assert "fake-strong-001" in line
         assert "during the review of the findings" in line
+
+
+def test_the_critic_line_names_the_framework_and_the_next_step():
+    line = page_words.failure_line(_RUN_FAILURES["critic_unreconciled"], "Acme", None)
+
+    assert line == (
+        "Acme asked the STRIDE review two times, and the review did not rule on"
+        " each finding. Submit the analysis again."
+    )
 
 
 def test_a_failure_line_with_no_known_step_names_none():
