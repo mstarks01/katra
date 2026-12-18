@@ -130,7 +130,9 @@ class TestOutputCaps:
         )
         binding_of = {"extract": "base", READ_IMAGE_NODE: "base"}.__getitem__
 
-        assert capped.for_node(READ_IMAGE_NODE, binding_of).max_output_tokens == (16384)
+        read_image = capped.for_node(READ_IMAGE_NODE, binding_of)
+
+        assert read_image.max_output_tokens == 16384
         assert capped.for_node("extract", binding_of).max_output_tokens == 49152
 
     def test_a_node_with_no_row_takes_the_target_of_its_tier(self):

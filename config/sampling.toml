@@ -181,9 +181,8 @@ structured_output = "auto" # the best format the pair supports, falling
 # its tier's block above. An empty block gives the defaults of each field: a
 # max_output_tokens of the node's own target, or of its tier's target where
 # the node has none, or the override model's output ceiling where that is
-# lower. A block for a node with no model override is a
-# load error. The re-ask follows its critic, so it uses its
-# critic's block.
+# lower. A block for a node with no model override is a load error. The re-ask
+# follows its critic, so it uses its critic's block.
 #
 # [nodes."critic/stride"]
 # max_output_tokens = 64000

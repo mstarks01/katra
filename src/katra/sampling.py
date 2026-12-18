@@ -134,7 +134,10 @@ TargetNode = Literal["read_image"]
 #: cap once for the first call and once for each schema re-ask
 #: (:func:`~katra.image_requests.reserved_tokens`), so a small target lets the
 #: usage budget take more uploads.
-OUTPUT_TARGETS: dict[TierName | TargetNode, int] = {
+#: A key of :data:`OUTPUT_TARGETS`: a tier, or a node with a target of its own.
+OutputTargetKey = TierName | TargetNode
+
+OUTPUT_TARGETS: dict[OutputTargetKey, int] = {
     "base": 49152,
     "strong": 65536,
     "read_image": 16384,
@@ -150,6 +153,8 @@ def output_target(binding: Binding) -> int:
 
     **The one reader of :data:`OUTPUT_TARGETS`.**
     """
+    # A scan, not a lookup: a binding is any str, and the table's keys are
+    # the Literal members.
     own = next(
         (target for key, target in OUTPUT_TARGETS.items() if key == binding), None
     )

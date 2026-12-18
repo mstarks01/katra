@@ -596,13 +596,16 @@ def test_a_node_call_keeps_what_the_provider_returned(monkeypatch):
     )
     deployment = SimpleNamespace(
         binding_of=lambda node: "strong",
+        tier_nodes={"critic": "critic/stride"},
         tiers=SimpleNamespace(
-            bound_tiers=frozenset({"strong"}), selection_for=lambda binding: None
+            bound_tiers=frozenset({"strong"}),
+            selection_for=lambda binding: None,
+            binding_of=lambda node: "strong",
         ),
         resilience=None,
         env={},
         sampling=SimpleNamespace(
-            for_binding=lambda binding: SimpleNamespace(
+            for_node=lambda node, binding_of: SimpleNamespace(
                 to_generate_content_config=types.GenerateContentConfig
             )
         ),

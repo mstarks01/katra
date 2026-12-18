@@ -590,14 +590,14 @@ Gemini accepts it at build time and then fails the request.
 
 **The service chooses `max_output_tokens` where a tier sets none.** The cap is
 the target of the tier, or the output ceiling of the tier's model where that is
-lower. The targets are 49,152 for `base`, 65,536 for `strong` and 16,384 for
-`read_image`. They are in `katra.sampling.OUTPUT_TARGETS`. Where the model map
-states no ceiling for the model, such as `openrouter/auto`, the tier gets its
-target. An override with no `max_output_tokens` gets the target of its node,
-or of its node's tier where the node has no target, and the ceiling of the
-override's model. A value that you set stays as you set it. The service never
-sends a request with no cap, because Anthropic derives a 5,120 to 8,192 cap
-when the request states none.
+lower. The targets are 49,152 for `base`, 65,536 for `strong` and
+16,384 for `read_image`. They are in `katra.sampling.OUTPUT_TARGETS`. Where the
+model map states no ceiling for the model, such as `openrouter/auto`, the tier
+gets its target. An override with no `max_output_tokens` gets the target of
+its node, or of its node's tier where the node has no target, and the ceiling
+of the override's model. A value that you set stays as you set it. The service
+never sends a request with no cap, because Anthropic derives a 5,120 to 8,192
+cap when the request states none.
 
 | Model | `base` cap | `strong` cap |
 | --- | --- | --- |
@@ -607,11 +607,11 @@ when the request states none.
 | `gpt-4o` (ceiling 16,384) | 16,384 | 16,384 |
 
 Where no block sets the cap of `read_image`, it sends the lower of its own
-target and the ceiling of its model, on the `base` tier and on an override. An image upload reserves the cap
-of `read_image` in the token window of the account once for the first call and
-once for each schema re-ask. A small target lets the window take more uploads.
-A value that the `base` block or the block of `[nodes."read_image"]` sets
-stays as you set it.
+target and the ceiling of its model, on the `base` tier and on an override. An
+image upload reserves the cap of `read_image` in the token window of the
+account once for the first call and once for each schema re-ask. A small target
+lets the window take more uploads. A value that the `base` block or the block
+of `[nodes."read_image"]` sets stays as you set it.
 
 Where the cap of a tier or an override is the ceiling of its model, below the
 target, "Test access" on the Settings page warns that a large description can

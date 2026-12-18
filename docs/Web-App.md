@@ -524,13 +524,13 @@ other sources of the form.
   cap, it is the target of `read_image` or the ceiling of its model, the lower
   of the two (see [Configuration](Configuration.md#sampling)). The server
   decodes the image at once, so a bad image fails at upload. It answers `201`
-  with the new reading ID and the state `unread`. The upload makes no model call, and a Remove or a form that
-  you leave costs no model call. The store keeps the decoded image as an
-  object, and its state, until its reading writes a row, so a restart keeps
-  it. An account holds at most `max_sources` images that are stored, read,
-  wait or failed; the next upload gets a `429`. A stored image or a failure
-  goes after one day. The direct upload keeps no file: the reading row holds
-  the image name and lasts one day (ADR 0164).
+  with the new reading ID and the state `unread`. The upload makes no model
+  call, and a Remove or a form that you leave costs no model call. The store
+  keeps the decoded image as an object, and its state, until its reading writes
+  a row, so a restart keeps it. An account holds at most `max_sources` images
+  that are stored, read, wait or failed; the next upload gets a `429`. A stored
+  image or a failure goes after one day. The direct upload keeps no file: the
+  reading row holds the image name and lasts one day (ADR 0164).
 - **The form.** The form shows no editor. Each image row shows one status
   line: *Stored*, *Failed* with the reason, *To check* or *Confirmed*. An
   image over 10 MB, or an image that the service refuses, gets a *Failed* row
