@@ -587,11 +587,16 @@ def test_a_dropped_max_items_still_refuses_an_answer():
     }
 
 
+def _ref_name(node: Mapping[str, Any]) -> str:
+    """The name in ``$defs`` that the ``$ref`` of ``node`` points to, or ``""``."""
+    return node.get("$ref", "").rsplit("/")[-1]
+
+
 def _hides_an_enum(items: Any, definitions: Mapping[str, Any]) -> bool:
     """Whether ``items`` holds an ``enum`` behind a ``$ref``, ``anyOf`` or ``oneOf``."""
     if not isinstance(items, Mapping):
         return False
-    target = definitions.get(items.get("$ref", "").rsplit("/")[-1], {})
+    target = definitions.get(_ref_name(items), {})
     members = [*items.get("anyOf", []), *items.get("oneOf", [])]
     return "enum" in target or any(
         "enum" in member or _hides_an_enum(member, definitions) for member in members
@@ -674,13 +679,34 @@ def test_no_large_enum_loses_its_type_or_hides_in_a_union(schema):
         assert total <= MAX_GEMINI_ENUM_VALUES
 
 
-def _member_enums(node: Mapping[str, Any]) -> dict[str, list[Any]]:
+def _reached_enums(
+    schema: Any, definitions: Mapping[str, Any], seen: frozenset[str] = frozenset()
+) -> list[list[Any]]:
+    """Each ``enum`` list in ``schema`` at each depth, behind a ``$ref`` too.
+
+    A definition already on the path is not read again, so a ref cycle ends.
+    """
+    found: list[list[Any]] = []
+    for node in _nodes(schema):
+        if "enum" in node:
+            found.append(node["enum"])
+        name = _ref_name(node)
+        if name in definitions and name not in seen:
+            found += _reached_enums(definitions[name], definitions, seen | {name})
+    return found
+
+
+def _member_enums(
+    node: Mapping[str, Any], definitions: Mapping[str, Any]
+) -> dict[str, list[Any]]:
     """The values of each ``enum`` inside the object members of the ``anyOf``
-    or ``oneOf`` of ``node``, at each depth, by the property that holds it."""
+    or ``oneOf`` of ``node``, at each depth and behind each ``$ref``, by the
+    property that holds it."""
     found: dict[str, list[Any]] = {}
     for member in [*node.get("anyOf", []), *node.get("oneOf", [])]:
+        member = definitions.get(_ref_name(member), member)
         for name, field in member.get("properties", {}).items():
-            for values in _enums(field):
+            for values in _reached_enums(field, definitions):
                 found.setdefault(name, []).extend(values)
     return found
 
@@ -688,10 +714,37 @@ def _member_enums(node: Mapping[str, Any]) -> dict[str, list[Any]]:
 def test_an_enum_in_an_object_member_of_a_union_is_found():
     """Without this, the test below would pass on nothing."""
     sent = _schema_request(ThreatRulings).output_schema or {}
+    definitions = sent["$defs"]
 
-    found = _member_enums(sent["$defs"]["UnknownRef"])
+    found = _member_enums(definitions["UnknownRef"], definitions)
 
     assert {"attribute", "question", "facets"} <= found.keys()
+
+
+def test_an_enum_behind_a_ref_in_a_union_member_is_counted():
+    """An enum class goes as a ``$ref`` to ``$defs``, and a ref cycle ends."""
+    definitions = {
+        "Tag": {"enum": ["a", "b"], "type": "string"},
+        "Node": {
+            "type": "object",
+            "properties": {"tag": {"$ref": "#/$defs/Tag"}},
+        },
+        "Loop": {
+            "type": "object",
+            "properties": {"next": {"$ref": "#/$defs/Loop"}},
+        },
+    }
+    union = {
+        "anyOf": [
+            {"type": "object", "properties": {"tag": {"$ref": "#/$defs/Tag"}}},
+            {"$ref": "#/$defs/Node"},
+            {"$ref": "#/$defs/Loop"},
+        ]
+    }
+
+    found = _member_enums(union, definitions)
+
+    assert found == {"tag": ["a", "b", "a", "b"]}
 
 
 @pytest.mark.parametrize("schema", _node_schemas(), ids=lambda schema: schema.__name__)
@@ -701,9 +754,10 @@ def test_no_object_member_of_a_union_holds_an_enum_over_the_limit(schema):
     one property count together across the members, as Vertex AI counts the
     values of a field together."""
     sent = _schema_request(schema).output_schema or {}
+    definitions = sent.get("$defs", {})
 
     for node in _nodes(sent):
-        for name, values in _member_enums(node).items():
+        for name, values in _member_enums(node, definitions).items():
             assert len(values) <= MAX_GEMINI_ENUM_VALUES, name
 
 
