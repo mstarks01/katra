@@ -344,8 +344,9 @@ class UnknownRef(BaseModel):
     Five spellings in one flat shape (:attr:`spellings`). The class validates
     the flat shape, so a stored reference of any spelling loads. The schema
     that a critic receives can state the spellings as closed objects in an
-    ``anyOf`` (:func:`reference_shapes`), which every vendor row takes; no
-    ``oneOf`` reaches a vendor. The first two spellings are below; the
+    ``anyOf`` (:func:`reference_shapes`). The transform of each vendor row
+    keeps that ``anyOf``, as ``test_each_rule_keeps_the_reference_shapes``
+    shows; no ``oneOf`` reaches a vendor. The first two spellings are below; the
     ``assertion``, ``question`` and ``capability`` fields state the other
     three.
 

@@ -674,6 +674,39 @@ def test_no_large_enum_loses_its_type_or_hides_in_a_union(schema):
         assert total <= MAX_GEMINI_ENUM_VALUES
 
 
+def _member_enums(node: Mapping[str, Any]) -> dict[str, list[Any]]:
+    """The values of each ``enum`` inside the object members of the ``anyOf``
+    or ``oneOf`` of ``node``, at each depth, by the property that holds it."""
+    found: dict[str, list[Any]] = {}
+    for member in [*node.get("anyOf", []), *node.get("oneOf", [])]:
+        for name, field in member.get("properties", {}).items():
+            for values in _enums(field):
+                found.setdefault(name, []).extend(values)
+    return found
+
+
+def test_an_enum_in_an_object_member_of_a_union_is_found():
+    """Without this, the test below would pass on nothing."""
+    sent = _schema_request(ThreatRulings).output_schema or {}
+
+    found = _member_enums(sent["$defs"]["UnknownRef"])
+
+    assert {"attribute", "question", "facets"} <= found.keys()
+
+
+@pytest.mark.parametrize("schema", _node_schemas(), ids=lambda schema: schema.__name__)
+def test_no_object_member_of_a_union_holds_an_enum_over_the_limit(schema):
+    """The rule reads the ``enum`` of one node, so an object member of an
+    ``anyOf`` or a ``oneOf`` holds no ``enum`` over the limit. The values of
+    one property count together across the members, as Vertex AI counts the
+    values of a field together."""
+    sent = _schema_request(schema).output_schema or {}
+
+    for node in _nodes(sent):
+        for name, values in _member_enums(node).items():
+            assert len(values) <= MAX_GEMINI_ENUM_VALUES, name
+
+
 def test_only_the_capability_key_has_an_enum_over_the_limit():
     """The capability key checks its value in a validator. A new ``enum`` over
     the limit fails here, so its field gets such a check before Gemini loses
