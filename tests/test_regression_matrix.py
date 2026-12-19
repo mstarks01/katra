@@ -226,7 +226,14 @@ def test_each_batch_of_drafts_gets_its_own_critic_call(framework, fault, monkeyp
     """With one draft in each batch, two drafts make two critic calls, and each
     call reads its own draft alone. Where the critic drops the second draft,
     the one re-ask call reads the second batch alone; else no re-ask runs."""
-    monkeypatch.setattr(critic_round_module, "CRITIC_BATCH_SIZE", 1)
+    monkeypatch.setattr(
+        critic_round_module,
+        "PACKAGES",
+        {
+            name: replace(package, critic_batch_size=1)
+            for name, package in PACKAGES.items()
+        },
+    )
     fixture = SCRIPTED_FRAMEWORKS[framework]
     nodes = graph.FrameworkNodes(framework)
     emission, second_id = _two_drafts(framework)

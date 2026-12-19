@@ -269,6 +269,12 @@ _RUN_FAILURES: dict[RunFailureKind, JobFailure] = {
     "critic_unreconciled": JobFailure(
         kind="critic_unreconciled", framework="stride", node="recritic_stride"
     ),
+    "critic_batch_limit": JobFailure(
+        kind="critic_batch_limit",
+        framework="stride",
+        node="critic_stride",
+        draft_count=201,
+    ),
 }
 
 #: Each kind of failure that names a place: a failed call or a failed answer.
@@ -317,6 +323,15 @@ def test_the_critic_line_names_the_framework_and_the_next_step():
     assert line == (
         "Acme asked the STRIDE review two times, and the review did not rule on"
         " each finding. Submit the analysis again."
+    )
+
+
+def test_the_batch_limit_line_names_the_framework_the_count_and_the_next_step():
+    line = page_words.failure_line(_RUN_FAILURES["critic_batch_limit"], "Acme", None)
+
+    assert line == (
+        "The STRIDE analysis found 201 findings, more than Acme reviews in one"
+        " analysis. Split the system into smaller parts, and submit each part."
     )
 
 

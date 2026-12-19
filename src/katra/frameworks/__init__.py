@@ -374,7 +374,7 @@ class ElementCategories:
 class FrameworkPackage:
     """One security framework as an object the service can run.
 
-    Seventeen members, plus text under one root by convention.
+    Eighteen members, plus text under one root by convention.
 
     ``name``
         The closed :data:`~katra.claims.FrameworkName`. A package
@@ -465,6 +465,14 @@ class FrameworkPackage:
         package. The package refuses to build where the table misses a known
         element type, names another key such as ``unknown``, or names a
         letter it does not declare.
+    ``critic_batch_size``
+        How many drafts one call of this package's critic rules on (#2804).
+        Each package sets it by one rule: about a quarter of the smallest
+        output ceiling of a strong-tier model (65,536 / 4 = 16,384 tokens),
+        divided by the higher measured output for each draft of this
+        package's critic, thinking included, rounded down. The share-of-cap
+        warning of :meth:`~katra.retry.RetryPolicy.log_answer` shows when it
+        must change.
     """
 
     name: FrameworkName
@@ -484,6 +492,7 @@ class FrameworkPackage:
     units: tuple[Unit, ...]
     control_unit_of: Callable[[Claim], str]
     element_categories: ElementCategories | None
+    critic_batch_size: int
 
     def __post_init__(self) -> None:
         if issues := _unit_issues(self):

@@ -12,8 +12,9 @@ request is the request of the node, with the instruction rendered over the
 session state and the batch's own rendered keys, and the batch's own user turn.
 Each call goes through the model adapter of the node, so the retry loop, the
 finish-reason check, the share-of-cap warning and the schema re-ask apply to
-each call. The first call that raises cancels the others, and its error is the
-node's error.
+each call. At most :func:`~katra.frameworks.widest_fan_out` calls run at once.
+The first call that raises cancels the others, and its error is the node's
+error.
 
 :func:`one_answer` is the answer that ADK reads: the joined rulings as its
 text, metered as all the calls together, by the rule that meters a schema
@@ -36,6 +37,7 @@ from google.adk.utils._schema_utils import validate_schema
 from google.genai import types
 
 from katra.critic_round import BatchRequest, rendered_request
+from katra.frameworks import widest_fan_out
 from katra.provider import (
     NODE_LABEL,
     REASKS_METADATA_KEY,
@@ -71,8 +73,9 @@ async def batch_answers(
         await _batch_request(llm_request, template, state, batch, agent.name)
         for batch in batches
     ]
+    room = asyncio.Semaphore(widest_fan_out())
     responses = await _all_or_first_error(
-        [_answer(agent.canonical_model, request) for request in requests]
+        [_answer(agent.canonical_model, request, room) for request in requests]
     )
     return [_rulings(output_schema, response) for response in responses], responses
 
@@ -119,16 +122,21 @@ async def _batch_request(
     return request
 
 
-async def _answer(model: Any, request: LlmRequest) -> LlmResponse:
-    """The last complete response of one call.
+async def _answer(
+    model: Any, request: LlmRequest, room: asyncio.Semaphore
+) -> LlmResponse:
+    """The last complete response of one call, sent when ``room`` has a place.
 
-    The node never streams, so the adapter yields its whole answer; the last
-    response is the one that ADK would read.
+    ``room`` holds :func:`~katra.frameworks.widest_fan_out` places, the burst
+    that the lanes of a job already send. The node never streams, so the
+    adapter yields its whole answer; the last response is the one that ADK
+    would read.
     """
     answer: LlmResponse | None = None
-    async for response in model.generate_content_async(request, stream=False):
-        if not response.partial:
-            answer = response
+    async with room:
+        async for response in model.generate_content_async(request, stream=False):
+            if not response.partial:
+                answer = response
     if answer is None:
         raise RuntimeError("the model adapter yielded no complete response")
     return answer

@@ -76,6 +76,7 @@ from katra.claims import (
 from katra.compact import FULL_FORMAT, ExtractionFormat
 from katra.conformance import REFERENCE_MODELS
 from katra.critic import CriticNotReconciled, CriticOutputError
+from katra.critic_round import CriticBatchLimit
 from katra.engine import Engine
 from katra.execution import AnswerFailureKind, GraphFailed, ModelAnswerFailed
 from katra.fact_answers import FactAnswer
@@ -1995,6 +1996,19 @@ class CriticFailedRunner:
                 CRITIC_PROBLEMS, "stride", "recritic_stride"
             ) from CriticOutputError(CRITIC_PROBLEMS)
         except CriticNotReconciled as raised:
+            raise GraphFailed(raised, []) from raised
+
+
+class BatchLimitRunner:
+    """A STRIDE fan-in with more drafts than its critic rules on in its most
+    batches, raised in the chain that ``merge`` and the graph driver give."""
+
+    prompt_bounds = NO_MODEL_NODES
+
+    async def run(self, job: JobRecord, on_node: NodeCallback) -> PipelineOutcome:
+        try:
+            raise CriticBatchLimit("stride", "critic_stride", 201)
+        except CriticBatchLimit as raised:
             raise GraphFailed(raised, []) from raised
 
 

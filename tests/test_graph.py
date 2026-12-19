@@ -4094,3 +4094,24 @@ def test_a_block_with_no_quote_check_value_reads_as_unchecked(quotes_checked, ex
     from katra.claims import quote_check_ran
 
     assert quote_check_ran(quotes_checked) is expected
+
+
+def test_a_change_of_a_critic_batch_size_moves_the_instruction_digest(monkeypatch):
+    """The size decides which drafts each critic call reads, so it is part of
+    what the graph was told (#2804)."""
+    from dataclasses import replace
+
+    from katra import frameworks
+
+    nodes = [
+        LlmAgent(
+            name=graph.FrameworkNodes("stride").node(role),
+            model="fake",
+            instruction="b",
+        )
+        for role in (graph.CRITIC_ROLE, graph.RECRITIC_ROLE)
+    ]
+    before = graph.instruction_digest(nodes)
+    stride = replace(frameworks.PACKAGES["stride"], critic_batch_size=9)
+    monkeypatch.setattr(graph, "PACKAGES", {**frameworks.PACKAGES, "stride": stride})
+    assert graph.instruction_digest(nodes) != before

@@ -200,6 +200,7 @@ from katra.fan_in import fan_in, returned_to_deferred
 from katra.field_capabilities import with_field_capabilities
 from katra.frameworks import (
     DISCLAIMER_DOC,
+    PACKAGES,
     FrameworkPackage,
     FrameworkSchemas,
     PreconditionResult,
@@ -2263,6 +2264,8 @@ def merge_drafts(
         quotes_checked=merged.quotes_checked,
         ruled_in=state.get(nodes.key("ruled_in")) or {},
     )
+    # Before the critic runs, because the job reserved tokens for no more calls.
+    critic_round.check_batch_limit(nodes.node(CRITIC_ROLE))
     state.prompt(nodes.key("draft_view"), render_fenced(critic_round.view()))
     return _routed(
         ROUTE_REVIEW if merged.drafts else ROUTE_SETTLED, critic_round.summary()
@@ -3888,18 +3891,29 @@ def instruction_digest(llm_nodes: Sequence[LlmAgent]) -> str:
     repo-authored text, so the digest expands the placeholder with every row:
     an edit to a capability's meaning moves the hash, and the hashed text is
     the one the instruction carried before the table moved to state.
+
+    **A review node's batch size is digested beside its instruction.** The
+    size (:attr:`~katra.frameworks.FrameworkPackage.critic_batch_size`)
+    decides which drafts each call of the node reads, so a change of a size
+    moves the hash.
     """
     full_table = render_capabilities(CAPABILITIES.keys())
-    payload = json.dumps(
-        {
-            node.name: str(node.instruction).replace(
-                f"{{{STATE_CAPABILITY_TABLE}}}", full_table
-            )
-            for node in llm_nodes
-        },
-        sort_keys=True,
-        separators=(",", ":"),
-    )
+    sizes = {
+        FrameworkNodes(name).node(role): package.critic_batch_size
+        for name, package in PACKAGES.items()
+        for role in (CRITIC_ROLE, RECRITIC_ROLE)
+    }
+    told: dict[str, Any] = {}
+    for node in llm_nodes:
+        text = str(node.instruction).replace(
+            f"{{{STATE_CAPABILITY_TABLE}}}", full_table
+        )
+        told[node.name] = (
+            {"instruction": text, "batch_size": sizes[node.name]}
+            if node.name in sizes
+            else text
+        )
+    payload = json.dumps(told, sort_keys=True, separators=(",", ":"))
     return text_digest(payload)
 
 

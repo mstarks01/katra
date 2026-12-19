@@ -181,17 +181,20 @@ flowchart LR
   count.
 - `failed` — the run stopped on an error. The `error` holds a generic
   message. Where a model call failed, the answer of a model node ended the
-  run, the job deadline stopped the run, or a critic did not reconcile after
-  its one re-ask, `failure` holds the kind and no text of the provider or the
-  model. The `kind` is one of `network`, `timeout`, `invalid_request`,
+  run, the job deadline stopped the run, a critic did not reconcile after
+  its one re-ask, or a framework drafted more than its critic reviews,
+  `failure` holds the kind and no text of the provider or the model. The `kind` is one of `network`, `timeout`, `invalid_request`,
   `authentication`, `quota_exhausted`, `throttled`, `unavailable`, `unknown`,
-  `truncated`, `content_filter`, `empty_answer`, `invalid_answer`, `deadline`
-  and `critic_unreconciled`. For a failed model call or answer, the `place`
+  `truncated`, `content_filter`, `empty_answer`, `invalid_answer`, `deadline`,
+  `critic_unreconciled` and `critic_batch_limit`. For a failed model call or answer, the `place`
   names the `binding`, the `vendor`, the `model`, the endpoint `host` and,
   where the call has one, the graph `node`. A failed answer always names its
   `node`. A `deadline` failure has no `place`. A
   `critic_unreconciled` failure has no `place`, and names the `framework` and
-  the graph `node` of the re-ask, for example `recritic_stride`. A job that
+  the graph `node` of the re-ask, for example `recritic_stride`. A
+  `critic_batch_limit` failure has no `place`, and names the `framework`, the
+  graph `node` of the critic, for example `critic_stride`, and the
+  `draft_count`. A job that
   is `running` when the service stops also fails, at the next startup, with
   the message "the service restarted during the analysis; submit the job
   again". The service never runs it again on its own, because that is a

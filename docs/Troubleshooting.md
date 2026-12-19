@@ -28,6 +28,7 @@ and no traceback. The `/v1` poll response holds the same facts in its
 | `invalid_answer` | The answer of a node did not fit its schema, also after its one re-ask. |
 | `deadline` | The run took longer than the job deadline. |
 | `critic_unreconciled` | The critic of a framework did not rule on each draft, also after its one re-ask. |
+| `critic_batch_limit` | A framework drafted more findings than its critic reviews in one job. |
 
 A job that failed for another reason shows a general line. The server log
 then holds the cause.
@@ -46,6 +47,21 @@ the draft IDs. The server log names each problem.
 **Next step.** Submit the analysis again. The critic is a model, so a second
 run can reconcile. If each run fails the same way, choose another model for
 the critic on the Settings page.
+
+## A framework found more findings than its review takes
+
+**Symptom.** The job page says that the analysis of a framework found more
+findings than the service reviews in one analysis. The `/v1` poll response
+shows the kind `critic_batch_limit`, the framework, the critic node and the
+count of findings.
+
+**Cause.** The critic of a framework rules on its drafts in batches, and one
+job gets at most `MAX_CRITIC_BATCHES` batches for each framework. The token
+reservation of the job counts that many critic calls, so the service stops the
+job before the critic runs. The stop costs no critic call.
+
+**Next step.** Split the system into smaller parts, and submit each part as
+its own job.
 
 ## The answer of a model node ended the run
 

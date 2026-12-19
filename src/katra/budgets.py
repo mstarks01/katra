@@ -63,6 +63,7 @@ from datetime import UTC, datetime, timedelta
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from katra.critic_round import MAX_CRITIC_BATCHES
 from katra.frameworks import PACKAGES, reads_capabilities
 from katra.report import (
     FrameworkSelection,
@@ -74,8 +75,9 @@ from katra.report import (
 # because a bound has to hold for the job that needs it.
 _SHARED_LLM_CALLS = 3
 
-# Calls one framework adds beyond its lanes: its critic and the bounded re-ask.
-_PER_FRAMEWORK_REVIEW_CALLS = 2
+# Calls one framework adds beyond its lanes: its critic and the bounded re-ask,
+# each one call for each batch of drafts, at most MAX_CRITIC_BATCHES each.
+_PER_FRAMEWORK_REVIEW_CALLS = 2 * MAX_CRITIC_BATCHES
 
 # The capability reader, which a job makes once where any selected framework
 # reads capabilities (ADR 0086), counted whether or not it runs.

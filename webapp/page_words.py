@@ -164,8 +164,9 @@ def change_line(change: FindingChange) -> str:
 #: where, and the next step. ``{brand}`` is the deployment's display name.
 #: Each kind of a failed model call or answer also takes ``{during}``, the
 #: work of the step that failed or nothing, ``{vendor}``, the vendor's display
-#: name, ``{model}`` and ``{host}``. ``critic_unreconciled`` also takes
-#: ``{framework}``, the framework's display name.
+#: name, ``{model}`` and ``{host}``. ``critic_unreconciled`` and
+#: ``critic_batch_limit`` also take ``{framework}``, the framework's display
+#: name, and ``critic_batch_limit`` takes ``{draft_count}``.
 FAILURE_WORDS: Mapping[JobFailureKind, str] = MappingProxyType(
     {
         FailureKind.NETWORK: (
@@ -236,6 +237,11 @@ FAILURE_WORDS: Mapping[JobFailureKind, str] = MappingProxyType(
             "{brand} asked the {framework} review two times, and the review did"
             " not rule on each finding. Submit the analysis again."
         ),
+        "critic_batch_limit": (
+            "The {framework} analysis found {draft_count} findings, more than"
+            " {brand} reviews in one analysis. Split the system into smaller"
+            " parts, and submit each part."
+        ),
     }
 )
 
@@ -254,6 +260,8 @@ def failure_line(failure: JobFailure, brand: str, work: str | None) -> str:
         }
     if failure.framework is not None:
         names["framework"] = FRAMEWORK_NAMES[failure.framework]
+    if failure.draft_count is not None:
+        names["draft_count"] = str(failure.draft_count)
     return FAILURE_WORDS[failure.kind].format(**names)
 
 

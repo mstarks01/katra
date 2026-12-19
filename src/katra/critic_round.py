@@ -1,7 +1,7 @@
 """One framework's Critic round: the view, the check, the re-ask and the claims.
 
-A **Critic** pass is one model call for each batch of
-:data:`CRITIC_BATCH_SIZE` drafts, and the graph may run two passes: the first
+A **Critic** pass is one model call for each batch of drafts, of the size
+the package sets (:attr:`~katra.frameworks.FrameworkPackage.critic_batch_size`), and the graph may run two passes: the first
 pass and one bounded re-ask. Everything code does around those calls is this
 module. :class:`CriticRound` holds what the **Fan-In** produced for one
 framework as one value, the drafts, the marks and the job's assertion catalog,
@@ -66,6 +66,7 @@ from katra.critic import (
     review_issues,
 )
 from katra.frameworks import (
+    PACKAGES,
     FrameworkSchemas,
     schemas_for,
 )
@@ -95,14 +96,29 @@ REVIEW_ARTIFACTS: Mapping[str, str] = MappingProxyType(
 )
 
 
-#: How many drafts one critic call rules on (#2804). One count for every
-#: framework, set from the output that one draft costs: on case 01 the STRIDE
-#: critic wrote 28,916 output tokens, thinking included, for 18 drafts, which is
-#: 1,606 tokens a draft. Ten drafts then use about 16,064 tokens, a quarter of
-#: the smallest output ceiling of a strong-tier model (65,536). The share-of-cap
-#: warning of :meth:`~katra.retry.RetryPolicy.log_answer` shows when the count
-#: must change.
-CRITIC_BATCH_SIZE = 10
+#: The most batches of one framework's critic pass (#2804). The token
+#: reservation of a job counts this many critic calls and this many re-ask
+#: calls for each framework (:func:`~katra.budgets.llm_calls_for`), so a job
+#: with more drafts fails before its critic runs (:class:`CriticBatchLimit`).
+MAX_CRITIC_BATCHES = 20
+
+
+class CriticBatchLimit(RuntimeError):
+    """One framework drafted more than its critic rules on in
+    :data:`MAX_CRITIC_BATCHES` batches.
+
+    It names the framework, the critic node and the draft count, so the job
+    stores a typed failure. It holds no text of a model.
+    """
+
+    def __init__(self, framework: FrameworkName, node: str, draft_count: int) -> None:
+        super().__init__(
+            f"{framework} drafted {draft_count} drafts, more than its critic rules"
+            f" on in {MAX_CRITIC_BATCHES} batches"
+        )
+        self.framework = framework
+        self.node = node
+        self.draft_count = draft_count
 
 
 def rulings_of(ruled: Sequence[Any], schemas: FrameworkSchemas) -> list[Ruling]:
@@ -310,18 +326,26 @@ class CriticRound:
         )
 
     def batches(self) -> list[CriticRound]:
-        """This round cut into batches of :data:`CRITIC_BATCH_SIZE` drafts, in
-        draft order, for one critic call each.
+        """This round cut into batches of its package's
+        :attr:`~katra.frameworks.FrameworkPackage.critic_batch_size`, in draft
+        order, for one critic call each.
 
         Each batch keeps the marks, the catalog and the model of the round, so
         a call reads its drafts with every computed fact on them. No drafts
         make no batch, and so no call.
         """
         drafts = list(self.drafts)
+        size = PACKAGES[self.framework].critic_batch_size
         return [
-            replace(self, drafts=drafts[start : start + CRITIC_BATCH_SIZE])
-            for start in range(0, len(drafts), CRITIC_BATCH_SIZE)
+            replace(self, drafts=drafts[start : start + size])
+            for start in range(0, len(drafts), size)
         ]
+
+    def check_batch_limit(self, node: str) -> None:
+        """Raise :class:`CriticBatchLimit` where this round needs more than
+        :data:`MAX_CRITIC_BATCHES` batches; ``node`` is the critic node."""
+        if len(self.batches()) > MAX_CRITIC_BATCHES:
+            raise CriticBatchLimit(self.framework, node, len(self.drafts))
 
     def joined(
         self, answers: Sequence[Sequence[Any]]

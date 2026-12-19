@@ -102,12 +102,18 @@ valid model goes on to the next node.
   entry. It also computes the per-lane
   [`coverage`](Report-Schema.md#coverage--what-each-lane-was-offered) account
   over the drafts.
-  Then that framework's **critic** rules on the drafts in batches of
-  `CRITIC_BATCH_SIZE` drafts (`critic_round.py`), with one model call for each
-  batch. The calls run in parallel. Each call gives a verdict on each draft of
+  Then that framework's **critic** rules on the drafts in batches, with one
+  model call for each batch (`critic_round.py`). Each package sets its batch
+  size (`critic_batch_size`) by one rule: about a quarter of the smallest
+  strong-tier output ceiling, divided by the measured output for each draft.
+  The calls run in parallel, at most `widest_fan_out()` at once. A framework
+  that needs more than `MAX_CRITIC_BATCHES` batches fails before its critic
+  runs, with the typed failure `critic_batch_limit`, because the token
+  reservation of the job counts that many critic calls and that many re-ask
+  calls. Each call gives a verdict on each draft of
   its batch, and the judgements that its package's text asks for, such as the
-  STRIDE confidence rating. It judges only what code cannot check. The count is
-  the same for each framework, so the output of one call does not grow with the
+  STRIDE confidence rating. It judges only what code cannot check. The size is
+  fixed for each framework, so the output of one call does not grow with the
   number of drafts. Code joins the rulings of the batches in draft order. Code
   drops a ruling on a draft of another batch, and marks it `invented`. When the
   lanes drafted nothing, the critic is not called. The critic node stays one

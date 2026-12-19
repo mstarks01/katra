@@ -1,7 +1,7 @@
 """The critic rules on its drafts in batches of a fixed count (#2804).
 
 Each test runs the real graph over scripted model replies. The critic node
-makes one call for each batch of :data:`~katra.critic_round.CRITIC_BATCH_SIZE`
+makes one call for each batch of :attr:`~katra.frameworks.FrameworkPackage.critic_batch_size`
 drafts, so the output of one call does not grow with the number of drafts.
 """
 
@@ -17,8 +17,10 @@ import pytest
 from google.genai import types
 from pydantic import Field
 
-from katra import graph
-from katra.critic_round import CRITIC_BATCH_SIZE, critic_request
+from katra import batch_calls, graph
+from katra import critic_round as critic_round_module
+from katra.critic_round import critic_request
+from katra.frameworks import PACKAGES
 from katra.jobs import JobFailure, PipelineCompleted, failure_of
 from katra.markdown_loader import MarkdownLoader
 from katra.provider import GenerationResult
@@ -51,16 +53,15 @@ SHARED_KEYS = (
     graph.STATE_INPUT_TEXT,
 )
 
+#: The STRIDE batch size.
+SIZE = PACKAGES["stride"].critic_batch_size
 #: Two full batches and one more draft.
-COUNT = 2 * CRITIC_BATCH_SIZE + 1
+COUNT = 2 * SIZE + 1
 IDS = [f"S-{number:02d}" for number in range(1, COUNT + 1)]
 RULINGS = {
     claim_id: sample_ruling(claim_id).model_dump(mode="json") for claim_id in IDS
 }
-BATCHES = [
-    IDS[start : start + CRITIC_BATCH_SIZE]
-    for start in range(0, COUNT, CRITIC_BATCH_SIZE)
-]
+BATCHES = [IDS[start : start + SIZE] for start in range(0, COUNT, SIZE)]
 
 
 def drafted_pipeline():
@@ -96,7 +97,7 @@ def test_the_critic_makes_one_call_for_each_batch_of_drafts():
     outcome, visited = drive(pipeline)
 
     assert isinstance(outcome, PipelineCompleted)
-    assert len(critic.seen) == math.ceil(COUNT / CRITIC_BATCH_SIZE) == 3
+    assert len(critic.seen) == math.ceil(COUNT / SIZE) == 3
     assert [quoted(instruction) for instruction in critic.seen] == BATCHES
     (block,) = outcome.report.analyses
     assert [claim.id for claim in block.claims] == IDS
@@ -318,3 +319,49 @@ def test_each_rebuilt_batch_request_is_the_one_the_graph_sent(monkeypatch):
     assert isinstance(outcome, PipelineCompleted)
     assert len(rebuilt) == len(BATCHES)
     assert [instruction for instruction, _ in rebuilt] == critic.seen
+
+
+def test_a_framework_over_its_batch_limit_fails_before_its_critic_runs(monkeypatch):
+    """With a limit of two batches, 21 drafts need three. The job's typed
+    failure names the framework, the critic node and the draft count, and the
+    critic makes no call."""
+    monkeypatch.setattr(critic_round_module, "MAX_CRITIC_BATCHES", 2)
+    pipeline = drafted_pipeline()
+    critic = on_ruling_by_id(pipeline, CRITIC, RULINGS)
+
+    with pytest.raises(Exception, match="21 drafts") as caught:
+        drive(pipeline)
+
+    assert failure_of(caught.value) == JobFailure(
+        kind="critic_batch_limit", framework="stride", node=CRITIC, draft_count=COUNT
+    )
+    assert critic.seen == []
+
+
+class _Counted(RulingByIdLlm):
+    """A critic that counts the calls it holds open at one time."""
+
+    open_calls: list[int] = Field(default_factory=lambda: [0, 0])
+
+    async def generate_content_async(self, llm_request, stream=False):
+        self.open_calls[0] += 1
+        self.open_calls[1] = max(self.open_calls)
+        await asyncio.sleep(0.01)
+        self.open_calls[0] -= 1
+        async for response in super().generate_content_async(llm_request, stream):
+            yield response
+
+
+def test_at_most_the_widest_fan_out_of_batch_calls_run_at_once(monkeypatch):
+    """With room for one call, the three batch calls run one at a time."""
+    monkeypatch.setattr(batch_calls, "widest_fan_out", lambda: 1)
+    pipeline = drafted_pipeline()
+    agent = pipeline.model_agents()[CRITIC]
+    critic = _Counted(model=agent.canonical_model.model, rulings=RULINGS)
+    agent.model = critic
+
+    outcome, _ = drive(pipeline)
+
+    assert isinstance(outcome, PipelineCompleted)
+    assert len(critic.seen) == len(BATCHES)
+    assert critic.open_calls[1] == 1

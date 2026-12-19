@@ -386,6 +386,19 @@ class TestExecuteJob:
         )
         assert "hunter2" not in record.model_dump_json()
 
+    def test_a_critic_over_its_batch_limit_stores_the_framework_node_and_count(self):
+        from tests.factories import BatchLimitRunner
+
+        record = self.run_with(BatchLimitRunner())
+        assert record.status == "failed"
+        assert record.error == GENERIC_FAILURE_MESSAGE
+        assert record.failure == JobFailure(
+            kind="critic_batch_limit",
+            framework="stride",
+            node="critic_stride",
+            draft_count=201,
+        )
+
     @pytest.mark.parametrize(
         "kind", ["truncated", "content_filter", "empty_answer", "invalid_answer"]
     )
@@ -629,6 +642,7 @@ def test_a_failure_names_a_place_exactly_when_a_call_or_answer_failed(kind, plac
     [
         ("critic_unreconciled", None, None, "recritic_stride"),
         ("critic_unreconciled", None, "stride", None),
+        ("critic_batch_limit", None, None, "critic_stride"),
         ("deadline", None, "stride", "recritic_stride"),
         (FailureKind.NETWORK, TEST_PLACE, "stride", None),
     ],
@@ -637,4 +651,24 @@ def test_a_failure_names_a_framework_exactly_when_a_critic_did_not_reconcile(
     kind, place, framework, node
 ):
     with pytest.raises(ValueError, match="names its framework and node"):
-        JobFailure(kind=kind, place=place, framework=framework, node=node)
+        JobFailure(
+            kind=kind,
+            place=place,
+            framework=framework,
+            node=node,
+            draft_count=1 if kind == "critic_batch_limit" else None,
+        )
+
+
+@pytest.mark.parametrize(
+    ("kind", "framework", "node", "draft_count"),
+    [
+        ("critic_batch_limit", "stride", "critic_stride", None),
+        ("critic_unreconciled", "stride", "recritic_stride", 5),
+    ],
+)
+def test_a_failure_names_a_draft_count_exactly_when_a_critic_is_over_its_limit(
+    kind, framework, node, draft_count
+):
+    with pytest.raises(ValueError, match="names its draft count"):
+        JobFailure(kind=kind, framework=framework, node=node, draft_count=draft_count)

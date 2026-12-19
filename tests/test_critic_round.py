@@ -22,9 +22,10 @@ from katra.claims import (
 )
 from katra.critic import CriticOutputError
 from katra.critic_round import (
-    CRITIC_BATCH_SIZE,
+    MAX_CRITIC_BATCHES,
     REVIEW_ARTIFACTS,
     Accepted,
+    CriticBatchLimit,
     CriticRound,
     Failed,
     FirstPass,
@@ -33,7 +34,7 @@ from katra.critic_round import (
     critic_request,
     rulings_of,
 )
-from katra.frameworks import schemas_for
+from katra.frameworks import PACKAGES, schemas_for
 from katra.graph import (
     FRAMEWORK_RENDERED_ARTIFACTS,
     STATE_BOUNDARY_CROSSINGS,
@@ -391,6 +392,10 @@ def test_the_round_holds_the_rulings_to_the_units_its_rule_applies():
     assert [problem.claim_id for problem in outcome.problems] == [draft.id]
 
 
+#: The STRIDE batch size, which ``round_over`` rounds use.
+SIZE = PACKAGES["stride"].critic_batch_size
+
+
 def many_drafts(count: int):
     return [sample_draft(f"S-{number:02d}") for number in range(1, count + 1)]
 
@@ -402,13 +407,13 @@ class TestTheBatches:
         assert round_over().batches() == []
 
     def test_the_batches_hold_the_drafts_in_order_at_the_fixed_count(self):
-        drafts = many_drafts(2 * CRITIC_BATCH_SIZE + 1)
+        drafts = many_drafts(2 * SIZE + 1)
 
         batches = round_over(*drafts).batches()
 
         assert [len(batch.drafts) for batch in batches] == [
-            CRITIC_BATCH_SIZE,
-            CRITIC_BATCH_SIZE,
+            SIZE,
+            SIZE,
             1,
         ]
         assert [d for batch in batches for d in batch.drafts] == drafts
@@ -424,9 +429,7 @@ class TestTheBatches:
                 )
             ]
         )
-        first, second = round_over(
-            *many_drafts(CRITIC_BATCH_SIZE + 1), marks=marks
-        ).batches()
+        first, second = round_over(*many_drafts(SIZE + 1), marks=marks).batches()
 
         assert first.marks == second.marks == marks
         assert first.summary()["unverified_count"] == 1
@@ -434,7 +437,7 @@ class TestTheBatches:
         assert second.summary()["draft_count"] == 1
 
     def test_the_answers_join_in_batch_order(self):
-        drafts = many_drafts(CRITIC_BATCH_SIZE + 1)
+        drafts = many_drafts(SIZE + 1)
         last = drafts[-1].id
         answers = [
             emitted(*(sample_ruling(d.id) for d in reversed(drafts[:-1]))),
@@ -453,7 +456,7 @@ class TestTheBatches:
         self,
     ):
         """A ruling on an ID no batch holds is left for ``settle_in_code``."""
-        drafts = many_drafts(CRITIC_BATCH_SIZE + 1)
+        drafts = many_drafts(SIZE + 1)
         last = drafts[-1].id
         answers = [
             emitted(sample_ruling(last), sample_ruling("X-99")),
@@ -470,7 +473,7 @@ class TestTheBatches:
             round_over(*many_drafts(2)).joined([[], []])
 
     def test_a_re_ask_cut_to_a_batch_holds_that_batch_alone(self):
-        drafts = many_drafts(CRITIC_BATCH_SIZE + 1)
+        drafts = many_drafts(SIZE + 1)
         critic_round = round_over(*drafts)
         first, second = critic_round.batches()
         ruled = [sample_ruling(d.id) for d in drafts if d.id != "S-02"]
@@ -489,7 +492,7 @@ class TestTheBatches:
 
     def test_a_ruling_on_an_id_no_lane_drafted_reaches_each_part(self):
         """It belongs to no batch, so each re-ask call sees what it returned."""
-        drafts = many_drafts(CRITIC_BATCH_SIZE + 1)
+        drafts = many_drafts(SIZE + 1)
         critic_round = round_over(*drafts)
         ruled = [sample_ruling(d.id) for d in drafts if d.id not in ("S-02", "S-11")]
         reask = critic_round.first(emitted(*ruled, sample_ruling("S-1")))
@@ -498,3 +501,37 @@ class TestTheBatches:
         for batch in critic_round.batches():
             part = reask.within({d.id for d in batch.drafts})
             assert "S-1" in [ruling["id"] for ruling in part.emitted]
+
+
+def test_each_package_sets_a_critic_batch_size():
+    """The member has no default, so a package that sets none does not build."""
+    from katra.frameworks import PACKAGES, FrameworkPackage
+
+    assert "critic_batch_size" in FrameworkPackage.__dataclass_fields__
+    assert all(package.critic_batch_size >= 1 for package in PACKAGES.values())
+
+
+def test_a_round_over_its_batch_limit_names_the_framework_node_and_count():
+    drafts = many_drafts(SIZE * MAX_CRITIC_BATCHES + 1)
+
+    round_over(*drafts[:-1]).check_batch_limit("critic_stride")
+    with pytest.raises(CriticBatchLimit) as caught:
+        round_over(*drafts).check_batch_limit("critic_stride")
+
+    assert (caught.value.framework, caught.value.node, caught.value.draft_count) == (
+        "stride",
+        "critic_stride",
+        len(drafts),
+    )
+
+
+def test_the_reservation_counts_each_call_the_batch_limit_admits():
+    """The two readers of the limit agree: the reservation counts as many
+    critic and re-ask calls as the refusal admits."""
+    from katra import budgets
+    from katra.frameworks import PACKAGES
+    from katra.report import FrameworkSelection
+
+    calls = budgets.llm_calls_for([FrameworkSelection(name="stride")])
+    lanes = len(PACKAGES["stride"].lanes)
+    assert calls == budgets._SHARED_LLM_CALLS + lanes + 2 * MAX_CRITIC_BATCHES
