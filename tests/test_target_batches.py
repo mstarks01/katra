@@ -14,7 +14,7 @@ import math
 from collections.abc import AsyncGenerator
 from dataclasses import replace
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, ClassVar
 
 import pytest
 from google.adk.agents import LlmAgent
@@ -22,7 +22,7 @@ from google.adk.models.llm_response import LlmResponse
 from google.genai import types
 from pydantic import Field
 
-from katra import budgets, frameworks, graph
+from katra import batch_calls, budgets, frameworks, graph
 from katra.budgets import llm_calls_for
 from katra.candidates import Candidate, CandidateSet
 from katra.execution import seed_state
@@ -67,7 +67,7 @@ from tests.factories import (
     valid_model,
 )
 from tests.factories import scripted_pipeline as build
-from tests.test_pipeline import job
+from tests.test_pipeline import job, pair_job
 from tests.test_regression_matrix import _text
 
 STRIDE = PACKAGES["stride"]
@@ -393,6 +393,49 @@ def test_a_call_that_writes_nothing_fails_the_lane_as_one_call_does(monkeypatch,
     assert failure_of(caught.value) == JobFailure(
         kind="empty_answer", place=replace(TEST_PLACE, node=SPOOFING.node_name)
     )
+
+
+class _CountedLlm(ScriptedLlm):
+    """A lane's model that files nothing and counts, with every other one, the
+    calls held open at once."""
+
+    reply: str = '{"claims": []}'
+    open_calls: ClassVar[dict[str, int]] = {"now": 0, "most": 0}
+
+    async def generate_content_async(
+        self, llm_request, stream: bool = False
+    ) -> AsyncGenerator[LlmResponse, None]:
+        counts = self.open_calls
+        counts["now"] += 1
+        counts["most"] = max(counts["most"], counts["now"])
+        await asyncio.sleep(0.1)
+        counts["now"] -= 1
+        async for response in super().generate_content_async(llm_request, stream):
+            yield response
+
+
+def test_a_job_never_holds_more_lane_calls_than_its_places(monkeypatch):
+    """With both packages and split STRIDE lanes, the one-call lanes and the
+    target batch calls together hold no more calls at once than the job has
+    places (``widest_fan_out()``)."""
+    places = 4
+    _one_target_a_batch(monkeypatch)
+    monkeypatch.setattr(batch_calls, "widest_fan_out", lambda: places)
+    monkeypatch.setattr(_CountedLlm, "open_calls", {"now": 0, "most": 0})
+    names = tuple(sorted(PACKAGES))
+    pipeline, _ = build({"extract": emitted(valid_model())}, frameworks=names)
+    lanes = [lane for name in names for lane in graph.FrameworkNodes(name).lanes]
+    for lane in lanes:
+        agent = pipeline.model_agents()[lane.node_name]
+        agent.model = _CountedLlm(model=agent.canonical_model.model)
+
+    async def on_node(node: str) -> None:
+        return None
+
+    outcome = asyncio.run(adk_runner(pipeline).run(pair_job(names), on_node))
+
+    assert isinstance(outcome, PipelineCompleted)
+    assert _CountedLlm.open_calls["most"] == places
 
 
 def test_the_reservation_counts_each_stride_lane_at_its_most_target_batches(

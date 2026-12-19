@@ -91,13 +91,30 @@ async def batch_answers(
 
 
 def job_places(context: Context) -> asyncio.Semaphore:
-    """The places that the batch calls of one job share:
+    """The places that the lane calls and the batch calls of one job share:
     :func:`~katra.frameworks.widest_fan_out`, across the lanes and the review
-    nodes of all its frameworks. A call of a lane with one target batch goes
-    through ADK and takes no place."""
+    nodes of all its frameworks. Each lane call takes a place, the one call of
+    a lane (:func:`placed_answer`) and each target batch call, so a job never
+    holds more than that many of these calls at once."""
     return _CALL_PLACES.setdefault(
         context.invocation_id, asyncio.Semaphore(widest_fan_out())
     )
+
+
+async def placed_answer(context: Context, llm_request: LlmRequest) -> LlmResponse:
+    """The answer of the node's own request, sent when a place of its job is
+    free (:func:`job_places`).
+
+    The request is the one that ADK built for the node, so the call is the
+    call that ADK would make. The node's label is set, as for a batch call.
+    """
+    agent = context.get_invocation_context().agent
+    if not isinstance(agent, LlmAgent):
+        raise TypeError(f"a placed call runs from a model node, not {agent!r}")
+    request = llm_request.model_copy(deep=True)
+    request.config = request.config or types.GenerateContentConfig()
+    request.config.labels = {**(request.config.labels or {}), NODE_LABEL: agent.name}
+    return await _answer(agent.canonical_model, request, job_places(context))
 
 
 def silent_answer(responses: Sequence[LlmResponse]) -> LlmResponse | None:

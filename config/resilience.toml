@@ -56,7 +56,9 @@ timeout_ms = 300000
 # and the graph's longest path runs five LLM stages in series (extract, repair,
 # the lane fan-out, critic, recritic). The calls inside a stage, such as the
 # target batches of a lane and the batches of a critic, run in parallel within
-# the places of the job, so a stage that waits for a place takes longer.
+# the places of the job: each lane call and each critic batch call takes one of
+# `widest_fan_out()` places, so a job never holds more of these calls at once,
+# and a stage that waits for a place takes longer.
 # 300 s x 3 x 5 is 75 minutes, with
 # every individual bound respected the whole way. That is the point rather
 # than a detail: the product moves whenever any factor does, and only a deadline

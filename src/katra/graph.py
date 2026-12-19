@@ -146,6 +146,7 @@ from katra.batch_calls import (
     batch_answers,
     job_places,
     one_answer,
+    placed_answer,
     proposals_reader,
     rulings_reader,
     silent_answer,
@@ -3269,13 +3270,14 @@ def lane_callback(
     template: str,
     closing: str | None,
 ) -> Callable[..., Any]:
-    """The model callback of a lane agent: one call for each target batch.
+    """The model callback of a lane agent: each of its calls, in a place of the
+    job (:func:`~katra.batch_calls.job_places`).
 
-    A lane with at most one target batch answers nothing here, so ADK makes
-    its one call. Otherwise the calls of the target batches
-    (:func:`~katra.target_batches.batch_requests`) run in parallel, in the
-    places of the job (:func:`~katra.batch_calls.job_places`), and code joins
-    the proposals in batch order. Each proposal that names a target of
+    A lane with at most one target batch sends the request that ADK built, in
+    one place (:func:`~katra.batch_calls.placed_answer`). Otherwise the calls
+    of the target batches (:func:`~katra.target_batches.batch_requests`) run
+    in parallel, each in a place, and code joins the proposals in batch
+    order. Each proposal that names a target of
     another batch and none of its own is parked on :attr:`Lane.strays_key`
     as a mark. A call whose answer holds no text makes the lane answer with
     no text, so the lane fails as a lane whose one call wrote nothing does.
@@ -3283,7 +3285,7 @@ def lane_callback(
     package = nodes.package
     schema = nodes.schemas.lane_proposals(lane.lane)
 
-    async def callback(callback_context: Any, llm_request: Any) -> LlmResponse | None:
+    async def callback(callback_context: Any, llm_request: Any) -> LlmResponse:
         state = keys.state(callback_context)
         model = SystemModel.model_validate(state.get(STATE_VALID_MODEL))
         candidate_set = CandidateSet.model_validate(
@@ -3299,7 +3301,7 @@ def lane_callback(
             closing,
         )
         if not requests:
-            return None
+            return await placed_answer(callback_context, llm_request)
         answers, responses = await batch_answers(
             callback_context,
             llm_request,
@@ -3512,11 +3514,7 @@ def _framework_subgraph(
             resolve_sampling=resolve_sampling,
             closing=closing,
             idle=(nodes.key("idle_lanes"), lane.lane),
-            answer=(
-                lane_callback(keys, nodes, lane, instruction, closing)
-                if lane_calls(package) > 1
-                else None
-            ),
+            answer=lane_callback(keys, nodes, lane, instruction, closing),
         )
 
     return _FrameworkSubgraph(

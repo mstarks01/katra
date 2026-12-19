@@ -97,6 +97,8 @@ valid model goes on to the next node.
   for each target, thinking included. A lane with more targets than one target
   batch holds makes one call for each target batch (`target_batches.py`). The
   calls run in parallel, in the places of the job (`widest_fan_out()`). Each
+  lane call takes a place, the one call of a lane and each target batch call,
+  so a job never holds more than `widest_fan_out()` lane calls at once. Each
   call reads the whole model, the candidates that concern its targets, and a
   line that names its targets. Code joins the proposals in batch order, and
   drops a proposal that names a target of another batch and none of its own as
