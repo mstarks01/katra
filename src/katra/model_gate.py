@@ -391,10 +391,10 @@ def temperature_rule(model: str) -> TemperatureRule | None:
 
     **The one reader of the model-keyed temperature rules.** The build refuses
     a value by this rule (``katra.binding.check_temperature``), and
-    :func:`takes_param` reads it for the Settings page. It is keyed on the
-    model and not on the vendor: Vertex-hosted Claude is the same model under
-    the same removal, and a reasoning identifier can arrive through a gateway
-    under another vendor.
+    :func:`takes_param` and :func:`only_value` read it for the build and the
+    Settings page. It is keyed on the model and not on the vendor:
+    Vertex-hosted Claude is the same model under the same removal, and a
+    reasoning identifier can arrive through a gateway under another vendor.
     """
     generation = claude_generation(model)
     if generation is not None and generation >= TEMPERATURE_REMOVED_FROM:
@@ -402,6 +402,32 @@ def temperature_rule(model: str) -> TemperatureRule | None:
     if openai_reasoning_model(model):
         return "default_only"
     return None
+
+
+def only_value(vendor: Vendor, model: str, param: ProbedParam) -> float | None:
+    """The one value of ``param`` that ``model`` takes, or ``None`` where no
+    model-keyed rule fixes one value or where the parameter check of the
+    build refuses that value too.
+
+    **The one reader of the one accepted value.** The build refuses each other
+    value (``katra.binding.check_temperature``), and the Settings page takes
+    a saved value equal to this one. Only :func:`temperature_rule` fixes a
+    value: ``default_only`` takes :data:`REASONING_TEMPERATURE` alone. Some
+    models of that rule take no temperature at all, and
+    :func:`check_supported` knows them.
+    """
+    if param != "temperature" or temperature_rule(model) != "default_only":
+        return None
+    try:
+        check_supported(
+            vendor,
+            model,
+            {GATE_NAMES[param]: REASONING_TEMPERATURE},
+            source="only_value",
+        )
+    except ModelGateError:
+        return None
+    return REASONING_TEMPERATURE
 
 
 def takes_param(vendor: Vendor, model: str, param: ProbedParam) -> bool:

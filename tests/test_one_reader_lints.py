@@ -2937,13 +2937,48 @@ def _shows_a_code_point(node: ast.AST) -> bool:
     )
 
 
+def _asks_of_one_param(node: ast.AST) -> bool:
+    """A parameter check of the build with one param alone, such as
+    ``check_supported(vendor, model, {name: value}, source=...)``: the
+    question whether a model takes that param."""
+    asks = _calls(node, "check_supported") or _calls(node, "would_send")
+    if not asks or not isinstance(node, ast.Call):
+        return False
+    keyword = next((k.value for k in node.keywords if k.arg == "params"), None)
+    params = node.args[2] if len(node.args) >= 3 else keyword
+    return (
+        isinstance(params, ast.Dict)
+        and len(params.keys) == 1
+        and params.keys[0] is not None
+    )
+
+
 #: Each rule a docstring calls "the one reader" of, by the rule's name.
 ONE_READERS: dict[str, _OneReader] = {
     "whether a model takes a sampling param": _OneReader(
-        lambda node: _loads(node, "_PROBES"),
+        _asks_of_one_param,
         ("src/katra/model_gate.py", "takes_param"),
+        {
+            ("src/katra/binding.py", "_check_supported"): (
+                "the build asks of each param alone only to name the param of a"
+                " set that the check already refused"
+            ),
+            ("src/katra/conformance.py", "_probe_param"): (
+                "the conformance matrix reports a param at the value its caller"
+                " gives, and decides no field of the Settings page"
+            ),
+            ("src/katra/model_gate.py", "only_value"): (
+                "the one accepted value asks the check at that value alone, after"
+                " takes_param said that the model does not take the param"
+            ),
+        },
+        "",
+    ),
+    "the one accepted value": _OneReader(
+        lambda node: _loads(node, "REASONING_TEMPERATURE"),
+        ("src/katra/model_gate.py", "only_value"),
         {},
-        "src/",
+        "",
     ),
     "the model-keyed temperature rules": _OneReader(
         lambda node: (

@@ -283,9 +283,15 @@ class TestTakesParam:
         assert takes_param(vendor_for("openai"), "an-unlisted-model", param)
 
 
-def _build_refuses(vendor_name: str, model: str, param: ProbedParam) -> bool:
-    """Whether the build checks refuse a tier that sets only ``param``, at the
-    value that :func:`takes_param` asks about."""
+def build_refuses(
+    vendor_name: str,
+    model: str,
+    param: ProbedParam,
+    value: float | None = None,
+) -> bool:
+    """Whether the build checks refuse a tier that sets only ``param``, at
+    ``value``, or at the value that :func:`takes_param` asks about where
+    ``value`` is ``None``."""
     vendor = vendor_for(vendor_name)
     if param == "thinking":
         try:
@@ -293,9 +299,11 @@ def _build_refuses(vendor_name: str, model: str, param: ProbedParam) -> bool:
         except ModelGateError:
             return True
         return False
-    sampling = TierSampling.model_validate({param: _PROBES[param]})
+    sampling = TierSampling.model_validate(
+        {param: _PROBES[param] if value is None else value}
+    )
     try:
-        check_temperature(model, sampling.temperature, "base", "the test")
+        check_temperature(vendor, model, sampling.temperature, "base", "the test")
         _check_supported(vendor, model, sampling, "base")
     except SamplingRefused:
         return True
@@ -310,7 +318,7 @@ def test_the_page_lists_agree_with_the_build_over_the_suggested_models(name):
     for param in get_args(ProbedParam):
         without = set(models_without(name, param))
         refused = {
-            model for model in tool_models(name) if _build_refuses(name, model, param)
+            model for model in tool_models(name) if build_refuses(name, model, param)
         }
         assert without == refused, (name, param, without ^ refused)
 

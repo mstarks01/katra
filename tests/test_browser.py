@@ -2453,6 +2453,144 @@ def test_a_saved_value_that_the_model_does_not_take_stays_until_it_is_cleared(
     assert "KATRA_SAMPLING_BASE_TEMPERATURE" not in written
 
 
+def test_an_override_whose_model_takes_no_level_holds_the_tier_thinking_row(
+    browser, tmp_path
+):
+    """An override with no sampling block uses its tier's thinking level, so
+    the tier's thinking row counts the override's model. A saved level keeps
+    its choice, with an error that names the node and a Clear button. Clear
+    removes the level, the note takes the place of the choice, and the save
+    removes the row."""
+    from tests.test_settings_env import hand_written, settings_app, stored
+
+    app, store = settings_app(
+        tmp_path,
+        hand_written(
+            KATRA_MODEL_NODE_CRITIC_STRIDE_VENDOR="openai",
+            KATRA_MODEL_NODE_CRITIC_STRIDE_MODEL="gpt-4o-2024-08-06",
+            KATRA_SAMPLING_STRONG_THINKING="high",
+        ),
+    )
+    cell = '[data-key="sampling.strong.thinking"]'
+    for url in serve(app):
+        page, errors = opened(browser, url + "/settings")
+        _open_sampling(page)
+        held = page.locator(f"{cell} select").input_value()
+        error = page.locator(f"{cell} [role=alert]").inner_text()
+        page.click("#clear-sampling-strong-thinking")
+        page.locator(cell).get_by_text(
+            "The model of critic/stride takes no thinking level."
+        ).wait_for()
+        cleared_selects = page.locator(f"{cell} select").count()
+        save_settings(page)
+        page.wait_for_selector("#save-status", state="visible")
+        written = stored(store).values
+        page.close()
+    assert errors == [], f"the settings page raised: {errors}"
+    assert held == "high"
+    assert error == (
+        "The model of critic/stride takes no thinking level."
+        " Clear the value, or choose a model that takes it."
+    )
+    assert cleared_selects == 0
+    assert "KATRA_SAMPLING_STRONG_THINKING" not in written
+
+
+@pytest.mark.parametrize(
+    ("saved", "error"),
+    [
+        (None, None),
+        ("1", None),
+        (
+            "0.2",
+            (
+                "This model takes only temperature 1."
+                " Clear the value, or choose a model that takes it."
+            ),
+        ),
+    ],
+)
+def test_a_model_that_takes_one_temperature_refuses_only_another_value(
+    browser, tmp_path, saved, error
+):
+    """A model that takes only a temperature of 1 hides the field and says
+    so. A saved 1 keeps its field with that note and no error, as the save
+    takes it. Another saved value keeps its field with an error."""
+    from tests.test_settings_env import hand_written, settings_app
+
+    env = {
+        "KATRA_MODEL_BASE_VENDOR": "openai",
+        "KATRA_MODEL_BASE_MODEL": "gpt-5.6-terra",
+    }
+    if saved is not None:
+        env["KATRA_SAMPLING_BASE_TEMPERATURE"] = saved
+    app, _ = settings_app(tmp_path, hand_written(**env))
+    cell = '[data-key="sampling.base.temperature"]'
+    for url in serve(app):
+        page, errors = opened(browser, url + "/settings")
+        _open_sampling(page)
+        page.locator(cell).get_by_text("temperature 1").first.wait_for()
+        inputs = page.locator(f"{cell} input")
+        held = inputs.input_value() if inputs.count() else None
+        notes = page.locator(f"{cell} small.hint").all_inner_texts()
+        alerts = page.locator(f"{cell} [role=alert]").all_inner_texts()
+        page.close()
+    assert errors == [], f"the settings page raised: {errors}"
+    assert held == saved
+    if error is None:
+        assert "This model takes only temperature 1." in notes
+        assert alerts == []
+    else:
+        assert alerts == [error]
+
+
+@pytest.mark.parametrize(
+    ("env", "said"),
+    [
+        (
+            {
+                "KATRA_MODEL_STRONG_VENDOR": "openai",
+                "KATRA_MODEL_STRONG_MODEL": "gpt-5.6-terra",
+                "KATRA_MODEL_NODE_CRITIC_STRIDE_VENDOR": "anthropic",
+                "KATRA_MODEL_NODE_CRITIC_STRIDE_MODEL": "claude-opus-4-7",
+            },
+            "The model of critic/stride takes no temperature.",
+        ),
+        (
+            {
+                "KATRA_MODEL_NODE_CRITIC_STRIDE_VENDOR": "openai",
+                "KATRA_MODEL_NODE_CRITIC_STRIDE_MODEL": "gpt-5.6-terra",
+            },
+            "The model of critic/stride takes only temperature 1.",
+        ),
+    ],
+)
+@pytest.mark.parametrize("saved", [None, "1"])
+def test_the_temperature_note_names_the_override_that_refuses_the_value(
+    browser, tmp_path, env, said, saved
+):
+    """Of the models that do not take a temperature, the note names the
+    first that refuses the value. A tier model that takes only 1 does not
+    hide an override whose model takes none. A saved 1 is an error only where
+    a model takes no temperature."""
+    from tests.test_settings_env import hand_written, settings_app
+
+    if saved is not None:
+        env = env | {"KATRA_SAMPLING_STRONG_TEMPERATURE": saved}
+    app, _ = settings_app(tmp_path, hand_written(**env))
+    cell = '[data-key="sampling.strong.temperature"]'
+    for url in serve(app):
+        page, errors = opened(browser, url + "/settings")
+        _open_sampling(page)
+        page.locator(cell).get_by_text("critic/stride").first.wait_for()
+        text = page.locator(cell).inner_text()
+        alerts = page.locator(f"{cell} [role=alert]").count()
+        page.close()
+    assert errors == [], f"the settings page raised: {errors}"
+    assert said in text
+    assert alerts == (1 if saved is not None and "takes no" in said else 0)
+
+
 def test_a_thinking_level_gets_no_model_note(browser, tmp_path):
     """The note of a model outside the model list sits only under a model
     row. A thinking row whose level the model takes shows no such note."""

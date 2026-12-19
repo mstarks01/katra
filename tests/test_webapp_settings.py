@@ -49,6 +49,7 @@ from tests.factories import (
     memory_store,
     secret_env,
 )
+from tests.test_model_gate import build_refuses
 from tests.test_settings_env import (
     TEST_KEYS,
     env_in,
@@ -248,18 +249,46 @@ class TestTheRows:
         self, tmp_path
     ):
         """The page hides a field by these lists, so each list is the answer
-        of ``models_without``. ``test_model_gate`` holds that answer to the
-        checks of the build."""
+        of ``models_without``, and each model in it maps to the one value that
+        it takes (``only_value``). ``test_model_gate`` holds that answer to
+        the checks of the build."""
         data = page_data(client_for(tmp_path, hand_written()).get("/settings"))
 
         assert set(data["models_without"]) == set(get_args(ProbedParam))
         for param, lists in data["models_without"].items():
             assert set(lists) == set(VENDOR_NAMES)
             for vendor, names in lists.items():
-                assert names == list(models_without(vendor, param)), (param, vendor)
+                assert list(names) == list(models_without(vendor, param)), (
+                    param,
+                    vendor,
+                )
                 assert set(names) <= set(data["models"][vendor]), (param, vendor)
-        assert "gpt-4o-2024-08-06" in data["models_without"]["thinking"]["openai"]
-        assert "gpt-5.6-terra" in data["models_without"]["temperature"]["openai"]
+        without = data["models_without"]
+        assert without["thinking"]["openai"]["gpt-4o-2024-08-06"] is None
+        assert without["temperature"]["openai"]["gpt-5.6-terra"] == 1
+
+    @pytest.mark.parametrize("value", [1.0, 0.2])
+    def test_the_page_refuses_a_saved_temperature_where_the_build_does(
+        self, tmp_path, value
+    ):
+        """Over each suggested model, the page data refuses a saved
+        temperature exactly where the build refuses it: the model does not
+        take the param, and the value is not the one value that it takes."""
+        data = page_data(client_for(tmp_path, hand_written()).get("/settings"))
+
+        for vendor in VENDOR_NAMES:
+            without = data["models_without"]["temperature"][vendor]
+            page = {
+                model
+                for model in tool_models(vendor)
+                if model in without and without[model] != value
+            }
+            build = {
+                model
+                for model in tool_models(vendor)
+                if build_refuses(vendor, model, "temperature", value)
+            }
+            assert page == build, (vendor, value, page ^ build)
 
     def test_each_node_row_names_its_tier_and_whether_it_uses_its_sampling(
         self, tmp_path

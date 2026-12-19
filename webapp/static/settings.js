@@ -321,13 +321,7 @@ function tierModel(row) {
 // `model_gate.takes_param` decides each listed model (`models_without`).
 function refuses(param, { vendor, model }) {
   const lists = SETTINGS.models_without[param];
-  return Boolean(vendor) && Object.hasOwn(lists, vendor) && lists[vendor].includes(model);
-}
-
-// Whether the tier's model takes no thinking level.
-function takesNoLevel(row) {
-  const chosen = tierModel(row);
-  return row.param === "thinking" && Boolean(chosen) && refuses("thinking", chosen);
+  return Boolean(vendor) && Object.hasOwn(lists, vendor) && Object.hasOwn(lists[vendor], model);
 }
 
 // The models that use a tier's sampling, with the unsaved changes applied:
@@ -339,27 +333,40 @@ function samplingUsers(row) {
   return [{ node: null, ...tierModel(row) }, ...overrides.map((node) => ({ node: node.node, ...runsOn(node) }))];
 }
 
-// The first model that uses the tier's sampling and does not take the row's
-// param, or null. A model that the list does not hold shows the field: the
-// page cannot say what it takes, and the check of the save stays the final
-// check. The thinking row follows the tier's model alone (`takesNoLevel`).
+// Whether a model that does not take the row's param still takes `value`:
+// the one value that the server states for it (`model_gate.only_value`).
+const takesOnly = (user, value) => user.only != null && value != null && Number(value) === user.only;
+
+// The model whose note the row shows, or null where each model that uses the
+// tier's sampling takes the row's param. Of the models that do not take it,
+// the first that refuses the pending value; with no value, the first that
+// takes no value; else the first. A model that the list does not hold shows
+// the field: the page cannot say what it takes, and the check of the save
+// stays the final check.
 function samplingRefuser(row) {
-  if (!row.param || row.param === "thinking" || !tierModel(row)) return null;
-  return samplingUsers(row).find((user) => refuses(row.param, user)) ?? null;
+  if (!row.param || !tierModel(row)) return null;
+  const value = pending(row);
+  const refusers = samplingUsers(row)
+    .filter((user) => refuses(row.param, user))
+    .map((user) => ({ ...user, only: SETTINGS.models_without[row.param][user.vendor][user.model] }));
+  return refusers.find((user) => !takesOnly(user, value) && (value != null || user.only == null)) ?? refusers[0] ?? null;
 }
 
-// The words that name the model that takes no `param_words`, without the stop.
-const refuserWords = (row, user) => (user.node == null
-  ? `This model takes no ${row.param_words}`
-  : ["The model of ", h("code", {}, user.node), ` takes no ${row.param_words}`]);
+// The words that say what the model takes, without the stop.
+function refuserWords(row, user) {
+  const takes = user.only == null ? ` takes no ${row.param_words}` : ` takes only ${row.param_words} ${user.only}`;
+  return user.node == null ? `This model${takes}` : ["The model of ", h("code", {}, user.node), takes];
+}
 
 // A value that a model which uses the tier's sampling does not take: the
 // field stays with an error until the value goes. Clear shows where the page
-// can remove the value. A model that takes one value alone does not take the
-// param, so the error does not say that the save refuses the value.
-function heldValueError(row) {
+// can remove the value. A value that the model takes alone shows the note and
+// no error, as the save takes it.
+function heldValueNote(row) {
   const user = samplingRefuser(row);
-  if (!user || pending(row) == null) return null;
+  const value = pending(row);
+  if (!user || value == null) return null;
+  if (takesOnly(user, value)) return hint(refuserWords(row, user), ".");
   const clearable = editable(row) && (changes.has(row.key) || row.source === "page");
   const fix = clearable ? " Clear the value, or choose a model that takes it." : " Remove the value at its source, or choose a model that takes it.";
   const error = h("p", { class: "problem", role: "alert" }, refuserWords(row, user), ".", fix);
@@ -371,19 +378,6 @@ function heldValueError(row) {
     (document.getElementById(`undo-${idOf(row.key)}`) ?? document.getElementById(`field-${idOf(row.tier_model_key)}`))?.focus();
   });
   return h("div", {}, error, clear);
-}
-
-function noLevelControl(row) {
-  const said = hint(`This model takes no ${row.param_words}.`);
-  if (pending(row) == null) return said;
-  const remove = h("button", { type: "button", class: "link-button", id: `remove-level-${idOf(row.key)}` }, "Remove the level");
-  // The removal of an unsaved level leaves no Undo, so the focus then goes
-  // to the tier's model field.
-  remove.addEventListener("click", () => {
-    changeAndDraw(row, null);
-    (document.getElementById(`undo-${idOf(row.key)}`) ?? document.getElementById(`field-${idOf(row.tier_model_key)}`))?.focus();
-  });
-  return [said, remove];
 }
 
 // A model that the list does not hold: the save checks whether it takes a level.
@@ -488,7 +482,6 @@ function control(row) {
   if (row.switch) return flagSwitch(row);
   if (row.source === "process" && row.mark === "changes") return lockedControl(row);
   if (!editable(row)) return row.value == null ? h("span", { class: "not-set" }, NOT_SET) : h(row.labels ? "span" : "code", {}, optionText(row, row.value));
-  if (takesNoLevel(row)) return noLevelControl(row);
   const refuser = samplingRefuser(row);
   if (refuser && pending(row) == null) return hint(refuserWords(row, refuser), ".");
   if (row.options) return choiceControl(row);
@@ -578,7 +571,7 @@ function notes(row, shared = null) {
   return [
     rowErrors.has(row.key) ? h("p", { class: "problem", role: "alert" }, rowErrors.get(row.key).map((line) => h("span", { class: "problem-line" }, line))) : null,
     retype.has(row.key) ? h("p", { class: "problem" }, `Type the key again. ${brandName()} does not keep a typed key while you log in again.`) : null,
-    heldValueError(row),
+    heldValueNote(row),
     modelNote(row),
     thinkingNote(row),
     row.note && row.note !== shared ? hint(row.note) : null,

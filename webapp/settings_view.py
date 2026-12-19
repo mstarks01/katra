@@ -79,6 +79,7 @@ from katra.model_gate import (
     ProbedParam,
     image_models,
     models_without,
+    only_value,
     tool_models,
 )
 from katra.model_tiers import (
@@ -378,7 +379,11 @@ def settings_view(
         "review_independence_row": REVIEW_INDEPENDENCE_KEY,
         "models_without": {
             param: {
-                vendor: list(models_without(vendor, param)) for vendor in VENDOR_NAMES
+                vendor: {
+                    model: only_value(VENDORS[vendor], model, param)
+                    for model in models_without(vendor, param)
+                }
+                for vendor in VENDOR_NAMES
             }
             for param in get_args(ProbedParam)
         },
@@ -666,8 +671,8 @@ def _vendor_names() -> dict[VendorName, str]:
 def _tier_keys(tier: TierName, param: ProbedParam) -> dict[str, str]:
     """What a tier's row of a param of :data:`~katra.model_gate.ProbedParam`
     carries beyond its control: the param, the words of its grid line, its
-    tier, and the
-    keys of the tier's vendor row and model row, so the page parses no key."""
+    tier, and the keys of the tier's vendor row and model row, so the page
+    parses no key."""
     return {
         "param": param,
         "param_words": SETTINGS[sampling_key(tier, param)].line.lower(),
