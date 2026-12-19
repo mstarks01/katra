@@ -62,6 +62,9 @@ Six of the per-framework nodes are structural rather than analytical:
   check outside ``assemble``, so the graph can re-ask a malformed critic output
   before assembly. Clean output accepts to ``assemble``. A malformed one revises:
   to ``recritic`` the first time, and to ``critic_failed`` the second.
+* ``critic`` and ``recritic`` each make one model call for each batch of
+  drafts, from their model callback (:func:`critic_batches`,
+  :func:`recritic_batches`), and stay one node each.
 * ``recritic`` is the one bounded critic re-ask, and the review half's
   ``repair``. It is a structural pass rather than a counted one, because the
   graph cannot loop back for a third.
@@ -139,6 +142,7 @@ from katra.basis import (
     read_attributes,
     unbased_controls,
 )
+from katra.batch_calls import BatchRequest, batch_answers, one_answer
 from katra.candidates import (
     CandidateSet,
     catalog_leads,
@@ -913,7 +917,10 @@ LANE_SHARED_KEYS: tuple[str, ...] = (
 # ``drafts`` holds one framework's merged drafts whole, because that is what
 # the :class:`~katra.critic_round.CriticRound` merges rulings onto;
 # ``draft_view`` is the *prompt* view of the same drafts, built by the round
-# and narrowed to the fields a verdict is reached from. ``marks`` is every service-owned mark that fan-in produced, as
+# and narrowed to the fields a verdict is reached from. ``merge`` writes it
+# over the whole round, and each critic call reads its own batch's view in its
+# place (:func:`critic_batches`); the re-ask keys work the same way for each
+# batch the re-ask calls (:func:`recritic_batches`). ``marks`` is every service-owned mark that fan-in produced, as
 # one :class:`~katra.claims.AnalysisMarks` — one key rather than one per
 # mark kind, since they share an owner, a standing and a policy.
 FRAMEWORK_RENDERED_ARTIFACTS: tuple[str, ...] = (
@@ -2292,15 +2299,11 @@ def route_review(
     parameters**, and that is what makes N critics expressible at all: ADK binds
     a FunctionNode's parameters by name, and a name derived per framework cannot
     be spelled in a signature. Reading them keeps the absence handling
-    honest. **An LLM node that emits no text does not write its output key at
-    all**, so a silent critic arrives here as ``None`` rather than as a
-    parameter-binding ``ValueError`` naming this function, which would read as
-    a graph defect rather than as what it is. A model returns nothing when its
-    completion is truncated at ``max_output_tokens``: reasoning tokens are
-    spent against that same cap, so the critic, which rules on every draft in
-    one pass, is the node that hits it first. Absent output is output that
-    dropped every draft, so it takes the ``revise`` edge the graph already
-    has: one bounded re-ask, then ``critic_failed`` raises the
+    honest. An absent ``reviewed`` key reads as no rulings. A batch call that
+    returns no text leaves its batch with no rulings
+    (:func:`~katra.batch_calls.batch_answers`). Output with no ruling is
+    output that dropped every draft, so it takes the ``revise`` edge the graph
+    already has: one bounded re-ask, then ``critic_failed`` raises the
     ``CriticOutputError`` that names what did not reconcile.
 
     An absent *drafts* key is the narrower case: a graph entered past this
@@ -2975,6 +2978,7 @@ def _llm_node(
     resolve_sampling: SamplingResolver,
     closing: str | None = None,
     idle: tuple[str, str] | None = None,
+    answer: Callable[..., Any] | None = None,
 ) -> LlmAgent:
     """One LLM node: its model, its full instruction, its emitted schema.
 
@@ -2994,6 +2998,10 @@ def _llm_node(
     ``idle`` is a lane agent's state key and lane name for
     :func:`answer_when_idle`, which runs first so an idle lane sends nothing.
 
+    ``answer`` is a callback that makes the node's calls itself and answers
+    for them, as the critic nodes do for their batches
+    (:func:`critic_batches`). It runs last, so the prefix is recorded first.
+
     Every node records its instruction's stable prefix for the call that
     follows, so a tier whose model caches a prefix can mark where it ends
     (:mod:`katra.prompt_cache`).
@@ -3002,6 +3010,7 @@ def _llm_node(
         remember_stable_prefix(stable_prefix(instruction)),
         *([answer_when_idle(*idle, output_schema)] if idle else []),
         *([append_to_user_turn(closing)] if closing else []),
+        *([answer] if answer else []),
     ]
     return LlmAgent(
         name=name,
@@ -3237,6 +3246,116 @@ def analyze_instruction(
     return node_instruction(skills, prompt)
 
 
+def critic_batches(
+    keys: GraphKeys, nodes: FrameworkNodes, template: str
+) -> Callable[..., Any]:
+    """The model callback of a critic node: one call for each batch of drafts.
+
+    The batches are those of the round that ``merge`` parked
+    (:meth:`~katra.critic_round.CriticRound.batches`). Each call reads its own
+    batch's ``draft_view`` and its own summary as its user turn, and the
+    answers join in draft order (:func:`_joined_answer`).
+    """
+
+    async def callback(callback_context: Any, llm_request: Any) -> LlmResponse:
+        state = keys.state(callback_context)
+        critic_round = _parked_round(
+            state, SystemModel.model_validate(state.get(STATE_VALID_MODEL)), nodes
+        )
+        batches = critic_round.batches()
+        requests = [
+            BatchRequest(
+                {nodes.key("draft_view"): render_fenced(batch.view())}, batch.summary()
+            )
+            for batch in batches
+        ]
+        answers, responses = await batch_answers(
+            callback_context, llm_request, template, nodes.schemas.rulings, requests
+        )
+        return _joined_answer(state, nodes, critic_round, answers, responses)
+
+    return callback
+
+
+def recritic_batches(
+    keys: GraphKeys, nodes: FrameworkNodes, template: str
+) -> Callable[..., Any]:
+    """The model callback of a re-ask node: one call for each batch that did not
+    reconcile.
+
+    The first look parked the first pass on ``reviewed`` and routed here, so
+    the round's :class:`~katra.critic_round.Reask` over it names each problem.
+    Each problem, ruling and draft belongs to the batch that holds its draft
+    (:meth:`~katra.critic_round.Reask.within`). A batch with no problem makes no
+    call and answers nothing, so the second look keeps its first rulings.
+    """
+
+    async def callback(callback_context: Any, llm_request: Any) -> LlmResponse:
+        state = keys.state(callback_context)
+        critic_round = _parked_round(
+            state, SystemModel.model_validate(state.get(STATE_VALID_MODEL)), nodes
+        )
+        batches = critic_round.batches()
+        parts = _reask_parts(
+            critic_round, claims_of(state.get(nodes.key("reviewed"))), batches
+        )
+        asked = [index for index, part in enumerate(parts) if part.problems]
+        requests = [
+            BatchRequest(
+                {
+                    nodes.key(artifact): text
+                    for artifact, text in parts[index].rendered_artifacts.items()
+                },
+                parts[index].revise_output,
+            )
+            for index in asked
+        ]
+        replies, responses = await batch_answers(
+            callback_context, llm_request, template, nodes.schemas.rulings, requests
+        )
+        answers: list[list[Any]] = [[] for _ in batches]
+        for index, reply in zip(asked, replies, strict=True):
+            answers[index] = reply
+        return _joined_answer(state, nodes, critic_round, answers, responses)
+
+    return callback
+
+
+def _reask_parts(
+    critic_round: CriticRound, emitted: Sequence[Any], batches: Sequence[CriticRound]
+) -> list[Reask]:
+    """The first pass's re-ask, cut to each batch, in batch order."""
+    reask = critic_round.first(emitted)
+    if isinstance(reask, Reask):
+        return [reask.within({draft.id for draft in b.drafts}) for b in batches]
+    raise AssertionError("the re-ask reached on a reconciled first pass")
+
+
+def _joined_answer(
+    state: SessionState,
+    nodes: FrameworkNodes,
+    critic_round: CriticRound,
+    answers: Sequence[Sequence[Any]],
+    responses: Sequence[LlmResponse],
+) -> LlmResponse:
+    """The batches' answers as the node's one answer, with a mark for each stray.
+
+    A ruling on a draft of another batch leaves the set
+    (:meth:`~katra.critic_round.CriticRound.joined`), and its mark joins this
+    framework's marks, which the router records onto.
+    """
+    rulings, strays = critic_round.joined(answers)
+    if strays:
+        marks = critic_round.marks
+        state.put(
+            nodes.key("marks"),
+            marks.model_copy(
+                update={"unreconciled_rulings": [*marks.unreconciled_rulings, *strays]}
+            ).model_dump(mode="json"),
+        )
+    return one_answer(rulings, responses)
+
+
 @dataclass(frozen=True)
 class _FrameworkSubgraph:
     """One framework's built nodes, and the edges that wire them.
@@ -3293,6 +3412,8 @@ def _framework_subgraph(
     package = nodes.package
     schemas = nodes.schemas
     reviewed_key = nodes.key("reviewed")
+    critic_template = critic_instruction(package_loader, prompt_loader, nodes)
+    recritic_template = recritic_instruction(package_loader, prompt_loader, nodes)
 
     def merge(valid_model: dict, ctx, source_texts: dict | None = None) -> Event:
         return merge_drafts(valid_model, ctx, keys, nodes, source_texts)
@@ -3324,20 +3445,22 @@ def _framework_subgraph(
         critic=_llm_node(
             name=nodes.node(CRITIC_ROLE),
             tier_node=tier_nodes[nodes.node(CRITIC_ROLE)],
-            instruction=critic_instruction(package_loader, prompt_loader, nodes),
+            instruction=critic_template,
             output_schema=schemas.rulings,
             output_key=reviewed_key,
             resolve_model=resolve_model,
             resolve_sampling=resolve_sampling,
+            answer=critic_batches(keys, nodes, critic_template),
         ),
         recritic=_llm_node(
             name=nodes.node(RECRITIC_ROLE),
             tier_node=tier_nodes[nodes.node(RECRITIC_ROLE)],
-            instruction=recritic_instruction(package_loader, prompt_loader, nodes),
+            instruction=recritic_template,
             output_schema=schemas.rulings,
             output_key=reviewed_key,
             resolve_model=resolve_model,
             resolve_sampling=resolve_sampling,
+            answer=recritic_batches(keys, nodes, recritic_template),
         ),
         join=JoinNode(name=nodes.node(JOIN_ROLE)),
         merge=_node(merge, nodes.node(MERGE_ROLE)),

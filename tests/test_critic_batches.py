@@ -1,0 +1,275 @@
+"""The critic rules on its drafts in batches of a fixed count (#2804).
+
+Each test runs the real graph over scripted model replies. The critic node
+makes one call for each batch of :data:`~katra.critic_round.CRITIC_BATCH_SIZE`
+drafts, so the output of one call does not grow with the number of drafts.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import math
+import re
+from dataclasses import replace
+
+import pytest
+from google.genai import types
+from pydantic import Field
+
+from katra import graph
+from katra.critic_round import CRITIC_BATCH_SIZE
+from katra.jobs import JobFailure, PipelineCompleted, failure_of
+from katra.provider import GenerationResult
+from tests.factories import (
+    TEST_PLACE,
+    RulingByIdLlm,
+    adk_runner,
+    claims_json,
+    emitted,
+    on_executed_adapter,
+    on_ruling_by_id,
+    sample_proposal,
+    sample_ruling,
+    scripted_usage,
+    valid_model,
+)
+from tests.factories import scripted_pipeline as build
+from tests.test_pipeline import job
+
+NODES = graph.FrameworkNodes("stride")
+CRITIC = NODES.node(graph.CRITIC_ROLE)
+RECRITIC = NODES.node(graph.RECRITIC_ROLE)
+SPOOFING = graph.Lane("stride", "spoofing").node_name
+
+#: Two full batches and one more draft.
+COUNT = 2 * CRITIC_BATCH_SIZE + 1
+IDS = [f"S-{number:02d}" for number in range(1, COUNT + 1)]
+RULINGS = {
+    claim_id: sample_ruling(claim_id).model_dump(mode="json") for claim_id in IDS
+}
+BATCHES = [
+    IDS[start : start + CRITIC_BATCH_SIZE]
+    for start in range(0, COUNT, CRITIC_BATCH_SIZE)
+]
+
+
+def drafted_pipeline():
+    """The graph with the spoofing lane drafting :data:`IDS`."""
+    proposals = [sample_proposal(claim_id, "spoofing") for claim_id in IDS]
+    pipeline, _ = build(
+        {"extract": emitted(valid_model()), SPOOFING: claims_json(*proposals)}
+    )
+    return pipeline
+
+
+def drive(pipeline):
+    visited: list[str] = []
+
+    async def on_node(node: str) -> None:
+        visited.append(node)
+
+    outcome = asyncio.run(adk_runner(pipeline).run(job(), on_node))
+    return outcome, visited
+
+
+def quoted(instruction: str) -> list[str]:
+    """Each draft ID that an instruction quotes, in order, once."""
+    return list(dict.fromkeys(re.findall(r'"(S-\d\d)"', instruction)))
+
+
+def test_the_critic_makes_one_call_for_each_batch_of_drafts():
+    """Each call reads its own batch of drafts and no other, and every draft
+    reaches the report."""
+    pipeline = drafted_pipeline()
+    critic = on_ruling_by_id(pipeline, CRITIC, RULINGS)
+
+    outcome, visited = drive(pipeline)
+
+    assert isinstance(outcome, PipelineCompleted)
+    assert len(critic.seen) == math.ceil(COUNT / CRITIC_BATCH_SIZE) == 3
+    assert [quoted(instruction) for instruction in critic.seen] == BATCHES
+    (block,) = outcome.report.analyses
+    assert [claim.id for claim in block.claims] == IDS
+    assert RECRITIC not in visited
+    assert visited.count(CRITIC) == 1
+
+
+def test_the_node_row_sums_the_calls_of_its_batches():
+    """The critic's row in the report meters every call of the node."""
+    pipeline = drafted_pipeline()
+    on_ruling_by_id(pipeline, CRITIC, RULINGS)
+
+    outcome, _ = drive(pipeline)
+
+    (row,) = [row for row in outcome.report.nodes if row.node == CRITIC]
+    calls = len(BATCHES)
+    assert row.usage.prompt_tokens == calls * scripted_usage().prompt_token_count
+    assert row.attempts == calls
+
+
+class _LastBatchFirst(RulingByIdLlm):
+    """A critic whose call on a later batch answers sooner."""
+
+    answered: list[str] = Field(default_factory=list)
+
+    async def generate_content_async(self, llm_request, stream=False):
+        ids = quoted(llm_request.config.system_instruction or "")
+        await asyncio.sleep(0.01 * (COUNT - IDS.index(ids[0])))
+        async for response in super().generate_content_async(llm_request, stream):
+            self.answered.append(ids[0])
+            yield response
+
+
+def test_the_rulings_join_in_draft_order_whatever_order_the_calls_end_in(
+    monkeypatch,
+):
+    """The answer of the last batch arrives first, and each call rules in the
+    reverse of its draft order. The joined answer holds the batches in draft
+    order, each batch's rulings as its call wrote them."""
+    pipeline = drafted_pipeline()
+    agent = pipeline.model_agents()[CRITIC]
+    critic = _LastBatchFirst(
+        model=agent.canonical_model.model, rulings=dict(reversed(RULINGS.items()))
+    )
+    agent.model = critic
+    reviewed: list[list[str]] = []
+    route = graph.route_review
+
+    def kept(valid_model, ctx, keys, nodes):
+        answer = ctx.state.get(nodes.key("reviewed"))
+        reviewed.append([ruling["id"] for ruling in answer["claims"]])
+        return route(valid_model, ctx, keys, nodes)
+
+    monkeypatch.setattr(graph, "route_review", kept)
+
+    outcome, _ = drive(pipeline)
+
+    assert isinstance(outcome, PipelineCompleted)
+    assert critic.answered == [batch[0] for batch in reversed(BATCHES)]
+    assert reviewed == [[i for batch in BATCHES for i in reversed(batch)]]
+
+
+def test_only_the_batch_that_did_not_reconcile_gets_the_re_ask():
+    """The critic drops one draft of the second batch. The one re-ask call
+    reads that batch alone, and the report holds every draft."""
+    pipeline = drafted_pipeline()
+    on_ruling_by_id(pipeline, CRITIC, RULINGS, drop=frozenset({"S-15"}))
+    recritic = on_ruling_by_id(pipeline, RECRITIC, RULINGS)
+
+    outcome, visited = drive(pipeline)
+
+    assert isinstance(outcome, PipelineCompleted)
+    assert len(recritic.seen) == 1
+    assert quoted(recritic.seen[0]) == BATCHES[1]
+    (block,) = outcome.report.analyses
+    assert [claim.id for claim in block.claims] == IDS
+    assert [(m.kind, m.claim_id) for m in block.unreconciled_rulings] == [
+        ("dropped", "S-15")
+    ]
+    assert visited.count(RECRITIC) == 1
+
+
+def test_a_batch_that_fails_after_the_re_ask_ends_the_job_on_the_re_ask_node():
+    """The re-ask drops the draft again, and the job's typed failure names the
+    framework and the re-ask node."""
+    pipeline = drafted_pipeline()
+    on_ruling_by_id(pipeline, CRITIC, RULINGS, drop=frozenset({"S-15"}))
+    on_ruling_by_id(pipeline, RECRITIC, RULINGS, drop=frozenset({"S-15"}))
+
+    with pytest.raises(Exception, match="dropped draft 'S-15'") as caught:
+        drive(pipeline)
+
+    assert failure_of(caught.value) == JobFailure(
+        kind="critic_unreconciled", framework="stride", node=RECRITIC
+    )
+
+
+def test_a_ruling_on_a_draft_of_another_batch_is_dropped_and_marked():
+    """Each call also rules on S-15, which only the second batch holds. Only
+    the second batch's ruling counts, and the report marks the other two."""
+    stray = sample_ruling(
+        "S-15", verdict={"rejected_because": "reasoning", "reason": "stray"}
+    ).model_dump(mode="json")
+    pipeline = drafted_pipeline()
+    on_ruling_by_id(
+        pipeline,
+        CRITIC,
+        {key: value for key, value in RULINGS.items() if key != "S-15"},
+        extra=[stray],
+    )
+
+    outcome, visited = drive(pipeline)
+
+    assert isinstance(outcome, PipelineCompleted)
+    assert RECRITIC not in visited
+    (block,) = outcome.report.analyses
+    assert "S-15" in [claim.id for claim in block.rejected_claims]
+    assert [(m.kind, m.claim_id) for m in block.unreconciled_rulings] == [
+        ("invented", "S-15"),
+        ("invented", "S-15"),
+    ]
+
+
+class _ByBatch:
+    """An executor that rules on each draft its request quotes, and stops one
+    batch's answer at the output limit where ``cut`` names its first draft."""
+
+    def __init__(self, cut: str | None = None) -> None:
+        self.cut = cut
+        self.calls = 0
+
+    async def generate(self, request) -> list[GenerationResult]:
+        self.calls += 1
+        ids = quoted(request.system_instruction or "")
+        text = claims_json(*(sample_ruling(claim_id) for claim_id in ids))
+        cap = request.sampling["max_output_tokens"]
+        usage = scripted_usage().model_copy(update={"candidates_token_count": cap})
+        return [
+            GenerationResult(
+                content=types.Content(role="model", parts=[types.Part(text=text)]),
+                served_model="served",
+                usage=usage,
+                finish_reason="MAX_TOKENS" if ids[0] == self.cut else "STOP",
+                reported_charge_usd=None,
+                served_upstream=None,
+                cache_write_tokens=None,
+                schema_path=None,
+                refusal_category=None,
+            )
+        ]
+
+
+def test_each_call_of_a_batch_takes_the_share_of_cap_warning(caplog):
+    """Each batch call passes through the node's adapter, so each one writes
+    its own share-of-cap warning, and each names the critic node."""
+    pipeline = drafted_pipeline()
+    executor = _ByBatch()
+    on_executed_adapter(pipeline, CRITIC, executor)
+
+    with caplog.at_level(logging.WARNING, logger="katra.retry"):
+        outcome, _ = drive(pipeline)
+
+    assert isinstance(outcome, PipelineCompleted)
+    warnings = [
+        record.getMessage()
+        for record in caplog.records
+        if record.name == "katra.retry" and "max_output_tokens" in record.getMessage()
+    ]
+    assert executor.calls == len(BATCHES)
+    assert len(warnings) == len(BATCHES)
+    assert all(f"node {CRITIC} " in warning for warning in warnings)
+
+
+def test_a_batch_answer_cut_at_the_output_limit_fails_the_job_on_the_critic():
+    """The second batch's answer stops at the output limit. The job's typed
+    failure names the critic node and the place of its call."""
+    pipeline = drafted_pipeline()
+    on_executed_adapter(pipeline, CRITIC, _ByBatch(cut=BATCHES[1][0]))
+
+    with pytest.raises(Exception) as caught:
+        drive(pipeline)
+
+    assert failure_of(caught.value) == JobFailure(
+        kind="truncated", place=replace(TEST_PLACE, node=CRITIC)
+    )

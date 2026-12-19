@@ -1,8 +1,9 @@
 """One framework's Critic round: the view, the check, the re-ask and the claims.
 
-A **Critic** is one model call, and the graph may call it twice: the first
-pass and one bounded re-ask. Everything code does around those two calls is
-this module. :class:`CriticRound` holds what the **Fan-In** produced for one
+A **Critic** pass is one model call for each batch of
+:data:`CRITIC_BATCH_SIZE` drafts, and the graph may run two passes: the first
+pass and one bounded re-ask. Everything code does around those calls is this
+module. :class:`CriticRound` holds what the **Fan-In** produced for one
 framework as one value, the drafts, the marks and the job's assertion catalog,
 so no caller can hand the Critic fewer facts than the first pass read. From
 that value it builds the view the Critic reads, checks the rulings the Critic
@@ -16,6 +17,11 @@ pass as the critic emitted it, and the first pass it is merged onto.
 :class:`Failed` carries the problems a second look still did not reconcile.
 The graph node parks what an outcome carries and takes the edge it names, and
 decides nothing else.
+
+:meth:`CriticRound.batches` splits the drafts into batches, and
+:meth:`CriticRound.joined` joins the answers of the batches into one ruling
+set, in draft order. The checks then read that one set, because each check
+reads each ruling against its own draft, and no check compares two drafts.
 
 The module also renders the request a critic node sends, instruction and
 user turn, as ADK renders it from session state. The two critic replays call
@@ -33,7 +39,7 @@ The primitives this module calls, :func:`~katra.critic.critic_view`,
 from __future__ import annotations
 
 from collections.abc import Collection, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -85,6 +91,16 @@ REVIEW_ARTIFACTS: Mapping[str, str] = MappingProxyType(
         "unreconciled_drafts": "unreconciled_drafts",
     }
 )
+
+
+#: How many drafts one critic call rules on (#2804). One count for every
+#: framework, set from the output that one draft costs: on case 01 the STRIDE
+#: critic wrote 28,916 output tokens, thinking included, for 18 drafts, which is
+#: 1,606 tokens a draft. Ten drafts then use about 16,064 tokens, a quarter of
+#: the smallest output ceiling of a strong-tier model (65,536). The share-of-cap
+#: warning of :meth:`~katra.retry.RetryPolicy.log_answer` shows when the count
+#: must change.
+CRITIC_BATCH_SIZE = 10
 
 
 def rulings_of(ruled: Sequence[Any], schemas: FrameworkSchemas) -> list[Ruling]:
@@ -194,6 +210,25 @@ class Reask(Unreconciled):
             "unreconciled_drafts": render_fenced(self.unreconciled),
         }
 
+    def within(self, ids: Collection[str]) -> Reask:
+        """This re-ask cut to the drafts ``ids`` names, for the call of one batch.
+
+        Each check reads a ruling against its own draft, so a problem, a ruling
+        and a draft each belong to the batch that holds their draft ID. A part
+        with no problems needs no call.
+        """
+        return Reask(
+            problems=[problem for problem in self.problems if problem.claim_id in ids],
+            settled=[mark for mark in self.settled if mark.claim_id in ids],
+            roster=[claim_id for claim_id in self.roster if claim_id in ids],
+            unreconciled=[view for view in self.unreconciled if view["id"] in ids],
+            first=FirstPass(
+                rulings=[r for r in self.first.rulings if r["id"] in ids],
+                repairable=[i for i in self.first.repairable if i in ids],
+            ),
+            emitted=[ruling for ruling in self.emitted if _ruled_id(ruling) in ids],
+        )
+
 
 @dataclass(frozen=True)
 class Failed(Unreconciled):
@@ -266,6 +301,57 @@ class CriticRound:
             model=self.model,
         )
 
+    def batches(self) -> list[CriticRound]:
+        """This round cut into batches of :data:`CRITIC_BATCH_SIZE` drafts, in
+        draft order, for one critic call each.
+
+        Each batch keeps the marks, the catalog and the model of the round, so
+        a call reads its drafts with every computed fact on them. No drafts
+        make no batch, and so no call.
+        """
+        drafts = list(self.drafts)
+        return [
+            replace(self, drafts=drafts[start : start + CRITIC_BATCH_SIZE])
+            for start in range(0, len(drafts), CRITIC_BATCH_SIZE)
+        ]
+
+    def joined(
+        self, answers: Sequence[Sequence[Any]]
+    ) -> tuple[list[Any], list[UnreconciledRuling]]:
+        """The answers of :meth:`batches`, one ruling set in draft order.
+
+        ``answers`` holds one emission for each batch, in batch order. A ruling
+        on a draft of another batch rules on a draft that its call did not read,
+        so code drops it and marks it ``invented``. A ruling on an ID that no
+        batch holds stays, for :func:`~katra.critic.settle_in_code` to drop.
+        """
+        batches = self.batches()
+        if len(answers) != len(batches):
+            raise ValueError(
+                f"{len(answers)} critic answers for {len(batches)} batches"
+            )
+        drafted = {draft.id for draft in self.drafts}
+        rulings: list[Any] = []
+        strays: list[UnreconciledRuling] = []
+        for batch, answer in zip(batches, answers, strict=True):
+            own = {draft.id for draft in batch.drafts}
+            for ruling in answer:
+                claim_id = _ruled_id(ruling)
+                if claim_id in drafted and claim_id not in own:
+                    strays.append(
+                        UnreconciledRuling.of(
+                            claim_id=claim_id,
+                            kind="invented",
+                            message=(
+                                f"critic returned claim {claim_id!r}, which another"
+                                " batch holds; code dropped the ruling"
+                            ),
+                        )
+                    )
+                else:
+                    rulings.append(ruling)
+        return rulings, strays
+
     def summary(self) -> dict[str, Any]:
         """What the ``merge`` node outputs, and so the user turn its critic receives.
 
@@ -274,15 +360,17 @@ class CriticRound:
         :func:`critic_request` builds the turn from it.
 
         ``unverified_count`` is ``None`` where no quote check ran, so a count
-        over quotes that no check read never reads as zero.
+        over quotes that no check read never reads as zero. Each count holds
+        only the marks on this round's drafts, so a batch counts its own.
         """
+        ids = {draft.id for draft in self.drafts}
+        unverified = [m for m in self.marks.unverified_grounds if m.claim_id in ids]
+        mentions = [m for m in self.marks.unresolved_mentions if m.claim_id in ids]
         return {
             "framework": self.framework,
             "draft_count": len(self.drafts),
-            "unverified_count": (
-                len(self.marks.unverified_grounds) if self.quotes_checked else None
-            ),
-            "unresolved_mention_count": len(self.marks.unresolved_mentions),
+            "unverified_count": len(unverified) if self.quotes_checked else None,
+            "unresolved_mention_count": len(mentions),
         }
 
     def rulings(self, emitted: Sequence[Any]) -> list[Ruling]:
@@ -366,6 +454,15 @@ class CriticRound:
             ruled_in=self.ruled_in,
         )
         return Accepted(claims=claims, rejected=rejected, settled=list(checked.settled))
+
+
+def _ruled_id(ruling: Any) -> Any:
+    """The ``id`` of one emitted ruling, or ``None`` where it has none.
+
+    A node's schema admits only a mapping with an ``id``; a replay may hand
+    any value, and a value with no ID names no draft.
+    """
+    return ruling.get("id") if isinstance(ruling, Mapping) else None
 
 
 def critic_instruction(

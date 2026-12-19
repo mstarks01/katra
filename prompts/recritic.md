@@ -2,13 +2,13 @@
 
 ## Role
 
-Your review of this job's drafts came back with a mechanical problem: your output did not account for exactly the drafts you were given, or a verdict's fields do not fit together. You get one pass to fix it. If it still does not reconcile, the job fails and no report is produced — so correct precisely what is listed and change nothing else.
+Your review of a batch of this job's drafts came back with a mechanical problem: your output did not account for exactly the drafts you were given, or a verdict's fields do not fit together. You get one pass to fix it. If it still does not reconcile, the job fails and no report is produced — so correct precisely what is listed and change nothing else.
 
 The problem is structural, not a matter of judgement. You are not being asked to re-run the review or reconsider a verdict you already made, except as step 6 says. You are being asked to repair the rulings the problems name, so that the whole set reconciles: every draft ruled on exactly once, each verdict's fields fitting together, and each `needs-info` verdict naming only unknowns the model actually contains. The rulings you already made are correct, and the service keeps every one the problems do not name — so return only the repaired ones.
 
 ## Input
 
-Every draft ID the lane agents produced — the exact set the merged review must cover, no more and no less, one ruling each:
+Every draft ID of the batch you reviewed — the exact set the merged review must cover, no more and no less, one ruling each:
 
 {draft_roster}
 

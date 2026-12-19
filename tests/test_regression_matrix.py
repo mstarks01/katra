@@ -18,6 +18,7 @@ import pytest
 from google.genai import types
 
 from evals.harness import fan_in_accounting
+from katra import critic_round as critic_round_module
 from katra import fan_in as fan_in_module
 from katra import graph
 from katra.assertions import CatalogProposal
@@ -33,6 +34,7 @@ from tests.factories import (
     adk_runner,
     emitted,
     on_executed_adapter,
+    on_ruling_by_id,
     scripted_result,
     valid_model,
 )
@@ -216,6 +218,44 @@ def test_a_proposal_the_fan_in_drops_silently_is_unexplained(
     assert len(row.proposals) == emitted_count
     assert row.unexplained == ((fixture.claim_id,) if fault else ())
     assert second_id in row.kept
+
+
+@pytest.mark.parametrize("fault", [True, False])
+@pytest.mark.parametrize("framework", sorted(PACKAGES))
+def test_each_batch_of_drafts_gets_its_own_critic_call(framework, fault, monkeypatch):
+    """With one draft in each batch, two drafts make two critic calls, and each
+    call reads its own draft alone. Where the critic drops the second draft,
+    the one re-ask call reads the second batch alone; else no re-ask runs."""
+    monkeypatch.setattr(critic_round_module, "CRITIC_BATCH_SIZE", 1)
+    fixture = SCRIPTED_FRAMEWORKS[framework]
+    nodes = graph.FrameworkNodes(framework)
+    emission, second_id = _two_drafts(framework)
+    replies = _replies(framework, fixture.ruling, fixture.ruling)
+    replies[graph.Lane(framework, fixture.lane).node_name] = json.dumps(emission)
+    pipeline, _ = build(replies, frameworks=(framework,))
+    (ruling,) = json.loads(fixture.ruling)["claims"]
+    rulings = {fixture.claim_id: ruling, second_id: {**ruling, "id": second_id}}
+    dropped = frozenset({second_id}) if fault else frozenset()
+    critic = on_ruling_by_id(
+        pipeline, nodes.node(graph.CRITIC_ROLE), rulings, drop=dropped
+    )
+    recritic = on_ruling_by_id(pipeline, nodes.node(graph.RECRITIC_ROLE), rulings)
+
+    outcome, _ = _drive(framework, pipeline)
+
+    def read(instruction: str) -> list[str]:
+        return [claim_id for claim_id in rulings if f'"{claim_id}"' in instruction]
+
+    assert isinstance(outcome, PipelineCompleted)
+    (block,) = outcome.report.analyses
+    assert sorted(claim.id for claim in block.all_claims()) == sorted(rulings)
+    assert [read(instruction) for instruction in critic.seen] == [
+        [fixture.claim_id],
+        [second_id],
+    ]
+    assert [read(instruction) for instruction in recritic.seen] == (
+        [[second_id]] if fault else []
+    )
 
 
 def _text(text: str) -> types.Content:

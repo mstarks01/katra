@@ -2271,8 +2271,8 @@ UNNAMED_CLAIM = "(unnamed)"
 #: causes without parsing the sentence that describes one:
 #:
 #: * ``dropped`` — the critic returned no ruling on a draft it was shown;
-#: * ``invented`` — it ruled on an ID no lane agent drafted, and code dropped
-#:   the ruling;
+#: * ``invented`` — it ruled on an ID no lane agent drafted, or on a draft of
+#:   another batch, and code dropped the ruling;
 #: * ``duplicate-id`` — one ID carries two rulings that differ;
 #: * ``repeated-ruling`` — one ID carries a ruling twice, word for word, and
 #:   code kept one;
