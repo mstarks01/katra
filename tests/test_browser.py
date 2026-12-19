@@ -2000,8 +2000,10 @@ def test_a_vendor_card_shows_only_while_a_tier_or_an_override_uses_its_vendor(
     """The Models and vendors section shows the tiers grid, then one card for
     each vendor that a tier or a node override uses, then the node overrides.
     A card names its vendor in a heading and drops the vendor name from each
-    row label; the field, the search and the save bar keep the full label. An
-    unsaved change of a tier's vendor adds and removes a card at once."""
+    row label; the field, the search and the save bar keep the full label. The
+    login command of the ``iam`` mode sits in a "Credentials" row, and a search
+    for "credentials", "sign-in" or "login" finds it. An unsaved change of a
+    tier's vendor adds and removes a card at once."""
     from tests.test_settings_env import hand_written, settings_app
 
     app, _ = settings_app(tmp_path, hand_written())
@@ -2019,6 +2021,15 @@ def test_a_vendor_card_shows_only_while_a_tier_or_an_override_uses_its_vendor(
         users = vertex.locator(".vendor-users").inner_text()
         project = page.locator("#name-credentials-vertex-project").inner_text()
         button = vertex.locator(".vendor-card-foot button").inner_text()
+        foot = vertex.locator(
+            ".vendor-card-foot > .help:not(.access-result)"
+        ).inner_text()
+        iam = vertex.locator(".setting", has=page.locator(".command"))
+        iam_name = iam.locator(".setting-name").inner_text()
+        iam_found = []
+        for word in ("credentials", "sign-in", "login"):
+            page.fill("#settings-search", word)
+            iam_found.append(iam.is_visible())
         page.fill("#settings-search", "vertex project")
         found = page.locator("#setting-credentials-vertex-project").is_visible()
         page.fill("#settings-search", "vertex ai project")
@@ -2039,6 +2050,9 @@ def test_a_vendor_card_shows_only_while_a_tier_or_an_override_uses_its_vendor(
     assert before == ["vertex", "openai"]
     assert (heading, users) == ("Vertex AI", "used by the Strong tier")
     assert (project, button) == ("Project", "Test connection")
+    assert foot == "The test uses the saved settings and runs no model."
+    assert iam_name == "Credentials"
+    assert iam_found == [True, True, True]
     assert found and found_full
     assert switched == ["anthropic", "openai"]
     assert key == "API key"
