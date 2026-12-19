@@ -271,7 +271,7 @@ class TestTheRows:
     def test_the_page_refuses_a_saved_temperature_where_the_build_does(
         self, tmp_path, value
     ):
-        """Over each suggested model, the page shows an error for a saved
+        """Over each suggested model, the page data refuses a saved
         temperature exactly where the build refuses it: the model does not
         take the param, and the value is not the one value that it takes."""
         data = page_data(client_for(tmp_path, hand_written()).get("/settings"))

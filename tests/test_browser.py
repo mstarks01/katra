@@ -2544,6 +2544,53 @@ def test_a_model_that_takes_one_temperature_refuses_only_another_value(
         assert alerts == [error]
 
 
+@pytest.mark.parametrize(
+    ("env", "said"),
+    [
+        (
+            {
+                "KATRA_MODEL_STRONG_VENDOR": "openai",
+                "KATRA_MODEL_STRONG_MODEL": "gpt-5.6-terra",
+                "KATRA_MODEL_NODE_CRITIC_STRIDE_VENDOR": "anthropic",
+                "KATRA_MODEL_NODE_CRITIC_STRIDE_MODEL": "claude-opus-4-7",
+            },
+            "The model of critic/stride takes no temperature.",
+        ),
+        (
+            {
+                "KATRA_MODEL_NODE_CRITIC_STRIDE_VENDOR": "openai",
+                "KATRA_MODEL_NODE_CRITIC_STRIDE_MODEL": "gpt-5.6-terra",
+            },
+            "The model of critic/stride takes only temperature 1.",
+        ),
+    ],
+)
+@pytest.mark.parametrize("saved", [None, "1"])
+def test_the_temperature_note_names_the_override_that_refuses_the_value(
+    browser, tmp_path, env, said, saved
+):
+    """Of the models that do not take a temperature, the note names the
+    first that refuses the value. A tier model that takes only 1 does not
+    hide an override whose model takes none. A saved 1 is an error only where
+    a model takes no temperature."""
+    from tests.test_settings_env import hand_written, settings_app
+
+    if saved is not None:
+        env = env | {"KATRA_SAMPLING_STRONG_TEMPERATURE": saved}
+    app, _ = settings_app(tmp_path, hand_written(**env))
+    cell = '[data-key="sampling.strong.temperature"]'
+    for url in serve(app):
+        page, errors = opened(browser, url + "/settings")
+        _open_sampling(page)
+        page.locator(cell).get_by_text("critic/stride").first.wait_for()
+        text = page.locator(cell).inner_text()
+        alerts = page.locator(f"{cell} [role=alert]").count()
+        page.close()
+    assert errors == [], f"the settings page raised: {errors}"
+    assert said in text
+    assert alerts == (saved is not None and "takes no" in said)
+
+
 def test_a_thinking_level_gets_no_model_note(browser, tmp_path):
     """The note of a model outside the model list sits only under a model
     row. A thinking row whose level the model takes shows no such note."""

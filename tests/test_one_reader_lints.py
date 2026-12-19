@@ -2944,7 +2944,8 @@ def _asks_of_one_param(node: ast.AST) -> bool:
     asks = _calls(node, "check_supported") or _calls(node, "would_send")
     if not asks or not isinstance(node, ast.Call):
         return False
-    params = node.args[2] if len(node.args) >= 3 else None
+    keyword = next((k.value for k in node.keywords if k.arg == "params"), None)
+    params = node.args[2] if len(node.args) >= 3 else keyword
     return (
         isinstance(params, ast.Dict)
         and len(params.keys) == 1
@@ -2971,13 +2972,13 @@ ONE_READERS: dict[str, _OneReader] = {
                 " takes_param said that the model does not take the param"
             ),
         },
-        "src/",
+        "",
     ),
     "the one accepted value": _OneReader(
         lambda node: _loads(node, "REASONING_TEMPERATURE"),
         ("src/katra/model_gate.py", "only_value"),
         {},
-        "src/",
+        "",
     ),
     "the model-keyed temperature rules": _OneReader(
         lambda node: (
