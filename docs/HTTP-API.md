@@ -262,7 +262,9 @@ element and flow from the structure. A model then decides only what the
 structure does not state, such as the type of each node and which groups are
 trust zones (ADR 0173). The service refuses with `422` a job whose diagrams
 need more elements than one System Model holds, and such a job whose nodes,
-groups and edges together pass 300. A third kind,
+groups and edges together pass 300. It also refuses a diagram with a node
+whose label has no ASCII letter or digit, and the message names the node. A
+third kind,
 `answers`, is a source that the service composes from the answers of a web
 app job; `/v1` refuses a submission that sends one itself. A source carries no `owner_file_id`: only the
 web app sets it, on the copy of a file from its Files section, so a submission

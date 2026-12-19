@@ -44,6 +44,7 @@ from katra.frameworks.asvs.rules import asvs_precondition
 from katra.jobs import JobRecord, PipelineCompleted
 from katra.prompt_bounds import (
     DiagramElementLimit,
+    DiagramNodeUnnamed,
     DiagramPartLimit,
     InputTooLarge,
     NodePrompt,
@@ -491,11 +492,14 @@ def test_a_process_row_decides_the_asvs_precondition_where_no_edge_has_a_label()
     assert asvs_precondition(silent) == "undecidable"
 
 
-def test_names_that_share_a_slug_count_as_one_element():
-    """``Auth (v2)`` can take the name ``Auth (v2)``, whose slug ``Auth-v2``
-    has too, so the two nodes can be one element, and their two edges to
-    ``Shop`` one flow."""
-    text = 'flowchart LR\n  a["Auth (v2)"] --> c[Shop]\n  b[Auth-v2] --> c\n'
+@pytest.mark.parametrize("other", ["Auth-v2", "Auth"])
+def test_names_that_share_a_slug_count_as_one_element(other):
+    """The node ``Auth (v2)`` can take the name ``Auth (v2)``, whose slug is
+    ``auth-v2``, or the name ``Auth``, whose slug is ``auth``. So it can be one
+    element with a node named ``Auth-v2`` or ``Auth``, and the two edges to
+    ``Shop`` can be one flow. ``Auth`` shares the second slug of ``Auth (v2)``,
+    so the count joins the two slugs of one node."""
+    text = f'flowchart LR\n  a["Auth (v2)"] --> c[Shop]\n  b[{other}] --> c\n'
 
     assert fewest_elements([_structure(text)]) == 3
 
@@ -584,8 +588,7 @@ def test_an_edge_to_a_group_lists_its_members_by_ref_only():
     rows = batch_rows(parts)
 
     assert "x" * 500 not in rows[-1]
-    # 14 edge rows of 100 short choices each; with each choice's label, the
-    # same batch held about 730,000 bytes.
+    # 14 edge rows of 100 short choices each.
     assert max(len(text.encode()) for text in rows) < 50_000
 
 
@@ -637,3 +640,67 @@ def test_extract_answers_in_batches_only_on_the_full_transport():
     )
     assert (on_compact.calls, on_compact.batch_instruction_bytes) == (1, 0)
     assert on_compact.all_bytes() == on_compact.instruction_bytes
+
+
+@pytest.mark.parametrize(
+    "texts",
+    [
+        pytest.param(
+            {
+                "Payments": "flowchart LR\n  b[Batch job] --> c[Archive]\n",
+                "Other": "flowchart LR\n  subgraph g[Payments]\n    a[Card vault]\n  end\n",
+            },
+            id="a source label equal to a group name",
+        ),
+        pytest.param(
+            {
+                "a b": "flowchart LR\n  b[Batch job] --> c[Archive]\n",
+                "a-b": "flowchart LR\n  b[Mailer] --> c[Outbox]\n",
+            },
+            id="two source labels with one slug",
+        ),
+    ],
+)
+def test_two_parts_never_share_one_zone(texts):
+    """Each zone is its own part's, so the elements of one diagram never sit
+    in the zone of another."""
+    model, _, issues = _gated_job(texts)
+
+    assert issues == []
+    assert len(model.trust_boundaries) == 2
+    zones = {element.source_label: set() for element in model.processes}
+    for element in model.processes:
+        zones[element.source_label].add(element.trust_zone)
+    first, second = zones.values()
+    assert len(first) == len(second) == 1
+    assert first != second
+
+
+def test_a_model_name_that_matches_another_zone_gets_a_zone_of_its_own():
+    """A group label with no ASCII name takes the row's name, and a name that
+    another group's zone holds gives a distinct zone."""
+    text = (
+        "flowchart LR\n  subgraph g[Payments]\n    a[Card vault]\n  end\n"
+        "  subgraph h[内部网络]\n    b[Ledger]\n  end\n"
+    )
+
+    model, _, issues = _gated(text, p2={"name": "Payments"})
+
+    assert issues == []
+    assert sorted(zone.name for zone in model.trust_boundaries) == [
+        "Payments",
+        "Payments 2",
+    ]
+    by_name = {element.name: element.trust_zone for element in model.processes}
+    assert by_name["Card vault"] != by_name["Ledger"]
+
+
+def test_the_admission_refuses_a_node_with_no_ascii_name():
+    """No element can take a name that the gate matches for the node, so the
+    admission refuses the diagram before any model call, and says what to
+    change."""
+    text = 'flowchart LR\n  a["数据库"] --> b[Shop]\n'
+    source = Source(kind="diagram", label=LABEL, text=text)
+
+    with pytest.raises(DiagramNodeUnnamed, match="'a' of the diagram 'Diagram'"):
+        check_diagram_size([source], {LABEL: _structure(text)}, 0, NO_BOUNDS)

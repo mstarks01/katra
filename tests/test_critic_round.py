@@ -542,7 +542,9 @@ def test_the_reservation_counts_each_call_the_batch_limit_admits():
     from katra.frameworks import PACKAGES, lane_calls
     from katra.report import FrameworkSelection
 
-    calls = budgets.llm_calls_for([FrameworkSelection(name="stride")])
+    calls = budgets.llm_calls_for([FrameworkSelection(name="stride")], 1)
     stride = PACKAGES["stride"]
     lanes = len(stride.lanes) * lane_calls(stride)
-    assert calls == budgets._SHARED_LLM_CALLS + lanes + 2 * MAX_CRITIC_BATCHES
+    assert (
+        calls == 1 + budgets._REPAIR_AND_ASSERT_CALLS + lanes + 2 * MAX_CRITIC_BATCHES
+    )

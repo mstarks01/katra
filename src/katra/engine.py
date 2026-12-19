@@ -59,7 +59,7 @@ from katra.principals import (
     PrincipalTable,
     log_created,
 )
-from katra.prompt_bounds import InputTooLarge
+from katra.prompt_bounds import InputRefused
 from katra.report import FrameworkSelection
 from katra.selection import SelectionError, resolve_selection
 from katra.sources import (
@@ -294,7 +294,7 @@ class Engine:
                 runner.prompt_bounds,
                 limits=self._limits,
             )
-        except InputTooLarge as exc:
+        except InputRefused as exc:
             raise EngineInputError(str(exc)) from exc
         started = time.monotonic()
         try:

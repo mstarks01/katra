@@ -37,6 +37,7 @@ from typing import Literal, TypeVar
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from katra.compact import FULL_FORMAT
 from katra.diagrams import DiagramReading, DiagramStructure, node_names
 from katra.model_size import MAX_ELEMENTS
 from katra.sources import ANSWERS_LABEL, diagram_header, fenced
@@ -81,6 +82,8 @@ __all__ = [
     "drawn_parts",
     "drawn_structures",
     "end_choices",
+    "extract_calls",
+    "extracts_in_batches",
     "fewest_elements",
     "rows_text",
 ]
@@ -101,6 +104,21 @@ MAX_DIAGRAM_PARTS = 2 * MAX_ELEMENTS
 
 #: The most batches of one job on this path, so the most calls of ``extract``.
 MAX_DIAGRAM_BATCHES = math.ceil(MAX_DIAGRAM_PARTS / DIAGRAM_BATCH_PARTS)
+
+
+def extracts_in_batches(extraction_format: str | None) -> bool:
+    """Whether ``extract`` answers a diagram job in batches on the transport
+    ``extraction_format``: only on the ``full`` transport (ADR 0173). A
+    ``compact-v4`` deployment, and a graph that extracts nothing, keep one
+    call."""
+    return extraction_format == FULL_FORMAT
+
+
+def extract_calls(extraction_format: str | None) -> int:
+    """The most calls of ``extract`` in one job on the transport
+    ``extraction_format``."""
+    return MAX_DIAGRAM_BATCHES if extracts_in_batches(extraction_format) else 1
+
 
 #: The placeholder of ``prompts/extract-diagram.md`` that holds the rows of
 #: one batch. Each call renders its own; it is no state key.
@@ -534,16 +552,33 @@ class _Build:
             name = _name(part.label)
         drawn = part.structure.parts[part.index]
         excerpt, label = self.citation(part, drawn.line, drawn.id)
-        zone = TrustBoundary(
-            id=f"{TrustBoundary.id_prefix}:{part.ref}",
-            name=name,
-            kind=row.kind,
-            source_excerpt=excerpt,
-            source_label=label,
+        zone = self.own_zone(
+            TrustBoundary(
+                id=f"{TrustBoundary.id_prefix}:{part.ref}",
+                name=name,
+                kind=row.kind,
+                source_excerpt=excerpt,
+                source_label=label,
+            )
         )
-        zone = _derived(zone)
-        self.boundaries.setdefault(zone.id, zone)
         self.zone_ids[id(part.structure), part.index] = zone.id
+
+    def own_zone(self, zone: TrustBoundary) -> TrustBoundary:
+        """``zone`` under an ID that no other zone of the model holds.
+
+        Each group that the model rules a zone, and each diagram with no zone,
+        gives a zone of its own. Where its name derives an ID that another
+        zone already holds, it takes the first free name of ``<name> 2``,
+        ``<name> 3`` and so on, so two parts never merge into one zone.
+        """
+        base, number = zone.name, 1
+        zone = _derived(zone)
+        while zone.id in self.boundaries:
+            number += 1
+            zone.name = f"{base[:190]} {number}"
+            zone = _derived(zone)
+        self.boundaries[zone.id] = zone
+        return zone
 
     def node(self, part: DrawnPart, row: NodeRow) -> None:
         """The element of a node, in the nearest group above it that is a
@@ -674,8 +709,7 @@ class _Build:
             source_excerpt=diagram_header(self.texts[label])[:EXCERPT_MAX_CHARS],
             source_label=label,
         )
-        zone = _derived(zone)
-        self.boundaries.setdefault(zone.id, zone)
+        zone = self.own_zone(zone)
         for element_id, element in self.elements.items():
             if self.drawn_in[element_id] == label and element.trust_zone == UNKNOWN:
                 element.trust_zone = zone.id

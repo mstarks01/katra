@@ -3111,7 +3111,7 @@ def _extract_node(
     On the ``full`` transport the node also answers a job whose sources are
     diagrams in batches (:func:`diagram_callback`, ADR 0173).
     """
-    batched = extraction_format == FULL_FORMAT
+    batched = diagram_model.extracts_in_batches(extraction_format)
     return _llm_node(
         name=EXTRACT_NODE,
         tier_node=_SHARED_TIER_NODES[EXTRACT_NODE],
@@ -4035,7 +4035,8 @@ def batched_nodes(extracts_in_batches: bool) -> dict[str, BatchedNode]:
     extract: dict[str, BatchedNode] = (
         {
             EXTRACT_NODE: BatchedNode(
-                diagram_model.DIAGRAM_BATCH_PARTS, diagram_model.MAX_DIAGRAM_BATCHES
+                diagram_model.DIAGRAM_BATCH_PARTS,
+                diagram_model.extract_calls(FULL_FORMAT),
             )
         }
         if extracts_in_batches
@@ -4083,9 +4084,9 @@ def batch_instructions(
     name: ``extract`` on the ``full`` transport, which answers a diagram job
     in batches (ADR 0173). The digest hashes it, and the admission counts the
     longer of the two instructions."""
-    if extraction_format != FULL_FORMAT or EXTRACT_NODE not in {
-        node.name for node in llm_nodes
-    }:
+    if not diagram_model.extracts_in_batches(extraction_format) or (
+        EXTRACT_NODE not in {node.name for node in llm_nodes}
+    ):
         return {}
     return {EXTRACT_NODE: compose_extract_diagram_prompt(prompt_loader)}
 

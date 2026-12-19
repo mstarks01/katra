@@ -69,7 +69,7 @@ from katra.errors import ConfigError, refusal_text
 from katra.execution import measured_input
 from katra.fact_answers import FactAnswer, fact_label
 from katra.fact_writes import LineageConflict
-from katra.graph import Entry
+from katra.graph import EXTRACT_NODE, Entry
 from katra.job_controls import (
     CONTROL_GONE,
     FACT_MEANINGS,
@@ -106,7 +106,7 @@ from katra.links import (
 from katra.mermaid import reading_mermaid
 from katra.objects import CorruptObject
 from katra.pipeline import entry_of
-from katra.prompt_bounds import InputTooLarge
+from katra.prompt_bounds import InputRefused
 from katra.questions import question_fallback
 from katra.report import Report
 from katra.report_conditions import corrected_findings
@@ -1359,7 +1359,7 @@ class JobAnswers:
         :func:`~katra.execution.measured_input` renders and checks the
         sources. A diagram whose reading is over the multiple, and a prompt over a node's
         input limit, raise
-        :class:`~katra.prompt_bounds.InputTooLarge` before any model runs. A
+        :class:`~katra.prompt_bounds.InputRefused` before any model runs. A
         diagram reader that is not installed raises :class:`RunnerUnavailable`,
         because no job with a diagram can run.
         """
@@ -1369,7 +1369,7 @@ class JobAnswers:
                 runner.prompt_bounds,
                 limits=self.limits,
             )
-        except InputTooLarge as exc:
+        except InputRefused as exc:
             logger.warning("job %s not admitted: %s", record.id, exc)
             raise
         except DiagramReaderMissing as exc:
@@ -1379,6 +1379,7 @@ class JobAnswers:
             measured.input_bytes,
             record.whole_frameworks(),
             runner.prompt_bounds.instruction_bytes() + measured.batch_bytes,
+            runner.prompt_bounds.calls_of(EXTRACT_NODE),
         )
 
     async def _fail_unstarted(self, job_id: str) -> None:

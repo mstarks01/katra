@@ -54,6 +54,9 @@ also keeps one call.
   rules a trust zone;
 - for each diagram whose groups the model rules no trust zone, one `network`
   trust boundary that holds each element that the diagram draws first;
+- a zone of its own for each group that the model rules a zone and for each
+  diagram with no zone: where a name derives an ID that another zone holds,
+  the zone takes the first free name of `<name> 2`, `<name> 3` and so on;
 - an `element_type` Assumption where the row says that the diagram does not
   state the type.
 
@@ -81,14 +84,19 @@ fails the job, as an empty answer of the one call does. So do rows that do
 not answer each part of their batch once. On the `full` transport the
 instruction digest holds the batch instruction and the batch size.
 
-**The admission applies two named checks before any model call.**
+**The admission applies three named checks before any model call.**
 
-1. **The element check** refuses diagrams that need more than `MAX_ELEMENTS`
+1. **The name check** refuses a diagram with a node whose label has no ASCII
+   letter or digit (`DiagramNodeUnnamed`). No element can take a name that
+   the gate matches for that node, on any path. The refusal names the node
+   and tells the submitter to give it an ASCII name. It is a refusal of the
+   input, and the job never starts.
+2. **The element check** refuses diagrams that need more than `MAX_ELEMENTS`
    elements (`DiagramElementLimit`). The count is the fewest elements that
    pass the gate: groups of nodes whose names share no slug, and the pairs of
    groups that an edge joins. So this check refuses only what the gate
    refuses.
-2. **The part check** refuses a job on this path whose nodes, groups and edge
+3. **The part check** refuses a job on this path whose nodes, groups and edge
    pairs pass `MAX_DIAGRAM_PARTS`, twice `MAX_ELEMENTS` (`DiagramPartLimit`).
    A group that is no trust zone gives no element, so this check can refuse a
    job that the gate would admit. It holds `extract` to `MAX_DIAGRAM_BATCHES`
@@ -96,7 +104,10 @@ instruction digest holds the batch instruction and the batch size.
 
 The admission also counts each batch prompt: the sources, the batch
 instruction and the rows of the largest batch must fit the model of
-`extract`. The reservation counts the rows of each batch once.
+`extract`. The reservation counts the rows of each batch once, and it counts
+`MAX_DIAGRAM_BATCHES` calls of `extract` only on the `full` transport, where
+`batched_nodes` holds its batch row. A `compact-v4` deployment reserves one
+call.
 
 ## Consequences
 
@@ -109,9 +120,8 @@ instruction and the rows of the largest batch must fit the model of
 - The token reservation counts `MAX_DIAGRAM_BATCHES` calls for `extract`.
 - An edge with two arrowheads or none can give two flows, so the gate can
   still refuse a model that passes the element check.
-- A node whose label has no ASCII letter or digit can take no name that the
-  gate matches, so a job with such a node fails on this path, as the gate
-  refuses it on the one-call path.
+- A diagram with a node whose label has no ASCII letter or digit is refused
+  at the admission, on any path, before any model call.
 - The effect on report quality is not measured. It needs paid runs on the
   three diagram sets.
 

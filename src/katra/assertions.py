@@ -123,7 +123,7 @@ from katra.system_model import (
     control_from_text,
     element_prefix,
     make_element_id,
-    normalize_name,
+    slug_or_none,
 )
 from katra.validation import placed_zones, validate
 
@@ -3400,19 +3400,14 @@ def _element_id_by_name(
     :func:`~katra.references.canonical` refuses an ambiguous fold:
     guessing which one a word meant is the thing this must not do.
     """
-    try:
-        wanted = normalize_name(written)
-    except ValueError:
+    wanted = slug_or_none(written)
+    if wanted is None:
         return ""
-    matches = []
-    for element_id, name in labels.items():
-        if element_id.split(":", 1)[0] not in prefixes:
-            continue
-        try:
-            if normalize_name(name) == wanted:
-                matches.append(element_id)
-        except ValueError:
-            continue
+    matches = [
+        element_id
+        for element_id, name in labels.items()
+        if element_id.split(":", 1)[0] in prefixes and slug_or_none(name) == wanted
+    ]
     return matches[0] if len(matches) == 1 else ""
 
 

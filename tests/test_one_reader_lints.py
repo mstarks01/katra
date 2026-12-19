@@ -2461,6 +2461,24 @@ class _OneReader:
     within: str
 
 
+def _catches_a_slug_fault(node: ast.AST) -> bool:
+    """A ``try`` that calls ``normalize_name`` and catches ``ValueError``:
+    the gate's name key, written again."""
+    return (
+        isinstance(node, ast.Try)
+        and any(
+            _calls(inner, "normalize_name")
+            for statement in node.body
+            for inner in ast.walk(statement)
+        )
+        and any(
+            handler.type is not None
+            and any(_is_name(caught, "ValueError") for caught in ast.walk(handler.type))
+            for handler in node.handlers
+        )
+    )
+
+
 def _tests_a_role_of_a_permission_row(node: ast.AST) -> bool:
     """A membership test on the roles of one row of ``PERMISSIONS``, such as
     ``role in PERMISSIONS[permission].roles``."""
@@ -3019,6 +3037,16 @@ ONE_READERS: dict[str, _OneReader] = {
             ),
         },
         "src/",
+    ),
+    "the name key of the gate (ADR 0173)": _OneReader(
+        _catches_a_slug_fault,
+        ("src/katra/system_model.py", "slug_or_none"),
+        {
+            ("src/katra/readings.py", "_require_distinct_normalized_names"): (
+                "a reading refuses a name with no slug in a message of its own"
+            ),
+        },
+        "",
     ),
     "the count of parts in one diagram call (ADR 0173)": _OneReader(
         lambda node: (

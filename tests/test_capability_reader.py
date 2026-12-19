@@ -325,10 +325,10 @@ class TestTheCost:
         expected = (
             MAX_DIAGRAM_BATCHES + 2 + 1 + _lane_calls(READER) + 2 * MAX_CRITIC_BATCHES
         )
-        assert llm_calls_for(reader) == expected
+        assert llm_calls_for(reader, MAX_DIAGRAM_BATCHES) == expected
         for name in OTHERS:
             selection = [FrameworkSelection(name=name)]
-            assert llm_calls_for(selection) == (
+            assert llm_calls_for(selection, MAX_DIAGRAM_BATCHES) == (
                 MAX_DIAGRAM_BATCHES + 2 + _lane_calls(name) + 2 * MAX_CRITIC_BATCHES
             )
 

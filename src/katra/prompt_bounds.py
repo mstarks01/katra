@@ -13,22 +13,26 @@ admission therefore renders the sources first, and then applies two checks:
 2. **Each prompt fits its model.** The rendered sources and a node's
    instruction must fit the input limit of the model that the node runs on.
 
-:func:`check_diagram_size` applies three more checks to diagrams (ADR 0173):
+:func:`check_diagram_size` applies four more checks to diagrams (ADR 0173):
 
-3. **The diagrams need no more elements than a model holds.** The count is
+3. **Each diagram node has a name that an ID can name.** A node whose label
+   has no ASCII letter or digit can take no element name that the gate
+   matches, so the admission refuses its diagram with
+   :class:`DiagramNodeUnnamed`. The other checks below follow it.
+4. **The diagrams need no more elements than a model holds.** The count is
    the fewest elements that pass the gate
    (:func:`~katra.diagram_model.fewest_elements`), so this check refuses only
    a model that the gate refuses. A refusal is :class:`DiagramElementLimit`.
-4. **A job whose sources are diagrams gives no more parts than
+5. **A job whose sources are diagrams gives no more parts than
    :data:`~katra.diagram_model.MAX_DIAGRAM_PARTS`.** Nodes, groups and edge
    pairs each count, so a job sends at most
    :data:`~katra.diagram_model.MAX_DIAGRAM_BATCHES` batch calls. A refusal is
    :class:`DiagramPartLimit`.
-5. **Each batch prompt of such a job fits its model.** The rendered sources,
+6. **Each batch prompt of such a job fits its model.** The rendered sources,
    the batch instruction and the rows of the largest batch must fit the input
    limit of the model that ``extract`` runs on.
 
-A refusal of any check is :class:`InputTooLarge`, before any model runs.
+A refusal of any check is an :class:`InputRefused`, before any model runs.
 
 **Bytes count as tokens through one ratio.** :func:`~katra.budgets.tokens_of`
 counts the bytes of a prompt as tokens, at a ratio below the densest prompt
@@ -63,15 +67,19 @@ from katra.diagrams import (
     DiagramReading,
     DiagramRefusal,
     DiagramStructure,
+    node_names,
 )
 from katra.model_size import MAX_ELEMENTS
 from katra.model_tiers import Binding
 from katra.sources import Source, SourceLimits, structure_text
+from katra.system_model import slug_or_none
 
 __all__ = [
     "STRUCTURE_ALLOWANCE",
     "DiagramElementLimit",
+    "DiagramNodeUnnamed",
     "DiagramPartLimit",
+    "InputRefused",
     "InputTooLarge",
     "NodePrompt",
     "PromptBounds",
@@ -88,9 +96,15 @@ __all__ = [
 STRUCTURE_ALLOWANCE = 1024
 
 
-class InputTooLarge(Exception):
+class InputRefused(Exception):
+    """A job input that the admission refuses before any model runs. It is a
+    fault of the input, and the message tells the submitter what to change,
+    so a driver may show it."""
+
+
+class InputTooLarge(InputRefused):
     """A job whose rendered sources do not fit a bound of this module. The
-    message names the bound, so a driver may show it."""
+    message names the bound."""
 
 
 @dataclass(frozen=True)
@@ -140,6 +154,13 @@ class PromptBounds:
     """Each LLM node of one graph, by node name, as :class:`NodePrompt`."""
 
     nodes: Mapping[str, NodePrompt]
+
+    def calls_of(self, name: str) -> int:
+        """The most calls of the node ``name``: those that
+        :func:`~katra.graph.batched_nodes` gives the graph's transport, or one
+        for a node that the graph holds in no batch, or does not hold."""
+        node = self.nodes.get(name)
+        return 1 if node is None else node.calls
 
     def instruction_bytes(self) -> int:
         """The instruction bytes of every call of every LLM node of the graph."""
@@ -230,6 +251,11 @@ class PromptBounds:
                 )
 
 
+class DiagramNodeUnnamed(InputRefused):
+    """A diagram node whose label gives no name with an ASCII letter or digit,
+    so no element can take the name that the gate requires of it."""
+
+
 class DiagramElementLimit(InputTooLarge):
     """Diagrams that need more elements than a System Model holds."""
 
@@ -245,7 +271,7 @@ def check_diagram_size(
     input_bytes: int,
     bounds: PromptBounds,
 ) -> int:
-    """Apply checks 3 to 5 of this module to the diagrams of a job, and give
+    """Apply checks 3 to 6 of this module to the diagrams of a job, and give
     the bytes of the rows that its batch calls send, or 0 for a job that
     makes no batch call.
 
@@ -253,6 +279,9 @@ def check_diagram_size(
     them, its node's batch instruction and the rows of its batch, so the
     reservation counts the rows of each batch once, beside the instructions.
     """
+    for label, reading in readings.items():
+        if isinstance(reading, DiagramStructure):
+            _check_node_names(label, reading)
     structures = [r for r in readings.values() if isinstance(r, DiagramStructure)]
     fewest = fewest_elements(structures)
     if fewest > MAX_ELEMENTS:
@@ -285,3 +314,24 @@ def check_diagram_size(
                 " system."
             )
     return sum(rows)
+
+
+def _check_node_names(label: str, structure: DiagramStructure) -> None:
+    """Raise :class:`DiagramNodeUnnamed` for the first node of the diagram
+    ``label`` whose :func:`~katra.diagrams.node_names` each have no slug.
+
+    The gate requires an element named by one of those names for each node,
+    and an element name needs an ASCII letter or digit, so no model of the
+    diagram can pass the gate, on any path.
+    """
+    for index, part in enumerate(structure.parts):
+        if part.type != "node":
+            continue
+        names = node_names(structure.name(index))
+        if all(slug_or_none(name) is None for name in names):
+            raise DiagramNodeUnnamed(
+                f"The node {part.id!r} of the diagram {label!r} has the label"
+                f" {structure.name(index)!r}, which has no ASCII letter or digit."
+                " Give the node a label that holds a name in ASCII letters or"
+                " digits, such as an English name beside the label."
+            )
