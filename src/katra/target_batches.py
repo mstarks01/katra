@@ -25,9 +25,9 @@ from typing import Any
 from google.genai import types
 
 from katra.candidates import CandidateSet
-from katra.claims import DroppedClaim
+from katra.claims import FRAMEWORK_NAMES, DroppedClaim
 from katra.critic_round import BatchRequest
-from katra.frameworks import FrameworkPackage, target_batches
+from katra.frameworks import PACKAGES, FrameworkPackage, target_batches
 from katra.references import canonical
 from katra.sources import render_fenced
 from katra.system_model import SystemModel
@@ -45,7 +45,17 @@ TARGETS_PART = (
 #: The claim ID of a proposal that code drops for naming the targets of
 #: another batch, by framework, lane, batch number and place in the answer.
 _STRAY_ID = "{framework}:{lane}:target-batch-{number}-proposal-{place}"
-_STRAY_PATTERN = re.compile(r"^[a-z]+:[a-z0-9-]+:target-batch-\d+-proposal-\d+$")
+#: The ID of such a proposal, with the framework and the lane of each package
+#: of the registry.
+_STRAY_PATTERN = re.compile(
+    "^(?:"
+    + "|".join(
+        f"{re.escape(name)}:{re.escape(lane)}"
+        for name in FRAMEWORK_NAMES
+        for lane in PACKAGES[name].lanes
+    )
+    + r"):target-batch-\d+-proposal-\d+$"
+)
 
 
 def candidates_text(candidate_set: CandidateSet) -> str:

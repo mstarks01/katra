@@ -855,6 +855,36 @@ def test_a_plan_stops_before_the_call_the_cap_refuses_and_keeps_the_answers(
     assert held["record"]["table"]["plan_line"] == 1
 
 
+def test_a_split_lane_is_held_before_each_of_its_calls(
+    case,  # noqa: F811
+    tmp_path,
+    monkeypatch,
+    capsys,
+):
+    """A plan line for a lane in target batches sends one call for each target
+    batch, and the hold runs before each call, so the line stops at the
+    accepted amount inside the lane. The printed count gives calls."""
+    from tests import test_target_batches as batched
+
+    monkeypatch.setattr(
+        frameworks, "PACKAGES", {**PACKAGES, "stride": batched._stride_sized(1)}
+    )
+    plan, out = _plan(tmp_path, case.id, ["spoofing"])
+    sent: list[str] = []
+    monkeypatch.setattr(lane_replay, "node_call", _usage_calls(TEN_THOUSAND, sent))
+    stub_route(monkeypatch, lane_replay)
+    args = replay_args(case=None, lane=None, plan=plan, out=out, accept_cost="0.30")
+
+    assert lane_replay.command_lane_replay(args) == 1
+
+    printed = capsys.readouterr()
+    assert len(sent) == 2
+    assert "calls in 1 lane request(s)" in printed.out
+    assert "stopped before 001-" in printed.err
+    assert "call 3 of" in printed.err
+    assert not (out / f"001-{case.id}-spoofing-none.json").exists()
+
+
 def test_a_plan_inside_the_cap_runs_every_call(
     case,  # noqa: F811
     tmp_path,
