@@ -2588,7 +2588,7 @@ def test_the_temperature_note_names_the_override_that_refuses_the_value(
         page.close()
     assert errors == [], f"the settings page raised: {errors}"
     assert said in text
-    assert alerts == (saved is not None and "takes no" in said)
+    assert alerts == (1 if saved is not None and "takes no" in said else 0)
 
 
 def test_a_thinking_level_gets_no_model_note(browser, tmp_path):

@@ -392,10 +392,9 @@ def temperature_rule(model: str) -> TemperatureRule | None:
     **The one reader of the model-keyed temperature rules.** The build refuses
     a value by this rule (``katra.binding.check_temperature``), and
     :func:`takes_param` and :func:`only_value` read it for the build and the
-    Settings page. It is keyed on the
-    model and not on the vendor: Vertex-hosted Claude is the same model under
-    the same removal, and a reasoning identifier can arrive through a gateway
-    under another vendor.
+    Settings page. It is keyed on the model and not on the vendor:
+    Vertex-hosted Claude is the same model under the same removal, and a
+    reasoning identifier can arrive through a gateway under another vendor.
     """
     generation = claude_generation(model)
     if generation is not None and generation >= TEMPERATURE_REMOVED_FROM:
