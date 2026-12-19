@@ -246,7 +246,7 @@ class TestThePageModule:
         certified = SETTINGS["certification.require_certified"]
         assert certified.part == "certification"
         assert certified.help == (
-            "The service withholds the report of each uncertified run."
+            "While it is on, the service withholds the report of each uncertified run."
         )
 
     def test_the_analysis_section_holds_only_the_optional_passes(self):

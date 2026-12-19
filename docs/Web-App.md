@@ -1500,7 +1500,8 @@ and the parts of each section, and each setting names its part.
 - **Environment** lists the job storage settings under "Storage" and the
   network settings under "Network". Only the process environment sets them,
   so the page only shows them, and a change takes effect after a restart.
-  Each group has one line that lists its settings that are not set.
+  Where a setting of a group is not set, one line under the group lists each
+  one. The search hides a group heading with the rows of its group.
 
 A change to some settings moves the Execution Identity of a run: the vendor,
 the model and the sampling of a tier, the vendor and the model of a node

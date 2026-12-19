@@ -1508,6 +1508,7 @@ def test_the_settings_page_runs_its_script(browser, tmp_path):
         ).get_attribute("maxlength")
         page.fill("#settings-search", "timeout")
         found = page.locator("#settings-sections [data-key]:visible").all_inner_texts()
+        headings = page.locator("#limits .settings-sub:visible").count()
         page.set_viewport_size({"width": 390, "height": 844})
         fits = page.evaluate(
             "document.documentElement.scrollWidth <= window.innerWidth"
@@ -1528,6 +1529,7 @@ def test_the_settings_page_runs_its_script(browser, tmp_path):
     assert location == f"e.g. {EXAMPLES['credentials.vertex.location']}"
     assert key is not None and "e.g." not in key
     assert found and all("imeout" in row for row in found)
+    assert headings == 0
     assert fits
     assert bounds == ("1", "10")
     assert over_text == "Enter a number from 1 to 10."
@@ -1722,7 +1724,9 @@ def test_the_settings_page_edits_a_sampling_value_in_a_grid_of_the_tiers(
     assert errors == [], f"the settings page raised: {errors}"
     assert order[:2] == ["sampling", "certification.require_certified"]
     assert order[-1] == "nodes" and set(order[2:-1]) == {"card"}
-    assert certified_help == "The service withholds the report of each uncertified run."
+    assert certified_help == (
+        "While it is on, the service withholds the report of each uncertified run."
+    )
     assert heads == ["", "Base tier", "Strong tier"]
     assert hidden_before and shown_while_on and hidden_after
     assert placeholder == "Model default"

@@ -589,6 +589,7 @@ def _changes(
     label: str,
     file_key: tuple[deployment.ConfigPathName, tuple[str, ...]] | None = None,
     line: str = "",
+    help: str = "",
 ) -> tuple[str, Setting]:
     return key, Setting(
         variable,
@@ -598,6 +599,7 @@ def _changes(
         "",
         file_key,
         line=line,
+        help=help,
     )
 
 
@@ -856,16 +858,13 @@ def _deployment_settings() -> list[tuple[str, Setting]]:
     )
     entries.append(_changes(BRAND_NAME_KEY, BRAND_NAME_VAR, "brand", "Display name"))
     entries.append(
-        (
+        _changes(
             "certification.require_certified",
-            Setting(
-                deployment.REQUIRE_CERTIFIED_VAR,
-                "certification",
-                "Require a certified configuration",
-                "changes",
-                "",
-                help="The service withholds the report of each uncertified run.",
-            ),
+            deployment.REQUIRE_CERTIFIED_VAR,
+            "certification",
+            "Require a certified configuration",
+            help="While it is on, the service withholds the report of each"
+            " uncertified run.",
         )
     )
     entries += [
