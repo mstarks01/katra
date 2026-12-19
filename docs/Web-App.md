@@ -1563,27 +1563,29 @@ the vendor of each tier and that vendor's credential mode, with the unsaved
 changes applied, so one save sets a tier and its key. The job storage rows
 follow the selected job store, object store, object credential mode and
 database. The TLS key file shows only when a certificate file or a key file is
-set. The thinking line of each tier follows the tier's model, with the unsaved
-changes applied. For a model that takes a thinking level, it offers "Model
-default", `low`, `medium` and `high`; the first choice removes a saved
-level. For a listed model that takes none, it says "This model takes no
-thinking level." and offers to remove a saved level. For a model that the list
-does not hold, it offers the levels and says that the save checks the model.
+set.
 
-The lines Temperature, Top p and Seed of a tier follow each model that uses
-the tier's sampling, with the unsaved changes applied. These models are the
-tier's model and the model of each node override on the tier. An override
-that the sampling file gives a block of its own does not count. A line shows
-its field only where each of these models takes the value. Otherwise the line
-says "This model takes no temperature." or names the node whose model takes
-none.
+The lines Thinking level, Temperature, Top p and Seed of a tier follow each
+model that uses the tier's sampling, with the unsaved changes applied. These
+models are the tier's model and the model of each node override on the tier.
+An override that the sampling file gives a block of its own does not count. A
+line shows its field only where each of these models takes the value.
+Otherwise the line says "This model takes no temperature." or names the node
+whose model takes none. The thinking line offers "Model default", `low`,
+`medium` and `high`; the first choice removes a saved level. For a tier model
+that the list does not hold, the thinking line says that the save checks the
+model.
 
-A model that serves only one value, such as a temperature of 1 alone, does
-not take the value. A model that the list does not hold shows the field, and
-the save checks it. A saved value that a model does not take keeps its field,
-with an error and a "Clear" button, until the value goes. Max output tokens,
-Constrain output and Structured output always show. `katra.model_gate.takes_param`
-decides each listed model, with the check that the save runs.
+A model that takes only one value, such as a temperature of 1 alone, does not
+take the param, so the line hides its field. The line then says "This model
+takes only temperature 1." or names the node. A saved value equal to that one
+value keeps its field with that note and no error, because the save takes it.
+A model that the list does not hold shows the field, and the save checks it.
+Each other saved value that a model does not take keeps its field, with an
+error and a "Clear" button, until the value goes. Max output tokens, Constrain
+output and Structured output always show. `katra.model_gate.takes_param`
+decides each listed model, and `katra.model_gate.only_value` gives the one
+value. The save runs the same checks.
 
 A change of a sampling setting can make runs uncertified until a sweep blesses
 the new fingerprints. A save checks each sampling value with the sampling loader, and a value
@@ -1630,7 +1632,8 @@ refusal with no row shows in the box in full.
 
 The page can tell whether a model takes a thinking level, but not which levels
 it takes: the pinned litellm checks the parameter and not its value. A save of a
-level on a model that takes none is refused on the tier's thinking row.
+level on a model that takes none is refused on the tier's thinking row, or on
+the model row of the node override whose model takes none.
 
 A key never shows. A saved key shows "Key saved" and a "Replace the key"
 button, which opens an empty key field. The page never opens a key file or

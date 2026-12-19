@@ -99,7 +99,6 @@ from katra.ladder import RUNG_KWARGS, Ladder, Rung, rungs_for, would_send
 # is what pins the model-cost map to the installed copy. See
 # :func:`katra.model_gate._import_litellm_hermetically`.
 from katra.model_gate import (
-    REASONING_TEMPERATURE,
     SCHEMA_RULES,
     TEMPERATURE_REMOVED_FROM,
     ModelGateError,
@@ -107,6 +106,7 @@ from katra.model_gate import (
     assert_kwarg_supported,
     check_supported,
     input_ceiling,
+    only_value,
     output_ceiling,
     reads_images,
     takes_param,
@@ -250,31 +250,40 @@ def _check_temperature_unset(
 
 
 def _check_reasoning_temperature(
-    model: str, temperature: float | None, binding: Binding, knobs: str
+    vendor: Vendor,
+    model: str,
+    temperature: float | None,
+    binding: Binding,
+    knobs: str,
 ) -> None:
     """Fail closed when an OpenAI reasoning family is sent a temperature it pins.
 
-    :func:`~katra.model_gate.temperature_rule` keys the rule on the model.
-    A model that is not one of these families is left entirely to
+    :func:`~katra.model_gate.only_value` gives the one value that the
+    model takes. A model with no such value is left entirely to
     :func:`~katra.model_gate.check_supported`.
     """
-    if temperature is None or temperature_rule(model) != "default_only":
+    one = only_value(vendor, model, "temperature")
+    if temperature is None or one is None:
         return
-    if temperature != REASONING_TEMPERATURE:
+    if temperature != one:
         source = binding_source(binding)
         raise SamplingRefused(
             binding,
             "temperature",
             f"{source}: {model!r} is an OpenAI reasoning model and serves"
-            f" 'temperature' only at its default of {REASONING_TEMPERATURE:g};"
+            f" 'temperature' only at its default of {one:g};"
             f" {temperature:g} would be rejected on the first request."
-            f" Set it to 1, or remove it — {knobs}. Either way this model"
+            f" Set it to {one:g}, or remove it — {knobs}. Either way this model"
             " does not decode greedily.",
         )
 
 
 def check_temperature(
-    model: str, temperature: float | None, binding: Binding, sampling_source: str
+    vendor: Vendor,
+    model: str,
+    temperature: float | None,
+    binding: Binding,
+    sampling_source: str,
 ) -> None:
     """Every temperature rule keyed on the model rather than on the vendor.
 
@@ -282,7 +291,8 @@ def check_temperature(
     pinned cost map already knows; both rules below cover a model newer than
     that map. A ``temperature`` of ``None`` reaches neither rule, so a tier that
     states no temperature — which is what this service ships — passes here by
-    having nothing to check.
+    having nothing to check. :func:`~katra.model_gate.only_value` reads
+    ``vendor`` for its parameter check.
 
     A caller that ran only :func:`check_supported` would load a configuration
     the provider rejects on its first request: the config loads, and the
@@ -297,7 +307,7 @@ def check_temperature(
     """
     knobs = _sampling_knob(binding, "temperature", sampling_source)
     _check_temperature_unset(model, temperature, binding, knobs)
-    _check_reasoning_temperature(model, temperature, binding, knobs)
+    _check_reasoning_temperature(vendor, model, temperature, binding, knobs)
 
 
 #: Where a tier's sampling is set, for an error message.
@@ -670,6 +680,7 @@ def _adapter(
     # The model-keyed rules first: where litellm also refuses the value,
     # their message names the knob and the file, and litellm's does not.
     check_temperature(
+        vendor,
         selection.model,
         tier_sampling.temperature,
         binding,

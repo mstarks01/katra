@@ -404,6 +404,32 @@ def temperature_rule(model: str) -> TemperatureRule | None:
     return None
 
 
+def only_value(vendor: Vendor, model: str, param: ProbedParam) -> float | None:
+    """The one value of ``param`` that ``model`` takes, or ``None`` where no
+    model-keyed rule fixes one value or where the parameter check of the
+    build refuses that value too.
+
+    **The one reader of the one accepted value.** The build refuses each other
+    value (``katra.binding.check_temperature``), and the Settings page takes
+    a saved value equal to this one. Only :func:`temperature_rule` fixes a
+    value: ``default_only`` takes :data:`REASONING_TEMPERATURE` alone. Some
+    models of that rule take no temperature at all, and
+    :func:`check_supported` knows them.
+    """
+    if param != "temperature" or temperature_rule(model) != "default_only":
+        return None
+    try:
+        check_supported(
+            vendor,
+            model,
+            {GATE_NAMES[param]: REASONING_TEMPERATURE},
+            source="only_value",
+        )
+    except ModelGateError:
+        return None
+    return REASONING_TEMPERATURE
+
+
 def takes_param(vendor: Vendor, model: str, param: ProbedParam) -> bool:
     """Whether the pinned library sends ``param`` to this model, at a value
     that the model does not fix.
