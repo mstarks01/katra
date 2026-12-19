@@ -318,9 +318,9 @@ function tierModel(row) {
 }
 
 // Whether a suggested model does not take `param`; the server's
-// `model_gate.takes_param` decides each listed model (`without`).
+// `model_gate.takes_param` decides each listed model (`models_without`).
 function refuses(param, { vendor, model }) {
-  const lists = SETTINGS.without[param];
+  const lists = SETTINGS.models_without[param];
   return Boolean(vendor) && Object.hasOwn(lists, vendor) && lists[vendor].includes(model);
 }
 
@@ -355,13 +355,14 @@ const refuserWords = (row, user) => (user.node == null
 
 // A value that a model which uses the tier's sampling does not take: the
 // field stays with an error until the value goes. Clear shows where the page
-// can remove the value.
+// can remove the value. A model that takes one value alone does not take the
+// param, so the error does not say that the save refuses the value.
 function heldValueError(row) {
   const user = samplingRefuser(row);
   if (!user || pending(row) == null) return null;
   const clearable = editable(row) && (changes.has(row.key) || row.source === "page");
-  const fix = clearable ? " Clear it, or choose a model that takes it." : " Remove it at its source, or choose a model that takes it.";
-  const error = h("p", { class: "problem", role: "alert" }, refuserWords(row, user), ", so the save refuses this value.", fix);
+  const fix = clearable ? " Clear the value, or choose a model that takes it." : " Remove the value at its source, or choose a model that takes it.";
+  const error = h("p", { class: "problem", role: "alert" }, refuserWords(row, user), ".", fix);
   if (!clearable) return error;
   const clear = h("button", { type: "button", class: "link-button", id: `clear-${idOf(row.key)}`, "aria-label": `Clear: ${row.label}` }, "Clear");
   clear.addEventListener("click", () => {
@@ -373,7 +374,7 @@ function heldValueError(row) {
 }
 
 function noLevelControl(row) {
-  const said = hint("This model takes no thinking level.");
+  const said = hint(`This model takes no ${row.param_words}.`);
   if (pending(row) == null) return said;
   const remove = h("button", { type: "button", class: "link-button", id: `remove-level-${idOf(row.key)}` }, "Remove the level");
   // The removal of an unsaved level leaves no Undo, so the focus then goes

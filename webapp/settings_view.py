@@ -376,7 +376,7 @@ def settings_view(
         "image_models": _image_models(tiers),
         "image_node": READ_IMAGE_NODE,
         "review_independence_row": REVIEW_INDEPENDENCE_KEY,
-        "without": {
+        "models_without": {
             param: {
                 vendor: list(models_without(vendor, param)) for vendor in VENDOR_NAMES
             }
@@ -622,6 +622,11 @@ def _controls() -> dict[str, Mapping[str, object]]:
         if setting.variable in _FLAG_DEFAULTS
     }
     vendor_names = _vendor_names()
+    tier_keys = {
+        sampling_key(tier, param): _tier_keys(tier, param)
+        for tier in TIER_NAMES
+        for param in get_args(ProbedParam)
+    }
     return {
         BRAND_NAME_KEY: {"trims": True, "max_chars": MAX_NAME_CHARS},
         **numeric,
@@ -646,7 +651,7 @@ def _controls() -> dict[str, Mapping[str, object]]:
         },
         **{
             sampling_key(tier, param): _sampling_control(param)
-            | (_tier_keys(tier, param) if param in get_args(ProbedParam) else {})
+            | tier_keys.get(sampling_key(tier, param), {})
             for tier in TIER_NAMES
             for param in OFFERED_PARAMS
         },
@@ -658,13 +663,14 @@ def _vendor_names() -> dict[VendorName, str]:
     return {vendor: VENDORS[vendor].display_name for vendor in VENDOR_NAMES}
 
 
-def _tier_keys(tier: TierName, param: SamplingParam) -> dict[str, str]:
+def _tier_keys(tier: TierName, param: ProbedParam) -> dict[str, str]:
     """What a tier's row of a param of :data:`~katra.model_gate.ProbedParam`
-    carries beyond its control: the param and its words, its tier, and the
+    carries beyond its control: the param, the words of its grid line, its
+    tier, and the
     keys of the tier's vendor row and model row, so the page parses no key."""
     return {
         "param": param,
-        "param_words": param.replace("_", " "),
+        "param_words": SETTINGS[sampling_key(tier, param)].line.lower(),
         "tier": tier,
         "tier_vendor_key": tier_setting_key(tier, "vendor"),
         "tier_model_key": tier_setting_key(tier, "model"),
@@ -843,12 +849,14 @@ def _node_panel(
 
 
 def _tier_sampling(node: str, sampling: SamplingConfig | None) -> dict[str, bool]:
-    """Whether an override of ``node`` uses its tier's sampling. A re-ask has
-    no override, so it uses its tier's sampling."""
+    """Whether ``node`` runs with its tier's sampling where it runs on an
+    override. A re-ask runs on the binding of its critic, so it reads the
+    block of its critic."""
+    binding = setting_node(node)
     own = (
         sampling is not None
-        and is_override_key(node)
-        and sampling.tier_block_of(node) is None
+        and is_override_key(binding)
+        and sampling.tier_block_of(binding) is None
     )
     return {"tier_sampling": not own}
 

@@ -2939,6 +2939,12 @@ def _shows_a_code_point(node: ast.AST) -> bool:
 
 #: Each rule a docstring calls "the one reader" of, by the rule's name.
 ONE_READERS: dict[str, _OneReader] = {
+    "whether a model takes a sampling param": _OneReader(
+        lambda node: _loads(node, "_PROBES"),
+        ("src/katra/model_gate.py", "takes_param"),
+        {},
+        "src/",
+    ),
     "the model-keyed temperature rules": _OneReader(
         lambda node: (
             _calls(node, "openai_reasoning_model")

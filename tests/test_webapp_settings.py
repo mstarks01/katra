@@ -247,24 +247,25 @@ class TestTheRows:
     def test_the_data_lists_each_suggested_model_that_does_not_take_a_param(
         self, tmp_path
     ):
-        """The page hides a field by these lists, and the build refuses by
-        ``models_without``, so each list is that reader's answer."""
+        """The page hides a field by these lists, so each list is the answer
+        of ``models_without``. ``test_model_gate`` holds that answer to the
+        checks of the build."""
         data = page_data(client_for(tmp_path, hand_written()).get("/settings"))
 
-        assert set(data["without"]) == set(get_args(ProbedParam))
-        for param, lists in data["without"].items():
+        assert set(data["models_without"]) == set(get_args(ProbedParam))
+        for param, lists in data["models_without"].items():
             assert set(lists) == set(VENDOR_NAMES)
             for vendor, names in lists.items():
                 assert names == list(models_without(vendor, param)), (param, vendor)
                 assert set(names) <= set(data["models"][vendor]), (param, vendor)
-        assert "gpt-4o-2024-08-06" in data["without"]["thinking"]["openai"]
-        assert "gpt-5.6-terra" in data["without"]["temperature"]["openai"]
+        assert "gpt-4o-2024-08-06" in data["models_without"]["thinking"]["openai"]
+        assert "gpt-5.6-terra" in data["models_without"]["temperature"]["openai"]
 
     def test_each_node_row_names_its_tier_and_whether_it_uses_its_sampling(
         self, tmp_path
     ):
         """An override uses its tier's sampling unless the sampling file gives
-        its node a block of its own."""
+        its node a block of its own. A re-ask reads the block of its critic."""
         sampling = tmp_path / "sampling.toml"
         sampling.write_text(
             DEFAULT_SAMPLING_PATH.read_text()
@@ -278,6 +279,7 @@ class TestTheRows:
         rows = {row["node"]: row for row in data["nodes"]["rows"]}
 
         assert rows["critic/stride"]["tier_sampling"] is False
+        assert rows["recritic/stride"]["tier_sampling"] is False
         assert rows["critic/asvs"]["tier_sampling"] is True
         for node, row in rows.items():
             assert row["tier"] == tier_of_node(node), node

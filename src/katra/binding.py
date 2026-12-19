@@ -243,12 +243,10 @@ def _check_temperature_unset(
         )
 
 
-# ONE is permitted for an OpenAI reasoning family rather than only-unset,
-# which is where this differs from the Claude rule. Anthropic removed the
-# parameter, so any value is wrong there and the message says to delete the
-# line. OpenAI still *accepts* it at its default, so a tier that states 1
-# explicitly is asking for exactly what it will get — and a sweep that has to
-# run non-greedily on a reasoning model needs to be able to say so.
+# An OpenAI reasoning family takes a temperature of 1, so this check refuses
+# only another value. A Claude that removed the param takes no value, so its
+# check refuses each value. A tier can state 1 on a reasoning model, and a
+# sweep that runs a reasoning model with no greedy decode states it so.
 
 
 def _check_reasoning_temperature(

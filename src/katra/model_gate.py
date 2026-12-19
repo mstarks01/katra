@@ -342,9 +342,10 @@ def _tool_entries(name: VendorName) -> dict[str, bool]:
     return entries
 
 
-#: The sampling params whose field the Settings page shows only where each
-#: model that uses it takes it. The output cap and the two schema choices are
-#: not here: every model takes a cap, and the format ladder checks the schema.
+#: The sampling params that the Settings page shows on a tier only where each
+#: model that uses the tier's sampling takes the param. The output cap and the
+#: two schema choices are not here: every model takes a cap, and the format
+#: ladder checks the schema.
 ProbedParam = Literal["temperature", "top_p", "seed", "thinking"]
 
 #: The value that :func:`takes_param` asks about for each param. A
@@ -357,29 +358,26 @@ _PROBES: dict[ProbedParam, float | int | str] = {
     "thinking": "medium",
 }
 
-# Anthropic removed ``temperature`` from Claude 4.7 onward: only the model's own
-# default is accepted and a request carrying the param is rejected. LiteLLM
-# knows this, and ``check_supported`` does catch it — but only for models
-# already in the pinned copy's model-cost map. A Claude released after that copy
-# falls back to the provider's base config and passes, which is the residual
-# this module documents ("not a de-facto existence check").
+# Claude 4.7 and later take no ``temperature``: the model refuses a request
+# that carries the param. ``check_supported`` knows this only for the models
+# in the pinned cost map. The library gives a newer Claude the base config of
+# its provider, and that config takes a temperature. This floor covers such a
+# Claude.
 #
-# **It gates a param, not a model.** Nothing in this service refuses to run a
-# Claude generation; what fails is the pair of a generation and a value it
-# rejects.
+# The floor stops a value, not a model. A Claude of any generation runs; the
+# build refuses only a temperature that the generation does not take.
 #
-# Deliberately a **generation floor, not a support table**. The registry holds
-# no per-``(vendor, model)`` sampling set (Decision #12), because mirroring
-# what LiteLLM computes forks a subsystem that drifts; a floor does not fork it,
-# and when LiteLLM's map catches up this rule becomes redundant rather than
-# contradictory. 4.6 still accepts ``temperature``, so the floor is 4.7.
+# The floor is not a support table. The registry holds no sampling set for
+# each ``(vendor, model)`` (Decision #12), because a copy of the library's
+# answers drifts from the library. When the library's map knows a model, the
+# floor gives the same answer as the map. Claude 4.6 takes a temperature, so
+# the floor is 4.7.
 TEMPERATURE_REMOVED_FROM = (4, 7)
 
-# OpenAI's reasoning families serve ``temperature`` at exactly 1 and reject
-# every other value. Same shape as the Claude floor above, and the same
-# residual behind it: the pinned cost map does not know a model released after
-# it, ``check_supported`` falls through to the provider's base config, and the
-# build would pass a temperature the provider rejects on node one.
+# An OpenAI reasoning family takes a ``temperature`` of 1 alone and refuses
+# each other value. The pinned cost map does not know a model that is newer
+# than the map, so ``check_supported`` gives it the base config of its
+# provider. This rule covers such a model, as the Claude floor does.
 REASONING_TEMPERATURE = 1.0
 
 #: How a model-keyed rule limits ``temperature``: ``removed`` takes no value,
@@ -412,11 +410,11 @@ def takes_param(vendor: Vendor, model: str, param: ProbedParam) -> bool:
 
     **The one reader of the question.** The build refuses a value on a model
     that does not take it, and the Settings page shows the field of ``param``
-    only where this says yes. It asks the parameter check that the build runs,
-    with ``param`` alone at its value in :data:`_PROBES`, and for
-    ``temperature`` also :func:`temperature_rule`. The check reads a thinking
-    level as a parameter and not as a value, so it cannot tell which of the
-    levels a model takes.
+    only where this says yes. It asks :func:`check_supported`, the parameter
+    check of the build, with ``param`` alone at its value in :data:`_PROBES`,
+    and for ``temperature`` also :func:`temperature_rule`. The check reads a
+    thinking level as a parameter and not as a value, so it cannot tell which
+    of the levels a model takes.
 
     A model that the pinned map does not know falls back to its provider's
     base config, so it takes each param here, and the build stays the final
@@ -425,12 +423,10 @@ def takes_param(vendor: Vendor, model: str, param: ProbedParam) -> bool:
     if param == "temperature" and temperature_rule(model) is not None:
         return False
     try:
-        _litellm.utils.get_optional_params(
-            model=model,
-            custom_llm_provider=vendor.litellm_provider,
-            **{GATE_NAMES[param]: _PROBES[param]},
+        check_supported(
+            vendor, model, {GATE_NAMES[param]: _PROBES[param]}, source="takes_param"
         )
-    except _litellm.exceptions.UnsupportedParamsError:
+    except ModelGateError:
         return False
     return True
 

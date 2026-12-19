@@ -181,7 +181,6 @@ UNGUARDED_CLAIMS: dict[Site, str] = dict.fromkeys(
         ("src/katra/links.py", "resumed_sources"),
         ("src/katra/model_gate.py", "library_sends_no_native_schema"),
         ("src/katra/model_gate.py", "schema_support"),
-        ("src/katra/model_gate.py", "takes_param"),
         ("src/katra/model_gate.py", "tool_models"),
         ("src/katra/model_tiers.py", "bound_tiers"),
         ("src/katra/model_tiers.py", "charge_mode"),

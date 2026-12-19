@@ -2446,8 +2446,8 @@ def test_a_saved_value_that_the_model_does_not_take_stays_until_it_is_cleared(
     assert errors == [], f"the settings page raised: {errors}"
     assert held == "0.2"
     assert error == (
-        "This model takes no temperature, so the save refuses this value."
-        " Clear it, or choose a model that takes it."
+        "This model takes no temperature."
+        " Clear the value, or choose a model that takes it."
     )
     assert cleared_inputs == 0
     assert "KATRA_SAMPLING_BASE_TEMPERATURE" not in written
