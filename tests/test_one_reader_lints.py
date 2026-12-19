@@ -2946,6 +2946,9 @@ ONE_READERS: dict[str, _OneReader] = {
             ("src/katra/graph.py", "instruction_digest"): (
                 "the digest hashes each size and cuts no batch"
             ),
+            ("src/katra/frameworks/__init__.py", "__post_init__"): (
+                "the package refuses a size below one and cuts no batch"
+            ),
         },
         "src/",
     ),

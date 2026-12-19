@@ -348,15 +348,13 @@ async def replay(
     prompt_loader: MarkdownLoader,
 ) -> list[Ruling]:
     """Each batch's critic request sent again, and the joined rulings parsed."""
-    answers = [
+    requests = await compose(archived, package_loader, prompt_loader)
+    return round_of(archived).joined_rulings(
         [
-            ruling.model_dump(mode="json")
-            for ruling in parse(await call(instruction, turn), archived.framework)
+            parse(await call(instruction, turn), archived.framework)
+            for instruction, turn in requests
         ]
-        for instruction, turn in await compose(archived, package_loader, prompt_loader)
-    ]
-    joined, _ = round_of(archived).joined(answers)
-    return rulings_of(joined, schemas_for(archived.framework))
+    )
 
 
 def arguments(parser: argparse.ArgumentParser) -> None:

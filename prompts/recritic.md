@@ -16,7 +16,7 @@ The drafts you cannot fix without reading — the ones you dropped, and each one
 
 {unreconciled_drafts}
 
-The rulings you returned for this batch, which failed the check:
+The rulings returned for the drafts of this batch, and each ruling on an ID that no lane drafted, which failed the check:
 
 {previous_review}
 

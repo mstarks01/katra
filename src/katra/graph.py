@@ -63,8 +63,8 @@ Six of the per-framework nodes are structural rather than analytical:
   before assembly. Clean output accepts to ``assemble``. A malformed one revises:
   to ``recritic`` the first time, and to ``critic_failed`` the second.
 * ``critic`` and ``recritic`` each make one model call for each batch of
-  drafts, from their model callback (:func:`critic_batches`,
-  :func:`recritic_batches`), and stay one node each.
+  drafts, from their model callback (:func:`critic_callback`,
+  :func:`recritic_callback`), and stay one node each.
 * ``recritic`` is the one bounded critic re-ask, and the review half's
   ``repair``. It is a structural pass rather than a counted one, because the
   graph cannot loop back for a third.
@@ -163,6 +163,7 @@ from katra.claims import (
     ProposalBatch,
     Refusal,
     SharedElementName,
+    UnreconciledRuling,
     quote_check_ran,
 )
 from katra.compact import (
@@ -176,11 +177,13 @@ from katra.compact import (
 from katra.coverage import lane_scope
 from katra.critic import CriticNotReconciled
 from katra.critic_round import (
+    MAX_CRITIC_BATCHES,
     Accepted,
     CriticRound,
     Failed,
     FirstPass,
     Reask,
+    claims_of,
     critic_instruction,
     critic_requests,
     recritic_instruction,
@@ -922,8 +925,8 @@ LANE_SHARED_KEYS: tuple[str, ...] = (
 # ``draft_view`` is the *prompt* view of the same drafts, built by the round
 # and narrowed to the fields a verdict is reached from. ``merge`` writes it
 # over the whole round, and each critic call reads its own batch's view in its
-# place (:func:`critic_batches`); the re-ask keys work the same way for each
-# batch the re-ask calls (:func:`recritic_batches`). ``marks`` is every service-owned mark that fan-in produced, as
+# place (:func:`critic_callback`); the re-ask keys work the same way for each
+# batch the re-ask calls (:func:`recritic_callback`). ``marks`` is every service-owned mark that fan-in produced, as
 # one :class:`~katra.claims.AnalysisMarks` — one key rather than one per
 # mark kind, since they share an owner, a standing and a policy.
 FRAMEWORK_RENDERED_ARTIFACTS: tuple[str, ...] = (
@@ -2102,32 +2105,6 @@ def prepare_node(
     return _node(prepare_analysis_node, PREPARE_NODE)
 
 
-def claims_of(payload: object) -> list[Any]:
-    """The list inside an LLM node's emission, or empty if the node never ran.
-
-    Lane agents and review nodes emit ``{"claims": [...]}`` rather than a bare
-    array, because a bare ``list[...]`` schema is one ADK cannot convert into a
-    response format — it sends none and the node generates unconstrained. The
-    wrapper is the schema's shape, not the domain's, so it is unwrapped here at
-    the boundary and nothing downstream carries it. The field name is neutral
-    because the prompt asking for it is shared; see
-    :class:`~katra.claims.ProposalBatch`.
-
-    A missing key is a node that produced nothing, which is the same absence the
-    bare-list read treated as empty; a *malformed* payload is not this
-    function's to catch, since every element is validated by the caller.
-
-    ``None`` reaches here from a node that ran and emitted no text at all — see
-    :func:`route_review`. It is not a dict, so it reads as the empty list, which
-    is what makes "the critic returned nothing" the maximally malformed output
-    rather than a special case.
-    """
-    if not isinstance(payload, dict):
-        return []
-    claims = payload.get("claims")
-    return claims if isinstance(claims, list) else []
-
-
 def _batch_of(payload: object) -> dict[str, Any]:
     """A lane node's emission as the batch its schema validated, or an empty one.
 
@@ -2360,12 +2337,7 @@ def route_review(
     if recorded != critic_round.marks.unreconciled_rulings:
         # Merged rather than assigned: ``marks`` already holds what fan-in
         # produced, and a second look must not drop it.
-        state.put(
-            nodes.key("marks"),
-            critic_round.marks.model_copy(
-                update={"unreconciled_rulings": recorded}
-            ).model_dump(mode="json"),
-        )
+        _put_unreconciled(state, nodes, critic_round.marks, recorded)
     if isinstance(outcome, Accepted):
         return _routed(ROUTE_ACCEPT, {"reviewed_count": outcome.count})
     return _routed(ROUTE_REVISE, outcome.revise_output)
@@ -3005,7 +2977,7 @@ def _llm_node(
 
     ``answer`` is a callback that makes the node's calls itself and answers
     for them, as the critic nodes do for their batches
-    (:func:`critic_batches`). It runs last, so the prefix is recorded first.
+    (:func:`critic_callback`). It runs last, so the prefix is recorded first.
 
     Every node records its instruction's stable prefix for the call that
     follows, so a tier whose model caches a prefix can mark where it ends
@@ -3251,7 +3223,7 @@ def analyze_instruction(
     return node_instruction(skills, prompt)
 
 
-def critic_batches(
+def critic_callback(
     keys: GraphKeys, nodes: FrameworkNodes, template: str
 ) -> Callable[..., Any]:
     """The model callback of a critic node: one call for each batch of drafts.
@@ -3270,12 +3242,13 @@ def critic_batches(
             nodes.schemas.rulings,
             critic_requests(nodes, critic_round),
         )
-        return _joined_answer(state, nodes, critic_round, answers, responses)
+        joined = critic_round.joined(answers)
+        return _joined_answer(state, nodes, critic_round, joined, responses)
 
     return callback
 
 
-def recritic_batches(
+def recritic_callback(
     keys: GraphKeys, nodes: FrameworkNodes, template: str
 ) -> Callable[..., Any]:
     """The model callback of a re-ask node: one call for each batch that did not
@@ -3299,10 +3272,8 @@ def recritic_batches(
             nodes.schemas.rulings,
             list(requests.values()),
         )
-        answers: list[list[Any]] = [[] for _ in critic_round.batches()]
-        for index, reply in zip(requests, replies, strict=True):
-            answers[index] = reply
-        return _joined_answer(state, nodes, critic_round, answers, responses)
+        joined = critic_round.joined_replies(dict(zip(requests, replies, strict=True)))
+        return _joined_answer(state, nodes, critic_round, joined, responses)
 
     return callback
 
@@ -3332,25 +3303,35 @@ def _joined_answer(
     state: SessionState,
     nodes: FrameworkNodes,
     critic_round: CriticRound,
-    answers: Sequence[Sequence[Any]],
+    joined: tuple[list[Any], list[UnreconciledRuling]],
     responses: Sequence[LlmResponse],
 ) -> LlmResponse:
-    """The batches' answers as the node's one answer, with a mark for each stray.
+    """The joined rulings as the node's one answer, with a mark for each stray.
 
-    A ruling on a draft of another batch leaves the set
+    A ruling on a draft of another batch left the set
     (:meth:`~katra.critic_round.CriticRound.joined`), and its mark joins this
     framework's marks, which the router records onto.
     """
-    rulings, strays = critic_round.joined(answers)
+    rulings, strays = joined
     if strays:
         marks = critic_round.marks
-        state.put(
-            nodes.key("marks"),
-            marks.model_copy(
-                update={"unreconciled_rulings": [*marks.unreconciled_rulings, *strays]}
-            ).model_dump(mode="json"),
-        )
+        _put_unreconciled(state, nodes, marks, [*marks.unreconciled_rulings, *strays])
     return one_answer(rulings, responses)
+
+
+def _put_unreconciled(
+    state: SessionState,
+    nodes: FrameworkNodes,
+    marks: AnalysisMarks,
+    unreconciled: list[UnreconciledRuling],
+) -> None:
+    """Park ``marks`` with ``unreconciled`` as its unreconciled rulings."""
+    state.put(
+        nodes.key("marks"),
+        marks.model_copy(update={"unreconciled_rulings": unreconciled}).model_dump(
+            mode="json"
+        ),
+    )
 
 
 @dataclass(frozen=True)
@@ -3447,7 +3428,7 @@ def _framework_subgraph(
             output_key=reviewed_key,
             resolve_model=resolve_model,
             resolve_sampling=resolve_sampling,
-            answer=critic_batches(keys, nodes, critic_template),
+            answer=critic_callback(keys, nodes, critic_template),
         ),
         recritic=_llm_node(
             name=nodes.node(RECRITIC_ROLE),
@@ -3457,7 +3438,7 @@ def _framework_subgraph(
             output_key=reviewed_key,
             resolve_model=resolve_model,
             resolve_sampling=resolve_sampling,
-            answer=recritic_batches(keys, nodes, recritic_template),
+            answer=recritic_callback(keys, nodes, recritic_template),
         ),
         join=JoinNode(name=nodes.node(JOIN_ROLE)),
         merge=_node(merge, nodes.node(MERGE_ROLE)),
@@ -3840,6 +3821,20 @@ def instruction_sizes(llm_nodes: Sequence[LlmAgent]) -> dict[str, InstructionSiz
     return sizes
 
 
+def review_node_packages() -> dict[str, FrameworkPackage]:
+    """Each review node of every package, critic and re-ask, against its
+    package.
+
+    A review node makes one call for each batch of drafts, so the digest holds
+    its batch size and the admission counts its most batches.
+    """
+    return {
+        FrameworkNodes(name).node(role): package
+        for name, package in PACKAGES.items()
+        for role in (CRITIC_ROLE, RECRITIC_ROLE)
+    }
+
+
 def _prompt_bounds(
     sizes: Mapping[str, InstructionSize],
     binding: NodeBinding,
@@ -3848,8 +3843,10 @@ def _prompt_bounds(
     """Each LLM node's binding, instruction bytes and input limit, by node.
 
     The input limit is the model's, less the output that the node asks for,
-    because a vendor can count both against one context window.
+    because a vendor can count both against one context window. A review node
+    sends its instruction once for each batch, so it counts its most batches.
     """
+    review = review_node_packages()
     nodes = {}
     for name, size in sizes.items():
         tier_node = tier_nodes[name]
@@ -3859,6 +3856,7 @@ def _prompt_bounds(
             binding=binding.binding_of(tier_node),
             instruction_bytes=size.bytes,
             input_limit=None if limit is None else limit - output,
+            calls=MAX_CRITIC_BATCHES if name in review else 1,
         )
     return PromptBounds(nodes=nodes)
 
@@ -3898,22 +3896,18 @@ def instruction_digest(llm_nodes: Sequence[LlmAgent]) -> str:
     moves the hash.
     """
     full_table = render_capabilities(CAPABILITIES.keys())
-    sizes = {
-        FrameworkNodes(name).node(role): package.critic_batch_size
-        for name, package in PACKAGES.items()
-        for role in (CRITIC_ROLE, RECRITIC_ROLE)
-    }
-    told: dict[str, Any] = {}
+    review = review_node_packages()
+    digested: dict[str, Any] = {}
     for node in llm_nodes:
         text = str(node.instruction).replace(
             f"{{{STATE_CAPABILITY_TABLE}}}", full_table
         )
-        told[node.name] = (
-            {"instruction": text, "batch_size": sizes[node.name]}
-            if node.name in sizes
+        digested[node.name] = (
+            {"instruction": text, "batch_size": review[node.name].critic_batch_size}
+            if node.name in review
             else text
         )
-    payload = json.dumps(told, sort_keys=True, separators=(",", ":"))
+    payload = json.dumps(digested, sort_keys=True, separators=(",", ":"))
     return text_digest(payload)
 
 

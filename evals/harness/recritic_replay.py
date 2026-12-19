@@ -69,11 +69,12 @@ from katra.critic_round import (
     Accepted,
     CriticRound,
     Reask,
+    claims_of,
     recritic_request,
 )
 from katra.deployment import Deployment
 from katra.frameworks import PACKAGES, schemas_for
-from katra.graph import RECRITIC_ROLE, FrameworkNodes, claims_of
+from katra.graph import RECRITIC_ROLE, FrameworkNodes
 from katra.markdown_loader import MarkdownLoader
 from katra.system_model import (
     SystemModel,
@@ -300,10 +301,9 @@ def repair(view: FaultView, raw: str) -> Repair:
         for index, batch in enumerate(batches)
         if view.draft_id in {draft.id for draft in batch.drafts}
     ]
-    answers: list[list[Any]] = [[] for _ in batches]
     try:
-        answers[index] = stored(raw, view.critic_round.framework)
-        joined, _ = view.critic_round.joined(answers)
+        reply = stored(raw, view.critic_round.framework)
+        joined, _ = view.critic_round.joined_replies({index: reply})
         merged, unbriefed = view.critic_round.merge(view.reask.first, joined)
     except ValidationError as error:
         result["schema_error"] = str(error)

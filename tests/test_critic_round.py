@@ -511,6 +511,16 @@ def test_each_package_sets_a_critic_batch_size():
     assert all(package.critic_batch_size >= 1 for package in PACKAGES.values())
 
 
+@pytest.mark.parametrize("size", [0, -1])
+def test_a_package_with_a_batch_size_below_one_does_not_build(size):
+    from dataclasses import replace
+
+    from katra.frameworks import PACKAGES, FrameworkPackageError
+
+    with pytest.raises(FrameworkPackageError, match="critic batch size"):
+        replace(PACKAGES["stride"], critic_batch_size=size)
+
+
 def test_a_round_over_its_batch_limit_names_the_framework_node_and_count():
     drafts = many_drafts(SIZE * MAX_CRITIC_BATCHES + 1)
 

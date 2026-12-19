@@ -12,7 +12,8 @@ request is the request of the node, with the instruction rendered over the
 session state and the batch's own rendered keys, and the batch's own user turn.
 Each call goes through the model adapter of the node, so the retry loop, the
 finish-reason check, the share-of-cap warning and the schema re-ask apply to
-each call. At most :func:`~katra.frameworks.widest_fan_out` calls run at once.
+each call. At most :func:`~katra.frameworks.widest_fan_out` batch calls of one
+job run at once, across the review nodes of all its frameworks.
 The first call that raises cancels the others, and its error is the node's
 error.
 
@@ -28,6 +29,7 @@ import json
 from collections.abc import Awaitable, Mapping, Sequence
 from functools import reduce
 from typing import Any, TypeVar
+from weakref import WeakValueDictionary
 
 from google.adk.agents import LlmAgent
 from google.adk.agents.context import Context
@@ -36,7 +38,7 @@ from google.adk.models.llm_response import LlmResponse
 from google.adk.utils._schema_utils import validate_schema
 from google.genai import types
 
-from katra.critic_round import BatchRequest, rendered_request
+from katra.critic_round import BatchRequest, claims_of, rendered_request
 from katra.frameworks import widest_fan_out
 from katra.provider import (
     NODE_LABEL,
@@ -48,6 +50,12 @@ from katra.provider import (
 from katra.retry import ATTEMPTS_METADATA_KEY, stamp_attempt
 
 T = TypeVar("T")
+
+#: The places for batch calls of each running job, by invocation ID. Each job
+#: has :func:`~katra.frameworks.widest_fan_out` places, the burst that the
+#: lanes of a job send, shared by the review nodes of all its frameworks. An
+#: entry lives while a call of the job holds it, so a finished job leaves none.
+_CALL_PLACES: WeakValueDictionary[str, asyncio.Semaphore] = WeakValueDictionary()
 
 
 async def batch_answers(
@@ -73,9 +81,11 @@ async def batch_answers(
         await _batch_request(llm_request, template, state, batch, agent.name)
         for batch in batches
     ]
-    room = asyncio.Semaphore(widest_fan_out())
+    places = _CALL_PLACES.setdefault(
+        context.invocation_id, asyncio.Semaphore(widest_fan_out())
+    )
     responses = await _all_or_first_error(
-        [_answer(agent.canonical_model, request, room) for request in requests]
+        [_answer(agent.canonical_model, request, places) for request in requests]
     )
     return [_rulings(output_schema, response) for response in responses], responses
 
@@ -123,17 +133,15 @@ async def _batch_request(
 
 
 async def _answer(
-    model: Any, request: LlmRequest, room: asyncio.Semaphore
+    model: Any, request: LlmRequest, places: asyncio.Semaphore
 ) -> LlmResponse:
-    """The last complete response of one call, sent when ``room`` has a place.
+    """The last complete response of one call, sent when ``places`` has one free.
 
-    ``room`` holds :func:`~katra.frameworks.widest_fan_out` places, the burst
-    that the lanes of a job already send. The node never streams, so the
-    adapter yields its whole answer; the last response is the one that ADK
-    would read.
+    The node never streams, so the adapter yields its whole answer; the last
+    response is the one that ADK would read.
     """
     answer: LlmResponse | None = None
-    async with room:
+    async with places:
         async for response in model.generate_content_async(request, stream=False):
             if not response.partial:
                 answer = response
@@ -163,7 +171,7 @@ def _rulings(output_schema: Any, response: LlmResponse) -> list[Any]:
     text = answer_text(response.content)
     if not text.strip():
         return []
-    return validate_schema(output_schema, text)["claims"]
+    return claims_of(validate_schema(output_schema, text))
 
 
 def _stamped(response: LlmResponse, key: str, default: int) -> int:

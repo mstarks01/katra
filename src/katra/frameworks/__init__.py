@@ -118,8 +118,8 @@ PreconditionFacts = Callable[[SystemModel], tuple[UnknownRef, ...]]
 
 #: The five fixed H2 sections of a lane skill, in order. ``Scope`` must be first
 #: and must be present in every lane: the critic's lane digest is assembled from
-#: those sections, so a lane without one gives its framework's critic nothing to
-#: dedupe against.
+#: those sections, so a lane without one gives its framework's critic no scope
+#: to judge the lane of a draft against.
 LANE_SECTION_HEADINGS: tuple[str, ...] = (
     "Scope",
     "Applicability",
@@ -470,7 +470,8 @@ class FrameworkPackage:
         Each package sets it by one rule: about a quarter of the smallest
         output ceiling of a strong-tier model (65,536 / 4 = 16,384 tokens),
         divided by the higher measured output for each draft of this
-        package's critic, thinking included, rounded down. The share-of-cap
+        package's critic, thinking included, rounded down to a multiple of
+        ten. The share-of-cap
         warning of :meth:`~katra.retry.RetryPolicy.log_answer` shows when it
         must change.
     """
@@ -504,6 +505,11 @@ class FrameworkPackage:
             raise FrameworkPackageError(
                 f"framework package {self.name!r} declares ill-formed element"
                 " categories: " + "; ".join(issues)
+            )
+        if self.critic_batch_size < 1:
+            raise FrameworkPackageError(
+                f"framework package {self.name!r} sets a critic batch size of"
+                f" {self.critic_batch_size}; a batch holds one draft or more"
             )
 
     def rules_for(self, lane: str) -> tuple[Rule, ...]:
@@ -1291,7 +1297,7 @@ def _heading_issues(lane: str, path: Path) -> list[str]:
 
     A correctness rule rather than a style one: the critic's lane digest is
     extracted from ``## Scope``, so a lane whose headings drifted silently stops
-    contributing to the digest its own framework's critic dedupes against.
+    contributing to the digest its own framework's critic judges lanes against.
     """
     try:
         text = path.read_text(encoding="utf-8")

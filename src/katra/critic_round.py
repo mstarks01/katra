@@ -121,6 +121,32 @@ class CriticBatchLimit(RuntimeError):
         self.draft_count = draft_count
 
 
+def claims_of(payload: object) -> list[Any]:
+    """The list inside an LLM node's emission, or empty if the node never ran.
+
+    Lane agents and review nodes emit ``{"claims": [...]}`` rather than a bare
+    array, because a bare ``list[...]`` schema is one ADK cannot convert into a
+    response format — it sends none and the node generates unconstrained. The
+    wrapper is the schema's shape, not the domain's, so it is unwrapped here at
+    the boundary and nothing downstream carries it. The field name is neutral
+    because the prompt asking for it is shared; see
+    :class:`~katra.claims.ProposalBatch`.
+
+    A missing key is a node that produced nothing, which is the same absence the
+    bare-list read treated as empty; a *malformed* payload is not this
+    function's to catch, since every element is validated by the caller.
+
+    ``None`` reaches here from a node that ran and emitted no text at all — see
+    :func:`~katra.graph.route_review`. It is not a dict, so it reads as the empty list, which
+    is what makes "the critic returned nothing" the maximally malformed output
+    rather than a special case.
+    """
+    if not isinstance(payload, dict):
+        return []
+    claims = payload.get("claims")
+    return claims if isinstance(claims, list) else []
+
+
 def rulings_of(ruled: Sequence[Any], schemas: FrameworkSchemas) -> list[Ruling]:
     """One critic's emission, revalidated as this framework's own ruling type.
 
@@ -383,6 +409,31 @@ class CriticRound:
                 else:
                     rulings.append(ruling)
         return rulings, strays
+
+    def joined_replies(
+        self, replies: Mapping[int, Sequence[Any]]
+    ) -> tuple[list[Any], list[UnreconciledRuling]]:
+        """:meth:`joined` over the replies of some batches, by batch index.
+
+        A batch with no reply answers nothing, as a batch the re-ask did not
+        call.
+        """
+        return self.joined(
+            [replies.get(index, []) for index in range(len(self.batches()))]
+        )
+
+    def joined_rulings(self, answers: Sequence[Sequence[Ruling]]) -> list[Ruling]:
+        """:meth:`joined` over parsed answers, as this framework's rulings.
+
+        A replay parses each batch's answer and joins them as the graph does.
+        """
+        joined, _ = self.joined(
+            [
+                [ruling.model_dump(mode="json") for ruling in answer]
+                for answer in answers
+            ]
+        )
+        return self.rulings(joined)
 
     def summary(self) -> dict[str, Any]:
         """What the ``merge`` node outputs, and so the user turn its critic receives.

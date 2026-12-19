@@ -69,6 +69,7 @@ def bounds(limit: int | None, instruction_bytes: int = 60_000) -> PromptBounds:
                     binding="strong",
                     instruction_bytes=instruction_bytes,
                     input_limit=limit,
+                    calls=1,
                 )
             }
         )

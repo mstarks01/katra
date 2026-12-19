@@ -73,6 +73,9 @@ class NodePrompt:
 
     ``binding`` is the model setting the node runs on. ``instruction_bytes`` is
     its composed instruction, with each job value still a placeholder.
+    ``calls`` is the most calls the node sends that instruction in: one, or
+    :data:`~katra.critic_round.MAX_CRITIC_BATCHES` for a review node, which
+    sends it once for each batch.
     ``input_limit`` is the most input tokens its model reads beside the output
     that the node asks for: litellm's ``max_input_tokens`` less the node's
     ``max_output_tokens``, because a vendor can count both against one window.
@@ -82,6 +85,7 @@ class NodePrompt:
     binding: Binding
     instruction_bytes: int
     input_limit: int | None
+    calls: int
 
 
 @dataclass(frozen=True)
@@ -91,8 +95,8 @@ class PromptBounds:
     nodes: Mapping[str, NodePrompt]
 
     def instruction_bytes(self) -> int:
-        """The instruction bytes of every LLM node of the graph."""
-        return sum(node.instruction_bytes for node in self.nodes.values())
+        """The instruction bytes of every call of every LLM node of the graph."""
+        return sum(node.instruction_bytes * node.calls for node in self.nodes.values())
 
     def reading_multiple(self, limits: SourceLimits) -> float | None:
         """The most bytes of structure that a diagram's reading may take for

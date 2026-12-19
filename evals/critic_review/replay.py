@@ -551,14 +551,11 @@ async def replay(
     requests = await compose(
         fixtures, model, sources, package, package_loader, prompt_loader
     )
-    answers = [
+    rulings = round_.joined_rulings(
         [
-            ruling.model_dump(mode="json")
-            for ruling in parse_rulings(await call(instruction, turn), package)
+            parse_rulings(await call(instruction, turn), package)
+            for instruction, turn in requests
         ]
-        for instruction, turn in requests
-    ]
-    joined, _ = round_.joined(answers)
-    rulings = rulings_of(joined, schemas_for(package.name))
+    )
     problems = review_issues(round_.drafts, rulings, model, ruled_in=round_.ruled_in)
     return score(fixtures, rulings, package), list(problems.messages)

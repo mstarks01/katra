@@ -8,10 +8,12 @@ drafts, so the output of one call does not grow with the number of drafts.
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import math
 import re
 from dataclasses import replace
+from typing import ClassVar
 
 import pytest
 from google.genai import types
@@ -19,7 +21,7 @@ from pydantic import Field
 
 from katra import batch_calls, graph
 from katra import critic_round as critic_round_module
-from katra.critic_round import critic_request
+from katra.critic_round import MAX_CRITIC_BATCHES, critic_request
 from katra.frameworks import PACKAGES
 from katra.jobs import JobFailure, PipelineCompleted, failure_of
 from katra.markdown_loader import MarkdownLoader
@@ -365,3 +367,67 @@ def test_at_most_the_widest_fan_out_of_batch_calls_run_at_once(monkeypatch):
     assert isinstance(outcome, PipelineCompleted)
     assert len(critic.seen) == len(BATCHES)
     assert critic.open_calls[1] == 1
+
+
+def test_the_reservation_counts_each_review_instruction_once_for_each_batch():
+    """A review node sends its instruction once for each batch, so the
+    admission counts it at the most batches; a lane counts it once."""
+    pipeline = drafted_pipeline()
+    nodes = pipeline.prompt_bounds.nodes
+
+    assert nodes[CRITIC].calls == nodes[RECRITIC].calls == MAX_CRITIC_BATCHES
+    assert nodes[SPOOFING].calls == 1
+    assert pipeline.prompt_bounds.instruction_bytes() == sum(
+        node.instruction_bytes * node.calls for node in nodes.values()
+    )
+
+
+class _JobCounted(RulingByIdLlm):
+    """A critic that counts, with every other one, the calls held open at once."""
+
+    open_calls: ClassVar[dict[str, int]] = {"now": 0, "most": 0}
+
+    async def generate_content_async(self, llm_request, stream=False):
+        counts = self.open_calls
+        counts["now"] += 1
+        counts["most"] = max(counts["most"], counts["now"])
+        await asyncio.sleep(0.2)
+        counts["now"] -= 1
+        async for response in super().generate_content_async(llm_request, stream):
+            yield response
+
+
+@pytest.mark.parametrize("places", [1, 2])
+def test_the_batch_calls_of_two_frameworks_share_the_places_of_their_job(
+    monkeypatch, places
+):
+    """The critics of two frameworks hold no more calls at once than the job
+    has places. Two places let both run together, so the two critics overlap."""
+    from katra.frameworks import PACKAGES as ALL
+    from tests.factories import SCRIPTED_FRAMEWORKS
+    from tests.test_pipeline import pair_job
+
+    monkeypatch.setattr(batch_calls, "widest_fan_out", lambda: places)
+    monkeypatch.setattr(_JobCounted, "open_calls", {"now": 0, "most": 0})
+    frameworks = tuple(sorted(ALL))
+    replies = {"extract": emitted(valid_model())}
+    for name in frameworks:
+        fixture = SCRIPTED_FRAMEWORKS[name]
+        replies[graph.Lane(name, fixture.lane).node_name] = fixture.proposal
+    pipeline, _ = build(replies, frameworks=frameworks)
+    for name in frameworks:
+        fixture = SCRIPTED_FRAMEWORKS[name]
+        (ruling,) = json.loads(fixture.ruling)["claims"]
+        node = graph.FrameworkNodes(name).node(graph.CRITIC_ROLE)
+        agent = pipeline.model_agents()[node]
+        agent.model = _JobCounted(
+            model=agent.canonical_model.model, rulings={fixture.claim_id: ruling}
+        )
+
+    async def on_node(node: str) -> None:
+        return None
+
+    outcome = asyncio.run(adk_runner(pipeline).run(pair_job(frameworks), on_node))
+
+    assert isinstance(outcome, PipelineCompleted)
+    assert _JobCounted.open_calls["most"] == places

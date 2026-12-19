@@ -106,7 +106,8 @@ valid model goes on to the next node.
   model call for each batch (`critic_round.py`). Each package sets its batch
   size (`critic_batch_size`) by one rule: about a quarter of the smallest
   strong-tier output ceiling, divided by the measured output for each draft.
-  The calls run in parallel, at most `widest_fan_out()` at once. A framework
+  The calls run in parallel. At most `widest_fan_out()` batch calls of one job
+  run at once, across the critics of all its frameworks. A framework
   that needs more than `MAX_CRITIC_BATCHES` batches fails before its critic
   runs, with the typed failure `critic_batch_limit`, because the token
   reservation of the job counts that many critic calls and that many re-ask

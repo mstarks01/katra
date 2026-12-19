@@ -251,6 +251,7 @@ ASVS = FrameworkPackage(
     # A chapter applies by what the system is, not by an element's type.
     element_categories=None,
     # Case 01: the critic wrote 19,165 output tokens, thinking included, for
-    # 110 drafts, 174 a draft; 16,384 / 174 = 94, rounded down to 90.
+    # 110 drafts (174 a draft) on /v1, and 20,135 for 121 (166) end to end.
+    # 16,384 / 174 = 94, rounded down to a multiple of ten: 90.
     critic_batch_size=90,
 )
