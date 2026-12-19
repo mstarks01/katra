@@ -452,7 +452,7 @@ BUILD_FAILURES: tuple[tuple[type[ConfigError], str, RepairPlace | None], ...] = 
     (
         ProviderAuthError,
         "A credential of a vendor is missing, or the service cannot use it.",
-        section_place("access"),
+        section_place("models"),
     ),
     (
         ModelGateError,

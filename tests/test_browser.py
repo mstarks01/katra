@@ -1800,7 +1800,9 @@ def test_the_settings_page_sets_a_node_override_and_shows_a_breach(browser, tmp_
         summary = page.locator('[data-part="nodes"] summary').inner_text()
         recritic = page.locator('tr[data-node="recritic/stride"]').inner_text()
         page.get_by_label("critic/stride vendor", exact=True).select_option("anthropic")
-        access = page.locator("#access").inner_text()
+        users = page.locator(
+            '.vendor-card[data-vendor="anthropic"] .vendor-users'
+        ).inner_text()
         kept = page.locator("#changes-list").inner_text()
         page.locator(critic).get_by_role(
             "button", name="Undo: critic/stride runs on"
@@ -1828,7 +1830,7 @@ def test_the_settings_page_sets_a_node_override_and_shows_a_breach(browser, tmp_
     assert listed == ["critic/stride vendor", "critic/stride model"]
     assert "1 node has an override." in summary
     assert "Follows critic/stride." in recritic
-    assert "Anthropic · used by a node override" in access
+    assert users == "used by a node override"
     assert "Anthropic API key" not in kept
     assert after_undo == 1 and runs_on == "false"
     assert bar_hidden
@@ -1894,8 +1896,8 @@ def test_the_sampling_and_override_fields_fit_at_390_px(browser, tmp_path):
 
 @pytest.mark.parametrize("width", [1280, 390])
 def test_the_access_test_shows_its_result_beside_its_button(browser, tmp_path, width):
-    """Each vendor of Vendor access has a "Test access" button. A press shows
-    the words and the remedy of the result beside the button: offline mode
+    """Each vendor card has a "Test connection" button. A press shows the
+    words and the remedy of the result below the button: offline mode
     sends no request and says so. The ``iam`` mode of Vertex AI has a test, so
     its button is on. The section has no horizontal scroll."""
     from tests.test_settings_env import hand_written, settings_app
@@ -1956,8 +1958,8 @@ def test_an_access_test_that_works_shows_each_low_ceiling_warning(
 def test_the_vertex_access_test_shows_the_login_command(
     browser, tmp_path, width, monkeypatch, supplied_transport
 ):
-    """A press of "Test access" on the Vertex AI row with no Google login
-    shows the result, its remedy and the login command beside the button. A
+    """A press of "Test connection" on the Vertex AI card with no Google login
+    shows the result, its remedy and the login command below the button. A
     fake ``google.auth.default`` finds no login, so no request leaves."""
     import google.auth
     from google.auth.exceptions import DefaultCredentialsError
@@ -1985,6 +1987,63 @@ def test_the_vertex_access_test_shows_the_login_command(
     assert state == "no_login"
     assert said == f"{answer['message']} {answer['remedy']} {answer['command']}"
     assert command == "gcloud auth application-default login"
+
+
+#: The vendor of each card in the Models and vendors section, in its order.
+_CARDS = """() => [...document.querySelectorAll("#models .vendor-card")]
+  .filter((card) => !card.hidden).map((card) => card.dataset.vendor)"""
+
+
+def test_a_vendor_card_shows_only_while_a_tier_or_an_override_uses_its_vendor(
+    browser, tmp_path
+):
+    """The Models and vendors section shows the tiers grid, then one card for
+    each vendor that a tier or a node override uses, then the node overrides.
+    A card names its vendor in a heading and drops the vendor name from each
+    row label; the field, the search and the save bar keep the full label. An
+    unsaved change of a tier's vendor adds and removes a card at once."""
+    from tests.test_settings_env import hand_written, settings_app
+
+    app, _ = settings_app(tmp_path, hand_written())
+    for url in serve(app):
+        page, errors = opened(browser, url + "/settings")
+        page.set_viewport_size({"width": 1280, "height": 900})
+        page.wait_for_selector("#models .vendor-card", state="attached")
+        order = page.evaluate(
+            """() => [...document.querySelectorAll("#models > *")]
+              .map((each) => each.className || each.tagName.toLowerCase())"""
+        )
+        before = page.evaluate(_CARDS)
+        vertex = page.locator('.vendor-card[data-vendor="vertex"]')
+        heading = vertex.locator("h3").inner_text()
+        users = vertex.locator(".vendor-users").inner_text()
+        project = page.locator("#name-credentials-vertex-project").inner_text()
+        button = vertex.locator(".vendor-card-foot button").inner_text()
+        page.fill("#settings-search", "vertex project")
+        found = page.locator("#setting-credentials-vertex-project").is_visible()
+        page.fill("#settings-search", "vertex ai project")
+        found_full = page.locator("#setting-credentials-vertex-project").is_visible()
+        page.fill("#settings-search", "")
+        page.get_by_label("Strong tier vendor", exact=True).select_option("anthropic")
+        switched = page.evaluate(_CARDS)
+        key = page.locator("#name-credentials-anthropic-api_key").inner_text()
+        page.get_by_role("button", name="Replace the key: Anthropic API key").click()
+        page.get_by_label("Anthropic API key", exact=True).fill("sk-test")
+        listed = page.locator("#changes-list a").all_inner_texts()
+        page.get_by_label("Strong tier vendor", exact=True).select_option("vertex")
+        back = page.evaluate(_CARDS)
+        page.close()
+    assert errors == [], f"the settings page raised: {errors}"
+    held = [name for name in order if name in {"tier-grid", "vendor-card", "advanced"}]
+    assert held == ["tier-grid", "vendor-card", "vendor-card", "advanced"]
+    assert before == ["vertex", "openai"]
+    assert (heading, users) == ("Vertex AI", "used by the Strong tier")
+    assert (project, button) == ("Project", "Test connection")
+    assert found and found_full
+    assert switched == ["anthropic", "openai"]
+    assert key == "API key"
+    assert "Anthropic API key" in listed
+    assert back == ["vertex", "openai"]
 
 
 def test_the_settings_page_shows_the_binding_that_the_loader_gives(browser, tmp_path):
@@ -2270,7 +2329,7 @@ def test_the_settings_page_saves_a_key_with_the_vendor_that_needs_it(browser, tm
 
 def test_a_new_install_opens_the_models_section_with_its_steps(browser, tmp_path):
     """An administrator of a new install, where no tier names a vendor, goes
-    from the form to the Models section, which shows the steps of the setup
+    from the form to the Models and vendors section, which shows the steps of the setup
     and no error."""
     from tests.test_settings_env import settings_app
 
@@ -2286,7 +2345,7 @@ def test_a_new_install_opens_the_models_section_with_its_steps(browser, tmp_path
     assert errors == [], f"the settings page raised: {errors}"
     assert landed.endswith("/settings#models")
     assert "Choose a vendor and a model for each tier" in steps
-    assert "Test access" in steps
+    assert "Test connection" in steps
     assert banner
     assert seen
 

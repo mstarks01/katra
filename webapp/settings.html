@@ -44,8 +44,17 @@
   .facts .not-set-line { color:var(--muted); font-size:13px; padding:10px 0; border-top:1px solid var(--line); margin:0; }
   .command { display:flex; align-items:center; gap:8px; background:var(--sidebar); border:1px solid var(--line);
     border-radius:7px; padding:4px 4px 4px 12px; }
-  .access-test { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
-  .access-test .access-result { margin-top:0; }
+  .vendor-card { margin-top:16px; border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+  .vendor-card-head { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:baseline; gap:4px 12px;
+    padding:10px 16px; background:var(--soft); }
+  .vendor-card-head h3 { margin:0; font-size:15px; }
+  .vendor-users { color:var(--muted); font-size:13px; }
+  .vendor-card-body { padding:0 16px; }
+  .vendor-card-body > .setting:first-child { border-top:0; }
+  .vendor-card-foot { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; padding:10px 16px; border-top:1px solid var(--line); }
+  .vendor-card-foot .help { font-size:13px; color:var(--muted); }
+  .vendor-card-foot .access-result { flex-basis:100%; }
+  .vendor-card-foot .access-result:empty { display:none; }
   .access-result[data-result="works"] { color:var(--accent); }
   .access-result:is([data-result="key_not_accepted"],[data-result="key_no_access"],[data-result="no_network"],[data-result="timeout"],[data-result="other"],[data-result="model_not_served"],[data-result="no_login"],[data-result="login_refused"],[data-result="permission_refused"],[data-result="not_found"],[data-result="no_library"],[data-result="refused"]) { color:var(--error); }
   .access-result .access-warning { display:block; margin-top:4px; color:var(--text); }

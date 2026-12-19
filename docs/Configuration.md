@@ -343,7 +343,7 @@ mechanism in config first; only then may the SDK discover the material.
 LiteLLM reads `VERTEXAI_CREDENTIALS` before that chain when the service passes
 no credential, and an empty credential does not stop that read. So a tier on
 `vertex` does not build while that variable has a value, and the error names
-the variable. Test access then sends no request, and the log of the app names
+the variable. Test connection then sends no request, and the log of the app names
 the variable.
 
 #### Vertex AI with a service account
@@ -366,7 +366,7 @@ login:
    key file. An account of a different project works when it has the role in
    this project.
 5. Do not set `VERTEXAI_CREDENTIALS`.
-6. Press "Test access" on the Vertex AI row of the Settings page. The test
+6. Press "Test connection" on the Vertex AI card of the Settings page. The test
    reads the same chain as a run.
 
 A token of the account lasts one hour. LiteLLM keeps the credential for the
@@ -614,7 +614,7 @@ lets the window take more uploads. A value that the `base` block or the block
 of `[nodes."read_image"]` sets stays as you set it.
 
 Where the cap of a tier or an override is the ceiling of its model, below the
-target, "Test access" on the Settings page warns that a large description can
+target, "Test connection" on the Settings page warns that a large description can
 stop with `truncated` on this model. A cap that you set gives no warning.
 
 The targets hold large outputs. On case 01, `extract` used 4,292 output

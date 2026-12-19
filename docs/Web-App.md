@@ -318,10 +318,10 @@ the error of the build:
 - **A new install.** No tier names a vendor and a model yet: the shipped
   config selects no vendor, and the loader raises `NoVendorSelected`. Each
   work page sends an administrator to `/settings#models`, the tier rows of
-  the Models section. A note at the top of that section gives the steps:
-  choose a vendor and a model for each tier, give the key or the login of
-  each vendor in Vendor access, then click **Check and save**. After the
-  save, **Test access** checks the key with the vendor.
+  the Models and vendors section. A note at the top of that section gives
+  the steps: choose a vendor and a model for each tier, give the key or the
+  sign-in of each vendor in its card below the tiers, then click **Check and
+  save**. After the save, **Test connection** checks the key with the vendor.
 - **A failure.** Any other error of the build, such as a broken tier config,
   a missing credential or an unsupported sampling parameter. The app still
   starts, but serves a **diagnostic page instead of the form**.
@@ -332,7 +332,7 @@ analysis can run on a model nobody chose.
 The diagnostic page has the sidebar and the style of the other pages. It says
 in one sentence what failed, and links to the place of the repair: the row
 that the error names, such as a sampling value that the model refuses, else
-the section of the kind of error, such as **Models** or **Vendor access**. A
+the section of the kind of error, such as **Models and vendors** or **Limits**. A
 missing client library gets no link, because the install adds it. The raw
 message of the error is in the closed disclosure "The message of the error".
 
@@ -1336,28 +1336,33 @@ restriction.
 ## The Settings page
 
 **Settings** shows each Deployment Setting in its section, in this order:
-**Models**, **Vendor access**, **Analysis**, **Limits**, **Brand** and
+**Models and vendors**, **Analysis**, **Limits**, **Brand** and
 **Environment**. Each section has a heading and one lead sentence, and the
 Settings menu opens each section. The search field filters the rows of all
 sections, and it opens each closed panel that holds a match. The page serves
 also when the engine does not build. On a new install, a note at the top of
-Models gives the steps of the setup. After a failure, a banner says what
+Models and vendors gives the steps of the setup. After a failure, a banner says what
 failed, as the diagnostic page does, and links to the place of the repair.
 The loader's message is in a closed disclosure. `SECTIONS` and `PARTS` in `webapp/settings_page.py` give the order
 and the parts of each section, and each setting names its part.
 
-- **Models** has one column for each tier, with the lines Vendor, Model and
-  Thinking level. The closed panel "Advanced: node overrides" holds review
-  independence and the model of each LLM node. Its summary says how many
-  nodes have an override, and the review independence.
-- **Vendor access** groups the rows of each vendor that a tier or an override
-  uses, with the unsaved changes applied, under "<vendor> · used by the
-  <tier>" or "a node override". A vendor in the `iam` mode shows
-  its login command with a Copy button. The heading names the vendor by its
-  display name. Each vendor has a "Test access" button. The test sends one
-  access request, and one request for each model that a tier or an override
-  selects on the vendor, with the saved credentials, never the unsaved
-  changes. No request runs a model.
+- **Models and vendors** has one column for each tier, with the lines
+  Vendor, Model and Thinking level. Below the tiers, the section shows one
+  card for each vendor that a tier or a node override uses, with the unsaved
+  changes applied. A card appears and goes away at once when a change of a
+  tier or an override changes its vendor. The heading of a card names the
+  vendor by its display name, and the card says "used by the <tier>" or "a
+  node override". The rows of a card drop the vendor name from their labels,
+  such as "Project" for the Vertex AI project. The search, the save bar and
+  each error keep the full label, such as "Vertex AI project". A vendor in
+  the `iam` mode shows its login command in a "Sign-in" row, with a Copy
+  button. The foot of each card has a "Test connection" button. Below the cards, the closed panel
+  "Advanced: node overrides" holds review independence and the model of each
+  LLM node. Its summary says how many nodes have an override, and the review
+  independence.
+- **Test connection** sends one request to the vendor, and one request for
+  each model that a tier or an override selects on the vendor, with the saved
+  credentials, never the unsaved changes. No request runs a model.
   - Anthropic, OpenAI and Gemini list their models. Amazon Bedrock lists its
     foundation models. OpenRouter gives the facts of the key.
   - For each selected model, Anthropic, OpenAI and Gemini get the model.
@@ -1377,7 +1382,7 @@ and the parts of each section, and each setting names its part.
     region.
   - The app reads a login chain only when an administrator presses the
     button. A save or a check never reads it.
-  - The words beside the button say what the test found, and then what to do.
+  - The words below the button say what the test found, and then what to do.
     A key vendor gives one result for 401 and another for 403. A login can
     find no credentials, expire, or get a refusal. The vendor can refuse the
     permission. The saved project, location or region can be wrong. The login
@@ -1901,7 +1906,7 @@ Settings entry (ADR 0149).
 
 Each administration page shows the Settings menu at the left of its content.
 The menu has three groups. **Deployment** holds one entry for each section
-of the Settings page: **Models**, **Vendor access**, **Analysis**,
+of the Settings page: **Models and vendors**, **Analysis**,
 **Limits**, **Brand** and **Environment**. **People and access** holds
 **Accounts and Teams**, **Sign-in** and **Frameworks**. The page of one
 account marks **Accounts and Teams**.

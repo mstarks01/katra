@@ -386,6 +386,7 @@ def _row_fields(
         "section": PARTS[setting.part].section,
         "part": setting.part,
         "label": setting.label,
+        "short_label": setting.short_label or setting.label,
         "mark": setting.mark,
         "reason": setting.reason,
         "note": note,

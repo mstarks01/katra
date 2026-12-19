@@ -239,7 +239,7 @@ class TestTheDiagnostic:
         error = ProviderAuthError("vendor 'openai' needs KATRA_OPENAI_API_KEY")
         page = diagnostic_page(not_built(error), {}, DEFAULT_BRAND).html
         assert "A credential of a vendor is missing" in page
-        assert 'id="repair-link" href="/settings#access"' in page
+        assert 'id="repair-link" href="/settings#models"' in page
         assert "<details" in page and "<details open" not in page
         assert "KATRA_OPENAI_API_KEY" in page.split("<details")[1]
 
@@ -253,7 +253,7 @@ class TestTheDiagnostic:
         ("error", "path"),
         [
             (VendorSdkError("no sdk"), None),
-            (ProviderAuthError("no key"), section_path("access")),
+            (ProviderAuthError("no key"), section_path("models")),
             (ModelConfigError("bad file"), section_path("models")),
             (SamplingConfigError("bad"), section_path("analysis")),
             (ResilienceConfigError("bad"), section_path("limits")),

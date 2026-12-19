@@ -564,10 +564,12 @@ function sharedNote(rows) {
   return rows.length > 1 && said.size === 1 && only ? only : null;
 }
 
-function settingRow(row, shared = null) {
+// A row of the settings. `label` is the name that the row shows; the control
+// keeps the full label as its accessible name.
+function settingRow(row, shared = null, label = row.label) {
   const id = idOf(row.key);
   const nameAttrs = { class: "setting-name", id: `name-${id}` };
-  const named = row.switch || row.secret || !editable(row) ? h("span", nameAttrs, row.label) : h("label", { ...nameAttrs, for: `field-${id}` }, row.label);
+  const named = row.switch || row.secret || !editable(row) ? h("span", nameAttrs, label) : h("label", { ...nameAttrs, for: `field-${id}` }, label);
   const help = helpOf(row, shared);
   return h(
     "div",
@@ -577,13 +579,15 @@ function settingRow(row, shared = null) {
   );
 }
 
-// The rows of a part that show, and the text that the search reads of each.
+// The rows of a part that show, and the text that the search reads of each:
+// the full label and the key, and for a vendor row also the registry name
+// before the short label, so "vertex project" finds the Vertex AI project.
 const partRows = (part) => SETTINGS.rows.filter((row) => row.part === part.id && visible(row));
-const searchText = (row) => `${row.label} ${row.key}`.toLowerCase();
+const searchText = (row) => `${row.label} ${row.key}${row.vendor ? ` ${row.vendor} ${row.short_label}` : ""}`.toLowerCase();
 
-function listed(rows, section, details = null, shared = null) {
+function listed(rows, section, details = null, shared = null, labelOf = (row) => row.label) {
   return rows.map((row) => {
-    const element = settingRow(row, shared);
+    const element = settingRow(row, shared, labelOf(row));
     searchable.push({ element, text: searchText(row), section, details });
     return element;
   });
@@ -661,12 +665,7 @@ const parts = {
   "vendors": (part, section) => {
     const rows = partRows(part);
     const order = Object.keys(SETTINGS.modes).filter((vendor) => chosenVendors().has(vendor));
-    return order.map((vendor) => {
-      const own = rows.filter((row) => row.vendor === vendor);
-      const setup = chosenMode(vendor) === "iam" ? SETTINGS.iam.find((entry) => entry.vendor === vendor) : null;
-      const block = h("div", { class: "vendor-block" }, h("p", { class: "settings-sub" }, `${vendorName(vendor)} · used by ${usersOf(vendor)}`), listed(own, section), setup ? iamRow(setup, section) : null, accessRow(vendor));
-      return block;
-    });
+    return order.map((vendor) => vendorCard(vendor, rows.filter((row) => row.vendor === vendor), section));
   },
   "heading": (part, section) => {
     const rows = partRows(part);
@@ -701,6 +700,25 @@ const parts = {
   },
 };
 
+// The card of a vendor that a tier or an override uses: its name and its
+// users, its rows under their short labels, and its connection test. The
+// search reads the full label of each row, so "vertex project" finds the
+// card and its row.
+function vendorCard(vendor, rows, section) {
+  const setup = chosenMode(vendor) === "iam" ? SETTINGS.iam.find((entry) => entry.vendor === vendor) : null;
+  const heading = `vendor-${vendor}`;
+  const card = h(
+    "section",
+    { class: "vendor-card", "data-vendor": vendor, "aria-labelledby": heading },
+    h("div", { class: "vendor-card-head" }, h("h3", { id: heading }, vendorName(vendor)), h("span", { class: "vendor-users" }, `used by ${usersOf(vendor)}`)),
+    h("div", { class: "vendor-card-body" }, listed(rows, section, null, null, (row) => row.short_label), setup ? iamRow(setup, section) : null),
+    connectionTest(vendor),
+  );
+  const text = [vendorName(vendor), vendor, ...rows.map(searchText), setup ? "sign-in login" : "", "test connection"].join(" ");
+  searchable.push({ element: card, text: text.toLowerCase(), section, details: null });
+  return card;
+}
+
 // The tiers and the overrides that use a vendor, with the unsaved changes
 // applied.
 function usersOf(vendor) {
@@ -731,12 +749,12 @@ function accessWords(answer) {
   return words;
 }
 
-// The "Test access" button of a vendor and the result of its last test. The
-// test reads the saved credentials, so the note says that an unsaved change
-// does not count, and a saved credential mode with no test has no button.
-function accessRow(vendor) {
+// The "Test connection" button of a vendor, at the foot of its card, and the
+// result of its last test. The test reads the saved credentials, so the note
+// says so, and a saved credential mode with no test has no button.
+function connectionTest(vendor) {
   const available = (SETTINGS.access_tests[vendor] ?? []).includes(savedMode(vendor));
-  const button = h("button", { type: "button", id: `test-${vendor}` }, "Test access");
+  const button = h("button", { type: "button", id: `test-${vendor}` }, "Test connection");
   const shown = accessResults.get(vendor);
   const result = h("span", { class: "help access-result", id: `test-result-${vendor}`, role: "status", "data-result": shown ? shown.result : "" }, ...(shown ? accessWords(shown) : []));
   if (!available) {
@@ -763,12 +781,7 @@ function accessRow(vendor) {
     result.setAttribute("data-result", answer.result);
     button.disabled = false;
   });
-  return h(
-    "div",
-    { class: "setting" },
-    h("div", {}, h("span", { class: "setting-name" }, "Access"), h("span", { class: "help" }, "The test asks the vendor for its list of models or the facts of the key, and runs no model. It uses the saved settings, not the unsaved changes.")),
-    h("div", { class: "access-test" }, button, result),
-  );
+  return h("div", { class: "vendor-card-foot" }, button, h("span", { class: "help" }, "Uses the saved settings. It runs no model."), result);
 }
 
 function iamRow(setup, section) {
@@ -784,10 +797,10 @@ function iamRow(setup, section) {
   const element = h(
     "div",
     { class: "setting" },
-    h("div", {}, h("span", { class: "setting-name" }, "Login"), h("span", { class: "help" }, setup.note)),
+    h("div", {}, h("span", { class: "setting-name" }, "Sign-in"), h("span", { class: "help" }, setup.note)),
     h("div", { class: "command" }, h("code", {}, setup.command), copy),
   );
-  searchable.push({ element, text: `${vendorName(setup.vendor)} ${setup.vendor} login setup`.toLowerCase(), section, details: null });
+  searchable.push({ element, text: `${vendorName(setup.vendor)} ${setup.vendor} sign-in login`.toLowerCase(), section, details: null });
   return element;
 }
 
@@ -944,14 +957,14 @@ function focusAgain(place) {
 }
 
 // The steps of a new install, where no tier names a vendor yet, at the top
-// of the Models section.
+// of the Models and vendors section.
 function newInstallNote() {
   if (SETTINGS.engine !== "no_vendor") return null;
   return h(
     "div",
     { id: "new-install", class: "saved" },
     h("b", {}, "Choose the models of this install. "),
-    "Choose a vendor and a model for each tier. In Vendor access, give the key or the login of each vendor. Then click Check and save. After the save, Test access checks the key with the vendor.",
+    "Choose a vendor and a model for each tier. In the card of each vendor below the tiers, give the key or the sign-in of the vendor. Then click Check and save. After the save, click Test connection to check the key with the vendor.",
   );
 }
 
