@@ -2360,6 +2360,7 @@ def test_a_new_install_opens_the_models_section_with_its_steps(browser, tmp_path
     assert landed.endswith("/settings#models")
     assert "Choose a vendor and a model for each tier" in steps
     assert "give the credentials of the vendor" in steps
+    assert "check the credentials with the vendor" in steps
     assert "Test connection" in steps
     assert banner
     assert seen
