@@ -533,8 +533,7 @@ def critic_requests(
 ) -> list[BatchRequest]:
     """What each call of this framework's critic reads, one for each batch.
 
-    The one reader of what a critic call reads: the graph's critic node and
-    each critic replay send these.
+    The graph's critic node and each critic replay send these.
     """
     return [
         BatchRequest(
@@ -551,8 +550,7 @@ def recritic_requests(
 
     ``reask`` is the round's first look. Each batch with a problem gets one
     call over its own part (:meth:`Reask.within`), and a batch with none gets
-    no call. The one reader of what a re-ask call reads: the graph's re-ask
-    node and the re-ask replay send these.
+    no call. The graph's re-ask node and the re-ask replay send these.
     """
     parts = {
         index: reask.within({draft.id for draft in batch.drafts})
