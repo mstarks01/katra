@@ -2026,8 +2026,9 @@ _CARDS = """() => [...document.querySelectorAll("#models .vendor-card")]
 def test_a_vendor_card_shows_only_while_a_tier_or_an_override_uses_its_vendor(
     browser, tmp_path
 ):
-    """The Models and vendors section shows the tiers grid, then one card for
-    each vendor that a tier or a node override uses, then the node overrides.
+    """The Models and vendors section shows the tiers grid, the sampling
+    panel, then one card for each vendor that a tier or a node override uses,
+    then the node overrides.
     A card names its vendor in a heading and drops the vendor name from each
     row label; the field, the search and the save bar keep the full label. The
     login command of the ``iam`` mode sits in a "Credentials" row, and a search
@@ -2075,7 +2076,7 @@ def test_a_vendor_card_shows_only_while_a_tier_or_an_override_uses_its_vendor(
         page.close()
     assert errors == [], f"the settings page raised: {errors}"
     held = [name for name in order if name in {"tier-grid", "vendor-card", "advanced"}]
-    assert held == ["tier-grid", "vendor-card", "vendor-card", "advanced"]
+    assert held == ["tier-grid", "advanced", "vendor-card", "vendor-card", "advanced"]
     assert before == ["vertex", "openai"]
     assert (heading, users) == ("Vertex AI", "used by the Strong tier")
     assert (project, button) == ("Project", "Test connection")
