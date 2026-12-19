@@ -198,7 +198,7 @@ STATES: dict[str, tuple[str, Callable[[Page], None]]] = {
     "settings, field error": ("/settings", _settings_field_error),
     "settings, refused row": ("/settings", _settings_refused_row),
     "settings, save confirmation": ("/settings", _settings_confirmation),
-    "settings, test access result": ("/settings", _settings_access_result),
+    "settings, test connection result": ("/settings", _settings_access_result),
     "accounts": ("/accounts", _accounts),
     "accounts, teams tab": ("/accounts?tab=teams", _teams),
     "accounts, add a member dialog": ("/accounts?tab=teams", _members_dialog),

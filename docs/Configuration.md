@@ -343,8 +343,8 @@ mechanism in config first; only then may the SDK discover the material.
 LiteLLM reads `VERTEXAI_CREDENTIALS` before that chain when the service passes
 no credential, and an empty credential does not stop that read. So a tier on
 `vertex` does not build while that variable has a value, and the error names
-the variable. Test connection then sends no request, and the log of the app names
-the variable.
+the variable. Test connection then sends no request, and the log of the app
+names the variable.
 
 #### Vertex AI with a service account
 

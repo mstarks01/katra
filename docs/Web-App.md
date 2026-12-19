@@ -384,15 +384,15 @@ Settings page.
 
 **While the engine is empty**, login and logout work for each role:
 
-- An `administrator` of a new install goes to the Models section of the
-  Settings page from each work page (`/`, `/files`, `/controls` and
+- An `administrator` of a new install goes to the Models and vendors
+  section of the Settings page from each work page (`/`, `/files`, `/controls` and
   `/report/{id}`). After a failure, the administrator gets the diagnostic
   page there. The administrator gets the
   Settings page, the Accounts and Teams page, the page of one account, the
   Audit page and the Frameworks page. The Frameworks page reads the
   carried frameworks from the settings rows, so you can repair them there.
   Each of these pages except Settings shows a banner that links to the
-  Settings page: to its Models section on a new install.
+  Settings page: to its Models and vendors section on a new install.
 - A `member` gets a plain page on each work page. The page says that Katra is
   not ready, tells the member to ask an administrator, and has a "Log out"
   control. It names no vendor and no variable.
@@ -1341,8 +1341,9 @@ restriction.
 Settings menu opens each section. The search field filters the rows of all
 sections, and it opens each closed panel that holds a match. The page serves
 also when the engine does not build. On a new install, a note at the top of
-Models and vendors gives the steps of the setup. After a failure, a banner says what
-failed, as the diagnostic page does, and links to the place of the repair.
+Models and vendors gives the steps of the setup. After a failure, a banner
+says what failed, as the diagnostic page does, and links to the place of the
+repair.
 The loader's message is in a closed disclosure. `SECTIONS` and `PARTS` in `webapp/settings_page.py` give the order
 and the parts of each section, and each setting names its part.
 
@@ -1356,10 +1357,10 @@ and the parts of each section, and each setting names its part.
   such as "Project" for the Vertex AI project. The search, the save bar and
   each error keep the full label, such as "Vertex AI project". A vendor in
   the `iam` mode shows its login command in a "Sign-in" row, with a Copy
-  button. The foot of each card has a "Test connection" button. Below the cards, the closed panel
-  "Advanced: node overrides" holds review independence and the model of each
-  LLM node. Its summary says how many nodes have an override, and the review
-  independence.
+  button. The foot of each card has a "Test connection" button. Below the
+  cards, the closed panel "Advanced: node overrides" holds review
+  independence and the model of each LLM node. Its summary says how many
+  nodes have an override, and the review independence.
 - **Test connection** sends one request to the vendor, and one request for
   each model that a tier or an override selects on the vendor, with the saved
   credentials, never the unsaved changes. No request runs a model.

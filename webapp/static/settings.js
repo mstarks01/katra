@@ -702,11 +702,12 @@ const parts = {
 
 // The card of a vendor that a tier or an override uses: its name and its
 // users, its rows under their short labels, and its connection test. The
-// search reads the full label of each row, so "vertex project" finds the
-// card and its row.
+// search text of the card holds the vendor names and the search text of each
+// row in it, so a match on a row also shows its card.
 function vendorCard(vendor, rows, section) {
   const setup = chosenMode(vendor) === "iam" ? SETTINGS.iam.find((entry) => entry.vendor === vendor) : null;
   const heading = `vendor-${vendor}`;
+  const start = searchable.length;
   const card = h(
     "section",
     { class: "vendor-card", "data-vendor": vendor, "aria-labelledby": heading },
@@ -714,8 +715,8 @@ function vendorCard(vendor, rows, section) {
     h("div", { class: "vendor-card-body" }, listed(rows, section, null, null, (row) => row.short_label), setup ? iamRow(setup, section) : null),
     connectionTest(vendor),
   );
-  const text = [vendorName(vendor), vendor, ...rows.map(searchText), setup ? "sign-in login" : "", "test connection"].join(" ");
-  searchable.push({ element: card, text: text.toLowerCase(), section, details: null });
+  const text = [vendorName(vendor).toLowerCase(), vendor, ...searchable.slice(start).map((entry) => entry.text)].join(" ");
+  searchable.push({ element: card, text, section, details: null });
   return card;
 }
 

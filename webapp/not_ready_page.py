@@ -63,7 +63,7 @@ async def not_ready(cell: Cell, request: Request) -> Response:
     """The answer of a route that needs the Deployment while the cell is
     empty (ADR 0152). A page of a new install, where no tier names a
     vendor yet, sends a caller whose role holds ``settings.change`` to
-    the Models section of the Settings page (``303``). Else a page
+    the Models and vendors section of the Settings page (``303``). Else a page
     answers ``503``: with the diagnostic page for a caller whose role
     holds ``settings.read`` where the Deployment failed, because that page
     shows the faults of the Settings and the place of their repair, and

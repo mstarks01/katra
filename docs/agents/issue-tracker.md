@@ -83,8 +83,8 @@ beside it.
   - The pages show a display name for each Framework Package, Vendor and audit event. URLs, stored
     rows and the API keep the registry name.
   - A row that a save sets shows "Changed by <account>, <date>" from its **Audit Record**. The
-    Audit page reads its filter from its URL. "Test connection" sends one request to a Vendor that runs
-    no model (`ACCESS_CALLS`).
+    Audit page reads its filter from its URL. "Test connection" sends one request to a Vendor that
+    runs no model (`ACCESS_CALLS`).
   - Each administration page passes axe-core with the WCAG 2.2 A and AA tags, and CI fails on a
     violation.
 

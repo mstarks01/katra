@@ -1895,7 +1895,7 @@ def test_the_sampling_and_override_fields_fit_at_390_px(browser, tmp_path):
 
 
 @pytest.mark.parametrize("width", [1280, 390])
-def test_the_access_test_shows_its_result_beside_its_button(browser, tmp_path, width):
+def test_the_access_test_shows_its_result_below_its_button(browser, tmp_path, width):
     """Each vendor card has a "Test connection" button. A press shows the
     words and the remedy of the result below the button: offline mode
     sends no request and says so. The ``iam`` mode of Vertex AI has a test, so
@@ -2329,8 +2329,8 @@ def test_the_settings_page_saves_a_key_with_the_vendor_that_needs_it(browser, tm
 
 def test_a_new_install_opens_the_models_section_with_its_steps(browser, tmp_path):
     """An administrator of a new install, where no tier names a vendor, goes
-    from the form to the Models and vendors section, which shows the steps of the setup
-    and no error."""
+    from the form to the Models and vendors section, which shows the steps of
+    the setup and no error."""
     from tests.test_settings_env import settings_app
 
     app, _ = settings_app(tmp_path, {}, keys={})

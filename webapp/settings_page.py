@@ -144,9 +144,9 @@ def section_place(name: Section) -> tuple[str, str]:
 
 
 #: How the page draws a part of a section: a grid of the tiers, a card of the
-#: rows of each vendor that a tier or an override uses, rows under a sub-heading, rows in a closed
-#: disclosure, a grid of the tiers in a closed disclosure, rows and the model of
-#: each LLM node in a closed disclosure, one bordered list of values that the
+#: rows of each vendor that a tier or an override uses, rows under a
+#: sub-heading, rows in a closed disclosure, a grid of the tiers in a closed
+#: disclosure, rows and the model of each LLM node in a closed disclosure, one bordered list of values that the
 #: page only shows, or rows that another page shows and saves.
 PartKind = Literal[
     "tiers",
@@ -692,24 +692,24 @@ def _vendor_changes(
     key: str,
     variable: str,
     vendor: VendorName,
-    words: str,
+    phrase: str,
     file_key: tuple[deployment.ConfigPathName, tuple[str, ...]] | None = None,
 ) -> tuple[str, Setting]:
-    """A row of the card of ``vendor``, named by ``words``, such as
+    """A row of the card of ``vendor``, named by ``phrase``, such as
     ``project``. The card shows ``Project``, and each other place shows the
     label ``Vertex AI project``, which names the vendor. A display name that
     ends in "API" says it one time before "API key"."""
     name = VENDORS[vendor].display_name
-    if words.startswith("API "):
+    if phrase.startswith("API "):
         name = name.removesuffix(" API")
     setting = Setting(
         variable,
         "vendors",
-        f"{name} {words}",
+        f"{name} {phrase}",
         "changes",
         "",
         file_key,
-        short_label=words[:1].upper() + words[1:],
+        short_label=phrase[:1].upper() + phrase[1:],
     )
     return key, setting
 
@@ -722,10 +722,10 @@ def _credential_settings() -> list[tuple[str, Setting]]:
     for vendor, row in VENDORS.items():
         for var in row.all_env_vars():
             stem = refused_var(var).removeprefix(f"KATRA_{vendor.upper()}_")
-            words = "API key" if stem == "API_KEY" else stem.replace("_", " ").lower()
+            phrase = "API key" if stem == "API_KEY" else stem.replace("_", " ").lower()
             entries.append(
                 _vendor_changes(
-                    f"credentials.{vendor}.{stem.lower()}", var, vendor, words
+                    f"credentials.{vendor}.{stem.lower()}", var, vendor, phrase
                 )
             )
     return entries
