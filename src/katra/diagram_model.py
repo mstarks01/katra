@@ -219,9 +219,9 @@ def drawn_structures(
     """Each diagram's structure, by label, where the job takes this path, or
     ``None`` where it does not.
 
-    **The one reader of the rule of the path.** A job takes it where each of
-    its Source ``labels`` but the answers Source names a diagram that
-    Mermaid's parser read. A refused diagram, a confirmed image reading and a
+    A job takes the path where each of its Source ``labels`` but the answers
+    Source names a diagram that Mermaid's parser read. The admission and the
+    model callback of ``extract`` both ask this function. A refused diagram, a confirmed image reading and a
     text Source each keep the job on one ``extract`` call.
     """
     drawn = {label: readings.get(label) for label in labels if label != ANSWERS_LABEL}
