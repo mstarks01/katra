@@ -852,13 +852,10 @@ def command_lane_replay(args: argparse.Namespace) -> int:
                 # The answers of the calls this request already paid for stay
                 # on disk, beside the reason the plan stopped.
                 if seen and request.out is not None:
-                    _write_answers(
-                        request.out,
-                        records[index],
-                        route,
-                        seen,
-                        {"stopped": stopped},
+                    stopped_file = _answers_file(
+                        records[index], route, seen, {"stopped": stopped}
                     )
+                    request.out.write_text(stopped_file, encoding="utf-8")
                 break
             dumped = (
                 {"schema_error": schema_error}
@@ -866,7 +863,8 @@ def command_lane_replay(args: argparse.Namespace) -> int:
                 else batch.model_dump(mode="json")
             )
             if request.out is not None:
-                _write_answers(request.out, records[index], route, seen, dumped)
+                answered_file = _answers_file(records[index], route, seen, dumped)
+                request.out.write_text(answered_file, encoding="utf-8")
             unread += batch is None
             try:
                 _report(args.framework, request, batch, schema_error)
@@ -883,22 +881,21 @@ def command_lane_replay(args: argparse.Namespace) -> int:
     return 1 if stopped is not None or unread else 0
 
 
-def _write_answers(
-    out: Path,
+def _answers_file(
     record: Mapping[str, Any] | None,
     route: NodeRoute,
     seen: Sequence[Mapping[str, Any]],
     result: Mapping[str, Any],
-) -> None:
-    """One lane request's file: its record, its route, the answer of each of
-    its calls (``answers``, one entry for each call), and ``result``: the
-    parsed drafts, the schema error, or why the plan stopped."""
+) -> str:
+    """The text of one lane request's file: its record, its route, the answer
+    of each of its calls (``answers``, one entry for each call), and
+    ``result``: the parsed drafts, the schema error, or why the plan stopped."""
     written = {
         "record": record,
         "call": {**route.record(), "answers": list(seen)},
         **result,
     }
-    out.write_text(json.dumps(written, indent=2) + "\n", encoding="utf-8")
+    return json.dumps(written, indent=2) + "\n"
 
 
 def _call_count(
