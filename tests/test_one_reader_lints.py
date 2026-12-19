@@ -2971,6 +2971,22 @@ ONE_READERS: dict[str, _OneReader] = {
         },
         "src/",
     ),
+    "the target batches of a package (#2804)": _OneReader(
+        lambda node: _loads_attribute(node, "target_batches"),
+        ("src/katra/frameworks/__init__.py", "_target_batches"),
+        {
+            ("src/katra/frameworks/__init__.py", "__post_init__"): (
+                "the package refuses a size below one and cuts no lane"
+            ),
+        },
+        "src/",
+    ),
+    "the most calls of one lane (#2804)": _OneReader(
+        lambda node: _loads_attribute(node, "most_calls"),
+        ("src/katra/frameworks/__init__.py", "lane_calls"),
+        {},
+        "src/",
+    ),
     "the share of the output cap that warns (#2804)": _OneReader(
         lambda node: _loads(node, "CAP_WARNING_SHARE"),
         ("src/katra/retry.py", "log_answer"),

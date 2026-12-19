@@ -30,12 +30,16 @@ from evals.harness.reference import DEFAULT_CORPUS
 from evals.harness.run_record import loaded
 from evals.harness.scorer import score_case
 from evals.reference_facts import load_facts
+from katra import frameworks
+from katra.execution import GraphExecutor
 from katra.frameworks import LANE_CLOSING_DOC, PACKAGES
 from katra.frameworks.stride.record import (
     ArchivedThreatProposals,
     DraftThreat,
 )
-from katra.graph import FrameworkNodes
+from katra.graph import (
+    FrameworkNodes,
+)
 from katra.markdown_loader import MarkdownLoader
 from katra.model_tiers import ChargeMode, TierSelection
 from katra.offline import LiveInferenceRefused
@@ -45,7 +49,10 @@ from katra.sampling import TierSampling
 from katra.system_model import ModelIndex
 from tests import test_evals_run_grounds as grounds
 from tests.eval_factories import PRICED_ROUTE, stub_route, write_emission_sweep
+from tests.factories import emitted, on_ruling_by_id, sample_ruling, valid_model
+from tests.factories import scripted_pipeline as build
 from tests.test_evals_run_grounds import case  # noqa: F401  (fixture)
+from tests.test_pipeline import job
 
 PACKAGE_LOADER = MarkdownLoader(REPO_ROOT / "frameworks" / "stride")
 PROMPT_LOADER = MarkdownLoader(REPO_ROOT / "prompts")
@@ -124,6 +131,54 @@ def test_every_lane_request_is_rebuilt_byte_for_byte(recorded, case):  # noqa: F
         )
         assert instruction in sent, f"{lane.lane}: no lane sent this instruction"
         assert sent[instruction] == [turn], f"{lane.lane}: another user turn"
+
+
+def test_each_target_batch_request_of_a_split_lane_is_rebuilt_byte_for_byte(
+    monkeypatch,
+):
+    """With one target in each target batch, the spoofing lane of a real graph
+    run makes one request for each target. The replay, over the lane material
+    of that run, rebuilds each request that the lane sent."""
+    from tests import test_target_batches as batched
+
+    monkeypatch.setattr(
+        frameworks, "PACKAGES", {**PACKAGES, "stride": batched._stride_sized(1)}
+    )
+    pipeline, _ = build({"extract": emitted(valid_model())})
+    agent = pipeline.model_agents()[batched.SPOOFING.node_name]
+    agent.model = batched._TargetLlm(model=agent.canonical_model.model)
+    sent: list[tuple[str, list]] = []
+    real = batched._TargetLlm.generate_content_async
+
+    async def recording(self, llm_request, stream=False):
+        sent.append(
+            (llm_request.config.system_instruction or "", list(llm_request.contents))
+        )
+        async for response in real(self, llm_request, stream):
+            yield response
+
+    monkeypatch.setattr(batched._TargetLlm, "generate_content_async", recording)
+    rulings = {
+        claim_id: sample_ruling(claim_id).model_dump(mode="json")
+        for claim_id in ("S-01", "S-02")
+    }
+    on_ruling_by_id(pipeline, batched.NODES.node(batched.graph.CRITIC_ROLE), rulings)
+    run = asyncio.run(
+        GraphExecutor(pipeline, app_name="stride-test").run(
+            job().sources, user_id="test-user"
+        )
+    )
+    material = json.loads(json.dumps(run.lane_material(["stride"])))
+
+    batches, requests = asyncio.run(
+        lane_replay.compose_batches(
+            material, "stride", "spoofing", PACKAGE_LOADER, PROMPT_LOADER
+        )
+    )
+
+    assert len(requests) == len(batches) == len(sent) == 2
+    for instruction, turn in requests:
+        assert (instruction, [turn]) in sent
 
 
 def test_a_replay_parses_the_answer_under_the_package_schema(recorded, case):  # noqa: F811

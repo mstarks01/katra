@@ -146,9 +146,9 @@ from katra.batch_calls import (
     batch_answers,
     job_places,
     one_answer,
-    one_place,
     proposals_reader,
     rulings_reader,
+    silent_answer,
 )
 from katra.candidates import (
     CandidateSet,
@@ -187,7 +187,6 @@ from katra.critic import CriticNotReconciled
 from katra.critic_round import (
     MAX_CRITIC_BATCHES,
     Accepted,
-    BatchRequest,
     CriticRound,
     Failed,
     FirstPass,
@@ -223,6 +222,7 @@ from katra.frameworks import (
     reads_capabilities,
     run_precondition,
     schemas_for,
+    target_batch_sizes,
 )
 from katra.identity import IDENTITY_VERSION, build_identity
 from katra.job_controls import AppliedControl, covered_units, mitigated
@@ -232,12 +232,6 @@ from katra.knowledge import (
     compose_cases,
     compose_notes,
     select_per_lane,
-)
-from katra.lane_batches import (
-    batch_candidates,
-    batch_turn,
-    joined_proposals,
-    subject_batches,
 )
 from katra.links import LinkAnswer, apply_answers
 from katra.markdown_loader import MarkdownLoader, estimate_tokens
@@ -290,6 +284,11 @@ from katra.system_model import (
     SystemModel,
 )
 from katra.tag_classification import with_tag_classification
+from katra.target_batches import (
+    batch_requests,
+    candidates_text,
+    joined_proposals,
+)
 from katra.validation import (
     ValidationIssue,
     parse_and_validate,
@@ -468,7 +467,7 @@ class Lane:
     @property
     def strays_key(self) -> str:
         """Where this lane's batch calls park the proposals that code dropped,
-        each for naming a subject of another batch and none of its own, for
+        each for naming a target of another batch and none of its own, for
         its framework's merge."""
         return f"strays_{self.slug}"
 
@@ -986,6 +985,10 @@ FRAMEWORK_STRUCTURED_ARTIFACTS: tuple[str, ...] = (
     # rule units out. Written by ``prepare``, read by each lane agent's model
     # callback, which answers an empty batch instead of calling the model.
     "idle_lanes",
+    # Each lane's candidates, as ``prepare`` rendered them into the lane's
+    # instruction. Written by ``prepare``, read by the model callback of a lane
+    # in target batches, which gives each call its own part of them.
+    "candidate_sets",
     "marks",
     # Whether this framework's fan-in ran the quote check
     # (:attr:`~katra.fan_in.FanIn.quotes_checked`). Written by the
@@ -1969,6 +1972,10 @@ def prepare_analysis(
         state.put(nodes.key("ruled_in"), ruled_in)
         state.put(nodes.key("idle_lanes"), idle_lanes)
         state.put(
+            nodes.key("candidate_sets"),
+            {lane: found.model_dump(mode="json") for lane, found in candidates.items()},
+        )
+        state.put(
             nodes.key("retrieved"),
             {
                 "knowledge_docs": sorted(set(retrieved)),
@@ -2247,7 +2254,7 @@ def merge_drafts(
         covered=covered_units(nodes.package, controls),
     )
     # The proposals that the batch calls of a lane dropped, each for naming a
-    # subject of another batch and none of its own (:func:`lane_callback`).
+    # target of another batch and none of its own (:func:`lane_callback`).
     strays = [
         DroppedClaim.model_validate(stray)
         for lane in lanes
@@ -2620,11 +2627,6 @@ class LaneInputs:
     ruled_in: Mapping[str, str]
     idle_lanes: list[str]
     retrieved: tuple[str, ...]
-
-
-def candidates_text(candidate_set: CandidateSet) -> str:
-    """One lane's candidates as its instruction renders them."""
-    return render_fenced(candidate_set.model_dump(mode="json"))
 
 
 def framework_lane_inputs(
@@ -3267,14 +3269,16 @@ def lane_callback(
     template: str,
     closing: str | None,
 ) -> Callable[..., Any]:
-    """The model callback of a lane agent: one call for each batch of subjects.
+    """The model callback of a lane agent: one call for each target batch.
 
-    A lane with at most one batch answers nothing here, so ADK makes its one
-    call. Otherwise each batch call reads the candidates and the
-    subjects of its batch (:mod:`katra.lane_batches`), one call at a time, and
-    code joins the proposals in batch order. Each proposal that names a
-    subject of another batch and none of its own is parked on
-    :attr:`Lane.strays_key` as a mark.
+    A lane with at most one target batch answers nothing here, so ADK makes
+    its one call. Otherwise the calls of the target batches
+    (:func:`~katra.target_batches.batch_requests`) run in parallel, in the
+    places of the job (:func:`~katra.batch_calls.job_places`), and code joins
+    the proposals in batch order. Each proposal that names a target of
+    another batch and none of its own is parked on :attr:`Lane.strays_key`
+    as a mark. A call whose answer holds no text makes the lane answer with
+    no text, so the lane fails as a lane whose one call wrote nothing does.
     """
     package = nodes.package
     schema = nodes.schemas.lane_proposals(lane.lane)
@@ -3282,32 +3286,30 @@ def lane_callback(
     async def callback(callback_context: Any, llm_request: Any) -> LlmResponse | None:
         state = keys.state(callback_context)
         model = SystemModel.model_validate(state.get(STATE_VALID_MODEL))
-        batches = subject_batches(package, model, lane.lane)
-        if len(batches) < 2:
+        candidate_set = CandidateSet.model_validate(
+            state.get(nodes.key("candidate_sets"))[lane.lane]
+        )
+        batches, requests = batch_requests(
+            package,
+            model,
+            lane.lane,
+            lane.key("candidates"),
+            candidate_set,
+            llm_request.contents[-1],
+            closing,
+        )
+        if not requests:
             return None
-        candidate_set = generate_candidates(
-            model, package.lanes, package.rules, held_assertions(state)
-        )[lane.lane]
-        turn = llm_request.contents[-1]
-        requests = [
-            BatchRequest(
-                {
-                    lane.key("candidates"): candidates_text(
-                        batch_candidates(candidate_set, subjects)
-                    )
-                },
-                batch_turn(turn, closing, index, batches),
-            )
-            for index, subjects in enumerate(batches)
-        ]
         answers, responses = await batch_answers(
             callback_context,
             llm_request,
             template,
             requests,
             proposals_reader(schema),
-            one_place(),
+            job_places(callback_context),
         )
+        if (silent := silent_answer(responses)) is not None:
+            return silent
         kept, strays = joined_proposals(package.name, lane.lane, batches, answers)
         state.put(lane.strays_key, [stray.model_dump(mode="json") for stray in strays])
         return one_answer(kept, responses)
@@ -3512,7 +3514,7 @@ def _framework_subgraph(
             idle=(nodes.key("idle_lanes"), lane.lane),
             answer=(
                 lane_callback(keys, nodes, lane, instruction, closing)
-                if package.lane_batches
+                if lane_calls(package) > 1
                 else None
             ),
         )
@@ -3933,7 +3935,7 @@ def batched_nodes() -> dict[str, BatchedNode]:
     """Each node of every package that makes one call for each batch.
 
     The critic and the re-ask of each package, and each lane of a package with
-    lane batches. The digest holds each batch size, and the admission counts
+    target batches. The digest holds each batch size, and the admission counts
     each node's most calls.
     """
     review = {
@@ -3944,9 +3946,8 @@ def batched_nodes() -> dict[str, BatchedNode]:
         for role in (CRITIC_ROLE, RECRITIC_ROLE)
     }
     lanes = {
-        lane.node_name: BatchedNode(package.lane_batches.size, lane_calls(package))
-        for name, package in PACKAGES.items()
-        if package.lane_batches
+        lane.node_name: BatchedNode(size, lane_calls(package_for(name)))
+        for name, size in target_batch_sizes().items()
         for lane in FrameworkNodes(name).lanes
     }
     return {**review, **lanes}
@@ -4011,7 +4012,7 @@ def instruction_digest(llm_nodes: Sequence[LlmAgent]) -> str:
     **The batch size of a node in batches is digested beside its
     instruction.** The size
     (:attr:`~katra.frameworks.FrameworkPackage.critic_batch_size`, or the
-    size of :attr:`~katra.frameworks.FrameworkPackage.lane_batches`) decides
+    size of :attr:`~katra.frameworks.FrameworkPackage.target_batches`) decides
     what each call of the node reads, so a change of a size moves the hash.
     """
     full_table = render_capabilities(CAPABILITIES.keys())

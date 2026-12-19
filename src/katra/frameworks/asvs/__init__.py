@@ -257,5 +257,5 @@ ASVS = FrameworkPackage(
     # A lane rules on each requirement of its chapter at most once (``id_rule``
     # composes the ID from the requirement key), so the chapter bounds the
     # output of a lane, whatever the size of the system.
-    lane_batches=None,
+    target_batches=None,
 )

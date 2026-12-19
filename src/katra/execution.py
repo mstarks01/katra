@@ -466,6 +466,11 @@ class GraphRun:
         would settle this*; the fan-in strips it once it has routed the proposal. A lane
         that wrote no key contributes nothing here rather than failing, because
         that absence is the fan-in's to refuse.
+
+        A lane in target batches emits the proposals that the join kept
+        (:func:`~katra.target_batches.joined_proposals`). Each proposal the
+        join dropped is a ``dropped_claims`` mark of the report's block, whose
+        ID :func:`~katra.target_batches.is_target_stray` reads.
         """
         return {
             lane.lane: self.final_state[lane.drafts_key]
@@ -482,7 +487,10 @@ class GraphRun:
         placeholder ``analyze.md`` names; ``prepared`` is the user turn every
         lane receives, as :attr:`prepared`. Together with the prompt files at
         the run's commit, they are the whole of a lane's request, so a lane that
-        wrote nothing at a place can be read against what it was shown. A key
+        wrote nothing at a place can be read against what it was shown. A lane
+        in target batches made one request for each target batch, and
+        :func:`~katra.target_batches.batch_requests` builds each of them from
+        the captured model and candidates. A key
         ``prepare`` did not write is absent rather than empty: a missing lead
         and an empty one are different facts.
         """

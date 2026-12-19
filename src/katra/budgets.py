@@ -106,7 +106,7 @@ def llm_calls_for(frameworks: Sequence[FrameworkSelection]) -> int:
 
 
 def _framework_calls(package: FrameworkPackage) -> int:
-    """The calls of one framework: each lane at its most batches
+    """The calls of one framework: each lane at its most target batches
     (:func:`~katra.frameworks.lane_calls`), its critic and its re-ask."""
     return len(package.lanes) * lane_calls(package) + _PER_FRAMEWORK_REVIEW_CALLS
 

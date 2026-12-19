@@ -2,8 +2,8 @@
 
 A critic node rules on one batch of drafts in each call
 (:meth:`~katra.critic_round.CriticRound.batches`), and a lane of a package
-with lane batches files claims on one batch of subjects in each call
-(:meth:`~katra.frameworks.LaneBatches.batches`). So the output of one call
+with target batches files claims on one target batch in each call
+(:meth:`~katra.frameworks.TargetBatches.batches`). So the output of one call
 does not grow with the system. The node stays one ADK ``LlmAgent``:
 its progress, its report row, its cost and its typed failures keep the name of
 the node. A model callback of the node makes the calls of the batches and gives
@@ -14,9 +14,9 @@ request is the request of the node, with the instruction rendered over the
 session state and the batch's own rendered keys, and the batch's own user turn.
 Each call goes through the model adapter of the node, so the retry loop, the
 finish-reason check, the share-of-cap warning and the schema re-ask apply to
-each call. The caller gives the places that the calls take
-(:func:`job_places`, :func:`one_place`). The first call that raises cancels
-the others, and its error is the node's error.
+each call. Each call takes one of the places of its job
+(:func:`job_places`). The first call that raises cancels the others, and its
+error is the node's error.
 
 :func:`one_answer` is the answer that ADK reads: the joined entries as its
 text, metered as all the calls together, by the rule that meters a schema
@@ -92,19 +92,27 @@ async def batch_answers(
 
 def job_places(context: Context) -> asyncio.Semaphore:
     """The places that the batch calls of one job share:
-    :func:`~katra.frameworks.widest_fan_out`, across the review nodes of all
-    its frameworks. The critics run after the lanes, so they send no more
-    calls at once than the lanes of the job do."""
+    :func:`~katra.frameworks.widest_fan_out`, across the lanes and the review
+    nodes of all its frameworks. A call of a lane with one target batch goes
+    through ADK and takes no place."""
     return _CALL_PLACES.setdefault(
         context.invocation_id, asyncio.Semaphore(widest_fan_out())
     )
 
 
-def one_place() -> asyncio.Semaphore:
-    """One place, for the batch calls of one lane: the lanes of a job run at
-    once, so a lane that sends one call at a time keeps the burst of the job
-    at one call for each lane."""
-    return asyncio.Semaphore(1)
+def silent_answer(responses: Sequence[LlmResponse]) -> LlmResponse | None:
+    """The node's answer with no text, metered as every call, where a call's
+    answer holds no text; else ``None``.
+
+    ADK writes no output key for an answer with no text, so a node whose
+    batch call wrote nothing fails as a node whose one call wrote nothing
+    does.
+    """
+    if all(answer_text(response.content).strip() for response in responses):
+        return None
+    answer = one_answer([], responses)
+    answer.content = types.Content(role="model", parts=[])
+    return answer
 
 
 def rulings_reader(output_schema: Any) -> AnswerReader:

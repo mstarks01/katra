@@ -119,7 +119,7 @@ def test_nothing_outside_the_prompt_seam_reads_a_candidate():
     """Candidates reach the agents and stop there.
 
     The importers of ``candidates`` are the seam that renders the prompt
-    (``graph``), the batch calls of a lane (``lane_batches``), which choose the
+    (``graph``), the target batch calls of a lane (``target_batches``), which choose the
     candidates that each call reads, the fan-in that regenerates the same candidates for the
     coverage account (``fan_in``), the accounting itself (``coverage``), the
     ranking of the questions a paused job asks (``early_questions``), which
@@ -134,7 +134,7 @@ def test_nothing_outside_the_prompt_seam_reads_a_candidate():
         f"{package}/early_questions.py",
         f"{package}/fan_in.py",
         f"{package}/graph.py",
-        f"{package}/lane_batches.py",
+        f"{package}/target_batches.py",
         f"{package}/frameworks/__init__.py",
         *(f"{package}/frameworks/{name}/rules.py" for name in PACKAGES),
     }

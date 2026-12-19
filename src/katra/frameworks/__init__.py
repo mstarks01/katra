@@ -74,12 +74,12 @@ __all__ = [
     "FrameworkPackageError",
     "FrameworkSchemas",
     "KnowledgeTables",
-    "LaneBatches",
     "NoRule",
     "PreconditionError",
     "PreconditionFacts",
     "PreconditionResult",
     "PredicateReader",
+    "TargetBatches",
     "ThreatCategory",
     "TypeCategories",
     "Unit",
@@ -93,6 +93,8 @@ __all__ = [
     "run_precondition",
     "schemas_for",
     "selectable_without_options",
+    "target_batch_sizes",
+    "target_batches",
     "unprojected_predicates",
     "validate_package",
     "widest_fan_out",
@@ -374,31 +376,31 @@ class ElementCategories:
 
 
 @dataclass(frozen=True)
-class LaneBatches:
-    """How one call of a lane reads a part of the system and not all of it.
+class TargetBatches:
+    """How a lane cuts its targets into target batches, one call for each.
 
-    ``subjects`` gives, for a model and a lane, the ID of each element and each
-    data flow that the lane rules on, in model order. ``size`` is the most
-    subjects that one call of the lane reads. A lane with at most ``size``
-    subjects makes one call, as a lane with no batches does (#2804).
+    ``targets`` gives, for a model and a lane, the ID of each element and each
+    data flow that the lane analyzes, in model order: the analysis targets
+    that each lane skill names. ``size`` is the most targets that one call of
+    the lane reads. A lane with at most ``size`` targets makes one call (#2804).
     """
 
     size: int
-    subjects: Callable[[SystemModel, str], tuple[str, ...]]
+    targets: Callable[[SystemModel, str], tuple[str, ...]]
 
     def batches(self, model: SystemModel, lane: str) -> list[tuple[str, ...]]:
-        """The subjects of ``lane`` in ``model``, in batches of ``size``."""
-        subjects = self.subjects(model, lane)
+        """The targets of ``lane`` in ``model``, in target batches of ``size``."""
+        targets = self.targets(model, lane)
         return [
-            subjects[start : start + self.size]
-            for start in range(0, len(subjects), self.size)
+            targets[start : start + self.size]
+            for start in range(0, len(targets), self.size)
         ]
 
     @property
     def most_calls(self) -> int:
         """The most calls of one lane: a model of
-        :data:`~katra.model_size.MAX_ELEMENTS` elements, in batches of ``size``.
-        The validity gate refuses a larger model before a lane runs."""
+        :data:`~katra.model_size.MAX_ELEMENTS` elements, in target batches of
+        ``size``. The validity gate refuses a larger model before a lane runs."""
         return -(-MAX_ELEMENTS // self.size)
 
 
@@ -506,16 +508,17 @@ class FrameworkPackage:
         ten. The share-of-cap
         warning of :meth:`~katra.retry.RetryPolicy.log_answer` shows when it
         must change.
-    ``lane_batches``
-        How each lane of this package cuts its subjects into batches, one call
-        for each batch (#2804), or ``None`` where the output of a lane does
-        not grow with the system. A package sets it where its lanes file
-        claims on each element. A lane of a package that files at most one
-        claim for each unit of a closed catalog sets ``None``, because the
-        catalog bounds its output. The size is the 75% share of the smallest
-        strong-tier output ceiling (65,536 x 0.75 = 49,152 tokens), divided
-        by the highest measured output for each subject, thinking included,
-        rounded down to a multiple of five.
+    ``target_batches``
+        How each lane of this package cuts its analysis targets into target
+        batches, one call for each target batch (#2804), or ``None`` where the
+        output of a lane does not grow with the system. A package sets it
+        where its lanes file claims on each element. A package whose lanes
+        file at most one claim for each unit of a closed catalog sets
+        ``None``, because the catalog bounds the output of a lane. The size
+        is the 75% share of the smallest strong-tier output ceiling
+        (65,536 x 0.75 = 49,152 tokens), divided by the highest measured
+        output for each target, thinking included, rounded down to a
+        multiple of five. :func:`_target_batches` reads it.
     """
 
     name: FrameworkName
@@ -536,7 +539,7 @@ class FrameworkPackage:
     control_unit_of: Callable[[Claim], str]
     element_categories: ElementCategories | None
     critic_batch_size: int
-    lane_batches: LaneBatches | None
+    target_batches: TargetBatches | None
 
     def __post_init__(self) -> None:
         if issues := _unit_issues(self):
@@ -554,10 +557,10 @@ class FrameworkPackage:
                 f"framework package {self.name!r} sets a critic batch size of"
                 f" {self.critic_batch_size}; a batch holds one draft or more"
             )
-        if self.lane_batches and self.lane_batches.size < 1:
+        if self.target_batches and self.target_batches.size < 1:
             raise FrameworkPackageError(
-                f"framework package {self.name!r} sets a lane batch size of"
-                f" {self.lane_batches.size}; a batch holds one subject or more"
+                f"framework package {self.name!r} sets a target batch size of"
+                f" {self.target_batches.size}; a batch holds one target or more"
             )
 
     def rules_for(self, lane: str) -> tuple[Rule, ...]:
@@ -885,9 +888,39 @@ def reads_capabilities(selection: Iterable[FrameworkName]) -> bool:
     return any(PACKAGES[name].record.capability_keys() for name in selection)
 
 
+def _target_batches(package: FrameworkPackage) -> TargetBatches | None:
+    """The target batches of ``package``, or ``None`` where it has none.
+
+    The one reader of :attr:`FrameworkPackage.target_batches`: each other site
+    asks :func:`lane_calls`, :func:`target_batches` or
+    :func:`target_batch_sizes`.
+    """
+    return package.target_batches
+
+
 def lane_calls(package: FrameworkPackage) -> int:
     """The most calls that one lane of ``package`` makes in one job."""
-    return package.lane_batches.most_calls if package.lane_batches else 1
+    batches = _target_batches(package)
+    return batches.most_calls if batches else 1
+
+
+def target_batches(
+    package: FrameworkPackage, model: SystemModel, lane: str
+) -> list[tuple[str, ...]]:
+    """The target batches of ``lane`` in ``model``, or none where ``package``
+    cuts no lane."""
+    batches = _target_batches(package)
+    return batches.batches(model, lane) if batches else []
+
+
+def target_batch_sizes() -> dict[FrameworkName, int]:
+    """The target batch size of each package in :data:`PACKAGES` that cuts its
+    lanes."""
+    return {
+        name: batches.size
+        for name, package in PACKAGES.items()
+        if (batches := _target_batches(package))
+    }
 
 
 def widest_fan_out() -> int:

@@ -12,7 +12,12 @@ cap, and :func:`~evals.harness.consent.hold` runs before each call.
 :func:`~katra.graph.analyze_instruction`, and
 :func:`~katra.node_requests.node_request` templates it over the
 captured state keys and builds the user turn from ``prepare``'s captured
-output, the way ADK does for the node. The answer parses under the package's own proposal schema.
+output, the way ADK does for the node. A lane in target batches sends one
+request for each target batch, which
+:func:`~katra.target_batches.batch_requests` builds from the captured model
+and candidates, as the graph's lane callback does, and the answers join as
+:func:`~katra.target_batches.joined_proposals` joins them. The answer parses
+under the package's own proposal schema.
 ``tests/test_evals_lane_replay.py`` holds the rebuilt request against the one a
 real graph run sent.
 
@@ -83,10 +88,12 @@ from evals.harness.reference import (
 )
 from evals.harness.run_record import Selections, loaded, run_record_for
 from evals.reference_facts import load_facts, signed_proposal
+from katra.candidates import CandidateSet
 from katra.claims import FrameworkName, ProposalBatch
+from katra.critic_round import claims_of, rendered_request
 from katra.deployment import Deployment
 from katra.execution import GraphRun, seed_state
-from katra.frameworks import PACKAGES, package_for, schemas_for
+from katra.frameworks import PACKAGES, lane_calls, package_for, schemas_for
 from katra.graph import (
     STATE_ASSERTION_PROPOSAL,
     STATE_EVIDENCE_CATALOG,
@@ -107,7 +114,8 @@ from katra.node_requests import node_request
 from katra.offline import LiveInferenceRefused
 from katra.prompts import lane_closing
 from katra.report import NodeRun
-from katra.system_model import ELEMENT_GROUPS
+from katra.system_model import ELEMENT_GROUPS, SystemModel
+from katra.target_batches import batch_requests, joined_proposals
 
 #: What ``--prepare-today`` hands ``prepare`` as the catalog: none, which is a
 #: job with ``KATRA_ASSERTIONS`` off, or the case's signed facts.
@@ -269,6 +277,67 @@ async def compose(
     )
 
 
+async def compose_batches(
+    material: dict[str, Any],
+    framework: FrameworkName,
+    lane_name: str,
+    package_loader: MarkdownLoader,
+    prompt_loader: MarkdownLoader,
+) -> tuple[list[tuple[str, ...]], list[tuple[str, types.Content]]]:
+    """The target batches of one lane and the request of each, rebuilt, or
+    neither where the lane made one call.
+
+    The batches come from the captured model and the captured candidates,
+    through :func:`~katra.target_batches.batch_requests`, the function the
+    graph's lane callback calls.
+    """
+    package = package_for(framework)
+    if lane_calls(package) == 1:
+        return [], []
+    lane = lane_of(framework, lane_name)
+    artifacts = captured_lane(material, framework, lane_name)
+    _, turn = await compose(
+        material, framework, lane_name, package_loader, prompt_loader
+    )
+    batches, requests = batch_requests(
+        package,
+        captured_model(material),
+        lane_name,
+        lane.key("candidates"),
+        CandidateSet.model_validate_json(unfence(artifacts["candidates"])),
+        turn,
+        lane_closing(package_loader, framework),
+    )
+    state = {**material["shared"], **lane.state(artifacts)}
+    template = analyze_instruction(package_loader, prompt_loader, package, lane)
+    return batches, [
+        await rendered_request(template, state, request) for request in requests
+    ]
+
+
+def captured_model(material: Mapping[str, Any]) -> SystemModel:
+    """The elements of the System Model that a case's lanes read, from the
+    captured shared ``system_model``, or a refusal.
+
+    The lanes read the model without each element's quote, and a capability
+    the model states from a field carries no quote either, so only the
+    element groups are read. The targets of a lane are elements.
+    """
+    shared = material.get("shared")
+    text = shared.get(STATE_SYSTEM_MODEL) if isinstance(shared, Mapping) else None
+    if not isinstance(text, str):
+        raise EvalRunError(f"the capture holds no shared {STATE_SYSTEM_MODEL} text")
+    try:
+        captured = json.loads(unfence(text))
+        return SystemModel.model_validate(
+            {group: captured.get(group) or [] for group in ELEMENT_GROUPS}
+        )
+    except (json.JSONDecodeError, AttributeError, ValidationError) as error:
+        raise EvalRunError(
+            f"the captured system model holds no elements a lane read: {error}"
+        ) from error
+
+
 def fresh_leads(
     material: dict[str, Any],
     case: GoldenCase,
@@ -391,13 +460,31 @@ async def replay(
     prompt_loader: MarkdownLoader,
     appended: str | None,
 ) -> BaseModel:
-    """One lane's request sent again, with ``appended`` as a last user part."""
-    instruction, turn = await compose(
+    """One lane's request sent again, with ``appended`` as a last user part.
+
+    A lane in target batches sends the request of each target batch, each
+    with ``appended``, and the answers join in batch order.
+    """
+    batches, requests = await compose_batches(
         material, framework, lane_name, package_loader, prompt_loader
     )
-    if appended is not None:
-        turn.parts = [*(turn.parts or []), types.Part(text=appended)]
-    return parse(await call(instruction, turn), framework)
+    if not requests:
+        requests = [
+            await compose(material, framework, lane_name, package_loader, prompt_loader)
+        ]
+    raws = []
+    for instruction, turn in requests:
+        if appended is not None:
+            turn.parts = [*(turn.parts or []), types.Part(text=appended)]
+        raws.append(await call(instruction, turn))
+    if not batches:
+        (raw,) = raws
+        return parse(raw, framework)
+    for raw in raws:
+        parse(raw, framework)
+    answers = [claims_of(json.loads(raw)) for raw in raws]
+    kept, _ = joined_proposals(framework, lane_name, batches, answers)
+    return parse(json.dumps({"claims": kept}), framework)
 
 
 #: The shape of a case or lane name in a ``--plan`` line.

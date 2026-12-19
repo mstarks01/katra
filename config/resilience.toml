@@ -54,7 +54,10 @@ timeout_ms = 300000
 # The per-call knobs cannot substitute for it, and the arithmetic is why:
 # timeout_ms bounds one request at 300 s, attempts allows 3 of them per node,
 # and the graph's longest path runs five LLM stages in series (extract, repair,
-# the category-agent fan-out, critic, recritic). 300 s x 3 x 5 is 75 minutes, with
+# the lane fan-out, critic, recritic). The calls inside a stage, such as the
+# target batches of a lane and the batches of a critic, run in parallel within
+# the places of the job, so a stage that waits for a place takes longer.
+# 300 s x 3 x 5 is 75 minutes, with
 # every individual bound respected the whole way. That is the point rather
 # than a detail: the product moves whenever any factor does, and only a deadline
 # states the answer directly. A product of numbers nobody chose is not a bound.
@@ -217,8 +220,11 @@ max_jobs_per_window = 30
 #
 # 20,000,000 is roughly what the byte cap allows a caller to spend at this
 # ceiling and this rate: 102,400 bytes of prose renders to about 51,200
-# tokens, a job naming every carried framework makes 29 LLM calls of it beside
-# about 1,000,000 bytes of instruction, and a completed job settles to what it
+# tokens, a job naming every carried framework reserves 161 LLM calls of it
+# (each STRIDE lane at its most target batches, each critic and re-ask at its
+# most batches; `katra.budgets.widest_llm_calls`) beside about 6,300,000
+# bytes of instruction, counted once for each of those calls
+# (`PromptBounds.instruction_bytes`), and a completed job settles to what it
 # measured, which for prose is about a fifth of that. Size it against YOUR
 # provider quota and the framework selections you offer, not against this
 # number.

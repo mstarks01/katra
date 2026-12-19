@@ -53,7 +53,7 @@ class TestTheEstimate:
         """Held against the built graph, not a number: the count has one call
         for each LLM node of the widest job, the ``assert`` node included,
         and its most calls for each node in batches: each critic node, each
-        re-ask node and each lane of a package with lane batches."""
+        re-ask node and each lane of a package with target batches."""
         from katra.graph import batched_nodes
         from tests.factories import scripted_pipeline
 
