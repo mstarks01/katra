@@ -2939,6 +2939,19 @@ def _shows_a_code_point(node: ast.AST) -> bool:
 
 #: Each rule a docstring calls "the one reader" of, by the rule's name.
 ONE_READERS: dict[str, _OneReader] = {
+    "the model-keyed temperature rules": _OneReader(
+        lambda node: (
+            _calls(node, "openai_reasoning_model")
+            or _loads(node, "TEMPERATURE_REMOVED_FROM")
+        ),
+        ("src/katra/model_gate.py", "temperature_rule"),
+        {
+            ("src/katra/binding.py", "_check_temperature_unset"): (
+                "the message names the floor, and the rule decides the refusal"
+            ),
+        },
+        "src/",
+    ),
     "the count of drafts in one critic call (#2804)": _OneReader(
         lambda node: _loads_attribute(node, "critic_batch_size"),
         ("src/katra/critic_round.py", "batches"),

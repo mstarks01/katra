@@ -17,23 +17,28 @@ import os
 import re
 import sys
 from pathlib import Path
-from typing import ClassVar
+from typing import ClassVar, get_args
 
 import pytest
 
-from katra.binding import fit_output_caps
+from katra.binding import _check_supported, check_temperature, fit_output_caps
 from katra.conformance import REFERENCE_MODELS
 from katra.model_gate import (
+    _PROBES,
     ModelGateError,
+    ProbedParam,
+    SamplingRefused,
     assert_kwarg_supported,
     check_supported,
     emulates_structured_output,
     input_ceiling,
+    models_without,
     native_structured_output,
-    no_thinking_models,
     output_ceiling,
-    takes_thinking,
+    takes_param,
+    tool_models,
 )
+from katra.sampling import TierSampling
 from katra.vendors import VENDOR_NAMES, VENDORS, vendor_for
 
 GEMINI = "gemini-2.5-pro"
@@ -199,8 +204,9 @@ class TestReasoningReachesEveryVendor:
         gate("vertex", GEMINI, temperature=0.0, reasoning_effort="none")
 
 
-class TestTakesThinking:
-    """The one reader of whether a model takes a thinking level at all."""
+class TestTakesParam:
+    """The one reader of whether a model takes a sampling param at a value
+    that it does not fix."""
 
     @pytest.mark.parametrize(
         ("vendor", "model"),
@@ -210,18 +216,18 @@ class TestTakesThinking:
             ("openai", "gpt-5.6-terra"),
         ],
     )
-    def test_a_reasoning_model_takes_one(self, vendor, model):
-        assert takes_thinking(vendor_for(vendor), model)
+    def test_a_reasoning_model_takes_a_thinking_level(self, vendor, model):
+        assert takes_param(vendor_for(vendor), model, "thinking")
 
     @pytest.mark.parametrize(
         ("vendor", "model"),
         [("openai", "gpt-4o"), ("openrouter", "openai/gpt-4o-2024-08-06")],
     )
-    def test_a_model_that_refuses_the_parameter_takes_none(self, vendor, model):
-        assert not takes_thinking(vendor_for(vendor), model)
+    def test_a_model_that_refuses_the_level_takes_none(self, vendor, model):
+        assert not takes_param(vendor_for(vendor), model, "thinking")
 
     @pytest.mark.parametrize("model", ["gpt-4o", "gpt-5.6-terra"])
-    def test_it_agrees_with_the_build_check(self, model):
+    def test_the_thinking_answer_agrees_with_the_build_check(self, model):
         """The page offers the levels by this answer and the build refuses by
         the parameter check, so the two must give one answer."""
         vendor = vendor_for("openai")
@@ -230,7 +236,83 @@ class TestTakesThinking:
             refused = False
         except ModelGateError:
             refused = True
-        assert takes_thinking(vendor, model) is not refused
+        assert takes_param(vendor, model, "thinking") is not refused
+
+    @pytest.mark.parametrize(
+        ("vendor", "model", "param"),
+        [
+            ("openai", "gpt-4o", "temperature"),
+            ("openai", "gpt-4o", "top_p"),
+            ("openai", "gpt-4o", "seed"),
+            ("vertex", GEMINI, "seed"),
+            ("anthropic", ANTHROPIC_CLAUDE, "temperature"),
+        ],
+    )
+    def test_a_model_takes_a_param_that_its_provider_sends(self, vendor, model, param):
+        assert takes_param(vendor_for(vendor), model, param)
+
+    @pytest.mark.parametrize(
+        ("vendor", "model", "param"),
+        [
+            ("anthropic", ANTHROPIC_CLAUDE, "seed"),
+            ("vertex", VERTEX_CLAUDE, "seed"),
+            ("anthropic", "claude-opus-4-7", "temperature"),
+            ("anthropic", "claude-opus-4-7", "top_p"),
+        ],
+    )
+    def test_a_model_takes_no_param_that_its_provider_refuses(
+        self, vendor, model, param
+    ):
+        assert not takes_param(vendor_for(vendor), model, param)
+
+    def test_a_model_that_fixes_its_temperature_takes_none(self):
+        """An OpenAI reasoning model serves only a temperature of 1, so the
+        page does not offer the field."""
+        assert not takes_param(vendor_for("openai"), "gpt-5.6-terra", "temperature")
+
+    def test_the_model_keyed_rule_covers_a_claude_the_map_does_not_know(self):
+        assert not takes_param(
+            vendor_for("anthropic"), "claude-opus-9-9", "temperature"
+        )
+
+    @pytest.mark.parametrize("param", ["temperature", "top_p", "seed", "thinking"])
+    def test_a_model_the_map_does_not_know_takes_each_param(self, param):
+        """The library answers an unknown model from its provider's base
+        config, so the page shows the field and the build stays the final
+        check."""
+        assert takes_param(vendor_for("openai"), "an-unlisted-model", param)
+
+
+def _build_refuses(vendor_name: str, model: str, param: ProbedParam) -> bool:
+    """Whether the build checks refuse a tier that sets only ``param``, at the
+    value that :func:`takes_param` asks about."""
+    vendor = vendor_for(vendor_name)
+    if param == "thinking":
+        try:
+            check_supported(vendor, model, {"reasoning_effort": "low"}, source="t")
+        except ModelGateError:
+            return True
+        return False
+    sampling = TierSampling.model_validate({param: _PROBES[param]})
+    try:
+        check_temperature(model, sampling.temperature, "base", "the test")
+        _check_supported(vendor, model, sampling, "base")
+    except SamplingRefused:
+        return True
+    return False
+
+
+@pytest.mark.parametrize("name", VENDOR_NAMES)
+def test_the_page_lists_agree_with_the_build_over_the_suggested_models(name):
+    """The Settings page hides a field by :func:`models_without`, and the
+    build refuses by its own checks. Over every suggested model, a model is
+    in the list exactly where the build refuses a tier that sets the param."""
+    for param in get_args(ProbedParam):
+        without = set(models_without(name, param))
+        refused = {
+            model for model in tool_models(name) if _build_refuses(name, model, param)
+        }
+        assert without == refused, (name, param, without ^ refused)
 
 
 class TestKwargAssertion:
@@ -800,10 +882,11 @@ class TestTheBedrockFormRuleAgainstThePinnedMap:
 
 def test_the_settings_lists_print_nothing(capsys):
     """litellm prints a provider list for each OpenRouter model that its
-    thinking check cannot route, and the Settings page asks that check of
+    parameter check cannot route, and the Settings page asks that check of
     each listed model. The cache is cleared, so the check runs here."""
-    no_thinking_models.cache_clear()
+    models_without.cache_clear()
     for name in VENDOR_NAMES:
-        no_thinking_models(name)
+        for param in get_args(ProbedParam):
+            models_without(name, param)
 
     assert capsys.readouterr().out == ""
