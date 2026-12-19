@@ -782,7 +782,7 @@ function connectionTest(vendor) {
     result.setAttribute("data-result", answer.result);
     button.disabled = false;
   });
-  return h("div", { class: "vendor-card-foot" }, button, h("span", { class: "help" }, "Uses the saved settings. It runs no model."), result);
+  return h("div", { class: "vendor-card-foot" }, button, h("span", { class: "help" }, "The test uses the saved settings and runs no model."), result);
 }
 
 function iamRow(setup, section) {
@@ -798,10 +798,10 @@ function iamRow(setup, section) {
   const element = h(
     "div",
     { class: "setting" },
-    h("div", {}, h("span", { class: "setting-name" }, "Sign-in"), h("span", { class: "help" }, setup.note)),
+    h("div", {}, h("span", { class: "setting-name" }, "Credentials"), h("span", { class: "help" }, setup.note)),
     h("div", { class: "command" }, h("code", {}, setup.command), copy),
   );
-  searchable.push({ element, text: `${vendorName(setup.vendor)} ${setup.vendor} sign-in login`.toLowerCase(), section, details: null });
+  searchable.push({ element, text: `${vendorName(setup.vendor)} ${setup.vendor} credentials sign-in login`.toLowerCase(), section, details: null });
   return element;
 }
 
@@ -965,7 +965,7 @@ function newInstallNote() {
     "div",
     { id: "new-install", class: "saved" },
     h("b", {}, "Choose the models of this install. "),
-    "Choose a vendor and a model for each tier. In the card of each vendor below the tiers, give the key or the sign-in of the vendor. Then click Check and save. After the save, click Test connection to check the key with the vendor.",
+    "Choose a vendor and a model for each tier. In the card of each vendor below the tiers, give the credentials of the vendor. Then click Check and save. After the save, click Test connection to check the credentials with the vendor.",
   );
 }
 

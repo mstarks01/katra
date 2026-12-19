@@ -319,9 +319,10 @@ the error of the build:
   config selects no vendor, and the loader raises `NoVendorSelected`. Each
   work page sends an administrator to `/settings#models`, the tier rows of
   the Models and vendors section. A note at the top of that section gives
-  the steps: choose a vendor and a model for each tier, give the key or the
-  sign-in of each vendor in its card below the tiers, then click **Check and
-  save**. After the save, **Test connection** checks the key with the vendor.
+  the steps: choose a vendor and a model for each tier, give the credentials
+  of each vendor in its card below the tiers, then click **Check and
+  save**. After the save, **Test connection** checks the credentials with
+  the vendor.
 - **A failure.** Any other error of the build, such as a broken tier config,
   a missing credential or an unsupported sampling parameter. The app still
   starts, but serves a **diagnostic page instead of the form**.
@@ -1356,9 +1357,10 @@ and the parts of each section, and each setting names its part.
   node override". The rows of a card drop the vendor name from their labels,
   such as "Project" for the Vertex AI project. The search, the save bar and
   each error keep the full label, such as "Vertex AI project". A vendor in
-  the `iam` mode shows its login command in a "Sign-in" row, with a Copy
-  button. The foot of each card has a "Test connection" button. Below the
-  cards, the closed panel "Advanced: node overrides" holds review
+  the `iam` mode shows its login command in a "Credentials" row, with a
+  Copy button. The foot of each card has a "Test connection" button, and
+  its help line says "The test uses the saved settings and runs no model."
+  Below the cards, the closed panel "Advanced: node overrides" holds review
   independence and the model of each LLM node. Its summary says how many
   nodes have an override, and the review independence.
 - **Test connection** sends one request to the vendor, and one request for
