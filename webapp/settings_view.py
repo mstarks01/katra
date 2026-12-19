@@ -75,7 +75,12 @@ from katra.deployment import (
     config_path,
 )
 from katra.errors import ConfigError
-from katra.model_gate import image_models, no_thinking_models, tool_models
+from katra.model_gate import (
+    ProbedParam,
+    image_models,
+    models_without,
+    tool_models,
+)
 from katra.model_tiers import (
     LLM_NODES,
     READ_IMAGE_NODE,
@@ -87,6 +92,7 @@ from katra.model_tiers import (
     charges_env_var_for,
     credentials_env_var_for,
     framework_of_lane_key,
+    is_override_key,
     load_model_tiers,
     setting_node,
     tier_key,
@@ -99,7 +105,9 @@ from katra.objects import OBJECT_ROOT_VAR, OBJECT_STORE_VAR, object_reads
 from katra.sampling import (
     OFFERED_PARAMS,
     OVERRIDE_PARAMS,
+    SamplingConfig,
     SamplingParam,
+    load_sampling,
     read_override,
     value_schema,
 )
@@ -363,13 +371,16 @@ def settings_view(
         "access_unavailable": ACCESS_WORDS["not_available"].message,
         "vendor_rows": [tier_setting_key(tier, "vendor") for tier in TIER_NAMES],
         "lane_vendors": _lane_vendors(files),
-        "nodes": _node_panel(tier_path, tiers),
+        "nodes": _node_panel(tier_path, tiers, _sampling_config(files, merged)),
         "models": {vendor: list(tool_models(vendor)) for vendor in VENDOR_NAMES},
         "image_models": _image_models(tiers),
         "image_node": READ_IMAGE_NODE,
         "review_independence_row": REVIEW_INDEPENDENCE_KEY,
-        "no_thinking": {
-            vendor: list(no_thinking_models(vendor)) for vendor in VENDOR_NAMES
+        "models_without": {
+            param: {
+                vendor: list(models_without(vendor, param)) for vendor in VENDOR_NAMES
+            }
+            for param in get_args(ProbedParam)
         },
     }
 
@@ -570,8 +581,9 @@ def _controls() -> dict[str, Mapping[str, object]]:
     choice in place of free text. A store row takes no input, so it gets no
     entry.
     ``multiple`` marks a list of names separated by commas. A tier's model row
-    carries the key of its vendor row, and a tier's thinking row its tier and
-    the keys of both, so the page parses no key."""
+    carries the key of its vendor row, and a tier's row of a param that a
+    model may not take its tier and the keys of both
+    (:func:`_tier_keys`), so the page parses no key."""
     vendor_keys = [
         *(tier_setting_key(tier, "vendor") for tier in TIER_NAMES),
         *(node_setting_key(node, "vendor") for node in VARIABLE_OVERRIDE_NODES),
@@ -610,6 +622,11 @@ def _controls() -> dict[str, Mapping[str, object]]:
         if setting.variable in _FLAG_DEFAULTS
     }
     vendor_names = _vendor_names()
+    tier_keys = {
+        sampling_key(tier, param): _tier_keys(tier, param)
+        for tier in TIER_NAMES
+        for param in get_args(ProbedParam)
+    }
     return {
         BRAND_NAME_KEY: {"trims": True, "max_chars": MAX_NAME_CHARS},
         **numeric,
@@ -634,7 +651,7 @@ def _controls() -> dict[str, Mapping[str, object]]:
         },
         **{
             sampling_key(tier, param): _sampling_control(param)
-            | (_thinking_keys(tier) if param == "thinking" else {})
+            | tier_keys.get(sampling_key(tier, param), {})
             for tier in TIER_NAMES
             for param in OFFERED_PARAMS
         },
@@ -646,10 +663,14 @@ def _vendor_names() -> dict[VendorName, str]:
     return {vendor: VENDORS[vendor].display_name for vendor in VENDOR_NAMES}
 
 
-def _thinking_keys(tier: TierName) -> dict[str, str]:
-    """What a tier's thinking row carries beyond its choice: its tier and the
+def _tier_keys(tier: TierName, param: ProbedParam) -> dict[str, str]:
+    """What a tier's row of a param of :data:`~katra.model_gate.ProbedParam`
+    carries beyond its control: the param, the words of its grid line, its
+    tier, and the
     keys of the tier's vendor row and model row, so the page parses no key."""
     return {
+        "param": param,
+        "param_words": SETTINGS[sampling_key(tier, param)].line.lower(),
         "tier": tier,
         "tier_vendor_key": tier_setting_key(tier, "vendor"),
         "tier_model_key": tier_setting_key(tier, "model"),
@@ -772,12 +793,30 @@ def _image_models(tiers: ModelTierConfig | ConfigError) -> dict[str, list[str]]:
     }
 
 
+def _sampling_config(files: _Files, merged: Mapping[str, str]) -> SamplingConfig | None:
+    """The sampling config, read from the settings in ``merged`` by the loader
+    of the startup, or ``None`` where the loader refuses its path or the
+    file."""
+    try:
+        path, _ = files.lookup("sampling", ())
+        return load_sampling(path, merged)
+    except ConfigError:
+        return None
+
+
 def _node_panel(
-    path: Path | None, tiers: ModelTierConfig | ConfigError
+    path: Path | None,
+    tiers: ModelTierConfig | ConfigError,
+    sampling: SamplingConfig | None,
 ) -> dict[str, Any]:
     """The model tier file (``file``), the refusal of the loader, and one row
     for each LLM node (:func:`_node_row`), then one row for each lane
     override of ``tiers``, after the ``analyze`` node of its framework.
+    Each row names its tier (``tier``), and says whether an override on it
+    uses the sampling of that tier (``tier_sampling``): it does unless the
+    sampling file gives the node a block of its own
+    (:meth:`~katra.sampling.SamplingConfig.tier_block_of`). Where the loader
+    refuses the sampling file, each row says yes.
 
     Where the loader refuses the file or its path, the data holds the refusal
     and no lane row, and ``file`` is ``None`` where the file does not parse
@@ -794,17 +833,36 @@ def _node_panel(
                 lanes.setdefault(tier_key("analyze", framework), []).append(
                     {"node": node, "lane": selection.model_dump()}
                 )
+    rows = []
+    for node in LLM_NODES:
+        row = _node_row(node)
+        rows.append(row | _tier_sampling(node, sampling))
+        rows.extend(
+            lane | {"tier": row["tier"]} | _tier_sampling(lane["node"], sampling)
+            for lane in lanes.get(node, ())
+        )
     return {
         "file": None if path is None else str(path),
         "refusal": refusal,
-        "rows": [
-            row for node in LLM_NODES for row in (_node_row(node), *lanes.get(node, ()))
-        ],
+        "rows": rows,
     }
 
 
+def _tier_sampling(node: str, sampling: SamplingConfig | None) -> dict[str, bool]:
+    """Whether ``node`` runs with its tier's sampling where it runs on an
+    override. A re-ask runs on the binding of its critic, so it reads the
+    block of its critic."""
+    binding = setting_node(node)
+    own = (
+        sampling is not None
+        and is_override_key(binding)
+        and sampling.tier_block_of(binding) is None
+    )
+    return {"tier_sampling": not own}
+
+
 def _node_row(node: str) -> dict[str, Any]:
-    """The row of one LLM node: the label and the row keys of its tier, the
+    """The row of one LLM node: the name, the label and the row keys of its tier, the
     row keys of its override, and the node whose setting a re-ask follows. A
     re-ask has no override rows: it follows its critic."""
     tier = tier_of_node(node)
@@ -818,6 +876,7 @@ def _node_row(node: str) -> dict[str, Any]:
         "vendor_key": node_setting_key(node, "vendor") if own else None,
         "model_key": node_setting_key(node, "model") if own else None,
         "follows": None if follows == node else follows,
+        "tier": tier,
     }
 
 

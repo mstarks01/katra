@@ -182,7 +182,7 @@ function textControl(row) {
     return value === "" ? null : value;
   };
   input.addEventListener("input", () => change(row, typed()));
-  // A model decides what its tier's thinking row offers, so a finished edit
+  // A model decides which sampling fields its tier shows, so a finished edit
   // draws the page again: at once on Enter, after the focus moves on Tab, and
   // after the release of a pointer that moved the focus, so that the draw keeps
   // the focused control and the click lands on the control that it pressed.
@@ -306,26 +306,75 @@ function flagSwitch(row) {
   return switchControl(`name-${idOf(row.key)}`, pending(row) === "true", (on) => change(row, String(on)), !editable(row));
 }
 
-// The vendor and the model of the tier whose thinking row this is, with the
-// unsaved changes applied, or null for another row. The server states the
-// row's tier and the keys of that tier's vendor row and model row.
-function thinkingModel(row) {
+// The vendor and the model of the tier of a sampling row whose param a model
+// may not take, with the unsaved changes applied, or null for another row.
+// The server states the row's param, its tier and the keys of that tier's
+// vendor row and model row (`_tier_keys` in webapp/settings_view.py).
+function tierModel(row) {
   if (!row.tier) return null;
   const vendor = rowOf(row.tier_vendor_key);
   const model = rowOf(row.tier_model_key);
   return vendor && model ? { vendor: pending(vendor), model: pending(model) } : null;
 }
 
-// Whether a suggested model takes no thinking level; the server's
-// `model_gate.takes_thinking` decides each listed model.
+// Whether a suggested model does not take `param`; the server's
+// `model_gate.takes_param` decides each listed model (`models_without`).
+function refuses(param, { vendor, model }) {
+  const lists = SETTINGS.models_without[param];
+  return Boolean(vendor) && Object.hasOwn(lists, vendor) && lists[vendor].includes(model);
+}
+
+// Whether the tier's model takes no thinking level.
 function takesNoLevel(row) {
-  const chosen = thinkingModel(row);
-  if (!chosen || !chosen.vendor || !Object.hasOwn(SETTINGS.no_thinking, chosen.vendor)) return false;
-  return SETTINGS.no_thinking[chosen.vendor].includes(chosen.model);
+  const chosen = tierModel(row);
+  return row.param === "thinking" && Boolean(chosen) && refuses("thinking", chosen);
+}
+
+// The models that use a tier's sampling, with the unsaved changes applied:
+// the tier's model, then the model of each override on the tier that has no
+// sampling block of its own (`tier_sampling`). A re-ask follows its critic.
+function samplingUsers(row) {
+  const overrides = SETTINGS.nodes.rows.filter((node) =>
+    node.tier === row.tier && node.tier_sampling && !node.follows && (node.lane || runsOnOverride(node)));
+  return [{ node: null, ...tierModel(row) }, ...overrides.map((node) => ({ node: node.node, ...runsOn(node) }))];
+}
+
+// The first model that uses the tier's sampling and does not take the row's
+// param, or null. A model that the list does not hold shows the field: the
+// page cannot say what it takes, and the check of the save stays the final
+// check. The thinking row follows the tier's model alone (`takesNoLevel`).
+function samplingRefuser(row) {
+  if (!row.param || row.param === "thinking" || !tierModel(row)) return null;
+  return samplingUsers(row).find((user) => refuses(row.param, user)) ?? null;
+}
+
+// The words that name the model that takes no `param_words`, without the stop.
+const refuserWords = (row, user) => (user.node == null
+  ? `This model takes no ${row.param_words}`
+  : ["The model of ", h("code", {}, user.node), ` takes no ${row.param_words}`]);
+
+// A value that a model which uses the tier's sampling does not take: the
+// field stays with an error until the value goes. Clear shows where the page
+// can remove the value. A model that takes one value alone does not take the
+// param, so the error does not say that the save refuses the value.
+function heldValueError(row) {
+  const user = samplingRefuser(row);
+  if (!user || pending(row) == null) return null;
+  const clearable = editable(row) && (changes.has(row.key) || row.source === "page");
+  const fix = clearable ? " Clear the value, or choose a model that takes it." : " Remove the value at its source, or choose a model that takes it.";
+  const error = h("p", { class: "problem", role: "alert" }, refuserWords(row, user), ".", fix);
+  if (!clearable) return error;
+  const clear = h("button", { type: "button", class: "link-button", id: `clear-${idOf(row.key)}`, "aria-label": `Clear: ${row.label}` }, "Clear");
+  clear.addEventListener("click", () => {
+    invalidNumbers.delete(row.key);
+    changeAndDraw(row, null);
+    (document.getElementById(`undo-${idOf(row.key)}`) ?? document.getElementById(`field-${idOf(row.tier_model_key)}`))?.focus();
+  });
+  return h("div", {}, error, clear);
 }
 
 function noLevelControl(row) {
-  const said = hint("This model takes no thinking level.");
+  const said = hint(`This model takes no ${row.param_words}.`);
   if (pending(row) == null) return said;
   const remove = h("button", { type: "button", class: "link-button", id: `remove-level-${idOf(row.key)}` }, "Remove the level");
   // The removal of an unsaved level leaves no Undo, so the focus then goes
@@ -339,7 +388,7 @@ function noLevelControl(row) {
 
 // A model that the list does not hold: the save checks whether it takes a level.
 function thinkingNote(row) {
-  const chosen = thinkingModel(row);
+  const chosen = row.param === "thinking" ? tierModel(row) : null;
   if (!chosen || !chosen.vendor || !chosen.model) return null;
   const known = Object.hasOwn(SETTINGS.models, chosen.vendor) ? SETTINGS.models[chosen.vendor] : [];
   return known.includes(chosen.model) ? null : hint("The save checks whether this model takes a thinking level.");
@@ -440,6 +489,8 @@ function control(row) {
   if (row.source === "process" && row.mark === "changes") return lockedControl(row);
   if (!editable(row)) return row.value == null ? h("span", { class: "not-set" }, NOT_SET) : h(row.labels ? "span" : "code", {}, optionText(row, row.value));
   if (takesNoLevel(row)) return noLevelControl(row);
+  const refuser = samplingRefuser(row);
+  if (refuser && pending(row) == null) return hint(refuserWords(row, refuser), ".");
   if (row.options) return choiceControl(row);
   if (row.numeric) return numberControl(row);
   return textControl(row);
@@ -527,6 +578,7 @@ function notes(row, shared = null) {
   return [
     rowErrors.has(row.key) ? h("p", { class: "problem", role: "alert" }, rowErrors.get(row.key).map((line) => h("span", { class: "problem-line" }, line))) : null,
     retype.has(row.key) ? h("p", { class: "problem" }, `Type the key again. ${brandName()} does not keep a typed key while you log in again.`) : null,
+    heldValueError(row),
     modelNote(row),
     thinkingNote(row),
     row.note && row.note !== shared ? hint(row.note) : null,

@@ -99,7 +99,9 @@ from katra.ladder import RUNG_KWARGS, Ladder, Rung, rungs_for, would_send
 # is what pins the model-cost map to the installed copy. See
 # :func:`katra.model_gate._import_litellm_hermetically`.
 from katra.model_gate import (
+    REASONING_TEMPERATURE,
     SCHEMA_RULES,
+    TEMPERATURE_REMOVED_FROM,
     ModelGateError,
     SamplingRefused,
     assert_kwarg_supported,
@@ -107,7 +109,8 @@ from katra.model_gate import (
     input_ceiling,
     output_ceiling,
     reads_images,
-    takes_thinking,
+    takes_param,
+    temperature_rule,
 )
 from katra.model_tiers import (
     READ_IMAGE_NODE,
@@ -144,8 +147,6 @@ from katra.vendors import (
     RefusalShape,
     Vendor,
     VendorName,
-    claude_generation,
-    openai_reasoning_model,
     require_sdk,
 )
 
@@ -216,42 +217,20 @@ _TIMEOUT_KWARG = "timeout"
 # asserting: the misspelling risk is covered instead by the test that reads the
 # suppressed value back off the built adapter.
 
-# Anthropic removed ``temperature`` from Claude 4.7 onward: only the model's own
-# default is accepted and a request carrying the param is rejected. LiteLLM
-# knows this, and ``check_supported`` does catch it — but only for models
-# already in the pinned copy's model-cost map. A Claude released after that copy
-# falls back to the provider's base config and passes, which is the residual
-# ``model_gate`` documents ("not a de-facto existence check"). This check covers
-# that residual for the deployment that states a temperature: unset, no request
-# carries the param and nothing here can fire.
-#
-# **It gates a param, not a model.** Nothing in this service refuses to run a
-# Claude generation; what fails is the pair of a generation and a value it
-# rejects, and the message names the value as the thing to remove.
-#
-# Deliberately a **generation floor, not a support table**. The registry holds
-# no per-``(vendor, model)`` sampling set (Decision #12), because mirroring
-# what LiteLLM computes forks a subsystem that drifts; a floor does not fork it,
-# and when LiteLLM's map catches up this check becomes redundant rather than
-# contradictory. 4.6 still accepts ``temperature``, so the floor is 4.7.
-_TEMPERATURE_REMOVED_FROM = (4, 7)
-
 
 def _check_temperature_unset(
     model: str, temperature: float | None, binding: Binding, knobs: str
 ) -> None:
     """Fail closed when a Claude generation that removed ``temperature`` is sent one.
 
-    Keyed on the **model**, not the vendor: Vertex-hosted Claude is the same
-    model under the same removal, so a vendor-keyed rule would pass exactly the
-    configuration it exists to stop. A non-Claude model parses to ``None`` and
-    is left entirely to :func:`check_supported`.
+    :func:`~katra.model_gate.temperature_rule` keys the rule on the model.
+    A model that the rule does not limit is left entirely to
+    :func:`check_supported`.
     """
-    generation = claude_generation(model)
-    if temperature is None or generation is None:
+    if temperature is None:
         return
-    if generation >= _TEMPERATURE_REMOVED_FROM:
-        removed = ".".join(str(part) for part in _TEMPERATURE_REMOVED_FROM)
+    if temperature_rule(model) == "removed":
+        removed = ".".join(str(part) for part in TEMPERATURE_REMOVED_FROM)
         source = binding_source(binding)
         raise SamplingRefused(
             binding,
@@ -264,20 +243,10 @@ def _check_temperature_unset(
         )
 
 
-# OpenAI's reasoning families serve ``temperature`` at exactly 1 and reject
-# every other value. Same shape as the Claude floor above, same residual behind
-# it, and the second family this residual has bitten: LiteLLM's pinned cost map
-# does not know a model released after it, ``check_supported`` falls through to
-# the provider's base config, and the build passes a temperature the provider
-# rejects on node one.
-#
-# ONE is permitted rather than only-unset, which is where this differs from the
-# Claude rule. Anthropic removed the parameter, so any value is wrong there and
-# the message says to delete the line. OpenAI still *accepts* it at its
-# default, so a tier that states 1 explicitly is asking for exactly what it
-# will get — and a sweep that has to run non-greedily on a reasoning model
-# needs to be able to say so.
-_REASONING_TEMPERATURE = 1.0
+# An OpenAI reasoning family takes a temperature of 1, so this check refuses
+# only another value. A Claude that removed the param takes no value, so its
+# check refuses each value. A tier can state 1 on a reasoning model, and a
+# sweep that runs a reasoning model with no greedy decode states it so.
 
 
 def _check_reasoning_temperature(
@@ -285,21 +254,19 @@ def _check_reasoning_temperature(
 ) -> None:
     """Fail closed when an OpenAI reasoning family is sent a temperature it pins.
 
-    Keyed on the **model**, like its Claude counterpart and for a weaker version
-    of the same reason: nothing stops a reasoning identifier arriving through a
-    gateway under a non-OpenAI vendor, and a vendor-keyed rule would pass it.
+    :func:`~katra.model_gate.temperature_rule` keys the rule on the model.
     A model that is not one of these families is left entirely to
     :func:`~katra.model_gate.check_supported`.
     """
-    if temperature is None or not openai_reasoning_model(model):
+    if temperature is None or temperature_rule(model) != "default_only":
         return
-    if temperature != _REASONING_TEMPERATURE:
+    if temperature != REASONING_TEMPERATURE:
         source = binding_source(binding)
         raise SamplingRefused(
             binding,
             "temperature",
             f"{source}: {model!r} is an OpenAI reasoning model and serves"
-            f" 'temperature' only at its default of {_REASONING_TEMPERATURE:g};"
+            f" 'temperature' only at its default of {REASONING_TEMPERATURE:g};"
             f" {temperature:g} would be rejected on the first request."
             f" Set it to 1, or remove it — {knobs}. Either way this model"
             " does not decode greedily.",
@@ -708,8 +675,8 @@ def _adapter(
         binding,
         sampling_source,
     )
-    if tier_sampling.thinking is not None and not takes_thinking(
-        vendor, selection.model
+    if tier_sampling.thinking is not None and not takes_param(
+        vendor, selection.model, "thinking"
     ):
         raise SamplingRefused(
             binding,

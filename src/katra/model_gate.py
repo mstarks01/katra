@@ -47,7 +47,15 @@ import httpx
 
 from katra.errors import ConfigError
 from katra.offline import live_call_refusal
-from katra.vendors import SchemaRule, Vendor, VendorName, vendor_for
+from katra.sampling import GATE_NAMES
+from katra.vendors import (
+    SchemaRule,
+    Vendor,
+    VendorName,
+    claude_generation,
+    openai_reasoning_model,
+    vendor_for,
+)
 
 if TYPE_CHECKING:
     from katra.model_tiers import Binding
@@ -334,33 +342,102 @@ def _tool_entries(name: VendorName) -> dict[str, bool]:
     return entries
 
 
-def takes_thinking(vendor: Vendor, model: str) -> bool:
-    """Whether the pinned library sends a thinking level to this model.
+#: The sampling params that the Settings page shows on a tier only where each
+#: model that uses the tier's sampling takes the param. The output cap and the
+#: two schema choices are not here: every model takes a cap, and the format
+#: ladder checks the schema.
+ProbedParam = Literal["temperature", "top_p", "seed", "thinking"]
 
-    **The one reader of the question.** The build refuses a level on a model
-    that takes none, and the Settings page offers the levels only where this
-    says yes. It asks the parameter check that the build runs, with
-    ``reasoning_effort`` alone. That check reads the parameter and not its
-    value, so it cannot tell which of the levels a model takes.
+#: The value that :func:`takes_param` asks about for each param. A
+#: temperature and a top p of 0.5 are not the one value that a model can fix,
+#: so a model that takes only its own default refuses them.
+_PROBES: dict[ProbedParam, float | int | str] = {
+    "temperature": 0.5,
+    "top_p": 0.5,
+    "seed": 1,
+    "thinking": "medium",
+}
+
+# Claude 4.7 and later take no ``temperature``: the model refuses a request
+# that carries the param. ``check_supported`` knows this only for the models
+# in the pinned cost map. The library gives a newer Claude the base config of
+# its provider, and that config takes a temperature. This floor covers such a
+# Claude.
+#
+# The floor stops a value, not a model. A Claude of any generation runs; the
+# build refuses only a temperature that the generation does not take.
+#
+# The floor is not a support table. The registry holds no sampling set for
+# each ``(vendor, model)`` (Decision #12), because a copy of the library's
+# answers drifts from the library. When the library's map knows a model, the
+# floor gives the same answer as the map. Claude 4.6 takes a temperature, so
+# the floor is 4.7.
+TEMPERATURE_REMOVED_FROM = (4, 7)
+
+# An OpenAI reasoning family takes a ``temperature`` of 1 alone and refuses
+# each other value. The pinned cost map does not know a model that is newer
+# than the map, so ``check_supported`` gives it the base config of its
+# provider. This rule covers such a model, as the Claude floor does.
+REASONING_TEMPERATURE = 1.0
+
+#: How a model-keyed rule limits ``temperature``: ``removed`` takes no value,
+#: and ``default_only`` takes :data:`REASONING_TEMPERATURE` alone.
+TemperatureRule = Literal["removed", "default_only"]
+
+
+def temperature_rule(model: str) -> TemperatureRule | None:
+    """The rule keyed on the model that limits its ``temperature``, or
+    ``None`` where only :func:`check_supported` limits it.
+
+    **The one reader of the model-keyed temperature rules.** The build refuses
+    a value by this rule (``katra.binding.check_temperature``), and
+    :func:`takes_param` reads it for the Settings page. It is keyed on the
+    model and not on the vendor: Vertex-hosted Claude is the same model under
+    the same removal, and a reasoning identifier can arrive through a gateway
+    under another vendor.
     """
+    generation = claude_generation(model)
+    if generation is not None and generation >= TEMPERATURE_REMOVED_FROM:
+        return "removed"
+    if openai_reasoning_model(model):
+        return "default_only"
+    return None
+
+
+def takes_param(vendor: Vendor, model: str, param: ProbedParam) -> bool:
+    """Whether the pinned library sends ``param`` to this model, at a value
+    that the model does not fix.
+
+    **The one reader of the question.** The build refuses a value on a model
+    that does not take it, and the Settings page shows the field of ``param``
+    only where this says yes. It asks :func:`check_supported`, the parameter
+    check of the build, with ``param`` alone at its value in :data:`_PROBES`,
+    and for ``temperature`` also :func:`temperature_rule`. The check reads a
+    thinking level as a parameter and not as a value, so it cannot tell which
+    of the levels a model takes.
+
+    A model that the pinned map does not know falls back to its provider's
+    base config, so it takes each param here, and the build stays the final
+    check.
+    """
+    if param == "temperature" and temperature_rule(model) is not None:
+        return False
     try:
-        _litellm.utils.get_optional_params(
-            model=model,
-            custom_llm_provider=vendor.litellm_provider,
-            reasoning_effort="medium",
+        check_supported(
+            vendor, model, {GATE_NAMES[param]: _PROBES[param]}, source="takes_param"
         )
-    except _litellm.exceptions.UnsupportedParamsError:
+    except ModelGateError:
         return False
     return True
 
 
 @cache
-def no_thinking_models(name: VendorName) -> tuple[str, ...]:
+def models_without(name: VendorName, param: ProbedParam) -> tuple[str, ...]:
     """The models that :func:`tool_models` suggests for the vendor ``name``
-    and that take no thinking level."""
+    and that do not take ``param`` (:func:`takes_param`)."""
     vendor = vendor_for(name)
     return tuple(
-        model for model in tool_models(name) if not takes_thinking(vendor, model)
+        model for model in tool_models(name) if not takes_param(vendor, model, param)
     )
 
 

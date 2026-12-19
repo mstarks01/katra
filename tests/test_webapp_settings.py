@@ -23,8 +23,12 @@ from katra.deployment import (
     Deployment,
 )
 from katra.errors import ConfigError
-from katra.install_paths import DEFAULT_MODEL_TIERS_PATH, DEFAULT_RESILIENCE_PATH
-from katra.model_gate import tool_models
+from katra.install_paths import (
+    DEFAULT_MODEL_TIERS_PATH,
+    DEFAULT_RESILIENCE_PATH,
+    DEFAULT_SAMPLING_PATH,
+)
+from katra.model_gate import ProbedParam, models_without, tool_models
 from katra.model_tiers import (
     LLM_NODES,
     TIER_NAMES,
@@ -32,6 +36,7 @@ from katra.model_tiers import (
     env_vars_for,
     lane_key,
     tier_key,
+    tier_of_node,
 )
 from katra.network import TLS_CERT_FILE_VAR, TLS_KEY_FILE_VAR
 from katra.network import env_variables as network_variables
@@ -155,14 +160,19 @@ class TestTheRows:
 
         assert row["unset"] == "Model default"
 
-    def test_a_thinking_row_names_its_tier_and_the_rows_of_that_tier(self, tmp_path):
-        """The server states the tier a thinking row belongs to, and the keys
-        of that tier's vendor row and model row, so the page parses no key."""
+    @pytest.mark.parametrize("param", get_args(ProbedParam))
+    def test_a_probed_row_names_its_tier_and_the_rows_of_that_tier(
+        self, tmp_path, param
+    ):
+        """The server states the param and the tier of each sampling row whose
+        param a model may not take, and the keys of that tier's vendor row and
+        model row, so the page parses no key."""
         rows = rows_of(client_for(tmp_path, hand_written()))
 
         for tier in TIER_NAMES:
             vendor_var, model_var = env_vars_for(tier)
-            row = rows[sampling_key(tier, "thinking")]
+            row = rows[sampling_key(tier, param)]
+            assert row["param"] == param
             assert row["tier"] == tier
             assert SETTINGS[row["tier_vendor_key"]].variable == vendor_var
             assert SETTINGS[row["tier_model_key"]].variable == model_var
@@ -234,14 +244,45 @@ class TestTheRows:
         for tier, key in zip(TIER_NAMES, data["vendor_rows"], strict=True):
             assert SETTINGS[key].variable == env_vars_for(tier)[0]
 
-    def test_the_data_lists_each_suggested_model_that_takes_no_level(self, tmp_path):
+    def test_the_data_lists_each_suggested_model_that_does_not_take_a_param(
+        self, tmp_path
+    ):
+        """The page hides a field by these lists, so each list is the answer
+        of ``models_without``. ``test_model_gate`` holds that answer to the
+        checks of the build."""
         data = page_data(client_for(tmp_path, hand_written()).get("/settings"))
 
-        assert set(data["no_thinking"]) == set(VENDOR_NAMES)
-        assert "gpt-4o-2024-08-06" in data["no_thinking"]["openai"]
-        assert "gpt-5.6-terra" not in data["no_thinking"]["openai"]
-        for vendor, names in data["no_thinking"].items():
-            assert set(names) <= set(data["models"][vendor]), vendor
+        assert set(data["models_without"]) == set(get_args(ProbedParam))
+        for param, lists in data["models_without"].items():
+            assert set(lists) == set(VENDOR_NAMES)
+            for vendor, names in lists.items():
+                assert names == list(models_without(vendor, param)), (param, vendor)
+                assert set(names) <= set(data["models"][vendor]), (param, vendor)
+        assert "gpt-4o-2024-08-06" in data["models_without"]["thinking"]["openai"]
+        assert "gpt-5.6-terra" in data["models_without"]["temperature"]["openai"]
+
+    def test_each_node_row_names_its_tier_and_whether_it_uses_its_sampling(
+        self, tmp_path
+    ):
+        """An override uses its tier's sampling unless the sampling file gives
+        its node a block of its own. A re-ask reads the block of its critic."""
+        sampling = tmp_path / "sampling.toml"
+        sampling.write_text(
+            DEFAULT_SAMPLING_PATH.read_text()
+            + '\n[nodes."critic/stride"]\nmax_output_tokens = 900\n'
+        )
+        data = page_data(
+            client_for(tmp_path, hand_written(), KATRA_SAMPLING=str(sampling)).get(
+                "/settings"
+            )
+        )
+        rows = {row["node"]: row for row in data["nodes"]["rows"]}
+
+        assert rows["critic/stride"]["tier_sampling"] is False
+        assert rows["recritic/stride"]["tier_sampling"] is False
+        assert rows["critic/asvs"]["tier_sampling"] is True
+        for node, row in rows.items():
+            assert row["tier"] == tier_of_node(node), node
 
     def test_a_shown_only_entry_carries_its_reason(self, tmp_path):
         row = rows_of(client_for(tmp_path, hand_written()))["store.job_store"]
@@ -698,6 +739,8 @@ class TestTheNodeRows:
             "vendor_key": "nodes.extract.vendor",
             "model_key": "nodes.extract.model",
             "follows": None,
+            "tier": "base",
+            "tier_sampling": True,
         }
 
     @pytest.mark.parametrize("framework", FRAMEWORK_NAMES)
@@ -755,6 +798,8 @@ class TestTheNodeRows:
         assert data["nodes"]["rows"][nodes.index(lane)] == {
             "node": lane,
             "lane": {"vendor": "openai", "model": "gpt-4.1"},
+            "tier": "strong",
+            "tier_sampling": True,
         }
         assert data["lane_vendors"] == ["openai"]
 

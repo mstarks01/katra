@@ -2313,6 +2313,146 @@ def test_a_thinking_row_follows_its_tier_model_and_resets_to_the_default(
     assert typed_selects == 0
 
 
+def _open_sampling(page) -> None:
+    """Open the "Advanced sampling" disclosure, so its cells have text."""
+    page.wait_for_selector('details[data-part="sampling"]', state="attached")
+    page.locator('details[data-part="sampling"] summary').click()
+
+
+def test_a_sampling_field_shows_only_where_the_tier_model_takes_the_param(
+    browser, tmp_path
+):
+    """A tier whose model takes no temperature, top p or seed shows a note in
+    place of each field, and the output cap always shows. A model chosen on
+    the page that takes each param shows the fields before any save, and so
+    does a model that the model list does not hold."""
+    from tests.test_settings_env import hand_written, settings_app
+
+    app, _ = settings_app(
+        tmp_path,
+        hand_written(
+            KATRA_MODEL_BASE_VENDOR="anthropic",
+            KATRA_MODEL_BASE_MODEL="claude-opus-4-7",
+        ),
+    )
+    params = ("temperature", "top_p", "seed")
+    base = {param: f'[data-key="sampling.base.{param}"]' for param in params}
+    for url in serve(app):
+        page, errors = opened(browser, url + "/settings")
+        _open_sampling(page)
+        hidden = {
+            param: page.locator(cell).inner_text() for param, cell in base.items()
+        }
+        hidden_inputs = page.locator(
+            ", ".join(f"{cell} input" for cell in base.values())
+        ).count()
+        strong_inputs = page.locator(
+            ", ".join(f'[data-key="sampling.strong.{param}"] input' for param in params)
+        ).count()
+        cap_input = page.locator(
+            '[data-key="sampling.base.max_output_tokens"] input'
+        ).count()
+
+        page.select_option('[data-key="tiers.base.vendor"] select', "openai")
+        model = page.locator('[data-key="tiers.base.model"] input')
+        model.fill("gpt-4o")
+        model.press("Tab")
+        page.locator(f"{base['seed']} input").wait_for()
+        listed_inputs = page.locator(
+            ", ".join(f"{cell} input" for cell in base.values())
+        ).count()
+
+        model.fill("an-unlisted-model")
+        model.press("Tab")
+        page.locator(f"{base['seed']} input").wait_for()
+        unlisted_inputs = page.locator(
+            ", ".join(f"{cell} input" for cell in base.values())
+        ).count()
+        page.close()
+    assert errors == [], f"the settings page raised: {errors}"
+    assert "This model takes no temperature." in hidden["temperature"]
+    assert "This model takes no top p." in hidden["top_p"]
+    assert "This model takes no seed." in hidden["seed"]
+    assert hidden_inputs == 0
+    assert strong_inputs == 3
+    assert cap_input == 1
+    assert listed_inputs == 3
+    assert unlisted_inputs == 3
+
+
+def test_an_override_removes_a_field_that_its_model_does_not_take_from_its_tier(
+    browser, tmp_path
+):
+    """An override uses its tier's sampling, so a field shows on the tier only
+    where the override's model takes it too, and the note names the node. A
+    choice of the tier for that node on the page shows the field again."""
+    from tests.test_settings_env import hand_written, settings_app
+
+    app, _ = settings_app(
+        tmp_path,
+        hand_written(
+            KATRA_MODEL_NODE_CRITIC_STRIDE_VENDOR="vertex",
+            KATRA_MODEL_NODE_CRITIC_STRIDE_MODEL="claude-sonnet-4-6",
+        ),
+    )
+    seed = '[data-key="sampling.strong.seed"]'
+    temperature = '[data-key="sampling.strong.temperature"]'
+    for url in serve(app):
+        page, errors = opened(browser, url + "/settings")
+        _open_sampling(page)
+        said = page.locator(seed).inner_text()
+        seed_inputs = page.locator(f"{seed} input").count()
+        temperature_inputs = page.locator(f"{temperature} input").count()
+
+        page.locator('details[data-part="nodes"] summary').click()
+        page.get_by_label("critic/stride runs on", exact=True).select_option("false")
+        page.locator(f"{seed} input").wait_for()
+        page.close()
+    assert errors == [], f"the settings page raised: {errors}"
+    assert "The model of critic/stride takes no seed." in said
+    assert seed_inputs == 0
+    assert temperature_inputs == 1
+
+
+def test_a_saved_value_that_the_model_does_not_take_stays_until_it_is_cleared(
+    browser, tmp_path
+):
+    """A saved temperature on a model that takes none keeps its field, with an
+    error that says why and a Clear button. Clear removes the value, the note
+    takes the place of the field, and the save removes the row."""
+    from tests.test_settings_env import hand_written, settings_app, stored
+
+    app, store = settings_app(
+        tmp_path,
+        hand_written(
+            KATRA_MODEL_BASE_VENDOR="anthropic",
+            KATRA_MODEL_BASE_MODEL="claude-opus-4-7",
+            KATRA_SAMPLING_BASE_TEMPERATURE="0.2",
+        ),
+    )
+    cell = '[data-key="sampling.base.temperature"]'
+    for url in serve(app):
+        page, errors = opened(browser, url + "/settings")
+        _open_sampling(page)
+        held = page.locator(f"{cell} input").input_value()
+        error = page.locator(f"{cell} [role=alert]").inner_text()
+        page.click("#clear-sampling-base-temperature")
+        page.locator(cell).get_by_text("This model takes no temperature.").wait_for()
+        cleared_inputs = page.locator(f"{cell} input").count()
+        save_settings(page)
+        page.wait_for_selector("#save-status", state="visible")
+        written = stored(store).values
+        page.close()
+    assert errors == [], f"the settings page raised: {errors}"
+    assert held == "0.2"
+    assert error == (
+        "This model takes no temperature."
+        " Clear the value, or choose a model that takes it."
+    )
+    assert cleared_inputs == 0
+    assert "KATRA_SAMPLING_BASE_TEMPERATURE" not in written
+
+
 def test_a_thinking_level_gets_no_model_note(browser, tmp_path):
     """The note of a model outside the model list sits only under a model
     row. A thinking row whose level the model takes shows no such note."""

@@ -1568,8 +1568,24 @@ changes applied. For a model that takes a thinking level, it offers "Model
 default", `low`, `medium` and `high`; the first choice removes a saved
 level. For a listed model that takes none, it says "This model takes no
 thinking level." and offers to remove a saved level. For a model that the list
-does not hold, it offers the levels and says that the save checks the model. A
-change of a sampling setting can make runs uncertified until a sweep blesses
+does not hold, it offers the levels and says that the save checks the model.
+
+The lines Temperature, Top p and Seed of a tier follow each model that uses
+the tier's sampling, with the unsaved changes applied. These models are the
+tier's model and the model of each node override on the tier. An override
+that the sampling file gives a block of its own does not count. A line shows
+its field only where each of these models takes the value. Otherwise the line
+says "This model takes no temperature." or names the node whose model takes
+none.
+
+A model that serves only one value, such as a temperature of 1 alone, does
+not take the value. A model that the list does not hold shows the field, and
+the save checks it. A saved value that a model does not take keeps its field,
+with an error and a "Clear" button, until the value goes. Max output tokens,
+Constrain output and Structured output always show. `katra.model_gate.takes_param`
+decides each listed model, with the check that the save runs.
+
+A change of a sampling setting can make runs uncertified until a sweep blesses
 the new fingerprints. A save checks each sampling value with the sampling loader, and a value
 that the loader refuses shows on its row. The save then builds each model
 with its sampling. Where a model refuses a sampling value, the refusal shows
