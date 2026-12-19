@@ -1340,7 +1340,8 @@ restriction.
 **Models and vendors**, **Analysis**, **Limits**, **Brand** and
 **Environment**. Each section has a heading and one lead sentence, and the
 Settings menu opens each section. The search field filters the rows of all
-sections, and it opens each closed panel that holds a match. The page serves
+sections, and it opens each closed panel that holds a match. It hides a group
+heading with the rows of its group. The page serves
 also when the engine does not build. On a new install, a note at the top of
 Models and vendors gives the steps of the setup. After a failure, a banner
 says what failed, as the diagnostic page does, and links to the place of the
@@ -1501,7 +1502,7 @@ and the parts of each section, and each setting names its part.
   network settings under "Network". Only the process environment sets them,
   so the page only shows them, and a change takes effect after a restart.
   Where a setting of a group is not set, one line under the group lists each
-  one. The search hides a group heading with the rows of its group.
+  one.
 
 A change to some settings moves the Execution Identity of a run: the vendor,
 the model and the sampling of a tier, the vendor and the model of a node
