@@ -61,7 +61,7 @@ from katra.graph import (
 )
 from katra.identity import build_identity, execution_fingerprint
 from katra.ladder import SchemaPath, SchemaRefusal
-from katra.prompt_bounds import PromptBounds
+from katra.prompt_bounds import PromptBounds, check_diagram_size
 from katra.prompt_cache import CACHE_WRITE_METADATA_KEY
 from katra.provider import (
     ANSWER_UNWRAPPED_METADATA_KEY,
@@ -306,7 +306,8 @@ async def measured_input(
     limits: SourceLimits,
 ) -> int:
     """The bytes of ``sources`` as every LLM node reads them, once they pass
-    :meth:`~katra.prompt_bounds.PromptBounds.check` (ADR 0156).
+    :meth:`~katra.prompt_bounds.PromptBounds.check` (ADR 0156) and
+    :func:`~katra.prompt_bounds.check_diagram_size` (ADR 0173).
 
     **The one measure of a job before it runs.** The sources are rendered by
     :func:`seed_state`, as the run renders them, and the render is discarded:
@@ -322,12 +323,9 @@ async def measured_input(
         # No diagram, so no Node process: the render takes no reader slot.
         seed = seed_state(sources)
     input_bytes = len(seed[STATE_INPUT_TEXT].encode())
-    bounds.check(
-        sources,
-        diagram_readings(seed[STATE_DIAGRAM_READINGS]),
-        input_bytes,
-        limits=limits,
-    )
+    readings = diagram_readings(seed[STATE_DIAGRAM_READINGS])
+    bounds.check(sources, readings, input_bytes, limits=limits)
+    check_diagram_size(sources, readings)
     return input_bytes
 
 

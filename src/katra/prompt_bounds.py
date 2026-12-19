@@ -13,6 +13,12 @@ admission therefore renders the sources first, and then applies two checks:
 2. **Each prompt fits its model.** The rendered sources and a node's
    instruction must fit the input limit of the model that the node runs on.
 
+:func:`check_diagram_size` refuses a model that the validity gate would
+refuse, before any model runs. The diagrams of a job must not need more elements than
+:data:`~katra.model_size.MAX_ELEMENTS` (:func:`~katra.diagram_model.fewest_elements`).
+A job whose sources are diagrams must not give more parts than that limit
+either, so its batches stay within their most (ADR 0173).
+
 A refusal of either check is :class:`InputTooLarge`, before any model runs.
 
 **Bytes count as tokens through one ratio.** :func:`~katra.budgets.tokens_of`
@@ -36,12 +42,18 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 from katra.budgets import tokens_of
+from katra.diagram_model import (
+    drawn_parts,
+    drawn_structures,
+    fewest_elements,
+)
 from katra.diagrams import (
     READ_TIMEOUT_SECONDS,
     DiagramReading,
     DiagramRefusal,
     DiagramStructure,
 )
+from katra.model_size import MAX_ELEMENTS
 from katra.model_tiers import Binding
 from katra.sources import Source, SourceLimits, structure_text
 
@@ -50,6 +62,7 @@ __all__ = [
     "InputTooLarge",
     "NodePrompt",
     "PromptBounds",
+    "check_diagram_size",
 ]
 
 
@@ -182,3 +195,36 @@ class PromptBounds:
                     f" tokens, and the model reads at most"
                     f" {node.input_limit:,} tokens. Submit less text."
                 )
+
+
+def check_diagram_size(
+    sources: Sequence[Source], readings: Mapping[str, DiagramReading]
+) -> None:
+    """Raise :class:`InputTooLarge` where the diagrams need more elements than
+    a System Model holds, or where a job whose sources are diagrams gives more
+    parts than :data:`~katra.model_size.MAX_ELEMENTS`, which
+    :data:`~katra.diagram_model.MAX_DIAGRAM_BATCHES` batches hold.
+
+    The first count is of the fewest elements that pass the gate, so it
+    refuses only a model that the gate would refuse. The second counts each
+    group and each edge pair too, and a group that is no trust zone gives no
+    element, so it can refuse a model that the gate would admit.
+    """
+    structures = [r for r in readings.values() if isinstance(r, DiagramStructure)]
+    fewest = fewest_elements(structures)
+    if fewest > MAX_ELEMENTS:
+        raise InputTooLarge(
+            f"The diagrams draw nodes and edges that need at least {fewest:,}"
+            f" elements, and a System Model holds at most {MAX_ELEMENTS:,}."
+            " Split the system."
+        )
+    drawn = drawn_structures([source.label for source in sources], readings)
+    if drawn is None:
+        return
+    parts = drawn_parts(drawn)
+    if len(parts) > MAX_ELEMENTS:
+        raise InputTooLarge(
+            f"The diagrams give {len(parts):,} nodes, groups and edges, and this"
+            f" service reads at most {MAX_ELEMENTS:,} parts of the diagrams of"
+            " one analysis. Split the system."
+        )

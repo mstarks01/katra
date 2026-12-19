@@ -156,6 +156,13 @@ def proposals_reader(output_schema: Any) -> AnswerReader:
     return partial(_proposals, output_schema)
 
 
+def answer_reader(output_schema: Any) -> AnswerReader:
+    """A reader of one call's whole answer, validated against
+    ``output_schema`` as ADK reads the node's own answer: a list of the one
+    validated answer, or an empty list where the answer holds no text."""
+    return partial(_whole, output_schema)
+
+
 def one_answer(entries: Sequence[Any], responses: Sequence[LlmResponse]) -> LlmResponse:
     """The node's answer: ``entries`` as its text, metered as every call.
 
@@ -166,7 +173,12 @@ def one_answer(entries: Sequence[Any], responses: Sequence[LlmResponse]) -> LlmR
     its one call through :func:`placed_answer`, which answers with that
     call's own response. So ``responses`` holds at least one response.
     """
-    text = json.dumps({"claims": list(entries)})
+    return answer_of(json.dumps({"claims": list(entries)}), responses)
+
+
+def answer_of(text: str, responses: Sequence[LlmResponse]) -> LlmResponse:
+    """The node's answer: ``text``, metered as every call of ``responses``,
+    by the rule of :func:`one_answer`."""
     content = types.Content(role="model", parts=[types.Part(text=text)])
     metered = reduce(
         GenerationResult.followed_by, (GenerationResult.of(r) for r in responses)
@@ -249,6 +261,14 @@ def _proposals(output_schema: Any, response: LlmResponse) -> list[Any]:
         return []
     validate_schema(output_schema, text)
     return claims_of(json.loads(text))
+
+
+def _whole(output_schema: Any, response: LlmResponse) -> list[Any]:
+    """One call's whole answer, validated, or nothing for no text."""
+    text = answer_text(response.content)
+    if not text.strip():
+        return []
+    return [validate_schema(output_schema, text)]
 
 
 def _stamped(response: LlmResponse, key: str, default: int) -> int:

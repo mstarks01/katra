@@ -64,6 +64,7 @@ from datetime import UTC, datetime, timedelta
 from pydantic import BaseModel, ConfigDict, Field
 
 from katra.critic_round import MAX_CRITIC_BATCHES
+from katra.diagram_model import MAX_DIAGRAM_BATCHES
 from katra.frameworks import (
     PACKAGES,
     FrameworkPackage,
@@ -75,10 +76,12 @@ from katra.report import (
     NodeRun,
 )
 
-# Calls a job makes whatever it selects: one extraction, the repair that may
-# follow it, and the assertion pass. Each is counted whether or not it runs,
-# because a bound has to hold for the job that needs it.
-_SHARED_LLM_CALLS = 3
+# Calls a job makes whatever it selects: the extraction, which a job whose
+# sources are diagrams makes as one call for each batch of parts (ADR 0173),
+# the repair that may follow it, and the assertion pass. Each is counted
+# whether or not it runs, because a bound has to hold for the job that needs
+# it.
+_SHARED_LLM_CALLS = MAX_DIAGRAM_BATCHES + 2
 
 # Calls one framework adds beyond its lanes: its critic and the bounded re-ask,
 # each one call for each batch of drafts, at most MAX_CRITIC_BATCHES each.

@@ -481,9 +481,9 @@ def test_a_change_of_a_target_batch_size_moves_the_instruction_digest(monkeypatc
     """The size decides which targets each lane call reads, so it is part of
     what the graph was told."""
     nodes = [LlmAgent(name=SPOOFING.node_name, model="fake", instruction="a")]
-    before = graph.instruction_digest(nodes)
+    before = graph.instruction_digest(nodes, {})
     monkeypatch.setattr(
         frameworks, "PACKAGES", {**PACKAGES, "stride": _stride_sized(14)}
     )
 
-    assert graph.instruction_digest(nodes) != before
+    assert graph.instruction_digest(nodes, {}) != before

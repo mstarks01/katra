@@ -129,6 +129,7 @@ from google.adk.workflow import START, FunctionNode, JoinNode, Workflow
 from google.genai import types
 from pydantic import BaseModel, TypeAdapter, ValidationError
 
+from katra import diagram_model
 from katra.assertions import (
     ANSWER_ISSUES,
     AssertionCatalog,
@@ -143,6 +144,8 @@ from katra.basis import (
     unbased_controls,
 )
 from katra.batch_calls import (
+    answer_of,
+    answer_reader,
     batch_answers,
     job_places,
     one_answer,
@@ -188,6 +191,7 @@ from katra.critic import CriticNotReconciled
 from katra.critic_round import (
     MAX_CRITIC_BATCHES,
     Accepted,
+    BatchRequest,
     CriticRound,
     Failed,
     FirstPass,
@@ -251,6 +255,7 @@ from katra.prompts import (
     compose_analyze_prompt,
     compose_assert_prompt,
     compose_capabilities_prompt,
+    compose_extract_diagram_prompt,
     compose_extract_prompt,
     compose_repair_prompt,
     lane_closing,
@@ -277,7 +282,7 @@ from katra.skills import (
     compose_domain_skills,
     compose_lane_skills,
 )
-from katra.sources import render_fenced, text_digest
+from katra.sources import fenced, render_fenced, text_digest
 from katra.system_model import (
     BoundaryCrossing,
     ElementSourceField,
@@ -3102,7 +3107,11 @@ def _extract_node(
     The transport decides two things together — the schema the model fills and
     the prompt that describes it — and both are read off ``extraction_format``
     here, so a run cannot be asked for one shape and told about another.
+
+    On the ``full`` transport the node also answers a job whose sources are
+    diagrams in batches (:func:`diagram_callback`, ADR 0173).
     """
+    batched = extraction_format == FULL_FORMAT
     return _llm_node(
         name=EXTRACT_NODE,
         tier_node=_SHARED_TIER_NODES[EXTRACT_NODE],
@@ -3111,7 +3120,84 @@ def _extract_node(
         output_key=STATE_EXTRACTED_MODEL,
         resolve_model=resolve_model,
         resolve_sampling=resolve_sampling,
+        answer=(
+            diagram_callback(compose_extract_diagram_prompt(prompt_loader))
+            if batched
+            else None
+        ),
     )
+
+
+def diagram_callback(template: str) -> Callable[..., Any]:
+    """The model callback of ``extract``: one call for each batch of parts of
+    a job whose sources are diagrams (ADR 0173), and no answer for any other
+    job, which ADK then sends to the model as one call.
+
+    Code builds the System Model from the parsed structure and the rows of
+    the batches (:func:`~katra.diagram_model.build_model`), and the node
+    answers it as one emission, metered as every call. Each call takes a place
+    of its job (:func:`~katra.batch_calls.job_places`). A call whose answer
+    holds no text makes the node answer with no text
+    (:func:`~katra.batch_calls.silent_answer`), so the job fails as a job
+    whose one call wrote nothing does. A batch whose rows do not answer each
+    of its parts once fails the job too.
+    """
+    remember = remember_stable_prefix(stable_prefix(template))
+
+    async def callback(callback_context: Any, llm_request: Any) -> LlmResponse | None:
+        state = callback_context.state
+        texts = seeded_source_texts(state.get(STATE_SOURCE_TEXTS))
+        structures = diagram_model.drawn_structures(
+            texts, diagram_readings(state.get(STATE_DIAGRAM_READINGS))
+        )
+        if structures is None:
+            return None
+        parts = diagram_model.drawn_parts(structures)
+        cut = diagram_model.batches(parts)
+        choices = diagram_model.end_choices(parts)
+        if len(cut) > diagram_model.MAX_DIAGRAM_BATCHES:
+            raise ValueError(
+                f"the diagrams of the job give {len(parts)} parts, which need"
+                f" {len(cut)} calls; the admission allows at most"
+                f" {diagram_model.MAX_DIAGRAM_BATCHES}"
+            )
+        remember(callback_context, llm_request)
+        requests = [
+            BatchRequest(
+                {
+                    diagram_model.ROWS_KEY: fenced(
+                        diagram_model.rows_text(batch, choices)
+                    )
+                },
+                {"batch": number, "of": len(cut)},
+            )
+            for number, batch in enumerate(cut, start=1)
+        ]
+        answers, responses = await batch_answers(
+            callback_context,
+            llm_request,
+            template,
+            requests,
+            answer_reader(diagram_model.DiagramRows),
+            job_places(callback_context),
+        )
+        if (silent := silent_answer(responses)) is not None:
+            return silent
+        rows: dict[str, Any] = {}
+        try:
+            for batch, (answer,) in zip(cut, answers, strict=True):
+                read = diagram_model.DiagramRows.model_validate(answer)
+                rows |= diagram_model.checked_rows(batch, read)
+            model = diagram_model.build_model(structures, texts, rows)
+        except diagram_model.DiagramAnswerError as exc:
+            raise SilentNodeError(
+                f"the rows of the batches do not give a model: {exc}. Run the"
+                " job again, or use another model for this node's tier.",
+                EXTRACT_NODE,
+            ) from exc
+        return answer_of(model.model_dump_json(), responses)
+
+    return callback
 
 
 def park_catalog(ctx, keys: GraphKeys, valid_model: dict) -> dict[str, Any]:
@@ -3659,14 +3745,15 @@ def build_pipeline(
     def pipeline(workflow: Workflow, llm_nodes: list[LlmAgent]) -> Pipeline:
         """The metadata every entry shape attests to, composed once."""
         sizes = instruction_sizes(llm_nodes)
+        batch_texts = batch_instructions(prompt_loader, extraction_format, llm_nodes)
         return Pipeline(
             workflow=workflow,
             node_models={node.name: _model_name(node.model) for node in llm_nodes},
             tier_sampling=dict(binding.tier_sampling),
             node_sampling=_node_sampling(llm_nodes, resolve_sampling, tier_nodes),
-            instruction_sha256=instruction_digest(llm_nodes),
+            instruction_sha256=instruction_digest(llm_nodes, batch_texts),
             node_instructions=sizes,
-            prompt_bounds=_prompt_bounds(sizes, binding, tier_nodes),
+            prompt_bounds=_prompt_bounds(sizes, binding, tier_nodes, batch_texts),
             frameworks=tuple(frameworks),
             tier_nodes=tier_nodes,
             node_bindings={
@@ -3932,9 +4019,9 @@ class BatchedNode(NamedTuple):
 def batched_nodes() -> dict[str, BatchedNode]:
     """Each node of every package that makes one call for each batch.
 
-    The critic and the re-ask of each package, and each lane of a package with
-    target batches. The digest holds each batch size, and the admission counts
-    each node's most calls.
+    The critic and the re-ask of each package, each lane of a package with
+    target batches, and ``extract``. The digest holds each batch size, and the
+    admission counts each node's most calls.
     """
     review = {
         FrameworkNodes(name).node(role): BatchedNode(
@@ -3948,13 +4035,21 @@ def batched_nodes() -> dict[str, BatchedNode]:
         for name, size in target_batch_sizes().items()
         for lane in FrameworkNodes(name).lanes
     }
-    return {**review, **lanes}
+    # ``extract`` answers a job whose sources are diagrams in batches of
+    # parts (ADR 0173), and every other job in one call.
+    extract: dict[str, BatchedNode] = {
+        EXTRACT_NODE: BatchedNode(
+            diagram_model.DIAGRAM_BATCH_PARTS, diagram_model.MAX_DIAGRAM_BATCHES
+        )
+    }
+    return {**review, **lanes, **extract}
 
 
 def _prompt_bounds(
     sizes: Mapping[str, InstructionSize],
     binding: NodeBinding,
     tier_nodes: Mapping[str, str],
+    batch_instructions: Mapping[str, str],
 ) -> PromptBounds:
     """Each LLM node's binding, instruction bytes and input limit, by node.
 
@@ -3962,6 +4057,8 @@ def _prompt_bounds(
     because a vendor can count both against one context window. A node in
     batches sends its instruction once for each batch, so it counts its most
     calls.
+    ``extract`` counts the longer of its two instructions, where it answers
+    a diagram job in batches (:func:`batch_instructions`).
     """
     batched = batched_nodes()
     nodes = {}
@@ -3969,16 +4066,36 @@ def _prompt_bounds(
         tier_node = tier_nodes[name]
         limit = binding.input_limit_of(tier_node)
         output = binding.resolve_sampling(tier_node).max_output_tokens or 0
+        instruction = max(size.bytes, len(batch_instructions.get(name, "").encode()))
         nodes[name] = NodePrompt(
             binding=binding.binding_of(tier_node),
-            instruction_bytes=size.bytes,
+            instruction_bytes=instruction,
             input_limit=None if limit is None else limit - output,
             calls=batched[name].calls if name in batched else 1,
         )
     return PromptBounds(nodes=nodes)
 
 
-def instruction_digest(llm_nodes: Sequence[LlmAgent]) -> str:
+def batch_instructions(
+    prompt_loader: MarkdownLoader,
+    extraction_format: ExtractionFormat | None,
+    llm_nodes: Sequence[LlmAgent],
+) -> dict[str, str]:
+    """The batch instruction of each node that has one beside its own, by node
+    name: ``extract`` on the ``full`` transport, which answers a diagram job
+    in batches (ADR 0173). The digest hashes it, and the admission counts the
+    longer of the two instructions."""
+    if extraction_format != FULL_FORMAT or EXTRACT_NODE not in {
+        node.name for node in llm_nodes
+    }:
+        return {}
+    return {EXTRACT_NODE: compose_extract_diagram_prompt(prompt_loader)}
+
+
+def instruction_digest(
+    llm_nodes: Sequence[LlmAgent],
+    batch_instructions: Mapping[str, str],
+) -> str:
     """One hash over what every LLM node was told, before any job reaches it.
 
     Digested at build time, with the job-varying ``{placeholders}`` still
@@ -4011,7 +4128,8 @@ def instruction_digest(llm_nodes: Sequence[LlmAgent]) -> str:
     instruction.** The size
     (:attr:`~katra.frameworks.FrameworkPackage.critic_batch_size`, or the
     size of :attr:`~katra.frameworks.FrameworkPackage.target_batches`) decides
-    what each call of the node reads, so a change of a size moves the hash.
+    what each call of the node reads, so a change of a size moves the hash. The batch instruction of a node
+    that has one (:func:`batch_instructions`) is digested beside it too.
     """
     full_table = render_capabilities(CAPABILITIES.keys())
     batched = batched_nodes()
@@ -4020,11 +4138,18 @@ def instruction_digest(llm_nodes: Sequence[LlmAgent]) -> str:
         text = str(node.instruction).replace(
             f"{{{STATE_CAPABILITY_TABLE}}}", full_table
         )
-        digested[node.name] = (
-            {"instruction": text, "batch_size": batched[node.name].size}
-            if node.name in batched
-            else text
-        )
+        if node.name in batched:
+            digested[node.name] = {
+                "instruction": text,
+                "batch_size": batched[node.name].size,
+                **(
+                    {"batch_instruction": batch_instructions[node.name]}
+                    if node.name in batch_instructions
+                    else {}
+                ),
+            }
+        else:
+            digested[node.name] = text
     payload = json.dumps(digested, sort_keys=True, separators=(",", ":"))
     return text_digest(payload)
 

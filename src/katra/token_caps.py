@@ -125,6 +125,10 @@ TOKEN_CAPS: dict[str, int] = {
     # input tokens against 1.04% of the corpus emission it removes, on ADR
     # 0016's reading that a cap here alarms rather than rations.
     "prompts/extract-compact": 750,
+    # ``extract-diagram`` is the instruction of one batch of a job whose
+    # sources are diagrams (ADR 0173). Code writes each element and flow, so
+    # the body states only the row of each part kind.
+    "prompts/extract-diagram": 1400,
     # ``repair`` carries the `duplicate-id` step (#1040). The repair pass is
     # the pass that sees that code, and "change nothing the issues do not
     # cite" would otherwise forbid the flows a rename carries.

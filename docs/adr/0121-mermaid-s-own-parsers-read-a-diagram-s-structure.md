@@ -7,6 +7,13 @@
   Sources carry equal weight and whose extraction alone writes elements;
   [ADR 0120](0120-one-format-table-serves-both-uploads.md), whose check admits
   a flowchart and an `architecture-beta` diagram as a `diagram`
+- **Superseded in part by**: [ADR 0173](0173-code-builds-the-model-of-a-job-whose-sources-are-diagrams.md), for a job whose sources are diagrams
+
+> **Superseded in part by [ADR 0173](0173-code-builds-the-model-of-a-job-whose-sources-are-diagrams.md).** On a job whose sources are diagrams,
+> code writes each element and flow from the structure, and a model decides
+> only the type of each node and what else the structure does not state. The
+> decision "extraction still writes the model" and the rejected option "code
+> writes the elements from the structure" hold only for every other job.
 
 ## Context
 

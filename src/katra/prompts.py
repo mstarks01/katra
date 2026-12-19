@@ -61,11 +61,15 @@ EXTRACT_PROMPT_NAME = "extract"
 #: point is that both extraction routes read one body and differ only in what
 #: they are asked to write. See :mod:`katra.compact`.
 EXTRACT_COMPACT_PROMPT_NAME = "extract-compact"
+#: The instruction of one batch of ``extract`` on a job whose sources are
+#: diagrams (ADR 0173).
+EXTRACT_DIAGRAM_PROMPT_NAME = "extract-diagram"
 REPAIR_PROMPT_NAME = "repair"
 ASSERT_PROMPT_NAME = "assert"
 CAPABILITIES_PROMPT_NAME = "capabilities"
 PROMPT_BODY_NAMES: tuple[str, ...] = (
     EXTRACT_PROMPT_NAME,
+    EXTRACT_DIAGRAM_PROMPT_NAME,
     REPAIR_PROMPT_NAME,
     ASSERT_PROMPT_NAME,
     CAPABILITIES_PROMPT_NAME,
@@ -201,6 +205,12 @@ def compose_extract_prompt(loader: MarkdownLoader, extraction_format: str) -> st
         for name in (EXTRACT_PROMPT_NAME, *EXTRACTION_DELTAS[extraction_format])
     ]
     return "\n\n".join(part.strip() for part in parts) + "\n"
+
+
+def compose_extract_diagram_prompt(loader: MarkdownLoader) -> str:
+    """The instruction of one batch of ``extract`` on a job whose sources are
+    diagrams: one row for each part of the batch (ADR 0173)."""
+    return loader.load(EXTRACT_DIAGRAM_PROMPT_NAME).strip() + "\n"
 
 
 def compose_repair_prompt(loader: MarkdownLoader) -> str:

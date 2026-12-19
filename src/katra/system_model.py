@@ -198,6 +198,15 @@ def normalize_name(name: str) -> str:
     return slug
 
 
+def has_slug(name: str) -> bool:
+    """Whether ``name`` has a slug, so an ID can name it."""
+    try:
+        normalize_name(name)
+    except ValueError:
+        return False
+    return True
+
+
 def make_element_id(prefix: str, name: str) -> str:
     """Build the deterministic typed-slug ID for a non-flow element."""
     return f"{prefix}:{normalize_name(name)}"

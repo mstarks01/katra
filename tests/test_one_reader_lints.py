@@ -505,6 +505,10 @@ NEWLINE_SPLITS: dict[Site, str] = {
         "console.log in diagram_reader/read.mjs ends each line with \\n, and a"
         " label in the JSON line can hold U+0085 or U+2028"
     ),
+    ("src/katra/diagram_model.py", "_excerpt"): (
+        "diagram_reader/read.mjs numbers the lines of a diagram on the same"
+        " split, so an excerpt quotes the line that the reader names"
+    ),
     ("src/katra/evidence.py", "catalog_refs"): (
         "the inverse of the \\n join of render_catalog's rows"
     ),
@@ -3012,6 +3016,23 @@ ONE_READERS: dict[str, _OneReader] = {
         {
             ("src/katra/frameworks/__init__.py", "__post_init__"): (
                 "the package refuses a size below one and cuts no lane"
+            ),
+        },
+        "src/",
+    ),
+    "the count of parts in one diagram call (ADR 0173)": _OneReader(
+        lambda node: (
+            _loads(node, "DIAGRAM_BATCH_PARTS")
+            or _loads_attribute(node, "DIAGRAM_BATCH_PARTS")
+        ),
+        ("src/katra/diagram_model.py", "batches"),
+        {
+            ("src/katra/diagram_model.py", "<module>"): (
+                "the most batches of a job divides the element limit by the"
+                " size and cuts no batch"
+            ),
+            ("src/katra/graph.py", "batched_nodes"): (
+                "the table gives the size to the digest and cuts no batch"
             ),
         },
         "src/",

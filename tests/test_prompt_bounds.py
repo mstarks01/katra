@@ -251,8 +251,20 @@ class TestTheEstimate:
         )
 
     def test_a_diagram_reserves_its_reading(self):
-        """The reservation of the cross product counts the 6,342 bytes of its
-        reading, and not only the 1,267 bytes that the caller sent."""
+        """The reservation of a cross product counts the bytes of its reading,
+        and not only the bytes that the caller sent. The 10 x 10 cross product
+        needs 120 elements, within the element limit of the admission."""
+        cross = Source(
+            kind="diagram",
+            label="Cross",
+            text=(
+                "flowchart LR\n  "
+                + " & ".join(f"a{i}" for i in range(10))
+                + f" -->|{LABEL}| "
+                + " & ".join(f"b{j}" for j in range(10))
+                + "\n"
+            ),
+        )
         runner = Bounded(limit=1_000_000)
         client, store = make_client(
             runner=runner,
@@ -261,7 +273,7 @@ class TestTheEstimate:
         response = client.post(
             "/v1/jobs",
             json={
-                "sources": [{"kind": "diagram", "label": "Cross", "text": CROSS.text}],
+                "sources": [{"kind": "diagram", "label": "Cross", "text": cross.text}],
                 "frameworks": one_framework(),
             },
             headers=auth(),
@@ -269,10 +281,11 @@ class TestTheEstimate:
         assert response.status_code == 201
         record = asyncio.run(store.get(response.json()["job_id"]))
         assert record is not None
-        rendered = len(seed_state([CROSS])[STATE_INPUT_TEXT].encode())
+        rendered = len(seed_state([cross])[STATE_INPUT_TEXT].encode())
         selection = [FrameworkSelection(name="stride", options={})]
         assert record.reserved_tokens == estimate(rendered, selection, 1_000)
-        assert rendered > CROSS.size_bytes() + 6_342
+        structure = len(structure_text(read_diagram(cross.text)).encode())
+        assert rendered > cross.size_bytes() + structure
 
     def test_the_graph_gives_each_llm_node_its_instruction_bytes(self):
         pipeline, models = scripted_pipeline({})
