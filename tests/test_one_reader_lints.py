@@ -2939,6 +2939,19 @@ def _shows_a_code_point(node: ast.AST) -> bool:
 
 #: Each rule a docstring calls "the one reader" of, by the rule's name.
 ONE_READERS: dict[str, _OneReader] = {
+    "the count of drafts in one critic call (#2804)": _OneReader(
+        lambda node: _loads_attribute(node, "critic_batch_size"),
+        ("src/katra/critic_round.py", "batches"),
+        {
+            ("src/katra/graph.py", "instruction_digest"): (
+                "the digest hashes each size and cuts no batch"
+            ),
+            ("src/katra/frameworks/__init__.py", "__post_init__"): (
+                "the package refuses a size below one and cuts no batch"
+            ),
+        },
+        "src/",
+    ),
     "the share of the output cap that warns (#2804)": _OneReader(
         lambda node: _loads(node, "CAP_WARNING_SHARE"),
         ("src/katra/retry.py", "log_answer"),

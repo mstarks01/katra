@@ -10,8 +10,8 @@ from __future__ import annotations
 # The most elements a System Model may hold, flows and trust boundaries
 # included. The gate refuses a larger model before any lane runs. This limit
 # guards the cost of a job; it is not a quality threshold. Each lane agent
-# reads the whole model, and the critic reads every draft in one pass, so the
-# work of a job grows with the count of elements. The gate counts elements and
+# reads the whole model, and the critic reads every draft, so the work of a
+# job grows with the count of elements. The gate counts elements and
 # not tokens, because a person can act on the count: split the system.
 #
 # Nobody measured where quality falls with the size of a model. The golden

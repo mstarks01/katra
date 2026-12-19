@@ -76,6 +76,7 @@ from katra.claims import (
 from katra.compact import FULL_FORMAT, ExtractionFormat
 from katra.conformance import REFERENCE_MODELS
 from katra.critic import CriticNotReconciled, CriticOutputError
+from katra.critic_round import CriticBatchLimit
 from katra.engine import Engine
 from katra.execution import AnswerFailureKind, GraphFailed, ModelAnswerFailed
 from katra.fact_answers import FactAnswer
@@ -1647,6 +1648,49 @@ class SlowLlm(ScriptedLlm):
             yield response
 
 
+class RulingByIdLlm(ScriptedLlm):
+    """A review node's model that rules on each draft ID its request names.
+
+    Each call answers ``rulings[id]`` for each ID that the call's instruction
+    quotes, in the order of ``rulings``, less the IDs in ``drop``. So a
+    critic call that reads one batch rules on that batch alone, as a model
+    that reads only its own drafts does. ``extra`` is returned by every call
+    beside them. ``seen`` holds each call's instruction.
+    """
+
+    reply: str = ""
+    rulings: dict[str, dict[str, Any]] = Field(default_factory=dict)
+    drop: frozenset[str] = frozenset()
+    extra: list[dict[str, Any]] = Field(default_factory=list)
+
+    async def generate_content_async(
+        self, llm_request, stream: bool = False
+    ) -> AsyncGenerator[LlmResponse, None]:
+        instruction = llm_request.config.system_instruction or ""
+        self.seen.append(instruction)
+        answer = [
+            ruling
+            for claim_id, ruling in self.rulings.items()
+            if f'"{claim_id}"' in instruction and claim_id not in self.drop
+        ]
+        text = json.dumps({"claims": [*answer, *self.extra]})
+        yield LlmResponse(
+            content=types.Content(role="model", parts=[types.Part(text=text)]),
+            model_version=served_build(self.model),
+            usage_metadata=scripted_usage(),
+        )
+
+
+def on_ruling_by_id(
+    pipeline: Pipeline, node: str, rulings: dict[str, dict[str, Any]], **fields: Any
+) -> RulingByIdLlm:
+    """Bind ``node`` of ``pipeline`` to a :class:`RulingByIdLlm`, and return it."""
+    agent = pipeline.model_agents()[node]
+    model = RulingByIdLlm(model=agent.canonical_model.model, rulings=rulings, **fields)
+    agent.model = model
+    return model
+
+
 class SilentLlm(ScriptedLlm):
     """A stand-in whose response carries no ``model_version``.
 
@@ -1952,6 +1996,19 @@ class CriticFailedRunner:
                 CRITIC_PROBLEMS, "stride", "recritic_stride"
             ) from CriticOutputError(CRITIC_PROBLEMS)
         except CriticNotReconciled as raised:
+            raise GraphFailed(raised, []) from raised
+
+
+class BatchLimitRunner:
+    """A STRIDE fan-in with more drafts than its critic rules on in its most
+    batches, raised in the chain that ``merge`` and the graph driver give."""
+
+    prompt_bounds = NO_MODEL_NODES
+
+    async def run(self, job: JobRecord, on_node: NodeCallback) -> PipelineOutcome:
+        try:
+            raise CriticBatchLimit("stride", "critic_stride", 201)
+        except CriticBatchLimit as raised:
             raise GraphFailed(raised, []) from raised
 
 

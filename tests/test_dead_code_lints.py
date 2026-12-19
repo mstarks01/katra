@@ -175,10 +175,6 @@ TEST_ONLY: dict[str, str] = {
         "the licence of each package's text, which the licence lints hold"
         " against PACKAGES, NOTICE and the third-party register"
     ),
-    "widest_fan_out": (
-        "the lane count one job fires at once, which the fan-out and doc"
-        " figure lints derive from PACKAGES so no stated count goes stale"
-    ),
     "PROMPT_SECTION_HEADINGS": (
         "the four H2 sections the prompt lints require of every prompt body"
     ),

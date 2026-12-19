@@ -269,7 +269,7 @@ def _verdict_shape_issues(rulings: Iterable[Ruling]) -> list[UnreconciledRuling]
     a rejection that also names open facts, and a verdict other than
     ``confirmed`` that states no reason. Asked here rather than in the schema,
     because a validator that raises does so at the node boundary, killing the
-    critic node — one pass over every draft in the job — with the re-ask that
+    critic node — every call over every batch of the job — with the re-ask that
     exists for exactly this class of problem still unreached.
 
     So they are returned, like every other problem this module finds, and the

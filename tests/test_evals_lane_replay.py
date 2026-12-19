@@ -521,7 +521,7 @@ def test_a_thought_part_is_not_part_of_the_answer():
     from google.adk.models.llm_response import LlmResponse
     from google.genai import types
 
-    from evals.harness.node_call import answer_text
+    from katra.provider import answer_text
 
     response = LlmResponse(
         content=types.Content(
@@ -533,7 +533,7 @@ def test_a_thought_part_is_not_part_of_the_answer():
         )
     )
 
-    assert answer_text(response) == '{"claims": []}'
+    assert answer_text(response.content) == '{"claims": []}'
 
 
 def test_a_stride_lane_reads_its_closing_last(recorded):

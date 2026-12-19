@@ -22,6 +22,7 @@ from katra.capability_reader import (
     with_stated_capabilities,
 )
 from katra.claims import ApplicabilityEntry, FrameworkName
+from katra.critic_round import MAX_CRITIC_BATCHES
 from katra.frameworks import PACKAGES, reads_capabilities
 from katra.jobs import JobRecord, PipelineAwaiting
 from katra.markdown_loader import MarkdownLoader
@@ -320,11 +321,13 @@ class TestTheGraph:
 class TestTheCost:
     def test_the_reader_counts_once_where_a_selection_reads_capabilities(self):
         reader = [FrameworkSelection(name=READER)]
-        expected = 3 + 1 + len(PACKAGES[READER].lanes) + 2
+        expected = 3 + 1 + len(PACKAGES[READER].lanes) + 2 * MAX_CRITIC_BATCHES
         assert llm_calls_for(reader) == expected
         for name in OTHERS:
             selection = [FrameworkSelection(name=name)]
-            assert llm_calls_for(selection) == 3 + len(PACKAGES[name].lanes) + 2
+            assert llm_calls_for(selection) == (
+                3 + len(PACKAGES[name].lanes) + 2 * MAX_CRITIC_BATCHES
+            )
 
 
 #: The widest options of each package, so every rule of its table is read.

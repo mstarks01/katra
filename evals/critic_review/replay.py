@@ -7,9 +7,9 @@ differently — and an end-to-end comparison cannot tell those apart. Here the
 drafts are fixed bytes a person signed, so the only thing that varies between
 two runs of this module is the critic.
 
-It sends the request the graph sends.
-:func:`~katra.critic_round.critic_request` renders the instruction
-and the user turn over a :class:`~katra.critic_round.CriticRound`
+It sends the requests the graph sends, one for each batch of drafts.
+:func:`~katra.critic_round.critic_request` renders each instruction
+and user turn over a :class:`~katra.critic_round.CriticRound`
 built from the fixture drafts, and the job-wide keys are rendered by the same
 functions ``prepare`` writes them with. The fixtures carry no fan-in marks and
 no assertion catalog, so the round holds empty marks and no catalog, and that
@@ -20,7 +20,7 @@ one a graph run sends over the same drafts.
 
 The model call is injected. A scripted one makes the mechanical half of this
 deterministic and free, so it gates on every PR; a real one is what measures
-whether the critic reads an argument, and costs one call.
+whether the critic reads an argument, and costs one call for each batch.
 """
 
 from __future__ import annotations
@@ -63,9 +63,9 @@ def critic_round(
     """The round a critic runs over this fixture set.
 
     One round over every fixture rather than one per fixture, because that is
-    how a critic reads a real job: the whole set at once. Scoring one draft at
-    a time would also change what the model is asked, which is the thing under
-    test. The fixtures carry no fan-in marks and no catalog, so the marks are
+    how a critic reads a real job: in batches of the round's fixed count.
+    Scoring one draft at a time would also change what the model is asked,
+    which is the thing under test. The fixtures carry no fan-in marks and no catalog, so the marks are
     empty and the catalog is absent, stated here rather than defaulted.
     """
     drafts = [_draft_of(fixture, package) for fixture in fixtures]
@@ -90,8 +90,9 @@ async def compose(
     package: FrameworkPackage,
     package_loader: MarkdownLoader,
     prompt_loader: MarkdownLoader,
-) -> tuple[str, types.Content]:
-    """The instruction and the user turn a critic node sends over this fixture set.
+) -> list[tuple[str, types.Content]]:
+    """The instruction and the user turn of each batch a critic node sends over
+    this fixture set.
 
     The job-wide keys are rendered as ``prepare`` renders them, so the critic
     reads the stripped model and not a dump that still carries each element's
@@ -547,9 +548,14 @@ async def replay(
     a job, and the replay reports it rather than scoring around it.
     """
     round_ = critic_round(fixtures, model, package)
-    instruction, turn = await compose(
+    requests = await compose(
         fixtures, model, sources, package, package_loader, prompt_loader
     )
-    rulings = parse_rulings(await call(instruction, turn), package)
+    rulings = round_.joined_rulings(
+        [
+            parse_rulings(await call(instruction, turn), package)
+            for instruction, turn in requests
+        ]
+    )
     problems = review_issues(round_.drafts, rulings, model, ruled_in=round_.ruled_in)
     return score(fixtures, rulings, package), list(problems.messages)

@@ -102,19 +102,34 @@ valid model goes on to the next node.
   entry. It also computes the per-lane
   [`coverage`](Report-Schema.md#coverage--what-each-lane-was-offered) account
   over the drafts.
-  Then that framework's **critic** rules on the drafts code did not settle, in
-  one pass — a verdict on each draft, and the judgements its package's text
-  asks for, such as the STRIDE confidence rating — judging only
-  what code cannot check. A draft resting on an `unknown` is ruled
-  `needs-info` in code before the critic reads, and when that leaves nothing
-  to rule on, or the lanes drafted nothing, the critic is not called. **Each package carries its own critic, blind to every other
+  Then that framework's **critic** rules on the drafts in batches, with one
+  model call for each batch (`critic_round.py`). Each package sets its batch
+  size (`critic_batch_size`) by one rule: about a quarter of the smallest
+  strong-tier output ceiling, divided by the measured output for each draft.
+  The calls run in parallel. At most `widest_fan_out()` batch calls of one job
+  run at once, across the critics of all its frameworks. A framework
+  that needs more than `MAX_CRITIC_BATCHES` batches fails before its critic
+  runs, with the typed failure `critic_batch_limit`, because the token
+  reservation of the job counts that many critic calls and that many re-ask
+  calls. Each call gives a verdict on each draft of
+  its batch, and the judgements that its package's text asks for, such as the
+  STRIDE confidence rating. It judges only what code cannot check. The size is
+  fixed for each framework, so the output of one call does not grow with the
+  number of drafts. Code joins the rulings of the batches in draft order. Code
+  drops a ruling on a draft of another batch, and marks it `invented`. When the
+  lanes drafted nothing, the critic is not called. The critic node stays one
+  node: its report row, its progress and its typed failures name the node, and
+  its row meters all of its calls. **Each package carries its own critic, blind to every other
   framework**: two frameworks' subgraphs never touch between `prepare` and
   `assemble`, because a critic rules its own framework's claims against its own
   framework's question.
 - **route_review** parks and routes on the **Critic Round**'s outcome
   (`critic_round.py`), which runs the mechanical checks the assembler depends
-  on. If the critic's output fails them, one bounded **recritic** re-ask runs;
-  a second failure is a `failed` job, not a rejection.
+  on. Each check reads each ruling against its own draft, so a batch that
+  fails a check fails it alone. If the rulings fail them, one bounded
+  **recritic** re-ask runs, with one call for each batch that failed. A batch
+  that passed gets no call and keeps its rulings. A second failure is a
+  `failed` job, not a rejection.
 - **assemble** builds the final report.
 
 Untrusted input is placed in fenced prompt sections that tell the model to treat
@@ -592,6 +607,7 @@ by more than one instance, a session backend, and observability.
 | `katra.validation` | The mechanical validity gate. |
 | `katra.fan_in` | One framework's lane batches merged into the drafts its critic reads: evidence resolution, the whole-set checks, and every mark the service records about a draft, behind one call. |
 | `katra.critic` | The mechanical checks around the critic's ruling — the ones no model should be asked to perform — and the view a critic reads. |
+| `katra.batch_calls` | The calls of a critic node: one request for each batch, sent in parallel, and one answer metered as all of the calls. |
 | `katra.skills` / `.prompts` / `.markdown_loader` | Skill/prompt loading and composition. |
 | `katra.model_tiers` / `.sampling` / `.resilience` | Config loaders. |
 | `katra.vendors` | The vendor registry: each vendor's router prefix, credential mode, and model-name rules. |

@@ -2,9 +2,10 @@
 
 ``evals/critic_review`` replays a critic over a signed fixture set. This
 replays the critic a real case had: the drafts its fan-in handed on, in the
-view the ``merge`` node rendered, against the model and crossings its lanes
-read. One call answers what the critic makes of those drafts again, or of
-drafts ``run.py descendants`` changed or injected.
+view the critic node renders, against the model and crossings its lanes
+read. One call for each batch of drafts answers what the critic makes of those
+drafts again, or of drafts ``run.py descendants`` changed or injected. The
+answers join as the graph joins them (:meth:`~katra.critic_round.CriticRound.joined`).
 
 **The graph's readers, never a second copy.** The request is
 :func:`~katra.critic_round.critic_request` over a
@@ -242,8 +243,8 @@ async def compose(
     archived: Archived,
     package_loader: MarkdownLoader,
     prompt_loader: MarkdownLoader,
-) -> tuple[str, types.Content]:
-    """The instruction and the user turn the critic was sent, rebuilt."""
+) -> list[tuple[str, types.Content]]:
+    """The instruction and the user turn of each batch's critic call, rebuilt."""
     return await critic_request(
         package_loader,
         prompt_loader,
@@ -346,9 +347,14 @@ async def replay(
     package_loader: MarkdownLoader,
     prompt_loader: MarkdownLoader,
 ) -> list[Ruling]:
-    """The critic's request sent again, and its rulings parsed."""
-    instruction, turn = await compose(archived, package_loader, prompt_loader)
-    return parse(await call(instruction, turn), archived.framework)
+    """Each batch's critic request sent again, and the joined rulings parsed."""
+    requests = await compose(archived, package_loader, prompt_loader)
+    return round_of(archived).joined_rulings(
+        [
+            parse(await call(instruction, turn), archived.framework)
+            for instruction, turn in requests
+        ]
+    )
 
 
 def arguments(parser: argparse.ArgumentParser) -> None:
@@ -360,9 +366,9 @@ def arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--accept-cost",
         required=True,
-        help="required: the dollars you accept for the call, or 'unknown' to"
-        " accept a cost nobody states. The one call runs with no bound, as the"
-        " first call of every held run does",
+        help="required: the dollars you accept for the calls, one for each batch"
+        " of drafts, or 'unknown' to accept a cost nobody states. The calls run"
+        " with no bound, as the first call of every held run does",
     )
     parser.add_argument(
         "--out",
@@ -380,7 +386,7 @@ def arguments(parser: argparse.ArgumentParser) -> None:
 
 
 def command_critic_replay(args: argparse.Namespace) -> int:
-    """Send one archived critic request again and compare the verdicts."""
+    """Send an archived critic's requests again and compare the verdicts."""
     package_loader = MarkdownLoader(REPO_ROOT / "frameworks" / args.framework)
     prompt_loader = MarkdownLoader(REPO_ROOT / "prompts")
     try:

@@ -3,7 +3,8 @@
 :func:`node_instruction` joins a node's skill text and prompt text, and the
 graph builds the instruction of each LLM node with it. :func:`node_request`
 renders an instruction and a user turn over session state as ADK renders
-them, so a replay sends the bytes a graph run sends.
+them, so a replay sends the bytes a graph run sends, and so does each batch call
+of a review node.
 """
 
 from __future__ import annotations

@@ -1,8 +1,9 @@
 """One framework's Critic round: the view, the check, the re-ask and the claims.
 
-A **Critic** is one model call, and the graph may call it twice: the first
-pass and one bounded re-ask. Everything code does around those two calls is
-this module. :class:`CriticRound` holds what the **Fan-In** produced for one
+A **Critic** pass is one model call for each batch of drafts, of the size
+the package sets (:attr:`~katra.frameworks.FrameworkPackage.critic_batch_size`), and the graph may run two passes: the first
+pass and one bounded re-ask. Everything code does around those calls is this
+module. :class:`CriticRound` holds what the **Fan-In** produced for one
 framework as one value, the drafts, the marks and the job's assertion catalog,
 so no caller can hand the Critic fewer facts than the first pass read. From
 that value it builds the view the Critic reads, checks the rulings the Critic
@@ -17,11 +18,18 @@ pass as the critic emitted it, and the first pass it is merged onto.
 The graph node parks what an outcome carries and takes the edge it names, and
 decides nothing else.
 
-The module also renders the request a critic node sends, instruction and
-user turn, as ADK renders it from session state. The two critic replays call
-:func:`critic_request`, and the re-ask replay calls :func:`recritic_request`, so
-none copies the prompt join, the placeholder substitution or the state
-templating.
+:meth:`CriticRound.batches` splits the drafts into batches, and
+:meth:`CriticRound.joined` joins the answers of the batches into one ruling
+set, in draft order. The checks then read that one set, because each check
+reads each ruling against its own draft, and no check compares two drafts.
+
+The module also says what each batch's call reads (:func:`critic_requests`,
+:func:`recritic_requests`) and renders it, instruction and user turn, as ADK
+renders it from session state (:func:`rendered_request`). The graph's review
+nodes send those requests. The two critic replays call :func:`critic_request`,
+and the re-ask replay calls :func:`recritic_request`, over the same readers, so
+none copies the batch split, the prompt join, the placeholder substitution or
+the state templating.
 
 The primitives this module calls, :func:`~katra.critic.critic_view`,
 :func:`~katra.critic.review_issues`,
@@ -33,7 +41,7 @@ The primitives this module calls, :func:`~katra.critic.critic_view`,
 from __future__ import annotations
 
 from collections.abc import Collection, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -58,6 +66,7 @@ from katra.critic import (
     review_issues,
 )
 from katra.frameworks import (
+    PACKAGES,
     FrameworkSchemas,
     schemas_for,
 )
@@ -85,6 +94,57 @@ REVIEW_ARTIFACTS: Mapping[str, str] = MappingProxyType(
         "unreconciled_drafts": "unreconciled_drafts",
     }
 )
+
+
+#: The most batches of one framework's critic pass (#2804). The token
+#: reservation of a job counts this many critic calls and this many re-ask
+#: calls for each framework (:func:`~katra.budgets.llm_calls_for`), so a job
+#: with more drafts fails before its critic runs (:class:`CriticBatchLimit`).
+MAX_CRITIC_BATCHES = 20
+
+
+class CriticBatchLimit(RuntimeError):
+    """One framework drafted more than its critic rules on in
+    :data:`MAX_CRITIC_BATCHES` batches.
+
+    It names the framework, the critic node and the draft count, so the job
+    stores a typed failure. It holds no text of a model.
+    """
+
+    def __init__(self, framework: FrameworkName, node: str, draft_count: int) -> None:
+        super().__init__(
+            f"{framework} drafted {draft_count} drafts, more than its critic rules"
+            f" on in {MAX_CRITIC_BATCHES} batches"
+        )
+        self.framework = framework
+        self.node = node
+        self.draft_count = draft_count
+
+
+def claims_of(payload: object) -> list[Any]:
+    """The list inside an LLM node's emission, or empty if the node never ran.
+
+    Lane agents and review nodes emit ``{"claims": [...]}`` rather than a bare
+    array, because a bare ``list[...]`` schema is one ADK cannot convert into a
+    response format — it sends none and the node generates unconstrained. The
+    wrapper is the schema's shape, not the domain's, so it is unwrapped here at
+    the boundary and nothing downstream carries it. The field name is neutral
+    because the prompt asking for it is shared; see
+    :class:`~katra.claims.ProposalBatch`.
+
+    A missing key is a node that produced nothing, which is the same absence the
+    bare-list read treated as empty; a *malformed* payload is not this
+    function's to catch, since every element is validated by the caller.
+
+    ``None`` reaches here from a node that ran and emitted no text at all — see
+    :func:`~katra.graph.route_review`. It is not a dict, so it reads as the empty list, which
+    is what makes "the critic returned nothing" the maximally malformed output
+    rather than a special case.
+    """
+    if not isinstance(payload, dict):
+        return []
+    claims = payload.get("claims")
+    return claims if isinstance(claims, list) else []
 
 
 def rulings_of(ruled: Sequence[Any], schemas: FrameworkSchemas) -> list[Ruling]:
@@ -194,6 +254,31 @@ class Reask(Unreconciled):
             "unreconciled_drafts": render_fenced(self.unreconciled),
         }
 
+    def within(self, ids: Collection[str]) -> Reask:
+        """This re-ask cut to the drafts ``ids`` names, for the call of one batch.
+
+        Each check reads a ruling against its own draft, so a problem, a ruling
+        and a draft each belong to the batch that holds their draft ID. A
+        ruling on an ID that no lane drafted belongs to no batch, so each part
+        shows it as the critic returned it. A part with no problems needs no
+        call.
+        """
+        return Reask(
+            problems=[problem for problem in self.problems if problem.claim_id in ids],
+            settled=[mark for mark in self.settled if mark.claim_id in ids],
+            roster=[claim_id for claim_id in self.roster if claim_id in ids],
+            unreconciled=[view for view in self.unreconciled if view["id"] in ids],
+            first=FirstPass(
+                rulings=[r for r in self.first.rulings if r["id"] in ids],
+                repairable=[i for i in self.first.repairable if i in ids],
+            ),
+            emitted=[
+                ruling
+                for ruling in self.emitted
+                if ruling["id"] in ids or ruling["id"] not in self.roster
+            ],
+        )
+
 
 @dataclass(frozen=True)
 class Failed(Unreconciled):
@@ -266,6 +351,90 @@ class CriticRound:
             model=self.model,
         )
 
+    def batches(self) -> list[CriticRound]:
+        """This round cut into batches of its package's
+        :attr:`~katra.frameworks.FrameworkPackage.critic_batch_size`, in draft
+        order, for one critic call each.
+
+        Each batch keeps the marks, the catalog and the model of the round, so
+        a call reads its drafts with every computed fact on them. No drafts
+        make no batch, and so no call.
+        """
+        drafts = list(self.drafts)
+        size = PACKAGES[self.framework].critic_batch_size
+        return [
+            replace(self, drafts=drafts[start : start + size])
+            for start in range(0, len(drafts), size)
+        ]
+
+    def check_batch_limit(self, node: str) -> None:
+        """Raise :class:`CriticBatchLimit` where this round needs more than
+        :data:`MAX_CRITIC_BATCHES` batches; ``node`` is the critic node."""
+        if len(self.batches()) > MAX_CRITIC_BATCHES:
+            raise CriticBatchLimit(self.framework, node, len(self.drafts))
+
+    def joined(
+        self, answers: Sequence[Sequence[Any]]
+    ) -> tuple[list[Any], list[UnreconciledRuling]]:
+        """The answers of :meth:`batches`, one ruling set in draft order.
+
+        ``answers`` holds one emission for each batch, in batch order. A ruling
+        on a draft of another batch rules on a draft that its call did not read,
+        so code drops it and marks it ``invented``. A ruling on an ID that no
+        batch holds stays, for :func:`~katra.critic.settle_in_code` to drop.
+        """
+        batches = self.batches()
+        if len(answers) != len(batches):
+            raise ValueError(
+                f"{len(answers)} critic answers for {len(batches)} batches"
+            )
+        drafted = {draft.id for draft in self.drafts}
+        rulings: list[Any] = []
+        strays: list[UnreconciledRuling] = []
+        for batch, answer in zip(batches, answers, strict=True):
+            own = {draft.id for draft in batch.drafts}
+            for ruling in answer:
+                claim_id = ruling["id"]
+                if claim_id in drafted and claim_id not in own:
+                    strays.append(
+                        UnreconciledRuling.of(
+                            claim_id=claim_id,
+                            kind="invented",
+                            message=(
+                                f"critic returned claim {claim_id!r}, which another"
+                                " batch holds; code dropped the ruling"
+                            ),
+                        )
+                    )
+                else:
+                    rulings.append(ruling)
+        return rulings, strays
+
+    def joined_replies(
+        self, replies: Mapping[int, Sequence[Any]]
+    ) -> tuple[list[Any], list[UnreconciledRuling]]:
+        """:meth:`joined` over the replies of some batches, by batch index.
+
+        A batch with no reply answers nothing, as a batch the re-ask did not
+        call.
+        """
+        return self.joined(
+            [replies.get(index, []) for index in range(len(self.batches()))]
+        )
+
+    def joined_rulings(self, answers: Sequence[Sequence[Ruling]]) -> list[Ruling]:
+        """:meth:`joined` over parsed answers, as this framework's rulings.
+
+        A replay parses each batch's answer and joins them as the graph does.
+        """
+        joined, _ = self.joined(
+            [
+                [ruling.model_dump(mode="json") for ruling in answer]
+                for answer in answers
+            ]
+        )
+        return self.rulings(joined)
+
     def summary(self) -> dict[str, Any]:
         """What the ``merge`` node outputs, and so the user turn its critic receives.
 
@@ -274,15 +443,17 @@ class CriticRound:
         :func:`critic_request` builds the turn from it.
 
         ``unverified_count`` is ``None`` where no quote check ran, so a count
-        over quotes that no check read never reads as zero.
+        over quotes that no check read never reads as zero. Each count holds
+        only the marks on this round's drafts, so a batch counts its own.
         """
+        ids = {draft.id for draft in self.drafts}
+        unverified = [m for m in self.marks.unverified_grounds if m.claim_id in ids]
+        mentions = [m for m in self.marks.unresolved_mentions if m.claim_id in ids]
         return {
             "framework": self.framework,
             "draft_count": len(self.drafts),
-            "unverified_count": (
-                len(self.marks.unverified_grounds) if self.quotes_checked else None
-            ),
-            "unresolved_mention_count": len(self.marks.unresolved_mentions),
+            "unverified_count": len(unverified) if self.quotes_checked else None,
+            "unresolved_mention_count": len(mentions),
         }
 
     def rulings(self, emitted: Sequence[Any]) -> list[Ruling]:
@@ -419,23 +590,89 @@ def _review_instruction(
     return node_instruction(skills, prompt)
 
 
+@dataclass(frozen=True)
+class BatchRequest:
+    """What one batch's call reads beyond the state that every call shares.
+
+    ``rendered`` maps each rendered state key that the batch's instruction
+    reads to the batch's own text. ``turn`` is the batch's user turn, as ADK
+    hands a node the output of the node before it.
+    """
+
+    rendered: Mapping[str, str]
+    turn: Any
+
+
+def critic_requests(
+    nodes: FrameworkNodes, critic_round: CriticRound
+) -> list[BatchRequest]:
+    """What each call of this framework's critic reads, one for each batch.
+
+    The graph's critic node and each critic replay send these.
+    """
+    return [
+        BatchRequest(
+            {nodes.key("draft_view"): render_fenced(batch.view())}, batch.summary()
+        )
+        for batch in critic_round.batches()
+    ]
+
+
+def recritic_requests(
+    nodes: FrameworkNodes, critic_round: CriticRound, reask: Reask
+) -> dict[int, BatchRequest]:
+    """What each call of this framework's re-ask reads, by batch index.
+
+    ``reask`` is the round's first look. Each batch with a problem gets one
+    call over its own part (:meth:`Reask.within`), and a batch with none gets
+    no call. The graph's re-ask node and the re-ask replay send these.
+    """
+    parts = {
+        index: reask.within({draft.id for draft in batch.drafts})
+        for index, batch in enumerate(critic_round.batches())
+    }
+    return {
+        index: BatchRequest(
+            {
+                nodes.key(artifact): text
+                for artifact, text in part.rendered_artifacts.items()
+            },
+            part.revise_output,
+        )
+        for index, part in parts.items()
+        if part.problems
+    }
+
+
+async def rendered_request(
+    template: str, state: Mapping[str, Any], request: BatchRequest
+) -> tuple[str, types.Content]:
+    """The instruction and the user turn of one batch's call, over ``state``."""
+    return await node_request(
+        template, {**state, **request.rendered}, request.turn, None
+    )
+
+
 async def critic_request(
     package_loader: MarkdownLoader,
     prompt_loader: MarkdownLoader,
     nodes: FrameworkNodes,
     shared: Mapping[str, str],
     critic_round: CriticRound,
-) -> tuple[str, types.Content]:
-    """The request this framework's critic node sends over ``critic_round``.
+) -> list[tuple[str, types.Content]]:
+    """The requests this framework's critic node sends over ``critic_round``,
+    one for each batch.
 
     ``shared`` holds the job-wide rendered keys ``prepare`` wrote: the model,
-    the crossings and the input text. The draft view is rendered here from
-    the round, so a replay cannot show the critic a view the ``merge`` node
-    would not have written.
+    the crossings and the input text. Each draft view is rendered here from
+    the round, so a replay cannot show the critic a view that the node does
+    not send.
     """
-    state = {**shared, nodes.key("draft_view"): render_fenced(critic_round.view())}
     template = critic_instruction(package_loader, prompt_loader, nodes)
-    return await node_request(template, state, critic_round.summary(), None)
+    return [
+        await rendered_request(template, shared, request)
+        for request in critic_requests(nodes, critic_round)
+    ]
 
 
 async def recritic_request(
@@ -443,20 +680,18 @@ async def recritic_request(
     prompt_loader: MarkdownLoader,
     nodes: FrameworkNodes,
     shared: Mapping[str, str],
+    critic_round: CriticRound,
     reask: Reask,
-) -> tuple[str, types.Content]:
-    """The request this framework's recritic node sends over ``reask``.
+) -> dict[int, tuple[str, types.Content]]:
+    """The requests this framework's recritic node sends over ``reask``, by
+    batch index.
 
     ``shared`` holds the job-wide rendered keys, as for :func:`critic_request`.
-    The re-ask's own keys are rendered here from ``reask``, and the user turn
-    is the router's output on the ``revise`` edge.
+    Each batch's re-ask keys are rendered here from its part of ``reask``, and
+    its user turn is the part's ``revise`` output.
     """
-    state = {
-        **shared,
-        **{
-            nodes.key(artifact): text
-            for artifact, text in reask.rendered_artifacts.items()
-        },
-    }
     template = recritic_instruction(package_loader, prompt_loader, nodes)
-    return await node_request(template, state, reask.revise_output, None)
+    return {
+        index: await rendered_request(template, shared, request)
+        for index, request in recritic_requests(nodes, critic_round, reask).items()
+    }

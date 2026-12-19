@@ -1836,7 +1836,7 @@ class Ruling(BaseModel):
     #
     # So a pattern here could only ever fire on an ID the reconciliation was
     # about to reject anyway — and it would fire fatally, at the node
-    # boundary, where a raise kills the critic's single pass over every draft
+    # boundary, where a raise kills the critic node, every batch of it,
     # and the bounded re-ask never runs. Without it, ``"S-1"`` arrives as two
     # precise re-askable problems: one draft dropped, one claim returned that
     # nobody drafted.
@@ -2271,8 +2271,8 @@ UNNAMED_CLAIM = "(unnamed)"
 #: causes without parsing the sentence that describes one:
 #:
 #: * ``dropped`` — the critic returned no ruling on a draft it was shown;
-#: * ``invented`` — it ruled on an ID no lane agent drafted, and code dropped
-#:   the ruling;
+#: * ``invented`` — it ruled on an ID no lane agent drafted, or on a draft of
+#:   another batch, and code dropped the ruling;
 #: * ``duplicate-id`` — one ID carries two rulings that differ;
 #: * ``repeated-ruling`` — one ID carries a ruling twice, word for word, and
 #:   code kept one;

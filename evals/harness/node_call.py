@@ -21,7 +21,6 @@ from dataclasses import dataclass
 from typing import Any
 
 from google.adk.models.llm_request import LlmRequest
-from google.adk.models.llm_response import LlmResponse
 from google.genai import types
 
 from katra.binding import build_adapter, build_tier_adapters
@@ -33,7 +32,7 @@ from katra.execution import (
     event_usage,
 )
 from katra.model_tiers import Binding, TierSelection
-from katra.provider import ExecutedLlm
+from katra.provider import ExecutedLlm, answer_text
 from katra.report import NodeRun, TokenUsage
 from katra.sampling import TierSampling
 
@@ -160,7 +159,7 @@ def adapter_call(
             charge = charge if reported is None else reported
             measured = event_usage(response) or measured
             attempts, reasks = event_attempts(response), event_reasks(response)
-            chunks.append(answer_text(response))
+            chunks.append(answer_text(response.content))
             usage = response.usage_metadata
             stops.append(
                 {
@@ -231,15 +230,3 @@ def spent_line(spent: list[float | None]) -> str:
     charged = [charge for charge in spent if charge is not None]
     missing = "" if len(charged) == len(spent) else "; the provider reported no charge"
     return f"spent: ${sum(charged):.4f} reported{missing}"
-
-
-def answer_text(response: LlmResponse) -> str:
-    """The text of a response's answer parts, without its thought parts.
-
-    A reasoning model can return its thinking as text parts flagged
-    ``thought``, ahead of the answer. ADK leaves those out of a node's output,
-    so a replay that joined them handed the schema a paragraph of reasoning
-    in front of the JSON the graph would have parsed.
-    """
-    parts = (response.content.parts if response.content else None) or []
-    return "".join(part.text for part in parts if part.text and not part.thought)

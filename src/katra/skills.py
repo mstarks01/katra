@@ -3,7 +3,7 @@
 A skill is subject-matter expertise a node is given. Under **Framework
 Packages**, every piece of it belongs to one package and is composed from that
 package's own text root. That covers a lane's skill, the lane-boundary digest
-its critic dedupes against, the critic text saying what that framework's verdict
+its critic judges lanes against, the critic text saying what that framework's verdict
 states assert, and the severity rubric, which exists exactly when the package's
 record grades harm.
 
@@ -87,7 +87,7 @@ def lane_boundary_digest(loader: MarkdownLoader, package: FrameworkPackage) -> s
     """One package's lane digest: its lanes' ``## Scope`` sections, verbatim.
 
     Assembled mechanically in the package's own declared lane order, so a
-    framework's critic dedupes against the same lane definitions its own lane
+    framework's critic judges lanes against the same lane definitions its own lane
     agents used — and against no other framework's, which is what makes a
     cross-framework merge unavailable rather than merely discouraged.
     """

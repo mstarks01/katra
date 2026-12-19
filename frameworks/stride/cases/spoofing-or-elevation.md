@@ -18,7 +18,7 @@ The distinction is not about the consequence but about what the attacker does wi
 
 Here the identity is genuine and verified. What fails is the authorization decision on the parameter, so the finding is elevation. Had the endpoint accepted a caller-supplied user identifier as proof of who was calling, the same request would have been spoofing.
 
-Filing it in both lanes costs the critic a dedupe pass and gets one copy rejected. Where a chain genuinely contains both steps — forge an identity, then use it to exceed authority — the two findings are separable, and each names its own step rather than the whole chain.
+Filing it in both lanes gets the copy in the wrong lane rejected for its lane. Where a chain genuinely contains both steps — forge an identity, then use it to exceed authority — the two findings are separable, and each names its own step rather than the whole chain.
 
 ## What decided it
 

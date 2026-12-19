@@ -1,6 +1,6 @@
 """The STRIDE framework package: this repo's original analysis, as a package.
 
-Seventeen members and a text root at ``frameworks/stride/``. Everything here is
+Eighteen members and a text root at ``frameworks/stride/``. Everything here is
 *profile* — the tailoring this service applies — and nothing declares a catalog:
 STRIDE is a method rather than a published requirement set, so there is no
 external artifact to carry or to check a declaration against.
@@ -277,4 +277,8 @@ STRIDE = FrameworkPackage(
     ),
     control_unit_of=_control_unit_of,
     element_categories=_element_categories(),
+    # Case 01: the critic wrote 28,916 output tokens, thinking included, for
+    # 18 drafts (1,606 a draft) on /v1, and 16,707 for 16 (1,044) end to end.
+    # 16,384 / 1,606 = 10.2, rounded down to a multiple of ten: 10.
+    critic_batch_size=10,
 )

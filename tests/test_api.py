@@ -761,6 +761,19 @@ class TestPoll:
         }
         assert "hunter2" not in response.text
 
+    def test_a_critic_over_its_batch_limit_shows_its_framework_node_and_count(self):
+        from tests.factories import BatchLimitRunner
+
+        client, _ = make_client(runner=BatchLimitRunner())
+        job_id = submit(client)
+        response = client.get(f"/v1/jobs/{job_id}", headers=auth())
+        assert response.json()["failure"] == {
+            "kind": "critic_batch_limit",
+            "framework": "stride",
+            "node": "critic_stride",
+            "draft_count": 201,
+        }
+
     def test_a_failed_model_answer_shows_its_kind_and_node(self):
         """The poll response names the kind and the place of the node whose
         answer ended the run, and no text of the model."""

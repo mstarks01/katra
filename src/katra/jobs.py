@@ -82,6 +82,7 @@ from katra.controls import (
     ControlReplacement,
 )
 from katra.critic import CriticNotReconciled
+from katra.critic_round import CriticBatchLimit
 from katra.execution import AnswerFailureKind, GraphFailed, ModelAnswerFailed
 from katra.fact_answers import MAX_HELD_FACTS, FactAnswer, SkipKey
 from katra.job_controls import (
@@ -336,9 +337,16 @@ RESTART_ERRORS: dict[JobStatus, str] = {
 }
 
 #: A kind of failure that names no place of a model call: ``deadline``, a run
-#: that the job deadline stopped, and ``critic_unreconciled``, a critic whose
-#: one re-ask did not reconcile.
-RunFailureKind = Literal["deadline", "critic_unreconciled"]
+#: that the job deadline stopped, ``critic_unreconciled``, a critic whose
+#: one re-ask did not reconcile, and ``critic_batch_limit``, a framework that
+#: drafted more than its critic rules on in its most batches.
+RunFailureKind = Literal["deadline", "critic_unreconciled", "critic_batch_limit"]
+
+#: The kinds that name a framework and a graph node: the node of the re-ask
+#: of ``critic_unreconciled``, and the critic node of ``critic_batch_limit``.
+REVIEW_FAILURE_KINDS: frozenset[RunFailureKind] = frozenset(
+    {"critic_unreconciled", "critic_batch_limit"}
+)
 
 #: Why a failed job failed: each kind of failed model call, each
 #: :data:`~katra.execution.AnswerFailureKind` of a model answer that ended
@@ -352,8 +360,9 @@ class JobFailure(BaseModel):
     ``place`` is where the failed model call went, or the call of the model
     node whose answer ended the run, and ``None`` for each
     :data:`RunFailureKind`. ``framework`` and ``node`` name the framework and
-    the graph node of the re-ask of ``critic_unreconciled``, and are ``None``
-    for each other kind. Each value comes from the configuration that built
+    the graph node of each kind in :data:`REVIEW_FAILURE_KINDS`, and are
+    ``None`` for each other kind. ``draft_count`` is the count of drafts of
+    ``critic_batch_limit``, and ``None`` for each other kind. Each value comes from the configuration that built
     the call, from the graph and from the service's own failure kind. None is
     text from the provider or the model, or a traceback, so the record holds
     no internal detail (OWASP A09). The host is a public endpoint of the
@@ -366,6 +375,7 @@ class JobFailure(BaseModel):
     place: CallPlace | None = None
     framework: FrameworkName | None = None
     node: str | None = None
+    draft_count: int | None = Field(default=None, ge=1)
 
     @model_validator(mode="after")
     def _fields_match_kind(self) -> Self:
@@ -373,12 +383,16 @@ class JobFailure(BaseModel):
             raise ValueError(
                 "a failed call or answer names its place, and no other kind does"
             )
-        reviewed = self.kind == "critic_unreconciled"
+        reviewed = self.kind in REVIEW_FAILURE_KINDS
         named = (self.framework is not None, self.node is not None)
         if named != (reviewed, reviewed):
             raise ValueError(
-                "a critic that did not reconcile names its framework and node,"
-                " and no other kind does"
+                "a failed review names its framework and node, and no other kind does"
+            )
+        if (self.draft_count is not None) != (self.kind == "critic_batch_limit"):
+            raise ValueError(
+                "a critic over its batch limit names its draft count, and no"
+                " other kind does"
             )
         return self
 
@@ -406,6 +420,13 @@ def _failure_of_link(link: BaseException) -> JobFailure | None:
     if isinstance(link, CriticNotReconciled):
         return JobFailure(
             kind="critic_unreconciled", framework=link.framework, node=link.node
+        )
+    if isinstance(link, CriticBatchLimit):
+        return JobFailure(
+            kind="critic_batch_limit",
+            framework=link.framework,
+            node=link.node,
+            draft_count=link.draft_count,
         )
     return None
 

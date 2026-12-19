@@ -15,10 +15,11 @@ injects one fault of one shape (:data:`FaultShape`) on one draft:
 * ``refused-text`` — the ruling's reason holds a web address.
 
 The round's own check must name exactly the problems :data:`PROBLEMS_BY_SHAPE` gives
-the shape, or the command refuses the view before the call. The re-ask request
-is :func:`~katra.critic_round.recritic_request` over the round's
-:class:`~katra.critic_round.Reask`, and the answer is merged and
-checked by the round, as the graph's second look does.
+the shape, or the command refuses the view before the call. The fault is on
+one draft, so one batch holds every problem, and the re-ask sends one call. Its
+request is :func:`~katra.critic_round.recritic_request` over the round's
+:class:`~katra.critic_round.Reask`, and the answer is joined, merged and
+checked by the round, as the graph's re-ask and second look do.
 ``tests/test_evals_recritic_replay.py`` holds the rebuilt request against the
 one a real graph run sent, for each shape a STRIDE case can carry.
 
@@ -68,11 +69,12 @@ from katra.critic_round import (
     Accepted,
     CriticRound,
     Reask,
+    claims_of,
     recritic_request,
 )
 from katra.deployment import Deployment
 from katra.frameworks import PACKAGES, schemas_for
-from katra.graph import RECRITIC_ROLE, FrameworkNodes, claims_of
+from katra.graph import RECRITIC_ROLE, FrameworkNodes
 from katra.markdown_loader import MarkdownLoader
 from katra.system_model import (
     SystemModel,
@@ -241,14 +243,21 @@ async def compose(
     package_loader: MarkdownLoader,
     prompt_loader: MarkdownLoader,
 ) -> tuple[str, types.Content]:
-    """The instruction and the user turn the recritic node sends for ``reask``."""
-    return await recritic_request(
-        package_loader,
-        prompt_loader,
-        FrameworkNodes(archived.framework),
-        shared_keys(archived),
-        reask,
-    )
+    """The instruction and the user turn the recritic node sends for ``reask``.
+
+    The one call is the call of the batch that holds the faulted draft.
+    """
+    (request,) = (
+        await recritic_request(
+            package_loader,
+            prompt_loader,
+            FrameworkNodes(archived.framework),
+            shared_keys(archived),
+            round_of(archived),
+            reask,
+        )
+    ).values()
+    return request
 
 
 class StatusChange(TypedDict):
@@ -286,10 +295,16 @@ def repair(view: FaultView, raw: str) -> Repair:
         unbriefed=[],
         status=StatusChange(answered=_status(view.clean, view.draft_id), repaired=None),
     )
+    batches = view.critic_round.batches()
+    (index,) = [
+        index
+        for index, batch in enumerate(batches)
+        if view.draft_id in {draft.id for draft in batch.drafts}
+    ]
     try:
-        merged, unbriefed = view.critic_round.merge(
-            view.reask.first, stored(raw, view.critic_round.framework)
-        )
+        reply = stored(raw, view.critic_round.framework)
+        joined, _ = view.critic_round.joined_replies({index: reply})
+        merged, unbriefed = view.critic_round.merge(view.reask.first, joined)
     except ValidationError as error:
         result["schema_error"] = str(error)
         return result
