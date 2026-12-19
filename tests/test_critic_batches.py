@@ -377,8 +377,12 @@ def test_the_reservation_counts_each_review_instruction_once_for_each_batch():
 
     assert nodes[CRITIC].calls == nodes[RECRITIC].calls == MAX_CRITIC_BATCHES
     assert nodes[SPOOFING].calls == lane_calls(PACKAGES["stride"])
+    assert (
+        nodes[CRITIC].all_bytes()
+        == nodes[CRITIC].instruction_bytes * MAX_CRITIC_BATCHES
+    )
     assert pipeline.prompt_bounds.instruction_bytes() == sum(
-        node.instruction_bytes * node.calls for node in nodes.values()
+        node.all_bytes() for node in nodes.values()
     )
 
 

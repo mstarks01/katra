@@ -1364,7 +1364,7 @@ class JobAnswers:
         because no job with a diagram can run.
         """
         try:
-            input_bytes = await measured_input(
+            measured = await measured_input(
                 record.whole_sources(),
                 runner.prompt_bounds,
                 limits=self.limits,
@@ -1376,9 +1376,9 @@ class JobAnswers:
             logger.error("cannot read a diagram of job %s: %s", record.id, exc)
             raise RunnerUnavailable() from None
         return budgets.estimate(
-            input_bytes,
+            measured.input_bytes,
             record.whole_frameworks(),
-            runner.prompt_bounds.instruction_bytes(),
+            runner.prompt_bounds.instruction_bytes() + measured.batch_bytes,
         )
 
     async def _fail_unstarted(self, job_id: str) -> None:

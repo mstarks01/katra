@@ -67,7 +67,7 @@ class TestTheEstimate:
         _, models = scripted_pipeline(
             {}, frameworks=tuple(PACKAGES), assertions=True, capability_reader=True
         )
-        batched = batched_nodes()
+        batched = batched_nodes(True)
         assert set(batched) <= set(models)
         assert widest_llm_calls() == (
             len(models) - len(batched) + sum(node.calls for node in batched.values())

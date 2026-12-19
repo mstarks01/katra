@@ -31,6 +31,7 @@ from katra.binding import build_tier_adapters
 from katra.capability_reader import CapabilityReading, CapabilityRow
 from katra.claims import REFERENCE_SHAPES
 from katra.conformance import REFERENCE_MODELS
+from katra.diagram_model import DiagramRows
 from katra.frameworks import SCHEMAS, schemas_for
 from katra.frameworks.stride.record import ThreatRulings
 from katra.graph import EXTRACTION_SCHEMAS
@@ -511,6 +512,7 @@ def _node_schemas() -> list[type[BaseModel]]:
         *EXTRACTION_SCHEMAS.values(),
         CatalogProposal,
         CapabilityReading,
+        DiagramRows,
     ]
     for name, package in PACKAGES.items():
         framework = schemas_for(name)
@@ -935,3 +937,55 @@ def test_the_vertex_rulings_body_holds_the_reference_shapes(monkeypatch):
         [name for name in fields if name != "facets"]
         for fields in REFERENCE_SHAPES.values()
     ]
+
+
+#: The three row kinds of a diagram batch's answer (ADR 0173).
+DIAGRAM_ROW_KINDS = ("NodeRow", "GroupRow", "EdgeRow")
+
+
+@pytest.mark.parametrize("rule", sorted(SCHEMA_RULES))
+def test_each_rule_keeps_the_diagram_rows_schema(rule):
+    """Each rule of the vendor table sends the three row lists and keeps each
+    row closed, with its enums."""
+    sent = SCHEMA_RULES[rule](_schema_request(DiagramRows).output_schema or {})
+
+    assert set(sent["properties"]) == {"nodes", "groups", "edges"}
+    for kind in DIAGRAM_ROW_KINDS:
+        row = sent["$defs"][kind]
+        assert row["additionalProperties"] is False
+    assert sent["$defs"]["NodeRow"]["properties"]["type"]["enum"] == [
+        "external_entity",
+        "process",
+        "data_store",
+    ]
+
+
+def test_the_strict_openai_transform_requires_each_diagram_row_field():
+    """ADK's strict transform requires each property of each row, so a field
+    with a default, such as an edge's ``name``, reaches the model as required.
+    The prompt says to write an empty string there."""
+    from google.adk.models.lite_llm import _to_litellm_response_format
+
+    sent = _schema_request(DiagramRows).output_schema or {}
+    strict = _to_litellm_response_format(dict(sent), "openai/gpt-5.6-terra")
+
+    assert strict is not None
+    defs = strict["json_schema"]["schema"]["$defs"]
+    for kind in DIAGRAM_ROW_KINDS:
+        assert sorted(defs[kind]["required"]) == sorted(defs[kind]["properties"])
+        assert defs[kind]["additionalProperties"] is False
+
+
+def test_the_vertex_diagram_rows_body_holds_no_dropped_keyword(monkeypatch):
+    """The rows schema reaches Vertex Gemini with no keyword that its subset
+    drops, and an answer of the schema reads back."""
+    wire = _vertex_wire(
+        monkeypatch,
+        DiagramRows,
+        "global",
+        answer='{"nodes": [], "groups": [], "edges": []}',
+    )
+
+    sent = _wire_schema(wire)
+    assert _keywords(sent) & GEMINI_DROPPED == set()
+    assert set(sent["properties"]) == {"nodes", "groups", "edges"}

@@ -941,6 +941,7 @@ def _model_facing_schemas() -> dict[str, type[BaseModel]]:
     """
     from katra.assertions import CatalogProposal
     from katra.capability_reader import CapabilityReading
+    from katra.diagram_model import DiagramRows
     from katra.frameworks import PACKAGES, schemas_for
     from katra.graph import EXTRACTION_SCHEMAS
     from katra.readings import ImageRead
@@ -951,6 +952,7 @@ def _model_facing_schemas() -> dict[str, type[BaseModel]]:
     found["CatalogProposal"] = CatalogProposal
     found["CapabilityReading"] = CapabilityReading
     found["ImageRead"] = ImageRead
+    found["DiagramRows"] = DiagramRows
     for name in PACKAGES:
         schemas = schemas_for(name)
         for role in ("proposals", "rulings"):

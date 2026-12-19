@@ -17,14 +17,18 @@ from google.adk.models.llm_response import LlmResponse
 from google.genai import types
 
 from katra import diagram_model, graph
-from katra.compact import parse_extraction
+from katra.budgets import tokens_of
+from katra.compact import COMPACT_FORMAT, parse_extraction
 from katra.diagram_model import (
     DIAGRAM_BATCH_PARTS,
+    MAX_DIAGRAM_BATCHES,
+    MAX_DIAGRAM_PARTS,
     DiagramAnswerError,
     DiagramRows,
     EdgeRow,
     GroupRow,
     NodeRow,
+    batch_rows,
     batches,
     build_model,
     checked_rows,
@@ -36,10 +40,23 @@ from katra.diagram_model import (
 )
 from katra.diagrams import DiagramRefusal, DiagramStructure, read_diagram
 from katra.execution import GraphFailed
+from katra.frameworks.asvs.rules import asvs_precondition
 from katra.jobs import JobRecord, PipelineCompleted
-from katra.prompt_bounds import InputTooLarge, check_diagram_size
+from katra.prompt_bounds import (
+    DiagramElementLimit,
+    DiagramPartLimit,
+    InputTooLarge,
+    NodePrompt,
+    PromptBounds,
+    check_diagram_size,
+)
 from katra.sources import ANSWERS_LABEL, Source
-from katra.system_model import ELEMENT_TYPE_ATTRIBUTE
+from katra.system_model import (
+    ELEMENT_TYPE_ATTRIBUTE,
+    DataStore,
+    ExternalEntity,
+    Process,
+)
 from tests.factories import (
     ScriptedLlm,
     adk_runner,
@@ -50,6 +67,8 @@ from tests.factories import (
 from tests.factories import scripted_pipeline as build
 
 LABEL = "Diagram"
+#: Bounds with no node, for a check of the diagram counts alone.
+NO_BOUNDS = PromptBounds(nodes={})
 CHECKOUT = Path("evals/diagrams/01-payments-checkout.mmd").read_text()
 
 
@@ -66,6 +85,7 @@ def _rows(
                 type="process",
                 type_stated=True,
                 entity_kind="external-system",
+                interface_kind="unknown",
                 technology="unknown",
                 assets=[],
             )
@@ -94,12 +114,18 @@ def _structure(text: str) -> DiagramStructure:
 
 
 def _gated(text: str, **overrides: dict[str, object]):
-    structures = {LABEL: _structure(text)}
-    model = build_model(structures, {LABEL: text}, _rows(structures, **overrides))
+    return _gated_job({LABEL: text}, **overrides)
+
+
+def _gated_job(texts: dict[str, str], **overrides: dict[str, object]):
+    """The built model of the diagrams ``texts``, and the gate's reading of
+    it, as the validate node reads the emission."""
+    structures = {label: _structure(text) for label, text in texts.items()}
+    model = build_model(structures, texts, _rows(structures, **overrides))
     gated, issues = parse_extraction(
         json.loads(model.model_dump_json()),
         "full",
-        sources={LABEL: text},
+        sources=texts,
         diagrams=structures,
     )
     return model, gated, issues
@@ -172,7 +198,7 @@ def test_a_diagram_with_no_zone_gets_one_network_zone_that_holds_every_element()
     assert issues == []
     (zone,) = model.trust_boundaries
     assert (zone.name, zone.kind, zone.source_excerpt) == (
-        "system",
+        LABEL,
         "network",
         "flowchart LR",
     )
@@ -232,6 +258,7 @@ def test_rows_that_miss_a_part_or_name_another_batch_fail():
         type="process",
         type_stated=True,
         entity_kind="human",
+        interface_kind="unknown",
         technology="unknown",
         assets=[],
     )
@@ -253,8 +280,8 @@ def test_the_admission_refuses_diagrams_past_the_element_limit():
     text = "flowchart LR\n" + "\n".join(f"  n{i}[Node {i}]" for i in range(151))
     source = Source(kind="diagram", label=LABEL, text=text)
 
-    with pytest.raises(InputTooLarge, match="at least 151 elements"):
-        check_diagram_size([source], {LABEL: _structure(text)})
+    with pytest.raises(DiagramElementLimit, match="at least 151 elements"):
+        check_diagram_size([source], {LABEL: _structure(text)}, 0, NO_BOUNDS)
 
 
 class _RowsLlm(ScriptedLlm):
@@ -266,6 +293,12 @@ class _RowsLlm(ScriptedLlm):
     async def generate_content_async(self, llm_request, stream=False):
         instruction = llm_request.config.system_instruction or ""
         self.seen.append(instruction)
+        if llm_request.config.response_schema is not DiagramRows:
+            # A model asked for another schema answers that schema, and the
+            # rows below would fail it.
+            raise ValueError(
+                f"asked for {llm_request.config.response_schema!r}, not DiagramRows"
+            )
         listed = [
             json.loads(line)
             for line in instruction.splitlines()
@@ -280,6 +313,7 @@ class _RowsLlm(ScriptedLlm):
                         "type": "process",
                         "type_stated": True,
                         "entity_kind": "external-system",
+                        "interface_kind": "unknown",
                         "technology": "unknown",
                         "assets": [],
                     }
@@ -406,3 +440,200 @@ def test_the_end_choices_read_each_node_once_at_the_part_limit(monkeypatch):
     build_model(structures, {LABEL: text}, _rows(structures))
 
     assert walks <= 3 * nodes
+
+
+@pytest.mark.parametrize(
+    ("node_type", "entity_kind", "cls"),
+    [
+        ("process", "external-system", Process),
+        ("data_store", "external-system", DataStore),
+        ("external_entity", "human", ExternalEntity),
+        ("external_entity", "external-system", ExternalEntity),
+    ],
+)
+def test_each_node_type_and_entity_kind_builds_and_passes_the_gate(
+    node_type, entity_kind, cls
+):
+    """A data store's ``data_classification`` is ``unknown``, and an
+    External Entity takes the kind that its row gives."""
+    text = "flowchart LR\n  a[Shop] --> b[Ledger]\n"
+
+    _, gated, issues = _gated(text, p1={"type": node_type, "entity_kind": entity_kind})
+
+    assert issues == []
+    assert gated is not None
+    (shop,) = [element for element in gated.elements() if element.name == "Shop"]
+    assert isinstance(shop, cls)
+    if isinstance(shop, ExternalEntity):
+        assert shop.kind == entity_kind
+    if isinstance(shop, DataStore):
+        assert shop.data_classification == "unknown"
+
+
+#: An architecture diagram: Mermaid gives its edges no label.
+ARCHITECTURE = (
+    "architecture-beta\n"
+    "    service api(server)[Orders API]\n"
+    "    service db(database)[Orders DB]\n"
+    "    api:R --> L:db\n"
+)
+
+
+def test_a_process_row_decides_the_asvs_precondition_where_no_edge_has_a_label():
+    """With no edge label, no flow states a protocol, so the precondition reads
+    the ``interface_kind`` that the node row gives the process."""
+    _, web, issues = _gated(ARCHITECTURE, p1={"interface_kind": "web"})
+    _, silent, _ = _gated(ARCHITECTURE)
+
+    assert issues == []
+    assert web is not None and silent is not None
+    assert asvs_precondition(web) == "satisfied"
+    assert asvs_precondition(silent) == "undecidable"
+
+
+def test_names_that_share_a_slug_count_as_one_element():
+    """``Auth (v2)`` can take the name ``Auth (v2)``, whose slug ``Auth-v2``
+    has too, so the two nodes can be one element, and their two edges to
+    ``Shop`` one flow."""
+    text = 'flowchart LR\n  a["Auth (v2)"] --> c[Shop]\n  b[Auth-v2] --> c\n'
+
+    assert fewest_elements([_structure(text)]) == 3
+
+
+def test_a_group_label_with_no_ascii_name_takes_the_name_its_row_gives():
+    text = "flowchart LR\n  subgraph g[内部网络]\n    a[Shop]\n  end\n"
+
+    model, _, issues = _gated(text, p1={"name": "internal network"})
+
+    assert issues == []
+    (zone,) = model.trust_boundaries
+    assert zone.name == "internal network"
+    (shop,) = model.processes
+    assert shop.trust_zone == zone.id
+
+
+def test_each_diagram_with_no_zone_gets_its_own_zone():
+    second = "flowchart LR\n  a[Batch job] --> b[Archive]\n"
+
+    model, _, issues = _gated_job({LABEL: CHECKOUT, "Second": second})
+
+    assert issues == []
+    zones = {zone.id: zone.name for zone in model.trust_boundaries}
+    assert "Second" in zones.values()
+    by_name = {element.name: element.trust_zone for element in model.processes}
+    assert zones[by_name["Batch job"]] == zones[by_name["Archive"]] == "Second"
+    assert zones[by_name["order service"]] == "Trust zone: core services"
+
+
+def test_the_element_check_admits_its_limit():
+    text = "flowchart LR\n" + "\n".join(f"  n{i}[Node {i}]" for i in range(150))
+    source = Source(kind="diagram", label=LABEL, text=text)
+
+    assert check_diagram_size([source], {LABEL: _structure(text)}, 0, NO_BOUNDS) == (
+        sum(
+            len(rows.encode())
+            for rows in batch_rows(drawn_parts({LABEL: _structure(text)}))
+        )
+    )
+
+
+def _grouped(nested: bool) -> str:
+    """150 nodes, each in a group of its own: 300 parts. ``nested`` puts one
+    group in another group, for 301 parts and still 150 nodes."""
+    lines = ["flowchart LR"]
+    for i in range(150):
+        if nested and i == 0:
+            lines += ["  subgraph outer[Outer]", "    subgraph g0[Group 0]"]
+            lines += ["      n0[Node 0]", "    end", "  end"]
+        else:
+            lines += [f"  subgraph g{i}[Group {i}]", f"    n{i}[Node {i}]", "  end"]
+    return "\n".join(lines) + "\n"
+
+
+@pytest.mark.parametrize("nested", [False, True])
+def test_the_part_check_admits_its_limit_and_refuses_one_more(nested):
+    text = _grouped(nested)
+    structure = _structure(text)
+    parts = drawn_parts({LABEL: structure})
+    assert len(parts) == MAX_DIAGRAM_PARTS + nested
+    assert fewest_elements([structure]) == 150
+    source = Source(kind="diagram", label=LABEL, text=text)
+
+    if nested:
+        with pytest.raises(DiagramPartLimit, match="301 nodes, groups and edges"):
+            check_diagram_size([source], {LABEL: structure}, 0, NO_BOUNDS)
+    else:
+        check_diagram_size([source], {LABEL: structure}, 0, NO_BOUNDS)
+
+
+#: The shape that made the rows text grow with the members of a group: 100
+#: nodes with long labels in one group, and an edge from each to the group.
+PROBE = (
+    "flowchart LR\n  subgraph g[Back office]\n"
+    + "".join(f"    n{i}[{'x' * 500} {i}]\n" for i in range(100))
+    + "  end\n"
+    + "".join(f"  n{i} --> g\n" for i in range(100))
+)
+
+
+def test_an_edge_to_a_group_lists_its_members_by_ref_only():
+    """An edge row that ends at a group lists each member by its ref and its
+    diagram ID, never by its label, so the largest batch grows with the
+    members and not with their labels."""
+    parts = drawn_parts({LABEL: _structure(PROBE)})
+    rows = batch_rows(parts)
+
+    assert "x" * 500 not in rows[-1]
+    # 14 edge rows of 100 short choices each; with each choice's label, the
+    # same batch held about 730,000 bytes.
+    assert max(len(text.encode()) for text in rows) < 50_000
+
+
+def _extract_bounds(limit: int) -> PromptBounds:
+    return PromptBounds(
+        nodes={
+            graph.EXTRACT_NODE: NodePrompt(
+                binding="base",
+                instruction_bytes=5_000,
+                batch_instruction_bytes=4_000,
+                input_limit=limit,
+                calls=MAX_DIAGRAM_BATCHES,
+            )
+        }
+    )
+
+
+def test_the_admission_counts_the_rows_of_the_largest_batch():
+    """A batch prompt holds the sources, the batch instruction and its rows.
+    It is refused one token over its model's limit, and admitted at it."""
+    structure = _structure(PROBE)
+    source = Source(kind="diagram", label=LABEL, text=PROBE)
+    rows = batch_rows(drawn_parts({LABEL: structure}))
+    largest = 1_000 + 4_000 + max(len(text.encode()) for text in rows)
+
+    with pytest.raises(InputTooLarge, match="one batch prompt holds"):
+        check_diagram_size(
+            [source], {LABEL: structure}, 1_000, _extract_bounds(tokens_of(largest) - 1)
+        )
+    admitted = check_diagram_size(
+        [source], {LABEL: structure}, 1_000, _extract_bounds(tokens_of(largest))
+    )
+    assert admitted == sum(len(text.encode()) for text in rows)
+
+
+def test_extract_answers_in_batches_only_on_the_full_transport():
+    """On ``compact-v4`` the node has no batch row, so its digest holds no
+    batch size and the admission counts its one instruction once."""
+    full, _ = build({})
+    compact, _ = build({}, extraction_format=COMPACT_FORMAT)
+    on_full = full.prompt_bounds.nodes[graph.EXTRACT_NODE]
+    on_compact = compact.prompt_bounds.nodes[graph.EXTRACT_NODE]
+
+    assert graph.EXTRACT_NODE in graph.batched_nodes(True)
+    assert graph.EXTRACT_NODE not in graph.batched_nodes(False)
+    assert on_full.calls == MAX_DIAGRAM_BATCHES
+    assert on_full.all_bytes() == max(
+        on_full.instruction_bytes, on_full.batch_instruction_bytes * MAX_DIAGRAM_BATCHES
+    )
+    assert (on_compact.calls, on_compact.batch_instruction_bytes) == (1, 0)
+    assert on_compact.all_bytes() == on_compact.instruction_bytes

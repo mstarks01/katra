@@ -26,7 +26,7 @@ from collections import defaultdict
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
-from typing import Any, Literal
+from typing import Any, Literal, NamedTuple
 
 import anyio.to_thread
 from google.adk import Runner
@@ -299,13 +299,23 @@ async def seed_off_the_loop(
     return await asyncio.shield(read)
 
 
+class MeasuredInput(NamedTuple):
+    """A job's measure before it runs: ``input_bytes``, the rendered sources
+    that every call reads, and ``batch_bytes``, the rows that the batch calls
+    of ``extract`` send beside them on a diagram job, each batch once."""
+
+    input_bytes: int
+    batch_bytes: int
+
+
 async def measured_input(
     sources: Sequence[Source],
     bounds: PromptBounds,
     *,
     limits: SourceLimits,
-) -> int:
-    """The bytes of ``sources`` as every LLM node reads them, once they pass
+) -> MeasuredInput:
+    """The bytes of ``sources`` as every LLM node reads them, and of the rows
+    of the batch calls, once they pass
     :meth:`~katra.prompt_bounds.PromptBounds.check` (ADR 0156) and
     :func:`~katra.prompt_bounds.check_diagram_size` (ADR 0173).
 
@@ -325,8 +335,8 @@ async def measured_input(
     input_bytes = len(seed[STATE_INPUT_TEXT].encode())
     readings = diagram_readings(seed[STATE_DIAGRAM_READINGS])
     bounds.check(sources, readings, input_bytes, limits=limits)
-    check_diagram_size(sources, readings)
-    return input_bytes
+    batch_bytes = check_diagram_size(sources, readings, input_bytes, bounds)
+    return MeasuredInput(input_bytes, batch_bytes)
 
 
 def source_texts(sources: Sequence[Source]) -> dict[str, str]:

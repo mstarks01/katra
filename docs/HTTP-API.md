@@ -258,9 +258,11 @@ and front matter come before it. A diagram of another type is refused with
 and the validity gate then requires an element for each node and a flow for
 each edge. A diagram with a syntax error is read as text (ADR 0121). Where
 each source is a diagram that the parsers read, the service writes each
-element and flow from the structure, and a model decides only the types and
-the zones (ADR 0173). The service refuses with `422` a job whose diagrams
-need more elements than one System Model holds. A third kind,
+element and flow from the structure. A model then decides only what the
+structure does not state, such as the type of each node and which groups are
+trust zones (ADR 0173). The service refuses with `422` a job whose diagrams
+need more elements than one System Model holds, and such a job whose nodes,
+groups and edges together pass 300. A third kind,
 `answers`, is a source that the service composes from the answers of a web
 app job; `/v1` refuses a submission that sends one itself. A source carries no `owner_file_id`: only the
 web app sets it, on the copy of a file from its Files section, so a submission

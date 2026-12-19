@@ -471,7 +471,7 @@ def test_the_reservation_counts_each_stride_lane_at_its_most_target_batches(
 
 
 def test_the_admission_counts_a_stride_lane_at_its_most_target_batches():
-    nodes = graph.batched_nodes()
+    nodes = graph.batched_nodes(True)
 
     assert nodes[SPOOFING.node_name] == graph.BatchedNode(15, lane_calls(STRIDE))
     assert graph.Lane("asvs", PACKAGES["asvs"].lanes[0]).node_name not in nodes

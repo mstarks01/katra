@@ -148,7 +148,8 @@ def estimate(
 
     ``input_bytes`` is the size of the job's rendered sources, which every
     call reads. ``instruction_bytes`` is the size of the instructions of every
-    LLM node of the job's graph. The result is the rendered sources times
+    LLM node of the job's graph, with the rows that the batch calls of a
+    diagram job send (ADR 0173). The result is the rendered sources times
     every call the selection implies, plus the instructions, counted in
     tokens by :func:`tokens_of`.
 

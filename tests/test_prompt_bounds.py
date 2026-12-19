@@ -18,6 +18,7 @@ from katra.budgets import (
     llm_calls_for,
     tokens_of,
 )
+from katra.diagram_model import batch_rows, drawn_parts
 from katra.diagrams import DiagramRefusal, read_diagram
 from katra.engine import EngineInputError
 from katra.execution import seed_state
@@ -68,6 +69,7 @@ def bounds(limit: int | None, instruction_bytes: int = 60_000) -> PromptBounds:
                 "analyze_stride_spoofing": NodePrompt(
                     binding="strong",
                     instruction_bytes=instruction_bytes,
+                    batch_instruction_bytes=0,
                     input_limit=limit,
                     calls=1,
                 )
@@ -283,7 +285,12 @@ class TestTheEstimate:
         assert record is not None
         rendered = len(seed_state([cross])[STATE_INPUT_TEXT].encode())
         selection = [FrameworkSelection(name="stride", options={})]
-        assert record.reserved_tokens == estimate(rendered, selection, 1_000)
+        # A job whose sources are diagrams sends the rows of each batch once.
+        rows = batch_rows(drawn_parts({"Cross": read_diagram(cross.text)}))
+        batch_bytes = sum(len(text.encode()) for text in rows)
+        assert record.reserved_tokens == estimate(
+            rendered, selection, 1_000 + batch_bytes
+        )
         structure = len(structure_text(read_diagram(cross.text)).encode())
         assert rendered > cross.size_bytes() + structure
 

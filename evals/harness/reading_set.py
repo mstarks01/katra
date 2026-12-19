@@ -74,8 +74,8 @@ from katra.system_model import (
     TrustBoundary,
     ZonedElement,
     derive_element_id,
-    has_slug,
     read_control,
+    slug_or_none,
 )
 from katra.validation import READING_ARROWS, runs_either_way
 
@@ -345,7 +345,7 @@ def reading_model(read: TypedDfd | ImageRead) -> ConvertedReading:
             else None
         )
         cut = flow.data[:NAME_MAX_CHARS]
-        name = cut if has_slug(cut) else "data flow"
+        name = cut if slug_or_none(cut) is not None else "data flow"
         said = f"{flow.source.name} -> {flow.destination.name}: {name}"
         if source is None or destination is None:
             dropped.append(said)

@@ -282,7 +282,7 @@ from katra.skills import (
     compose_domain_skills,
     compose_lane_skills,
 )
-from katra.sources import fenced, render_fenced, text_digest
+from katra.sources import render_fenced, text_digest
 from katra.system_model import (
     BoundaryCrossing,
     ElementSourceField,
@@ -3154,7 +3154,6 @@ def diagram_callback(template: str) -> Callable[..., Any]:
             return None
         parts = diagram_model.drawn_parts(structures)
         cut = diagram_model.batches(parts)
-        choices = diagram_model.end_choices(parts)
         if len(cut) > diagram_model.MAX_DIAGRAM_BATCHES:
             raise ValueError(
                 f"the diagrams of the job give {len(parts)} parts, which need"
@@ -3164,14 +3163,9 @@ def diagram_callback(template: str) -> Callable[..., Any]:
         remember(callback_context, llm_request)
         requests = [
             BatchRequest(
-                {
-                    diagram_model.ROWS_KEY: fenced(
-                        diagram_model.rows_text(batch, choices)
-                    )
-                },
-                {"batch": number, "of": len(cut)},
+                {diagram_model.ROWS_KEY: rows}, {"batch": number, "of": len(cut)}
             )
-            for number, batch in enumerate(cut, start=1)
+            for number, rows in enumerate(diagram_model.batch_rows(parts), start=1)
         ]
         answers, responses = await batch_answers(
             callback_context,
@@ -3180,6 +3174,7 @@ def diagram_callback(template: str) -> Callable[..., Any]:
             requests,
             answer_reader(diagram_model.DiagramRows),
             job_places(callback_context),
+            schema=diagram_model.DiagramRows,
         )
         if (silent := silent_answer(responses)) is not None:
             return silent
@@ -4016,12 +4011,14 @@ class BatchedNode(NamedTuple):
     calls: int
 
 
-def batched_nodes() -> dict[str, BatchedNode]:
-    """Each node of every package that makes one call for each batch.
+def batched_nodes(extracts_in_batches: bool) -> dict[str, BatchedNode]:
+    """Each node that makes one call for each batch.
 
     The critic and the re-ask of each package, each lane of a package with
-    target batches, and ``extract``. The digest holds each batch size, and the
-    admission counts each node's most calls.
+    target batches, and ``extract`` where ``extracts_in_batches``: on the
+    ``full`` transport, which answers a diagram job in batches of parts
+    (ADR 0173). The digest holds each batch size, and the admission counts
+    each node's most calls.
     """
     review = {
         FrameworkNodes(name).node(role): BatchedNode(
@@ -4035,13 +4032,15 @@ def batched_nodes() -> dict[str, BatchedNode]:
         for name, size in target_batch_sizes().items()
         for lane in FrameworkNodes(name).lanes
     }
-    # ``extract`` answers a job whose sources are diagrams in batches of
-    # parts (ADR 0173), and every other job in one call.
-    extract: dict[str, BatchedNode] = {
-        EXTRACT_NODE: BatchedNode(
-            diagram_model.DIAGRAM_BATCH_PARTS, diagram_model.MAX_DIAGRAM_BATCHES
-        )
-    }
+    extract: dict[str, BatchedNode] = (
+        {
+            EXTRACT_NODE: BatchedNode(
+                diagram_model.DIAGRAM_BATCH_PARTS, diagram_model.MAX_DIAGRAM_BATCHES
+            )
+        }
+        if extracts_in_batches
+        else {}
+    )
     return {**review, **lanes, **extract}
 
 
@@ -4056,20 +4055,19 @@ def _prompt_bounds(
     The input limit is the model's, less the output that the node asks for,
     because a vendor can count both against one context window. A node in
     batches sends its instruction once for each batch, so it counts its most
-    calls.
-    ``extract`` counts the longer of its two instructions, where it answers
-    a diagram job in batches (:func:`batch_instructions`).
+    calls. ``extract`` on the ``full`` transport carries its batch instruction
+    beside its own (:func:`batch_instructions`).
     """
-    batched = batched_nodes()
+    batched = batched_nodes(EXTRACT_NODE in batch_instructions)
     nodes = {}
     for name, size in sizes.items():
         tier_node = tier_nodes[name]
         limit = binding.input_limit_of(tier_node)
         output = binding.resolve_sampling(tier_node).max_output_tokens or 0
-        instruction = max(size.bytes, len(batch_instructions.get(name, "").encode()))
         nodes[name] = NodePrompt(
             binding=binding.binding_of(tier_node),
-            instruction_bytes=instruction,
+            instruction_bytes=size.bytes,
+            batch_instruction_bytes=len(batch_instructions.get(name, "").encode()),
             input_limit=None if limit is None else limit - output,
             calls=batched[name].calls if name in batched else 1,
         )
@@ -4132,7 +4130,7 @@ def instruction_digest(
     that has one (:func:`batch_instructions`) is digested beside it too.
     """
     full_table = render_capabilities(CAPABILITIES.keys())
-    batched = batched_nodes()
+    batched = batched_nodes(EXTRACT_NODE in batch_instructions)
     digested: dict[str, Any] = {}
     for node in llm_nodes:
         text = str(node.instruction).replace(

@@ -198,13 +198,13 @@ def normalize_name(name: str) -> str:
     return slug
 
 
-def has_slug(name: str) -> bool:
-    """Whether ``name`` has a slug, so an ID can name it."""
+def slug_or_none(name: str) -> str | None:
+    """``name`` as :func:`normalize_name` spells it, or ``None`` for a name
+    with no slug, which no ID can name. The gate compares names by it."""
     try:
-        normalize_name(name)
+        return normalize_name(name)
     except ValueError:
-        return False
-    return True
+        return None
 
 
 def make_element_id(prefix: str, name: str) -> str:

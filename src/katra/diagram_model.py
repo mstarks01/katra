@@ -15,13 +15,16 @@ trust zone of the nearest group above it that is a trust zone.
 each part (:class:`DiagramRows`): the type of a node, whether a group is a
 trust zone, the direction of an edge with two arrowheads or none, the name
 of an edge with no label, the element at an edge end that is a group or a
-junction, and a few attributes that a label can state. Each field is a
-member of a closed set or a span of a label, and code checks each span. The
-parts go to the model in batches of :data:`DIAGRAM_BATCH_PARTS`, so the
-output of one call does not grow with the diagram.
+junction, the ``interface_kind`` of a process, and a few attributes that a
+label can state. Each field is a member of a closed set or a span of a label,
+and code checks each span. The parts go to the model in batches of
+:data:`DIAGRAM_BATCH_PARTS`, so the output of one call does not grow with the
+diagram.
 
-``exposure``, ``interface_kind``, ``data_classification`` and the three
-controls stay ``unknown``: a diagram does not draw them.
+``exposure``, ``data_classification`` and the three controls stay
+``unknown``: a diagram does not draw them. ``interface_kind`` is the one
+exception, because the ASVS precondition reads it, and a diagram with no edge
+labels otherwise leaves that precondition ``undecidable``.
 """
 
 from __future__ import annotations
@@ -34,9 +37,9 @@ from typing import Literal, TypeVar
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from katra.diagrams import Arrow, DiagramReading, DiagramStructure, node_names
+from katra.diagrams import DiagramReading, DiagramStructure, node_names
 from katra.model_size import MAX_ELEMENTS
-from katra.sources import ANSWERS_LABEL, diagram_header
+from katra.sources import ANSWERS_LABEL, diagram_header, fenced
 from katra.system_model import (
     ATTRIBUTE_VALUE_MAX_CHARS,
     ELEMENT_TYPE_ATTRIBUTE,
@@ -53,22 +56,25 @@ from katra.system_model import (
     EmittedSystemModel,
     EntityKind,
     ExternalEntity,
+    InterfaceKind,
     Operations,
     Process,
     TrustBoundary,
     derive_element_id,
-    has_slug,
-    normalize_name,
+    slug_or_none,
 )
+from katra.validation import ARROW_DIRECTIONS, runs_either_way
 
 __all__ = [
     "DIAGRAM_BATCH_PARTS",
     "MAX_DIAGRAM_BATCHES",
+    "MAX_DIAGRAM_PARTS",
     "ROWS_KEY",
     "SYSTEM_ZONE_NAME",
     "DiagramAnswerError",
     "DiagramRows",
     "DrawnPart",
+    "batch_rows",
     "batches",
     "build_model",
     "checked_rows",
@@ -86,26 +92,33 @@ __all__ = [
 #: ``gemini-3.8-flash``, case 01), so 16,384 / 1,128 = 14.5.
 DIAGRAM_BATCH_PARTS = 14
 
-#: The most batches of one job. The admission refuses a job on this path
-#: whose parts pass :data:`~katra.model_size.MAX_ELEMENTS`
-#: (:meth:`~katra.prompt_bounds.PromptBounds.check`), so a job sends at most
-#: this many calls.
-MAX_DIAGRAM_BATCHES = math.ceil(MAX_ELEMENTS / DIAGRAM_BATCH_PARTS)
+#: The most parts that the diagrams of one job on this path may give: nodes,
+#: groups and edge pairs together. A group that is no trust zone gives no
+#: element, so this limit is twice the element limit, and the element check
+#: (:func:`fewest_elements`) refuses what the gate refuses.
+#: :func:`~katra.prompt_bounds.check_diagram_size` refuses a job above it.
+MAX_DIAGRAM_PARTS = 2 * MAX_ELEMENTS
+
+#: The most batches of one job on this path, so the most calls of ``extract``.
+MAX_DIAGRAM_BATCHES = math.ceil(MAX_DIAGRAM_PARTS / DIAGRAM_BATCH_PARTS)
 
 #: The placeholder of ``prompts/extract-diagram.md`` that holds the rows of
 #: one batch. Each call renders its own; it is no state key.
 ROWS_KEY = "diagram_rows"
 
-#: The name of the one trust boundary that code writes where the model rules
-#: no group a trust zone: the validity gate needs at least one, and
-#: ``prompts/extract.md`` rule 2 asks for one that covers the system.
+#: The name of the trust boundary that code writes for a diagram whose groups
+#: the model rules no trust zone, where the diagram's label has no slug: the
+#: validity gate needs at least one boundary, and ``prompts/extract.md`` rule 2
+#: asks for one that covers the system.
 SYSTEM_ZONE_NAME = "system"
 
 PartKind = Literal["node", "group", "edge"]
 #: The type of a node, as a row states it.
 NodeType = Literal["external_entity", "process", "data_store"]
-#: The direction of an edge with two arrowheads or none: one flow from source
-#: to target, one from target to source, or one flow each way.
+#: The direction that a row gives an edge with two arrowheads or none: one
+#: flow from source to target, one from target to source, or one flow each
+#: way. Each is an :data:`~katra.diagrams.Arrow`, read through
+#: :data:`~katra.validation.ARROW_DIRECTIONS`.
 EdgeDirection = Literal["forward", "backward", "both"]
 
 #: The element class and ID prefix of each node type.
@@ -115,25 +128,10 @@ _NODE_CLASSES: dict[NodeType, type[ExternalEntity | Process | DataStore]] = {
     "data_store": DataStore,
 }
 
-#: The flows that each direction gives: from source to target, and from
-#: target to source.
-_DIRECTIONS: dict[EdgeDirection, tuple[bool, bool]] = {
-    "forward": (True, False),
-    "backward": (False, True),
-    "both": (True, True),
-}
-
-#: The direction that an arrow states, or ``None`` where the row decides it.
-_ARROW_DIRECTIONS: dict[Arrow, EdgeDirection | None] = {
-    "forward": "forward",
-    "backward": "backward",
-    "both": None,
-    "none": None,
-}
-
 
 class DiagramAnswerError(RuntimeError):
-    """The rows of a batch do not answer each part of the batch once."""
+    """The rows of a batch do not answer each part of the batch once, or a
+    part has no name that an ID can name."""
 
 
 class _Row(BaseModel):
@@ -148,9 +146,9 @@ class NodeRow(_Row):
     type: NodeType
     type_stated: bool
     entity_kind: EntityKind
+    interface_kind: InterfaceKind
     technology: str = Field(max_length=ATTRIBUTE_VALUE_MAX_CHARS)
     assets: list[AssetTag] = Field(max_length=6)
-    name: str = Field(default="", max_length=200)
 
 
 class GroupRow(_Row):
@@ -234,39 +232,49 @@ def drawn_structures(
     }
 
 
-def _key(name: str) -> str:
-    """The key that the gate compares a name by."""
-    try:
-        return normalize_name(name)
-    except ValueError:
-        return name
-
-
 def fewest_elements(structures: Iterable[DiagramStructure]) -> int:
     """The fewest elements that a model of these diagrams can hold and pass
     the gate of ADR 0121.
 
-    Each node needs an element, and each edge between two nodes a flow
-    between their elements. Nodes whose label gives one name can share one
-    element, and edges between one pair of names can share one flow, so the
-    count is of names and of pairs of names.
+    Each node needs an element whose name is one of its
+    :func:`~katra.diagrams.node_names`, compared as
+    :func:`~katra.system_model.slug_or_none` spells them, which is the gate's
+    key. Two nodes can share an element only where their names share a slug,
+    so the nodes fall into groups that share no slug, and each group needs one
+    element at least. Each edge between two nodes needs a flow between their
+    elements, so each pair of groups that an edge joins needs one flow at
+    least. A node with no name that has a slug is a group of its own.
     """
-    nodes: set[str] = set()
-    pairs: set[frozenset[str]] = set()
+    parent: dict[str, str] = {}
+
+    def root(key: str) -> str:
+        while parent.setdefault(key, key) != key:
+            parent[key] = parent[parent[key]]
+            key = parent[key]
+        return key
+
+    keys: dict[tuple[int, int], str] = {}
     for structure in structures:
-        names = {
-            index: _key(node_names(structure.name(index))[-1])
-            for index, part in enumerate(structure.parts)
-            if part.type == "node"
-        }
-        nodes.update(names.values())
-        pairs.update(
-            frozenset((names[source], names[target]))
-            for edges in structure.edges
-            for source, target in edges.ends
-            if source in names and target in names
-        )
-    return len(nodes) + len(pairs)
+        for index, part in enumerate(structure.parts):
+            if part.type != "node":
+                continue
+            slugs = [
+                slug
+                for name in node_names(structure.name(index))
+                if (slug := slug_or_none(name)) is not None
+            ]
+            key = slugs[0] if slugs else f"{id(structure)}:{index}"
+            for slug in slugs[1:]:
+                parent[root(slug)] = root(key)
+            keys[id(structure), index] = key
+    edges = {
+        frozenset((root(keys[id(s), source]), root(keys[id(s), target])))
+        for s in structures
+        for line in s.edges
+        for source, target in line.ends
+        if (id(s), source) in keys and (id(s), target) in keys
+    }
+    return len({root(key) for key in keys.values()}) + len(edges)
 
 
 def drawn_parts(structures: Mapping[str, DiagramStructure]) -> list[DrawnPart]:
@@ -360,7 +368,13 @@ def _line(part: DrawnPart) -> int | None:
 def rows_text(batch: Sequence[DrawnPart], choices: EndChoices) -> str:
     """The table that one batch's call reads: one line for each part of the
     batch, as JSON. ``choices`` is :func:`end_choices` over every part of the
-    job, which an edge end that is a group or a junction chooses from."""
+    job, which an edge end that is a group or a junction chooses from.
+
+    An edge row names each end, and each node that an end can stand for, by
+    its diagram ID, which the diagram text and the structure both hold, and
+    never by its label. So the row of an edge does not grow with the labels of
+    the nodes that a group holds.
+    """
     lines = []
     for part in batch:
         row: dict[str, object] = {
@@ -377,14 +391,23 @@ def rows_text(batch: Sequence[DrawnPart], choices: EndChoices) -> str:
             source, target = edges.ends[part.pair]
             row["arrow"] = edges.arrow
             for side, end in (("source", source), ("target", target)):
-                row[side] = structure.name(end)
+                row[side] = structure.parts[end].id
                 listed = _choices_of(choices, structure, end)
                 if listed is not None:
                     row[f"{side}_choices"] = [
-                        {"ref": choice.ref, "label": choice.label} for choice in listed
+                        [choice.ref, structure.parts[choice.index].id]
+                        for choice in listed
                     ]
         lines.append(row)
     return "\n".join(json.dumps(row, ensure_ascii=False) for row in lines)
+
+
+def batch_rows(parts: Sequence[DrawnPart]) -> list[str]:
+    """The fenced rows text of each batch of ``parts``, in batch order: what
+    each call reads in place of :data:`ROWS_KEY`. The model callback of
+    ``extract`` sends them, and the admission counts them."""
+    choices = end_choices(parts)
+    return [fenced(rows_text(batch, choices)) for batch in batches(parts)]
 
 
 def checked_rows(
@@ -437,13 +460,18 @@ def _derived(element: E) -> E:
     return element
 
 
-def _name(label: str, written: str) -> str:
+def _slugged(part: DrawnPart) -> bool:
+    """Whether a name from the label of ``part`` has a slug."""
+    return any(slug_or_none(name) is not None for name in node_names(part.label))
+
+
+def _name(label: str, written: str = "") -> str:
     """The name of a part with ``label``: the part of the label before its
-    first colon or bracket, else the whole label, else the name the row
-    ``written`` gives. Raises :class:`DiagramAnswerError` where none has an
-    ASCII letter or digit."""
+    first colon or bracket, else the whole label, else the name ``written``
+    that a row gives an edge or a group. Raises :class:`DiagramAnswerError`
+    where none has an ASCII letter or digit."""
     for name in (*reversed(node_names(label)), written.strip()):
-        if has_slug(name):
+        if slug_or_none(name) is not None:
             return name[:200]
     raise DiagramAnswerError(
         f"the part {label!r} has no name with an ASCII letter or digit"
@@ -486,6 +514,8 @@ class _Build:
     assumptions: dict[str, Assumption] = field(default_factory=dict)
     node_ids: dict[tuple[int, int], str] = field(default_factory=dict)
     zone_ids: dict[tuple[int, int], str] = field(default_factory=dict)
+    #: The label of the diagram that first draws each element.
+    drawn_in: dict[str, str] = field(default_factory=dict)
 
     def citation(
         self, part: DrawnPart, line: int | None, fallback: str
@@ -499,8 +529,9 @@ class _Build:
         if not row.trust_zone:
             return
         name = row.name.strip()
-        if not (name.casefold() in part.label.casefold() and has_slug(name)):
-            name = _name(part.label, "")
+        spans = name.casefold() in part.label.casefold()
+        if not (slug_or_none(name) is not None and (spans or not _slugged(part))):
+            name = _name(part.label)
         drawn = part.structure.parts[part.index]
         excerpt, label = self.citation(part, drawn.line, drawn.id)
         zone = TrustBoundary(
@@ -519,7 +550,7 @@ class _Build:
         trust zone."""
         structure = part.structure
         drawn = structure.parts[part.index]
-        name = _name(part.label, row.name)
+        name = _name(part.label)
         zone = next(
             (
                 self.zone_ids[id(structure), group]
@@ -554,7 +585,7 @@ class _Build:
                 technology=_span(row.technology, part.label),
                 trust_zone=zone,
                 exposure="unknown",
-                interface_kind="unknown",
+                interface_kind=row.interface_kind,
                 source_excerpt=excerpt,
                 source_label=label,
             )
@@ -566,12 +597,14 @@ class _Build:
                 assets=assets,
                 technology=_span(row.technology, part.label),
                 trust_zone=zone,
+                data_classification=UNKNOWN,
                 encryption_at_rest=_unknown(),
                 source_excerpt=excerpt,
                 source_label=label,
             )
         element_id = _derived(element).id
         self.elements.setdefault(element_id, element)
+        self.drawn_in.setdefault(element_id, label)
         self.node_ids[id(structure), part.index] = element_id
         if not row.type_stated and element_id not in self.assumptions:
             self.assumptions[element_id] = Assumption(
@@ -603,7 +636,8 @@ class _Build:
         if source is None or target is None:
             return
         name = _name(part.label, row.name)
-        ahead, behind = _DIRECTIONS[_ARROW_DIRECTIONS[edges.arrow] or row.direction]
+        arrow = row.direction if runs_either_way(edges.arrow) else edges.arrow
+        ahead, behind = ARROW_DIRECTIONS[arrow]
         pairs = [(source, target)] * ahead + [(target, source)] * behind
         excerpt, label = self.citation(part, edges.line, part.structure.parts[first].id)
         for start, finish in pairs:
@@ -626,21 +660,25 @@ class _Build:
             self.flows.setdefault(flow.id, flow)
 
     def system_zone(self, label: str) -> None:
-        """One network zone that holds every element, where no group is a
-        trust zone. It cites the first diagram line of the diagram ``label``."""
+        """One network zone that holds each element that the diagram ``label``
+        draws first, for a diagram whose groups are no trust zone. It takes the
+        diagram's label as its name where the label has a slug, and cites the
+        first diagram line."""
+        name = label if slug_or_none(label) is not None else SYSTEM_ZONE_NAME
         zone = TrustBoundary(
             id=f"{TrustBoundary.id_prefix}:{SYSTEM_ZONE_NAME}",
-            name=SYSTEM_ZONE_NAME,
+            name=name[:200],
             kind="network",
-            description="The diagrams draw no trust zone, so one zone holds"
-            " every element.",
+            description="The diagram draws no trust zone, so one zone holds"
+            " each element that it draws.",
             source_excerpt=diagram_header(self.texts[label])[:EXCERPT_MAX_CHARS],
             source_label=label,
         )
         zone = _derived(zone)
-        self.boundaries[zone.id] = zone
-        for element in self.elements.values():
-            element.trust_zone = zone.id
+        self.boundaries.setdefault(zone.id, zone)
+        for element_id, element in self.elements.items():
+            if self.drawn_in[element_id] == label and element.trust_zone == UNKNOWN:
+                element.trust_zone = zone.id
 
     def model(self) -> EmittedSystemModel:
         elements = list(self.elements.values())
@@ -680,6 +718,8 @@ def build_model(
         row = rows[part.ref]
         if isinstance(row, EdgeRow):
             build.edge(part, row)
-    if not build.boundaries:
-        build.system_zone(next(iter(structures)))
+    zoned = {key for key, _ in build.zone_ids}
+    for label, structure in structures.items():
+        if id(structure) not in zoned:
+            build.system_zone(label)
     return build.model()

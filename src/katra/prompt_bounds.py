@@ -13,13 +13,22 @@ admission therefore renders the sources first, and then applies two checks:
 2. **Each prompt fits its model.** The rendered sources and a node's
    instruction must fit the input limit of the model that the node runs on.
 
-:func:`check_diagram_size` refuses a model that the validity gate would
-refuse, before any model runs. The diagrams of a job must not need more elements than
-:data:`~katra.model_size.MAX_ELEMENTS` (:func:`~katra.diagram_model.fewest_elements`).
-A job whose sources are diagrams must not give more parts than that limit
-either, so its batches stay within their most (ADR 0173).
+:func:`check_diagram_size` applies three more checks to diagrams (ADR 0173):
 
-A refusal of either check is :class:`InputTooLarge`, before any model runs.
+3. **The diagrams need no more elements than a model holds.** The count is
+   the fewest elements that pass the gate
+   (:func:`~katra.diagram_model.fewest_elements`), so this check refuses only
+   a model that the gate refuses. A refusal is :class:`DiagramElementLimit`.
+4. **A job whose sources are diagrams gives no more parts than
+   :data:`~katra.diagram_model.MAX_DIAGRAM_PARTS`.** Nodes, groups and edge
+   pairs each count, so a job sends at most
+   :data:`~katra.diagram_model.MAX_DIAGRAM_BATCHES` batch calls. A refusal is
+   :class:`DiagramPartLimit`.
+5. **Each batch prompt of such a job fits its model.** The rendered sources,
+   the batch instruction and the rows of the largest batch must fit the input
+   limit of the model that ``extract`` runs on.
+
+A refusal of any check is :class:`InputTooLarge`, before any model runs.
 
 **Bytes count as tokens through one ratio.** :func:`~katra.budgets.tokens_of`
 counts the bytes of a prompt as tokens, at a ratio below the densest prompt
@@ -43,6 +52,8 @@ from dataclasses import dataclass
 
 from katra.budgets import tokens_of
 from katra.diagram_model import (
+    MAX_DIAGRAM_PARTS,
+    batch_rows,
     drawn_parts,
     drawn_structures,
     fewest_elements,
@@ -59,6 +70,8 @@ from katra.sources import Source, SourceLimits, structure_text
 
 __all__ = [
     "STRUCTURE_ALLOWANCE",
+    "DiagramElementLimit",
+    "DiagramPartLimit",
     "InputTooLarge",
     "NodePrompt",
     "PromptBounds",
@@ -88,8 +101,12 @@ class NodePrompt:
     its composed instruction, with each job value still a placeholder.
     ``calls`` is the most calls the node sends that instruction in: one, or
     the most batches of a node in batches, which sends it once for each batch
-    (:func:`~katra.graph.batched_nodes`): a review node, and a lane of a
-    package with target batches.
+    (:func:`~katra.graph.batched_nodes`): a review node, a lane of a
+    package with target batches, and ``extract`` on the ``full`` transport.
+    ``batch_instruction_bytes`` is the instruction that each batch call of a
+    node sends in place of its own, or 0 where the node has none: ``extract``,
+    whose batch calls answer a diagram job (ADR 0173), and whose own
+    instruction goes in the one call of every other job.
     ``input_limit`` is the most input tokens its model reads beside the output
     that the node asks for: litellm's ``max_input_tokens`` less the node's
     ``max_output_tokens``, because a vendor can count both against one window.
@@ -98,8 +115,24 @@ class NodePrompt:
 
     binding: Binding
     instruction_bytes: int
+    batch_instruction_bytes: int
     input_limit: int | None
     calls: int
+
+    def prompt_bytes(self) -> int:
+        """The instruction bytes of the largest one prompt of the node."""
+        return max(self.instruction_bytes, self.batch_instruction_bytes)
+
+    def all_bytes(self) -> int:
+        """The instruction bytes of every call of the node in one job: its
+        instruction once for each call, or, for a node with a batch
+        instruction, its own instruction once or the batch instruction once
+        for each call, whichever is larger."""
+        if self.batch_instruction_bytes:
+            return max(
+                self.instruction_bytes, self.batch_instruction_bytes * self.calls
+            )
+        return self.instruction_bytes * self.calls
 
 
 @dataclass(frozen=True)
@@ -110,7 +143,7 @@ class PromptBounds:
 
     def instruction_bytes(self) -> int:
         """The instruction bytes of every call of every LLM node of the graph."""
-        return sum(node.instruction_bytes * node.calls for node in self.nodes.values())
+        return sum(node.all_bytes() for node in self.nodes.values())
 
     def reading_multiple(self, limits: SourceLimits) -> float | None:
         """The most bytes of structure that a diagram's reading may take for
@@ -127,7 +160,7 @@ class PromptBounds:
         """
         fixed = limits.max_total_bytes + limits.max_sources * STRUCTURE_ALLOWANCE
         rooms = [
-            node.input_limit - tokens_of(fixed + node.instruction_bytes)
+            node.input_limit - tokens_of(fixed + node.prompt_bytes())
             for node in self.nodes.values()
             if node.input_limit is not None
         ]
@@ -186,7 +219,7 @@ class PromptBounds:
         for node in self.nodes.values():
             if node.input_limit is None:
                 continue
-            total = input_bytes + node.instruction_bytes
+            total = input_bytes + node.prompt_bytes()
             if tokens_of(total) > node.input_limit:
                 raise InputTooLarge(
                     f"The analysis is too large for the model of the"
@@ -197,34 +230,58 @@ class PromptBounds:
                 )
 
 
-def check_diagram_size(
-    sources: Sequence[Source], readings: Mapping[str, DiagramReading]
-) -> None:
-    """Raise :class:`InputTooLarge` where the diagrams need more elements than
-    a System Model holds, or where a job whose sources are diagrams gives more
-    parts than :data:`~katra.model_size.MAX_ELEMENTS`, which
-    :data:`~katra.diagram_model.MAX_DIAGRAM_BATCHES` batches hold.
+class DiagramElementLimit(InputTooLarge):
+    """Diagrams that need more elements than a System Model holds."""
 
-    The first count is of the fewest elements that pass the gate, so it
-    refuses only a model that the gate would refuse. The second counts each
-    group and each edge pair too, and a group that is no trust zone gives no
-    element, so it can refuse a model that the gate would admit.
+
+class DiagramPartLimit(InputTooLarge):
+    """A job whose sources are diagrams and that gives more parts than
+    :data:`~katra.diagram_model.MAX_DIAGRAM_PARTS`."""
+
+
+def check_diagram_size(
+    sources: Sequence[Source],
+    readings: Mapping[str, DiagramReading],
+    input_bytes: int,
+    bounds: PromptBounds,
+) -> int:
+    """Apply checks 3 to 5 of this module to the diagrams of a job, and give
+    the bytes of the rows that its batch calls send, or 0 for a job that
+    makes no batch call.
+
+    ``input_bytes`` is the size of the rendered sources. Each batch call sends
+    them, its node's batch instruction and the rows of its batch, so the
+    reservation counts the rows of each batch once, beside the instructions.
     """
     structures = [r for r in readings.values() if isinstance(r, DiagramStructure)]
     fewest = fewest_elements(structures)
     if fewest > MAX_ELEMENTS:
-        raise InputTooLarge(
+        raise DiagramElementLimit(
             f"The diagrams draw nodes and edges that need at least {fewest:,}"
             f" elements, and a System Model holds at most {MAX_ELEMENTS:,}."
             " Split the system."
         )
     drawn = drawn_structures([source.label for source in sources], readings)
     if drawn is None:
-        return
+        return 0
     parts = drawn_parts(drawn)
-    if len(parts) > MAX_ELEMENTS:
-        raise InputTooLarge(
+    if len(parts) > MAX_DIAGRAM_PARTS:
+        raise DiagramPartLimit(
             f"The diagrams give {len(parts):,} nodes, groups and edges, and this"
-            f" service reads at most {MAX_ELEMENTS:,} parts of the diagrams of"
-            " one analysis. Split the system."
+            f" service reads at most {MAX_DIAGRAM_PARTS:,} of them in one"
+            " analysis. Split the system."
         )
+    rows = [len(text.encode()) for text in batch_rows(parts)]
+    for node in bounds.nodes.values():
+        if node.input_limit is None or not node.batch_instruction_bytes:
+            continue
+        total = input_bytes + node.batch_instruction_bytes + max(rows)
+        if tokens_of(total) > node.input_limit:
+            raise InputTooLarge(
+                f"The diagrams are too large for the model of the"
+                f" {node.binding!r} setting: one batch prompt holds {total:,}"
+                f" bytes, which count as {tokens_of(total):,} tokens, and the"
+                f" model reads at most {node.input_limit:,} tokens. Split the"
+                " system."
+            )
+    return sum(rows)
