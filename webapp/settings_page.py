@@ -146,8 +146,9 @@ def section_place(name: Section) -> tuple[str, str]:
 #: How the page draws a part of a section: a grid of the tiers, a card of the
 #: rows of each vendor that a tier or an override uses, rows under a
 #: sub-heading, rows in a closed disclosure, a grid of the tiers in a closed
-#: disclosure, rows and the model of each LLM node in a closed disclosure, one bordered list of values that the
-#: page only shows, or rows that another page shows and saves.
+#: disclosure, rows and the model of each LLM node in a closed disclosure,
+#: one bordered list of values that the page only shows, or rows that another
+#: page shows and saves.
 PartKind = Literal[
     "tiers",
     "vendors",

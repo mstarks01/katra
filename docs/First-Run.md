@@ -115,7 +115,8 @@ Start the app as [step 3](#3-start-the-local-app) states, and open
 <http://localhost:8000/settings>. Until each tier has a vendor and a model,
 each work page sends an administrator to **Models and vendors** on the
 Settings page. A note at the top of that section gives the steps. A member
-gets a page that says Katra is not ready and asks the member to ask an administrator.
+gets a page that says Katra is not ready and asks the member to ask an
+administrator.
 
 1. In **Models and vendors**, choose a vendor and type a model for each tier.
    The `base` model reads the diagram images, so its list holds only the
@@ -124,8 +125,9 @@ gets a page that says Katra is not ready and asks the member to ask an administr
    The page shows a card for each vendor that you choose.
 3. Click **Check and save**.
 4. Click **Test connection** in the card of each vendor, to check the saved
-   key with the vendor. The test also asks the vendor for each model that a tier or an
-   override selects, and names a model that the vendor does not serve.
+   key with the vendor. The test also asks the vendor for each model that a
+   tier or an override selects, and names a model that the vendor does not
+   serve.
 
 The save that gives each tier its model starts the engine. The message of the
 save says that Katra is ready, and links to the form of a new analysis.

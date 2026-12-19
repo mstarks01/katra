@@ -385,9 +385,9 @@ Settings page.
 **While the engine is empty**, login and logout work for each role:
 
 - An `administrator` of a new install goes to the Models and vendors
-  section of the Settings page from each work page (`/`, `/files`, `/controls` and
-  `/report/{id}`). After a failure, the administrator gets the diagnostic
-  page there. The administrator gets the
+  section of the Settings page from each work page (`/`, `/files`,
+  `/controls` and `/report/{id}`). After a failure, the administrator gets
+  the diagnostic page there. The administrator gets the
   Settings page, the Accounts and Teams page, the page of one account, the
   Audit page and the Frameworks page. The Frameworks page reads the
   carried frameworks from the settings rows, so you can repair them there.
