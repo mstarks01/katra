@@ -67,7 +67,9 @@ The other selected frameworks can still complete.
 
 A **lane** is one specialized part of a framework. STRIDE has six category
 lanes. ASVS has 17 chapter lanes. Each lane gets its own model call and proposes
-claims only for its assigned area.
+claims only for its assigned area. A STRIDE lane with many elements and data
+flows to analyze makes one call for each part of them, a target batch, so that
+one answer does not grow with the size of the system.
 
 Lanes within a framework run in parallel. A framework is not silently shortened
 when one lane produces no output: the job fails because an absent lane and a

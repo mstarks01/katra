@@ -22,7 +22,7 @@ from pydantic import Field
 from katra import batch_calls, graph
 from katra import critic_round as critic_round_module
 from katra.critic_round import MAX_CRITIC_BATCHES, critic_request
-from katra.frameworks import PACKAGES
+from katra.frameworks import PACKAGES, lane_calls
 from katra.jobs import JobFailure, PipelineCompleted, failure_of
 from katra.markdown_loader import MarkdownLoader
 from katra.provider import GenerationResult
@@ -371,12 +371,12 @@ def test_at_most_the_widest_fan_out_of_batch_calls_run_at_once(monkeypatch):
 
 def test_the_reservation_counts_each_review_instruction_once_for_each_batch():
     """A review node sends its instruction once for each batch, so the
-    admission counts it at the most batches; a lane counts it once."""
+    admission counts it at the most batches, as it counts a lane in batches."""
     pipeline = drafted_pipeline()
     nodes = pipeline.prompt_bounds.nodes
 
     assert nodes[CRITIC].calls == nodes[RECRITIC].calls == MAX_CRITIC_BATCHES
-    assert nodes[SPOOFING].calls == 1
+    assert nodes[SPOOFING].calls == lane_calls(PACKAGES["stride"])
     assert pipeline.prompt_bounds.instruction_bytes() == sum(
         node.instruction_bytes * node.calls for node in nodes.values()
     )

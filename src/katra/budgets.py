@@ -64,7 +64,12 @@ from datetime import UTC, datetime, timedelta
 from pydantic import BaseModel, ConfigDict, Field
 
 from katra.critic_round import MAX_CRITIC_BATCHES
-from katra.frameworks import PACKAGES, reads_capabilities
+from katra.frameworks import (
+    PACKAGES,
+    FrameworkPackage,
+    lane_calls,
+    reads_capabilities,
+)
 from katra.report import (
     FrameworkSelection,
     NodeRun,
@@ -96,11 +101,14 @@ def llm_calls_for(frameworks: Sequence[FrameworkSelection]) -> int:
     return (
         _SHARED_LLM_CALLS
         + (_READER_CALLS if reader else 0)
-        + sum(
-            len(PACKAGES[selection.name].lanes) + _PER_FRAMEWORK_REVIEW_CALLS
-            for selection in frameworks
-        )
+        + sum(_framework_calls(PACKAGES[selection.name]) for selection in frameworks)
     )
+
+
+def _framework_calls(package: FrameworkPackage) -> int:
+    """The calls of one framework: each lane at its most target batches
+    (:func:`~katra.frameworks.lane_calls`), its critic and its re-ask."""
+    return len(package.lanes) * lane_calls(package) + _PER_FRAMEWORK_REVIEW_CALLS
 
 
 def widest_llm_calls() -> int:

@@ -30,12 +30,16 @@ from evals.harness.reference import DEFAULT_CORPUS
 from evals.harness.run_record import loaded
 from evals.harness.scorer import score_case
 from evals.reference_facts import load_facts
+from katra import frameworks
+from katra.execution import GraphExecutor
 from katra.frameworks import LANE_CLOSING_DOC, PACKAGES
 from katra.frameworks.stride.record import (
     ArchivedThreatProposals,
     DraftThreat,
 )
-from katra.graph import FrameworkNodes
+from katra.graph import (
+    FrameworkNodes,
+)
 from katra.markdown_loader import MarkdownLoader
 from katra.model_tiers import ChargeMode, TierSelection
 from katra.offline import LiveInferenceRefused
@@ -45,7 +49,10 @@ from katra.sampling import TierSampling
 from katra.system_model import ModelIndex
 from tests import test_evals_run_grounds as grounds
 from tests.eval_factories import PRICED_ROUTE, stub_route, write_emission_sweep
+from tests.factories import emitted, on_ruling_by_id, sample_ruling, valid_model
+from tests.factories import scripted_pipeline as build
 from tests.test_evals_run_grounds import case  # noqa: F401  (fixture)
+from tests.test_pipeline import job
 
 PACKAGE_LOADER = MarkdownLoader(REPO_ROOT / "frameworks" / "stride")
 PROMPT_LOADER = MarkdownLoader(REPO_ROOT / "prompts")
@@ -124,6 +131,54 @@ def test_every_lane_request_is_rebuilt_byte_for_byte(recorded, case):  # noqa: F
         )
         assert instruction in sent, f"{lane.lane}: no lane sent this instruction"
         assert sent[instruction] == [turn], f"{lane.lane}: another user turn"
+
+
+def test_each_target_batch_request_of_a_split_lane_is_rebuilt_byte_for_byte(
+    monkeypatch,
+):
+    """With one target in each target batch, the spoofing lane of a real graph
+    run makes one request for each target. The replay, over the lane material
+    of that run, rebuilds each request that the lane sent."""
+    from tests import test_target_batches as batched
+
+    monkeypatch.setattr(
+        frameworks, "PACKAGES", {**PACKAGES, "stride": batched._stride_sized(1)}
+    )
+    pipeline, _ = build({"extract": emitted(valid_model())})
+    agent = pipeline.model_agents()[batched.SPOOFING.node_name]
+    agent.model = batched._TargetLlm(model=agent.canonical_model.model)
+    sent: list[tuple[str, list]] = []
+    real = batched._TargetLlm.generate_content_async
+
+    async def recording(self, llm_request, stream=False):
+        sent.append(
+            (llm_request.config.system_instruction or "", list(llm_request.contents))
+        )
+        async for response in real(self, llm_request, stream):
+            yield response
+
+    monkeypatch.setattr(batched._TargetLlm, "generate_content_async", recording)
+    rulings = {
+        claim_id: sample_ruling(claim_id).model_dump(mode="json")
+        for claim_id in ("S-01", "S-02")
+    }
+    on_ruling_by_id(pipeline, batched.NODES.node(batched.graph.CRITIC_ROLE), rulings)
+    run = asyncio.run(
+        GraphExecutor(pipeline, app_name="stride-test").run(
+            job().sources, user_id="test-user"
+        )
+    )
+    material = json.loads(json.dumps(run.lane_material(["stride"])))
+
+    batches, requests = asyncio.run(
+        lane_replay.compose_batches(
+            material, "stride", "spoofing", PACKAGE_LOADER, PROMPT_LOADER
+        )
+    )
+
+    assert len(requests) == len(batches) == len(sent) == 2
+    for instruction, turn in requests:
+        assert (instruction, [turn]) in sent
 
 
 def test_a_replay_parses_the_answer_under_the_package_schema(recorded, case):  # noqa: F811
@@ -796,8 +851,79 @@ def test_a_plan_stops_before_the_call_the_cap_refuses_and_keeps_the_answers(
     held = json.loads(first.read_text(encoding="utf-8"))
     assert held["call"]["route"] == PRICED_ROUTE.selection.route
     assert held["call"]["sampling"] == PRICED_ROUTE.sampling.model_dump(mode="json")
-    assert held["call"]["answer"]["usage"] == TEN_THOUSAND
+    assert [answer["usage"] for answer in held["call"]["answers"]] == [TEN_THOUSAND]
     assert held["record"]["table"]["plan_line"] == 1
+
+
+def _split_plan(golden, tmp_path, monkeypatch, answers=None):
+    """A plan of one spoofing line on a STRIDE package with target batches of
+    one target, with the calls it sends."""
+    from tests import test_target_batches as batched
+
+    monkeypatch.setattr(
+        frameworks, "PACKAGES", {**PACKAGES, "stride": batched._stride_sized(1)}
+    )
+    plan, out = _plan(tmp_path, golden.id, ["spoofing"])
+    sent: list[str] = []
+    monkeypatch.setattr(
+        lane_replay, "node_call", _usage_calls(TEN_THOUSAND, sent, answers=answers)
+    )
+    stub_route(monkeypatch, lane_replay)
+    return plan, out, sent
+
+
+def test_a_split_lane_is_held_before_each_of_its_calls(
+    case,  # noqa: F811
+    tmp_path,
+    monkeypatch,
+    capsys,
+):
+    """A plan line for a lane in target batches sends one call for each target
+    batch, and the hold runs before each call, so the line stops at the
+    accepted amount inside the lane. The printed count gives calls, and the
+    file of the line keeps the two paid answers and the reason it stopped."""
+    plan, out, sent = _split_plan(case, tmp_path, monkeypatch)
+    args = replay_args(case=None, lane=None, plan=plan, out=out, accept_cost="0.30")
+
+    assert lane_replay.command_lane_replay(args) == 1
+
+    printed = capsys.readouterr()
+    assert len(sent) == 2
+    assert "calls in 1 lane request(s)" in printed.out
+    assert "stopped before 001-" in printed.err
+    assert "call 3 of" in printed.err
+    held = json.loads(
+        (out / f"001-{case.id}-spoofing-none.json").read_text(encoding="utf-8")
+    )
+    assert [answer["usage"] for answer in held["call"]["answers"]] == [
+        TEN_THOUSAND,
+        TEN_THOUSAND,
+    ]
+    assert "call 3 of" in held["stopped"]
+
+
+def test_a_split_lane_whose_second_call_fails_keeps_the_first_answer(
+    case,  # noqa: F811
+    tmp_path,
+    monkeypatch,
+    capsys,
+):
+    """Where the call of the second target batch raises, the file of the line
+    keeps the paid answer of the first and names the error."""
+    first = json.dumps({"claims": []})
+    plan, out, _ = _split_plan(
+        case, tmp_path, monkeypatch, answers=[first, RuntimeError("provider down")]
+    )
+    args = replay_args(case=None, lane=None, plan=plan, out=out, accept_cost="unknown")
+
+    assert lane_replay.command_lane_replay(args) == 1
+
+    assert "provider down" in capsys.readouterr().err
+    held = json.loads(
+        (out / f"001-{case.id}-spoofing-none.json").read_text(encoding="utf-8")
+    )
+    assert [answer["text"] for answer in held["call"]["answers"]] == [first]
+    assert "RuntimeError: provider down" in held["stopped"]
 
 
 def test_a_plan_inside_the_cap_runs_every_call(
@@ -906,7 +1032,9 @@ def test_an_answer_outside_the_schema_is_written_and_exits_one(
         (out / f"001-{case.id}-spoofing-none.json").read_text(encoding="utf-8")
     )
     assert held["schema_error"]
-    assert held["call"]["answer"]["text"] == '{"claims": "no"}'
+    assert [answer["text"] for answer in held["call"]["answers"]] == [
+        '{"claims": "no"}'
+    ]
 
 
 def test_a_plan_on_a_charged_route_holds_the_reported_charges(

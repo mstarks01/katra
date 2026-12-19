@@ -2997,13 +2997,29 @@ ONE_READERS: dict[str, _OneReader] = {
         lambda node: _loads_attribute(node, "critic_batch_size"),
         ("src/katra/critic_round.py", "batches"),
         {
-            ("src/katra/graph.py", "instruction_digest"): (
-                "the digest hashes each size and cuts no batch"
+            ("src/katra/graph.py", "batched_nodes"): (
+                "the table gives each size to the digest and cuts no batch"
             ),
             ("src/katra/frameworks/__init__.py", "__post_init__"): (
                 "the package refuses a size below one and cuts no batch"
             ),
         },
+        "src/",
+    ),
+    "the target batches of a package (#2804)": _OneReader(
+        lambda node: _loads_attribute(node, "target_batches"),
+        ("src/katra/frameworks/__init__.py", "_target_batches"),
+        {
+            ("src/katra/frameworks/__init__.py", "__post_init__"): (
+                "the package refuses a size below one and cuts no lane"
+            ),
+        },
+        "src/",
+    ),
+    "the most calls of one lane (#2804)": _OneReader(
+        lambda node: _loads_attribute(node, "most_calls"),
+        ("src/katra/frameworks/__init__.py", "lane_calls"),
+        {},
         "src/",
     ),
     "the share of the output cap that warns (#2804)": _OneReader(

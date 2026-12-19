@@ -213,7 +213,7 @@ def test_a_proposal_the_fan_in_drops_silently_is_unexplained(
 
     package = PACKAGES[framework]
     merged = fan_in_module.fan_in(stored, package, valid_model(), {}, assertions=None)
-    row = fan_in_accounting.account("case", stored, package, merged)
+    row = fan_in_accounting.account("case", stored, package, merged, ())
 
     assert len(row.proposals) == emitted_count
     assert row.unexplained == ((fixture.claim_id,) if fault else ())

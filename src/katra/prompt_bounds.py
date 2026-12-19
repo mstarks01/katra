@@ -74,8 +74,9 @@ class NodePrompt:
     ``binding`` is the model setting the node runs on. ``instruction_bytes`` is
     its composed instruction, with each job value still a placeholder.
     ``calls`` is the most calls the node sends that instruction in: one, or
-    :data:`~katra.critic_round.MAX_CRITIC_BATCHES` for a review node, which
-    sends it once for each batch.
+    the most batches of a node in batches, which sends it once for each batch
+    (:func:`~katra.graph.batched_nodes`): a review node, and a lane of a
+    package with target batches.
     ``input_limit`` is the most input tokens its model reads beside the output
     that the node asks for: litellm's ``max_input_tokens`` less the node's
     ``max_output_tokens``, because a vendor can count both against one window.

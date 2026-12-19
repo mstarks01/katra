@@ -23,7 +23,7 @@ from katra.capability_reader import (
 )
 from katra.claims import ApplicabilityEntry, FrameworkName
 from katra.critic_round import MAX_CRITIC_BATCHES
-from katra.frameworks import PACKAGES, reads_capabilities
+from katra.frameworks import PACKAGES, lane_calls, reads_capabilities
 from katra.jobs import JobRecord, PipelineAwaiting
 from katra.markdown_loader import MarkdownLoader
 from katra.prompts import compose_capabilities_prompt, render_capabilities
@@ -321,13 +321,19 @@ class TestTheGraph:
 class TestTheCost:
     def test_the_reader_counts_once_where_a_selection_reads_capabilities(self):
         reader = [FrameworkSelection(name=READER)]
-        expected = 3 + 1 + len(PACKAGES[READER].lanes) + 2 * MAX_CRITIC_BATCHES
+        expected = 3 + 1 + _lane_calls(READER) + 2 * MAX_CRITIC_BATCHES
         assert llm_calls_for(reader) == expected
         for name in OTHERS:
             selection = [FrameworkSelection(name=name)]
             assert llm_calls_for(selection) == (
-                3 + len(PACKAGES[name].lanes) + 2 * MAX_CRITIC_BATCHES
+                3 + _lane_calls(name) + 2 * MAX_CRITIC_BATCHES
             )
+
+
+def _lane_calls(name: FrameworkName) -> int:
+    """The most calls of every lane of one package."""
+    package = PACKAGES[name]
+    return len(package.lanes) * lane_calls(package)
 
 
 #: The widest options of each package, so every rule of its table is read.

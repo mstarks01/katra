@@ -13,7 +13,7 @@ from katra.budgets import (
     widest_llm_calls,
 )
 from katra.critic_round import MAX_CRITIC_BATCHES
-from katra.frameworks import PACKAGES
+from katra.frameworks import PACKAGES, lane_calls
 from katra.jobs import Admission
 from katra.report import (
     FrameworkSelection,
@@ -45,21 +45,25 @@ class TestTheEstimate:
         # Derived from PACKAGES, so a framework registered tomorrow moves it
         # with no edit here -- the reason widest_fan_out() exists.
         one = [FrameworkSelection(name="stride", options={})]
-        expected = 3 + len(PACKAGES["stride"].lanes) + 2 * MAX_CRITIC_BATCHES
+        stride = PACKAGES["stride"]
+        expected = 3 + len(stride.lanes) * lane_calls(stride) + 2 * MAX_CRITIC_BATCHES
         assert llm_calls_for(one) == expected
 
     def test_the_widest_job_counts_each_node_and_each_review_batch(self):
         """Held against the built graph, not a number: the count has one call
         for each LLM node of the widest job, the ``assert`` node included,
-        and its most batches for each critic node and each re-ask node."""
+        and its most calls for each node in batches: each critic node, each
+        re-ask node and each lane of a package with target batches."""
+        from katra.graph import batched_nodes
         from tests.factories import scripted_pipeline
 
         _, models = scripted_pipeline(
             {}, frameworks=tuple(PACKAGES), assertions=True, capability_reader=True
         )
-        review_nodes = 2 * len(PACKAGES)
+        batched = batched_nodes()
+        assert set(batched) <= set(models)
         assert widest_llm_calls() == (
-            len(models) - review_nodes + review_nodes * MAX_CRITIC_BATCHES
+            len(models) - len(batched) + sum(node.calls for node in batched.values())
         )
 
     def test_naming_two_frameworks_costs_both(self):

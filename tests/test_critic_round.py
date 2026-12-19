@@ -539,9 +539,10 @@ def test_the_reservation_counts_each_call_the_batch_limit_admits():
     """The two readers of the limit agree: the reservation counts as many
     critic and re-ask calls as the refusal admits."""
     from katra import budgets
-    from katra.frameworks import PACKAGES
+    from katra.frameworks import PACKAGES, lane_calls
     from katra.report import FrameworkSelection
 
     calls = budgets.llm_calls_for([FrameworkSelection(name="stride")])
-    lanes = len(PACKAGES["stride"].lanes)
+    stride = PACKAGES["stride"]
+    lanes = len(stride.lanes) * lane_calls(stride)
     assert calls == budgets._SHARED_LLM_CALLS + lanes + 2 * MAX_CRITIC_BATCHES

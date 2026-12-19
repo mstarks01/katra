@@ -12,7 +12,12 @@ cap, and :func:`~evals.harness.consent.hold` runs before each call.
 :func:`~katra.graph.analyze_instruction`, and
 :func:`~katra.node_requests.node_request` templates it over the
 captured state keys and builds the user turn from ``prepare``'s captured
-output, the way ADK does for the node. The answer parses under the package's own proposal schema.
+output, the way ADK does for the node. A lane in target batches sends one
+request for each target batch, which
+:func:`~katra.target_batches.batch_requests` builds from the captured model
+and candidates, as the graph's lane callback does, and the answers join as
+:func:`~katra.target_batches.joined_proposals` joins them. The answer parses
+under the package's own proposal schema.
 ``tests/test_evals_lane_replay.py`` holds the rebuilt request against the one a
 real graph run sent.
 
@@ -44,7 +49,7 @@ import argparse
 import asyncio
 import json
 import sys
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 from types import SimpleNamespace
@@ -67,6 +72,7 @@ from evals.harness.descendants import lane_must_finds
 from evals.harness.modes import EvalRunError, case_framework_options
 from evals.harness.node_call import (
     NodeCall,
+    NodeRoute,
     measured_run,
     node_call,
     node_route,
@@ -83,10 +89,12 @@ from evals.harness.reference import (
 )
 from evals.harness.run_record import Selections, loaded, run_record_for
 from evals.reference_facts import load_facts, signed_proposal
+from katra.candidates import CandidateSet
 from katra.claims import FrameworkName, ProposalBatch
+from katra.critic_round import claims_of, rendered_request
 from katra.deployment import Deployment
 from katra.execution import GraphRun, seed_state
-from katra.frameworks import PACKAGES, package_for, schemas_for
+from katra.frameworks import PACKAGES, lane_calls, package_for, schemas_for
 from katra.graph import (
     STATE_ASSERTION_PROPOSAL,
     STATE_EVIDENCE_CATALOG,
@@ -107,7 +115,8 @@ from katra.node_requests import node_request
 from katra.offline import LiveInferenceRefused
 from katra.prompts import lane_closing
 from katra.report import NodeRun
-from katra.system_model import ELEMENT_GROUPS
+from katra.system_model import ELEMENT_GROUPS, SystemModel
+from katra.target_batches import batch_requests, joined_proposals
 
 #: What ``--prepare-today`` hands ``prepare`` as the catalog: none, which is a
 #: job with ``KATRA_ASSERTIONS`` off, or the case's signed facts.
@@ -269,6 +278,67 @@ async def compose(
     )
 
 
+async def compose_batches(
+    material: dict[str, Any],
+    framework: FrameworkName,
+    lane_name: str,
+    package_loader: MarkdownLoader,
+    prompt_loader: MarkdownLoader,
+) -> tuple[list[tuple[str, ...]], list[tuple[str, types.Content]]]:
+    """The target batches of one lane and the request of each, rebuilt, or
+    neither where the lane made one call.
+
+    The batches come from the captured model and the captured candidates,
+    through :func:`~katra.target_batches.batch_requests`, the function the
+    graph's lane callback calls.
+    """
+    package = package_for(framework)
+    if lane_calls(package) == 1:
+        return [], []
+    lane = lane_of(framework, lane_name)
+    artifacts = captured_lane(material, framework, lane_name)
+    _, turn = await compose(
+        material, framework, lane_name, package_loader, prompt_loader
+    )
+    batches, requests = batch_requests(
+        package,
+        captured_model(material),
+        lane_name,
+        lane.key("candidates"),
+        CandidateSet.model_validate_json(unfence(artifacts["candidates"])),
+        turn,
+        lane_closing(package_loader, framework),
+    )
+    state = {**material["shared"], **lane.state(artifacts)}
+    template = analyze_instruction(package_loader, prompt_loader, package, lane)
+    return batches, [
+        await rendered_request(template, state, request) for request in requests
+    ]
+
+
+def captured_model(material: Mapping[str, Any]) -> SystemModel:
+    """The elements of the System Model that a case's lanes read, from the
+    captured shared ``system_model``, or a refusal.
+
+    The lanes read the model without each element's quote, and a capability
+    the model states from a field carries no quote either, so only the
+    element groups are read. The targets of a lane are elements.
+    """
+    shared = material.get("shared")
+    text = shared.get(STATE_SYSTEM_MODEL) if isinstance(shared, Mapping) else None
+    if not isinstance(text, str):
+        raise EvalRunError(f"the capture holds no shared {STATE_SYSTEM_MODEL} text")
+    try:
+        captured = json.loads(unfence(text))
+        return SystemModel.model_validate(
+            {group: captured.get(group) or [] for group in ELEMENT_GROUPS}
+        )
+    except (json.JSONDecodeError, AttributeError, ValidationError) as error:
+        raise EvalRunError(
+            f"the captured system model holds no elements a lane read: {error}"
+        ) from error
+
+
 def fresh_leads(
     material: dict[str, Any],
     case: GoldenCase,
@@ -391,13 +461,31 @@ async def replay(
     prompt_loader: MarkdownLoader,
     appended: str | None,
 ) -> BaseModel:
-    """One lane's request sent again, with ``appended`` as a last user part."""
-    instruction, turn = await compose(
+    """One lane's request sent again, with ``appended`` as a last user part.
+
+    A lane in target batches sends the request of each target batch, each
+    with ``appended``, and the answers join in batch order.
+    """
+    batches, requests = await compose_batches(
         material, framework, lane_name, package_loader, prompt_loader
     )
-    if appended is not None:
-        turn.parts = [*(turn.parts or []), types.Part(text=appended)]
-    return parse(await call(instruction, turn), framework)
+    if not requests:
+        requests = [
+            await compose(material, framework, lane_name, package_loader, prompt_loader)
+        ]
+    raws = []
+    for instruction, turn in requests:
+        if appended is not None:
+            turn.parts = [*(turn.parts or []), types.Part(text=appended)]
+        raws.append(await call(instruction, turn))
+    if not batches:
+        (raw,) = raws
+        return parse(raw, framework)
+    for raw in raws:
+        parse(raw, framework)
+    answers = [claims_of(json.loads(raw)) for raw in raws]
+    kept, _ = joined_proposals(framework, lane_name, batches, answers)
+    return parse(json.dumps({"claims": kept}), framework)
 
 
 #: The shape of a case or lane name in a ``--plan`` line.
@@ -505,8 +593,9 @@ def arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--out",
         type=Path,
-        help="write the run record, the call's route and usage, and the lane's"
-        " proposals here; with --plan, a folder that gets one file a call",
+        help="write the run record, the route, the answer and usage of each call,"
+        " and the lane's proposals here; with --plan, a folder that gets one"
+        " file for each lane request",
     )
 
 
@@ -532,7 +621,9 @@ def _refuse_flags(args: argparse.Namespace) -> None:
                 f" takes no {', '.join(given)}"
             )
         if args.out is None or not args.out.is_dir():
-            raise EvalRunError("--plan writes one file a call into the --out folder")
+            raise EvalRunError(
+                "--plan writes one file for each lane request into the --out folder"
+            )
         return
     if args.case is None or args.lane is None:
         raise EvalRunError("name --case and --lane, or a --plan")
@@ -648,7 +739,7 @@ def _planned_requests(
             )
         )
     print(
-        f"{len(requests)} calls from {args.plan} on today's prepare; prompt files"
+        f"{len(requests)} lane requests from {args.plan} on today's prepare; prompt files"
         f" from {repo_commit().commit}"
     )
     return requests
@@ -692,18 +783,50 @@ def command_lane_replay(args: argparse.Namespace) -> int:
     stopped: str | None = None
     unread = 0
     with asyncio.Runner() as runner:
-        for index, request in enumerate(requests):
-            remaining = [later.name for later in requests[index:]]
-            try:
-                accepted = consent.hold(
-                    accepted, steps, remaining, None, ran=index, unit="call"
+        calls = [
+            f"{request.name} call {number} of {count}"
+            for request in requests
+            for count in [
+                _call_count(
+                    runner, request, args.framework, package_loader, prompt_loader
                 )
-            except consent.Refused as refusal:
-                stopped = f"before {request.name}: {refusal}"
-                break
+            ]
+            for number in range(1, count + 1)
+        ]
+        print(f"{len(calls)} calls in {len(requests)} lane request(s)")
+        for index, request in enumerate(requests):
             route = routes[request.lane.node_name]
             seen: list[dict[str, Any]] = []
-            call = node_call(deployment, request.lane.node_name, schema, spent, seen)
+            paid = node_call(deployment, request.lane.node_name, schema, spent, seen)
+
+            async def call(
+                instruction: str,
+                turn: types.Content,
+                paid: NodeCall = paid,
+                seen: list[dict[str, Any]] = seen,
+                route: NodeRoute = route,
+                node: str = request.lane.node_name,
+            ) -> str:
+                # Before each call, never once for a lane: a lane in target
+                # batches sends one call for each target batch.
+                nonlocal accepted
+                accepted = consent.hold(
+                    accepted,
+                    steps,
+                    calls[len(steps) :],
+                    None,
+                    ran=len(steps),
+                    unit="call",
+                )
+                answered = len(seen)
+                try:
+                    return await paid(instruction, turn)
+                finally:
+                    entry = seen[answered] if len(seen) > answered else None
+                    steps.append(
+                        [measured_run(entry, None, route.selection.route, node)]
+                    )
+
             batch, schema_error = None, None
             try:
                 batch = runner.run(
@@ -719,34 +842,29 @@ def command_lane_replay(args: argparse.Namespace) -> int:
                 )
             except ValidationError as error:
                 schema_error = str(error)
+            except consent.Refused as refusal:
+                stopped = f"before {calls[len(steps)]}: {refusal}"
             except LiveInferenceRefused as refusal:
                 stopped = str(refusal)
-                break
             except Exception as error:  # noqa: BLE001 - keep the paid answers so far
                 stopped = f"{request.name} failed: {type(error).__name__}: {error}"
-                break
-            entry = seen[0] if seen else None
-            steps.append(
-                [
-                    measured_run(
-                        entry, None, route.selection.route, request.lane.node_name
+            if stopped is not None:
+                # The answers of the calls this request already paid for stay
+                # on disk, beside the reason the plan stopped.
+                if seen and request.out is not None:
+                    stopped_file = _answers_file(
+                        records[index], route, seen, {"stopped": stopped}
                     )
-                ]
-            )
+                    request.out.write_text(stopped_file, encoding="utf-8")
+                break
             dumped = (
                 {"schema_error": schema_error}
                 if batch is None
                 else batch.model_dump(mode="json")
             )
             if request.out is not None:
-                written = {
-                    "record": records[index],
-                    "call": {**route.record(), "answer": entry},
-                    **dumped,
-                }
-                request.out.write_text(
-                    json.dumps(written, indent=2) + "\n", encoding="utf-8"
-                )
+                answered_file = _answers_file(records[index], route, seen, dumped)
+                request.out.write_text(answered_file, encoding="utf-8")
             unread += batch is None
             try:
                 _report(args.framework, request, batch, schema_error)
@@ -761,6 +879,44 @@ def command_lane_replay(args: argparse.Namespace) -> int:
     if unread:
         print(f"{unread} answer(s) were not read under the schema", file=sys.stderr)
     return 1 if stopped is not None or unread else 0
+
+
+def _answers_file(
+    record: Mapping[str, Any] | None,
+    route: NodeRoute,
+    seen: Sequence[Mapping[str, Any]],
+    result: Mapping[str, Any],
+) -> str:
+    """The text of one lane request's file: its record, its route, the answer
+    of each of its calls (``answers``, one entry for each call), and
+    ``result``: the parsed drafts, the schema error, or why the plan stopped."""
+    written = {
+        "record": record,
+        "call": {**route.record(), "answers": list(seen)},
+        **result,
+    }
+    return json.dumps(written, indent=2) + "\n"
+
+
+def _call_count(
+    runner: asyncio.Runner,
+    request: LaneRequest,
+    framework: FrameworkName,
+    package_loader: MarkdownLoader,
+    prompt_loader: MarkdownLoader,
+) -> int:
+    """How many calls one lane request sends: one for each target batch, or
+    one."""
+    batches, _ = runner.run(
+        compose_batches(
+            request.material,
+            framework,
+            request.lane.lane,
+            package_loader,
+            prompt_loader,
+        )
+    )
+    return len(batches) or 1
 
 
 def _report(

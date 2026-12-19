@@ -19,6 +19,7 @@ from katra.fan_in import fan_in
 from katra.frameworks import PACKAGES, schemas_for
 from katra.frameworks.asvs.record import RequirementProposal
 from katra.frameworks.stride import STRIDE
+from katra.target_batches import joined_proposals
 from tests.factories import sample_proposal, valid_model
 from tests.test_evals_descendants import archive  # noqa: F401  (fixture)
 from tests.test_evals_run_grounds import case  # noqa: F401  (fixture)
@@ -29,7 +30,7 @@ ASVS = PACKAGES["asvs"]
 
 def _accounted(stride_batches, sources=SOURCES):
     merged = fan_in(stride_batches, STRIDE, valid_model(), sources, assertions=None)
-    return fan_in_accounting.account("case", stride_batches, STRIDE, merged)
+    return fan_in_accounting.account("case", stride_batches, STRIDE, merged, ())
 
 
 def test_every_package_has_a_stored_batch_type():
@@ -50,6 +51,25 @@ def test_two_drafts_an_agent_numbered_alike_are_two_drafts():
     assert row.kept == ("S-01", "S-02", "T-01")
     assert row.dropped == ()
     assert (row.unexplained, row.accounted) == ((), 3)
+
+
+def test_a_proposal_the_target_batch_join_dropped_is_accounted():
+    """A proposal that the join of a lane's target batches dropped is a
+    proposal the lane emitted, and its mark is its fate."""
+    stride_batches = batches(spoofing=[sample_proposal("S-01")])
+    merged = fan_in(stride_batches, STRIDE, valid_model(), SOURCES, assertions=None)
+    (stray,) = joined_proposals(
+        "stride",
+        "spoofing",
+        [("entity:customer",), ("process:web-app",)],
+        [[{"title": "other", "affected_element_ids": ["process:web-app"]}], []],
+    )[1]
+
+    row = fan_in_accounting.account("case", stride_batches, STRIDE, merged, [stray])
+
+    assert sorted(row.proposals) == sorted(["S-01", stray.claim_id])
+    assert (stray.claim_id, stray.reason) in row.dropped
+    assert row.unexplained == ()
 
 
 def test_an_invalid_proposal_is_dropped_and_its_neighbour_kept():
@@ -152,7 +172,7 @@ def test_a_deferred_proposal_is_accounted():
     stored = {lane: schemas_for("asvs").proposals(claims=[proposal])}
     merged = fan_in(stored, ASVS, valid_model(), {}, assertions=None)
 
-    row = fan_in_accounting.account("case", stored, ASVS, merged)
+    row = fan_in_accounting.account("case", stored, ASVS, merged, ())
 
     assert row.deferred == ("v5.0.0-1.2.4",)
     assert (row.kept, row.unexplained, row.accounted) == ((), (), 1)
@@ -166,7 +186,7 @@ def test_a_proposal_the_output_loses_is_unexplained():
     merged = fan_in(stored, STRIDE, valid_model(), SOURCES, assertions=None)
     lost = merged._replace(drafts=merged.drafts[1:])
 
-    row = fan_in_accounting.account("case", stored, STRIDE, lost)
+    row = fan_in_accounting.account("case", stored, STRIDE, lost, ())
 
     assert row.unexplained == ("S-01",)
     assert row.kept == ("T-01",) and row.accounted == 1
@@ -178,7 +198,7 @@ def test_an_output_no_proposal_carries_is_extra():
     extra = merged.drafts[0].model_copy(update={"id": "S-07"})
     grown = merged._replace(drafts=[*merged.drafts, extra])
 
-    row = fan_in_accounting.account("case", stored, STRIDE, grown)
+    row = fan_in_accounting.account("case", stored, STRIDE, grown, ())
 
     assert (row.unexplained, row.extra, row.accounted) == ((), ("S-07",), 1)
 
@@ -191,7 +211,7 @@ def test_a_second_copy_of_a_kept_id_is_extra_and_its_proposal_accounted():
     merged = fan_in(stored, STRIDE, valid_model(), SOURCES, assertions=None)
     doubled = merged._replace(drafts=[*merged.drafts, merged.drafts[0]])
 
-    row = fan_in_accounting.account("case", stored, STRIDE, doubled)
+    row = fan_in_accounting.account("case", stored, STRIDE, doubled, ())
 
     assert (row.unexplained, row.extra, row.accounted) == ((), ("S-01",), 2)
 

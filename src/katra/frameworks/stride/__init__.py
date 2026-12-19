@@ -1,6 +1,6 @@
 """The STRIDE framework package: this repo's original analysis, as a package.
 
-Eighteen members and a text root at ``frameworks/stride/``. Everything here is
+Nineteen members and a text root at ``frameworks/stride/``. Everything here is
 *profile* — the tailoring this service applies — and nothing declares a catalog:
 STRIDE is a method rather than a published requirement set, so there is no
 external artifact to carry or to check a declaration against.
@@ -8,6 +8,7 @@ external artifact to carry or to check a declaration against.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from types import MappingProxyType
 from typing import cast, get_args
 
@@ -26,6 +27,7 @@ from katra.frameworks import (
     IdRule,
     KnowledgeTables,
     PreconditionResult,
+    TargetBatches,
     ThreatCategory,
     TypeCategories,
     Unit,
@@ -40,7 +42,11 @@ from katra.frameworks.stride.record import (
     StrideCategory,
 )
 from katra.frameworks.stride.rules import PREDICATE_READERS, RULES
-from katra.system_model import ELEMENT_TYPE_NOUNS, SystemModel
+from katra.system_model import (
+    ELEMENT_TYPE_NOUNS,
+    ElementPrefix,
+    SystemModel,
+)
 
 __all__ = ["CASES", "NOTES", "STRIDE", "StrideOptions"]
 
@@ -245,6 +251,32 @@ def _element_categories() -> ElementCategories:
     )
 
 
+#: The element types that each lane analyzes: the analysis targets that each
+#: lane skill names, which are STRIDE-per-element with the data flow. A data
+#: store gets repudiation only where it holds logs, and code cannot tell that,
+#: so each data store is a target of repudiation. ``tests/test_target_batches.py``
+#: holds the three other types to :func:`_element_categories`.
+LANE_TARGET_TYPES: Mapping[StrideCategory, frozenset[ElementPrefix]] = MappingProxyType(
+    {
+        "spoofing": frozenset({"entity", "process"}),
+        "tampering": frozenset({"process", "store", "flow"}),
+        "repudiation": frozenset({"entity", "process", "store"}),
+        "information-disclosure": frozenset({"process", "store", "flow"}),
+        "denial-of-service": frozenset({"process", "store", "flow"}),
+        "elevation-of-privilege": frozenset({"process"}),
+    }
+)
+
+
+def lane_targets(model: SystemModel, lane: str) -> tuple[str, ...]:
+    """The ID of each element and data flow of ``model`` that ``lane``
+    analyzes, in model order."""
+    types = LANE_TARGET_TYPES[cast(StrideCategory, lane)]
+    return tuple(
+        element.id for element in model.elements() if element.id_prefix in types
+    )
+
+
 STRIDE = FrameworkPackage(
     name="stride",
     display_name="STRIDE",
@@ -281,4 +313,9 @@ STRIDE = FrameworkPackage(
     # 18 drafts (1,606 a draft) on /v1, and 16,707 for 16 (1,044) end to end.
     # 16,384 / 1,606 = 10.2, rounded down to a multiple of ten: 10.
     critic_batch_size=10,
+    # Case 14 on claude-sonnet-5 with thinking high: the information
+    # disclosure lane wrote 50,190 output tokens, thinking included, for 17
+    # targets (2,952 a target). 49,152 / 2,952 = 16.7, rounded down to a
+    # multiple of five: 15.
+    target_batches=TargetBatches(size=15, targets=lane_targets),
 )

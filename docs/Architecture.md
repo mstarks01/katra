@@ -89,6 +89,24 @@ valid model goes on to the next node.
   boundary crossing. A **candidate is never one of those** — it is a structural
   lead code found, which an agent may investigate and reject, and which nothing
   downstream of the prompt reads.
+  A STRIDE lane files claims on each of its analysis targets, the elements and
+  data flows of the types its category applies to, so the output of one call
+  grows with the system. A package that files claims on each element sets a
+  target batch size (`target_batches`) by one rule: the 75% share of the
+  smallest strong-tier output ceiling, divided by the highest measured output
+  for each target, thinking included. A lane with more targets than one target
+  batch holds makes one call for each target batch (`target_batches.py`). The
+  calls run in parallel, in the places of the job (`widest_fan_out()`). Each
+  lane call takes a place, the one call of a lane and each target batch call,
+  so a job never holds more than `widest_fan_out()` lane calls at once. Each
+  call reads the whole model, the candidates that concern its targets, and a
+  line that names its targets. Code joins the proposals in batch order, and
+  drops a proposal that names a target of another batch and none of its own as
+  a `dropped_claims` entry. A target batch call whose answer holds no text
+  fails the lane, as a lane whose one call wrote nothing fails. The token
+  reservation counts each such lane at its most target batches: a model at the
+  element limit (`MAX_ELEMENTS`). An ASVS lane rules on each requirement of its
+  chapter at most once, so it sets no target batches and makes one call.
 - **merge** joins one framework's drafts and runs the mechanical half of the
   fan-in: every reference resolves, no two lanes reused a claim ID, and every
   quote ground is matched against the bytes of the source it names. A refused
@@ -607,7 +625,8 @@ by more than one instance, a session backend, and observability.
 | `katra.validation` | The mechanical validity gate. |
 | `katra.fan_in` | One framework's lane batches merged into the drafts its critic reads: evidence resolution, the whole-set checks, and every mark the service records about a draft, behind one call. |
 | `katra.critic` | The mechanical checks around the critic's ruling — the ones no model should be asked to perform — and the view a critic reads. |
-| `katra.batch_calls` | The calls of a critic node: one request for each batch, sent in parallel, and one answer metered as all of the calls. |
+| `katra.batch_calls` | The calls of a node in batches, a critic or a lane: one request for each batch, sent in the places that the caller gives, and one answer metered as all of the calls. |
+| `katra.target_batches` | What each target batch call of a lane reads, and the join of its proposals in batch order. |
 | `katra.skills` / `.prompts` / `.markdown_loader` | Skill/prompt loading and composition. |
 | `katra.model_tiers` / `.sampling` / `.resilience` | Config loaders. |
 | `katra.vendors` | The vendor registry: each vendor's router prefix, credential mode, and model-name rules. |

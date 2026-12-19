@@ -60,7 +60,7 @@ from evals.harness.bundle import UnreadableReport, finished_file, read_report
 from evals.harness.grounds import unchecked_quote_count
 from evals.harness.modes import REPORTING_MODES, EvalRunError
 from evals.harness.reference import GoldenCase, development_cases, load_corpus
-from katra.claims import FrameworkName, ProposalBatch
+from katra.claims import DroppedClaim, FrameworkName, ProposalBatch
 from katra.evidence import invalid_proposal_marks
 from katra.execution import source_texts
 from katra.fan_in import DraftJoinError, FanIn, fan_in
@@ -68,6 +68,7 @@ from katra.frameworks import PACKAGES, FrameworkPackage, schemas_for
 from katra.frameworks.asvs.record import RequirementProposals
 from katra.frameworks.stride.record import ArchivedThreatProposals
 from katra.report import Report
+from katra.target_batches import is_target_stray
 
 #: Each package's batch type for a stored lane batch: the agent's own schema,
 #: or an archived reading of it that tolerates a field the run did not store.
@@ -139,10 +140,16 @@ def account(
     batches: Mapping[str, ProposalBatch],
     package: FrameworkPackage,
     merged: FanIn,
+    strays: Sequence[DroppedClaim],
 ) -> FanInAccount:
-    """Each proposal of ``batches``, given its fate from the fan-in's ``merged``."""
+    """Each proposal of ``batches``, given its fate from the fan-in's ``merged``.
+
+    ``strays`` are the proposals that the join of a lane's target batches
+    dropped before the fan-in (:func:`~katra.target_batches.joined_proposals`):
+    each is a proposal the lane emitted, and its mark is its fate.
+    """
     key_field = schemas_for(package.name).key_field
-    proposals: list[str] = []
+    proposals: list[str] = [stray.claim_id for stray in strays]
     for lane, batch in batches.items():
         proposals += [
             package.compose_id(lane, getattr(proposal, key_field))
@@ -155,7 +162,9 @@ def account(
             ).dropped_claims
         ]
     marks = merged.marks
-    dropped = [(mark.claim_id, mark.reason) for mark in marks.dropped_claims]
+    dropped = [
+        (mark.claim_id, mark.reason) for mark in [*strays, *marks.dropped_claims]
+    ]
     unknown = [mark.claim_id for mark in marks.unknown_claim_identities]
     left = Counter(proposals)
     for fate in (
@@ -261,7 +270,10 @@ def account_case(
         except (DraftJoinError, ValidationError) as error:
             rows.append(replace(empty, incompatible=str(error)))
             continue
-        row = account(case.id, batches, package, merged)
+        strays = [
+            mark for mark in block.dropped_claims if is_target_stray(mark.claim_id)
+        ]
+        row = account(case.id, batches, package, merged, strays)
         reason = sources_moved or _drift_reason(
             merged, drafts.get(framework, []), package
         )

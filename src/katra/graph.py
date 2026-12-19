@@ -118,7 +118,7 @@ import logging
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any, Literal, TypeVar, get_args
+from typing import TYPE_CHECKING, Any, Literal, NamedTuple, TypeVar, get_args
 
 import anyio.to_thread
 from google.adk.agents import LlmAgent
@@ -142,7 +142,15 @@ from katra.basis import (
     read_attributes,
     unbased_controls,
 )
-from katra.batch_calls import batch_answers, one_answer
+from katra.batch_calls import (
+    batch_answers,
+    job_places,
+    one_answer,
+    placed_answer,
+    proposals_reader,
+    rulings_reader,
+    silent_answer,
+)
 from katra.candidates import (
     CandidateSet,
     catalog_leads,
@@ -157,6 +165,7 @@ from katra.capability_reader import (
 from katra.claims import (
     AnalysisMarks,
     Claim,
+    DroppedClaim,
     FrameworkAnalysis,
     FrameworkName,
     LaneCoverage,
@@ -208,11 +217,13 @@ from katra.frameworks import (
     FrameworkSchemas,
     PreconditionResult,
     block_type_for,
+    lane_calls,
     option_fields,
     package_for,
     reads_capabilities,
     run_precondition,
     schemas_for,
+    target_batch_sizes,
 )
 from katra.identity import IDENTITY_VERSION, build_identity
 from katra.job_controls import AppliedControl, covered_units, mitigated
@@ -274,6 +285,11 @@ from katra.system_model import (
     SystemModel,
 )
 from katra.tag_classification import with_tag_classification
+from katra.target_batches import (
+    batch_requests,
+    candidates_text,
+    joined_proposals,
+)
 from katra.validation import (
     ValidationIssue,
     parse_and_validate,
@@ -448,6 +464,13 @@ class Lane:
     def drafts_key(self) -> str:
         """Where this lane agent parks its proposals for its framework's merge."""
         return f"drafts_{self.slug}"
+
+    @property
+    def strays_key(self) -> str:
+        """Where this lane's batch calls park the proposals that code dropped,
+        each for naming a target of another batch and none of its own, for
+        its framework's merge."""
+        return f"strays_{self.slug}"
 
     def key(self, artifact: LaneArtifact) -> str:
         """Where ``prepare`` parks one of this lane's inputs."""
@@ -963,6 +986,10 @@ FRAMEWORK_STRUCTURED_ARTIFACTS: tuple[str, ...] = (
     # rule units out. Written by ``prepare``, read by each lane agent's model
     # callback, which answers an empty batch instead of calling the model.
     "idle_lanes",
+    # Each lane's candidates, as ``prepare`` rendered them into the lane's
+    # instruction. Written by ``prepare``, read by the model callback of a lane
+    # in target batches, which gives each call its own part of them.
+    "candidate_sets",
     "marks",
     # Whether this framework's fan-in ran the quote check
     # (:attr:`~katra.fan_in.FanIn.quotes_checked`). Written by the
@@ -1068,6 +1095,7 @@ class GraphKeys:
                         for artifact in FRAMEWORK_STRUCTURED_ARTIFACTS
                     ),
                     *(lane.drafts_key for node in nodes for lane in node.lanes),
+                    *(lane.strays_key for node in nodes for lane in node.lanes),
                 }
             ),
         )
@@ -1945,6 +1973,10 @@ def prepare_analysis(
         state.put(nodes.key("ruled_in"), ruled_in)
         state.put(nodes.key("idle_lanes"), idle_lanes)
         state.put(
+            nodes.key("candidate_sets"),
+            {lane: found.model_dump(mode="json") for lane, found in candidates.items()},
+        )
+        state.put(
             nodes.key("retrieved"),
             {
                 "knowledge_docs": sorted(set(retrieved)),
@@ -2222,12 +2254,20 @@ def merge_drafts(
         ruled_in=state.get(nodes.key("ruled_in")) or {},
         covered=covered_units(nodes.package, controls),
     )
+    # The proposals that the batch calls of a lane dropped, each for naming a
+    # target of another batch and none of its own (:func:`lane_callback`).
+    strays = [
+        DroppedClaim.model_validate(stray)
+        for lane in lanes
+        for stray in state.get(lane.strays_key) or []
+    ]
+    marks = merged.marks.merged_with(AnalysisMarks(dropped_claims=strays))
     state.put(nodes.key("deferred"), merged.deferred)
     state.put(nodes.key("undeferred"), merged.undeferred)
     state.put(
         nodes.key("drafts"), [draft.model_dump(mode="json") for draft in merged.drafts]
     )
-    state.put(nodes.key("marks"), merged.marks.model_dump(mode="json"))
+    state.put(nodes.key("marks"), marks.model_dump(mode="json"))
     state.put(nodes.key("quotes_checked"), merged.quotes_checked)
     state.put(
         nodes.key("coverage"), [row.model_dump(mode="json") for row in merged.coverage]
@@ -2236,7 +2276,7 @@ def merge_drafts(
         nodes.name,
         model,
         merged.drafts,
-        merged.marks,
+        marks,
         held_assertions(state),
         quotes_checked=merged.quotes_checked,
         ruled_in=state.get(nodes.key("ruled_in")) or {},
@@ -2640,7 +2680,7 @@ def framework_lane_inputs(
         # Keyed by the placeholder each fills, which is the vocabulary the
         # prompt file uses; the lane turns that into its own four state keys.
         artifacts[lane.lane] = {
-            "candidates": render_fenced(candidate_set.model_dump(mode="json")),
+            "candidates": candidates_text(candidate_set),
             "scope": lane_scope(
                 lane.lane,
                 package,
@@ -3223,6 +3263,62 @@ def analyze_instruction(
     return node_instruction(skills, prompt)
 
 
+def lane_callback(
+    keys: GraphKeys,
+    nodes: FrameworkNodes,
+    lane: Lane,
+    template: str,
+    closing: str | None,
+) -> Callable[..., Any]:
+    """The model callback of a lane agent: each of its calls, in a place of the
+    job (:func:`~katra.batch_calls.job_places`).
+
+    A lane with at most one target batch sends the request that ADK built, in
+    one place (:func:`~katra.batch_calls.placed_answer`). Otherwise the calls
+    of the target batches (:func:`~katra.target_batches.batch_requests`) run
+    in parallel, each in a place, and code joins the proposals in batch
+    order. Each proposal that names a target of
+    another batch and none of its own is parked on :attr:`Lane.strays_key`
+    as a mark. A call whose answer holds no text makes the lane answer with
+    no text, so the lane fails as a lane whose one call wrote nothing does.
+    """
+    package = nodes.package
+    schema = nodes.schemas.lane_proposals(lane.lane)
+
+    async def callback(callback_context: Any, llm_request: Any) -> LlmResponse:
+        state = keys.state(callback_context)
+        model = SystemModel.model_validate(state.get(STATE_VALID_MODEL))
+        candidate_set = CandidateSet.model_validate(
+            state.get(nodes.key("candidate_sets"))[lane.lane]
+        )
+        batches, requests = batch_requests(
+            package,
+            model,
+            lane.lane,
+            lane.key("candidates"),
+            candidate_set,
+            llm_request.contents[-1],
+            closing,
+        )
+        if not requests:
+            return await placed_answer(callback_context, llm_request)
+        answers, responses = await batch_answers(
+            callback_context,
+            llm_request,
+            template,
+            requests,
+            proposals_reader(schema),
+            job_places(callback_context),
+        )
+        if (silent := silent_answer(responses)) is not None:
+            return silent
+        kept, strays = joined_proposals(package.name, lane.lane, batches, answers)
+        state.put(lane.strays_key, [stray.model_dump(mode="json") for stray in strays])
+        return one_answer(kept, responses)
+
+    return callback
+
+
 def critic_callback(
     keys: GraphKeys, nodes: FrameworkNodes, template: str
 ) -> Callable[..., Any]:
@@ -3239,8 +3335,9 @@ def critic_callback(
             callback_context,
             llm_request,
             template,
-            nodes.schemas.rulings,
             critic_requests(nodes, critic_round),
+            rulings_reader(nodes.schemas.rulings),
+            job_places(callback_context),
         )
         joined = critic_round.joined(answers)
         return _joined_answer(state, nodes, critic_round, joined, responses)
@@ -3269,8 +3366,9 @@ def recritic_callback(
             callback_context,
             llm_request,
             template,
-            nodes.schemas.rulings,
             list(requests.values()),
+            rulings_reader(nodes.schemas.rulings),
+            job_places(callback_context),
         )
         joined = critic_round.joined_replies(dict(zip(requests, replies, strict=True)))
         return _joined_answer(state, nodes, critic_round, joined, responses)
@@ -3402,24 +3500,26 @@ def _framework_subgraph(
     def failed(valid_model: dict, ctx) -> dict:
         return fail_review(valid_model, ctx, keys, nodes)
 
+    closing = lane_closing(package_loader, package.name)
+
+    def lane_agent(lane: Lane) -> LlmAgent:
+        instruction = analyze_instruction(package_loader, prompt_loader, package, lane)
+        return _llm_node(
+            name=lane.node_name,
+            tier_node=tier_nodes[lane.node_name],
+            instruction=instruction,
+            output_schema=schemas.lane_proposals(lane.lane),
+            output_key=lane.drafts_key,
+            resolve_model=resolve_model,
+            resolve_sampling=resolve_sampling,
+            closing=closing,
+            idle=(nodes.key("idle_lanes"), lane.lane),
+            answer=lane_callback(keys, nodes, lane, instruction, closing),
+        )
+
     return _FrameworkSubgraph(
         nodes=nodes,
-        agents=tuple(
-            _llm_node(
-                name=lane.node_name,
-                tier_node=tier_nodes[lane.node_name],
-                instruction=analyze_instruction(
-                    package_loader, prompt_loader, package, lane
-                ),
-                output_schema=schemas.lane_proposals(lane.lane),
-                output_key=lane.drafts_key,
-                resolve_model=resolve_model,
-                resolve_sampling=resolve_sampling,
-                closing=lane_closing(package_loader, package.name),
-                idle=(nodes.key("idle_lanes"), lane.lane),
-            )
-            for lane in nodes.lanes
-        ),
+        agents=tuple(lane_agent(lane) for lane in nodes.lanes),
         critic=_llm_node(
             name=nodes.node(CRITIC_ROLE),
             tier_node=tier_nodes[nodes.node(CRITIC_ROLE)],
@@ -3821,18 +3921,34 @@ def instruction_sizes(llm_nodes: Sequence[LlmAgent]) -> dict[str, InstructionSiz
     return sizes
 
 
-def review_node_packages() -> dict[str, FrameworkPackage]:
-    """Each review node of every package, critic and re-ask, against its
-    package.
+class BatchedNode(NamedTuple):
+    """One model node that makes one call for each batch: the most entries one
+    call reads, and the most calls the node makes in one job."""
 
-    A review node makes one call for each batch of drafts, so the digest holds
-    its batch size and the admission counts its most batches.
+    size: int
+    calls: int
+
+
+def batched_nodes() -> dict[str, BatchedNode]:
+    """Each node of every package that makes one call for each batch.
+
+    The critic and the re-ask of each package, and each lane of a package with
+    target batches. The digest holds each batch size, and the admission counts
+    each node's most calls.
     """
-    return {
-        FrameworkNodes(name).node(role): package
+    review = {
+        FrameworkNodes(name).node(role): BatchedNode(
+            package.critic_batch_size, MAX_CRITIC_BATCHES
+        )
         for name, package in PACKAGES.items()
         for role in (CRITIC_ROLE, RECRITIC_ROLE)
     }
+    lanes = {
+        lane.node_name: BatchedNode(size, lane_calls(package_for(name)))
+        for name, size in target_batch_sizes().items()
+        for lane in FrameworkNodes(name).lanes
+    }
+    return {**review, **lanes}
 
 
 def _prompt_bounds(
@@ -3843,10 +3959,11 @@ def _prompt_bounds(
     """Each LLM node's binding, instruction bytes and input limit, by node.
 
     The input limit is the model's, less the output that the node asks for,
-    because a vendor can count both against one context window. A review node
-    sends its instruction once for each batch, so it counts its most batches.
+    because a vendor can count both against one context window. A node in
+    batches sends its instruction once for each batch, so it counts its most
+    calls.
     """
-    review = review_node_packages()
+    batched = batched_nodes()
     nodes = {}
     for name, size in sizes.items():
         tier_node = tier_nodes[name]
@@ -3856,7 +3973,7 @@ def _prompt_bounds(
             binding=binding.binding_of(tier_node),
             instruction_bytes=size.bytes,
             input_limit=None if limit is None else limit - output,
-            calls=MAX_CRITIC_BATCHES if name in review else 1,
+            calls=batched[name].calls if name in batched else 1,
         )
     return PromptBounds(nodes=nodes)
 
@@ -3890,21 +4007,22 @@ def instruction_digest(llm_nodes: Sequence[LlmAgent]) -> str:
     an edit to a capability's meaning moves the hash, and the hashed text is
     the one the instruction carried before the table moved to state.
 
-    **A review node's batch size is digested beside its instruction.** The
-    size (:attr:`~katra.frameworks.FrameworkPackage.critic_batch_size`)
-    decides which drafts each call of the node reads, so a change of a size
-    moves the hash.
+    **The batch size of a node in batches is digested beside its
+    instruction.** The size
+    (:attr:`~katra.frameworks.FrameworkPackage.critic_batch_size`, or the
+    size of :attr:`~katra.frameworks.FrameworkPackage.target_batches`) decides
+    what each call of the node reads, so a change of a size moves the hash.
     """
     full_table = render_capabilities(CAPABILITIES.keys())
-    review = review_node_packages()
+    batched = batched_nodes()
     digested: dict[str, Any] = {}
     for node in llm_nodes:
         text = str(node.instruction).replace(
             f"{{{STATE_CAPABILITY_TABLE}}}", full_table
         )
         digested[node.name] = (
-            {"instruction": text, "batch_size": review[node.name].critic_batch_size}
-            if node.name in review
+            {"instruction": text, "batch_size": batched[node.name].size}
+            if node.name in batched
             else text
         )
     payload = json.dumps(digested, sort_keys=True, separators=(",", ":"))

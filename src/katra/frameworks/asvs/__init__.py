@@ -1,6 +1,6 @@
 """The ASVS framework package: a published standard, as a package.
 
-It has eighteen members and a text root at ``frameworks/asvs/``, exactly as STRIDE
+It has nineteen members and a text root at ``frameworks/asvs/``, exactly as STRIDE
 does. What differs is what stands behind them. STRIDE is a method, so its
 ``version`` names this repository's ruleset and it carries no catalog. ASVS is a
 published standard, so ``version`` names the standard's own release, and the 345
@@ -254,4 +254,8 @@ ASVS = FrameworkPackage(
     # 110 drafts (174 a draft) on /v1, and 20,135 for 121 (166) end to end.
     # 16,384 / 174 = 94, rounded down to a multiple of ten: 90.
     critic_batch_size=90,
+    # A lane rules on each requirement of its chapter at most once (``id_rule``
+    # composes the ID from the requirement key), so the chapter bounds the
+    # output of a lane, whatever the size of the system.
+    target_batches=None,
 )
