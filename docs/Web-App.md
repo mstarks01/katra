@@ -1340,7 +1340,8 @@ restriction.
 **Models and vendors**, **Analysis**, **Limits**, **Brand** and
 **Environment**. Each section has a heading and one lead sentence, and the
 Settings menu opens each section. The search field filters the rows of all
-sections, and it opens each closed panel that holds a match. The page serves
+sections, and it opens each closed panel that holds a match. It hides a group
+heading with the rows of its group. The page serves
 also when the engine does not build. On a new install, a note at the top of
 Models and vendors gives the steps of the setup. After a failure, a banner
 says what failed, as the diagnostic page does, and links to the place of the
@@ -1349,7 +1350,19 @@ The loader's message is in a closed disclosure. `SECTIONS` and `PARTS` in `webap
 and the parts of each section, and each setting names its part.
 
 - **Models and vendors** has one column for each tier, with the lines
-  Vendor, Model and Thinking level. Below the tiers, the section shows one
+  Vendor, Model and Thinking level. Below the tiers are the closed panel
+  "Advanced sampling" and the switch "Require a certified configuration".
+  The panel has one column for each tier, with the lines Temperature, Top p,
+  Seed, Max output tokens, Constrain output and Structured output. Each line
+  has the control that its loader allows: a choice of a closed set, a number
+  field with the loader's range, or a switch. An empty field shows the value
+  that applies after the save: the shipped value, or "Model default"
+  ("None" for the seed, "Fits the model" for the output tokens) where the
+  shipped file sets none. A save of an empty field removes the value that
+  this page saved. While "Require a certified configuration" is on, with the
+  unsaved changes applied, and a row of the panel has the "uncertified" note,
+  the panel warns that the service withholds the report of each uncertified
+  run. Below the switch, the section shows one
   card for each vendor that a tier or a node override uses, with the unsaved
   changes applied. A card appears and goes away at once when a change of a
   tier or an override changes its vendor. The heading of a card names the
@@ -1412,23 +1425,19 @@ and the parts of each section, and each setting names its part.
   - Each test writes a `vendor_access_tested` Audit Record, which names the
     model where a model request gave the result. One account can run 10
     tests in a minute.
-- **Analysis** holds the optional passes and "Require a certified
-  configuration". Its lead links to the Frameworks page, which holds the
-  carried frameworks. The closed panel "Advanced
-  sampling" has one column for each tier, with the lines Temperature, Top p,
-  Seed, Max output tokens, Constrain output and Structured output. Each line
-  has the control that its loader allows: a choice of a closed set, a number
-  field with the loader's range, or a switch. An empty field shows the value that
-  applies after the save: the shipped value, or "Model default"
-  ("None" for the seed, "Fits the model" for the output tokens) where the
-  shipped file sets none. A save of an empty
-  field removes the value that this page saved. While "Require a certified configuration" is on,
-  with the unsaved changes applied, and a row of the panel has the
-  "uncertified" note, the panel warns that the service withholds the report of
-  each uncertified run.
-- **Limits** has the parts "Size of one job" and "Throughput", and the closed
-  panel "Retries, timeouts and the install". A number field shows its unit,
-  such as "bytes" or "ms", inside the field.
+- **Analysis** holds the optional passes. Its lead links to the Frameworks
+  page, which holds the carried frameworks.
+- **Limits** puts each limit under the scope that it bounds. "Size of one
+  job" holds the max source size and the max sources. "Storage for each
+  owner" holds the max owner files and the max controls. "Throughput" holds
+  the budget window, which is the window of each "per window" limit. "Each
+  owner" holds the max active jobs, the max jobs per window and the max
+  tokens per window. A Limit Override can replace these three for one
+  account. "All owners" holds the install running jobs and the global max
+  tokens per window. The closed panel "Retries and timeouts" holds the
+  attempts, the timeout of one call, the job deadline and the retry budget
+  ratio. A number field shows its unit, such as "bytes" or "ms", inside the
+  field.
 - **Brand** holds the display name and the logo of the deployment. The name
   takes at most 40 characters: letters, marks, digits, spaces and the
   punctuation `-_.,:;!?()+/'@#`. A mark must follow a letter or a digit, with
@@ -1489,10 +1498,11 @@ and the parts of each section, and each setting names its part.
   decoder makes no icon. Each URL of the logo and the icons holds
   the start of the logo digest in `?v=`, because a browser keeps a tab icon by
   its URL apart from the HTTP cache. With no logo, a page links no icon.
-- **Environment** lists the job storage settings and the network settings in
-  one box. Only the process environment sets them, so the page only shows them,
-  and a change takes effect after a restart. One line lists the settings that
-  are not set.
+- **Environment** lists the job storage settings under "Storage" and the
+  network settings under "Network". Only the process environment sets them,
+  so the page only shows them, and a change takes effect after a restart.
+  Where a setting of a group is not set, one line under the group lists each
+  one.
 
 A change to some settings moves the Execution Identity of a run: the vendor,
 the model and the sampling of a tier, the vendor and the model of a node
@@ -1909,15 +1919,16 @@ Settings entry (ADR 0149).
 
 Each administration page shows the Settings menu at the left of its content.
 The menu has three groups. **Deployment** holds one entry for each section
-of the Settings page: **Models and vendors**, **Analysis**,
-**Limits**, **Brand** and **Environment**. **People and access** holds
-**Accounts and Teams**, **Sign-in** and **Frameworks**. The page of one
-account marks **Accounts and Teams**.
+of the Settings page and the Frameworks page: **Models and vendors**,
+**Analysis**, **Frameworks**, **Limits**, **Brand** and **Environment**.
+**People and access** holds **Accounts and Teams** and **Sign-in**. The page
+of one account marks **Accounts and Teams**.
 **Records** holds **Audit**. The menu marks the page that is open. On the
 Settings page it marks the section in view, and it shows the count of unsaved
 changes of each section. The sidebar marks Settings. On a narrow screen the
 menu is above the content. `ADMIN_MENU` in `webapp/admin_pages.py` holds the
-menu, and it takes the Deployment entries from `SECTIONS`.
+menu. It takes the Deployment entries from `SECTIONS`, and `_PAGE_AFTER`
+puts the Frameworks entry after Analysis.
 
 An administration page asks before you leave it with unsaved changes. The
 unsaved changes are the changed rows and removals of the Settings page, the

@@ -1479,12 +1479,16 @@ def test_the_settings_page_runs_its_script(browser, tmp_path):
         assert current.inner_text() == "Settings"
         strong = page.locator('[data-key="tiers.strong.model"]').inner_text()
         sources = page.locator('[data-key="resilience.max_sources"]').inner_text()
+        groups = page.locator("#limits .settings-sub").all_inner_texts()
+        window_help = page.locator(
+            '[data-key="resilience.budget_window_seconds"] .help'
+        ).inner_text()
         page.get_by_role("button", name="Replace the key").click()
         location, key = (
             page.locator(f'[data-key="{row}"] input').get_attribute("placeholder")
             for row in ("credentials.vertex.location", "credentials.openai.api_key")
         )
-        page.get_by_text("Retries, timeouts and the install").click()
+        page.get_by_text("Retries and timeouts").click()
         attempts = page.locator('[data-key="resilience.attempts"] input')
         bounds = (attempts.get_attribute("min"), attempts.get_attribute("max"))
         attempts.fill("11")
@@ -1504,6 +1508,7 @@ def test_the_settings_page_runs_its_script(browser, tmp_path):
         ).get_attribute("maxlength")
         page.fill("#settings-search", "timeout")
         found = page.locator("#settings-sections [data-key]:visible").all_inner_texts()
+        headings = page.locator("#limits .settings-sub:visible").count()
         page.set_viewport_size({"width": 390, "height": 844})
         fits = page.evaluate(
             "document.documentElement.scrollWidth <= window.innerWidth"
@@ -1513,9 +1518,18 @@ def test_the_settings_page_runs_its_script(browser, tmp_path):
     assert "Not in the model list" in strong
     assert "Shipped" not in strong
     assert "KATRA_MAX_SOURCES" in sources
+    assert groups == [
+        "Size of one job",
+        "Storage for each owner",
+        "Throughput",
+        "Each owner",
+        "All owners",
+    ]
+    assert window_help == 'The window of each "per window" limit below.'
     assert location == f"e.g. {EXAMPLES['credentials.vertex.location']}"
     assert key is not None and "e.g." not in key
     assert found and all("imeout" in row for row in found)
+    assert headings == 0
     assert fits
     assert bounds == ("1", "10")
     assert over_text == "Enter a number from 1 to 10."
@@ -1649,7 +1663,9 @@ def test_the_settings_page_edits_a_sampling_value_in_a_grid_of_the_tiers(
     restores it. A value outside the loader's range shows a field error. An
     empty field shows the value that the shipped file still gives. The
     panel's warning shows only while "Require a certified configuration"
-    applies as on, with the unsaved change, after a certified run."""
+    applies as on, with the unsaved change, after a certified run. The panel
+    and that switch follow the tiers grid in Models and vendors, above the
+    vendor cards."""
     from katra.certification import CertifyResult
     from tests.test_settings_env import hand_written, seed_finished_run, settings_app
 
@@ -1660,6 +1676,14 @@ def test_the_settings_page_edits_a_sampling_value_in_a_grid_of_the_tiers(
         page, errors = opened(browser, url + "/settings")
         page.set_viewport_size({"width": 1280, "height": 800})
         page.wait_for_selector("#settings-sections [data-key]")
+        order = page.eval_on_selector_all(
+            "#models :is([data-part], .vendor-card,"
+            " #setting-certification-require_certified)",
+            "all => all.map(e => e.dataset.part ?? e.dataset.key ?? 'card')",
+        )
+        certified_help = page.locator(
+            "#setting-certification-require_certified .help"
+        ).inner_text()
         page.get_by_text("Advanced sampling").click()
         panel = page.locator('[data-part="sampling"]')
         heads = panel.locator(".tier-head").all_inner_texts()
@@ -1698,6 +1722,11 @@ def test_the_settings_page_edits_a_sampling_value_in_a_grid_of_the_tiers(
         )
         page.close()
     assert errors == [], f"the settings page raised: {errors}"
+    assert order[:2] == ["sampling", "certification.require_certified"]
+    assert order[-1] == "nodes" and set(order[2:-1]) == {"card"}
+    assert certified_help == (
+        "While it is on, the service withholds the report of each uncertified run."
+    )
     assert heads == ["", "Base tier", "Strong tier"]
     assert hidden_before and shown_while_on and hidden_after
     assert placeholder == "Model default"
@@ -1997,8 +2026,9 @@ _CARDS = """() => [...document.querySelectorAll("#models .vendor-card")]
 def test_a_vendor_card_shows_only_while_a_tier_or_an_override_uses_its_vendor(
     browser, tmp_path
 ):
-    """The Models and vendors section shows the tiers grid, then one card for
-    each vendor that a tier or a node override uses, then the node overrides.
+    """The Models and vendors section shows the tiers grid, the sampling
+    panel, then one card for each vendor that a tier or a node override uses,
+    then the node overrides.
     A card names its vendor in a heading and drops the vendor name from each
     row label; the field, the search and the save bar keep the full label. The
     login command of the ``iam`` mode sits in a "Credentials" row, and a search
@@ -2046,7 +2076,7 @@ def test_a_vendor_card_shows_only_while_a_tier_or_an_override_uses_its_vendor(
         page.close()
     assert errors == [], f"the settings page raised: {errors}"
     held = [name for name in order if name in {"tier-grid", "vendor-card", "advanced"}]
-    assert held == ["tier-grid", "vendor-card", "vendor-card", "advanced"]
+    assert held == ["tier-grid", "advanced", "vendor-card", "vendor-card", "advanced"]
     assert before == ["vertex", "openai"]
     assert (heading, users) == ("Vertex AI", "used by the Strong tier")
     assert (project, button) == ("Project", "Test connection")
@@ -2158,7 +2188,7 @@ def test_the_settings_page_saves_resets_and_refuses_a_stale_tab(browser, tmp_pat
         page, errors = opened(browser, url + "/settings")
         other, other_errors = opened(browser, url + "/settings")
         for each in (page, other):
-            each.get_by_text("Retries, timeouts and the install").click()
+            each.get_by_text("Retries and timeouts").click()
         page.locator(f"{timeout} input").fill("")
         page.locator("#settings-search").click()
         assert page.locator(f"{timeout} input").get_attribute("aria-invalid") == "true"
@@ -2202,7 +2232,8 @@ def test_the_settings_page_saves_resets_and_refuses_a_stale_tab(browser, tmp_pat
 
 def test_the_store_rows_show_only(browser, tmp_path):
     """Only the process environment sets a store setting, so each store row
-    shows its value and offers no control (ADR 0153)."""
+    shows its value and offers no control (ADR 0153). The Storage group and
+    the Network group each list their own settings that are not set."""
     from tests.test_settings_env import hand_written, settings_app
 
     app, _ = settings_app(tmp_path, hand_written())
@@ -2215,6 +2246,8 @@ def test_the_store_rows_show_only(browser, tmp_path):
         )
         controls = page.locator("#environment :is(input, select)").count()
         said = page.locator("#environment").inner_text()
+        groups = page.locator("#environment .settings-sub").all_inner_texts()
+        unset = page.locator("#environment .not-set-line").all_inner_texts()
         page.close()
     assert errors == [], f"the settings page raised: {errors}"
     # With no store setting, the page shows the default SQLite store (ADR 0111).
@@ -2225,7 +2258,9 @@ def test_the_store_rows_show_only(browser, tmp_path):
         "store.object_root",
     }
     assert controls == 0
-    assert "Not set: Retention days, Audit retention days," in said
+    assert groups == ["Storage", "Network"]
+    assert unset[0] == "Not set: Retention days, Audit retention days."
+    assert unset[1].startswith("Not set: Certificate file")
     assert said.count("only shows them") == 1
 
 

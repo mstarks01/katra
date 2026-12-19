@@ -546,9 +546,9 @@ function changedBy(row) {
     h("a", { href: `/audit?record=${encodeURIComponent(change.seq)}`, title: `Audit Record ${change.seq}` }, `Changed by ${change.account}, `, h("time", { datetime: change.time }, day)));
 }
 
-// The help under a row's name: why the page only shows it. A block of rows
-// that share one reason states it once (`shared`).
-const helpOf = (row, shared) => (row.mark === "shows" && row.reason !== shared ? row.reason : null);
+// The help under a row's name: why the page only shows it, else what it does
+// (`help`). A block of rows that share one reason states it once (`shared`).
+const helpOf = (row, shared) => (row.mark === "shows" ? (row.reason !== shared ? row.reason : null) : row.help || null);
 
 // The reason of each row in `rows`, where they all have one and the same.
 function sharedReason(rows) {
@@ -659,6 +659,13 @@ function disclosure(part, section) {
   return details;
 }
 
+// The sub-heading of a part. The search hides it with the rows of the part.
+function subHeading(part, rows, section) {
+  const element = h("p", { class: "settings-sub" }, part.title);
+  searchable.push({ element, text: rows.map(searchText).join(" "), section, details: null });
+  return element;
+}
+
 // Each kind of part (settings_page.PartKind) draws its rows.
 const parts = {
   "tiers": (part, section) => tierGrid(part, section, null),
@@ -670,7 +677,7 @@ const parts = {
   "heading": (part, section) => {
     const rows = partRows(part);
     if (!rows.length) return [];
-    return [part.title ? h("p", { class: "settings-sub" }, part.title) : null, ...listed(rows, section)];
+    return [part.title ? subHeading(part, rows, section) : null, ...listed(rows, section)];
   },
   "disclosure": (part, section) => disclosure(part, section),
   "tiers_disclosure": (part, section) => {
@@ -688,6 +695,7 @@ const parts = {
   "other_page": () => [],
   "facts": (part, section) => {
     const rows = partRows(part);
+    if (!rows.length) return [];
     const set = rows.filter((row) => row.value != null);
     const unset = rows.filter((row) => row.value == null);
     const list = h("dl", {}, set.flatMap((row) => [
@@ -696,7 +704,7 @@ const parts = {
     ]));
     const box = h("div", { class: "facts" }, list, unset.length ? h("p", { class: "not-set-line" }, `Not set: ${unset.map((row) => row.label).join(", ")}.`) : null);
     searchable.push({ element: box, text: rows.map(searchText).join(" "), section, details: null });
-    return box;
+    return [subHeading(part, rows, section), box];
   },
 };
 

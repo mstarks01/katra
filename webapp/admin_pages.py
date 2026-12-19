@@ -32,6 +32,7 @@ from webapp.settings_page import (
     FRAMEWORKS_PATH,
     SECTIONS,
     SIGN_IN_PATH,
+    Section,
     section_path,
     section_place,
 )
@@ -49,23 +50,44 @@ _FRAMEWORKS_PAGE = (Path(__file__).parent / "frameworks.html").read_text(
 )
 
 
+#: The page of the Deployment group that follows each section of the Settings
+#: page in the menu, as its label and its path, or ``None``.
+_PAGE_AFTER: dict[Section, tuple[str, str] | None] = {
+    "models": None,
+    "analysis": ("Frameworks", FRAMEWORKS_PATH),
+    "limits": None,
+    "brand": None,
+    "environment": None,
+}
+
+
+def _deployment_entries() -> tuple[tuple[str, str], ...]:
+    """Each section of the Settings page, followed by its page of
+    :data:`_PAGE_AFTER`."""
+    entries = []
+    for name, section in SECTIONS.items():
+        entries.append((section.heading, section_path(name)))
+        page = _PAGE_AFTER[name]
+        if page is not None:
+            entries.append(page)
+    return tuple(entries)
+
+
 #: The Settings menu that each administration page shows at the left of its
 #: content: each group with its entries, as a label and the path it opens.
-#: The Deployment entries open the sections of the Settings page, from
-#: :data:`~webapp.settings_page.SECTIONS`.
+#: The Deployment entries open each section of the Settings page, from
+#: :data:`~webapp.settings_page.SECTIONS`, and each page of
+#: :data:`_PAGE_AFTER` (:func:`_deployment_entries`).
 ADMIN_MENU: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = (
     (
         "Deployment",
-        tuple(
-            (section.heading, section_path(name)) for name, section in SECTIONS.items()
-        ),
+        _deployment_entries(),
     ),
     (
         "People and access",
         (
             ("Accounts and Teams", "/accounts"),
             ("Sign-in", SIGN_IN_PATH),
-            ("Frameworks", FRAMEWORKS_PATH),
         ),
     ),
     ("Records", (("Audit", "/audit"),)),

@@ -397,6 +397,24 @@ def test_each_administration_page_shows_the_settings_menu(web, path, current):
     assert page.count('aria-current="page"') == (current is not None)
 
 
+def test_the_settings_menu_lists_frameworks_with_the_deployment():
+    """Frameworks sets what an analysis covers, so it follows Analysis in the
+    Deployment group, and People and access holds only the access pages."""
+    labels = {group: [label for label, _ in entries] for group, entries in ADMIN_MENU}
+    assert labels == {
+        "Deployment": [
+            "Models and vendors",
+            "Analysis",
+            "Frameworks",
+            "Limits",
+            "Brand",
+            "Environment",
+        ],
+        "People and access": ["Accounts and Teams", "Sign-in"],
+        "Records": ["Audit"],
+    }
+
+
 def test_each_entry_of_the_settings_menu_has_a_page():
     """Each entry of ``ADMIN_MENU`` that opens a page of its own is a key of
     ``ADMIN_PAGES``, and each other entry is a place on the Settings page."""

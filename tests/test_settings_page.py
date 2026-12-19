@@ -16,7 +16,7 @@ from typing import get_args
 
 import pytest
 
-from katra import network, sampling
+from katra import network, sampling, store_backends
 from katra.account_model import session_timeouts
 from katra.brand import read_brand
 from katra.certification import CertifyResult, UncertifiedNode
@@ -27,6 +27,7 @@ from katra.deployment import (
     CAPABILITY_READER_VAR,
     COMPACT_EXTRACTION_VAR,
     CONFIG_PATHS,
+    PASS_FLAGS,
     ConfigPathName,
     ConfigPaths,
     identity_env_variables,
@@ -57,6 +58,7 @@ from webapp import settings_page
 from webapp.settings_page import (
     EXAMPLES,
     IAM_SETUP,
+    LIMITS,
     PARTS,
     SCOPES,
     SETTINGS,
@@ -236,9 +238,71 @@ class TestThePageModule:
             assert SETTINGS[f"tiers.{tier}.model"].mark == "changes"
             assert SETTINGS[f"tiers.{tier}.vendor"].mark == "changes"
 
-    def test_the_models_section_holds_the_tiers_the_vendors_and_the_overrides(self):
+    def test_the_models_section_holds_each_setting_of_a_tier(self):
+        """The tiers grid, the sampling, the certified switch, the vendor cards
+        and the node overrides, in this order."""
         held = [name for name, part in PARTS.items() if part.section == "models"]
-        assert held == ["tiers", "vendors", "nodes"]
+        assert held == ["tiers", "sampling", "certification", "vendors", "nodes"]
+        certified = SETTINGS["certification.require_certified"]
+        assert certified.part == "certification"
+        assert certified.help == (
+            "While it is on, the service withholds the report of each uncertified run."
+        )
+
+    def test_the_analysis_section_holds_only_the_optional_passes(self):
+        analysis = {
+            key
+            for key, setting in SETTINGS.items()
+            if PARTS[setting.part].section == "analysis"
+        }
+        passes = {pass_setting_key(var) for var in PASS_FLAGS}
+        assert analysis == passes | {"frameworks.carried"}
+
+    def test_each_limit_is_in_the_group_of_its_scope(self):
+        """One job, one owner's stored items, the window, each owner, all
+        owners, and the retries, in this order."""
+        groups = [name for name, part in PARTS.items() if part.section == "limits"]
+        assert groups == [
+            "job_size",
+            "owner_storage",
+            "throughput",
+            "each_owner",
+            "all_owners",
+            "retries",
+        ]
+        assert {field: limit.part for field, limit in LIMITS.items()} == {
+            "max_source_bytes": "job_size",
+            "max_sources": "job_size",
+            "max_owner_files": "owner_storage",
+            "max_controls": "owner_storage",
+            "budget_window_seconds": "throughput",
+            "max_active_jobs": "each_owner",
+            "max_jobs_per_window": "each_owner",
+            "max_tokens_per_window": "each_owner",
+            "install_running_jobs": "all_owners",
+            "global_max_tokens_per_window": "all_owners",
+            "attempts": "retries",
+            "timeout_ms": "retries",
+            "job_deadline_ms": "retries",
+            "retry_budget_ratio": "retries",
+        }
+        assert SETTINGS["resilience.budget_window_seconds"].help == (
+            'The window of each "per window" limit below.'
+        )
+
+    def test_each_environment_row_is_a_storage_row_or_a_network_row(self):
+        """The store family and the network family each give their part, so a
+        new row of either family falls into its group, and a row of another
+        family in the section fails here."""
+        shown = {
+            setting.variable: setting.part
+            for setting in SETTINGS.values()
+            if PARTS[setting.part].section == "environment"
+            and setting.mark != "excluded"
+        }
+        assert shown == dict.fromkeys(store_backends.env_variables(), "storage") | (
+            dict.fromkeys(network.env_variables(), "network")
+        )
 
     def test_a_vendor_card_shows_each_row_label_without_the_vendor_name(self):
         rows = {key: s for key, s in SETTINGS.items() if s.part == "vendors"}
