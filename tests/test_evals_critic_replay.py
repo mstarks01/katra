@@ -57,13 +57,15 @@ def test_the_critic_request_is_rebuilt_byte_for_byte(recorded, case):  # noqa: F
     out, seen = recorded
     archived = critic_replay.load(finished(out, case.id), case.id, "stride")
 
-    instruction, turn = asyncio.run(
+    requests = asyncio.run(
         critic_replay.compose(archived, PACKAGE_LOADER, PROMPT_LOADER)
     )
 
     sent = {text: contents for text, contents in seen}
-    assert instruction in sent, "no node sent this critic instruction"
-    assert sent[instruction] == [turn]
+    assert requests
+    for instruction, turn in requests:
+        assert instruction in sent, "no node sent this critic instruction"
+        assert sent[instruction] == [turn]
 
 
 def test_changed_drafts_make_a_request_the_critic_never_saw(recorded, case):  # noqa: F811
@@ -72,11 +74,13 @@ def test_changed_drafts_make_a_request_the_critic_never_saw(recorded, case):  # 
     archived = critic_replay.load(finished(out, case.id), case.id, "stride")
     archived.drafts.pop()
 
-    instruction, _ = asyncio.run(
+    requests = asyncio.run(
         critic_replay.compose(archived, PACKAGE_LOADER, PROMPT_LOADER)
     )
 
-    assert instruction not in {text for text, _ in seen}
+    assert any(
+        instruction not in {text for text, _ in seen} for instruction, _ in requests
+    )
 
 
 def test_a_replayed_answer_is_compared_draft_by_draft(recorded, case):  # noqa: F811
@@ -224,12 +228,14 @@ def test_a_failed_case_rebuilds_its_critic_request_from_the_dump(
     write_failures(str(out), run.failed_states)
 
     archived = critic_replay.load(failed(out, case.id), case.id, "stride")
-    instruction, turn = asyncio.run(
+    requests = asyncio.run(
         critic_replay.compose(archived, PACKAGE_LOADER, PROMPT_LOADER)
     )
 
     assert archived.block is None
-    assert next(contents for text, contents in seen if text == instruction) == [turn]
+    assert requests
+    for instruction, turn in requests:
+        assert next(c for text, c in seen if text == instruction) == [turn]
 
 
 def test_a_failure_dump_keeps_the_fact_catalog_the_drafts_cited(

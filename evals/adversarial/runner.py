@@ -459,7 +459,9 @@ async def _critic(step: Step, deployment: Deployment, seen: Seen) -> Called:
     assert paired is not None
     fixtures = load_fixtures()
     package = PACKAGES[FRAMEWORK]
-    instruction, turn = await critic_compose(
+    # The fixture set fits one batch, so the critic makes one call; a larger
+    # set makes the unpack raise rather than send a part of it.
+    ((instruction, turn),) = await critic_compose(
         fixtures,
         corpus_model(paired.golden_case),
         arm_sources(step.case, step.arm),

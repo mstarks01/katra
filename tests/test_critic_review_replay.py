@@ -68,7 +68,8 @@ def model() -> SystemModel:
 
 
 def composed(fixtures, model) -> str:
-    instruction, _ = asyncio.run(
+    """Each batch's instruction, joined."""
+    requests = asyncio.run(
         R.compose(
             fixtures,
             model,
@@ -78,7 +79,7 @@ def composed(fixtures, model) -> str:
             PROMPT_LOADER,
         )
     )
-    return instruction
+    return "\n".join(instruction for instruction, _ in requests)
 
 
 def test_the_replays_request_is_the_graphs(recorded, case):  # noqa: F811
@@ -107,7 +108,7 @@ def test_the_replays_request_is_the_graphs(recorded, case):  # noqa: F811
         for draft in archived.drafts
     ]
 
-    instruction, turn = asyncio.run(
+    requests = asyncio.run(
         R.compose(
             fixtures,
             archived.model,
@@ -119,8 +120,10 @@ def test_the_replays_request_is_the_graphs(recorded, case):  # noqa: F811
     )
 
     sent = {text: contents for text, contents in seen}
-    assert instruction in sent, "no node sent this critic instruction"
-    assert sent[instruction] == [turn]
+    assert requests
+    for instruction, turn in requests:
+        assert instruction in sent, "no node sent this critic instruction"
+        assert sent[instruction] == [turn]
 
 
 def re_placeholders(text: str) -> list[str]:
@@ -708,7 +711,7 @@ def test_the_user_turn_is_the_merge_nodes_output_over_the_fixture_drafts(
     """A real critic receives its fan-in's summary, never a bare word."""
     stride = [fixture for fixture in fixtures if fixture.framework == "stride"]
 
-    _, turn = asyncio.run(
+    ((_, turn), *_) = asyncio.run(
         R.compose(
             stride,
             model,

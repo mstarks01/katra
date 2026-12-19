@@ -34,6 +34,7 @@ from katra.execution import (
 )
 from katra.model_tiers import Binding, TierSelection
 from katra.provider import ExecutedLlm
+from katra.provider import answer_text as content_text
 from katra.report import NodeRun, TokenUsage
 from katra.sampling import TierSampling
 
@@ -241,5 +242,4 @@ def answer_text(response: LlmResponse) -> str:
     so a replay that joined them handed the schema a paragraph of reasoning
     in front of the JSON the graph would have parsed.
     """
-    parts = (response.content.parts if response.content else None) or []
-    return "".join(part.text for part in parts if part.text and not part.thought)
+    return content_text(response.content)

@@ -142,7 +142,7 @@ from katra.basis import (
     read_attributes,
     unbased_controls,
 )
-from katra.batch_calls import BatchRequest, batch_answers, one_answer
+from katra.batch_calls import batch_answers, one_answer
 from katra.candidates import (
     CandidateSet,
     catalog_leads,
@@ -182,7 +182,9 @@ from katra.critic_round import (
     FirstPass,
     Reask,
     critic_instruction,
+    critic_requests,
     recritic_instruction,
+    recritic_requests,
 )
 from katra.diagrams import DiagramReading
 from katra.domains import select_domain_packs
@@ -3252,25 +3254,18 @@ def critic_batches(
     """The model callback of a critic node: one call for each batch of drafts.
 
     The batches are those of the round that ``merge`` parked
-    (:meth:`~katra.critic_round.CriticRound.batches`). Each call reads its own
-    batch's ``draft_view`` and its own summary as its user turn, and the
-    answers join in draft order (:func:`_joined_answer`).
+    (:func:`~katra.critic_round.critic_requests`), and the answers join in
+    draft order (:func:`_joined_answer`).
     """
 
     async def callback(callback_context: Any, llm_request: Any) -> LlmResponse:
-        state = keys.state(callback_context)
-        critic_round = _parked_round(
-            state, SystemModel.model_validate(state.get(STATE_VALID_MODEL)), nodes
-        )
-        batches = critic_round.batches()
-        requests = [
-            BatchRequest(
-                {nodes.key("draft_view"): render_fenced(batch.view())}, batch.summary()
-            )
-            for batch in batches
-        ]
+        state, critic_round = _session_round(keys, nodes, callback_context)
         answers, responses = await batch_answers(
-            callback_context, llm_request, template, nodes.schemas.rulings, requests
+            callback_context,
+            llm_request,
+            template,
+            nodes.schemas.rulings,
+            critic_requests(nodes, critic_round),
         )
         return _joined_answer(state, nodes, critic_round, answers, responses)
 
@@ -3284,51 +3279,50 @@ def recritic_batches(
     reconcile.
 
     The first look parked the first pass on ``reviewed`` and routed here, so
-    the round's :class:`~katra.critic_round.Reask` over it names each problem.
-    Each problem, ruling and draft belongs to the batch that holds its draft
-    (:meth:`~katra.critic_round.Reask.within`). A batch with no problem makes no
-    call and answers nothing, so the second look keeps its first rulings.
+    the round's :class:`~katra.critic_round.Reask` over it names each problem
+    (:func:`~katra.critic_round.recritic_requests`). A batch with no problem
+    makes no call and answers nothing, so the second look keeps its first
+    rulings.
     """
 
     async def callback(callback_context: Any, llm_request: Any) -> LlmResponse:
-        state = keys.state(callback_context)
-        critic_round = _parked_round(
-            state, SystemModel.model_validate(state.get(STATE_VALID_MODEL)), nodes
-        )
-        batches = critic_round.batches()
-        parts = _reask_parts(
-            critic_round, claims_of(state.get(nodes.key("reviewed"))), batches
-        )
-        asked = [index for index, part in enumerate(parts) if part.problems]
-        requests = [
-            BatchRequest(
-                {
-                    nodes.key(artifact): text
-                    for artifact, text in parts[index].rendered_artifacts.items()
-                },
-                parts[index].revise_output,
-            )
-            for index in asked
-        ]
+        state, critic_round = _session_round(keys, nodes, callback_context)
+        reask = _first_reask(critic_round, state.get(nodes.key("reviewed")))
+        requests = recritic_requests(nodes, critic_round, reask)
         replies, responses = await batch_answers(
-            callback_context, llm_request, template, nodes.schemas.rulings, requests
+            callback_context,
+            llm_request,
+            template,
+            nodes.schemas.rulings,
+            list(requests.values()),
         )
-        answers: list[list[Any]] = [[] for _ in batches]
-        for index, reply in zip(asked, replies, strict=True):
+        answers: list[list[Any]] = [[] for _ in critic_round.batches()]
+        for index, reply in zip(requests, replies, strict=True):
             answers[index] = reply
         return _joined_answer(state, nodes, critic_round, answers, responses)
 
     return callback
 
 
-def _reask_parts(
-    critic_round: CriticRound, emitted: Sequence[Any], batches: Sequence[CriticRound]
-) -> list[Reask]:
-    """The first pass's re-ask, cut to each batch, in batch order."""
-    reask = critic_round.first(emitted)
-    if isinstance(reask, Reask):
-        return [reask.within({draft.id for draft in b.drafts}) for b in batches]
+def _first_reask(critic_round: CriticRound, reviewed: object) -> Reask:
+    """The re-ask of the first pass that ``reviewed`` holds.
+
+    The router took the ``revise`` edge on this same pass, so the round's
+    first look over it is a re-ask.
+    """
+    outcome = critic_round.first(claims_of(reviewed))
+    if isinstance(outcome, Reask):
+        return outcome
     raise AssertionError("the re-ask reached on a reconciled first pass")
+
+
+def _session_round(
+    keys: GraphKeys, nodes: FrameworkNodes, callback_context: Any
+) -> tuple[SessionState, CriticRound]:
+    """A review callback's state and the round its ``merge`` node parked."""
+    state = keys.state(callback_context)
+    model = SystemModel.model_validate(state.get(STATE_VALID_MODEL))
+    return state, _parked_round(state, model, nodes)
 
 
 def _joined_answer(

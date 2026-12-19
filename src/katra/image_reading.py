@@ -77,6 +77,7 @@ from katra.images import (
 from katra.model_gate import reads_images
 from katra.model_tiers import READ_IMAGE_NODE, TierSelection
 from katra.offline import LiveInferenceRefused
+from katra.provider import answer_text
 from katra.readings import (
     ImageFacts,
     ImageRead,
@@ -462,8 +463,7 @@ async def _draft(
     """The draft row of the model's answer ``response``, or why there is
     none: an image with no DFD, or an answer that breaks a rule of a
     reading."""
-    parts = response.content.parts if response.content else None
-    text = "".join(part.text for part in parts or () if part.text and not part.thought)
+    text = answer_text(response.content)
     try:
         read = ImageRead.model_validate_json(text)
     except ValidationError as exc:

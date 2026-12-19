@@ -317,7 +317,7 @@ class TestTheRequest:
     def test_the_instruction_carries_the_shared_keys_and_the_view(self, shared):
         drafts = two_drafts()
 
-        instruction, turn = asyncio.run(
+        ((instruction, turn),) = asyncio.run(
             critic_request(
                 MarkdownLoader(PROJECT_ROOT / "frameworks" / "stride"),
                 MarkdownLoader(PROJECT_ROOT / "prompts"),
@@ -486,3 +486,15 @@ class TestTheBatches:
         assert "S-11" not in part.rendered_artifacts["previous_review"]
         assert rest.problems == []
         assert rest.roster == [drafts[-1].id]
+
+    def test_a_ruling_on_an_id_no_lane_drafted_reaches_each_part(self):
+        """It belongs to no batch, so each re-ask call sees what it returned."""
+        drafts = many_drafts(CRITIC_BATCH_SIZE + 1)
+        critic_round = round_over(*drafts)
+        ruled = [sample_ruling(d.id) for d in drafts if d.id not in ("S-02", "S-11")]
+        reask = critic_round.first(emitted(*ruled, sample_ruling("S-1")))
+        assert isinstance(reask, Reask)
+
+        for batch in critic_round.batches():
+            part = reask.within({d.id for d in batch.drafts})
+            assert "S-1" in [ruling["id"] for ruling in part.emitted]

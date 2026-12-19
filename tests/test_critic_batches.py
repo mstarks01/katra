@@ -18,10 +18,13 @@ from google.genai import types
 from pydantic import Field
 
 from katra import graph
-from katra.critic_round import CRITIC_BATCH_SIZE
+from katra.critic_round import CRITIC_BATCH_SIZE, critic_request
 from katra.jobs import JobFailure, PipelineCompleted, failure_of
+from katra.markdown_loader import MarkdownLoader
 from katra.provider import GenerationResult
+from katra.system_model import SystemModel
 from tests.factories import (
+    PROJECT_ROOT,
     TEST_PLACE,
     RulingByIdLlm,
     adk_runner,
@@ -41,6 +44,12 @@ NODES = graph.FrameworkNodes("stride")
 CRITIC = NODES.node(graph.CRITIC_ROLE)
 RECRITIC = NODES.node(graph.RECRITIC_ROLE)
 SPOOFING = graph.Lane("stride", "spoofing").node_name
+#: The job-wide rendered keys that both review prompts read.
+SHARED_KEYS = (
+    graph.STATE_SYSTEM_MODEL,
+    graph.STATE_BOUNDARY_CROSSINGS,
+    graph.STATE_INPUT_TEXT,
+)
 
 #: Two full batches and one more draft.
 COUNT = 2 * CRITIC_BATCH_SIZE + 1
@@ -273,3 +282,39 @@ def test_a_batch_answer_cut_at_the_output_limit_fails_the_job_on_the_critic():
     assert failure_of(caught.value) == JobFailure(
         kind="truncated", place=replace(TEST_PLACE, node=CRITIC)
     )
+
+
+def test_each_rebuilt_batch_request_is_the_one_the_graph_sent(monkeypatch):
+    """A replay renders each batch's request over the parked round, and each
+    one is the request that the critic node sent for that batch, byte for
+    byte."""
+    pipeline = drafted_pipeline()
+    critic = on_ruling_by_id(pipeline, CRITIC, RULINGS)
+    rebuilt: list = []
+    route = graph.route_review
+
+    def kept(valid_model, ctx, keys, nodes):
+        critic_round = graph._parked_round(
+            keys.state(ctx), SystemModel.model_validate(valid_model), nodes
+        )
+        shared = {key: ctx.state[key] for key in SHARED_KEYS}
+        rebuilt.extend(
+            asyncio.run(
+                critic_request(
+                    MarkdownLoader(PROJECT_ROOT / "frameworks" / "stride"),
+                    MarkdownLoader(PROJECT_ROOT / "prompts"),
+                    nodes,
+                    shared,
+                    critic_round,
+                )
+            )
+        )
+        return route(valid_model, ctx, keys, nodes)
+
+    monkeypatch.setattr(graph, "route_review", kept)
+
+    outcome, _ = drive(pipeline)
+
+    assert isinstance(outcome, PipelineCompleted)
+    assert len(rebuilt) == len(BATCHES)
+    assert [instruction for instruction, _ in rebuilt] == critic.seen

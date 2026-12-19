@@ -25,7 +25,6 @@ from __future__ import annotations
 import asyncio
 import json
 from collections.abc import Awaitable, Mapping, Sequence
-from dataclasses import dataclass
 from functools import reduce
 from typing import Any, TypeVar
 
@@ -36,29 +35,17 @@ from google.adk.models.llm_response import LlmResponse
 from google.adk.utils._schema_utils import validate_schema
 from google.genai import types
 
-from katra.node_requests import node_request
+from katra.critic_round import BatchRequest, rendered_request
 from katra.provider import (
     NODE_LABEL,
     REASKS_METADATA_KEY,
     GenerationResult,
+    answer_text,
     stamp_reasks,
 )
 from katra.retry import ATTEMPTS_METADATA_KEY, stamp_attempt
 
 T = TypeVar("T")
-
-
-@dataclass(frozen=True)
-class BatchRequest:
-    """What one batch's call reads beyond the state that every call shares.
-
-    ``rendered`` maps each rendered state key that the batch's instruction
-    reads to the batch's own text. ``turn`` is the batch's user turn, as ADK
-    hands a node the output of the node before it.
-    """
-
-    rendered: Mapping[str, str]
-    turn: Any
 
 
 async def batch_answers(
@@ -94,13 +81,12 @@ def one_answer(rulings: Sequence[Any], responses: Sequence[LlmResponse]) -> LlmR
     """The node's answer: ``rulings`` as its text, metered as every call.
 
     Token counts and cache writes add, a charge adds only where each call
-    reports one, and the attempts and the schema re-asks add. No call means
-    no metering, as for a node that made no call.
+    reports one, and the attempts and the schema re-asks add. A node with no
+    drafts makes no call and so never answers here (``merge`` routes around
+    the critic), so ``responses`` holds at least one response.
     """
     text = json.dumps({"claims": list(rulings)})
     content = types.Content(role="model", parts=[types.Part(text=text)])
-    if not responses:
-        return LlmResponse(content=content)
     metered = reduce(
         GenerationResult.followed_by, (GenerationResult.of(r) for r in responses)
     )
@@ -124,9 +110,7 @@ async def _batch_request(
     ADK labels a request with its node only on the path where ADK calls the
     model itself, so the label is set here.
     """
-    instruction, turn = await node_request(
-        template, {**state, **batch.rendered}, batch.turn, None
-    )
+    instruction, turn = await rendered_request(template, state, batch)
     request = llm_request.model_copy(deep=True)
     request.contents = [turn]
     request.config = request.config or types.GenerateContentConfig()
@@ -142,7 +126,7 @@ async def _answer(model: Any, request: LlmRequest) -> LlmResponse:
     response is the one that ADK would read.
     """
     answer: LlmResponse | None = None
-    async for response in model.generate_content_async(request):
+    async for response in model.generate_content_async(request, stream=False):
         if not response.partial:
             answer = response
     if answer is None:
@@ -168,12 +152,10 @@ async def _all_or_first_error(calls: Sequence[Awaitable[T]]) -> list[T]:
 
 def _rulings(output_schema: Any, response: LlmResponse) -> list[Any]:
     """The rulings that one call's answer holds, as ADK reads a node's answer."""
-    parts = response.content.parts if response.content else None
-    text = "".join(part.text for part in parts or () if part.text and not part.thought)
+    text = answer_text(response.content)
     if not text.strip():
         return []
-    claims = validate_schema(output_schema, text).get("claims")
-    return claims if isinstance(claims, list) else []
+    return validate_schema(output_schema, text)["claims"]
 
 
 def _stamped(response: LlmResponse, key: str, default: int) -> int:

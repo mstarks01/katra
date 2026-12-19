@@ -511,6 +511,17 @@ class InProcessExecutor:
         )
 
 
+def answer_text(content: types.Content | None) -> str:
+    """The text of a model answer, as ADK reads a node's output.
+
+    The text parts that are not thoughts, joined. A thinking model sends its
+    reasoning as parts marked ``thought`` ahead of the answer, and ADK leaves
+    them out.
+    """
+    parts = (content.parts if content else None) or ()
+    return "".join(part.text for part in parts if part.text and not part.thought)
+
+
 #: The label ADK's flow puts on every model request, naming the node that asks.
 NODE_LABEL = "adk_agent_name"
 
@@ -703,7 +714,7 @@ def answer_unfenced(response: LlmResponse) -> LlmResponse:
     if response.content is None:
         return response
     parts = response.content.parts or ()
-    text = "".join(part.text or "" for part in parts if not part.thought)
+    text = answer_text(response.content)
     fenced = _FENCED.match(text)
     if fenced is None:
         return response
@@ -777,8 +788,7 @@ def schema_errors(schema: Any, results: Sequence[GenerationResult]) -> str | Non
     """
     if schema is None or not results or results[-1].content is None:
         return None
-    parts = results[-1].content.parts or ()
-    text = "".join(part.text for part in parts if part.text and not part.thought)
+    text = answer_text(results[-1].content)
     if not text.strip():
         return None
     try:

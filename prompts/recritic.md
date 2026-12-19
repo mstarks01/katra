@@ -16,7 +16,7 @@ The drafts you cannot fix without reading — the ones you dropped, and each one
 
 {unreconciled_drafts}
 
-The ruling you returned, which failed the check:
+The rulings you returned for this batch, which failed the check:
 
 {previous_review}
 

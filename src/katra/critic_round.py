@@ -23,11 +23,13 @@ decides nothing else.
 set, in draft order. The checks then read that one set, because each check
 reads each ruling against its own draft, and no check compares two drafts.
 
-The module also renders the request a critic node sends, instruction and
-user turn, as ADK renders it from session state. The two critic replays call
-:func:`critic_request`, and the re-ask replay calls :func:`recritic_request`, so
-none copies the prompt join, the placeholder substitution or the state
-templating.
+The module also says what each batch's call reads (:func:`critic_requests`,
+:func:`recritic_requests`) and renders it, instruction and user turn, as ADK
+renders it from session state (:func:`rendered_request`). The graph's review
+nodes send those requests. The two critic replays call :func:`critic_request`,
+and the re-ask replay calls :func:`recritic_request`, over the same readers, so
+none copies the batch split, the prompt join, the placeholder substitution or
+the state templating.
 
 The primitives this module calls, :func:`~katra.critic.critic_view`,
 :func:`~katra.critic.review_issues`,
@@ -214,8 +216,10 @@ class Reask(Unreconciled):
         """This re-ask cut to the drafts ``ids`` names, for the call of one batch.
 
         Each check reads a ruling against its own draft, so a problem, a ruling
-        and a draft each belong to the batch that holds their draft ID. A part
-        with no problems needs no call.
+        and a draft each belong to the batch that holds their draft ID. A
+        ruling on an ID that no lane drafted belongs to no batch, so each part
+        shows it as the critic returned it. A part with no problems needs no
+        call.
         """
         return Reask(
             problems=[problem for problem in self.problems if problem.claim_id in ids],
@@ -226,7 +230,11 @@ class Reask(Unreconciled):
                 rulings=[r for r in self.first.rulings if r["id"] in ids],
                 repairable=[i for i in self.first.repairable if i in ids],
             ),
-            emitted=[ruling for ruling in self.emitted if _ruled_id(ruling) in ids],
+            emitted=[
+                ruling
+                for ruling in self.emitted
+                if ruling["id"] in ids or ruling["id"] not in self.roster
+            ],
         )
 
 
@@ -336,7 +344,7 @@ class CriticRound:
         for batch, answer in zip(batches, answers, strict=True):
             own = {draft.id for draft in batch.drafts}
             for ruling in answer:
-                claim_id = _ruled_id(ruling)
+                claim_id = ruling["id"]
                 if claim_id in drafted and claim_id not in own:
                     strays.append(
                         UnreconciledRuling.of(
@@ -456,15 +464,6 @@ class CriticRound:
         return Accepted(claims=claims, rejected=rejected, settled=list(checked.settled))
 
 
-def _ruled_id(ruling: Any) -> Any:
-    """The ``id`` of one emitted ruling, or ``None`` where it has none.
-
-    A node's schema admits only a mapping with an ``id``; a replay may hand
-    any value, and a value with no ID names no draft.
-    """
-    return ruling.get("id") if isinstance(ruling, Mapping) else None
-
-
 def critic_instruction(
     package_loader: MarkdownLoader,
     prompt_loader: MarkdownLoader,
@@ -516,23 +515,91 @@ def _review_instruction(
     return node_instruction(skills, prompt)
 
 
+@dataclass(frozen=True)
+class BatchRequest:
+    """What one batch's call reads beyond the state that every call shares.
+
+    ``rendered`` maps each rendered state key that the batch's instruction
+    reads to the batch's own text. ``turn`` is the batch's user turn, as ADK
+    hands a node the output of the node before it.
+    """
+
+    rendered: Mapping[str, str]
+    turn: Any
+
+
+def critic_requests(
+    nodes: FrameworkNodes, critic_round: CriticRound
+) -> list[BatchRequest]:
+    """What each call of this framework's critic reads, one for each batch.
+
+    The one reader of what a critic call reads: the graph's critic node and
+    each critic replay send these.
+    """
+    return [
+        BatchRequest(
+            {nodes.key("draft_view"): render_fenced(batch.view())}, batch.summary()
+        )
+        for batch in critic_round.batches()
+    ]
+
+
+def recritic_requests(
+    nodes: FrameworkNodes, critic_round: CriticRound, reask: Reask
+) -> dict[int, BatchRequest]:
+    """What each call of this framework's re-ask reads, by batch index.
+
+    ``reask`` is the round's first look. Each batch with a problem gets one
+    call over its own part (:meth:`Reask.within`), and a batch with none gets
+    no call. The one reader of what a re-ask call reads: the graph's re-ask
+    node and the re-ask replay send these.
+    """
+    parts = {
+        index: reask.within({draft.id for draft in batch.drafts})
+        for index, batch in enumerate(critic_round.batches())
+    }
+    return {
+        index: BatchRequest(
+            {
+                nodes.key(artifact): text
+                for artifact, text in part.rendered_artifacts.items()
+            },
+            part.revise_output,
+        )
+        for index, part in parts.items()
+        if part.problems
+    }
+
+
+async def rendered_request(
+    template: str, state: Mapping[str, Any], request: BatchRequest
+) -> tuple[str, types.Content]:
+    """The instruction and the user turn of one batch's call, over ``state``."""
+    return await node_request(
+        template, {**state, **request.rendered}, request.turn, None
+    )
+
+
 async def critic_request(
     package_loader: MarkdownLoader,
     prompt_loader: MarkdownLoader,
     nodes: FrameworkNodes,
     shared: Mapping[str, str],
     critic_round: CriticRound,
-) -> tuple[str, types.Content]:
-    """The request this framework's critic node sends over ``critic_round``.
+) -> list[tuple[str, types.Content]]:
+    """The requests this framework's critic node sends over ``critic_round``,
+    one for each batch.
 
     ``shared`` holds the job-wide rendered keys ``prepare`` wrote: the model,
-    the crossings and the input text. The draft view is rendered here from
-    the round, so a replay cannot show the critic a view the ``merge`` node
-    would not have written.
+    the crossings and the input text. Each draft view is rendered here from
+    the round, so a replay cannot show the critic a view that the node does
+    not send.
     """
-    state = {**shared, nodes.key("draft_view"): render_fenced(critic_round.view())}
     template = critic_instruction(package_loader, prompt_loader, nodes)
-    return await node_request(template, state, critic_round.summary(), None)
+    return [
+        await rendered_request(template, shared, request)
+        for request in critic_requests(nodes, critic_round)
+    ]
 
 
 async def recritic_request(
@@ -540,20 +607,18 @@ async def recritic_request(
     prompt_loader: MarkdownLoader,
     nodes: FrameworkNodes,
     shared: Mapping[str, str],
+    critic_round: CriticRound,
     reask: Reask,
-) -> tuple[str, types.Content]:
-    """The request this framework's recritic node sends over ``reask``.
+) -> dict[int, tuple[str, types.Content]]:
+    """The requests this framework's recritic node sends over ``reask``, by
+    batch index.
 
     ``shared`` holds the job-wide rendered keys, as for :func:`critic_request`.
-    The re-ask's own keys are rendered here from ``reask``, and the user turn
-    is the router's output on the ``revise`` edge.
+    Each batch's re-ask keys are rendered here from its part of ``reask``, and
+    its user turn is the part's ``revise`` output.
     """
-    state = {
-        **shared,
-        **{
-            nodes.key(artifact): text
-            for artifact, text in reask.rendered_artifacts.items()
-        },
-    }
     template = recritic_instruction(package_loader, prompt_loader, nodes)
-    return await node_request(template, state, reask.revise_output, None)
+    return {
+        index: await rendered_request(template, shared, request)
+        for index, request in recritic_requests(nodes, critic_round, reask).items()
+    }

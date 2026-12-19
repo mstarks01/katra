@@ -1836,7 +1836,7 @@ class Ruling(BaseModel):
     #
     # So a pattern here could only ever fire on an ID the reconciliation was
     # about to reject anyway — and it would fire fatally, at the node
-    # boundary, where a raise kills the critic's single pass over every draft
+    # boundary, where a raise kills the critic node, every batch of it,
     # and the bounded re-ask never runs. Without it, ``"S-1"`` arrives as two
     # precise re-askable problems: one draft dropped, one claim returned that
     # nobody drafted.
