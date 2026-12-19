@@ -468,7 +468,7 @@ BUILD_FAILURES: tuple[tuple[type[ConfigError], str, RepairPlace | None], ...] = 
     (
         SamplingConfigError,
         "The sampling settings do not load.",
-        section_place("analysis"),
+        section_place("models"),
     ),
     (
         ResilienceConfigError,

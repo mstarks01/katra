@@ -255,7 +255,7 @@ class TestTheDiagnostic:
             (VendorSdkError("no sdk"), None),
             (ProviderAuthError("no key"), section_path("models")),
             (ModelConfigError("bad file"), section_path("models")),
-            (SamplingConfigError("bad"), section_path("analysis")),
+            (SamplingConfigError("bad"), section_path("models")),
             (ResilienceConfigError("bad"), section_path("limits")),
             (FrameworkConfigError("bad"), "/frameworks"),
             (ConfigError("bad"), "/settings"),

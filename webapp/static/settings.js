@@ -546,9 +546,9 @@ function changedBy(row) {
     h("a", { href: `/audit?record=${encodeURIComponent(change.seq)}`, title: `Audit Record ${change.seq}` }, `Changed by ${change.account}, `, h("time", { datetime: change.time }, day)));
 }
 
-// The help under a row's name: why the page only shows it. A block of rows
-// that share one reason states it once (`shared`).
-const helpOf = (row, shared) => (row.mark === "shows" && row.reason !== shared ? row.reason : null);
+// The help under a row's name: why the page only shows it, else what it does
+// (`help`). A block of rows that share one reason states it once (`shared`).
+const helpOf = (row, shared) => (row.mark === "shows" ? (row.reason !== shared ? row.reason : null) : row.help || null);
 
 // The reason of each row in `rows`, where they all have one and the same.
 function sharedReason(rows) {
@@ -694,9 +694,10 @@ const parts = {
       h("dt", { id: anchorOf(row.key), "data-key": row.key }, row.label),
       h("dd", {}, h("code", {}, row.value)),
     ]));
+    if (!rows.length) return [];
     const box = h("div", { class: "facts" }, list, unset.length ? h("p", { class: "not-set-line" }, `Not set: ${unset.map((row) => row.label).join(", ")}.`) : null);
     searchable.push({ element: box, text: rows.map(searchText).join(" "), section, details: null });
-    return box;
+    return [h("p", { class: "settings-sub" }, part.title), box];
   },
 };
 

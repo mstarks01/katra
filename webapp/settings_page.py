@@ -112,7 +112,8 @@ SECTIONS: dict[Section, PageSection] = {
     ),
     "limits": PageSection(
         "Limits",
-        "How large one job can be, and how many jobs and tokens the deployment takes.",
+        "How large one job can be, what one owner keeps, and how many jobs and"
+        " tokens the deployment takes.",
     ),
     "brand": PageSection(
         "Brand",
@@ -163,17 +164,22 @@ PartKind = Literal[
 #: Each part of a section, by its id.
 PartName = Literal[
     "tiers",
-    "nodes",
+    "sampling",
+    "certification",
     "vendors",
+    "nodes",
     "passes",
     "frameworks",
-    "sampling",
     "job_size",
+    "owner_storage",
     "throughput",
+    "each_owner",
+    "all_owners",
     "retries",
     "sessions",
     "brand",
-    "environment",
+    "storage",
+    "network",
 ]
 
 
@@ -195,18 +201,8 @@ class Part:
 #: The parts of the Settings page, in the order of the page.
 PARTS: dict[PartName, Part] = {
     "tiers": Part("models", "tiers"),
-    "vendors": Part("models", "vendors"),
-    "nodes": Part(
-        "models",
-        "nodes",
-        "Advanced: node overrides",
-        "Open to run a node on a model other than its tier's.",
-    ),
-    "passes": Part("analysis", "heading", "Optional passes"),
-    # The Frameworks page shows and saves the carried frameworks (ADR 0171).
-    "frameworks": Part("analysis", "other_page"),
     "sampling": Part(
-        "analysis",
+        "models",
         "tiers_disclosure",
         "Advanced sampling",
         "Temperature, top p, seed, the output limit and the output format of"
@@ -214,30 +210,46 @@ PARTS: dict[PartName, Part] = {
         "A certified configuration is required, so the service withholds the"
         " report of each uncertified run.",
     ),
+    "certification": Part("models", "heading"),
+    "vendors": Part("models", "vendors"),
+    "nodes": Part(
+        "models",
+        "nodes",
+        "Advanced: node overrides",
+        "Open to run a node on a model other than its tier's.",
+    ),
+    "passes": Part("analysis", "heading"),
+    # The Frameworks page shows and saves the carried frameworks (ADR 0171).
+    "frameworks": Part("analysis", "other_page"),
     "job_size": Part("limits", "heading", "Size of one job"),
+    "owner_storage": Part("limits", "heading", "Storage for each owner"),
     "throughput": Part("limits", "heading", "Throughput"),
+    "each_owner": Part("limits", "heading", "Each owner"),
+    "all_owners": Part("limits", "heading", "All owners"),
     "retries": Part(
         "limits",
         "disclosure",
-        "Retries, timeouts and the install",
-        "Attempts, timeout, job deadline, retry budget ratio, install running"
-        " jobs and global tokens in a window.",
+        "Retries and timeouts",
+        "Attempts, timeout of one call, job deadline and retry budget ratio.",
     ),
     # The Sign-in page shows and saves the session timeouts.
     "sessions": Part(None, "other_page"),
     "brand": Part("brand", "heading"),
-    "environment": Part("environment", "facts"),
+    "storage": Part("environment", "facts", "Storage"),
+    "network": Part("environment", "facts", "Network"),
 }
 
 
 @dataclass(frozen=True)
 class Limit:
-    """Where the page puts one resilience field: its part, its label, and the
-    unit that its field shows, or ``""``."""
+    """Where the page puts one resilience field: its part, its label, the
+    unit that its field shows, or ``""``, and the help under its label, or
+    ``""``."""
 
     part: PartName
     label: str
     unit: str = ""
+    help: str = ""
 
 
 #: Each field of :data:`~katra.resilience.ENV_OVERRIDES` on the page. A test
@@ -245,20 +257,25 @@ class Limit:
 LIMITS: dict[str, Limit] = {
     "max_source_bytes": Limit("job_size", "Max source size", "bytes"),
     "max_sources": Limit("job_size", "Max sources"),
-    "max_owner_files": Limit("job_size", "Max owner files"),
-    "max_controls": Limit("job_size", "Max controls"),
-    "max_active_jobs": Limit("throughput", "Max active jobs"),
-    "budget_window_seconds": Limit("throughput", "Budget window", "seconds"),
-    "max_jobs_per_window": Limit("throughput", "Max jobs per window", "jobs"),
-    "max_tokens_per_window": Limit("throughput", "Max tokens per window", "tokens"),
+    "max_owner_files": Limit("owner_storage", "Max owner files"),
+    "max_controls": Limit("owner_storage", "Max controls"),
+    "budget_window_seconds": Limit(
+        "throughput",
+        "Budget window",
+        "seconds",
+        'The window of each "per window" limit below.',
+    ),
+    "max_active_jobs": Limit("each_owner", "Max active jobs"),
+    "max_jobs_per_window": Limit("each_owner", "Max jobs per window", "jobs"),
+    "max_tokens_per_window": Limit("each_owner", "Max tokens per window", "tokens"),
+    "install_running_jobs": Limit("all_owners", "Install running jobs"),
+    "global_max_tokens_per_window": Limit(
+        "all_owners", "Global max tokens per window", "tokens"
+    ),
     "attempts": Limit("retries", "Attempts"),
     "timeout_ms": Limit("retries", "Timeout of one call", "ms"),
     "job_deadline_ms": Limit("retries", "Job deadline", "ms"),
     "retry_budget_ratio": Limit("retries", "Retry budget ratio"),
-    "install_running_jobs": Limit("retries", "Install running jobs"),
-    "global_max_tokens_per_window": Limit(
-        "retries", "Global max tokens per window", "tokens"
-    ),
 }
 
 
@@ -286,6 +303,9 @@ class Setting:
     #: such as ``Project`` (:func:`_vendor_changes`). Empty for a setting
     #: outside a vendor card.
     short_label: str = ""
+    #: The help under its label, which says what it does. Empty where the
+    #: label says enough.
+    help: str = ""
 
     @property
     def stored_row(self) -> str:
@@ -308,6 +328,7 @@ class ImageRow:
     reason: ClassVar[str] = ""
     unit: ClassVar[str] = ""
     short_label: ClassVar[str] = ""
+    help: ClassVar[str] = ""
 
 
 @dataclass(frozen=True)
@@ -796,6 +817,7 @@ def _deployment_settings() -> list[tuple[str, Setting]]:
                 "",
                 ("resilience", (field,)),
                 unit=LIMITS[field].unit,
+                help=LIMITS[field].help,
             ),
         )
         for field, (var, _) in resilience.ENV_OVERRIDES.items()
@@ -834,11 +856,16 @@ def _deployment_settings() -> list[tuple[str, Setting]]:
     )
     entries.append(_changes(BRAND_NAME_KEY, BRAND_NAME_VAR, "brand", "Display name"))
     entries.append(
-        _changes(
+        (
             "certification.require_certified",
-            deployment.REQUIRE_CERTIFIED_VAR,
-            "passes",
-            "Require a certified configuration",
+            Setting(
+                deployment.REQUIRE_CERTIFIED_VAR,
+                "certification",
+                "Require a certified configuration",
+                "changes",
+                "",
+                help="The service withholds the report of each uncertified run.",
+            ),
         )
     )
     entries += [
@@ -846,7 +873,8 @@ def _deployment_settings() -> list[tuple[str, Setting]]:
             f"paths.{field}",
             Setting(
                 var,
-                "environment",
+                # A config path never shows; it names a file of the Deployment.
+                "storage",
                 _words(field),
                 "excluded",
                 _PROMOTION
@@ -861,7 +889,7 @@ def _deployment_settings() -> list[tuple[str, Setting]]:
             f"store.{var.removeprefix('KATRA_').lower()}",
             Setting(
                 var,
-                "environment",
+                "storage",
                 _words(var.removeprefix("KATRA_").removesuffix("_FILE")),
                 "shows",
                 _STORE,
@@ -872,7 +900,7 @@ def _deployment_settings() -> list[tuple[str, Setting]]:
     entries += [
         (
             f"network.{var.removeprefix('KATRA_').lower()}",
-            Setting(var, "environment", _NETWORK_LABELS[var], "shows", _NETWORK),
+            Setting(var, "network", _NETWORK_LABELS[var], "shows", _NETWORK),
         )
         for var in network.env_variables()
     ]

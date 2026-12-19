@@ -391,6 +391,7 @@ def _row_fields(
         "reason": setting.reason,
         "note": note,
         "unit": setting.unit,
+        "help": setting.help,
         "environment": environment,
         "example": EXAMPLES.get(key),
     }
