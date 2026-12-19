@@ -1,8 +1,10 @@
-"""The calls of one model node that rules on its work in batches.
+"""The calls of one model node that does its work in batches.
 
 A critic node rules on one batch of drafts in each call
-(:meth:`~katra.critic_round.CriticRound.batches`), so the output of one call
-does not grow with the number of drafts. The node stays one ADK ``LlmAgent``:
+(:meth:`~katra.critic_round.CriticRound.batches`), and a lane of a package
+with lane batches files claims on one batch of subjects in each call
+(:meth:`~katra.frameworks.LaneBatches.batches`). So the output of one call
+does not grow with the system. The node stays one ADK ``LlmAgent``:
 its progress, its report row, its cost and its typed failures keep the name of
 the node. A model callback of the node makes the calls of the batches and gives
 ADK one answer in place of the call that ADK would make.
@@ -12,12 +14,11 @@ request is the request of the node, with the instruction rendered over the
 session state and the batch's own rendered keys, and the batch's own user turn.
 Each call goes through the model adapter of the node, so the retry loop, the
 finish-reason check, the share-of-cap warning and the schema re-ask apply to
-each call. At most :func:`~katra.frameworks.widest_fan_out` batch calls of one
-job run at once, across the review nodes of all its frameworks.
-The first call that raises cancels the others, and its error is the node's
-error.
+each call. The caller gives the places that the calls take
+(:func:`job_places`, :func:`one_place`). The first call that raises cancels
+the others, and its error is the node's error.
 
-:func:`one_answer` is the answer that ADK reads: the joined rulings as its
+:func:`one_answer` is the answer that ADK reads: the joined entries as its
 text, metered as all the calls together, by the rule that meters a schema
 re-ask (:meth:`~katra.provider.GenerationResult.followed_by`).
 """
@@ -26,8 +27,8 @@ from __future__ import annotations
 
 import asyncio
 import json
-from collections.abc import Awaitable, Mapping, Sequence
-from functools import reduce
+from collections.abc import Awaitable, Callable, Mapping, Sequence
+from functools import partial, reduce
 from typing import Any, TypeVar
 from weakref import WeakValueDictionary
 
@@ -51,6 +52,9 @@ from katra.retry import ATTEMPTS_METADATA_KEY, stamp_attempt
 
 T = TypeVar("T")
 
+#: How the caller reads the entries of one call's answer.
+AnswerReader = Callable[[LlmResponse], list[Any]]
+
 #: The places for batch calls of each running job, by invocation ID. Each job
 #: has :func:`~katra.frameworks.widest_fan_out` places, the burst that the
 #: lanes of a job send, shared by the review nodes of all its frameworks. An
@@ -62,16 +66,15 @@ async def batch_answers(
     context: Context,
     llm_request: LlmRequest,
     template: str,
-    output_schema: Any,
     batches: Sequence[BatchRequest],
+    read: AnswerReader,
+    places: asyncio.Semaphore,
 ) -> tuple[list[list[Any]], list[LlmResponse]]:
-    """Each batch's rulings, and each call's response, in batch order.
+    """Each batch's entries, as ``read`` gives them, and each call's response,
+    in batch order.
 
-    ``template`` is the node's instruction before ADK fills it. A call whose
-    answer holds no text ruled on nothing, so its batch reads as an empty
-    list, and the check that follows sends each of its drafts to the re-ask.
-    A text that fails ``output_schema`` raises the ``ValidationError`` that
-    ADK raises for the node's own answer.
+    ``template`` is the node's instruction before ADK fills it. Each call
+    waits for one of ``places``.
     """
     agent = context.get_invocation_context().agent
     if not isinstance(agent, LlmAgent):
@@ -81,24 +84,63 @@ async def batch_answers(
         await _batch_request(llm_request, template, state, batch, agent.name)
         for batch in batches
     ]
-    places = _CALL_PLACES.setdefault(
-        context.invocation_id, asyncio.Semaphore(widest_fan_out())
-    )
     responses = await _all_or_first_error(
         [_answer(agent.canonical_model, request, places) for request in requests]
     )
-    return [_rulings(output_schema, response) for response in responses], responses
+    return [read(response) for response in responses], responses
 
 
-def one_answer(rulings: Sequence[Any], responses: Sequence[LlmResponse]) -> LlmResponse:
-    """The node's answer: ``rulings`` as its text, metered as every call.
+def job_places(context: Context) -> asyncio.Semaphore:
+    """The places that the batch calls of one job share:
+    :func:`~katra.frameworks.widest_fan_out`, across the review nodes of all
+    its frameworks. The critics run after the lanes, so they send no more
+    calls at once than the lanes of the job do."""
+    return _CALL_PLACES.setdefault(
+        context.invocation_id, asyncio.Semaphore(widest_fan_out())
+    )
+
+
+def one_place() -> asyncio.Semaphore:
+    """One place, for the batch calls of one lane: the lanes of a job run at
+    once, so a lane that sends one call at a time keeps the burst of the job
+    at one call for each lane."""
+    return asyncio.Semaphore(1)
+
+
+def rulings_reader(output_schema: Any) -> AnswerReader:
+    """A reader of the rulings that one call's answer holds, as ADK reads the
+    node's own answer.
+
+    A call whose answer holds no text ruled on nothing, so its batch reads as
+    an empty list, and the check that follows sends each of its drafts to the
+    re-ask. A text that fails ``output_schema`` raises the ``ValidationError``
+    that ADK raises for the node's own answer.
+    """
+    return partial(_rulings, output_schema)
+
+
+def proposals_reader(output_schema: Any) -> AnswerReader:
+    """A reader of the proposals that one lane call's answer holds, each entry
+    as the model wrote it.
+
+    The text is checked against ``output_schema`` as for
+    :func:`rulings_reader`, and the entries stay raw, so the lane's own schema
+    reads the joined answer once and keeps each invalid entry with its fault
+    (:class:`~katra.claims.ProposalBatch`). A call with no text filed nothing.
+    """
+    return partial(_proposals, output_schema)
+
+
+def one_answer(entries: Sequence[Any], responses: Sequence[LlmResponse]) -> LlmResponse:
+    """The node's answer: ``entries`` as its text, metered as every call.
 
     Token counts and cache writes add, a charge adds only where each call
-    reports one, and the attempts and the schema re-asks add. A node with no
-    drafts makes no call and so never answers here (``merge`` routes around
-    the critic), so ``responses`` holds at least one response.
+    reports one, and the attempts and the schema re-asks add. A node answers
+    here only where it made a batch call: a critic with no drafts makes no
+    call (``merge`` routes around it), and a lane with one batch makes its
+    call through ADK. So ``responses`` holds at least one response.
     """
-    text = json.dumps({"claims": list(rulings)})
+    text = json.dumps({"claims": list(entries)})
     content = types.Content(role="model", parts=[types.Part(text=text)])
     metered = reduce(
         GenerationResult.followed_by, (GenerationResult.of(r) for r in responses)
@@ -172,6 +214,15 @@ def _rulings(output_schema: Any, response: LlmResponse) -> list[Any]:
     if not text.strip():
         return []
     return claims_of(validate_schema(output_schema, text))
+
+
+def _proposals(output_schema: Any, response: LlmResponse) -> list[Any]:
+    """The entries that one lane call's answer holds, as the model wrote them."""
+    text = answer_text(response.content)
+    if not text.strip():
+        return []
+    validate_schema(output_schema, text)
+    return claims_of(json.loads(text))
 
 
 def _stamped(response: LlmResponse, key: str, default: int) -> int:

@@ -53,6 +53,7 @@ from katra.claims import (
 )
 from katra.errors import ConfigError
 from katra.markdown_loader import MarkdownFormatError, MarkdownLoader
+from katra.model_size import MAX_ELEMENTS
 from katra.model_tiers import (
     framework_of_lane_key,
     framework_of_node,
@@ -73,6 +74,7 @@ __all__ = [
     "FrameworkPackageError",
     "FrameworkSchemas",
     "KnowledgeTables",
+    "LaneBatches",
     "NoRule",
     "PreconditionError",
     "PreconditionFacts",
@@ -85,6 +87,7 @@ __all__ = [
     "check_unit",
     "framework_display_name",
     "framework_names",
+    "lane_calls",
     "lane_of",
     "package_for",
     "run_precondition",
@@ -371,10 +374,39 @@ class ElementCategories:
 
 
 @dataclass(frozen=True)
+class LaneBatches:
+    """How one call of a lane reads a part of the system and not all of it.
+
+    ``subjects`` gives, for a model and a lane, the ID of each element and each
+    data flow that the lane rules on, in model order. ``size`` is the most
+    subjects that one call of the lane reads. A lane with at most ``size``
+    subjects makes one call, as a lane with no batches does (#2804).
+    """
+
+    size: int
+    subjects: Callable[[SystemModel, str], tuple[str, ...]]
+
+    def batches(self, model: SystemModel, lane: str) -> list[tuple[str, ...]]:
+        """The subjects of ``lane`` in ``model``, in batches of ``size``."""
+        subjects = self.subjects(model, lane)
+        return [
+            subjects[start : start + self.size]
+            for start in range(0, len(subjects), self.size)
+        ]
+
+    @property
+    def most_calls(self) -> int:
+        """The most calls of one lane: a model of
+        :data:`~katra.model_size.MAX_ELEMENTS` elements, in batches of ``size``.
+        The validity gate refuses a larger model before a lane runs."""
+        return -(-MAX_ELEMENTS // self.size)
+
+
+@dataclass(frozen=True)
 class FrameworkPackage:
     """One security framework as an object the service can run.
 
-    Eighteen members, plus text under one root by convention.
+    Nineteen members, plus text under one root by convention.
 
     ``name``
         The closed :data:`~katra.claims.FrameworkName`. A package
@@ -474,6 +506,16 @@ class FrameworkPackage:
         ten. The share-of-cap
         warning of :meth:`~katra.retry.RetryPolicy.log_answer` shows when it
         must change.
+    ``lane_batches``
+        How each lane of this package cuts its subjects into batches, one call
+        for each batch (#2804), or ``None`` where the output of a lane does
+        not grow with the system. A package sets it where its lanes file
+        claims on each element. A lane of a package that files at most one
+        claim for each unit of a closed catalog sets ``None``, because the
+        catalog bounds its output. The size is the 75% share of the smallest
+        strong-tier output ceiling (65,536 x 0.75 = 49,152 tokens), divided
+        by the highest measured output for each subject, thinking included,
+        rounded down to a multiple of five.
     """
 
     name: FrameworkName
@@ -494,6 +536,7 @@ class FrameworkPackage:
     control_unit_of: Callable[[Claim], str]
     element_categories: ElementCategories | None
     critic_batch_size: int
+    lane_batches: LaneBatches | None
 
     def __post_init__(self) -> None:
         if issues := _unit_issues(self):
@@ -510,6 +553,11 @@ class FrameworkPackage:
             raise FrameworkPackageError(
                 f"framework package {self.name!r} sets a critic batch size of"
                 f" {self.critic_batch_size}; a batch holds one draft or more"
+            )
+        if self.lane_batches and self.lane_batches.size < 1:
+            raise FrameworkPackageError(
+                f"framework package {self.name!r} sets a lane batch size of"
+                f" {self.lane_batches.size}; a batch holds one subject or more"
             )
 
     def rules_for(self, lane: str) -> tuple[Rule, ...]:
@@ -835,6 +883,11 @@ def reads_capabilities(selection: Iterable[FrameworkName]) -> bool:
     reads none, so a pass that states capabilities serves it nothing.
     """
     return any(PACKAGES[name].record.capability_keys() for name in selection)
+
+
+def lane_calls(package: FrameworkPackage) -> int:
+    """The most calls that one lane of ``package`` makes in one job."""
+    return package.lane_batches.most_calls if package.lane_batches else 1
 
 
 def widest_fan_out() -> int:
