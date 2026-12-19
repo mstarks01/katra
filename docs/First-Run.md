@@ -113,19 +113,21 @@ If you keep `gemini-3.5-flash-lite`, you can set the thinking level of the
 The Settings page of the local app sets the models and the keys in one save.
 Start the app as [step 3](#3-start-the-local-app) states, and open
 <http://localhost:8000/settings>. Until each tier has a vendor and a model,
-each work page sends an administrator to **Models** on the Settings page. A
-note at the top of that section gives the steps. A member gets a page that
-says Katra is not ready and asks the member to ask an administrator.
+each work page sends an administrator to **Models and vendors** on the
+Settings page. A note at the top of that section gives the steps. A member
+gets a page that says Katra is not ready and asks the member to ask an
+administrator.
 
-1. In **Models**, choose a vendor and type a model for each tier.
+1. In **Models and vendors**, choose a vendor and type a model for each tier.
    The `base` model reads the diagram images, so its list holds only the
    models that read images, and the save refuses another model there.
-2. In **Vendor access**, type the key of each vendor that a tier uses. The
-   page shows the fields of each vendor that you choose.
+2. In the card of each vendor below the tiers, type the key of the vendor.
+   The page shows a card for each vendor that you choose.
 3. Click **Check and save**.
-4. Click **Test access** of each vendor, to check the saved key with the
-   vendor. The test also asks the vendor for each model that a tier or an
-   override selects, and names a model that the vendor does not serve.
+4. Click **Test connection** in the card of each vendor, to check the saved
+   key with the vendor. The test also asks the vendor for each model that a
+   tier or an override selects, and names a model that the vendor does not
+   serve.
 
 The save that gives each tier its model starts the engine. The message of the
 save says that Katra is ready, and links to the form of a new analysis.
@@ -225,8 +227,8 @@ to. AWS states the second half outright: "When you specify an inference profile
 in the `Resource` field in the first statement, you must also specify the
 foundation model in each Region associated with it."
 
-To check the identity and the region, press "Test access" on the Amazon
-Bedrock row of the Settings page. The test lists the foundation models of the
+To check the identity and the region, press "Test connection" on the Amazon
+Bedrock card of the Settings page. The test lists the foundation models of the
 region and runs no model, so the identity also needs
 `bedrock:ListFoundationModels`. For each selected model, the test reads the
 inference profile (`bedrock:GetInferenceProfile`) of a scoped ID such as
@@ -349,8 +351,8 @@ command above writes the file that chain finds on a workstation. On a server,
 use a service account; see
 [Vertex AI with a service account](Configuration.md#vertex-ai-with-a-service-account).
 
-To check the login, the project and the location, press "Test access" on the
-Vertex AI row of the Settings page. The test lists the models of the project
+To check the login, the project and the location, press "Test connection" on the
+Vertex AI card of the Settings page. The test lists the models of the project
 and runs no model. For each selected Gemini model, it counts the tokens of one
 word at the saved location, so a model that Vertex AI does not serve there gets
 its own result. The count needs `aiplatform.endpoints.predict`, which

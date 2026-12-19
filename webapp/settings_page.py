@@ -67,7 +67,7 @@ from katra.vendors import (
 Mark = Literal["changes", "shows", "excluded"]
 
 #: Each section of the Settings page, by the id of its anchor.
-Section = Literal["models", "access", "analysis", "limits", "brand", "environment"]
+Section = Literal["models", "analysis", "limits", "brand", "environment"]
 
 
 #: The key of the display name on the page.
@@ -95,14 +95,9 @@ class PageSection:
 #: The sections of the Settings page, in the order of the page.
 SECTIONS: dict[Section, PageSection] = {
     "models": PageSection(
-        "Models",
+        "Models and vendors",
         "Each LLM node runs on the model of its tier. Choose the vendor and the"
-        " model of each tier.",
-    ),
-    "access": PageSection(
-        "Vendor access",
-        "The page shows each vendor that a tier or a node override uses. Change"
-        " the vendor of a tier or an override, and this section changes with it.",
+        " model of each tier, then connect each vendor below.",
     ),
     "analysis": PageSection(
         "Analysis",
@@ -148,11 +143,12 @@ def section_place(name: Section) -> tuple[str, str]:
     return f"{SECTIONS[name].heading} on the Settings page", section_path(name)
 
 
-#: How the page draws a part of a section: a grid of the tiers, the rows of
-#: each vendor that a tier uses, rows under a sub-heading, rows in a closed
-#: disclosure, a grid of the tiers in a closed disclosure, rows and the model of
-#: each LLM node in a closed disclosure, one bordered list of values that the
-#: page only shows, or rows that another page shows and saves.
+#: How the page draws a part of a section: a grid of the tiers, a card of the
+#: rows of each vendor that a tier or an override uses, rows under a
+#: sub-heading, rows in a closed disclosure, a grid of the tiers in a closed
+#: disclosure, rows and the model of each LLM node in a closed disclosure,
+#: one bordered list of values that the page only shows, or rows that another
+#: page shows and saves.
 PartKind = Literal[
     "tiers",
     "vendors",
@@ -199,13 +195,13 @@ class Part:
 #: The parts of the Settings page, in the order of the page.
 PARTS: dict[PartName, Part] = {
     "tiers": Part("models", "tiers"),
+    "vendors": Part("models", "vendors"),
     "nodes": Part(
         "models",
         "nodes",
         "Advanced: node overrides",
         "Open to run a node on a model other than its tier's.",
     ),
-    "vendors": Part("access", "vendors"),
     "passes": Part("analysis", "heading", "Optional passes"),
     # The Frameworks page shows and saves the carried frameworks (ADR 0171).
     "frameworks": Part("analysis", "other_page"),
@@ -286,6 +282,10 @@ class Setting:
     #: The name of its line in a grid of the tiers, such as ``Model``. Empty
     #: for a setting outside a grid.
     line: str = ""
+    #: The label that the card of its vendor shows, without the vendor name,
+    #: such as ``Project`` (:func:`_vendor_changes`). Empty for a setting
+    #: outside a vendor card.
+    short_label: str = ""
 
     @property
     def stored_row(self) -> str:
@@ -307,6 +307,7 @@ class ImageRow:
     mark: ClassVar[Mark] = "changes"
     reason: ClassVar[str] = ""
     unit: ClassVar[str] = ""
+    short_label: ClassVar[str] = ""
 
 
 @dataclass(frozen=True)
@@ -399,10 +400,10 @@ class AccessWords:
 
 
 #: The words of each result of an access test of a vendor, as the page shows
-#: them beside the "Test access" button.
+#: them below the "Test connection" button of its card.
 ACCESS_WORDS: dict[AccessResult, AccessWords] = {
     "works": AccessWords(
-        "The access works. The vendor accepted the saved credentials."
+        "The connection works. The vendor accepted the saved credentials."
     ),
     "key_not_accepted": AccessWords(
         "The vendor does not accept the key.", "Check the key, then save it again."
@@ -442,7 +443,7 @@ ACCESS_WORDS: dict[AccessResult, AccessWords] = {
     "no_settings": AccessWords(
         "No vendor and model are saved for each tier yet, so the test has nothing"
         " to read.",
-        "Click Check and save, then test the access.",
+        "Click Check and save, then test the connection.",
     ),
     "not_loaded": AccessWords(
         "The saved settings did not load, so the test cannot read them.",
@@ -663,39 +664,55 @@ def _model_settings() -> list[tuple[str, Setting]]:
     entries += _node_settings()
     for vendor in VENDOR_NAMES:
         entries += [
-            _changes(
+            _vendor_changes(
                 f"credentials.{vendor}.mode",
                 credentials_env_var_for(vendor),
-                "vendors",
-                f"{VENDORS[vendor].display_name} credential mode",
+                vendor,
+                "credential mode",
                 _tiers_file("credentials", vendor),
             ),
-            _changes(
+            _vendor_changes(
                 f"charges.{vendor}",
                 charges_env_var_for(vendor),
-                "vendors",
-                f"{VENDORS[vendor].display_name} charges",
+                vendor,
+                "charges",
                 _tiers_file("charges", vendor),
             ),
-            _changes(
+            _vendor_changes(
                 f"upstreams.{vendor}",
                 upstreams_env_var_for(vendor),
-                "vendors",
-                f"{VENDORS[vendor].display_name} upstream providers",
+                vendor,
+                "upstream providers",
                 _tiers_file("upstreams", vendor),
             ),
         ]
     return entries
 
 
-def _credential_label(display_name: str, stem: str) -> str:
-    """The label of a credential variable of the vendor ``display_name``, by
-    the stem that the vendor's prefix leaves: ``OpenAI`` and ``API_KEY`` give
-    ``OpenAI API key``, and ``Amazon Bedrock`` and ``REGION`` give ``Amazon
-    Bedrock region``. A name that ends in "API" says it one time."""
-    if stem == "API_KEY":
-        return f"{display_name.removesuffix(' API')} API key"
-    return f"{display_name} {stem.replace('_', ' ').lower()}"
+def _vendor_changes(
+    key: str,
+    variable: str,
+    vendor: VendorName,
+    phrase: str,
+    file_key: tuple[deployment.ConfigPathName, tuple[str, ...]] | None = None,
+) -> tuple[str, Setting]:
+    """A row of the card of ``vendor``, named by ``phrase``, such as
+    ``project``. The card shows ``Project``, and each other place shows the
+    label ``Vertex AI project``, which names the vendor. A display name that
+    ends in "API" says it one time before "API key"."""
+    name = VENDORS[vendor].display_name
+    if phrase.startswith("API "):
+        name = name.removesuffix(" API")
+    setting = Setting(
+        variable,
+        "vendors",
+        f"{name} {phrase}",
+        "changes",
+        "",
+        file_key,
+        short_label=phrase[:1].upper() + phrase[1:],
+    )
+    return key, setting
 
 
 def _credential_settings() -> list[tuple[str, Setting]]:
@@ -706,12 +723,10 @@ def _credential_settings() -> list[tuple[str, Setting]]:
     for vendor, row in VENDORS.items():
         for var in row.all_env_vars():
             stem = refused_var(var).removeprefix(f"KATRA_{vendor.upper()}_")
+            phrase = "API key" if stem == "API_KEY" else stem.replace("_", " ").lower()
             entries.append(
-                _changes(
-                    f"credentials.{vendor}.{stem.lower()}",
-                    var,
-                    "vendors",
-                    _credential_label(row.display_name, stem),
+                _vendor_changes(
+                    f"credentials.{vendor}.{stem.lower()}", var, vendor, phrase
                 )
             )
     return entries

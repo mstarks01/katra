@@ -80,10 +80,10 @@ another model for the tier. For `empty_answer` and `invalid_answer`, submit
 the analysis again. If each run fails in the same way, choose another model
 for the tier.
 
-## Test access works and warns about a low output ceiling
+## Test connection works and warns about a low output ceiling
 
-**Symptom.** "Test access" on the Settings page says that the access works.
-Below that, a warning says that a model writes at most a number of output
+**Symptom.** "Test connection" on the Settings page says that the connection
+works. Below that, a warning says that a model writes at most a number of output
 tokens, below the target of a tier or an override, and that a large
 description can stop with `truncated` on this model.
 

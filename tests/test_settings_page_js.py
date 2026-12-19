@@ -36,15 +36,15 @@ const rows = [
   { key: "tiers.base.vendor", anchor: "setting-tiers-base-vendor", section: "models", part: "tiers", label: "Base tier vendor", value: "anthropic",
     shipped: "anthropic", source: "page", mark: "changes", options: ["anthropic", "openai"],
     labels: { anthropic: "Anthropic", openai: "OpenAI" } },
-  { key: "credentials.anthropic.api_key", anchor: "setting-credentials-anthropic-api_key", section: "access", part: "vendors", label: "Anthropic API key",
+  { key: "credentials.anthropic.api_key", anchor: "setting-credentials-anthropic-api_key", section: "models", part: "vendors", label: "Anthropic API key", short_label: "API key",
     value: null, shipped: null, source: "page", mark: "changes", secret: true,
     key_saved: false, vendor: "anthropic", modes: ["api_key"] },
 ];
 const settings = { revision: 1, rows, modes: { anthropic: ["api_key"], openai: ["api_key"] }, access_tests: { anthropic: ["api_key"], openai: ["api_key"] }, access_unavailable: "Not available.", vendor_names: { anthropic: "Anthropic", openai: "OpenAI" },
   vendor_rows: ["tiers.base.vendor"], lane_vendors: [], nodes: { file: null, refusal: null, rows: [] }, models: {}, image_models: {}, image_node: "read_image", review_independence_row: "tiers.review_independence", iam: [], unknown: [],
   error: null, reset: null, reset_words: "reset the secrets", environment_shown: [],
-  sections: [{ id: "models", heading: "Models", lead: "" }, { id: "access", heading: "Vendor access", lead: "" }],
-  parts: [{ id: "tiers", section: "models", kind: "tiers" }, { id: "vendors", section: "access", kind: "vendors" }],
+  sections: [{ id: "models", heading: "Models and vendors", lead: "" }],
+  parts: [{ id: "tiers", section: "models", kind: "tiers" }, { id: "vendors", section: "models", kind: "vendors" }],
   tiers: [{ label: "Base tier", vendor: "tiers.base.vendor" }],
   grids: { tiers: [{ label: "Vendor", keys: ["tiers.base.vendor"] }, { label: "Model", keys: ["tiers.base.model"] }] },
   ...__PAGE__ };

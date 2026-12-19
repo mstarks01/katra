@@ -181,7 +181,7 @@ EVENT_LABELS: dict[AuditEvent, str] = {
     "brand_changed": "Brand name changed",
     "secret_key_rotated": "Secret key rotated",
     "secrets_reset": "Secrets reset",
-    "vendor_access_tested": "Vendor access tested",
+    "vendor_access_tested": "Vendor connection tested",
     "access_any": "Access to another account's work",
     "access_refused": "Access refused",
     "rate_limited": "Rate limit reached",

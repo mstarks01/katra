@@ -236,6 +236,26 @@ class TestThePageModule:
             assert SETTINGS[f"tiers.{tier}.model"].mark == "changes"
             assert SETTINGS[f"tiers.{tier}.vendor"].mark == "changes"
 
+    def test_the_models_section_holds_the_tiers_the_vendors_and_the_overrides(self):
+        held = [name for name, part in PARTS.items() if part.section == "models"]
+        assert held == ["tiers", "vendors", "nodes"]
+
+    def test_a_vendor_card_shows_each_row_label_without_the_vendor_name(self):
+        rows = {key: s for key, s in SETTINGS.items() if s.part == "vendors"}
+        for key, setting in rows.items():
+            name = VENDORS[key.split(".")[1]]
+            assert name.display_name.removesuffix(" API") not in setting.short_label
+            assert setting.label.lower().endswith(setting.short_label.lower()), key
+        shown = {key: rows[key].short_label for key in rows}
+        assert shown["credentials.vertex.project"] == "Project"
+        assert shown["credentials.openai.api_key"] == "API key"
+        assert shown["credentials.bedrock.region"] == "Region"
+        assert shown["charges.openrouter"] == "Charges"
+        assert shown["upstreams.openrouter"] == "Upstream providers"
+        assert shown["credentials.gemini.mode"] == "Credential mode"
+        assert rows["credentials.gemini.api_key"].label == "Gemini Developer API key"
+        assert rows["credentials.vertex.project"].label == "Vertex AI project"
+
     def test_each_vendor_with_the_iam_mode_has_its_setup(self):
         assert set(IAM_SETUP) == set(VENDORS)
         for name, vendor in VENDORS.items():
