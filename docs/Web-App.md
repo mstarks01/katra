@@ -321,7 +321,8 @@ the error of the build:
   the Models and vendors section. A note at the top of that section gives
   the steps: choose a vendor and a model for each tier, give the credentials
   of each vendor in its card below the tiers, then click **Check and
-  save**. After the save, **Test connection** checks the key with the vendor.
+  save**. After the save, **Test connection** checks the credentials with
+  the vendor.
 - **A failure.** Any other error of the build, such as a broken tier config,
   a missing credential or an unsupported sampling parameter. The app still
   starts, but serves a **diagnostic page instead of the form**.

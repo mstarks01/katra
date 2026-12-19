@@ -965,7 +965,7 @@ function newInstallNote() {
     "div",
     { id: "new-install", class: "saved" },
     h("b", {}, "Choose the models of this install. "),
-    "Choose a vendor and a model for each tier. In the card of each vendor below the tiers, give the credentials of the vendor. Then click Check and save. After the save, click Test connection to check the key with the vendor.",
+    "Choose a vendor and a model for each tier. In the card of each vendor below the tiers, give the credentials of the vendor. Then click Check and save. After the save, click Test connection to check the credentials with the vendor.",
   );
 }
 
