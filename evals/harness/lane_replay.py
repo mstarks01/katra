@@ -49,7 +49,7 @@ import argparse
 import asyncio
 import json
 import sys
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 from types import SimpleNamespace
@@ -593,8 +593,9 @@ def arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--out",
         type=Path,
-        help="write the run record, the call's route and usage, and the lane's"
-        " proposals here; with --plan, a folder that gets one file a call",
+        help="write the run record, the route, the answer and usage of each call,"
+        " and the lane's proposals here; with --plan, a folder that gets one"
+        " file for each lane request",
     )
 
 
@@ -620,7 +621,9 @@ def _refuse_flags(args: argparse.Namespace) -> None:
                 f" takes no {', '.join(given)}"
             )
         if args.out is None or not args.out.is_dir():
-            raise EvalRunError("--plan writes one file a call into the --out folder")
+            raise EvalRunError(
+                "--plan writes one file for each lane request into the --out folder"
+            )
         return
     if args.case is None or args.lane is None:
         raise EvalRunError("name --case and --lane, or a --plan")
@@ -841,12 +844,21 @@ def command_lane_replay(args: argparse.Namespace) -> int:
                 schema_error = str(error)
             except consent.Refused as refusal:
                 stopped = f"before {calls[len(steps)]}: {refusal}"
-                break
             except LiveInferenceRefused as refusal:
                 stopped = str(refusal)
-                break
             except Exception as error:  # noqa: BLE001 - keep the paid answers so far
                 stopped = f"{request.name} failed: {type(error).__name__}: {error}"
+            if stopped is not None:
+                # The answers of the calls this request already paid for stay
+                # on disk, beside the reason the plan stopped.
+                if seen and request.out is not None:
+                    _write_answers(
+                        request.out,
+                        records[index],
+                        route,
+                        seen,
+                        {"stopped": stopped},
+                    )
                 break
             dumped = (
                 {"schema_error": schema_error}
@@ -854,18 +866,7 @@ def command_lane_replay(args: argparse.Namespace) -> int:
                 else batch.model_dump(mode="json")
             )
             if request.out is not None:
-                written = {
-                    "record": records[index],
-                    "call": {
-                        **route.record(),
-                        "answer": seen[0] if seen else None,
-                        "answers": seen,
-                    },
-                    **dumped,
-                }
-                request.out.write_text(
-                    json.dumps(written, indent=2) + "\n", encoding="utf-8"
-                )
+                _write_answers(request.out, records[index], route, seen, dumped)
             unread += batch is None
             try:
                 _report(args.framework, request, batch, schema_error)
@@ -880,6 +881,24 @@ def command_lane_replay(args: argparse.Namespace) -> int:
     if unread:
         print(f"{unread} answer(s) were not read under the schema", file=sys.stderr)
     return 1 if stopped is not None or unread else 0
+
+
+def _write_answers(
+    out: Path,
+    record: Mapping[str, Any] | None,
+    route: NodeRoute,
+    seen: Sequence[Mapping[str, Any]],
+    result: Mapping[str, Any],
+) -> None:
+    """One lane request's file: its record, its route, the answer of each of
+    its calls (``answers``, one entry for each call), and ``result``: the
+    parsed drafts, the schema error, or why the plan stopped."""
+    written = {
+        "record": record,
+        "call": {**route.record(), "answers": list(seen)},
+        **result,
+    }
+    out.write_text(json.dumps(written, indent=2) + "\n", encoding="utf-8")
 
 
 def _call_count(

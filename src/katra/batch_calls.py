@@ -162,8 +162,9 @@ def one_answer(entries: Sequence[Any], responses: Sequence[LlmResponse]) -> LlmR
     Token counts and cache writes add, a charge adds only where each call
     reports one, and the attempts and the schema re-asks add. A node answers
     here only where it made a batch call: a critic with no drafts makes no
-    call (``merge`` routes around it), and a lane with one batch makes its
-    call through ADK. So ``responses`` holds at least one response.
+    call (``merge`` routes around it), and a lane with one target batch makes
+    its one call through :func:`placed_answer`, which answers with that
+    call's own response. So ``responses`` holds at least one response.
     """
     text = json.dumps({"claims": list(entries)})
     content = types.Content(role="model", parts=[types.Part(text=text)])

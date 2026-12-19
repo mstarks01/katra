@@ -48,13 +48,13 @@ _STRAY_ID = "{framework}:{lane}:target-batch-{number}-proposal-{place}"
 #: The ID of such a proposal, with the framework and the lane of each package
 #: of the registry.
 _STRAY_PATTERN = re.compile(
-    "^(?:"
+    "(?:"
     + "|".join(
         f"{re.escape(name)}:{re.escape(lane)}"
         for name in FRAMEWORK_NAMES
         for lane in PACKAGES[name].lanes
     )
-    + r"):target-batch-\d+-proposal-\d+$"
+    + r"):target-batch-\d+-proposal-\d+"
 )
 
 
@@ -193,7 +193,7 @@ def joined_proposals(
 def is_target_stray(claim_id: str) -> bool:
     """Whether ``claim_id`` names a proposal that :func:`joined_proposals`
     dropped for naming the targets of another batch."""
-    return _STRAY_PATTERN.match(claim_id) is not None
+    return _STRAY_PATTERN.fullmatch(claim_id) is not None
 
 
 def _names_another_batch(

@@ -851,8 +851,25 @@ def test_a_plan_stops_before_the_call_the_cap_refuses_and_keeps_the_answers(
     held = json.loads(first.read_text(encoding="utf-8"))
     assert held["call"]["route"] == PRICED_ROUTE.selection.route
     assert held["call"]["sampling"] == PRICED_ROUTE.sampling.model_dump(mode="json")
-    assert held["call"]["answer"]["usage"] == TEN_THOUSAND
+    assert [answer["usage"] for answer in held["call"]["answers"]] == [TEN_THOUSAND]
     assert held["record"]["table"]["plan_line"] == 1
+
+
+def _split_plan(golden, tmp_path, monkeypatch, answers=None):
+    """A plan of one spoofing line on a STRIDE package with target batches of
+    one target, with the calls it sends."""
+    from tests import test_target_batches as batched
+
+    monkeypatch.setattr(
+        frameworks, "PACKAGES", {**PACKAGES, "stride": batched._stride_sized(1)}
+    )
+    plan, out = _plan(tmp_path, golden.id, ["spoofing"])
+    sent: list[str] = []
+    monkeypatch.setattr(
+        lane_replay, "node_call", _usage_calls(TEN_THOUSAND, sent, answers=answers)
+    )
+    stub_route(monkeypatch, lane_replay)
+    return plan, out, sent
 
 
 def test_a_split_lane_is_held_before_each_of_its_calls(
@@ -863,16 +880,9 @@ def test_a_split_lane_is_held_before_each_of_its_calls(
 ):
     """A plan line for a lane in target batches sends one call for each target
     batch, and the hold runs before each call, so the line stops at the
-    accepted amount inside the lane. The printed count gives calls."""
-    from tests import test_target_batches as batched
-
-    monkeypatch.setattr(
-        frameworks, "PACKAGES", {**PACKAGES, "stride": batched._stride_sized(1)}
-    )
-    plan, out = _plan(tmp_path, case.id, ["spoofing"])
-    sent: list[str] = []
-    monkeypatch.setattr(lane_replay, "node_call", _usage_calls(TEN_THOUSAND, sent))
-    stub_route(monkeypatch, lane_replay)
+    accepted amount inside the lane. The printed count gives calls, and the
+    file of the line keeps the two paid answers and the reason it stopped."""
+    plan, out, sent = _split_plan(case, tmp_path, monkeypatch)
     args = replay_args(case=None, lane=None, plan=plan, out=out, accept_cost="0.30")
 
     assert lane_replay.command_lane_replay(args) == 1
@@ -882,7 +892,38 @@ def test_a_split_lane_is_held_before_each_of_its_calls(
     assert "calls in 1 lane request(s)" in printed.out
     assert "stopped before 001-" in printed.err
     assert "call 3 of" in printed.err
-    assert not (out / f"001-{case.id}-spoofing-none.json").exists()
+    held = json.loads(
+        (out / f"001-{case.id}-spoofing-none.json").read_text(encoding="utf-8")
+    )
+    assert [answer["usage"] for answer in held["call"]["answers"]] == [
+        TEN_THOUSAND,
+        TEN_THOUSAND,
+    ]
+    assert "call 3 of" in held["stopped"]
+
+
+def test_a_split_lane_whose_second_call_fails_keeps_the_first_answer(
+    case,  # noqa: F811
+    tmp_path,
+    monkeypatch,
+    capsys,
+):
+    """Where the call of the second target batch raises, the file of the line
+    keeps the paid answer of the first and names the error."""
+    first = json.dumps({"claims": []})
+    plan, out, _ = _split_plan(
+        case, tmp_path, monkeypatch, answers=[first, RuntimeError("provider down")]
+    )
+    args = replay_args(case=None, lane=None, plan=plan, out=out, accept_cost="unknown")
+
+    assert lane_replay.command_lane_replay(args) == 1
+
+    assert "provider down" in capsys.readouterr().err
+    held = json.loads(
+        (out / f"001-{case.id}-spoofing-none.json").read_text(encoding="utf-8")
+    )
+    assert [answer["text"] for answer in held["call"]["answers"]] == [first]
+    assert "RuntimeError: provider down" in held["stopped"]
 
 
 def test_a_plan_inside_the_cap_runs_every_call(
@@ -991,7 +1032,9 @@ def test_an_answer_outside_the_schema_is_written_and_exits_one(
         (out / f"001-{case.id}-spoofing-none.json").read_text(encoding="utf-8")
     )
     assert held["schema_error"]
-    assert held["call"]["answer"]["text"] == '{"claims": "no"}'
+    assert [answer["text"] for answer in held["call"]["answers"]] == [
+        '{"claims": "no"}'
+    ]
 
 
 def test_a_plan_on_a_charged_route_holds_the_reported_charges(

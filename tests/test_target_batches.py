@@ -254,6 +254,7 @@ def test_the_stray_id_of_each_lane_of_the_registry_is_read(framework):
         )
         assert is_target_stray(mark.claim_id), mark.claim_id
         assert not is_target_stray(mark.claim_id.replace(framework, "linddun", 1))
+        assert not is_target_stray(mark.claim_id + "\n")
 
 
 def test_joined_proposals_needs_one_answer_for_each_batch():
