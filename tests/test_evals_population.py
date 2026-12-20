@@ -132,6 +132,7 @@ class TestEveryRowIsRoutedByTheJobsReaders:
             MODEL,
             SOURCES,
             proposed=2,
+            sections=(),
         )
         rows = population.population("case", held, MODEL)
 
@@ -175,6 +176,7 @@ def _refused_records() -> list[AssertionRecord]:
             MODEL,
             SOURCES,
             proposed=2,
+            sections=(),
         ),
         AssertionRecord(
             proposed=3,

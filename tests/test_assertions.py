@@ -47,6 +47,7 @@ from katra.assertions import (
     AssertionRecord,
     Assessment,
     Basis,
+    CatalogIssue,
     CatalogIssueCode,
     CatalogProposal,
     Projection,
@@ -3308,7 +3309,7 @@ class TestTheImplementationAudit:
     def test_a_stale_row_is_not_projected_or_cited(self):
         moved = {label: text + " changed" for label, text in SOURCES.items()}
         record = AssertionRecord.over(
-            catalog([stated()]), self.model(), moved, proposed=1
+            catalog([stated()]), self.model(), moved, proposed=1, sections=()
         )
 
         assert codes(record.issues) == ["stale-digest"]
@@ -3327,7 +3328,11 @@ class TestTheImplementationAudit:
             premises=[assertion_id(premise)],
         )
         record = AssertionRecord.over(
-            catalog([premise, inference]), self.model(), SOURCES, proposed=2
+            catalog([premise, inference]),
+            self.model(),
+            SOURCES,
+            proposed=2,
+            sections=(),
         )
 
         assert record.catalog.entries == []
@@ -3349,7 +3354,9 @@ class TestTheImplementationAudit:
             [stated(subject=ghost), stated(subject=ghost, value="company SSO")],
             rows=((ghost, "interaction", "ghost"),),
         )
-        record = AssertionRecord.over(held, self.model(), SOURCES, proposed=2)
+        record = AssertionRecord.over(
+            held, self.model(), SOURCES, proposed=2, sections=()
+        )
 
         assert record.catalog.entries == []
         assert record.refused_rows() == 2
@@ -3362,7 +3369,11 @@ class TestTheImplementationAudit:
 
     def test_a_graph_contradiction_quarantines_nothing(self):
         record = AssertionRecord.over(
-            catalog([stated(value=ABSENT)]), self.model(), SOURCES, proposed=1
+            catalog([stated(value=ABSENT)]),
+            self.model(),
+            SOURCES,
+            proposed=1,
+            sections=(),
         )
 
         assert codes(record.issues) == ["graph-contradiction"]
@@ -3624,3 +3635,43 @@ def test_a_held_span_that_names_no_section_of_the_plan_is_refused():
 
     assert "unverifiable-span" in codes(refused)
     assert codes(kept) == []
+
+
+def test_a_set_section_field_and_a_set_count_dump_and_read_back():
+    """The fields that a job in sections sets are in the dump, and read back
+    to the same values; unset, they are left out."""
+    span = SupportSpan(
+        source_label="Call",
+        digest="0" * 64,
+        start=12,
+        end=20,
+        quote="sign in",
+        section=SpanSection(start=10, end=40),
+    )
+    issue = CatalogIssue(
+        code="catalog-cut", message="cut", rows=3, cut=["assertion:a", "assertion:b"]
+    )
+
+    assert span.model_dump(mode="json") == {
+        "source_label": "Call",
+        "digest": "0" * 64,
+        "start": 12,
+        "end": 20,
+        "quote": "sign in",
+        "section": {"start": 10, "end": 40},
+    }
+    assert issue.model_dump(mode="json") == {
+        "code": "catalog-cut",
+        "message": "cut",
+        "subject": None,
+        "assertion": None,
+        "row": None,
+        "rows": 3,
+        "cut": ["assertion:a", "assertion:b"],
+    }
+    assert SupportSpan.model_validate_json(span.model_dump_json()) == span
+    assert CatalogIssue.model_validate_json(issue.model_dump_json()) == issue
+    assert "section" not in span.model_copy(update={"section": None}).model_dump()
+    assert {"rows", "cut"}.isdisjoint(
+        CatalogIssue(code="catalog-cut", message="m").model_dump()
+    )

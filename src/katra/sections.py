@@ -214,7 +214,11 @@ def assert_section_calls(plan: Mapping[str, Any] | None) -> list[dict[str, Any]]
 
 def plan_sections(plan: Mapping[str, Any] | None) -> list[tuple[str, int, int]]:
     """The label and the offsets of each section of ``plan``, which a span
-    that names a section must name (:func:`~katra.assertions.catalog_issues`)."""
+    that names a section must name (:func:`~katra.assertions.catalog_issues`).
+
+    **The one reader of a job's sections.** The resolver reads its section
+    calls through it, and ``prepare`` the plan of a held record.
+    """
     if plan is None:
         return []
     return [(text["label"], text["start"], text["end"]) for text in plan["texts"]]

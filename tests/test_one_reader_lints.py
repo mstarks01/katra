@@ -2485,6 +2485,24 @@ class _OneReader:
     within: str | tuple[str, ...]
 
 
+def _builds_a_section_key(node: ast.AST) -> bool:
+    """A tuple of a label, a start and an end: the key of a section, built
+    again."""
+    if not isinstance(node, ast.Tuple) or len(node.elts) != 3:
+        return False
+    names = []
+    for element in node.elts:
+        if isinstance(element, ast.Attribute):
+            names.append(element.attr)
+        elif isinstance(element, ast.Subscript) and isinstance(
+            element.slice, ast.Constant
+        ):
+            names.append(element.slice.value)
+        else:
+            return False
+    return names == ["label", "start", "end"]
+
+
 def _compares_speakers(node: ast.AST) -> bool:
     """A comparison of the ``speaker`` of two statements: the rule of a
     correction, written again."""
@@ -4476,6 +4494,12 @@ ONE_READERS: dict[str, _OneReader] = {
         ("src/katra/graph.py", "stated"),
         {},
         "",
+    ),
+    "the sections of a job (#2804)": _OneReader(
+        _builds_a_section_key,
+        ("src/katra/sections.py", "plan_sections"),
+        {},
+        "src/",
     ),
     "a speaker who corrects their own statement (#2804)": _OneReader(
         _compares_speakers,

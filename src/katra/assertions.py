@@ -98,7 +98,7 @@ from katra.mermaid import reading_nodes
 from katra.parsing import Sha256Hex, member, table_entry
 from katra.readings import TypedDfd
 from katra.references import canonical
-from katra.sections import SectionVoice, Turns
+from katra.sections import SectionVoice, Turns, plan_sections
 from katra.sources import (
     ANSWERS_LABEL,
     MAX_LABEL_CHARS,
@@ -1617,8 +1617,9 @@ class AssertionRecord(BaseModel):
         row, and a built row the gate removed loses each proposed row that
         built it. A ``catalog-cut`` of a job in sections names at most
         :data:`MAX_CUT_SHOWN` identities, so a cut row past those has no index
-        here. Only the replay reads this map, and it resolves one call. A reader that keys a proposed row's fate on
-        :attr:`CatalogIssue.row` sees neither, because neither carries a row.
+        here. Only the replay reads this map, and it resolves one call. A
+        reader that keys a proposed row's fate on :attr:`CatalogIssue.row`
+        sees neither, because neither carries a row.
         """
         catalog, issues, identities = _resolve(
             proposal, model, sources, readings, calls
@@ -1657,7 +1658,7 @@ class AssertionRecord(BaseModel):
         proposed: int,
         issues: Sequence[CatalogIssue] = (),
         quarantined: Sequence[Quarantined] = (),
-        sections: Collection[tuple[str, int, int]] = (),
+        sections: Collection[tuple[str, int, int]],
     ) -> AssertionRecord:
         """One record over a catalog something else built, with the gate run on it.
 
@@ -3260,12 +3261,10 @@ def _resolve(
 
 
 def _sections_of(calls: Sequence[AssertCall] | None) -> list[tuple[str, int, int]]:
-    """The label and the offsets of the section of each call that has one."""
-    return [
-        (call.label, call.start, call.end)
-        for call in calls or ()
-        if call.label is not None
-    ]
+    """The label and the offsets of the section of each call that has one,
+    by :func:`~katra.sections.plan_sections`."""
+    texts = [call.model_dump() for call in calls or () if call.label is not None]
+    return plan_sections({"texts": texts})
 
 
 def _call_of_rows(calls: Sequence[AssertCall], rows: int) -> list[int]:
