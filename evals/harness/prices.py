@@ -47,12 +47,13 @@ a floor, and this module says so rather than pretending otherwise.
 
 from __future__ import annotations
 
+import os
 from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Any
 
 from katra.report import TokenUsage
-from katra.vendors import vendor_for_route
+from katra.vendors import VERTEX_LOCATION_VAR, vendor_for_route
 
 
 @dataclass(frozen=True)
@@ -278,20 +279,58 @@ def unit_prices(model: str) -> UnitPrices | None:
         return None
     input_rate = entry.get("input_cost_per_token")
     output_rate = entry.get("output_cost_per_token")
-    if input_rate is None or output_rate is None:
+    uplift = _location_uplift(entry)
+    if input_rate is None or output_rate is None or uplift is None:
         return None
     return UnitPrices(
         model=model,
-        input_per_token=float(input_rate),
-        output_per_token=float(output_rate),
+        input_per_token=float(input_rate) * uplift,
+        output_per_token=float(output_rate) * uplift,
         cache_read_per_token=(
             None
             if (cached := entry.get("cache_read_input_token_cost")) is None
-            else float(cached)
+            else float(cached) * uplift
         ),
         cache_write_per_token=(
             None
             if (written := entry.get("cache_creation_input_token_cost")) is None
-            else float(written)
+            else float(written) * uplift
         ),
     )
+
+
+def _location_uplift(entry: dict[str, Any]) -> float | None:
+    """The factor on every rate of ``entry`` at the Vertex location of this run.
+
+    This function is the one reader of the map's location premium.
+
+    The map states the rate of the Vertex AI ``global`` endpoint, and Google
+    charges each other location a flat premium on all token types. The entry
+    states that premium as ``regional_endpoint_uplift_multiplier``. Only keys
+    with the Vertex prefix carry it, so only a Vertex route reaches it; a test
+    in ``tests/test_evals_baseline.py`` holds that fact of the pinned map.
+
+    The rule for each shape of the entry:
+
+    - No multiplier, or a ``None`` value: the map states no premium, so 1.0.
+    - A number above zero: the premium, applied as the location says below.
+    - Any other value: ``None``, and the route is unpriced.
+
+    The rule for each shape of ``KATRA_VERTEX_LOCATION``, read as the run
+    reads it, from the process environment and stripped:
+
+    - ``global``: 1.0.
+    - A multi-region such as ``us`` or ``eu``, or a region such as
+      ``us-central1``: the multiplier.
+    - Absent or empty: the multiplier. A run cannot start without the
+      location, so this is an estimate made away from the run's environment,
+      and the dearer rate over-states rather than under-states.
+    """
+    multiplier = entry.get("regional_endpoint_uplift_multiplier")
+    if multiplier is None:
+        multiplier = 1.0
+    is_number = isinstance(multiplier, int | float) and not isinstance(multiplier, bool)
+    if not is_number or multiplier <= 0:
+        return None
+    at_global = os.environ.get(VERTEX_LOCATION_VAR, "").strip() == "global"
+    return 1.0 if at_global else float(multiplier)

@@ -35,7 +35,7 @@ from evals.harness.bundle import FINISHED_KINDS, case_file, reports_dir
 from evals.harness.prices import UnitPrices
 from evals.harness.submit import BASE_REF
 from katra.report import TokenUsage
-from katra.vendors import VENDORS, vendor_for
+from katra.vendors import VENDORS, VERTEX_LOCATION_VAR, vendor_for
 from tests.eval_factories import SWEEP_COMMIT, sweep_document
 
 #: A corpus case, because ``case_file`` refuses a case ID outside the corpus.
@@ -622,6 +622,94 @@ class TestAGatewayRouteCarriesNoUnitPrice:
         assert not prices._routes_to_many_providers("gemini-2.5-pro")
         assert not prices._routes_to_many_providers("deepseek/deepseek-v4-pro")
         assert prices.unit_prices("gemini-2.5-pro") is not None
+
+
+class TestTheVertexLocationPricesTheCall:
+    """A non-global Vertex location costs the map's regional multiplier.
+
+    These drive the real pinned map: ``vertex_ai/gemini-3.8-flash`` states
+    the global rate and a multiplier of 1.1.
+    """
+
+    ROUTE = "vertex_ai/gemini-3.8-flash"
+    GLOBAL_RATES = (7.5e-07, 3.75e-06, 7.5e-08)
+
+    @staticmethod
+    def rates(priced: UnitPrices | None) -> tuple[float, float, float | None]:
+        assert priced is not None
+        return (
+            priced.input_per_token,
+            priced.output_per_token,
+            priced.cache_read_per_token,
+        )
+
+    def test_the_global_location_prices_at_the_stated_rate(self, monkeypatch):
+        monkeypatch.setenv(VERTEX_LOCATION_VAR, "global")
+        assert self.rates(prices.unit_prices(self.ROUTE)) == self.GLOBAL_RATES
+
+    @pytest.mark.parametrize("location", ["us", "eu", "us-central1"])
+    def test_a_non_global_location_prices_at_the_uplift(self, monkeypatch, location):
+        monkeypatch.setenv(VERTEX_LOCATION_VAR, location)
+        assert self.rates(prices.unit_prices(self.ROUTE)) == pytest.approx(
+            tuple(rate * 1.1 for rate in self.GLOBAL_RATES)
+        )
+
+    @pytest.mark.parametrize("location", [None, "", "  "])
+    def test_an_absent_location_prices_at_the_uplift(self, monkeypatch, location):
+        """The figure goes up, never down, when the location is unknown."""
+        if location is None:
+            monkeypatch.delenv(VERTEX_LOCATION_VAR, raising=False)
+        else:
+            monkeypatch.setenv(VERTEX_LOCATION_VAR, location)
+        assert self.rates(prices.unit_prices(self.ROUTE)) == pytest.approx(
+            tuple(rate * 1.1 for rate in self.GLOBAL_RATES)
+        )
+
+    def test_an_entry_with_no_multiplier_prices_at_the_stated_rate(self, monkeypatch):
+        monkeypatch.setenv(VERTEX_LOCATION_VAR, "us")
+        from litellm import model_cost
+
+        stated = model_cost["gemini-2.5-pro"]
+        priced = prices.unit_prices("vertex_ai/gemini-2.5-pro")
+        assert priced is not None
+        assert priced.input_per_token == stated["input_cost_per_token"]
+
+    def test_a_route_with_no_entry_is_unpriced(self, monkeypatch):
+        monkeypatch.setenv(VERTEX_LOCATION_VAR, "us")
+        assert prices.unit_prices("vertex_ai/no-such-model") is None
+
+    @pytest.mark.parametrize("multiplier", ["1.1", True, 0])
+    def test_a_multiplier_that_is_not_a_number_is_unpriced(
+        self, monkeypatch, multiplier
+    ):
+        """Half a price is not a price, and a rate with a broken uplift is half."""
+        from litellm import model_cost
+
+        monkeypatch.setenv(VERTEX_LOCATION_VAR, "us")
+        entry = {
+            "input_cost_per_token": 1e-06,
+            "output_cost_per_token": 2e-06,
+            "regional_endpoint_uplift_multiplier": multiplier,
+        }
+        monkeypatch.setitem(model_cost, "vertex_ai/broken-uplift", entry)
+        assert prices.unit_prices("vertex_ai/broken-uplift") is None
+
+    def test_only_a_vertex_route_reaches_an_entry_with_a_multiplier(self):
+        """The Vertex location prices an entry only the Vertex row reaches.
+
+        The bare-name fallback strips the prefix, so a bare key with the field
+        would let another vendor's route read the Vertex location.
+        """
+        from litellm import model_cost
+
+        carriers = [
+            key
+            for key, entry in model_cost.items()
+            if isinstance(entry, dict)
+            and "regional_endpoint_uplift_multiplier" in entry
+        ]
+        assert carriers
+        assert all(key.startswith(VENDORS["vertex"].prefix) for key in carriers)
 
 
 class TestAssembleAndVerify:
