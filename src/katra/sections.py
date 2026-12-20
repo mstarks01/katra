@@ -70,11 +70,14 @@ __all__ = [
     "SECTION_BYTES",
     "ExtractPlan",
     "Section",
+    "assert_calls",
     "extract_calls",
     "extract_plan",
     "plan_state",
+    "reserved_assert_calls",
     "reserved_calls",
     "sections_of",
+    "speaker_at",
     "text_bytes",
 ]
 
@@ -133,9 +136,13 @@ _STAMP = r"\[?\d{1,2}:\d{2}(?::\d{2})?(?:[.,]\d{1,3})?\]?[ \t]+"
 #: line break before a cue line of WebVTT (``00:00:01.000 --> ...``). A
 #: transcript is cut only there.
 _CUE = r"\d{1,2}:\d{2}(?::\d{2})?[.,]\d{3}[ \t]+-->"
-_TURN_BREAK = re.compile(rf"\n(?=(?:{_STAMP})?[^\s:\[\d][^\n:]{{0,59}}:[ \t]|{_CUE})")
+#: The name of a speaker at the start of a turn: at most 60 characters.
+_NAME = r"[^\s:\[\d][^\n:]{0,59}"
+_TURN_BREAK = re.compile(rf"\n(?=(?:{_STAMP})?{_NAME}:[ \t]|{_CUE})")
 #: A WebVTT cue line, whose turn starts at the cue and not at the line after.
 _CUE_LINE = re.compile(_CUE)
+#: The speaker at the start of a turn's line, after an optional time stamp.
+_SPEAKER = re.compile(rf"(?:{_STAMP})?({_NAME}):[ \t]")
 _SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
 _WHITE_SPACE = re.compile(r"\s+")
 
@@ -147,6 +154,27 @@ _SEPARATORS = (_BLANK_LINES, _LINE_BREAK, _SENTENCE_END, _WHITE_SPACE)
 _TRANSCRIPT_SEPARATORS = (_BLANK_LINES, _TURN_BREAK, _SENTENCE_END, _WHITE_SPACE)
 
 Span = tuple[int, int]
+
+
+def reserved_assert_calls(sections: int, drawn: bool) -> int:
+    """The calls of ``assert`` for a job of ``sections`` text calls, with
+    diagrams that code models where ``drawn``: one for each section and one
+    for the diagrams, or one call for a job with no section (step c of #2804).
+
+    The admission reserves them (:func:`~katra.prompt_bounds.check_sections`),
+    and :func:`assert_calls` gives the widest job through this function.
+    """
+    if not sections:
+        return 1
+    return sections + int(drawn)
+
+
+def assert_calls(extraction_format: str | None) -> int:
+    """The most calls of ``assert`` in the widest job on the transport
+    ``extraction_format``: 60 sections and the diagrams (61), or one call."""
+    if not extracts_in_batches(extraction_format):
+        return 1
+    return reserved_assert_calls(MAX_EXTRACT_SECTIONS, drawn=True)
 
 
 def extract_calls(extraction_format: str | None) -> int:
@@ -291,7 +319,11 @@ def plan_state(
     if plan is None:
         return None
     texts = [
-        {"label": section.source.label, "input": section.rendered(readings)}
+        {
+            "label": section.source.label,
+            "kind": section.source.kind,
+            "input": section.rendered(readings),
+        }
         for section in plan.sections
     ]
     drawn = [source for source in sources if source.label in plan.drawn]
@@ -411,6 +443,24 @@ def _split(
         yield from _stripped(text, at, match.start())
         at = match.end()
     yield from _stripped(text, at, end)
+
+
+def speaker_at(text: str, position: int) -> str:
+    """The speaker of the transcript turn that holds ``position`` in
+    ``text``, or ``""`` where the turn names none: the name at the start of
+    the turn, after a time stamp, or on the line after a WebVTT cue. Turns
+    start where :data:`_TURN_BREAK` cuts a transcript, so the two read one
+    rule."""
+    start = 0
+    for match in _TURN_BREAK.finditer(text):
+        if match.start() >= position:
+            break
+        start = match.start() + 1
+    line_end = text.find("\n", start)
+    if _CUE_LINE.match(text, start) is not None and line_end != -1:
+        start = line_end + 1
+    named = _SPEAKER.match(text, start)
+    return named.group(1).strip() if named else ""
 
 
 def _after_cue(text: str, position: int) -> bool:

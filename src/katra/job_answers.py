@@ -69,7 +69,7 @@ from katra.errors import ConfigError, refusal_text
 from katra.execution import measured_input
 from katra.fact_answers import FactAnswer, fact_label
 from katra.fact_writes import LineageConflict
-from katra.graph import EXTRACT_NODE, Entry
+from katra.graph import ASSERT_NODE, EXTRACT_NODE, Entry
 from katra.job_controls import (
     CONTROL_GONE,
     FACT_MEANINGS,
@@ -1377,13 +1377,17 @@ class JobAnswers:
         except DiagramReaderMissing as exc:
             logger.error("cannot read a diagram of job %s: %s", record.id, exc)
             raise RunnerUnavailable() from None
-        # The calls of ``extract`` that this job makes, not the widest job's.
-        bounds = runner.prompt_bounds.with_calls(EXTRACT_NODE, measured.extract_calls)
+        # The calls of ``extract`` and ``assert`` that this job makes, not
+        # the widest job's.
+        bounds = runner.prompt_bounds.with_calls(
+            EXTRACT_NODE, measured.extract_calls
+        ).with_calls(ASSERT_NODE, measured.assert_calls)
         return budgets.estimate(
             measured.input_bytes,
             record.whole_frameworks(),
             bounds.instruction_bytes() + measured.batch_bytes,
             bounds.calls_of(EXTRACT_NODE),
+            measured.assert_calls,
         )
 
     async def _fail_unstarted(self, job_id: str) -> None:

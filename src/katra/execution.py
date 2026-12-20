@@ -64,6 +64,7 @@ from katra.identity import build_identity, execution_fingerprint
 from katra.ladder import SchemaPath, SchemaRefusal
 from katra.prompt_bounds import (
     PromptBounds,
+    assert_calls_of,
     check_diagram_size,
     check_sections,
     check_text_bytes,
@@ -311,11 +312,13 @@ class MeasuredInput(NamedTuple):
     that every call reads, ``batch_bytes``, the rows that the batch calls of
     ``extract`` send beside them on a diagram job, each batch once, and
     ``extract_calls``, the most calls of ``extract`` for this job
-    (:func:`~katra.prompt_bounds.check_sections`)."""
+    (:func:`~katra.prompt_bounds.check_sections`), and ``assert_calls``, the
+    most calls of ``assert`` (:func:`~katra.prompt_bounds.assert_calls_of`)."""
 
     input_bytes: int
     batch_bytes: int
     extract_calls: int = 1
+    assert_calls: int = 1
 
 
 async def measured_input(
@@ -353,8 +356,10 @@ async def measured_input(
     plan = seed[STATE_EXTRACT_PLAN]
     bounds.check(sources, readings, input_bytes, limits=limits)
     batch_bytes = check_diagram_size(sources, readings, input_bytes, bounds, plan)
-    calls = check_sections(plan) if bounds.batches_extract() else 1
-    return MeasuredInput(input_bytes, batch_bytes, calls)
+    batched = bounds.batches_extract()
+    calls = check_sections(plan) if batched else 1
+    asserts = assert_calls_of(plan) if batched else 1
+    return MeasuredInput(input_bytes, batch_bytes, calls, asserts)
 
 
 def source_texts(sources: Sequence[Source]) -> dict[str, str]:

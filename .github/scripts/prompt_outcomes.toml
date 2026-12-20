@@ -144,6 +144,13 @@ schema refuses the whole object, and the job ends with no repair."""
 modules = ["src/katra/graph.py", "src/katra/compact.py"]
 check = "an_omitted_compact_attribute_ends_the_job_with_no_repair"
 
+[[outcome]]
+prompt = "prompts/assert-section.md"
+sentence = """The System Model above holds the elements that this part names, all
+zones, and the flows between those elements."""
+modules = ["src/katra/graph.py", "src/katra/merge.py"]
+check = "a_part_reads_its_elements_all_zones_and_the_flows_between_them"
+
 # --- Lane output -------------------------------------------------------------
 
 [[outcome]]

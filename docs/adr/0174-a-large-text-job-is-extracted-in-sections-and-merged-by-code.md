@@ -2,8 +2,8 @@
 
 - **Status**: accepted
 - **Date**: 2026-12-20
-- **Effort**: [#2804](https://github.com/mstarks01/katra/issues/2804) step
-  (b2), under the rulings of 2026-12-19 and 2026-12-20
+- **Effort**: [#2804](https://github.com/mstarks01/katra/issues/2804) steps
+  (b2) and (c), under the rulings of 2026-12-19 and 2026-12-20
 - **Amends**: [ADR 0001](0001-sources-replace-description.md) and
   [ADR 0173](0173-code-builds-the-model-of-a-job-whose-sources-are-diagrams.md)
 
@@ -99,13 +99,39 @@ final index (`kept_excerpt_repairs`, the one reader). Another boundary that
 the repair adds meets the gate as any boundary does. A model's answer that
 holds one of those keys is refused.
 
+**The assertion pass reads the same parts** (`katra.graph.assert_callback`).
+On the `full` transport, a job with a plan of text calls makes one `assert`
+call for each text call, and one more call that reads the diagrams of the
+plan alone. A job of one call, and a job of diagrams alone, keep one call.
+Each call reads its own part, and a System Model of the elements that its
+part names, all zones, and the flows between those elements
+(`section_model`). The merge gives those elements: the members and the
+resolved stubs of each unit (`Assembly.elements_by_unit`). The resolver still
+checks each ID against the whole model. The prompt of each call is
+`assert.md` with the delta `assert-section.md`.
+
+**Code joins the proposals of the parts** (`joined_assertion_proposals`), in
+the order of the parts. A part whose proposal holds more than
+`MAX_ASSERTIONS` (500) rows loses its rows, with a `part-over-cap` issue that
+names the part. Where one speaker of one transcript states a row in a later
+part on the same subject, predicate and scope, the later row stands, and the
+earlier row goes with a `superseded-by-speaker` issue. The rule is
+`katra.merge.same_voice`, which the merge reads for an attribute. Code does
+not decide that one value refines another: both rows stand, and the resolver
+records the disagreement. After the rows of one identity merge, a catalog
+holds at most `MAX_JOB_ASSERTIONS` (2,000) extracted rows and `MAX_SUBJECTS`
+subjects. Above that, code keeps the rows of the earliest parts and writes one
+`catalog-cut` issue. No cut empties the catalog of a job. The three issues
+refuse no row of the catalog.
+
 **The admission counts the calls of the job.** A job reserves its diagram
 batches, its sections, one join call for a job with text, and
 min(6, sections) re-asks (`katra.sections.reserved_calls`, the one reader).
-Each reserved call counts the section instruction again. The join and the
+Each reserved call counts the section instruction again. A job also reserves
+its `assert` calls (`katra.sections.reserved_assert_calls`). The join and the
 re-asks are skipped where they are not needed, so the count is an upper
-bound. The widest bound, 22 + 60 + 1 + 6 = 89 calls, sets the retry capacity
-of the process.
+bound. The widest bound of the two nodes, 89 calls of `extract` and 61 calls
+of `assert`, is 150 calls, and it sets the retry capacity of the process.
 
 ## Consequences
 
@@ -115,6 +141,8 @@ of the process.
   the whole text.
 - A `compact-v4` deployment keeps one call for each job, so its output still
   grows with the text.
+- The output of one `assert` call no longer grows with the text.
+- A diagram that alone fills the output of one call is not split.
 - The effect on report quality is not measured. It needs paid runs.
 
 ## Considered options

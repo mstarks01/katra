@@ -75,12 +75,12 @@ from katra.report import (
     NodeRun,
 )
 
-# Calls a job makes whatever it selects, beside its extraction: the repair
-# that may follow the extraction, and the assertion pass. Each is counted
-# whether or not it runs, because a bound has to hold for the job that needs
-# it. The extraction's own calls depend on the transport (ADR 0173), so each
-# caller gives them.
-_REPAIR_AND_ASSERT_CALLS = 2
+# Calls a job makes whatever it selects, beside its extraction and its
+# assertion pass: the repair that may follow the extraction, counted whether
+# or not it runs, because a bound has to hold for the job that needs it. The
+# calls of the extraction and of the assertion pass depend on the transport
+# and the job (ADRs 0173 and 0174), so each caller gives them.
+_REPAIR_CALLS = 1
 
 # Calls one framework adds beyond its lanes: its critic and the bounded re-ask,
 # each one call for each batch of drafts, at most MAX_CRITIC_BATCHES each.
@@ -91,9 +91,11 @@ _PER_FRAMEWORK_REVIEW_CALLS = 2 * MAX_CRITIC_BATCHES
 _READER_CALLS = 1
 
 
-def llm_calls_for(frameworks: Sequence[FrameworkSelection], extract_calls: int) -> int:
+def llm_calls_for(
+    frameworks: Sequence[FrameworkSelection], extract_calls: int, assert_calls: int
+) -> int:
     """How many LLM calls a selection implies, at most, where ``extract`` makes
-    at most ``extract_calls`` calls.
+    at most ``extract_calls`` calls and ``assert`` at most ``assert_calls``.
 
     Derived from ``PACKAGES`` rather than written down, for the reason
     :func:`~katra.frameworks.widest_fan_out` exists: a lane count in
@@ -103,7 +105,8 @@ def llm_calls_for(frameworks: Sequence[FrameworkSelection], extract_calls: int) 
     reader = reads_capabilities(selection.name for selection in frameworks)
     return (
         extract_calls
-        + _REPAIR_AND_ASSERT_CALLS
+        + assert_calls
+        + _REPAIR_CALLS
         + (_READER_CALLS if reader else 0)
         + sum(_framework_calls(PACKAGES[selection.name]) for selection in frameworks)
     )
@@ -115,11 +118,14 @@ def _framework_calls(package: FrameworkPackage) -> int:
     return len(package.lanes) * lane_calls(package) + _PER_FRAMEWORK_REVIEW_CALLS
 
 
-def widest_llm_calls(extract_calls: int) -> int:
+def widest_llm_calls(extract_calls: int, assert_calls: int) -> int:
     """The LLM calls of a job that selects every framework in ``PACKAGES``,
-    where ``extract`` makes at most ``extract_calls`` calls."""
+    where ``extract`` makes at most ``extract_calls`` calls and ``assert`` at
+    most ``assert_calls``."""
     return llm_calls_for(
-        [FrameworkSelection(name=name) for name in PACKAGES], extract_calls
+        [FrameworkSelection(name=name) for name in PACKAGES],
+        extract_calls,
+        assert_calls,
     )
 
 
@@ -148,6 +154,7 @@ def estimate(
     frameworks: Sequence[FrameworkSelection],
     instruction_bytes: int,
     extract_calls: int,
+    assert_calls: int,
 ) -> int:
     """The tokens a submission reserves before anything is spent.
 
@@ -158,7 +165,8 @@ def estimate(
     every call the selection implies, plus the instructions, counted in
     tokens by :func:`tokens_of`. ``extract_calls`` is the most calls of
     ``extract`` on the deployment's transport, which its prompt bounds give
-    (:meth:`~katra.prompt_bounds.PromptBounds.calls_of`).
+    (:meth:`~katra.prompt_bounds.PromptBounds.calls_of`), and
+    ``assert_calls`` the most calls of ``assert`` for the job.
 
     A byte count is the base because a word count would read a 100 KiB
     base64 blob as two tokens. :data:`BYTES_PER_TOKEN` is below every prompt
@@ -172,7 +180,8 @@ def estimate(
     composed from ``PACKAGES`` and the prompt files as each node reads them.
     """
     return tokens_of(
-        input_bytes * llm_calls_for(frameworks, extract_calls) + instruction_bytes
+        input_bytes * llm_calls_for(frameworks, extract_calls, assert_calls)
+        + instruction_bytes
     )
 
 

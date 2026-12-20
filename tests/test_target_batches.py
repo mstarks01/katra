@@ -461,11 +461,11 @@ def test_the_reservation_counts_each_stride_lane_at_its_most_target_batches(
     """A STRIDE lane can make one call for each target batch of a model at the
     element limit, where a lane with no target batches makes one call."""
     stride = [FrameworkSelection(name="stride")]
-    batched = llm_calls_for(stride, 1)
+    batched = llm_calls_for(stride, 1, 1)
     unbatched = replace(STRIDE, target_batches=None)
     monkeypatch.setattr(budgets, "PACKAGES", {**PACKAGES, "stride": unbatched})
 
-    assert batched - llm_calls_for(stride, 1) == len(STRIDE.lanes) * (
+    assert batched - llm_calls_for(stride, 1, 1) == len(STRIDE.lanes) * (
         lane_calls(STRIDE) - 1
     )
 

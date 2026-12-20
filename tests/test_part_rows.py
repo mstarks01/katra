@@ -16,7 +16,7 @@ from katra import assertions
 from katra.assertions import (
     ABSENT,
     EXTRACTED,
-    MAX_ASSERTIONS,
+    MAX_JOB_ASSERTIONS,
     REGISTRY,
     UNKNOWN,
     Assertion,
@@ -594,7 +594,7 @@ class TestTheBound:
         )
         held = AssertionCatalog(
             subjects=[Subject(id=PROCESS, type="component", label="Web app")],
-            entries=[entry] * (MAX_ASSERTIONS + 1),
+            entries=[entry] * (MAX_JOB_ASSERTIONS + 1),
         )
         codes = {i.code for i in catalog_issues(held, model=model, sources={})}
         assert "too-many-assertions" not in codes
@@ -603,7 +603,7 @@ class TestTheBound:
                 "entries": [
                     entry.model_copy(update={"origin": "assertion-pass", "support": []})
                 ]
-                * (MAX_ASSERTIONS + 1)
+                * (MAX_JOB_ASSERTIONS + 1)
             }
         )
         codes = {i.code for i in catalog_issues(extracted, model=model, sources={})}

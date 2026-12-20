@@ -22,7 +22,7 @@ from katra.report import (
     Report,
     TokenUsage,
 )
-from katra.sections import extract_calls
+from katra.sections import assert_calls, extract_calls
 from katra.sources import Source, render_sources
 from tests.factories import sample_report
 from tests.test_job_store import new_record
@@ -44,6 +44,8 @@ def report_measuring(total: int) -> Report:
 
 #: The most ``extract`` calls on the ``full`` transport (ADRs 0173, 0174).
 FULL_CALLS = extract_calls(FULL_FORMAT)
+#: The most ``assert`` calls on the ``full`` transport (ADR 0174).
+ASSERT_CALLS = assert_calls(FULL_FORMAT)
 
 
 class TestTheEstimate:
@@ -58,7 +60,7 @@ class TestTheEstimate:
             + len(stride.lanes) * lane_calls(stride)
             + 2 * MAX_CRITIC_BATCHES
         )
-        assert llm_calls_for(one, FULL_CALLS) == expected
+        assert llm_calls_for(one, FULL_CALLS, 1) == expected
 
     def test_the_widest_job_counts_each_node_and_each_review_batch(self):
         """Held against the built graph, not a number: the count has one call
@@ -74,7 +76,7 @@ class TestTheEstimate:
         )
         batched = batched_nodes(True)
         assert set(batched) <= set(models)
-        assert widest_llm_calls(FULL_CALLS) == (
+        assert widest_llm_calls(FULL_CALLS, ASSERT_CALLS) == (
             len(models) - len(batched) + sum(node.calls for node in batched.values())
         )
 
@@ -92,11 +94,11 @@ class TestTheEstimate:
         assert (on_compact, on_full) == (1, FULL_CALLS)
         assert extract_calls(COMPACT_FORMAT) == on_compact
         assert extract_calls(FULL_FORMAT) == on_full
-        assert widest_llm_calls(on_full) - widest_llm_calls(on_compact) == (
+        assert widest_llm_calls(on_full, 1) - widest_llm_calls(on_compact, 1) == (
             FULL_CALLS - 1
         )
-        assert estimate(1_000, selection, 0, on_full) - estimate(
-            1_000, selection, 0, on_compact
+        assert estimate(1_000, selection, 0, on_full, 1) - estimate(
+            1_000, selection, 0, on_compact, 1
         ) == tokens_of(1_000 * (FULL_CALLS - 1))
 
     def test_naming_two_frameworks_costs_both(self):
@@ -105,14 +107,14 @@ class TestTheEstimate:
             FrameworkSelection(name="stride", options={}),
             FrameworkSelection(name="asvs", options={}),
         ]
-        assert llm_calls_for(both, FULL_CALLS) > llm_calls_for(one, FULL_CALLS)
+        assert llm_calls_for(both, FULL_CALLS, 1) > llm_calls_for(one, FULL_CALLS, 1)
 
     def test_a_longer_submission_reserves_more(self):
         selection = [FrameworkSelection(name="stride", options={})]
         small = render_sources([Source.description("one two three")])
         large = render_sources([Source.description(" ".join(["word"] * 500))])
-        assert estimate(len(large), selection, 0, FULL_CALLS) > estimate(
-            len(small), selection, 0, FULL_CALLS
+        assert estimate(len(large), selection, 0, FULL_CALLS, 1) > estimate(
+            len(small), selection, 0, FULL_CALLS, 1
         )
 
     def test_it_over_counts_rather_than_under(self):
@@ -120,21 +122,21 @@ class TestTheEstimate:
         # alternative is a gate that admits a job it cannot afford and finds out
         # at node nine.
         selection = [FrameworkSelection(name="stride", options={})]
-        assert estimate(1_000, selection, 0, FULL_CALLS) > 1_000
+        assert estimate(1_000, selection, 0, FULL_CALLS, 1) > 1_000
 
     def test_text_without_whitespace_reserves_by_its_size(self):
         # A tokenizer meters a whitespace-free blob near one token per byte, so
         # an estimate that counted words would admit it for almost nothing.
         selection = [FrameworkSelection(name="stride", options={})]
         dense = render_sources([Source.description("aZ9!@#" * 1666 + "aZ9!")])
-        assert estimate(len(dense.encode()), selection, 0, FULL_CALLS) >= tokens_of(
-            10_000 * llm_calls_for(selection, FULL_CALLS)
+        assert estimate(len(dense.encode()), selection, 0, FULL_CALLS, 1) >= tokens_of(
+            10_000 * llm_calls_for(selection, FULL_CALLS, 1)
         )
 
     def test_each_instruction_byte_is_reserved(self):
         selection = [FrameworkSelection(name="stride", options={})]
-        assert estimate(100, selection, 5_000, FULL_CALLS) == tokens_of(
-            100 * llm_calls_for(selection, FULL_CALLS) + 5_000
+        assert estimate(100, selection, 5_000, FULL_CALLS, 1) == tokens_of(
+            100 * llm_calls_for(selection, FULL_CALLS, 1) + 5_000
         )
 
 

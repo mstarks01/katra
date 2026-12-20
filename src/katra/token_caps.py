@@ -134,6 +134,9 @@ TOKEN_CAPS: dict[str, int] = {
     # call (ADR 0174).
     "prompts/extract-section": 300,
     "prompts/extract-join": 500,
+    # ``assert-section`` is the delta of one part of ``assert`` on a job in
+    # sections (ADR 0174).
+    "prompts/assert-section": 200,
     # ``repair`` carries the `duplicate-id` step (#1040). The repair pass is
     # the pass that sees that code, and "change nothing the issues do not
     # cite" would otherwise forbid the flows a rename carries.

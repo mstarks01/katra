@@ -135,8 +135,10 @@ from katra.assertions import (
     ANSWER_ISSUES,
     AssertionCatalog,
     AssertionRecord,
+    CatalogIssue,
     CatalogProposal,
     catalog_of,
+    joined_assertion_proposals,
 )
 from katra.basis import (
     UnbasedAttribute,
@@ -256,6 +258,7 @@ from katra.prompts import (
     CAPABILITY_TABLE_KEY,
     compose_analyze_prompt,
     compose_assert_prompt,
+    compose_assert_section_prompt,
     compose_capabilities_prompt,
     compose_extract_diagram_prompt,
     compose_extract_join_prompt,
@@ -289,6 +292,7 @@ from katra.skills import (
 )
 from katra.sources import render_fenced, text_digest
 from katra.system_model import (
+    ELEMENT_GROUPS,
     LIVE_CONTEXT,
     BoundaryCrossing,
     CodeRecordField,
@@ -897,6 +901,15 @@ STATE_EXTRACT_PLAN = "extract_plan"
 #: emission of the node holds the first citation of each element, because
 #: the schema of a model's answer holds one, so the first gate reads this key.
 STATE_MERGED_MODEL = "merged_model"
+#: The element IDs that each part of a merge names, its members and its
+#: resolved stubs: ``drawn`` for the diagrams that code models, and
+#: ``texts``, one list for each text call of the plan. The assertion pass of
+#: each part reads those elements (:func:`assert_callback`).
+STATE_SECTION_ELEMENTS = "section_elements"
+#: What the assertion pass of a job in sections adds to its proposal: the
+#: number of its calls, and the issues of the calls that code refused or the
+#: rows that code dropped (:func:`assert_callback`). ``prepare`` reads it.
+STATE_ASSERT_SECTIONS = "assert_sections"
 # What ``extract`` emitted, kept apart from the key it arrived in. ``repair``
 # writes its own emission over :data:`STATE_EXTRACTED_MODEL`, so after a
 # repair nothing else holds the first pass, and a driver that archives a run
@@ -1060,6 +1073,8 @@ SHARED_STRUCTURED_KEYS: frozenset[str] = frozenset(
         STATE_FIRST_PASS,
         STATE_EXTRACT_PLAN,
         STATE_MERGED_MODEL,
+        STATE_SECTION_ELEMENTS,
+        STATE_ASSERT_SECTIONS,
         STATE_ASSERTION_PROPOSAL,
         STATE_CAPABILITY_READING,
         STATE_ASSERTION_CATALOG,
@@ -2114,10 +2129,15 @@ def _resolve_assertions(state: SessionState, model: SystemModel) -> AssertionRec
                 f" {_SILENT_HINT}",
                 ASSERT_NODE,
             )
+        # A job in sections joined the proposals of its parts, and wrote
+        # what it did not join (:func:`assert_callback`).
+        parts = state.get(STATE_ASSERT_SECTIONS) or {"calls": 1, "issues": []}
         record = AssertionRecord.of(
             CatalogProposal.model_validate(proposed),
             model,
             sources,
+            calls=parts["calls"],
+            added=[CatalogIssue.model_validate(issue) for issue in parts["issues"]],
             readings={
                 label: reading
                 for label, reading in diagram_readings(
@@ -3334,6 +3354,11 @@ def extract_callback(
             ) from exc
         dumped = merged.model_dump(mode="json")
         state[STATE_MERGED_MODEL] = dumped
+        by_unit = assembly.elements_by_unit(merged)
+        state[STATE_SECTION_ELEMENTS] = {
+            "drawn": by_unit[0] if structures else [],
+            "texts": by_unit[1:] if structures else by_unit,
+        }
         return answer_of(json.dumps(emitted_model(dumped)), responses)
 
     return callback
@@ -3570,8 +3595,14 @@ def _assert_node(
     prompt_loader: MarkdownLoader,
     resolve_model: ModelResolver,
     resolve_sampling: SamplingResolver,
+    extraction_format: ExtractionFormat | None,
 ) -> LlmAgent:
-    """The assertion node: the sources and the model in, one flat list out."""
+    """The assertion node: the sources and the model in, one flat list out.
+
+    On the ``full`` transport the node also answers a job in sections in one
+    call for each part (:func:`assert_callback`, ADR 0174).
+    """
+    batched = diagram_model.extracts_in_batches(extraction_format)
     return _llm_node(
         name=ASSERT_NODE,
         tier_node=_SHARED_TIER_NODES[ASSERT_NODE],
@@ -3580,7 +3611,114 @@ def _assert_node(
         output_key=STATE_ASSERTION_PROPOSAL,
         resolve_model=resolve_model,
         resolve_sampling=resolve_sampling,
+        answer=(
+            assert_callback(compose_assert_section_prompt(prompt_loader))
+            if batched
+            else None
+        ),
     )
+
+
+def assert_callback(template: str) -> Callable[..., Any]:
+    """The model callback of ``assert`` on the ``full`` transport.
+
+    A job that the merge of ``extract`` did not build
+    (:data:`STATE_SECTION_ELEMENTS` is absent), and a job of diagrams alone,
+    get no answer here, and ADK sends their one call. Each other job makes one
+    call for each text call of its plan, and one more for the diagrams that
+    code models, each in a place of its job. Each call reads its own part of
+    the sources, and the elements that its part names, all zones and the flows
+    between those elements (:func:`section_model`).
+
+    Code joins the proposals in the order of the parts:
+
+    * a call whose proposal holds more than
+      :data:`~katra.assertions.MAX_ASSERTIONS` rows loses its rows, with one
+      issue that names the part;
+    * where one speaker of one Source states a row and a later part states it
+      again on the same subject, predicate and scope, the later row stands
+      and the earlier one goes, with an issue
+      (:func:`~katra.merge.same_voice`).
+
+    The node answers the joined proposal, metered as every call, and writes
+    the number of calls and the issues to :data:`STATE_ASSERT_SECTIONS` for
+    ``prepare``. A call whose answer holds no text makes the node answer with
+    no text.
+    """
+    remember = remember_stable_prefix(stable_prefix(template))
+
+    async def callback(callback_context: Any, llm_request: Any) -> LlmResponse | None:
+        state = callback_context.state
+        plan = state.get(STATE_EXTRACT_PLAN)
+        named = state.get(STATE_SECTION_ELEMENTS)
+        if plan is None or named is None or not plan["texts"]:
+            return None
+        valid_model = state.get(STATE_VALID_MODEL)
+        texts = seeded_source_texts(state.get(STATE_SOURCE_TEXTS))
+        parts = [
+            (unit["label"], unit["kind"], unit["input"], ids)
+            for unit, ids in zip(plan["texts"], named["texts"], strict=True)
+        ]
+        if plan["drawn"]:
+            parts.append((None, "diagram", plan["drawn_input"], named["drawn"]))
+        remember(callback_context, llm_request)
+        requests = [
+            BatchRequest(
+                {
+                    STATE_INPUT_TEXT: rendered,
+                    STATE_SYSTEM_MODEL: render_model(section_model(valid_model, ids)),
+                },
+                {"part": n, "of": len(parts)},
+            )
+            for n, (_, _, rendered, ids) in enumerate(parts, start=1)
+        ]
+        answers, responses = await batch_answers(
+            callback_context,
+            llm_request,
+            template,
+            requests,
+            answer_reader(CatalogProposal),
+            job_places(callback_context),
+        )
+        if (silent := silent_answer(responses)) is not None:
+            return silent
+        joined, issues = joined_assertion_proposals(
+            [
+                (label, kind, CatalogProposal.model_validate(answer))
+                for (label, kind, _, _), (answer,) in zip(parts, answers, strict=True)
+            ],
+            texts,
+        )
+        state[STATE_ASSERT_SECTIONS] = {
+            "calls": len(parts),
+            "issues": [issue.model_dump(mode="json") for issue in issues],
+        }
+        return answer_of(joined.model_dump_json(), responses)
+
+    return callback
+
+
+def section_model(valid_model: Mapping[str, Any], ids: Sequence[str]) -> dict[str, Any]:
+    """The part of ``valid_model`` that the assertion call of one part reads:
+    the elements of ``ids``, all zones, the flows between those elements,
+    and the assumptions on what it holds (ruling 1 of step c of #2804). The
+    resolver still checks each ID against the whole model."""
+    held = set(ids)
+    zones = [b["id"] for b in valid_model.get("trust_boundaries", [])]
+    named = held | set(zones)
+    view = dict(valid_model)
+    for group in ("external_entities", "processes", "data_stores"):
+        view[group] = [e for e in valid_model.get(group, []) if e["id"] in held]
+    view["data_flows"] = [
+        flow
+        for flow in valid_model.get("data_flows", [])
+        if flow["id"] in held or {flow["source"], flow["destination"]} <= held
+    ]
+    kept = {e["id"] for group in ELEMENT_GROUPS for e in view.get(group, [])} | named
+    view["assumptions"] = [
+        a for a in valid_model.get("assumptions", []) if a["element_id"] in kept
+    ]
+    return view
 
 
 def _capabilities_node(
@@ -4111,7 +4249,9 @@ def build_pipeline(
     if entry == ENTRY_ASSERT_ONLY:
         assert_keys = GraphKeys.of(frameworks)
         read = _node(_read_model_node_func(assert_keys), READ_MODEL_NODE)
-        catalog = _assert_node(prompt_loader, resolve_model, resolve_sampling)
+        catalog = _assert_node(
+            prompt_loader, resolve_model, resolve_sampling, extraction_format
+        )
         return pipeline(
             Workflow(name=PIPELINE_NAME, edges=[(START, read, catalog)]), [catalog]
         )
@@ -4173,7 +4313,9 @@ def build_pipeline(
         passes.append((reader, [reader, stated]))
     if assertions:
         read = _node(_read_model_node_func(keys), READ_MODEL_NODE)
-        assert_node = _assert_node(prompt_loader, resolve_model, resolve_sampling)
+        assert_node = _assert_node(
+            prompt_loader, resolve_model, resolve_sampling, extraction_format
+        )
         assertion_nodes.append(assert_node)
         passes.append((read, [read, assert_node]))
     chain = [node for _, nodes in passes for node in nodes]
@@ -4382,7 +4524,9 @@ def batched_nodes(extracts_in_batches: bool) -> dict[str, BatchedNode]:
             EXTRACT_NODE: BatchedNode(
                 diagram_model.DIAGRAM_BATCH_PARTS,
                 sections.extract_calls(FULL_FORMAT),
-            )
+            ),
+            # One part for each call: a section, or the diagrams.
+            ASSERT_NODE: BatchedNode(1, sections.assert_calls(FULL_FORMAT)),
         }
         if extracts_in_batches
         else {}
@@ -4441,19 +4585,22 @@ def batch_instructions(
     """The batch instructions of each node that has some beside its own, by
     node name and then by the call: ``extract`` on the ``full`` transport,
     whose diagram batches (ADR 0173), sections and join (ADR 0174) each send
-    their own. The digest hashes each, and the admission counts the longest
-    instruction of the node for each of its calls."""
-    if not diagram_model.extracts_in_batches(extraction_format) or (
-        EXTRACT_NODE not in {node.name for node in llm_nodes}
-    ):
+    their own, and ``assert``, whose parts each send theirs. The digest
+    hashes each, and the admission counts the longest instruction of the node
+    for each of its calls."""
+    names = {node.name for node in llm_nodes}
+    if not diagram_model.extracts_in_batches(extraction_format):
         return {}
-    return {
-        EXTRACT_NODE: {
+    held: dict[str, dict[str, str]] = {}
+    if EXTRACT_NODE in names:
+        held[EXTRACT_NODE] = {
             "diagram": compose_extract_diagram_prompt(prompt_loader),
             "section": compose_extract_section_prompt(prompt_loader),
             "join": compose_extract_join_prompt(prompt_loader),
         }
-    }
+    if ASSERT_NODE in names:
+        held[ASSERT_NODE] = {"part": compose_assert_section_prompt(prompt_loader)}
+    return held
 
 
 def instruction_digest(

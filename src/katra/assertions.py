@@ -63,7 +63,7 @@ from collections import defaultdict
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from types import MappingProxyType
-from typing import Literal, NamedTuple, Self, get_args
+from typing import Any, Literal, NamedTuple, Self, get_args
 
 from pydantic import (
     BaseModel,
@@ -93,10 +93,12 @@ from katra.grounding import (
     placements,
     verify_quote,
 )
+from katra.merge import Voice, same_voice
 from katra.mermaid import reading_nodes
 from katra.parsing import Sha256Hex, member, table_entry
 from katra.readings import TypedDfd
 from katra.references import canonical
+from katra.sections import speaker_at
 from katra.sources import (
     ANSWERS_LABEL,
     MAX_LABEL_CHARS,
@@ -136,6 +138,7 @@ __all__ = [
     "FACET_ANSWERS",
     "GATE_REFUSALS",
     "MAX_ASSERTIONS",
+    "MAX_JOB_ASSERTIONS",
     "MAX_PREMISES",
     "MAX_QUALIFIERS",
     "MAX_SPANS",
@@ -146,6 +149,7 @@ __all__ = [
     "REGISTRY",
     "REGISTRY_VERSION",
     "REJECTING",
+    "SECTION_ISSUES",
     "SETTLING_REASONS",
     "SPAN_REFUSALS",
     "UNIVERSAL_TERMS",
@@ -201,6 +205,7 @@ __all__ = [
     "graph_value",
     "held_open_attributes",
     "hidden_qualifications",
+    "joined_assertion_proposals",
     "missing_value",
     "offered",
     "parse_predicate",
@@ -502,12 +507,14 @@ def graph_subject_type(element_id: str) -> SubjectType | None:
 # own ``max_length`` would answer, a gate rule answers instead, so the message
 # names the count a writer can act on.
 
-#: The most assertions one catalog may hold. A model of 150 elements — the
-#: element cap — at three assertions each, with room for the principals and
+#: The most assertions that one call of the assertion pass may propose. A
+#: model of 150 elements — the element cap — at three assertions each, with room for the principals and
 #: credentials the graph has no node for. Awaiting evidence, like the element
 #: cap: what a real extraction emits is #926 Phase 3's measurement.
 #:
-#: It bounds model output, so a row an answer wrote does not count. The answer
+#: It bounds model output, so a row an answer wrote does not count. A job in
+#: sections makes several calls, and :data:`MAX_JOB_ASSERTIONS` bounds its
+#: catalog. The answer
 #: bounds hold those: a job holds at most ``MAX_HELD_FACTS`` answers, and one
 #: answer writes a row for each part of its kind, at most ``MAX_FACETS``, so
 #: 4000 rows. The gate read 3776 distinct answer rows in 0.25 s, and 1000 in
@@ -515,6 +522,12 @@ def graph_subject_type(element_id: str) -> SubjectType | None:
 #: and the largest pause asks 262 questions, so one cap over both would refuse
 #: a real job (#2054).
 MAX_ASSERTIONS = 500
+
+#: The most rows of a catalog that the extraction wrote, after the rows of
+#: one identity merge: the cap of a job in sections, whose parts each hold at
+#: most :data:`MAX_ASSERTIONS` (ADR 0174). A job above it keeps the rows of
+#: its earliest parts.
+MAX_JOB_ASSERTIONS = 2000
 
 #: The most subjects one catalog may hold: the element cap, plus this layer's
 #: own subjects at the same order again.
@@ -1361,6 +1374,14 @@ CatalogIssueCode = Literal[
     # row's own fact, which the row disputed; see
     # :func:`~katra.fact_writes.fact_rows`.
     "superseded-by-answer",
+    # Not a refused row of the catalog. The assertion pass of a job in
+    # sections (ADR 0174): one part's proposal held more than
+    # :data:`MAX_ASSERTIONS` rows and lost them; a later part of one speaker
+    # restated a row, and the earlier row went; and the job held more rows
+    # than :data:`MAX_JOB_ASSERTIONS`, and kept the rows of its earliest parts.
+    "part-over-cap",
+    "superseded-by-speaker",
+    "catalog-cut",
 ]
 
 
@@ -1371,8 +1392,14 @@ ANSWER_ISSUES: frozenset[CatalogIssueCode] = frozenset(
     {"unmatched-link", "unknown-link-element", "unmatched-answer"}
 )
 
-#: Every code that refuses a row or a whole catalog: every code but three and
-#: the answer issues.
+#: The issues of the assertion pass of a job in sections, which code writes
+#: before or after the resolver, about rows the catalog does not hold.
+SECTION_ISSUES: frozenset[CatalogIssueCode] = frozenset(
+    {"part-over-cap", "superseded-by-speaker", "catalog-cut"}
+)
+
+#: Every code that refuses a row or a whole catalog: every code but three,
+#: the section issues and the answer issues.
 #:
 #: :data:`CatalogIssueCode` holds what a report's ``assertions.issues`` can say.
 #: ``graph-contradiction`` is not a refusal: the row stands in the catalog, and
@@ -1389,6 +1416,7 @@ ANSWER_ISSUES: frozenset[CatalogIssueCode] = frozenset(
 GATE_REFUSALS: frozenset[CatalogIssueCode] = (
     frozenset(get_args(CatalogIssueCode))
     - {"graph-contradiction", "support-truncated", "superseded-by-answer"}
+    - SECTION_ISSUES
     - ANSWER_ISSUES
 )
 
@@ -1500,13 +1528,17 @@ class AssertionRecord(BaseModel):
         sources: Mapping[str, str],
         *,
         readings: Mapping[str, TypedDfd] = MappingProxyType({}),
+        calls: int = 1,
+        added: Sequence[CatalogIssue] = (),
     ) -> AssertionRecord:
         """The record that :meth:`resolved` builds and gates from one proposal.
 
         **What the node's proposal came to**, read through :meth:`resolved`,
         the one reader of it.
         """
-        record, _ = cls.resolved(proposal, model, sources, readings=readings)
+        record, _ = cls.resolved(
+            proposal, model, sources, readings=readings, calls=calls, added=added
+        )
         return record
 
     @classmethod
@@ -1517,9 +1549,16 @@ class AssertionRecord(BaseModel):
         sources: Mapping[str, str],
         *,
         readings: Mapping[str, TypedDfd] = MappingProxyType({}),
+        calls: int = 1,
+        added: Sequence[CatalogIssue] = (),
     ) -> tuple[AssertionRecord, dict[int, tuple[str, ...]]]:
         """The record of one proposal, resolved and gated, and each proposed
         row the record lost, by index, with its codes.
+
+        ``calls`` is the number of calls that wrote the proposal, each held
+        to :data:`MAX_ASSERTIONS` rows, and ``added`` is each issue that the
+        assertion pass of a job in sections wrote about rows it did not join
+        (:func:`joined_assertion_proposals`).
 
         The gate runs over the resolver's output rather than being assumed:
         the resolver's contract is that its catalog raises nothing, and here
@@ -1531,7 +1570,10 @@ class AssertionRecord(BaseModel):
         built it. A reader that keys a proposed row's fate on
         :attr:`CatalogIssue.row` sees neither, because neither carries a row.
         """
-        catalog, issues, identities = _resolve(proposal, model, sources, readings)
+        catalog, issues, identities = _resolve(
+            proposal, model, sources, readings, calls
+        )
+        issues = [*added, *issues]
         record = cls.over(
             catalog,
             model,
@@ -2496,11 +2538,11 @@ def catalog_issues(
             )
         ]
     extracted = sum(1 for entry in catalog.entries if not answered(entry))
-    if extracted > MAX_ASSERTIONS:
+    if extracted > MAX_JOB_ASSERTIONS:
         return [
             CatalogIssue(
                 code="too-many-assertions",
-                message=f"{extracted} assertions; the cap is {MAX_ASSERTIONS}",
+                message=f"{extracted} assertions; the cap is {MAX_JOB_ASSERTIONS}",
             )
         ]
     if len(catalog.subjects) > MAX_SUBJECTS:
@@ -2962,11 +3004,99 @@ class CatalogProposal(BaseModel):
     assertions: list[AssertionProposal] = Field(default_factory=list)
 
 
+#: One part of the assertion pass of a job in sections: the label of the
+#: Source of its section, or ``None`` for the diagrams, the kind of that
+#: Source, and its proposal.
+ProposedPart = tuple[str | None, str | None, CatalogProposal]
+
+
+def joined_assertion_proposals(
+    parts: Sequence[ProposedPart], texts: Mapping[str, str]
+) -> tuple[CatalogProposal, list[CatalogIssue]]:
+    """The proposals of the parts of a job in sections, joined in the order
+    of the parts, and the issues of what code did not join (ADR 0174).
+
+    * A part whose proposal holds more than :data:`MAX_ASSERTIONS` rows loses
+      its rows, with one ``part-over-cap`` issue that names the part. The
+      other parts keep theirs.
+    * Two rows on one subject, predicate and scope, from two parts, where one
+      speaker of one transcript states the later row: the later row stands,
+      and the earlier one goes with a ``superseded-by-speaker`` issue
+      (:func:`~katra.merge.same_voice`).
+
+    Code then resolves the joined rows as one proposal: rows of one identity
+    merge, and two rows that disagree are recorded, as for one call.
+    """
+    issues: list[CatalogIssue] = []
+    rows: list[tuple[AssertionProposal, Voice]] = []
+    for number, (label, kind, proposal) in enumerate(parts):
+        if len(proposal.assertions) > MAX_ASSERTIONS:
+            issues.append(
+                CatalogIssue(
+                    code="part-over-cap",
+                    message=f"the part {label or 'of the diagrams'!r} proposed"
+                    f" {len(proposal.assertions)} assertions; the cap of one part"
+                    f" is {MAX_ASSERTIONS}, so the part's rows are not read",
+                )
+            )
+            continue
+        rows += [
+            (row, _voice_of(row, number, label, kind, texts))
+            for row in proposal.assertions
+        ]
+    last: dict[tuple[Any, ...], int] = {}
+    dropped: set[int] = set()
+    for index, (row, voice) in enumerate(rows):
+        key = (
+            row.subject_type,
+            row.subject,
+            row.predicate,
+            tuple(q.model_dump_json() for q in row.scope),
+        )
+        held = last.get(key)
+        if held is not None:
+            before, said = rows[held]
+            if before.value != row.value and same_voice(said, voice):
+                dropped.add(held)
+                issues.append(
+                    CatalogIssue(
+                        code="superseded-by-speaker",
+                        message=f"{voice.speaker} restated {row.predicate} of"
+                        f" {row.subject!r} in a later section of {voice.label!r},"
+                        " and the later statement stands",
+                        subject=row.subject,
+                    )
+                )
+        last[key] = index
+    joined = [row for index, (row, _) in enumerate(rows) if index not in dropped]
+    return CatalogProposal(assertions=joined), issues
+
+
+def _voice_of(
+    row: AssertionProposal,
+    part: int,
+    label: str | None,
+    kind: str | None,
+    texts: Mapping[str, str],
+) -> Voice:
+    """Who states ``row`` where: its part, the speaker of the turn of its
+    first quote where the part is a section of a transcript and each quote
+    cites it, and the label."""
+    speaker = ""
+    labels = {quote.source_label for quote in row.quotes}
+    if kind == "transcript" and label is not None and labels == {label}:
+        position = texts.get(label, "").find(row.quotes[0].quote)
+        if position != -1:
+            speaker = speaker_at(texts[label], position)
+    return Voice(part, speaker, label or "")
+
+
 def _resolve(
     proposal: CatalogProposal,
     model: SystemModel,
     sources: Mapping[str, str],
     readings: Mapping[str, TypedDfd],
+    calls: int,
 ) -> tuple[AssertionCatalog, list[CatalogIssue], dict[int, str]]:
     """Build the catalog a proposal describes, and say what it cost.
 
@@ -2996,8 +3126,10 @@ def _resolve(
     distinct rows and never a count of issues.
 
     The count is checked first and returns alone, as the gate's is: this is
-    where :data:`MAX_ASSERTIONS` is enforced, because the schema cannot carry
-    it without costing a vendor.
+    where :data:`MAX_ASSERTIONS` is enforced for each of the ``calls`` that
+    wrote the proposal, because the schema cannot carry it without costing a
+    vendor. The rows that stand after the merge of one identity are then held
+    to :data:`MAX_JOB_ASSERTIONS` (:func:`_within_job_cap`).
 
     **A confirmed reading's zones are code's** (ADR 0162). ``readings`` maps
     the label of each ``diagram`` Source from a confirmed reading to its typed
@@ -3007,14 +3139,14 @@ def _resolve(
     reading places (:func:`_reading_rows`). A proposed row that states the
     same fact joins it, behind the reading's quote.
     """
-    if len(proposal.assertions) > MAX_ASSERTIONS:
+    if len(proposal.assertions) > MAX_ASSERTIONS * calls:
         return (
             AssertionCatalog(),
             [
                 CatalogIssue(
                     code="too-many-assertions",
                     message=f"{len(proposal.assertions)} assertions proposed;"
-                    f" the cap is {MAX_ASSERTIONS}",
+                    f" the cap is {MAX_ASSERTIONS} for each of {calls} calls",
                 )
             ],
             {},
@@ -3060,7 +3192,7 @@ def _resolve(
         held = kept.get(identity)
         kept[identity] = entry if held is None else _joined(entry, held)
 
-    entries, cut = _bounded(kept.values())
+    entries, cut = _bounded(_within_job_cap(list(kept.values()), issues))
     issues.extend(cut)
 
     # Through :func:`_catalog`, so how a subject table is derived from rows is
@@ -3125,6 +3257,33 @@ def _reading_rows(
             )
             rows.append((row, (component, zone)))
     return rows
+
+
+def _within_job_cap(
+    entries: list[Assertion], issues: list[CatalogIssue]
+) -> list[Assertion]:
+    """``entries``, in the order of the parts that proposed them, cut to the
+    rows of the earliest parts that fit :data:`MAX_JOB_ASSERTIONS` rows and
+    :data:`MAX_SUBJECTS` subjects, with one ``catalog-cut`` issue where code
+    cut. No cut empties the catalog (ruling 2 of step c of #2804)."""
+    kept: list[Assertion] = []
+    subjects: set[str] = set()
+    for entry in entries:
+        named = subjects | {entry.subject}
+        if len(kept) >= MAX_JOB_ASSERTIONS or len(named) > MAX_SUBJECTS:
+            issues.append(
+                CatalogIssue(
+                    code="catalog-cut",
+                    message=f"the parts proposed {len(entries)} rows on"
+                    f" {len({e.subject for e in entries})} subjects; the catalog"
+                    f" keeps the {len(kept)} rows of the earliest parts, within"
+                    f" {MAX_JOB_ASSERTIONS} rows and {MAX_SUBJECTS} subjects",
+                )
+            )
+            break
+        kept.append(entry)
+        subjects = named
+    return kept
 
 
 def _bounded(

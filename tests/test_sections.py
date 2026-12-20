@@ -10,7 +10,7 @@ import unicodedata
 import pytest
 from fastapi.testclient import TestClient
 
-from katra.compact import FULL_FORMAT
+from katra.compact import COMPACT_FORMAT, FULL_FORMAT
 from katra.diagrams import read_diagram
 from katra.engine import EngineInputError
 from katra.execution import measured_input, seed_state
@@ -21,9 +21,12 @@ from katra.sections import (
     MAX_SECTION_REASKS,
     MAX_TEXT_BYTES,
     SECTION_BYTES,
+    assert_calls,
     extract_calls,
     extract_plan,
+    reserved_assert_calls,
     sections_of,
+    speaker_at,
 )
 from katra.sources import ANSWERS_LABEL, Source, SourceLimits
 from tests import test_webapp
@@ -488,3 +491,32 @@ def test_plain_text_at_the_byte_bound_passes_both_checks():
     )
 
     assert measured.extract_calls == MAX_EXTRACT_SECTIONS + 1 + MAX_SECTION_REASKS
+
+
+def test_the_speaker_of_a_turn_is_the_name_at_its_start():
+    text = "Ana: We sign in.\n[00:01:02] Ben: We use tokens.\nThey expire.\n"
+
+    assert speaker_at(text, text.index("sign in")) == "Ana"
+    assert speaker_at(text, text.index("They expire")) == "Ben"
+    assert speaker_at("No speaker here.", 3) == ""
+
+
+def test_the_speaker_of_a_cue_is_on_the_line_after_the_cue():
+    text = "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nAna: We sign in.\n"
+
+    assert speaker_at(text, text.index("sign in")) == "Ana"
+
+
+def test_assert_makes_one_call_for_each_section_and_one_for_the_diagrams():
+    """Ruling 3 of step c: a job of diagrams alone, or of one text call with
+    no section, keeps its one call."""
+    assert reserved_assert_calls(0, drawn=True) == 1
+    assert reserved_assert_calls(4, drawn=False) == 4
+    assert reserved_assert_calls(4, drawn=True) == 5
+    assert assert_calls(FULL_FORMAT) == MAX_EXTRACT_SECTIONS + 1
+    assert assert_calls(COMPACT_FORMAT) == 1
+
+
+def test_the_widest_job_makes_150_calls_of_extract_and_assert():
+    """The widest bound of the two nodes, which sets the retry capacity."""
+    assert extract_calls(FULL_FORMAT) + assert_calls(FULL_FORMAT) == 150

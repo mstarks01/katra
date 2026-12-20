@@ -69,6 +69,9 @@ EXTRACT_DIAGRAM_PROMPT_NAME = "extract-diagram"
 EXTRACT_SECTION_PROMPT_NAME = "extract-section"
 #: The instruction of the join call of ``extract`` on such a job.
 EXTRACT_JOIN_PROMPT_NAME = "extract-join"
+#: The delta of one part of ``assert`` on a job in sections (ADR 0174),
+#: appended after ``assert.md`` and its predicate table.
+ASSERT_SECTION_PROMPT_NAME = "assert-section"
 REPAIR_PROMPT_NAME = "repair"
 ASSERT_PROMPT_NAME = "assert"
 CAPABILITIES_PROMPT_NAME = "capabilities"
@@ -91,6 +94,7 @@ PROMPT_BODY_NAMES: tuple[str, ...] = (
 PROMPT_DELTA_NAMES: tuple[str, ...] = (
     EXTRACT_COMPACT_PROMPT_NAME,
     EXTRACT_SECTION_PROMPT_NAME,
+    ASSERT_SECTION_PROMPT_NAME,
 )
 
 #: What each extraction transport appends to ``extract.md``, in order. A table
@@ -254,6 +258,19 @@ def compose_assert_prompt(loader: MarkdownLoader) -> str:
     """
     parts = [loader.load(ASSERT_PROMPT_NAME), render_predicates("catalog")]
     return "\n\n".join(part.strip() for part in parts) + "\n"
+
+
+def compose_assert_section_prompt(loader: MarkdownLoader) -> str:
+    """The instruction of one part of ``assert`` on a job in sections: the
+    assertion prompt, then the delta of parts (ADR 0174). The body goes
+    first, so the cacheable prefix is the one that the one call of a small
+    job sends."""
+    return (
+        compose_assert_prompt(loader)
+        + "\n"
+        + loader.load(ASSERT_SECTION_PROMPT_NAME).strip()
+        + "\n"
+    )
 
 
 #: The state key the job's capability table is rendered into, and that the

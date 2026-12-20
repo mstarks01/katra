@@ -25,6 +25,7 @@ from katra.assertions import (
     GATE_REFUSALS,
     GRAPH_BOUND,
     MAX_ASSERTIONS,
+    MAX_JOB_ASSERTIONS,
     MAX_SPANS,
     MAX_SUBJECTS,
     PROJECTION_EFFECT,
@@ -63,6 +64,7 @@ from katra.assertions import (
     disputed,
     graph_value,
     identity_parts,
+    joined_assertion_proposals,
     offered,
     project,
     projected_attribute,
@@ -602,7 +604,9 @@ REFUSALS: dict[str, tuple[str, AssertionCatalog, dict]] = {
     ),
     "too-many-assertions": (
         "a catalog too large to read cannot be fixed by fixing its rows",
-        catalog(over_the_cap(MAX_ASSERTIONS, lambda n: stated(value=f"mechanism {n}"))),
+        catalog(
+            over_the_cap(MAX_JOB_ASSERTIONS, lambda n: stated(value=f"mechanism {n}"))
+        ),
         {},
     ),
     "too-many-subjects": (
@@ -835,6 +839,9 @@ class TestWhatTheGateRefuses:
             "unknown-link-element",
             "unmatched-answer",
             "superseded-by-answer",
+            "part-over-cap",
+            "superseded-by-speaker",
+            "catalog-cut",
         }
 
     @pytest.mark.parametrize(
@@ -1777,6 +1784,106 @@ class TestResolvingAProposal:
 
         assert held.entries == []
         assert codes(issues) == ["too-many-assertions"]
+
+    def test_a_job_in_parts_keeps_the_earliest_rows_within_the_job_cap(self):
+        """No cut empties the catalog of a job in parts: above
+        ``MAX_JOB_ASSERTIONS`` merged rows, the earliest rows stand, with one
+        ``catalog-cut`` issue."""
+        rows = [
+            self.row(value=f"mechanism {index}")
+            for index in range(MAX_JOB_ASSERTIONS + 1)
+        ]
+        record = AssertionRecord.of(
+            CatalogProposal(assertions=rows), self.model(), SOURCES, calls=5
+        )
+
+        values = [entry.value for entry in record.catalog.entries]
+        assert len(values) == MAX_JOB_ASSERTIONS
+        assert values[0] == "mechanism 0"
+        assert f"mechanism {MAX_JOB_ASSERTIONS}" not in values
+        assert codes(record.issues) == ["catalog-cut"]
+
+    def test_a_job_in_parts_holds_each_call_to_the_cap_of_one_call(self):
+        rows = [
+            self.row(value=f"mechanism {index}")
+            for index in range(2 * MAX_ASSERTIONS + 1)
+        ]
+        record = AssertionRecord.of(
+            CatalogProposal(assertions=rows), self.model(), SOURCES, calls=2
+        )
+
+        assert record.catalog.entries == []
+        assert codes(record.issues) == ["too-many-assertions"]
+
+
+class TestJoiningTheParts:
+    """The proposals of the parts of a job in sections, joined by code
+    (ADR 0174)."""
+
+    TRANSCRIPT = (
+        "Ana: We sign in with email and password.\n"
+        "Ben: The team reviews the plan each week.\n"
+        "Ana: Correction, we sign in with single sign-on.\n"
+    )
+
+    def row(self, value, quote, label="Call"):
+        return AssertionProposal(
+            subject_type="interaction",
+            subject=FLOW,
+            predicate="authentication-mechanism",
+            value=value,
+            basis="stated",
+            quotes=[QuoteProposal(source_label=label, quote=quote)],
+        )
+
+    def joined(self, *parts, kind="transcript", text=TRANSCRIPT):
+        return joined_assertion_proposals(
+            [("Call", kind, CatalogProposal(assertions=list(rows))) for rows in parts],
+            {"Call": text},
+        )
+
+    def test_a_speaker_who_restates_a_row_in_a_later_part_corrects_it(self):
+        first = self.row("email and password", "sign in with email and password")
+        later = self.row("single sign-on", "we sign in with single sign-on")
+
+        joined, issues = self.joined([first], [later])
+
+        assert joined.assertions == [later]
+        assert codes(issues) == ["superseded-by-speaker"]
+
+    def test_two_speakers_disagree_and_both_rows_stand(self):
+        text = self.TRANSCRIPT.replace("Ana: Correction", "Ben: Correction")
+        first = self.row("email and password", "sign in with email and password")
+        later = self.row("single sign-on", "we sign in with single sign-on")
+
+        joined, issues = self.joined([first], [later], text=text)
+
+        assert joined.assertions == [first, later]
+        assert issues == []
+
+    def test_a_row_of_a_source_that_is_no_transcript_is_never_a_correction(self):
+        """Code does not decide a correction or a refinement where no speaker
+        states the rows: both stand, and the resolver records the disagreement."""
+        first = self.row("email and password", "sign in with email and password")
+        later = self.row("single sign-on", "we sign in with single sign-on")
+
+        joined, issues = self.joined([first], [later], kind="description")
+
+        assert joined.assertions == [first, later]
+        assert issues == []
+
+    def test_a_part_over_the_cap_loses_its_rows_and_the_others_keep_theirs(self):
+        kept = self.row("email and password", "sign in with email and password")
+        over = [
+            self.row(f"mechanism {n}", "sign in with email and password")
+            for n in range(MAX_ASSERTIONS + 1)
+        ]
+
+        joined, issues = self.joined(over, [kept])
+
+        assert joined.assertions == [kept]
+        (issue,) = issues
+        assert issue.code == "part-over-cap" and "'Call'" in issue.message
 
 
 class TestTheProjection:

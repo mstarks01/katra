@@ -2485,6 +2485,15 @@ class _OneReader:
     within: str | tuple[str, ...]
 
 
+def _compares_speakers(node: ast.AST) -> bool:
+    """A comparison of the ``speaker`` of two statements: the rule of a
+    correction, written again."""
+    return isinstance(node, ast.Compare) and any(
+        isinstance(side, ast.Attribute) and side.attr == "speaker"
+        for side in (node.left, *node.comparators)
+    )
+
+
 def _catches_a_slug_fault(node: ast.AST) -> bool:
     """A ``try`` that calls ``normalize_name`` and catches ``ValueError``:
     the gate's name key, written again."""
@@ -4465,6 +4474,12 @@ ONE_READERS: dict[str, _OneReader] = {
     "the capabilities the sources state": _OneReader(
         lambda node: _calls(node, "with_stated_capabilities"),
         ("src/katra/graph.py", "stated"),
+        {},
+        "",
+    ),
+    "a speaker who corrects their own statement (#2804)": _OneReader(
+        _compares_speakers,
+        ("src/katra/merge.py", "same_voice"),
         {},
         "",
     ),

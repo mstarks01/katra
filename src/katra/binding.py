@@ -144,7 +144,7 @@ from katra.sampling import (
     output_target,
     sampling_by_binding,
 )
-from katra.sections import extract_calls
+from katra.sections import assert_calls, extract_calls
 from katra.vendors import (
     RefusalShape,
     Vendor,
@@ -527,7 +527,9 @@ _CARRIES_REFUSAL_LAYER: dict[RefusalShape, bool] = {
 #: One retry for each LLM call of the widest job. The retry budget is shared
 #: by every binding of the process, whatever transport a deployment uses, so
 #: it counts the transport whose ``extract`` makes the most calls.
-_RETRY_CAPACITY = widest_llm_calls(extract_calls(FULL_FORMAT))
+_RETRY_CAPACITY = widest_llm_calls(
+    extract_calls(FULL_FORMAT), assert_calls(FULL_FORMAT)
+)
 
 
 def build_tier_adapters(

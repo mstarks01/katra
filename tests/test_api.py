@@ -1683,7 +1683,7 @@ class TestConsumptionBudgets:
         rendered = render_sources([Source.description("a web app storing orders")])
         # The stub runner holds no extract node, so it reserves one call.
         one = estimate(
-            len(rendered.encode()), [FrameworkSelection(name="stride")], 0, 1
+            len(rendered.encode()), [FrameworkSelection(name="stride")], 0, 1, 1
         )
         tiny = self.TIGHT.model_copy(update={"max_tokens_per_window": one * 3 // 2})
         client, _ = make_client(budget=tiny)
