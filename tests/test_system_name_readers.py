@@ -40,6 +40,7 @@ from tests.test_webapp import (
 )
 from webapp.cell import LoadedTiers
 from webapp.main import create_app
+from webapp.page import NOT_UNICODE_BODY
 from webapp.workspace import Workspace
 
 # Written as escapes rather than as themselves: every one of these is invisible
@@ -162,10 +163,13 @@ def _title_outcome(name: str) -> Outcome:
             content=_json({"title": name}),
             headers=SAME_ORIGIN | JSON_TYPE,
         )
-        # A 400 is the body reader's refusal of a surrogate; a 422 is the
-        # route's refusal by the rule.
-        assert response.status_code in {200, 400, 422}, response.status_code
-        if response.status_code != 200:
+        # A 400 is only the body reader's refusal of a surrogate; a 422 is
+        # the route's refusal by the rule.
+        if response.status_code == 400:
+            assert response.json() == {"message": NOT_UNICODE_BODY}
+            return (False, None)
+        assert response.status_code in {200, 422}, response.status_code
+        if response.status_code == 422:
             return (False, None)
         record = asyncio.run(workspace.store.get(run))
         assert record is not None
