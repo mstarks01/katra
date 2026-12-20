@@ -98,7 +98,7 @@ from katra.mermaid import reading_nodes
 from katra.parsing import Sha256Hex, member, table_entry
 from katra.readings import TypedDfd
 from katra.references import canonical
-from katra.sections import SectionVoice, Turns, plan_sections
+from katra.sections import PlanSection, SectionVoice, plan_sections, section_voices
 from katra.sources import (
     ANSWERS_LABEL,
     MAX_LABEL_CHARS,
@@ -108,8 +108,10 @@ from katra.sources import (
 )
 from katra.system_model import (
     ABSENT_WORD,
+    ASSUMPTION_MAX_CHARS,
     CONTROL_FIELDS,
     CONTROL_VALUE_MAX_CHARS,
+    ELEMENT_CLASSES,
     ELEMENT_ID,
     ELEMENT_ID_MAX_CHARS,
     EXCERPT_MAX_CHARS,
@@ -117,7 +119,6 @@ from katra.system_model import (
     Assumption,
     DataClassification,
     DataFlow,
-    Element,
     ElementControl,
     ElementPrefix,
     SystemModel,
@@ -125,6 +126,7 @@ from katra.system_model import (
     ZonedElement,
     control_from_text,
     element_prefix,
+    id_prefix,
     make_element_id,
     slug_or_none,
 )
@@ -472,10 +474,8 @@ SUBJECT_PREFIXES: Mapping[SubjectType, frozenset[str]] = MappingProxyType(
     }
 )
 
-#: Which element class each ID prefix names, read off the five element classes.
-_ELEMENT_TYPES: Mapping[ElementPrefix, type[BaseModel]] = MappingProxyType(
-    {element_type.id_prefix: element_type for element_type in get_args(Element)}
-)
+#: Which element class each ID prefix names.
+_ELEMENT_TYPES: Mapping[ElementPrefix, type[BaseModel]] = ELEMENT_CLASSES
 
 #: The subject types whose ID is an **Element ID**, and whose subject the model
 #: must therefore hold. Derived rather than listed again: a type is graph-bound
@@ -1658,7 +1658,7 @@ class AssertionRecord(BaseModel):
         proposed: int,
         issues: Sequence[CatalogIssue] = (),
         quarantined: Sequence[Quarantined] = (),
-        sections: Collection[tuple[str, int, int]],
+        sections: Collection[PlanSection],
     ) -> AssertionRecord:
         """One record over a catalog something else built, with the gate run on it.
 
@@ -2579,7 +2579,7 @@ def catalog_issues(
     *,
     model: SystemModel,
     sources: Mapping[str, str],
-    sections: Collection[tuple[str, int, int]],
+    sections: Collection[PlanSection],
 ) -> list[CatalogIssue]:
     """Every way this catalog is malformed; an empty result means it is ready.
 
@@ -2664,7 +2664,7 @@ def _subject_issues(
                 )
             )
         seen.add(subject.id)
-        prefix = subject.id.split(":", 1)[0]
+        prefix = id_prefix(subject.id)
         if prefix not in SUBJECT_PREFIXES[subject.type]:
             issues.append(
                 CatalogIssue(
@@ -2831,7 +2831,7 @@ class _Checked:
 
 
 def _checked(
-    sources: Mapping[str, str], sections: Collection[tuple[str, int, int]]
+    sources: Mapping[str, str], sections: Collection[PlanSection]
 ) -> Mapping[str, _Checked]:
     """Every source folded once for the span checks, keyed by label, with the
     offsets of each section of the job's plan in it.
@@ -2844,7 +2844,11 @@ def _checked(
             text,
             text_digest(text),
             normalize(text),
-            frozenset((start, end) for held, start, end in sections if held == label),
+            frozenset(
+                (section.start, section.end)
+                for section in sections
+                if section.label == label
+            ),
         )
         for label, text in sources.items()
     }
@@ -3260,11 +3264,11 @@ def _resolve(
     return _catalog(entries, subjects), issues, identities
 
 
-def _sections_of(calls: Sequence[AssertCall] | None) -> list[tuple[str, int, int]]:
-    """The label and the offsets of the section of each call that has one,
-    by :func:`~katra.sections.plan_sections`."""
-    texts = [call.model_dump() for call in calls or () if call.label is not None]
-    return plan_sections({"texts": texts})
+def _sections_of(calls: Sequence[AssertCall] | None) -> list[PlanSection]:
+    """The section of each call that has one: each call but the call of the
+    diagrams, which code wrote from the plan's own sections
+    (:func:`~katra.sections.assert_section_calls`)."""
+    return plan_sections(call.model_dump() for call in calls or ())
 
 
 def _call_of_rows(calls: Sequence[AssertCall], rows: int) -> list[int]:
@@ -3363,27 +3367,17 @@ def _speaker_of(entry: Assertion, section: tuple[str, SectionVoice] | None) -> s
 def _voices(
     calls: Sequence[AssertCall], sources: Mapping[str, str]
 ) -> list[tuple[str, SectionVoice] | None]:
-    """The section of each call, by the label of its Source, with the turns
-    of each transcript read once; ``None`` for a call of the diagrams or of a
-    Source the job does not hold."""
-    turns = {
-        call.label: Turns.of(sources[call.label])
-        for call in calls
-        if call.kind == "transcript"
-        and call.label is not None
-        and call.label in sources
-    }
-    return [
-        None
-        if call.label is None or call.label not in sources
-        else (
-            call.label,
-            SectionVoice.of(
-                sources[call.label], call.start, call.end, turns.get(call.label)
-            ),
+    """The section of each call, by the label of its Source
+    (:func:`~katra.sections.section_voices`); ``None`` for a call of the
+    diagrams or of a Source the job does not hold."""
+    voices = iter(section_voices(_sections_of(calls), sources))
+    found: list[tuple[str, SectionVoice] | None] = []
+    for call in calls:
+        voice = None if call.label is None else next(voices)
+        found.append(
+            None if call.label is None or voice is None else (call.label, voice)
         )
-        for call in calls
-    ]
+    return found
 
 
 @dataclass(frozen=True)
@@ -3736,7 +3730,7 @@ def _subject_identity(
         found = canonical(written, element_ids) or _element_id_by_name(
             written, labels, prefixes
         )
-        if not found or found.split(":", 1)[0] not in prefixes:
+        if not found or id_prefix(found) not in prefixes:
             return None
         return found
     try:
@@ -3825,7 +3819,7 @@ def _element_id_by_name(
     matches = [
         element_id
         for element_id, name in labels.items()
-        if element_id.split(":", 1)[0] in prefixes and slug_or_none(name) == wanted
+        if id_prefix(element_id) in prefixes and slug_or_none(name) == wanted
     ]
     return matches[0] if len(matches) == 1 else ""
 
@@ -4434,7 +4428,7 @@ def _projected_model(
                     element_id=projection.element_id,
                     attribute=projection.attribute,
                     basis="inferred by the assertion pass from the sources"
-                    f" ({', '.join(sorted(projection.rows))})"[:1000],
+                    f" ({', '.join(sorted(projection.rows))})"[:ASSUMPTION_MAX_CHARS],
                 )
             )
     return updated

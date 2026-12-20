@@ -128,6 +128,10 @@ PARTIAL: dict[tuple[str, str], str] = {
         "the needs of a build of the image decoder; the kernel is a need of"
         " each decoder, and Node and npm are needs of the diagram reader"
     ),
+    ("katra.system_model", "ZONED_GROUPS"): (
+        "the groups of the elements that a data flow runs between; a data"
+        " flow and a trust boundary are no such element"
+    ),
     ("katra.merge", "_ROSTER_CLASSES"): (
         "the element types of the join's roster; a flow is in no roster,"
         " because its ID follows its endpoints"

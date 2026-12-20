@@ -89,6 +89,7 @@ from katra.system_model import (
     ModelIndex,
     SystemModel,
     cited_element,
+    id_prefix,
     make_element_id,
     make_flow_id,
 )
@@ -819,7 +820,7 @@ def _check_aliases(case_dir: Path, meta: dict) -> Iterator[str]:
                     known[element]["source"], known[element]["destination"], name
                 )
                 if element.startswith("flow:")
-                else make_element_id(element.split(":", 1)[0], name)
+                else make_element_id(id_prefix(element), name)
             )
         except (ValueError, KeyError) as exc:
             yield f"{where}: {name!r} is not a usable element name: {exc}"

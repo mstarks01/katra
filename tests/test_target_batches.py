@@ -26,6 +26,7 @@ from katra import batch_calls, budgets, frameworks, graph
 from katra.budgets import llm_calls_for
 from katra.candidates import Candidate, CandidateSet
 from katra.claims import FRAMEWORK_NAMES
+from katra.compact import FULL_FORMAT
 from katra.execution import seed_state
 from katra.frameworks import (
     PACKAGES,
@@ -471,7 +472,7 @@ def test_the_reservation_counts_each_stride_lane_at_its_most_target_batches(
 
 
 def test_the_admission_counts_a_stride_lane_at_its_most_target_batches():
-    nodes = graph.batched_nodes(True)
+    nodes = graph.batched_nodes(FULL_FORMAT)
 
     assert nodes[SPOOFING.node_name] == graph.BatchedNode(15, lane_calls(STRIDE))
     assert graph.Lane("asvs", PACKAGES["asvs"].lanes[0]).node_name not in nodes
@@ -481,9 +482,9 @@ def test_a_change_of_a_target_batch_size_moves_the_instruction_digest(monkeypatc
     """The size decides which targets each lane call reads, so it is part of
     what the graph was told."""
     nodes = [LlmAgent(name=SPOOFING.node_name, model="fake", instruction="a")]
-    before = graph.instruction_digest(nodes, {})
+    before = graph.instruction_digest(nodes, {}, None)
     monkeypatch.setattr(
         frameworks, "PACKAGES", {**PACKAGES, "stride": _stride_sized(14)}
     )
 
-    assert graph.instruction_digest(nodes, {}) != before
+    assert graph.instruction_digest(nodes, {}, None) != before

@@ -3392,6 +3392,22 @@ class TestAFailedRun:
         assert DEFAULT_NAME not in page["failure"]
         assert "hunter2" not in stream + json.dumps(page)
 
+    def test_a_failure_with_no_kind_shows_one_line_on_the_stream_and_the_snapshot(
+        self, tiers
+    ):
+        """A failed job that stores no failure shows the one general line of
+        the pages, and never the error text of ``/v1``."""
+        from tests.test_api import FailingRunner
+        from webapp.page_words import FAILED_WORDS
+
+        client, run = self.started(tiers, FailingRunner())
+        stream = client.get(f"/events/{run}").text
+        page = client.get(f"/workspace/runs/{run}").json()
+
+        assert page["failure"] == FAILED_WORDS
+        assert f"event: failed\ndata: {json.dumps({'message': FAILED_WORDS})}" in stream
+        assert "hunter2" not in stream + json.dumps(page)
+
     def test_a_critic_that_did_not_reconcile_names_the_framework(self, tiers):
         """The line names the framework and the next step, and no draft ID or
         other text of the model."""

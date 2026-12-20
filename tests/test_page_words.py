@@ -279,6 +279,8 @@ _RUN_FAILURES: dict[RunFailureKind, JobFailure] = {
     "join_flow_limit": JobFailure(kind="join_flow_limit"),
     "join_input_limit": JobFailure(kind="join_input_limit"),
     "merge_answer_invalid": JobFailure(kind="merge_answer_invalid"),
+    "section_answers_invalid": JobFailure(kind="section_answers_invalid"),
+    "join_answer_invalid": JobFailure(kind="join_answer_invalid"),
 }
 
 #: Each kind of failure that names a place: a failed call or a failed answer.

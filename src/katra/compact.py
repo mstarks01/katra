@@ -427,7 +427,7 @@ REFERENCE_FIELDS: tuple[str, ...] = ("trust_zone", "source", "destination")
 
 def parse_extraction(
     payload: object,
-    extraction_format: str,
+    extraction_format: ExtractionFormat,
     *,
     sources: Mapping[str, str],
     diagrams: Mapping[str, DiagramReading],
@@ -475,7 +475,7 @@ def parse_extraction(
 def gate_extraction(
     payload: object,
     merged: Mapping[str, Any] | None,
-    extraction_format: str,
+    extraction_format: ExtractionFormat,
     *,
     sources: Mapping[str, str],
     diagrams: Mapping[str, DiagramReading],

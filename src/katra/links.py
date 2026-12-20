@@ -70,6 +70,7 @@ from katra.system_model import (
     ELEMENT_ID_MAX_CHARS,
     PLAIN_ID_RE,
     SystemModel,
+    id_prefix,
 )
 
 __all__ = [
@@ -137,7 +138,7 @@ class LinkAnswer(BaseModel):
     @field_validator("element")
     @classmethod
     def _a_component_or_none(cls, value: str) -> str:
-        prefix = value.split(":", 1)[0]
+        prefix = id_prefix(value)
         if value != NONE_OF_THESE and (
             not PLAIN_ID_RE.fullmatch(value)
             or prefix not in SUBJECT_PREFIXES["component"]

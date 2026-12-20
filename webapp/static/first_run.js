@@ -1959,7 +1959,7 @@
     });
     stream.addEventListener("failed", (event) => {
       stream.close();
-      fail(refusalMessage(JSON.parse(event.data)) ?? "The analysis failed.");
+      fail(refusalMessage(JSON.parse(event.data)) ?? "");
       ended();
     });
   };

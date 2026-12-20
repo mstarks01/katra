@@ -479,7 +479,9 @@ class TestBothRoutesFollowAnEndpointByOneRule:
     """
 
     @staticmethod
-    def _resolved(payload: dict, extraction_format: str) -> tuple[str | None, bool]:
+    def _resolved(
+        payload: dict, extraction_format: ExtractionFormat
+    ) -> tuple[str | None, bool]:
         model, issues = parse_extraction(
             payload, extraction_format, sources={}, diagrams={}, archived=False
         )

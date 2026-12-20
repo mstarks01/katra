@@ -27,6 +27,7 @@ from katra.claims import (
     CONDITIONAL_GROUNDS,
     MAX_ELEMENTS_PER_PROPOSAL,
     REASON_MAX_CHARS,
+    TITLE_MAX_CHARS,
     AnalysisMarks,
     BlockSummary,
     Claim,
@@ -494,7 +495,7 @@ class ThreatProposals(ProposalBatch):
         past = [
             InvalidProposal(
                 index=place,
-                scalars={"title": proposal.title[:200]},
+                scalars={"title": proposal.title[:TITLE_MAX_CHARS]},
                 error=(
                     f"sequence: a lane numbers at most {MAX_SEQUENCE} drafts,"
                     f" and this is draft {position}"

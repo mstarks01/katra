@@ -50,6 +50,7 @@ from katra.assertions import (
 from katra.basis import UnbasedAttribute, UnbasedControl
 from katra.charges import MAX_CALL_CHARGE_USD, UPSTREAM_MAX_CHARS
 from katra.claims import FrameworkAnalysis, FrameworkName, SharedElementName
+from katra.compact import FULL_FORMAT, ExtractionFormat
 from katra.evidence import ground_issues
 from katra.frameworks import block_type_for
 from katra.ladder import MAX_REASKS, SchemaPath, SchemaRefusal
@@ -628,7 +629,7 @@ class ExecutionEnvelope(BaseModel):
     identity_version: int = Field(ge=1)
     build: dict[str, str] = Field(default_factory=dict)
     review_independence: ReviewIndependence = "shared"
-    extraction_format: Literal["full", "compact-v4"] | None = "full"
+    extraction_format: ExtractionFormat | None = FULL_FORMAT
     extraction_strategy: Literal["graph-first"] | None = "graph-first"
 
 

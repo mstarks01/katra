@@ -79,7 +79,7 @@ from katra.assertions import (
 )
 from katra.claims import FrameworkName
 from katra.parsing import Sha256Hex, Signer
-from katra.system_model import SystemModel
+from katra.system_model import SystemModel, id_prefix
 
 #: The ID prefixes of the graph-bound subject types, whose aliases are the
 #: case's element aliases, and of the layer's own, which this file may alias.
@@ -205,7 +205,7 @@ class SubjectAlias(BaseModel):
     @field_validator("subject")
     @classmethod
     def _own_subject(cls, value: str) -> str:
-        prefix = value.split(":", 1)[0]
+        prefix = id_prefix(value)
         if prefix in GRAPH_BOUND_PREFIXES:
             raise ValueError(
                 f"{value!r} is an element; an element alias belongs in case.json"
@@ -216,7 +216,7 @@ class SubjectAlias(BaseModel):
 
     @property
     def subject_type(self) -> SubjectType:
-        return parse_subject_type(self.subject.split(":", 1)[0])
+        return parse_subject_type(id_prefix(self.subject))
 
     @property
     def alias_ids(self) -> list[str]:

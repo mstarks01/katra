@@ -185,9 +185,11 @@ flowchart LR
   its one re-ask, or a framework drafted more than its critic reviews,
   `failure` holds the kind and no text of the provider or the model. The `kind` is one of `network`, `timeout`, `invalid_request`,
   `model_not_served`, `authentication`, `quota_exhausted`, `throttled`, `unavailable`, `unknown`,
-  `truncated`, `content_filter`, `empty_answer`, `invalid_answer`, `deadline`,
-  `critic_unreconciled`, `critic_batch_limit`, `join_roster_limit`,
-  `join_flow_limit`, `join_input_limit` and `merge_answer_invalid`. For a failed model call or answer, the `place`
+  `truncated`, `content_filter`, `empty_answer`, `invalid_answer`,
+  `unmatched_rows`, `deadline`, `critic_unreconciled`, `critic_batch_limit`,
+  `join_roster_limit`, `join_flow_limit`, `join_input_limit`,
+  `merge_answer_invalid`, `section_answers_invalid` and
+  `join_answer_invalid`. For a failed model call or answer, the `place`
   names the `binding`, the `vendor`, the `model`, the endpoint `host`,
   the saved `location` where the vendor row has a location or a region, and,
   where the call has one, the graph `node`. A failed answer always names its
@@ -199,9 +201,14 @@ flowchart LR
   `draft_count`. The three join limits have no `place`: the sections of a
   long text named more elements (`join_roster_limit`) or more data flows
   (`join_flow_limit`) than one join reads, or the join input is above the
-  input limit of the model of `extract` (`join_input_limit`). A `merge_answer_invalid`
-  failure has no `place`: a section answer gave no model, also after its
-  re-ask, or the join answer gave no model. A job that
+  input limit of the model of `extract` (`join_input_limit`). The three
+  merge failures have no `place`: the answer of one section gave no model,
+  also after its re-ask (`merge_answer_invalid`); more section answers failed
+  than the re-asks of one job, or the section answers merged into no model
+  (`section_answers_invalid`); or the answer of the join call gave no model
+  (`join_answer_invalid`). An `unmatched_rows` failure names the `place` of
+  `extract`: the rows of its diagram batches do not answer each part once.
+  A job that
   is `running` when the service stops also fails, at the next startup, with
   the message "the service restarted during the analysis; submit the job
   again". The service never runs it again on its own, because that is a

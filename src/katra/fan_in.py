@@ -300,7 +300,7 @@ def fan_in(
             claim_id=draft.id,
             title=draft.title,
             reason=f"rules out a unit its framework's rule says applies."
-            f" {ruled_in[unit]}"[:1000],
+            f" {ruled_in[unit]}",
         )
         for draft in joined.drafts
         if package.record.excludes(draft)

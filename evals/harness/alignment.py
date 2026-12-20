@@ -85,6 +85,7 @@ from katra.system_model import (
     SystemModel,
     derive_element_id,
     flow_label,
+    id_prefix,
     make_element_id,
     normalize_name,
     slug_or_none,
@@ -199,7 +200,7 @@ def element_type(element_id: str) -> str:
     a malformed one comparable only to itself, rather than pooling every
     malformed ID under one empty type.
     """
-    return element_id.split(":", 1)[0] if ":" in element_id else element_id
+    return id_prefix(element_id)
 
 
 @dataclass(frozen=True)

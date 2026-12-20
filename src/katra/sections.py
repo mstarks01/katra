@@ -49,12 +49,13 @@ import re
 import sys
 import unicodedata
 from bisect import bisect_right
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from itertools import pairwise
-from typing import Any, Literal, get_args
+from typing import Any, Literal, NamedTuple, TypedDict, get_args
 
 from katra import grounding
+from katra.compact import ExtractionFormat
 from katra.diagram_model import (
     MAX_DIAGRAM_BATCHES,
     batches,
@@ -69,7 +70,13 @@ from katra.grounding import (
     index_source,
     locate_quote,
 )
-from katra.sources import ANSWERS_LABEL, Source, render_section, render_sources
+from katra.sources import (
+    ANSWERS_LABEL,
+    Source,
+    SourceKind,
+    render_section,
+    render_sources,
+)
 
 __all__ = [
     "ABBREVIATIONS",
@@ -78,7 +85,10 @@ __all__ = [
     "MAX_TEXT_BYTES",
     "SECTION_BYTES",
     "ExtractPlan",
+    "PlanSection",
+    "PlanState",
     "Section",
+    "SectionCall",
     "SectionVoice",
     "Turns",
     "assert_calls",
@@ -90,6 +100,7 @@ __all__ = [
     "plan_state",
     "reserved_assert_calls",
     "reserved_calls",
+    "section_voices",
     "sections_of",
     "text_bytes",
 ]
@@ -181,16 +192,59 @@ _TRANSCRIPT_SEPARATORS = (_BLANK_LINES, _TURN_BREAK, _SENTENCE_END, _WHITE_SPACE
 Span = tuple[int, int]
 
 
-def assert_section_calls(plan: Mapping[str, Any] | None) -> list[dict[str, Any]]:
+class SectionCall(TypedDict):
+    """One call of a plan that reads a section, or the diagrams that code
+    models: the ``label`` and the ``kind`` of its Source, or ``None`` and
+    ``diagram`` for the diagrams, the offsets ``start`` to ``end`` of its
+    section in that Source, and the ``input`` that it reads."""
+
+    label: str | None
+    kind: SourceKind
+    start: int
+    end: int
+    input: str
+
+
+class TextCall(TypedDict):
+    """One text call of a plan: a :class:`SectionCall` of one section, which
+    always has the label of its Source."""
+
+    label: str
+    kind: SourceKind
+    start: int
+    end: int
+    input: str
+
+
+class PlanState(TypedDict):
+    """The plan of the calls of ``extract`` as the session state holds it
+    (:func:`plan_state`)."""
+
+    drawn: list[str]
+    drawn_input: str | None
+    texts: list[TextCall]
+    diagram_batches: int
+
+
+class PlanSection(NamedTuple):
+    """The Source ``label`` and ``kind`` of one section of a plan, and its
+    offsets ``start`` to ``end`` in that Source."""
+
+    label: str
+    kind: SourceKind
+    start: int
+    end: int
+
+
+def assert_section_calls(plan: PlanState | None) -> list[SectionCall | TextCall]:
     """The calls of ``assert`` for the job of ``plan``, in the order of the
     units of the merge: the diagrams that code models first, then each text
     call of the plan (step c of #2804). A job with no text call has none, and
     makes the one call that ADK sends, and so does a job of one text call
     and no diagrams.
 
-    Each call has the ``label`` and the ``kind`` of its Source, or ``None``
-    and ``diagram`` for the diagrams, the offsets ``start`` to ``end`` of its
-    section in that Source, and the ``input`` that it reads.
+    The call of the diagrams reads ``drawn_input``, which a plan of diagrams
+    and text always holds.
     """
     if plan is None or not plan["texts"]:
         return []
@@ -198,15 +252,15 @@ def assert_section_calls(plan: Mapping[str, Any] | None) -> list[dict[str, Any]]
         # One section alone, such as a diagram that code does not model:
         # the one call that ADK sends reads it.
         return []
-    drawn = (
+    drawn: list[SectionCall | TextCall] = (
         [
-            {
-                "label": None,
-                "kind": "diagram",
-                "start": 0,
-                "end": 0,
-                "input": plan["drawn_input"],
-            }
+            SectionCall(
+                label=None,
+                kind="diagram",
+                start=0,
+                end=0,
+                input=plan["drawn_input"] or "",
+            )
         ]
         if plan["drawn"]
         else []
@@ -214,19 +268,50 @@ def assert_section_calls(plan: Mapping[str, Any] | None) -> list[dict[str, Any]]
     return [*drawn, *plan["texts"]]
 
 
-def plan_sections(plan: Mapping[str, Any] | None) -> list[tuple[str, int, int]]:
-    """The label and the offsets of each section of ``plan``, which a span
-    that names a section must name (:func:`~katra.assertions.catalog_issues`).
+def plan_sections(calls: Iterable[Mapping[str, Any]]) -> list[PlanSection]:
+    """The section of each of ``calls`` that reads one, which a span that
+    names a section must name (:func:`~katra.assertions.catalog_issues`):
+    each text call of a plan (:data:`TextCall`), or each call of ``assert``
+    but the call of the diagrams, whose label is ``None``.
 
     **The one reader of a job's sections.** The resolver reads its section
-    calls through it, and ``prepare`` the plan of a held record.
+    calls through it, ``prepare`` the plan of a held record, and the merge
+    the voices of its sections.
     """
-    if plan is None:
-        return []
-    return [(text["label"], text["start"], text["end"]) for text in plan["texts"]]
+    return [
+        PlanSection(call["label"], call["kind"], call["start"], call["end"])
+        for call in calls
+        if call["label"] is not None
+    ]
 
 
-def reserved_assert_calls(plan: Mapping[str, Any] | None) -> int:
+def section_voices(
+    sections: Sequence[PlanSection], texts: Mapping[str, str]
+) -> list[SectionVoice | None]:
+    """The voice of each of ``sections``, with the turns of each transcript
+    read once, or ``None`` for a section of a Source that ``texts`` does not
+    hold.
+
+    **The one builder of a section's voice.** The merge reads it for the
+    speaker of a member, and the resolver for the span of a row of a section
+    call.
+    """
+    turns = {
+        section.label: Turns.of(texts[section.label])
+        for section in sections
+        if section.kind == "transcript" and section.label in texts
+    }
+    return [
+        None
+        if section.label not in texts
+        else SectionVoice.of(
+            texts[section.label], section.start, section.end, turns.get(section.label)
+        )
+        for section in sections
+    ]
+
+
+def reserved_assert_calls(plan: PlanState | None) -> int:
     """The most calls of ``assert`` for the job of ``plan``: one for each
     call of :func:`assert_section_calls`, or one call.
 
@@ -237,21 +322,22 @@ def reserved_assert_calls(plan: Mapping[str, Any] | None) -> int:
     return len(assert_section_calls(plan)) or 1
 
 
-def assert_calls(extraction_format: str | None) -> int:
+def assert_calls(extraction_format: ExtractionFormat | None) -> int:
     """The most calls of ``assert`` in the widest job on the transport
     ``extraction_format``: 60 sections and the diagrams (61), or one call."""
     if not extracts_in_batches(extraction_format):
         return 1
-    section = {"label": "", "kind": "description", "start": 0, "end": 0, "input": ""}
-    widest = {
-        "drawn": ["diagram"],
-        "drawn_input": "",
-        "texts": [section] * MAX_EXTRACT_SECTIONS,
-    }
+    section = TextCall(label="", kind="description", start=0, end=0, input="")
+    widest = PlanState(
+        drawn=["diagram"],
+        drawn_input="",
+        texts=[section] * MAX_EXTRACT_SECTIONS,
+        diagram_batches=0,
+    )
     return reserved_assert_calls(widest)
 
 
-def extract_calls(extraction_format: str | None) -> int:
+def extract_calls(extraction_format: ExtractionFormat | None) -> int:
     """The most calls of ``extract`` in the widest job on the transport
     ``extraction_format``: each diagram batch, each section, the join and the
     re-asks (22 + 60 + 1 + 6 = 89), or one call. Only the process-wide retry
@@ -373,7 +459,7 @@ def sections_of(source: Source) -> list[Section]:
 
 def plan_state(
     sources: Sequence[Source], readings: Mapping[str, DiagramReading]
-) -> dict[str, Any] | None:
+) -> PlanState | None:
     """The plan of the calls of ``extract`` for ``sources``, as the model
     callback of ``extract`` and the admission read it
     (:data:`~katra.graph.STATE_EXTRACT_PLAN`), or ``None`` for a job of one
@@ -393,22 +479,22 @@ def plan_state(
     if plan is None:
         return None
     texts = [
-        {
-            "label": section.source.label,
-            "kind": section.source.kind,
-            "start": section.start,
-            "end": section.end,
-            "input": section.rendered(readings),
-        }
+        TextCall(
+            label=section.source.label,
+            kind=section.source.kind,
+            start=section.start,
+            end=section.end,
+            input=section.rendered(readings),
+        )
         for section in plan.sections
     ]
     drawn = [source for source in sources if source.label in plan.drawn]
-    return {
-        "drawn": list(plan.drawn),
-        "drawn_input": render_sources(drawn, readings) if texts and drawn else None,
-        "texts": texts,
-        "diagram_batches": plan.diagram_batches,
-    }
+    return PlanState(
+        drawn=list(plan.drawn),
+        drawn_input=render_sources(drawn, readings) if texts and drawn else None,
+        texts=texts,
+        diagram_batches=plan.diagram_batches,
+    )
 
 
 def _fences(text: str) -> list[Span]:

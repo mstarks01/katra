@@ -46,7 +46,13 @@ from katra.grounding import (
 )
 from katra.model_size import MAX_ELEMENTS
 from katra.parsing import leading_word
-from katra.readings import DfdElement, Direction, ElementType, TypedDfd
+from katra.readings import (
+    DfdElement,
+    Direction,
+    ElementType,
+    KnownElementType,
+    TypedDfd,
+)
 from katra.references import canonical
 from katra.sources import ANSWERS_LABEL
 from katra.system_model import (
@@ -54,10 +60,15 @@ from katra.system_model import (
     CONTROL_FIELDS,
     CORE_ASSET_TAGS,
     COVERING_ZONE_FIELD,
+    DROPPED_CITATIONS_FIELD,
+    DROPPED_STUBS_FIELD,
     ELEMENT_GROUPS,
     ELEMENT_TYPE_ATTRIBUTE,
+    ELEMENT_TYPE_NOUNS,
     ENDPOINT_PREFIXES,
+    EXCERPT_REPAIRS_FIELD,
     LIVE_CONTEXT,
+    STRIPPED_STUBS_FIELD,
     UNKNOWN,
     Assumption,
     CapabilityStatement,
@@ -74,10 +85,13 @@ from katra.system_model import (
     assumable_attributes,
     cited_model,
     derive_element_id,
+    dumped_element,
+    dumped_ids,
     duplicate_ids,
     follow_by_slug,
     normalize_element_ids,
     slug_or_none,
+    stub_targets,
 )
 
 #: Every way an extraction is refused. All but one are this gate's own rules;
@@ -318,7 +332,7 @@ def validate(
                 code="invalid-reference",
                 message=f"the covering zone {model.covering_zone!r} is not a trust"
                 " boundary of this model",
-                field="covering_zone",
+                field=COVERING_ZONE_FIELD,
             )
         )
     for label, reading in diagrams.items():
@@ -335,7 +349,7 @@ def validate(
             f" {repair.element_id!r}, which is not a citation of an element of"
             " this model",
             element_id=repair.element_id,
-            field="excerpt_repairs",
+            field=EXCERPT_REPAIRS_FIELD,
         )
         for repair in model.excerpt_repairs
         if repair.citation >= citation_counts.get(repair.element_id, 0)
@@ -409,15 +423,31 @@ def arrow_pairs(arrow: Arrow, source: str, target: str) -> set[tuple[str, str]]:
     return pairs
 
 
+#: The element class of each known element type: the type that a confirmed
+#: reading states, and the type of a node row of a diagram batch
+#: (:mod:`katra.diagram_model`).
+TYPE_CLASSES: Mapping[KnownElementType, type[ZonedElement]] = MappingProxyType(
+    {
+        "external_entity": ExternalEntity,
+        "process": Process,
+        "data_store": DataStore,
+    }
+)
+
 #: The element class of each type that a reading states, and ``None`` for
 #: ``unknown``, which names no class, so the gate checks no unknown type.
 #: The gate and :func:`~katra.report_marks.analyst_added` read it.
-READING_TYPE_CLASSES: dict[ElementType, type[Element] | None] = {
-    "external_entity": ExternalEntity,
-    "process": Process,
-    "data_store": DataStore,
-    "unknown": None,
-}
+READING_TYPE_CLASSES: Mapping[ElementType, type[Element] | None] = MappingProxyType(
+    {**{key: cls for key, cls in TYPE_CLASSES.items()}, "unknown": None}
+)
+
+#: The element types that :data:`TYPE_CLASSES` names, as a message lists
+#: them: "an external entity, a process or a data store".
+_TYPED_NOUNS = [
+    f"{'an' if noun[0] in 'aeiou' else 'a'} {noun}"
+    for noun in (ELEMENT_TYPE_NOUNS[cls.id_prefix] for cls in TYPE_CLASSES.values())
+]
+_TYPED_WORDS = f"{', '.join(_TYPED_NOUNS[:-1])} or {_TYPED_NOUNS[-1]}"
 
 
 def _reading_issues(
@@ -937,15 +967,13 @@ def _type_assumption_issues(
     """An assumption on the element type sits on an element of a type that a
     confirmed reading states (:data:`READING_TYPE_CLASSES`), because the
     gate of a confirmed reading reads it there."""
-    typed = tuple(kind for kind in READING_TYPE_CLASSES.values() if kind)
-    if isinstance(element, typed):
+    if isinstance(element, tuple(TYPE_CLASSES.values())):
         return []
     return [
         ValidationIssue(
             code="invalid-reference",
             message=f"assumption names attribute {assumption.attribute!r} on"
-            f" {assumption.element_id!r}; only an external entity, a process"
-            " or a data store takes it",
+            f" {assumption.element_id!r}; only {_TYPED_WORDS} takes it",
             element_id=assumption.element_id,
             field="assumptions",
         )
@@ -1336,11 +1364,10 @@ def _unmatched_stubs(
     stubs: Iterable[Mapping[str, Any]], model: Mapping[str, Any]
 ) -> list[Mapping[str, Any]]:
     """Each dropped stub for which ``model`` holds no element by the stub's
-    ID, or by the slug rule of :func:`~katra.system_model.follow_by_slug`."""
-    held = {entry["id"] for group in ELEMENT_GROUPS for entry in model.get(group, ())}
-    by_slug: dict[str, list[str]] = {}
-    for element_id in sorted(held):
-        by_slug.setdefault(element_id.partition(":")[2], []).append(element_id)
+    ID, or by the slug rule of :func:`~katra.system_model.follow_by_slug`
+    over :func:`~katra.system_model.stub_targets`."""
+    held = dumped_ids(model)
+    targets = stub_targets(held)
     unmatched = []
     for stub in stubs:
         slug = slug_or_none(stub["name"])
@@ -1348,9 +1375,7 @@ def _unmatched_stubs(
             unmatched.append(stub)
             continue
         stub_id = f"{stub['element_type']}:{slug}"
-        followed = follow_by_slug(
-            stub_id, held, by_slug.get(slug, []), ENDPOINT_PREFIXES
-        )
+        followed = follow_by_slug(stub_id, held, targets, ENDPOINT_PREFIXES)
         if followed not in held:
             unmatched.append(stub)
     return unmatched
@@ -1373,7 +1398,7 @@ def kept_excerpt_repairs(
     """
     kept: dict[tuple[str, int], Mapping[str, Any]] = {}
     for model in (repaired, previous):
-        for entry in model.get("excerpt_repairs", ()):
+        for entry in model.get(EXCERPT_REPAIRS_FIELD, ()):
             quote = _citation_at(model, entry["element_id"], entry["citation"])
             index = _index_of(result, entry["element_id"], quote)
             if index is not None:
@@ -1386,25 +1411,17 @@ def kept_excerpt_repairs(
 def _citation_at(model: Mapping[str, Any], element_id: str, index: int) -> Any:
     """The citation ``index`` of the element ``element_id`` of ``model``, or
     ``None``."""
-    for group in ELEMENT_GROUPS:
-        for entry in model.get(group, ()):
-            if entry["id"] == element_id:
-                citations = entry.get(CITATIONS_FIELD) or []
-                return citations[index] if 0 <= index < len(citations) else None
-    return None
+    entry = dumped_element(model, element_id)
+    citations = [] if entry is None else entry.get(CITATIONS_FIELD) or []
+    return citations[index] if 0 <= index < len(citations) else None
 
 
 def _index_of(model: Mapping[str, Any], element_id: str, quote: Any) -> int | None:
     """The index of the citation ``quote`` in the element ``element_id`` of
     ``model``, or ``None``."""
-    if quote is None:
-        return None
-    for group in ELEMENT_GROUPS:
-        for entry in model.get(group, ()):
-            if entry["id"] == element_id:
-                citations = entry.get(CITATIONS_FIELD) or []
-                return citations.index(quote) if quote in citations else None
-    return None
+    entry = None if quote is None else dumped_element(model, element_id)
+    citations = [] if entry is None else entry.get(CITATIONS_FIELD) or []
+    return citations.index(quote) if quote in citations else None
 
 
 def _with_unread_citations(
@@ -1610,7 +1627,7 @@ def overlay_repair(
     """
     named = set(implicated) if scope == "elements" else None
     result: dict[str, Any] = dict(repaired)
-    dropped = list(previous.get("dropped_citations", ()))
+    dropped = list(previous.get(DROPPED_CITATIONS_FIELD, ()))
     restored: list[str] = []
     kept_ids: set[str] = set()
     for group in ELEMENT_GROUPS:
@@ -1656,8 +1673,8 @@ def overlay_repair(
         if entry["element_id"] not in kept_ids
         or (entry["element_id"], entry["attribute"]) not in kept_pairs
     ]
-    result["dropped_citations"] = dropped
-    result["stripped_stubs"] = list(previous.get("stripped_stubs", ()))
+    result[DROPPED_CITATIONS_FIELD] = dropped
+    result[STRIPPED_STUBS_FIELD] = list(previous.get(STRIPPED_STUBS_FIELD, ()))
     zone_id = previous.get(COVERING_ZONE_FIELD)
     result[COVERING_ZONE_FIELD] = zone_id
     if zone_id is not None:
@@ -1670,8 +1687,8 @@ def overlay_repair(
         result["assumptions"] = [
             a for a in result["assumptions"] if a["element_id"] != zone_id
         ] + [a for a in previous.get("assumptions", ()) if a["element_id"] == zone_id]
-    result["dropped_stubs"] = _unmatched_stubs(
-        previous.get("dropped_stubs", ()), result
+    result[DROPPED_STUBS_FIELD] = _unmatched_stubs(
+        previous.get(DROPPED_STUBS_FIELD, ()), result
     )
-    result["excerpt_repairs"] = kept_excerpt_repairs(previous, repaired, result)
+    result[EXCERPT_REPAIRS_FIELD] = kept_excerpt_repairs(previous, repaired, result)
     return result, sorted(restored)

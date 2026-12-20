@@ -2486,8 +2486,11 @@ class _OneReader:
 
 
 def _builds_a_section_key(node: ast.AST) -> bool:
-    """A tuple of a label, a start and an end: the key of a section, built
-    again."""
+    """A tuple of a label, a start and an end, or a
+    :class:`~katra.sections.PlanSection`:
+    the key of a section, built again."""
+    if _calls(node, "PlanSection"):
+        return True
     if not isinstance(node, ast.Tuple) or len(node.elts) != 3:
         return False
     names = []
@@ -3128,8 +3131,12 @@ ONE_READERS: dict[str, _OneReader] = {
         lambda node: (
             _calls(node, "get")
             and bool(node.args)
-            and isinstance(node.args[0], ast.Constant)
-            and node.args[0].value == "excerpt_repairs"
+            and (
+                isinstance(node.args[0], ast.Constant)
+                and node.args[0].value == "excerpt_repairs"
+                or isinstance(node.args[0], ast.Name)
+                and node.args[0].id == "EXCERPT_REPAIRS_FIELD"
+            )
         ),
         ("src/katra/validation.py", "kept_excerpt_repairs"),
         {},
