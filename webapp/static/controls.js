@@ -294,7 +294,7 @@
           on: { input: (event) => { fact.value = event.target.value; } } }) : null);
     };
     const topics = [...new Set(offered.map((one) => one.topic))];
-    return card(DOES_TITLE, DOES_STEP, "Tick each protection the part has. Each tick fills a fact that the description leaves open. A fact that the description states stands. A Control needs at least one fact or one row.",
+    return card(DOES_TITLE, DOES_STEP, "Tick each protection the element has. Each tick fills a fact that the description leaves open. A fact that the description states stands. A Control needs at least one fact or one row.",
       h("div", { class: "statements", id: "statements" }, ...topics.map((topic) => h("fieldset", {}, h("legend", {}, topic),
         h("ul", {}, ...offered.map((one, index) => (one.topic === topic ? item(one, index) : null)))))));
   };
@@ -380,7 +380,7 @@
     const { tree, count } = OFFERED.length ? unitTree(pending.framework) : { tree: null, count: "" };
     const unplaced = draft.scope.type === "application" || !draft.scope.type ? []
       : [...new Set(draft.rows.filter((row) => !units[row.framework]?.names_an_element).map((row) => frameworkName(row.framework)))];
-    return card("What it covers", required ? "3 of 3 · required" : "3 of 3 · optional", "Each row names one unit this Control covers. A finding on that unit, on a part that this Control protects, goes to the section “Mitigation applied” of the report. A Control of the whole application protects every part. A row on a chapter or a section covers no finding.",
+    return card("What it covers", required ? "3 of 3 · required" : "3 of 3 · optional", "Each row names one unit this Control covers. A finding on that unit, on an element that this Control protects, goes to the section “Mitigation applied” of the report. A Control of the whole application protects every element. A row on a chapter or a section covers no finding.",
       required ? h("p", { class: "hint" }, draft.scope.type === "application"
         ? "Add at least one unit."
         : "Tick a protection above, or add at least one unit.") : null,
@@ -388,7 +388,7 @@
         h("span", {}, unitText(row), " ", h("span", { class: "sub" }, `version ${row.version}`)),
         remove(draft.rows, index, `the row ${row.unit}`, "row", "row-framework")))),
       unplaced.length ? h("p", { class: "notice", id: "rows-reach", role: "note" },
-        `Many findings of ${unplaced.join(" and ")} are about the whole application, not one part of it. This Control protects one part, so the analysis does not apply it to those findings. Choose “${SCOPES.application.label}” only when the protection covers every part of the application. That choice removes the name and the facts of this part.`) : null,
+        `Many findings of ${unplaced.join(" and ")} are about the whole application, not one element of it. This Control protects one element, so the analysis does not apply it to those findings. Choose “${SCOPES.application.label}” only when the protection covers every element of the application. That choice removes the name and the facts of this element.`) : null,
       OFFERED.length ? null : h("p", { class: "hint", id: "no-framework" }, "No framework is open to your account, so you cannot add a row. Ask an administrator."),
       OFFERED.length ? h("div", { class: "add-line" },
         h("div", {}, h("label", { class: "field-label", for: "row-framework" }, "Framework"),
@@ -425,7 +425,7 @@
     }
     const missing = draft.facts.find((fact) => !fact.facets && !fact.value.trim());
     if (missing) {
-      refuse(`Write how the part does this: “${ticks(draft.scope.type, missing)[0]?.label}”`);
+      refuse(`Write how the element does this: “${ticks(draft.scope.type, missing)[0]?.label}”`);
       return false;
     }
     // The locked editor drops focus: a save that fails gives it back, and

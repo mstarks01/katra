@@ -749,7 +749,7 @@ def test_a_running_analysis_keeps_a_tab_that_leads_back_to_its_progress(browser,
         # deployment runs no assertion pass, so a run that asks has three
         # stages.
         opened.wait_for_function(
-            "() => document.querySelector('#status-text').textContent === '0 of 3 stages complete · Reading your description and identifying the parts of your system…'"
+            "() => document.querySelector('#status-text').textContent === '0 of 3 stages complete · Reading your description and identifying the elements of your system…'"
         )
         assert opened.locator("#analysis-progress").count() == 1
         assert opened.locator("#analysis-progress").get_attribute("value") == "0"
@@ -835,7 +835,7 @@ def test_a_run_to_the_report_shows_the_stage_and_the_words_the_service_sends(
             )
 
         line(
-            "0 of 4 stages complete · Reading your description and identifying the parts of your system…"
+            "0 of 4 stages complete · Reading your description and identifying the elements of your system…"
         )
         runner.step.set()
         line(
@@ -938,14 +938,14 @@ def test_one_shared_answer_saves_the_answer_for_every_element_ticked(page):
     assert share["answer"]["key"][0] == ""
 
 
-def test_cover_every_part_waits_for_a_shared_answer(page):
-    """The button "Cover every part" is disabled while the shared answer is
+def test_cover_every_element_waits_for_a_shared_answer(page):
+    """The button "Cover every element" is disabled while the shared answer is
     empty, so a click copies no empty value. A choice enables it (ADR 0113)."""
     pause(page)
     shared = page.locator("#list .shared-controls select").first
     shared.wait_for()
     box = shared.locator("xpath=ancestor::details[contains(@class, 'question-group')]")
-    cover = box.get_by_role("button", name="Cover every part")
+    cover = box.get_by_role("button", name="Cover every element")
     assert cover.is_disabled()
     shared.select_option("yes")
     assert cover.is_enabled()
@@ -972,7 +972,7 @@ def test_a_ticked_choice_row_keeps_its_title_beside_the_tick(page):
           const title = document.createElement("div");
           title.className = "question-title";
           title.append(document.createElement("b"));
-          title.firstChild.textContent = "What is the trust zone for this part?";
+          title.firstChild.textContent = "What is the trust boundary for this element?";
           const fields = document.createElement("div");
           fields.className = "answer-fields";
           fields.append(document.createElement("select"));
@@ -4627,9 +4627,21 @@ def _unplaced_report():
     return report, store, process
 
 
-def test_the_diagram_places_no_element_in_a_zone_the_model_does_not_state(browser):
-    """Placement is stated, never inferred: an element with no stated zone is
-    drawn outside every zone, and an inferred zone says so (#1884)."""
+#: For each element with the note of an assumed trust boundary, whether its
+#: whole label stays inside its box.
+_NOTE_INSIDE = """() => Object.fromEntries([...document.querySelectorAll(
+  '#model-diagram > svg g.element')].filter(g => g.querySelector('tspan.assumed')).map(g => {
+  const box = g.querySelector('rect').getBBox();
+  const text = g.querySelector('text').getBBox();
+  return [g.dataset.element, text.x >= box.x && text.x + text.width <= box.x + box.width
+    && text.y >= box.y && text.y + text.height <= box.y + box.height];
+}))"""
+
+
+def test_the_diagram_places_no_element_in_an_unstated_trust_boundary(browser):
+    """Placement is stated, never inferred: an element with no stated trust
+    boundary is drawn outside every trust boundary, and an inferred trust
+    boundary says so inside the box of the element (#1884)."""
     report, store, process = _unplaced_report()
     page, errors = _drawn(browser, report)
     placed = {p["id"]: p for p in page.evaluate(_PLACED)}
@@ -4641,12 +4653,14 @@ def test_the_diagram_places_no_element_in_a_zone_the_model_does_not_state(browse
         "[...document.querySelectorAll('#model-diagram > svg path.flow.undecided')]"
         ".map(p => p.dataset.flow)"
     )
+    noted = page.evaluate(_NOTE_INSIDE)
     page.close()
 
     assert errors == []
     assert placed[store.id]["zone"] == "" and placed[store.id]["inside"]
     assert unplaced == "No trust boundary stated"
-    assert "zone assumed" in placed[process.id]["text"]
+    assert "trust boundary assumed" in placed[process.id]["text"]
+    assert noted == {process.id: True}
     assert sorted(dotted) == sorted(
         c.flow_id for c in report.boundary_crossings if not c.decided
     )
@@ -7929,8 +7943,8 @@ def test_the_reach_note_says_what_the_whole_application_means(page):
     new_control(page, "TLS at the edge")
     add_row(page, "asvs", "V2.4.1")
     note = page.inner_text("#rows-reach")
-    assert "only when the protection covers every part of the application" in note
-    assert "removes the name and the facts of this part" in note
+    assert "only when the protection covers every element of the application" in note
+    assert "removes the name and the facts of this element" in note
 
 
 def test_leaving_with_a_changed_draft_asks_first(page):
@@ -8025,7 +8039,7 @@ def test_the_controls_page_saves_each_card_and_shows_values_as_text(page):
     assert "evidence" not in edited
 
 
-def test_the_editor_warns_of_a_row_that_a_part_cannot_reach(page):
+def test_the_editor_warns_of_a_row_that_an_element_cannot_reach(page):
     page.goto("/controls")
     new_control(page, "TLS at the edge")
     cards = page.locator(".editor .q-card h3")
@@ -8047,7 +8061,7 @@ def test_the_editor_warns_of_a_row_that_a_part_cannot_reach(page):
     about = page.locator(".q-card:has(h3:text-is('What it does')) .question-help")
     assert not about.locator(".question-help-content").is_visible()
     about.locator("summary").click()
-    assert "Tick each protection the part has." in about.inner_text()
+    assert "Tick each protection the element has." in about.inner_text()
     assert "fills a fact that the description leaves open" in about.inner_text()
 
     page.select_option("#scope-type", "application")
@@ -8060,7 +8074,7 @@ def test_a_statement_that_asks_how_needs_the_how(page):
     tick(page, "Encrypts its data at rest.")
     page.click("#save-control")
     assert page.inner_text("#editor-problem") == (
-        "Write how the part does this: “Encrypts its data at rest.”"
+        "Write how the element does this: “Encrypts its data at rest.”"
     )
 
 
@@ -8299,7 +8313,7 @@ def test_start_stays_off_while_the_control_choices_save(zoned_page):
     page.wait_for_selector("#continue:enabled")
 
 
-def test_a_zone_control_fans_out_and_the_owner_ticks_a_part(zoned_page):
+def test_a_trust_boundary_control_fans_out_and_the_owner_ticks_an_element(zoned_page):
     page = zoned_page
     zone = keep_control(
         page, "Internal <b>WAF</b>", {"type": "boundary", "name": "Internal Network"}
@@ -8311,9 +8325,9 @@ def test_a_zone_control_fans_out_and_the_owner_ticks_a_part(zoned_page):
     assert page.locator("#control-offer b").first.inner_text() == "Internal <b>WAF</b>"
     fanout = page.locator("#control-offer .fanout li")
     assert [text.strip() for text in fanout.all_inner_texts()] == [
-        "Web App — a source places this part in the zone",
+        "Web App — a source places this element in the trust boundary",
         "Orders DB — the service inferred this placement",
-        "Audit Log — no source places this part",
+        "Audit Log — no source places this element",
     ]
     assert page.is_checked(f"#cover-{zone}-process\\:web-app")
     assert not page.is_checked(f"#cover-{zone}-store\\:orders-db")
@@ -8334,7 +8348,7 @@ def test_an_unmatched_control_takes_a_choice_and_keeps_the_name(zoned_page):
     waf = keep_control(page, "WAF", {"type": "process", "name": "Edge"})
     submit_with_controls(page)
     offer = page.locator("#control-offer")
-    assert "left out: no part of this description has the name" in offer.inner_text()
+    assert "left out: no element of this description has the name" in offer.inner_text()
     assert page.is_disabled(f"#offer-{waf}")
     choices = page.locator(f"#apply-{waf} option").all_inner_texts()
     assert choices == ["Not this time", "Web App"]
@@ -8362,7 +8376,9 @@ def test_a_zone_chosen_with_no_tick_keeps_its_parts_for_a_tick(zoned_page):
     ]
     assert page.input_value(f"#apply-{edge}") == "boundary:dmz"
     offer = page.locator("#control-offer")
-    assert "Tick each part of the DMZ that this Control protects." in offer.inner_text()
+    assert (
+        "Tick each element of the DMZ that this Control protects." in offer.inner_text()
+    )
     assert not page.is_checked(f"#cover-{edge}-store\\:audit-log")
     body = save_offer(page, lambda: page.check(f"#cover-{edge}-store\\:audit-log"))
     assert body["control_scopes"] == [
@@ -8383,7 +8399,7 @@ def test_unticking_the_last_part_keeps_the_zone_with_no_tick(zoned_page):
     offer = page.locator("#control-offer")
     assert "left out: it is not ticked" in offer.inner_text()
     assert not page.is_checked(f"#cover-{zone}-process\\:web-app")
-    assert "Tick each part of the Internal Network" in offer.inner_text()
+    assert "Tick each element of the Internal Network" in offer.inner_text()
 
 
 def test_a_change_to_a_second_control_keeps_a_zone_chosen_with_no_tick(zoned_page):

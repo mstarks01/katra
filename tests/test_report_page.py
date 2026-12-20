@@ -664,7 +664,7 @@ def test_a_finding_shows_its_summary_and_hides_its_provenance():
 
     for part in (
         "Information needed",
-        "Affected components and flows",
+        "Affected elements",
         "Potential mitigations",
     ):
         assert part in shown, part

@@ -89,7 +89,7 @@ const questionList = ({
   };
   // The line beside a shared answer that says which elements it covers: each
   // ticked element, and the elements the saved share covers that the box does
-  // not list (ADR 0114). "Cover every part" copies the shared answer, so it is
+  // not list (ADR 0114). "Cover every element" copies the shared answer, so it is
   // disabled while the shared answer is empty (ADR 0113).
   const showCovers = (box) => {
     if (!box || !box.coverLine) return;
@@ -99,13 +99,13 @@ const questionList = ({
     const before = heldElsewhere(box.held, members).length;
     const parts = [
       ...members.filter((row) => row.inherited).map((row) => partTag(row.q)),
-      ...(before ? [counted(before, "part answered before", "parts answered before")] : []),
+      ...(before ? [counted(before, "element answered before", "elements answered before")] : []),
     ];
     box.coverLine.replaceChildren(...(parts.length
       ? ["This answer covers: ", ...commaList(parts)]
       : [answered
-        ? "This answer covers no part yet. Tick each part it covers, or use Cover every part."
-        : "This answer covers no part yet."]));
+        ? "This answer covers no element yet. Tick each element it covers, or use Cover every element."
+        : "This answer covers no element yet."]));
   };
   // Undo the last change of a shared answer: the answer before it, and each
   // element it wrote as that element was. One step back.
@@ -151,7 +151,7 @@ const questionList = ({
     onEdit(row, event);
   };
 
-  // "Cover every part": tick each element that has no answer of its own, so
+  // "Cover every element": tick each element that has no answer of its own, so
   // one click gives the shared answer to every blank element. An element with
   // its own answer, by hand or from before, stays as it is (ADR 0113).
   const coverAll = (box) => {
@@ -266,7 +266,7 @@ const questionList = ({
     const name = document.createElement("b");
     name.textContent = q.principal;
     const select = linkSelect(q, prefill);
-    select.setAttribute("aria-label", `Matching part of your system for ${q.principal}`);
+    select.setAttribute("aria-label", `Matching element of your system for ${q.principal}`);
     select.addEventListener("change", (event) => edited(row, event));
     row.input = select;
     row.read = () =>
@@ -319,7 +319,7 @@ const questionList = ({
     const table = document.createElement("table");
     const head = document.createElement("tr");
     const corner = document.createElement("th");
-    corner.textContent = "Part of your system";
+    corner.textContent = "Element of your system";
     corner.scope = "col";
     head.append(corner);
     const heads = q.facets.map((facet) => {
@@ -490,7 +490,7 @@ const questionList = ({
       help.textContent =
         "Your description says things about these users, teams and accounts, such as " +
         "whether they sign in with MFA. The analysis can use those facts only after you " +
-        "match each one to a part of your system. Choose \"None of these\" if no part matches.";
+        "match each one to an element of your system. Choose \"None of these\" if no element matches.";
       node.append(help);
     }
     node.append(top, each);
@@ -591,7 +591,7 @@ const questionList = ({
       && members.every((row) => shareable(row.q, members[0].q));
     box.eachTitle.hidden = !one;
     box.applies.hidden = !one;
-    box.eachTitle.textContent = `Parts the answer can cover (${members.length})`;
+    box.eachTitle.textContent = `Elements the answer can cover (${members.length})`;
     if (!one) {
       box.top.className = "";
       box.top.replaceChildren();
@@ -602,10 +602,10 @@ const questionList = ({
     }
     if (!box.shared) box.shared = sharedControl(box, members[0].q);
     box.each.open = true;
-    box.applies.replaceChildren("Parts: ", ...commaList(members.map((row) => partTag(row.q))));
+    box.applies.replaceChildren("Elements: ", ...commaList(members.map((row) => partTag(row.q))));
     const hint = document.createElement("p");
     hint.className = "hint";
-    hint.textContent = "Tick each part this answer covers. A part left unticked keeps"
+    hint.textContent = "Tick each element this answer covers. An element left unticked keeps"
       + " its own answer, or none.";
     if (!box.coverLine) {
       box.coverLine = document.createElement("p");
@@ -613,7 +613,7 @@ const questionList = ({
       box.coverLine.setAttribute("aria-live", "polite");
       box.undoButton = button("Undo", () => undoShared(box), "quiet");
       box.undoButton.hidden = !box.undo;
-      box.coverAllButton = button("Cover every part", () => coverAll(box), "quiet");
+      box.coverAllButton = button("Cover every element", () => coverAll(box), "quiet");
     }
     box.top.className = "shared-controls";
     box.top.replaceChildren(box.shared, hint, box.coverLine, box.coverAllButton, box.undoButton);
@@ -811,7 +811,7 @@ const shareable = (a, b) => {
     && JSON.stringify(a.choices) === JSON.stringify(b.choices);
 };
 // The heading of the box of link questions, on both pages and in the export.
-const LINK_GROUP_HEADING = "Match each user, team or account to a part of your system";
+const LINK_GROUP_HEADING = "Match each user, team or account to an element of your system";
 // An element as a tag in its colour (`hue`, from
 // katra.element_hues), its ID on hover; with no hue, a grey tag.
 // The report page and the question rows draw each element tag here.

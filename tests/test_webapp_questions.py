@@ -1458,7 +1458,7 @@ calls.push(walk(ids.questions).filter(n => n.className === "question-context").m
             f"Used by the {PACKAGES['asvs'].display_name} and"
             f" {PACKAGES['stride'].display_name} analyses"
         ),
-        f"Your description of this part, for reference: \u201c{long}\u201d",
+        f"Your description of this element, for reference: \u201c{long}\u201d",
     ]
 
 
@@ -2299,7 +2299,7 @@ await ids.continue.listeners.click(); await settle();
     assert seen[2] == {
         "open": True,
         "ticked": [False, False],
-        "applies": f"Parts: {first.name}, {second.name}",
+        "applies": f"Elements: {first.name}, {second.name}",
     }
     sent = next(c for c in seen if c.get("url") == "/answer/r1")
     assert sent["body"]["facts"] == []
@@ -2384,7 +2384,7 @@ await settle();
     ]
 
 
-def test_the_box_says_which_parts_its_answer_covers():
+def test_the_box_says_which_elements_its_answer_covers():
     """The line beside the shared answer names each ticked element, and follows
     a tick and an untick (ADR 0114)."""
     first, second = valid_model().data_flows[:2]
@@ -2402,15 +2402,15 @@ calls.push({ line: line() });
     )
     lines = [c["line"] for c in _run_form_script(steps)["calls"] if "line" in c]
     assert lines == [
-        "This answer covers no part yet.",
+        "This answer covers no element yet.",
         f"This answer covers: {second.name}",
-        "This answer covers no part yet.",
+        "This answer covers no element yet.",
     ]
 
 
-def test_cover_every_part_ticks_each_element_with_no_answer_of_its_own():
+def test_cover_every_element_ticks_each_element_with_no_answer_of_its_own():
     """A chosen answer with no element ticked says how to cover elements.
-    "Cover every part" ticks each blank element and gives it the answer, and
+    "Cover every element" ticks each blank element and gives it the answer, and
     leaves an element answered by hand unticked (ADR 0113)."""
     first, second = valid_model().data_flows[:2]
     third = first.model_copy(
@@ -2428,7 +2428,7 @@ own(one).value = "none"; own(one).listeners.change();
 const state = child(shared[0].children[0], "select");
 state.value = "none"; state.listeners.change();
 calls.push({ line: line(), ticks: ticks() });
-const all = shared[0].children.find(c => c.tag === "button" && textOf(c) === "Cover every part");
+const all = shared[0].children.find(c => c.tag === "button" && textOf(c) === "Cover every element");
 all.listeners.click();
 calls.push({ line: line(), ticks: ticks(), rows: rowsOf().map(r => own(r).value) });
 """
@@ -2436,8 +2436,8 @@ calls.push({ line: line(), ticks: ticks(), rows: rowsOf().map(r => own(r).value)
     seen = [c for c in _run_form_script(steps)["calls"] if "ticks" in c]
     assert seen == [
         {
-            "line": "This answer covers no part yet. Tick each part it covers,"
-            " or use Cover every part.",
+            "line": "This answer covers no element yet. Tick each element it covers,"
+            " or use Cover every element.",
             "ticks": [False, False, False],
         },
         {
@@ -2448,8 +2448,8 @@ calls.push({ line: line(), ticks: ticks(), rows: rowsOf().map(r => own(r).value)
     ]
 
 
-def test_cover_every_part_waits_for_a_shared_answer():
-    """With an empty shared answer, "Cover every part" is disabled, so it
+def test_cover_every_element_waits_for_a_shared_answer():
+    """With an empty shared answer, "Cover every element" is disabled, so it
     ticks no element and copies no empty value. A value enables it, and an
     empty value disables it again (ADR 0113)."""
     first, second = valid_model().data_flows[:2]
@@ -2457,7 +2457,7 @@ def test_cover_every_part_waits_for_a_shared_answer():
     steps = (
         _SHARED_STEPS.replace("FACTS", json.dumps(facts))
         + """
-const all = shared[0].children.find(c => c.tag === "button" && textOf(c) === "Cover every part");
+const all = shared[0].children.find(c => c.tag === "button" && textOf(c) === "Cover every element");
 const state = child(shared[0].children[0], "select");
 calls.push({ disabled: all.disabled === true });
 state.value = "none"; state.listeners.change();
@@ -2664,7 +2664,7 @@ await ids.continue.listeners.click(); await settle();
     facets = QUESTION_KINDS["capacity-limits"].facets
     assert layout == {
         "columns": [
-            "Part of your system",
+            "Element of your system",
             *(f.question for f in facets),
             "Exceptions or detail (optional)",
         ],
@@ -4622,9 +4622,15 @@ def test_the_pause_lists_what_the_description_says():
                     }
                 ],
                 "facts": [
-                    {"attribute": "technology", "value": "FastAPI", "inferred": ""},
+                    {
+                        "attribute": "technology",
+                        "label": "technology",
+                        "value": "FastAPI",
+                        "inferred": "",
+                    },
                     {
                         "attribute": "exposure",
+                        "label": "exposure",
                         "value": "internet-facing",
                         "inferred": "customers reach it",
                     },
@@ -4650,7 +4656,7 @@ calls.push({{ said: text(box), open: box.open, order }});
         "hint",
         "list-intro",
     ], "the facts and the Controls come before the list"
-    assert "What your description says (1 part)" in said
+    assert "What your description says (1 element)" in said
     assert (
         "Web App (process) \u2014 technology: FastAPI; exposure: internet-facing"
         " (inferred: customers reach it)" in said
@@ -5079,7 +5085,7 @@ calls.push({ export: document.getElementById("export-questions").textContent });
                 "revision": 1,
             },
         }
-        assert self.text(payloads).count("One shared answer for 2 parts") == 2
+        assert self.text(payloads).count("One shared answer for 2 elements") == 2
 
     def test_a_corrected_answer_is_its_part_s_own(self):
         first, second = valid_model().data_flows[:2]
@@ -5095,7 +5101,7 @@ calls.push({ export: document.getElementById("export-questions").textContent });
                 "revision": 1,
             },
         }
-        assert self.text(payloads).count("One shared answer for 2 parts") == 1
+        assert self.text(payloads).count("One shared answer for 2 elements") == 1
 
 
 class TestThePageAndTheServiceCoverAlike:
@@ -5262,7 +5268,7 @@ def test_a_withheld_pause_ends_its_stream_with_a_frame_the_page_reads(
 def test_a_held_run_without_its_sources_reads_as_this_service_s_defect(
     tiers, runner, monkeypatch, caplog
 ):
-    """``JobAnswers.missing`` says why a part is missing, so a held run whose
+    """``JobAnswers.missing`` says why an element is missing, so a held run whose
     sources are gone is a logged 500, never a 404 that reads as a deleted run."""
     from webapp.workspace import Workspace
 

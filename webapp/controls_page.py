@@ -151,8 +151,8 @@ _FACT_OFFERS: Mapping[
 )
 
 
-_PART_HINT = (
-    "The name must match the part after case and punctuation. A similar name"
+_ELEMENT_HINT = (
+    "The name must match the element after case and punctuation. A similar name"
     " matches nothing."
 )
 
@@ -163,12 +163,12 @@ SCOPE_HINTS: Mapping[ScopeType, str] = MappingProxyType(
         "application": "",
         "boundary": (
             f"The name must match the {SCOPE_WORDS['boundary'].noun} after case"
-            " and punctuation. The Control applies to each part the description"
+            " and punctuation. The Control applies to each element the description"
             " places in it."
         ),
-        "process": _PART_HINT,
-        "store": _PART_HINT,
-        "entity": _PART_HINT,
+        "process": _ELEMENT_HINT,
+        "store": _ELEMENT_HINT,
+        "entity": _ELEMENT_HINT,
     }
 )
 

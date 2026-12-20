@@ -34,6 +34,7 @@ from katra.fact_answers import (
     read_back,
 )
 from katra.frameworks import check_unit
+from katra.open_facts import attribute_words
 from katra.question_kinds import QUESTION_KINDS, parse_question_kind
 from katra.selection import resolve_names
 from katra.sources import (
@@ -197,9 +198,9 @@ def states_a_protection(fact: FactAnswer) -> bool:
     return False
 
 
-_PART_REFUSAL = (
-    "A Control states a protection: the questions about the part, "
-    + " or ".join(f"its {name.replace('_', ' ')}" for name in PROTECTIVE_ATTRIBUTES)
+_ELEMENT_REFUSAL = (
+    "A Control states a protection: the questions about the element, "
+    + " or ".join(f"its {attribute_words(name)}" for name in PROTECTIVE_ATTRIBUTES)
     + ". The description states the rest."
 )
 
@@ -208,12 +209,12 @@ SCOPE_FACT_REFUSALS: Mapping[ScopeType, str] = MappingProxyType(
     {
         "application": (
             "The whole application takes no fact. Name the units the Control"
-            " covers, or choose the part that a fact is about."
+            " covers, or choose the element that a fact is about."
         ),
-        "entity": _PART_REFUSAL,
-        "process": _PART_REFUSAL,
-        "store": _PART_REFUSAL,
-        "boundary": _PART_REFUSAL,
+        "entity": _ELEMENT_REFUSAL,
+        "process": _ELEMENT_REFUSAL,
+        "store": _ELEMENT_REFUSAL,
+        "boundary": _ELEMENT_REFUSAL,
     }
 )
 
@@ -398,7 +399,7 @@ class ControlDocument(BaseModel):
         if ZONE_ATTRIBUTE in {ref.attribute for ref in refs}:
             raise ValueError(
                 "A Control places no element, so it writes no trust_zone. Protect"
-                " the zone instead."
+                " the trust boundary instead."
             )
         for ref in refs:
             if not ref.sound:
@@ -414,7 +415,7 @@ class ControlDocument(BaseModel):
             if ref.kind == "attribute" and len(fact.value) > CONTROL_VALUE_MAX_CHARS:
                 raise ValueError(
                     f"The value of “{ref.attribute}” is longer than"
-                    f" {CONTROL_VALUE_MAX_CHARS} characters, the most the part holds."
+                    f" {CONTROL_VALUE_MAX_CHARS} characters, the most the element holds."
                 )
             if not states_a_protection(fact):
                 name = ref.attribute or ref.question

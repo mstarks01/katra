@@ -666,10 +666,10 @@ def test_a_conflict_shows_each_value_its_source_and_its_quote_as_text():
     zone = _text_row(["process:web-app", "trust_zone", "", "", "", ""], "Zone?") | {
         "kind": "attribute",
         "group": "trust_zone",
-        "group_heading": "What is the trust zone for each part?",
+        "group_heading": "What is the trust boundary for each element?",
         "conflict": {
             "lead": "Your sources state this differently.",
-            "question": "Which zone does Web App run in?",
+            "question": "Which trust boundary does Web App run in?",
             "values": [
                 {
                     "value": "boundary:internal-network",
@@ -697,7 +697,7 @@ calls.push({ shown: shown.children.map(text), quotes,
     seen = run(payload(early_questions=[zone]), steps)["calls"][-1]
     assert seen["shown"] == [
         "Your sources state this differently.",
-        "Which zone does Web App run in?",
+        "Which trust boundary does Web App run in?",
         f"Internal Network: Whiteboard, {READING_WORDS}Internet: Description, {QUOTE}",
     ]
     assert seen["quotes"] == [QUOTE]
@@ -711,10 +711,10 @@ def test_a_deployment_that_compares_no_sources_shows_no_lead():
     zone = _text_row(["process:web-app", "trust_zone", "", "", "", ""], "Zone?") | {
         "kind": "attribute",
         "group": "trust_zone",
-        "group_heading": "What is the trust zone for each part?",
+        "group_heading": "What is the trust boundary for each element?",
         "conflict": {
             "lead": None,
-            "question": "Which zone does Web App run in?",
+            "question": "Which trust boundary does Web App run in?",
             "values": [],
             "reading_words": READING_WORDS,
             "note": NOT_SHOWN,
@@ -728,6 +728,6 @@ calls.push({ shown: shown.children.map(text) });
 """
     seen = run(payload(early_questions=[zone]), steps)["calls"][-1]
     assert seen["shown"] == [
-        "Which zone does Web App run in?",
+        "Which trust boundary does Web App run in?",
         NOT_SHOWN,
     ]

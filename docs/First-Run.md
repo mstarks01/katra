@@ -672,8 +672,8 @@ Start with these parts of the result:
   line names the one action that addresses them all. A conditional finding
   lists the facts it needs; click one to go to its question.
 - **System model:** under **About the analysis**, use the diagram and the
-  table to verify that the actors, components, stores, flows, and trust zones
-  match the source. Every later result depends on this extraction.
+  table to verify that the external entities, processes, data stores, data
+  flows and trust boundaries match the source. Every later result depends on this extraction.
 - **Grounds:** open **Evidence and justification** on a finding, and check
   whether each finding rests on relevant source text or a real fact derived
   from the model. A ground that quotes one of your answers,
@@ -746,12 +746,12 @@ The app can ask you questions before the analysis, and after the report.
 - **Before the analysis.** Leave **Ask me questions to make the report
   better.** ticked, as the form starts. The app reads your description, builds the system model and checks it. Then
   it stops, before the threat analysis starts, and says so. It asks each open
-  fact once, with a row for each part of your system it applies to: a value
-  the description leaves unknown, a zone the app had to guess, or a fixed
+  fact once, with a row for each element of your system it applies to: a value
+  the description leaves unknown, a trust boundary the app had to guess, or a fixed
   question such as "Who can reach its interface, and from where?". A question
   that asks whether something holds takes yes, no or "I don't know". A
   question with several parts, such as "What limits bound the requests…?", is
-  a table: one column for each part, one row for each part of your system, and
+  a table: one column for each part, one row for each element of your system, and
   a first row that sets a whole column at once. Each cell takes yes, no, not
   applicable or "I don't know". The most
   likely needed questions come first and are open; the rest are one click
@@ -763,21 +763,21 @@ The app can ask you questions before the analysis, and after the report.
 
   The page lists the recommended questions at once, the most useful first.
   The help beside each prompt explains what its answers may change. Where one question asks about several
-  parts of your system, the page asks it once and lists the parts under it,
-  each unticked. Tick each part that the answer covers, and the answer is
-  saved for each part you tick. A part you leave unticked keeps its own
-  answer, or none, and you can answer it on its own. Untick a part to take
-  back the shared answer from it. A line beside the answer names the parts
-  it covers, and **Undo** puts back the answer and the parts as they were
-  before your last change to it. A matching question does not prove that
-  one control covers every part, so the page ticks none for you. **Cover
-  every part** ticks each part that has no answer of its own, and leaves a
-  part with its own answer unticked. When you choose an answer and tick no
-  part, the line tells you to tick the parts it covers. The service
-  keeps which parts the answer covers. After a reload, a covered part shows
-  under **Your answers**, marked "(shared answer)"; change it there to give
-  that part its own answer. The help
-  also quotes the words of your description that the part was read
+  elements of your system, the page asks it once and lists the elements under
+  it, each unticked. Tick each element that the answer covers, and the answer
+  is saved for each element you tick. An element you leave unticked keeps its
+  own answer, or none, and you can answer it on its own. Untick an element to
+  take back the shared answer from it. A line beside the answer names the
+  elements it covers, and **Undo** puts back the answer and the elements as
+  they were before your last change to it. A matching question does not prove
+  that one control covers every element, so the page ticks none for you.
+  **Cover every element** ticks each element that has no answer of its own,
+  and leaves an element with its own answer unticked. When you choose an
+  answer and tick no element, the line tells you to tick the elements it
+  covers. The service keeps which elements the answer covers. After a reload,
+  a covered element shows under **Your answers**, marked "(shared answer)";
+  change it there to give that element its own answer. The help
+  also quotes the words of your description that the element was read
   from. A line at the top says how many questions the list holds, how many
   choices they take, and how many more questions wait on an answer in the
   list, because your answers can add questions as well as remove them. The
@@ -825,15 +825,15 @@ The app can ask you questions before the analysis, and after the report.
   shows how many questions it asks. The questions use the same list as the
   questions before the analysis: a group for each kind of question, an index
   of the groups on the left, typed answers, and one shared answer for the
-  parts you tick where a question asks about several parts. Each question says
+  elements you tick where a question asks about several elements. Each question says
   what became of it before the analysis: new from this analysis, left blank,
   skipped, answered in part, or answered "I don't know". **Used by** names the
   findings that use it; click an ID to open that finding. The help under **?**
   says what the answer informs and that a finding can need other facts too.
   Where your install builds an assertion catalog, the list also asks which
-  part of your system each user, team or account is, under **Match each user,
-  team or account to a part of your system**. Where a part of your system has
-  the same name, the question lists that part first, marked "(same name)", and
+  element of your system each user, team or account is, under **Match each
+  user, team or account to an element of your system**. Where an element of
+  your system has the same name, the question lists that element first, marked "(same name)", and
   shows an arrow button; nothing is chosen until you click it. **Answers this
   report read** lists your earlier answers; **Change** gives a new one. A
   known answer cannot change back to "I don't know" there, and a known part of
@@ -855,10 +855,10 @@ The app can ask you questions before the analysis, and after the report.
   change. This works on every install, with or without an assertion catalog.
 
 **Check what the app read.** Above the questions, **What your description
-says** is open and lists each part of your system with the facts read about
-it and the words they came from. A value marked "inferred" is one your
-description did not state. Where a fact is wrong or a part is missing, write
-what is true under **Is a part of your system missing, or described
+says** is open and lists each element of your system with the facts read
+about it and the words they came from. A value marked "inferred" is one your
+description did not state. Where a fact is wrong or an element is missing,
+write what is true under **Is an element of your system missing, or described
 wrongly?**, after the questions, and the app reads your description again
 with it.
 
@@ -874,15 +874,15 @@ one. With the `memory` store, a restart of the app loses it.
 earlier analysis under **Reuse answers from**, then click **Prepare
 analysis**. The new analysis takes each earlier answer that one of its own
 questions still asks. A line above the list counts the earlier answers it
-kept, those it did not keep, and those that wait for you to choose a part.
+kept, those it did not keep, and those that wait for you to choose an element.
 **Your answers** marks each kept one "(from the earlier analysis)"; change it
-there to make it this analysis's own answer. An answer about a part of your
-system carries where the new description gives that part the same name. Where the new system model
-does not have the part, the page lists its answers under the part's earlier
-ID. If the part now has another name, choose it from the list beside them and
-click **Keep these answers**. The answers then belong to that part, and so do
+there to make it this analysis's own answer. An answer about an element of your
+system carries where the new description gives that element the same name. Where the new system model
+does not have the element, the page lists its answers under the element's earlier
+ID. If the element now has another name, choose it from the list beside them and
+click **Keep these answers**. The answers then belong to that element, and so do
 the answers about its connections. **Undo** takes the choice back. The app
-never matches a part by a similar name. The page lists each other answer it
+never matches an element by a similar name. The page lists each other answer it
 does not keep, because this system model states the fact or does not ask it.
 The list under **Reuse answers from** shows each analysis that the app holds.
 With the `memory` store, a restart clears it.

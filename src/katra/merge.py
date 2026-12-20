@@ -875,6 +875,22 @@ def _built(
 #: The ID of the zone that code writes where no unit states one.
 SYSTEM_ZONE_ID = "boundary:system"
 
+#: The words that the trust boundary which code writes for the whole system
+#: carries: its description, and the assumption and the basis of its kind. A
+#: page shows them.
+SYSTEM_ZONE_DESCRIPTION = (
+    "No section of the sources states a trust boundary, so code wrote one trust"
+    " boundary that covers the system."
+)
+SYSTEM_ZONE_ASSUMPTION = (
+    "Code wrote this trust boundary, which covers the system, and its kind"
+)
+SYSTEM_ZONE_BASIS = (
+    "No section of the job states a trust boundary, and rule 2 of the extraction"
+    " asks for one trust boundary that covers the system. No Source places an"
+    " element in it."
+)
+
 
 def _with_system_zone(model: SystemModel) -> SystemModel:
     """``model``, with one zone that covers the system where it holds no
@@ -896,19 +912,16 @@ def _with_system_zone(model: SystemModel) -> SystemModel:
             id=SYSTEM_ZONE_ID,
             name="System",
             kind="other",
-            description="No section of the sources states a trust zone, so code"
-            " wrote one zone that covers the system.",
+            description=SYSTEM_ZONE_DESCRIPTION,
         )
     )
     model.covering_zone = SYSTEM_ZONE_ID
     model.assumptions.append(
         Assumption(
-            assumption="Code wrote this zone, which covers the system, and its kind",
+            assumption=SYSTEM_ZONE_ASSUMPTION,
             element_id=SYSTEM_ZONE_ID,
             attribute="kind",
-            basis="No section of the job states a trust zone, and rule 2 of the"
-            " extraction asks for one zone that covers the system. No Source"
-            " places an element in it.",
+            basis=SYSTEM_ZONE_BASIS,
         )
     )
     return model

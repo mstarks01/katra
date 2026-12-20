@@ -162,7 +162,7 @@ class TestCreate:
                 {"facts": [fact("trust_zone", "boundary:dmz")]},
                 (
                     "A Control places no element, so it writes no trust_zone."
-                    " Protect the zone instead."
+                    " Protect the trust boundary instead."
                 ),
             ),
             (
@@ -180,14 +180,14 @@ class TestCreate:
                 {"scope": {"type": "application"}},
                 (
                     "The whole application takes no fact. Name the units the"
-                    " Control covers, or choose the part that a fact is about."
+                    " Control covers, or choose the element that a fact is about."
                 ),
             ),
             (
                 {"facts": [{"key": ["", "", "", "", "", "database"], "value": "yes"}]},
                 (
                     "A Control states a protection: the questions about the"
-                    " part, its encryption at rest or its exposure. The"
+                    " element, its encryption at rest or its exposure. The"
                     " description states the rest."
                 ),
             ),
@@ -670,7 +670,7 @@ class TestTheReportSection:
         assert "AES-256 — the Control wrote it onto an open fact" in text
         assert "— written" not in text
         assert (
-            "Protects the process “Billing”: left out, because no part of this"
+            "Protects the process “Billing”: left out, because no element of this"
             " description has the name or an alias." in text
         )
         assert "Protects the whole application: it applies with no match." in text

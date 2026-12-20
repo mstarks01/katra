@@ -161,7 +161,7 @@ def test_a_share_survives_the_store_and_the_request_body():
     assert read_answers(body).given.shares == held.shares
 
 
-def test_one_request_counts_each_covered_part_toward_its_bound():
+def test_one_request_counts_each_covered_element_toward_its_bound():
     half = MAX_FACT_ANSWERS * 3 // 4
     shares = [
         {
@@ -170,7 +170,7 @@ def test_one_request_counts_each_covered_part_toward_its_bound():
         }
         for side in "ab"
     ]
-    with pytest.raises(BodyRefused, match="each part"):
+    with pytest.raises(BodyRefused, match="each element"):
         read_answers({"shares": shares, "save": True, "revision": 0})
 
 
@@ -220,7 +220,7 @@ def test_a_draft_share_reaches_what_a_new_analysis_carries():
     assert _values(record.held_answers()) == {STORE: "mutual TLS", READ: "mutual TLS"}
 
 
-def test_a_draft_counts_each_covered_part_toward_the_held_limit():
+def test_a_draft_counts_each_covered_element_toward_the_held_limit():
     attributes = (
         "authentication",
         "encryption_in_transit",
@@ -240,7 +240,7 @@ def test_a_draft_counts_each_covered_part_toward_the_held_limit():
         )
     )
     assert len(attributes) * MAX_FACT_ANSWERS > MAX_HELD_FACTS
-    with pytest.raises(ValueError, match="each part"):
+    with pytest.raises(ValueError, match="each element"):
         TypeAdapter(HeldSentAnswers).validate_python(draft)
 
 

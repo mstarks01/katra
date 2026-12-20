@@ -87,7 +87,7 @@ def within_held_limits(answers: AnswerSet) -> AnswerSet:
         or len(answers.shares) > MAX_HELD_FACTS
     ):
         raise ValueError(
-            f"a job holds at most {MAX_HELD_FACTS} fact answers, each part a"
+            f"a job holds at most {MAX_HELD_FACTS} fact answers, each element a"
             f" shared answer covers counted, {MAX_HELD_LINKS} link answers and"
             f" {MAX_HELD_FACTS} shared answers; these answers would make"
             f" {facts}, {len(answers.links)} and {len(answers.shares)}"

@@ -66,7 +66,7 @@ const formControls = (() => {
   // name holds its text.
   const APPLY = {
     asked: "You confirm what each Control protects when the questions open.",
-    unasked: "Questions are off, so your Controls apply with no check by you. A Control of the whole application always applies. A Control of a part or a zone applies where its name or an alias matches, and a zone covers only the parts that a source places in it. A Control that covers no part is left out. The report says what each Control did.",
+    unasked: "Questions are off, so your Controls apply with no check by you. A Control of the whole application always applies. A Control of an element or a trust boundary applies where its name or an alias matches, and a trust boundary covers only the elements that a source places in it. A Control that covers no element is left out. The report says what each Control did.",
   };
   const drawChecklist = () => {
     const focused = document.activeElement?.id;
@@ -324,7 +324,7 @@ const formControls = (() => {
       }
       const candidates = candidatesOf(entry, pick.element);
       if (candidates.length && !pick.ticks.size) {
-        parts.push(h("p", { class: "hint" }, `Tick each part of the ${names.get(pick.element)} that this Control protects.`));
+        parts.push(h("p", { class: "hint" }, `Tick each element of the ${names.get(pick.element)} that this Control protects.`));
       }
       if (candidates.length) {
         parts.push(h("ul", { class: "fanout" }, ...candidates.map((cover) => {

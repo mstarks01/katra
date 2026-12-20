@@ -201,7 +201,7 @@ closed section. A name that an agent writes, such as an element ID, an
 attribute or an asset tag, shows as words. The name itself shows when you hover
 over the words. An element shows as a tag in its own colour, with an outline
 in a darker shade of it; each element of the model has a colour of its own,
-the same in every view. A trust zone shows as a grey tag, and a flow as its
+the same in every view. A trust boundary shows as a grey tag, and a data flow as its
 two endpoint tags with an arrow between them. A question about an element and
 the Controls section show the element as the same tag.
 
@@ -226,15 +226,17 @@ versions that ran, and **Pipeline** has the served-build provenance and
 fingerprint of every LLM node.
 
 **The system model diagram**, above the DFD tables, draws the model: a dashed
-column for each trust zone, the elements inside the zone the model states, and
-an arrow for each flow. The elements go down the page in the order the flows
-reach them, so a flow inside a zone runs down its column and a flow between
-zones runs across. A coloured arrow crosses a trust boundary. A dotted arrow
-may cross one, because a zone is not stated. Each flow's name sits on its
-arrow. An element whose zone the model does not state is drawn outside every
-zone, in the last column, named **No trust boundary stated**, and an element
-whose zone the service inferred says "zone assumed". Each element's box takes
-the colour of its tag. Hover over an element or a flow to see its whole name.
+column for each trust boundary, the elements inside the trust boundary the
+model states, and an arrow for each data flow. The elements go down the page in
+the order the data flows reach them, so a data flow inside a trust boundary
+runs down its column and a data flow between trust boundaries runs across. A
+coloured arrow crosses a trust boundary. A dotted arrow may cross one, because
+a trust boundary is not stated. Each data flow's name sits on its arrow. An
+element whose trust boundary the model does not state is drawn outside every
+trust boundary, in the last column, named **No trust boundary stated**, and an
+element whose trust boundary the service inferred says "trust boundary
+assumed". Each element's box takes
+the colour of its tag. Hover over an element or a data flow to see its whole name.
 A legend under the diagram shows each element shape and each data flow line.
 **Download as Mermaid**, under the legend, saves the same model
 as a Mermaid flowchart (`system-model.mmd`) to paste into a document that
@@ -748,8 +750,8 @@ note "Only its facts apply here". Under the line, when a Control is ticked,
 one sentence says how the Controls apply: with the questions on, you confirm
 what each one protects when the questions open; with the questions off, they
 apply with no check by you. A Control of the whole application always applies,
-a Control of a part or a zone applies where its name or an alias matches, and
-a Control that covers no part is left out.
+a Control of an element or a trust boundary applies where its name or an alias
+matches, and a Control that covers no element is left out.
 Controls apply at the pause. With the questions off, a job with Controls also
 pauses, and the service continues it at once with no answers (ADR 0125). The
 last line of that job before its pause reads "Preparing your Controls…". The
@@ -786,9 +788,9 @@ ADR 0123 notes where a later ADR changed it.
 
 | Case | Questions on | Questions off |
 | --- | --- | --- |
-| A name or an alias matches a part | The pause shows the match. You keep it, or untick the Control. | The Control applies to that part. |
-| Nothing matches | The pause lists the parts of the scope's type to choose from. "Keep this name" adds the name as an alias. | The Control is left out, with its reason in the report. |
-| A zone | Each part that a source places in the zone is ticked. A part that the service placed there, or that no source placed, is unticked, and you can tick it. | The Control covers only the parts that a source places in the zone. |
+| A name or an alias matches an element | The pause shows the match. You keep it, or untick the Control. | The Control applies to that element. |
+| Nothing matches | The pause lists the elements of the scope's type to choose from. "Keep this name" adds the name as an alias. | The Control is left out, with its reason in the report. |
+| A trust boundary | Each element that a source places in the trust boundary is ticked. An element that the service placed there, or that no source placed, is unticked, and you can tick it. | The Control covers only the elements that a source places in the trust boundary. |
 | Two Controls give one fact two values | The save is refused. The refusal names both Controls and their values. Untick one of them. | The job stays at the pause with the same refusal. Untick one of them, then continue. |
 | A row of another package version | The row is unticked at submission, and the report shows it as `left-out`. A Control with no row at the carried version and no fact cannot be ticked. | The same. |
 | The service restarts while a job waits | The job stays paused for your answers. | The job stays paused. The page says that the app did not continue it, and you continue it. |
@@ -2269,7 +2271,9 @@ framework asks when an answer satisfies its gate, at or above the floor, with th
 each element of its model, in model order, with `name`, `type`, its
 `citations`, and `facts`. `citations` holds each quote of the element as
 `{"excerpt", "label"}`: the words, and the label of the source they came from. `facts` holds each
-attribute that the model states, as `{"attribute", "value", "inferred"}`.
+attribute that the model states, as `{"attribute", "label", "value", "inferred"}`.
+`label` is the attribute as a page names it, such as "trust boundary" for
+`trust_zone`.
 `type` is the prefix of the element's ID: one of `entity`, `process`, `store`,
 `flow` and `boundary`. An attribute that the model leaves `unknown` is an open
 fact and the job asks it, so the list leaves it out. `inferred` holds the basis

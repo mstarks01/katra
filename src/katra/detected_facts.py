@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from katra.open_facts import element_names
+from katra.open_facts import attribute_words, element_names
 from katra.system_model import (
     UNKNOWN,
     ElementControl,
@@ -42,7 +42,8 @@ def detected_facts(model: SystemModel) -> list[dict[str, object]]:
     """Each element with the facts the model states about it, in model order.
 
     A fact is an attribute whose value is neither ``unknown`` nor empty, and
-    the element's assets. ``type`` is the element's
+    the element's assets. ``label`` is the attribute as a page names it
+    (:func:`~katra.open_facts.attribute_words`). ``type`` is the element's
     :data:`~katra.system_model.ElementPrefix`. ``inferred`` holds
     the basis where the model records the value as an assumption, by
     extraction or by code after the gate, and is empty where a source states
@@ -57,6 +58,7 @@ def detected_facts(model: SystemModel) -> list[dict[str, object]]:
             facts.append(
                 {
                     "attribute": "assets",
+                    "label": attribute_words("assets"),
                     "value": _shown(element.assets, names),
                     "inferred": "",
                 }
@@ -70,6 +72,7 @@ def detected_facts(model: SystemModel) -> list[dict[str, object]]:
             facts.append(
                 {
                     "attribute": attribute,
+                    "label": attribute_words(attribute),
                     "value": _shown(value, names),
                     "inferred": basis.get((element.id, attribute), ""),
                 }

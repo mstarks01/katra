@@ -44,6 +44,7 @@ from katra.evidence import evidence_catalog, held_value, prepared_view
 from katra.parsing import table_entry
 from katra.question_kinds import QUESTION_KINDS, parse_question_kind
 from katra.system_model import (
+    ELEMENT_TYPE_NOUNS,
     UNKNOWN,
     ZONE_ATTRIBUTE,
     DataFlow,
@@ -74,7 +75,10 @@ ASSET_WORDS = {
 
 
 def attribute_words(attribute: str) -> str:
-    """An attribute or a control as a reader sees it: words, not a field name."""
+    """An attribute or a control as a reader sees it: words, not a field name.
+    The zone attribute reads as the trust boundary that holds the element."""
+    if attribute == ZONE_ATTRIBUTE:
+        return ELEMENT_TYPE_NOUNS["boundary"]
     return attribute.replace("_", " ").replace("-", " ")
 
 
@@ -201,7 +205,7 @@ def _attribute_questions(attribute: str) -> tuple[str, str]:
     name = attribute_words(attribute)
     return (
         f"What is the {name} for {{element}}?",
-        f"What is the {name} for each part?",
+        f"What is the {name} for each element?",
     )
 
 
