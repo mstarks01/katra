@@ -4622,9 +4622,15 @@ def test_the_pause_lists_what_the_description_says():
                     }
                 ],
                 "facts": [
-                    {"attribute": "technology", "value": "FastAPI", "inferred": ""},
+                    {
+                        "attribute": "technology",
+                        "label": "technology",
+                        "value": "FastAPI",
+                        "inferred": "",
+                    },
                     {
                         "attribute": "exposure",
+                        "label": "exposure",
                         "value": "internet-facing",
                         "inferred": "customers reach it",
                     },
