@@ -1,8 +1,9 @@
-"""Each browser test that opens the Settings page carries ``settings_page``.
+"""Each test of a browser module that opens ``/settings`` carries ``settings_page``.
 
-Before a push that changes the Settings page, an agent runs
-``pytest tests/test_browser.py -m settings_page``. So the marker sits on each
-test of ``tests/test_browser.py`` that opens the page, and on no other test.
+Before a push that changes the Settings page, an agent runs the marked tests
+of each module that :func:`browser_modules` gives with ``-m settings_page``.
+So the marker sits on each test of those modules that opens the page, and on
+no other test.
 
 A test opens the page when a string in it holds the path ``/settings``. The
 string can sit in the test, its decorators, or a module-level function,
@@ -13,21 +14,37 @@ counts.
 The lint does not see three shapes: a redirect from ``/``, a click on a link
 to the page, and a helper from another module. A test of one of those shapes
 counts only when it names the path, for example in an assert on the URL.
+A module that reaches ``tests.test_browser`` with no ``from tests.test_browser
+import`` is no browser module to the lint.
 """
 
 from __future__ import annotations
 
 import ast
 import re
+from pathlib import Path
 
 import pytest
 
-from tests.source_tree import REPO_ROOT, parse
+from tests.source_tree import REPO_ROOT, TESTS, parse, source_files
 
 pytestmark = pytest.mark.lint
 
 MARKER = "pytest.mark.settings_page"
 BROWSER_TESTS = REPO_ROOT / "tests" / "test_browser.py"
+
+
+def browser_modules() -> list[Path]:
+    """:data:`BROWSER_TESTS` and each test module that imports from it."""
+    return [BROWSER_TESTS] + [
+        path
+        for path in source_files(*TESTS)
+        if any(
+            isinstance(node, ast.ImportFrom) and node.module == "tests.test_browser"
+            for node in ast.walk(parse(path))
+        )
+    ]
+
 
 #: The path of the Settings page, alone or with a fragment, a query or a
 #: suffix such as the ``:operator`` of a stored key.
@@ -109,8 +126,9 @@ def marked(module: ast.Module) -> set[str]:
     }
 
 
-def test_the_marker_sits_on_each_test_that_opens_the_settings_page():
-    module = parse(BROWSER_TESTS)
+@pytest.mark.parametrize("path", browser_modules(), ids=lambda path: path.name)
+def test_the_marker_sits_on_each_test_that_opens_the_settings_page(path):
+    module = parse(path)
     opens, carries = opens_the_settings_page(module), marked(module)
     assert not opens - carries, f"open /settings with no marker: {opens - carries}"
     assert not carries - opens, f"carry the marker, never open: {carries - opens}"
