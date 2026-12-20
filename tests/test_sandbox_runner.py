@@ -45,7 +45,7 @@ def test_the_run_kills_a_process_that_writes_past_its_stderr_limit():
 
 def test_the_run_keeps_an_output_at_its_limit():
     """A stdout of exactly the limit is kept whole."""
-    done = _run(["/usr/bin/head", "-c", str(_LIMITS.stdout), "/dev/zero"])
+    done = _run(["/usr/bin/head", "-c", str(_LIMITS.stdout)], bytes(2 * _LIMITS.stdout))
 
     assert (done.returncode, done.stdout) == (0, bytes(_LIMITS.stdout))
 

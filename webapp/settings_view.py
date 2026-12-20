@@ -334,6 +334,7 @@ def settings_view(
                 "link": None
                 if shown.link is None
                 else {"words": shown.link[0], "path": shown.link[1]},
+                "status": None if shown.status is None else shown.status(),
             }
             for section, shown in SECTIONS.items()
         ],

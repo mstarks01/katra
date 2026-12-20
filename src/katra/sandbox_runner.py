@@ -52,17 +52,18 @@ def run(
     *,
     env: Mapping[str, str],
     cwd: Path | None = None,
+    reads: tuple[Path, ...] = (),
 ) -> subprocess.CompletedProcess[bytes]:
     """Run ``argv`` under the limits of ``parser`` with ``data`` on stdin,
     the variables ``env`` and the working directory ``cwd``, and keep its
-    output.
+    output. A Landlock rule set lets it read each folder of ``reads``.
 
     Raises :class:`subprocess.TimeoutExpired` past ``limits.seconds``, and
     :class:`OutputTooLarge` where stdout or stderr goes past its limit.
     Either way the process is killed. An :class:`OSError` of the start
     passes to the caller.
     """
-    command = sandbox.command(parser, *argv)
+    command = sandbox.command(parser, *argv, reads=reads)
     deadline = time.monotonic() + limits.seconds
     with subprocess.Popen(
         command,

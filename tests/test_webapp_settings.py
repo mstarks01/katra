@@ -7,12 +7,14 @@ browser gets them.
 
 from __future__ import annotations
 
+import errno
 import logging
 from typing import get_args
 
 import pytest
 from fastapi.testclient import TestClient
 
+from katra import sandbox
 from katra.brand import LOGO_ROW
 from katra.certification import CertifyResult
 from katra.claims import FRAMEWORK_NAMES
@@ -22,6 +24,7 @@ from katra.deployment import (
     ConfigPaths,
     Deployment,
 )
+from katra.diagrams import reader_limits
 from katra.errors import ConfigError
 from katra.install_paths import (
     DEFAULT_MODEL_TIERS_PATH,
@@ -658,8 +661,9 @@ def test_a_certified_run_puts_the_note_on_the_rows_of_its_selection():
 
 def test_the_page_places_each_resilience_field_and_each_menu_anchor():
     """``LIMITS`` places each field of ``resilience.ENV_OVERRIDES``, and the
-    Deployment entries of the Settings menu open each section of the page. A
-    part of no section shows only on another page."""
+    Deployment entries of the Settings menu open each section of the page.
+    Each section has a part, or a status line in its place. A part of no
+    section shows only on another page."""
     from katra import resilience
     from webapp.admin_pages import ADMIN_MENU
 
@@ -671,9 +675,48 @@ def test_the_page_places_each_resilience_field_and_each_menu_anchor():
         if path.startswith("/settings#")
     }
     assert anchors == SECTIONS.keys()
-    assert {part.section for part in PARTS.values()} - {None} == SECTIONS.keys()
+    assert {part.section for part in PARTS.values()} - {None} == {
+        name for name, section in SECTIONS.items() if section.status is None
+    }
     assert all(
         part.kind == "other_page" for part in PARTS.values() if part.section is None
+    )
+
+
+@pytest.mark.parametrize(
+    ("answer", "shown"),
+    [
+        (
+            sandbox.Landlock("on", 8),
+            (
+                "The diagram reader runs under the seccomp filter, the Node"
+                " permission model and Landlock (ABI 8)."
+            ),
+        ),
+        (
+            sandbox.Landlock("off", errno.EOPNOTSUPP),
+            (
+                "The diagram reader runs under the seccomp filter and the Node"
+                " permission model. Landlock is not available: the kernel of"
+                " this host has Landlock, but does not turn it on at boot."
+            ),
+        ),
+    ],
+)
+def test_the_reader_section_shows_the_limits_of_the_reader(
+    tmp_path, monkeypatch, answer, shown
+):
+    """The Diagram reader section shows the line of
+    :func:`katra.diagrams.reader_limits`, which the start log also writes."""
+    monkeypatch.setattr(sandbox, "landlock", lambda: answer)
+    data = page_data(client_for(tmp_path).get("/settings"))
+
+    [reader] = [section for section in data["sections"] if section["id"] == "reader"]
+    assert reader["status"] == shown == reader_limits()
+    assert all(
+        section["status"] is None
+        for section in data["sections"]
+        if section is not reader
     )
 
 

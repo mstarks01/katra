@@ -65,6 +65,12 @@ jobs:
       - name: Install dependencies
         run: uv sync --locked --group browser
 
+      # The kernel of the runner decides whether the diagram reader runs
+      # under Landlock (ADR 0165). The step prints the limits in force, with
+      # the Landlock ABI of the runner.
+      - name: Report the limits of the diagram reader
+        run: uv run python -c 'from katra.diagrams import reader_limits; print(reader_limits())'
+
       # Ruff's rule selection is its default set, held stable by the exact pin
       # in the uv.lock installed above — see the note in pyproject.toml.
       - name: Lint

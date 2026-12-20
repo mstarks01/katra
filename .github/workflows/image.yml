@@ -186,6 +186,16 @@ jobs:
           '
           docker image inspect --format 'image size: {{.Size}} bytes' katra-web:ci
 
+      # The container runs under the default seccomp profile of Docker,
+      # which allows the Landlock calls, and the kernel of the runner has
+      # Landlock. So the diagram reader runs under Landlock in the container
+      # (ADR 0165).
+      - name: Check that the diagram reader runs under Landlock in the container
+        run: |
+          limits="$(docker exec katra python -c 'from katra.diagrams import reader_limits; print(reader_limits())')"
+          echo "$limits"
+          case "$limits" in *"and Landlock (ABI "*) ;; *) exit 1 ;; esac
+
       # An image scanner reads the SBOM beside the bundle, so it lists each
       # locked package at its locked version.
       - name: Check that the SBOM lists the locked packages
