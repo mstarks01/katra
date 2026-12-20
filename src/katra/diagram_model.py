@@ -50,16 +50,17 @@ from katra.system_model import (
     AssetTag,
     Assumption,
     BoundaryKind,
+    Citation,
     DataFlow,
     DataStore,
     Element,
     ElementControl,
-    EmittedSystemModel,
     EntityKind,
     ExternalEntity,
     InterfaceKind,
     Operations,
     Process,
+    SystemModel,
     TrustBoundary,
     derive_element_id,
     slug_or_none,
@@ -557,8 +558,7 @@ class _Build:
                 id=f"{TrustBoundary.id_prefix}:{part.ref}",
                 name=name,
                 kind=row.kind,
-                source_excerpt=excerpt,
-                source_label=label,
+                citations=[Citation(excerpt=excerpt, label=label)],
             )
         )
         self.zone_ids[id(part.structure), part.index] = zone.id
@@ -608,8 +608,7 @@ class _Build:
                 assets=assets,
                 kind=row.entity_kind,
                 trust_zone=zone,
-                source_excerpt=excerpt,
-                source_label=label,
+                citations=[Citation(excerpt=excerpt, label=label)],
             )
         elif row.type == "process":
             element = Process(
@@ -621,8 +620,7 @@ class _Build:
                 trust_zone=zone,
                 exposure="unknown",
                 interface_kind=row.interface_kind,
-                source_excerpt=excerpt,
-                source_label=label,
+                citations=[Citation(excerpt=excerpt, label=label)],
             )
         else:
             element = DataStore(
@@ -634,8 +632,7 @@ class _Build:
                 trust_zone=zone,
                 data_classification=UNKNOWN,
                 encryption_at_rest=_unknown(),
-                source_excerpt=excerpt,
-                source_label=label,
+                citations=[Citation(excerpt=excerpt, label=label)],
             )
         element_id = _derived(element).id
         self.elements.setdefault(element_id, element)
@@ -688,8 +685,7 @@ class _Build:
                 data_description=UNKNOWN,
                 encryption_in_transit=_unknown(),
                 operations=row.operations,
-                source_excerpt=excerpt,
-                source_label=label,
+                citations=[Citation(excerpt=excerpt, label=label)],
             )
             flow = _derived(flow)
             self.flows.setdefault(flow.id, flow)
@@ -706,17 +702,21 @@ class _Build:
             kind="network",
             description="The diagram draws no trust zone, so one zone holds"
             " each element that it draws.",
-            source_excerpt=diagram_header(self.texts[label])[:EXCERPT_MAX_CHARS],
-            source_label=label,
+            citations=[
+                Citation(
+                    excerpt=diagram_header(self.texts[label])[:EXCERPT_MAX_CHARS],
+                    label=label,
+                )
+            ],
         )
         zone = self.own_zone(zone)
         for element_id, element in self.elements.items():
             if self.drawn_in[element_id] == label and element.trust_zone == UNKNOWN:
                 element.trust_zone = zone.id
 
-    def model(self) -> EmittedSystemModel:
+    def model(self) -> SystemModel:
         elements = list(self.elements.values())
-        return EmittedSystemModel(
+        return SystemModel(
             external_entities=[e for e in elements if isinstance(e, ExternalEntity)],
             processes=[e for e in elements if isinstance(e, Process)],
             data_stores=[e for e in elements if isinstance(e, DataStore)],
@@ -730,7 +730,7 @@ def build_model(
     structures: Mapping[str, DiagramStructure],
     texts: Mapping[str, str],
     rows: Mapping[str, NodeRow | GroupRow | EdgeRow],
-) -> EmittedSystemModel:
+) -> SystemModel:
     """The System Model of the diagrams, from their structure and the rows.
 
     ``texts`` holds each diagram's text by label, and ``rows`` the checked

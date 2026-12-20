@@ -77,6 +77,7 @@ from katra.system_model import (
     UNKNOWN,
     EmittedSystemModel,
     control_from_text,
+    emitted_model,
     normalize_element_ids,
 )
 from katra.validation import ValidationIssue
@@ -1386,7 +1387,7 @@ def test_validate_sends_an_expanded_model_that_fails_the_gate_to_repair():
 @pytest.mark.parametrize("extraction_format", [FULL_FORMAT, COMPACT_FORMAT])
 def test_validate_sends_a_name_that_slugs_to_empty_to_repair(extraction_format):
     """Both routes refuse the name at the gate, so both use the repair pass."""
-    full = valid_model().model_dump(mode="json")
+    full = emitted_model(valid_model().model_dump(mode="json"))
     payload = as_compact(full) if extraction_format == COMPACT_FORMAT else full
     payload["processes"][0]["name"] = "!!!"
     ctx = FakeContext()
@@ -1671,7 +1672,7 @@ def test_prepare_strips_the_source_fields_from_the_rendered_model(
     nearest excerpt instead of the span that triggered its finding.
     """
     valid = valid_model().model_dump(mode="json")
-    excerpt = valid["processes"][0]["source_excerpt"]
+    excerpt = valid["processes"][0]["citations"][0]["excerpt"]
     assert excerpt, "the fixture must carry an excerpt for this to prove anything"
     ctx = FakeContext()
 
@@ -1681,13 +1682,13 @@ def test_prepare_strips_the_source_fields_from_the_rendered_model(
 
     rendered = ctx.state[graph.STATE_SYSTEM_MODEL]
     assert excerpt not in rendered
-    for field in ("source_excerpt", "source_label", "source_speaker"):
+    for field in ("citations", "source_excerpt", "source_label", "source_speaker"):
         assert field not in rendered
     # notes stays: the prompt binds it, and it is what lets the critic spot a
     # quote lifted out of a note — which the ladder verifies happily.
     assert "notes" in rendered
     # The report's copy is untouched; only the model's view was narrowed.
-    assert valid["processes"][0]["source_excerpt"] == excerpt
+    assert valid["processes"][0]["citations"][0]["excerpt"] == excerpt
 
 
 def test_merge_refuses_a_state_that_holds_no_source_texts():

@@ -34,6 +34,7 @@ from katra.compact import (
     REF_TAGS,
     REFERENCE_FIELDS,
     CompactAssumption,
+    CompactProcess,
     CompactSystemModel,
     ExtractionFormat,
     expand,
@@ -59,6 +60,7 @@ from katra.system_model import (
     Process,
     ZonedElement,
     _Element,
+    emitted_model,
     normalize_element_ids,
 )
 from katra.validation import parse_and_validate, repair_scope
@@ -482,7 +484,7 @@ class TestBothRoutesFollowAnEndpointByOneRule:
     @pytest.mark.parametrize("case", SLUG_RULE_CASES)
     def test_the_routes_agree(self, case):
         extras, (endpoint_group, endpoint_slug), expected = SLUG_RULE_CASES[case]
-        full = valid_model().model_dump(mode="json")
+        full = emitted_model(valid_model().model_dump(mode="json"))
         compact = as_compact(full)
         for group, name, slug in extras:
             prefix = get_args(EmittedSystemModel.model_fields[group].annotation)[0]
@@ -508,7 +510,7 @@ class TestBothRoutesFollowAnEndpointByOneRule:
 
         ``İ`` and the Kelvin sign have no ASCII letter, and each still slugs.
         """
-        full = valid_model().model_dump(mode="json")
+        full = emitted_model(valid_model().model_dump(mode="json"))
         compact = as_compact(full)
         full["processes"][0]["name"] = name
         compact["processes"][0]["name"] = name
@@ -700,9 +702,10 @@ class TestTheTablesAnswerTheirRegistries:
         an element type and forgotten here would be a fact the compact route
         cannot express, and the only sign of it would be a quieter extraction.
         """
-        compact_type, element_type = COMPACT_ELEMENTS[group]
+        compact_type, _ = COMPACT_ELEMENTS[group]
 
-        expected = set(element_type.model_fields) - {"id"} | {"ref"}
+        emitted = get_args(EmittedSystemModel.model_fields[group].annotation)[0]
+        expected = set(emitted.model_fields) - {"id"} | {"ref"}
         assert set(compact_type.model_fields) == expected
 
     def test_a_compact_row_keeps_every_optional_default_the_full_row_has(self):
@@ -844,6 +847,23 @@ class TestTheFullRouteIsUntouched:
         )
         assert EXTRACT_COMPACT_PROMPT_NAME not in compose_extract_prompt(
             loader, extraction_format=FULL_FORMAT
+        )
+
+    def test_a_compact_row_s_quote_reaches_the_element_s_citation(self):
+        """The three quote fields of a compact row expand into the one citation
+        of its element, the speaker included."""
+        payload = compact_fixture()
+        payload["processes"][0]["source_speaker"] = "Ana"
+        row = CompactProcess.model_validate(payload["processes"][0])
+
+        model, _ = parse_extraction(payload, COMPACT_FORMAT, sources={}, diagrams={})
+
+        assert model is not None
+        (citation,) = model.processes[0].citations
+        assert (citation.excerpt, citation.label, citation.speaker) == (
+            row.source_excerpt,
+            row.source_label,
+            row.source_speaker,
         )
 
     def test_a_full_payload_is_not_silently_read_as_compact(self):

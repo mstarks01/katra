@@ -245,7 +245,12 @@ from katra.vendors import ServedTrust, vendor_for_route
 # ``refused_controls``, and each block carries ``mitigated_claims`` and
 # ``mitigating_rows`` (ADR 0172). A stored 4.3 job record gets 409
 # ``UnreadableSchema``.
-SCHEMA_VERSION = "4.4"
+#
+# Version 4.5: each element of the System Model holds its quotes as
+# ``citations``, a list of ``excerpt``, ``label`` and ``speaker``, in place of
+# ``source_excerpt``, ``source_label`` and ``source_speaker`` (#2804). A
+# stored 4.4 job record gets 409 ``UnreadableSchema``.
+SCHEMA_VERSION = "4.5"
 
 # The envelope's disclaimer, which is about the *service* rather than about any
 # one framework. It does not say "threat model": that is false of a report

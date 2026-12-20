@@ -979,28 +979,27 @@ def _citation_issues(
     folded = {label: normalize(text) for label, text in sources.items()}
     issues: list[ValidationIssue] = []
     for element in elements:
-        if not element.source_excerpt:
-            issues.append(
-                ValidationIssue(
-                    code="missing-citation",
-                    message="the element carries no source_excerpt, so nothing"
-                    " ties it to the submitted text; quote the shortest span of"
-                    f" one of this job's sources {sorted(sources)} that names it",
-                    element_id=element.id,
-                    field="source_excerpt",
+        for citation in element.citations:
+            if not citation.excerpt:
+                issues.append(
+                    ValidationIssue(
+                        code="missing-citation",
+                        message="the element carries no source_excerpt, so nothing"
+                        " ties it to the submitted text; quote the shortest span of"
+                        f" one of this job's sources {sorted(sources)} that names it",
+                        element_id=element.id,
+                        field="source_excerpt",
+                    )
                 )
-            )
-            continue
-        found = _quote_issue(
-            element.source_excerpt, element.source_label, sources, folded
-        )
-        if found is not None:
-            code, field, message = found
-            issues.append(
-                ValidationIssue(
-                    code=code, message=message, element_id=element.id, field=field
+                continue
+            found = _quote_issue(citation.excerpt, citation.label, sources, folded)
+            if found is not None:
+                code, field, message = found
+                issues.append(
+                    ValidationIssue(
+                        code=code, message=message, element_id=element.id, field=field
+                    )
                 )
-            )
     for statement in capabilities:
         found = _quote_issue(
             statement.source_excerpt,
@@ -1079,8 +1078,9 @@ def _quote_issue(
 
 
 def _relabelled(model: SystemModel, folded: Mapping[str, str]) -> SystemModel:
-    """``model`` with each element's ``source_label`` set to the one submitted
-    source that holds its excerpt, where its own label does not (#2367).
+    """``model`` with the label of each element citation set to the one
+    submitted source that holds its excerpt, where its own label does not
+    (#2367).
 
     The label is a fact code can find: where exactly one source the submitter
     wrote holds the quote, that source is the one quoted. An excerpt its own
@@ -1093,12 +1093,13 @@ def _relabelled(model: SystemModel, folded: Mapping[str, str]) -> SystemModel:
     }
     relabelled = model.model_copy(deep=True)
     for element in relabelled.elements():
-        written, label = element.source_excerpt, element.source_label
-        if not written or (
-            label in submitted and verify_normalized(written, submitted[label])
-        ):
-            continue
-        element.source_label = holding_label(written, submitted) or label
+        for citation in element.citations:
+            written, label = citation.excerpt, citation.label
+            if not written or (
+                label in submitted and verify_normalized(written, submitted[label])
+            ):
+                continue
+            citation.label = holding_label(written, submitted) or label
     return relabelled
 
 
@@ -1128,27 +1129,28 @@ def repair_excerpts(model: SystemModel, sources: Mapping[str, str]) -> SystemMod
     deadline = repair_deadline()
     repaired = model.model_copy(deep=True)
     for element in repaired.elements():
-        written, label = element.source_excerpt, element.source_label
-        if not written or not sources.get(label) or label == ANSWERS_LABEL:
-            continue
-        if verify_normalized(written, folded[label]):
-            continue
-        if label not in prepared:
-            if deadline_spent(deadline):
+        for citation in element.citations:
+            written, label = citation.excerpt, citation.label
+            if not written or not sources.get(label) or label == ANSWERS_LABEL:
                 continue
-            prepared[label] = prepare_source(sources[label])
-        repair = faithful_repair(written, prepared[label], deadline)
-        if repair is None:
-            continue
-        element.source_excerpt = repair.span
-        repaired.excerpt_repairs.append(
-            ExcerptRepair(
-                element_id=element.id,
-                written=written,
-                similarity=round(repair.similarity, 3),
-                scan_complete=repair.complete,
+            if verify_normalized(written, folded[label]):
+                continue
+            if label not in prepared:
+                if deadline_spent(deadline):
+                    continue
+                prepared[label] = prepare_source(sources[label])
+            repair = faithful_repair(written, prepared[label], deadline)
+            if repair is None:
+                continue
+            citation.excerpt = repair.span
+            repaired.excerpt_repairs.append(
+                ExcerptRepair(
+                    element_id=element.id,
+                    written=written,
+                    similarity=round(repair.similarity, 3),
+                    scan_complete=repair.complete,
+                )
             )
-        )
     return repaired
 
 

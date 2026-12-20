@@ -8,6 +8,7 @@ from pydantic import ValidationError
 
 from katra.compact import CompactDataStore
 from katra.system_model import (
+    CITATIONS_FIELD,
     ELEMENT_GROUPS,
     ELEMENT_ID,
     FLOW_DELIMITER,
@@ -40,10 +41,19 @@ from katra.validation import validate
 from tests.factories import valid_model
 
 
-def test_the_source_fields_name_fields_of_an_element():
-    """``ElementSourceField`` spells field names of each element type a second time."""
+def test_the_source_fields_name_fields_of_an_emitted_element():
+    """``ElementSourceField`` spells the quote fields of each element of a
+    model's answer a second time, and each element of the System Model holds
+    them as ``citations``."""
     for element_type in get_args(Element):
-        assert set(get_args(ElementSourceField)) <= set(element_type.model_fields)
+        group = next(
+            group
+            for group in ELEMENT_GROUPS
+            if get_args(SystemModel.model_fields[group].annotation)[0] is element_type
+        )
+        emitted = get_args(EmittedSystemModel.model_fields[group].annotation)[0]
+        assert set(get_args(ElementSourceField)) <= set(emitted.model_fields)
+        assert CITATIONS_FIELD in element_type.model_fields
 
 
 def test_the_element_groups_are_the_models_element_fields_in_order():

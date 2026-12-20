@@ -10,6 +10,7 @@ from katra.compact import expand
 from katra.sources import ANSWERS_LABEL
 from katra.system_model import (
     CapabilityStatement,
+    Citation,
     EmittedSystemModel,
     SystemModel,
     normalize_element_ids,
@@ -23,8 +24,7 @@ SOURCES = {"Kickoff call": "Ana: we never accept files. Customers upload PDFs."}
 def _model(*statements: CapabilityStatement) -> SystemModel:
     model = valid_model()
     for element in model.elements():
-        element.source_excerpt = "Ana"
-        element.source_label = "Kickoff call"
+        element.citations = [Citation(excerpt="Ana", label="Kickoff call")]
     model.capabilities = list(statements)
     return model
 

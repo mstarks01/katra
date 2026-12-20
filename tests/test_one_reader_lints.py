@@ -3071,6 +3071,17 @@ ONE_READERS: dict[str, _OneReader] = {
         {},
         "src/",
     ),
+    "the quote fields of an element (#2804)": _OneReader(
+        lambda node: _loads(node, "_CITATION_FIELDS"),
+        ("src/katra/system_model.py", "_cited"),
+        {
+            ("src/katra/system_model.py", "emitted_element"): (
+                "it writes one citation back as the three fields of a model's"
+                " answer, the inverse of the reader"
+            ),
+        },
+        "src/",
+    ),
     "the share of the output cap that warns (#2804)": _OneReader(
         lambda node: _loads(node, "CAP_WARNING_SHARE"),
         ("src/katra/retry.py", "log_answer"),

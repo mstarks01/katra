@@ -176,7 +176,7 @@ def test_code_writes_each_node_edge_and_zone_and_the_gate_passes_it():
     assert len(model.data_flows) == 5
     assert {flow.name for flow in model.data_flows} >= {"place order", "submit order"}
     (order,) = [flow for flow in model.data_flows if flow.name == "submit order"]
-    assert order.source_excerpt == 'n2 -->|"submit order (gRPC)"| n3'
+    assert order.citations[0].excerpt == 'n2 -->|"submit order (gRPC)"| n3'
     assert order.description == "submit order (gRPC)"
     assert len(model.trust_boundaries) == 3
     assert all(e.trust_zone.startswith("boundary:") for e in model.processes)
@@ -198,7 +198,7 @@ def test_a_diagram_with_no_zone_gets_one_network_zone_that_holds_every_element()
 
     assert issues == []
     (zone,) = model.trust_boundaries
-    assert (zone.name, zone.kind, zone.source_excerpt) == (
+    assert (zone.name, zone.kind, zone.citations[0].excerpt) == (
         LABEL,
         "network",
         "flowchart LR",
@@ -668,9 +668,9 @@ def test_two_parts_never_share_one_zone(texts):
 
     assert issues == []
     assert len(model.trust_boundaries) == 2
-    zones = {element.source_label: set() for element in model.processes}
+    zones = {element.citations[0].label: set() for element in model.processes}
     for element in model.processes:
-        zones[element.source_label].add(element.trust_zone)
+        zones[element.citations[0].label].add(element.trust_zone)
     first, second = zones.values()
     assert len(first) == len(second) == 1
     assert first != second

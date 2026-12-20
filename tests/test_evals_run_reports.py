@@ -313,7 +313,7 @@ class TestTheAssertionsBesideTheArtifact:
     """
 
     def result(self, case):
-        flow = next(flow for flow in case.model.data_flows if flow.source_excerpt)
+        flow = next(flow for flow in case.model.data_flows if flow.citations[0].excerpt)
         sources = {source.label: source.text for source in case.sources}
         proposal = CatalogProposal(
             assertions=[
@@ -325,7 +325,8 @@ class TestTheAssertionsBesideTheArtifact:
                     basis="stated",
                     quotes=[
                         QuoteProposal(
-                            source_label=flow.source_label, quote=flow.source_excerpt
+                            source_label=flow.citations[0].label,
+                            quote=flow.citations[0].excerpt,
                         )
                     ],
                 ),

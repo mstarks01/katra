@@ -15,6 +15,7 @@ from katra.readings import Direction, ElementType
 from katra.sources import ANSWERS_LABEL
 from katra.system_model import (
     UNKNOWN,
+    Citation,
     ExcerptRepair,
     SystemModel,
     control_from_text,
@@ -465,10 +466,8 @@ class TestCitationsResolve:
         """
         model = valid_model()
         for element in model.elements():
-            element.source_excerpt = "a quote"
-            element.source_label = "Kickoff call"
-        model.processes[0].source_excerpt = excerpt
-        model.processes[0].source_label = label
+            element.citations = [Citation(excerpt="a quote", label="Kickoff call")]
+        model.processes[0].citations = [Citation(excerpt=excerpt, label=label)]
         return model
 
     def test_a_label_naming_one_of_the_jobs_sources_passes(self):
@@ -497,7 +496,7 @@ class TestCitationsResolve:
         consequence, not a second defect.
         """
         model = self.model_citing("Kickoff call", excerpt="")
-        model.processes[0].source_label = ""
+        model.processes[0].citations[0].label = ""
         issues = validate(model, sources=self.SOURCES)
         assert [issue.code for issue in issues] == ["missing-citation"]
         assert issues[0].element_id == "process:web-app"
@@ -518,7 +517,7 @@ class TestCitationsResolve:
     def test_every_element_is_asked_not_only_the_first(self):
         model = self.model_citing("Kickoff call")
         for element in model.elements():
-            element.source_excerpt = ""
+            element.citations[0].excerpt = ""
         issues = validate(model, sources=self.SOURCES)
         assert {issue.code for issue in issues} == {"missing-citation"}
         assert len(issues) == len(model.elements())
@@ -532,7 +531,7 @@ class TestCitationsResolve:
         # Its case is redactability, not correctness: a wrong or missing
         # speaker must not fail a job.
         model = self.model_citing("Kickoff call")
-        model.processes[0].source_speaker = "Someone Not On The Call"
+        model.processes[0].citations[0].speaker = "Someone Not On The Call"
         assert validate(model, sources=self.SOURCES) == []
 
     def test_the_sources_reach_the_gate_through_parse_and_validate(self):
@@ -555,7 +554,7 @@ class TestCitationsResolve:
             sources=sources,
         )
         assert model is not None
-        assert model.processes[0].source_label == "Nowhere"
+        assert model.processes[0].citations[0].label == "Nowhere"
         assert "invalid-reference" in codes(issues)
 
     def test_the_answers_source_is_never_chosen(self):
@@ -566,7 +565,7 @@ class TestCitationsResolve:
             sources=sources,
         )
         assert model is not None
-        assert model.processes[0].source_label == "Nowhere"
+        assert model.processes[0].citations[0].label == "Nowhere"
         assert "invalid-reference" in codes(issues)
 
     def test_a_quote_under_the_wrong_label_takes_the_source_that_holds_it(self):
@@ -580,7 +579,7 @@ class TestCitationsResolve:
             sources=self.SOURCES,
         )
         assert model is not None
-        assert model.processes[0].source_label == "Kickoff call"
+        assert model.processes[0].citations[0].label == "Kickoff call"
         assert issues == []
 
     def test_every_issue_this_rule_raises_says_it_is_a_citation_issue(self):
@@ -713,7 +712,7 @@ class TestExcerptLabelsSnap:
         )
         assert issues == []
         assert model is not None
-        assert model.processes[0].source_label == "Kickoff call"
+        assert model.processes[0].citations[0].label == "Kickoff call"
 
     def test_a_label_naming_nothing_is_left_for_the_gate_to_report(self):
         model, issues = parse_and_validate(
@@ -724,7 +723,7 @@ class TestExcerptLabelsSnap:
             sources=self.SOURCES,
         )
         assert model is not None
-        assert model.processes[0].source_label == "Nowhere"
+        assert model.processes[0].citations[0].label == "Nowhere"
         assert "invalid-reference" in codes(issues)
 
 
@@ -888,7 +887,7 @@ class TestTheRungRepairsAnExcerpt:
         model, issues = self.gated(written)
 
         assert issues == []
-        assert model.processes[0].source_excerpt == (
+        assert model.processes[0].citations[0].excerpt == (
             "Each node publishes readings over MQTT to the device gateway,"
         )
         (repair,) = model.excerpt_repairs
@@ -920,7 +919,7 @@ class TestTheRungRepairsAnExcerpt:
         model, issues = self.gated(written, normalize_ids=False)
 
         assert [issue.code for issue in issues] == ["unverifiable-excerpt"]
-        assert model.processes[0].source_excerpt == written
+        assert model.processes[0].citations[0].excerpt == written
 
     def test_a_record_naming_no_element_is_refused(self):
         model = TestCitationsResolve().model_citing("Kickoff call")

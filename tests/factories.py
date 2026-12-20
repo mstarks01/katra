@@ -160,16 +160,17 @@ from katra.sources import DEFAULT_DESCRIPTION_LABEL, Source, SourceLimits
 from katra.system_model import (
     CONTROL_FIELDS,
     Assumption,
+    Citation,
     DataFlow,
     DataStore,
     Element,
     ElementControl,
-    EmittedSystemModel,
     ExternalEntity,
     Process,
     SystemModel,
     TrustBoundary,
     control_from_text,
+    emitted_model,
 )
 from katra.vendors import (
     ChargeMode,
@@ -954,8 +955,9 @@ def three_hop_model(source_label: str = DEFAULT_DESCRIPTION_LABEL) -> SystemMode
         trust_zone="boundary:internal-network",
         exposure="unknown",
         interface_kind="non-web",
-        source_excerpt="orders are stored in Postgres",
-        source_label=source_label,
+        citations=[
+            Citation(excerpt="orders are stored in Postgres", label=source_label)
+        ],
     )
     read = DataFlow(
         id=f"flow:{REPORTING_JOB}>store:orders-db>read-orders",
@@ -967,8 +969,9 @@ def three_hop_model(source_label: str = DEFAULT_DESCRIPTION_LABEL) -> SystemMode
         data_description="orders",
         encryption_in_transit=ElementControl(state="unknown"),
         operations="read",
-        source_excerpt="orders are stored in Postgres",
-        source_label=source_label,
+        citations=[
+            Citation(excerpt="orders are stored in Postgres", label=source_label)
+        ],
     )
     return model.model_copy(
         update={
@@ -980,7 +983,7 @@ def three_hop_model(source_label: str = DEFAULT_DESCRIPTION_LABEL) -> SystemMode
 
 def emitted(model: SystemModel) -> str:
     """``model`` as the extraction and repair nodes emit it: no capabilities."""
-    return model.model_dump_json(include=set(EmittedSystemModel.model_fields))
+    return json.dumps(emitted_model(model.model_dump(mode="json")))
 
 
 def write_text(element: Element, attribute: str, text: str) -> None:
@@ -1005,8 +1008,11 @@ def valid_model(source_label: str = DEFAULT_DESCRIPTION_LABEL) -> SystemModel:
                 name="Customer",
                 kind="human",
                 trust_zone="boundary:internet",
-                source_excerpt="customers log in from the browser",
-                source_label=source_label,
+                citations=[
+                    Citation(
+                        excerpt="customers log in from the browser", label=source_label
+                    )
+                ],
                 assets=["pii"],
             )
         ],
@@ -1018,8 +1024,11 @@ def valid_model(source_label: str = DEFAULT_DESCRIPTION_LABEL) -> SystemModel:
                 trust_zone="boundary:internal-network",
                 exposure="internet-facing",
                 interface_kind="web",
-                source_excerpt="the web app runs on Cloud Run",
-                source_label=source_label,
+                citations=[
+                    Citation(
+                        excerpt="the web app runs on Cloud Run", label=source_label
+                    )
+                ],
             )
         ],
         data_stores=[
@@ -1030,8 +1039,11 @@ def valid_model(source_label: str = DEFAULT_DESCRIPTION_LABEL) -> SystemModel:
                 trust_zone="boundary:internal-network",
                 data_classification="confidential",
                 encryption_at_rest=ElementControl(state="unknown"),
-                source_excerpt="orders are stored in Postgres",
-                source_label=source_label,
+                citations=[
+                    Citation(
+                        excerpt="orders are stored in Postgres", label=source_label
+                    )
+                ],
                 assets=["business-critical-data", "pii"],
             )
         ],
@@ -1046,8 +1058,11 @@ def valid_model(source_label: str = DEFAULT_DESCRIPTION_LABEL) -> SystemModel:
                 data_description="credentials in, session out",
                 encryption_in_transit=ElementControl(state="stated", detail="TLS 1.3"),
                 operations="unknown",
-                source_excerpt="customers log in from the browser",
-                source_label=source_label,
+                citations=[
+                    Citation(
+                        excerpt="customers log in from the browser", label=source_label
+                    )
+                ],
             ),
             DataFlow(
                 id="flow:process:web-app>store:orders-db>store-order",
@@ -1061,8 +1076,11 @@ def valid_model(source_label: str = DEFAULT_DESCRIPTION_LABEL) -> SystemModel:
                 data_description="order rows",
                 encryption_in_transit=ElementControl(state="unknown"),
                 operations="write",
-                source_excerpt="orders are stored in Postgres",
-                source_label=source_label,
+                citations=[
+                    Citation(
+                        excerpt="orders are stored in Postgres", label=source_label
+                    )
+                ],
             ),
         ],
         trust_boundaries=[
@@ -1070,15 +1088,21 @@ def valid_model(source_label: str = DEFAULT_DESCRIPTION_LABEL) -> SystemModel:
                 id="boundary:internet",
                 name="Internet",
                 kind="network",
-                source_excerpt="customers log in from the browser",
-                source_label=source_label,
+                citations=[
+                    Citation(
+                        excerpt="customers log in from the browser", label=source_label
+                    )
+                ],
             ),
             TrustBoundary(
                 id="boundary:internal-network",
                 name="Internal Network",
                 kind="network",
-                source_excerpt="the web app runs on Cloud Run",
-                source_label=source_label,
+                citations=[
+                    Citation(
+                        excerpt="the web app runs on Cloud Run", label=source_label
+                    )
+                ],
             ),
         ],
         assumptions=[

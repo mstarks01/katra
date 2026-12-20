@@ -64,7 +64,7 @@ def test_the_example_rows_write_present_with_their_basis_and_a_quote_the_gate_ac
     }
     assert {s.state for s in statements.values()} == {"present"}
     login = model.get(LOGIN)
-    assert statements["tls-use"].source_excerpt == login.source_excerpt
+    assert statements["tls-use"].source_excerpt == login.citations[0].excerpt
     assert statements["tls-use"].basis.startswith(f"{login.name}: ")
     assert statements["tls-use"].origin == "field"
     assert validate(written) == []
@@ -141,8 +141,8 @@ def test_a_flow_to_an_external_system_proves_a_separate_service_connection():
             name="Stripe",
             kind="external-system",
             trust_zone="boundary:internet",
-            source_excerpt=model.get(LOGIN).source_excerpt,
-            source_label=model.get(LOGIN).source_label,
+            source_excerpt=model.get(LOGIN).citations[0].excerpt,
+            source_label=model.get(LOGIN).citations[0].label,
         )
     )
     model.data_flows.append(
@@ -238,7 +238,7 @@ def test_a_capability_a_statement_names_is_left_as_it_is():
 def test_a_proof_with_no_quote_writes_nothing():
     model = _model(**{LOGIN: "HTTPS"})
     login: DataFlow = model.get(LOGIN)
-    login.source_excerpt = ""
+    login.citations[0].excerpt = ""
     assert "tls-use" not in _written(model)
 
 

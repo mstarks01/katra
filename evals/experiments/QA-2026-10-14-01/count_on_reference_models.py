@@ -60,7 +60,9 @@ for run in runs:
     model = SystemModel.model_validate_json(
         Path("evals/corpus", case, "model.json").read_text()
     )
-    label = next((e.source_label for e in model.elements() if e.source_label), "Source")
+    label = next(
+        (c.label for e in model.elements() for c in e.citations if c.label), "Source"
+    )
     base = with_field_capabilities(model)
     both = with_reader(base, run["kept"], label)
     out[case] = {

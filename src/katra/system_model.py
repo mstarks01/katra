@@ -27,7 +27,7 @@ from collections import Counter
 from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
-from typing import Annotated, Any, ClassVar, Literal, Self, get_args
+from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Literal, Self, get_args
 
 from pydantic import (
     BaseModel,
@@ -36,6 +36,7 @@ from pydantic import (
     Field,
     TypeAdapter,
     ValidationInfo,
+    create_model,
     model_validator,
 )
 
@@ -93,9 +94,22 @@ AssetTag = Literal[
 ]
 CORE_ASSET_TAGS: frozenset[AssetTag] = frozenset(get_args(AssetTag))
 
-#: The element fields that record the quote an element cites: its text, where
-#: it came from, and who spoke it.
+#: The fields of one quote as a model writes it on an element, and as a
+#: capability statement holds it: its text, where it came from, and who spoke
+#: it. An element of the System Model holds its quotes as ``citations``
+#: (:class:`Citation`), and :func:`_cited` maps the three fields into one.
 ElementSourceField = Literal["source_excerpt", "source_label", "source_speaker"]
+
+#: The three quote fields, in the order a model writes them.
+QUOTE_FIELDS: tuple[ElementSourceField, ...] = get_args(ElementSourceField)
+
+#: The field of an element that holds its citations.
+CitationsField = Literal["citations"]
+CITATIONS_FIELD: CitationsField = "citations"
+
+#: Each field that holds a quote: an element's ``citations``, and the three
+#: quote fields of a model's answer and of a capability statement.
+SourceField = Literal[ElementSourceField, CitationsField]
 
 
 #: The spellings of "no tag" that :func:`normalize_element_ids` drops from a
@@ -623,6 +637,101 @@ def element_prefix(element_id: str) -> ElementPrefix | None:
     return member(element_id.split(":", 1)[0], _ELEMENT_PREFIXES)
 
 
+class Citation(BaseModel):
+    """One quote that an element cites: the words, the Source they came from,
+    and who spoke them.
+
+    ``label`` names the Source the *excerpt* came from: the quote, not the
+    element. A verbatim quote has exactly one origin, so a citation pairs one
+    excerpt with one label. The gate checks the label against the job's labels
+    (:func:`~katra.validation.validate`).
+
+    ``speaker`` names who spoke the quote, where the text attributes it. It is
+    provenance on a quote, never a role and never a claim that a category
+    agent weighs. It exists to be *strippable*: a participant name inside a
+    verbatim excerpt is unreachable, while one in its own field is a single
+    delete. No gate reads it, because a wrong or missing speaker must not fail
+    a job.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    excerpt: str = Field(default="", max_length=EXCERPT_MAX_CHARS)
+    label: str = Field(default="", max_length=MAX_LABEL_CHARS)
+    speaker: str = Field(default="", max_length=200)
+
+
+#: Which field of a :class:`Citation` each quote field of a model's answer
+#: fills.
+_CITATION_FIELDS: Mapping[ElementSourceField, str] = MappingProxyType(
+    {"source_excerpt": "excerpt", "source_label": "label", "source_speaker": "speaker"}
+)
+
+
+def _cited(data: Any) -> Any:
+    """An element's input, with the quote that a model writes as three fields
+    held as one :class:`Citation` in ``citations``.
+
+    **The one reader of the quote fields of an element.** A model writes
+    ``source_excerpt``, ``source_label`` and ``source_speaker``
+    (:class:`EmittedSystemModel`), and so does each recorded emission, Baseline
+    and corpus case. An input that holds ``citations`` is the System Model's
+    own shape and passes as it is. An input that holds both is refused,
+    because it states one quote twice.
+    """
+    if not isinstance(data, Mapping):
+        return data
+    written = [field for field in QUOTE_FIELDS if field in data]
+    if CITATIONS_FIELD in data:
+        if written:
+            raise ValueError(
+                f"an element holds its quote as {CITATIONS_FIELD!r} or as"
+                f" {', '.join(written)}, never both"
+            )
+        return data
+    citation = {_CITATION_FIELDS[field]: data[field] for field in written}
+    rest = {key: value for key, value in data.items() if key not in written}
+    return {**rest, CITATIONS_FIELD: [citation]}
+
+
+def emitted_element(element: Mapping[str, Any]) -> dict[str, Any]:
+    """One element of a dumped System Model in the shape a model writes, its
+    one citation as the three quote fields.
+
+    Each site that hands a model back to a model, or to the schema of a
+    model's answer, calls it: the repair node, the answer of ``extract`` on a
+    diagram job, and a test's scripted answer. It raises ``ValueError`` for an element with no
+    citation or with several, because a model's answer holds one quote.
+    """
+    citations = element.get(CITATIONS_FIELD)
+    if not isinstance(citations, list) or len(citations) != 1:
+        raise ValueError(
+            f"an element in a model's answer holds one citation, and"
+            f" {element.get('id')!r} holds {citations!r}"
+        )
+    (citation,) = citations
+    quote: dict[str, Any] = {
+        field: citation[_CITATION_FIELDS[field]] for field in QUOTE_FIELDS
+    }
+    shaped: dict[str, Any] = {}
+    for key, value in element.items():
+        if key == CITATIONS_FIELD:
+            shaped |= quote
+        else:
+            shaped[key] = value
+    return shaped
+
+
+def emitted_model(model: Mapping[str, Any]) -> dict[str, Any]:
+    """The element lists and assumptions of a dumped System Model, in the
+    shape a model writes (:class:`EmittedSystemModel`): each element through
+    :func:`emitted_element`."""
+    return {
+        group: [emitted_element(element) for element in model.get(group) or []]
+        for group in ELEMENT_GROUPS
+    } | {"assumptions": list(model.get("assumptions") or [])}
+
+
 class _Element(BaseModel):
     """Attributes common to every element type."""
 
@@ -632,21 +741,18 @@ class _Element(BaseModel):
     name: str = Field(min_length=1, max_length=200)
     description: str = Field(default="", max_length=2000)
     assets: list[str] = assets_field()
-    source_excerpt: str = Field(default="", max_length=EXCERPT_MAX_CHARS)
-    # Which Source the *excerpt* came from — the quote, not the element. A
-    # verbatim quote has exactly one origin by construction, so this field can
-    # never be half-true, where a list of labels beside one quote would leave
-    # the pairing unstated. An element drawing on several sources records that
-    # in ``notes``. Gate-enforced against the job's labels: see
-    # :func:`~katra.validation.validate`.
-    source_label: str = Field(default="", max_length=MAX_LABEL_CHARS)
-    # Who spoke the quote, where the text attributes it. Provenance on a quote,
-    # never a role and never a claim a category agent weighs. It exists to be
-    # *strippable*: a participant name inside a verbatim excerpt is unreachable,
-    # while one in its own field is a single delete. Never gated — a wrong or
-    # missing speaker must not fail a job.
-    source_speaker: str = Field(default="", max_length=200)
+    #: The quotes this element cites. A model writes one quote for each
+    #: element, so each element holds exactly one citation, empty where the
+    #: model quoted nothing.
+    citations: list[Citation] = Field(
+        default_factory=lambda: [Citation()], min_length=1, max_length=1
+    )
     notes: str = Field(default="", max_length=2000)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _quote_as_citation(cls, data: Any) -> Any:
+        return _cited(data)
 
 
 class ExternalEntity(_Element):
@@ -763,6 +869,54 @@ class TrustBoundary(_Element):
 
 
 Element = ExternalEntity | Process | DataStore | DataFlow | TrustBoundary
+
+
+#: Each quote field of an element as a model's answer holds it.
+_QUOTE_FIELD_INFO: Mapping[str, Any] = MappingProxyType(
+    {
+        "source_excerpt": (str, Field(default="", max_length=EXCERPT_MAX_CHARS)),
+        "source_label": (str, Field(default="", max_length=MAX_LABEL_CHARS)),
+        "source_speaker": (str, Field(default="", max_length=200)),
+    }
+)
+
+
+def _emitted(domain: type[_Element]) -> type[BaseModel]:
+    """The element class of a model's answer for ``domain``: the same name,
+    text and fields in the same order, with the three quote fields in place of
+    ``citations``. The schema a model fills is built from this class, so it
+    asks for one quote on each element."""
+    fields: dict[str, Any] = {}
+    for name, info in domain.model_fields.items():
+        if name == CITATIONS_FIELD:
+            fields.update(_QUOTE_FIELD_INFO)
+        else:
+            fields[name] = (info.annotation, info)
+    emitted = create_model(
+        domain.__name__,
+        __config__=domain.model_config,
+        __doc__=domain.__doc__,
+        __module__=__name__,
+        **fields,
+    )
+    emitted.id_prefix = domain.id_prefix  # type: ignore[attr-defined]
+    return emitted
+
+
+if TYPE_CHECKING:
+    # A model's answer is validated and dumped and never read field by field,
+    # so a checker may read each class as its System Model twin.
+    EmittedExternalEntity = ExternalEntity
+    EmittedProcess = Process
+    EmittedDataStore = DataStore
+    EmittedDataFlow = DataFlow
+    EmittedTrustBoundary = TrustBoundary
+else:
+    EmittedExternalEntity = _emitted(ExternalEntity)
+    EmittedProcess = _emitted(Process)
+    EmittedDataStore = _emitted(DataStore)
+    EmittedDataFlow = _emitted(DataFlow)
+    EmittedTrustBoundary = _emitted(TrustBoundary)
 
 
 def is_zone(element_id: str) -> bool:
@@ -1076,11 +1230,11 @@ class EmittedSystemModel(BaseModel):
         },
     )
 
-    external_entities: list[ExternalEntity] = Field(default_factory=list)
-    processes: list[Process] = Field(default_factory=list)
-    data_stores: list[DataStore] = Field(default_factory=list)
-    data_flows: list[DataFlow] = Field(default_factory=list)
-    trust_boundaries: list[TrustBoundary] = Field(default_factory=list)
+    external_entities: list[EmittedExternalEntity] = Field(default_factory=list)
+    processes: list[EmittedProcess] = Field(default_factory=list)
+    data_stores: list[EmittedDataStore] = Field(default_factory=list)
+    data_flows: list[EmittedDataFlow] = Field(default_factory=list)
+    trust_boundaries: list[EmittedTrustBoundary] = Field(default_factory=list)
     assumptions: list[Assumption] = Field(default_factory=list)
 
 
@@ -1107,9 +1261,21 @@ class ExcerptRepair(BaseModel):
     scan_complete: bool
 
 
-class SystemModel(EmittedSystemModel):
+class SystemModel(BaseModel):
     """The canonical structured representation of the system under analysis."""
 
+    # The lists of ``EmittedSystemModel``, with each element's quotes as
+    # ``citations``, and the facts that code writes beside them. The docstring
+    # is the schema's description, so it stays the one sentence that the
+    # schema of a model's answer states.
+    model_config = ConfigDict(extra="forbid")
+
+    external_entities: list[ExternalEntity] = Field(default_factory=list)
+    processes: list[Process] = Field(default_factory=list)
+    data_stores: list[DataStore] = Field(default_factory=list)
+    data_flows: list[DataFlow] = Field(default_factory=list)
+    trust_boundaries: list[TrustBoundary] = Field(default_factory=list)
+    assumptions: list[Assumption] = Field(default_factory=list)
     capabilities: list[CapabilityStatement] = Field(default_factory=list)
     #: Each element excerpt the gate replaced with its source's own span.
     excerpt_repairs: list[ExcerptRepair] = Field(default_factory=list)
@@ -1521,7 +1687,7 @@ def normalize_element_ids(
     pass has to be incapable of (#961).
 
     ``source_labels`` extends the same idea to the one reference an element
-    carries that points *outside* the model: a ``source_label`` naming one of
+    carries that points *outside* the model: a citation's ``label`` naming one of
     the job's sources. It is snapped to the job's own spelling
     (:func:`~katra.references.canonical`) for the reason IDs are
     derived — which spelling of a name arrived is mechanical — and by the same
@@ -1570,9 +1736,15 @@ def normalize_element_ids(
         )
 
     if source_labels:
-        for cited in (*normalized.elements(), *normalized.capabilities):
-            cited.source_label = (
-                canonical(cited.source_label, source_labels) or cited.source_label
+        for element in normalized.elements():
+            for citation in element.citations:
+                citation.label = canonical(citation.label, source_labels) or (
+                    citation.label
+                )
+        for statement in normalized.capabilities:
+            statement.source_label = (
+                canonical(statement.source_label, source_labels)
+                or statement.source_label
             )
 
     for element in normalized.elements():

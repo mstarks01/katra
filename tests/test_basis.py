@@ -190,8 +190,8 @@ def test_an_erased_citation_is_counted_as_unread_not_as_clean(caplog):
         authentication=ElementControl(state="stated", detail="arbitrary nonsense")
     )
     for element in model.elements():
-        element.source_excerpt = ""
-        element.source_label = ""
+        element.citations[0].excerpt = ""
+        element.citations[0].label = ""
 
     read = coverage(model, WORKED_EXAMPLE)
 

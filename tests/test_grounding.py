@@ -710,16 +710,18 @@ class TestTheLocatorOverTheCorpus:
         checked = 0
         for case, sources in self.corpus():
             for element in case.model.elements():
-                text = sources.get(element.source_label)
-                if not element.source_excerpt or text is None:
+                text = sources.get(element.citations[0].label)
+                if not element.citations[0].excerpt or text is None:
                     continue
                 checked += 1
-                spans = locate_quote(element.source_excerpt, index_source(text))
-                assert (spans is not None) == verify_quote(element.source_excerpt, text)
+                spans = locate_quote(element.citations[0].excerpt, index_source(text))
+                assert (spans is not None) == verify_quote(
+                    element.citations[0].excerpt, text
+                )
                 if spans is None:
                     continue
                 window = text[spans[0].start : spans[-1].end]
-                assert verify_quote(element.source_excerpt, window)
+                assert verify_quote(element.citations[0].excerpt, window)
         assert checked > 200
 
 

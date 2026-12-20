@@ -21,7 +21,9 @@ def test_a_stated_fact_is_listed_and_an_open_one_is_not():
     assert store["technology"]["value"] == "Cloud SQL Postgres"
     assert store["assets"]["value"] == "business-critical-data, pii"
     assert "encryption_at_rest" not in store, "an open fact is asked, not listed"
-    assert _element("store:orders-db")["excerpt"] == "orders are stored in Postgres"
+    assert _element("store:orders-db")["citations"] == [
+        {"excerpt": "orders are stored in Postgres", "label": "System description"}
+    ]
 
 
 def test_an_inferred_value_carries_its_basis():

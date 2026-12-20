@@ -77,7 +77,7 @@ def zoned_model():
     app placed by the description, the orders DB placed by an inference, an
     audit log that no source placed, and a DMZ that holds nothing."""
     model = valid_model()
-    label = model.data_stores[0].source_label
+    label = model.data_stores[0].citations[0].label
     return model.model_copy(
         update={
             "data_stores": [

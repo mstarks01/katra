@@ -142,8 +142,14 @@ def claim_sources(
                 )
             for place in ground_places(ground, assertions):
                 element = index.get(place)
-                if element is not None and element.source_label:
-                    cited[element.source_label] = None
+                if element is not None:
+                    cited.update(
+                        dict.fromkeys(
+                            citation.label
+                            for citation in element.citations
+                            if citation.label
+                        )
+                    )
         found.append(
             ClaimSources(
                 claim_id=claim.id,

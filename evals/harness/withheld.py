@@ -55,7 +55,7 @@ from katra.fact_answers import FactAnswer, merged_facts
 from katra.fact_writes import check_fact_answers
 from katra.parsing import signer, strings
 from katra.sources import Source
-from katra.system_model import SystemModel
+from katra.system_model import SystemModel, emitted_model
 from katra.validation import validate
 
 __all__ = [
@@ -159,7 +159,10 @@ def _withheld_model(
     withheld: tuple[tuple[str, str, FieldValue], ...],
     assumptions: tuple[tuple[str, str], ...],
 ) -> SystemModel:
-    raw = model.model_dump(mode="json")
+    # The fields an answer file names are those a model writes, so each
+    # element is read in that shape (``emitted_model``) and read back.
+    dumped = model.model_dump(mode="json")
+    raw = dumped | emitted_model(dumped)
     elements = {
         element["id"]: element
         for group in raw.values()

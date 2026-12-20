@@ -155,6 +155,7 @@ from katra.system_model import (
     ATTRIBUTE_VALUE_MAX_CHARS,
     CONTROL_VALUE_MAX_CHARS,
     ELEMENT_ID_MAX_CHARS,
+    Element,
     SystemModel,
 )
 
@@ -308,6 +309,20 @@ def content_tokens(value: str) -> tuple[str, ...]:
 Measurability = Literal["measurable", "uncited", "tokenless"]
 
 
+def cited_label(element: Element, sources: Mapping[str, str]) -> str:
+    """The label of the first citation of ``element`` whose Source the job
+    carries with text, or ``""``: the Source that the checks of this module
+    read a value of the element against."""
+    return next(
+        (
+            citation.label
+            for citation in element.citations
+            if sources.get(citation.label)
+        ),
+        "",
+    )
+
+
 class StatedControl(NamedTuple):
     """One stated in-scope control, with the tokens to look for and where, as
     :func:`control_measurability` yields it.
@@ -406,7 +421,8 @@ def control_measurability(
       script :data:`_TOKEN` does not read, since the token rule is ASCII.
     """
     for element in model.elements():
-        cited = bool(sources.get(element.source_label))
+        label = cited_label(element, sources)
+        cited = bool(sources.get(label))
         for attribute in IN_SCOPE:
             if attribute not in type(element).model_fields:
                 continue
@@ -419,7 +435,7 @@ def control_measurability(
                 element_id=element.id,
                 attribute=attribute,
                 value=value[:CONTROL_VALUE_MAX_CHARS],
-                source_label=element.source_label,
+                source_label=label,
                 tokens=tokens,
             )
             if not cited:
@@ -590,7 +606,8 @@ def read_attributes(
     flags: list[UnbasedAttribute] = []
     read = 0
     for element in model.elements():
-        if not sources.get(element.source_label):
+        label = cited_label(element, sources)
+        if not sources.get(label):
             continue
         for attribute in get_args(StatedAttribute):
             value = getattr(element, attribute, None)
@@ -605,7 +622,7 @@ def read_attributes(
                     word for token in tokens for word in (token, *table.get(token, ()))
                 )
             )
-            echoes_none = scan.echoes_none(words, element.source_label)
+            echoes_none = scan.echoes_none(words, label)
             if echoes_none is None:
                 continue
             read += 1
@@ -615,7 +632,7 @@ def read_attributes(
                         element_id=element.id,
                         attribute=attribute,
                         value=value,
-                        source_label=element.source_label,
+                        source_label=label,
                         tokens=words,
                     )
                 )
