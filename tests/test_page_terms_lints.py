@@ -28,8 +28,8 @@ import pytest
 from katra.assertions import REGISTRY
 from katra.open_facts import attribute_words
 from katra.system_model import ZONE_ATTRIBUTE, assumable_attribute_names
-from tests.source_tree import REPO_ROOT, parse, source_files
-from tests.test_framework_neutrality import script_strings
+from tests.source_tree import PYTHON, REPO_ROOT, parse, source_files
+from tests.test_framework_neutrality import PAGES, script_strings
 
 pytestmark = pytest.mark.lint
 
@@ -121,9 +121,11 @@ def off_terms(line: str) -> list[str]:
 def test_no_page_text_calls_an_element_a_part_or_a_boundary_a_zone():
     """Each page says element, data flow and trust boundary, as the
     **Element** entry of ``GLOSSARY.md`` says."""
-    files = source_files("webapp", suffixes=(".py", ".html", ".js")) + [
-        REPO_ROOT / module for module in PAGE_MODULES
-    ]
+    files = [
+        path
+        for path in source_files(*PYTHON, suffixes=(".py", ".html", ".js"))
+        if path.is_relative_to(REPO_ROOT / PAGES)
+    ] + [REPO_ROOT / module for module in PAGE_MODULES]
     found = [
         f"{path.relative_to(REPO_ROOT).as_posix()}:{number}: {line.strip()}"
         for path in files
