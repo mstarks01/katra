@@ -8,8 +8,9 @@ from katra.validation import (
     RENAMING_CODES,
     IssueCode,
     ValidationIssue,
+    overlay_repair,
     repair_scope,
-    restore_unimplicated,
+    shown_citations,
 )
 from tests.factories import valid_model
 
@@ -147,7 +148,9 @@ def test_a_rename_keeps_its_flows_instead_of_dangling():
     ]
 
     _, implicated = repair_scope(issues, previous)
-    merged, restored = restore_unimplicated(previous, repaired, implicated)
+    merged, restored = overlay_repair(
+        previous, repaired, "elements", implicated, {}, {}
+    )
 
     endpoints = {
         endpoint
@@ -214,7 +217,9 @@ def test_two_things_the_text_names_alike_survive_the_repair():
     ]
 
     _, implicated = repair_scope(issues, previous)
-    merged, restored = restore_unimplicated(previous, repaired, implicated)
+    merged, restored = overlay_repair(
+        previous, repaired, "elements", implicated, {}, {}
+    )
 
     assert [process["id"] for process in merged["processes"]] == [
         "process:seattle-scheduler",
@@ -231,8 +236,13 @@ def test_an_uncited_change_is_put_back_and_named():
     repaired = dump()
     repaired["processes"][0]["technology"] = "rewritten while I was here"
 
-    merged, restored = restore_unimplicated(
-        previous, repaired, ["flow:entity:customer>process:web-app>login"]
+    merged, restored = overlay_repair(
+        previous,
+        repaired,
+        "elements",
+        ["flow:entity:customer>process:web-app>login"],
+        {},
+        {},
     )
 
     assert (
@@ -246,7 +256,9 @@ def test_a_cited_change_is_kept():
     repaired = dump()
     repaired["processes"][0]["technology"] = "corrected"
 
-    merged, restored = restore_unimplicated(previous, repaired, ["process:web-app"])
+    merged, restored = overlay_repair(
+        previous, repaired, "elements", ["process:web-app"], {}, {}
+    )
 
     assert merged["processes"][0]["technology"] == "corrected"
     assert restored == []
@@ -258,8 +270,13 @@ def test_an_element_the_patch_leaves_out_stays_unless_it_is_cited():
     repaired = dump()
     repaired["data_flows"] = []
 
-    merged, restored = restore_unimplicated(
-        previous, repaired, ["flow:entity:customer>process:web-app>login"]
+    merged, restored = overlay_repair(
+        previous,
+        repaired,
+        "elements",
+        ["flow:entity:customer>process:web-app>login"],
+        {},
+        {},
     )
 
     assert [flow["id"] for flow in merged["data_flows"]] == [
@@ -284,7 +301,9 @@ def test_a_patch_of_the_cited_element_alone_keeps_the_rest_of_the_model():
     patch["data_stores"] = [{**previous["data_stores"][0], "technology": "corrected"}]
     patch["assumptions"] = []
 
-    merged, restored = restore_unimplicated(previous, patch, ["store:orders-db"])
+    merged, restored = overlay_repair(
+        previous, patch, "elements", ["store:orders-db"], {}, {}
+    )
 
     assert merged["data_stores"][0]["technology"] == "corrected"
     for group in ("external_entities", "processes", "data_flows", "trust_boundaries"):
@@ -301,7 +320,7 @@ def test_an_added_element_is_kept():
         {**previous["processes"][0], "id": "process:new", "name": "New"}
     )
 
-    merged, restored = restore_unimplicated(previous, repaired, [])
+    merged, restored = overlay_repair(previous, repaired, "elements", [], {}, {})
 
     assert [process["id"] for process in merged["processes"]] == [
         "process:web-app",
@@ -316,8 +335,10 @@ def test_an_assumption_follows_its_element():
     repaired = dump()
     repaired["assumptions"] = []
 
-    kept, _ = restore_unimplicated(previous, repaired, [])
-    cited, _ = restore_unimplicated(previous, repaired, ["process:web-app"])
+    kept, _ = overlay_repair(previous, repaired, "elements", [], {}, {})
+    cited, _ = overlay_repair(
+        previous, repaired, "elements", ["process:web-app"], {}, {}
+    )
 
     assert kept["assumptions"] == previous["assumptions"]
     assert cited["assumptions"] == []
@@ -330,7 +351,9 @@ def test_an_assumption_the_repair_writes_on_an_uncited_element_is_dropped():
         {**previous["assumptions"][0], "assumption": "rewritten while I was here"}
     ]
 
-    merged, _ = restore_unimplicated(previous, repaired, ["store:orders-db"])
+    merged, _ = overlay_repair(
+        previous, repaired, "elements", ["store:orders-db"], {}, {}
+    )
 
     assert merged["assumptions"] == previous["assumptions"]
 
@@ -349,7 +372,7 @@ def test_an_assumption_repointed_off_a_dangling_id_is_kept():
     repaired = dump()
     repaired["assumptions"] = [entry]
 
-    merged, _ = restore_unimplicated(previous, repaired, ["process:web"])
+    merged, _ = overlay_repair(previous, repaired, "elements", ["process:web"], {}, {})
 
     assert merged["assumptions"] == [entry]
 
@@ -360,6 +383,32 @@ def test_every_group_is_walked(group):
     repaired = dump()
     repaired[group][0]["name"] = "Renamed"
 
-    _, restored = restore_unimplicated(previous, repaired, [])
+    _, restored = overlay_repair(previous, repaired, "elements", [], {}, {})
 
     assert restored == [previous[group][0]["id"]]
+
+
+def test_the_repair_keeps_each_citation_it_did_not_read():
+    """The repair reads the one citation that an issue names, and writes one
+    quote back. The overlay puts it in that place and keeps the others."""
+    previous = valid_model().model_dump(mode="json")
+    process = previous["processes"][0]
+    kept = {"excerpt": "the web app runs on Cloud Run", "label": "Doc", "speaker": ""}
+    bad = {"excerpt": "a wrong quote", "label": "Doc", "speaker": ""}
+    process["citations"] = [kept, bad]
+    issues = [
+        ValidationIssue(
+            code="unverifiable-excerpt",
+            message="m",
+            element_id="process:web-app",
+            field="source_excerpt",
+            citation=1,
+        )
+    ]
+    repaired = {"processes": [{**process, "citations": [{**bad, "excerpt": "fixed"}]}]}
+
+    merged, _ = overlay_repair(
+        previous, repaired, "elements", ["process:web-app"], shown_citations(issues), {}
+    )
+
+    assert merged["processes"][0]["citations"] == [kept, {**bad, "excerpt": "fixed"}]

@@ -47,7 +47,7 @@ from katra.assertions import (
     subject_id,
 )
 from katra.claims import FrameworkAnalysis, FrameworkName
-from katra.compact import FULL_FORMAT, parse_extraction
+from katra.compact import FULL_FORMAT, gate_extraction
 from katra.errors import refusal_text
 from katra.execution import seed_state, source_texts
 from katra.frameworks import PACKAGES
@@ -430,6 +430,7 @@ def write_extractions(
                         issue.model_dump(mode="json") for issue in result.issues
                     ],
                     "repair": None if result.repair is None else dict(result.repair),
+                    "merged": None if result.merged is None else dict(result.merged),
                 },
             ),
             "utf-8",
@@ -631,8 +632,13 @@ def extractions_from_reports(
     """
     results = {}
     for case, written in _case_files(artifact, cases, "extraction"):
-        model, issues = parse_extraction(
+        # ``.get``: an archived emission that holds no such key came from a
+        # sweep that ran no repair, or from a job of one call, which is what
+        # an absent key means.
+        merged = written.get("merged")
+        model, issues = gate_extraction(
             written["raw"],
+            merged,
             FULL_FORMAT,
             sources=_source_texts(case),
             diagrams=diagram_readings(seed_state(case.sources)[STATE_DIAGRAM_READINGS]),
@@ -643,9 +649,8 @@ def extractions_from_reports(
             extracted=model,
             issues=tuple(issues),
             raw=written["raw"],
-            # ``.get``: an archived emission that holds no such key came from
-            # a sweep that ran no repair, which is what an absent key means.
             repair=written.get("repair"),
+            merged=merged,
         )
     return results
 

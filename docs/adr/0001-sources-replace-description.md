@@ -6,7 +6,9 @@
   (ten resolution comments), implemented per
   [#61](https://github.com/mstarks01/katra/issues/61)
 - **Amended by**: [ADR 0173](0173-code-builds-the-model-of-a-job-whose-sources-are-diagrams.md), where code writes the elements of a job whose
-  sources are diagrams
+  sources are diagrams, and
+  [ADR 0174](0174-a-large-text-job-is-extracted-in-sections-and-merged-by-code.md),
+  where code merges the models of the parts of a job
 
 ## Context
 
@@ -43,8 +45,15 @@ no culprit and carries a per-label breakdown instead.
 
 > **Amended by [ADR 0173](0173-code-builds-the-model-of-a-job-whose-sources-are-diagrams.md).** On a job whose sources are diagrams, code writes
 > each element from the parsed structure, so extraction is not the only
-> writer of elements. How this rule applies to a job with a diagram and a
-> text Source is open, for #2804 step (b).
+> writer of elements.
+>
+> **Amended by [ADR 0174](0174-a-large-text-job-is-extracted-in-sections-and-merged-by-code.md).** A job with a diagram and a text Source, and a job
+> whose text does not fit one call, take several `extract` calls, and code
+> merges their models. The rule holds there too: the code-built model of a
+> diagram is one more part of the merge, with no precedence. Two different
+> values give `unknown`, and the element keeps the quote of each part. Where a
+> value cannot be `unknown`, a join call chooses one, and code writes the
+> Assumption that names each Source.
 
 Nothing confers authority: not list order, not `kind`, not the caller. Where two
 sources disagree, extraction **records** the disagreement rather than settling

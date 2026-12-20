@@ -431,7 +431,7 @@ def parse_extraction(
     *,
     sources: Mapping[str, str],
     diagrams: Mapping[str, DiagramReading],
-    archived: bool = False,
+    archived: bool,
 ) -> tuple[SystemModel | None, list[ValidationIssue]]:
     """The one reader of "what extraction emitted" against "a validated model".
 
@@ -470,6 +470,41 @@ def parse_extraction(
         answer=True,
     )
     return model, issues + gate_issues
+
+
+def gate_extraction(
+    payload: object,
+    merged: Mapping[str, Any] | None,
+    extraction_format: str,
+    *,
+    sources: Mapping[str, str],
+    diagrams: Mapping[str, DiagramReading],
+    archived: bool,
+) -> tuple[SystemModel | None, list[ValidationIssue]]:
+    """The first gate of an extraction: the model that code merged from the
+    calls of ``extract`` (:data:`~katra.graph.STATE_MERGED_MODEL`), or else
+    what extraction emitted (:func:`parse_extraction`).
+
+    The graph's validity gate, the eval harness's extraction mode and its
+    replay call it.
+    A merged model is code's model and not a model's answer, so its elements
+    hold ``citations``.
+    """
+    if merged is None or extraction_format != FULL_FORMAT:
+        return parse_extraction(
+            payload,
+            extraction_format,
+            sources=sources,
+            diagrams=diagrams,
+            archived=archived,
+        )
+    return parse_and_validate(
+        merged,
+        normalize_ids=True,
+        sources=sources,
+        diagrams=diagrams,
+        archived=archived,
+    )
 
 
 def expand(payload: object) -> tuple[dict[str, Any] | None, list[ValidationIssue]]:

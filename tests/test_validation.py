@@ -26,8 +26,8 @@ from katra.validation import (
     CITATION_FIELDS,
     READING_ARROWS,
     READING_TYPE_CLASSES,
+    overlay_repair,
     parse_and_validate,
-    restore_unimplicated,
     validate,
 )
 from tests.factories import valid_model
@@ -926,6 +926,7 @@ class TestTheRungRepairsAnExcerpt:
         model.excerpt_repairs = [
             ExcerptRepair(
                 element_id="process:ghost",
+                citation=0,
                 written="a quote",
                 similarity=0.95,
                 scan_complete=True,
@@ -942,12 +943,14 @@ class TestTheRungRepairsAnExcerpt:
         records = [
             {
                 "element_id": "process:web-app",
+                "citation": 0,
                 "written": "w",
                 "similarity": 0.95,
                 "scan_complete": True,
             },
             {
                 "element_id": "store:orders-db",
+                "citation": 0,
                 "written": "w",
                 "similarity": 0.95,
                 "scan_complete": True,
@@ -955,8 +958,13 @@ class TestTheRungRepairsAnExcerpt:
         ]
         previous = {**valid_model().model_dump(mode="json"), "excerpt_repairs": records}
         repaired = valid_model().model_dump(mode="json")
+        # The repair rewrote the store's quote, so its first record describes
+        # a citation that the store no longer holds.
+        repaired["data_stores"][0]["citations"][0]["excerpt"] = "orders are stored"
 
-        overlaid, _ = restore_unimplicated(previous, repaired, ["store:orders-db"])
+        overlaid, _ = overlay_repair(
+            previous, repaired, "elements", ["store:orders-db"], {}, {}
+        )
 
         assert [entry["element_id"] for entry in overlaid["excerpt_repairs"]] == [
             "process:web-app"

@@ -41,6 +41,7 @@ from katra.system_model import (
     Element,
     Process,
     SystemModel,
+    quoted_citations,
 )
 
 #: The TLS family: every protocol that runs over TLS or a TLS 1.3 handshake.
@@ -346,12 +347,13 @@ def with_field_capabilities(model: SystemModel) -> SystemModel:
     for row in FIELD_CAPABILITIES:
         if row.capability in named:
             continue
+        # The first quote of the first proving element: any quote of an
+        # element cites a Source that states the element.
         found = next(
             (
-                (element, citation)
+                (element, quoted[0])
                 for element in row.proof(index)
-                for citation in element.citations
-                if citation.excerpt and citation.label
+                if (quoted := quoted_citations(element))
             ),
             None,
         )

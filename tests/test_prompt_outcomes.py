@@ -36,14 +36,13 @@ from katra.claim_identity import (
     mechanism_of,
 )
 from katra.claims import AnalysisMarks, ProposedVerdict, Severity, UnknownRef
-from katra.compact import COMPACT_FORMAT
+from katra.compact import COMPACT_FORMAT, parse_extraction
 from katra.critic import complete_rulings
 from katra.critic_round import CriticRound, Reask, rulings_of
 from katra.evidence import evidence_catalog, ground_gloss
 from katra.fan_in import join_drafts
 from katra.frameworks import PACKAGES, schemas_for
 from katra.frameworks.asvs.record import RequirementProposal
-from katra.graph import parse_extraction
 from katra.system_model import ModelIndex, normalize_name
 from katra.validation import IssueCode, parse_and_validate, validate
 from tests.factories import sample_draft, sample_proposal, sample_ruling, valid_model
@@ -187,7 +186,9 @@ def a_ref_two_elements_claim_binds_to_neither():
     payload = compact_fixture()
     payload["processes"].append(dict(payload["processes"][0], ref="p:app"))
 
-    _, issues = parse_extraction(payload, COMPACT_FORMAT, sources={}, diagrams={})
+    _, issues = parse_extraction(
+        payload, COMPACT_FORMAT, sources={}, diagrams={}, archived=False
+    )
 
     assert "duplicate-ref" in codes(issues)
     assert "invalid-reference" in codes(issues)

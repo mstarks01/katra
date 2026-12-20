@@ -475,3 +475,25 @@ def test_one_token_is_searched_once_however_many_values_carry_it():
         "authentication",
         "encryption_in_transit",
     ]
+
+
+def test_a_value_echoed_by_one_of_several_cited_sources_passes():
+    """An element that the merge of sections built cites each section that
+    states it, and any one cited Source that echoes the value bases it
+    (ADR 0174). A value that no cited Source echoes is flagged with the first
+    label."""
+    model = _model(
+        authentication=ElementControl(state="stated", detail="OAuth 2.0"),
+        encryption_in_transit=ElementControl(state="stated", detail="TLS 1.3"),
+    )
+    flow = model.data_flows[0]
+    flow.citations = [
+        *flow.citations,
+        flow.citations[0].model_copy(update={"label": "Call notes"}),
+    ]
+    sources = WORKED_EXAMPLE | {"Call notes": "The API signs in with OAuth 2.0."}
+
+    flagged = unbased_controls(model, sources)
+
+    assert [flag.attribute for flag in flagged] == ["encryption_in_transit"]
+    assert flagged[0].source_label == "System description"

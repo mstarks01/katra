@@ -147,7 +147,9 @@ def test_each_duplicate_id_issue_of_the_parse_is_counted(golden):
     raw = _emitted(golden.model)
     first, second = raw["processes"][:2]
     second["id"] = first["id"]
-    parsed, issues = parse_extraction(raw, FULL_FORMAT, sources={}, diagrams={})
+    parsed, issues = parse_extraction(
+        raw, FULL_FORMAT, sources={}, diagrams={}, archived=False
+    )
 
     graded = replay.replay_extraction(
         golden, ExtractionResult(golden.id, parsed, tuple(issues), raw=raw)
@@ -214,7 +216,9 @@ def test_the_position_pairing_is_the_parses_own(golden):
     raw = _emitted(golden.model)
     first, second = raw["processes"][:2]
     first["id"], second["id"] = second["id"], first["id"]
-    parsed, _ = parse_extraction(raw, FULL_FORMAT, sources={}, diagrams={})
+    parsed, _ = parse_extraction(
+        raw, FULL_FORMAT, sources={}, diagrams={}, archived=False
+    )
 
     assert parsed is not None
     paired = fact_trace.emitted_entries(raw, parsed)

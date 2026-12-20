@@ -64,12 +64,18 @@ EXTRACT_COMPACT_PROMPT_NAME = "extract-compact"
 #: The instruction of one batch of ``extract`` on a job whose sources are
 #: diagrams (ADR 0173).
 EXTRACT_DIAGRAM_PROMPT_NAME = "extract-diagram"
+#: The delta of one text call of ``extract`` on a job whose input does not
+#: fit one call (#2804, ADR 0174), appended after ``extract.md``.
+EXTRACT_SECTION_PROMPT_NAME = "extract-section"
+#: The instruction of the join call of ``extract`` on such a job.
+EXTRACT_JOIN_PROMPT_NAME = "extract-join"
 REPAIR_PROMPT_NAME = "repair"
 ASSERT_PROMPT_NAME = "assert"
 CAPABILITIES_PROMPT_NAME = "capabilities"
 PROMPT_BODY_NAMES: tuple[str, ...] = (
     EXTRACT_PROMPT_NAME,
     EXTRACT_DIAGRAM_PROMPT_NAME,
+    EXTRACT_JOIN_PROMPT_NAME,
     REPAIR_PROMPT_NAME,
     ASSERT_PROMPT_NAME,
     CAPABILITIES_PROMPT_NAME,
@@ -82,7 +88,10 @@ PROMPT_BODY_NAMES: tuple[str, ...] = (
 #: one. A delta answers the same lints a body does for size and for content; it
 #: answers none of the ones about section structure, which it deliberately has
 #: none of.
-PROMPT_DELTA_NAMES: tuple[str, ...] = (EXTRACT_COMPACT_PROMPT_NAME,)
+PROMPT_DELTA_NAMES: tuple[str, ...] = (
+    EXTRACT_COMPACT_PROMPT_NAME,
+    EXTRACT_SECTION_PROMPT_NAME,
+)
 
 #: What each extraction transport appends to ``extract.md``, in order. A table
 #: rather than a branch, and the twin of
@@ -211,6 +220,22 @@ def compose_extract_diagram_prompt(loader: MarkdownLoader) -> str:
     """The instruction of one batch of ``extract`` on a job whose sources are
     diagrams: one row for each part of the batch (ADR 0173)."""
     return loader.load(EXTRACT_DIAGRAM_PROMPT_NAME).strip() + "\n"
+
+
+def compose_extract_section_prompt(loader: MarkdownLoader) -> str:
+    """The instruction of one text call of ``extract`` on a job whose input
+    does not fit one call: the body of the ``full`` transport, then the
+    delta of sections (#2804, ADR 0174). The body goes first, so the
+    cacheable prefix is the one that the one call of a small job sends."""
+    parts = [
+        loader.load(name) for name in (EXTRACT_PROMPT_NAME, EXTRACT_SECTION_PROMPT_NAME)
+    ]
+    return "\n\n".join(part.strip() for part in parts) + "\n"
+
+
+def compose_extract_join_prompt(loader: MarkdownLoader) -> str:
+    """The instruction of the join call of ``extract`` on such a job."""
+    return loader.load(EXTRACT_JOIN_PROMPT_NAME).strip() + "\n"
 
 
 def compose_repair_prompt(loader: MarkdownLoader) -> str:

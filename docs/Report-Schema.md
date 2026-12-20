@@ -31,7 +31,7 @@ framework's own findings sit in its own block under `analyses`.
 
 ```python
 class Report:
-    schema_version: str  # "4.5"
+    schema_version: str  # "4.6"
     disclaimer: str  # the SERVICE's: AI-generated, not human-reviewed
     job: Job  # id, status="completed", timestamps, revise_rounds, frameworks
     input: InputRef  # system_name + one ref per submitted source
@@ -364,7 +364,10 @@ cites. Each citation has `excerpt` (a verbatim quote), `label` (which source
 the *quote* came from — it always names one of the refs above), and an
 optional `speaker` (who said it, where the text attributes it). `speaker` is a
 separate field precisely so a name can be stripped; a name inside a verbatim
-excerpt cannot be. Each element holds one citation:
+excerpt cannot be. An element of a job of one `extract` call holds one
+citation. An element that the merge of a job in sections builds holds the
+citation of each section that states it, in section order
+([ADR 0174](adr/0174-a-large-text-job-is-extracted-in-sections-and-merged-by-code.md)):
 
 ```python
 class Citation:
@@ -375,7 +378,49 @@ class Citation:
 
 A model writes the quote of an element as three fields, `source_excerpt`,
 `source_label` and `source_speaker`, and the service holds them as one
-citation. An element's `notes` may
+citation.
+
+`system_model.dropped_stubs` lists each **Stub** that the merge of a job in
+sections dropped: an element that a section named and did not describe, which
+the join matched to no cited element. The model never holds an uncited
+element, so each flow that ran to the stub is dropped too:
+
+```python
+class DroppedStub:
+    name: str  # the name that the section wrote
+    element_type: str  # the ID prefix: "entity", "process" or "store"
+    label: str  # the Source of the section
+    flows: list[str]  # the name of each flow that ran to the stub
+```
+
+`system_model.stripped_stubs` lists each stub on which a section wrote values
+other than its name, its type and its `kind`. Code kept the stub and removed
+those values:
+
+```python
+class StrippedStub:
+    name: str  # the name that the section wrote
+    element_type: str  # the ID prefix: "entity", "process" or "store"
+    label: str  # the Source of the section
+    attributes: list[str]  # the name of each field whose value code removed
+```
+
+`system_model.dropped_citations` lists each citation that the gate refused,
+that the repair pass did not read, and that code removed after the repair.
+The repair reads one citation of an element, so it could not mend that one:
+
+```python
+class DroppedCitation:
+    element_id: str  # the element that held it
+    citation: int  # its index in the element's citations before the repair
+    label: str  # the Source it cited
+    code: str  # the code of the issue that refused it
+```
+
+`system_model.covering_zone` is the ID of the zone that code wrote to cover
+the system, where no section of a merge states a zone, or `null`. That zone
+cites no quote, its `kind` is `other`, an Assumption on its `kind` says that
+code wrote it, and it holds no element that no Source places. An element's `notes` may
 also quote submitted words — a speaker's hedge, or two sources disagreeing —
 so both fields ship raw caller text in the report JSON, as does every `quote`
 ground on a claim.
@@ -1537,6 +1582,15 @@ version before it. Read it when you load an archived report.
   ([ADR 0172](adr/0172-a-ticked-control-row-is-true-and-code-decides-coverage.md)).
   Not additive: a covered finding leaves `claims` and `rejected_claims`. A route
   that parses a stored 4.3 job record answers `409` (see
+  [HTTP-API](HTTP-API.md#a-job-from-an-older-schema-version)).
+- **Version 4.6:** an element holds the citation of each section of the job
+  that states it, `system_model` carries `dropped_stubs`, `stripped_stubs`,
+  `dropped_citations` and `covering_zone`, an entry of `system_model.excerpt_repairs` names its
+  `citation`, and a failed job can carry the kind `join_roster_limit`,
+  `join_flow_limit`, `join_input_limit` or `merge_answer_invalid`
+  ([ADR 0174](adr/0174-a-large-text-job-is-extracted-in-sections-and-merged-by-code.md)).
+  Not additive: a consumer that read one citation reads a list. A route that
+  parses a stored 4.5 job record answers `409` (see
   [HTTP-API](HTTP-API.md#a-job-from-an-older-schema-version)).
 - **Version 4.5:** each element of `system_model` holds its quotes as
   `citations`, a list of `excerpt`, `label` and `speaker`, in place of

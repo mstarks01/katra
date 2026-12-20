@@ -23,14 +23,22 @@ admission therefore renders the sources first, and then applies two checks:
    the fewest elements that pass the gate
    (:func:`~katra.diagram_model.fewest_elements`), so this check refuses only
    a model that the gate refuses. A refusal is :class:`DiagramElementLimit`.
-5. **A job whose sources are diagrams gives no more parts than
-   :data:`~katra.diagram_model.MAX_DIAGRAM_PARTS`.** Nodes, groups and edge
+5. **The diagrams that code models give no more parts than
+   :data:`~katra.diagram_model.MAX_DIAGRAM_PARTS`**
+   (:func:`~katra.sections.extract_plan`). Nodes, groups and edge
    pairs each count, so a job sends at most
    :data:`~katra.diagram_model.MAX_DIAGRAM_BATCHES` batch calls. A refusal is
    :class:`DiagramPartLimit`.
 6. **Each batch prompt of such a job fits its model.** The rendered sources,
    the batch instruction and the rows of the largest batch must fit the input
    limit of the model that ``extract`` runs on.
+
+:func:`check_sections` applies one more check to a job whose text does not
+fit one ``extract`` call (ADR 0174):
+
+7. **The text gives no more sections than**
+   :data:`~katra.sections.MAX_EXTRACT_SECTIONS`. A refusal is
+   :class:`SectionLimit`.
 
 A refusal of any check is an :class:`InputRefused`, before any model runs.
 
@@ -52,14 +60,14 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from typing import Any
 
 from katra.budgets import tokens_of
 from katra.diagram_model import (
     MAX_DIAGRAM_PARTS,
     batch_rows,
     drawn_parts,
-    drawn_structures,
     fewest_elements,
 )
 from katra.diagrams import (
@@ -71,6 +79,13 @@ from katra.diagrams import (
 )
 from katra.model_size import MAX_ELEMENTS
 from katra.model_tiers import Binding
+from katra.sections import (
+    MAX_EXTRACT_SECTIONS,
+    MAX_TEXT_BYTES,
+    SECTION_BYTES,
+    reserved_calls,
+    text_bytes,
+)
 from katra.sources import Source, SourceLimits, structure_text
 from katra.system_model import slug_or_none
 
@@ -83,7 +98,10 @@ __all__ = [
     "InputTooLarge",
     "NodePrompt",
     "PromptBounds",
+    "SectionLimit",
     "check_diagram_size",
+    "check_sections",
+    "check_text_bytes",
 ]
 
 
@@ -118,9 +136,10 @@ class NodePrompt:
     (:func:`~katra.graph.batched_nodes`): a review node, a lane of a
     package with target batches, and ``extract`` on the ``full`` transport.
     ``batch_instruction_bytes`` is the instruction that each batch call of a
-    node sends in place of its own, or 0 where the node has none: ``extract``,
-    whose batch calls answer a diagram job (ADR 0173), and whose own
-    instruction goes in the one call of every other job.
+    node sends in place of its own, the longest where it has several, or 0
+    where the node has none: ``extract``, whose diagram batches (ADR 0173),
+    sections and join (ADR 0174) each send their own, and whose own
+    instruction goes in the one call of a job that fits one call.
     ``input_limit`` is the most input tokens its model reads beside the output
     that the node asks for: litellm's ``max_input_tokens`` less the node's
     ``max_output_tokens``, because a vendor can count both against one window.
@@ -154,6 +173,20 @@ class PromptBounds:
     """Each LLM node of one graph, by node name, as :class:`NodePrompt`."""
 
     nodes: Mapping[str, NodePrompt]
+
+    def batches_extract(self) -> bool:
+        """Whether ``extract`` makes several calls on this graph's transport:
+        whether a node holds a batch instruction, which only ``extract`` on
+        the ``full`` transport holds (:func:`~katra.graph.batch_instructions`)."""
+        return any(node.batch_instruction_bytes for node in self.nodes.values())
+
+    def with_calls(self, name: str, calls: int) -> PromptBounds:
+        """These bounds, with ``calls`` as the most calls of the node ``name``:
+        the calls of one job, where the graph's bound is the widest job's."""
+        node = self.nodes.get(name)
+        if node is None:
+            return self
+        return PromptBounds({**self.nodes, name: replace(node, calls=calls)})
 
     def calls_of(self, name: str) -> int:
         """The most calls of the node ``name``: those that
@@ -260,6 +293,48 @@ class DiagramElementLimit(InputTooLarge):
     """Diagrams that need more elements than a System Model holds."""
 
 
+class SectionLimit(InputTooLarge):
+    """A job whose text gives more sections than
+    :data:`~katra.sections.MAX_EXTRACT_SECTIONS` (ADR 0174)."""
+
+
+def check_text_bytes(sources: Sequence[Source]) -> None:
+    """The cheap half of check 7, before the split: raise
+    :class:`SectionLimit` where the text of the job holds more than
+    :data:`~katra.sections.MAX_TEXT_BYTES`, which no :data:`MAX_EXTRACT_SECTIONS`
+    sections hold."""
+    held = text_bytes(sources)
+    if held > MAX_TEXT_BYTES:
+        raise SectionLimit(
+            f"The text of the analysis holds {held:,} bytes, and this service reads"
+            f" at most {MAX_TEXT_BYTES:,} in one analysis ({MAX_EXTRACT_SECTIONS:,}"
+            f" sections of at most {SECTION_BYTES:,} bytes). Submit less text, or"
+            " split the system."
+        )
+
+
+def check_sections(plan: Mapping[str, Any] | None) -> int:
+    """Apply check 7 of this module to the plan of a job's ``extract`` calls
+    (:func:`~katra.sections.plan_state`), and give the most calls of
+    ``extract`` for the job: one for each batch of its diagrams, one for
+    each section, one join for a job with text, and the re-asks of the
+    sections (:func:`~katra.sections.reserved_calls`). The join and the
+    re-asks are skipped where they are not needed, so the count is an upper
+    bound. A job
+    of one call (``plan`` is ``None``) gives one."""
+    if plan is None:
+        return 1
+    sections = len(plan["texts"])
+    if sections > MAX_EXTRACT_SECTIONS:
+        raise SectionLimit(
+            f"The text of the analysis gives {sections:,} sections of at"
+            f" most {SECTION_BYTES:,} bytes, and this service reads at most"
+            f" {MAX_EXTRACT_SECTIONS:,} in one analysis. Submit less text, or"
+            " split the system."
+        )
+    return reserved_calls(plan["diagram_batches"], sections)
+
+
 class DiagramPartLimit(InputTooLarge):
     """A job whose sources are diagrams and that gives more parts than
     :data:`~katra.diagram_model.MAX_DIAGRAM_PARTS`."""
@@ -270,12 +345,15 @@ def check_diagram_size(
     readings: Mapping[str, DiagramReading],
     input_bytes: int,
     bounds: PromptBounds,
+    plan: Mapping[str, Any] | None,
 ) -> int:
     """Apply checks 3 to 6 of this module to the diagrams of a job, and give
     the bytes of the rows that its batch calls send, or 0 for a job that
     makes no batch call.
 
-    ``input_bytes`` is the size of the rendered sources. Each batch call sends
+    ``plan`` is the plan of the job's ``extract`` calls
+    (:func:`~katra.sections.plan_state`), which names the diagrams that code
+    models. ``input_bytes`` is the size of the rendered sources. Each batch call sends
     them, its node's batch instruction and the rows of its batch, so the
     reservation counts the rows of each batch once, beside the instructions.
     """
@@ -290,9 +368,13 @@ def check_diagram_size(
             f" elements, and a System Model holds at most {MAX_ELEMENTS:,}."
             " Split the system."
         )
-    drawn = drawn_structures([source.label for source in sources], readings)
-    if drawn is None:
+    if plan is None or not plan["drawn"]:
         return 0
+    drawn = {
+        label: reading
+        for label in plan["drawn"]
+        if isinstance(reading := readings[label], DiagramStructure)
+    }
     parts = drawn_parts(drawn)
     if len(parts) > MAX_DIAGRAM_PARTS:
         raise DiagramPartLimit(

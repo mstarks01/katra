@@ -23,11 +23,14 @@ from evals.harness.alignment import Alignment, Pair
 from evals.harness.reference import load_case, load_corpus
 from evals.harness.structural import report_issues
 from katra.analysis import held_state
+from katra.compact import FULL_FORMAT, parse_extraction
 from katra.deployment import Deployment
+from katra.diagrams import read_diagram
 from katra.system_model import (
     CONTROL_FIELDS,
     ElementControl,
     control_from_text,
+    emitted_model,
     read_control,
 )
 from tests.factories import write_text
@@ -63,7 +66,6 @@ from katra.graph import (
 from katra.grounding import verify_quote
 from katra.report import Report
 from katra.sampling import load_sampling
-from katra.sources import Source
 from katra.system_model import (
     FLOW_DELIMITER,
     UNKNOWN,
@@ -1910,19 +1912,24 @@ def test_extraction_mode_checks_excerpts_against_the_sources(case):
     assert result.issues[0].element_id == case.model.processes[0].id
 
 
-def test_extraction_mode_holds_the_model_to_each_diagram_s_structure(case):
-    """The diagram half of the gate runs here as it runs in a job (ADR 0121):
-    a node the extraction does not model is an issue on the score."""
-    diagram = Source(
-        kind="diagram",
-        label="Diagram",
-        text="flowchart LR\n  a[Payment Gateway] --> b[Ledger]\n",
+def test_the_extraction_gate_holds_the_model_to_each_diagram_s_structure(case):
+    """The diagram half of the gate that the extraction mode reads
+    (:func:`~katra.compact.parse_extraction`, ADR 0121): a node that a model
+    does not model is an issue. On the ``full`` transport code models a parsed
+    diagram (ADR 0174), so the rule meets a model's answer on ``compact-v4``,
+    whose one call reads the diagram."""
+    text = "flowchart LR\n  a[Payment Gateway] --> b[Ledger]\n"
+    sources = {source.label: source.text for source in case.sources}
+
+    _, issues = parse_extraction(
+        emitted_model(case.model.model_dump(mode="json")),
+        FULL_FORMAT,
+        sources=sources | {"Diagram": text},
+        diagrams={"Diagram": read_diagram(text)},
+        archived=False,
     )
-    drawn = replace(case, sources=(*case.sources, diagram))
 
-    result = _extraction_of(drawn, case.model)
-
-    assert [issue.code for issue in result.issues] == ["diagram-node-missing"] * 2
+    assert [issue.code for issue in issues] == ["diagram-node-missing"] * 2
 
 
 def test_a_faithful_extraction_still_passes_the_citation_check(case):

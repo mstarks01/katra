@@ -14,7 +14,6 @@ from katra.budgets import (
 )
 from katra.compact import COMPACT_FORMAT, FULL_FORMAT
 from katra.critic_round import MAX_CRITIC_BATCHES
-from katra.diagram_model import MAX_DIAGRAM_BATCHES, extract_calls
 from katra.frameworks import PACKAGES, lane_calls
 from katra.jobs import Admission
 from katra.report import (
@@ -23,6 +22,7 @@ from katra.report import (
     Report,
     TokenUsage,
 )
+from katra.sections import extract_calls
 from katra.sources import Source, render_sources
 from tests.factories import sample_report
 from tests.test_job_store import new_record
@@ -42,7 +42,7 @@ def report_measuring(total: int) -> Report:
     return sample_report().model_copy(update={"nodes": [metered_node(total)]})
 
 
-#: The most ``extract`` calls on the ``full`` transport (ADR 0173).
+#: The most ``extract`` calls on the ``full`` transport (ADRs 0173, 0174).
 FULL_CALLS = extract_calls(FULL_FORMAT)
 
 
@@ -53,7 +53,7 @@ class TestTheEstimate:
         one = [FrameworkSelection(name="stride", options={})]
         stride = PACKAGES["stride"]
         expected = (
-            MAX_DIAGRAM_BATCHES
+            FULL_CALLS
             + 2
             + len(stride.lanes) * lane_calls(stride)
             + 2 * MAX_CRITIC_BATCHES
@@ -89,15 +89,15 @@ class TestTheEstimate:
         on_compact = compact.prompt_bounds.calls_of("extract")
         on_full = full.prompt_bounds.calls_of("extract")
 
-        assert (on_compact, on_full) == (1, MAX_DIAGRAM_BATCHES)
+        assert (on_compact, on_full) == (1, FULL_CALLS)
         assert extract_calls(COMPACT_FORMAT) == on_compact
         assert extract_calls(FULL_FORMAT) == on_full
         assert widest_llm_calls(on_full) - widest_llm_calls(on_compact) == (
-            MAX_DIAGRAM_BATCHES - 1
+            FULL_CALLS - 1
         )
         assert estimate(1_000, selection, 0, on_full) - estimate(
             1_000, selection, 0, on_compact
-        ) == tokens_of(1_000 * (MAX_DIAGRAM_BATCHES - 1))
+        ) == tokens_of(1_000 * (FULL_CALLS - 1))
 
     def test_naming_two_frameworks_costs_both(self):
         one = [FrameworkSelection(name="stride", options={})]

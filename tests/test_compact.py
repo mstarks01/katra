@@ -176,7 +176,7 @@ class TestTheTransportCarriesTheSameFacts:
     def test_a_compact_payload_expands_into_the_expected_full_model(self):
         """The whole claim of the transport, against a model written by hand."""
         model, issues = parse_extraction(
-            compact_fixture(), COMPACT_FORMAT, sources={}, diagrams={}
+            compact_fixture(), COMPACT_FORMAT, sources={}, diagrams={}, archived=False
         )
 
         assert issues == []
@@ -198,9 +198,11 @@ class TestTheTransportCarriesTheSameFacts:
         )
         assert archived is not None
         blessed = json.loads(emitted(archived))
-        expected, _ = parse_extraction(blessed, FULL_FORMAT, sources={}, diagrams={})
+        expected, _ = parse_extraction(
+            blessed, FULL_FORMAT, sources={}, diagrams={}, archived=False
+        )
         through_the_wire, issues = parse_extraction(
-            as_compact(blessed), COMPACT_FORMAT, sources={}, diagrams={}
+            as_compact(blessed), COMPACT_FORMAT, sources={}, diagrams={}, archived=False
         )
 
         assert codes(issues) == []
@@ -237,7 +239,7 @@ class TestTheTransportCarriesTheSameFacts:
         payload["data_flows"].append(second)
 
         model, issues = parse_extraction(
-            payload, COMPACT_FORMAT, sources={}, diagrams={}
+            payload, COMPACT_FORMAT, sources={}, diagrams={}, archived=False
         )
 
         assert codes(issues) == []
@@ -257,7 +259,7 @@ class TestIdentityIsDerivedAndNeverInvented:
         missed a reference.
         """
         model, _ = parse_extraction(
-            compact_fixture(), COMPACT_FORMAT, sources={}, diagrams={}
+            compact_fixture(), COMPACT_FORMAT, sources={}, diagrams={}, archived=False
         )
         rendered = json.dumps(model.model_dump(mode="json"))
 
@@ -278,7 +280,7 @@ class TestIdentityIsDerivedAndNeverInvented:
     def test_a_ref_never_reaches_the_model_as_a_name_or_a_description(self):
         """A ref is transport and nothing else: it names no element downstream."""
         model, _ = parse_extraction(
-            compact_fixture(), COMPACT_FORMAT, sources={}, diagrams={}
+            compact_fixture(), COMPACT_FORMAT, sources={}, diagrams={}, archived=False
         )
 
         assert [element.name for element in model.elements()] == [
@@ -299,7 +301,7 @@ class TestAReferenceResolvesOrTheGateSaysSo:
         payload["data_flows"][0]["destination"] = "p:nowhere"
 
         model, issues = parse_extraction(
-            payload, COMPACT_FORMAT, sources={}, diagrams={}
+            payload, COMPACT_FORMAT, sources={}, diagrams={}, archived=False
         )
 
         assert model is not None
@@ -316,7 +318,9 @@ class TestAReferenceResolvesOrTheGateSaysSo:
         payload = compact_fixture()
         payload["data_stores"][0]["trust_zone"] = "p:app"
 
-        _, issues = parse_extraction(payload, COMPACT_FORMAT, sources={}, diagrams={})
+        _, issues = parse_extraction(
+            payload, COMPACT_FORMAT, sources={}, diagrams={}, archived=False
+        )
 
         assert codes(issues) == ["invalid-reference"]
         assert "process:web-app" in issues[0].message
@@ -339,7 +343,7 @@ class TestAReferenceResolvesOrTheGateSaysSo:
         payload["external_entities"][0]["ref"] = "e:cust"
 
         model, issues = parse_extraction(
-            payload, COMPACT_FORMAT, sources={}, diagrams={}
+            payload, COMPACT_FORMAT, sources={}, diagrams={}, archived=False
         )
 
         assert codes(issues) == []
@@ -357,7 +361,7 @@ class TestAReferenceResolvesOrTheGateSaysSo:
         payload["processes"].append(dict(payload["processes"][0], ref="p:app"))
 
         model, issues = parse_extraction(
-            payload, COMPACT_FORMAT, sources={}, diagrams={}
+            payload, COMPACT_FORMAT, sources={}, diagrams={}, archived=False
         )
 
         assert model is not None
@@ -374,7 +378,9 @@ class TestAReferenceResolvesOrTheGateSaysSo:
         payload = compact_fixture()
         payload["processes"].append(dict(payload["processes"][0], ref="p:app"))
 
-        _, issues = parse_extraction(payload, COMPACT_FORMAT, sources={}, diagrams={})
+        _, issues = parse_extraction(
+            payload, COMPACT_FORMAT, sources={}, diagrams={}, archived=False
+        )
         scope, implicated = repair_scope(issues, payload)
 
         assert (scope, implicated) == ("whole", [])
@@ -400,7 +406,7 @@ class TestAReferenceResolvesOrTheGateSaysSo:
         )
 
         model, issues = parse_extraction(
-            payload, COMPACT_FORMAT, sources={}, diagrams={}
+            payload, COMPACT_FORMAT, sources={}, diagrams={}, archived=False
         )
 
         assert codes(issues) == []
@@ -414,7 +420,9 @@ class TestAReferenceResolvesOrTheGateSaysSo:
         payload = compact_fixture()
         payload["assumptions"][0]["element"] = "s:gone"
 
-        _, issues = parse_extraction(payload, COMPACT_FORMAT, sources={}, diagrams={})
+        _, issues = parse_extraction(
+            payload, COMPACT_FORMAT, sources={}, diagrams={}, archived=False
+        )
 
         assert "invalid-reference" in codes(issues)
 
@@ -425,7 +433,7 @@ class TestAReferenceResolvesOrTheGateSaysSo:
         payload["data_flows"][0]["source"] = "p:cust"
 
         model, issues = parse_extraction(
-            payload, COMPACT_FORMAT, sources={}, diagrams={}
+            payload, COMPACT_FORMAT, sources={}, diagrams={}, archived=False
         )
 
         assert codes(issues) == []
@@ -473,7 +481,7 @@ class TestBothRoutesFollowAnEndpointByOneRule:
     @staticmethod
     def _resolved(payload: dict, extraction_format: str) -> tuple[str | None, bool]:
         model, issues = parse_extraction(
-            payload, extraction_format, sources={}, diagrams={}
+            payload, extraction_format, sources={}, diagrams={}, archived=False
         )
         assert model is not None
         source = model.data_flows[0].source
@@ -516,7 +524,9 @@ class TestBothRoutesFollowAnEndpointByOneRule:
         compact["processes"][0]["name"] = name
 
         results = [
-            parse_extraction(payload, extraction_format, sources={}, diagrams={})
+            parse_extraction(
+                payload, extraction_format, sources={}, diagrams={}, archived=False
+            )
             for payload, extraction_format in (
                 (full, FULL_FORMAT),
                 (compact, COMPACT_FORMAT),
@@ -551,7 +561,7 @@ class TestMalformedOutputFailsExplicitly:
         del payload["data_flows"][0]["operations"]
 
         model, issues = parse_extraction(
-            payload, COMPACT_FORMAT, sources={}, diagrams={}
+            payload, COMPACT_FORMAT, sources={}, diagrams={}, archived=False
         )
 
         assert model is None
@@ -562,7 +572,9 @@ class TestMalformedOutputFailsExplicitly:
         payload = compact_fixture()
         payload["processes"][0]["exposure"] = "sort of"
 
-        _, issues = parse_extraction(payload, COMPACT_FORMAT, sources={}, diagrams={})
+        _, issues = parse_extraction(
+            payload, COMPACT_FORMAT, sources={}, diagrams={}, archived=False
+        )
 
         assert issues[0].message.startswith("processes.0.exposure")
 
@@ -572,7 +584,7 @@ class TestMalformedOutputFailsExplicitly:
         payload["processes"][0]["name"] = "!!!"
 
         model, issues = parse_extraction(
-            payload, COMPACT_FORMAT, sources={}, diagrams={}
+            payload, COMPACT_FORMAT, sources={}, diagrams={}, archived=False
         )
 
         assert model is not None
@@ -589,7 +601,7 @@ class TestMalformedOutputFailsExplicitly:
         payload["data_flows"][0]["source"] = "a\n```"
 
         model, issues = parse_extraction(
-            payload, COMPACT_FORMAT, sources={}, diagrams={}
+            payload, COMPACT_FORMAT, sources={}, diagrams={}, archived=False
         )
 
         assert model is None
@@ -609,7 +621,7 @@ class TestMalformedOutputFailsExplicitly:
         payload["data_stores"][0]["trust_zone"] = UNKNOWN
 
         model, issues = parse_extraction(
-            payload, COMPACT_FORMAT, sources={}, diagrams={}
+            payload, COMPACT_FORMAT, sources={}, diagrams={}, archived=False
         )
 
         assert issues == []
@@ -628,7 +640,7 @@ class TestMalformedOutputFailsExplicitly:
             payload["data_stores"][0]["trust_zone"] = written
 
             model, issues = parse_extraction(
-                payload, COMPACT_FORMAT, sources={}, diagrams={}
+                payload, COMPACT_FORMAT, sources={}, diagrams={}, archived=False
             )
 
             refused = model is None and codes(issues) == ["schema"]
@@ -653,7 +665,7 @@ class TestMalformedOutputFailsExplicitly:
         payload["processes"][0]["trust_zone"] = "b:corp\n"
 
         model, issues = parse_extraction(
-            payload, COMPACT_FORMAT, sources={}, diagrams={}
+            payload, COMPACT_FORMAT, sources={}, diagrams={}, archived=False
         )
 
         assert model is None
@@ -675,7 +687,7 @@ class TestMalformedOutputFailsExplicitly:
         payload["processes"][0]["runtime"] = "python"
 
         model, issues = parse_extraction(
-            payload, COMPACT_FORMAT, sources={}, diagrams={}
+            payload, COMPACT_FORMAT, sources={}, diagrams={}, archived=False
         )
 
         assert model is None
@@ -818,7 +830,9 @@ class TestTheTablesAnswerTheirRegistries:
         loader = MarkdownLoader(PROJECT_ROOT / "prompts")
 
         with pytest.raises(ValueError, match="unknown extraction format"):
-            parse_extraction(compact_fixture(), "compact-v9", sources={}, diagrams={})
+            parse_extraction(
+                compact_fixture(), "compact-v9", sources={}, diagrams={}, archived=False
+            )
         with pytest.raises(ValueError, match="unknown extraction format"):
             compose_extract_prompt(loader, "compact-v9")
 
@@ -831,6 +845,7 @@ class TestTheFullRouteIsUntouched:
             FULL_FORMAT,
             sources={},
             diagrams={},
+            archived=False,
         )
 
         assert issues == []
@@ -859,7 +874,9 @@ class TestTheFullRouteIsUntouched:
         payload["processes"][0]["source_speaker"] = "Ana"
         row = CompactProcess.model_validate(payload["processes"][0])
 
-        model, _ = parse_extraction(payload, COMPACT_FORMAT, sources={}, diagrams={})
+        model, _ = parse_extraction(
+            payload, COMPACT_FORMAT, sources={}, diagrams={}, archived=False
+        )
 
         assert model is not None
         (citation,) = model.processes[0].citations

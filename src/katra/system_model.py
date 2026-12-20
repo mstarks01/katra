@@ -675,7 +675,21 @@ def quote_field(field: ElementSourceField) -> Any:
     return copy.deepcopy(Citation.model_fields[_CITATION_FIELDS[field]])
 
 
-def cited_element(data: Any, *, answer: bool = False) -> Any:
+#: The keys of a System Model that code writes about an extraction and that
+#: no model's answer holds (ADR 0174): the gate's excerpt repairs, the stubs
+#: that a merge dropped or stripped, and the zone that code wrote.
+CodeRecordField = Literal[
+    "excerpt_repairs",
+    "dropped_stubs",
+    "stripped_stubs",
+    "dropped_citations",
+    "covering_zone",
+]
+CODE_RECORD_FIELDS: frozenset[CodeRecordField] = frozenset(get_args(CodeRecordField))
+COVERING_ZONE_FIELD: CodeRecordField = "covering_zone"
+
+
+def cited_element(data: Any, *, answer: bool = False, label: str | None = None) -> Any:
     """An element's input, with the quote that a model writes as three fields
     held as one :class:`Citation` in ``citations``.
 
@@ -690,6 +704,10 @@ def cited_element(data: Any, *, answer: bool = False) -> Any:
     is refused, because it states one quote twice. Each refusal raises
     ``ValueError`` and names the element. A value that is not a mapping
     passes, for the schema to refuse.
+
+    ``label`` is the label that code writes on the quote of an answer from
+    one section of one Source (ADR 0174), in place of the one the model
+    wrote, where the quote holds an excerpt.
     """
     if not isinstance(data, Mapping):
         return data
@@ -707,26 +725,46 @@ def cited_element(data: Any, *, answer: bool = False) -> Any:
             )
         return data
     citation = {_CITATION_FIELDS[field]: data[field] for field in written}
+    if label is not None and citation.get("excerpt"):
+        citation["label"] = label
     rest = {key: value for key, value in data.items() if key not in written}
     return {**rest, CITATIONS_FIELD: [citation]}
 
 
-def cited_model(data: Any, *, answer: bool = False) -> Any:
+def cited_model(data: Any, *, answer: bool = False, label: str | None = None) -> Any:
     """A model's input, with each element through :func:`cited_element`.
 
     The boundary of each model that holds elements in the shape a model
     writes: a model's answer (:func:`~katra.validation.parse_and_validate`),
-    and each stored file that a loader reads. A value that is not a mapping
+    and each stored file that a loader reads. A stored excerpt repair with no
+    citation index takes ``0`` (:func:`_indexed_repairs`). A value that is not a mapping
     passes, for the schema to refuse.
     """
     if not isinstance(data, Mapping):
         return data
+    if answer and (held := sorted(CODE_RECORD_FIELDS & data.keys())):
+        raise ValueError(
+            f"a model's answer holds {', '.join(held)}, which code writes and no"
+            " answer holds"
+        )
     return {
-        key: [cited_element(element, answer=answer) for element in value]
+        key: [cited_element(element, answer=answer, label=label) for element in value]
         if key in ELEMENT_GROUPS and isinstance(value, list)
+        else _indexed_repairs(value)
+        if key == "excerpt_repairs" and isinstance(value, list)
         else value
         for key, value in data.items()
     }
+
+
+def _indexed_repairs(repairs: list[Any]) -> list[Any]:
+    """Each excerpt repair of a stored model, with the index of the citation
+    it repaired. An archived eval file holds a repair with no index, and its
+    element holds one citation, so the index is ``0``."""
+    return [
+        {"citation": 0, **repair} if isinstance(repair, Mapping) else repair
+        for repair in repairs
+    ]
 
 
 def cited_report(data: Any) -> Any:
@@ -737,22 +775,24 @@ def cited_report(data: Any) -> Any:
     return {**data, "system_model": cited_model(data["system_model"])}
 
 
-def emitted_element(element: Mapping[str, Any]) -> dict[str, Any]:
+def emitted_element(element: Mapping[str, Any], shown: int) -> dict[str, Any]:
     """One element of a dumped System Model in the shape a model writes, its
-    one citation as the three quote fields.
+    citation ``shown`` as the three quote fields.
 
     Each site that hands a model back to a model, or to the schema of a
-    model's answer, calls it: the repair node, the answer of ``extract`` on a
-    diagram job, and a test's scripted answer. It raises ``ValueError`` for an element with no
-    citation or with several, because a model's answer holds one quote.
+    model's answer, calls it: the repair node, the answer of ``extract``, and
+    a test's scripted answer. A model's answer holds one quote, so an element
+    with several citations shows one of them, and the repair node puts the
+    others back (:func:`~katra.validation.overlay_repair`). It raises
+    ``ValueError`` for an element with no citation ``shown``.
     """
     citations = element.get(CITATIONS_FIELD)
-    if not isinstance(citations, list) or len(citations) != 1:
+    if not isinstance(citations, list) or not 0 <= shown < len(citations):
         raise ValueError(
-            f"an element in a model's answer holds one citation, and"
+            f"an element in a model's answer shows citation {shown}, and"
             f" {element.get('id')!r} holds {citations!r}"
         )
-    (citation,) = citations
+    citation = citations[shown]
     quote: dict[str, Any] = {
         field: citation[_CITATION_FIELDS[field]] for field in QUOTE_FIELDS
     }
@@ -765,12 +805,18 @@ def emitted_element(element: Mapping[str, Any]) -> dict[str, Any]:
     return shaped
 
 
-def emitted_model(model: Mapping[str, Any]) -> dict[str, Any]:
+def emitted_model(
+    model: Mapping[str, Any], shown: Mapping[str, int] = MappingProxyType({})
+) -> dict[str, Any]:
     """The element lists and assumptions of a dumped System Model, in the
     shape a model writes (:class:`EmittedSystemModel`): each element through
-    :func:`emitted_element`."""
+    :func:`emitted_element`, which shows the citation that ``shown`` gives
+    its ID, or its first."""
     return {
-        group: [emitted_element(element) for element in model.get(group) or []]
+        group: [
+            emitted_element(element, shown.get(element.get("id", ""), 0))
+            for element in model.get(group) or []
+        ]
         for group in ELEMENT_GROUPS
     } | {"assumptions": list(model.get("assumptions") or [])}
 
@@ -794,11 +840,12 @@ def _notes_field() -> Any:
 class _Element(_Identity):
     """Attributes common to every element type."""
 
-    #: The quotes this element cites. A model writes one quote for each
-    #: element, so each element holds exactly one citation, empty where the
-    #: model quoted nothing.
+    #: The quotes this element cites, in the order of the calls that wrote
+    #: them. A model writes one quote for each element, empty where it quoted
+    #: nothing. An element that the merge of several calls builds holds the
+    #: citation of each call that states it (:mod:`katra.merge`).
     citations: list[Citation] = Field(
-        default_factory=lambda: [Citation()], min_length=1, max_length=1
+        default_factory=lambda: [Citation()], min_length=1
     )
     notes: str = _notes_field()
 
@@ -1294,6 +1341,77 @@ class EmittedSystemModel(BaseModel):
     assumptions: list[Assumption] = Field(default_factory=list)
 
 
+def quoted_citations(element: Element) -> list[Citation]:
+    """The citations of ``element`` that quote a Source: each one with an
+    excerpt and a label, in order.
+
+    A field capability quotes the first
+    (:func:`~katra.field_capabilities.with_field_capabilities`), and the merge
+    of a job in sections reads them (:mod:`katra.merge`).
+    """
+    return [
+        citation
+        for citation in element.citations
+        if citation.excerpt and citation.label
+    ]
+
+
+class DroppedStub(BaseModel):
+    """A stub that the merge of a job in sections dropped (#2804, ADR 0174).
+
+    A section call names an element that another section describes as a
+    stub: a name and a type, and no citation. The join matched this stub to
+    no cited element, and the model never holds an uncited element, so code
+    dropped it and each flow that runs to it. Written by
+    :mod:`katra.merge` alone and outside :class:`EmittedSystemModel`.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1, max_length=200)
+    element_type: ElementPrefix
+    #: The label of the Source of the section that named the stub.
+    label: str = Field(min_length=1, max_length=MAX_LABEL_CHARS)
+    #: The name of each flow that ran to the stub, which code dropped too.
+    flows: list[str] = Field(default_factory=list)
+
+
+class StrippedStub(BaseModel):
+    """A stub of a section answer that held values other than its name, its
+    type and its ``kind`` (#2804, ADR 0174). Code kept the stub and removed
+    the values, because a stub states only what it names. Written by
+    :mod:`katra.merge` alone and outside :class:`EmittedSystemModel`.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1, max_length=200)
+    element_type: ElementPrefix
+    #: The label of the Source of the section that wrote the stub.
+    label: str = Field(min_length=1, max_length=MAX_LABEL_CHARS)
+    #: The name of each field whose value code removed.
+    attributes: list[str] = Field(min_length=1)
+
+
+class DroppedCitation(BaseModel):
+    """A citation that the gate refused, that the repair pass did not read,
+    and that code removed after the repair (#2804, ADR 0174). The repair
+    reads one citation of an element, so it could not mend this one. Written
+    by :func:`~katra.validation.overlay_repair` alone and outside
+    :class:`EmittedSystemModel`.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    element_id: str = Field(min_length=1)
+    #: The index of the citation in the element's ``citations`` before the
+    #: repair.
+    citation: int = Field(ge=0)
+    label: str = Field(max_length=MAX_LABEL_CHARS)
+    #: The code of the issue that refused the citation.
+    code: str = Field(min_length=1, max_length=100)
+
+
 class ExcerptRepair(BaseModel):
     """An element excerpt the extraction gate replaced with the source's own span.
 
@@ -1312,6 +1430,8 @@ class ExcerptRepair(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     element_id: str = Field(min_length=1)
+    #: The index of the repaired citation in the element's ``citations``.
+    citation: int = Field(ge=0)
     written: str = Field(min_length=1, max_length=EXCERPT_MAX_CHARS)
     similarity: float = Field(ge=0.0, le=1.0)
     scan_complete: bool
@@ -1335,6 +1455,16 @@ class SystemModel(BaseModel):
     capabilities: list[CapabilityStatement] = Field(default_factory=list)
     #: Each element excerpt the gate replaced with its source's own span.
     excerpt_repairs: list[ExcerptRepair] = Field(default_factory=list)
+    #: Each stub that the merge of a job in sections dropped.
+    dropped_stubs: list[DroppedStub] = Field(default_factory=list)
+    #: Each stub of a section answer whose values code removed.
+    stripped_stubs: list[StrippedStub] = Field(default_factory=list)
+    #: Each refused citation that the repair did not read and code removed.
+    dropped_citations: list[DroppedCitation] = Field(default_factory=list)
+    #: The ID of the zone that code wrote to cover the system, where no
+    #: section of a merge states a zone (ADR 0174), or ``None``. The zone
+    #: cites no Source, because no Source states it.
+    covering_zone: str | None = None
 
     def elements(self) -> list[Element]:
         """All elements in a stable order: :data:`ELEMENT_GROUPS`, each in list order."""

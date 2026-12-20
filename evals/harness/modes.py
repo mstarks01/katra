@@ -85,7 +85,7 @@ from katra.claims import (
     Claim,
     FrameworkName,
 )
-from katra.compact import FULL_FORMAT, parse_extraction
+from katra.compact import FULL_FORMAT, gate_extraction
 from katra.deployment import Deployment
 from katra.execution import (
     GraphExecutor,
@@ -110,6 +110,7 @@ from katra.graph import (
     STATE_EXTRACTED_MODEL,
     STATE_FIRST_PASS,
     STATE_FRAMEWORK_OPTIONS,
+    STATE_MERGED_MODEL,
     STATE_REPAIR_BASELINE,
     STATE_SOURCE_TEXTS,
     STATE_VALID_MODEL,
@@ -228,6 +229,10 @@ class ExtractionResult:
     #: carries the model after the overlay and ``model_repair``, and neither
     #: reconstructs what the repair node itself returned (#961).
     repair: Mapping[str, Any] | None = None
+    #: The model that code merged from the calls of ``extract`` on a job of
+    #: several units, which the first gate reads in place of ``raw``
+    #: (:data:`~katra.graph.STATE_MERGED_MODEL`), else ``None``.
+    merged: Mapping[str, Any] | None = None
 
 
 @dataclass(frozen=True)
@@ -1478,11 +1483,14 @@ def extraction_result(
 ) -> ExtractionResult:
     """One emission of ``extract`` through the gate production applies to it."""
     state = graph_run.final_state
-    model, issues = parse_extraction(
+    merged = state.get(STATE_MERGED_MODEL)
+    model, issues = gate_extraction(
         raw,
+        merged,
         pipeline.extraction_format or FULL_FORMAT,
         sources=seeded_source_texts(state.get(STATE_SOURCE_TEXTS)),
         diagrams=diagram_readings(state.get(STATE_DIAGRAM_READINGS)),
+        archived=False,
     )
     return ExtractionResult(
         case_id=case_id,
@@ -1491,6 +1499,7 @@ def extraction_result(
         node_runs=tuple(node_runs),
         raw=raw,
         repair=repair,
+        merged=merged,
     )
 
 

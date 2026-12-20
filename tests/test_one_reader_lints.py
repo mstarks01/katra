@@ -3095,6 +3095,17 @@ ONE_READERS: dict[str, _OneReader] = {
         {},
         "src/",
     ),
+    "the excerpt repairs that survive a repair (#2804)": _OneReader(
+        lambda node: (
+            _calls(node, "get")
+            and bool(node.args)
+            and isinstance(node.args[0], ast.Constant)
+            and node.args[0].value == "excerpt_repairs"
+        ),
+        ("src/katra/validation.py", "kept_excerpt_repairs"),
+        {},
+        ("src/", "evals/"),
+    ),
     "the quote fields of an element (#2804)": _OneReader(
         _reads_a_quote_field,
         ("src/katra/system_model.py", "cited_element"),
@@ -4470,6 +4481,10 @@ ONE_READERS: dict[str, _OneReader] = {
             ("evals/adversarial/verify.py", "fencing_issues"): (
                 "it renders sources to check the fence around them, and it"
                 " drives no graph and shows no job to a model"
+            ),
+            ("src/katra/sections.py", "plan_state"): (
+                "it renders the parts of the job's sources that each call of"
+                " extract reads, and seed_state is its one caller"
             ),
         },
         "",

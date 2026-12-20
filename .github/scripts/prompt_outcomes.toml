@@ -318,6 +318,16 @@ prompts = ["prompts/extract-diagram.md"]
 reason = "the parts, the rows and the model that code builds from them"
 
 [[reader]]
+module = "src/katra/sections.py"
+prompts = ["prompts/extract-section.md"]
+reason = "the sections that each text call reads and the label that code writes"
+
+[[reader]]
+module = "src/katra/merge.py"
+prompts = ["prompts/extract-section.md", "prompts/extract-join.md"]
+reason = "the stubs, the roster, the conflicts and the decisions of the join"
+
+[[reader]]
 module = "src/katra/grounding.py"
 prompts = ["prompts/analyze.md", "prompts/extract.md"]
 reason = "the quote ladder that verifies an excerpt"

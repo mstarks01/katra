@@ -113,7 +113,9 @@ def test_the_gate_refuses_a_control_written_as_a_string():
 def test_the_extraction_gate_refuses_it_and_a_replay_reads_it():
     data = emitted_model(valid_model().model_dump(mode="json"))
     data["data_flows"][0]["encryption_in_transit"] = "TLS 1.3"
-    live, issues = parse_extraction(data, FULL_FORMAT, sources={}, diagrams={})
+    live, issues = parse_extraction(
+        data, FULL_FORMAT, sources={}, diagrams={}, archived=False
+    )
     assert live is None
     assert issues[0].code == "schema"
     replayed, _ = parse_extraction(

@@ -92,6 +92,12 @@ from katra.job_controls import (
     control_answers,
 )
 from katra.links import MAX_HELD_LINKS
+from katra.merge import (
+    JoinFlowLimit,
+    JoinInputLimit,
+    JoinRosterLimit,
+    MergeAnswerFailed,
+)
 from katra.owner_files import FileAdmission, OwnerFile
 from katra.prompt_bounds import PromptBounds
 from katra.provider import ProviderCallFailed
@@ -338,9 +344,22 @@ RESTART_ERRORS: dict[JobStatus, str] = {
 
 #: A kind of failure that names no place of a model call: ``deadline``, a run
 #: that the job deadline stopped, ``critic_unreconciled``, a critic whose
-#: one re-ask did not reconcile, and ``critic_batch_limit``, a framework that
-#: drafted more than its critic rules on in its most batches.
-RunFailureKind = Literal["deadline", "critic_unreconciled", "critic_batch_limit"]
+#: one re-ask did not reconcile, ``critic_batch_limit``, a framework that
+#: drafted more than its critic rules on in its most batches, and
+#: ``join_roster_limit``, ``join_flow_limit`` and ``join_input_limit``,
+#: sections that give more elements, more data flows, or a larger join input
+#: than one join reads (:class:`~katra.merge.JoinRosterLimit` and its two
+#: siblings), and ``merge_answer_invalid``, a section or join answer that
+#: gives no model (:class:`~katra.merge.MergeAnswerFailed`).
+RunFailureKind = Literal[
+    "deadline",
+    "critic_unreconciled",
+    "critic_batch_limit",
+    "join_roster_limit",
+    "join_flow_limit",
+    "join_input_limit",
+    "merge_answer_invalid",
+]
 
 #: The kinds that name a framework and a graph node: the node of the re-ask
 #: of ``critic_unreconciled``, and the critic node of ``critic_batch_limit``.
@@ -421,6 +440,14 @@ def _failure_of_link(link: BaseException) -> JobFailure | None:
         return JobFailure(
             kind="critic_unreconciled", framework=link.framework, node=link.node
         )
+    if isinstance(link, JoinRosterLimit):
+        return JobFailure(kind="join_roster_limit")
+    if isinstance(link, JoinFlowLimit):
+        return JobFailure(kind="join_flow_limit")
+    if isinstance(link, JoinInputLimit):
+        return JobFailure(kind="join_input_limit")
+    if isinstance(link, MergeAnswerFailed):
+        return JobFailure(kind="merge_answer_invalid")
     if isinstance(link, CriticBatchLimit):
         return JobFailure(
             kind="critic_batch_limit",

@@ -1,0 +1,126 @@
+# 174. A large text job is extracted in sections and merged by code
+
+- **Status**: accepted
+- **Date**: 2026-12-20
+- **Effort**: [#2804](https://github.com/mstarks01/katra/issues/2804) step
+  (b2), under the rulings of 2026-12-19 and 2026-12-20
+- **Amends**: [ADR 0001](0001-sources-replace-description.md) and
+  [ADR 0173](0173-code-builds-the-model-of-a-job-whose-sources-are-diagrams.md)
+
+## Context
+
+The output of one `extract` call grows with the parts that its input states.
+On `gemini-3.8-flash`, at the worst measured rate, one call reaches 75% of its
+cap at about 32 parts (#2804). ADR 0173 took the diagrams of a job out of the
+call. A long text still goes to one call.
+
+## Decision
+
+**Code cuts a large text into sections** (`katra.sections`). Where the text
+Sources of a job hold more than `SECTION_BYTES` (2,048) together, or where a
+diagram goes to the code path of ADR 0173 beside text, `extract` makes several
+calls. Code cuts each text Source by itself, and then by size, so a section
+never spans two Sources and each section carries the label of its Source. A
+section holds at most 2,048 bytes. Code cuts at the first of these that
+gives pieces: a Markdown heading outside a code fence, a blank line, a line
+break, a sentence end that follows no common abbreviation, white space, and
+last a byte at the end of a UTF-8 character. No cut falls inside a code fence,
+unless the fence alone is above the bound. In a transcript, a line break is a
+cut point only before a line that starts a speaker turn, after an optional
+time stamp, or before a WebVTT cue line. A diagram that the
+code path does not model, such as a refused diagram or a confirmed image
+reading, is never cut, so it is one section that can hold more than 2,048
+bytes. The answers Source goes to no call. A job with more
+than `MAX_EXTRACT_SECTIONS` (60) sections is refused at the admission
+(`SectionLimit`), and a job whose text holds more than 60 × 2,048 bytes is
+refused before the split.
+
+**Each call reads only its own part.** A section call reads its section, and
+a diagram batch of a mixed job reads the diagrams. So a diagram never reaches
+a text call. A section call can write a **stub**: the name and the type of an
+element that another part describes, with each other attribute `unknown` and
+no quote. Code writes the label of each quote of a section. Where a section
+writes other values on a stub, code keeps the name and the type, removes the
+values, and records them in `stripped_stubs`. A section answer that gives no
+model gets one re-ask of that call, with the place and the message of each
+fault as data. A job gets at most `MAX_SECTION_REASKS` (6) re-asks, so more
+faults, or a second fault of one section, fail the job as
+`merge_answer_invalid`.
+
+**Code merges the models by the slug rule** (`katra.merge`), attribute by
+attribute. Two values that are equal after case folding and white space are
+equal. Two different values of an attribute that can hold `unknown` give
+`unknown`, the element keeps the quote of each part, and each claim goes to
+`notes` with its label. Code does not decide that one value refines another,
+such as `Postgres` and `Postgres 13`. One speaker who corrects their own
+statement in a later section of one Source gives the later value. Tags and
+quotes take the union, and prose is joined with its labels. An element holds
+a list of citations. Where the merged model holds no zone, code writes one
+that covers the system, as rule 2 of `extract.md` asks. That zone cites no
+quote, its kind is `other`, and an Assumption says that code wrote it
+(ADR 0032). It places no element: each element whose placement no Source
+states stays `unknown` (ADR 0039). `covering_zone` names it, and the citation
+rule of the gate skips it.
+
+**One join call makes the three decisions that code cannot make**, each from a
+closed set that code writes into its schema: the element that a stub with no
+match names, the elements of one type that are one thing under two names, and
+the value of an attribute that cannot hold `unknown`. A type conflict exists
+only where the units state two types of one slug and no unit holds that slug
+in both types. Code resolves the groups first, and applies a conflict's choice
+to the final ID of the whole group. Code writes the Assumption of a chosen
+value. Code drops a stub that the join matches to no element, and each flow
+that runs to it, and records each one in `dropped_stubs`. Each limit of the
+join has its own typed failure, before the join: roster rows and stubs above
+`MAX_ROSTER_ROWS` (300) are `join_roster_limit`, distinct data flows and stubs
+above `MAX_FLOW_ROWS` (300) are `join_flow_limit`, and a join input above the
+input limit of the model of `extract` is `join_input_limit`. A join answer or
+a merge that gives no model fails the job as `merge_answer_invalid`.
+
+**The emission holds the first citation of each element.** The schema that a
+model fills holds one quote for each element and does not change, so code
+writes the merged model to `merged_model`, and the first gate reads that key.
+The repair node reads one citation of each element: the citation that an issue
+names, or the first. The overlay puts the other citations back.
+
+**A repair keeps what code wrote, in one overlay.** The repair view shows the
+zone that code wrote. After a repair, on either scope, one overlay
+(`overlay_repair`) runs each step once. It builds each element once: an
+element that the repair did not read stays as it was, and an element that it
+read takes the repair's one citation at the index that the view showed, keeps
+each other citation, and loses each refused citation that the repair did not
+read, which code records in `dropped_citations`. It puts back the zone that
+code wrote, unchanged, in place of whatever the repair returned under its ID,
+with `covering_zone`, and `stripped_stubs`. It recomputes `dropped_stubs`
+from the final model, by the stub's ID or slug. It computes `excerpt_repairs`
+once from the final citations, matched by value: the repair's own records
+first, and a first-gate record only where its citation is still held, at its
+final index (`kept_excerpt_repairs`, the one reader). Another boundary that
+the repair adds meets the gate as any boundary does. A model's answer that
+holds one of those keys is refused.
+
+**The admission counts the calls of the job.** A job reserves its diagram
+batches, its sections, one join call for a job with text, and
+min(6, sections) re-asks (`katra.sections.reserved_calls`, the one reader).
+Each reserved call counts the section instruction again. The join and the
+re-asks are skipped where they are not needed, so the count is an upper
+bound. The widest bound, 22 + 60 + 1 + 6 = 89 calls, sets the retry capacity
+of the process.
+
+## Consequences
+
+- The output of one call no longer grows with the text. At 2,048 bytes, six
+  corpus cases take the path of sections (07, 13, 14, 15, 16 and 21).
+- Each call sends the prompt again. A section call is shorter than the call of
+  the whole text.
+- A `compact-v4` deployment keeps one call for each job, so its output still
+  grows with the text.
+- The effect on report quality is not measured. It needs paid runs.
+
+## Considered options
+
+- **A roster call first, then sections that read the roster.** Rejected: its
+  output still grows with the parts, and it adds a call in series.
+- **The join decides each value.** Rejected: code decides each value that a
+  fixed rule over the parts settles, and the join makes only the choices from
+  closed sets that remain.

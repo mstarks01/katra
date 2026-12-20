@@ -129,6 +129,11 @@ TOKEN_CAPS: dict[str, int] = {
     # sources are diagrams (ADR 0173). Code writes each element and flow, so
     # the body states only the row of each part kind.
     "prompts/extract-diagram": 1400,
+    # ``extract-section`` is the delta of one text call of a job whose input
+    # does not fit one call, and ``extract-join`` the instruction of its join
+    # call (ADR 0174).
+    "prompts/extract-section": 300,
+    "prompts/extract-join": 500,
     # ``repair`` carries the `duplicate-id` step (#1040). The repair pass is
     # the pass that sees that code, and "change nothing the issues do not
     # cite" would otherwise forbid the flows a rename carries.
@@ -138,7 +143,7 @@ TOKEN_CAPS: dict[str, int] = {
     # the text of extraction rule 3's exception rather than a pointer to it;
     # and it does not claim "the same shape as extraction", which is false on
     # the compact route. It says which half of "change nothing the issues do
-    # not cite" the service enforces, because `restore_unimplicated` restores
+    # not cite" the service enforces, because `overlay_repair` restores
     # whole elements and never a field on an implicated one.
     "prompts/repair": 1200,
     # The assertion body alone. The predicate table beside it is rendered from
