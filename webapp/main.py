@@ -118,7 +118,7 @@ from fastapi import Depends, FastAPI, Request
 
 from katra import ConfigError
 from katra.account_model import session_timeouts
-from katra.diagrams import install_reader, reader_fault
+from katra.diagrams import install_reader, reader_fault, reader_limits
 from katra.host_needs import Need, diagram_needs, image_needs, start_warning
 from katra.image_reading import Decoder
 from katra.images import DECODER, NO_CARGO, build_decoder, decode_image
@@ -346,9 +346,10 @@ def create_app(
 
 
 def prepare_parsers() -> None:
-    """Prepare the diagram reader and the image decoder, then log one warning
-    that names each unmet need of the host with its fix, where one is not
-    met."""
+    """Log the limits of the diagram reader on this host, prepare the
+    diagram reader and the image decoder, then log one warning that names
+    each unmet need of the host with its fix, where one is not met."""
+    logger.info("%s", reader_limits())
     diagrams = prepare_diagram_reader()
     images = prepare_image_decoder()
     if warning := start_warning(images=images, diagrams=diagrams):

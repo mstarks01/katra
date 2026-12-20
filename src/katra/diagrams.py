@@ -32,18 +32,22 @@ such as a trace log or a heap snapshot. Node's permission model lets the
 reader read only the directory of its bundle, and start no child process,
 worker, addon or WASI instance. The permission model does not check the
 files of ``node:sqlite``, so Node runs with ``--no-experimental-sqlite`` and
-loads no such module.
+loads no such module. Where the kernel has Landlock, the launcher also puts
+on a Landlock rule set, so the kernel refuses each read outside the bundle's
+directory, Node and the system files, also to native code.
+:func:`reader_limits` names the limits in force on this host.
 """
 
 from __future__ import annotations
 
+import errno
 import json
 import os
 import re
 import shutil
 import subprocess
 from pathlib import Path
-from typing import Annotated, Literal, Self
+from typing import Annotated, Literal, Self, assert_never
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
@@ -69,6 +73,7 @@ __all__ = [
     "node_names",
     "read_diagram",
     "reader_fault",
+    "reader_limits",
 ]
 
 #: The longest a reading may take, and the most memory Node may hold for it.
@@ -271,6 +276,7 @@ def read_diagram(text: str) -> DiagramReading:
             # NODE_OPTIONS loads code before the reader.
             env={"PATH": path},
             cwd=script.parent,
+            reads=(script.parent,),
         )
     except OSError as exc:
         raise DiagramReaderMissing(
@@ -352,6 +358,46 @@ def reader_fault() -> str | None:
     if isinstance(reading, DiagramRefusal):
         return f"the diagram reader refused a valid flowchart: {reading.refused}"
     return None
+
+
+#: Why the reader runs with no Landlock, by the state of the kernel's answer.
+_NO_LANDLOCK: dict[sandbox.LandlockState, str] = {
+    "off": "the kernel of this host has Landlock, but does not turn it on at boot",
+    "absent": "the kernel of this host has no Landlock",
+    "refused": "the seccomp profile of the container refuses the Landlock calls",
+}
+
+
+def reader_limits() -> str:
+    """The limits that the diagram reader runs under on this host, as one
+    line for the start log and the Settings page (ADR 0165).
+
+    It reads the answer of the kernel that the launcher reads. Where the
+    answer is ``unknown``, the launcher refuses each read, and the line says
+    so.
+    """
+    found = sandbox.landlock()
+    match found.state:
+        case "on":
+            return (
+                "The diagram reader runs under the seccomp filter, the Node"
+                f" permission model and Landlock (ABI {found.value})."
+            )
+        case "off" | "absent" | "refused":
+            return (
+                "The diagram reader runs under the seccomp filter and the Node"
+                " permission model. Landlock is not available:"
+                f" {_NO_LANDLOCK[found.state]}."
+            )
+        case "unknown":
+            name = errno.errorcode.get(found.value, str(found.value))
+            return (
+                "The diagram reader does not run: the kernel gave the answer"
+                f" {name} to the Landlock version query, which the launcher"
+                " does not know."
+            )
+        case _:
+            assert_never(found.state)
 
 
 def _node() -> tuple[str, str | None]:

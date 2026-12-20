@@ -58,6 +58,7 @@ _PAGE_AFTER: dict[Section, tuple[str, str] | None] = {
     "limits": None,
     "brand": None,
     "environment": None,
+    "reader": None,
 }
 
 

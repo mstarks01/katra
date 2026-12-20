@@ -139,14 +139,17 @@ class TestTheStartWarning:
     def test_a_built_decoder_and_a_reading_reader_need_nothing(
         self, host, monkeypatch, caplog
     ):
-        """The container image holds a decoder and no cargo."""
+        """The container image holds a decoder and no cargo. The start logs
+        only the line of the reader's limits."""
         host.unmet = {"rustup", "linker", "node", "network"}
         main.DECODER.touch()
         monkeypatch.setattr(main, "build_decoder", lambda: NO_CARGO)
         monkeypatch.setattr(main, "reader_fault", lambda: None)
         with caplog.at_level(logging.INFO, logger="webapp"):
             main.prepare_parsers()
-        assert not caplog.records
+        assert [record.getMessage() for record in caplog.records] == [
+            main.reader_limits()
+        ]
 
     def test_a_built_decoder_still_needs_the_kernel(self, host, caplog):
         host.unmet = {"rustup", "kernel"}

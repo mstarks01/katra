@@ -36,6 +36,18 @@ or where the kernel refuses the filter, the launcher writes the reason to
 stderr and exits with :data:`FAULT_EXIT`, and runs no command. So does a
 parser that :data:`CONFINEMENTS` does not name.
 
+**Landlock** (ADR 0165). Where the row of the parser sets ``landlock``, the
+launcher asks the kernel for its Landlock ABI (:func:`landlock`) before the
+filter. Where the kernel gives an ABI, the launcher puts on a rule set that
+lets the command read only each ``--read`` folder of the launcher command,
+its own binary and the system files of :data:`SYSTEM_READS`, and refuses each
+other file access, each TCP connect and bind from ABI 4, and each signal out
+of the sandbox from ABI 6. Where the kernel has no Landlock, the command runs
+under the other limits, and :func:`katra.diagrams.reader_limits` names them.
+Where the kernel gives an ABI but the rule set does not go on, or where the
+kernel gives an answer that :data:`_LANDLOCK_STATES` does not name, the
+launcher exits with :data:`FAULT_EXIT`.
+
 The launcher imports only the standard library, because ``-I -S`` gives it no
 package and no ``PYTHON*`` variable.
 """
@@ -44,11 +56,13 @@ from __future__ import annotations
 
 import ctypes
 import errno
+import itertools
 import os
 import resource
 import struct
 import sys
 from collections.abc import Mapping
+from pathlib import Path
 from typing import Literal, NamedTuple, assert_never
 
 #: The exit code of the launcher where it knows no such parser, or where it
@@ -421,6 +435,9 @@ Parser = Literal["diagram-reader", "image-decoder"]
 class Confinement(NamedTuple):
     """The limits of one parser.
 
+    ``landlock`` says whether the launcher puts on a Landlock rule set where
+    the kernel has Landlock (:func:`put_on_landlock`).
+
     ``mode`` says how the filter reads ``calls``. An ``allow`` row holds the
     set of calls that the filter lets through. A ``deny`` row holds the calls
     that the filter refuses, each with its errno. In ``allow`` mode the
@@ -437,12 +454,17 @@ class Confinement(NamedTuple):
     mode: FilterMode
     calls: Mapping[SystemCall, int] | frozenset[SystemCall]
     address_space: int | None
+    landlock: bool
 
 
-#: The limits of each parser, by its name on the command line.
+#: The limits of each parser, by its name on the command line. The image
+#: decoder gets no Landlock rule set: its filter refuses each ``open`` and
+#: ``openat``, so it opens no file.
 CONFINEMENTS: Mapping[Parser, Confinement] = {
-    "diagram-reader": Confinement("deny", READER_DENIED, None),
-    "image-decoder": Confinement("allow", DECODER_ALLOWED, 512 * 1024**2),
+    "diagram-reader": Confinement("deny", READER_DENIED, None, landlock=True),
+    "image-decoder": Confinement(
+        "allow", DECODER_ALLOWED, 512 * 1024**2, landlock=False
+    ),
 }
 
 
@@ -561,6 +583,73 @@ _ALLOW = 0x7FFF0000
 _ERRNO = 0x00050000
 _KILL_PROCESS = 0x80000000
 
+#: What the kernel says of Landlock: ``on`` with an ABI version, ``off``
+#: where the kernel holds Landlock but did not turn it on at boot
+#: (``EOPNOTSUPP``), ``absent`` where the kernel has no such call
+#: (``ENOSYS``), ``refused`` where a seccomp profile of the container refuses
+#: the call (``EPERM``, the errno of Docker's default profile for a call that
+#: it does not list), and ``unknown`` for each other answer.
+LandlockState = Literal["on", "off", "absent", "refused", "unknown"]
+
+
+class Landlock(NamedTuple):
+    """The answer of the kernel to the Landlock version query: its state,
+    and the ABI version where the state is ``on``, else the errno."""
+
+    state: LandlockState
+    value: int
+
+
+#: The state of each errno of the version query that the launcher knows.
+_LANDLOCK_STATES: Mapping[int, LandlockState] = {
+    errno.EOPNOTSUPP: "off",
+    errno.ENOSYS: "absent",
+    errno.EPERM: "refused",
+}
+
+
+class LandlockRights(NamedTuple):
+    """The access rights that a rule set handles, so refuses where no rule
+    lets them through: of files, of TCP, and of the scopes of the sandbox."""
+
+    fs: int
+    net: int
+    scoped: int
+
+
+#: The rights that a rule set handles, by the ABI that first knows them: each
+#: file right (ABI 1), ``REFER`` (ABI 2), ``TRUNCATE`` (ABI 3), TCP bind and
+#: connect (ABI 4), ``IOCTL_DEV`` (ABI 5), and the abstract UNIX socket and
+#: signal scopes (ABI 6). A newer ABI gets the row of ABI 6.
+LANDLOCK_RIGHTS: Mapping[int, LandlockRights] = {
+    1: LandlockRights(0x1FFF, 0, 0),
+    2: LandlockRights(0x3FFF, 0, 0),
+    3: LandlockRights(0x7FFF, 0, 0),
+    4: LandlockRights(0x7FFF, 0x3, 0),
+    5: LandlockRights(0xFFFF, 0x3, 0),
+    6: LandlockRights(0xFFFF, 0x3, 0x3),
+}
+
+_LANDLOCK_EXECUTE = 1 << 0
+_LANDLOCK_READ_FILE = 1 << 2
+_LANDLOCK_READ_DIR = 1 << 3
+
+#: The system files that a parser under Landlock may read and run: the
+#: dynamic loader, the shared libraries and the data under ``/usr``, and the
+#: cache of the loader. No file of the service user is there. A path that
+#: the host does not have gets no rule.
+SYSTEM_READS = (Path("/usr"), Path("/lib"), Path("/lib64"), Path("/etc/ld.so.cache"))
+
+# The Landlock system calls, with one number on each architecture.
+_LANDLOCK_CREATE_RULESET = 444
+_LANDLOCK_ADD_RULE = 445
+_LANDLOCK_RESTRICT_SELF = 446
+_LANDLOCK_CREATE_RULESET_VERSION = 1
+_LANDLOCK_RULE_PATH_BENEATH = 1
+
+#: The start of each argument of the launcher that names a folder to read.
+READ_OPTION = "--read="
+
 _PR_SET_DUMPABLE = 4
 _PR_SET_SECCOMP = 22
 _PR_SET_NO_NEW_PRIVS = 38
@@ -568,9 +657,11 @@ _SECCOMP_MODE_FILTER = 2
 _SECCOMP_SET_MODE_FILTER = 1
 
 
-def command(parser: Parser, *argv: str) -> list[str]:
-    """The command that runs ``argv`` under the limits of ``parser``."""
-    return [sys.executable, "-I", "-S", __file__, parser, *argv]
+def command(parser: Parser, *argv: str, reads: tuple[Path, ...] = ()) -> list[str]:
+    """The command that runs ``argv`` under the limits of ``parser``, where a
+    Landlock rule set lets it read each folder of ``reads``."""
+    options = [f"{READ_OPTION}{folder}" for folder in reads]
+    return [sys.executable, "-I", "-S", __file__, parser, *options, *argv]
 
 
 class SandboxFault(OSError):
@@ -712,6 +803,120 @@ def _prctl(*args: int | ctypes.c_void_p) -> None:
         raise SandboxFault(code, f"prctl {args[0]}: {os.strerror(code)}")
 
 
+def _libc() -> ctypes.CDLL:
+    """The C library, with ``syscall`` that gives a ``long``."""
+    libc = ctypes.CDLL(None, use_errno=True)
+    libc.syscall.restype = ctypes.c_long
+    return libc
+
+
+def landlock_answer(found: int, code: int) -> Landlock:
+    """The state of the version query that gave ``found``, with the errno
+    ``code`` where ``found`` is not an ABI version."""
+    if found >= 1:
+        return Landlock("on", found)
+    return Landlock(_LANDLOCK_STATES.get(code, "unknown"), code)
+
+
+def landlock() -> Landlock:
+    """Ask the kernel of this host for its Landlock ABI version. A host that
+    is not Linux has no Landlock."""
+    if sys.platform != "linux":
+        return Landlock("absent", errno.ENOSYS)
+    libc = _libc()
+    found = libc.syscall(
+        _LANDLOCK_CREATE_RULESET,
+        None,
+        ctypes.c_size_t(0),
+        ctypes.c_uint32(_LANDLOCK_CREATE_RULESET_VERSION),
+    )
+    return landlock_answer(found, ctypes.get_errno())
+
+
+def _checked(found: int, step: str) -> int:
+    """``found``, or :class:`SandboxFault` where the call gave -1."""
+    if found < 0:
+        code = ctypes.get_errno()
+        raise SandboxFault(code, f"Landlock {step}: {os.strerror(code)}")
+    return found
+
+
+def landlock_rules(reads: tuple[Path, ...], binary: Path) -> list[tuple[Path, int]]:
+    """Each path of the rule set, with the rights that it lets through: each
+    folder of ``reads`` to read, ``binary`` to read and run, and each system
+    path of :data:`SYSTEM_READS` that the host has to read and run."""
+    rules = [(folder, _LANDLOCK_READ_FILE | _LANDLOCK_READ_DIR) for folder in reads]
+    rules.append((binary.resolve(), _LANDLOCK_READ_FILE | _LANDLOCK_EXECUTE))
+    for path in SYSTEM_READS:
+        if path.is_dir():
+            rules.append(
+                (path, _LANDLOCK_READ_FILE | _LANDLOCK_READ_DIR | _LANDLOCK_EXECUTE)
+            )
+        elif path.is_file():
+            rules.append((path, _LANDLOCK_READ_FILE | _LANDLOCK_EXECUTE))
+    return rules
+
+
+def put_on_landlock(reads: tuple[Path, ...], binary: Path) -> Landlock:
+    """Put on the Landlock rule set of :func:`landlock_rules` where the
+    kernel has Landlock, and give the answer of the kernel.
+
+    Where the state is ``off``, ``absent`` or ``refused``, it puts on
+    nothing. Where the state is ``unknown``, or where the rule set does not
+    go on, it raises :class:`SandboxFault`.
+    """
+    found = landlock()
+    match found.state:
+        case "off" | "absent" | "refused":
+            return found
+        case "unknown":
+            raise SandboxFault(
+                found.value,
+                f"the Landlock version query gave {errno.errorcode.get(found.value, found.value)}",
+            )
+        case "on":
+            pass
+        case _:
+            assert_never(found.state)
+    rights = LANDLOCK_RIGHTS[min(found.value, max(LANDLOCK_RIGHTS))]
+    libc = _libc()
+    attr = ctypes.create_string_buffer(struct.pack("QQQ", *rights))
+    ruleset = _checked(
+        libc.syscall(
+            _LANDLOCK_CREATE_RULESET,
+            attr,
+            ctypes.c_size_t(len(attr.raw)),
+            ctypes.c_uint32(0),
+        ),
+        "create_ruleset",
+    )
+    try:
+        for path, allowed in landlock_rules(reads, binary):
+            fd = os.open(path, os.O_PATH | os.O_CLOEXEC)
+            try:
+                rule = ctypes.create_string_buffer(struct.pack("=Qi", allowed, fd))
+                _checked(
+                    libc.syscall(
+                        _LANDLOCK_ADD_RULE,
+                        ruleset,
+                        _LANDLOCK_RULE_PATH_BENEATH,
+                        rule,
+                        ctypes.c_uint32(0),
+                    ),
+                    f"add_rule {path}",
+                )
+            finally:
+                os.close(fd)
+        _prctl(_PR_SET_NO_NEW_PRIVS, 1)
+        _checked(
+            libc.syscall(_LANDLOCK_RESTRICT_SELF, ruleset, ctypes.c_uint32(0)),
+            "restrict_self",
+        )
+    finally:
+        os.close(ruleset)
+    return found
+
+
 def set_not_dumpable() -> None:
     """Make this process not dumpable, so that no other process of its user
     reads its ``/proc`` environment or memory, or attaches a debugger."""
@@ -743,12 +948,18 @@ def put_on_filter(confinement: Confinement, exec_fd: int | None) -> None:
 
 def main(argv: list[str]) -> None:
     """Put on the limits of the parser ``argv[0]``, then run the command
-    ``argv[1:]`` in this process.
+    after it in this process. Each argument of :data:`READ_OPTION` before
+    the command names a folder that the Landlock rule set lets it read.
 
     The command gets the environment of the caller. Python's start adds
     ``LC_CTYPE`` under the C locale, so the launcher removes it.
     """
-    parser, *command = argv
+    parser, *rest = argv
+    reads = tuple(
+        Path(arg.removeprefix(READ_OPTION))
+        for arg in itertools.takewhile(lambda arg: arg.startswith(READ_OPTION), rest)
+    )
+    command = rest[len(reads) :]
     env = {name: value for name, value in os.environ.items() if name != "LC_CTYPE"}
     try:
         confinement = CONFINEMENTS[parser]  # type: ignore[index]
@@ -765,6 +976,8 @@ def main(argv: list[str]) -> None:
                 put_on_filter(confinement, exec_fd)
                 os.execve(exec_fd, command, env)
             case "deny":
+                if confinement.landlock:
+                    put_on_landlock(reads, Path(command[0]))
                 put_on_filter(confinement, None)
                 os.execve(command[0], command, env)
             case _:

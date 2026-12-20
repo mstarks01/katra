@@ -34,7 +34,7 @@ page and its routes, and :mod:`webapp.settings_save` reads a save.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import ClassVar, Literal, TypeVar
 
@@ -51,6 +51,7 @@ from katra.binding import LowCeiling
 from katra.brand import BRAND_NAME_VAR, LOGO_ROW
 from katra.certification import certified_bindings
 from katra.config_files import refused_var
+from katra.diagrams import reader_limits
 from katra.graph import tier_node_by_graph_node
 from katra.jobs import NewestCertification
 from katra.model_tiers import (
@@ -79,7 +80,7 @@ from katra.vendors import (
 Mark = Literal["changes", "shows", "excluded"]
 
 #: Each section of the Settings page, by the id of its anchor.
-Section = Literal["models", "analysis", "limits", "brand", "environment"]
+Section = Literal["models", "analysis", "limits", "brand", "environment", "reader"]
 
 
 #: The key of the display name on the page.
@@ -95,13 +96,15 @@ SIGN_IN_PATH = "/sign-in"
 
 @dataclass(frozen=True)
 class PageSection:
-    """A section of the Settings page: its heading, its one lead sentence, and
-    a link to the page that holds a setting of the section, as its words and
-    its path, or ``None``."""
+    """A section of the Settings page: its heading, its one lead sentence, a
+    link to the page that holds a setting of the section, as its words and
+    its path, or ``None``, and the reader of a line of the host's state that
+    the section shows under its lead, or ``None``."""
 
     heading: str
     lead: str
     link: tuple[str, str] | None = None
+    status: Callable[[], str] | None = None
 
 
 #: The sections of the Settings page, in the order of the page.
@@ -136,6 +139,13 @@ SECTIONS: dict[Section, PageSection] = {
         "The process environment sets these settings, and this page only shows"
         " them. The job store holds the settings, so it cannot set itself. A"
         " change takes effect after a restart.",
+    ),
+    "reader": PageSection(
+        "Diagram reader",
+        "The diagram reader reads the structure of each diagram Source in a"
+        " sandbox. The kernel of this host decides whether Landlock is a limit"
+        " of that sandbox.",
+        status=reader_limits,
     ),
 }
 

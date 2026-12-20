@@ -7,9 +7,11 @@ built image too.
 from __future__ import annotations
 
 import csv
+import errno
 import json
 import os
 import resource
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -18,7 +20,7 @@ from typing import Literal, get_args
 import pytest
 
 from katra import sandbox, sandbox_runner
-from katra.diagrams import DiagramReaderMissing, read_diagram
+from katra.diagrams import DiagramReaderMissing, read_diagram, reader_limits
 from tests import image_checks
 
 #: Each reach of a Python program under the reader's filter, with no
@@ -270,6 +272,7 @@ def test_the_filter_refuses_each_socket_process_namespace_signal_and_write(
             "-c",
             _FILTERED,
             json.dumps(given),
+            reads=(Path(sys.base_prefix), tmp_path),
         )
     )
 
@@ -325,6 +328,170 @@ def test_the_filter_refuses_each_socket_process_namespace_signal_and_write(
     assert sorted(path.name for path in tmp_path.iterdir()) == ["kept.txt"]
     assert kept.read_text(encoding="utf-8") == "kept"
     assert kept.stat().st_mode & 0o777 == 0o600
+
+
+#: A probe that reads files through ``process.binding('fs')`` of Node with no
+#: permission model, as native code of a fault does: its own file, and the
+#: file of its first argument.
+_NATIVE_READ = """\
+const reaches = {};
+const attempt = (name, reach) => {
+  try {
+    reach();
+    reaches[name] = "reached";
+  } catch (error) {
+    reaches[name] = String(error.code ?? error.message);
+  }
+};
+const fs = process.binding("fs");
+attempt("read its own bundle", () => fs.readFileUtf8(process.argv[1], 0));
+attempt("read secret.key", () => fs.readFileUtf8(process.argv[2], 0));
+console.log(JSON.stringify(reaches));
+"""
+
+
+def test_landlock_stops_a_native_read_of_secret_key(tmp_path):
+    """On a host whose kernel has Landlock, Node under the launcher, with no
+    permission model, reads its own bundle and cannot read ``secret.key``
+    beside the bundle's directory: the kernel refuses it."""
+    found = sandbox.landlock()
+    if found.state != "on":
+        pytest.skip(
+            f"the kernel of this host gives no Landlock: the version query"
+            f" gives {found.state}: {os.strerror(found.value)}"
+        )
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("no Node on PATH")
+    dist = tmp_path / "dist"
+    dist.mkdir()
+    probe = dist / "probe.mjs"
+    probe.write_text(_NATIVE_READ, encoding="utf-8")
+    secret = tmp_path / "secret.key"
+    secret.write_text("secret", encoding="utf-8")
+    secret.chmod(0o600)
+    done = _launch(
+        sandbox.command("diagram-reader", node, str(probe), str(secret), reads=(dist,))
+    )
+
+    assert json.loads(done.stdout) == {
+        "read its own bundle": "reached",
+        "read secret.key": "EACCES",
+    }
+
+
+@pytest.mark.parametrize(
+    ("found", "code", "answer"),
+    [
+        (8, 0, sandbox.Landlock("on", 8)),
+        (1, 0, sandbox.Landlock("on", 1)),
+        (-1, errno.EOPNOTSUPP, sandbox.Landlock("off", errno.EOPNOTSUPP)),
+        (-1, errno.ENOSYS, sandbox.Landlock("absent", errno.ENOSYS)),
+        (-1, errno.EPERM, sandbox.Landlock("refused", errno.EPERM)),
+        (-1, errno.EINVAL, sandbox.Landlock("unknown", errno.EINVAL)),
+        (0, 0, sandbox.Landlock("unknown", 0)),
+    ],
+)
+def test_each_answer_of_the_version_query_has_its_state(found, code, answer):
+    """An ABI version is ``on``; ``EOPNOTSUPP``, ``ENOSYS`` and ``EPERM`` are
+    a host with no Landlock; each other answer is ``unknown``."""
+    assert sandbox.landlock_answer(found, code) == answer
+
+
+@pytest.mark.parametrize("abi", [1, 2, 3, 4, 5, 6, 7, 8])
+def test_each_abi_handles_the_rights_of_its_row(abi):
+    """A rule set handles the rights of the newest row at or below its ABI,
+    and each rule lets through only rights that the rule set handles."""
+    rights = sandbox.LANDLOCK_RIGHTS[min(abi, 6)]
+    rules = sandbox.landlock_rules(
+        (Path(sandbox.__file__).parent,), Path(sys.executable)
+    )
+
+    assert all(allowed & ~rights.fs == 0 for _, allowed in rules)
+    assert (rights.net != 0) == (abi >= 4)
+    assert (rights.scoped != 0) == (abi >= 6)
+
+
+def _launch_with_landlock(
+    answer: sandbox.Landlock, *argv: str
+) -> subprocess.CompletedProcess[str]:
+    """Run the launcher in a new Python, where the kernel's Landlock answer
+    is ``answer``, on the reader's command ``argv``."""
+    code = (
+        "import sys\n"
+        "sys.path.insert(0, sys.argv[1])\n"
+        "import sandbox\n"
+        "answer = sandbox.Landlock(sys.argv[2], int(sys.argv[3]))\n"
+        "sandbox.landlock = lambda: answer\n"
+        "sandbox.main(['diagram-reader', *sys.argv[4:]])\n"
+    )
+    return subprocess.run(
+        [
+            sys.executable,
+            "-I",
+            "-S",
+            "-c",
+            code,
+            str(Path(sandbox.__file__).parent),
+            answer.state,
+            str(answer.value),
+            *argv,
+        ],
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+
+
+@pytest.mark.parametrize("state", get_args(sandbox.LandlockState))
+def test_the_line_of_the_limits_says_what_the_launcher_does(state, monkeypatch):
+    """Where the kernel has no Landlock, the launcher runs the command under
+    the two other limits, and the line names those two. Where the answer is
+    ``unknown``, the launcher runs no command, and the line says that the
+    reader does not run. Where the kernel has Landlock, the line names three
+    limits and the ABI."""
+    answer = sandbox.Landlock(state, 6 if state == "on" else errno.EINVAL)
+    monkeypatch.setattr(sandbox, "landlock", lambda: answer)
+    line = reader_limits()
+    if state == "on":
+        assert line == (
+            "The diagram reader runs under the seccomp filter, the Node"
+            " permission model and Landlock (ABI 6)."
+        )
+        return
+    done = _launch_with_landlock(answer, "/bin/sh", "-c", "echo ran")
+    if state == "unknown":
+        assert done.returncode == sandbox.FAULT_EXIT
+        assert done.stdout == ""
+        assert "Landlock version query gave EINVAL" in done.stderr
+        assert line.startswith("The diagram reader does not run:")
+        assert "EINVAL" in line
+    else:
+        assert (done.returncode, done.stdout) == (0, "ran\n")
+        assert line.startswith(
+            "The diagram reader runs under the seccomp filter and the Node"
+            " permission model. Landlock is not available: "
+        )
+
+
+def test_a_rule_set_that_does_not_go_on_runs_no_command(tmp_path):
+    """Where the kernel gives an ABI and the rule set does not go on, the
+    launcher exits with its fault code and runs no command, so the read
+    raises :class:`DiagramReaderMissing`. A folder to read that does not
+    exist stops the rule set on each host: a host with no Landlock refuses
+    the rule set itself."""
+    done = _launch_with_landlock(
+        sandbox.Landlock("on", 1),
+        f"{sandbox.READ_OPTION}{tmp_path / 'missing'}",
+        "/bin/sh",
+        "-c",
+        "echo ran",
+    )
+
+    assert done.returncode == sandbox.FAULT_EXIT
+    assert done.stdout == ""
+    assert "the sandbox of the diagram-reader cannot start" in done.stderr
 
 
 def test_a_host_that_is_not_x86_64_runs_no_command():

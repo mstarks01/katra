@@ -1030,13 +1030,17 @@ function fill() {
   searchable = [];
   warnings = [];
   const sections = SETTINGS.sections.map((section) => {
+    const status = section.status ? h("p", { class: "status", id: `status-${section.id}` }, section.status) : null;
     const element = h(
       "section",
       { class: "settings-section", id: section.id, "aria-labelledby": `heading-${section.id}` },
       h("h2", { id: `heading-${section.id}` }, section.heading),
       h("p", { class: "lead" }, section.lead, section.link ? [" ", h("a", { id: `link-${section.id}`, href: section.link.path }, section.link.words)] : null),
+      status,
       section.id === "models" ? newInstallNote() : null,
     );
+    // The search finds the status line by the heading and the words of the line.
+    if (status) searchable.push({ element: status, text: `${section.heading} ${section.status}`.toLowerCase(), section: element, details: null });
     for (const part of SETTINGS.parts.filter((entry) => entry.section === section.id)) {
       element.append(...[parts[part.kind](part, element)].flat().filter(Boolean));
     }

@@ -22,6 +22,30 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  probe:
+    name: PROBE landlock reader
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@11f9893b081a58869d3b5fccaea48c9e9e46f990 # v8.3.2
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - run: uv sync --locked
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: diagram_reader/.node-version
+      - run: |
+          npm ci --ignore-scripts --prefix diagram_reader
+          npm run build --prefix diagram_reader
+      - run: KATRA_OFFLINE=1 uv run python ci-probe/measure.py
+      - run: KATRA_OFFLINE=1 uv run pytest -p no:cacheprovider -q -rs tests/test_reader_sandbox.py tests/test_diagrams.py
+        if: always()
+
   # A push to main whose tree a pull request head already passed skips the
   # jobs below (.github/workflows/tree-tested.yml). A pull request always
   # runs them.
