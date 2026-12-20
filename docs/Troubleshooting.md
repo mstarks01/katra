@@ -265,8 +265,9 @@ serve the model at the saved location or region, the model is retired, or
 the model name is wrong. The service reads only the status code, so a `404`
 for another cause, such as a wrong project, gets the same kind.
 The service does not try the call again, because the same request gets the
-same answer. OpenRouter's `404` "no endpoints found" is a refusal of the
-schema, so it gives `invalid_request` and not `model_not_served`.
+same answer. OpenRouter's `404` "no endpoints found" matches a schema
+refusal, so it gives `invalid_request` and not `model_not_served`. This is
+also true when OpenRouter has no provider for the model.
 
 **Next step.** On the Settings page, check the model of the tier and the saved
 location, region or project of the vendor. Then click "Test connection". The

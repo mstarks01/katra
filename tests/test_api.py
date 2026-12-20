@@ -757,7 +757,12 @@ class TestPoll:
         from katra.retry import FailureKind
         from tests.factories import TEST_PLACE, FailedCallRunner
 
-        located = replace(TEST_PLACE, vendor="bedrock", location="us-east-1")
+        located = replace(
+            TEST_PLACE,
+            vendor="bedrock",
+            host="bedrock-runtime.us-east-1.amazonaws.com",
+            location="us-east-1",
+        )
         bodies = []
         for place in (located, TEST_PLACE):
             runner = FailedCallRunner(FailureKind.MODEL_NOT_SERVED, place)
@@ -765,17 +770,21 @@ class TestPoll:
             job_id = submit(client)
             response = client.get(f"/v1/jobs/{job_id}", headers=auth())
             bodies.append(response.json()["failure"])
-        place = {
-            "binding": "strong",
-            "model": "fake-strong-001",
-            "host": "api.anthropic.com",
-        }
+        place = {"binding": "strong", "model": "fake-strong-001"}
         assert bodies == [
             {
                 "kind": "model_not_served",
-                "place": {**place, "vendor": "bedrock", "location": "us-east-1"},
+                "place": {
+                    **place,
+                    "vendor": "bedrock",
+                    "host": "bedrock-runtime.us-east-1.amazonaws.com",
+                    "location": "us-east-1",
+                },
             },
-            {"kind": "model_not_served", "place": {**place, "vendor": "anthropic"}},
+            {
+                "kind": "model_not_served",
+                "place": {**place, "vendor": "anthropic", "host": "api.anthropic.com"},
+            },
         ]
 
     def test_a_critic_that_did_not_reconcile_shows_its_framework_and_node(self):

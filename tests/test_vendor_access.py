@@ -1232,3 +1232,16 @@ class TestTheRoute:
 
         assert refused.status_code == 429
         assert int(refused.headers["Retry-After"]) > 0
+
+
+def test_a_404_has_one_name_in_a_run_and_in_the_access_test():
+    """A run and the access test give a 404 of a model the same name."""
+    from katra.retry import classify
+
+    exc = ValueError("not found")
+    exc.status_code = 404
+    tested = vendor_access._model_result(
+        "anthropic", CredentialMode.API_KEY, "fake-model", (404, b"")
+    )
+
+    assert classify(exc).kind.value == tested == "model_not_served"

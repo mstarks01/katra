@@ -261,8 +261,8 @@ class TestWhatAFailureIs:
         assert classify(exc).kind is kind
 
     def test_a_404_schema_refusal_is_a_refused_request(self):
-        """OpenRouter's 404 "no endpoints found" refuses how the request sends
-        the schema, so the vendor refused the request and not the model."""
+        """A 404 that matches a schema refusal, such as OpenRouter's "no
+        endpoints found", is a refused request."""
         exc = ValueError("No endpoints found that support the parameters")
         exc.status_code = 404
 

@@ -482,8 +482,8 @@ class FailureKind(StrEnum):
 
     ``model_not_served`` is a ``404``: the vendor does not serve the model at
     the saved location, or with the saved settings. A ``404`` that matches a
-    schema refusal is ``invalid_request``, because the vendor refused how the
-    request sends the schema, and not the model.
+    schema refusal is ``invalid_request``. OpenRouter's "no endpoints found"
+    matches one for each cause, also for a model with no provider.
     """
 
     AUTHENTICATION = "authentication"
@@ -653,11 +653,7 @@ def classify(exc: BaseException) -> ProviderFailure:
     retryable = _is_transient(exc)
     schema_refusal = refusal_of(exc)
     return ProviderFailure(
-        kind=(
-            FailureKind.INVALID_REQUEST
-            if schema_refusal is not None
-            else _kind_of(exc, retryable)
-        ),
+        kind=_kind_of(exc, retryable, schema_refusal),
         retryable=retryable,
         retry_after_seconds=_retry_after_seconds(exc),
         detail=type(exc).__name__,
@@ -666,7 +662,9 @@ def classify(exc: BaseException) -> ProviderFailure:
     )
 
 
-def _kind_of(exc: BaseException, retryable: bool) -> FailureKind:
+def _kind_of(
+    exc: BaseException, retryable: bool, schema_refusal: SchemaRefusal | None
+) -> FailureKind:
     """Name what this failure was, having already decided whether to retry it.
 
     Takes ``retryable`` rather than asking again: this is a label on the
@@ -674,8 +672,11 @@ def _kind_of(exc: BaseException, retryable: bool) -> FailureKind:
     :data:`_RATE_LIMIT_CLEARS_WITH_TIME` reads — a window that reopens is a
     throttle, a cap that does not is a spent quota — so the two meanings of one
     status code stay distinguishable in a record. A connect phase that
-    failed is ``network`` whatever status code litellm gave it.
+    failed is ``network`` whatever status code litellm gave it. A schema
+    refusal is ``invalid_request`` whatever its status code.
     """
+    if schema_refusal is not None:
+        return FailureKind.INVALID_REQUEST
     if _failed_to_connect(exc):
         return FailureKind.NETWORK
     status = getattr(exc, "status_code", None)

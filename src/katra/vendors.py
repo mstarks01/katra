@@ -1130,10 +1130,6 @@ class Vendor:
     #: missing key for a multi-mode vendor is an error. Both read
     #: :attr:`credential_modes`.
     credential_sources: Mapping[CredentialMode, _CredentialSource]
-    #: The kwarg of :attr:`credential_sources` that holds the location or the
-    #: region where the vendor serves a model, or ``None`` for a row that
-    #: addresses no location. The place of a failed call names its value.
-    location_kwarg: str | None
     #: Which family rules apply to this vendor's identifiers, in order, with
     #: the catch-all last.
     #:
@@ -1181,6 +1177,22 @@ class Vendor:
     def api_key_var(self) -> str:
         """The env var holding this vendor's API key, where it uses one."""
         return _api_key_var(self.name)
+
+    @property
+    def location_kwarg(self) -> str | None:
+        """The kwarg of the :data:`REGION` entry of :attr:`credential_sources`,
+        which holds the location or the region where the vendor serves a model,
+        or ``None`` for a row with no such entry. The place of a failed call
+        names its value."""
+        return next(
+            (
+                entry.kwarg
+                for source in self.credential_sources.values()
+                for entry in source.env
+                if entry.shape is REGION
+            ),
+            None,
+        )
 
     @property
     def credential_modes(self) -> tuple[CredentialMode, ...]:
@@ -1549,7 +1561,6 @@ VENDORS: dict[VendorName, Vendor] = {
                 },
             ),
         },
-        location_kwarg="vertex_location",
         form_rules=(_CLAUDE_RULE, _CATCH_ALL),
         sdk=None,
     ),
@@ -1573,7 +1584,6 @@ VENDORS: dict[VendorName, Vendor] = {
         # the wire does not change. Applying it here keeps the rule ours.
         schema_rules=(_every_model("bounds_described"),),
         credential_sources={CredentialMode.API_KEY: _api_key_source("anthropic")},
-        location_kwarg=None,
         form_rules=(_CLAUDE_RULE, _CATCH_ALL),
         sdk=None,
     ),
@@ -1595,7 +1605,6 @@ VENDORS: dict[VendorName, Vendor] = {
         refusal_shape="none",
         schema_rules=(_CLAUDE_BOUNDS, _every_model("as_built")),
         credential_sources={CredentialMode.API_KEY: _api_key_source("openai")},
-        location_kwarg=None,
         form_rules=(_CLAUDE_RULE, _CATCH_ALL),
         sdk=None,
     ),
@@ -1693,7 +1702,6 @@ VENDORS: dict[VendorName, Vendor] = {
         # else it serves — Nova, Llama, Mistral and 28 more families — reaches
         # the catch-all, where only the shared denylist applies, scope segment
         # and all.
-        location_kwarg="aws_region_name",
         form_rules=(_BEDROCK_CLAUDE_RULE, _CATCH_ALL),
         # Both of Bedrock's credential modes need ``boto3`` and not ``botocore``
         # alone — ``converse_handler`` calls ``get_credentials`` before anything
@@ -1741,7 +1749,6 @@ VENDORS: dict[VendorName, Vendor] = {
         # A Claude identifier arriving here gets the verdict every bare-spelling
         # vendor gives it, and a tier row moved between ``gemini`` and
         # ``vertex`` meets one set of legal identifiers.
-        location_kwarg=None,
         form_rules=(_CLAUDE_RULE, _CATCH_ALL),
         sdk=None,
     ),
@@ -1854,7 +1861,6 @@ VENDORS: dict[VendorName, Vendor] = {
         # Claude under a third spelling, and everything else OpenRouter fronts
         # — 90-odd families in the pinned map — reaching the catch-all, where
         # only the shared denylist applies, gateway segment and all.
-        location_kwarg=None,
         form_rules=(_OPENROUTER_CLAUDE_RULE, _CATCH_ALL),
         # An HTTPS endpoint with a bearer token. Nothing signs its own request.
         sdk=None,
