@@ -34,13 +34,13 @@ worker, addon or WASI instance. The permission model does not check the
 files of ``node:sqlite``, so Node runs with ``--no-experimental-sqlite`` and
 loads no such module. Where the kernel has Landlock, the launcher also puts
 on a Landlock rule set, so the kernel refuses each read outside the bundle's
-directory, Node and the system files, also to native code.
+directory, Node and the system files. The kernel also refuses such a read
+from native code.
 :func:`reader_limits` names the limits in force on this host.
 """
 
 from __future__ import annotations
 
-import errno
 import json
 import os
 import re
@@ -363,8 +363,13 @@ def reader_fault() -> str | None:
 #: Why the reader runs with no Landlock, by the state of the kernel's answer.
 _NO_LANDLOCK: dict[sandbox.NoLandlock, str] = {
     "off": "the kernel of this host has Landlock, but does not turn it on at boot",
-    "absent": "the kernel of this host has no Landlock",
-    "refused": "the seccomp profile of the container refuses the Landlock calls",
+    "absent": (
+        "the kernel of this host has no Landlock, or a seccomp profile hides"
+        " the Landlock calls"
+    ),
+    "refused": (
+        "a seccomp profile of this host or of its container refuses the Landlock calls"
+    ),
 }
 
 
@@ -390,7 +395,7 @@ def reader_limits() -> str:
                 f" {_NO_LANDLOCK[found.state]}."
             )
         case "unknown":
-            name = errno.errorcode.get(found.value, str(found.value))
+            name = sandbox.errno_name(found.value)
             return (
                 "The diagram reader does not run: the kernel gave the answer"
                 f" {name} to the Landlock version query, which the launcher"

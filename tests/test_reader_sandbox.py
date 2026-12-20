@@ -402,7 +402,7 @@ def test_each_answer_of_the_version_query_has_its_state(found, code, answer):
 def test_each_abi_handles_the_rights_of_its_row(abi):
     """A rule set handles the rights of the newest row at or below its ABI,
     and each rule lets through only rights that the rule set handles."""
-    rights = sandbox.LANDLOCK_RIGHTS[min(abi, 6)]
+    rights = sandbox.landlock_rights(abi)
     rules = sandbox.landlock_rules(
         (Path(sandbox.__file__).parent,), Path(sys.executable)
     )
@@ -410,6 +410,7 @@ def test_each_abi_handles_the_rights_of_its_row(abi):
     assert all(allowed & ~rights.fs == 0 for _, allowed in rules)
     assert (rights.net != 0) == (abi >= 4)
     assert (rights.scoped != 0) == (abi >= 6)
+    assert rights == sandbox.LANDLOCK_RIGHTS[min(abi, 6)]
 
 
 def _launch_with_landlock(
@@ -514,6 +515,18 @@ def test_a_host_that_is_not_x86_64_runs_no_command():
     assert done.returncode == sandbox.FAULT_EXIT
     assert done.stdout == ""
     assert "this host is aarch64" in done.stderr
+
+
+def test_an_allow_parser_takes_no_landlock_folder():
+    """A ``--read`` folder for a parser of an ``allow`` filter is a fault,
+    and the launcher runs no command. Each ``allow`` row has no Landlock."""
+    done = _launch(sandbox.command("image-decoder", "/bin/true", reads=(Path("/tmp"),)))
+
+    assert done.returncode == sandbox.FAULT_EXIT
+    assert "takes no Landlock rule set" in done.stderr
+    assert not any(
+        row.landlock for row in sandbox.CONFINEMENTS.values() if row.mode == "allow"
+    )
 
 
 def test_a_parser_that_the_launcher_does_not_name_runs_no_command():

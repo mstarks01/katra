@@ -41,8 +41,8 @@ launcher asks the kernel for its Landlock ABI (:func:`landlock`) before the
 filter. Where the kernel gives an ABI, the launcher puts on a rule set that
 lets the command read only each ``--read`` folder of the launcher command,
 its own binary and the system files of :data:`SYSTEM_READS`, and refuses each
-other file access, each TCP connect and bind from ABI 4, and each signal out
-of the sandbox from ABI 6. Where the kernel has no Landlock, the command runs
+other file access, each TCP connect and bind from ABI 4, and each signal and
+each abstract UNIX socket connect out of the sandbox from ABI 6. Where the kernel has no Landlock, the command runs
 under the other limits, and :func:`katra.diagrams.reader_limits` names them.
 Where the kernel gives an ABI but the rule set does not go on, or where the
 kernel gives an answer that :data:`_LANDLOCK_STATES` does not name, the
@@ -585,10 +585,11 @@ _KILL_PROCESS = 0x80000000
 
 #: What the kernel says of Landlock: ``on`` with an ABI version, ``off``
 #: where the kernel holds Landlock but did not turn it on at boot
-#: (``EOPNOTSUPP``), ``absent`` where the kernel has no such call
-#: (``ENOSYS``), ``refused`` where a seccomp profile of the container refuses
-#: the call (``EPERM``, the errno of Docker's default profile for a call that
-#: it does not list), and ``unknown`` for each other answer.
+#: (``EOPNOTSUPP``), ``absent`` where the kernel has no such call or a
+#: seccomp profile hides it (``ENOSYS``), ``refused`` where a seccomp profile
+#: of the host or of its container refuses the call (``EPERM``, the errno of
+#: Docker's default profile for a call that it does not list), and
+#: ``unknown`` for each other answer.
 #: :data:`NoLandlock` names the three states of a host with no Landlock.
 NoLandlock = Literal["off", "absent", "refused"]
 LandlockState = Literal["on", NoLandlock, "unknown"]
@@ -651,7 +652,7 @@ SYSTEM_READS = (
     Path("/etc/ssl"),
 )
 
-# The Landlock system calls, with one number on each architecture.
+# The Landlock system calls, with the same number on each architecture.
 _LANDLOCK_CREATE_RULESET = 444
 _LANDLOCK_ADD_RULE = 445
 _LANDLOCK_RESTRICT_SELF = 446
@@ -868,6 +869,18 @@ def landlock_rules(reads: tuple[Path, ...], binary: Path) -> list[tuple[Path, in
     return rules
 
 
+def landlock_rights(abi: int) -> LandlockRights:
+    """The rights that a rule set handles under the Landlock ``abi``: the
+    row of :data:`LANDLOCK_RIGHTS` for the ABI, or its newest row for a
+    newer ABI."""
+    return LANDLOCK_RIGHTS[min(abi, max(LANDLOCK_RIGHTS))]
+
+
+def errno_name(code: int) -> str:
+    """The name of the errno ``code``, or its number where it has no name."""
+    return errno.errorcode.get(code, str(code))
+
+
 def put_on_landlock(reads: tuple[Path, ...], binary: Path) -> None:
     """Put on the Landlock rule set of :func:`landlock_rules` where the
     kernel has Landlock.
@@ -883,13 +896,13 @@ def put_on_landlock(reads: tuple[Path, ...], binary: Path) -> None:
         case "unknown":
             raise SandboxFault(
                 found.value,
-                f"the Landlock version query gave {errno.errorcode.get(found.value, found.value)}",
+                f"the Landlock version query gave {errno_name(found.value)}",
             )
         case "on":
             pass
         case _:
             assert_never(found.state)
-    rights = LANDLOCK_RIGHTS[min(found.value, max(LANDLOCK_RIGHTS))]
+    rights = landlock_rights(found.value)
     libc = _libc()
     packed = struct.pack("QQQ", *rights)
     attr = ctypes.create_string_buffer(packed, len(packed))
@@ -983,6 +996,10 @@ def main(argv: list[str]) -> None:
             resource.setrlimit(resource.RLIMIT_AS, (limit, limit))
         match confinement.mode:
             case "allow":
+                if confinement.landlock or reads:
+                    raise SandboxFault(
+                        errno.EINVAL, "an allow filter takes no Landlock rule set"
+                    )
                 exec_fd = os.open(command[0], os.O_PATH | os.O_CLOEXEC)
                 put_on_filter(confinement, exec_fd)
                 os.execve(exec_fd, command, env)

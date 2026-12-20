@@ -77,11 +77,11 @@ gave the same output, byte for byte, as the reader with no sandbox.
 
 The Landlock row came from tests of 2026-12-20 on the GitHub Actions runner
 `ubuntu-26.04` (image 20261207.648): Linux 7.0.0-1024-azure, with `landlock`
-in `/sys/kernel/security/lsm`, gives Landlock ABI 8. This machine does not
-turn Landlock on, so the test of a native read skips here with the reason
-"the version query gives off: Operation not supported", and the test passes
-on the runner. Node 22.23.5 stops
-at its start under a rule set that refuses `/etc/ssl/openssl.cnf`: its
+in `/sys/kernel/security/lsm`, gives Landlock ABI 8. The test machine of the
+table, whose kernel gives `EOPNOTSUPP`, does not turn Landlock on, so the test
+of a native read skips on it with the reason "the version query gives off:
+Operation not supported", and the test passes on the runner. Node 22.23.5
+stops at its start under a rule set that refuses `/etc/ssl/openssl.cnf`: its
 OpenSSL ignores a missing file, but not `EACCES` (tested on the runner).
 
 Two more facts came from the tests:
@@ -205,8 +205,8 @@ permission model, and the service is not dumpable.**
   |---|---|---|
   | an ABI version, 1 or more | `on` | puts on the rule set |
   | `EOPNOTSUPP`: the kernel holds Landlock and does not turn it on at boot | `off` | runs Node under the two other limits |
-  | `ENOSYS`: the kernel has no such call | `absent` | runs Node under the two other limits |
-  | `EPERM`: a seccomp profile of the container refuses the call | `refused` | runs Node under the two other limits |
+  | `ENOSYS`: the kernel has no such call, or a seccomp profile hides it | `absent` | runs Node under the two other limits |
+  | `EPERM`: a seccomp profile of the host or of its container refuses the call | `refused` | runs Node under the two other limits |
   | each other answer | `unknown` | exits with code 125 |
 
   The rule set lets the reader read the real path of the bundle's directory,
