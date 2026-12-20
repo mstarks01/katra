@@ -589,7 +589,9 @@ _KILL_PROCESS = 0x80000000
 #: (``ENOSYS``), ``refused`` where a seccomp profile of the container refuses
 #: the call (``EPERM``, the errno of Docker's default profile for a call that
 #: it does not list), and ``unknown`` for each other answer.
-LandlockState = Literal["on", "off", "absent", "refused", "unknown"]
+#: :data:`NoLandlock` names the three states of a host with no Landlock.
+NoLandlock = Literal["off", "absent", "refused"]
+LandlockState = Literal["on", NoLandlock, "unknown"]
 
 
 class Landlock(NamedTuple):
@@ -601,7 +603,7 @@ class Landlock(NamedTuple):
 
 
 #: The state of each errno of the version query that the launcher knows.
-_LANDLOCK_STATES: Mapping[int, LandlockState] = {
+_LANDLOCK_STATES: Mapping[int, NoLandlock] = {
     errno.EOPNOTSUPP: "off",
     errno.ENOSYS: "absent",
     errno.EPERM: "refused",
@@ -866,9 +868,9 @@ def landlock_rules(reads: tuple[Path, ...], binary: Path) -> list[tuple[Path, in
     return rules
 
 
-def put_on_landlock(reads: tuple[Path, ...], binary: Path) -> Landlock:
+def put_on_landlock(reads: tuple[Path, ...], binary: Path) -> None:
     """Put on the Landlock rule set of :func:`landlock_rules` where the
-    kernel has Landlock, and give the answer of the kernel.
+    kernel has Landlock.
 
     Where the state is ``off``, ``absent`` or ``refused``, it puts on
     nothing. Where the state is ``unknown``, or where the rule set does not
@@ -877,7 +879,7 @@ def put_on_landlock(reads: tuple[Path, ...], binary: Path) -> Landlock:
     found = landlock()
     match found.state:
         case "off" | "absent" | "refused":
-            return found
+            return
         case "unknown":
             raise SandboxFault(
                 found.value,
@@ -889,12 +891,13 @@ def put_on_landlock(reads: tuple[Path, ...], binary: Path) -> Landlock:
             assert_never(found.state)
     rights = LANDLOCK_RIGHTS[min(found.value, max(LANDLOCK_RIGHTS))]
     libc = _libc()
-    attr = ctypes.create_string_buffer(struct.pack("QQQ", *rights))
+    packed = struct.pack("QQQ", *rights)
+    attr = ctypes.create_string_buffer(packed, len(packed))
     ruleset = _checked(
         libc.syscall(
             _LANDLOCK_CREATE_RULESET,
             attr,
-            ctypes.c_size_t(len(attr.raw)),
+            ctypes.c_size_t(len(packed)),
             ctypes.c_uint32(0),
         ),
         "create_ruleset",
@@ -923,7 +926,6 @@ def put_on_landlock(reads: tuple[Path, ...], binary: Path) -> Landlock:
         )
     finally:
         os.close(ruleset)
-    return found
 
 
 def set_not_dumpable() -> None:

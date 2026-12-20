@@ -711,6 +711,10 @@ _CATALOG_ROW_IDS = (
 #: its members as a type. :func:`test_no_open_declaration_outlives_its_table`
 #: refuses an entry that names no such table.
 OPEN: dict[tuple[str, str], str] = {
+    ("katra.sandbox", "_LANDLOCK_STATES"): (
+        "errno values of the Landlock version query, which the errno module and"
+        " not a Literal of the service states; each value is a NoLandlock"
+    ),
     ("katra.retry", "_CONNECT_ERRNOS"): (
         "errno values of the operating system, which the errno module and not"
         " a Literal of the service states"

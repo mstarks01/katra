@@ -361,7 +361,7 @@ def reader_fault() -> str | None:
 
 
 #: Why the reader runs with no Landlock, by the state of the kernel's answer.
-_NO_LANDLOCK: dict[sandbox.LandlockState, str] = {
+_NO_LANDLOCK: dict[sandbox.NoLandlock, str] = {
     "off": "the kernel of this host has Landlock, but does not turn it on at boot",
     "absent": "the kernel of this host has no Landlock",
     "refused": "the seccomp profile of the container refuses the Landlock calls",
