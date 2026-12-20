@@ -139,7 +139,7 @@ from katra.store_settings import (
     holds_password,
 )
 from katra.vendor_access import ACCESS_CALLS
-from katra.vendors import VENDOR_NAMES, VENDORS, VERTEX_LOCATIONS, VendorName
+from katra.vendors import VENDOR_NAMES, VENDORS, VendorName
 from webapp.cell import CellShape
 from webapp.page import LOGO_PATH, logo_url
 from webapp.settings_page import (
@@ -595,9 +595,7 @@ def _controls() -> dict[str, Mapping[str, object]]:
     ``multiple`` marks a list of names separated by commas. A tier's model row
     carries the key of its vendor row, and a tier's row of a param that a
     model may not take its tier and the keys of both
-    (:func:`_tier_keys`), so the page parses no key. A free-text row with
-    common values carries them as ``suggestions``, and takes any other value
-    that its loader takes."""
+    (:func:`_tier_keys`), so the page parses no key."""
     vendor_keys = [
         *(tier_setting_key(tier, "vendor") for tier in TIER_NAMES),
         *(node_setting_key(node, "vendor") for node in VARIABLE_OVERRIDE_NODES),
@@ -643,7 +641,6 @@ def _controls() -> dict[str, Mapping[str, object]]:
     }
     return {
         BRAND_NAME_KEY: {"trims": True, "max_chars": MAX_NAME_CHARS},
-        "credentials.vertex.location": {"suggestions": list(VERTEX_LOCATIONS)},
         **numeric,
         **switches,
         **{
@@ -1037,7 +1034,10 @@ def _vendor_rows() -> dict[str, dict[str, Any]]:
     """Each vendor variable that a vendor can read, with the vendor, and for a
     credential variable the modes that read it: a mode where the vendor allows
     more than one, a charge mode likewise, the upstreams where the vendor has
-    one to pin, and the credentials of each mode."""
+    one to pin, and the credentials of each mode. A credential variable with
+    suggested values (:meth:`~katra.vendors.Vendor.env_suggestions`) carries
+    them as ``suggestions``, and its field takes any other value that its
+    shape takes."""
     rows: dict[str, dict[str, Any]] = {}
     for vendor in VENDOR_NAMES:
         row = VENDORS[vendor]
@@ -1051,6 +1051,8 @@ def _vendor_rows() -> dict[str, dict[str, Any]]:
             for var in row.required_env_vars(mode):
                 owner = rows.setdefault(var, {"vendor": vendor, "modes": []})
                 owner["modes"].append(mode.value)
+        for var, values in row.env_suggestions().items():
+            rows[var]["suggestions"] = list(values)
     return rows
 
 
