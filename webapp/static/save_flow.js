@@ -47,7 +47,9 @@ const saveFlow = (() => {
   };
 
   // Sends `init` to `url`. The answer, or null where the app did not answer,
-  // after `unanswered` runs.
+  // after `unanswered` runs. The scripts of the Settings, Frameworks,
+  // Sign-in, Accounts, Account, Audit, own account and Sessions pages send
+  // each request through it, or through `fetched`, `post`, `write` or `run`.
   const sent = async (url, init, unanswered) => {
     try {
       return await fetch(url, init);
@@ -58,8 +60,7 @@ const saveFlow = (() => {
   };
 
   // Sends `init` to `url`. The answer, or null where the app did not answer,
-  // after the box with the ID `box` shows NO_APP_ANSWER. Each write and each
-  // load of a page that does not go through `run` or `write` sends through it.
+  // after the box with the ID `box` shows NO_APP_ANSWER.
   const fetched = (url, init, box) => sent(url, init, () => show(box, NO_APP_ANSWER));
 
   // Posts `body` to `url` as JSON. Null where the app did not answer, after
@@ -82,8 +83,8 @@ const saveFlow = (() => {
   // - `saved(payload)` and `refused(errors)`;
   // - `again`, which runs the save again after a login (recent_login.js).
   // The save hides the box with the ID "save-errors" before it starts, and
-  // `refused` shows it again. The save sends the body that the confirmation showed, and names each
-  // key that the person confirmed it deletes.
+  // `refused` shows it again. The save sends the body that the confirmation
+  // showed, and names each key that the person confirmed it deletes.
   const run = async ({ button, busy, checkUrl, saveUrl, body, readsCheck, items, readsSave, saved, refused, again }) => {
     el("save-errors").hidden = true;
     busy(true);
@@ -143,5 +144,5 @@ const saveFlow = (() => {
     return answer;
   };
 
-  return { NO_APP_ANSWER, INVALID_SETTING, showErrors, run, write, fetched };
+  return { NO_APP_ANSWER, INVALID_SETTING, showErrors, run, write, fetched, sent };
 })();

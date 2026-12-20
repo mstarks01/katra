@@ -821,16 +821,14 @@ function connectionTest(vendor) {
     button.disabled = true;
     result.textContent = "Testing…";
     result.setAttribute("data-result", "");
-    let answer;
-    try {
-      const response = await fetch(`/settings/vendors/${encodeURIComponent(vendor)}/test`, { method: "POST" });
+    let answer = { result: "refused", text: saveFlow.NO_APP_ANSWER };
+    const response = await saveFlow.sent(`/settings/vendors/${encodeURIComponent(vendor)}/test`, { method: "POST" }, () => {});
+    if (response) {
       const body = await jsonOf(response);
       const words = refusalMessage(body);
       answer = response.ok && typeof body?.result === "string" && words
         ? { result: body.result, text: words, remedy: nonEmptyText(body.remedy), command: nonEmptyText(body.command), warnings: Array.isArray(body.warnings) ? body.warnings.filter((warning) => typeof warning === "string") : [] }
         : { result: "refused", text: words ?? UNEXPECTED_ANSWER };
-    } catch {
-      answer = { result: "refused", text: saveFlow.NO_APP_ANSWER };
     }
     accessResults.set(vendor, answer);
     result.replaceChildren(...accessWords(answer));
@@ -860,12 +858,12 @@ function iamRow(setup, section) {
   return element;
 }
 
-// The vendor row and the model row of a node's override, or null for a re-ask
-// and a lane, which have none.
 // The vendor row and the model row of the tier of `row`, which names their
 // keys (`_tier_row_keys` in webapp/settings_view.py).
 const tierRows = (row) => [rowOf(row.tier_vendor_key), rowOf(row.tier_model_key)];
 
+// The vendor row and the model row of a node's override, or null for a re-ask
+// and a lane, which have none.
 function overrideRows(node) {
   const vendor = node.vendor_key && rowOf(node.vendor_key);
   const model = node.model_key && rowOf(node.model_key);
@@ -1314,15 +1312,12 @@ function resetBox() {
   });
   button.addEventListener("click", async () => {
     button.disabled = true;
-    let response;
-    try {
-      response = await fetch("/settings/secrets", {
-        method: "DELETE",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ confirm: input.value }),
-      });
-    } catch {
-      said.textContent = saveFlow.NO_APP_ANSWER;
+    const response = await saveFlow.sent("/settings/secrets", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ confirm: input.value }),
+    }, () => { said.textContent = saveFlow.NO_APP_ANSWER; });
+    if (!response) {
       button.disabled = false;
       return;
     }

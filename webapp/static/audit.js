@@ -108,7 +108,9 @@
   const load = async (filter) => {
     const mine = ++newest;
     el("audit-export").href = `/audit/export.jsonl${filter ? `?${filter}` : ""}`;
-    const answer = await saveFlow.fetched(`/audit/records${filter ? `?${filter}` : ""}`, {}, "audit-problem");
+    const answer = await saveFlow.sent(`/audit/records${filter ? `?${filter}` : ""}`, {}, () => {
+      if (mine === newest) show("audit-problem", saveFlow.NO_APP_ANSWER);
+    });
     if (!answer) return;
     if (!answer.ok) {
       const message = await messageOf(answer, recordsNotRead());
