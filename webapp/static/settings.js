@@ -851,10 +851,10 @@ function iamRow(setup, section) {
   const element = h(
     "div",
     { class: "setting" },
-    h("div", {}, h("span", { class: "setting-name" }, "Credentials"), h("span", { class: "help" }, setup.note)),
+    h("div", {}, h("span", { class: "setting-name" }, setup.label), h("span", { class: "help" }, setup.note)),
     h("div", { class: "command" }, h("code", {}, setup.command), copy),
   );
-  searchable.push({ element, text: `${vendorName(setup.vendor)} ${setup.vendor} credentials sign-in login`.toLowerCase(), section, details: null });
+  searchable.push({ element, text: `${vendorName(setup.vendor)} ${setup.vendor} ${setup.label} sign-in login`.toLowerCase(), section, details: null });
   return element;
 }
 

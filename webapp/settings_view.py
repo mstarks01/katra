@@ -146,6 +146,7 @@ from webapp.settings_page import (
     ACCESS_WORDS,
     BRAND_NAME_KEY,
     EXAMPLES,
+    IAM_ROW_LABEL,
     IAM_SETUP,
     LOGO_PAGE_ROW,
     PARTS,
@@ -263,7 +264,8 @@ def settings_view(
     (``lane_vendors``), the row of each LLM node (``nodes``), the node that
     reads images (``image_node``), the key of the review independence row
     (``review_independence_row``), the display name (``vendor_names``), the
-    ``iam`` notes and the model suggestions of each vendor, the credential
+    label, the note and the command of the ``iam`` row of a vendor
+    (``iam``), the model suggestions of each vendor, the credential
     modes of each vendor that have an access test (``access_tests``) and the
     words of a test that is not available (``access_unavailable``). A choice of a
     vendor carries the display name of each option (``labels``). The page's script picks
@@ -361,7 +363,12 @@ def settings_view(
             for vendor in VENDOR_NAMES
         },
         "iam": [
-            {"vendor": vendor, "note": setup.note, "command": setup.command}
+            {
+                "vendor": vendor,
+                "label": IAM_ROW_LABEL,
+                "note": setup.note,
+                "command": setup.command,
+            }
             for vendor in VENDOR_NAMES
             if (setup := IAM_SETUP[vendor]) is not None
         ],

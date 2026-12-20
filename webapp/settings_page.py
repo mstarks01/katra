@@ -18,6 +18,18 @@ of :mod:`~katra.deployment`, the carried frameworks of
 :mod:`~katra.store_backends`. The test of this module holds the
 variables of :data:`SETTINGS` against
 :func:`~katra.settings_variables.deployment_variables`.
+
+These files make the page. This module holds the sections
+(:data:`SECTIONS`) and the parts (:data:`PARTS`) in the order of the page,
+and the part of each row. :func:`webapp.settings_view.settings_view` puts
+each section, each part and each row in the data of the page. In
+``webapp/static/settings.js``, the ``parts`` table holds one function that
+draws each kind of part (:data:`PartKind`). ``webapp/settings.html`` holds
+the CSS of the page, after the shared ``WORKSPACE_STYLE`` of
+``webapp/static/workspace.css``. :data:`webapp.admin_pages._PAGE_AFTER`
+holds an entry for each section, and the Settings menu opens each section and
+the page that the entry names. :mod:`webapp.deployment_settings` serves the
+page and its routes, and :mod:`webapp.settings_save` reads a save.
 """
 
 from __future__ import annotations
@@ -352,6 +364,10 @@ class IamSetup:
     #: (``not_found``).
     place: str
 
+
+#: The label of the row of a vendor card that shows the note and the login
+#: command of the ``iam`` mode (:data:`IAM_SETUP`).
+IAM_ROW_LABEL = "Credentials"
 
 #: The ``iam`` setup of each vendor whose row allows the ``iam`` mode, and
 #: ``None`` for each other vendor. ``docs/First-Run.md`` gives the commands.

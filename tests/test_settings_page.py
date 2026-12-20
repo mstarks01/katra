@@ -55,15 +55,22 @@ from katra.store_settings import (
 from katra.vendors import VENDORS, CredentialMode, vendor_for
 from tests.factories import PROJECT_ROOT, TEST_TIER_ENV, declared_env
 from webapp import settings_page
+from webapp.admin_pages import ADMIN_MENU
 from webapp.settings_page import (
     EXAMPLES,
+    IAM_ROW_LABEL,
     IAM_SETUP,
     LIMITS,
+    PAGE_ROWS,
     PARTS,
     SCOPES,
+    SECTIONS,
     SETTINGS,
     Scope,
+    Setting,
     pass_setting_key,
+    section_path,
+    tier_label,
     warned_keys,
 )
 from webapp.settings_view import _CONTROLS
@@ -80,6 +87,32 @@ def test_each_control_belongs_to_a_row_that_the_page_changes():
     """The page builds an input only for a row that it changes, so a choice
     or a number bound of any other row has no reader."""
     assert {key for key in _CONTROLS if SETTINGS[key].mark != "changes"} == set()
+
+
+def test_no_name_on_the_settings_page_is_the_name_of_a_page_in_the_menu():
+    """Each label, short label and grid line of a row that a page shows, each
+    tier label, the label of the ``iam`` row, each section heading and each
+    part title differs from the name of each page that the Settings menu
+    opens, so one word names one thing. A menu entry that opens a section of
+    the Settings page is not a page, and an ``excluded`` row never shows."""
+    sections = {section_path(name) for name in SECTIONS}
+    pages = {
+        label.casefold()
+        for _, entries in ADMIN_MENU
+        for label, path in entries
+        if path not in sections
+    }
+    shown = [row for row in PAGE_ROWS.values() if row.mark != "excluded"]
+    names = {
+        IAM_ROW_LABEL,
+        *(name for row in shown for name in (row.label, row.short_label)),
+        *(row.line for row in shown if isinstance(row, Setting)),
+        *(tier_label(tier) for tier in TIER_NAMES),
+        *(section.heading for section in SECTIONS.values()),
+        *(part.title for part in PARTS.values()),
+    }
+    assert pages
+    assert {name for name in names if name.casefold() in pages} == set()
 
 
 class TestSecretVars:
