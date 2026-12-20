@@ -54,7 +54,8 @@
   };
 
   const load = async () => {
-    const answer = await fetch("/sessions/list");
+    const answer = await saveFlow.fetched("/sessions/list", {}, "sessions-problem");
+    if (!answer) return null;
     const data = answer.ok ? await jsonOf(answer) : null;
     if (!data) {
       show("sessions-problem", await messageOf(answer, "The sessions could not be read."));

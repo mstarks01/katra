@@ -312,12 +312,12 @@ function mountReadingEditor(container, reading, {
       },
     },
   }, picture({ alt: "", class: "reading-thumb-small" }), large);
-  const addButton = (text, add) => h("button", { type: "button", on: { click: () => {
+  const addButton = (text, add) => button(text, () => {
     const item = add();
     selected = item;
     change();
     openLabel(item);
-  } } }, text);
+  });
   const tools = h("div", { class: "reading-tools" }, thumb,
     addButton(`+ ${capital(BOUNDARY)}`, addBoundary), addButton("+ Element", addElement),
     h("p", { class: "reading-hint" },
@@ -550,8 +550,7 @@ function mountReadingEditor(container, reading, {
       { group: "Other elements", options: all.filter(o => !members.includes(o.value)) },
     ];
   };
-  const deleteButton = (item, text) => h("button", { type: "button", class: "danger",
-    on: { click: () => { remove(item); selected = null; change(); } } }, text);
+  const deleteButton = (item, text) => button(text, () => { remove(item); selected = null; change(); }, "danger");
   const notes = item => [
     item.name_stated === false ? MADE_UP_NAME : null,
     item.origin === ORIGINS.added ? "You added this item." : null,
@@ -736,8 +735,7 @@ function mountReadingEditor(container, reading, {
     const rows = checks();
     checkPanel.replaceChildren(h("h3", {}, `To check (${rows.length})`),
       rows.length ? h("ul", {}, rows.map(row => h("li", {},
-        h("button", { type: "button", class: same(row.item, selected) ? "link-button on" : "link-button",
-          on: { click: () => select(row.item) } }, row.label),
+        button(row.label, () => select(row.item), same(row.item, selected) ? "link-button on" : "link-button"),
         h("span", { class: "reading-note" }, ` ${row.why.join(" ")}`))))
         : h("p", { class: "reading-note" }, "Nothing to check."));
     const refused = refusal();
@@ -801,7 +799,7 @@ function mountReadingEditor(container, reading, {
       thing.type, () => {}) : null;
     if (type) type.setAttribute("aria-label", "Type");
     const editor = h("div", { class: "reading-label-edit", role: "group", "aria-label": "Edit the label" },
-      inputs, type, h("button", { type: "button", class: "primary", on: { click: () => close(true) } }, "Done"));
+      inputs, type, button("Done", () => close(true), "primary"));
     let closed = false;
     // Close the editor and say true, or say false where it refuses the text
     // and stays open.

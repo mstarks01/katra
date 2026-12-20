@@ -22,6 +22,7 @@ from __future__ import annotations
 import base64
 import binascii
 import math
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import TypedDict
 
@@ -299,13 +300,14 @@ def add_image_file_routes(
             ),
         )
 
-    @app.post("/workspace/files/images")
-    async def upload_image(request: Request) -> Response:
-        """Keep an uploaded diagram image in the caller's Files as its decoded
-        PNG (ADR 0164). The upload holds the upload slot of its owner from
-        before the body read to the end. The decode refuses a bad image at
-        once. The upload makes no model call: the review page of the file
-        starts the reading."""
+    async def held_upload(
+        request: Request,
+        add: Callable[[str, _ImageUpload, bytes, Current], Awaitable[Response]],
+    ) -> Response:
+        """The answer of an image upload. The upload holds the upload slot of
+        its owner from before the body read to the end, and refuses where
+        image upload is off or the bytes are not an image. ``add`` keeps the
+        image of ``owner`` and gives the answer."""
         current = cell.read()
         owner = granted_owner(request)
         with readings.uploads.hold(owner) as busy:
@@ -317,14 +319,25 @@ def add_image_file_routes(
             data = await _image_bytes(upload)
             if isinstance(data, Response):
                 return data
-            limit = current.max_owner_files
             try:
-                added = await readings.add_file_image(
-                    owner, upload.name, data, limit=limit
-                )
+                return await add(owner, upload, data, current)
             except ImageReaderMissing:
                 # image_reading logged the fault, quoted as one value.
                 return json_message(503, NO_DECODER)
+
+    @app.post("/workspace/files/images")
+    async def upload_image(request: Request) -> Response:
+        """Keep an uploaded diagram image in the caller's Files as its decoded
+        PNG (ADR 0164). The decode refuses a bad image at once. The upload
+        makes no model call: the review page of the file starts the
+        reading."""
+        return await held_upload(request, _file_image_answer)
+
+    async def _file_image_answer(
+        owner: str, upload: _ImageUpload, data: bytes, current: Current
+    ) -> Response:
+        limit = current.max_owner_files
+        added = await readings.add_file_image(owner, upload.name, data, limit=limit)
         match added:
             case OwnerFile():
                 return JSONResponse(
@@ -506,29 +519,16 @@ def add_image_file_routes(
     async def add_form_image(request: Request) -> Response:
         """Keep an image that the analysis form uploads, decoded, under a new
         reading ID (ADR 0164): its PNG goes to the object store, and its row
-        lasts one day. The upload holds the upload slot of its owner from
-        before the body read to the end. The decode refuses a bad image at
-        once. The upload makes no model call: ``POST /workspace/readings/{reading_id}/read``
+        lasts one day. The decode refuses a bad image at once. The upload
+        makes no model call: ``POST /workspace/readings/{reading_id}/read``
         starts the reading."""
-        current = cell.read()
-        owner = granted_owner(request)
-        with readings.uploads.hold(owner) as busy:
-            if busy is not None:
-                return _refused(busy)
-            upload = await upload_body(request)
-            if isinstance(off := image_settings(current), ReadingRefusal):
-                return _refused(off)
-            data = await _image_bytes(upload)
-            if isinstance(data, Response):
-                return data
-            limit = current.answers.limits.max_sources
-            try:
-                added = await readings.add_form_image(
-                    owner, upload.name, data, limit=limit
-                )
-            except ImageReaderMissing:
-                # image_reading logged the fault, quoted as one value.
-                return json_message(503, NO_DECODER)
+        return await held_upload(request, _form_image_answer)
+
+    async def _form_image_answer(
+        owner: str, upload: _ImageUpload, data: bytes, current: Current
+    ) -> Response:
+        limit = current.answers.limits.max_sources
+        added = await readings.add_form_image(owner, upload.name, data, limit=limit)
         match added:
             case DirectImage():
                 return JSONResponse(

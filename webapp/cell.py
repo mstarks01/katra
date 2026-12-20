@@ -22,7 +22,7 @@ from katra.budgets import BudgetPolicy
 from katra.certification import CertificationGate
 from katra.controls import ControlLimits
 from katra.deployment import Deployment
-from katra.host_needs import Need, fix_list, image_needs
+from katra.host_needs import DECODER_BUILD_NEEDS, Need, fix_list, image_needs
 from katra.image_reading import ImageModel
 from katra.images import DECODER
 from katra.job_answers import JobAnswers, RunnerFor
@@ -37,8 +37,8 @@ logger = logging.getLogger("webapp")
 
 
 #: Why image upload is off where the image decoder is not built and each
-#: need of :func:`~katra.host_needs.image_needs` is met: the start log of the
-#: app names the fault of the build.
+#: need of its build (:data:`~katra.host_needs.DECODER_BUILD_NEEDS`) is met:
+#: the start log of the app names the fault of the build.
 DECODER_NOT_BUILT = (
     "The image decoder of this service is not built. The start log of the app"
     " names the cause."
@@ -69,7 +69,10 @@ def images_off(
         text
         for applies, text in (
             (bool(needs), fix_list(needs)),
-            (not needs and not decoder_built, DECODER_NOT_BUILT),
+            (
+                not decoder_built and DECODER_BUILD_NEEDS.isdisjoint(needs),
+                DECODER_NOT_BUILT,
+            ),
             (not model_reads, MODEL_READS_NO_IMAGE),
         )
         if applies

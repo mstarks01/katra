@@ -128,7 +128,8 @@
   // Read the account and draw it. `written` holds the fields of the write
   // that passed before the read.
   const load = async (written = []) => {
-    const answer = await fetch(`${path}/detail`);
+    const answer = await saveFlow.fetched(`${path}/detail`, {}, "account-problem");
+    if (!answer) return null;
     if (!answer.ok) {
       show("account-problem", await messageOf(answer, ACCOUNT_NOT_READ));
       return null;
@@ -153,12 +154,13 @@
   // caller's own session goes to the login. A refusal keeps each typed value:
   // it shows its message in `box`, and marks each field of the write that the
   // browser finds invalid, or each field of the write where it finds none.
+  // The answer of the app, or null where the app did not answer.
   const write = async (method, what, body, box, again, fields = []) => {
     boxes.forEach((name) => show(name, ""));
     formFields().forEach((field) => field.removeAttribute("aria-invalid"));
     const sent = body === undefined ? {method} : {method, headers: send, body: JSON.stringify(body)};
-    const answer = await fetch(`${path}/${what}`, sent);
-    if (await recentLogin.refused(answer, again)) return answer;
+    const answer = await saveFlow.fetched(`${path}/${what}`, sent, box);
+    if (!answer || await recentLogin.refused(answer, again)) return answer;
     if (!answer.ok) {
       show(box, await messageOf(answer, `${brandName()} did not make the change.`));
       const invalid = fields.filter((field) => !field.checkValidity());
@@ -177,7 +179,7 @@
   const makeLink = async () => {
     el("new-link").hidden = true;
     const answer = await write("POST", "link-codes", undefined, "link-problem", makeLink);
-    const made = answer.ok ? await jsonOf(answer) : null;
+    const made = answer?.ok ? await jsonOf(answer) : null;
     if (!made) return;
     el("new-link-value").value = person ? made.link : made.code;
     el("new-link-copy").textContent = "Copy";
@@ -201,8 +203,8 @@
       show("delete-problem", "Type the job count of the account.");
       return;
     }
-    const answer = await fetch(path, {method: "DELETE", headers: send, body: JSON.stringify({jobs: Number(typed)})});
-    if (await recentLogin.refused(answer, deleteAccount)) return;
+    const answer = await saveFlow.fetched(path, {method: "DELETE", headers: send, body: JSON.stringify({jobs: Number(typed)})}, "delete-problem");
+    if (!answer || await recentLogin.refused(answer, deleteAccount)) return;
     if (!answer.ok) {
       show("delete-problem", await messageOf(answer, `${brandName()} did not delete the account.`));
       return;

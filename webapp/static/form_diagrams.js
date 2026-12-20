@@ -152,9 +152,7 @@ const formDiagrams = (() => {
       .map(([state, words]) => [rows.filter((row) => row.state === state).length, words])
       .filter(([count]) => count)
       .map(([count, words]) => `${count} ${words}`);
-    const hint = el("diagram-wait");
-    hint.textContent = `${waiting === 1 ? "1 diagram is" : `${waiting} diagrams are`} not ready: ${counts.join(", ")}.`;
-    hint.hidden = !waiting;
+    show("diagram-wait", waiting ? `${waiting === 1 ? "1 diagram is" : `${waiting} diagrams are`} not ready: ${counts.join(", ")}.` : "");
   };
 
   // ---- the list of the review step ----
@@ -163,7 +161,7 @@ const formDiagrams = (() => {
   // in flight, and the open review holds no edit that the service did not
   // keep. The analysis reads only the reading that the service holds, so a
   // refused confirm or an edit with no confirm keeps the earlier reading.
-  const ready = () => rows.length > 0
+  const allConfirmed = () => rows.length > 0
     && rows.every((row) => row.state === "confirmed" && !row.confirming)
     && !review?.holdsEdit();
 
@@ -179,7 +177,7 @@ const formDiagrams = (() => {
     }));
     // Each image is confirmed, and no confirm or remove of the step started
     // the analysis: the person starts it.
-    el("review-start").hidden = started || !ready();
+    el("review-start").hidden = started || !allConfirmed();
   };
 
   const draw = () => {
@@ -289,7 +287,7 @@ const formDiagrams = (() => {
     schedule();
     if (!stepOpen || started) return;
     for (const row of rows.filter((each) => each.state === "unread")) read(row, "first");
-    if (ready() && acted) {
+    if (allConfirmed() && acted) {
       await finish();
       return;
     }
@@ -333,11 +331,6 @@ const formDiagrams = (() => {
     dropped && `The service confirmed ${name} without your last edit. Open it to edit it again.`,
   ].filter(Boolean).join(" ");
 
-  const say = (id) => (text) => {
-    el(id).textContent = text;
-    el(id).hidden = !text;
-  };
-
   // Show the line of the close of the review of `row` once the close ends:
   // the one writer of that line, for each way that closes a review. While
   // the step shows, the line goes to the review panel, under the name of
@@ -350,7 +343,7 @@ const formDiagrams = (() => {
       formLine(told);
       return;
     }
-    say("diagram-review-problem")(told);
+    show("diagram-review-problem", told);
     if (!open) {
       el("diagram-review-name").textContent = row.name;
       el("diagram-review").hidden = false;
@@ -382,8 +375,8 @@ const formDiagrams = (() => {
     closeReview(true);
     open = row;
     el("diagram-review-name").textContent = row.name;
-    say("diagram-review-problem")("");
-    say("diagram-review-notice")("");
+    show("diagram-review-problem", "");
+    show("diagram-review-notice", "");
     el("diagram-review").hidden = false;
     // `tellClose` writes the line of the closed review before `pending`
     // ends, so the line of this open keeps it.
@@ -394,7 +387,7 @@ const formDiagrams = (() => {
     const { reading, error: failed } = await readingOf(row);
     if (ended()) return;
     // The line keeps the error of the closed review's save beside this one.
-    if (failed) say("diagram-review-problem")([el("diagram-review-problem").textContent, failed].filter(Boolean).join(" "));
+    if (failed) show("diagram-review-problem", [el("diagram-review-problem").textContent, failed].filter(Boolean).join(" "));
     if (!reading) {
       if (row.source === "files" && !failed) setState(row, "missing");
       draw();
@@ -410,8 +403,8 @@ const formDiagrams = (() => {
       imageFile: files ? null : row.file,
       confirmNote: files ? FILES_NOTE : null,
       categories: categories(),
-      problem: say("diagram-review-problem"),
-      notice: say("diagram-review-notice"),
+      problem: (text) => show("diagram-review-problem", text),
+      notice: (text) => show("diagram-review-notice", text),
       // A confirm in flight and an edit change only the start of the step.
       busy: (state) => {
         row.confirming = state;
@@ -443,11 +436,11 @@ const formDiagrams = (() => {
 
   // ---- the review step ----
 
-  // Start the analysis once. `settle` calls it only when the step is
-  // `ready`: no draft and no confirm in flight, so the close sends nothing
-  // and gives "". An edit of a confirmed reading that no confirm kept stays
-  // out of the analysis. A refusal leaves the step for the form, which shows
-  // the reason.
+  // Start the analysis once. `settle` calls it only where `allConfirmed`
+  // holds: no draft and no confirm in flight, so the close sends nothing and
+  // gives "". An edit of a confirmed reading that no confirm kept stays out
+  // of the analysis. A refusal leaves the step for the form, which shows the
+  // reason.
   const finish = async () => {
     if (started) return;
     started = true;

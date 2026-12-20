@@ -68,7 +68,7 @@ _ADMISSION_MESSAGES: dict[RefusalOutcome, str] = {
 
 async def _refused(status: int, request: Request, exc: Exception) -> JSONResponse:
     fields = exc.fields() if isinstance(exc, Refused) else {}
-    words = refusal_message(exc, display_name(request)) or NOT_STARTED
+    words = refusal_words(exc, display_name(request))
     return JSONResponse({"message": words, **fields}, status_code=status)
 
 
@@ -126,6 +126,13 @@ def refusal_message(refusal: Exception, brand: str) -> str | None:
     return None
 
 
+def refusal_words(refusal: Exception, brand: str) -> str:
+    """What the page says for ``refusal``: its words from
+    :func:`refusal_message`, or :data:`NOT_STARTED` for any other
+    exception."""
+    return refusal_message(refusal, brand) or NOT_STARTED
+
+
 async def _not_admitted(request: Request, exc: NotAdmitted) -> JSONResponse:
     words = refusal_message(exc, display_name(request))
     if words is not None:
@@ -136,9 +143,7 @@ async def _not_admitted(request: Request, exc: NotAdmitted) -> JSONResponse:
 
 async def _worded(status: int, request: Request, exc: Exception) -> JSONResponse:
     """The page's words for ``exc``, under ``status``."""
-    return json_message(
-        status, refusal_message(exc, display_name(request)) or NOT_STARTED
-    )
+    return json_message(status, refusal_words(exc, display_name(request)))
 
 
 def add_refusal_handlers(app: FastAPI) -> None:

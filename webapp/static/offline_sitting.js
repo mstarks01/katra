@@ -86,8 +86,7 @@ function ownList(into, c) {
     into.appendChild(h("p", { class: "hint" }, "Written. This case's sets are open."));
     return;
   }
-  const go = h("button", { class: "primary" }, "Open the recorded sets");
-  go.onclick = () => {
+  const go = button("Open the recorded sets", () => {
     const lines = box.value.split("\\n").map(s => s.trim()).filter(Boolean);
     if (typed(lines) < DATA.min_own_list) {
       alert("Write what you think could go wrong first. The sitting measures " +
@@ -97,7 +96,7 @@ function ownList(into, c) {
     answers[c.case] = {own_list: lines, marks: {}, missing: [], notes: "",
                        opened_digests: c.digests};
     draw();
-  };
+  }, "primary");
   const p = h("p");
   p.appendChild(go);
   into.appendChild(p);
@@ -167,20 +166,17 @@ function records(into, c) {
 function bar(into) {
   const done = Object.keys(answers).length;
   const b = h("div", { class: "bar" });
-  const save = h("button", { class: "primary" }, "Download my answers");
+  const save = button("Download my answers", download, "primary");
   save.disabled = !done;
-  save.onclick = download;
   b.appendChild(save);
-  const load = h("button", {}, "Load a saved file");
-  load.onclick = () => document.getElementById("file").click();
+  const load = button("Load a saved file", () => document.getElementById("file").click());
   b.appendChild(load);
   const ready = finished();
-  const publish = h("button", { class: "primary" }, "Open the pull request on GitHub");
+  const publish = button("Open the pull request on GitHub", publishToGitHub, "primary");
   publish.disabled = !ready.length;
   publish.title = ready.length
     ? ready.length + (ready.length === 1 ? " case" : " cases") + " ready to publish"
     : "Mark every record in a case before you publish it";
-  publish.onclick = publishToGitHub;
   if (window.crypto && window.crypto.subtle) b.appendChild(publish);
   b.appendChild(h("span", { class: "hint" }, done + (done === 1 ? " case" : " cases") + " started, " + ready.length +
     " ready to publish. Download to stop and load the same file to carry on — " +

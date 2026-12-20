@@ -81,7 +81,8 @@
   };
 
   const load = async () => {
-    const answer = await fetch("/account/detail");
+    const answer = await saveFlow.fetched("/account/detail", {}, "account-problem");
+    if (!answer) return false;
     const data = answer.ok ? await jsonOf(answer) : null;
     if (!data) {
       show("account-problem", await messageOf(answer, "Your account could not be read."));

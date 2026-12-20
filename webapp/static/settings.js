@@ -312,11 +312,10 @@ function flagSwitch(row) {
 // The vendor and the model of the tier of a sampling row whose param a model
 // may not take, with the unsaved changes applied, or null for another row.
 // The server states the row's param, its tier and the keys of that tier's
-// vendor row and model row (`_tier_keys` in webapp/settings_view.py).
+// vendor row and model row (`_tier_row_keys` in webapp/settings_view.py).
 function tierModel(row) {
   if (!row.tier) return null;
-  const vendor = rowOf(row.tier_vendor_key);
-  const model = rowOf(row.tier_model_key);
+  const [vendor, model] = tierRows(row);
   return vendor && model ? { vendor: pending(vendor), model: pending(model) } : null;
 }
 
@@ -822,16 +821,14 @@ function connectionTest(vendor) {
     button.disabled = true;
     result.textContent = "Testing…";
     result.setAttribute("data-result", "");
-    let answer;
-    try {
-      const response = await fetch(`/settings/vendors/${encodeURIComponent(vendor)}/test`, { method: "POST" });
+    let answer = { result: "refused", text: saveFlow.NO_APP_ANSWER };
+    const response = await saveFlow.sent(`/settings/vendors/${encodeURIComponent(vendor)}/test`, { method: "POST" }, () => {});
+    if (response) {
       const body = await jsonOf(response);
       const words = refusalMessage(body);
       answer = response.ok && typeof body?.result === "string" && words
         ? { result: body.result, text: words, remedy: nonEmptyText(body.remedy), command: nonEmptyText(body.command), warnings: Array.isArray(body.warnings) ? body.warnings.filter((warning) => typeof warning === "string") : [] }
         : { result: "refused", text: words ?? UNEXPECTED_ANSWER };
-    } catch {
-      answer = { result: "refused", text: saveFlow.NO_APP_ANSWER };
     }
     accessResults.set(vendor, answer);
     result.replaceChildren(...accessWords(answer));
@@ -860,6 +857,10 @@ function iamRow(setup, section) {
   searchable.push({ element, text: `${vendorName(setup.vendor)} ${setup.vendor} ${setup.label} sign-in login`.toLowerCase(), section, details: null });
   return element;
 }
+
+// The vendor row and the model row of the tier of `row`, which names their
+// keys (`_tier_row_keys` in webapp/settings_view.py).
+const tierRows = (row) => [rowOf(row.tier_vendor_key), rowOf(row.tier_model_key)];
 
 // The vendor row and the model row of a node's override, or null for a re-ask
 // and a lane, which have none.
@@ -890,7 +891,7 @@ const nodeOf = (name) => SETTINGS.nodes.rows.find((node) => node.node === name);
 function runsOn(node) {
   if (node.follows) return runsOn(nodeOf(node.follows));
   if (node.lane) return node.lane;
-  const [vendor, model] = runsOnOverride(node) ? overrideRows(node) : [rowOf(node.tier_vendor_key), rowOf(node.tier_model_key)];
+  const [vendor, model] = runsOnOverride(node) ? overrideRows(node) : tierRows(node);
   return { vendor: pending(vendor), model: pending(model) };
 }
 
@@ -920,7 +921,7 @@ function runsOnControl(node) {
     [false, true].map((override) => h("option", { value: String(override), selected: override === now }, label(override))));
   select.addEventListener("change", () => {
     const override = select.value === "true";
-    const tier = [rowOf(node.tier_vendor_key), rowOf(node.tier_model_key)];
+    const tier = tierRows(node);
     if (override) chosenOverrides.add(node.node);
     else chosenOverrides.delete(node.node);
     rows.forEach((row, at) => change(row, override ? pending(tier[at]) ?? "" : null));
@@ -1262,7 +1263,6 @@ async function save() {
       else layout.removeAttribute("aria-busy");
       panel();
       if (!on) return;
-      document.getElementById("save-errors").hidden = true;
       document.getElementById("save-status").hidden = true;
       rowErrors.clear();
     },
@@ -1312,15 +1312,12 @@ function resetBox() {
   });
   button.addEventListener("click", async () => {
     button.disabled = true;
-    let response;
-    try {
-      response = await fetch("/settings/secrets", {
-        method: "DELETE",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ confirm: input.value }),
-      });
-    } catch {
-      said.textContent = saveFlow.NO_APP_ANSWER;
+    const response = await saveFlow.sent("/settings/secrets", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ confirm: input.value }),
+    }, () => { said.textContent = saveFlow.NO_APP_ANSWER; });
+    if (!response) {
       button.disabled = false;
       return;
     }
@@ -1374,15 +1371,14 @@ function banners() {
         "ul",
         {},
         SETTINGS.unknown.map((row) => {
-          const button = h("button", { type: "button" }, "Remove the setting");
-          button.disabled = removals.has(row.key);
-          button.addEventListener("click", () => {
+          const remove = button("Remove the setting", () => {
             removals.add(row.key);
-            button.disabled = true;
+            remove.disabled = true;
             document.getElementById("save-status").hidden = true;
             panel();
           });
-          return h("li", {}, h("code", {}, row.key), " ", button);
+          remove.disabled = removals.has(row.key);
+          return h("li", {}, h("code", {}, row.key), " ", remove);
         }),
       ),
     );

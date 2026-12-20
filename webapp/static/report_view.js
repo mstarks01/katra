@@ -409,12 +409,10 @@
       row.append(body);
       if (ground.text.length > CLAMP_OVER) {
         body.classList.add("clamped");
-        const more = h("button", { class: "more" }, SHOW_FULL_QUOTE);
-        more.type = "button";
-        more.addEventListener("click", () => {
+        const more = button(SHOW_FULL_QUOTE, () => {
           const clamped = body.classList.toggle("clamped");
           more.textContent = clamped ? SHOW_FULL_QUOTE : "Show less";
-        });
+        }, "more");
         row.append(more);
       }
       const cite = h("div", { class: "cite" });
@@ -1340,13 +1338,10 @@
     lead.append(h("b", {}, "Have more information?"));
     invite.append(lead,
       h("p", { class: "meta" }, "Answer a question once, and use it for every finding that depends on it."));
-    const add = h("button", { class: "quiet" }, "Add information");
-    add.type = "button";
-    add.addEventListener("click", () => {
+    invite.append(button("Add information", () => {
       showSection("questions");
       el("question-index").querySelector("a")?.focus();
-    });
-    invite.append(add);
+    }, "quiet"));
     el("invite").append(invite);
   } else if (RESUMED_BY) {
     const note = h("p", { class: "meta" }, "This report's follow-up has started. Its report is ");

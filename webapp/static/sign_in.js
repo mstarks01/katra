@@ -123,7 +123,8 @@
   };
 
   const load = async () => {
-    const answer = await fetch("/identity-sources/list");
+    const answer = await saveFlow.fetched("/identity-sources/list", {}, "sources-problem");
+    if (!answer) return;
     if (!answer.ok) {
       show("sources-problem", "The identity sources did not load.");
       return;
@@ -267,8 +268,9 @@
     show("source-problem", "");
     formRefused = false;
     const path = editing ? sourcePath(editing) : "/identity-sources";
-    const answer = await fetch(path, {method: editing ? "PUT" : "POST", headers: send,
-      body: JSON.stringify(formBody())});
+    const answer = await saveFlow.fetched(path, {method: editing ? "PUT" : "POST", headers: send,
+      body: JSON.stringify(formBody())}, "source-problem");
+    if (!answer) return;
     if (await recentLogin.refused(answer, () => {
       el("source-dialog").showModal();
       return saveSource();
@@ -367,11 +369,7 @@
       busy: (on) => {
         saving = on;
         el("timeouts").inert = on;
-        if (on) {
-          el("save-errors").hidden = true;
-        } else {
-          drawSessions();
-        }
+        if (!on) drawSessions();
         panel();
       },
       checkUrl: "/sign-in/sessions/check",
@@ -383,8 +381,7 @@
       saved: (payload) => {
         sessions = payload.sessions;
         timeoutChanges.clear();
-        el("save-status").textContent = "Saved.";
-        el("save-status").hidden = false;
+        show("save-status", "Saved.");
       },
       refused: (errors) => saveFlow.showErrors("The session timeouts were not saved.", errors),
       again: save,
@@ -400,7 +397,8 @@
   }
 
   const loadSessions = async () => {
-    const answer = await fetch("/sign-in/sessions");
+    const answer = await saveFlow.fetched("/sign-in/sessions", {}, "sessions-problem");
+    if (!answer) return;
     const read = answer.ok ? await jsonOf(answer) : null;
     if (!read) {
       show("sessions-problem", await messageOf(answer, "The session timeouts could not be read."));

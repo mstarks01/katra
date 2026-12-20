@@ -97,7 +97,7 @@ const formControls = (() => {
     const unfit = held.filter((control) => !fits(control, frameworks));
     const missing = [...ticked].filter((id) => !present.has(id)).map((id) => h("li", { class: "hint" },
       "Missing: a Control you ticked is no longer in Controls. ",
-      h("button", { type: "button", class: "quiet", on: { click: () => { ticked.delete(id); drawChecklist(); el("controls-find").focus(); } } }, "Remove")));
+      button("Remove", () => { ticked.delete(id); drawChecklist(); el("controls-find").focus(); }, "quiet")));
     el("controls-rows").replaceChildren(...fitting.map(line), ...missing);
     el("controls-unfit-rows").replaceChildren(...unfit.map(line));
     el("controls-unfit-summary").textContent = `${counted(unfit.length, "does", "do")} not apply to this analysis`;
@@ -317,8 +317,7 @@ const formControls = (() => {
         } } }, h("option", { value: "" }, "Not this time"),
         ...entry.choices.map((choice) => h("option", { value: choice.id }, choice.name)));
         choose.value = pick.element;
-        const keep = pick.element ? h("button", { type: "button", class: "quiet", on: { click: () => keepName(entry, names.get(pick.element), actions.refuse, send) } },
-          "Keep this name") : null;
+        const keep = pick.element ? button("Keep this name", () => keepName(entry, names.get(pick.element), actions.refuse, send), "quiet") : null;
         parts.push(h("div", { class: "choice" }, h("label", { for: choose.id }, "Apply it to "), choose, " ", keep,
           h("p", { class: "hint" }, "This choice applies to this analysis only. “Keep this name” adds the name to the Control's aliases, so it matches next time.")));
       }
