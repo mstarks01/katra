@@ -1357,7 +1357,22 @@ Models and vendors gives the steps of the setup. After a failure, a banner
 says what failed, as the diagnostic page does, and links to the place of the
 repair.
 The loader's message is in a closed disclosure. `SECTIONS` and `PARTS` in `webapp/settings_page.py` give the order
-and the parts of each section, and each setting names its part.
+and the parts of each section, and each setting names its part. The module
+docstring of `webapp/settings_page.py` names the file that holds each part
+of the page.
+
+To take screenshots of the sections, run this command with the `browser`
+group of [Browser tests](#browser-tests):
+
+```bash
+uv run --group browser python -m tests.settings_screenshots <folder> --open
+```
+
+It serves the app as the browser tests do and writes one PNG for each section
+at 1280 px and 390 px, as `<section>-<width>.png`. `--section` and `--width`
+choose other sections and widths, `--row VAR=value` adds a settings row, and
+`--open` opens each closed panel. The docstring of
+`tests/settings_screenshots.py` gives each option.
 
 - **Models and vendors** has one column for each tier, with the lines
   Vendor, Model and Thinking level. Below the tiers are the closed panel

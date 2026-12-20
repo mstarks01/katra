@@ -1543,6 +1543,38 @@ def test_the_settings_page_runs_its_script(browser, tmp_path):
 
 
 @pytest.mark.settings_page
+def test_the_screenshot_script_writes_a_png_of_each_section_at_each_width(
+    browser, tmp_path
+):
+    """``tests.settings_screenshots.shoot`` writes one PNG for each section
+    and each width, with each closed panel open, and gives the paths in the
+    order of the widths, then the sections."""
+    from tests.settings_screenshots import shoot
+    from tests.test_settings_env import hand_written, settings_app
+
+    app, _ = settings_app(tmp_path / "settings", hand_written())
+    for url in serve(app):
+        paths = shoot(
+            browser,
+            url + "/settings",
+            tmp_path,
+            ("models", "brand"),
+            (1280, 390),
+            open_panels=True,
+        )
+    assert paths == [
+        tmp_path / name
+        for name in (
+            "models-1280.png",
+            "brand-1280.png",
+            "models-390.png",
+            "brand-390.png",
+        )
+    ]
+    assert all(path.read_bytes().startswith(b"\x89PNG") for path in paths)
+
+
+@pytest.mark.settings_page
 def test_the_settings_page_records_and_undoes_a_change_in_its_save_bar(
     browser, tmp_path
 ):
