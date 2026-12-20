@@ -83,12 +83,17 @@ writes the merged model to `merged_model`, and the first gate reads that key.
 The repair node reads one citation of each element: the citation that an issue
 names, or the first. The overlay puts the other citations back.
 
-**A repair keeps what code wrote.** The repair view leaves the zone that code
-wrote out. After a repair, on either scope, code puts that zone back
-unchanged, carries `dropped_stubs`, `stripped_stubs` and the excerpt repairs
-of each surviving element, and puts back each citation of a surviving element
-that the repair did not read. A model's answer that holds one of those keys
-is refused.
+**A repair keeps what code wrote.** The repair view shows the zone that code
+wrote. After a repair, on either scope, code puts that zone back unchanged in
+place of whatever the repair returned under its ID; another boundary that the
+repair added meets the gate as any boundary does. Code carries
+`stripped_stubs`, and each `dropped_stubs` record for which the final model
+holds no element by the stub's ID or slug. Code puts back each citation of a
+surviving element that the repair did not read, less each one that the gate
+refused, which code removes and records in `dropped_citations`. A first-gate
+excerpt repair stays only where its citation is unchanged, and each record of
+the repair's own gate stays (`kept_excerpt_repairs`, the one reader). A
+model's answer that holds one of those keys is refused.
 
 **The admission counts the calls of the job.** A job reserves its diagram
 batches, its sections, one join call for a job with text, and

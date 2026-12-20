@@ -3095,6 +3095,17 @@ ONE_READERS: dict[str, _OneReader] = {
         {},
         "src/",
     ),
+    "the excerpt repairs that survive a repair (#2804)": _OneReader(
+        lambda node: (
+            _calls(node, "get")
+            and bool(node.args)
+            and isinstance(node.args[0], ast.Constant)
+            and node.args[0].value == "excerpt_repairs"
+        ),
+        ("src/katra/validation.py", "kept_excerpt_repairs"),
+        {},
+        ("src/", "evals/"),
+    ),
     "the quote fields of an element (#2804)": _OneReader(
         _reads_a_quote_field,
         ("src/katra/system_model.py", "cited_element"),

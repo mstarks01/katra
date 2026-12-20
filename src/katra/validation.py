@@ -23,7 +23,7 @@ and denies — never silently auto-repairs.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from types import MappingProxyType
 from typing import Any, Literal, get_args
 
@@ -55,6 +55,7 @@ from katra.system_model import (
     COVERING_ZONE_FIELD,
     ELEMENT_GROUPS,
     ELEMENT_TYPE_ATTRIBUTE,
+    ENDPOINT_PREFIXES,
     LIVE_CONTEXT,
     UNKNOWN,
     Assumption,
@@ -73,6 +74,7 @@ from katra.system_model import (
     cited_model,
     derive_element_id,
     duplicate_ids,
+    follow_by_slug,
     normalize_element_ids,
     slug_or_none,
 )
@@ -1325,22 +1327,28 @@ def restore_code_records(
     previous: Mapping[str, Any],
     repaired: Mapping[str, Any],
     shown: Mapping[str, int],
+    refused: Mapping[str, Sequence[Mapping[str, Any]]],
 ) -> dict[str, Any]:
     """``repaired``, on either scope of the repair, with code's own records
     put back from ``previous``, the model that the first gate held.
 
-    * ``dropped_stubs`` and ``stripped_stubs``, as the merge wrote them;
+    * ``dropped_stubs`` and ``stripped_stubs``, as the merge wrote them, less
+      each dropped stub that the final model holds a cited element for, by
+      its ID or by the slug rule of
+      :func:`~katra.system_model.follow_by_slug`;
     * the zone that code wrote to cover the system, exactly as it was, with
-      its Assumption and ``covering_zone``, so the gate's citation skip holds
-      only for that unchanged zone. The repair view leaves it out, so no
-      repair can rewrite it;
+      its Assumption and ``covering_zone``, in place of whatever the repair
+      returned under its ID, so the gate's citation skip holds only for that
+      unchanged zone. Another boundary that the repair added keeps its place,
+      and the gate reads its citation as for any boundary;
     * the citations of each element whose ID survives that the repair did
-      not read (:func:`_with_unread_citations`);
-    * each excerpt repair of an element that survives.
+      not read, less each one that the gate refused (``refused``,
+      :func:`citation_faults`), which code removes and records in
+      ``dropped_citations`` (:func:`_with_unread_citations`);
+    * the excerpt repairs that :func:`kept_excerpt_repairs` keeps.
     """
     result = dict(repaired)
-    for key in ("dropped_stubs", "stripped_stubs"):
-        result[key] = list(previous.get(key, ()))
+    result["stripped_stubs"] = list(previous.get("stripped_stubs", ()))
     zone_id = previous.get(COVERING_ZONE_FIELD)
     result[COVERING_ZONE_FIELD] = zone_id
     if zone_id is not None:
@@ -1353,35 +1361,139 @@ def restore_code_records(
         result["assumptions"] = [
             a for a in repaired.get("assumptions", ()) if a["element_id"] != zone_id
         ] + [a for a in previous.get("assumptions", ()) if a["element_id"] == zone_id]
+    dropped = list(repaired.get("dropped_citations", ()))
     for group in ELEMENT_GROUPS:
         before = {entry["id"]: entry for entry in previous.get(group, ())}
-        result[group] = [
-            _with_unread_citations(
-                entry, before[entry["id"]], shown.get(entry["id"], 0)
-            )
-            if entry["id"] in before
-            else entry
-            for entry in result.get(group, ())
-        ]
-    surviving = {entry["id"] for group in ELEMENT_GROUPS for entry in result[group]}
-    result["excerpt_repairs"] = [
-        entry
-        for entry in previous.get("excerpt_repairs", ())
-        if entry["element_id"] in surviving
-    ]
+        kept = []
+        for entry in result.get(group, ()):
+            if entry["id"] in before:
+                entry, lost = _with_unread_citations(
+                    entry,
+                    before[entry["id"]],
+                    shown.get(entry["id"], 0),
+                    refused.get(entry["id"], ()),
+                )
+                dropped.extend(lost)
+            kept.append(entry)
+        result[group] = kept
+    result["dropped_citations"] = dropped
+    result["dropped_stubs"] = _unmatched_stubs(
+        previous.get("dropped_stubs", ()), result
+    )
+    result["excerpt_repairs"] = kept_excerpt_repairs(previous, repaired, result)
     return result
 
 
+def _unmatched_stubs(
+    stubs: Iterable[Mapping[str, Any]], model: Mapping[str, Any]
+) -> list[Mapping[str, Any]]:
+    """Each dropped stub for which ``model`` holds no element by the stub's
+    ID, or by the slug rule of :func:`~katra.system_model.follow_by_slug`."""
+    held = {entry["id"] for group in ELEMENT_GROUPS for entry in model.get(group, ())}
+    by_slug: dict[str, list[str]] = {}
+    for element_id in sorted(held):
+        by_slug.setdefault(element_id.partition(":")[2], []).append(element_id)
+    unmatched = []
+    for stub in stubs:
+        slug = slug_or_none(stub["name"])
+        if slug is None:
+            unmatched.append(stub)
+            continue
+        stub_id = f"{stub['element_type']}:{slug}"
+        followed = follow_by_slug(
+            stub_id, held, by_slug.get(slug, []), ENDPOINT_PREFIXES
+        )
+        if followed not in held:
+            unmatched.append(stub)
+    return unmatched
+
+
+def kept_excerpt_repairs(
+    previous: Mapping[str, Any],
+    repaired: Mapping[str, Any],
+    result: Mapping[str, Any],
+) -> list[Mapping[str, Any]]:
+    """The excerpt repairs of ``result``, a model after a repair.
+
+    **The one reader of which excerpt repairs survive a repair.** A record
+    of the first gate (``previous``) stays only where the citation it
+    describes is unchanged in ``result``. Each record of the repair's own
+    gate (``repaired``) stays, at the index that its citation holds in
+    ``result``, and it wins over a first-gate record of that citation.
+    """
+    own: dict[tuple[str, int], Mapping[str, Any]] = {}
+    for entry in repaired.get("excerpt_repairs", ()):
+        quote = _citation_at(repaired, entry["element_id"], entry["citation"])
+        index = _index_of(result, entry["element_id"], quote)
+        if index is not None:
+            own[(entry["element_id"], index)] = {**entry, "citation": index}
+    first = {
+        (entry["element_id"], entry["citation"]): entry
+        for entry in previous.get("excerpt_repairs", ())
+        if (quote := _citation_at(previous, entry["element_id"], entry["citation"]))
+        is not None
+        and quote == _citation_at(result, entry["element_id"], entry["citation"])
+    }
+    return list((first | own).values())
+
+
+def _citation_at(model: Mapping[str, Any], element_id: str, index: int) -> Any:
+    """The citation ``index`` of the element ``element_id`` of ``model``, or
+    ``None``."""
+    for group in ELEMENT_GROUPS:
+        for entry in model.get(group, ()):
+            if entry["id"] == element_id:
+                citations = entry.get(CITATIONS_FIELD) or []
+                return citations[index] if 0 <= index < len(citations) else None
+    return None
+
+
+def _index_of(model: Mapping[str, Any], element_id: str, quote: Any) -> int | None:
+    """The index of the citation ``quote`` in the element ``element_id`` of
+    ``model``, or ``None``."""
+    if quote is None:
+        return None
+    for group in ELEMENT_GROUPS:
+        for entry in model.get(group, ()):
+            if entry["id"] == element_id:
+                citations = entry.get(CITATIONS_FIELD) or []
+                return citations.index(quote) if quote in citations else None
+    return None
+
+
 def _with_unread_citations(
-    repaired: Mapping[str, Any], before: Mapping[str, Any], shown: int
-) -> Mapping[str, Any]:
+    repaired: Mapping[str, Any],
+    before: Mapping[str, Any],
+    shown: int,
+    refused: Sequence[Mapping[str, Any]],
+) -> tuple[Mapping[str, Any], list[dict[str, Any]]]:
     """``repaired``, with the citations of ``before`` that the repair did not
-    read put back around the one it wrote in place of citation ``shown``."""
+    read put back around the one it wrote in place of citation ``shown``,
+    and each record of a citation that the gate refused (``refused``) and
+    the repair did not read: code removes that citation. The element keeps
+    the citation that the repair wrote."""
     held = list(before.get(CITATIONS_FIELD) or [])
     written = list(repaired.get(CITATIONS_FIELD) or [])
     if len(held) < 2 or len(written) != 1 or not 0 <= shown < len(held):
-        return repaired
-    return {**repaired, CITATIONS_FIELD: [*held[:shown], *written, *held[shown + 1 :]]}
+        return repaired, []
+    faults = {fault["citation"]: fault["code"] for fault in refused}
+    citations = []
+    dropped = []
+    for index, citation in enumerate(held):
+        if index == shown:
+            citations.extend(written)
+        elif index in faults:
+            dropped.append(
+                {
+                    "element_id": before["id"],
+                    "citation": index,
+                    "label": citation.get("label", ""),
+                    "code": faults[index],
+                }
+            )
+        else:
+            citations.append(citation)
+    return {**repaired, CITATIONS_FIELD: citations}, dropped
 
 
 #: The issue codes whose repair changes an element's *name*, and therefore its
@@ -1469,6 +1581,22 @@ def _flows_touching(model: Mapping[str, Any], element_ids: Collection[str]) -> s
     return touching
 
 
+def citation_faults(
+    issues: Sequence[ValidationIssue],
+) -> dict[str, list[dict[str, Any]]]:
+    """Each citation that an issue of the citation rule refuses, by element
+    ID: its index and the issue's code. The overlay removes each one that
+    the repair pass did not read (:func:`restore_code_records`)."""
+    faults: dict[str, list[dict[str, Any]]] = {}
+    for issue in issues:
+        if issue.element_id is None or issue.citation is None:
+            continue
+        faults.setdefault(issue.element_id, []).append(
+            {"citation": issue.citation, "code": issue.code}
+        )
+    return faults
+
+
 def shown_citations(issues: Sequence[ValidationIssue]) -> dict[str, int]:
     """The citation of each element that the repair pass reads, by element
     ID: the first citation that an issue names. An element that no issue of
@@ -1494,6 +1622,7 @@ def restore_unimplicated(
     repaired: Mapping[str, Any],
     implicated: Collection[str],
     shown: Mapping[str, int],
+    refused: Mapping[str, Sequence[Mapping[str, Any]]],
 ) -> tuple[dict[str, Any], list[str]]:
     """The repaired model with every element the issues did not name put back.
 
@@ -1554,16 +1683,10 @@ def restore_unimplicated(
         if entry["element_id"] not in kept_ids
         or (entry["element_id"], entry["attribute"]) not in kept_pairs
     ]
-    # A restored element is the one the first gate repaired, so its record
-    # stays; a named element's record goes, and the gate asks again.
-    result["excerpt_repairs"] = [
-        entry
-        for entry in previous.get("excerpt_repairs", ())
-        if entry["element_id"] not in named
-    ]
     result["dropped_stubs"] = list(previous.get("dropped_stubs", ()))
     result["stripped_stubs"] = list(previous.get("stripped_stubs", ()))
     result["covering_zone"] = previous.get("covering_zone")
+    dropped: list[dict[str, Any]] = []
     restored: list[str] = []
     for group in ELEMENT_GROUPS:
         before = {entry["id"]: entry for entry in previous.get(group, ())}
@@ -1572,11 +1695,14 @@ def restore_unimplicated(
         for element_id, entry in before.items():
             if element_id in named:
                 if element_id in after:
-                    merged.append(
-                        _with_unread_citations(
-                            after[element_id], entry, shown.get(element_id, 0)
-                        )
+                    kept, lost = _with_unread_citations(
+                        after[element_id],
+                        entry,
+                        shown.get(element_id, 0),
+                        refused.get(element_id, ()),
                     )
+                    merged.append(kept)
+                    dropped.extend(lost)
                 continue
             if element_id in after and after[element_id] != entry:
                 restored.append(element_id)
@@ -1585,4 +1711,8 @@ def restore_unimplicated(
             entry for element_id, entry in after.items() if element_id not in before
         ]
         result[group] = merged
+    result["dropped_citations"] = dropped
+    # A restored element holds its first-gate citations, so its records stay;
+    # a named element's record stays only where its citation is unchanged.
+    result["excerpt_repairs"] = kept_excerpt_repairs(previous, repaired, result)
     return result, sorted(restored)

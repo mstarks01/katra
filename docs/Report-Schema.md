@@ -405,6 +405,18 @@ class StrippedStub:
     attributes: list[str]  # the name of each field whose value code removed
 ```
 
+`system_model.dropped_citations` lists each citation that the gate refused,
+that the repair pass did not read, and that code removed after the repair.
+The repair reads one citation of an element, so it could not mend that one:
+
+```python
+class DroppedCitation:
+    element_id: str  # the element that held it
+    citation: int  # its index in the element's citations before the repair
+    label: str  # the Source it cited
+    code: str  # the code of the issue that refused it
+```
+
 `system_model.covering_zone` is the ID of the zone that code wrote to cover
 the system, where no section of a merge states a zone, or `null`. That zone
 cites no quote, its `kind` is `other`, an Assumption on its `kind` says that
@@ -1572,8 +1584,8 @@ version before it. Read it when you load an archived report.
   that parses a stored 4.3 job record answers `409` (see
   [HTTP-API](HTTP-API.md#a-job-from-an-older-schema-version)).
 - **Version 4.6:** an element holds the citation of each section of the job
-  that states it, `system_model` carries `dropped_stubs`, `stripped_stubs`
-  and `covering_zone`, an entry of `system_model.excerpt_repairs` names its
+  that states it, `system_model` carries `dropped_stubs`, `stripped_stubs`,
+  `dropped_citations` and `covering_zone`, an entry of `system_model.excerpt_repairs` names its
   `citation`, and a failed job can carry the kind `join_roster_limit`,
   `join_flow_limit`, `join_input_limit` or `merge_answer_invalid`
   ([ADR 0174](adr/0174-a-large-text-job-is-extracted-in-sections-and-merged-by-code.md)).

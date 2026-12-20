@@ -466,3 +466,25 @@ def test_the_byte_cut_runs_in_one_pass_on_the_worst_run_of_marks():
     assert time.perf_counter() - started < 1.0
     assert all(len(s.text.encode()) <= SECTION_BYTES for s in cut)
     assert "".join(s.text for s in cut) == text
+
+
+def test_a_plain_window_is_cut_where_it_is_full():
+    """A cut moves back only before a combining mark."""
+    cut = sections_of(Source(kind="description", label="Doc", text="a" * 5_000))
+
+    assert [len(s.text.encode()) for s in cut] == [2_048, 2_048, 904]
+
+
+def test_plain_text_at_the_byte_bound_passes_both_checks():
+    """60 full sections of plain text pass the cheap check and the count."""
+    text = "a" * MAX_TEXT_BYTES
+
+    measured = asyncio.run(
+        measured_input(
+            [Source(kind="description", label="Doc", text=text)],
+            _bounds(),
+            limits=LIMITS,
+        )
+    )
+
+    assert measured.extract_calls == MAX_EXTRACT_SECTIONS + 1 + MAX_SECTION_REASKS

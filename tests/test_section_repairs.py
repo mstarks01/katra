@@ -10,13 +10,19 @@ from katra.merge import assemble
 from katra.system_model import (
     CODE_RECORD_FIELDS,
     DroppedStub,
+    cited_element,
     emitted_model,
 )
 from katra.validation import (
+    ValidationIssue,
+    citation_faults,
+    kept_excerpt_repairs,
     parse_and_validate,
     restore_code_records,
     restore_unimplicated,
+    shown_citations,
 )
+from tests.factories import valid_model
 from tests.test_graph import KEYS, FakeContext
 from tests.test_merge import _process, _store, _unit
 
@@ -61,10 +67,12 @@ def test_a_whole_scope_repair_keeps_the_zone_the_records_and_each_citation():
 
     assert first.actions.route == graph.ROUTE_INVALID
     assert ctx.state[graph.STATE_REPAIR_BASELINE]["scope"] == "whole"
-    assert merged["covering_zone"] not in ctx.state[graph.STATE_PREVIOUS_MODEL]
+    assert merged["covering_zone"] in ctx.state[graph.STATE_PREVIOUS_MODEL]
     repaired = emitted_model(merged)
-    repaired["trust_boundaries"] = []
-    repaired["assumptions"] = []
+    repaired["trust_boundaries"] = [
+        {**b, "kind": "network", "source_excerpt": "the API serves orders"}
+        for b in repaired["trust_boundaries"]
+    ]
 
     second = graph.validate_extraction(ctx, KEYS, repaired, SOURCES, FULL_FORMAT)
 
@@ -72,6 +80,7 @@ def test_a_whole_scope_repair_keeps_the_zone_the_records_and_each_citation():
     published = ctx.state[graph.STATE_VALID_MODEL]
     (zone,) = published["trust_boundaries"]
     assert zone == next(b for b in merged["trust_boundaries"])
+    assert published["assumptions"] == merged["assumptions"]
     assert published["covering_zone"] == zone["id"]
     assert published["dropped_stubs"] == merged["dropped_stubs"]
     (api,) = published["processes"]
@@ -89,8 +98,8 @@ def test_an_elements_scope_repair_that_names_the_zone_gets_it_back_unchanged():
         ],
     }
 
-    overlaid, _ = restore_unimplicated(previous, repaired, [zone_id], {})
-    restored = restore_code_records(previous, overlaid, {})
+    overlaid, _ = restore_unimplicated(previous, repaired, [zone_id], {}, {})
+    restored = restore_code_records(previous, overlaid, {}, {})
 
     assert restored["trust_boundaries"] == previous["trust_boundaries"]
     assert restored["covering_zone"] == zone_id
@@ -106,3 +115,155 @@ def test_a_model_answer_that_holds_a_code_record_is_refused(key):
     assert model is None
     assert [issue.code for issue in issues] == ["schema"]
     assert key in issues[0].message
+
+
+#: The reviewer's probe of E1: a source, the first answer and the repair's.
+SOURCE = (
+    "Customers log in to the web app; customers log in from the browser."
+    " The web app runs on Cloud Run, and orders are stored in Postgres."
+    " The application sends every order to the queue."
+)
+FIRST = "aplication sends evry order"
+REPAIRED = "applicaton sends every ordr"
+
+
+def _probe(excerpt: str, *, fault: bool) -> dict:
+    """A one-call answer whose web app quotes ``excerpt``. With ``fault``,
+    the answer also places the web app in a zone that names no boundary."""
+    model = emitted_model(valid_model().model_dump(mode="json"))
+    model["processes"][0]["source_excerpt"] = excerpt
+    if fault:
+        model["processes"][0]["trust_zone"] = "boundary:nowhere"
+    return model
+
+
+def _zoneless(model: dict) -> dict:
+    """``model`` with no zone and each element unplaced: an issue that names
+    no element, so the repair is of the whole model."""
+    unplaced = {
+        group: [{**e, "trust_zone": "unknown"} for e in model[group]]
+        for group in ("external_entities", "processes", "data_stores")
+    }
+    return model | unplaced | {"trust_boundaries": []}
+
+
+def _first_record(ctx: FakeContext, first: dict, repaired: dict) -> list[str]:
+    """The ``written`` of each excerpt repair of the web app after the two
+    gates."""
+    sources = {"System description": SOURCE}
+    issued = graph.validate_extraction(ctx, KEYS, first, sources, FULL_FORMAT)
+    assert issued.actions.route == graph.ROUTE_INVALID
+    assert [
+        r["written"]
+        for r in ctx.state[graph.STATE_REPAIR_BASELINE]["model"]["excerpt_repairs"]
+    ] == [FIRST]
+    graph.validate_extraction(ctx, KEYS, repaired, sources, FULL_FORMAT)
+    published = ctx.state[graph.STATE_VALID_MODEL]
+    return [
+        r["written"]
+        for r in published["excerpt_repairs"]
+        if r["element_id"] == "process:web-app"
+    ]
+
+
+def test_an_elements_scope_repair_keeps_the_repairs_record_of_a_one_call_job():
+    """E1, the probe on the elements scope: the report holds the record of
+    the repair's gate, which describes the final excerpt."""
+    ctx = FakeContext()
+
+    written = _first_record(
+        ctx, _probe(FIRST, fault=True), _probe(REPAIRED, fault=False)
+    )
+
+    assert ctx.state[graph.STATE_MODEL_REPAIR]["scope"] == "elements"
+    assert written == [REPAIRED]
+
+
+def test_a_whole_scope_repair_keeps_the_repairs_record_of_a_one_call_job():
+    """E1, the probe on the whole scope."""
+    ctx = FakeContext()
+
+    written = _first_record(
+        ctx, _zoneless(_probe(FIRST, fault=False)), _probe(REPAIRED, fault=False)
+    )
+
+    assert ctx.state[graph.STATE_MODEL_REPAIR]["scope"] == "whole"
+    assert written == [REPAIRED]
+
+
+def test_the_one_reader_keeps_a_first_record_whose_citation_is_unchanged():
+    previous = valid_model().model_dump(mode="json")
+    record = {
+        "element_id": "process:web-app",
+        "citation": 0,
+        "written": FIRST,
+        "similarity": 0.9,
+        "scan_complete": True,
+    }
+    previous["excerpt_repairs"] = [record]
+    changed = {
+        **previous,
+        "processes": [
+            {
+                **previous["processes"][0],
+                "citations": [
+                    {**previous["processes"][0]["citations"][0], "excerpt": "another"}
+                ],
+            }
+        ],
+    }
+
+    assert kept_excerpt_repairs(previous, {}, previous) == [record]
+    assert kept_excerpt_repairs(previous, {}, changed) == []
+
+
+def test_a_refused_citation_that_the_repair_did_not_read_is_removed_with_a_record():
+    """E2, the probe: [refused 0, good 1, refused 2]. The repair reads 0 and
+    writes it again, code keeps 1 and removes 2."""
+    previous = valid_model().model_dump(mode="json")
+    process = previous["processes"][0]
+    good = process["citations"][0]
+    bad = {"excerpt": "no such words", "label": "System description", "speaker": ""}
+    process["citations"] = [bad, good, {**bad, "excerpt": "other words"}]
+    issues = [
+        ValidationIssue(
+            code="unverifiable-excerpt",
+            message="m",
+            element_id="process:web-app",
+            field="source_excerpt",
+            citation=index,
+        )
+        for index in (0, 2)
+    ]
+    written = {**good, "excerpt": "the web app runs on Cloud Run"}
+    repaired = {**previous, "processes": [{**process, "citations": [written]}]}
+
+    restored = restore_code_records(
+        previous, repaired, shown_citations(issues), citation_faults(issues)
+    )
+
+    assert restored["processes"][0]["citations"] == [written, good]
+    (dropped,) = restored["dropped_citations"]
+    assert (dropped["element_id"], dropped["citation"], dropped["code"]) == (
+        "process:web-app",
+        2,
+        "unverifiable-excerpt",
+    )
+
+
+@pytest.mark.parametrize("held", ["store:ledger", "process:ledger"])
+def test_a_dropped_stub_record_goes_where_the_final_model_holds_it(held):
+    """E3: by the stub's ID, or by the slug rule of ``follow_by_slug``."""
+    previous = _merged()
+    prefix = held.split(":")[0]
+    element = (
+        _store("Ledger", "the DB rows")
+        if prefix == "store"
+        else _process("Ledger", "the DB rows")
+    )
+    group = "data_stores" if prefix == "store" else "processes"
+    repaired = {**previous, group: [*previous[group], cited_element(element)]}
+
+    restored = restore_code_records(previous, repaired, {}, {})
+
+    assert restored["dropped_stubs"] == []

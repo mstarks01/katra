@@ -430,10 +430,11 @@ def _abbreviated(text: str, position: int) -> bool:
 
 def _byte_cut(text: str, start: int, end: int) -> Iterator[Span]:
     """``text[start:end]`` in spans of at most :data:`SECTION_BYTES` bytes,
-    each cut at the end of the last UTF-8 character that fits, and moved back
-    to the last base character of the window, so that a combining mark stays
-    with its base. A window with no base but its first character is cut
-    where it is full. One pass, with a running count of bytes."""
+    each cut at the end of the last UTF-8 character that fits. Where the
+    next character is a combining mark, the cut moves back to the last base
+    character of the window, so that the mark stays with its base; a window
+    with no base but its first character is cut where it is full. One pass,
+    with a running count of bytes."""
     at = start
     held = 0
     base, since_base = start, 0
@@ -441,10 +442,10 @@ def _byte_cut(text: str, start: int, end: int) -> Iterator[Span]:
         character = text[position]
         size = len(character.encode())
         if held + size > SECTION_BYTES:
-            if base > at:
-                cut, held = base, since_base
-            else:
+            if not unicodedata.combining(character) or base <= at:
                 cut, held = position, 0
+            else:
+                cut, held = base, since_base
             yield at, cut
             at = cut
         if not unicodedata.combining(character):

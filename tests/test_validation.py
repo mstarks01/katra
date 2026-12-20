@@ -943,12 +943,14 @@ class TestTheRungRepairsAnExcerpt:
         records = [
             {
                 "element_id": "process:web-app",
+                "citation": 0,
                 "written": "w",
                 "similarity": 0.95,
                 "scan_complete": True,
             },
             {
                 "element_id": "store:orders-db",
+                "citation": 0,
                 "written": "w",
                 "similarity": 0.95,
                 "scan_complete": True,
@@ -956,8 +958,13 @@ class TestTheRungRepairsAnExcerpt:
         ]
         previous = {**valid_model().model_dump(mode="json"), "excerpt_repairs": records}
         repaired = valid_model().model_dump(mode="json")
+        # The repair rewrote the store's quote, so its first record describes
+        # a citation that the store no longer holds.
+        repaired["data_stores"][0]["citations"][0]["excerpt"] = "orders are stored"
 
-        overlaid, _ = restore_unimplicated(previous, repaired, ["store:orders-db"], {})
+        overlaid, _ = restore_unimplicated(
+            previous, repaired, ["store:orders-db"], {}, {}
+        )
 
         assert [entry["element_id"] for entry in overlaid["excerpt_repairs"]] == [
             "process:web-app"

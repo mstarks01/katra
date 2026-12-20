@@ -253,7 +253,8 @@ from katra.vendors import ServedTrust, vendor_for_route
 #
 # Version 4.6: an element holds the citation of each part of the job that
 # states it, ``system_model`` carries ``dropped_stubs`` and
-# ``stripped_stubs`` and ``covering_zone``, an excerpt repair names its
+# ``stripped_stubs``, ``dropped_citations`` and ``covering_zone``, an
+# excerpt repair names its
 # ``citation``, and a job can fail as ``join_roster_limit``,
 # ``join_flow_limit``, ``join_input_limit`` or ``merge_answer_invalid``
 # (ADR 0174). A stored 4.5 job record gets 409 ``UnreadableSchema``.

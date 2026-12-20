@@ -679,7 +679,11 @@ def quote_field(field: ElementSourceField) -> Any:
 #: no model's answer holds (ADR 0174): the gate's excerpt repairs, the stubs
 #: that a merge dropped or stripped, and the zone that code wrote.
 CodeRecordField = Literal[
-    "excerpt_repairs", "dropped_stubs", "stripped_stubs", "covering_zone"
+    "excerpt_repairs",
+    "dropped_stubs",
+    "stripped_stubs",
+    "dropped_citations",
+    "covering_zone",
 ]
 CODE_RECORD_FIELDS: frozenset[CodeRecordField] = frozenset(get_args(CodeRecordField))
 COVERING_ZONE_FIELD: CodeRecordField = "covering_zone"
@@ -1389,6 +1393,25 @@ class StrippedStub(BaseModel):
     attributes: list[str] = Field(min_length=1)
 
 
+class DroppedCitation(BaseModel):
+    """A citation that the gate refused, that the repair pass did not read,
+    and that code removed after the repair (#2804, ADR 0174). The repair
+    reads one citation of an element, so it could not mend this one. Written
+    by :func:`~katra.validation.restore_code_records` alone and outside
+    :class:`EmittedSystemModel`.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    element_id: str = Field(min_length=1)
+    #: The index of the citation in the element's ``citations`` before the
+    #: repair.
+    citation: int = Field(ge=0)
+    label: str = Field(max_length=MAX_LABEL_CHARS)
+    #: The code of the issue that refused the citation.
+    code: str = Field(min_length=1, max_length=100)
+
+
 class ExcerptRepair(BaseModel):
     """An element excerpt the extraction gate replaced with the source's own span.
 
@@ -1436,6 +1459,8 @@ class SystemModel(BaseModel):
     dropped_stubs: list[DroppedStub] = Field(default_factory=list)
     #: Each stub of a section answer whose values code removed.
     stripped_stubs: list[StrippedStub] = Field(default_factory=list)
+    #: Each refused citation that the repair did not read and code removed.
+    dropped_citations: list[DroppedCitation] = Field(default_factory=list)
     #: The ID of the zone that code wrote to cover the system, where no
     #: section of a merge states a zone (ADR 0174), or ``None``. The zone
     #: cites no Source, because no Source states it.
