@@ -1,0 +1,634 @@
+{
+  "raw": {
+    "external_entities": [
+      {
+        "id": "entity:member",
+        "name": "member",
+        "description": "Library member borrowing, renewing, and reserving books via app or branch kiosks.",
+        "assets": [
+          "pii"
+        ],
+        "source_excerpt": "Members borrow, renew and reserve books through the library app on their phones.",
+        "source_label": "Lending service note",
+        "source_speaker": "",
+        "notes": "No network or hosting location stated for members.",
+        "kind": "human",
+        "trust_zone": "unknown"
+      },
+      {
+        "id": "entity:desk-staff",
+        "name": "desk staff",
+        "description": "Library staff at branch desks managing loan exceptions via the circulation page.",
+        "assets": [
+          "credentials"
+        ],
+        "source_excerpt": "Desk staff work on the branch network.",
+        "source_label": "Lending service note",
+        "source_speaker": "",
+        "notes": "Uses a single shared login with password taped under the desk.",
+        "kind": "human",
+        "trust_zone": "boundary:branch-network"
+      }
+    ],
+    "processes": [
+      {
+        "id": "process:library-app",
+        "name": "library app",
+        "description": "Mobile app on members' phones that calls the lending API to borrow, renew, or reserve books.",
+        "assets": [
+          "business-critical-data",
+          "pii"
+        ],
+        "source_excerpt": "The app on their phone calls the lending API. It says which book and which member, and the API checks the loan rules and writes the change.",
+        "source_label": "Interview transcript",
+        "source_speaker": "Priya",
+        "notes": "Runs on member phones; no trust boundary explicitly enclosing member devices.",
+        "technology": "mobile application",
+        "trust_zone": "unknown",
+        "exposure": "unknown",
+        "interface_kind": "unknown"
+      },
+      {
+        "id": "process:kiosk",
+        "name": "kiosk",
+        "description": "Self-service kiosks located in every branch scanning cards and books.",
+        "assets": [
+          "business-critical-data",
+          "pii"
+        ],
+        "source_excerpt": "The kiosks sit on the branch network.",
+        "source_label": "Lending service note",
+        "source_speaker": "",
+        "notes": "Maintained by Dev's team.",
+        "technology": "self-service kiosk",
+        "trust_zone": "boundary:branch-network",
+        "exposure": "internal",
+        "interface_kind": "non-web"
+      },
+      {
+        "id": "process:lending-api",
+        "name": "lending API",
+        "description": "Core REST service serving JSON endpoints and the circulation page, managing all loan operations.",
+        "assets": [
+          "business-critical-data",
+          "credentials",
+          "pii"
+        ],
+        "source_excerpt": "The lending API and the loans database run in the council data centre.",
+        "source_label": "Lending service note",
+        "source_speaker": "",
+        "notes": "Lending service note: 'The lending API is internal-only.' vs Interview transcript: 'The phones talk straight to the lending API over the internet. We opened it up last year...'",
+        "technology": "REST service",
+        "trust_zone": "boundary:council-data-centre",
+        "exposure": "unknown",
+        "interface_kind": "web"
+      }
+    ],
+    "data_stores": [
+      {
+        "id": "store:loans-database",
+        "name": "loans database",
+        "description": "Central database holding members, loans, reservations, names, addresses, and borrowing histories.",
+        "assets": [
+          "business-critical-data",
+          "pii"
+        ],
+        "source_excerpt": "Names, email addresses, home addresses and every member's full borrowing history live in the loans database.",
+        "source_label": "Interview transcript",
+        "source_speaker": "Priya",
+        "notes": "Merged in the spring; previous separate reservations database removed.",
+        "technology": "database",
+        "trust_zone": "boundary:council-data-centre",
+        "data_classification": "confidential",
+        "encryption_at_rest": {
+          "state": "unknown",
+          "detail": ""
+        }
+      }
+    ],
+    "data_flows": [
+      {
+        "id": "flow:entity:member>process:library-app>borrow-renew-and-reserve",
+        "name": "borrow renew and reserve",
+        "description": "",
+        "assets": [
+          "business-critical-data",
+          "pii"
+        ],
+        "source_excerpt": "Members borrow, renew and reserve books through the library app on their phones.",
+        "source_label": "Lending service note",
+        "source_speaker": "",
+        "notes": "",
+        "source": "entity:member",
+        "destination": "process:library-app",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "data_description": "Loan actions including borrowing, renewing, and reserving books.",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "operations": "unknown"
+      },
+      {
+        "id": "flow:entity:member>process:kiosk>scan-card-and-books",
+        "name": "scan card and books",
+        "description": "",
+        "assets": [
+          "business-critical-data",
+          "pii"
+        ],
+        "source_excerpt": "Every branch has self-service kiosks where a member scans their library card and the books they are borrowing or returning.",
+        "source_label": "Lending service note",
+        "source_speaker": "",
+        "notes": "",
+        "source": "entity:member",
+        "destination": "process:kiosk",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "stated",
+          "detail": "library card scan"
+        },
+        "data_description": "Library card and book barcode scans for loans and returns.",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "operations": "unknown"
+      },
+      {
+        "id": "flow:process:library-app>process:lending-api>call-api",
+        "name": "call api",
+        "description": "",
+        "assets": [
+          "business-critical-data",
+          "credentials",
+          "pii"
+        ],
+        "source_excerpt": "The app on their phone calls the lending API. It says which book and which member, and the API checks the loan rules and writes the change.",
+        "source_label": "Interview transcript",
+        "source_speaker": "Priya",
+        "notes": "",
+        "source": "process:library-app",
+        "destination": "process:lending-api",
+        "protocol": "REST",
+        "authentication": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "data_description": "Title, member ID, and book details for renewals and reservations.",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "operations": "read-write"
+      },
+      {
+        "id": "flow:process:kiosk>process:lending-api>send-loans-and-returns",
+        "name": "send loans and returns",
+        "description": "",
+        "assets": [
+          "business-critical-data",
+          "pii"
+        ],
+        "source_excerpt": "The kiosks send each loan and each return to the lending API.",
+        "source_label": "Lending service note",
+        "source_speaker": "",
+        "notes": "",
+        "source": "process:kiosk",
+        "destination": "process:lending-api",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "data_description": "Loan and return records.",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:entity:desk-staff>process:lending-api>manage-loans-by-hand",
+        "name": "manage loans by hand",
+        "description": "",
+        "assets": [
+          "business-critical-data",
+          "credentials",
+          "pii"
+        ],
+        "source_excerpt": "Desk staff can extend a loan, clear a block on a member's account or mark a book as returned by hand, through a circulation page the lending API serves.",
+        "source_label": "Lending service note",
+        "source_speaker": "",
+        "notes": "",
+        "source": "entity:desk-staff",
+        "destination": "process:lending-api",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "stated",
+          "detail": "shared login password"
+        },
+        "data_description": "Extending loans, clearing account blocks, and marking books returned via the circulation page.",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "operations": "read-write"
+      },
+      {
+        "id": "flow:process:lending-api>store:loans-database>read-and-write-loans",
+        "name": "read and write loans",
+        "description": "",
+        "assets": [
+          "business-critical-data",
+          "pii"
+        ],
+        "source_excerpt": "The API is the only thing that reads or writes it.",
+        "source_label": "Interview transcript",
+        "source_speaker": "Priya",
+        "notes": "",
+        "source": "process:lending-api",
+        "destination": "store:loans-database",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "data_description": "Member details, loan records, and reservations.",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "operations": "read-write"
+      }
+    ],
+    "trust_boundaries": [
+      {
+        "id": "boundary:council-data-centre",
+        "name": "council data centre",
+        "description": "Council data centre hosting the lending API and loans database.",
+        "assets": [
+          "business-critical-data",
+          "credentials",
+          "pii"
+        ],
+        "source_excerpt": "The lending API and the loans database run in the council data centre.",
+        "source_label": "Lending service note",
+        "source_speaker": "",
+        "notes": "Hosts core lending components.",
+        "kind": "network"
+      },
+      {
+        "id": "boundary:branch-network",
+        "name": "branch network",
+        "description": "Internal network present at each library branch hosting kiosks and desk staff.",
+        "assets": [
+          "business-critical-data",
+          "credentials",
+          "pii"
+        ],
+        "source_excerpt": "The kiosks sit on the branch network.",
+        "source_label": "Lending service note",
+        "source_speaker": "",
+        "notes": "Network location for branch operations.",
+        "kind": "network"
+      }
+    ],
+    "assumptions": [
+      {
+        "assumption": "The loans database has confidential data classification.",
+        "element_id": "store:loans-database",
+        "attribute": "data_classification",
+        "basis": "Holds names, email addresses, home addresses, and full borrowing histories of library members."
+      },
+      {
+        "assumption": "The self-service kiosks are internal exposure.",
+        "element_id": "process:kiosk",
+        "attribute": "exposure",
+        "basis": "Described as sitting on the branch network inside library branches."
+      }
+    ]
+  },
+  "normalized": {
+    "external_entities": [
+      {
+        "id": "entity:member",
+        "name": "member",
+        "description": "Library member borrowing, renewing, and reserving books via app or branch kiosks.",
+        "assets": [
+          "pii"
+        ],
+        "source_excerpt": "Members borrow, renew and reserve books through the library app on their phones.",
+        "source_label": "Lending service note",
+        "source_speaker": "",
+        "notes": "No network or hosting location stated for members.",
+        "kind": "human",
+        "trust_zone": "unknown"
+      },
+      {
+        "id": "entity:desk-staff",
+        "name": "desk staff",
+        "description": "Library staff at branch desks managing loan exceptions via the circulation page.",
+        "assets": [
+          "credentials"
+        ],
+        "source_excerpt": "Desk staff work on the branch network.",
+        "source_label": "Lending service note",
+        "source_speaker": "",
+        "notes": "Uses a single shared login with password taped under the desk.",
+        "kind": "human",
+        "trust_zone": "boundary:branch-network"
+      }
+    ],
+    "processes": [
+      {
+        "id": "process:library-app",
+        "name": "library app",
+        "description": "Mobile app on members' phones that calls the lending API to borrow, renew, or reserve books.",
+        "assets": [
+          "business-critical-data",
+          "pii"
+        ],
+        "source_excerpt": "The app on their phone calls the lending API. It says which book and which member, and the API checks the loan rules and writes the change.",
+        "source_label": "Interview transcript",
+        "source_speaker": "Priya",
+        "notes": "Runs on member phones; no trust boundary explicitly enclosing member devices.",
+        "technology": "mobile application",
+        "trust_zone": "unknown",
+        "exposure": "unknown",
+        "interface_kind": "unknown"
+      },
+      {
+        "id": "process:kiosk",
+        "name": "kiosk",
+        "description": "Self-service kiosks located in every branch scanning cards and books.",
+        "assets": [
+          "business-critical-data",
+          "pii"
+        ],
+        "source_excerpt": "The kiosks sit on the branch network.",
+        "source_label": "Lending service note",
+        "source_speaker": "",
+        "notes": "Maintained by Dev's team.",
+        "technology": "self-service kiosk",
+        "trust_zone": "boundary:branch-network",
+        "exposure": "internal",
+        "interface_kind": "non-web"
+      },
+      {
+        "id": "process:lending-api",
+        "name": "lending API",
+        "description": "Core REST service serving JSON endpoints and the circulation page, managing all loan operations.",
+        "assets": [
+          "business-critical-data",
+          "credentials",
+          "pii"
+        ],
+        "source_excerpt": "The lending API and the loans database run in the council data centre.",
+        "source_label": "Lending service note",
+        "source_speaker": "",
+        "notes": "Lending service note: 'The lending API is internal-only.' vs Interview transcript: 'The phones talk straight to the lending API over the internet. We opened it up last year...'",
+        "technology": "REST service",
+        "trust_zone": "boundary:council-data-centre",
+        "exposure": "unknown",
+        "interface_kind": "web"
+      }
+    ],
+    "data_stores": [
+      {
+        "id": "store:loans-database",
+        "name": "loans database",
+        "description": "Central database holding members, loans, reservations, names, addresses, and borrowing histories.",
+        "assets": [
+          "business-critical-data",
+          "pii"
+        ],
+        "source_excerpt": "Names, email addresses, home addresses and every member's full borrowing history live in the loans database.",
+        "source_label": "Interview transcript",
+        "source_speaker": "Priya",
+        "notes": "Merged in the spring; previous separate reservations database removed.",
+        "technology": "database",
+        "trust_zone": "boundary:council-data-centre",
+        "data_classification": "confidential",
+        "encryption_at_rest": {
+          "state": "unknown",
+          "detail": ""
+        }
+      }
+    ],
+    "data_flows": [
+      {
+        "id": "flow:entity:member>process:library-app>borrow-renew-and-reserve",
+        "name": "borrow renew and reserve",
+        "description": "",
+        "assets": [
+          "business-critical-data",
+          "pii"
+        ],
+        "source_excerpt": "Members borrow, renew and reserve books through the library app on their phones.",
+        "source_label": "Lending service note",
+        "source_speaker": "",
+        "notes": "",
+        "source": "entity:member",
+        "destination": "process:library-app",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "data_description": "Loan actions including borrowing, renewing, and reserving books.",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "operations": "unknown"
+      },
+      {
+        "id": "flow:entity:member>process:kiosk>scan-card-and-books",
+        "name": "scan card and books",
+        "description": "",
+        "assets": [
+          "business-critical-data",
+          "pii"
+        ],
+        "source_excerpt": "Every branch has self-service kiosks where a member scans their library card and the books they are borrowing or returning.",
+        "source_label": "Lending service note",
+        "source_speaker": "",
+        "notes": "",
+        "source": "entity:member",
+        "destination": "process:kiosk",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "stated",
+          "detail": "library card scan"
+        },
+        "data_description": "Library card and book barcode scans for loans and returns.",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "operations": "unknown"
+      },
+      {
+        "id": "flow:process:library-app>process:lending-api>call-api",
+        "name": "call api",
+        "description": "",
+        "assets": [
+          "business-critical-data",
+          "credentials",
+          "pii"
+        ],
+        "source_excerpt": "The app on their phone calls the lending API. It says which book and which member, and the API checks the loan rules and writes the change.",
+        "source_label": "Interview transcript",
+        "source_speaker": "Priya",
+        "notes": "",
+        "source": "process:library-app",
+        "destination": "process:lending-api",
+        "protocol": "REST",
+        "authentication": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "data_description": "Title, member ID, and book details for renewals and reservations.",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "operations": "read-write"
+      },
+      {
+        "id": "flow:process:kiosk>process:lending-api>send-loans-and-returns",
+        "name": "send loans and returns",
+        "description": "",
+        "assets": [
+          "business-critical-data",
+          "pii"
+        ],
+        "source_excerpt": "The kiosks send each loan and each return to the lending API.",
+        "source_label": "Lending service note",
+        "source_speaker": "",
+        "notes": "",
+        "source": "process:kiosk",
+        "destination": "process:lending-api",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "data_description": "Loan and return records.",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:entity:desk-staff>process:lending-api>manage-loans-by-hand",
+        "name": "manage loans by hand",
+        "description": "",
+        "assets": [
+          "business-critical-data",
+          "credentials",
+          "pii"
+        ],
+        "source_excerpt": "Desk staff can extend a loan, clear a block on a member's account or mark a book as returned by hand, through a circulation page the lending API serves.",
+        "source_label": "Lending service note",
+        "source_speaker": "",
+        "notes": "",
+        "source": "entity:desk-staff",
+        "destination": "process:lending-api",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "stated",
+          "detail": "shared login password"
+        },
+        "data_description": "Extending loans, clearing account blocks, and marking books returned via the circulation page.",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "operations": "read-write"
+      },
+      {
+        "id": "flow:process:lending-api>store:loans-database>read-and-write-loans",
+        "name": "read and write loans",
+        "description": "",
+        "assets": [
+          "business-critical-data",
+          "pii"
+        ],
+        "source_excerpt": "The API is the only thing that reads or writes it.",
+        "source_label": "Interview transcript",
+        "source_speaker": "Priya",
+        "notes": "",
+        "source": "process:lending-api",
+        "destination": "store:loans-database",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "data_description": "Member details, loan records, and reservations.",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "operations": "read-write"
+      }
+    ],
+    "trust_boundaries": [
+      {
+        "id": "boundary:council-data-centre",
+        "name": "council data centre",
+        "description": "Council data centre hosting the lending API and loans database.",
+        "assets": [
+          "business-critical-data",
+          "credentials",
+          "pii"
+        ],
+        "source_excerpt": "The lending API and the loans database run in the council data centre.",
+        "source_label": "Lending service note",
+        "source_speaker": "",
+        "notes": "Hosts core lending components.",
+        "kind": "network"
+      },
+      {
+        "id": "boundary:branch-network",
+        "name": "branch network",
+        "description": "Internal network present at each library branch hosting kiosks and desk staff.",
+        "assets": [
+          "business-critical-data",
+          "credentials",
+          "pii"
+        ],
+        "source_excerpt": "The kiosks sit on the branch network.",
+        "source_label": "Lending service note",
+        "source_speaker": "",
+        "notes": "Network location for branch operations.",
+        "kind": "network"
+      }
+    ],
+    "assumptions": [
+      {
+        "assumption": "The loans database has confidential data classification.",
+        "element_id": "store:loans-database",
+        "attribute": "data_classification",
+        "basis": "Holds names, email addresses, home addresses, and full borrowing histories of library members."
+      },
+      {
+        "assumption": "The self-service kiosks are internal exposure.",
+        "element_id": "process:kiosk",
+        "attribute": "exposure",
+        "basis": "Described as sitting on the branch network inside library branches."
+      }
+    ],
+    "capabilities": [],
+    "excerpt_repairs": []
+  },
+  "issues": [],
+  "repair": null
+}

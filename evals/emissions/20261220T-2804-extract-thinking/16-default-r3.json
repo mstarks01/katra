@@ -1,0 +1,1079 @@
+{
+  "artifact_version": 7,
+  "mode": "extraction",
+  "cases": [
+    "16-library-lending-interview"
+  ],
+  "models": {
+    "tiers_config_version": 10,
+    "tiers": {
+      "base": {
+        "vendor": "vertex",
+        "model": "gemini-3.8-flash"
+      },
+      "strong": {
+        "vendor": "vertex",
+        "model": "gemini-3.8-flash"
+      }
+    },
+    "nodes": {}
+  },
+  "gating": "tier-1-structural-only",
+  "certification": {
+    "certified": false,
+    "uncertified_nodes": [
+      {
+        "node": "extract",
+        "fingerprint": "ccfadcaf5991de80d9dbc7003be7820c14ac484b5b57c860dfc06688fff1e7f8"
+      }
+    ],
+    "unexercised_tiers": []
+  },
+  "provenance": {
+    "identity_version": 2,
+    "build": {
+      "katra": "0.1.0",
+      "google-adk": "2.5.0",
+      "google-genai": "2.11.0",
+      "litellm": "1.104.0"
+    },
+    "sampling_config_version": 6,
+    "tiers_config_version": 10,
+    "sampling": {
+      "base": {
+        "temperature": null,
+        "top_p": null,
+        "seed": null,
+        "max_output_tokens": 49152,
+        "candidate_count": 1,
+        "presence_penalty": null,
+        "frequency_penalty": null,
+        "thinking": null,
+        "constrain_output": true,
+        "structured_output": "auto"
+      },
+      "strong": {
+        "temperature": null,
+        "top_p": null,
+        "seed": null,
+        "max_output_tokens": 65536,
+        "candidate_count": 1,
+        "presence_penalty": null,
+        "frequency_penalty": null,
+        "thinking": null,
+        "constrain_output": true,
+        "structured_output": "auto"
+      }
+    },
+    "output_caps": {
+      "base": 49152,
+      "strong": 65536
+    },
+    "node_runs": {
+      "extract": [
+        {
+          "node": "extract",
+          "tier": "base",
+          "requested_model": "vertex_ai/gemini-3.8-flash",
+          "served_model": "vertex_ai/gemini-3.8-flash",
+          "instruction_sha256": "b3b32c0fb829f1a3f76d7f77425eeb31e3748a4aa16dccf8e27b5d9dfa7ce68f",
+          "generation_fingerprint": "ccfadcaf5991de80d9dbc7003be7820c14ac484b5b57c860dfc06688fff1e7f8"
+        }
+      ]
+    },
+    "generation_identities": {
+      "base": {
+        "requested_models": [
+          "vertex_ai/gemini-3.8-flash"
+        ],
+        "served_models": [
+          "vertex_ai/gemini-3.8-flash"
+        ],
+        "instruction_digests": [
+          "b3b32c0fb829f1a3f76d7f77425eeb31e3748a4aa16dccf8e27b5d9dfa7ce68f"
+        ],
+        "fingerprints": [
+          "ccfadcaf5991de80d9dbc7003be7820c14ac484b5b57c860dfc06688fff1e7f8"
+        ],
+        "nodes": [
+          "extract"
+        ]
+      }
+    }
+  },
+  "node_usage": {
+    "extract": {
+      "prompt_tokens": 11471,
+      "cached_prompt_tokens": 9441,
+      "cache_write_tokens": 0,
+      "completion_tokens": 23539,
+      "reasoning_tokens": 20983,
+      "total_tokens": 35010
+    }
+  },
+  "node_charges": {},
+  "node_latency": {
+    "extract": {
+      "executions": 1,
+      "total_ms": 118870,
+      "slowest_ms": 118870,
+      "mean_ms": 118870
+    }
+  },
+  "structural_failures": [],
+  "mode_output": [
+    {
+      "case": "16-library-lending-interview",
+      "recall": 0.714,
+      "precision": 0.667,
+      "endpoint_recall": 1.0,
+      "interaction_recall": 1.0,
+      "zone_recall": 0.667,
+      "sourced_zone_recall": 0.667,
+      "zone_partition_agreement": 1.0,
+      "same_zone_recall": 1.0,
+      "different_zone_agreement": 1.0,
+      "zone_pair_coverage": 0.667,
+      "endpoint_missing": [
+        "boundary:internet"
+      ],
+      "endpoint_extra": [
+        "boundary:phone",
+        "flow:entity:member>process:self-service-kiosk"
+      ],
+      "name_tokens_absent_from_source": [],
+      "sourced_recall": 1.0,
+      "aliased": [],
+      "alignment": {
+        "pairs": [
+          {
+            "reference": "boundary:branch-network",
+            "produced": "boundary:branch-network",
+            "evidence": "exact",
+            "excerpt": ""
+          },
+          {
+            "reference": "boundary:council-data-centre",
+            "produced": "boundary:council-data-centre",
+            "evidence": "exact",
+            "excerpt": ""
+          },
+          {
+            "reference": "entity:desk-staff",
+            "produced": "entity:desk-staff",
+            "evidence": "exact",
+            "excerpt": ""
+          },
+          {
+            "reference": "entity:member",
+            "produced": "entity:member",
+            "evidence": "exact",
+            "excerpt": ""
+          },
+          {
+            "reference": "process:lending-api",
+            "produced": "process:lending-api",
+            "evidence": "exact",
+            "excerpt": ""
+          },
+          {
+            "reference": "process:library-app",
+            "produced": "process:library-app",
+            "evidence": "exact",
+            "excerpt": ""
+          },
+          {
+            "reference": "process:self-service-kiosk",
+            "produced": "process:self-service-kiosk",
+            "evidence": "exact",
+            "excerpt": ""
+          },
+          {
+            "reference": "store:loans-database",
+            "produced": "store:loans-database",
+            "evidence": "exact",
+            "excerpt": ""
+          },
+          {
+            "reference": "boundary:internet",
+            "produced": "boundary:phone",
+            "evidence": "membership",
+            "excerpt": ""
+          },
+          {
+            "reference": "flow:entity:desk-staff>process:lending-api>change-loans-by-hand",
+            "produced": "flow:entity:desk-staff>process:lending-api>manage-loans",
+            "evidence": "sole",
+            "excerpt": ""
+          },
+          {
+            "reference": "flow:entity:member>process:library-app>borrow-renew-and-reserve",
+            "produced": "flow:entity:member>process:library-app>borrow-renew-and-reserve",
+            "evidence": "exact",
+            "excerpt": ""
+          },
+          {
+            "reference": "flow:process:lending-api>store:loans-database>read-and-write-loans",
+            "produced": "flow:process:lending-api>store:loans-database>read-and-write-loans",
+            "evidence": "exact",
+            "excerpt": ""
+          },
+          {
+            "reference": "flow:process:library-app>process:lending-api>loan-and-reservation-requests",
+            "produced": "flow:process:library-app>process:lending-api>renew-or-reserve",
+            "evidence": "sole",
+            "excerpt": ""
+          },
+          {
+            "reference": "flow:process:self-service-kiosk>process:lending-api>record-loans-and-returns",
+            "produced": "flow:process:self-service-kiosk>process:lending-api>send-loans-and-returns",
+            "evidence": "sole",
+            "excerpt": ""
+          }
+        ],
+        "unaligned_reference": [],
+        "unaligned_produced": [
+          "flow:entity:member>process:self-service-kiosk>scan-card-and-books"
+        ],
+        "ambiguous": []
+      },
+      "aligned_recall": 1.0,
+      "aligned_precision": 0.917,
+      "aligned_interaction_recall": 1.0,
+      "aligned_interaction_precision": 0.833,
+      "actor_recall": 1.0,
+      "same_type_unmatched_candidates": [],
+      "extra_status": {
+        "boundary:phone": "equivalent",
+        "flow:entity:desk-staff>process:lending-api>manage-loans": "equivalent",
+        "flow:entity:member>process:self-service-kiosk>scan-card-and-books": "unreviewed",
+        "flow:process:library-app>process:lending-api>renew-or-reserve": "equivalent",
+        "flow:process:self-service-kiosk>process:lending-api>send-loans-and-returns": "equivalent"
+      },
+      "initiator_recall": 1.0,
+      "initiators_missing": [],
+      "crossings_match": false,
+      "crossings_recall": 1.0,
+      "crossings_precision": 1.0,
+      "crossings_derivable": true,
+      "crossings_undecidable": [
+        "flow:entity:member>process:library-app",
+        "flow:entity:member>process:self-service-kiosk"
+      ],
+      "crossings_missing": [],
+      "missing": [
+        "boundary:internet",
+        "flow:entity:desk-staff>process:lending-api>change-loans-by-hand",
+        "flow:process:library-app>process:lending-api>loan-and-reservation-requests",
+        "flow:process:self-service-kiosk>process:lending-api>record-loans-and-returns"
+      ],
+      "extra": [
+        "boundary:phone",
+        "flow:entity:desk-staff>process:lending-api>manage-loans",
+        "flow:entity:member>process:self-service-kiosk>scan-card-and-books",
+        "flow:process:library-app>process:lending-api>renew-or-reserve",
+        "flow:process:self-service-kiosk>process:lending-api>send-loans-and-returns"
+      ],
+      "scored_field_agreement": 0.766,
+      "state_agrees_unbased": 0,
+      "control_state_agreement": 1.0,
+      "attributes_compared": 47,
+      "attributes_comparable": 47,
+      "comparison_coverage": 1.0,
+      "attributes_differing": [
+        {
+          "element": "entity:desk-staff",
+          "attribute": "assets",
+          "blessed": "",
+          "extracted": "credentials"
+        },
+        {
+          "element": "process:lending-api",
+          "attribute": "exposure",
+          "blessed": "internet-facing",
+          "extracted": "unknown"
+        },
+        {
+          "element": "process:lending-api",
+          "attribute": "assets",
+          "blessed": "business-critical-data, pii",
+          "extracted": "business-critical-data, credentials, pii"
+        },
+        {
+          "element": "process:library-app",
+          "attribute": "assets",
+          "blessed": "business-critical-data, pii",
+          "extracted": "business-critical-data, credentials, pii"
+        },
+        {
+          "element": "flow:entity:member>process:library-app>borrow-renew-and-reserve",
+          "attribute": "operations",
+          "blessed": "read-write",
+          "extracted": "unknown"
+        },
+        {
+          "element": "flow:process:library-app>process:lending-api>loan-and-reservation-requests",
+          "attribute": "assets",
+          "blessed": "business-critical-data, pii",
+          "extracted": "business-critical-data, credentials, pii"
+        },
+        {
+          "element": "flow:process:library-app>process:lending-api>loan-and-reservation-requests",
+          "attribute": "operations",
+          "blessed": "read-write",
+          "extracted": "unknown"
+        },
+        {
+          "element": "flow:process:self-service-kiosk>process:lending-api>record-loans-and-returns",
+          "attribute": "operations",
+          "blessed": "write",
+          "extracted": "unknown"
+        },
+        {
+          "element": "flow:entity:desk-staff>process:lending-api>change-loans-by-hand",
+          "attribute": "assets",
+          "blessed": "business-critical-data, credentials",
+          "extracted": "business-critical-data, credentials, pii"
+        },
+        {
+          "element": "flow:entity:desk-staff>process:lending-api>change-loans-by-hand",
+          "attribute": "operations",
+          "blessed": "read-write",
+          "extracted": "unknown"
+        },
+        {
+          "element": "boundary:internet",
+          "attribute": "kind",
+          "blessed": "network",
+          "extracted": "tenant"
+        }
+      ],
+      "unbased_controls": [
+        {
+          "element_id": "flow:entity:desk-staff>process:lending-api>manage-loans",
+          "attribute": "authentication",
+          "value": "shared login password",
+          "source_label": "Lending service note",
+          "tokens": [
+            "shared",
+            "login",
+            "password"
+          ]
+        }
+      ],
+      "basis_coverage": {
+        "stated": 1,
+        "measured": 1,
+        "uncited": 0,
+        "tokenless": 0,
+        "exhausted": 0,
+        "flagged": 1
+      },
+      "unbased_attributes": [],
+      "attributes_read": 2,
+      "uncited": []
+    }
+  ],
+  "trusted": false,
+  "repo_commit": {
+    "commit": "365f5703103809bdc8b87fffdad4b98e50529ee0",
+    "clean": true
+  },
+  "corpus_digest": "e5870bc719e687116c93da71578824759c561e477f8ab80f14ffd4a593d38fb4",
+  "rendered_sources": {
+    "16-library-lending-interview": "731d5e9df49fa78aea1bab0f1f9e65d649d51816a0a57f562237c7dff02b16b2"
+  },
+  "flow_identity_version": 2,
+  "frameworks": [
+    "asvs",
+    "stride"
+  ],
+  "stopped": [],
+  "series": {},
+  "completion": {
+    "attempted": 1,
+    "scored": 0,
+    "failed": 0,
+    "stopped_before": 0
+  },
+  "attribute_aggregate": {
+    "compared": 47,
+    "agreed": 36,
+    "agreement": 0.766,
+    "by_attribute": {
+      "boundary.kind": {
+        "compared": 3,
+        "agreed": 2,
+        "agreement": 0.667
+      },
+      "entity.kind": {
+        "compared": 2,
+        "agreed": 2,
+        "agreement": 1.0
+      },
+      "process.exposure": {
+        "compared": 3,
+        "agreed": 2,
+        "agreement": 0.667
+      },
+      "process.interface_kind": {
+        "compared": 3,
+        "agreed": 3,
+        "agreement": 1.0
+      },
+      "boundary.assets": {
+        "compared": 3,
+        "agreed": 3,
+        "agreement": 1.0
+      },
+      "entity.assets": {
+        "compared": 2,
+        "agreed": 1,
+        "agreement": 0.5
+      },
+      "flow.assets": {
+        "compared": 5,
+        "agreed": 3,
+        "agreement": 0.6
+      },
+      "process.assets": {
+        "compared": 3,
+        "agreed": 1,
+        "agreement": 0.333
+      },
+      "store.assets": {
+        "compared": 1,
+        "agreed": 1,
+        "agreement": 1.0
+      },
+      "flow.operations": {
+        "compared": 5,
+        "agreed": 1,
+        "agreement": 0.2
+      },
+      "flow.protocol": {
+        "compared": 5,
+        "agreed": 5,
+        "agreement": 1.0
+      },
+      "flow.authentication": {
+        "compared": 5,
+        "agreed": 5,
+        "agreement": 1.0
+      },
+      "flow.encryption_in_transit": {
+        "compared": 5,
+        "agreed": 5,
+        "agreement": 1.0
+      },
+      "store.encryption_at_rest": {
+        "compared": 1,
+        "agreed": 1,
+        "agreement": 1.0
+      },
+      "store.data_classification": {
+        "compared": 1,
+        "agreed": 1,
+        "agreement": 1.0
+      }
+    }
+  },
+  "grounds": [],
+  "grounds_failures": [],
+  "grounds_aggregate": null,
+  "coverage": [
+    {
+      "framework": "asvs",
+      "lane": "encoding-and-sanitization",
+      "cases": 0,
+      "drafts": 0,
+      "rules": 0,
+      "rules_fired": 0,
+      "rules_fired_rate": null,
+      "candidates": 0,
+      "candidates_cited": 0,
+      "elements": 0,
+      "elements_cited": 0,
+      "boundary_crossings": 0,
+      "boundary_crossings_cited": 0,
+      "unknown_controls": 0,
+      "unknown_controls_cited": 0,
+      "cited_rates": {
+        "candidates_cited": null,
+        "elements_cited": null,
+        "boundary_crossings_cited": null,
+        "unknown_controls_cited": null
+      }
+    },
+    {
+      "framework": "asvs",
+      "lane": "validation-and-business-logic",
+      "cases": 0,
+      "drafts": 0,
+      "rules": 0,
+      "rules_fired": 0,
+      "rules_fired_rate": null,
+      "candidates": 0,
+      "candidates_cited": 0,
+      "elements": 0,
+      "elements_cited": 0,
+      "boundary_crossings": 0,
+      "boundary_crossings_cited": 0,
+      "unknown_controls": 0,
+      "unknown_controls_cited": 0,
+      "cited_rates": {
+        "candidates_cited": null,
+        "elements_cited": null,
+        "boundary_crossings_cited": null,
+        "unknown_controls_cited": null
+      }
+    },
+    {
+      "framework": "asvs",
+      "lane": "web-frontend-security",
+      "cases": 0,
+      "drafts": 0,
+      "rules": 0,
+      "rules_fired": 0,
+      "rules_fired_rate": null,
+      "candidates": 0,
+      "candidates_cited": 0,
+      "elements": 0,
+      "elements_cited": 0,
+      "boundary_crossings": 0,
+      "boundary_crossings_cited": 0,
+      "unknown_controls": 0,
+      "unknown_controls_cited": 0,
+      "cited_rates": {
+        "candidates_cited": null,
+        "elements_cited": null,
+        "boundary_crossings_cited": null,
+        "unknown_controls_cited": null
+      }
+    },
+    {
+      "framework": "asvs",
+      "lane": "api-and-web-service",
+      "cases": 0,
+      "drafts": 0,
+      "rules": 0,
+      "rules_fired": 0,
+      "rules_fired_rate": null,
+      "candidates": 0,
+      "candidates_cited": 0,
+      "elements": 0,
+      "elements_cited": 0,
+      "boundary_crossings": 0,
+      "boundary_crossings_cited": 0,
+      "unknown_controls": 0,
+      "unknown_controls_cited": 0,
+      "cited_rates": {
+        "candidates_cited": null,
+        "elements_cited": null,
+        "boundary_crossings_cited": null,
+        "unknown_controls_cited": null
+      }
+    },
+    {
+      "framework": "asvs",
+      "lane": "file-handling",
+      "cases": 0,
+      "drafts": 0,
+      "rules": 0,
+      "rules_fired": 0,
+      "rules_fired_rate": null,
+      "candidates": 0,
+      "candidates_cited": 0,
+      "elements": 0,
+      "elements_cited": 0,
+      "boundary_crossings": 0,
+      "boundary_crossings_cited": 0,
+      "unknown_controls": 0,
+      "unknown_controls_cited": 0,
+      "cited_rates": {
+        "candidates_cited": null,
+        "elements_cited": null,
+        "boundary_crossings_cited": null,
+        "unknown_controls_cited": null
+      }
+    },
+    {
+      "framework": "asvs",
+      "lane": "authentication",
+      "cases": 0,
+      "drafts": 0,
+      "rules": 0,
+      "rules_fired": 0,
+      "rules_fired_rate": null,
+      "candidates": 0,
+      "candidates_cited": 0,
+      "elements": 0,
+      "elements_cited": 0,
+      "boundary_crossings": 0,
+      "boundary_crossings_cited": 0,
+      "unknown_controls": 0,
+      "unknown_controls_cited": 0,
+      "cited_rates": {
+        "candidates_cited": null,
+        "elements_cited": null,
+        "boundary_crossings_cited": null,
+        "unknown_controls_cited": null
+      }
+    },
+    {
+      "framework": "asvs",
+      "lane": "session-management",
+      "cases": 0,
+      "drafts": 0,
+      "rules": 0,
+      "rules_fired": 0,
+      "rules_fired_rate": null,
+      "candidates": 0,
+      "candidates_cited": 0,
+      "elements": 0,
+      "elements_cited": 0,
+      "boundary_crossings": 0,
+      "boundary_crossings_cited": 0,
+      "unknown_controls": 0,
+      "unknown_controls_cited": 0,
+      "cited_rates": {
+        "candidates_cited": null,
+        "elements_cited": null,
+        "boundary_crossings_cited": null,
+        "unknown_controls_cited": null
+      }
+    },
+    {
+      "framework": "asvs",
+      "lane": "authorization",
+      "cases": 0,
+      "drafts": 0,
+      "rules": 0,
+      "rules_fired": 0,
+      "rules_fired_rate": null,
+      "candidates": 0,
+      "candidates_cited": 0,
+      "elements": 0,
+      "elements_cited": 0,
+      "boundary_crossings": 0,
+      "boundary_crossings_cited": 0,
+      "unknown_controls": 0,
+      "unknown_controls_cited": 0,
+      "cited_rates": {
+        "candidates_cited": null,
+        "elements_cited": null,
+        "boundary_crossings_cited": null,
+        "unknown_controls_cited": null
+      }
+    },
+    {
+      "framework": "asvs",
+      "lane": "self-contained-tokens",
+      "cases": 0,
+      "drafts": 0,
+      "rules": 0,
+      "rules_fired": 0,
+      "rules_fired_rate": null,
+      "candidates": 0,
+      "candidates_cited": 0,
+      "elements": 0,
+      "elements_cited": 0,
+      "boundary_crossings": 0,
+      "boundary_crossings_cited": 0,
+      "unknown_controls": 0,
+      "unknown_controls_cited": 0,
+      "cited_rates": {
+        "candidates_cited": null,
+        "elements_cited": null,
+        "boundary_crossings_cited": null,
+        "unknown_controls_cited": null
+      }
+    },
+    {
+      "framework": "asvs",
+      "lane": "oauth-and-oidc",
+      "cases": 0,
+      "drafts": 0,
+      "rules": 0,
+      "rules_fired": 0,
+      "rules_fired_rate": null,
+      "candidates": 0,
+      "candidates_cited": 0,
+      "elements": 0,
+      "elements_cited": 0,
+      "boundary_crossings": 0,
+      "boundary_crossings_cited": 0,
+      "unknown_controls": 0,
+      "unknown_controls_cited": 0,
+      "cited_rates": {
+        "candidates_cited": null,
+        "elements_cited": null,
+        "boundary_crossings_cited": null,
+        "unknown_controls_cited": null
+      }
+    },
+    {
+      "framework": "asvs",
+      "lane": "cryptography",
+      "cases": 0,
+      "drafts": 0,
+      "rules": 0,
+      "rules_fired": 0,
+      "rules_fired_rate": null,
+      "candidates": 0,
+      "candidates_cited": 0,
+      "elements": 0,
+      "elements_cited": 0,
+      "boundary_crossings": 0,
+      "boundary_crossings_cited": 0,
+      "unknown_controls": 0,
+      "unknown_controls_cited": 0,
+      "cited_rates": {
+        "candidates_cited": null,
+        "elements_cited": null,
+        "boundary_crossings_cited": null,
+        "unknown_controls_cited": null
+      }
+    },
+    {
+      "framework": "asvs",
+      "lane": "secure-communication",
+      "cases": 0,
+      "drafts": 0,
+      "rules": 0,
+      "rules_fired": 0,
+      "rules_fired_rate": null,
+      "candidates": 0,
+      "candidates_cited": 0,
+      "elements": 0,
+      "elements_cited": 0,
+      "boundary_crossings": 0,
+      "boundary_crossings_cited": 0,
+      "unknown_controls": 0,
+      "unknown_controls_cited": 0,
+      "cited_rates": {
+        "candidates_cited": null,
+        "elements_cited": null,
+        "boundary_crossings_cited": null,
+        "unknown_controls_cited": null
+      }
+    },
+    {
+      "framework": "asvs",
+      "lane": "configuration",
+      "cases": 0,
+      "drafts": 0,
+      "rules": 0,
+      "rules_fired": 0,
+      "rules_fired_rate": null,
+      "candidates": 0,
+      "candidates_cited": 0,
+      "elements": 0,
+      "elements_cited": 0,
+      "boundary_crossings": 0,
+      "boundary_crossings_cited": 0,
+      "unknown_controls": 0,
+      "unknown_controls_cited": 0,
+      "cited_rates": {
+        "candidates_cited": null,
+        "elements_cited": null,
+        "boundary_crossings_cited": null,
+        "unknown_controls_cited": null
+      }
+    },
+    {
+      "framework": "asvs",
+      "lane": "data-protection",
+      "cases": 0,
+      "drafts": 0,
+      "rules": 0,
+      "rules_fired": 0,
+      "rules_fired_rate": null,
+      "candidates": 0,
+      "candidates_cited": 0,
+      "elements": 0,
+      "elements_cited": 0,
+      "boundary_crossings": 0,
+      "boundary_crossings_cited": 0,
+      "unknown_controls": 0,
+      "unknown_controls_cited": 0,
+      "cited_rates": {
+        "candidates_cited": null,
+        "elements_cited": null,
+        "boundary_crossings_cited": null,
+        "unknown_controls_cited": null
+      }
+    },
+    {
+      "framework": "asvs",
+      "lane": "secure-coding-and-architecture",
+      "cases": 0,
+      "drafts": 0,
+      "rules": 0,
+      "rules_fired": 0,
+      "rules_fired_rate": null,
+      "candidates": 0,
+      "candidates_cited": 0,
+      "elements": 0,
+      "elements_cited": 0,
+      "boundary_crossings": 0,
+      "boundary_crossings_cited": 0,
+      "unknown_controls": 0,
+      "unknown_controls_cited": 0,
+      "cited_rates": {
+        "candidates_cited": null,
+        "elements_cited": null,
+        "boundary_crossings_cited": null,
+        "unknown_controls_cited": null
+      }
+    },
+    {
+      "framework": "asvs",
+      "lane": "security-logging-and-error-handling",
+      "cases": 0,
+      "drafts": 0,
+      "rules": 0,
+      "rules_fired": 0,
+      "rules_fired_rate": null,
+      "candidates": 0,
+      "candidates_cited": 0,
+      "elements": 0,
+      "elements_cited": 0,
+      "boundary_crossings": 0,
+      "boundary_crossings_cited": 0,
+      "unknown_controls": 0,
+      "unknown_controls_cited": 0,
+      "cited_rates": {
+        "candidates_cited": null,
+        "elements_cited": null,
+        "boundary_crossings_cited": null,
+        "unknown_controls_cited": null
+      }
+    },
+    {
+      "framework": "asvs",
+      "lane": "webrtc",
+      "cases": 0,
+      "drafts": 0,
+      "rules": 0,
+      "rules_fired": 0,
+      "rules_fired_rate": null,
+      "candidates": 0,
+      "candidates_cited": 0,
+      "elements": 0,
+      "elements_cited": 0,
+      "boundary_crossings": 0,
+      "boundary_crossings_cited": 0,
+      "unknown_controls": 0,
+      "unknown_controls_cited": 0,
+      "cited_rates": {
+        "candidates_cited": null,
+        "elements_cited": null,
+        "boundary_crossings_cited": null,
+        "unknown_controls_cited": null
+      }
+    },
+    {
+      "framework": "stride",
+      "lane": "spoofing",
+      "cases": 0,
+      "drafts": 0,
+      "rules": 0,
+      "rules_fired": 0,
+      "rules_fired_rate": null,
+      "candidates": 0,
+      "candidates_cited": 0,
+      "elements": 0,
+      "elements_cited": 0,
+      "boundary_crossings": 0,
+      "boundary_crossings_cited": 0,
+      "unknown_controls": 0,
+      "unknown_controls_cited": 0,
+      "cited_rates": {
+        "candidates_cited": null,
+        "elements_cited": null,
+        "boundary_crossings_cited": null,
+        "unknown_controls_cited": null
+      }
+    },
+    {
+      "framework": "stride",
+      "lane": "tampering",
+      "cases": 0,
+      "drafts": 0,
+      "rules": 0,
+      "rules_fired": 0,
+      "rules_fired_rate": null,
+      "candidates": 0,
+      "candidates_cited": 0,
+      "elements": 0,
+      "elements_cited": 0,
+      "boundary_crossings": 0,
+      "boundary_crossings_cited": 0,
+      "unknown_controls": 0,
+      "unknown_controls_cited": 0,
+      "cited_rates": {
+        "candidates_cited": null,
+        "elements_cited": null,
+        "boundary_crossings_cited": null,
+        "unknown_controls_cited": null
+      }
+    },
+    {
+      "framework": "stride",
+      "lane": "repudiation",
+      "cases": 0,
+      "drafts": 0,
+      "rules": 0,
+      "rules_fired": 0,
+      "rules_fired_rate": null,
+      "candidates": 0,
+      "candidates_cited": 0,
+      "elements": 0,
+      "elements_cited": 0,
+      "boundary_crossings": 0,
+      "boundary_crossings_cited": 0,
+      "unknown_controls": 0,
+      "unknown_controls_cited": 0,
+      "cited_rates": {
+        "candidates_cited": null,
+        "elements_cited": null,
+        "boundary_crossings_cited": null,
+        "unknown_controls_cited": null
+      }
+    },
+    {
+      "framework": "stride",
+      "lane": "information-disclosure",
+      "cases": 0,
+      "drafts": 0,
+      "rules": 0,
+      "rules_fired": 0,
+      "rules_fired_rate": null,
+      "candidates": 0,
+      "candidates_cited": 0,
+      "elements": 0,
+      "elements_cited": 0,
+      "boundary_crossings": 0,
+      "boundary_crossings_cited": 0,
+      "unknown_controls": 0,
+      "unknown_controls_cited": 0,
+      "cited_rates": {
+        "candidates_cited": null,
+        "elements_cited": null,
+        "boundary_crossings_cited": null,
+        "unknown_controls_cited": null
+      }
+    },
+    {
+      "framework": "stride",
+      "lane": "denial-of-service",
+      "cases": 0,
+      "drafts": 0,
+      "rules": 0,
+      "rules_fired": 0,
+      "rules_fired_rate": null,
+      "candidates": 0,
+      "candidates_cited": 0,
+      "elements": 0,
+      "elements_cited": 0,
+      "boundary_crossings": 0,
+      "boundary_crossings_cited": 0,
+      "unknown_controls": 0,
+      "unknown_controls_cited": 0,
+      "cited_rates": {
+        "candidates_cited": null,
+        "elements_cited": null,
+        "boundary_crossings_cited": null,
+        "unknown_controls_cited": null
+      }
+    },
+    {
+      "framework": "stride",
+      "lane": "elevation-of-privilege",
+      "cases": 0,
+      "drafts": 0,
+      "rules": 0,
+      "rules_fired": 0,
+      "rules_fired_rate": null,
+      "candidates": 0,
+      "candidates_cited": 0,
+      "elements": 0,
+      "elements_cited": 0,
+      "boundary_crossings": 0,
+      "boundary_crossings_cited": 0,
+      "unknown_controls": 0,
+      "unknown_controls_cited": 0,
+      "cited_rates": {
+        "candidates_cited": null,
+        "elements_cited": null,
+        "boundary_crossings_cited": null,
+        "unknown_controls_cited": null
+      }
+    }
+  ],
+  "coverage_totals": {
+    "cases": 0,
+    "drafts": 0,
+    "rules_fired": 0,
+    "rules": 0,
+    "candidates": 0,
+    "candidates_cited": 0,
+    "elements": 0,
+    "elements_cited": 0,
+    "boundary_crossings": 0,
+    "boundary_crossings_cited": 0,
+    "unknown_controls": 0,
+    "unknown_controls_cited": 0,
+    "cited_rates": {
+      "candidates_cited": null,
+      "elements_cited": null,
+      "boundary_crossings_cited": null,
+      "unknown_controls_cited": null
+    }
+  },
+  "filler": {},
+  "instruction": [
+    {
+      "framework": "(shared)",
+      "node": "extract",
+      "tokens": 4464,
+      "sha256": "420ed48125e315d17aeafd1ace0fbbbed2ab130b79cae49494abd223673bc0bb"
+    }
+  ],
+  "instruction_totals": {
+    "(shared)": {
+      "nodes": 1,
+      "tokens": 4464,
+      "largest": 4464
+    }
+  },
+  "applicability": [],
+  "applicability_aggregate": null,
+  "applicability_exemplar_delta": null,
+  "applicability_holdout_split": null,
+  "over_applied_for_promotion": [],
+  "disposition": [],
+  "disposition_aggregate": null,
+  "applicability_yield": [],
+  "applicability_yield_aggregate": null,
+  "attribution": [],
+  "attribution_aggregate": null,
+  "scores": [],
+  "exemplar_delta": null,
+  "holdout_split": null,
+  "unlisted_for_promotion": [],
+  "critic_yield": [],
+  "critic_yield_aggregate": null,
+  "losses": [],
+  "losses_aggregate": null,
+  "writing": [],
+  "writing_aggregate": {
+    "answered": 0,
+    "objections": 0,
+    "carried": 0,
+    "objection_rate": null,
+    "by_framework": {},
+    "by_reason": {}
+  }
+}

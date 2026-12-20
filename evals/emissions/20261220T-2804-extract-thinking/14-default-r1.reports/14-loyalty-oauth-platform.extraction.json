@@ -1,0 +1,956 @@
+{
+  "raw": {
+    "external_entities": [
+      {
+        "id": "entity:member",
+        "name": "member",
+        "description": "Grocery loyalty programme member who collects points and spends them on gift cards.",
+        "assets": [
+          "credentials",
+          "pii"
+        ],
+        "source_excerpt": "Members collect points when they shop and spend them on gift cards.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "kind": "human",
+        "trust_zone": "boundary:members-phone"
+      },
+      {
+        "id": "entity:partner-app",
+        "name": "partner app",
+        "description": "Web applications run by other companies on their own servers.",
+        "assets": [
+          "credentials",
+          "secrets"
+        ],
+        "source_excerpt": "Partner apps are web applications that other companies run on their own servers",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "kind": "external-system",
+        "trust_zone": "boundary:partner-server"
+      }
+    ],
+    "processes": [
+      {
+        "id": "process:mobile-app",
+        "name": "mobile app",
+        "description": "Mobile app used by members to sign in, call rewards API, and store refresh tokens.",
+        "assets": [
+          "credentials"
+        ],
+        "source_excerpt": "Members use our mobile app. The app signs a member in through our authorization server",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "Nobody wrote down whether the app sends a PKCE challenge.",
+        "technology": "mobile application",
+        "trust_zone": "boundary:members-phone",
+        "exposure": "internal",
+        "interface_kind": "non-web"
+      },
+      {
+        "id": "process:authorization-server",
+        "name": "authorization server",
+        "description": "Handles member sign-in, authorization code flow, consent screens, and token issuance.",
+        "assets": [
+          "credentials",
+          "pii",
+          "secrets"
+        ],
+        "source_excerpt": "The authorization server keeps member accounts, email addresses and password hashes in the identity database",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "technology": "OAuth authorization server",
+        "trust_zone": "boundary:cloud-account",
+        "exposure": "internet-facing",
+        "interface_kind": "web"
+      },
+      {
+        "id": "process:rewards-api",
+        "name": "rewards API",
+        "description": "API verifying access tokens, reading/writing points ledger, logging requests.",
+        "assets": [
+          "business-critical-data",
+          "credentials",
+          "financial"
+        ],
+        "source_excerpt": "The rewards API reads and writes the points ledger, which holds every member's balance and every points transaction.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "technology": "API service",
+        "trust_zone": "boundary:cloud-account",
+        "exposure": "internet-facing",
+        "interface_kind": "web"
+      },
+      {
+        "id": "process:support-console",
+        "name": "support console",
+        "description": "Web app that closes a member's account, taking access tokens from authorization server.",
+        "assets": [
+          "credentials",
+          "pii"
+        ],
+        "source_excerpt": "The support console is a web app that closes a member's account.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "technology": "web application",
+        "trust_zone": "boundary:cloud-account",
+        "exposure": "internet-facing",
+        "interface_kind": "web"
+      }
+    ],
+    "data_stores": [
+      {
+        "id": "store:identity-database",
+        "name": "identity database",
+        "description": "Stores member accounts, email addresses, password hashes, authorization codes, refresh tokens, and consents.",
+        "assets": [
+          "credentials",
+          "pii"
+        ],
+        "source_excerpt": "The authorization server keeps member accounts, email addresses and password hashes in the identity database, together with the authorization codes, refresh tokens and consents it issues.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "Nobody recorded how any of the three stores is protected at rest.",
+        "technology": "database",
+        "trust_zone": "boundary:cloud-account",
+        "data_classification": "confidential",
+        "encryption_at_rest": {
+          "state": "unknown",
+          "detail": ""
+        }
+      },
+      {
+        "id": "store:points-ledger",
+        "name": "points ledger",
+        "description": "Holds every member's points balance and points transaction records.",
+        "assets": [
+          "business-critical-data",
+          "financial"
+        ],
+        "source_excerpt": "The rewards API reads and writes the points ledger, which holds every member's balance and every points transaction.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "Nobody recorded how any of the three stores is protected at rest.",
+        "technology": "database",
+        "trust_zone": "boundary:cloud-account",
+        "data_classification": "confidential",
+        "encryption_at_rest": {
+          "state": "unknown",
+          "detail": ""
+        }
+      },
+      {
+        "id": "store:api-log-store",
+        "name": "API log store",
+        "description": "Stores every request received by rewards API, including headers.",
+        "assets": [
+          "business-critical-data",
+          "credentials"
+        ],
+        "source_excerpt": "The rewards API also writes every request it receives, headers included, to the API log store.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "Nobody recorded how any of the three stores is protected at rest.",
+        "technology": "log storage",
+        "trust_zone": "boundary:cloud-account",
+        "data_classification": "confidential",
+        "encryption_at_rest": {
+          "state": "unknown",
+          "detail": ""
+        }
+      }
+    ],
+    "data_flows": [
+      {
+        "id": "flow:entity:member>process:mobile-app>use-app",
+        "name": "use app",
+        "description": "",
+        "assets": [],
+        "source_excerpt": "Members use our mobile app.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "source": "entity:member",
+        "destination": "process:mobile-app",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "data_description": "User interactions, settings, and sign-in commands.",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "operations": "unknown"
+      },
+      {
+        "id": "flow:process:mobile-app>process:authorization-server>sign-in",
+        "name": "sign in",
+        "description": "",
+        "assets": [
+          "credentials"
+        ],
+        "source_excerpt": "The app signs a member in through our authorization server with the authorization code flow",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "source": "process:mobile-app",
+        "destination": "process:authorization-server",
+        "protocol": "https",
+        "authentication": {
+          "state": "stated",
+          "detail": "authorization code flow"
+        },
+        "data_description": "Authorization code requests, refresh tokens, and access tokens.",
+        "encryption_in_transit": {
+          "state": "stated",
+          "detail": "HTTPS"
+        },
+        "operations": "unknown"
+      },
+      {
+        "id": "flow:process:mobile-app>process:rewards-api>call-rewards-api",
+        "name": "call rewards API",
+        "description": "",
+        "assets": [
+          "credentials"
+        ],
+        "source_excerpt": "and then calls the rewards API with the access token it gets back.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "source": "process:mobile-app",
+        "destination": "process:rewards-api",
+        "protocol": "https",
+        "authentication": {
+          "state": "stated",
+          "detail": "access token bearer"
+        },
+        "data_description": "API calls with access token to check points or redeem for gift cards.",
+        "encryption_in_transit": {
+          "state": "stated",
+          "detail": "HTTPS"
+        },
+        "operations": "unknown"
+      },
+      {
+        "id": "flow:entity:member>process:authorization-server>sign-in-browser",
+        "name": "sign in browser",
+        "description": "",
+        "assets": [
+          "credentials"
+        ],
+        "source_excerpt": "A member who connects a partner app signs in on the authorization server's sign-in page in their browser and approves a consent screen",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "source": "entity:member",
+        "destination": "process:authorization-server",
+        "protocol": "https",
+        "authentication": {
+          "state": "stated",
+          "detail": "credentials and session cookie"
+        },
+        "data_description": "Member sign-in and approval of scopes on consent screen.",
+        "encryption_in_transit": {
+          "state": "stated",
+          "detail": "HTTPS"
+        },
+        "operations": "unknown"
+      },
+      {
+        "id": "flow:entity:partner-app>process:authorization-server>token-requests",
+        "name": "token requests",
+        "description": "",
+        "assets": [
+          "credentials",
+          "secrets"
+        ],
+        "source_excerpt": "The partner app sends that secret in the body of its token requests.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "source": "entity:partner-app",
+        "destination": "process:authorization-server",
+        "protocol": "https",
+        "authentication": {
+          "state": "stated",
+          "detail": "client ID and client secret in request body"
+        },
+        "data_description": "Token requests exchanging authorization codes for tokens.",
+        "encryption_in_transit": {
+          "state": "stated",
+          "detail": "HTTPS"
+        },
+        "operations": "unknown"
+      },
+      {
+        "id": "flow:process:authorization-server>store:identity-database>read-write-identity-data",
+        "name": "read write identity data",
+        "description": "",
+        "assets": [
+          "credentials",
+          "pii"
+        ],
+        "source_excerpt": "The authorization server keeps member accounts, email addresses and password hashes in the identity database, together with the authorization codes, refresh tokens and consents it issues.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "source": "process:authorization-server",
+        "destination": "store:identity-database",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "data_description": "Member accounts, email addresses, password hashes, authorization codes, refresh tokens, and consents.",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "operations": "read-write"
+      },
+      {
+        "id": "flow:process:rewards-api>store:points-ledger>read-write-points",
+        "name": "read write points",
+        "description": "",
+        "assets": [
+          "business-critical-data",
+          "financial"
+        ],
+        "source_excerpt": "The rewards API reads and writes the points ledger, which holds every member's balance and every points transaction.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "source": "process:rewards-api",
+        "destination": "store:points-ledger",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "data_description": "Member balances and points transactions.",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "operations": "read-write"
+      },
+      {
+        "id": "flow:process:rewards-api>store:api-log-store>write-api-logs",
+        "name": "write API logs",
+        "description": "",
+        "assets": [
+          "business-critical-data",
+          "credentials"
+        ],
+        "source_excerpt": "The rewards API also writes every request it receives, headers included, to the API log store.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "source": "process:rewards-api",
+        "destination": "store:api-log-store",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "data_description": "Every request received by the rewards API, including headers.",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:process:support-console>store:identity-database>mark-account-closed",
+        "name": "mark account closed",
+        "description": "",
+        "assets": [
+          "pii"
+        ],
+        "source_excerpt": "Closing an account marks it closed in the identity database.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "source": "process:support-console",
+        "destination": "store:identity-database",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "data_description": "Marks member account closed in database.",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "operations": "write"
+      }
+    ],
+    "trust_boundaries": [
+      {
+        "id": "boundary:cloud-account",
+        "name": "cloud account",
+        "description": "Our own cloud account hosting the authorization server, rewards API, support console, and data stores.",
+        "assets": [],
+        "source_excerpt": "Everything below runs in our own cloud account, apart from the members' phones and the partner apps.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "kind": "network"
+      },
+      {
+        "id": "boundary:members-phone",
+        "name": "members phone",
+        "description": "Member mobile devices outside of company cloud account.",
+        "assets": [],
+        "source_excerpt": "apart from the members' phones and the partner apps.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "kind": "tenant"
+      },
+      {
+        "id": "boundary:partner-server",
+        "name": "partner server",
+        "description": "External servers run by partner companies.",
+        "assets": [],
+        "source_excerpt": "Partner apps are web applications that other companies run on their own servers",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "kind": "tenant"
+      }
+    ],
+    "assumptions": [
+      {
+        "assumption": "The authorization server is internet-facing.",
+        "element_id": "process:authorization-server",
+        "attribute": "exposure",
+        "basis": "Mobile app, browsers, and partner apps connect directly to it over HTTPS."
+      },
+      {
+        "assumption": "The rewards API is internet-facing.",
+        "element_id": "process:rewards-api",
+        "attribute": "exposure",
+        "basis": "Called by mobile app over HTTPS and shares a public hostname with support console."
+      },
+      {
+        "assumption": "The support console is internet-facing.",
+        "element_id": "process:support-console",
+        "attribute": "exposure",
+        "basis": "Described as served on the same public hostname as the rewards API."
+      },
+      {
+        "assumption": "The mobile app process exposure is internal to the phone.",
+        "element_id": "process:mobile-app",
+        "attribute": "exposure",
+        "basis": "Runs on member phone device and does not serve as an internet-facing listening daemon."
+      },
+      {
+        "assumption": "The identity database classification is confidential.",
+        "element_id": "store:identity-database",
+        "attribute": "data_classification",
+        "basis": "Contains email addresses, password hashes, and tokens whose disclosure harms users."
+      },
+      {
+        "assumption": "The points ledger classification is confidential.",
+        "element_id": "store:points-ledger",
+        "attribute": "data_classification",
+        "basis": "Holds member balances and transactions used for gift card redemptions."
+      },
+      {
+        "assumption": "The API log store classification is confidential.",
+        "element_id": "store:api-log-store",
+        "attribute": "data_classification",
+        "basis": "Stores every request including headers which carry bearer access tokens."
+      }
+    ]
+  },
+  "normalized": {
+    "external_entities": [
+      {
+        "id": "entity:member",
+        "name": "member",
+        "description": "Grocery loyalty programme member who collects points and spends them on gift cards.",
+        "assets": [
+          "credentials",
+          "pii"
+        ],
+        "source_excerpt": "Members collect points when they shop and spend them on gift cards.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "kind": "human",
+        "trust_zone": "boundary:members-phone"
+      },
+      {
+        "id": "entity:partner-app",
+        "name": "partner app",
+        "description": "Web applications run by other companies on their own servers.",
+        "assets": [
+          "credentials",
+          "secrets"
+        ],
+        "source_excerpt": "Partner apps are web applications that other companies run on their own servers",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "kind": "external-system",
+        "trust_zone": "boundary:partner-server"
+      }
+    ],
+    "processes": [
+      {
+        "id": "process:mobile-app",
+        "name": "mobile app",
+        "description": "Mobile app used by members to sign in, call rewards API, and store refresh tokens.",
+        "assets": [
+          "credentials"
+        ],
+        "source_excerpt": "Members use our mobile app. The app signs a member in through our authorization server",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "Nobody wrote down whether the app sends a PKCE challenge.",
+        "technology": "mobile application",
+        "trust_zone": "boundary:members-phone",
+        "exposure": "internal",
+        "interface_kind": "non-web"
+      },
+      {
+        "id": "process:authorization-server",
+        "name": "authorization server",
+        "description": "Handles member sign-in, authorization code flow, consent screens, and token issuance.",
+        "assets": [
+          "credentials",
+          "pii",
+          "secrets"
+        ],
+        "source_excerpt": "The authorization server keeps member accounts, email addresses and password hashes in the identity database",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "technology": "OAuth authorization server",
+        "trust_zone": "boundary:cloud-account",
+        "exposure": "internet-facing",
+        "interface_kind": "web"
+      },
+      {
+        "id": "process:rewards-api",
+        "name": "rewards API",
+        "description": "API verifying access tokens, reading/writing points ledger, logging requests.",
+        "assets": [
+          "business-critical-data",
+          "credentials",
+          "financial"
+        ],
+        "source_excerpt": "The rewards API reads and writes the points ledger, which holds every member's balance and every points transaction.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "technology": "API service",
+        "trust_zone": "boundary:cloud-account",
+        "exposure": "internet-facing",
+        "interface_kind": "web"
+      },
+      {
+        "id": "process:support-console",
+        "name": "support console",
+        "description": "Web app that closes a member's account, taking access tokens from authorization server.",
+        "assets": [
+          "credentials",
+          "pii"
+        ],
+        "source_excerpt": "The support console is a web app that closes a member's account.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "technology": "web application",
+        "trust_zone": "boundary:cloud-account",
+        "exposure": "internet-facing",
+        "interface_kind": "web"
+      }
+    ],
+    "data_stores": [
+      {
+        "id": "store:identity-database",
+        "name": "identity database",
+        "description": "Stores member accounts, email addresses, password hashes, authorization codes, refresh tokens, and consents.",
+        "assets": [
+          "credentials",
+          "pii"
+        ],
+        "source_excerpt": "The authorization server keeps member accounts, email addresses and password hashes in the identity database, together with the authorization codes, refresh tokens and consents it issues.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "Nobody recorded how any of the three stores is protected at rest.",
+        "technology": "database",
+        "trust_zone": "boundary:cloud-account",
+        "data_classification": "confidential",
+        "encryption_at_rest": {
+          "state": "unknown",
+          "detail": ""
+        }
+      },
+      {
+        "id": "store:points-ledger",
+        "name": "points ledger",
+        "description": "Holds every member's points balance and points transaction records.",
+        "assets": [
+          "business-critical-data",
+          "financial"
+        ],
+        "source_excerpt": "The rewards API reads and writes the points ledger, which holds every member's balance and every points transaction.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "Nobody recorded how any of the three stores is protected at rest.",
+        "technology": "database",
+        "trust_zone": "boundary:cloud-account",
+        "data_classification": "confidential",
+        "encryption_at_rest": {
+          "state": "unknown",
+          "detail": ""
+        }
+      },
+      {
+        "id": "store:api-log-store",
+        "name": "API log store",
+        "description": "Stores every request received by rewards API, including headers.",
+        "assets": [
+          "business-critical-data",
+          "credentials"
+        ],
+        "source_excerpt": "The rewards API also writes every request it receives, headers included, to the API log store.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "Nobody recorded how any of the three stores is protected at rest.",
+        "technology": "log storage",
+        "trust_zone": "boundary:cloud-account",
+        "data_classification": "confidential",
+        "encryption_at_rest": {
+          "state": "unknown",
+          "detail": ""
+        }
+      }
+    ],
+    "data_flows": [
+      {
+        "id": "flow:entity:member>process:mobile-app>use-app",
+        "name": "use app",
+        "description": "",
+        "assets": [],
+        "source_excerpt": "Members use our mobile app.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "source": "entity:member",
+        "destination": "process:mobile-app",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "data_description": "User interactions, settings, and sign-in commands.",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "operations": "unknown"
+      },
+      {
+        "id": "flow:process:mobile-app>process:authorization-server>sign-in",
+        "name": "sign in",
+        "description": "",
+        "assets": [
+          "credentials"
+        ],
+        "source_excerpt": "The app signs a member in through our authorization server with the authorization code flow",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "source": "process:mobile-app",
+        "destination": "process:authorization-server",
+        "protocol": "https",
+        "authentication": {
+          "state": "stated",
+          "detail": "authorization code flow"
+        },
+        "data_description": "Authorization code requests, refresh tokens, and access tokens.",
+        "encryption_in_transit": {
+          "state": "stated",
+          "detail": "HTTPS"
+        },
+        "operations": "unknown"
+      },
+      {
+        "id": "flow:process:mobile-app>process:rewards-api>call-rewards-api",
+        "name": "call rewards API",
+        "description": "",
+        "assets": [
+          "credentials"
+        ],
+        "source_excerpt": "and then calls the rewards API with the access token it gets back.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "source": "process:mobile-app",
+        "destination": "process:rewards-api",
+        "protocol": "https",
+        "authentication": {
+          "state": "stated",
+          "detail": "access token bearer"
+        },
+        "data_description": "API calls with access token to check points or redeem for gift cards.",
+        "encryption_in_transit": {
+          "state": "stated",
+          "detail": "HTTPS"
+        },
+        "operations": "unknown"
+      },
+      {
+        "id": "flow:entity:member>process:authorization-server>sign-in-browser",
+        "name": "sign in browser",
+        "description": "",
+        "assets": [
+          "credentials"
+        ],
+        "source_excerpt": "A member who connects a partner app signs in on the authorization server's sign-in page in their browser and approves a consent screen",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "source": "entity:member",
+        "destination": "process:authorization-server",
+        "protocol": "https",
+        "authentication": {
+          "state": "stated",
+          "detail": "credentials and session cookie"
+        },
+        "data_description": "Member sign-in and approval of scopes on consent screen.",
+        "encryption_in_transit": {
+          "state": "stated",
+          "detail": "HTTPS"
+        },
+        "operations": "unknown"
+      },
+      {
+        "id": "flow:entity:partner-app>process:authorization-server>token-requests",
+        "name": "token requests",
+        "description": "",
+        "assets": [
+          "credentials",
+          "secrets"
+        ],
+        "source_excerpt": "The partner app sends that secret in the body of its token requests.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "source": "entity:partner-app",
+        "destination": "process:authorization-server",
+        "protocol": "https",
+        "authentication": {
+          "state": "stated",
+          "detail": "client ID and client secret in request body"
+        },
+        "data_description": "Token requests exchanging authorization codes for tokens.",
+        "encryption_in_transit": {
+          "state": "stated",
+          "detail": "HTTPS"
+        },
+        "operations": "unknown"
+      },
+      {
+        "id": "flow:process:authorization-server>store:identity-database>read-write-identity-data",
+        "name": "read write identity data",
+        "description": "",
+        "assets": [
+          "credentials",
+          "pii"
+        ],
+        "source_excerpt": "The authorization server keeps member accounts, email addresses and password hashes in the identity database, together with the authorization codes, refresh tokens and consents it issues.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "source": "process:authorization-server",
+        "destination": "store:identity-database",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "data_description": "Member accounts, email addresses, password hashes, authorization codes, refresh tokens, and consents.",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "operations": "read-write"
+      },
+      {
+        "id": "flow:process:rewards-api>store:points-ledger>read-write-points",
+        "name": "read write points",
+        "description": "",
+        "assets": [
+          "business-critical-data",
+          "financial"
+        ],
+        "source_excerpt": "The rewards API reads and writes the points ledger, which holds every member's balance and every points transaction.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "source": "process:rewards-api",
+        "destination": "store:points-ledger",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "data_description": "Member balances and points transactions.",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "operations": "read-write"
+      },
+      {
+        "id": "flow:process:rewards-api>store:api-log-store>write-api-logs",
+        "name": "write API logs",
+        "description": "",
+        "assets": [
+          "business-critical-data",
+          "credentials"
+        ],
+        "source_excerpt": "The rewards API also writes every request it receives, headers included, to the API log store.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "source": "process:rewards-api",
+        "destination": "store:api-log-store",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "data_description": "Every request received by the rewards API, including headers.",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:process:support-console>store:identity-database>mark-account-closed",
+        "name": "mark account closed",
+        "description": "",
+        "assets": [
+          "pii"
+        ],
+        "source_excerpt": "Closing an account marks it closed in the identity database.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "source": "process:support-console",
+        "destination": "store:identity-database",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "data_description": "Marks member account closed in database.",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "operations": "write"
+      }
+    ],
+    "trust_boundaries": [
+      {
+        "id": "boundary:cloud-account",
+        "name": "cloud account",
+        "description": "Our own cloud account hosting the authorization server, rewards API, support console, and data stores.",
+        "assets": [],
+        "source_excerpt": "Everything below runs in our own cloud account, apart from the members' phones and the partner apps.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "kind": "network"
+      },
+      {
+        "id": "boundary:members-phone",
+        "name": "members phone",
+        "description": "Member mobile devices outside of company cloud account.",
+        "assets": [],
+        "source_excerpt": "apart from the members' phones and the partner apps.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "kind": "tenant"
+      },
+      {
+        "id": "boundary:partner-server",
+        "name": "partner server",
+        "description": "External servers run by partner companies.",
+        "assets": [],
+        "source_excerpt": "Partner apps are web applications that other companies run on their own servers",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "kind": "tenant"
+      }
+    ],
+    "assumptions": [
+      {
+        "assumption": "The authorization server is internet-facing.",
+        "element_id": "process:authorization-server",
+        "attribute": "exposure",
+        "basis": "Mobile app, browsers, and partner apps connect directly to it over HTTPS."
+      },
+      {
+        "assumption": "The rewards API is internet-facing.",
+        "element_id": "process:rewards-api",
+        "attribute": "exposure",
+        "basis": "Called by mobile app over HTTPS and shares a public hostname with support console."
+      },
+      {
+        "assumption": "The support console is internet-facing.",
+        "element_id": "process:support-console",
+        "attribute": "exposure",
+        "basis": "Described as served on the same public hostname as the rewards API."
+      },
+      {
+        "assumption": "The mobile app process exposure is internal to the phone.",
+        "element_id": "process:mobile-app",
+        "attribute": "exposure",
+        "basis": "Runs on member phone device and does not serve as an internet-facing listening daemon."
+      },
+      {
+        "assumption": "The identity database classification is confidential.",
+        "element_id": "store:identity-database",
+        "attribute": "data_classification",
+        "basis": "Contains email addresses, password hashes, and tokens whose disclosure harms users."
+      },
+      {
+        "assumption": "The points ledger classification is confidential.",
+        "element_id": "store:points-ledger",
+        "attribute": "data_classification",
+        "basis": "Holds member balances and transactions used for gift card redemptions."
+      },
+      {
+        "assumption": "The API log store classification is confidential.",
+        "element_id": "store:api-log-store",
+        "attribute": "data_classification",
+        "basis": "Stores every request including headers which carry bearer access tokens."
+      }
+    ],
+    "capabilities": [],
+    "excerpt_repairs": []
+  },
+  "issues": [],
+  "repair": null
+}
