@@ -187,9 +187,9 @@ def _loaded(page) -> None:
     page.wait_for_load_state("networkidle")
 
 
-#: Each state of an administration page that a case checks: its path and the
-#: step that leads to it.
-STATES: dict[str, tuple[str, Callable[[Page], None]]] = {
+#: Each state of the Settings page that a case checks: its path and the step
+#: that leads to it.
+SETTINGS_STATES: dict[str, tuple[str, Callable[[Page], None]]] = {
     "settings": ("/settings", _settings),
     "settings, panels open, unsaved rows": (
         "/settings",
@@ -199,6 +199,9 @@ STATES: dict[str, tuple[str, Callable[[Page], None]]] = {
     "settings, refused row": ("/settings", _settings_refused_row),
     "settings, save confirmation": ("/settings", _settings_confirmation),
     "settings, test connection result": ("/settings", _settings_access_result),
+}
+#: Each state of each other administration page that a case checks.
+STATES: dict[str, tuple[str, Callable[[Page], None]]] = {
     "accounts": ("/accounts", _accounts),
     "accounts, teams tab": ("/accounts?tab=teams", _teams),
     "accounts, add a member dialog": ("/accounts?tab=teams", _members_dialog),
@@ -226,22 +229,37 @@ def test_the_axe_file_is_the_pinned_release():
     assert script.startswith(f"/*! axe v{AXE_VERSION}\n".encode())
 
 
+@pytest.mark.settings_page
 def test_the_states_reach_each_page_of_the_settings_menu():
     """Each entry of the Settings menu opens a page that a state checks."""
     menu = {path.split("#")[0] for _, entries in ADMIN_MENU for _, path in entries}
-    checked = {path.split("?")[0] for path, _ in STATES.values()}
+    states = (SETTINGS_STATES | STATES).values()
+    checked = {path.split("?")[0] for path, _ in states}
     assert menu <= checked
+
+
+@pytest.mark.settings_page
+@pytest.mark.parametrize("state", SETTINGS_STATES)
+def test_the_settings_page_has_no_wcag_22_aa_violation(browser, tmp_path, state):  # noqa: F811
+    """axe-core finds no violation of a WCAG 2.2 AA rule in ``state``, in
+    each theme, at each width."""
+    _assert_no_state_violation(browser, tmp_path, *SETTINGS_STATES[state])
 
 
 @pytest.mark.parametrize("state", STATES)
 def test_an_administration_page_has_no_wcag_22_aa_violation(browser, tmp_path, state):  # noqa: F811
     """axe-core finds no violation of a WCAG 2.2 AA rule in ``state``, in
     each theme, at each width."""
+    _assert_no_state_violation(browser, tmp_path, *STATES[state])
+
+
+def _assert_no_state_violation(
+    chromium, tmp_path, path: str, step: Callable[[Page], None]
+) -> None:
     from tests.test_settings_env import hand_written, settings_app
 
-    path, step = STATES[state]
     app, _ = settings_app(tmp_path, hand_written())
-    _assert_no_violation(browser, app, path, step)
+    _assert_no_violation(chromium, app, path, step)
 
 
 def _folded(page) -> None:
@@ -250,6 +268,7 @@ def _folded(page) -> None:
     page.wait_for_selector(".workspace.sidebar-collapsed")
 
 
+@pytest.mark.settings_page
 @pytest.mark.parametrize("step", [_settings, _folded])
 def test_the_sidebar_logo_has_no_wcag_22_aa_violation(browser, tmp_path, step):  # noqa: F811
     """A page with a logo in the sidebar, open and folded (#2725)."""

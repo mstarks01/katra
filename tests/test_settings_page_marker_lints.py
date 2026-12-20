@@ -1,8 +1,9 @@
 """Each browser test that opens the Settings page carries ``settings_page``.
 
-Before a push that changes the Settings page, an agent runs
-``pytest tests/test_browser.py -m settings_page``. So the marker sits on each
-test of ``tests/test_browser.py`` that opens the page, and on no other test.
+Before a push that changes the Settings page, an agent runs the marked tests
+of each module in :data:`BROWSER_MODULES` with ``-m settings_page``. So the
+marker sits on each test of those modules that opens the page, and on no other
+test.
 
 A test opens the page when a string in it holds the path ``/settings``. The
 string can sit in the test, its decorators, or a module-level function,
@@ -27,6 +28,8 @@ from tests.source_tree import REPO_ROOT, parse
 pytestmark = pytest.mark.lint
 
 MARKER = "pytest.mark.settings_page"
+#: Each module of tests that opens pages of the web app in a browser.
+BROWSER_MODULES = ("test_browser.py", "test_accessibility.py")
 BROWSER_TESTS = REPO_ROOT / "tests" / "test_browser.py"
 
 #: The path of the Settings page, alone or with a fragment, a query or a
@@ -109,8 +112,9 @@ def marked(module: ast.Module) -> set[str]:
     }
 
 
-def test_the_marker_sits_on_each_test_that_opens_the_settings_page():
-    module = parse(BROWSER_TESTS)
+@pytest.mark.parametrize("name", BROWSER_MODULES)
+def test_the_marker_sits_on_each_test_that_opens_the_settings_page(name):
+    module = parse(REPO_ROOT / "tests" / name)
     opens, carries = opens_the_settings_page(module), marked(module)
     assert not opens - carries, f"open /settings with no marker: {opens - carries}"
     assert not carries - opens, f"carry the marker, never open: {carries - opens}"

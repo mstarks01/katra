@@ -66,14 +66,13 @@ uv run --group browser pytest tests/test_browser.py
 Without them the browser tests skip. CI sets `REQUIRE_BROWSER=1`, so there a
 missing browser fails the suite instead.
 
-Each test of `tests/test_browser.py` that opens the Settings page carries the
-`settings_page` marker, and a lint keeps the marker on exactly those tests.
-`tests/test_accessibility.py` also opens the Settings page. Before you push a
-change to the Settings page, run the marked tests and the accessibility tests:
+Each test of `tests/test_browser.py` and `tests/test_accessibility.py` that
+opens the Settings page carries the `settings_page` marker, and a lint keeps
+the marker on exactly those tests. Before you push a change to the Settings
+page, run the marked tests:
 
 ```bash
-REQUIRE_BROWSER=1 uv run --group browser pytest tests/test_browser.py -m settings_page
-REQUIRE_BROWSER=1 uv run --group browser pytest tests/test_accessibility.py
+REQUIRE_BROWSER=1 uv run --group browser pytest tests/test_browser.py tests/test_accessibility.py -m settings_page
 ```
 
 `--with-deps` installs Chromium's system libraries and needs root. On a server
