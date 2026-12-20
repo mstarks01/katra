@@ -165,7 +165,7 @@ def change_line(change: FindingChange) -> str:
 #: Each kind of a failed model call or answer also takes ``{during}``, the
 #: work of the step that failed or nothing, ``{vendor}``, the vendor's display
 #: name, ``{model}``, ``{host}`` and ``{at}``, the saved location after
-#: " at " or nothing. ``critic_unreconciled`` and
+#: " at the location " or nothing. ``critic_unreconciled`` and
 #: ``critic_batch_limit`` also take ``{framework}``, the framework's display
 #: name, and ``critic_batch_limit`` takes ``{draft_count}``.
 FAILURE_WORDS: Mapping[JobFailureKind, str] = MappingProxyType(
@@ -286,7 +286,9 @@ def failure_line(failure: JobFailure, brand: str, work: str | None) -> str:
             "vendor": VENDORS[place.vendor].display_name,
             "model": place.model,
             "host": place.host,
-            "at": "" if place.location is None else f" at {place.location}",
+            "at": (
+                "" if place.location is None else f" at the location {place.location}"
+            ),
         }
     if failure.framework is not None:
         names["framework"] = FRAMEWORK_NAMES[failure.framework]

@@ -371,10 +371,10 @@ def test_the_model_not_served_line_names_the_saved_location():
     )
 
     assert line == (
-        "Vertex AI does not serve the model gemini-2.5-flash at us during the"
-        " mapping of the system. Ask the administrator to check the model of"
-        " this tier and the saved settings of Vertex AI on the Settings page,"
-        " then to test the connection."
+        "Vertex AI does not serve the model gemini-2.5-flash at the location us"
+        " during the mapping of the system. Ask the administrator to check the"
+        " model of this tier and the saved settings of Vertex AI on the Settings"
+        " page, then to test the connection."
     )
 
 
