@@ -61,7 +61,7 @@ from __future__ import annotations
 import json
 from collections import defaultdict
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Literal, NamedTuple, Self, get_args
 
@@ -1170,6 +1170,11 @@ class Qualifier(BaseModel):
     value: str = Field(min_length=1, max_length=CONTROL_VALUE_MAX_CHARS)
 
 
+def _is_none(value: object) -> bool:
+    """Whether a field holds ``None``, which its dump then leaves out."""
+    return value is None
+
+
 class SupportSpan(BaseModel):
     """Where a source says what an assertion says it says.
 
@@ -1196,7 +1201,9 @@ class SupportSpan(BaseModel):
     #: The section of a job in sections that holds the quote exactly once,
     #: where the resolver located it there (ADR 0174), or ``None``. The gate
     #: then asks whether the quote names where it sits in that section.
-    section: SpanSection | None = None
+    #: Left out of a dump where it is ``None``, so a span of a job of one
+    #: call serializes as it did before, and so does the catalog digest.
+    section: SpanSection | None = Field(default=None, exclude_if=_is_none)
 
     @model_validator(mode="after")
     def _inside_its_section(self) -> Self:
@@ -1491,10 +1498,12 @@ class CatalogIssue(BaseModel):
     #: How many rows one issue of a job in sections is about (ADR 0174): the
     #: ``rows`` proposed rows from ``row`` on, for ``call-over-cap``, and the
     #: built rows that ``catalog-cut`` cut. ``None`` for one row.
-    rows: int | None = Field(default=None, ge=1)
+    rows: int | None = Field(default=None, ge=1, exclude_if=_is_none)
     #: The identities of the first rows that ``catalog-cut`` cut, at most
     #: :data:`MAX_CUT_SHOWN`, so the report stays small.
-    cut: list[str] | None = Field(default=None, max_length=MAX_CUT_SHOWN)
+    cut: list[str] | None = Field(
+        default=None, max_length=MAX_CUT_SHOWN, exclude_if=_is_none
+    )
 
 
 class Quarantined(BaseModel):
@@ -1606,7 +1615,9 @@ class AssertionRecord(BaseModel):
         **The one reader of "which proposed row did this record lose".** It
         reads :meth:`refusals`, so a refusal of the whole catalog loses every
         row, and a built row the gate removed loses each proposed row that
-        built it. A reader that keys a proposed row's fate on
+        built it. A ``catalog-cut`` of a job in sections names at most
+        :data:`MAX_CUT_SHOWN` identities, so a cut row past those has no index
+        here. Only the replay reads this map, and it resolves one call. A reader that keys a proposed row's fate on
         :attr:`CatalogIssue.row` sees neither, because neither carries a row.
         """
         catalog, issues, identities = _resolve(
@@ -1618,6 +1629,7 @@ class AssertionRecord(BaseModel):
             sources,
             proposed=len(proposal.assertions),
             issues=issues,
+            sections=_sections_of(calls),
         )
         rows_of: dict[str, list[int]] = defaultdict(list)
         for index, identity in identities.items():
@@ -1645,6 +1657,7 @@ class AssertionRecord(BaseModel):
         proposed: int,
         issues: Sequence[CatalogIssue] = (),
         quarantined: Sequence[Quarantined] = (),
+        sections: Collection[tuple[str, int, int]] = (),
     ) -> AssertionRecord:
         """One record over a catalog something else built, with the gate run on it.
 
@@ -1660,7 +1673,9 @@ class AssertionRecord(BaseModel):
         ``issues`` is what its builder already refused, kept in front of what
         the gate says now, so a reader sees a row lost in construction apart
         from a fault in what was built. ``quarantined`` is what an earlier gate
-        removed, carried the same way.
+        removed, carried the same way. ``sections`` is each section of the
+        job's plan, by label and offsets, which a span that names a section
+        must name.
 
         **A refusal quarantines, it does not only report.** The catalog on the
         record is what every consumer reads, so a row the gate refuses leaves
@@ -1679,7 +1694,9 @@ class AssertionRecord(BaseModel):
         found: list[CatalogIssue] = []
         removed = list(quarantined)
         admitted = catalog
-        while refusals := catalog_issues(admitted, model=model, sources=sources):
+        while refusals := catalog_issues(
+            admitted, model=model, sources=sources, sections=sections
+        ):
             found.extend(refusals)
             admitted, dropped = quarantine(admitted, refusals)
             removed.extend(dropped)
@@ -1964,7 +1981,9 @@ def support_span(quote: str, source_label: str, source_text: str) -> SupportSpan
     return spans[0] if spans else None
 
 
-def spans_for(quote: str, prepared: SpanSource) -> tuple[SupportSpan, ...]:
+def spans_for(
+    quote: str, prepared: SpanSource, section: SpanSection | None = None
+) -> tuple[SupportSpan, ...]:
     """Every span ``quote`` occupies, one per fragment, or empty when absent.
 
     Each span carries its own fragment, paired with its offsets by the one
@@ -1976,19 +1995,25 @@ def spans_for(quote: str, prepared: SpanSource) -> tuple[SupportSpan, ...]:
     Refused rather than cut: a truncated quote beside the offsets of the whole
     one is a span that does not hold what it says it holds, and a citation is
     bounded but never rewritten — the rule a **Source**'s label already follows.
+
+    Where ``prepared`` folds one ``section`` of its Source, the offsets are
+    the section's, and each span gives them in the Source and names the
+    section (ADR 0174).
     """
     if len(quote) > EXCERPT_MAX_CHARS:
         return ()
     located = locate_quote(quote, prepared.indexed)
     if located is None:
         return ()
+    shift = 0 if section is None else section.start
     return tuple(
         SupportSpan(
             source_label=prepared.label,
             digest=prepared.digest,
-            start=span.start,
-            end=span.end,
+            start=shift + span.start,
+            end=shift + span.end,
             quote=fragment,
+            section=section,
         )
         for fragment, span in zip(fragments(quote), located, strict=True)
     )
@@ -2553,11 +2578,14 @@ def catalog_issues(
     *,
     model: SystemModel,
     sources: Mapping[str, str],
+    sections: Collection[tuple[str, int, int]],
 ) -> list[CatalogIssue]:
     """Every way this catalog is malformed; an empty result means it is ready.
 
     ``model`` is the model each graph binding must resolve in. ``sources`` is
-    the text each span must name. **A check that cannot be made is never a
+    the text each span must name. ``sections`` gives the label and the
+    offsets of each section of the job's plan, and a span that names another
+    section is refused. **A check that cannot be made is never a
     check that passed**: with no sources, the span checks do not run, and
     :func:`_span_issues` says so.
 
@@ -2591,7 +2619,7 @@ def catalog_issues(
 
     issues = _subject_issues(catalog, model)
     by_id = {subject.id: subject for subject in catalog.subjects}
-    checked = _checked(sources)
+    checked = _checked(sources, sections)
 
     # One identity per row, computed once. Four checks below read them, and
     # recomputing per check is how two of them would come to disagree.
@@ -2787,16 +2815,36 @@ class _Checked:
     text: str
     digest: str
     haystack: str
+    #: The offsets of each section of the job's plan in this source.
+    sections: frozenset[tuple[int, int]] = frozenset()
+    #: Each section folded once in one pass of the gate, by its offsets.
+    folded: dict[tuple[int, int], str] = field(default_factory=dict)
+
+    def section_haystack(self, start: int, end: int) -> str:
+        """The folded text of the section ``start`` to ``end``, folded once
+        for every span of the pass that names it."""
+        held = self.folded.get((start, end))
+        if held is None:
+            held = self.folded[(start, end)] = normalize(self.text[start:end])
+        return held
 
 
-def _checked(sources: Mapping[str, str]) -> Mapping[str, _Checked]:
-    """Every source folded once for the span checks, keyed by label.
+def _checked(
+    sources: Mapping[str, str], sections: Collection[tuple[str, int, int]]
+) -> Mapping[str, _Checked]:
+    """Every source folded once for the span checks, keyed by label, with the
+    offsets of each section of the job's plan in it.
 
     Named for what it returns rather than for a check, as :func:`_prepare` is:
     it verifies nothing, and the gate is what reads it.
     """
     return {
-        label: _Checked(text, text_digest(text), normalize(text))
+        label: _Checked(
+            text,
+            text_digest(text),
+            normalize(text),
+            frozenset((start, end) for held, start, end in sections if held == label),
+        )
         for label, text in sources.items()
     }
 
@@ -2864,10 +2912,21 @@ def _span_issues(
                 )
             )
             continue
+        section = span.section
+        if section is not None and (section.start, section.end) not in source.sections:
+            issues.append(
+                CatalogIssue(
+                    code="unverifiable-span",
+                    message=f"offsets {section.start}-{section.end} of"
+                    f" {span.source_label!r} name no section of this job",
+                    assertion=identity,
+                )
+            )
+            continue
         haystack = (
             source.haystack
-            if span.section is None
-            else normalize(source.text[span.section.start : span.section.end])
+            if section is None
+            else source.section_haystack(section.start, section.end)
         )
         if ambiguous_quote(span.quote, haystack):
             issues.append(
@@ -3132,7 +3191,7 @@ def _resolve(
     prepared = _prepare(
         {label: text for label, text in sources.items() if label != ANSWERS_LABEL}
     )
-    checked = _checked(sources)
+    checked = _checked(sources, _sections_of(calls))
     element_ids = [element.id for element in model.elements()]
     labels = {element.id: element.name for element in model.elements()}
 
@@ -3198,6 +3257,15 @@ def _resolve(
     # table naming something no row is about says the catalog holds a fact it
     # does not.
     return _catalog(entries, subjects), issues, identities
+
+
+def _sections_of(calls: Sequence[AssertCall] | None) -> list[tuple[str, int, int]]:
+    """The label and the offsets of the section of each call that has one."""
+    return [
+        (call.label, call.start, call.end)
+        for call in calls or ()
+        if call.label is not None
+    ]
 
 
 def _call_of_rows(calls: Sequence[AssertCall], rows: int) -> list[int]:
@@ -3337,23 +3405,14 @@ class _Located:
             if (
                 held is not None
                 and canonical(quote.source_label, self.prepared) == label
+                and voice.indexed is not None
+                and voice.locate(quote.quote)
             ):
-                located = voice.locate(quote.quote)
-                if located is not None:
-                    section = SpanSection(start=voice.start, end=voice.end)
-                    return tuple(
-                        SupportSpan(
-                            source_label=label,
-                            digest=held.digest,
-                            start=span.start,
-                            end=span.end,
-                            quote=fragment,
-                            section=section,
-                        )
-                        for fragment, span in zip(
-                            fragments(quote.quote), located, strict=True
-                        )
-                    )
+                return spans_for(
+                    quote.quote,
+                    SpanSource(label, held.digest, voice.indexed),
+                    SpanSection(start=voice.start, end=voice.end),
+                )
         return _spans(quote, self.prepared)
 
 

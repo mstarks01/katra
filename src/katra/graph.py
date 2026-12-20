@@ -284,7 +284,7 @@ from katra.sampling import (
     SamplingResolver,
     TierSampling,
 )
-from katra.sections import MAX_SECTION_REASKS, SectionVoice, Turns
+from katra.sections import MAX_SECTION_REASKS, SectionVoice, Turns, plan_sections
 from katra.skills import (
     compose_domain_skills,
     compose_lane_skills,
@@ -2183,6 +2183,7 @@ def _resolve_assertions(state: SessionState, model: SystemModel) -> AssertionRec
                 *unplaced,
             ],
             quarantined=record.quarantined,
+            sections=plan_sections(state.get(STATE_EXTRACT_PLAN)),
         )
     state.put(STATE_ASSERTION_CATALOG, record.model_dump(mode="json"))
     return record

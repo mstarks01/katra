@@ -258,7 +258,13 @@ from katra.vendors import ServedTrust, vendor_for_route
 # ``citation``, and a job can fail as ``join_roster_limit``,
 # ``join_flow_limit``, ``join_input_limit`` or ``merge_answer_invalid``
 # (ADR 0174). A stored 4.5 job record gets 409 ``UnreadableSchema``.
-SCHEMA_VERSION = "4.6"
+#
+# Version 4.7: a support span of a job in sections can name its ``section``,
+# a catalog issue can count its ``rows`` and name the identities it ``cut``,
+# each left out where it is not set, and an assertion issue can be
+# ``call-over-cap``, ``superseded-by-speaker`` or ``catalog-cut`` (ADR 0174).
+# A stored 4.6 job record gets 409 ``UnreadableSchema``.
+SCHEMA_VERSION = "4.7"
 
 # The envelope's disclaimer, which is about the *service* rather than about any
 # one framework. It does not say "threat model": that is false of a report

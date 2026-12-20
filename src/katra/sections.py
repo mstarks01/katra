@@ -86,6 +86,7 @@ __all__ = [
     "extract_calls",
     "extract_phases",
     "extract_plan",
+    "plan_sections",
     "plan_state",
     "reserved_assert_calls",
     "reserved_calls",
@@ -209,6 +210,14 @@ def assert_section_calls(plan: Mapping[str, Any] | None) -> list[dict[str, Any]]
         else []
     )
     return [*drawn, *plan["texts"]]
+
+
+def plan_sections(plan: Mapping[str, Any] | None) -> list[tuple[str, int, int]]:
+    """The label and the offsets of each section of ``plan``, which a span
+    that names a section must name (:func:`~katra.assertions.catalog_issues`)."""
+    if plan is None:
+        return []
+    return [(text["label"], text["start"], text["end"]) for text in plan["texts"]]
 
 
 def reserved_assert_calls(plan: Mapping[str, Any] | None) -> int:

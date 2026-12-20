@@ -127,7 +127,11 @@ rows, the whole proposal is refused. In a job in sections:
   (`SectionVoice.locate`, the locator that the merge reads too). Where the
   section holds the quote exactly once, that span stands, and it names its
   section (`SupportSpan.section`), so the gate asks whether the quote is
-  unique in that section. Code searches the whole Source only where the
+  unique in that section. The gate folds each section once in one pass, and
+  refuses a span whose section is no section of the job's plan. A span with
+  no section, and an issue with no count, serialize as before, so the catalog
+  of a job of one call keeps its digest. Report schema 4.7 holds the new
+  fields and codes. Code searches the whole Source only where the
   section does not hold the quote.
 - Code resolves each row first. Then, where one speaker of one transcript
   states a row in a later call on the same place (`place_identity`: subject,
@@ -146,7 +150,11 @@ rows, the whole proposal is refused. In a job in sections:
 - Code does not decide that one value refines another: both rows stand, and
   the record holds the disagreement.
 - Code merges the rows of one identity in one pass, and cuts the spans to
-  `MAX_SPANS` while it collects them.
+  `MAX_SPANS` while it collects them. The rule does not depend on the order
+  of the rows (#961): the fields come from the row that ranks first, and its
+  spans come first. On the one-call path too, an identity of three rows or
+  more can now hold its spans in another order than before, and `MAX_SPANS`
+  can keep other spans. An identity of two rows keeps its order.
 - After that merge, the catalog keeps at most `MAX_JOB_ASSERTIONS` (2,000)
   extracted rows and `MAX_SUBJECTS` subjects. The rows that code wrote come
   first, then the rows of the calls in the order of the units. Code cuts each
