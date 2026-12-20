@@ -17,6 +17,7 @@ from dataclasses import fields, replace
 
 import pytest
 
+from evals.harness.bundle import stored_model
 from katra.frameworks import (
     PACKAGES,
     PRECONDITION_RESULTS,
@@ -30,7 +31,6 @@ from katra.frameworks import (
     validate_package,
 )
 from katra.markdown_loader import MarkdownLoader, MarkdownNotFoundError
-from katra.system_model import stored_model
 from tests.factories import (
     PROJECT_ROOT,
     package_answering,
@@ -183,7 +183,7 @@ def _undecidable_models():
     interfaces are unsaid and whose flows state non-web protocols."""
 
     models = [
-        (case.name, stored_model((case / "model.json").read_text()))
+        (case.name, stored_model(case / "model.json"))
         for case in sorted((PROJECT_ROOT / "evals" / "corpus").iterdir())
     ]
     silent = valid_model()

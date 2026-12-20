@@ -1164,6 +1164,7 @@ def parse_and_validate(
     diagrams: Mapping[str, DiagramReading] = MappingProxyType({}),
     *,
     archived: bool = False,
+    answer: bool = False,
 ) -> tuple[SystemModel | None, list[ValidationIssue]]:
     """Parse raw extraction output and run the validity gate.
 
@@ -1193,6 +1194,11 @@ def parse_and_validate(
     runs under :data:`~katra.system_model.LIVE_CONTEXT`, and a control written
     as a string is a ``schema`` issue that goes to repair.
 
+    ``answer`` says that ``data`` is a model's answer, which fills the schema
+    of three quote fields. An answer element that holds ``citations`` is then
+    a ``schema`` issue. Otherwise, as for a stored file or the overlaid
+    repair, an element in either shape reads.
+
     ``sources`` maps each of the job's source labels to that source's text. The
     keys are what a citation's ``label`` must name; the values are what its
     ``excerpt`` must be found in. Empty — the default — runs neither
@@ -1212,7 +1218,8 @@ def parse_and_validate(
     # fields, and the System Model holds it as ``citations``.
     try:
         model = SystemModel.model_validate(
-            cited_model(data), context=None if archived else LIVE_CONTEXT
+            cited_model(data, answer=answer),
+            context=None if archived else LIVE_CONTEXT,
         )
     except ValidationError as exc:
         issues = [

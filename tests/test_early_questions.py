@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import pytest
 
+from evals.harness.bundle import stored_model
 from katra.analysis import held_text
 from katra.answer_forms import YES_NO, answer_choices, answer_form
 from katra.answer_sets import NO_ANSWERS, AnswerSet, SentAnswers
@@ -37,7 +38,6 @@ from katra.system_model import (
     all_attribute_names,
     attribute_names,
     control_from_text,
-    stored_model,
 )
 from tests.factories import WEB_OWNER, valid_model
 from tests.source_tree import REPO_ROOT
@@ -278,7 +278,7 @@ def test_an_idle_lane_leads_no_early_question(level):
     options = {"level": level}
     led = 0
     for path in CORPUS_MODELS:
-        model = stored_model(path.read_text())
+        model = stored_model(path)
         idle = {
             lane for lane in package.lanes if package.record.idle(model, options, lane)
         }
@@ -688,7 +688,7 @@ class TestTheFrameworkGates:
 
     def test_a_framework_whose_precondition_is_total_asks_no_gate_question(self):
         for case in sorted((REPO_ROOT / "evals/corpus").iterdir()):
-            model = stored_model((case / "model.json").read_text())
+            model = stored_model(case / "model.json")
             asked = early_questions(model, {"stride": {}}, None)
             assert not any(q.gates for q in asked), case.name
 

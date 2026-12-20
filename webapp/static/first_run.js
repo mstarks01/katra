@@ -645,7 +645,7 @@
     if (use) parts.push(use);
     const effect = effectOf(q);
     if (effect) parts.push(effect);
-    // Only an early question carries excerpts; the other kinds hold none.
+    // A link question holds no excerpts.
     for (const excerpt of q.excerpts || []) {
       parts.push(`Your description of this part, for reference: “${excerpt}”`);
     }

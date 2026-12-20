@@ -5,11 +5,12 @@ import json
 import sys
 from pathlib import Path
 
+from evals.harness.bundle import stored_model
 from katra.answer_sets import AnswerSet
 from katra.answer_state import question_set
 from katra.field_capabilities import with_field_capabilities
 from katra.frameworks import PACKAGES
-from katra.system_model import CapabilityStatement, SystemModel
+from katra.system_model import CapabilityStatement
 
 D = Path("evals/experiments/QA-2026-10-14-01")
 
@@ -21,6 +22,7 @@ def page(model, level):
         {"asvs": {"level": level}},
         [],
         waiting=True,
+        asks=True,
         answered=AnswerSet(),
         final=False,
         shown=[],
@@ -57,9 +59,7 @@ runs = json.loads((D / "case-runs-v2.json").read_text())["results"]
 out: dict[str, dict] = {}
 for run in runs:
     case = run["case"]
-    model = SystemModel.model_validate_json(
-        Path("evals/corpus", case, "model.json").read_text()
-    )
+    model = stored_model(Path("evals/corpus", case, "model.json"))
     label = next(
         (c.label for e in model.elements() for c in e.citations if c.label), "Source"
     )

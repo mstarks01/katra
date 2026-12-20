@@ -21,6 +21,7 @@ from katra.system_model import (
     DataFlow,
     ExternalEntity,
     control_from_text,
+    emitted_model,
 )
 from katra.validation import validate
 from tests.factories import valid_model
@@ -251,7 +252,7 @@ def test_every_row_names_a_capability_of_the_table_once():
 def test_the_gate_publishes_the_model_with_its_field_capabilities():
     """The statements are written after the gate, into the model the analysis
     reads, and never into what extraction emitted."""
-    payload = valid_model().model_dump(mode="json")
+    payload = emitted_model(valid_model().model_dump(mode="json"))
     ctx = FakeContext()
     event = graph.validate_extraction(
         ctx, KEYS, payload, source_texts={}, extraction_format=FULL_FORMAT

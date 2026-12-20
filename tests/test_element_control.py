@@ -22,6 +22,7 @@ from katra.system_model import (
     SystemModel,
     control_from_text,
     control_text,
+    emitted_model,
 )
 from katra.validation import parse_and_validate
 from tests.factories import valid_model
@@ -110,7 +111,7 @@ def test_the_gate_refuses_a_control_written_as_a_string():
 
 
 def test_the_extraction_gate_refuses_it_and_a_replay_reads_it():
-    data = valid_model().model_dump(mode="json")
+    data = emitted_model(valid_model().model_dump(mode="json"))
     data["data_flows"][0]["encryption_in_transit"] = "TLS 1.3"
     live, issues = parse_extraction(data, FULL_FORMAT, sources={}, diagrams={})
     assert live is None

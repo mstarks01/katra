@@ -20,6 +20,7 @@ from types import MappingProxyType
 import pytest
 from fastapi.testclient import TestClient
 
+from evals.harness.bundle import stored_model
 from katra import job_answers
 from katra.answer_bodies import BodyRefused, read_answers
 from katra.answer_sets import AnswerSet, SentAnswers
@@ -47,7 +48,7 @@ from katra.question_kinds import QUESTION_KINDS
 from katra.rate_limit import LIMITS
 from katra.selection import SelectionError, resolve_names
 from katra.sources import FORMATS
-from katra.system_model import ABSENT_WORD, ELEMENT_TYPE_NOUNS, stored_model
+from katra.system_model import ABSENT_WORD, ELEMENT_TYPE_NOUNS
 from tests import test_open_facts, test_questions, test_webapp
 from tests.factories import (
     WEB_OWNER,
@@ -3651,7 +3652,7 @@ def test_the_page_opens_the_list_with_the_questions_the_service_counts(case):
     from katra.answer_state import question_set
 
     path = PROJECT_ROOT / "evals/corpus" / case / "model.json"
-    model = stored_model(path.read_text())
+    model = stored_model(path)
     asked = question_set(
         model,
         None,

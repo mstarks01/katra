@@ -52,6 +52,8 @@ from katra.graph import STATE_INPUT_TEXT
 from katra.system_model import (
     DataFlow,
     SystemModel,
+    cited_model,
+    emitted_model,
     flow_id_version,
     make_flow_id,
     normalize_element_ids,
@@ -180,7 +182,7 @@ class TestEveryBlessedElementTakesOneFate:
         self, golden
     ):
         """#961 step 6: the reader removed the DMZ expectation; the model keeps the zone."""
-        raw = golden.model.model_dump(mode="json")
+        raw = emitted_model(golden.model.model_dump(mode="json"))
         zone = "boundary:storefront-dmz"
         assert zone in placeholder_zones(golden.model)
         raw["trust_boundaries"] = [
@@ -192,7 +194,7 @@ class TestEveryBlessedElementTakesOneFate:
         raw["assumptions"] = [
             a for a in raw["assumptions"] if a["element_id"] != "process:storefront-api"
         ]
-        model = SystemModel.model_validate(raw)
+        model = SystemModel.model_validate(cited_model(raw))
 
         row = fates(golden, model)[zone]
 
@@ -1259,7 +1261,7 @@ class TestTheBundleReadsBackWhatItWrote:
     def test_an_extraction_re_parses_to_the_model_the_sweep_scored(
         self, golden, tmp_path
     ):
-        raw = golden.model.model_dump(mode="json")
+        raw = emitted_model(golden.model.model_dump(mode="json"))
         sources = {source.label: source.text for source in golden.sources}
         model, issues = parse_and_validate(raw, normalize_ids=True, sources=sources)
         out = tmp_path / "sweep.json"
@@ -1279,9 +1281,9 @@ class TestTheBundleReadsBackWhatItWrote:
         assert read.repair is None
 
     def test_an_end_to_end_emission_reads_back_with_its_repair(self, golden, tmp_path):
-        broken = golden.model.model_dump(mode="json")
+        broken = emitted_model(golden.model.model_dump(mode="json"))
         broken["data_flows"][0]["destination"] = "process:does-not-exist"
-        repaired = golden.model.model_dump(mode="json")
+        repaired = emitted_model(golden.model.model_dump(mode="json"))
         out = tmp_path / "sweep.json"
         write_extractions(
             str(out),
@@ -1361,7 +1363,7 @@ class TestAFinishedCaseMustHaveItsFile:
         return case("01"), case("02")
 
     def extraction(self, golden):
-        raw = golden.model.model_dump(mode="json")
+        raw = emitted_model(golden.model.model_dump(mode="json"))
         return ExtractionResult(golden.id, None, (), raw=raw)
 
     def assertion(self, golden):
@@ -1598,7 +1600,7 @@ class TestTheArchivedEmissionsReplay:
                 },
             },
         )
-        raw = golden.model.model_dump(mode="json")
+        raw = emitted_model(golden.model.model_dump(mode="json"))
         write_extractions(
             str(path),
             "end-to-end",

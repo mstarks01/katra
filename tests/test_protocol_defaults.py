@@ -15,6 +15,7 @@ from katra.system_model import (
     ElementControl,
     control_from_text,
     control_text,
+    emitted_model,
 )
 from katra.validation import validate
 from tests.factories import valid_model
@@ -129,7 +130,7 @@ def test_the_gate_publishes_the_model_with_its_protocol_defaults():
     flow = emitted.get(FLOW)
     flow.protocol = "SFTP"
     flow.encryption_in_transit = ElementControl(state="unknown")
-    payload = emitted.model_dump(mode="json")
+    payload = emitted_model(emitted.model_dump(mode="json"))
     ctx = FakeContext()
     event = graph.validate_extraction(
         ctx, KEYS, payload, source_texts={}, extraction_format=FULL_FORMAT

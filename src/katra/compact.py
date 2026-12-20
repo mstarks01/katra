@@ -108,7 +108,6 @@ from katra.system_model import (
     DATA_CLASSIFICATION_FIELD,
     ELEMENT_GROUPS,
     ENDPOINT_PREFIXES,
-    QUOTE_FIELD_INFO,
     UNKNOWN,
     BoundaryKind,
     DataFlow,
@@ -127,6 +126,7 @@ from katra.system_model import (
     assets_field,
     assumption_attribute_names,
     follow_by_slug,
+    quote_field,
 )
 from katra.validation import ValidationIssue, parse_and_validate
 
@@ -264,9 +264,9 @@ class _CompactElement(BaseModel):
     name: str = Field(min_length=1, max_length=200)
     description: str = Field(default="", max_length=2000)
     assets: list[str] = assets_field()
-    source_excerpt: str = QUOTE_FIELD_INFO["source_excerpt"]
-    source_label: str = QUOTE_FIELD_INFO["source_label"]
-    source_speaker: str = QUOTE_FIELD_INFO["source_speaker"]
+    source_excerpt: str = quote_field("source_excerpt")
+    source_label: str = quote_field("source_label")
+    source_speaker: str = quote_field("source_speaker")
     notes: str = Field(default="", max_length=2000)
 
 
@@ -467,6 +467,7 @@ def parse_extraction(
         sources=sources,
         diagrams=diagrams,
         archived=archived,
+        answer=True,
     )
     return model, issues + gate_issues
 

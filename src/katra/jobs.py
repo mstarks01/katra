@@ -57,14 +57,7 @@ from typing import (
 )
 from uuid import uuid4
 
-from pydantic import (
-    BaseModel,
-    ConfigDict,
-    Field,
-    ValidationError,
-    field_validator,
-    model_validator,
-)
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from katra.account_model import Role
 from katra.answer_sets import (
@@ -117,7 +110,7 @@ from katra.report import (
 )
 from katra.retry import CallPlace, FailureKind, causes
 from katra.sources import Source
-from katra.system_model import SystemModel, cited_model
+from katra.system_model import SystemModel
 from katra.validation import ValidationIssue
 
 if TYPE_CHECKING:
@@ -529,14 +522,6 @@ class Checkpoint(BaseModel):
     #: Each stated technology or protocol the validity gate found no source
     #: word for (:func:`~katra.basis.read_attributes`), for the same reason.
     unbased_attributes: list[UnbasedAttribute] | None = None
-
-    @field_validator("system_model", mode="before")
-    @classmethod
-    def _stored_model(cls, value: Any) -> Any:
-        """A checkpoint stored before report schema 4.5 holds each element's
-        quote as three fields, which :func:`~katra.system_model.cited_model`
-        maps into citations."""
-        return cited_model(value)
 
     @property
     def assertion_catalog(self) -> AssertionCatalog | None:

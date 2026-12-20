@@ -3103,14 +3103,10 @@ ONE_READERS: dict[str, _OneReader] = {
                 "it writes one citation back as the three fields of a model's"
                 " answer, the inverse of the reader"
             ),
-            ("src/katra/system_model.py", MODULE_OWNER): (
-                "QUOTE_FIELD_INFO reads the table once to take each field's"
-                " bound from Citation, and the answer classes take their quote"
-                " fields from it; neither maps an element"
-            ),
-            ("src/katra/compact.py", MODULE_OWNER): (
-                "a compact row takes its quote fields from QUOTE_FIELD_INFO, so"
-                " its bounds are Citation's, and it maps no element"
+            ("src/katra/system_model.py", "quote_field"): (
+                "it reads the table to copy each field's bound from Citation"
+                " for the answer classes and the compact row, and maps no"
+                " element"
             ),
             ("src/katra/claims.py", "_lifted"): (
                 "it reads the label of an archived ground, which keeps its own"

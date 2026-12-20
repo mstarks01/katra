@@ -57,6 +57,7 @@ from katra.system_model import (
     DataStore,
     ExternalEntity,
     Process,
+    emitted_model,
 )
 from tests.factories import (
     ScriptedLlm,
@@ -124,7 +125,7 @@ def _gated_job(texts: dict[str, str], **overrides: dict[str, object]):
     structures = {label: _structure(text) for label, text in texts.items()}
     model = build_model(structures, texts, _rows(structures, **overrides))
     gated, issues = parse_extraction(
-        json.loads(model.model_dump_json()),
+        emitted_model(json.loads(model.model_dump_json())),
         "full",
         sources=texts,
         diagrams=structures,

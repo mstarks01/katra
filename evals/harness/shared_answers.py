@@ -39,6 +39,7 @@ from itertools import groupby
 from pathlib import Path
 from typing import Any
 
+from evals.harness.bundle import stored_model
 from evals.harness.early_rounds import paused_state
 from evals.harness.run_record import run_record
 from katra.analysis import control_state
@@ -51,7 +52,6 @@ from katra.system_model import (
     ElementControl,
     SystemModel,
     control_text,
-    stored_model,
 )
 
 #: The options each framework is read with, keyed by framework. ASVS sets no
@@ -171,7 +171,7 @@ def sweep(corpus: Path) -> tuple[list[Box], list[Path]]:
         for path in paths
         for box in boxes(
             path.parent.name,
-            stored_model(path.read_text(encoding="utf-8")),
+            stored_model(path),
         )
     ]
     return found, paths

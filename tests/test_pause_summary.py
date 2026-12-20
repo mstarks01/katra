@@ -11,10 +11,10 @@ from __future__ import annotations
 
 import pytest
 
+from evals.harness.bundle import stored_model
 from katra.answer_sets import AnswerSet, SentAnswers
 from katra.answer_state import question_set
 from katra.fact_answers import FactAnswer
-from katra.system_model import stored_model
 from tests.factories import PROJECT_ROOT, valid_model
 
 
@@ -141,7 +141,7 @@ class TestTheExposureIsCountedApartFromTheLimit:
         """``introduced`` counts each question the pause showed once, however
         many saves showed it, and ``choices`` a choice a facet."""
         path = PROJECT_ROOT / "evals/corpus" / case / "model.json"
-        model = stored_model(path.read_text())
+        model = stored_model(path)
         selection = {"stride": {}}
         shown, skipped, seen = (), [], {}
         for _ in range(60):
@@ -181,7 +181,7 @@ def test_a_pause_whose_questions_left_were_all_skipped_says_so():
     """A skipped question stays open and takes an answer, so the reason is not
     ``nothing-left`` (ADR 0068, checkpoint review c4)."""
     path = PROJECT_ROOT / "evals/corpus/07-cicd-store-deploy/model.json"
-    model = stored_model(path.read_text())
+    model = stored_model(path)
     selection = {"asvs": {"level": 1}}
     shown, skipped = (), []
     for _ in range(30):

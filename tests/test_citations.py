@@ -13,6 +13,7 @@ from typing import get_args
 import pytest
 from pydantic import ValidationError
 
+from evals.harness.bundle import UnreadableReport, read_report, stored_model
 from katra import graph
 from katra.provider import sent_schema
 from katra.system_model import (
@@ -28,7 +29,7 @@ from katra.system_model import (
     emitted_element,
     emitted_model,
 )
-from katra.validation import refused_text_issues
+from katra.validation import parse_and_validate, refused_text_issues
 from tests.factories import valid_model
 
 ANSWERED = {
@@ -172,3 +173,32 @@ def test_the_free_text_rule_does_not_read_a_citation():
     model.processes[0] = quoted
 
     assert refused_text_issues(model) == []
+
+
+def test_a_model_answer_that_holds_citations_is_refused():
+    """A model's answer fills the schema of three quote fields, so an answer
+    element that holds ``citations`` is a schema issue, and the model is not
+    built. A stored model in the new shape still reads."""
+    stored = valid_model().model_dump(mode="json")
+
+    model, issues = parse_and_validate(stored, normalize_ids=True, answer=True)
+
+    assert model is None
+    assert [issue.code for issue in issues] == ["schema"]
+    assert CITATIONS_FIELD in issues[0].message
+    assert parse_and_validate(stored, normalize_ids=True)[0] == valid_model()
+
+
+@pytest.mark.parametrize("read", [read_report, stored_model])
+def test_a_stored_element_that_states_its_quote_twice_is_unreadable(read, tmp_path):
+    """Each reader of a stored file names the file and the element in an
+    :class:`~evals.harness.bundle.UnreadableReport`, never a traceback."""
+    model = valid_model().model_dump(mode="json")
+    element = model["processes"][0]
+    element |= emitted_element(element) | {CITATIONS_FIELD: element[CITATIONS_FIELD]}
+    data = {"system_model": model} if read is read_report else model
+    path = tmp_path / "stored.json"
+    path.write_text(json.dumps(data), encoding="utf-8")
+
+    with pytest.raises(UnreadableReport, match=f"{path}: element .*never both"):
+        read(path)

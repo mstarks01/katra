@@ -22,7 +22,7 @@ A capability nothing states has no entry, and a reader takes it as unknown.
 
 from __future__ import annotations
 
-import json
+import copy
 import re
 from collections import Counter
 from collections.abc import Callable, Collection, Iterable, Mapping
@@ -667,14 +667,15 @@ _CITATION_FIELDS: Mapping[ElementSourceField, str] = MappingProxyType(
     {"source_excerpt": "excerpt", "source_label": "label", "source_speaker": "speaker"}
 )
 
-#: Each quote field of a model's answer, with the default and the bound of
-#: the :class:`Citation` field it fills, so the bounds have one source.
-QUOTE_FIELD_INFO: Mapping[ElementSourceField, Any] = MappingProxyType(
-    {field: Citation.model_fields[name] for field, name in _CITATION_FIELDS.items()}
-)
+
+def quote_field(field: ElementSourceField) -> Any:
+    """A quote field of a model's answer, with the default and the bound of
+    the :class:`Citation` field it fills, so the bounds have one source. Each
+    call gives a new copy, so no two classes share one field."""
+    return copy.deepcopy(Citation.model_fields[_CITATION_FIELDS[field]])
 
 
-def cited_element(data: Any) -> Any:
+def cited_element(data: Any, *, answer: bool = False) -> Any:
     """An element's input, with the quote that a model writes as three fields
     held as one :class:`Citation` in ``citations``.
 
@@ -683,18 +684,26 @@ def cited_element(data: Any) -> Any:
     (:class:`EmittedSystemModel`), and so does each recorded emission,
     Baseline, stored report and corpus case. The System Model takes only
     ``citations``, so each boundary where such an element enters calls this
-    reader (:func:`cited_model`). An input that holds ``citations`` passes as
-    it is. An input that holds both is refused, because it states one quote
-    twice. A value that is not a mapping passes, for the schema to refuse.
+    reader (:func:`cited_model`). A stored input that holds ``citations``
+    passes as it is. A model's ``answer`` that holds ``citations`` is refused,
+    because the schema it fills has no such field. An input that holds both
+    is refused, because it states one quote twice. Each refusal raises
+    ``ValueError`` and names the element. A value that is not a mapping
+    passes, for the schema to refuse.
     """
     if not isinstance(data, Mapping):
         return data
     written = [field for field in QUOTE_FIELDS if field in data]
     if CITATIONS_FIELD in data:
+        if answer:
+            raise ValueError(
+                f"element {data.get('id')!r} holds {CITATIONS_FIELD!r}, which"
+                " a model's answer never holds; write the three quote fields"
+            )
         if written:
             raise ValueError(
-                f"an element holds its quote as {CITATIONS_FIELD!r} or as"
-                f" {', '.join(written)}, never both"
+                f"element {data.get('id')!r} holds its quote as"
+                f" {CITATIONS_FIELD!r} or as {', '.join(written)}, never both"
             )
         return data
     citation = {_CITATION_FIELDS[field]: data[field] for field in written}
@@ -702,7 +711,7 @@ def cited_element(data: Any) -> Any:
     return {**rest, CITATIONS_FIELD: [citation]}
 
 
-def cited_model(data: Any) -> Any:
+def cited_model(data: Any, *, answer: bool = False) -> Any:
     """A model's input, with each element through :func:`cited_element`.
 
     The boundary of each model that holds elements in the shape a model
@@ -713,18 +722,11 @@ def cited_model(data: Any) -> Any:
     if not isinstance(data, Mapping):
         return data
     return {
-        key: [cited_element(element) for element in value]
+        key: [cited_element(element, answer=answer) for element in value]
         if key in ELEMENT_GROUPS and isinstance(value, list)
         else value
         for key, value in data.items()
     }
-
-
-def stored_model(text: str | bytes) -> SystemModel:
-    """The System Model that a stored file holds, as JSON text: a corpus
-    case, a Baseline's model or a recorded emission's, in the shape a model
-    writes or in its own, read through :func:`cited_model`."""
-    return SystemModel.model_validate(cited_model(json.loads(text)))
 
 
 def cited_report(data: Any) -> Any:
@@ -804,11 +806,11 @@ class _Element(_Identity):
 class _AnswerElement(_Identity):
     """Attributes common to every element type, as a model's answer holds
     them: the one quote of the element as three fields
-    (:data:`QUOTE_FIELD_INFO`)."""
+    (:func:`quote_field`)."""
 
-    source_excerpt: str = QUOTE_FIELD_INFO["source_excerpt"]
-    source_label: str = QUOTE_FIELD_INFO["source_label"]
-    source_speaker: str = QUOTE_FIELD_INFO["source_speaker"]
+    source_excerpt: str = quote_field("source_excerpt")
+    source_label: str = quote_field("source_label")
+    source_speaker: str = quote_field("source_speaker")
     notes: str = _notes_field()
 
 

@@ -827,7 +827,10 @@ class TestTheFullRouteIsUntouched:
     def test_the_full_route_is_the_gate_it_always_was(self):
         """Turning the flag off restores the existing route exactly."""
         model, issues = parse_extraction(
-            valid_model().model_dump(mode="json"), FULL_FORMAT, sources={}, diagrams={}
+            emitted_model(valid_model().model_dump(mode="json")),
+            FULL_FORMAT,
+            sources={},
+            diagrams={},
         )
 
         assert issues == []
