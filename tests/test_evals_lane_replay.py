@@ -995,7 +995,7 @@ def test_a_failed_call_keeps_the_files_before_it_and_exits_one(
     monkeypatch,
     capsys,
 ):
-    """#2400: a refused or failed call stops the plan, and the paid answers stay."""
+    """A refused or failed call stops the plan, and the paid answers stay."""
     plan, out = _plan(tmp_path, case.id, ["spoofing", "tampering", "repudiation"])
     sent: list[str] = []
     answers = [json.dumps({"claims": []}), LiveInferenceRefused("offline")]

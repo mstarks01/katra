@@ -211,8 +211,8 @@ def test_a_failed_case_rebuilds_its_critic_request_from_the_dump(
     case,  # noqa: F811
     tmp_path,
 ):
-    """#1476: a case whose critic failed wrote no report, only its state dump,
-    and the replay rebuilds the same request from that dump."""
+    """A case whose critic fails writes no report, only its state dump, and
+    the replay rebuilds the same request from that dump."""
     seen = record_requests(monkeypatch)
     silent_on_spoofing = json.dumps(
         {
