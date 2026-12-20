@@ -1438,7 +1438,7 @@ class Vendor:
         if entry.secret:
             value = read_secret(env, entry.var, ProviderAuthError)
         else:
-            value = env.get(entry.var, "").strip()
+            value = plain_value(env, entry.var)
         if not value:
             raise ProviderAuthError(
                 f"vendor {self.name!r} needs {entry.var};"
@@ -1814,6 +1814,16 @@ VENDORS: dict[VendorName, Vendor] = {
         sdk=None,
     ),
 }
+
+
+def plain_value(env: Mapping[str, str], var: str) -> str:
+    """The value of a variable that is not a secret, stripped, or ``""``.
+
+    A run reads its addressing config, such as ``KATRA_VERTEX_LOCATION``,
+    through this function, and the evals price reads the location the same
+    way.
+    """
+    return env.get(var, "").strip()
 
 
 def env_variables() -> tuple[str, ...]:

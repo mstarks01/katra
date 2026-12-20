@@ -32,6 +32,14 @@ It is carried as ``None`` rather than zero, and :attr:`UnitPrices.cached_rate`
 bills those tokens at the full input rate. An unknown discount priced as no
 discount over-states rather than under-states.
 
+**The rate of a Vertex AI call depends on the location the call runs at.**
+The map states the rate of the ``global`` endpoint and a premium for each
+other location. An estimate reads ``KATRA_VERTEX_LOCATION`` from the process
+environment through :func:`run_location`. A sweep records that location in its
+``vertex_location`` field when it runs, and the cost of the sweep is priced at
+the recorded location, never at the location of the shell that submits it.
+:func:`unit_prices_at` states the rule.
+
 The cost rule is spelled once, so submit and CI compute the same number:
 uncached prompt tokens at the input rate, cached prompt tokens at the cache-read
 rate, prompt tokens written to the cache at the cache-write rate, and
@@ -47,13 +55,14 @@ a floor, and this module says so rather than pretending otherwise.
 
 from __future__ import annotations
 
+import math
 import os
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
 from katra.report import TokenUsage
-from katra.vendors import VERTEX_LOCATION_VAR, vendor_for_route
+from katra.vendors import VERTEX_LOCATION_VAR, plain_value, vendor_for_route
 
 
 @dataclass(frozen=True)
@@ -253,8 +262,28 @@ def _routes_to_many_providers(model: str) -> bool:
     return not vendor.routes_to_one_provider
 
 
+def run_location(env: Mapping[str, str]) -> str | None:
+    """The Vertex location that ``env`` gives a run, or ``None`` where it gives none.
+
+    :func:`katra.vendors.plain_value` reads the variable, as it does for the
+    run itself, so the price and the call read one value.
+    """
+    return plain_value(env, VERTEX_LOCATION_VAR) or None
+
+
 def unit_prices(model: str) -> UnitPrices | None:
-    """The map's rates for ``model``, or None where the map has no entry.
+    """The map's rates for ``model`` at the Vertex location of this process.
+
+    The location comes from :func:`run_location` over the process
+    environment, and :func:`unit_prices_at` states the rule. This is the
+    estimate side: a sweep records its own location, and
+    :func:`evals.harness.baseline.price_sweep` prices at that.
+    """
+    return unit_prices_at(model, run_location(os.environ))
+
+
+def unit_prices_at(model: str, location: str | None) -> UnitPrices | None:
+    """The map's rates for ``model`` at the Vertex ``location``, or None.
 
     Tried as given and then bare of its provider prefix, because the map keys
     some models both ways and a tier string may carry either. A hit without
@@ -267,21 +296,26 @@ def unit_prices(model: str) -> UnitPrices | None:
     A route in front of many providers is refused before the map is read at
     all, because there the map's answer is wrong rather than absent. See
     :func:`_routes_to_many_providers`.
+
+    **The rate depends on the location.** The map states the rate of the
+    Vertex AI ``global`` endpoint. An entry that carries a premium for the
+    other locations prices each rate at the premium, unless ``location`` is
+    ``global``. ``None`` means that nothing states the location, and the
+    premium applies, because the dearer rate over-states rather than
+    under-states. An entry that carries no premium keeps its stated rate at
+    each location: ``vertex_ai/gemini-3.1-pro-preview`` does, and so does a
+    bare-name fallback such as ``gemini-2.5-pro``. An entry whose premium is
+    not a finite number of 1 or more gives ``None``. See :func:`_premium`.
     """
-    if _routes_to_many_providers(model):
-        return None
-
-    from litellm import model_cost  # deferred: importing litellm is slow
-
-    bare = _bare_name(model)
-    entry = model_cost.get(model) or (None if bare is None else model_cost.get(bare))
-    if not isinstance(entry, dict):
+    entry = _entry(model)
+    if entry is None:
         return None
     input_rate = entry.get("input_cost_per_token")
     output_rate = entry.get("output_cost_per_token")
-    uplift = _location_uplift(entry)
-    if input_rate is None or output_rate is None or uplift is None:
+    premium = _premium(entry)
+    if input_rate is None or output_rate is None or premium is None:
         return None
+    uplift = 1.0 if location == "global" else premium
     return UnitPrices(
         model=model,
         input_per_token=float(input_rate) * uplift,
@@ -299,38 +333,53 @@ def unit_prices(model: str) -> UnitPrices | None:
     )
 
 
-def _location_uplift(entry: dict[str, Any]) -> float | None:
-    """The factor on every rate of ``entry`` at the Vertex location of this run.
+def priced_by_location(model: str) -> bool:
+    """Whether the rate of ``model`` changes with the Vertex location.
+
+    True for an entry with a valid premium above 1. A caller that holds no
+    location for such a model cannot state its price.
+    """
+    entry = _entry(model)
+    premium = None if entry is None else _premium(entry)
+    return premium is not None and premium > 1.0
+
+
+def _entry(model: str) -> dict[str, Any] | None:
+    """The map entry for ``model``, as :func:`unit_prices_at` describes."""
+    if _routes_to_many_providers(model):
+        return None
+
+    from litellm import model_cost  # deferred: importing litellm is slow
+
+    bare = _bare_name(model)
+    entry = model_cost.get(model) or (None if bare is None else model_cost.get(bare))
+    return entry if isinstance(entry, dict) else None
+
+
+def _premium(entry: dict[str, Any]) -> float | None:
+    """The factor on every rate of ``entry`` at a Vertex location that is not
+    ``global``.
 
     This function is the one reader of the map's location premium.
 
-    The map states the rate of the Vertex AI ``global`` endpoint, and Google
-    charges each other location a flat premium on all token types. The entry
-    states that premium as ``regional_endpoint_uplift_multiplier``. Only keys
-    with the Vertex prefix carry it, so only a Vertex route reaches it; a test
-    in ``tests/test_evals_baseline.py`` holds that fact of the pinned map.
+    Google charges each Vertex AI location but ``global`` a flat premium on
+    all token types, and the entry states it as
+    ``regional_endpoint_uplift_multiplier``. Only keys with the Vertex prefix
+    carry it, so only a Vertex route reaches it; a test in
+    ``tests/test_evals_baseline.py`` holds that fact of the pinned map.
 
-    The rule for each shape of the entry:
+    The rule for each shape of the value:
 
-    - No multiplier, or a ``None`` value: the map states no premium, so 1.0.
-    - A number above zero: the premium, applied as the location says below.
-    - Any other value: ``None``, and the route is unpriced.
-
-    The rule for each shape of ``KATRA_VERTEX_LOCATION``, read as the run
-    reads it, from the process environment and stripped:
-
-    - ``global``: 1.0.
-    - A multi-region such as ``us`` or ``eu``, or a region such as
-      ``us-central1``: the multiplier.
-    - Absent or empty: the multiplier. A run cannot start without the
-      location, so this is an estimate made away from the run's environment,
-      and the dearer rate over-states rather than under-states.
+    - Absent, or ``None``: the map states no premium, so 1.0.
+    - A finite number of 1 or more: that number.
+    - Any other value, such as a string, a bool, NaN, an infinity or a number
+      below 1: ``None``, and the route is unpriced. A factor below 1 would
+      price a call below the stated rate.
     """
     multiplier = entry.get("regional_endpoint_uplift_multiplier")
     if multiplier is None:
         multiplier = 1.0
     is_number = isinstance(multiplier, int | float) and not isinstance(multiplier, bool)
-    if not is_number or multiplier <= 0:
+    if not is_number or not math.isfinite(multiplier) or multiplier < 1:
         return None
-    at_global = os.environ.get(VERTEX_LOCATION_VAR, "").strip() == "global"
-    return 1.0 if at_global else float(multiplier)
+    return float(multiplier)

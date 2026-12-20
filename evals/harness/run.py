@@ -39,6 +39,7 @@ import argparse
 import asyncio
 import json
 import math
+import os
 import sys
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
@@ -152,6 +153,7 @@ from evals.harness.instruments import (
     usage_by_node,
 )
 from evals.harness.losses import CaseLosses
+from evals.harness.prices import run_location
 from evals.harness.provenance import (
     UNSET,
     ProvenanceError,
@@ -1266,6 +1268,7 @@ def command_run(args: argparse.Namespace) -> int:
         rendered=rendered,
         sweep=sweep,
         series=_series_record(by_series) if by_series else None,
+        vertex_location=run_location(os.environ),
     )
     if args.answer_saves is not None and answers is not None:
         # What this arm answered, in fields a reader can compare arms by.

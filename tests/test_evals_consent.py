@@ -30,7 +30,7 @@ from katra.report import (
     TokenUsage,
 )
 from katra.sampling import TierSampling
-from katra.vendors import ChargeMode, vendor_for
+from katra.vendors import VERTEX_LOCATION_VAR, ChargeMode, vendor_for
 from tests.factories import SAMPLE_INSTRUCTIONS, sample_fingerprint
 
 ARTIFACT_COMMIT = RepoCommit(commit="c" * 40, clean=True)
@@ -132,6 +132,7 @@ def merged(
     recorded_prices=(),
     cases=("01-a-case",),
     mode="end-to-end",
+    location=None,
 ):
     """A merged Baseline on disk: the manifest, and one artifact per sweep.
 
@@ -163,6 +164,7 @@ def merged(
                     "unit_prices": [prices.to_json() for prices in recorded_prices],
                     "unpriced": [],
                     "fallbacks": {},
+                    "vertex_location": location,
                 },
             }
         )
@@ -335,6 +337,37 @@ class TestTheNodesThisRunFires:
         assert run.main(argv) == 1
 
         assert "[estimated]" in capsys.readouterr().out
+
+
+class TestARecordedEstimateAtAnotherLocation:
+    """A recorded actual stands only at the Vertex location it recorded."""
+
+    @pytest.fixture(autouse=True)
+    def by_location(self, monkeypatch, priced):
+        monkeypatch.setattr(
+            consent, "priced_by_location", lambda route: route == "openai/gpt-5.6"
+        )
+        monkeypatch.setenv(VERTEX_LOCATION_VAR, "us")
+
+    def test_the_recorded_location_of_the_run_is_a_recorded_number(self, tmp_path):
+        merged(tmp_path, "one", IDENTITY, actual=0.60, location="us")
+        estimate = consent.estimate(IDENTITY, ROUTES, TIER_NODES, tmp_path)
+        assert estimate.label == "recorded"
+        assert estimate.amount_usd == pytest.approx(0.60)
+
+    @pytest.mark.parametrize("location", ["global", None])
+    def test_another_or_no_recorded_location_is_priced_again(self, tmp_path, location):
+        merged(tmp_path, "one", IDENTITY, actual=0.60, location=location)
+        estimate = consent.estimate(IDENTITY, ROUTES, TIER_NODES, tmp_path)
+        assert estimate.label == "estimated"
+        assert estimate.amount_usd != pytest.approx(0.60)
+        assert "priced again at this run's location" in " ".join(estimate.lines)
+
+    def test_a_run_with_no_location_is_priced_again(self, tmp_path, monkeypatch):
+        monkeypatch.delenv(VERTEX_LOCATION_VAR)
+        merged(tmp_path, "one", IDENTITY, actual=0.60, location="us")
+        estimate = consent.estimate(IDENTITY, ROUTES, TIER_NODES, tmp_path)
+        assert estimate.label == "estimated"
 
 
 class TestTheEstimate:
@@ -921,6 +954,7 @@ class TestAStoppedSweepSaysSo:
             corpus="d" * 64,
             rendered=dict.fromkeys(cases, "e" * 64),
             series=None,
+            vertex_location=None,
         )
 
     def test_a_finished_sweep_stopped_nothing(self):

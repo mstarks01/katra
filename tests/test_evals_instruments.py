@@ -290,6 +290,7 @@ class TestTheDeclaredKeysAreTheWrittenKeys:
             corpus="0" * 64,
             rendered={},
             series=None,
+            vertex_location=None,
         )
         assert set(artifact) == DECLARED_KEYS - set(RESCORED_KEYS)
 
@@ -317,6 +318,7 @@ class TestTheDeclaredKeysAreTheWrittenKeys:
             corpus="0" * 64,
             rendered={},
             series=None,
+            vertex_location=None,
         )
         assert artifact["node_charges"] == {"extract": 0.003}
 
