@@ -127,6 +127,24 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+      - name: PROBE landlock
+        run: |
+          cat > "$RUNNER_TEMP/probe.py" <<'PY'
+          import ctypes, os, platform
+          libc = ctypes.CDLL(None, use_errno=True)
+          libc.syscall.restype = ctypes.c_long
+          r = libc.syscall(ctypes.c_long(444), None, ctypes.c_size_t(0), ctypes.c_uint32(1))
+          err = ctypes.get_errno()
+          print("kernel", platform.release())
+          print("landlock_create_ruleset version query:", r, "" if r >= 0 else f"errno {err} {os.strerror(err)}")
+          try:
+              print("lsm", open("/sys/kernel/security/lsm").read())
+          except OSError as e:
+              print("lsm unreadable", e)
+          PY
+          docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges:true -v "$RUNNER_TEMP/probe.py:/probe.py:ro" katra-web:ci python /probe.py
+          docker version --format '{{.Server.Version}}'
+
       # The `docker run` command of docs/First-Run.md. Each `docker run` of
       # this job has the run-time settings of compose.yaml:
       # tests/test_container_image.py holds the flags to that file. So each

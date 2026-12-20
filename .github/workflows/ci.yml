@@ -53,6 +53,22 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: PROBE landlock
+        run: |
+          python3 - <<'PY'
+          import ctypes, os, platform
+          libc = ctypes.CDLL(None, use_errno=True)
+          libc.syscall.restype = ctypes.c_long
+          r = libc.syscall(ctypes.c_long(444), None, ctypes.c_size_t(0), ctypes.c_uint32(1))
+          err = ctypes.get_errno()
+          print("kernel", platform.release())
+          print("landlock_create_ruleset version query:", r, "" if r >= 0 else f"errno {err} {os.strerror(err)}")
+          try:
+              print("lsm", open("/sys/kernel/security/lsm").read())
+          except OSError as e:
+              print("lsm unreadable", e)
+          PY
+
       - name: Set up uv and Python
         uses: astral-sh/setup-uv@11f9893b081a58869d3b5fccaea48c9e9e46f990 # v8.3.2
         with:
