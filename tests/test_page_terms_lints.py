@@ -8,8 +8,8 @@ calls an element a "part", or a trust boundary a "zone" or a "trust zone".
 The page text is each string literal of a page script, each line of an HTML
 template without its comments, and each string with a space in the Python of
 the web app. A refusal or a reason of the service reaches a page too, so the
-lint also reads the modules of :data:`PAGE_MODULES` and the questions of the
-predicates.
+lint also reads the modules of :data:`PAGE_MODULES`, the questions of the
+predicates and the words of each attribute.
 
 The word "part" has other meanings on a page, such as "answered in part". Each
 pattern of :data:`OTHER_MEANINGS` removes one of those meanings before the
@@ -26,6 +26,8 @@ from pathlib import Path
 import pytest
 
 from katra.assertions import REGISTRY
+from katra.open_facts import attribute_words
+from katra.system_model import ZONE_ATTRIBUTE, assumable_attribute_names
 from tests.source_tree import REPO_ROOT, parse, source_files
 from tests.test_framework_neutrality import script_strings
 
@@ -37,8 +39,7 @@ OFF_TERM = re.compile(r"\b(?:parts?|zones?)\b", re.IGNORECASE)
 #: Each other meaning of "part" or "zone" on a page, with the reason.
 OTHER_MEANINGS: dict[str, str] = {
     r"\b(?:answered|is|display|that) part of\b": (
-        "a share of one thing: answered part of it, or a feature of the"
-        " application"
+        "a share of one thing: answered part of it, or a feature of the application"
     ),
     r"\bin parts?\b": "answered in part, or saved in batches",
     r"\bparts left open\b": "the facets of one question that stay open",
@@ -99,8 +100,11 @@ def _page_lines(path: Path) -> list[tuple[int, str]]:
     return list(_python_strings(path))
 
 
-def _predicate_questions() -> Iterator[tuple[str, str]]:
-    """Each question and statement that a page shows for a predicate."""
+def _service_words() -> Iterator[tuple[str, str]]:
+    """Each question and statement that a page shows for a predicate, and the
+    words of each attribute that a page shows."""
+    for attribute in {ZONE_ATTRIBUTE, *assumable_attribute_names()}:
+        yield attribute, attribute_words(attribute)
     for name, predicate in REGISTRY.items():
         yield name, predicate.question
         if predicate.asked is not None:
@@ -125,9 +129,7 @@ def test_no_page_text_calls_an_element_a_part_or_a_boundary_a_zone():
         for path in files
         for number, line in _page_lines(path)
         if off_terms(line)
-    ] + [
-        f"{name}: {text}" for name, text in _predicate_questions() if off_terms(text)
-    ]
+    ] + [f"{name}: {text}" for name, text in _service_words() if off_terms(text)]
 
     assert not found
 

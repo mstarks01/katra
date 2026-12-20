@@ -390,7 +390,10 @@ class TestTheGroups:
 
     def test_an_attribute_with_no_worded_question_asks_of_each_part(self):
         ref = UnknownRef(element_id=STORE, attribute="trust_zone")
-        assert group_of(ref) == ("trust_zone", "What is the trust zone for each element?")
+        assert group_of(ref) == (
+            "trust_zone",
+            "What is the trust boundary for each element?",
+        )
 
     def test_each_question_carries_its_group_and_its_element(self):
         (question,) = early_questions(

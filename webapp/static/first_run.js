@@ -1535,7 +1535,7 @@
       const line = document.createElement("p");
       const name = document.createElement("b");
       name.textContent = element.name;
-      const facts = element.facts.map((fact) => `${fact.attribute.replaceAll("_", " ")}: ${fact.value}`
+      const facts = element.facts.map((fact) => `${fact.label}: ${fact.value}`
         + (fact.inferred ? ` (inferred: ${fact.inferred})` : ""));
       line.append(name, ` (${TYPE_NOUNS[element.type]})`, facts.length ? ` — ${facts.join("; ")}` : "");
       review.append(line);

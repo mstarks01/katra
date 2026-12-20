@@ -666,7 +666,7 @@ def test_a_conflict_shows_each_value_its_source_and_its_quote_as_text():
     zone = _text_row(["process:web-app", "trust_zone", "", "", "", ""], "Zone?") | {
         "kind": "attribute",
         "group": "trust_zone",
-        "group_heading": "What is the trust zone for each element?",
+        "group_heading": "What is the trust boundary for each element?",
         "conflict": {
             "lead": "Your sources state this differently.",
             "question": "Which trust boundary does Web App run in?",
@@ -711,7 +711,7 @@ def test_a_deployment_that_compares_no_sources_shows_no_lead():
     zone = _text_row(["process:web-app", "trust_zone", "", "", "", ""], "Zone?") | {
         "kind": "attribute",
         "group": "trust_zone",
-        "group_heading": "What is the trust zone for each element?",
+        "group_heading": "What is the trust boundary for each element?",
         "conflict": {
             "lead": None,
             "question": "Which trust boundary does Web App run in?",

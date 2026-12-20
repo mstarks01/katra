@@ -8331,7 +8331,9 @@ def test_a_zone_chosen_with_no_tick_keeps_its_parts_for_a_tick(zoned_page):
     ]
     assert page.input_value(f"#apply-{edge}") == "boundary:dmz"
     offer = page.locator("#control-offer")
-    assert "Tick each element of the DMZ that this Control protects." in offer.inner_text()
+    assert (
+        "Tick each element of the DMZ that this Control protects." in offer.inner_text()
+    )
     assert not page.is_checked(f"#cover-{edge}-store\\:audit-log")
     body = save_offer(page, lambda: page.check(f"#cover-{edge}-store\\:audit-log"))
     assert body["control_scopes"] == [
