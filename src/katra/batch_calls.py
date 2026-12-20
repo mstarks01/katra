@@ -38,6 +38,7 @@ from google.adk.models.llm_request import LlmRequest
 from google.adk.models.llm_response import LlmResponse
 from google.adk.utils._schema_utils import validate_schema
 from google.genai import types
+from pydantic import BaseModel
 
 from katra.critic_round import BatchRequest, claims_of, rendered_request
 from katra.frameworks import widest_fan_out
@@ -69,19 +70,23 @@ async def batch_answers(
     batches: Sequence[BatchRequest],
     read: AnswerReader,
     places: asyncio.Semaphore,
+    schema: type[BaseModel] | None = None,
 ) -> tuple[list[list[Any]], list[LlmResponse]]:
     """Each batch's entries, as ``read`` gives them, and each call's response,
     in batch order.
 
     ``template`` is the node's instruction before ADK fills it. Each call
-    waits for one of ``places``.
+    waits for one of ``places``. ``schema`` is the schema of a batch call
+    where it is not the node's own, as for ``extract`` on a diagram job: each
+    request then asks the model for it, and the adapter's schema re-ask checks
+    the answer against it.
     """
     agent = context.get_invocation_context().agent
     if not isinstance(agent, LlmAgent):
         raise TypeError(f"a batch call runs from a model node, not {agent!r}")
     state = context.state.to_dict()
     requests = [
-        await _batch_request(llm_request, template, state, batch, agent.name)
+        await _batch_request(llm_request, template, state, batch, agent.name, schema)
         for batch in batches
     ]
     responses = await _all_or_first_error(
@@ -156,6 +161,13 @@ def proposals_reader(output_schema: Any) -> AnswerReader:
     return partial(_proposals, output_schema)
 
 
+def answer_reader(output_schema: Any) -> AnswerReader:
+    """A reader of one call's whole answer, validated against
+    ``output_schema`` as ADK reads the node's own answer: a list of the one
+    validated answer, or an empty list where the answer holds no text."""
+    return partial(_whole, output_schema)
+
+
 def one_answer(entries: Sequence[Any], responses: Sequence[LlmResponse]) -> LlmResponse:
     """The node's answer: ``entries`` as its text, metered as every call.
 
@@ -166,7 +178,12 @@ def one_answer(entries: Sequence[Any], responses: Sequence[LlmResponse]) -> LlmR
     its one call through :func:`placed_answer`, which answers with that
     call's own response. So ``responses`` holds at least one response.
     """
-    text = json.dumps({"claims": list(entries)})
+    return answer_of(json.dumps({"claims": list(entries)}), responses)
+
+
+def answer_of(text: str, responses: Sequence[LlmResponse]) -> LlmResponse:
+    """The node's answer: ``text``, metered as every call of ``responses``,
+    by the rule of :func:`one_answer`."""
     content = types.Content(role="model", parts=[types.Part(text=text)])
     metered = reduce(
         GenerationResult.followed_by, (GenerationResult.of(r) for r in responses)
@@ -185,8 +202,10 @@ async def _batch_request(
     state: Mapping[str, Any],
     batch: BatchRequest,
     node: str,
+    schema: type[BaseModel] | None,
 ) -> LlmRequest:
-    """The node's request, with this batch's instruction and user turn.
+    """The node's request, with this batch's instruction and user turn, and
+    ``schema`` as its response schema where it is given.
 
     ADK labels a request with its node only on the path where ADK calls the
     model itself, so the label is set here.
@@ -197,6 +216,8 @@ async def _batch_request(
     request.config = request.config or types.GenerateContentConfig()
     request.config.system_instruction = instruction
     request.config.labels = {**(request.config.labels or {}), NODE_LABEL: node}
+    if schema is not None:
+        request.config.response_schema = schema
     return request
 
 
@@ -249,6 +270,14 @@ def _proposals(output_schema: Any, response: LlmResponse) -> list[Any]:
         return []
     validate_schema(output_schema, text)
     return claims_of(json.loads(text))
+
+
+def _whole(output_schema: Any, response: LlmResponse) -> list[Any]:
+    """One call's whole answer, validated, or nothing for no text."""
+    text = answer_text(response.content)
+    if not text.strip():
+        return []
+    return [validate_schema(output_schema, text)]
 
 
 def _stamped(response: LlmResponse, key: str, default: int) -> int:

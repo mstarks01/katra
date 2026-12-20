@@ -4,6 +4,7 @@ any model runs (#2503, ADR 0156)."""
 from __future__ import annotations
 
 import asyncio
+import logging
 from collections.abc import Callable
 from pathlib import Path
 from types import MappingProxyType
@@ -18,6 +19,7 @@ from katra.budgets import (
     llm_calls_for,
     tokens_of,
 )
+from katra.diagram_model import batch_rows, drawn_parts
 from katra.diagrams import DiagramRefusal, read_diagram
 from katra.engine import EngineInputError
 from katra.execution import seed_state
@@ -68,6 +70,7 @@ def bounds(limit: int | None, instruction_bytes: int = 60_000) -> PromptBounds:
                 "analyze_stride_spoofing": NodePrompt(
                     binding="strong",
                     instruction_bytes=instruction_bytes,
+                    batch_instruction_bytes=0,
                     input_limit=limit,
                     calls=1,
                 )
@@ -205,6 +208,10 @@ class Bounded(StubPipelineRunner):
         return await super().run(job, on_node)
 
 
+#: A diagram whose node ``a`` has no ASCII letter or digit in its label.
+UNNAMED = 'flowchart LR\n  a["数据库"] --> b[Shop]\n'
+
+
 def post(runner: Bounded, text: str, kind: str = "description"):
     client, _ = make_client(
         runner=runner,
@@ -229,6 +236,20 @@ class TestTheAdmission:
         assert "at most 2,000 tokens" in response.json()["detail"]
         assert not runner.ran
 
+    def test_a_node_with_no_ascii_name_gets_a_422_that_names_it(self, caplog):
+        """The reservation logs the refusal and raises it again, and ``/v1``
+        answers it with a ``422`` that names the node, before any model call."""
+        runner = Bounded(limit=500_000)
+
+        with caplog.at_level(logging.WARNING, logger="katra.job_answers"):
+            response = post(runner, UNNAMED, kind="diagram")
+
+        assert response.status_code == 422
+        assert "The node 'a' of the diagram 'Doc'" in response.json()["detail"]
+        assert "not admitted" in caplog.text
+        assert "The node 'a'" in caplog.text
+        assert not runner.ran
+
     def test_a_job_that_fits_runs(self):
         runner = Bounded(limit=20_000)
         assert post(runner, "word " * 1_000).status_code == 201
@@ -246,13 +267,25 @@ class TestTheAdmission:
 class TestTheEstimate:
     def test_it_counts_the_rendered_sources_and_the_instructions(self):
         selection = [FrameworkSelection(name="stride", options={})]
-        assert estimate(1_000, selection, 50_000) == tokens_of(
-            1_000 * llm_calls_for(selection) + 50_000
+        assert estimate(1_000, selection, 50_000, 1) == tokens_of(
+            1_000 * llm_calls_for(selection, 1) + 50_000
         )
 
     def test_a_diagram_reserves_its_reading(self):
-        """The reservation of the cross product counts the 6,342 bytes of its
-        reading, and not only the 1,267 bytes that the caller sent."""
+        """The reservation of a cross product counts the bytes of its reading,
+        and not only the bytes that the caller sent. The 10 x 10 cross product
+        needs 120 elements, within the element limit of the admission."""
+        cross = Source(
+            kind="diagram",
+            label="Cross",
+            text=(
+                "flowchart LR\n  "
+                + " & ".join(f"a{i}" for i in range(10))
+                + f" -->|{LABEL}| "
+                + " & ".join(f"b{j}" for j in range(10))
+                + "\n"
+            ),
+        )
         runner = Bounded(limit=1_000_000)
         client, store = make_client(
             runner=runner,
@@ -261,7 +294,7 @@ class TestTheEstimate:
         response = client.post(
             "/v1/jobs",
             json={
-                "sources": [{"kind": "diagram", "label": "Cross", "text": CROSS.text}],
+                "sources": [{"kind": "diagram", "label": "Cross", "text": cross.text}],
                 "frameworks": one_framework(),
             },
             headers=auth(),
@@ -269,10 +302,17 @@ class TestTheEstimate:
         assert response.status_code == 201
         record = asyncio.run(store.get(response.json()["job_id"]))
         assert record is not None
-        rendered = len(seed_state([CROSS])[STATE_INPUT_TEXT].encode())
+        rendered = len(seed_state([cross])[STATE_INPUT_TEXT].encode())
         selection = [FrameworkSelection(name="stride", options={})]
-        assert record.reserved_tokens == estimate(rendered, selection, 1_000)
-        assert rendered > CROSS.size_bytes() + 6_342
+        # A job whose sources are diagrams sends the rows of each batch once.
+        rows = batch_rows(drawn_parts({"Cross": read_diagram(cross.text)}))
+        batch_bytes = sum(len(text.encode()) for text in rows)
+        # The stand-in holds no extract node, so it reserves one call.
+        assert record.reserved_tokens == estimate(
+            rendered, selection, 1_000 + batch_bytes, 1
+        )
+        structure = len(structure_text(read_diagram(cross.text)).encode())
+        assert rendered > cross.size_bytes() + structure
 
     def test_the_graph_gives_each_llm_node_its_instruction_bytes(self):
         pipeline, models = scripted_pipeline({})
@@ -295,6 +335,21 @@ def test_the_engine_refuses_a_job_too_large_for_a_tier_before_it_runs():
     )
     with pytest.raises(EngineInputError, match="at most 2,000 tokens"):
         asyncio.run(engine.analyze([Source.description("word " * 1_000)]))
+    assert not runner.ran
+
+
+def test_the_engine_refuses_a_node_with_no_ascii_name_before_it_runs():
+    runner = Bounded(limit=500_000)
+    engine = stand_in_engine(
+        runner,
+        limits=LIMITS,
+        deadline_seconds=30.0,
+        frameworks=sample_selection(),
+    )
+    diagram = Source(kind="diagram", label="Doc", text=UNNAMED)
+
+    with pytest.raises(EngineInputError, match="The node 'a' of the diagram 'Doc'"):
+        asyncio.run(engine.analyze([diagram]))
     assert not runner.ran
 
 

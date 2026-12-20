@@ -313,6 +313,11 @@ prompts = ["prompts/repair.md", "prompts/recritic.md"]
 reason = "the repair and re-ask routes"
 
 [[reader]]
+module = "src/katra/diagram_model.py"
+prompts = ["prompts/extract-diagram.md"]
+reason = "the parts, the rows and the model that code builds from them"
+
+[[reader]]
 module = "src/katra/grounding.py"
 prompts = ["prompts/analyze.md", "prompts/extract.md"]
 reason = "the quote ladder that verifies an excerpt"

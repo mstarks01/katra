@@ -5,6 +5,8 @@
 - **Effort**: [#49 — accept call transcripts as job input](https://github.com/mstarks01/katra/issues/49)
   (ten resolution comments), implemented per
   [#61](https://github.com/mstarks01/katra/issues/61)
+- **Amended by**: [ADR 0173](0173-code-builds-the-model-of-a-job-whose-sources-are-diagrams.md), where code writes the elements of a job whose
+  sources are diagrams
 
 ## Context
 
@@ -38,6 +40,11 @@ budget the whole submission overspent — which is why the over-budget error nam
 no culprit and carries a per-label breakdown instead.
 
 ### Sources carry equal weight
+
+> **Amended by [ADR 0173](0173-code-builds-the-model-of-a-job-whose-sources-are-diagrams.md).** On a job whose sources are diagrams, code writes
+> each element from the parsed structure, so extraction is not the only
+> writer of elements. How this rule applies to a job with a diagram and a
+> text Source is open, for #2804 step (b).
 
 Nothing confers authority: not list order, not `kind`, not the caller. Where two
 sources disagree, extraction **records** the disagreement rather than settling

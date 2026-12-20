@@ -74,8 +74,8 @@ from katra.system_model import (
     TrustBoundary,
     ZonedElement,
     derive_element_id,
-    normalize_name,
     read_control,
+    slug_or_none,
 )
 from katra.validation import READING_ARROWS, runs_either_way
 
@@ -242,15 +242,6 @@ class ConvertedReading:
     dropped: tuple[str, ...]
 
 
-def _slugs(name: str) -> bool:
-    """Whether ``name`` has a slug, so an ID can name it."""
-    try:
-        normalize_name(name)
-    except ValueError:
-        return False
-    return True
-
-
 #: An element class.
 E = TypeVar("E", bound=Element)
 
@@ -354,7 +345,7 @@ def reading_model(read: TypedDfd | ImageRead) -> ConvertedReading:
             else None
         )
         cut = flow.data[:NAME_MAX_CHARS]
-        name = cut if _slugs(cut) else "data flow"
+        name = cut if slug_or_none(cut) is not None else "data flow"
         said = f"{flow.source.name} -> {flow.destination.name}: {name}"
         if source is None or destination is None:
             dropped.append(said)

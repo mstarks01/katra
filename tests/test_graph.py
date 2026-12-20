@@ -3545,8 +3545,8 @@ class TestTheInstructionDigest:
         ]
 
     def test_the_same_instructions_digest_the_same(self):
-        first = graph.instruction_digest(self.nodes(extract="a", critic="b"))
-        second = graph.instruction_digest(self.nodes(extract="a", critic="b"))
+        first = graph.instruction_digest(self.nodes(extract="a", critic="b"), {})
+        second = graph.instruction_digest(self.nodes(extract="a", critic="b"), {})
         assert first == second
 
     def test_the_capability_table_is_digested_whole(self, monkeypatch):
@@ -3564,20 +3564,22 @@ class TestTheInstructionDigest:
         whole = instruction.replace(
             "{capability_table}", render_capabilities(capabilities.CAPABILITIES)
         )
-        before = graph.instruction_digest(self.nodes(capabilities=instruction))
+        before = graph.instruction_digest(self.nodes(capabilities=instruction), {})
 
-        assert before == graph.instruction_digest(self.nodes(capabilities=whole))
+        assert before == graph.instruction_digest(self.nodes(capabilities=whole), {})
         key = next(iter(capabilities.CAPABILITIES))
         edited = {
             **capabilities.CAPABILITIES,
             key: replace(capabilities.CAPABILITIES[key], meaning="edited"),
         }
         monkeypatch.setattr(prompts, "CAPABILITIES", edited)
-        assert graph.instruction_digest(self.nodes(capabilities=instruction)) != before
+        assert (
+            graph.instruction_digest(self.nodes(capabilities=instruction), {}) != before
+        )
 
     def test_editing_one_instruction_moves_it(self):
-        before = graph.instruction_digest(self.nodes(extract="a", critic="b"))
-        after = graph.instruction_digest(self.nodes(extract="a", critic="b "))
+        before = graph.instruction_digest(self.nodes(extract="a", critic="b"), {})
+        after = graph.instruction_digest(self.nodes(extract="a", critic="b "), {})
         assert before != after
 
     def test_swapping_two_nodes_instructions_moves_it(self):
@@ -3587,8 +3589,8 @@ class TestTheInstructionDigest:
         would otherwise digest identically to the correct one, since the same
         bytes are present either way.
         """
-        forwards = graph.instruction_digest(self.nodes(extract="a", critic="b"))
-        crossed = graph.instruction_digest(self.nodes(extract="b", critic="a"))
+        forwards = graph.instruction_digest(self.nodes(extract="a", critic="b"), {})
+        crossed = graph.instruction_digest(self.nodes(extract="b", critic="a"), {})
         assert forwards != crossed
 
     def test_the_built_graph_digests_its_own_nodes(self, pipeline):
@@ -4111,7 +4113,7 @@ def test_a_change_of_a_critic_batch_size_moves_the_instruction_digest(monkeypatc
         )
         for role in (graph.CRITIC_ROLE, graph.RECRITIC_ROLE)
     ]
-    before = graph.instruction_digest(nodes)
+    before = graph.instruction_digest(nodes, {})
     stride = replace(frameworks.PACKAGES["stride"], critic_batch_size=9)
     monkeypatch.setattr(graph, "PACKAGES", {**frameworks.PACKAGES, "stride": stride})
-    assert graph.instruction_digest(nodes) != before
+    assert graph.instruction_digest(nodes, {}) != before

@@ -12,7 +12,9 @@ from katra.budgets import (
     tokens_of,
     widest_llm_calls,
 )
+from katra.compact import COMPACT_FORMAT, FULL_FORMAT
 from katra.critic_round import MAX_CRITIC_BATCHES
+from katra.diagram_model import MAX_DIAGRAM_BATCHES, extract_calls
 from katra.frameworks import PACKAGES, lane_calls
 from katra.jobs import Admission
 from katra.report import (
@@ -40,31 +42,62 @@ def report_measuring(total: int) -> Report:
     return sample_report().model_copy(update={"nodes": [metered_node(total)]})
 
 
+#: The most ``extract`` calls on the ``full`` transport (ADR 0173).
+FULL_CALLS = extract_calls(FULL_FORMAT)
+
+
 class TestTheEstimate:
     def test_it_counts_every_call_the_selection_implies(self):
         # Derived from PACKAGES, so a framework registered tomorrow moves it
         # with no edit here -- the reason widest_fan_out() exists.
         one = [FrameworkSelection(name="stride", options={})]
         stride = PACKAGES["stride"]
-        expected = 3 + len(stride.lanes) * lane_calls(stride) + 2 * MAX_CRITIC_BATCHES
-        assert llm_calls_for(one) == expected
+        expected = (
+            MAX_DIAGRAM_BATCHES
+            + 2
+            + len(stride.lanes) * lane_calls(stride)
+            + 2 * MAX_CRITIC_BATCHES
+        )
+        assert llm_calls_for(one, FULL_CALLS) == expected
 
     def test_the_widest_job_counts_each_node_and_each_review_batch(self):
         """Held against the built graph, not a number: the count has one call
         for each LLM node of the widest job, the ``assert`` node included,
         and its most calls for each node in batches: each critic node, each
-        re-ask node and each lane of a package with target batches."""
+        re-ask node, each lane of a package with target batches, and
+        ``extract``."""
         from katra.graph import batched_nodes
         from tests.factories import scripted_pipeline
 
         _, models = scripted_pipeline(
             {}, frameworks=tuple(PACKAGES), assertions=True, capability_reader=True
         )
-        batched = batched_nodes()
+        batched = batched_nodes(True)
         assert set(batched) <= set(models)
-        assert widest_llm_calls() == (
+        assert widest_llm_calls(FULL_CALLS) == (
             len(models) - len(batched) + sum(node.calls for node in batched.values())
         )
+
+    def test_a_compact_deployment_reserves_one_extract_call(self):
+        """The count follows the transport: ``extract`` answers in batches
+        only on ``full``, so ``compact-v4`` counts one call for it."""
+        from tests.factories import scripted_pipeline
+
+        selection = [FrameworkSelection(name="stride", options={})]
+        compact, _ = scripted_pipeline({}, extraction_format=COMPACT_FORMAT)
+        full, _ = scripted_pipeline({})
+        on_compact = compact.prompt_bounds.calls_of("extract")
+        on_full = full.prompt_bounds.calls_of("extract")
+
+        assert (on_compact, on_full) == (1, MAX_DIAGRAM_BATCHES)
+        assert extract_calls(COMPACT_FORMAT) == on_compact
+        assert extract_calls(FULL_FORMAT) == on_full
+        assert widest_llm_calls(on_full) - widest_llm_calls(on_compact) == (
+            MAX_DIAGRAM_BATCHES - 1
+        )
+        assert estimate(1_000, selection, 0, on_full) - estimate(
+            1_000, selection, 0, on_compact
+        ) == tokens_of(1_000 * (MAX_DIAGRAM_BATCHES - 1))
 
     def test_naming_two_frameworks_costs_both(self):
         one = [FrameworkSelection(name="stride", options={})]
@@ -72,34 +105,36 @@ class TestTheEstimate:
             FrameworkSelection(name="stride", options={}),
             FrameworkSelection(name="asvs", options={}),
         ]
-        assert llm_calls_for(both) > llm_calls_for(one)
+        assert llm_calls_for(both, FULL_CALLS) > llm_calls_for(one, FULL_CALLS)
 
     def test_a_longer_submission_reserves_more(self):
         selection = [FrameworkSelection(name="stride", options={})]
         small = render_sources([Source.description("one two three")])
         large = render_sources([Source.description(" ".join(["word"] * 500))])
-        assert estimate(len(large), selection, 0) > estimate(len(small), selection, 0)
+        assert estimate(len(large), selection, 0, FULL_CALLS) > estimate(
+            len(small), selection, 0, FULL_CALLS
+        )
 
     def test_it_over_counts_rather_than_under(self):
         # A bound that must hold before anything is spent has to err upward: the
         # alternative is a gate that admits a job it cannot afford and finds out
         # at node nine.
         selection = [FrameworkSelection(name="stride", options={})]
-        assert estimate(1_000, selection, 0) > 1_000
+        assert estimate(1_000, selection, 0, FULL_CALLS) > 1_000
 
     def test_text_without_whitespace_reserves_by_its_size(self):
         # A tokenizer meters a whitespace-free blob near one token per byte, so
         # an estimate that counted words would admit it for almost nothing.
         selection = [FrameworkSelection(name="stride", options={})]
         dense = render_sources([Source.description("aZ9!@#" * 1666 + "aZ9!")])
-        assert estimate(len(dense.encode()), selection, 0) >= tokens_of(
-            10_000 * llm_calls_for(selection)
+        assert estimate(len(dense.encode()), selection, 0, FULL_CALLS) >= tokens_of(
+            10_000 * llm_calls_for(selection, FULL_CALLS)
         )
 
     def test_each_instruction_byte_is_reserved(self):
         selection = [FrameworkSelection(name="stride", options={})]
-        assert estimate(100, selection, 5_000) == tokens_of(
-            100 * llm_calls_for(selection) + 5_000
+        assert estimate(100, selection, 5_000, FULL_CALLS) == tokens_of(
+            100 * llm_calls_for(selection, FULL_CALLS) + 5_000
         )
 
 

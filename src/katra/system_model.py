@@ -198,6 +198,15 @@ def normalize_name(name: str) -> str:
     return slug
 
 
+def slug_or_none(name: str) -> str | None:
+    """``name`` as :func:`normalize_name` spells it, or ``None`` for a name
+    with no slug, which no ID can name. The gate compares names by it."""
+    try:
+        return normalize_name(name)
+    except ValueError:
+        return None
+
+
 def make_element_id(prefix: str, name: str) -> str:
     """Build the deterministic typed-slug ID for a non-flow element."""
     return f"{prefix}:{normalize_name(name)}"

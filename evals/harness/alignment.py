@@ -87,6 +87,7 @@ from katra.system_model import (
     flow_label,
     make_element_id,
     normalize_name,
+    slug_or_none,
 )
 
 #: What a pair rests on, in the order the rules run.
@@ -561,10 +562,7 @@ def _label(flow: DataFlow) -> str:
     216 of 913 archived flows key differently and **no figure moves**, because
     both sides of every comparison are keyed the same way.
     """
-    try:
-        return normalize_name(flow.name)
-    except ValueError:
-        return flow_label(flow.id)
+    return slug_or_none(flow.name) or flow_label(flow.id)
 
 
 def _signature(flow: DataFlow) -> tuple[str, ...]:

@@ -26,7 +26,7 @@ from collections import defaultdict
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
-from typing import Any, Literal
+from typing import Any, Literal, NamedTuple
 
 import anyio.to_thread
 from google.adk import Runner
@@ -61,7 +61,7 @@ from katra.graph import (
 )
 from katra.identity import build_identity, execution_fingerprint
 from katra.ladder import SchemaPath, SchemaRefusal
-from katra.prompt_bounds import PromptBounds
+from katra.prompt_bounds import PromptBounds, check_diagram_size
 from katra.prompt_cache import CACHE_WRITE_METADATA_KEY
 from katra.provider import (
     ANSWER_UNWRAPPED_METADATA_KEY,
@@ -299,22 +299,33 @@ async def seed_off_the_loop(
     return await asyncio.shield(read)
 
 
+class MeasuredInput(NamedTuple):
+    """A job's measure before it runs: ``input_bytes``, the rendered sources
+    that every call reads, and ``batch_bytes``, the rows that the batch calls
+    of ``extract`` send beside them on a diagram job, each batch once."""
+
+    input_bytes: int
+    batch_bytes: int
+
+
 async def measured_input(
     sources: Sequence[Source],
     bounds: PromptBounds,
     *,
     limits: SourceLimits,
-) -> int:
-    """The bytes of ``sources`` as every LLM node reads them, once they pass
-    :meth:`~katra.prompt_bounds.PromptBounds.check` (ADR 0156).
+) -> MeasuredInput:
+    """The bytes of ``sources`` as every LLM node reads them, and of the rows
+    of the batch calls, once they pass
+    :meth:`~katra.prompt_bounds.PromptBounds.check` (ADR 0156) and
+    :func:`~katra.prompt_bounds.check_diagram_size` (ADR 0173).
 
     **The one measure of a job before it runs.** The sources are rendered by
     :func:`seed_state`, as the run renders them, and the render is discarded:
     the run renders them again. The admission of both HTTP surfaces and the
-    in-process engine call it. Raises
-    :class:`~katra.prompt_bounds.InputTooLarge`, and
-    :class:`~katra.diagrams.DiagramReaderMissing` where a diagram cannot be
-    read.
+    in-process engine call it. Raises an
+    :class:`~katra.prompt_bounds.InputRefused` where a check refuses the
+    input, and :class:`~katra.diagrams.DiagramReaderMissing` where a diagram
+    cannot be read.
     """
     if any(source.kind == "diagram" for source in sources):
         seed = await seed_off_the_loop(sources, None)
@@ -322,13 +333,10 @@ async def measured_input(
         # No diagram, so no Node process: the render takes no reader slot.
         seed = seed_state(sources)
     input_bytes = len(seed[STATE_INPUT_TEXT].encode())
-    bounds.check(
-        sources,
-        diagram_readings(seed[STATE_DIAGRAM_READINGS]),
-        input_bytes,
-        limits=limits,
-    )
-    return input_bytes
+    readings = diagram_readings(seed[STATE_DIAGRAM_READINGS])
+    bounds.check(sources, readings, input_bytes, limits=limits)
+    batch_bytes = check_diagram_size(sources, readings, input_bytes, bounds)
+    return MeasuredInput(input_bytes, batch_bytes)
 
 
 def source_texts(sources: Sequence[Source]) -> dict[str, str]:

@@ -92,7 +92,9 @@ from katra.charges import (
     charge_capturing_client_class,
     charge_reporting_llm_class,
 )
+from katra.compact import FULL_FORMAT
 from katra.connect_limit import connect_bounding_client_class, request_timeout
+from katra.diagram_model import extract_calls
 from katra.ladder import RUNG_KWARGS, Ladder, Rung, rungs_for, would_send
 
 # Imported before anything that could pull in ``litellm``: this module's import
@@ -522,6 +524,12 @@ _CARRIES_REFUSAL_LAYER: dict[RefusalShape, bool] = {
 }
 
 
+#: One retry for each LLM call of the widest job. The retry budget is shared
+#: by every binding of the process, whatever transport a deployment uses, so
+#: it counts the transport whose ``extract`` makes the most calls.
+_RETRY_CAPACITY = widest_llm_calls(extract_calls(FULL_FORMAT))
+
+
 def build_tier_adapters(
     tiers: ModelTierConfig,
     sampling: SamplingConfig,
@@ -551,7 +559,7 @@ def build_tier_adapters(
     # the base tier's untouched allowance sat beside it; a storm is a property
     # of the process, not of a binding. Capacity is one retry per LLM call of the
     # widest job — what a single job may spend from a cold bucket.
-    policy = resilience.retry_policy(budget_capacity=widest_llm_calls())
+    policy = resilience.retry_policy(budget_capacity=_RETRY_CAPACITY)
     # Walked in the config's fixed order rather than the node map's, so the
     # build order does not vary with how a config file happens to list its
     # nodes. Which bindings a node runs on comes from the config.
@@ -602,7 +610,7 @@ def build_adapter(
         resilience=resilience,
         env=env,
         layers=_Layers.build(),
-        policy=resilience.retry_policy(budget_capacity=widest_llm_calls()),
+        policy=resilience.retry_policy(budget_capacity=_RETRY_CAPACITY),
     )
 
 

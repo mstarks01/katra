@@ -70,7 +70,7 @@ from katra.system_model import (
     derive_element_id,
     duplicate_ids,
     normalize_element_ids,
-    normalize_name,
+    slug_or_none,
 )
 
 #: Every way an extraction is refused. All but one are this gate's own rules;
@@ -552,15 +552,15 @@ def drawn_elements(
     """
     by_slug: dict[str | None, list[ZonedElement]] = {}
     for element in model.zoned_elements():
-        by_slug.setdefault(_slug_or_none(element.name), []).append(element)
+        by_slug.setdefault(slug_or_none(element.name), []).append(element)
     by_slug.pop(None, None)
     boundaries: dict[str | None, TrustBoundary] = {
-        _slug_or_none(zone.name): zone for zone in model.trust_boundaries
+        slug_or_none(zone.name): zone for zone in model.trust_boundaries
     }
     boundaries.pop(None, None)
     found = []
     for drawn in dfd.elements:
-        held = by_slug.get(_slug_or_none(drawn.name), [])
+        held = by_slug.get(slug_or_none(drawn.name), [])
         kind = READING_TYPE_CLASSES[drawn.type]
         of_type = [each for each in held if kind is not None and isinstance(each, kind)]
         candidates = of_type or held
@@ -571,7 +571,7 @@ def drawn_elements(
                 candidates[0] if len(candidates) == 1 else None,
                 None
                 if drawn.trust_boundary is None
-                else boundaries.get(_slug_or_none(drawn.trust_boundary)),
+                else boundaries.get(slug_or_none(drawn.trust_boundary)),
             )
         )
     return found
@@ -625,11 +625,11 @@ def _graph_issues(
     """
     named: dict[str | None, set[str]] = {}
     for element in model.zoned_elements():
-        named.setdefault(_slug_or_none(element.name), set()).add(element.id)
+        named.setdefault(slug_or_none(element.name), set()).add(element.id)
     named.pop(None, None)
     ends = {
         index: set().union(
-            *(named.get(_slug_or_none(name), set()) for name in names(label))
+            *(named.get(slug_or_none(name), set()) for name in names(label))
         )
         for index, (label, _) in nodes.items()
     }
@@ -673,15 +673,6 @@ def _graph_issues(
             )
         )
     return issues
-
-
-def _slug_or_none(name: str) -> str | None:
-    """``name`` as :func:`normalize_name` spells it, or ``None`` for a name
-    with no slug, which the ``empty-slug`` issue reports on its own."""
-    try:
-        return normalize_name(name)
-    except ValueError:
-        return None
 
 
 def _text_controls(element: Element) -> list[str]:

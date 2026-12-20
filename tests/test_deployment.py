@@ -39,6 +39,7 @@ from katra.deployment import (
     ConfigPaths,
     Deployment,
 )
+from katra.diagram_model import extract_calls
 from katra.errors import ConfigError
 from katra.framework_config import CARRIED_VAR, FrameworkConfigError
 from katra.frameworks import PACKAGES, reads_capabilities
@@ -599,7 +600,7 @@ def test_both_tiers_draw_on_one_shared_retry_budget():
     # Capacity is one retry per LLM call of the widest job: what one job may
     # spend from a cold bucket.
     budget = nodes[CRITIC_NODE].model.retry_policy.budget
-    assert budget.capacity == widest_llm_calls()
+    assert budget.capacity == widest_llm_calls(extract_calls(FULL_FORMAT))
     assert budget.ratio == 0.1
 
 
