@@ -161,7 +161,9 @@ DECLARED: dict[str, str] = {
         " every other per-vendor fact is a required field on the `Vendor` row"
         " or on a record the row nests. VERTEX_PROJECT_VAR,"
         " VERTEX_LOCATION_VAR and BEDROCK_REGION_VAR name one vendor's own"
-        " addressing config, which no other vendor reads."
+        " addressing config, which no other vendor reads. VERTEX_LOCATIONS"
+        " holds the suggested locations of one vendor's row, which no other"
+        " vendor reads."
     ),
     "src/katra/image_requests.py": (
         "IMAGE_TOKENS is a table keyed by vendor: the token rule of an image on"
@@ -198,7 +200,9 @@ DECLARED: dict[str, str] = {
         "IAM_SETUP is a table keyed by vendor: the note and the setup command of"
         " each vendor whose row allows the iam mode, and None for each other"
         " vendor. tests/test_settings_page.py holds its keys against VENDORS"
-        " and its None entries against each row's credential modes."
+        " and its None entries against each row's credential modes. The"
+        " EXAMPLES entry of the Vertex location reads VERTEX_LOCATIONS[0], the"
+        " first suggested location of that one vendor's row."
     ),
     "src/katra/binding.py": (
         "An error message naming the model family a rule matched, not a vendor"

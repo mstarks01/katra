@@ -1434,8 +1434,8 @@ class Vendor:
         return tuple(entry.var for entry in self._source_for(mode).env if entry.secret)
 
     def env_suggestions(self) -> dict[str, tuple[str, ...]]:
-        """The suggested values of each variable of every mode that has
-        some, keyed by the variable."""
+        """The suggested values of each variable that has some, over all the
+        credential modes of the vendor, keyed by the variable."""
         return {
             entry.var: entry.suggestions
             for mode in self.credential_modes

@@ -334,6 +334,18 @@ class TestTheRows:
         assert row["options"] == list(get_args(ReviewIndependence))
         assert (row["value"], row["source"]) == ("shared", "file")
 
+    def test_the_vertex_location_row_suggests_the_reference_locations(self, tmp_path):
+        """The Vertex location row carries the locations of
+        :data:`~katra.vendors.VERTEX_LOCATIONS` as suggestions, and no other
+        row carries suggestions."""
+        rows = rows_of(client_for(tmp_path, hand_written()))
+
+        suggesting = {key for key, row in rows.items() if "suggestions" in row}
+        assert suggesting == {"credentials.vertex.location"}
+        assert rows["credentials.vertex.location"]["suggestions"] == list(
+            VERTEX_LOCATIONS
+        )
+
 
 class TestTheSource:
     def test_each_source_shows(self, tmp_path):
@@ -735,18 +747,6 @@ class TestModelSuggestions:
         assert "claude-sonnet-5-5" not in tool_models("anthropic")
         assert client.get("/").status_code == 200
         assert rows_of(client)["tiers.strong.model"]["value"] == "claude-sonnet-5-5"
-
-    def test_the_vertex_location_row_suggests_the_reference_locations(self, tmp_path):
-        """The Vertex location row carries the locations of
-        :data:`~katra.vendors.VERTEX_LOCATIONS` as suggestions, and no other
-        row carries suggestions."""
-        rows = rows_of(client_for(tmp_path, hand_written()))
-
-        suggesting = {key for key, row in rows.items() if "suggestions" in row}
-        assert suggesting == {"credentials.vertex.location"}
-        assert rows["credentials.vertex.location"]["suggestions"] == list(
-            VERTEX_LOCATIONS
-        )
 
 
 def overrides_file(tmp_path, overrides: str):
