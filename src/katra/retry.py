@@ -612,6 +612,12 @@ class ProviderFailure:
     #: matched, or ``None``.
     schema_refusal: SchemaRefusal | None = None
 
+    def at(self, place: CallPlace | None) -> str:
+        """The one text of this failure at ``place``, for each error that
+        names it."""
+        where = "" if place is None else f" ({place})"
+        return f"{self.kind.value}: {self.detail}{where}"
+
 
 @dataclass(frozen=True)
 class CallPlace:
@@ -891,9 +897,7 @@ class RetryPolicy:
             refusal.value,
         )
         if refusal is not RetryRefusal.BUDGET_SPENT:
-            return failure.cause or RuntimeError(
-                f"{failure.kind.value}: {failure.detail} ({place})"
-            )
+            return failure.cause or RuntimeError(failure.at(place))
         return RetryBudgetExhausted(
             f"retry budget exhausted while retrying {failure.detail}"
         )

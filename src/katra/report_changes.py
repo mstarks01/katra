@@ -71,7 +71,7 @@ def _findings(
     flows = ModelIndex.of(report.system_model).flow_endpoints
     rows = report_rows(report)
     for block in report.analyses:
-        for claim in (*block.claims, *block.rejected_claims):
+        for claim in block.all_claims():
             yield finding_key(claim, flows), mechanism_of(claim, flows, rows), claim
 
 

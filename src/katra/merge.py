@@ -48,7 +48,7 @@ from __future__ import annotations
 
 import json
 from collections import defaultdict
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Annotated, Any, Literal, NamedTuple, cast, get_args
 
@@ -106,7 +106,7 @@ __all__ = [
 MAX_ROSTER_ROWS = 2 * MAX_ELEMENTS
 
 #: The most flows and stubs of all the units of one job together, checked
-#: before any work for each stub (:class:`JoinRosterLimit`).
+#: before any work for each stub (:class:`JoinFlowLimit`).
 MAX_FLOW_ROWS = 2 * MAX_ELEMENTS
 
 #: The element classes in the roster, by ID prefix: each but a flow.
@@ -953,7 +953,7 @@ def _class_of(element_id: str, group: Sequence[_Member]) -> type[Element]:
 
 
 def merged_element(
-    cls: type[Element], members: Sequence[_Member], final: Any
+    cls: type[Element], members: Sequence[_Member], final: Callable[[str], str]
 ) -> dict[str, Any]:
     """One element of ``cls`` from ``members``, in unit order, by the table
     of this module. ``final`` rewrites an element ID.
@@ -1114,7 +1114,7 @@ def _joined(parts: Iterable[_Part], limit: Iterable[Any]) -> str:
 
 
 def _kept_assumptions(
-    model: SystemModel, assumptions: Iterable[Assumption], final: Any
+    model: SystemModel, assumptions: Iterable[Assumption], final: Callable[[str], str]
 ) -> list[Assumption]:
     """Each assumption once, on its rewritten element, less each one on an
     attribute that the merge leaves ``unknown``: an attribute left

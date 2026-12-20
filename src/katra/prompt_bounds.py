@@ -353,9 +353,10 @@ def check_diagram_size(
 
     ``plan`` is the plan of the job's ``extract`` calls
     (:func:`~katra.sections.plan_state`), which names the diagrams that code
-    models. ``input_bytes`` is the size of the rendered sources. Each batch call sends
-    them, its node's batch instruction and the rows of its batch, so the
-    reservation counts the rows of each batch once, beside the instructions.
+    models. ``input_bytes`` is the size of the rendered sources. Each batch
+    call sends them, its node's batch instruction and the rows of its batch,
+    so the reservation counts the rows of each batch once, beside the
+    instructions.
     """
     for label, reading in readings.items():
         if isinstance(reading, DiagramStructure):

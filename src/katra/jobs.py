@@ -385,11 +385,11 @@ class JobFailure(BaseModel):
     :data:`RunFailureKind`. ``framework`` and ``node`` name the framework and
     the graph node of each kind in :data:`REVIEW_FAILURE_KINDS`, and are
     ``None`` for each other kind. ``draft_count`` is the count of drafts of
-    ``critic_batch_limit``, and ``None`` for each other kind. Each value comes from the configuration that built
-    the call, from the graph and from the service's own failure kind. None is
-    text from the provider or the model, or a traceback, so the record holds
-    no internal detail (OWASP A09). The host is a public endpoint of the
-    vendor and no secret.
+    ``critic_batch_limit``, and ``None`` for each other kind. Each value comes
+    from the configuration that built the call, from the graph and from the
+    service's own failure kind. None is text from the provider or the model,
+    or a traceback, so the record holds no internal detail (OWASP A09). The
+    host is a public endpoint of the vendor and no secret.
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -2257,14 +2257,22 @@ async def execute_job(
 
     # The deadline starts when the job took its place, so a wait in the queue
     # takes none of it (ADR 0142).
+    def seconds() -> float:
+        """The deadline that the job runs under now."""
+        held = record.deadline
+        return deadline_seconds if held is None else held.seconds
+
+    def announce() -> None:
+        logger.info("job %s runs under a deadline of %.0fs", job_id, seconds())
+
     held = record.deadline
-    deadline = deadline_seconds if held is None else held.seconds
-    logger.info("job %s runs under a deadline of %.0fs", job_id, deadline)
+    deadline = seconds()
+    announce()
     elapsed = (datetime.now(UTC) - started).total_seconds()
 
     def changed(new: JobDeadline) -> None:
         record.deadline = new
-        logger.info("job %s runs under a deadline of %.0fs", job_id, new.seconds)
+        announce()
 
     try:
         async with asyncio.timeout(deadline - elapsed) as scope:
@@ -2295,7 +2303,7 @@ async def execute_job(
         logger.error(
             "job %s exceeded the %.0fs deadline after %.1fs; nodes completed: %s",
             job_id,
-            deadline_seconds if record.deadline is None else record.deadline.seconds,
+            seconds(),
             elapsed,
             completed or "none",
         )

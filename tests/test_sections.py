@@ -151,8 +151,9 @@ def test_a_turn_ends_at_a_line_break():
 
 
 def test_no_cut_falls_after_an_abbreviation():
-    """Ruling L3: a full stop after a common abbreviation ends no sentence."""
-    sentence = "The API serves e.g. orders and i.e. carts for Dr. Smith. " * 50
+    """Ruling L3: a full stop after a common abbreviation ends no sentence,
+    also where punctuation opens the abbreviation."""
+    sentence = "The API serves (e.g. orders) and i.e. carts for Dr. Smith. " * 50
     cut = sections_of(Source(kind="description", label="Doc", text=sentence))
 
     assert len(cut) > 1

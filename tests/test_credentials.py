@@ -13,7 +13,7 @@ SETTING = "a password, key, secret or token set to a value"
 
 
 def test_plain_text_holds_no_credential():
-    assert credential_hit("rate_limit:\n  requests: 100\n", name="waf.yaml") is None
+    assert credential_hit("rate_limit:\n  requests: 100\n") is None
 
 
 @pytest.mark.parametrize(
@@ -39,7 +39,7 @@ def test_plain_text_holds_no_credential():
 )
 def test_a_credential_is_found_by_line_and_shape(line, shape):
     text = f"first line\nsecond line\n{line}\nlast line\n"
-    assert credential_hit(text, name="waf.yaml") == (3, shape)
+    assert credential_hit(text) == shape
 
 
 @pytest.mark.parametrize(
@@ -70,12 +70,12 @@ def test_a_credential_is_found_by_line_and_shape(line, shape):
     ],
 )
 def test_a_line_that_sets_no_literal_value_passes(line):
-    assert credential_hit(f"{line}\n", name="waf.yaml") is None
+    assert credential_hit(f"{line}\n") is None
 
 
 def test_the_first_hit_is_the_one_named():
     text = "ok\npassword = 'a1'\n-----BEGIN EC PRIVATE KEY-----\n"
-    assert credential_hit(text, name="waf.yaml") == (2, SETTING)
+    assert credential_hit(text) == SETTING
 
 
 @pytest.mark.parametrize(
@@ -89,7 +89,7 @@ def test_the_first_hit_is_the_one_named():
     ],
 )
 def test_a_key_or_credential_name_set_to_a_value_is_refused(line):
-    assert credential_hit(f"{line}\n", name="app.py") == (1, SETTING)
+    assert credential_hit(f"{line}\n") == SETTING
 
 
 @pytest.mark.parametrize(
@@ -105,8 +105,7 @@ def test_a_key_or_credential_name_set_to_a_value_is_refused(line):
     ],
 )
 def test_an_unquoted_value_ends_at_a_comment_a_semicolon_or_a_comma(line):
-    """The file is not a settings file, so only the table reads the line."""
-    assert credential_hit(f"{line}\n", name="notes.txt") == (1, SETTING)
+    assert credential_hit(f"{line}\n") == SETTING
 
 
 @pytest.mark.parametrize(
@@ -124,64 +123,25 @@ def test_an_unquoted_value_ends_at_a_comment_a_semicolon_or_a_comma(line):
 def test_an_unquoted_value_does_not_end_at_a_space_or_at_a_comma_after_a_colon(line):
     """A space after the value starts prose or an expression. A comma after a
     value that follows a colon ends a type or a clause of a sentence."""
-    assert credential_hit(f"{line}\n", name="notes.txt") is None
+    assert credential_hit(f"{line}\n") is None
 
 
 def test_a_keyword_argument_with_a_digit_before_a_comma_is_refused():
     """A known limit of the table: ``pw1`` is a variable, and the line reads
     as ``password=pw1,`` in a settings list does."""
     line = "connect(password=pw1, host=h)\n"
-    assert credential_hit(line, name="notes.txt") == (1, SETTING)
+    assert credential_hit(line) == SETTING
 
 
 def test_a_statement_with_a_digit_before_a_semicolon_is_refused():
     """The same limit at the end of a statement: ``token1`` is a variable."""
-    assert credential_hit("self.token = token1;\n", name="notes.txt") == (1, SETTING)
+    assert credential_hit("self.token = token1;\n") == SETTING
 
 
-@pytest.mark.parametrize(
-    "name",
-    [
-        ".env",
-        ".env.production",
-        "conf/.env.local",
-        "prod.env",
-        "app.ini",
-        "a.properties",
-        "setup.cfg",
-        "nginx.conf",
-        "APP.ENV",
-    ],
-)
-@pytest.mark.parametrize(
-    "line",
-    ["password = swordfish", "API_KEY=abc", "export TOKEN=abc", "  secret: plain"],
-)
-def test_a_settings_file_refuses_a_credential_name_with_any_value(name, line):
-    assert credential_hit(f"# settings\n{line}\n", name=name) == (2, SETTING)
-
-
-@pytest.mark.parametrize(
-    "line",
-    [
-        "DB_PASSWORD=${DB_PASSWORD}",
-        "PASSWORD=",
-        'secret: "********"',
-        "password: ****",
-        "# password = swordfish",
-        "password_file=/etc/app/password",
-        "TOKEN=<your token>",
-    ],
-)
-def test_a_settings_file_passes_a_reference_mask_or_empty_value(line):
-    assert credential_hit(f"{line}\n", name="app.env") is None
-
-
-@pytest.mark.parametrize("name", ["app.py", "values.yaml", "main.tf", "app.envy"])
-def test_another_file_passes_a_plain_word_value(name):
-    """Outside a settings file, ``password = swordfish`` can set a variable, so
-    a plain word value with no digit or symbol passes."""
-    assert credential_hit("password = swordfish\n", name=name) is None
+def test_a_plain_word_value_passes():
+    """``password = swordfish`` can set a variable, so a plain word value with
+    no digit or symbol passes."""
+    assert credential_hit("password = swordfish\n") is None
 
 
 @pytest.mark.parametrize(
@@ -204,7 +164,7 @@ def test_another_file_passes_a_plain_word_value(name):
     ],
 )
 def test_a_long_or_unclosed_credential_is_found(line, shape):
-    assert credential_hit(f"{line}\n", name="waf.yaml") == (1, shape)
+    assert credential_hit(f"{line}\n") == shape
 
 
 #: The line ends that :func:`~katra.owner_files.text_refusal`
@@ -224,7 +184,7 @@ def test_each_other_splitlines_break_is_refused():
     others = [char for char in breaks if char not in LINE_ENDS]
     assert others == ["\v", "\f", "\x1c", "\x1d", "\x1e", "\x85"]
     for char in others:
-        refusal = text_refusal(f"a{char}b", max_bytes=99, too_large="")
+        refusal = text_refusal(f"a{char}b", max_bytes=99)
         assert refusal == NOT_PLAIN_TEXT
 
 
@@ -233,10 +193,7 @@ def test_a_credential_line_counts_each_line_end_a_text_may_hold(end):
     """Each line end that ``text_refusal`` lets through starts a line, as it
     does in an editor."""
     text = end.join(["first line", "second line", "DB_PASSWORD=s3cr3t!", ""])
-    assert credential_hit(text, name="waf.yaml") == (
-        3,
-        "a password, key, secret or token set to a value",
-    )
+    assert credential_hit(text) == SETTING
 
 
 @pytest.mark.parametrize(
@@ -257,5 +214,5 @@ def test_a_hostile_line_is_read_in_linear_time(line):
     split of one run of spaces between them. Each takes seconds. The last two
     lines hold an unquoted value, a run of spaces and no end of the value."""
     started = time.perf_counter()
-    credential_hit(line, name="app.env")
+    credential_hit(line)
     assert time.perf_counter() - started < 1

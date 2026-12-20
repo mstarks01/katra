@@ -114,7 +114,7 @@ def rows(reports: Iterable[Report]) -> tuple[FillerRow, ...]:
         for block in report.analyses:
             name = block.framework
             seen = kinds.setdefault(name, Counter())
-            for claim in (*block.claims, *block.rejected_claims):
+            for claim in block.all_claims():
                 seen[_kind_set(claim)] += 1
                 for ref in routed_facts(claim.waits_on(), routes):
                     if not ref.names_an_element:

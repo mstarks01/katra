@@ -23,9 +23,10 @@ and denies — never silently auto-repairs.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from types import MappingProxyType
-from typing import Any, Literal, get_args
+from typing import Any, Literal, NamedTuple, get_args
 
 from pydantic import BaseModel, ConfigDict, ValidationError
 
@@ -493,8 +494,7 @@ def _reading_issues(
                 f"the confirmed reading {source_label!r} places {drawn.name!r}"
                 f" in the trust zone {zone!r}, and the model holds no trust"
                 f" boundary of that name; add a trust boundary named {zone!r},"
-                " then put the element in it, or set its trust_zone to unknown"
-                " where another source places it elsewhere"
+                " then put the element in it"
             )
         elif element.trust_zone == boundary.id or (
             element.trust_zone == UNKNOWN and bool(others)
@@ -552,11 +552,20 @@ def _unresolved_issue(
     )
 
 
-def drawn_elements(
-    model: SystemModel, dfd: TypedDfd
-) -> list[
-    tuple[DfdElement, list[ZonedElement], ZonedElement | None, TrustBoundary | None]
-]:
+class DrawnElement(NamedTuple):
+    """One element of a confirmed reading, as :func:`drawn_elements` finds it."""
+
+    #: The reading's element.
+    drawn: DfdElement
+    #: The model's elements of its name.
+    held: list[ZonedElement]
+    #: The one model element that it is.
+    element: ZonedElement | None
+    #: The model's trust boundary of the zone the reading places it in.
+    boundary: TrustBoundary | None
+
+
+def drawn_elements(model: SystemModel, dfd: TypedDfd) -> list[DrawnElement]:
     """Each element of a confirmed reading, with the model's elements of its
     name, the one model element that it is, and the model's trust boundary of
     the zone the reading places it in.
@@ -590,7 +599,7 @@ def drawn_elements(
         of_type = [each for each in held if kind is not None and isinstance(each, kind)]
         candidates = of_type or held
         found.append(
-            (
+            DrawnElement(
                 drawn,
                 held,
                 candidates[0] if len(candidates) == 1 else None,
@@ -614,19 +623,19 @@ def placed_zones(
     the last.
     """
     return [
-        (drawn, element, boundary)
-        for drawn, _, element, boundary in drawn_elements(model, dfd)
-        if element is not None and boundary is not None
+        (found.drawn, found.element, found.boundary)
+        for found in drawn_elements(model, dfd)
+        if found.element is not None and found.boundary is not None
     ]
 
 
 def _names(text: str, other: str, own: str) -> bool:
-    """Whether ``text`` names the label ``other`` and not only the label
-    ``own``. Where ``own`` holds ``other``, as "x.png (2)" holds "x.png",
-    ``own`` comes out of the text first."""
+    """Whether ``text`` names the label ``other`` as a whole word and not
+    only the label ``own``. Where ``own`` holds ``other``, as "x.png (2)"
+    holds "x.png", ``own`` comes out of the text first."""
     if other in own:
         text = text.replace(own, "")
-    return other in text
+    return re.search(rf"(?<!\w){re.escape(other)}(?!\w)", text) is not None
 
 
 def _graph_issues(
@@ -1443,10 +1452,14 @@ def _with_unread_citations(
 #: the safe default: the flows stay pinned.
 RENAMING_CODES: frozenset[IssueCode] = frozenset({"duplicate-id", "empty-slug"})
 
+#: What a repair may change (:func:`repair_scope`): the elements that the
+#: issues name, or the whole model.
+RepairScope = Literal["elements", "whole"]
+
 
 def repair_scope(
     issues: Sequence[ValidationIssue], model: Mapping[str, Any]
-) -> tuple[str, list[str]]:
+) -> tuple[RepairScope, list[str]]:
     """What a repair of these issues may change: the scope, and the elements it names.
 
     ``"elements"`` when every issue names an element: the repair may change
@@ -1557,7 +1570,7 @@ def shown_citations(issues: Sequence[ValidationIssue]) -> dict[str, int]:
 def overlay_repair(
     previous: Mapping[str, Any],
     repaired: Mapping[str, Any],
-    scope: str,
+    scope: RepairScope,
     implicated: Collection[str],
     shown: Mapping[str, int],
     refused: Mapping[str, Sequence[Mapping[str, Any]]],

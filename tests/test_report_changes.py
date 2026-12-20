@@ -14,11 +14,17 @@ import re
 import pytest
 
 from katra.claim_identity import finding_key
-from katra.claims import UnknownRef, Verdict
+from katra.claims import MitigatingRow, UnknownRef, Verdict
 from katra.report_changes import report_changes
 from katra.system_model import ModelIndex
 from tests import test_webapp
-from tests.factories import WEB_OWNER, sample_report, sample_threat, valid_model
+from tests.factories import (
+    WEB_OWNER,
+    sample_analysis,
+    sample_report,
+    sample_threat,
+    valid_model,
+)
 from tests.test_asvs import sample_asvs_claim
 from tests.test_webapp_questions import seeded_client
 
@@ -74,6 +80,24 @@ def test_a_draft_rejected_both_times_is_not_reported_as_lost():
     after = sample_report([])
 
     assert report_changes(before, after) == ()
+
+
+def test_a_finding_a_control_covers_is_still_a_finding():
+    """A covered finding sits in ``mitigated_claims``, and the comparison reads
+    every array of a block."""
+    before = sample_report([sample_threat()])
+    covered = sample_analysis(
+        [],
+        mitigated_claims=[sample_threat()],
+        mitigating_rows=[
+            MitigatingRow(
+                claim_id="S-01", control="control-" + "a" * 32, unit="spoofing"
+            )
+        ],
+    )
+    after = sample_report(analyses=[covered])
+
+    assert _moves(before, after) == {("S-01", "unchanged", "confirmed", "confirmed")}
 
 
 def test_a_catalog_claim_is_keyed_by_its_requirement():

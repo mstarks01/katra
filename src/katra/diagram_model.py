@@ -418,7 +418,7 @@ def checked_rows(
     the batch, a row of the wrong kind answers a part, or a part has no row.
     """
     rows = answer.by_ref()
-    kinds = {
+    kinds: Mapping[PartKind, type[NodeRow | GroupRow | EdgeRow]] = {
         "node": NodeRow,
         "group": GroupRow,
         "edge": EdgeRow,

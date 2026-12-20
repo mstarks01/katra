@@ -319,9 +319,9 @@ class MeasuredInput(NamedTuple):
 
     input_bytes: int
     batch_bytes: int
-    extract_calls: int = 1
-    assert_calls: int = 1
-    waves: int = 0
+    extract_calls: int
+    assert_calls: int
+    waves: int
 
 
 async def measured_input(

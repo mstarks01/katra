@@ -222,18 +222,18 @@ def over_limit(limit: int) -> str:
     )
 
 
-def text_refusal(text: str, *, max_bytes: int, too_large: str) -> str | None:
+def text_refusal(text: str, *, max_bytes: int) -> str | None:
     """Why ``text`` is not a plain text file of at most ``max_bytes``, or
     ``None``.
 
-    **The one rule of an uploaded text**, for an Owner File. The checks run in the page's order: strict
-    UTF-8, the size, no control character, then some text. ``too_large`` is
-    the refusal of a text over the size.
+    **The one rule of an uploaded text**, for an Owner File. The checks run in
+    the page's order: strict UTF-8, the size (:func:`too_large`), no control
+    character, then some text.
     """
     if carries_surrogate(text):
         return NOT_UTF_8
     if len(text.encode("utf-8")) > max_bytes:
-        return too_large
+        return too_large(max_bytes)
     if CONTROL_CHARACTER.search(text):
         return NOT_PLAIN_TEXT
     if not text.strip():
@@ -276,7 +276,7 @@ def upload_refusal(
     row = FORMATS[format]
     if kind not in row.kinds:
         return f"A {row.label} file cannot be a {kind}."
-    refusal = text_refusal(text, max_bytes=max_bytes, too_large=too_large(max_bytes))
+    refusal = text_refusal(text, max_bytes=max_bytes)
     if refusal is not None:
         return refusal
     if name in page_labels:

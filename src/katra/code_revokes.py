@@ -16,7 +16,12 @@ from typing import Literal
 from sqlalchemy import ColumnElement, delete, select
 from sqlalchemy.ext.asyncio import AsyncConnection
 
-from katra.account_rows import invitation_open, link_code_open, sql_tables
+from katra.account_rows import (
+    invitation_open,
+    link_code_open,
+    role_and_disable,
+    sql_tables,
+)
 from katra.audit import Actor, AuditEntry, AuditRow
 from katra.audit_records import append
 from katra.authorization import PERMISSIONS
@@ -46,14 +51,7 @@ async def may_make(
     ``permission``, and a disabled account."""
     if owner_id is None:
         return False
-    t = sql_tables()
-    maker = (
-        await connection.execute(
-            select(t.accounts.c.role, t.accounts.c.disabled_at).where(
-                t.accounts.c.owner_id == owner_id
-            )
-        )
-    ).one_or_none()
+    maker = await role_and_disable(connection, owner_id)
     return (
         maker is not None
         and maker.disabled_at is None

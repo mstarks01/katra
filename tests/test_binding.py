@@ -244,3 +244,70 @@ def test_the_refusal_layer_sits_only_under_a_row_whose_body_states_a_category():
     }
     assert layered == expected
     assert set(layered.values()) == {True, False}
+
+
+#: The model and the kwargs of one call of each vendor row with a fixed host.
+_HOST_CALLS = {
+    "anthropic": ("claude-x", {"api_key": "k"}),
+    "openai": ("gpt-x", {"api_key": "k"}),
+    "gemini": ("gemini-x", {"api_key": "k"}),
+    "openrouter": ("author/model", {"api_key": "k"}),
+    "bedrock": (
+        "anthropic.claude-x",
+        {
+            "aws_region_name": "us-east-2",
+            "aws_access_key_id": "A",
+            "aws_secret_access_key": "B",
+        },
+    ),
+}
+
+
+def test_each_vendor_row_but_vertex_has_a_host_call():
+    """Vertex AI reads its host from litellm's own rule, and each other row
+    has a call above."""
+    from katra.vendors import VENDORS
+
+    assert set(_HOST_CALLS) == set(VENDORS) - {"vertex"}
+
+
+@pytest.mark.parametrize("vendor", sorted(_HOST_CALLS))
+def test_each_fixed_endpoint_host_is_the_host_that_litellm_calls(monkeypatch, vendor):
+    """Each fixed host of ``_ENDPOINT_HOSTS`` is the host that the pinned
+    litellm sends the call of the row to. The transport stops each request
+    before it leaves the process."""
+    import httpx
+    import litellm
+    import openai
+
+    from katra.binding import _ENDPOINT_HOSTS
+    from katra.vendors import VENDORS
+
+    sent: list[str] = []
+
+    class Stopped(Exception):
+        pass
+
+    def stop(self, request, *args, **kwargs):
+        sent.append(request.url.host)
+        raise Stopped
+
+    async def stop_async(self, request, *args, **kwargs):
+        stop(self, request)
+
+    monkeypatch.setattr(httpx.Client, "send", stop)
+    monkeypatch.setattr(httpx.AsyncClient, "send", stop_async)
+    for variable in ("ANTHROPIC_API_BASE", "OPENAI_API_BASE", "OPENROUTER_API_BASE"):
+        monkeypatch.delenv(variable, raising=False)
+    model, kwargs = _HOST_CALLS[vendor]
+
+    # litellm wraps the stop in one of its error classes.
+    with pytest.raises(openai.APIError):
+        litellm.completion(
+            model=VENDORS[vendor].route(model),
+            messages=[{"role": "user", "content": "x"}],
+            num_retries=0,
+            **kwargs,
+        )
+
+    assert set(sent) == {_ENDPOINT_HOSTS[vendor](kwargs)}

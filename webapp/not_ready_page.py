@@ -167,7 +167,7 @@ def vendor_sections(tiers: ModelTierConfig, env: Mapping[str, str]) -> str:
     variables marked NOT SET and its client library to install. None of it is
     needed, and the page is the one surface where being wrong about that sends
     an operator on a detour. ``ModelTierConfig.bound_vendors`` is the reader the
-    build uses, so the two cannot disagree again.
+    build uses, so the page and the build read one rule.
 
     The mode is **reported, never resolved**. Under a mode that passes no
     credential material, the only way to find out whether an identity exists is

@@ -754,13 +754,18 @@ class TestTheGateOfAReading:
             (ELEMENT_TYPE_ATTRIBUTE, "Call notes calls the customer a person", True),
             (ELEMENT_TYPE_ATTRIBUTE, "the customer logs in from a browser", False),
             ("kind", "Call notes calls the customer a person", False),
+            (
+                ELEMENT_TYPE_ATTRIBUTE,
+                "Call notesheet calls the customer a person",
+                False,
+            ),
         ],
     )
     def test_an_assumption_that_names_another_source_records_a_type_conflict(
         self, attribute, basis, recorded
     ):
-        """Only an Assumption on the element type that names another Source
-        records a type conflict."""
+        """Only an Assumption on the element type that names another Source's
+        label as a whole word records a type conflict."""
         elements = list(valid_reading().elements)
         elements[0] = elements[0].model_copy(update={"type": "process"})
         reading = valid_reading().model_copy(update={"elements": tuple(elements)})
@@ -861,6 +866,7 @@ class TestTheGateOfAReading:
             ("reading-zone-differs", "entity:customer", "trust_zone")
         ]
         assert "add a trust boundary named 'Internet'" in diagram[0].message
+        assert UNKNOWN not in diagram[0].message
 
     def test_an_unknown_zone_beside_its_boundary_keeps_the_placement(self):
         model = valid_model().model_copy(deep=True)

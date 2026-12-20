@@ -221,6 +221,22 @@ async def lock_install(connection: AsyncConnection) -> None:
     )
 
 
+async def role_and_disable(
+    connection: AsyncConnection, owner_id: str
+) -> Row[Any] | None:
+    """The ``role`` and the ``disabled_at`` of the account ``owner_id``, or
+    ``None`` where no account row holds it. A caller reads it after
+    :func:`lock_install`, in its write transaction."""
+    t = sql_tables()
+    return (
+        await connection.execute(
+            select(t.accounts.c.role, t.accounts.c.disabled_at).where(
+                t.accounts.c.owner_id == owner_id
+            )
+        )
+    ).one_or_none()
+
+
 async def keep_an_administrator(connection: AsyncConnection, rp_id: str) -> None:
     """**The guard of ADR 0143**: raise :class:`NoAdministrator`, which rolls
     back the change, where no account of a role of

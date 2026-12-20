@@ -253,7 +253,8 @@ PARTS: dict[PartName, Part] = {
         "limits",
         "disclosure",
         "Retries and timeouts",
-        "Attempts, timeout of one call, job deadline and retry budget ratio.",
+        "Attempts, timeout of one call, job deadline, deadline allowance for"
+        " each wave and retry budget ratio.",
     ),
     # The Sign-in page shows and saves the session timeouts.
     "sessions": Part(None, "other_page"),

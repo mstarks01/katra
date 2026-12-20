@@ -131,7 +131,7 @@ from katra.open_facts import (
 from katra.questions import FactQuestion, fact_questions
 from katra.readings import TypedDfd
 from katra.sources import LimitBreach, Source, SourceLimits
-from katra.system_model import ModelIndex, SystemModel
+from katra.system_model import ModelIndex, SystemModel, quoted_citations
 from katra.validation import placed_zones
 
 if TYPE_CHECKING:
@@ -525,9 +525,7 @@ class QuestionSet:
             ],
             "excerpts": []
             if element is None
-            else [
-                citation.excerpt for citation in element.citations if citation.excerpt
-            ],
+            else [citation.excerpt for citation in quoted_citations(element)],
         }
 
     @staticmethod

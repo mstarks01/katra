@@ -220,8 +220,8 @@ class TestTheSplit:
 
         split = mitigated([covered, open_], PACKAGES["stride"], controls)
 
-        assert split.claims == [open_]
-        assert split.mitigated == [covered]
+        assert split.uncovered == [open_]
+        assert split.covered == [covered]
         assert split.rows == [
             MitigatingRow(claim_id="S-01", control=APP_CONTROL, unit="spoofing")
         ]
@@ -418,7 +418,10 @@ class TestTheUnDefer:
         assert isinstance(outcome, Accepted)
         split = mitigated(outcome.claims, PACKAGES["asvs"], _applied(copy))
         back = returned_to_deferred(
-            split.claims, outcome.rejected, merged.undeferred, PACKAGES["asvs"].record
+            split.uncovered,
+            outcome.rejected,
+            merged.undeferred,
+            PACKAGES["asvs"].record,
         )
         return split, outcome, back
 
@@ -441,9 +444,9 @@ class TestTheUnDefer:
             {"reason": "open"}, _db(_row("V11.2.1"))
         )
 
-        assert [claim.id for claim in split.mitigated] == ["v5.0.0-11.2.1"]
+        assert [claim.id for claim in split.covered] == ["v5.0.0-11.2.1"]
         assert (claims, returned, deferred) == ([], [], {})
-        assert "V11.2.1" not in self._scope(split.mitigated, deferred)
+        assert "V11.2.1" not in self._scope(split.covered, deferred)
 
     def test_a_kept_draft_no_row_covers_goes_back_with_its_kind(self):
         other = _copied(
@@ -451,7 +454,7 @@ class TestTheUnDefer:
         )
         split, _, (claims, returned, deferred) = self._ruled({"reason": "open"}, other)
 
-        assert (split.mitigated, claims) == ([], [])
+        assert (split.covered, claims) == ([], [])
         assert deferred == {"V11.2.1": "config"}
         [entry] = returned
         assert (entry.claim_id, entry.unit, entry.needs) == (
@@ -470,7 +473,7 @@ class TestTheUnDefer:
             _db(_row("V11.2.1")),
         )
 
-        assert (split.mitigated, claims, returned) == ([], [], [])
+        assert (split.covered, claims, returned) == ([], [], [])
         assert deferred == {"V11.2.1": "config"}
         scope = self._scope(outcome.rejected, deferred)["V11.2.1"]
         assert (scope.state, scope.needs) == ("needs-other-evidence", "config")
