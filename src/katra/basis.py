@@ -342,11 +342,14 @@ class StatedControl(NamedTuple):
     element_id: str
     attribute: str
     value: str
-    #: The first of ``source_labels``, which a flag names.
-    source_label: str
     tokens: tuple[str, ...]
     #: Each Source that the value is searched in (:func:`cited_labels`).
-    source_labels: tuple[str, ...] = ()
+    source_labels: tuple[str, ...]
+
+    @property
+    def source_label(self) -> str:
+        """The first of ``source_labels``, which a flag names, or ``""``."""
+        return self.source_labels[0] if self.source_labels else ""
 
 
 class Coverage(BaseModel):
@@ -444,7 +447,6 @@ def control_measurability(
                 element_id=element.id,
                 attribute=attribute,
                 value=value[:CONTROL_VALUE_MAX_CHARS],
-                source_label=labels[0] if labels else "",
                 tokens=tokens,
                 source_labels=labels,
             )

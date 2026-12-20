@@ -89,7 +89,9 @@ def name_lines_from(brand: Callable[[], Brand]) -> None:
     the next line, with no restart. A line that the process writes before an
     app calls this carries :data:`~katra.brand.DEFAULT_NAME`, and so does a
     line that an app writes before it reads the settings, because its Brand
-    is then :data:`~katra.brand.DEFAULT_BRAND`.
+    is then :data:`~katra.brand.DEFAULT_BRAND`. The root handlers belong to
+    the process, so where a process builds more than one app, as a test
+    does, the last app that it builds names each line.
     """
     for handler in logging.getLogger().handlers:
         if isinstance(handler.formatter, JsonLines):

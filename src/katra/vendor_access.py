@@ -40,7 +40,9 @@ from urllib.parse import quote
 import httpx
 from litellm.llms.vertex_ai.common_utils import get_vertex_base_url
 
+from katra.model_gate import OPENROUTER_MODELS_URL
 from katra.offline import live_call_refusal
+from katra.retry import causes
 from katra.vendors import (
     AmbientCredentialError,
     CredentialMode,
@@ -239,14 +241,13 @@ def _openrouter_model(kwargs: _Kwargs, model: str) -> httpx.Request:
     """The endpoints of the model ``author/slug``."""
     author, _, slug = model.partition("/")
     return _get(
-        "https://openrouter.ai/api/v1/models"
-        f"/{_segment(author)}/{_segment(slug)}/endpoints"
+        f"{OPENROUTER_MODELS_URL}/{_segment(author)}/{_segment(slug)}/endpoints"
     )
 
 
 #: The result of each error class of a login step, in order: the first class
-#: that the error, or an error in the chain of errors that it wraps, is an
-#: instance of.
+#: that the error, or an error in its chain (:func:`~katra.retry.causes`), is
+#: an instance of.
 _LoginResults = tuple[tuple[type[BaseException], AccessResult], ...]
 
 
@@ -254,11 +255,7 @@ def _login_failed(platform: str, results: _LoginResults, exc: Exception) -> _NoR
     """The failure of the login step of ``platform`` with ``exc``, from
     ``results``, and ``other`` where no class matches. The log holds the type
     and the message of ``exc``."""
-    chain: list[BaseException] = []
-    link: BaseException | None = exc
-    while link is not None and link not in chain:
-        chain.append(link)
-        link = link.__cause__
+    chain = list(causes(exc))
     result: AccessResult = next(
         (
             found

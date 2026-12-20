@@ -67,6 +67,7 @@ from katra.system_model import (
     BoundaryCrossing,
     SystemModel,
 )
+from katra.validation import RepairScope
 from katra.vendors import ServedTrust, vendor_for_route
 
 # The payload schema readers key on. Consumers that ignore unknown fields
@@ -648,7 +649,7 @@ class ModelRepair(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    scope: Literal["elements", "whole"]
+    scope: RepairScope
     implicated: list[str] = Field(default_factory=list)
     restored: list[str] = Field(default_factory=list)
 

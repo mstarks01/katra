@@ -168,6 +168,8 @@ _CUE_LINE = re.compile(_CUE)
 _SPEAKER = re.compile(rf"(?:{_STAMP})?({_NAME}):[ \t]")
 _SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
 _WHITE_SPACE = re.compile(r"\s+")
+#: The punctuation before the first letter or digit of a word.
+_OPENING = re.compile(r"^[^\w]+")
 
 #: The separators of the cut, in the order that code tries them, after the
 #: headings and before the byte cut.
@@ -263,8 +265,8 @@ def extract_calls(extraction_format: str | None) -> int:
 
 @dataclass(frozen=True)
 class Section:
-    """One section of one text Source: the bytes ``start`` to ``end`` of its
-    text, the ``number`` of the section in its Source of ``of``, and the
+    """One section of one text Source: the characters ``start`` to ``end``
+    of its text, the ``number`` of the section in its Source of ``of``, and the
     heading lines above the section that it does not hold."""
 
     source: Source
@@ -613,11 +615,12 @@ def _after_cue(text: str, position: int) -> bool:
 
 
 def _abbreviated(text: str, position: int) -> bool:
-    """Whether the word that ends at ``position`` is an abbreviation."""
+    """Whether the word that ends at ``position`` is an abbreviation, less
+    the punctuation that opens it, as in "(e.g."."""
     begin = position
     while begin > 0 and not text[begin - 1].isspace():
         begin -= 1
-    return text[begin:position].lower() in ABBREVIATIONS
+    return _OPENING.sub("", text[begin:position]).lower() in ABBREVIATIONS
 
 
 def _byte_cut(text: str, start: int, end: int) -> Iterator[Span]:

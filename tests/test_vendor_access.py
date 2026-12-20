@@ -256,6 +256,14 @@ def metadata_refusal(error: Exception) -> exceptions.RefreshError:
     return refusal
 
 
+def handled_refusal(error: Exception) -> exceptions.RefreshError:
+    """A ``RefreshError`` raised while ``error`` was handled, so ``error`` is
+    its ``__context__`` and not its ``__cause__``."""
+    refusal = exceptions.RefreshError("the refresh failed")
+    refusal.__context__ = wrapped(error)
+    return refusal
+
+
 def vertex_access(answer: Callable[[httpx.Request], httpx.Response]):
     return access_of("vertex", answer, CredentialMode.IAM, env=VERTEX_ENV)
 
@@ -356,6 +364,10 @@ class TestTheVertexLogin:
             (
                 metadata_refusal(google_requests.requests.exceptions.ConnectionError()),
                 "no_network",
+            ),
+            (
+                handled_refusal(google_requests.requests.exceptions.ReadTimeout()),
+                "timeout",
             ),
         ],
     )

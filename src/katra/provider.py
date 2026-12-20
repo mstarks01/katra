@@ -364,8 +364,7 @@ class ProviderCallFailed(Exception):
     def __init__(
         self, failure: ProviderFailure, place: CallPlace | None = None
     ) -> None:
-        where = "" if place is None else f" ({place})"
-        super().__init__(f"{failure.kind.value}: {failure.detail}{where}")
+        super().__init__(failure.at(place))
         self.failure = failure
         self.place = place
 

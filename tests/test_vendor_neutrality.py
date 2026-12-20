@@ -386,11 +386,12 @@ def test_the_scan_finds_the_tables_we_already_know_about(tables):
 
     The failure one level up from the one this module fixes: a check that reads
     a registry is worth what its reader finds, and a reflective reader that
-    silently matched no table would report a clean tree forever. These five
+    silently matched no table would report a clean tree forever. These seven
     are the tables that remain keyed by vendor: the registry itself, which
     nests every other per-vendor fact as a required field, the reference
-    matrix, the token rule of an image, the access call of each vendor, and
-    the model call of each vendor.
+    matrix, the token rule of an image, the access call of each vendor, the
+    model call of each vendor, the endpoint host of each vendor, and the
+    reader of each vendor's list of the models that read images.
     """
     expected = {
         "katra.vendors.VENDORS",
@@ -398,6 +399,8 @@ def test_the_scan_finds_the_tables_we_already_know_about(tables):
         "katra.image_requests.IMAGE_TOKENS",
         "katra.vendor_access.ACCESS_CALLS",
         "katra.vendor_access.MODEL_CALLS",
+        "katra.binding._ENDPOINT_HOSTS",
+        "katra.model_gate.IMAGE_MODEL_LISTS",
     }
     assert expected <= set(tables), (
         f"the scan no longer finds: {sorted(expected - set(tables))}."

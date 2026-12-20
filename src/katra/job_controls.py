@@ -609,8 +609,8 @@ class Mitigated(NamedTuple):
     """Claims split by :func:`mitigated`: the claims no row covers, the
     claims a row covers, and each row that covers one."""
 
-    claims: list[RuledClaim]
-    mitigated: list[RuledClaim]
+    uncovered: list[RuledClaim]
+    covered: list[RuledClaim]
     rows: list[MitigatingRow]
 
 

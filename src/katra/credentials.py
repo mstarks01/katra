@@ -41,9 +41,6 @@ CredentialShape = Literal[
     "a password, key, secret or token set to a value",
 ]
 _UNQUOTED = r"[^\s'\"#,;()\[\]{}<>]"
-#: The shape of a credential name set to a value, in a line of any file or in
-#: a settings file.
-_ASSIGNMENT: CredentialShape = "a password, key, secret or token set to a value"
 #: The words that end the name of a credential setting.
 _CREDENTIAL_NAME = (
     r"(?:password|passwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key"
@@ -59,7 +56,7 @@ CREDENTIAL_SHAPES: Mapping[CredentialShape, re.Pattern[str]] = {
         r"|github_pat_[A-Za-z0-9_]{22,}|xox[abposr]-[A-Za-z0-9-]{10,}"
         r"|glpat-[A-Za-z0-9_-]{20,}|AIza[0-9A-Za-z_-]{35}|[rs]k_live_[A-Za-z0-9]{20,})"
     ),
-    _ASSIGNMENT: re.compile(
+    "a password, key, secret or token set to a value": re.compile(
         rf"(?i)(?<![\w.-])[\w.-]*{_CREDENTIAL_NAME}[\"']?\s*(?:(?P<equals>=)|:)\s*"
         r"(?:\"(?![$<{%\"\s]|\*+\"|[,)+]\s{0,8}[\w.]{0,64}\s{0,8}(?:[,)+]|\"))"
         r"(?:[^\"\n]{1,256}\"|[^\"\n]{256})"
@@ -72,35 +69,11 @@ CREDENTIAL_SHAPES: Mapping[CredentialShape, re.Pattern[str]] = {
 }
 
 
-#: The name ends of a settings file: a file of ``name = value`` lines, where
-#: a value is always data and never a type name or a variable. A name that
-#: starts with ``.env.``, as ``.env.production`` does, is one too.
-SETTINGS_FILE_ENDS = (".env", ".ini", ".properties", ".cfg", ".conf")
-
-#: A setting at the start of a line of a settings file that gives a credential
-#: name any value: one that is not empty, a reference, a mask, a quote or a
-#: comment. A quoted value is the table's.
-_SETTING = re.compile(
-    rf"(?i)^\s*(?:export\s+)?[\w.-]*{_CREDENTIAL_NAME}\s*[:=]\s*(?![$<{{%*]){_UNQUOTED}"
-)
-
-
-def settings_file(name: str) -> bool:
-    """Whether the file ``name`` is a settings file: its last part ends in one of
-    :data:`SETTINGS_FILE_ENDS` or starts with ``.env.``."""
-    last = name.lower().rpartition("/")[2]
-    return last.endswith(SETTINGS_FILE_ENDS) or last.startswith(".env.")
-
-
-def credential_hit(text: str, *, name: str) -> tuple[int, CredentialShape] | None:
-    """The number of the first line of the file ``name`` with ``text`` that
-    holds a credential shape, and the shape, or ``None``. In a settings file,
-    a credential name set to any value counts too."""
-    settings = settings_file(name)
-    for number, line in enumerate(text_lines(text), start=1):
+def credential_hit(text: str) -> CredentialShape | None:
+    """The shape of the first credential in ``text``, line by line, or
+    ``None``."""
+    for line in text_lines(text):
         for shape, pattern in CREDENTIAL_SHAPES.items():
             if pattern.search(line):
-                return number, shape
-        if settings and _SETTING.search(line):
-            return number, _ASSIGNMENT
+                return shape
     return None

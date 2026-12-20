@@ -24,6 +24,7 @@ from katra.system_model import (
     SystemModel,
     attribute_names,
     control_text,
+    quoted_citations,
 )
 
 __all__ = ["detected_facts"]
@@ -84,8 +85,7 @@ def detected_facts(model: SystemModel) -> list[dict[str, object]]:
                 "type": element.id_prefix,
                 "citations": [
                     {"excerpt": citation.excerpt, "label": citation.label}
-                    for citation in element.citations
-                    if citation.excerpt
+                    for citation in quoted_citations(element)
                 ],
                 "facts": facts,
             }

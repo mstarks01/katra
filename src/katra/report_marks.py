@@ -253,15 +253,16 @@ def analyst_added(model: SystemModel, readings: Iterable[TypedDfd]) -> list[str]
     for dfd in readings:
         held: dict[str, list[str]] = {}
         ids: dict[str, str | None] = {}
-        for element, same_name, _, _ in drawn_elements(model, dfd):
-            held[element.name] = [each.id for each in same_name]
-            named.update(held[element.name])
+        for found in drawn_elements(model, dfd):
+            drawn = found.drawn
+            held[drawn.name] = [each.id for each in found.held]
+            named.update(held[drawn.name])
             element_id = reading_element_id(
-                READING_TYPE_CLASSES[element.type], element.name
+                READING_TYPE_CLASSES[drawn.type], drawn.name
             )
-            ids[element.name] = element_id
+            ids[drawn.name] = element_id
             if element_id is not None:
-                origins[element_id].append(element.origin)
+                origins[element_id].append(drawn.origin)
         for boundary in dfd.trust_boundaries:
             boundary_id = reading_element_id(TrustBoundary, boundary.name)
             if boundary_id is not None:

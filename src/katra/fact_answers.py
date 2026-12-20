@@ -334,7 +334,7 @@ class FactAnswer(BaseModel):
         :func:`~katra.credentials.credential_hit`, and an answer read back
         keeps what the service admitted.
         """
-        if not read_back(info) and credential_hit(text, name=ANSWERS_LABEL):
+        if not read_back(info) and credential_hit(text):
             raise ValueError(CREDENTIAL_ANSWER)
         return text
 

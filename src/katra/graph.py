@@ -149,7 +149,6 @@ from katra.batch_calls import (
     answer_of,
     answer_reader,
     batch_answers,
-    job_places,
     one_answer,
     placed_answer,
     proposals_reader,
@@ -2885,9 +2884,9 @@ def _framework_block(
         raise outcome.error
     # Code decides coverage, with no model call (ADR 0172): a finding a row
     # covers leaves ``claims`` for ``mitigated_claims``.
-    covered = mitigated(outcome.claims, package, held_controls(state))
+    split = mitigated(outcome.claims, package, held_controls(state))
     claims, returned, back = returned_to_deferred(
-        covered.claims,
+        split.uncovered,
         outcome.rejected,
         state.get(nodes.key("undeferred")) or {},
         package.record,
@@ -2895,7 +2894,7 @@ def _framework_block(
     rejected = outcome.rejected
     # A returned claim leaves the block, so each mark on it leaves too.
     marks = critic_round.marks.on_claims(
-        [claim.id for claim in (*claims, *covered.mitigated, *rejected)]
+        [claim.id for claim in (*claims, *split.covered, *rejected)]
     )
     retrieved = state.get(nodes.key("retrieved")) or {}
     refusal = _refusal(package, state.get(nodes.key("precondition")))
@@ -2904,11 +2903,11 @@ def _framework_block(
         framework_version=package.version,
         disclaimer=disclaimer,
         claims=claims,
-        mitigated_claims=covered.mitigated,
+        mitigated_claims=split.covered,
         rejected_claims=rejected,
         scope=schemas.block.scope_entries(
             lanes=package.lanes,
-            claims=(*claims, *covered.mitigated, *rejected),
+            claims=(*claims, *split.covered, *rejected),
             options=options,
             refusal=refusal,
             deferred={**(state.get(nodes.key("deferred")) or {}), **back},
@@ -2924,7 +2923,7 @@ def _framework_block(
             for row in state.get(nodes.key("coverage")) or []
         ],
         returned_claims=returned,
-        mitigating_rows=covered.rows,
+        mitigating_rows=split.rows,
         quotes_checked=critic_round.quotes_checked,
         fired_rules=list(retrieved.get("fired_rules", [])),
         knowledge_docs=list(retrieved.get("knowledge_docs", [])),
@@ -3284,7 +3283,6 @@ def extract_callback(
             for label in plan["drawn"]
             if isinstance(reading := readings.get(label), DiagramStructure)
         }
-        places = job_places(callback_context)
 
         async def diagrams() -> tuple[dict[str, Any], list[LlmResponse]]:
             remember_diagram(callback_context, llm_request)
@@ -3294,7 +3292,6 @@ def extract_callback(
                 diagram_template,
                 structures,
                 plan.get("drawn_input"),
-                places,
             )
 
         async def sections() -> tuple[list[SystemModel | None], list[LlmResponse]]:
@@ -3305,7 +3302,6 @@ def extract_callback(
                 section_template,
                 plan["texts"],
                 texts,
-                places,
             )
 
         drawn, answered = await asyncio.gather(diagrams(), sections())
@@ -3352,7 +3348,6 @@ def extract_callback(
                 llm_request,
                 join_template,
                 assembly,
-                places,
                 join_limit,
             )
             responses.append(joined)
@@ -3394,7 +3389,6 @@ async def _diagram_answers(
     template: str,
     structures: Mapping[str, DiagramStructure],
     drawn_input: str | None,
-    places: asyncio.Semaphore,
 ) -> tuple[dict[str, Any], list[LlmResponse]]:
     """The checked rows of each part of ``structures``, and each response:
     one call for each batch of parts. ``drawn_input`` is the diagrams as each
@@ -3423,7 +3417,6 @@ async def _diagram_answers(
         template,
         requests,
         answer_reader(diagram_model.DiagramRows),
-        places,
         schema=diagram_model.DiagramRows,
     )
     if silent_answer(responses) is not None:
@@ -3448,7 +3441,6 @@ async def _section_models(
     template: str,
     units: Sequence[Mapping[str, Any]],
     texts: Mapping[str, str],
-    places: asyncio.Semaphore,
 ) -> tuple[list[SystemModel | None], list[LlmResponse]]:
     """The model of each text call of the plan, and each response.
 
@@ -3474,7 +3466,6 @@ async def _section_models(
         template,
         requests,
         answer_reader(EmittedSystemModel),
-        places,
     )
     if silent_answer(responses) is not None:
         return [None] * len(units), responses
@@ -3519,7 +3510,6 @@ async def _section_models(
         template,
         reasks,
         answer_reader(EmittedSystemModel),
-        places,
     )
     responses = [*responses, *more]
     if silent_answer(more) is not None:
@@ -3555,7 +3545,6 @@ async def _join_answer(
     llm_request: Any,
     template: str,
     assembly: merge.Assembly,
-    places: asyncio.Semaphore,
     limit: int | None,
 ) -> tuple[dict[str, Any] | None, LlmResponse]:
     """The join's answer, and its response: one call. Raises
@@ -3575,7 +3564,6 @@ async def _join_answer(
         template,
         [BatchRequest({JOIN_KEY: joined}, {"join": 1})],
         answer_reader(schema),
-        places,
         schema=schema,
     )
     return (answers[0][0] if answers[0] else None), response
@@ -3696,7 +3684,6 @@ def assert_callback(template: str) -> Callable[..., Any]:
             template,
             requests,
             answer_reader(CatalogProposal),
-            job_places(callback_context),
         )
         if (silent := silent_answer(responses)) is not None:
             return silent
@@ -3932,7 +3919,6 @@ def lane_callback(
             template,
             requests,
             proposals_reader(schema),
-            job_places(callback_context),
         )
         if (silent := silent_answer(responses)) is not None:
             return silent
@@ -3961,7 +3947,6 @@ def critic_callback(
             template,
             critic_requests(nodes, critic_round),
             rulings_reader(nodes.schemas.rulings),
-            job_places(callback_context),
         )
         joined = critic_round.joined(answers)
         return _joined_answer(state, nodes, critic_round, joined, responses)
@@ -3992,7 +3977,6 @@ def recritic_callback(
             template,
             list(requests.values()),
             rulings_reader(nodes.schemas.rulings),
-            job_places(callback_context),
         )
         joined = critic_round.joined_replies(dict(zip(requests, replies, strict=True)))
         return _joined_answer(state, nodes, critic_round, joined, responses)

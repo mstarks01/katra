@@ -231,10 +231,12 @@ def compose_extract_section_prompt(loader: MarkdownLoader) -> str:
     does not fit one call: the body of the ``full`` transport, then the
     delta of sections (#2804, ADR 0174). The body goes first, so the
     cacheable prefix is the one that the one call of a small job sends."""
-    parts = [
-        loader.load(name) for name in (EXTRACT_PROMPT_NAME, EXTRACT_SECTION_PROMPT_NAME)
-    ]
-    return "\n\n".join(part.strip() for part in parts) + "\n"
+    return (
+        compose_extract_prompt(loader, FULL_FORMAT)
+        + "\n"
+        + loader.load(EXTRACT_SECTION_PROMPT_NAME).strip()
+        + "\n"
+    )
 
 
 def compose_extract_join_prompt(loader: MarkdownLoader) -> str:
@@ -262,9 +264,9 @@ def compose_assert_prompt(loader: MarkdownLoader) -> str:
 
 def compose_assert_section_prompt(loader: MarkdownLoader) -> str:
     """The instruction of one section call of ``assert`` on a job in
-    sections: the assertion prompt, then the delta of sections (ADR 0174). The body goes
-    first, so the cacheable prefix is the one that the one call of a small
-    job sends."""
+    sections: the assertion prompt, then the delta of sections (ADR 0174).
+    The body goes first, so the cacheable prefix is the one that the one call
+    of a small job sends."""
     return (
         compose_assert_prompt(loader)
         + "\n"

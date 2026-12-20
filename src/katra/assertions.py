@@ -3478,8 +3478,9 @@ def _within_job_cap(
     issues: list[CatalogIssue],
 ) -> list[Assertion]:
     """``entries`` within :data:`MAX_JOB_ASSERTIONS` rows and
-    :data:`MAX_SUBJECTS` subjects, with a ``catalog-cut`` issue for each row
-    that code cuts (ruling 2 of step c of #2804).
+    :data:`MAX_SUBJECTS` subjects, with one ``catalog-cut`` issue that counts
+    the rows that code cuts and names the first :data:`MAX_CUT_SHOWN` (ruling
+    2 of step c of #2804).
 
     The rows that code wrote (``code_rows``, by identity) come first, then the
     rows of the calls in the order of the units of the merge. A row that does

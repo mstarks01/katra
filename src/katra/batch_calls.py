@@ -69,26 +69,24 @@ async def batch_answers(
     template: str,
     batches: Sequence[BatchRequest],
     read: AnswerReader,
-    places: asyncio.Semaphore,
     schema: type[BaseModel] | None = None,
 ) -> tuple[list[list[Any]], list[LlmResponse]]:
     """Each batch's entries, as ``read`` gives them, and each call's response,
     in batch order.
 
     ``template`` is the node's instruction before ADK fills it. Each call
-    waits for one of ``places``. ``schema`` is the schema of a batch call
-    where it is not the node's own, as for ``extract`` on a diagram job: each
-    request then asks the model for it, and the adapter's schema re-ask checks
-    the answer against it.
+    waits for a place of its job (:func:`job_places`). ``schema`` is the
+    schema of a batch call where it is not the node's own, as for ``extract``
+    on a diagram job: each request then asks the model for it, and the
+    adapter's schema re-ask checks the answer against it.
     """
-    agent = context.get_invocation_context().agent
-    if not isinstance(agent, LlmAgent):
-        raise TypeError(f"a batch call runs from a model node, not {agent!r}")
+    agent = _model_node(context)
     state = context.state.to_dict()
     requests = [
         await _batch_request(llm_request, template, state, batch, agent.name, schema)
         for batch in batches
     ]
+    places = job_places(context)
     responses = await _all_or_first_error(
         [_answer(agent.canonical_model, request, places) for request in requests]
     )
@@ -113,12 +111,8 @@ async def placed_answer(context: Context, llm_request: LlmRequest) -> LlmRespons
     The request is the one that ADK built for the node, so the call is the
     call that ADK would make. The node's label is set, as for a batch call.
     """
-    agent = context.get_invocation_context().agent
-    if not isinstance(agent, LlmAgent):
-        raise TypeError(f"a placed call runs from a model node, not {agent!r}")
-    request = llm_request.model_copy(deep=True)
-    request.config = request.config or types.GenerateContentConfig()
-    request.config.labels = {**(request.config.labels or {}), NODE_LABEL: agent.name}
+    agent = _model_node(context)
+    request = _labelled(llm_request, agent.name)
     return await _answer(agent.canonical_model, request, job_places(context))
 
 
@@ -211,13 +205,27 @@ async def _batch_request(
     model itself, so the label is set here.
     """
     instruction, turn = await rendered_request(template, state, batch)
-    request = llm_request.model_copy(deep=True)
+    request = _labelled(llm_request, node)
     request.contents = [turn]
-    request.config = request.config or types.GenerateContentConfig()
     request.config.system_instruction = instruction
-    request.config.labels = {**(request.config.labels or {}), NODE_LABEL: node}
     if schema is not None:
         request.config.response_schema = schema
+    return request
+
+
+def _model_node(context: Context) -> LlmAgent:
+    """The model node that runs ``context``'s call."""
+    agent = context.get_invocation_context().agent
+    if not isinstance(agent, LlmAgent):
+        raise TypeError(f"a node call runs from a model node, not {agent!r}")
+    return agent
+
+
+def _labelled(llm_request: LlmRequest, node: str) -> LlmRequest:
+    """A copy of ``llm_request`` with the label of ``node``."""
+    request = llm_request.model_copy(deep=True)
+    request.config = request.config or types.GenerateContentConfig()
+    request.config.labels = {**(request.config.labels or {}), NODE_LABEL: node}
     return request
 
 
@@ -257,16 +265,14 @@ async def _all_or_first_error(calls: Sequence[Awaitable[T]]) -> list[T]:
 
 def _rulings(output_schema: Any, response: LlmResponse) -> list[Any]:
     """The rulings that one call's answer holds, as ADK reads a node's answer."""
-    text = answer_text(response.content)
-    if not text.strip():
-        return []
-    return claims_of(validate_schema(output_schema, text))
+    text = _text_of(response)
+    return [] if text is None else claims_of(validate_schema(output_schema, text))
 
 
 def _proposals(output_schema: Any, response: LlmResponse) -> list[Any]:
     """The entries that one lane call's answer holds, as the model wrote them."""
-    text = answer_text(response.content)
-    if not text.strip():
+    text = _text_of(response)
+    if text is None:
         return []
     validate_schema(output_schema, text)
     return claims_of(json.loads(text))
@@ -274,10 +280,14 @@ def _proposals(output_schema: Any, response: LlmResponse) -> list[Any]:
 
 def _whole(output_schema: Any, response: LlmResponse) -> list[Any]:
     """One call's whole answer, validated, or nothing for no text."""
+    text = _text_of(response)
+    return [] if text is None else [validate_schema(output_schema, text)]
+
+
+def _text_of(response: LlmResponse) -> str | None:
+    """The text of one call's answer, or ``None`` where it holds no text."""
     text = answer_text(response.content)
-    if not text.strip():
-        return []
-    return [validate_schema(output_schema, text)]
+    return text if text.strip() else None
 
 
 def _stamped(response: LlmResponse, key: str, default: int) -> int:

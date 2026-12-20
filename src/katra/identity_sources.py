@@ -37,6 +37,7 @@ from katra.account_rows import (
     lock_install,
     logs_in,
     principals_of,
+    role_and_disabled_at,
     sql_tables,
     way_in,
 )
@@ -211,13 +212,7 @@ class IdentitySources:
             await lock_install(connection)
             if await _source_changed(connection, source):
                 return "source-changed"
-            held = (
-                await connection.execute(
-                    select(t.accounts.c.role, t.accounts.c.disabled_at).where(
-                        t.accounts.c.owner_id == account.owner_id
-                    )
-                )
-            ).one_or_none()
+            held = await role_and_disabled_at(connection, account.owner_id)
             if held is not None and held.disabled_at is not None:
                 return "account-disabled"
             if held is None or not await logs_in(
