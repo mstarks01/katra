@@ -1,0 +1,598 @@
+{
+  "raw": {
+    "external_entities": [
+      {
+        "id": "entity:shopper",
+        "name": "shopper",
+        "description": "Customer browsing the storefront, signing in, and placing orders.",
+        "assets": [
+          "credentials",
+          "financial",
+          "pii"
+        ],
+        "source_excerpt": "Shoppers browse the storefront and place orders through the storefront API",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "kind": "human",
+        "trust_zone": "unknown"
+      },
+      {
+        "id": "entity:card-processor",
+        "name": "card processor",
+        "description": "Third-party payment processor that settles payments and calls back via webhook.",
+        "assets": [
+          "financial"
+        ],
+        "source_excerpt": "Our card processor is a third party. After they settle a payment they POST a webhook back to the storefront API to tell us the order is paid.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "kind": "external-system",
+        "trust_zone": "unknown"
+      }
+    ],
+    "processes": [
+      {
+        "id": "process:storefront-api",
+        "name": "storefront API",
+        "description": "Node service running on Cloud Run; the only component exposed to the internet.",
+        "assets": [
+          "business-critical-data",
+          "credentials",
+          "financial",
+          "pii"
+        ],
+        "source_excerpt": "storefront API, a Node service running on Cloud Run. It is the only thing we expose to the internet.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "technology": "Node",
+        "trust_zone": "unknown",
+        "exposure": "internet-facing",
+        "interface_kind": "web"
+      },
+      {
+        "id": "process:order-service",
+        "name": "order service",
+        "description": "Python worker in core network handling order processing over gRPC.",
+        "assets": [
+          "business-critical-data",
+          "credentials",
+          "financial",
+          "pii"
+        ],
+        "source_excerpt": "The order service is a Python worker in our core network; it is not exposed outside.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "Password for database comes from an environment variable on the worker.",
+        "technology": "Python",
+        "trust_zone": "boundary:core-network",
+        "exposure": "internal",
+        "interface_kind": "non-web"
+      }
+    ],
+    "data_stores": [
+      {
+        "id": "store:orders-db",
+        "name": "orders-db",
+        "description": "PostgreSQL database storing orders, shopper addresses, and card-last-four.",
+        "assets": [
+          "business-critical-data",
+          "financial",
+          "pii"
+        ],
+        "source_excerpt": "Orders, shopper addresses and card-last-four live in a PostgreSQL database (orders-db)",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "technology": "PostgreSQL",
+        "trust_zone": "unknown",
+        "data_classification": "confidential",
+        "encryption_at_rest": {
+          "state": "unknown",
+          "detail": ""
+        }
+      },
+      {
+        "id": "store:receipt-archive",
+        "name": "receipt archive",
+        "description": "Cloud Storage bucket storing receipts of completed orders.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "Every completed order also gets a receipt written to a Cloud Storage bucket we call the receipt archive.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "technology": "Cloud Storage",
+        "trust_zone": "unknown",
+        "data_classification": "unknown",
+        "encryption_at_rest": {
+          "state": "stated",
+          "detail": "customer-managed key"
+        }
+      }
+    ],
+    "data_flows": [
+      {
+        "id": "flow:entity:shopper>process:storefront-api>sign-in",
+        "name": "sign in",
+        "description": "",
+        "assets": [
+          "credentials"
+        ],
+        "source_excerpt": "Shoppers sign in with email and password and get a session cookie; we have not rolled out MFA for shopper accounts yet.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "source": "entity:shopper",
+        "destination": "process:storefront-api",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "stated",
+          "detail": "email and password"
+        },
+        "data_description": "Shopper sign-in credentials; receives session cookie",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "operations": "unknown"
+      },
+      {
+        "id": "flow:entity:shopper>process:storefront-api>place-order",
+        "name": "place order",
+        "description": "",
+        "assets": [
+          "business-critical-data",
+          "credentials",
+          "financial",
+          "pii"
+        ],
+        "source_excerpt": "Shoppers browse the storefront and place orders through the storefront API",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "source": "entity:shopper",
+        "destination": "process:storefront-api",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "stated",
+          "detail": "session cookie"
+        },
+        "data_description": "Shopper order submissions including addresses and payment details",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:process:storefront-api>process:order-service>submit-order",
+        "name": "submit order",
+        "description": "",
+        "assets": [
+          "business-critical-data",
+          "financial",
+          "pii"
+        ],
+        "source_excerpt": "When a shopper submits an order the storefront API calls the order service over gRPC. The order service is a Python worker in our core network; it is not exposed outside. There is no auth on that gRPC call \u2014 the order service accepts anything that can reach it, which is meant to be only the storefront API.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "source": "process:storefront-api",
+        "destination": "process:order-service",
+        "protocol": "gRPC",
+        "authentication": {
+          "state": "absent",
+          "detail": "accepted by network position"
+        },
+        "data_description": "Order details forwarded from storefront API",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "operations": "unknown"
+      },
+      {
+        "id": "flow:process:order-service>store:orders-db>read-and-write-orders",
+        "name": "read and write orders",
+        "description": "",
+        "assets": [
+          "business-critical-data",
+          "financial",
+          "pii"
+        ],
+        "source_excerpt": "orders-db) that the order service reads and writes with a single application account that has full read/write. The password comes from an environment variable on the worker.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "source": "process:order-service",
+        "destination": "store:orders-db",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "stated",
+          "detail": "application account password"
+        },
+        "data_description": "Orders, shopper addresses, and card-last-four",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "operations": "read-write"
+      },
+      {
+        "id": "flow:process:order-service>store:receipt-archive>write-receipt",
+        "name": "write receipt",
+        "description": "",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "Every completed order also gets a receipt written to a Cloud Storage bucket we call the receipt archive. That is on TLS with the order service's own service account",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "source": "process:order-service",
+        "destination": "store:receipt-archive",
+        "protocol": "TLS",
+        "authentication": {
+          "state": "stated",
+          "detail": "service account"
+        },
+        "data_description": "Order receipt records",
+        "encryption_in_transit": {
+          "state": "stated",
+          "detail": "TLS"
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:entity:card-processor>process:storefront-api>settlement-webhook",
+        "name": "settlement webhook",
+        "description": "",
+        "assets": [
+          "financial"
+        ],
+        "source_excerpt": "After they settle a payment they POST a webhook back to the storefront API to tell us the order is paid. I would have to check how that callback is authenticated.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "entity:card-processor",
+        "destination": "process:storefront-api",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "data_description": "Payment settlement notification webhook",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "operations": "unknown"
+      }
+    ],
+    "trust_boundaries": [
+      {
+        "id": "boundary:core-network",
+        "name": "core network",
+        "description": "Internal network hosting the order service worker.",
+        "assets": [],
+        "source_excerpt": "The order service is a Python worker in our core network; it is not exposed outside.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "kind": "network"
+      }
+    ],
+    "assumptions": [
+      {
+        "assumption": "orders-db holds confidential data.",
+        "element_id": "store:orders-db",
+        "attribute": "data_classification",
+        "basis": "Database stores orders, shopper addresses (PII), and card-last-four payment details (financial)."
+      }
+    ]
+  },
+  "normalized": {
+    "external_entities": [
+      {
+        "id": "entity:shopper",
+        "name": "shopper",
+        "description": "Customer browsing the storefront, signing in, and placing orders.",
+        "assets": [
+          "credentials",
+          "financial",
+          "pii"
+        ],
+        "source_excerpt": "Shoppers browse the storefront and place orders through the storefront API",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "kind": "human",
+        "trust_zone": "unknown"
+      },
+      {
+        "id": "entity:card-processor",
+        "name": "card processor",
+        "description": "Third-party payment processor that settles payments and calls back via webhook.",
+        "assets": [
+          "financial"
+        ],
+        "source_excerpt": "Our card processor is a third party. After they settle a payment they POST a webhook back to the storefront API to tell us the order is paid.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "kind": "external-system",
+        "trust_zone": "unknown"
+      }
+    ],
+    "processes": [
+      {
+        "id": "process:storefront-api",
+        "name": "storefront API",
+        "description": "Node service running on Cloud Run; the only component exposed to the internet.",
+        "assets": [
+          "business-critical-data",
+          "credentials",
+          "financial",
+          "pii"
+        ],
+        "source_excerpt": "storefront API, a Node service running on Cloud Run. It is the only thing we expose to the internet.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "technology": "Node",
+        "trust_zone": "unknown",
+        "exposure": "internet-facing",
+        "interface_kind": "web"
+      },
+      {
+        "id": "process:order-service",
+        "name": "order service",
+        "description": "Python worker in core network handling order processing over gRPC.",
+        "assets": [
+          "business-critical-data",
+          "credentials",
+          "financial",
+          "pii"
+        ],
+        "source_excerpt": "The order service is a Python worker in our core network; it is not exposed outside.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "Password for database comes from an environment variable on the worker.",
+        "technology": "Python",
+        "trust_zone": "boundary:core-network",
+        "exposure": "internal",
+        "interface_kind": "non-web"
+      }
+    ],
+    "data_stores": [
+      {
+        "id": "store:orders-db",
+        "name": "orders-db",
+        "description": "PostgreSQL database storing orders, shopper addresses, and card-last-four.",
+        "assets": [
+          "business-critical-data",
+          "financial",
+          "pii"
+        ],
+        "source_excerpt": "Orders, shopper addresses and card-last-four live in a PostgreSQL database (orders-db)",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "technology": "PostgreSQL",
+        "trust_zone": "unknown",
+        "data_classification": "confidential",
+        "encryption_at_rest": {
+          "state": "unknown",
+          "detail": ""
+        }
+      },
+      {
+        "id": "store:receipt-archive",
+        "name": "receipt archive",
+        "description": "Cloud Storage bucket storing receipts of completed orders.",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "Every completed order also gets a receipt written to a Cloud Storage bucket we call the receipt archive.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "technology": "Cloud Storage",
+        "trust_zone": "unknown",
+        "data_classification": "unknown",
+        "encryption_at_rest": {
+          "state": "stated",
+          "detail": "customer-managed key"
+        }
+      }
+    ],
+    "data_flows": [
+      {
+        "id": "flow:entity:shopper>process:storefront-api>sign-in",
+        "name": "sign in",
+        "description": "",
+        "assets": [
+          "credentials"
+        ],
+        "source_excerpt": "Shoppers sign in with email and password and get a session cookie; we have not rolled out MFA for shopper accounts yet.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "source": "entity:shopper",
+        "destination": "process:storefront-api",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "stated",
+          "detail": "email and password"
+        },
+        "data_description": "Shopper sign-in credentials; receives session cookie",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "operations": "unknown"
+      },
+      {
+        "id": "flow:entity:shopper>process:storefront-api>place-order",
+        "name": "place order",
+        "description": "",
+        "assets": [
+          "business-critical-data",
+          "credentials",
+          "financial",
+          "pii"
+        ],
+        "source_excerpt": "Shoppers browse the storefront and place orders through the storefront API",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "source": "entity:shopper",
+        "destination": "process:storefront-api",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "stated",
+          "detail": "session cookie"
+        },
+        "data_description": "Shopper order submissions including addresses and payment details",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:process:storefront-api>process:order-service>submit-order",
+        "name": "submit order",
+        "description": "",
+        "assets": [
+          "business-critical-data",
+          "financial",
+          "pii"
+        ],
+        "source_excerpt": "When a shopper submits an order the storefront API calls the order service over gRPC. The order service is a Python worker in our core network; it is not exposed outside. There is no auth on that gRPC call \u2014 the order service accepts anything that can reach it, which is meant to be only the storefront API.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "source": "process:storefront-api",
+        "destination": "process:order-service",
+        "protocol": "gRPC",
+        "authentication": {
+          "state": "absent",
+          "detail": "accepted by network position"
+        },
+        "data_description": "Order details forwarded from storefront API",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "operations": "unknown"
+      },
+      {
+        "id": "flow:process:order-service>store:orders-db>read-and-write-orders",
+        "name": "read and write orders",
+        "description": "",
+        "assets": [
+          "business-critical-data",
+          "financial",
+          "pii"
+        ],
+        "source_excerpt": "orders-db) that the order service reads and writes with a single application account that has full read/write. The password comes from an environment variable on the worker.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "source": "process:order-service",
+        "destination": "store:orders-db",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "stated",
+          "detail": "application account password"
+        },
+        "data_description": "Orders, shopper addresses, and card-last-four",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "operations": "read-write"
+      },
+      {
+        "id": "flow:process:order-service>store:receipt-archive>write-receipt",
+        "name": "write receipt",
+        "description": "",
+        "assets": [
+          "business-critical-data"
+        ],
+        "source_excerpt": "Every completed order also gets a receipt written to a Cloud Storage bucket we call the receipt archive. That is on TLS with the order service's own service account",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "source": "process:order-service",
+        "destination": "store:receipt-archive",
+        "protocol": "TLS",
+        "authentication": {
+          "state": "stated",
+          "detail": "service account"
+        },
+        "data_description": "Order receipt records",
+        "encryption_in_transit": {
+          "state": "stated",
+          "detail": "TLS"
+        },
+        "operations": "write"
+      },
+      {
+        "id": "flow:entity:card-processor>process:storefront-api>settlement-webhook",
+        "name": "settlement webhook",
+        "description": "",
+        "assets": [
+          "financial"
+        ],
+        "source_excerpt": "After they settle a payment they POST a webhook back to the storefront API to tell us the order is paid. I would have to check how that callback is authenticated.",
+        "source_label": "System description",
+        "source_speaker": "unknown",
+        "notes": "",
+        "source": "entity:card-processor",
+        "destination": "process:storefront-api",
+        "protocol": "unknown",
+        "authentication": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "data_description": "Payment settlement notification webhook",
+        "encryption_in_transit": {
+          "state": "unknown",
+          "detail": ""
+        },
+        "operations": "unknown"
+      }
+    ],
+    "trust_boundaries": [
+      {
+        "id": "boundary:core-network",
+        "name": "core network",
+        "description": "Internal network hosting the order service worker.",
+        "assets": [],
+        "source_excerpt": "The order service is a Python worker in our core network; it is not exposed outside.",
+        "source_label": "System description",
+        "source_speaker": "",
+        "notes": "",
+        "kind": "network"
+      }
+    ],
+    "assumptions": [
+      {
+        "assumption": "orders-db holds confidential data.",
+        "element_id": "store:orders-db",
+        "attribute": "data_classification",
+        "basis": "Database stores orders, shopper addresses (PII), and card-last-four payment details (financial)."
+      }
+    ],
+    "capabilities": [],
+    "excerpt_repairs": []
+  },
+  "issues": [],
+  "repair": null
+}

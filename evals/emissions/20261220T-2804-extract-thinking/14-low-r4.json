@@ -1,0 +1,1184 @@
+{
+  "artifact_version": 7,
+  "mode": "extraction",
+  "cases": [
+    "14-loyalty-oauth-platform"
+  ],
+  "models": {
+    "tiers_config_version": 10,
+    "tiers": {
+      "base": {
+        "vendor": "vertex",
+        "model": "gemini-3.8-flash"
+      },
+      "strong": {
+        "vendor": "vertex",
+        "model": "gemini-3.8-flash"
+      }
+    },
+    "nodes": {
+      "extract": {
+        "vendor": "vertex",
+        "model": "gemini-3.8-flash"
+      }
+    }
+  },
+  "gating": "tier-1-structural-only",
+  "certification": {
+    "certified": false,
+    "uncertified_nodes": [
+      {
+        "node": "extract",
+        "fingerprint": "cc4051c7fd0bcb649132803481fd43f2b3b1f0b645d7a559d302aed1b8c9e30a"
+      }
+    ],
+    "unexercised_tiers": []
+  },
+  "provenance": {
+    "identity_version": 2,
+    "build": {
+      "katra": "0.1.0",
+      "google-adk": "2.5.0",
+      "google-genai": "2.11.0",
+      "litellm": "1.104.0"
+    },
+    "sampling_config_version": 6,
+    "tiers_config_version": 10,
+    "sampling": {
+      "base": {
+        "temperature": null,
+        "top_p": null,
+        "seed": null,
+        "max_output_tokens": 49152,
+        "candidate_count": 1,
+        "presence_penalty": null,
+        "frequency_penalty": null,
+        "thinking": null,
+        "constrain_output": true,
+        "structured_output": "auto"
+      },
+      "strong": {
+        "temperature": null,
+        "top_p": null,
+        "seed": null,
+        "max_output_tokens": 65536,
+        "candidate_count": 1,
+        "presence_penalty": null,
+        "frequency_penalty": null,
+        "thinking": null,
+        "constrain_output": true,
+        "structured_output": "auto"
+      },
+      "extract": {
+        "temperature": null,
+        "top_p": null,
+        "seed": null,
+        "max_output_tokens": 49152,
+        "candidate_count": 1,
+        "presence_penalty": null,
+        "frequency_penalty": null,
+        "thinking": "low",
+        "constrain_output": true,
+        "structured_output": "auto"
+      }
+    },
+    "output_caps": {
+      "base": 49152,
+      "strong": 65536,
+      "extract": 49152
+    },
+    "node_runs": {
+      "extract": [
+        {
+          "node": "extract",
+          "tier": "extract",
+          "requested_model": "vertex_ai/gemini-3.8-flash",
+          "served_model": "vertex_ai/gemini-3.8-flash",
+          "instruction_sha256": "b3b32c0fb829f1a3f76d7f77425eeb31e3748a4aa16dccf8e27b5d9dfa7ce68f",
+          "generation_fingerprint": "cc4051c7fd0bcb649132803481fd43f2b3b1f0b645d7a559d302aed1b8c9e30a"
+        }
+      ]
+    },
+    "generation_identities": {
+      "extract": {
+        "requested_models": [
+          "vertex_ai/gemini-3.8-flash"
+        ],
+        "served_models": [
+          "vertex_ai/gemini-3.8-flash"
+        ],
+        "instruction_digests": [
+          "b3b32c0fb829f1a3f76d7f77425eeb31e3748a4aa16dccf8e27b5d9dfa7ce68f"
+        ],
+        "fingerprints": [
+          "cc4051c7fd0bcb649132803481fd43f2b3b1f0b645d7a559d302aed1b8c9e30a"
+        ],
+        "nodes": [
+          "extract"
+        ]
+      }
+    }
+  },
+  "node_usage": {
+    "extract": {
+      "prompt_tokens": 10189,
+      "cached_prompt_tokens": 8167,
+      "cache_write_tokens": 0,
+      "completion_tokens": 4041,
+      "reasoning_tokens": 0,
+      "total_tokens": 14230
+    }
+  },
+  "node_charges": {},
+  "node_latency": {
+    "extract": {
+      "executions": 1,
+      "total_ms": 24015,
+      "slowest_ms": 24015,
+      "mean_ms": 24015
+    }
+  },
+  "structural_failures": [],
+  "mode_output": [
+    {
+      "case": "14-loyalty-oauth-platform",
+      "recall": 0.409,
+      "precision": 0.429,
+      "endpoint_recall": 0.789,
+      "interaction_recall": 0.7,
+      "zone_recall": 0.0,
+      "sourced_zone_recall": 0.333,
+      "zone_partition_agreement": 1.0,
+      "same_zone_recall": 1.0,
+      "different_zone_agreement": 1.0,
+      "zone_pair_coverage": 0.778,
+      "endpoint_missing": [
+        "boundary:member-devices",
+        "boundary:partner-servers",
+        "boundary:rewards-cloud",
+        "entity:partner-app",
+        "flow:entity:member>entity:partner-app",
+        "flow:entity:partner-app>process:authorization-server",
+        "flow:entity:partner-app>process:rewards-api"
+      ],
+      "endpoint_extra": [
+        "boundary:cloud-account",
+        "boundary:member-phone",
+        "boundary:partner-server",
+        "flow:entity:member>process:mobile-app",
+        "flow:process:partner-app>process:authorization-server",
+        "process:partner-app"
+      ],
+      "name_tokens_absent_from_source": [],
+      "sourced_recall": 0.789,
+      "aliased": [
+        {
+          "reference": "boundary:rewards-cloud",
+          "produced": "boundary:cloud-account",
+          "evidence": "alias",
+          "excerpt": "Everything below runs in our own cloud account"
+        }
+      ],
+      "alignment": {
+        "pairs": [
+          {
+            "reference": "entity:member",
+            "produced": "entity:member",
+            "evidence": "exact",
+            "excerpt": ""
+          },
+          {
+            "reference": "process:authorization-server",
+            "produced": "process:authorization-server",
+            "evidence": "exact",
+            "excerpt": ""
+          },
+          {
+            "reference": "process:mobile-app",
+            "produced": "process:mobile-app",
+            "evidence": "exact",
+            "excerpt": ""
+          },
+          {
+            "reference": "process:rewards-api",
+            "produced": "process:rewards-api",
+            "evidence": "exact",
+            "excerpt": ""
+          },
+          {
+            "reference": "process:support-console",
+            "produced": "process:support-console",
+            "evidence": "exact",
+            "excerpt": ""
+          },
+          {
+            "reference": "store:api-log-store",
+            "produced": "store:api-log-store",
+            "evidence": "exact",
+            "excerpt": ""
+          },
+          {
+            "reference": "store:identity-database",
+            "produced": "store:identity-database",
+            "evidence": "exact",
+            "excerpt": ""
+          },
+          {
+            "reference": "store:points-ledger",
+            "produced": "store:points-ledger",
+            "evidence": "exact",
+            "excerpt": ""
+          },
+          {
+            "reference": "boundary:rewards-cloud",
+            "produced": "boundary:cloud-account",
+            "evidence": "alias",
+            "excerpt": "Everything below runs in our own cloud account"
+          },
+          {
+            "reference": "boundary:partner-servers",
+            "produced": "boundary:partner-server",
+            "evidence": "respelled",
+            "excerpt": ""
+          },
+          {
+            "reference": "boundary:member-devices",
+            "produced": "boundary:member-phone",
+            "evidence": "membership",
+            "excerpt": ""
+          },
+          {
+            "reference": "flow:entity:member>process:authorization-server>sign-in-and-consent",
+            "produced": "flow:entity:member>process:authorization-server>sign-in-and-consent",
+            "evidence": "exact",
+            "excerpt": ""
+          },
+          {
+            "reference": "flow:process:authorization-server>store:identity-database>read-and-write-accounts-and-grants",
+            "produced": "flow:process:authorization-server>store:identity-database>read-write-identity",
+            "evidence": "discriminated",
+            "excerpt": ""
+          },
+          {
+            "reference": "flow:process:mobile-app>process:authorization-server>token-requests",
+            "produced": "flow:process:mobile-app>process:authorization-server>sign-in",
+            "evidence": "discriminated",
+            "excerpt": ""
+          },
+          {
+            "reference": "flow:process:mobile-app>process:rewards-api>call-rewards-api",
+            "produced": "flow:process:mobile-app>process:rewards-api>call-api",
+            "evidence": "sole",
+            "excerpt": ""
+          },
+          {
+            "reference": "flow:process:rewards-api>store:api-log-store>write-request-log",
+            "produced": "flow:process:rewards-api>store:api-log-store>write-logs",
+            "evidence": "discriminated",
+            "excerpt": ""
+          },
+          {
+            "reference": "flow:process:rewards-api>store:points-ledger>read-and-write-points",
+            "produced": "flow:process:rewards-api>store:points-ledger>read-write-ledger",
+            "evidence": "discriminated",
+            "excerpt": ""
+          },
+          {
+            "reference": "flow:process:support-console>store:identity-database>close-accounts",
+            "produced": "flow:process:support-console>store:identity-database>close-account",
+            "evidence": "discriminated",
+            "excerpt": ""
+          }
+        ],
+        "unaligned_reference": [
+          "entity:partner-app",
+          "flow:entity:member>entity:partner-app>return-with-authorization-code",
+          "flow:entity:partner-app>process:authorization-server>token-requests",
+          "flow:entity:partner-app>process:rewards-api>call-rewards-api"
+        ],
+        "unaligned_produced": [
+          "process:partner-app",
+          "flow:entity:member>process:mobile-app>use-app",
+          "flow:process:partner-app>process:authorization-server>request-tokens"
+        ],
+        "ambiguous": []
+      },
+      "aligned_recall": 0.789,
+      "aligned_precision": 0.833,
+      "aligned_interaction_recall": 0.7,
+      "aligned_interaction_precision": 0.778,
+      "actor_recall": 0.5,
+      "same_type_unmatched_candidates": [
+        "flow:entity:member>process:mobile-app>use-app",
+        "flow:process:partner-app>process:authorization-server>request-tokens"
+      ],
+      "extra_status": {
+        "boundary:cloud-account": "equivalent",
+        "boundary:member-phone": "equivalent",
+        "boundary:partner-server": "equivalent",
+        "flow:entity:member>process:mobile-app>use-app": "unreviewed",
+        "flow:process:authorization-server>store:identity-database>read-write-identity": "equivalent",
+        "flow:process:mobile-app>process:authorization-server>sign-in": "equivalent",
+        "flow:process:mobile-app>process:rewards-api>call-api": "equivalent",
+        "flow:process:partner-app>process:authorization-server>request-tokens": "unreviewed",
+        "flow:process:rewards-api>store:api-log-store>write-logs": "equivalent",
+        "flow:process:rewards-api>store:points-ledger>read-write-ledger": "equivalent",
+        "flow:process:support-console>store:identity-database>close-account": "equivalent",
+        "process:partner-app": "unreviewed"
+      },
+      "initiator_recall": 1.0,
+      "initiators_missing": [],
+      "crossings_match": false,
+      "crossings_recall": 0.5,
+      "crossings_precision": 0.75,
+      "crossings_derivable": true,
+      "crossings_undecidable": [],
+      "crossings_missing": [
+        "flow:entity:member>entity:partner-app",
+        "flow:entity:partner-app>process:authorization-server",
+        "flow:entity:partner-app>process:rewards-api"
+      ],
+      "missing": [
+        "boundary:member-devices",
+        "boundary:partner-servers",
+        "boundary:rewards-cloud",
+        "entity:partner-app",
+        "flow:entity:member>entity:partner-app>return-with-authorization-code",
+        "flow:entity:partner-app>process:authorization-server>token-requests",
+        "flow:entity:partner-app>process:rewards-api>call-rewards-api",
+        "flow:process:authorization-server>store:identity-database>read-and-write-accounts-and-grants",
+        "flow:process:mobile-app>process:authorization-server>token-requests",
+        "flow:process:mobile-app>process:rewards-api>call-rewards-api",
+        "flow:process:rewards-api>store:api-log-store>write-request-log",
+        "flow:process:rewards-api>store:points-ledger>read-and-write-points",
+        "flow:process:support-console>store:identity-database>close-accounts"
+      ],
+      "extra": [
+        "boundary:cloud-account",
+        "boundary:member-phone",
+        "boundary:partner-server",
+        "flow:entity:member>process:mobile-app>use-app",
+        "flow:process:authorization-server>store:identity-database>read-write-identity",
+        "flow:process:mobile-app>process:authorization-server>sign-in",
+        "flow:process:mobile-app>process:rewards-api>call-api",
+        "flow:process:partner-app>process:authorization-server>request-tokens",
+        "flow:process:rewards-api>store:api-log-store>write-logs",
+        "flow:process:rewards-api>store:points-ledger>read-write-ledger",
+        "flow:process:support-console>store:identity-database>close-account",
+        "process:partner-app"
+      ],
+      "scored_field_agreement": 0.766,
+      "state_agrees_unbased": 0,
+      "control_state_agreement": 0.889,
+      "attributes_compared": 64,
+      "attributes_comparable": 81,
+      "comparison_coverage": 0.79,
+      "attributes_differing": [
+        {
+          "element": "entity:member",
+          "attribute": "assets",
+          "blessed": "",
+          "extracted": "credentials, pii"
+        },
+        {
+          "element": "process:mobile-app",
+          "attribute": "exposure",
+          "blessed": "unknown",
+          "extracted": "internal"
+        },
+        {
+          "element": "process:mobile-app",
+          "attribute": "interface_kind",
+          "blessed": "unknown",
+          "extracted": "non-web"
+        },
+        {
+          "element": "process:rewards-api",
+          "attribute": "assets",
+          "blessed": "financial, pii",
+          "extracted": "business-critical-data, financial"
+        },
+        {
+          "element": "process:support-console",
+          "attribute": "assets",
+          "blessed": "pii",
+          "extracted": "credentials, pii"
+        },
+        {
+          "element": "store:identity-database",
+          "attribute": "data_classification",
+          "blessed": "unverified",
+          "extracted": "stated"
+        },
+        {
+          "element": "store:points-ledger",
+          "attribute": "data_classification",
+          "blessed": "unverified",
+          "extracted": "stated"
+        },
+        {
+          "element": "store:api-log-store",
+          "attribute": "assets",
+          "blessed": "credentials, pii",
+          "extracted": "business-critical-data, credentials"
+        },
+        {
+          "element": "store:api-log-store",
+          "attribute": "data_classification",
+          "blessed": "unverified",
+          "extracted": "stated"
+        },
+        {
+          "element": "flow:entity:member>process:authorization-server>sign-in-and-consent",
+          "attribute": "assets",
+          "blessed": "credentials, pii",
+          "extracted": "credentials"
+        },
+        {
+          "element": "flow:process:mobile-app>process:rewards-api>call-rewards-api",
+          "attribute": "assets",
+          "blessed": "credentials, financial, pii",
+          "extracted": "credentials"
+        },
+        {
+          "element": "flow:process:mobile-app>process:rewards-api>call-rewards-api",
+          "attribute": "operations",
+          "blessed": "read-write",
+          "extracted": "unknown"
+        },
+        {
+          "element": "flow:process:rewards-api>store:points-ledger>read-and-write-points",
+          "attribute": "assets",
+          "blessed": "financial",
+          "extracted": "business-critical-data, financial"
+        },
+        {
+          "element": "flow:process:rewards-api>store:api-log-store>write-request-log",
+          "attribute": "assets",
+          "blessed": "credentials, pii",
+          "extracted": "business-critical-data, credentials"
+        },
+        {
+          "element": "boundary:member-devices",
+          "attribute": "kind",
+          "blessed": "network",
+          "extracted": "tenant"
+        }
+      ],
+      "unbased_controls": [],
+      "basis_coverage": {
+        "stated": 8,
+        "measured": 8,
+        "uncited": 0,
+        "tokenless": 0,
+        "exhausted": 0,
+        "flagged": 0
+      },
+      "unbased_attributes": [],
+      "attributes_read": 12,
+      "uncited": []
+    }
+  ],
+  "trusted": false,
+  "repo_commit": {
+    "commit": "365f5703103809bdc8b87fffdad4b98e50529ee0",
+    "clean": true
+  },
+  "corpus_digest": "e5870bc719e687116c93da71578824759c561e477f8ab80f14ffd4a593d38fb4",
+  "rendered_sources": {
+    "14-loyalty-oauth-platform": "b98538fbda546f200a81e1f9c893438cf23659b19a236b02f60e8b1f55eca873"
+  },
+  "flow_identity_version": 2,
+  "frameworks": [
+    "asvs",
+    "stride"
+  ],
+  "stopped": [],
+  "series": {},
+  "completion": {
+    "attempted": 1,
+    "scored": 0,
+    "failed": 0,
+    "stopped_before": 0
+  },
+  "attribute_aggregate": {
+    "compared": 64,
+    "agreed": 49,
+    "agreement": 0.766,
+    "by_attribute": {
+      "boundary.kind": {
+        "compared": 3,
+        "agreed": 2,
+        "agreement": 0.667
+      },
+      "entity.kind": {
+        "compared": 1,
+        "agreed": 1,
+        "agreement": 1.0
+      },
+      "process.exposure": {
+        "compared": 4,
+        "agreed": 3,
+        "agreement": 0.75
+      },
+      "process.interface_kind": {
+        "compared": 4,
+        "agreed": 3,
+        "agreement": 0.75
+      },
+      "boundary.assets": {
+        "compared": 3,
+        "agreed": 3,
+        "agreement": 1.0
+      },
+      "entity.assets": {
+        "compared": 1,
+        "agreed": 0,
+        "agreement": 0.0
+      },
+      "flow.assets": {
+        "compared": 7,
+        "agreed": 3,
+        "agreement": 0.429
+      },
+      "process.assets": {
+        "compared": 4,
+        "agreed": 2,
+        "agreement": 0.5
+      },
+      "store.assets": {
+        "compared": 3,
+        "agreed": 2,
+        "agreement": 0.667
+      },
+      "flow.operations": {
+        "compared": 7,
+        "agreed": 6,
+        "agreement": 0.857
+      },
+      "flow.protocol": {
+        "compared": 7,
+        "agreed": 7,
+        "agreement": 1.0
+      },
+      "flow.authentication": {
+        "compared": 7,
+        "agreed": 7,
+        "agreement": 1.0
+      },
+      "flow.encryption_in_transit": {
+        "compared": 7,
+        "agreed": 7,
+        "agreement": 1.0
+      },
+      "store.encryption_at_rest": {
+        "compared": 3,
+        "agreed": 3,
+        "agreement": 1.0
+      },
+      "store.data_classification": {
+        "compared": 3,
+        "agreed": 0,
+        "agreement": 0.0
+      }
+    }
+  },
+  "grounds": [],
+  "grounds_failures": [],
+  "grounds_aggregate": null,
+  "coverage": [
+    {
+      "framework": "asvs",
+      "lane": "encoding-and-sanitization",
+      "cases": 0,
+      "drafts": 0,
+      "rules": 0,
+      "rules_fired": 0,
+      "rules_fired_rate": null,
+      "candidates": 0,
+      "candidates_cited": 0,
+      "elements": 0,
+      "elements_cited": 0,
+      "boundary_crossings": 0,
+      "boundary_crossings_cited": 0,
+      "unknown_controls": 0,
+      "unknown_controls_cited": 0,
+      "cited_rates": {
+        "candidates_cited": null,
+        "elements_cited": null,
+        "boundary_crossings_cited": null,
+        "unknown_controls_cited": null
+      }
+    },
+    {
+      "framework": "asvs",
+      "lane": "validation-and-business-logic",
+      "cases": 0,
+      "drafts": 0,
+      "rules": 0,
+      "rules_fired": 0,
+      "rules_fired_rate": null,
+      "candidates": 0,
+      "candidates_cited": 0,
+      "elements": 0,
+      "elements_cited": 0,
+      "boundary_crossings": 0,
+      "boundary_crossings_cited": 0,
+      "unknown_controls": 0,
+      "unknown_controls_cited": 0,
+      "cited_rates": {
+        "candidates_cited": null,
+        "elements_cited": null,
+        "boundary_crossings_cited": null,
+        "unknown_controls_cited": null
+      }
+    },
+    {
+      "framework": "asvs",
+      "lane": "web-frontend-security",
+      "cases": 0,
+      "drafts": 0,
+      "rules": 0,
+      "rules_fired": 0,
+      "rules_fired_rate": null,
+      "candidates": 0,
+      "candidates_cited": 0,
+      "elements": 0,
+      "elements_cited": 0,
+      "boundary_crossings": 0,
+      "boundary_crossings_cited": 0,
+      "unknown_controls": 0,
+      "unknown_controls_cited": 0,
+      "cited_rates": {
+        "candidates_cited": null,
+        "elements_cited": null,
+        "boundary_crossings_cited": null,
+        "unknown_controls_cited": null
+      }
+    },
+    {
+      "framework": "asvs",
+      "lane": "api-and-web-service",
+      "cases": 0,
+      "drafts": 0,
+      "rules": 0,
+      "rules_fired": 0,
+      "rules_fired_rate": null,
+      "candidates": 0,
+      "candidates_cited": 0,
+      "elements": 0,
+      "elements_cited": 0,
+      "boundary_crossings": 0,
+      "boundary_crossings_cited": 0,
+      "unknown_controls": 0,
+      "unknown_controls_cited": 0,
+      "cited_rates": {
+        "candidates_cited": null,
+        "elements_cited": null,
+        "boundary_crossings_cited": null,
+        "unknown_controls_cited": null
+      }
+    },
+    {
+      "framework": "asvs",
+      "lane": "file-handling",
+      "cases": 0,
+      "drafts": 0,
+      "rules": 0,
+      "rules_fired": 0,
+      "rules_fired_rate": null,
+      "candidates": 0,
+      "candidates_cited": 0,
+      "elements": 0,
+      "elements_cited": 0,
+      "boundary_crossings": 0,
+      "boundary_crossings_cited": 0,
+      "unknown_controls": 0,
+      "unknown_controls_cited": 0,
+      "cited_rates": {
+        "candidates_cited": null,
+        "elements_cited": null,
+        "boundary_crossings_cited": null,
+        "unknown_controls_cited": null
+      }
+    },
+    {
+      "framework": "asvs",
+      "lane": "authentication",
+      "cases": 0,
+      "drafts": 0,
+      "rules": 0,
+      "rules_fired": 0,
+      "rules_fired_rate": null,
+      "candidates": 0,
+      "candidates_cited": 0,
+      "elements": 0,
+      "elements_cited": 0,
+      "boundary_crossings": 0,
+      "boundary_crossings_cited": 0,
+      "unknown_controls": 0,
+      "unknown_controls_cited": 0,
+      "cited_rates": {
+        "candidates_cited": null,
+        "elements_cited": null,
+        "boundary_crossings_cited": null,
+        "unknown_controls_cited": null
+      }
+    },
+    {
+      "framework": "asvs",
+      "lane": "session-management",
+      "cases": 0,
+      "drafts": 0,
+      "rules": 0,
+      "rules_fired": 0,
+      "rules_fired_rate": null,
+      "candidates": 0,
+      "candidates_cited": 0,
+      "elements": 0,
+      "elements_cited": 0,
+      "boundary_crossings": 0,
+      "boundary_crossings_cited": 0,
+      "unknown_controls": 0,
+      "unknown_controls_cited": 0,
+      "cited_rates": {
+        "candidates_cited": null,
+        "elements_cited": null,
+        "boundary_crossings_cited": null,
+        "unknown_controls_cited": null
+      }
+    },
+    {
+      "framework": "asvs",
+      "lane": "authorization",
+      "cases": 0,
+      "drafts": 0,
+      "rules": 0,
+      "rules_fired": 0,
+      "rules_fired_rate": null,
+      "candidates": 0,
+      "candidates_cited": 0,
+      "elements": 0,
+      "elements_cited": 0,
+      "boundary_crossings": 0,
+      "boundary_crossings_cited": 0,
+      "unknown_controls": 0,
+      "unknown_controls_cited": 0,
+      "cited_rates": {
+        "candidates_cited": null,
+        "elements_cited": null,
+        "boundary_crossings_cited": null,
+        "unknown_controls_cited": null
+      }
+    },
+    {
+      "framework": "asvs",
+      "lane": "self-contained-tokens",
+      "cases": 0,
+      "drafts": 0,
+      "rules": 0,
+      "rules_fired": 0,
+      "rules_fired_rate": null,
+      "candidates": 0,
+      "candidates_cited": 0,
+      "elements": 0,
+      "elements_cited": 0,
+      "boundary_crossings": 0,
+      "boundary_crossings_cited": 0,
+      "unknown_controls": 0,
+      "unknown_controls_cited": 0,
+      "cited_rates": {
+        "candidates_cited": null,
+        "elements_cited": null,
+        "boundary_crossings_cited": null,
+        "unknown_controls_cited": null
+      }
+    },
+    {
+      "framework": "asvs",
+      "lane": "oauth-and-oidc",
+      "cases": 0,
+      "drafts": 0,
+      "rules": 0,
+      "rules_fired": 0,
+      "rules_fired_rate": null,
+      "candidates": 0,
+      "candidates_cited": 0,
+      "elements": 0,
+      "elements_cited": 0,
+      "boundary_crossings": 0,
+      "boundary_crossings_cited": 0,
+      "unknown_controls": 0,
+      "unknown_controls_cited": 0,
+      "cited_rates": {
+        "candidates_cited": null,
+        "elements_cited": null,
+        "boundary_crossings_cited": null,
+        "unknown_controls_cited": null
+      }
+    },
+    {
+      "framework": "asvs",
+      "lane": "cryptography",
+      "cases": 0,
+      "drafts": 0,
+      "rules": 0,
+      "rules_fired": 0,
+      "rules_fired_rate": null,
+      "candidates": 0,
+      "candidates_cited": 0,
+      "elements": 0,
+      "elements_cited": 0,
+      "boundary_crossings": 0,
+      "boundary_crossings_cited": 0,
+      "unknown_controls": 0,
+      "unknown_controls_cited": 0,
+      "cited_rates": {
+        "candidates_cited": null,
+        "elements_cited": null,
+        "boundary_crossings_cited": null,
+        "unknown_controls_cited": null
+      }
+    },
+    {
+      "framework": "asvs",
+      "lane": "secure-communication",
+      "cases": 0,
+      "drafts": 0,
+      "rules": 0,
+      "rules_fired": 0,
+      "rules_fired_rate": null,
+      "candidates": 0,
+      "candidates_cited": 0,
+      "elements": 0,
+      "elements_cited": 0,
+      "boundary_crossings": 0,
+      "boundary_crossings_cited": 0,
+      "unknown_controls": 0,
+      "unknown_controls_cited": 0,
+      "cited_rates": {
+        "candidates_cited": null,
+        "elements_cited": null,
+        "boundary_crossings_cited": null,
+        "unknown_controls_cited": null
+      }
+    },
+    {
+      "framework": "asvs",
+      "lane": "configuration",
+      "cases": 0,
+      "drafts": 0,
+      "rules": 0,
+      "rules_fired": 0,
+      "rules_fired_rate": null,
+      "candidates": 0,
+      "candidates_cited": 0,
+      "elements": 0,
+      "elements_cited": 0,
+      "boundary_crossings": 0,
+      "boundary_crossings_cited": 0,
+      "unknown_controls": 0,
+      "unknown_controls_cited": 0,
+      "cited_rates": {
+        "candidates_cited": null,
+        "elements_cited": null,
+        "boundary_crossings_cited": null,
+        "unknown_controls_cited": null
+      }
+    },
+    {
+      "framework": "asvs",
+      "lane": "data-protection",
+      "cases": 0,
+      "drafts": 0,
+      "rules": 0,
+      "rules_fired": 0,
+      "rules_fired_rate": null,
+      "candidates": 0,
+      "candidates_cited": 0,
+      "elements": 0,
+      "elements_cited": 0,
+      "boundary_crossings": 0,
+      "boundary_crossings_cited": 0,
+      "unknown_controls": 0,
+      "unknown_controls_cited": 0,
+      "cited_rates": {
+        "candidates_cited": null,
+        "elements_cited": null,
+        "boundary_crossings_cited": null,
+        "unknown_controls_cited": null
+      }
+    },
+    {
+      "framework": "asvs",
+      "lane": "secure-coding-and-architecture",
+      "cases": 0,
+      "drafts": 0,
+      "rules": 0,
+      "rules_fired": 0,
+      "rules_fired_rate": null,
+      "candidates": 0,
+      "candidates_cited": 0,
+      "elements": 0,
+      "elements_cited": 0,
+      "boundary_crossings": 0,
+      "boundary_crossings_cited": 0,
+      "unknown_controls": 0,
+      "unknown_controls_cited": 0,
+      "cited_rates": {
+        "candidates_cited": null,
+        "elements_cited": null,
+        "boundary_crossings_cited": null,
+        "unknown_controls_cited": null
+      }
+    },
+    {
+      "framework": "asvs",
+      "lane": "security-logging-and-error-handling",
+      "cases": 0,
+      "drafts": 0,
+      "rules": 0,
+      "rules_fired": 0,
+      "rules_fired_rate": null,
+      "candidates": 0,
+      "candidates_cited": 0,
+      "elements": 0,
+      "elements_cited": 0,
+      "boundary_crossings": 0,
+      "boundary_crossings_cited": 0,
+      "unknown_controls": 0,
+      "unknown_controls_cited": 0,
+      "cited_rates": {
+        "candidates_cited": null,
+        "elements_cited": null,
+        "boundary_crossings_cited": null,
+        "unknown_controls_cited": null
+      }
+    },
+    {
+      "framework": "asvs",
+      "lane": "webrtc",
+      "cases": 0,
+      "drafts": 0,
+      "rules": 0,
+      "rules_fired": 0,
+      "rules_fired_rate": null,
+      "candidates": 0,
+      "candidates_cited": 0,
+      "elements": 0,
+      "elements_cited": 0,
+      "boundary_crossings": 0,
+      "boundary_crossings_cited": 0,
+      "unknown_controls": 0,
+      "unknown_controls_cited": 0,
+      "cited_rates": {
+        "candidates_cited": null,
+        "elements_cited": null,
+        "boundary_crossings_cited": null,
+        "unknown_controls_cited": null
+      }
+    },
+    {
+      "framework": "stride",
+      "lane": "spoofing",
+      "cases": 0,
+      "drafts": 0,
+      "rules": 0,
+      "rules_fired": 0,
+      "rules_fired_rate": null,
+      "candidates": 0,
+      "candidates_cited": 0,
+      "elements": 0,
+      "elements_cited": 0,
+      "boundary_crossings": 0,
+      "boundary_crossings_cited": 0,
+      "unknown_controls": 0,
+      "unknown_controls_cited": 0,
+      "cited_rates": {
+        "candidates_cited": null,
+        "elements_cited": null,
+        "boundary_crossings_cited": null,
+        "unknown_controls_cited": null
+      }
+    },
+    {
+      "framework": "stride",
+      "lane": "tampering",
+      "cases": 0,
+      "drafts": 0,
+      "rules": 0,
+      "rules_fired": 0,
+      "rules_fired_rate": null,
+      "candidates": 0,
+      "candidates_cited": 0,
+      "elements": 0,
+      "elements_cited": 0,
+      "boundary_crossings": 0,
+      "boundary_crossings_cited": 0,
+      "unknown_controls": 0,
+      "unknown_controls_cited": 0,
+      "cited_rates": {
+        "candidates_cited": null,
+        "elements_cited": null,
+        "boundary_crossings_cited": null,
+        "unknown_controls_cited": null
+      }
+    },
+    {
+      "framework": "stride",
+      "lane": "repudiation",
+      "cases": 0,
+      "drafts": 0,
+      "rules": 0,
+      "rules_fired": 0,
+      "rules_fired_rate": null,
+      "candidates": 0,
+      "candidates_cited": 0,
+      "elements": 0,
+      "elements_cited": 0,
+      "boundary_crossings": 0,
+      "boundary_crossings_cited": 0,
+      "unknown_controls": 0,
+      "unknown_controls_cited": 0,
+      "cited_rates": {
+        "candidates_cited": null,
+        "elements_cited": null,
+        "boundary_crossings_cited": null,
+        "unknown_controls_cited": null
+      }
+    },
+    {
+      "framework": "stride",
+      "lane": "information-disclosure",
+      "cases": 0,
+      "drafts": 0,
+      "rules": 0,
+      "rules_fired": 0,
+      "rules_fired_rate": null,
+      "candidates": 0,
+      "candidates_cited": 0,
+      "elements": 0,
+      "elements_cited": 0,
+      "boundary_crossings": 0,
+      "boundary_crossings_cited": 0,
+      "unknown_controls": 0,
+      "unknown_controls_cited": 0,
+      "cited_rates": {
+        "candidates_cited": null,
+        "elements_cited": null,
+        "boundary_crossings_cited": null,
+        "unknown_controls_cited": null
+      }
+    },
+    {
+      "framework": "stride",
+      "lane": "denial-of-service",
+      "cases": 0,
+      "drafts": 0,
+      "rules": 0,
+      "rules_fired": 0,
+      "rules_fired_rate": null,
+      "candidates": 0,
+      "candidates_cited": 0,
+      "elements": 0,
+      "elements_cited": 0,
+      "boundary_crossings": 0,
+      "boundary_crossings_cited": 0,
+      "unknown_controls": 0,
+      "unknown_controls_cited": 0,
+      "cited_rates": {
+        "candidates_cited": null,
+        "elements_cited": null,
+        "boundary_crossings_cited": null,
+        "unknown_controls_cited": null
+      }
+    },
+    {
+      "framework": "stride",
+      "lane": "elevation-of-privilege",
+      "cases": 0,
+      "drafts": 0,
+      "rules": 0,
+      "rules_fired": 0,
+      "rules_fired_rate": null,
+      "candidates": 0,
+      "candidates_cited": 0,
+      "elements": 0,
+      "elements_cited": 0,
+      "boundary_crossings": 0,
+      "boundary_crossings_cited": 0,
+      "unknown_controls": 0,
+      "unknown_controls_cited": 0,
+      "cited_rates": {
+        "candidates_cited": null,
+        "elements_cited": null,
+        "boundary_crossings_cited": null,
+        "unknown_controls_cited": null
+      }
+    }
+  ],
+  "coverage_totals": {
+    "cases": 0,
+    "drafts": 0,
+    "rules_fired": 0,
+    "rules": 0,
+    "candidates": 0,
+    "candidates_cited": 0,
+    "elements": 0,
+    "elements_cited": 0,
+    "boundary_crossings": 0,
+    "boundary_crossings_cited": 0,
+    "unknown_controls": 0,
+    "unknown_controls_cited": 0,
+    "cited_rates": {
+      "candidates_cited": null,
+      "elements_cited": null,
+      "boundary_crossings_cited": null,
+      "unknown_controls_cited": null
+    }
+  },
+  "filler": {},
+  "instruction": [
+    {
+      "framework": "(shared)",
+      "node": "extract",
+      "tokens": 4464,
+      "sha256": "420ed48125e315d17aeafd1ace0fbbbed2ab130b79cae49494abd223673bc0bb"
+    }
+  ],
+  "instruction_totals": {
+    "(shared)": {
+      "nodes": 1,
+      "tokens": 4464,
+      "largest": 4464
+    }
+  },
+  "applicability": [],
+  "applicability_aggregate": null,
+  "applicability_exemplar_delta": null,
+  "applicability_holdout_split": null,
+  "over_applied_for_promotion": [],
+  "disposition": [],
+  "disposition_aggregate": null,
+  "applicability_yield": [],
+  "applicability_yield_aggregate": null,
+  "attribution": [],
+  "attribution_aggregate": null,
+  "scores": [],
+  "exemplar_delta": null,
+  "holdout_split": null,
+  "unlisted_for_promotion": [],
+  "critic_yield": [],
+  "critic_yield_aggregate": null,
+  "losses": [],
+  "losses_aggregate": null,
+  "writing": [],
+  "writing_aggregate": {
+    "answered": 0,
+    "objections": 0,
+    "carried": 0,
+    "objection_rate": null,
+    "by_framework": {},
+    "by_reason": {}
+  }
+}
