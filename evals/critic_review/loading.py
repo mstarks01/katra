@@ -11,6 +11,7 @@ import json
 from pathlib import Path
 
 from evals.critic_review.model import CriticFixture
+from evals.harness.bundle import stored_model
 from evals.harness.reference import load_case
 from katra.sources import Source
 from katra.system_model import SystemModel
@@ -33,7 +34,7 @@ def corpus_model(case_id: str) -> SystemModel:
     cannot quietly go on describing a system the corpus no longer holds.
     """
     path = CORPUS / case_id / "model.json"
-    return SystemModel.model_validate(json.loads(path.read_text(encoding="utf-8")))
+    return stored_model(path)
 
 
 def corpus_sources(case_id: str) -> tuple[Source, ...]:

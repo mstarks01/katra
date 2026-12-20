@@ -17,7 +17,7 @@ from pydantic import ValidationError
 
 from evals.harness import assembly
 from evals.harness.artifact import RepoCommit, load_artifact
-from evals.harness.bundle import reports_dir
+from evals.harness.bundle import read_report, reports_dir
 from evals.harness.reference import load_case
 from evals.harness.run import main
 from katra import graph
@@ -95,7 +95,7 @@ def _without_claim(report: Report) -> tuple[Report, str]:
 def test_a_ruled_draft_the_report_lacks_is_an_omission(archive, case):  # noqa: F811
     """The report-omission fixture: the claim leaves the report, its draft stays."""
     path = _report_path(archive, case)
-    report, gone = _without_claim(Report.model_validate_json(path.read_text()))
+    report, gone = _without_claim(read_report(path))
     path.write_text(report.model_dump_json())
 
     (row,) = assembly.replay_artifact(load_artifact(archive), [case]).rows
@@ -265,7 +265,7 @@ def _rewritten(archive, case, rewrite) -> None:  # noqa: F811
     """The archived report with its one block replaced by ``rewrite(block)``,
     with the Sources of each claim as the assembly computes them."""
     path = _report_path(archive, case)
-    report = Report.model_validate_json(path.read_text())
+    report = read_report(path)
     block = rewrite(report.analyses[0])
     block = block.model_copy(
         update={
@@ -516,7 +516,7 @@ def test_a_return_on_another_unit_than_its_draft_s_is_filed_differently(
 def test_an_omitted_draft_held_twice_is_counted_once(archive, case):  # noqa: F811
     """Each draft falls in one count, so the counts add up to the drafts read."""
     path = _report_path(archive, case)
-    report, gone = _without_claim(Report.model_validate_json(path.read_text()))
+    report, gone = _without_claim(read_report(path))
     path.write_text(report.model_dump_json())
     drafts_path = reports_dir(archive) / f"{case.id}.drafts.json"
     held = json.loads(drafts_path.read_text(encoding="utf-8"))

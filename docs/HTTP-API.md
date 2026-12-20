@@ -275,7 +275,8 @@ refused with `400` (ADR 0162). In a report, such a source's entry in
 `input.sources` carries `image`: the SHA-256 of the image and the model that
 read it (ADR 0164). `label` is yours: it
 must be unique within the job, at most 200 characters and single-line, and it
-is the key every `source_excerpt` in the report cites, so pick something you
+is the key that the `label` of every element citation in the report names, so
+pick something you
 will recognise. Order is presentation only — **sources carry equal weight**, and
 an earlier one does not override a later one. A single-source job is a
 one-element list.

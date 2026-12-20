@@ -43,8 +43,8 @@ __all__ = ["DETECTORS", "MAX_PACKS", "pack_evidence", "select_domain_packs"]
 MAX_PACKS = 2
 
 # The element fields a detector reads: the ones that name technologies and
-# protocols. Deliberately excludes ``notes``, ``description`` and
-# ``source_excerpt`` — those carry submitter prose, where a passing mention of
+# protocols. Deliberately excludes ``notes``, ``description`` and the
+# ``citations`` — those carry submitter prose, where a passing mention of
 # a technology the system does not use is common and would swing selection.
 _SCANNED_FIELDS = ("technology", "protocol", "authentication", "name")
 

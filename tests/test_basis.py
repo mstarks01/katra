@@ -21,7 +21,7 @@ from katra.basis import (
     read_controls,
     unbased_controls,
 )
-from katra.system_model import ElementControl, SystemModel
+from katra.system_model import ElementControl, SystemModel, cited_model
 
 # The figures published in the module docstring's table. Re-derived below, so
 # the prose and the code cannot drift apart.
@@ -39,46 +39,48 @@ def _model(**flow) -> SystemModel:
         "encryption_in_transit": {"state": "unknown", "detail": ""},
     }
     return SystemModel.model_validate(
-        {
-            "external_entities": [
-                {
-                    "id": "entity:shopper",
-                    "name": "shopper",
-                    "kind": "human",
-                    "trust_zone": "boundary:public",
-                }
-            ],
-            "processes": [
-                {
-                    "id": "process:api",
-                    "name": "api",
-                    "technology": "python",
-                    "trust_zone": "boundary:public",
-                    "exposure": "internet-facing",
-                    "interface_kind": "web",
-                }
-            ],
-            "data_stores": [],
-            "data_flows": [
-                {
-                    "id": "flow:entity:shopper>process:api>place-order",
-                    "name": "place order",
-                    "source": "entity:shopper",
-                    "destination": "process:api",
-                    "source_label": "System description",
-                    **defaults,
-                    **flow,
-                }
-            ],
-            "trust_boundaries": [
-                {
-                    "id": "boundary:public",
-                    "name": "public",
-                    "kind": "network",
-                }
-            ],
-            "assumptions": [],
-        }
+        cited_model(
+            {
+                "external_entities": [
+                    {
+                        "id": "entity:shopper",
+                        "name": "shopper",
+                        "kind": "human",
+                        "trust_zone": "boundary:public",
+                    }
+                ],
+                "processes": [
+                    {
+                        "id": "process:api",
+                        "name": "api",
+                        "technology": "python",
+                        "trust_zone": "boundary:public",
+                        "exposure": "internet-facing",
+                        "interface_kind": "web",
+                    }
+                ],
+                "data_stores": [],
+                "data_flows": [
+                    {
+                        "id": "flow:entity:shopper>process:api>place-order",
+                        "name": "place order",
+                        "source": "entity:shopper",
+                        "destination": "process:api",
+                        "source_label": "System description",
+                        **defaults,
+                        **flow,
+                    }
+                ],
+                "trust_boundaries": [
+                    {
+                        "id": "boundary:public",
+                        "name": "public",
+                        "kind": "network",
+                    }
+                ],
+                "assumptions": [],
+            }
+        )
     )
 
 
@@ -190,8 +192,8 @@ def test_an_erased_citation_is_counted_as_unread_not_as_clean(caplog):
         authentication=ElementControl(state="stated", detail="arbitrary nonsense")
     )
     for element in model.elements():
-        element.source_excerpt = ""
-        element.source_label = ""
+        element.citations[0].excerpt = ""
+        element.citations[0].label = ""
 
     read = coverage(model, WORKED_EXAMPLE)
 

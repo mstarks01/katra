@@ -21,6 +21,7 @@ from katra.system_model import (
     DataFlow,
     ExternalEntity,
     control_from_text,
+    emitted_model,
 )
 from katra.validation import validate
 from tests.factories import valid_model
@@ -64,7 +65,7 @@ def test_the_example_rows_write_present_with_their_basis_and_a_quote_the_gate_ac
     }
     assert {s.state for s in statements.values()} == {"present"}
     login = model.get(LOGIN)
-    assert statements["tls-use"].source_excerpt == login.source_excerpt
+    assert statements["tls-use"].source_excerpt == login.citations[0].excerpt
     assert statements["tls-use"].basis.startswith(f"{login.name}: ")
     assert statements["tls-use"].origin == "field"
     assert validate(written) == []
@@ -141,8 +142,7 @@ def test_a_flow_to_an_external_system_proves_a_separate_service_connection():
             name="Stripe",
             kind="external-system",
             trust_zone="boundary:internet",
-            source_excerpt=model.get(LOGIN).source_excerpt,
-            source_label=model.get(LOGIN).source_label,
+            citations=list(model.get(LOGIN).citations),
         )
     )
     model.data_flows.append(
@@ -238,7 +238,7 @@ def test_a_capability_a_statement_names_is_left_as_it_is():
 def test_a_proof_with_no_quote_writes_nothing():
     model = _model(**{LOGIN: "HTTPS"})
     login: DataFlow = model.get(LOGIN)
-    login.source_excerpt = ""
+    login.citations[0].excerpt = ""
     assert "tls-use" not in _written(model)
 
 
@@ -252,7 +252,7 @@ def test_every_row_names_a_capability_of_the_table_once():
 def test_the_gate_publishes_the_model_with_its_field_capabilities():
     """The statements are written after the gate, into the model the analysis
     reads, and never into what extraction emitted."""
-    payload = valid_model().model_dump(mode="json")
+    payload = emitted_model(valid_model().model_dump(mode="json"))
     ctx = FakeContext()
     event = graph.validate_extraction(
         ctx, KEYS, payload, source_texts={}, extraction_format=FULL_FORMAT

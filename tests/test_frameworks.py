@@ -17,6 +17,7 @@ from dataclasses import fields, replace
 
 import pytest
 
+from evals.harness.bundle import stored_model
 from katra.frameworks import (
     PACKAGES,
     PRECONDITION_RESULTS,
@@ -180,10 +181,9 @@ def _undecidable_models():
     interfaces or its transport (#1542 F1), the shared model with no
     process and each pair of flow protocols below, and the shared model whose
     interfaces are unsaid and whose flows state non-web protocols."""
-    from katra.system_model import SystemModel
 
     models = [
-        (case.name, SystemModel.model_validate_json((case / "model.json").read_text()))
+        (case.name, stored_model(case / "model.json"))
         for case in sorted((PROJECT_ROOT / "evals" / "corpus").iterdir())
     ]
     silent = valid_model()

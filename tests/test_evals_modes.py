@@ -70,6 +70,7 @@ from katra.system_model import (
     ZONE_ATTRIBUTE,
     ModelIndex,
     SystemModel,
+    cited_model,
     flow_label,
     make_flow_id,
     normalize_element_ids,
@@ -277,8 +278,11 @@ def scripted_assertions(case) -> str:
     construction, so scripting the quotes from the blessed model exercises the
     span locator on real corpus text rather than on a fixture nobody submitted.
     """
-    flow = next(flow for flow in case.model.data_flows if flow.source_excerpt)
-    quote = {"source_label": flow.source_label, "quote": flow.source_excerpt}
+    flow = next(flow for flow in case.model.data_flows if flow.citations[0].excerpt)
+    quote = {
+        "source_label": flow.citations[0].label,
+        "quote": flow.citations[0].excerpt,
+    }
     return json.dumps(
         {
             "assertions": [
@@ -600,7 +604,12 @@ class TestAProjectionIsComparedTheWayItsFieldSays:
 
     def quoted(self, golden, subject_id):
         element = next(e for e in golden.model.elements() if e.id == subject_id)
-        return [{"source_label": element.source_label, "quote": element.source_excerpt}]
+        return [
+            {
+                "source_label": element.citations[0].label,
+                "quote": element.citations[0].excerpt,
+            }
+        ]
 
     def test_the_opposite_exposure_does_not_agree(self):
         """The audit's probe: the internet-facing storefront asserted internal."""
@@ -1886,7 +1895,13 @@ def test_extraction_mode_checks_excerpts_against_the_sources(case):
         case.model,
         "processes",
         0,
-        source_excerpt="the orbital telemetry relay aboard the spacecraft",
+        citations=[
+            case.model.processes[0]
+            .citations[0]
+            .model_copy(
+                update={"excerpt": "the orbital telemetry relay aboard the spacecraft"}
+            )
+        ],
     )
 
     result = _extraction_of(case, invented)
@@ -1929,7 +1944,14 @@ def test_an_invented_quote_is_scored_and_is_not_a_tier_one_failure(case):
     a malformed model. The number says how much work that pass is left.
     """
     invented = edited(
-        case.model, "processes", 0, source_excerpt="a sentence from no source"
+        case.model,
+        "processes",
+        0,
+        citations=[
+            case.model.processes[0]
+            .citations[0]
+            .model_copy(update={"excerpt": "a sentence from no source"})
+        ],
     )
     result = _extraction_of(case, invented)
 
@@ -2229,8 +2251,8 @@ class TestTheFalsificationFixtures:
         case = self.case_01()
         model = case.model.model_copy(deep=True)
         for element in model.elements():
-            element.source_excerpt = ""
-            element.source_label = ""
+            element.citations[0].excerpt = ""
+            element.citations[0].label = ""
             for attribute in (
                 "authentication",
                 "encryption_in_transit",
@@ -2506,9 +2528,9 @@ class TestWhatNoFigureHereReaches:
         case = self.case_01()
         model = case.model.model_copy(deep=True)
         for element in model.elements():
-            element.source_excerpt = (
-                "Checkout and order-capture path for our storefront."
-            )
+            element.citations[
+                0
+            ].excerpt = "Checkout and order-capture path for our storefront."
             element.description = ""
             element.notes = ""
         model.assumptions = []
@@ -2573,7 +2595,7 @@ class TestAStateAgreementIsJoinedToItsBasis:
                     )
                     replaced += 1
         assert replaced, "the fixture must replace something"
-        return SystemModel.model_validate(raw), replaced
+        return SystemModel.model_validate(cited_model(raw)), replaced
 
     def _score(self, case, extracted):
         unbased, coverage = modes._basis(case, extracted)

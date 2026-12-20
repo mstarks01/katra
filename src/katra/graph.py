@@ -285,9 +285,10 @@ from katra.skills import (
 from katra.sources import render_fenced, text_digest
 from katra.system_model import (
     BoundaryCrossing,
-    ElementSourceField,
     EmittedSystemModel,
+    SourceField,
     SystemModel,
+    emitted_model,
 )
 from katra.tag_classification import with_tag_classification
 from katra.target_batches import (
@@ -831,8 +832,8 @@ def _routed(route: str | list[str], output: dict[str, Any]) -> Event:
 
 STATE_INPUT_TEXT = "input_text"
 # The job's sources as ``label -> text``, for the two checks that take data
-# from outside the model: the gate rule that a ``source_excerpt``'s citation
-# names a source the job actually carried, and the fan-in's check that a
+# from outside the model: the gate rule that an element's citation names a
+# source the job actually carried, and the fan-in's check that a
 # finding's quote is really in the source it names. Written by the executor
 # beside the rendered input, never by a node.
 #
@@ -1673,7 +1674,11 @@ def validate_extraction(
         # model is shown without ``excerpt_repairs``, which the repair schema
         # does not carry: the gate's own record, kept on the baseline for the
         # overlay.
-        shown = parked if model is None else _without_excerpt_repairs(parked)
+        shown = (
+            parked
+            if model is None
+            else _without_excerpt_repairs(parked) | emitted_model(parked)
+        )
         state.prompt(STATE_PREVIOUS_MODEL, render_fenced(shown))
         state.prompt(
             STATE_VALIDATION_ISSUES,
@@ -1732,10 +1737,11 @@ def reject_model(validation_issues: str, ctx, keys: GraphKeys) -> dict[str, Any]
     return {"rejected": True}
 
 
-# Element fields stripped from the model rendered to every lane agent and every
-# critic. They survive on STATE_VALID_MODEL, so the report still
-# carries them.
-_ELEMENT_SOURCE_FIELDS: tuple[ElementSourceField, ...] = get_args(ElementSourceField)
+#: The fields stripped from the model rendered to every lane agent and every
+#: critic: an element's citations, and the three quote fields of a capability
+#: statement. They survive on STATE_VALID_MODEL, so the report still carries
+#: them.
+_SOURCE_FIELDS: tuple[SourceField, ...] = get_args(SourceField)
 
 
 def render_model(valid_model: dict) -> str:
@@ -1799,7 +1805,7 @@ def _without_source_fields(valid_model: dict) -> dict:
             {
                 field: value
                 for field, value in element.items()
-                if field not in _ELEMENT_SOURCE_FIELDS
+                if field not in _SOURCE_FIELDS
             }
             for element in entries
         ]
@@ -3190,7 +3196,8 @@ def diagram_callback(template: str) -> Callable[..., Any]:
                 " job again, or use another model for this node's tier.",
                 EXTRACT_NODE,
             ) from exc
-        return answer_of(model.model_dump_json(), responses)
+        emitted = json.dumps(emitted_model(model.model_dump(mode="json")))
+        return answer_of(emitted, responses)
 
     return callback
 

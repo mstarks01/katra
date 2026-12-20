@@ -21,7 +21,7 @@ from katra.report import (
     InputRef,
     SourceRef,
 )
-from katra.system_model import ELEMENT_GROUPS
+from katra.system_model import ELEMENT_GROUPS, Citation, emitted_model
 from katra.validation import parse_and_validate, validate
 from tests.factories import valid_model
 from tests.source_tree import PYTHON, source_files
@@ -534,13 +534,12 @@ def test_the_gate_and_the_corpus_lint_refuse_the_same_citation_shapes(
     sources = {"Doc": "a quote lives here"}
     model = valid_model()
     for element in model.elements():
-        element.source_excerpt = "a quote"
-        element.source_label = "Doc"
-    model.processes[0].source_excerpt = excerpt
-    model.processes[0].source_label = label
+        element.citations = [Citation(excerpt="a quote", label="Doc")]
+    model.processes[0].citations = [Citation(excerpt=excerpt, label=label)]
 
     gate = [issue for issue in validate(model, sources=sources) if issue.is_citation]
-    lint = list(verify_corpus._check_citations(model.model_dump(mode="json"), sources))
+    corpus = emitted_model(model.model_dump(mode="json"))
+    lint = list(verify_corpus._check_citations(corpus, sources))
 
     assert bool(gate) is refused, f"the service gate disagrees about {shape}"
     assert bool(lint) is refused, f"the corpus lint disagrees about {shape}"

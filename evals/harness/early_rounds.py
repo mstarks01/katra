@@ -41,7 +41,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from evals.harness.archive import case_suffix
-from evals.harness.bundle import read_report
+from evals.harness.bundle import read_report, stored_model
 from evals.harness.rates import ratio
 from evals.harness.run_record import Selections, run_record
 from katra.analysis import control_state
@@ -394,9 +394,7 @@ def replays(root: Path, corpus: Path) -> tuple[list[Replay], dict[Path, Selectio
         if not blessed_path.is_file():
             continue
         report = read_report(path)
-        blessed = SystemModel.model_validate_json(
-            blessed_path.read_text(encoding="utf-8")
-        )
+        blessed = stored_model(blessed_path)
         frameworks = {
             selection.name: selection.options for selection in report.job.frameworks
         }

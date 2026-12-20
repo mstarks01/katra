@@ -46,7 +46,13 @@ from katra.jobs import (
 )
 from katra.links import with_link_answers
 from katra.pipeline import _seeded_state
-from katra.system_model import Assumption, DataStore, ElementControl, TrustBoundary
+from katra.system_model import (
+    Assumption,
+    Citation,
+    DataStore,
+    ElementControl,
+    TrustBoundary,
+)
 from tests import test_webapp
 from tests.factories import WEB_OWNER, memory_store, seed_account, valid_model
 from tests.test_api import auth, make_client, one_framework, one_source
@@ -77,7 +83,7 @@ def zoned_model():
     app placed by the description, the orders DB placed by an inference, an
     audit log that no source placed, and a DMZ that holds nothing."""
     model = valid_model()
-    label = model.data_stores[0].source_label
+    label = model.data_stores[0].citations[0].label
     return model.model_copy(
         update={
             "data_stores": [
@@ -89,7 +95,7 @@ def zoned_model():
                     trust_zone="unknown",
                     encryption_at_rest=ElementControl(state="unknown"),
                     data_classification="internal",
-                    source_label=label,
+                    citations=[Citation(label=label)],
                 ),
             ],
             "trust_boundaries": [

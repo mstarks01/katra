@@ -60,7 +60,7 @@ from katra.evidence import prepared_view
 from katra.execution import source_texts
 from katra.reassess import ReviewerAssessment, reassess
 from katra.sources import text_digest
-from katra.system_model import SystemModel
+from katra.system_model import SystemModel, cited_model
 
 CORPUS = Path(__file__).resolve().parents[1] / "corpus"
 
@@ -174,7 +174,7 @@ def freeze(
                 f"{case}: {len(assessed)} row(s) are already assessed, so a"
                 " population frozen now could select around them"
             )
-        model = SystemModel.model_validate(report["system_model"])
+        model = SystemModel.model_validate(cited_model(report["system_model"]))
         cases[case] = {
             "catalog_digest": catalog_digest(record),
             "rows": [asdict(row) for row in population(case, record, model)],

@@ -31,7 +31,7 @@ framework's own findings sit in its own block under `analyses`.
 
 ```python
 class Report:
-    schema_version: str  # "4.4"
+    schema_version: str  # "4.5"
     disclaimer: str  # the SERVICE's: AI-generated, not human-reviewed
     job: Job  # id, status="completed", timestamps, revise_rounds, frameworks
     input: InputRef  # system_name + one ref per submitted source
@@ -345,7 +345,7 @@ version holds.
 ```python
 class SourceRef:
     kind: str  # description | transcript
-    label: str  # the citation key an element's source_label names
+    label: str  # the citation key an element citation's label names
     sha256: str  # digest of that one source's text
 
 
@@ -359,11 +359,23 @@ The aggregate is computed **over the refs**, not over the concatenated text, so
 it stays recomputable from the report alone — the refs are in the report, the
 text never is.
 
-Every element in `system_model` carries `source_excerpt` (a verbatim quote),
-`source_label` (which source the *quote* came from — it always names one of the
-refs above), and an optional `source_speaker` (who said it, where the text
-attributes it). `source_speaker` is a separate field precisely so a name can be
-stripped; a name inside a verbatim excerpt cannot be. An element's `notes` may
+Every element in `system_model` carries `citations`, a list of the quotes it
+cites. Each citation has `excerpt` (a verbatim quote), `label` (which source
+the *quote* came from — it always names one of the refs above), and an
+optional `speaker` (who said it, where the text attributes it). `speaker` is a
+separate field precisely so a name can be stripped; a name inside a verbatim
+excerpt cannot be. Each element holds one citation:
+
+```python
+class Citation:
+    excerpt: str  # the shortest span of the source that names the element
+    label: str  # the Source the excerpt came from
+    speaker: str  # who spoke the excerpt, or ""
+```
+
+A model writes the quote of an element as three fields, `source_excerpt`,
+`source_label` and `source_speaker`, and the service holds them as one
+citation. An element's `notes` may
 also quote submitted words — a speaker's hedge, or two sources disagreeing —
 so both fields ship raw caller text in the report JSON, as does every `quote`
 ground on a claim.
@@ -779,7 +791,7 @@ class UnbasedControl:
     element_id: str
     attribute: str  # authentication | encryption_in_transit | encryption_at_rest
     value: str  # the stated value
-    source_label: str  # the Source the element's excerpt cites
+    source_label: str  # the Source the element's citation cites
     tokens: list[str]  # the words the check searched that Source for
 ```
 
@@ -801,7 +813,7 @@ class UnbasedAttribute:
     element_id: str
     attribute: str  # technology | protocol
     value: str  # the stated value
-    source_label: str  # the Source the element's excerpt cites
+    source_label: str  # the Source the element's citation cites
     tokens: list[str]  # the words the check searched that Source for
 ```
 
@@ -958,7 +970,7 @@ absence an empty `coverage` records.
 
 Two things `grounds` is deliberately not:
 
-- **Not an element's `source_excerpt`.** An excerpt says why an *element* is in
+- **Not an element's citation.** An excerpt says why an *element* is in
   the model; a ground says why a *threat* was raised. They quote the same
   submission and answer different questions, and the category agents cannot see
   the excerpts — those fields are stripped from the model rendered to them.
@@ -1525,4 +1537,10 @@ version before it. Read it when you load an archived report.
   ([ADR 0172](adr/0172-a-ticked-control-row-is-true-and-code-decides-coverage.md)).
   Not additive: a covered finding leaves `claims` and `rejected_claims`. A route
   that parses a stored 4.3 job record answers `409` (see
+  [HTTP-API](HTTP-API.md#a-job-from-an-older-schema-version)).
+- **Version 4.5:** each element of `system_model` holds its quotes as
+  `citations`, a list of `excerpt`, `label` and `speaker`, in place of
+  `source_excerpt`, `source_label` and `source_speaker` (#2804). Not
+  additive: a consumer that read the three fields reads the first citation
+  now. A route that parses a stored 4.4 job record answers `409` (see
   [HTTP-API](HTTP-API.md#a-job-from-an-older-schema-version)).

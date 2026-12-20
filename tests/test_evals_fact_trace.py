@@ -12,6 +12,7 @@ from evals.harness.fact_trace import FactTrace
 from evals.harness.modes import AttributeCheck, ExtractionResult
 from katra.analysis import ControlState
 from katra.compact import FULL_FORMAT, parse_extraction
+from katra.system_model import emitted_model
 from tests.test_evals_alignment import case
 
 PROCESS = "process:order-service"
@@ -24,7 +25,7 @@ def golden():
 
 def _emitted(model):
     """A raw emission that holds ``model`` as the extract node writes one."""
-    return model.model_dump(mode="json")
+    return emitted_model(model.model_dump(mode="json"))
 
 
 def _exposed(golden, value):

@@ -22,6 +22,7 @@ import pytest
 from evals.harness import modes
 from evals.harness.bundle import (
     heads_from_reports,
+    read_report,
     reports_dir,
     write_assertions,
     write_extractions,
@@ -49,7 +50,6 @@ from katra.assertions import (
 )
 from katra.deployment import Deployment
 from katra.graph import ENTRY_EXTRACT
-from katra.report import Report
 from katra.system_model import SystemModel
 from katra.validation import ValidationIssue, parse_and_validate
 from tests.eval_factories import write_emission_sweep
@@ -112,7 +112,7 @@ def test_a_persisted_report_carries_what_the_artifact_cannot(
     write_reports(str(out), "analysis", run.runs)
 
     path = reports_dir(out) / f"{case.id}.report.json"
-    report = Report.model_validate_json(path.read_text("utf-8"))
+    report = read_report(path)
     block = report.analyses[0]
     assert block.framework == "stride"
     assert all(claim.grounds for claim in block.claims)
@@ -313,7 +313,7 @@ class TestTheAssertionsBesideTheArtifact:
     """
 
     def result(self, case):
-        flow = next(flow for flow in case.model.data_flows if flow.source_excerpt)
+        flow = next(flow for flow in case.model.data_flows if flow.citations[0].excerpt)
         sources = {source.label: source.text for source in case.sources}
         proposal = CatalogProposal(
             assertions=[
@@ -325,7 +325,8 @@ class TestTheAssertionsBesideTheArtifact:
                     basis="stated",
                     quotes=[
                         QuoteProposal(
-                            source_label=flow.source_label, quote=flow.source_excerpt
+                            source_label=flow.citations[0].label,
+                            quote=flow.citations[0].excerpt,
                         )
                     ],
                 ),

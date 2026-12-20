@@ -79,8 +79,11 @@ def detected_facts(model: SystemModel) -> list[dict[str, object]]:
                 "element": element.id,
                 "name": names.get(element.id, element.name),
                 "type": element.id_prefix,
-                "excerpt": element.source_excerpt,
-                "source_label": element.source_label,
+                "citations": [
+                    {"excerpt": citation.excerpt, "label": citation.label}
+                    for citation in element.citations
+                    if citation.excerpt
+                ],
                 "facts": facts,
             }
         )

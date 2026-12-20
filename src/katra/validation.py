@@ -63,10 +63,12 @@ from katra.system_model import (
     ExcerptRepair,
     ExternalEntity,
     Process,
+    SourceField,
     SystemModel,
     TrustBoundary,
     ZonedElement,
     assumable_attributes,
+    cited_model,
     derive_element_id,
     duplicate_ids,
     normalize_element_ids,
@@ -979,28 +981,27 @@ def _citation_issues(
     folded = {label: normalize(text) for label, text in sources.items()}
     issues: list[ValidationIssue] = []
     for element in elements:
-        if not element.source_excerpt:
-            issues.append(
-                ValidationIssue(
-                    code="missing-citation",
-                    message="the element carries no source_excerpt, so nothing"
-                    " ties it to the submitted text; quote the shortest span of"
-                    f" one of this job's sources {sorted(sources)} that names it",
-                    element_id=element.id,
-                    field="source_excerpt",
+        for citation in element.citations:
+            if not citation.excerpt:
+                issues.append(
+                    ValidationIssue(
+                        code="missing-citation",
+                        message="the element carries no source_excerpt, so nothing"
+                        " ties it to the submitted text; quote the shortest span of"
+                        f" one of this job's sources {sorted(sources)} that names it",
+                        element_id=element.id,
+                        field="source_excerpt",
+                    )
                 )
-            )
-            continue
-        found = _quote_issue(
-            element.source_excerpt, element.source_label, sources, folded
-        )
-        if found is not None:
-            code, field, message = found
-            issues.append(
-                ValidationIssue(
-                    code=code, message=message, element_id=element.id, field=field
+                continue
+            found = _quote_issue(citation.excerpt, citation.label, sources, folded)
+            if found is not None:
+                code, field, message = found
+                issues.append(
+                    ValidationIssue(
+                        code=code, message=message, element_id=element.id, field=field
+                    )
                 )
-            )
     for statement in capabilities:
         found = _quote_issue(
             statement.source_excerpt,
@@ -1079,8 +1080,9 @@ def _quote_issue(
 
 
 def _relabelled(model: SystemModel, folded: Mapping[str, str]) -> SystemModel:
-    """``model`` with each element's ``source_label`` set to the one submitted
-    source that holds its excerpt, where its own label does not (#2367).
+    """``model`` with the label of each element citation set to the one
+    submitted source that holds its excerpt, where its own label does not
+    (#2367).
 
     The label is a fact code can find: where exactly one source the submitter
     wrote holds the quote, that source is the one quoted. An excerpt its own
@@ -1093,12 +1095,13 @@ def _relabelled(model: SystemModel, folded: Mapping[str, str]) -> SystemModel:
     }
     relabelled = model.model_copy(deep=True)
     for element in relabelled.elements():
-        written, label = element.source_excerpt, element.source_label
-        if not written or (
-            label in submitted and verify_normalized(written, submitted[label])
-        ):
-            continue
-        element.source_label = holding_label(written, submitted) or label
+        for citation in element.citations:
+            written, label = citation.excerpt, citation.label
+            if not written or (
+                label in submitted and verify_normalized(written, submitted[label])
+            ):
+                continue
+            citation.label = holding_label(written, submitted) or label
     return relabelled
 
 
@@ -1128,27 +1131,28 @@ def repair_excerpts(model: SystemModel, sources: Mapping[str, str]) -> SystemMod
     deadline = repair_deadline()
     repaired = model.model_copy(deep=True)
     for element in repaired.elements():
-        written, label = element.source_excerpt, element.source_label
-        if not written or not sources.get(label) or label == ANSWERS_LABEL:
-            continue
-        if verify_normalized(written, folded[label]):
-            continue
-        if label not in prepared:
-            if deadline_spent(deadline):
+        for citation in element.citations:
+            written, label = citation.excerpt, citation.label
+            if not written or not sources.get(label) or label == ANSWERS_LABEL:
                 continue
-            prepared[label] = prepare_source(sources[label])
-        repair = faithful_repair(written, prepared[label], deadline)
-        if repair is None:
-            continue
-        element.source_excerpt = repair.span
-        repaired.excerpt_repairs.append(
-            ExcerptRepair(
-                element_id=element.id,
-                written=written,
-                similarity=round(repair.similarity, 3),
-                scan_complete=repair.complete,
+            if verify_normalized(written, folded[label]):
+                continue
+            if label not in prepared:
+                if deadline_spent(deadline):
+                    continue
+                prepared[label] = prepare_source(sources[label])
+            repair = faithful_repair(written, prepared[label], deadline)
+            if repair is None:
+                continue
+            citation.excerpt = repair.span
+            repaired.excerpt_repairs.append(
+                ExcerptRepair(
+                    element_id=element.id,
+                    written=written,
+                    similarity=round(repair.similarity, 3),
+                    scan_complete=repair.complete,
+                )
             )
-        )
     return repaired
 
 
@@ -1160,6 +1164,7 @@ def parse_and_validate(
     diagrams: Mapping[str, DiagramReading] = MappingProxyType({}),
     *,
     archived: bool = False,
+    answer: bool = False,
 ) -> tuple[SystemModel | None, list[ValidationIssue]]:
     """Parse raw extraction output and run the validity gate.
 
@@ -1175,7 +1180,7 @@ def parse_and_validate(
     authored artifacts — the golden corpus above all — want a mismatch
     reported, because there the two disagreeing fields are an authoring error
     a human should see rather than a slug to canonicalize. It carries the same
-    decision for an element's ``source_label``, which that pass snaps to the
+    decision for the label of an element's citation, which that pass snaps to the
     job's own spelling and sets to the one submitted source that holds the
     excerpt where its own does not, and for an asset tag that spells "no tag", which it
     drops: same flag, same reason, so a model arriving from a model has one
@@ -1189,9 +1194,14 @@ def parse_and_validate(
     runs under :data:`~katra.system_model.LIVE_CONTEXT`, and a control written
     as a string is a ``schema`` issue that goes to repair.
 
+    ``answer`` says that ``data`` is a model's answer, which fills the schema
+    of three quote fields. An answer element that holds ``citations`` is then
+    a ``schema`` issue. Otherwise, as for a stored file or the overlaid
+    repair, an element in either shape reads.
+
     ``sources`` maps each of the job's source labels to that source's text. The
-    keys are what a ``source_label`` must name; the values are what a
-    ``source_excerpt`` must be found in. Empty — the default — runs neither
+    keys are what a citation's ``label`` must name; the values are what its
+    ``excerpt`` must be found in. Empty — the default — runs neither
     half, which is what a hand-authored model checked outside a job wants.
 
     **An ID two elements arrived with is refused before it is derived away.**
@@ -1204,9 +1214,12 @@ def parse_and_validate(
     rather than the ID they shared keeps the repair scoped to them and the
     references, which is the narrowest repair that can answer it (#961).
     """
+    # A model's answer and a stored file hold each element's quote as three
+    # fields, and the System Model holds it as ``citations``.
     try:
         model = SystemModel.model_validate(
-            data, context=None if archived else LIVE_CONTEXT
+            cited_model(data, answer=answer),
+            context=None if archived else LIVE_CONTEXT,
         )
     except ValidationError as exc:
         issues = [
@@ -1218,6 +1231,8 @@ def parse_and_validate(
             for error in exc.errors()
         ]
         return None, issues
+    except ValueError as exc:
+        return None, [ValidationIssue(code="schema", message=str(exc))]
     issues = []
     if normalize_ids:
         emitted = model.elements()
@@ -1242,17 +1257,17 @@ def parse_and_validate(
     return model, issues + validate(model, max_elements, sources, diagrams)
 
 
-#: The fields of an element that quote a source, which the free-text rule
-#: does not read: a quote must match its source, and a source can hold an
-#: address.
-QUOTING_FIELDS: frozenset[ElementSourceField] = frozenset(get_args(ElementSourceField))
+#: The fields that quote a source, which the free-text rule does not read: an
+#: element's ``citations``, and the three quote fields of a model's answer. A
+#: quote must match its source, and a source can hold an address.
+QUOTING_FIELDS: frozenset[SourceField] = frozenset(get_args(SourceField))
 
 
 def refused_text_issues(model: SystemModel) -> list[ValidationIssue]:
     """Each string the extraction wrote that the free-text rule refuses.
 
-    The rule reads every field of each element but the quoting fields, and
-    each assumption (:mod:`katra.free_text`). Each issue names its element,
+    The rule reads every field of each element but its citations, and each
+    assumption (:mod:`katra.free_text`). Each issue names its element,
     so the repair stays on that element. Only a model that arrives from a
     model meets it: an answer writes the submitter's words into an element's
     notes, and the rule does not judge a person's words.

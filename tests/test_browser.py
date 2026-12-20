@@ -30,6 +30,7 @@ from pathlib import Path
 
 import pytest
 
+from evals.harness.bundle import read_report
 from katra.assertions import ABSENT, Assertion, AssertionCatalog, Subject
 from katra.basis import unbased_attributes
 from katra.brand import DEFAULT_BRAND, DEFAULT_NAME
@@ -4594,15 +4595,13 @@ def test_the_diagram_s_flows_and_labels_stay_clear_on_every_archived_model(brows
     join."""
     import glob
 
-    from katra.report import Report
-
     reports = {}
     for path in sorted(
         glob.glob(
             str(Path(__file__).parents[1] / "evals/baselines/*/*.reports/*.report.json")
         )
     ):
-        report = Report.model_validate_json(Path(path).read_text())
+        report = read_report(Path(path))
         reports.setdefault(report.system_model.model_dump_json(), (path, report))
     found = {}
     for model, (path, report) in reports.items():

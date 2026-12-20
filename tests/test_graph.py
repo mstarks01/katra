@@ -77,6 +77,7 @@ from katra.system_model import (
     UNKNOWN,
     EmittedSystemModel,
     control_from_text,
+    emitted_model,
     normalize_element_ids,
 )
 from katra.validation import ValidationIssue
@@ -1275,7 +1276,7 @@ def test_validate_routes_valid_and_publishes_the_model():
     event = graph.validate_extraction(
         ctx,
         KEYS,
-        valid_model().model_dump(mode="json"),
+        emitted_model(valid_model().model_dump(mode="json")),
         source_texts={},
         extraction_format=FULL_FORMAT,
     )
@@ -1297,7 +1298,7 @@ def test_validate_parks_each_stated_control_its_source_never_mentions():
     event = graph.validate_extraction(
         ctx,
         KEYS,
-        valid_model().model_dump(mode="json"),
+        emitted_model(valid_model().model_dump(mode="json")),
         {DEFAULT_DESCRIPTION_LABEL: DESCRIPTION_TEXT},
         extraction_format=FULL_FORMAT,
     )
@@ -1318,7 +1319,7 @@ def test_validate_parks_each_stated_control_its_source_never_mentions():
 
 def test_the_repair_prompt_states_its_scope():
     """``elements`` lists the IDs the repair may emit; ``whole`` lists none."""
-    broken = valid_model().model_dump(mode="json")
+    broken = emitted_model(valid_model().model_dump(mode="json"))
     broken["data_flows"][0]["destination"] = "process:does-not-exist"
     ctx = FakeContext()
     graph.validate_extraction(
@@ -1342,7 +1343,7 @@ def test_the_repair_prompt_states_its_scope():
 
 
 def test_validate_routes_invalid_and_feeds_the_repair_prompt():
-    broken = valid_model().model_dump(mode="json")
+    broken = emitted_model(valid_model().model_dump(mode="json"))
     broken["data_flows"][0]["destination"] = "process:does-not-exist"
     ctx = FakeContext()
     event = graph.validate_extraction(
@@ -1386,7 +1387,7 @@ def test_validate_sends_an_expanded_model_that_fails_the_gate_to_repair():
 @pytest.mark.parametrize("extraction_format", [FULL_FORMAT, COMPACT_FORMAT])
 def test_validate_sends_a_name_that_slugs_to_empty_to_repair(extraction_format):
     """Both routes refuse the name at the gate, so both use the repair pass."""
-    full = valid_model().model_dump(mode="json")
+    full = emitted_model(valid_model().model_dump(mode="json"))
     payload = as_compact(full) if extraction_format == COMPACT_FORMAT else full
     payload["processes"][0]["name"] = "!!!"
     ctx = FakeContext()
@@ -1415,7 +1416,7 @@ def test_validate_rejects_an_emission_that_is_not_a_compact_model():
 
 def test_validate_derives_ids_rather_than_spending_the_repair_pass():
     """An abbreviated ID is not a reason to route to ``repair``."""
-    abbreviated = valid_model().model_dump(mode="json")
+    abbreviated = emitted_model(valid_model().model_dump(mode="json"))
     abbreviated["processes"][0]["name"] = "Web App Frontend Service"
     ctx = FakeContext()
     event = graph.validate_extraction(
@@ -1432,7 +1433,7 @@ def test_validate_derives_ids_rather_than_spending_the_repair_pass():
 
 def test_validate_parks_the_normalized_model_the_issues_cite():
     """Repair reads {previous_model}; it must contain the IDs it is sent."""
-    broken = valid_model().model_dump(mode="json")
+    broken = emitted_model(valid_model().model_dump(mode="json"))
     broken["processes"][0]["name"] = "Web App Frontend Service"
     broken["data_flows"][0]["source"] = "entity:does-not-exist"
     ctx = FakeContext()
@@ -1447,7 +1448,7 @@ def test_validate_parks_the_normalized_model_the_issues_cite():
 
 def test_revalidate_puts_every_uncited_element_back_and_records_it():
     """#675 D01: the repair prompt asks for it, and the gate enforces it."""
-    broken = valid_model().model_dump(mode="json")
+    broken = emitted_model(valid_model().model_dump(mode="json"))
     broken["data_flows"][0]["destination"] = "process:does-not-exist"
     ctx = FakeContext()
     assert graph.validate_extraction(
@@ -1462,7 +1463,7 @@ def test_revalidate_puts_every_uncited_element_back_and_records_it():
         "flow:entity:customer>process:does-not-exist>login"
     ]
 
-    repaired = valid_model().model_dump(mode="json")
+    repaired = emitted_model(valid_model().model_dump(mode="json"))
     repaired["processes"][0]["technology"] = "rewritten while I was here"
     event = graph.validate_extraction(
         ctx, KEYS, repaired, source_texts={}, extraction_format=FULL_FORMAT
@@ -1485,7 +1486,7 @@ def test_revalidate_puts_every_uncited_element_back_and_records_it():
 
 def test_the_first_gate_keeps_the_emission_and_the_repair_does_not_write_over_it():
     """#961: ``repair`` lands in the key ``extract`` wrote, so the first pass is parked apart."""
-    broken = valid_model().model_dump(mode="json")
+    broken = emitted_model(valid_model().model_dump(mode="json"))
     broken["data_flows"][0]["destination"] = "process:does-not-exist"
     ctx = FakeContext()
     graph.validate_extraction(
@@ -1493,7 +1494,7 @@ def test_the_first_gate_keeps_the_emission_and_the_repair_does_not_write_over_it
     )
     assert ctx.state[graph.STATE_FIRST_PASS] == broken
 
-    repaired = valid_model().model_dump(mode="json")
+    repaired = emitted_model(valid_model().model_dump(mode="json"))
     event = graph.validate_extraction(
         ctx, KEYS, repaired, source_texts={}, extraction_format=FULL_FORMAT
     )
@@ -1504,7 +1505,7 @@ def test_the_first_gate_keeps_the_emission_and_the_repair_does_not_write_over_it
 
 def test_a_valid_first_pass_is_kept_the_same_way():
     """One key whichever route the gate took, so a driver has one place to read."""
-    emitted = valid_model().model_dump(mode="json")
+    emitted = emitted_model(valid_model().model_dump(mode="json"))
     ctx = FakeContext()
     event = graph.validate_extraction(
         ctx, KEYS, emitted, source_texts={}, extraction_format=FULL_FORMAT
@@ -1516,7 +1517,7 @@ def test_a_valid_first_pass_is_kept_the_same_way():
 
 def test_revalidate_leaves_a_whole_model_repair_alone():
     """No trust zones is a fault over the whole object; nothing is put back."""
-    broken = valid_model().model_dump(mode="json")
+    broken = emitted_model(valid_model().model_dump(mode="json"))
     broken["trust_boundaries"] = []
     ctx = FakeContext()
     graph.validate_extraction(
@@ -1524,7 +1525,7 @@ def test_revalidate_leaves_a_whole_model_repair_alone():
     )
     assert ctx.state[graph.STATE_REPAIR_BASELINE]["scope"] == "whole"
 
-    repaired = valid_model().model_dump(mode="json")
+    repaired = emitted_model(valid_model().model_dump(mode="json"))
     repaired["processes"][0]["technology"] = "rewritten"
     event = graph.validate_extraction(
         ctx, KEYS, repaired, source_texts={}, extraction_format=FULL_FORMAT
@@ -1671,7 +1672,7 @@ def test_prepare_strips_the_source_fields_from_the_rendered_model(
     nearest excerpt instead of the span that triggered its finding.
     """
     valid = valid_model().model_dump(mode="json")
-    excerpt = valid["processes"][0]["source_excerpt"]
+    excerpt = valid["processes"][0]["citations"][0]["excerpt"]
     assert excerpt, "the fixture must carry an excerpt for this to prove anything"
     ctx = FakeContext()
 
@@ -1681,13 +1682,13 @@ def test_prepare_strips_the_source_fields_from_the_rendered_model(
 
     rendered = ctx.state[graph.STATE_SYSTEM_MODEL]
     assert excerpt not in rendered
-    for field in ("source_excerpt", "source_label", "source_speaker"):
+    for field in ("citations", "source_excerpt", "source_label", "source_speaker"):
         assert field not in rendered
     # notes stays: the prompt binds it, and it is what lets the critic spot a
     # quote lifted out of a note — which the ladder verifies happily.
     assert "notes" in rendered
     # The report's copy is untouched; only the model's view was narrowed.
-    assert valid["processes"][0]["source_excerpt"] == excerpt
+    assert valid["processes"][0]["citations"][0]["excerpt"] == excerpt
 
 
 def test_merge_refuses_a_state_that_holds_no_source_texts():

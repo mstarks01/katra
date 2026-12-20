@@ -24,6 +24,7 @@ from typing import Any, get_args
 import pytest
 from pydantic import ValidationError
 
+from evals.harness.bundle import stored_model
 from katra.analysis import TEXT_ATTRIBUTES, WHOLE_WORD, held_text, matches_term
 from katra.capabilities import CAPABILITIES
 from katra.claims import (
@@ -97,7 +98,7 @@ package_loader = MarkdownLoader(ASVS_ROOT)
 def corpus_model(case_id: str) -> SystemModel:
     """One blessed corpus model, read the way the eval verifier reads it."""
     path = CORPUS_DIR / case_id / "model.json"
-    return SystemModel.model_validate(json.loads(path.read_text(encoding="utf-8")))
+    return stored_model(path)
 
 
 # --- The package gate --------------------------------------------------------
@@ -1345,9 +1346,7 @@ class TestNothingIsRuledOutByVocabulary:
             )
             if entry is None:
                 continue
-            model = SystemModel.model_validate(
-                json.loads((case_dir / "model.json").read_text())
-            )
+            model = stored_model(case_dir / "model.json")
             for lane in ASVS.lanes:
                 assert (
                     DraftRequirementRuling.ruled_out(
@@ -1358,9 +1357,7 @@ class TestNothingIsRuledOutByVocabulary:
 
     def test_only_a_stated_capability_rules_a_requirement_out(self):
         """Prose that says "no OAuth" rules nothing out; a statement does."""
-        base = SystemModel.model_validate(
-            json.loads((CORPUS_DIR / "01-payments-checkout" / "model.json").read_text())
-        )
+        base = stored_model(CORPUS_DIR / "01-payments-checkout" / "model.json")
         worded = base.model_copy(deep=True)
         worded.processes[0].description = "The service uses no OAuth at all."
         assert (
@@ -1401,9 +1398,7 @@ class TestNothingIsRuledOutByVocabulary:
         from katra.frameworks.asvs.rules import PRESENCE_TESTS
 
         (upload,) = [t for t in PRESENCE_TESTS if t.predicate == "file-upload"]
-        model = SystemModel.model_validate(
-            json.loads((CORPUS_DIR / "01-payments-checkout" / "model.json").read_text())
-        )
+        model = stored_model(CORPUS_DIR / "01-payments-checkout" / "model.json")
         assert not list(rules._hits(model, upload))
         model.processes[0].description += " Suppliers upload compliance documents."
         assert list(rules._hits(model, upload))

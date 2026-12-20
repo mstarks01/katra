@@ -645,7 +645,10 @@
     if (use) parts.push(use);
     const effect = effectOf(q);
     if (effect) parts.push(effect);
-    if (q.excerpt) parts.push(`Your description of this part, for reference: “${q.excerpt}”`);
+    // A link question holds no excerpts.
+    for (const excerpt of q.excerpts || []) {
+      parts.push(`Your description of this part, for reference: “${excerpt}”`);
+    }
     return parts;
   };
 
@@ -1536,7 +1539,9 @@
         + (fact.inferred ? ` (inferred: ${fact.inferred})` : ""));
       line.append(name, ` (${TYPE_NOUNS[element.type]})`, facts.length ? ` — ${facts.join("; ")}` : "");
       review.append(line);
-      if (element.excerpt) review.append(hint(`From ${element.source_label}: “${element.excerpt}”`));
+      for (const citation of element.citations) {
+        review.append(hint(`From ${citation.label}: “${citation.excerpt}”`));
+      }
     }
     detectedBox.append(review);
   };

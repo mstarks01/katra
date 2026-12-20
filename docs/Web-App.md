@@ -2110,14 +2110,15 @@ A waiting job also lists `early_questions`: the open facts of its model, the
 most likely needed first, before any finding exists. Each entry is
 `{key, kind, label, reasons, frameworks, choices, form, suggestions, facets,
 asks, max_length, decisions, group, group_heading, element, parent, gates,
-conflict, excerpt, reason, rank}`. `kind`, `form`, `suggestions`, `facets`, `asks` and
+conflict, excerpts, reason, rank}`. `kind`, `form`, `suggestions`, `facets`, `asks` and
 `max_length` have the meaning that they have for
 [the report's open facts](#the-reports-open-facts). An early question asks
 every facet of its question. `frameworks` names the selected frameworks that
 an answer serves. `choices` lists each choice as `{id, name}`. `name` is the
 name of the element where the choice is an element, and is empty otherwise.
-`excerpt` is the words of the source that the question's element came from.
-It is empty where the question names no element. `group` is the question kind
+`excerpts` lists the words of the sources that the question's element came
+from, one for each citation of the element that quotes words. It is empty
+where the question names no element. `group` is the question kind
 or the attribute. `group_heading` is its question with no element named, so a
 page can ask each question once and list the elements under it by their
 `element` name. The list keeps its order in a group and across the groups.
@@ -2249,8 +2250,9 @@ framework asks when an answer satisfies its gate, at or above the floor, with th
 `reason` `gate-undecided`. So a page can say what a gate answer unlocks.
 
 **Review what the extraction read.** The `detected_facts` of a paused job lists
-each element of its model, in model order, with `name`, `type`, the `excerpt`
-and the `source_label` that it came from, and `facts`. `facts` holds each
+each element of its model, in model order, with `name`, `type`, its
+`citations`, and `facts`. `citations` holds each quote of the element as
+`{"excerpt", "label"}`: the words, and the label of the source they came from. `facts` holds each
 attribute that the model states, as `{"attribute", "value", "inferred"}`.
 `type` is the prefix of the element's ID: one of `entity`, `process`, `store`,
 `flow` and `boundary`. An attribute that the model leaves `unknown` is an open

@@ -20,6 +20,7 @@ from types import MappingProxyType
 import pytest
 from fastapi.testclient import TestClient
 
+from evals.harness.bundle import stored_model
 from katra import job_answers
 from katra.answer_bodies import BodyRefused, read_answers
 from katra.answer_sets import AnswerSet, SentAnswers
@@ -1412,8 +1413,14 @@ def test_an_early_row_carries_its_element_s_source_words(tiers):
     model = valid_model()
     for row in shown["early_questions"]:
         element = model.get(row["key"][0])
-        assert row["excerpt"] == ("" if element is None else element.source_excerpt)
-    assert any(row["excerpt"] for row in shown["early_questions"]), (
+        assert row["excerpts"] == (
+            []
+            if element is None
+            else [
+                citation.excerpt for citation in element.citations if citation.excerpt
+            ]
+        )
+    assert any(row["excerpts"] for row in shown["early_questions"]), (
         "a positive check: some are read"
     )
 
@@ -1425,7 +1432,7 @@ def test_the_form_page_keeps_why_and_the_description_in_help():
         _text_row(["", "", "", "who?", "", ""], "who?")
         | {
             "reasons": ["Can an attacker reach it?", "second"],
-            "excerpt": long,
+            "excerpts": [long],
             "frameworks": ["asvs", "stride"],
         }
     ]
@@ -3643,10 +3650,9 @@ def test_the_page_opens_the_list_with_the_questions_the_service_counts(case):
     a list without such a part: two readers of one rule, so a real ASVS
     level 2 list is given to both (#1378)."""
     from katra.answer_state import question_set
-    from katra.system_model import SystemModel
 
     path = PROJECT_ROOT / "evals/corpus" / case / "model.json"
-    model = SystemModel.model_validate_json(path.read_text())
+    model = stored_model(path)
     asked = question_set(
         model,
         None,
@@ -4609,8 +4615,12 @@ def test_the_pause_lists_what_the_description_says():
                 "element": "process:web-app",
                 "name": "Web App",
                 "type": "process",
-                "excerpt": "the web app runs on Cloud Run",
-                "source_label": "System description",
+                "citations": [
+                    {
+                        "excerpt": "the web app runs on Cloud Run",
+                        "label": "System description",
+                    }
+                ],
                 "facts": [
                     {"attribute": "technology", "value": "FastAPI", "inferred": ""},
                     {

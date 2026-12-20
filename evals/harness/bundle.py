@@ -22,12 +22,13 @@ from __future__ import annotations
 
 import json
 import os
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any, get_args
 
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
 from evals.harness import flow_ids, modes, replay
 from evals.harness.archive import CaseKind, archive_bytes, case_suffix
@@ -56,11 +57,11 @@ from katra.graph import (
     diagram_readings,
 )
 from katra.report import Report
-from katra.system_model import FLOW_ID_RULES
+from katra.system_model import FLOW_ID_RULES, SystemModel, cited_model, cited_report
 
 
 class UnreadableReport(modes.EvalRunError):
-    """An archived report that today's :class:`Report` refuses.
+    """An archived report or System Model that today's code refuses.
 
     A report holds the schema of the day its sweep ran. The harness refuses a
     file that today's :class:`Report` refuses, and names the field. Only the
@@ -76,12 +77,37 @@ def read_report(path: Path) -> Report:
     where the file does not parse, in one line that names the file and each
     field :class:`Report` refuses.
     """
+    # An archived report holds each element's quote as the three fields of
+    # its day, which the one reader maps into citations.
+    with _unreadable(path, Report):
+        return Report.model_validate(cited_report(json.loads(path.read_bytes())))
+
+
+def stored_model(path: Path) -> SystemModel:
+    """The System Model stored at ``path``: a corpus case, a blessed model or
+    a fixture, in the shape a model writes or in its own.
+
+    Raises :class:`UnreadableReport` as :func:`read_report` does.
+    """
+    with _unreadable(path, SystemModel):
+        return SystemModel.model_validate(cited_model(json.loads(path.read_bytes())))
+
+
+@contextmanager
+def _unreadable(path: Path, schema: type[BaseModel]) -> Iterator[None]:
+    """Raise :class:`UnreadableReport` for a fault in the read of ``path``, in
+    one line that names the file and the fault: no JSON, an element that
+    states its quote twice, or each field ``schema`` refuses."""
     try:
-        return Report.model_validate_json(path.read_bytes())
+        yield
+    except json.JSONDecodeError as error:
+        raise UnreadableReport(f"{path}: the file is not JSON: {error.msg}") from None
     except ValidationError as error:
         raise UnreadableReport(
-            f"{path}: today's Report refuses {refusal_text(error)}"
+            f"{path}: today's {schema.__name__} refuses {refusal_text(error)}"
         ) from None
+    except ValueError as error:
+        raise UnreadableReport(f"{path}: {error}") from None
 
 
 def framework_block(report: Report, framework: FrameworkName) -> FrameworkAnalysis:

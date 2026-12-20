@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pytest
 
+from evals.harness.bundle import read_report
 from katra.assertions import Subject
 from katra.claims import UnknownRef
 from katra.evidence import evidence_catalog
@@ -22,7 +23,6 @@ from katra.open_facts import (
     label_of,
     reference_labels,
 )
-from katra.report import Report
 from katra.system_model import CORE_ASSET_TAGS, control_from_text, control_text
 from tests.factories import valid_model
 from tests.test_evidence import assertions, row
@@ -37,7 +37,7 @@ REPORTS = sorted(
 
 @pytest.fixture(scope="module", params=REPORTS[:4], ids=lambda path: path.name[:2])
 def report(request):
-    return Report.model_validate_json(request.param.read_text(encoding="utf-8"))
+    return read_report(request.param)
 
 
 def _needs_info(block):
@@ -98,7 +98,7 @@ def test_two_free_text_questions_are_two_facts():
 def test_every_free_text_subject_is_its_own_fact(path):
     from katra.report_conditions import conditions
 
-    report = Report.model_validate_json(path.read_text(encoding="utf-8"))
+    report = read_report(path)
     for block in report.analyses:
         subjects = {
             ref.subject
@@ -150,7 +150,7 @@ def test_every_other_backtick_span_in_the_archive_has_a_label():
     span = re.compile(r"`([^`\n]+)`")
     unlabelled = set()
     for path in REPORTS:
-        report = Report.model_validate_json(path.read_text(encoding="utf-8"))
+        report = read_report(path)
         catalog = report.assertion_catalog
         labels = reference_labels(report.system_model, catalog)
         for block in report.analyses:

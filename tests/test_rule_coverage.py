@@ -30,6 +30,7 @@ from pathlib import Path
 
 import pytest
 
+from evals.harness.bundle import stored_model
 from katra.assertions import AssertionCatalog
 from katra.candidates import generate_candidates
 from katra.frameworks import PACKAGES
@@ -271,7 +272,7 @@ class TestEveryCrossingKeyedRuleNamesItsInference:
     def leads(self):
         """Every candidate any package raises over every blessed model."""
         for path in sorted((CORPUS).glob("*/model.json")):
-            model = SystemModel.model_validate(json.loads(path.read_text()))
+            model = stored_model(path)
             for name, package in PACKAGES.items():
                 for rule in package.rules:
                     for elements, facts in rule.find(model, AssertionCatalog()):

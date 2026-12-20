@@ -6,6 +6,7 @@ from __future__ import annotations
 import pytest
 
 from evals.harness import early_answerers
+from evals.harness.bundle import read_report
 from evals.harness.early_answerers import (
     ANSWERERS,
     BUDGETS,
@@ -17,7 +18,6 @@ from evals.harness.early_answerers import (
 from evals.harness.early_policies import Selection
 from katra.claims import UnknownRef
 from katra.fact_answers import FactAnswer, key_ref
-from katra.report import Report
 from tests.factories import valid_model
 from tests.source_tree import REPO_ROOT
 
@@ -82,7 +82,7 @@ def test_a_reversal_reopens_what_a_no_removed_and_closes_what_a_yes_listed():
     unnecessary, and turning the first "yes" to "no" makes them unnecessary,
     through the service's own save. A "yes" with an answered part under it is
     refused alone, and admitted with the part turned too."""
-    report = Report.model_validate_json(BASELINE.read_text(encoding="utf-8"))
+    report = read_report(BASELINE)
     at = {
         (one.answerer, one.budget): one
         for one in readings("01", str(BASELINE), report, {"all": BOTH})
@@ -129,7 +129,7 @@ def test_a_no_decides_more_units_at_five_choices_than_a_yes():
 
 
 def test_readings_cover_every_policy_answerer_selection_and_budget():
-    report = Report.model_validate_json(BASELINE.read_text(encoding="utf-8"))
+    report = read_report(BASELINE)
     found = readings("01", str(BASELINE), report, {"alone": {"stride": {}}})
     assert len(found) == len(POLICIES) * len(ANSWERERS) * len(BUDGETS)
     for one in found:

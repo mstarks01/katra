@@ -96,7 +96,7 @@ async def compose(
 
     The job-wide keys are rendered as ``prepare`` renders them, so the critic
     reads the stripped model and not a dump that still carries each element's
-    ``source_excerpt``.
+    ``citations``.
     """
     shared = {
         STATE_SYSTEM_MODEL: render_model(model.model_dump(mode="json")),

@@ -12,6 +12,7 @@ import asyncio
 
 import pytest
 
+from evals.harness.bundle import read_report
 from katra import graph
 from katra.analysis import CONTROL_ATTRIBUTES, control_state
 from katra.answer_forms import (
@@ -53,7 +54,6 @@ from katra.links import (
 from katra.open_facts import open_attribute
 from katra.question_kinds import QUESTION_KINDS
 from katra.questions import _by_band, fact_questions
-from katra.report import Report
 from katra.report_conditions import conditions
 from katra.sources import ANSWERS_LABEL, Source, text_digest
 from katra.system_model import (
@@ -1029,7 +1029,7 @@ def test_a_dismissed_ground_answered_i_do_not_know_leaves_the_finding_waiting(pa
     """A finding stays conditional by the facts its verdict names, as its card
     says, so "I don't know" for a ground the critic dismissed leaves it
     conditional."""
-    report = Report.model_validate_json(path.read_text(encoding="utf-8"))
+    report = read_report(path)
     catalog = report.assertion_catalog
     dismissed = [
         (f"{block.framework}/{claim.id}", ref.key)
@@ -1113,7 +1113,7 @@ def test_a_dismissed_ground_is_asked_last_and_holds_up_no_finding():
 def test_the_card_and_the_follow_up_name_the_same_facts(path):
     """One reader of what a finding waits on: each conditional finding's card
     lists exactly the asked facts whose question names the finding."""
-    report = Report.model_validate_json(path.read_text(encoding="utf-8"))
+    report = read_report(path)
     catalog = report.assertion_catalog
     questions = fact_questions(report.analyses, report.system_model, catalog)
     cards = conditions(report.analyses, report.system_model, [], [], (), None)

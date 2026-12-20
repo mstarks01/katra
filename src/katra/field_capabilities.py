@@ -346,18 +346,24 @@ def with_field_capabilities(model: SystemModel) -> SystemModel:
     for row in FIELD_CAPABILITIES:
         if row.capability in named:
             continue
-        cited = next(
-            (e for e in row.proof(index) if e.source_excerpt and e.source_label),
+        found = next(
+            (
+                (element, citation)
+                for element in row.proof(index)
+                for citation in element.citations
+                if citation.excerpt and citation.label
+            ),
             None,
         )
-        if cited is None:
+        if found is None:
             continue
+        cited, citation = found
         proven.append(
             CapabilityStatement(
                 capability=row.capability,
                 state="present",
-                source_excerpt=cited.source_excerpt,
-                source_label=cited.source_label,
+                source_excerpt=citation.excerpt,
+                source_label=citation.label,
                 origin="field",
                 basis=f"{cited.name}: {row.basis}",
             )

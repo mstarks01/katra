@@ -523,7 +523,11 @@ class QuestionSet:
                 {"id": choice, "name": _element_name(index, choice)}
                 for choice in question.form.choices
             ],
-            "excerpt": "" if element is None else element.source_excerpt,
+            "excerpts": []
+            if element is None
+            else [
+                citation.excerpt for citation in element.citations if citation.excerpt
+            ],
         }
 
     @staticmethod
