@@ -19,14 +19,17 @@ of :mod:`~katra.deployment`, the carried frameworks of
 variables of :data:`SETTINGS` against
 :func:`~katra.settings_variables.deployment_variables`.
 
-Five files make the page. This module holds the sections (:data:`SECTIONS`)
-and the parts (:data:`PARTS`) in the order of the page, and the part of each
-row. :func:`webapp.settings_view.settings_view` puts each section, each part
-and each row in the data of the page. In ``webapp/static/settings.js``, the
-``parts`` table holds one function that draws each kind of part
-(:data:`PartKind`). ``webapp/settings.html`` holds the CSS of the page.
-:data:`webapp.admin_pages._PAGE_AFTER` holds an entry for each section, and
-the Settings menu opens each section and the page that the entry names.
+These files make the page. This module holds the sections
+(:data:`SECTIONS`) and the parts (:data:`PARTS`) in the order of the page,
+and the part of each row. :func:`webapp.settings_view.settings_view` puts
+each section, each part and each row in the data of the page. In
+``webapp/static/settings.js``, the ``parts`` table holds one function that
+draws each kind of part (:data:`PartKind`). ``webapp/settings.html`` holds
+the CSS of the page, after the shared ``WORKSPACE_STYLE`` of
+``webapp/static/workspace.css``. :data:`webapp.admin_pages._PAGE_AFTER`
+holds an entry for each section, and the Settings menu opens each section and
+the page that the entry names. :mod:`webapp.deployment_settings` serves the
+page and its routes, and :mod:`webapp.settings_save` reads a save.
 """
 
 from __future__ import annotations

@@ -1547,8 +1547,8 @@ def test_the_screenshot_script_writes_a_png_of_each_section_at_each_width(
     browser, tmp_path
 ):
     """``tests.settings_screenshots.shoot`` writes one PNG for each section
-    and each width, with each closed panel open, and gives the paths in the
-    order of the widths, then the sections."""
+    and each width, and gives the paths in the order of the widths, then the
+    sections."""
     from tests.settings_screenshots import shoot
     from tests.test_settings_env import hand_written, settings_app
 

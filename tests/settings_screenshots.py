@@ -4,13 +4,14 @@ Run ``python -m tests.settings_screenshots <folder>`` from the repository
 root, with the ``browser`` dependency group that ``docs/Web-App.md`` names.
 The script serves the app as the browser tests do: on a settings directory in
 a temporary folder, over a store that holds the rows of
-:func:`~tests.test_settings_env.hand_written`. It writes one PNG for each
+:func:`~tests.test_settings_env.hand_written`, each ``--row`` and the keys of
+:data:`~tests.test_settings_env.TEST_KEYS`. It writes one PNG for each
 section and each width to ``<folder>``, as ``<section>-<width>.png``, and
 prints the path of each one.
 
 - ``--section <id>`` gives a section of
-  :data:`~webapp.settings_page.SECTIONS`, such as ``limits``. Each section
-  is the default.
+  :data:`~webapp.settings_page.SECTIONS`, such as ``limits``. With no
+  ``--section``, the script writes each section.
 - ``--width <px>`` gives a width of the window. The defaults are 1280 and 390.
 - ``--row <VAR>=<value>`` adds a settings row to the store, such as
   ``--row KATRA_MODEL_BASE_VENDOR=openai``.
@@ -29,7 +30,7 @@ from pathlib import Path
 
 from tests.test_browser import opened, serve
 from tests.test_settings_env import hand_written, settings_app
-from webapp.settings_page import SECTIONS
+from webapp.settings_page import SECTIONS, Section
 
 #: The default widths of the window: a desktop and a phone.
 WIDTHS = (1280, 390)
@@ -43,10 +44,10 @@ def shoot(
     browser,
     url: str,
     folder: Path,
-    sections: Sequence[str] = tuple(SECTIONS),
-    widths: Sequence[int] = WIDTHS,
+    sections: Sequence[Section],
+    widths: Sequence[int],
     *,
-    open_panels: bool = False,
+    open_panels: bool,
 ) -> list[Path]:
     """Write a PNG of each of ``sections`` at each of ``widths`` to
     ``folder``, as ``<section>-<width>.png``, and give the paths in that
