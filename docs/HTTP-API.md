@@ -184,11 +184,12 @@ flowchart LR
   run, the job deadline stopped the run, a critic did not reconcile after
   its one re-ask, or a framework drafted more than its critic reviews,
   `failure` holds the kind and no text of the provider or the model. The `kind` is one of `network`, `timeout`, `invalid_request`,
-  `authentication`, `quota_exhausted`, `throttled`, `unavailable`, `unknown`,
+  `model_not_served`, `authentication`, `quota_exhausted`, `throttled`, `unavailable`, `unknown`,
   `truncated`, `content_filter`, `empty_answer`, `invalid_answer`, `deadline`,
   `critic_unreconciled`, `critic_batch_limit`, `join_roster_limit`,
   `join_flow_limit`, `join_input_limit` and `merge_answer_invalid`. For a failed model call or answer, the `place`
-  names the `binding`, the `vendor`, the `model`, the endpoint `host` and,
+  names the `binding`, the `vendor`, the `model`, the endpoint `host`,
+  the saved `location` where the vendor row has a location or a region, and,
   where the call has one, the graph `node`. A failed answer always names its
   `node`. A `deadline` failure has no `place`. A
   `critic_unreconciled` failure has no `place`, and names the `framework` and

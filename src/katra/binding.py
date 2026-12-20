@@ -736,6 +736,9 @@ def _adapter(
         vendor=selection.vendor,
         model=selection.model,
         host=_ENDPOINT_HOSTS[selection.vendor](kwargs),
+        location=(
+            None if vendor.location_kwarg is None else kwargs[vendor.location_kwarg]
+        ),
     )
     return ExecutedLlm(
         model=selection.route,

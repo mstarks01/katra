@@ -201,6 +201,7 @@ TEST_PLACE = CallPlace(
     vendor="anthropic",
     model="fake-strong-001",
     host="api.anthropic.com",
+    location=None,
 )
 
 #: The single route the eval harness's stand-ins answer on. One name, so the

@@ -422,6 +422,16 @@ class TestValueShapes:
         assert s3_objects.REGION is REGION
         assert sql_store.REGION is REGION
 
+    def test_the_location_kwarg_is_the_region_entry_of_each_mode(self):
+        """A row names the kwarg of its location where each of its modes reads
+        a ``REGION`` entry, and ``None`` where no mode reads one."""
+        for vendor in VENDORS.values():
+            for source in vendor.credential_sources.values():
+                regions = [e.kwarg for e in source.env if e.shape is REGION]
+                assert regions == [vendor.location_kwarg] or (
+                    regions == [] and vendor.location_kwarg is None
+                ), vendor.name
+
     def test_the_charset_refuses_only_price_rows_and_aliases_in_the_map(self):
         """The charset refuses two kinds of name in the pinned litellm map.
 

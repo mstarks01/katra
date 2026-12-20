@@ -360,6 +360,36 @@ def test_a_failure_line_with_no_known_step_names_none():
     assert line.startswith("Anthropic had a server error (model fake-strong-001).")
 
 
+def test_the_model_not_served_line_names_the_saved_location():
+    place = replace(
+        TEST_PLACE, vendor="vertex", model="gemini-2.5-flash", location="us"
+    )
+    line = page_words.failure_line(
+        JobFailure(kind=FailureKind.MODEL_NOT_SERVED, place=place),
+        "Acme",
+        "the mapping of the system",
+    )
+
+    assert line == (
+        "Vertex AI does not serve the model gemini-2.5-flash at us during the"
+        " mapping of the system. Ask the administrator to check the model of"
+        " this tier and the saved settings of Vertex AI on the Settings page,"
+        " then to test the connection."
+    )
+
+
+def test_the_model_not_served_line_of_a_row_with_no_location_names_the_model():
+    line = page_words.failure_line(
+        JobFailure(kind=FailureKind.MODEL_NOT_SERVED, place=TEST_PLACE), "Acme", None
+    )
+
+    assert line == (
+        "Anthropic does not serve the model fake-strong-001. Ask the"
+        " administrator to check the model of this tier and the saved settings"
+        " of Anthropic on the Settings page, then to test the connection."
+    )
+
+
 def test_the_network_line_names_the_host_and_the_next_step():
     place = replace(TEST_PLACE, vendor="vertex", host="aiplatform.googleapis.com")
     line = page_words.failure_line(

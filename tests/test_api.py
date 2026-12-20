@@ -749,6 +749,35 @@ class TestPoll:
         }
         assert "hunter2" not in response.text
 
+    def test_a_model_not_served_shows_the_saved_location_in_its_place(self):
+        """A row that addresses a location names it in the place. A row that
+        addresses none has no ``location`` key."""
+        from dataclasses import replace
+
+        from katra.retry import FailureKind
+        from tests.factories import TEST_PLACE, FailedCallRunner
+
+        located = replace(TEST_PLACE, vendor="bedrock", location="us-east-1")
+        bodies = []
+        for place in (located, TEST_PLACE):
+            runner = FailedCallRunner(FailureKind.MODEL_NOT_SERVED, place)
+            client, _ = make_client(runner=runner)
+            job_id = submit(client)
+            response = client.get(f"/v1/jobs/{job_id}", headers=auth())
+            bodies.append(response.json()["failure"])
+        place = {
+            "binding": "strong",
+            "model": "fake-strong-001",
+            "host": "api.anthropic.com",
+        }
+        assert bodies == [
+            {
+                "kind": "model_not_served",
+                "place": {**place, "vendor": "bedrock", "location": "us-east-1"},
+            },
+            {"kind": "model_not_served", "place": {**place, "vendor": "anthropic"}},
+        ]
+
     def test_a_critic_that_did_not_reconcile_shows_its_framework_and_node(self):
         """The poll response names the kind, the framework and the re-ask node,
         and no draft ID or other text of the model."""

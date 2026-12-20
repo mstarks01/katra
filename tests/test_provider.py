@@ -247,7 +247,7 @@ class TestWhatAFailureIs:
             (401, FailureKind.AUTHENTICATION),
             (403, FailureKind.AUTHENTICATION),
             (400, FailureKind.INVALID_REQUEST),
-            (404, FailureKind.INVALID_REQUEST),
+            (404, FailureKind.MODEL_NOT_SERVED),
             (408, FailureKind.TIMEOUT),
             (500, FailureKind.UNAVAILABLE),
             (503, FailureKind.UNAVAILABLE),
@@ -259,6 +259,14 @@ class TestWhatAFailureIs:
         exc.status_code = status
 
         assert classify(exc).kind is kind
+
+    def test_a_404_schema_refusal_is_a_refused_request(self):
+        """OpenRouter's 404 "no endpoints found" refuses how the request sends
+        the schema, so the vendor refused the request and not the model."""
+        exc = ValueError("No endpoints found that support the parameters")
+        exc.status_code = 404
+
+        assert classify(exc).kind is FailureKind.INVALID_REQUEST
 
     def test_a_throttle_and_a_spent_quota_share_a_status_and_not_a_kind(self):
         """The one code whose meaning the number does not settle. Both are 429;

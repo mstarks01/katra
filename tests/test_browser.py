@@ -15564,10 +15564,14 @@ _VERTEX_PLACE = CallPlace(
     vendor="vertex",
     model="gemini-2.5-flash",
     host="aiplatform.googleapis.com",
+    location="global",
 )
 
 
-@pytest.mark.parametrize("kind", [FailureKind.NETWORK, FailureKind.INVALID_REQUEST])
+@pytest.mark.parametrize(
+    "kind",
+    [FailureKind.NETWORK, FailureKind.INVALID_REQUEST, FailureKind.MODEL_NOT_SERVED],
+)
 def test_a_failed_run_says_what_failed_where_and_the_next_step(browser, tiers, kind):
     """The form and the Reports panel of the reopened analysis each show the
     words of the stored failure as the page's problem line. The panel does not

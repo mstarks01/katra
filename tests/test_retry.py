@@ -1059,10 +1059,13 @@ _ECHO = "ECHO-OF-THE-PROMPT"
 
 
 def _refused_call(
-    monkeypatch: pytest.MonkeyPatch, vendor: VendorName, env: Mapping[str, str]
+    monkeypatch: pytest.MonkeyPatch,
+    vendor: VendorName,
+    env: Mapping[str, str],
+    status: int = 400,
 ) -> tuple[list[httpx.Request], BaseException]:
     """One ``extract`` call on the base tier of ``vendor``, which the transport
-    refuses with a 400 error that quotes :data:`_ECHO`.
+    refuses with a ``status`` error that quotes :data:`_ECHO`.
 
     Each answer comes from the process, and a Vertex token is a fake one, so no
     request leaves the machine.
@@ -1087,8 +1090,8 @@ def _refused_call(
         sent.append(request)
         message = f"Request contains an invalid argument: {_ECHO}"
         return httpx.Response(
-            400,
-            json={"error": {"code": 400, "message": message, "type": "invalid"}},
+            status,
+            json={"error": {"code": status, "message": message, "type": "invalid"}},
         )
 
     inject_transport(adapter, vendor, handle)
@@ -1135,6 +1138,35 @@ def test_the_vertex_host_follows_the_location(monkeypatch, location):
     assert isinstance(failed, ProviderCallFailed)
     assert failed.place is not None
     assert failed.place.host == sent[0].url.host
+
+
+#: The location that the place of each vendor row names, for the addressing
+#: values of :data:`_ADDRESSED` and :func:`~tests.factories.declared_env`.
+_LOCATIONS: dict[VendorName, str | None] = {
+    "vertex": "global",
+    "anthropic": None,
+    "openai": None,
+    "bedrock": "placeholder-1",
+    "gemini": None,
+    "openrouter": None,
+}
+
+
+@pytest.mark.usefixtures("supplied_transport")
+@pytest.mark.parametrize("vendor", VENDOR_NAMES)
+def test_a_404_fails_as_a_model_not_served_at_the_saved_location(monkeypatch, vendor):
+    """A 404 of each vendor row fails as ``model_not_served``. The place names
+    the saved location of a row that addresses one, and no location on each
+    other row."""
+    _, raised = _refused_call(monkeypatch, vendor, _ADDRESSED[vendor], status=404)
+
+    failed = raised.__cause__
+    assert isinstance(failed, ProviderCallFailed)
+    assert failed.place is not None
+    assert (failed.failure.kind, failed.place.location) == (
+        FailureKind.MODEL_NOT_SERVED,
+        _LOCATIONS[vendor],
+    )
 
 
 @pytest.mark.usefixtures("supplied_transport")
