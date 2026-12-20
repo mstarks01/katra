@@ -5,7 +5,11 @@ something other than what it is. A format character runs no code, but a
 renderer applies it without a sign: a right-to-left override can reverse the
 visible order of a quoted file name, and tag characters can carry a hidden
 sentence. A selector, a filler or a joiner draws no sign of its own, and an
-emoji draws a picture. This module answers four questions about such text:
+emoji draws a picture. This module answers five questions about such text:
+
+* **Is this valid Unicode text?** :func:`carries_surrogate` finds a surrogate
+  code point, which a JSON escape can carry and which no UTF-8 text holds.
+  Each entry refuses such a text before any code encodes it.
 
 * **Is this a plain name?** :func:`plain_name` refuses a name that holds a
   line break, a control or format character, or a character of
@@ -342,6 +346,28 @@ FORMATTING_CATEGORIES = frozenset({"Cc", "Cf"})
 #: names them: "with no control, formatting, invisible or emoji character".
 REFUSED_CHARACTER_KINDS = "control, formatting, invisible or emoji"
 
+#: Why a rule refuses a text that :func:`carries_surrogate` finds. It names
+#: the code points, never the text.
+NOT_UNICODE = (
+    "holds a surrogate code point (U+D800 to U+DFFF), so it is not valid Unicode"
+)
+
+
+def carries_surrogate(value: str) -> bool:
+    """Whether ``value`` holds a surrogate code point, so that it is not
+    valid Unicode text and ``value.encode()`` raises.
+
+    **The one rule of valid Unicode text.** Each entry that takes caller text
+    asks it before any code encodes the text, and refuses the text; no entry
+    replaces the code point. ``tests/test_unicode_text.py`` holds the rule
+    against ``str.encode`` over every code point.
+
+    The surrogates, U+D800 to U+DFFF, are the code points that a ``str`` can
+    hold and that no UTF-8 text holds. A JSON escape such as ``"\\ud800"``
+    decodes to one. Each other code point encodes.
+    """
+    return re.search("[\ud800-\udfff]", value) is not None
+
 
 def carries_line_break(value: str) -> bool:
     """Whether ``value`` spans lines, by any terminator ``str`` splits on.
@@ -361,11 +387,14 @@ def carries_line_break(value: str) -> bool:
 
 
 def refused_in_a_name(char: str) -> bool:
-    """Whether a name refuses ``char``: a control or format character, or a
-    character that a report shows as its code point
-    (:func:`shown_as_code_point`), such as an emoji."""
-    return unicodedata.category(char) in FORMATTING_CATEGORIES or shown_as_code_point(
-        char
+    """Whether a name refuses ``char``: a control or format character, a
+    surrogate code point (:func:`carries_surrogate`), or a character that a
+    report shows as its code point (:func:`shown_as_code_point`), such as an
+    emoji."""
+    return (
+        unicodedata.category(char) in FORMATTING_CATEGORIES
+        or carries_surrogate(char)
+        or shown_as_code_point(char)
     )
 
 
@@ -383,8 +412,11 @@ def plain_name(value: str) -> str:
     must not hold a line break or a bidirectional override: either changes what
     they see without changing what they are told they are seeing. It must not
     hold a character that a report shows as its code point either
-    (:func:`refused_in_a_name`).
+    (:func:`refused_in_a_name`), or a surrogate code point
+    (:func:`carries_surrogate`).
     """
+    if carries_surrogate(value):
+        raise ValueError(NOT_UNICODE)
     if carries_line_break(value):
         raise ValueError("carries a line break")
     if _carries_a_refused_character(value):

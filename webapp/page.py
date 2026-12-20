@@ -61,6 +61,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from katra.api import body_seconds
 from katra.brand import ICON_RELS, Brand, Logo
+from katra.characters import carries_surrogate
 from katra.errors import refusal_line
 
 #: The place of the display name in a page's markup. :func:`render` fills it
@@ -498,24 +499,59 @@ async def read_body(
     return bytes(data)
 
 
+#: The words of a refused body that holds a surrogate code point
+#: (:func:`~katra.characters.carries_surrogate`).
+NOT_UNICODE_BODY = (
+    "This request holds text that is not valid Unicode: a surrogate code point"
+    " (U+D800 to U+DFFF). Send the text again as UTF-8."
+)
+
+
 async def json_body(request: Request, limit: int) -> object:
     """The request's body as JSON (:func:`read_body`), or ``None`` for a body
     that is not JSON. ``None`` is a body that each route's own reader refuses
     as it refuses every other body that is not an object, so a page gets one
     refusal wording.
+
+    A body with a surrogate code point in a key or a value raises
+    :class:`BodyUnread` with a 400 and :data:`NOT_UNICODE_BODY`, before any
+    route reads it.
     """
     data = await read_body(
         request, limit, "application/json", "This request takes a JSON body."
     )
     try:
-        return json.loads(data)
+        parsed = json.loads(data)
     except (ValueError, RecursionError):
         return None
+    if _holds_surrogate(parsed):
+        raise BodyUnread(400, NOT_UNICODE_BODY)
+    return parsed
+
+
+def _holds_surrogate(parsed: object) -> bool:
+    """Whether a key or a string of the parsed JSON value ``parsed`` holds a
+    surrogate code point. A JSON value is a dict, a list, a string, a number,
+    a boolean or ``None``; the walk keeps its own stack, so a deep body
+    cannot reach the recursion limit."""
+    pending = [parsed]
+    while pending:
+        value = pending.pop()
+        if isinstance(value, str):
+            if carries_surrogate(value):
+                return True
+        elif isinstance(value, dict):
+            pending.extend(value.keys())
+            pending.extend(value.values())
+        elif isinstance(value, list):
+            pending.extend(value)
+    return False
 
 
 #: The words of a refused body on a route whose page states no rule of its
 #: own.
 NOT_VALID = "The request is not valid."
+
 
 #: What a refused body model says: one sentence, or a rule over the parsed
 #: body and the refusal.

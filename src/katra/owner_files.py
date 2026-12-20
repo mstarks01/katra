@@ -32,7 +32,7 @@ from pydantic import (
     model_validator,
 )
 
-from katra.characters import REFUSED_CHARACTER_KINDS, plain_name
+from katra.characters import REFUSED_CHARACTER_KINDS, carries_surrogate, plain_name
 from katra.images import Size
 from katra.parsing import Sha256Hex
 from katra.sources import (
@@ -230,11 +230,9 @@ def text_refusal(text: str, *, max_bytes: int, too_large: str) -> str | None:
     UTF-8, the size, no control character, then some text. ``too_large`` is
     the refusal of a text over the size.
     """
-    try:
-        data = text.encode("utf-8")
-    except UnicodeEncodeError:
+    if carries_surrogate(text):
         return NOT_UTF_8
-    if len(data) > max_bytes:
+    if len(text.encode("utf-8")) > max_bytes:
         return too_large
     if CONTROL_CHARACTER.search(text):
         return NOT_PLAIN_TEXT

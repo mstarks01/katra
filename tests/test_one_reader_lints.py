@@ -5427,3 +5427,27 @@ def test_only_event_label_reads_the_event_labels():
         ("webapp/audit_page.py", MODULE_OWNER),
         ("webapp/audit_page.py", "event_label"),
     ]
+
+
+def _names(node: ast.expr | None, name: str) -> bool:
+    """Whether the type of an ``except`` clause names ``name``."""
+    if isinstance(node, ast.Tuple):
+        return any(_is_name(kind, name) for kind in node.elts)
+    return node is not None and _is_name(node, name)
+
+
+def test_valid_unicode_text_has_one_reader():
+    """Only ``carries_surrogate`` asks whether a text is valid Unicode. No
+    other site catches ``UnicodeEncodeError`` as the answer, or holds a
+    surrogate code point in a string."""
+
+    def asks(node: ast.AST) -> bool:
+        if isinstance(node, ast.ExceptHandler):
+            return _names(node.type, "UnicodeEncodeError")
+        return (
+            isinstance(node, ast.Constant)
+            and isinstance(node.value, str)
+            and any("\ud800" <= char <= "\udfff" for char in node.value)
+        )
+
+    assert _sites(asks) == [("src/katra/characters.py", "carries_surrogate")]
