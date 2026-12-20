@@ -57,6 +57,7 @@ from pydantic import BaseModel, ConfigDict, Field, create_model
 from katra.diagrams import DiagramReading, DiagramStructure, node_names
 from katra.model_size import MAX_ELEMENTS
 from katra.readings import TypedDfd
+from katra.sections import SectionVoice
 from katra.sources import render_fenced
 from katra.system_model import (
     ELEMENT_TYPE_ATTRIBUTE,
@@ -170,10 +171,13 @@ class MergeAnswerFailed(RuntimeError):
 @dataclass(frozen=True)
 class Unit:
     """One model that the merge reads, with the ``label`` of the Source of
-    its section, or ``None`` for the diagrams that code models."""
+    its section, or ``None`` for the diagrams that code models, and the
+    ``voice`` of a section of a transcript, which says who spoke each quote
+    (:class:`~katra.sections.SectionVoice`)."""
 
     model: SystemModel
     label: str | None = None
+    voice: SectionVoice | None = None
 
 
 class Voice(NamedTuple):
@@ -205,11 +209,12 @@ def same_voice(before: Voice, after: Voice) -> bool:
 @dataclass(frozen=True)
 class _Member:
     """One element of one unit: the unit's place in the order, its label,
-    and the element."""
+    the element, and who spoke its first quote, or ``""``."""
 
     unit: int
     label: str | None
     element: Element
+    speaker: str = ""
 
     @property
     def origin_label(self) -> str:
@@ -219,12 +224,6 @@ class _Member:
             return self.label
         quoted = quoted_citations(self.element)
         return quoted[0].label if quoted else ""
-
-    @property
-    def speaker(self) -> str:
-        """Who spoke the first quote of this member, or ``""``."""
-        quoted = quoted_citations(self.element)
-        return quoted[0].speaker if quoted else ""
 
     @property
     def voice(self) -> Voice:
@@ -615,6 +614,7 @@ def assemble(units: Sequence[Unit], readings: Mapping[str, DiagramReading]) -> A
         for number, unit in enumerate(units)
         for element in unit.model.elements()
     ]
+    spoken = [_spoken(units[number], element) for number, _, element in elements]
     is_stub = [
         isinstance(element, _STUB_CLASSES) and not quoted_citations(element)
         for _, _, element in elements
@@ -634,7 +634,9 @@ def assemble(units: Sequence[Unit], readings: Mapping[str, DiagramReading]) -> A
     unit_ids: dict[int, set[str]] = {number: set() for number in range(len(units))}
     for number, _, element in elements:
         unit_ids[number].add(element.id)
-    for (number, label, element), stub in zip(elements, is_stub, strict=True):
+    for (number, label, element), stub, speaker in zip(
+        elements, is_stub, spoken, strict=True
+    ):
         if stub:
             element, held = _stub_of(element)
             if held:
@@ -646,9 +648,11 @@ def assemble(units: Sequence[Unit], readings: Mapping[str, DiagramReading]) -> A
                         attributes=held,
                     )
                 )
-            stubs.setdefault(element.id, []).append(_Member(number, label, element))
+            stubs.setdefault(element.id, []).append(
+                _Member(number, label, element, speaker)
+            )
         else:
-            members.append(_Member(number, label, element))
+            members.append(_Member(number, label, element, speaker))
     assumptions = [a for unit in units for a in unit.model.assumptions]
     cited = {member.element.id for member in members}
     by_slug: dict[str, list[str]] = defaultdict(list)
@@ -684,6 +688,15 @@ def assemble(units: Sequence[Unit], readings: Mapping[str, DiagramReading]) -> A
         stripped=stripped,
         unit_ids=unit_ids,
     )
+
+
+def _spoken(unit: Unit, element: Element) -> str:
+    """Who spoke the first quote of ``element``, by the turn of the section
+    that holds it, or ``""`` (:class:`~katra.sections.Turns`)."""
+    quoted = quoted_citations(element)
+    if unit.voice is None or not quoted:
+        return ""
+    return unit.voice.speaker_of(quoted[0].excerpt)
 
 
 def _stub_of(element: Element) -> tuple[Element, list[str]]:
@@ -830,7 +843,7 @@ def _built(
         except ValueError:
             flow_id = flow.id
         flow_groups.setdefault(flow_id, []).append(
-            _Member(member.unit, member.label, moved)
+            _Member(member.unit, member.label, moved, member.speaker)
         )
     for stub_id in sorted(dropped):
         stub = stubs[stub_id][0]

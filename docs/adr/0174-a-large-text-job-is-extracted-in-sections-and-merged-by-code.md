@@ -99,30 +99,63 @@ final index (`kept_excerpt_repairs`, the one reader). Another boundary that
 the repair adds meets the gate as any boundary does. A model's answer that
 holds one of those keys is refused.
 
-**The assertion pass reads the same parts** (`katra.graph.assert_callback`).
+**The assertion pass reads the same sections** (`katra.graph.assert_callback`).
 On the `full` transport, a job with a plan of text calls makes one `assert`
-call for each text call, and one more call that reads the diagrams of the
-plan alone. A job of one call, and a job of diagrams alone, keep one call.
-Each call reads its own part, and a System Model of the elements that its
-part names, all zones, and the flows between those elements
-(`section_model`). The merge gives those elements: the members and the
-resolved stubs of each unit (`Assembly.elements_by_unit`). The resolver still
-checks each ID against the whole model. The prompt of each call is
-`assert.md` with the delta `assert-section.md`.
+section call for each text call, and one more call that reads the diagrams of
+the plan alone. The calls follow the order of the units of the merge: the
+diagrams first, then the sections (`katra.sections.assert_section_calls`). A
+job of one call, and a job of diagrams alone, keep one call. Each call reads
+its own section, and a System Model of the elements that its unit of the
+merge names, all zones, and the flows between those elements
+(`section_views`). The view comes from the model after the repair: an ID that
+the repair renamed maps to the element of the same type and name, and an
+element that the repair added goes into every view. A call does not see an
+element that only another section names, but a row may name it, and the
+resolver matches the name against the whole model. The prompt of each call
+is `assert.md` with the delta `assert-section.md`.
 
-**Code joins the proposals of the parts** (`joined_assertion_proposals`), in
-the order of the parts. A part whose proposal holds more than
-`MAX_ASSERTIONS` (500) rows loses its rows, with a `part-over-cap` issue that
-names the part. Where one speaker of one transcript states a row in a later
-part on the same subject, predicate and scope, the later row stands, and the
-earlier row goes with a `superseded-by-speaker` issue. The rule is
-`katra.merge.same_voice`, which the merge reads for an attribute. Code does
-not decide that one value refines another: both rows stand, and the resolver
-records the disagreement. After the rows of one identity merge, a catalog
-holds at most `MAX_JOB_ASSERTIONS` (2,000) extracted rows and `MAX_SUBJECTS`
-subjects. Above that, code keeps the rows of the earliest parts and writes one
-`catalog-cut` issue. No cut empties the catalog of a job. The three issues
-refuse no row of the catalog.
+**The resolver reads the section calls** (`katra.assertions.AssertCall`). The
+node answers the rows of every call as one proposal, and writes each call:
+its count of rows, the label and the kind of its Source, and the offsets of
+its section. A job of one call keeps its rule: above `MAX_ASSERTIONS` (500)
+rows, the whole proposal is refused. In a job in sections:
+
+- The rows of a call above 500 drop, each with a `call-over-cap` issue that
+  names the call, and the other calls keep theirs.
+- Code resolves each row first. Then, where one speaker of one transcript
+  states a row in a later call on the same place (`place_identity`: subject,
+  predicate and scope), with another value, the later row stands, and the
+  earlier row goes with a `superseded-by-speaker` issue. A later `unknown`
+  never replaces a stated value. Code keeps the last row of each speaker. The
+  rule is `katra.merge.same_voice`.
+- The speaker of a quote is the speaker of the turn that holds it
+  (`katra.sections.Turns`, the one reader). The merge and the resolver read
+  it, and no rule reads the speaker that a model writes. The resolver reads
+  the turn of the first span of a row, where that span lies in the row's own
+  section. Code reads the turns of each Source once.
+- Code does not decide that one value refines another: both rows stand, and
+  the record holds the disagreement.
+- Code merges the rows of one identity in one pass, and cuts the spans to
+  `MAX_SPANS` while it collects them.
+- After that merge, the catalog keeps at most `MAX_JOB_ASSERTIONS` (2,000)
+  extracted rows and `MAX_SUBJECTS` subjects. The rows that code wrote come
+  first, then the rows of the calls in the order of the units. Code cuts each
+  row that does not fit, with a `catalog-cut` issue, and reads the next row.
+  No cut empties the catalog.
+
+`AssertionRecord.refusals` counts each row that these three issues remove as
+lost.
+
+**The deadline of a job counts its waves** (`katra.job_deadline`). A job holds
+`widest_fan_out()` places, so a stage of `n` batch calls runs in
+`ceil(n / places)` waves: each phase of `extract`
+(`katra.sections.extract_phases`), the section calls of `assert`, the target
+batches of the lanes, and the batches of the critic and of its re-ask. The
+base deadline (`job_deadline_ms`) covers one wave of each stage. The deadline
+of a job adds `wave_allowance_ms` (120 s, not measured) for each wave beyond
+that. The admission sets it from the plan and the widest lane batches of the
+selection, and writes it in the job record. After the gate, `prepare` sets it
+again, once, from the lane batches of the job's own model.
 
 **The admission counts the calls of the job.** A job reserves its diagram
 batches, its sections, one join call for a job with text, and
@@ -142,6 +175,8 @@ of `assert`, is 150 calls, and it sets the retry capacity of the process.
 - A `compact-v4` deployment keeps one call for each job, so its output still
   grows with the text.
 - The output of one `assert` call no longer grows with the text.
+- A widest job runs longer than the base deadline, and its deadline says by
+  how much. The allowance for each wave is not measured.
 - A diagram that alone fills the output of one call is not split.
 - The effect on report quality is not measured. It needs paid runs.
 

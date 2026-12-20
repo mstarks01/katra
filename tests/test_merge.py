@@ -20,6 +20,7 @@ from katra.merge import (
     Unit,
     assemble,
 )
+from katra.sections import SectionVoice
 from katra.system_model import Citation, SystemModel, cited_model, normalize_element_ids
 from katra.validation import validate
 from webapp.page_words import failure_line
@@ -104,31 +105,69 @@ def test_two_values_give_unknown_and_keep_both_quotes():
     assert [c.excerpt for c in api.citations] == ["in Go", "in Rust"]
 
 
+#: A transcript of three turns: Priya, Dan, and Priya again in a later
+#: section.
+CALL = (
+    "Priya Shah: The API is internal.\n"
+    "Dan: The API faces the internet.\n"
+    "Priya Shah: No, the API faces the internet after all.\n"
+)
+LATER = CALL.index("Priya Shah: No")
+
+
+def _spoken(excerpt: str, start: int, end: int, **fields: Any) -> Unit:
+    """A unit of the section ``start`` to ``end`` of :data:`CALL`, with one
+    process that quotes ``excerpt``."""
+    unit = _unit(processes=[_process("API", excerpt, **fields)])
+    return Unit(unit.model, "Doc", SectionVoice.of(CALL, start, end))
+
+
 def test_one_speaker_who_corrects_their_own_statement_gives_the_later_value():
-    said = {"source_speaker": "Priya"}
-    first = _unit(
-        processes=[_process("API", "it is internal", exposure="internal", **said)]
+    first = _spoken("The API is internal", 0, LATER, exposure="internal")
+    second = _spoken(
+        "the API faces the internet after all",
+        LATER,
+        len(CALL),
+        exposure="internet-facing",
     )
-    second = _unit(
-        processes=[
-            _process(
-                "API", "no, it faces the internet", exposure="internet-facing", **said
-            )
-        ]
-    )
-    other = _unit(
-        processes=[
-            _process(
-                "API",
-                "it faces the internet",
-                exposure="internet-facing",
-                source_speaker="Dan",
-            )
-        ]
-    )
+    other = _spoken("The API faces the internet", 0, LATER, exposure="internet-facing")
 
     (corrected,) = assemble([first, second], {}).model(None).processes
     (disputed,) = assemble([first, other], {}).model(None).processes
+
+    assert corrected.exposure == "internet-facing"
+    assert disputed.exposure == "unknown"
+
+
+def test_the_turn_and_not_the_model_says_who_spoke_a_quote():
+    """A model that writes two spellings of one speaker, or none, does not
+    change who spoke: the turn that holds the quote says it."""
+    first = _spoken(
+        "The API is internal", 0, LATER, exposure="internal", source_speaker="Priya"
+    )
+    second = _spoken(
+        "the API faces the internet after all",
+        LATER,
+        len(CALL),
+        exposure="internet-facing",
+        source_speaker="Priya Shah",
+    )
+    unnamed = Unit(
+        _unit(
+            processes=[
+                _process(
+                    "API",
+                    "the API faces the internet after all",
+                    exposure="internet-facing",
+                    source_speaker="Priya",
+                )
+            ]
+        ).model,
+        "Doc",
+    )
+
+    (corrected,) = assemble([first, second], {}).model(None).processes
+    (disputed,) = assemble([first, unnamed], {}).model(None).processes
 
     assert corrected.exposure == "internet-facing"
     assert disputed.exposure == "unknown"

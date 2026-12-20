@@ -42,6 +42,7 @@ from katra.carried_renames import ElementRename
 from katra.certification import CertifyResult
 from katra.fact_answers import FactAnswer
 from katra.job_controls import AppliedScope, ControlFact, ControlFacts
+from katra.job_deadline import JobDeadline
 from katra.jobs import (
     GENERIC_FAILURE_MESSAGE,
     RESTART_FAILURE_MESSAGE,
@@ -137,6 +138,7 @@ def app_over(store: WorkStore, runner=None):
         verifier=FakeVerifier(),
         limits=TEST_LIMITS,
         job_deadline_seconds=TEST_DEADLINE_SECONDS,
+        wave_allowance_seconds=0.0,
         max_active_jobs=TEST_MAX_ACTIVE_JOBS,
         install_running_jobs=10,
         budget=SEEDING_BUDGET,
@@ -615,6 +617,7 @@ def every_field(owner_id: str = "alice") -> JobRecord:
     ]
     record.certification = CertifyResult(certified=True)
     record.unreported_nodes = [NodeRun(node="extract", model="m", duration_ms=10)]
+    record.deadline = JobDeadline(seconds=1020.0, wave_seconds=120.0, lane_waves=0)
     record.error = "a stored message"
     record.failure = JobFailure(kind=FailureKind.NETWORK, place=TEST_PLACE)
     record.continue_refusal = "Untick one."

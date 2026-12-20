@@ -159,7 +159,7 @@ def a_payload_the_schema_refuses_returns_no_model():
 
 
 @decides
-def a_part_reads_its_elements_all_zones_and_the_flows_between_them():
+def a_section_call_reads_its_elements_all_zones_and_the_flows_between_them():
     whole = valid_model().model_dump(mode="json")
     view = graph.section_model(whole, ["entity:customer", "process:web-app"])
 

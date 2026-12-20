@@ -146,6 +146,7 @@ MAX_SOURCES_VAR = f"{_ENV_PREFIX}MAX_SOURCES"
 MAX_OWNER_FILES_VAR = f"{_ENV_PREFIX}MAX_OWNER_FILES"
 MAX_CONTROLS_VAR = f"{_ENV_PREFIX}MAX_CONTROLS"
 JOB_DEADLINE_MS_VAR = f"{_ENV_PREFIX}JOB_DEADLINE_MS"
+WAVE_ALLOWANCE_MS_VAR = f"{_ENV_PREFIX}WAVE_ALLOWANCE_MS"
 RETRY_BUDGET_RATIO_VAR = f"{_ENV_PREFIX}RETRY_BUDGET_RATIO"
 MAX_ACTIVE_JOBS_VAR = f"{_ENV_PREFIX}MAX_ACTIVE_JOBS"
 INSTALL_RUNNING_JOBS_VAR = f"{_ENV_PREFIX}INSTALL_RUNNING_JOBS"
@@ -165,6 +166,7 @@ ENV_OVERRIDES: dict[str, tuple[str, Callable[[str], float]]] = {
     "max_owner_files": (MAX_OWNER_FILES_VAR, int),
     "max_controls": (MAX_CONTROLS_VAR, int),
     "job_deadline_ms": (JOB_DEADLINE_MS_VAR, int),
+    "wave_allowance_ms": (WAVE_ALLOWANCE_MS_VAR, int),
     "retry_budget_ratio": (RETRY_BUDGET_RATIO_VAR, float),
     "max_active_jobs": (MAX_ACTIVE_JOBS_VAR, int),
     "install_running_jobs": (INSTALL_RUNNING_JOBS_VAR, int),
@@ -243,6 +245,9 @@ class ResilienceConfig(BaseModel):
     #: either.
     max_controls: int = Field(ge=1, le=MAX_CONTROLS_CEILING)
     job_deadline_ms: int = Field(gt=0, le=JOB_DEADLINE_MS_CEILING)
+    #: What a job deadline adds for each wave of calls beyond the one-call
+    #: path (:mod:`katra.job_deadline`, ADR 0174).
+    wave_allowance_ms: int = Field(ge=0, le=TIMEOUT_MS_CEILING)
     retry_budget_ratio: float = Field(gt=0, le=1)
     max_active_jobs: int = Field(ge=1, le=100)
     #: How many jobs of every owner run at one time: the install limit. A job
@@ -295,6 +300,11 @@ class ResilienceConfig(BaseModel):
         no caller has to remember which of the two it is holding.
         """
         return self._pinned("job_deadline_ms", upstreams, self.job_deadline_ms) / 1000
+
+    def wave_allowance_seconds(self) -> float:
+        """What a job deadline adds for each wave beyond the one-call path,
+        in seconds."""
+        return self.wave_allowance_ms / 1000
 
     def _pinned(self, bound: str, upstreams: Iterable[str], base: int) -> int:
         """The largest row for ``bound`` among ``upstreams``, else ``base``.

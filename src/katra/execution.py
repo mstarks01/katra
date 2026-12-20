@@ -61,10 +61,10 @@ from katra.graph import (
     revise_rounds,
 )
 from katra.identity import build_identity, execution_fingerprint
+from katra.job_deadline import plan_waves
 from katra.ladder import SchemaPath, SchemaRefusal
 from katra.prompt_bounds import (
     PromptBounds,
-    assert_calls_of,
     check_diagram_size,
     check_sections,
     check_text_bytes,
@@ -90,7 +90,7 @@ from katra.retry import (
     RefusedCompletionError,
     TruncatedCompletionError,
 )
-from katra.sections import plan_state
+from katra.sections import plan_state, reserved_assert_calls
 from katra.sources import Source, SourceLimits, render_sources
 from katra.vendors import join_served
 
@@ -313,12 +313,15 @@ class MeasuredInput(NamedTuple):
     ``extract`` send beside them on a diagram job, each batch once, and
     ``extract_calls``, the most calls of ``extract`` for this job
     (:func:`~katra.prompt_bounds.check_sections`), and ``assert_calls``, the
-    most calls of ``assert`` (:func:`~katra.prompt_bounds.assert_calls_of`)."""
+    most calls of ``assert`` (:func:`~katra.sections.reserved_assert_calls`),
+    and ``waves``, the waves of the two nodes beyond the one-call path
+    (:func:`~katra.job_deadline.plan_waves`)."""
 
     input_bytes: int
     batch_bytes: int
     extract_calls: int = 1
     assert_calls: int = 1
+    waves: int = 0
 
 
 async def measured_input(
@@ -358,8 +361,8 @@ async def measured_input(
     batch_bytes = check_diagram_size(sources, readings, input_bytes, bounds, plan)
     batched = bounds.batches_extract()
     calls = check_sections(plan) if batched else 1
-    asserts = assert_calls_of(plan) if batched else 1
-    return MeasuredInput(input_bytes, batch_bytes, calls, asserts)
+    asserts = reserved_assert_calls(plan) if batched else 1
+    return MeasuredInput(input_bytes, batch_bytes, calls, asserts, plan_waves(plan))
 
 
 def source_texts(sources: Sequence[Source]) -> dict[str, str]:

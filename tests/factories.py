@@ -857,6 +857,7 @@ def stand_in_engine(
         carried_frameworks=tuple(PACKAGES),
         limits=limits,
         deadline_seconds=deadline_seconds,
+        wave_seconds=0.0,
         frameworks=frameworks,
         assertion_pass=True,
     )

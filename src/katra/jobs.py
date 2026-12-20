@@ -39,6 +39,7 @@ from collections.abc import (
     Iterable,
     Sequence,
 )
+from contextlib import nullcontext
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from functools import partial
@@ -59,6 +60,7 @@ from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
+from katra import job_deadline
 from katra.account_model import Role
 from katra.answer_sets import (
     NO_ANSWERS,
@@ -91,6 +93,7 @@ from katra.job_controls import (
     CopiedControl,
     control_answers,
 )
+from katra.job_deadline import JobDeadline
 from katra.links import MAX_HELD_LINKS
 from katra.merge import (
     JoinFlowLimit,
@@ -281,6 +284,7 @@ RECORD_FIELDS: dict[str, EnvelopeHold] = {
     "certification": "always",
     "reserved_tokens": "always",
     "measured_tokens": "always",
+    "deadline": "always",
     "unreported_nodes": "same-schema",
 }
 
@@ -751,6 +755,11 @@ class JobRecord(BaseModel):
     # to remember to decrement. See :mod:`katra.budgets`.
     reserved_tokens: int = Field(default=0, ge=0)
     measured_tokens: int | None = Field(default=None, ge=0)
+    # The deadline that admission set from the waves of the job's calls, and
+    # that the run sets again once the elements are known (ADR 0174). A job
+    # that admission did not measure has none, and runs under the base
+    # deadline of its deployment.
+    deadline: JobDeadline | None = None
     # What the graph ran on a job that finished without a report. A rejected
     # input still paid for extraction and repair, and the report that would
     # normally carry that measurement does not exist, so it is kept here and
@@ -2248,12 +2257,26 @@ async def execute_job(
 
     # The deadline starts when the job took its place, so a wait in the queue
     # takes none of it (ADR 0142).
-    left = deadline_seconds - (datetime.now(UTC) - started).total_seconds()
+    held = record.deadline
+    deadline = deadline_seconds if held is None else held.seconds
+    logger.info("job %s runs under a deadline of %.0fs", job_id, deadline)
+    elapsed = (datetime.now(UTC) - started).total_seconds()
+
+    def changed(new: JobDeadline) -> None:
+        record.deadline = new
+        logger.info("job %s runs under a deadline of %.0fs", job_id, new.seconds)
+
     try:
-        async with asyncio.timeout(left) as scope:
+        async with asyncio.timeout(deadline - elapsed) as scope:
             stop.bind(scope)
+            start = asyncio.get_running_loop().time() - elapsed
             try:
-                outcome = await runner.run(record, on_node)
+                with (
+                    nullcontext()
+                    if held is None
+                    else job_deadline.bound(held, scope, start, changed)
+                ):
+                    outcome = await runner.run(record, on_node)
             finally:
                 stop.bind(None)
     except TimeoutError:
@@ -2272,7 +2295,7 @@ async def execute_job(
         logger.error(
             "job %s exceeded the %.0fs deadline after %.1fs; nodes completed: %s",
             job_id,
-            deadline_seconds,
+            deadline_seconds if record.deadline is None else record.deadline.seconds,
             elapsed,
             completed or "none",
         )

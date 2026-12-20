@@ -375,6 +375,7 @@ def catalog_client(runner=None):
         verifier=test_api.FakeVerifier(),
         limits=test_api.TEST_LIMITS,
         job_deadline_seconds=test_api.TEST_DEADLINE_SECONDS,
+        wave_allowance_seconds=0.0,
         max_active_jobs=test_api.TEST_MAX_ACTIVE_JOBS,
         install_running_jobs=10,
         budget=test_api.SEEDING_BUDGET,

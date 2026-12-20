@@ -83,7 +83,6 @@ from katra.sections import (
     MAX_EXTRACT_SECTIONS,
     MAX_TEXT_BYTES,
     SECTION_BYTES,
-    reserved_assert_calls,
     reserved_calls,
     text_bytes,
 )
@@ -100,7 +99,6 @@ __all__ = [
     "NodePrompt",
     "PromptBounds",
     "SectionLimit",
-    "assert_calls_of",
     "check_diagram_size",
     "check_sections",
     "check_text_bytes",
@@ -298,14 +296,6 @@ class DiagramElementLimit(InputTooLarge):
 class SectionLimit(InputTooLarge):
     """A job whose text gives more sections than
     :data:`~katra.sections.MAX_EXTRACT_SECTIONS` (ADR 0174)."""
-
-
-def assert_calls_of(plan: Mapping[str, Any] | None) -> int:
-    """The most calls of ``assert`` for the job of ``plan``
-    (:func:`~katra.sections.reserved_assert_calls`)."""
-    if plan is None:
-        return 1
-    return reserved_assert_calls(len(plan["texts"]), bool(plan["drawn"]))
 
 
 def check_text_bytes(sources: Sequence[Source]) -> None:

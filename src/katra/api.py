@@ -111,6 +111,7 @@ from katra.job_answers import (
     UnreadableSchema,
     Withheld,
 )
+from katra.job_deadline import DeadlinePolicy
 from katra.jobs import (
     Admission,
     DeleteRefusal,
@@ -539,6 +540,9 @@ def _answers_of(app: FastAPI) -> JobAnswers:
         ceiling=state.max_active_jobs,
         budget=state.budget,
         places=state.install_running_jobs,
+        deadline=DeadlinePolicy(
+            state.job_deadline_seconds, state.wave_allowance_seconds
+        ),
         carried_frameworks=state.carried_frameworks,
         audiences=state.store.audiences,
         carries_catalog=state.carries_catalog,
@@ -1103,6 +1107,7 @@ def _hold(
     *,
     limits: SourceLimits | None = None,
     job_deadline_seconds: float | None = None,
+    wave_allowance_seconds: float | None = None,
     max_active_jobs: int | None = None,
     install_running_jobs: int | None = None,
     budget: BudgetPolicy | None = None,
@@ -1130,6 +1135,12 @@ def _hold(
         deployment,
         "job_deadline_seconds",
         lambda d: d.job_deadline_seconds(),
+    )
+    state.wave_allowance_seconds = _setting(
+        wave_allowance_seconds,
+        deployment,
+        "wave_allowance_seconds",
+        lambda d: d.resilience.wave_allowance_seconds(),
     )
     state.max_active_jobs = _setting(
         max_active_jobs,
@@ -1212,6 +1223,7 @@ def create_app(
     verifier: TokenVerifier | None = None,
     limits: SourceLimits | None = None,
     job_deadline_seconds: float | None = None,
+    wave_allowance_seconds: float | None = None,
     max_active_jobs: int | None = None,
     install_running_jobs: int | None = None,
     budget: BudgetPolicy | None = None,
@@ -1235,8 +1247,8 @@ def create_app(
     because a stand-in that answers one is answering the seam rather than the
     graph.
 
-    ``limits`` bounds what one job may carry, ``job_deadline_seconds`` bounds
-    how long one may run, ``max_active_jobs`` bounds how many one caller may
+    ``limits`` bounds what one job may carry, ``job_deadline_seconds`` and
+    ``wave_allowance_seconds`` bound how long one may run, ``max_active_jobs`` bounds how many one caller may
     have in flight, ``carried_frameworks`` is what a submission may select
     from, and ``carries_catalog`` says whether a job here builds an assertion
     catalog, which a link answer places a principal in. All five come from the
@@ -1300,6 +1312,7 @@ def create_app(
             deployment,
             limits=limits,
             job_deadline_seconds=job_deadline_seconds,
+            wave_allowance_seconds=wave_allowance_seconds,
             max_active_jobs=max_active_jobs,
             install_running_jobs=install_running_jobs,
             budget=budget,

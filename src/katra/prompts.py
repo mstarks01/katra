@@ -69,7 +69,7 @@ EXTRACT_DIAGRAM_PROMPT_NAME = "extract-diagram"
 EXTRACT_SECTION_PROMPT_NAME = "extract-section"
 #: The instruction of the join call of ``extract`` on such a job.
 EXTRACT_JOIN_PROMPT_NAME = "extract-join"
-#: The delta of one part of ``assert`` on a job in sections (ADR 0174),
+#: The delta of one section call of ``assert`` on a job in sections (ADR 0174),
 #: appended after ``assert.md`` and its predicate table.
 ASSERT_SECTION_PROMPT_NAME = "assert-section"
 REPAIR_PROMPT_NAME = "repair"
@@ -261,8 +261,8 @@ def compose_assert_prompt(loader: MarkdownLoader) -> str:
 
 
 def compose_assert_section_prompt(loader: MarkdownLoader) -> str:
-    """The instruction of one part of ``assert`` on a job in sections: the
-    assertion prompt, then the delta of parts (ADR 0174). The body goes
+    """The instruction of one section call of ``assert`` on a job in
+    sections: the assertion prompt, then the delta of sections (ADR 0174). The body goes
     first, so the cacheable prefix is the one that the one call of a small
     job sends."""
     return (

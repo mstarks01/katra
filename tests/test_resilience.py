@@ -50,6 +50,7 @@ VALID = (
     "max_owner_files = 100\n"
     "max_controls = 50\n"
     "job_deadline_ms = 900000\n"
+    "wave_allowance_ms = 120000\n"
     "retry_budget_ratio = 0.1\n"
     "max_active_jobs = 3\n"
     "install_running_jobs = 10\n"
@@ -79,6 +80,7 @@ def config(**kwargs: Any) -> ResilienceConfig:
         "max_owner_files": 100,
         "max_controls": 50,
         "job_deadline_ms": 900000,
+        "wave_allowance_ms": 120000,
         "retry_budget_ratio": 0.1,
         "max_active_jobs": 3,
         "install_running_jobs": 10,

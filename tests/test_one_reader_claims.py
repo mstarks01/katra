@@ -146,7 +146,7 @@ UNGUARDED_CLAIMS: dict[Site, str] = dict.fromkeys(
         ("src/katra/answer_state.py", "recommended"),
         ("src/katra/assertion_use.py", MODULE_OWNER),
         ("src/katra/assertions.py", "settled"),
-        ("src/katra/assertions.py", "_bounded"),
+        ("src/katra/assertions.py", "_one_row"),
         ("src/katra/assertions.py", "admissible"),
         ("src/katra/assertions.py", "conflicts"),
         ("src/katra/assertions.py", "projected_attribute"),

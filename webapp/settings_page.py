@@ -275,6 +275,7 @@ LIMITS: dict[str, Limit] = {
     "attempts": Limit("retries", "Attempts"),
     "timeout_ms": Limit("retries", "Timeout of one call", "ms"),
     "job_deadline_ms": Limit("retries", "Job deadline", "ms"),
+    "wave_allowance_ms": Limit("retries", "Deadline allowance for each wave", "ms"),
     "retry_budget_ratio": Limit("retries", "Retry budget ratio"),
 }
 
@@ -1066,6 +1067,7 @@ EXAMPLES: dict[str, str] = {
     "resilience.max_owner_files": "100",
     "resilience.max_controls": "50",
     "resilience.job_deadline_ms": "900000",
+    "resilience.wave_allowance_ms": "120000",
     "resilience.retry_budget_ratio": "0.1",
     "resilience.max_active_jobs": "3",
     "resilience.install_running_jobs": "10",

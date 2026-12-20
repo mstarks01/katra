@@ -151,6 +151,7 @@ def stub_settings(runner=None, catalog: bool = False, images=MODEL_OFF) -> Setti
         ceiling=1,
         places=WEBAPP_PLACES,
         deadline_seconds=TEST_DEADLINE,
+        wave_seconds=0.0,
         carries_catalog=catalog,
         max_owner_files=WEBAPP_MAX_OWNER_FILES,
         control_limits=WEBAPP_CONTROL_LIMITS,

@@ -81,6 +81,7 @@ from katra.job_controls import (
     not_for_this_analysis,
     resolve_scopes,
 )
+from katra.job_deadline import DeadlinePolicy, JobDeadline
 from katra.jobs import (
     JOB_ID_PATTERN,
     NEVER_STARTED_MESSAGE,
@@ -653,6 +654,8 @@ class JobAnswers:
     budget: BudgetPolicy
     #: The install limit on running jobs (ADR 0142).
     places: int
+    #: The base deadline and the allowance for each wave of a job.
+    deadline: DeadlinePolicy
     carried_frameworks: Sequence[FrameworkName]
     audiences: Restrictions
     carries_catalog: bool
@@ -1309,8 +1312,10 @@ class JobAnswers:
                     places=self.places,
                 ),
             )
-            reserved = await self.reservation(record, runner)
-            record = record.model_copy(update={"reserved_tokens": reserved})
+            reserved, deadline = await self.reservation(record, runner)
+            record = record.model_copy(
+                update={"reserved_tokens": reserved, "deadline": deadline}
+            )
             admission = await self.store.reserve(
                 record, ceiling=self.ceiling, budget=self.budget, places=self.places
             )
@@ -1352,9 +1357,12 @@ class JobAnswers:
         )
         raise NotAdmitted(admission)
 
-    async def reservation(self, record: JobRecord, runner: PipelineRunner) -> int:
+    async def reservation(
+        self, record: JobRecord, runner: PipelineRunner
+    ) -> tuple[int, JobDeadline]:
         """The tokens that ``record`` reserves, once its rendered sources pass
-        the checks of ``runner``'s prompt bounds (ADR 0156).
+        the checks of ``runner``'s prompt bounds (ADR 0156), and its deadline
+        from the waves of its calls (ADR 0174).
 
         :func:`~katra.execution.measured_input` renders and checks the
         sources. A diagram whose reading is over the multiple, a prompt over a
@@ -1382,13 +1390,21 @@ class JobAnswers:
         bounds = runner.prompt_bounds.with_calls(
             EXTRACT_NODE, measured.extract_calls
         ).with_calls(ASSERT_NODE, measured.assert_calls)
-        return budgets.estimate(
+        frameworks = record.whole_frameworks()
+        tokens = budgets.estimate(
             measured.input_bytes,
-            record.whole_frameworks(),
+            frameworks,
             bounds.instruction_bytes() + measured.batch_bytes,
             bounds.calls_of(EXTRACT_NODE),
             measured.assert_calls,
         )
+        deadline = JobDeadline.admitted(
+            self.deadline, measured.waves, [f.name for f in frameworks]
+        )
+        logger.info(
+            "job %s is admitted with a deadline of %.0fs", record.id, deadline.seconds
+        )
+        return tokens, deadline
 
     async def _fail_unstarted(self, job_id: str) -> None:
         """Fail the admitted job ``job_id`` that did not start. Log an error

@@ -8,9 +8,11 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
+from katra import job_deadline
 from katra.assertions import AssertionCatalog, AssertionRecord
 from katra.execution import GraphFailed
 from katra.frameworks import PACKAGES
+from katra.job_deadline import JobDeadline
 from katra.jobs import (
     DEADLINE_FAILURE_MESSAGE,
     GENERIC_FAILURE_MESSAGE,
@@ -275,6 +277,50 @@ class TestExecuteJob:
             return await store.get(record.id)
 
         return asyncio.run(scenario())
+
+    def test_a_job_runs_under_the_deadline_in_its_record(self):
+        """The admission wrote the deadline, so the run reads it, and not the
+        base deadline of the deployment (ADR 0174)."""
+
+        async def scenario():
+            store = InMemoryJobStore()
+            record = make_record()
+            record.deadline = JobDeadline(seconds=0.05, wave_seconds=0, lane_waves=0)
+            await admit(store, record)
+            await execute_job(store, HangingRunner(), record.id, deadline_seconds=30)
+            return await store.get(record.id)
+
+        record = asyncio.run(scenario())
+
+        assert record.status == "failed" and record.failure.kind == "deadline"
+
+    def test_the_run_sets_its_deadline_again_from_its_lane_batches(self):
+        """A node body on a worker thread sets the deadline once, and the
+        record keeps the new deadline."""
+
+        class Rescheduling(StubPipelineRunner):
+            async def run(self, job, on_node):
+                run = job_deadline._RUN.get()
+                assert run is not None
+                # 100 lane calls take five waves, four beyond the one.
+                await asyncio.to_thread(run.reschedule, 100)
+                await asyncio.sleep(0.1)
+                return await super().run(job, on_node)
+
+        async def scenario():
+            store = InMemoryJobStore()
+            record = make_record()
+            record.deadline = JobDeadline(seconds=0.05, wave_seconds=10, lane_waves=0)
+            await admit(store, record)
+            await execute_job(store, Rescheduling(), record.id, deadline_seconds=30)
+            return await store.get(record.id)
+
+        record = asyncio.run(scenario())
+
+        assert record.status == "completed"
+        assert record.deadline == JobDeadline(
+            seconds=40.05, wave_seconds=10, lane_waves=4
+        )
 
     def test_a_report_the_record_refuses_fails_the_job(self, caplog):
         """A report that does not answer the job's selection is refused by the

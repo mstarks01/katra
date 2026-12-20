@@ -16,7 +16,7 @@ from katra.diagram_model import DiagramRows
 from katra.diagrams import read_diagram
 from katra.execution import GraphFailed
 from katra.jobs import JobFailure, JobRecord, PipelineCompleted, failure_of
-from katra.sections import MAX_SECTION_REASKS, plan_state
+from katra.sections import MAX_SECTION_REASKS, plan_state, reserved_assert_calls
 from katra.sources import DEFAULT_DESCRIPTION_LABEL, Source
 from katra.system_model import SystemModel, emitted_model
 from tests.factories import (
@@ -282,16 +282,16 @@ def _row(subject: str, value: str, quote: str) -> dict:
     }
 
 
-class _PartsLlm(ScriptedLlm):
-    """A model of ``assert`` that answers each part from the words of its
-    part, and the one call of a job with no part with no row."""
+class _SectionCallsLlm(ScriptedLlm):
+    """A model of ``assert`` that answers each section call from the words
+    of its section, and the one call of a job in one call with no row."""
 
     reply: str = ""
 
     async def generate_content_async(self, llm_request, stream=False):
         instruction = llm_request.config.system_instruction or ""
         self.seen.append(instruction)
-        if "## Input in parts" not in instruction:
+        if "## Assertions of one section" not in instruction:
             rows = []
         elif "customers log in from the browser" in instruction:
             rows = [_row("process:web-app", "password", "log in to the web app")]
@@ -315,7 +315,7 @@ def _drive_asserting(sources: list[Source], extract_llm=_SectionsLlm):
     extract = agents[graph.EXTRACT_NODE]
     extract.model = extract_llm(model=extract.canonical_model.model)
     asserting = agents[graph.ASSERT_NODE]
-    model = _PartsLlm(model=asserting.canonical_model.model)
+    model = _SectionCallsLlm(model=asserting.canonical_model.model)
     asserting.model = model
     record = JobRecord.create(
         caller_role="member",
@@ -333,8 +333,8 @@ def _drive_asserting(sources: list[Source], extract_llm=_SectionsLlm):
     return asyncio.run(adk_runner(pipeline).run(record, on_node)), model
 
 
-def _parts(model) -> list[str]:
-    return [seen for seen in model.seen if "## Input in parts" in seen]
+def _section_calls(model) -> list[str]:
+    return [seen for seen in model.seen if "## Assertions of one section" in seen]
 
 
 def test_a_job_in_sections_makes_one_assert_call_for_each_section():
@@ -343,7 +343,7 @@ def test_a_job_in_sections_makes_one_assert_call_for_each_section():
     outcome, model = _drive_asserting([Source.description(TEXT)])
 
     assert isinstance(outcome, PipelineCompleted)
-    first, second = _parts(model)
+    first, second = _section_calls(model)
     assert len(model.seen) == 2
     stored = "orders are stored in Postgres"
     assert "customers log in from the browser" in first and stored not in first
@@ -355,7 +355,7 @@ def test_a_job_in_sections_makes_one_assert_call_for_each_section():
     assert "flow:entity:customer>process:web-app>login" not in second
 
 
-def test_the_rows_of_every_part_reach_the_catalog():
+def test_the_rows_of_every_section_call_reach_the_catalog():
     outcome, _ = _drive_asserting([Source.description(TEXT)])
 
     assert isinstance(outcome, PipelineCompleted)
@@ -429,10 +429,9 @@ def test_a_mixed_job_makes_one_more_assert_call_for_its_diagrams():
     outcome, model = _drive_asserting(sources, extract_llm=_MixedLlm)
 
     assert isinstance(outcome, PipelineCompleted)
-    parts = _parts(model)
-    assert len(parts) == 3
-    (drawn,) = [part for part in parts if "flowchart" in part]
-    assert "customers log in" not in drawn
+    calls = _section_calls(model)
+    assert len(calls) == 3
+    assert "flowchart" in calls[0] and "customers log in" not in calls[0]
 
 
 class _WholeLlm(_SectionsLlm):
@@ -455,4 +454,75 @@ def test_a_job_of_one_call_keeps_its_one_assert_call():
     )
 
     assert isinstance(outcome, PipelineCompleted)
-    assert len(model.seen) == 1 and _parts(model) == []
+    assert len(model.seen) == 1 and _section_calls(model) == []
+
+
+def test_the_callback_makes_the_calls_that_the_admission_reserves():
+    """One reader counts the section calls of ``assert``: the callback makes
+    as many as :func:`~katra.sections.reserved_assert_calls` reserves."""
+    diagram_text = (
+        "flowchart LR\n  subgraph Office\n    a[Billing] --> b[Ledger]\n  end\n"
+    )
+    for sources, llm in (
+        ([Source.description(TEXT)], _SectionsLlm),
+        (
+            [
+                Source(kind="diagram", label="Map", text=diagram_text),
+                Source.description(TEXT),
+            ],
+            _MixedLlm,
+        ),
+    ):
+        plan = plan_state(
+            sources,
+            {s.label: read_diagram(s.text) for s in sources if s.kind == "diagram"},
+        )
+        _, model = _drive_asserting(sources, extract_llm=llm)
+
+        assert len(_section_calls(model)) == reserved_assert_calls(plan)
+
+
+def test_a_merge_that_names_another_count_of_units_fails_the_job_typed(monkeypatch):
+    monkeypatch.setattr(
+        merge.Assembly,
+        "elements_by_unit",
+        lambda self, model: [[]],
+    )
+
+    with pytest.raises(GraphFailed) as raised:
+        _drive_asserting([Source.description(TEXT)])
+
+    failure = failure_of(raised.value)
+    assert isinstance(failure, JobFailure) and failure.kind == "merge_answer_invalid"
+
+
+def test_each_view_reads_the_model_after_the_repair():
+    """An element that the repair renamed maps to its new ID, and an element
+    that the repair added reaches every view."""
+    merged = emitted_model(valid_model().model_dump(mode="json"))
+    repaired = json.loads(json.dumps(merged))
+    (store,) = repaired["data_stores"]
+    store["id"] = "store:orders"
+    for flow in repaired["data_flows"]:
+        flow["destination"] = flow["destination"].replace(
+            "store:orders-db", "store:orders"
+        )
+    repaired["processes"].append(
+        {**repaired["processes"][0], "id": "process:cache", "name": "Cache"}
+    )
+
+    first, second = graph.section_views(
+        repaired, merged, [["entity:customer", "process:web-app"], ["store:orders-db"]]
+    )
+
+    assert _held(first) == {"entity:customer", "process:web-app", "process:cache"}
+    assert _held(second) == {"store:orders", "process:cache"}
+
+
+def _held(view: dict) -> set[str]:
+    """The IDs of the components and the data stores of ``view``."""
+    return {
+        element["id"]
+        for group in ("external_entities", "processes", "data_stores")
+        for element in view[group]
+    }
