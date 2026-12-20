@@ -513,14 +513,50 @@ def test_the_speaker_of_a_cue_is_on_the_line_after_the_cue():
 def test_a_section_names_the_speaker_of_a_quote_it_holds_and_no_other():
     text = "Ana: We sign in with tokens.\nBen: We sign in with tokens too.\n"
     split = text.index("Ben")
-    first, second = (
-        SectionVoice.of(text, 0, split),
-        SectionVoice.of(text, split, len(text)),
-    )
+    turns = Turns.of(text)
+    first = SectionVoice.of(text, 0, split, turns)
+    second = SectionVoice.of(text, split, len(text), turns)
 
     assert first.speaker_of("We sign in with tokens") == "Ana"
     assert second.speaker_of("We sign in with tokens too") == "Ben"
     assert first.speaker_of("We sign in with tokens too") == ""
+
+
+def test_a_section_locates_a_quote_it_holds_once_by_its_offsets_in_the_source():
+    """Ben's quote is twice in the Source and once in his section."""
+    text = "Ana: Tokens expire.\nBen: Tokens expire.\n"
+    split = text.index("Ben")
+    voice = SectionVoice.of(text, split, len(text), None)
+
+    (span,) = voice.locate("Tokens expire") or ()
+
+    assert text[span.start : span.end].startswith("Tokens expire")
+    assert span.start > split
+    assert voice.speaker_of("Tokens expire") == ""
+
+
+def test_one_section_and_no_diagrams_keeps_one_assert_call():
+    """A diagram that code does not model is one section, which can be large:
+    the one call that ADK sends reads it."""
+    text = {"label": "Map", "kind": "diagram", "start": 0, "end": 9, "input": "x"}
+
+    assert (
+        assert_section_calls({"drawn": [], "drawn_input": None, "texts": [text]}) == []
+    )
+
+
+def test_the_turns_of_each_transcript_are_read_once_for_all_its_sections():
+    """The extract callback reads the turns of a long transcript once, so 60
+    sections of it take well under a second."""
+    text = "".join(f"Speaker {n % 7}: order {n:05d} ships.\n" for n in range(3000))
+    size = len(text) // 60
+    started = time.perf_counter()
+
+    turns = Turns.of(text)
+    voices = [SectionVoice.of(text, n * size, (n + 1) * size, turns) for n in range(60)]
+
+    assert time.perf_counter() - started < 1
+    assert all(voice.turns is turns for voice in voices)
 
 
 def test_assert_makes_one_call_for_each_section_and_one_for_the_diagrams():
@@ -533,6 +569,7 @@ def test_assert_makes_one_call_for_each_section_and_one_for_the_diagrams():
     assert reserved_assert_calls(None) == 1
     assert reserved_assert_calls(drawn_only) == 1
     assert reserved_assert_calls({**mixed, "drawn": []}) == 4
+    assert reserved_assert_calls({**mixed, "drawn": [], "texts": [text]}) == 1
     assert reserved_assert_calls(mixed) == 5
     assert assert_section_calls(mixed)[0]["kind"] == "diagram"
     assert assert_calls(FULL_FORMAT) == MAX_EXTRACT_SECTIONS + 1

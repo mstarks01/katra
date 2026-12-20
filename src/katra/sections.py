@@ -54,6 +54,7 @@ from dataclasses import dataclass
 from itertools import pairwise
 from typing import Any, Literal, get_args
 
+from katra import grounding
 from katra.diagram_model import (
     MAX_DIAGRAM_BATCHES,
     batches,
@@ -61,7 +62,13 @@ from katra.diagram_model import (
     extracts_in_batches,
 )
 from katra.diagrams import DiagramReading, DiagramStructure
-from katra.grounding import IndexedSource, index_source, locate_quote
+from katra.grounding import (
+    IndexedSource,
+    ambiguous_quote,
+    fragments,
+    index_source,
+    locate_quote,
+)
 from katra.sources import ANSWERS_LABEL, Source, render_section, render_sources
 
 __all__ = [
@@ -175,13 +182,18 @@ def assert_section_calls(plan: Mapping[str, Any] | None) -> list[dict[str, Any]]
     """The calls of ``assert`` for the job of ``plan``, in the order of the
     units of the merge: the diagrams that code models first, then each text
     call of the plan (step c of #2804). A job with no text call has none, and
-    makes the one call that ADK sends.
+    makes the one call that ADK sends, and so does a job of one text call
+    and no diagrams.
 
     Each call has the ``label`` and the ``kind`` of its Source, or ``None``
     and ``diagram`` for the diagrams, the offsets ``start`` to ``end`` of its
     section in that Source, and the ``input`` that it reads.
     """
     if plan is None or not plan["texts"]:
+        return []
+    if len(plan["texts"]) == 1 and not plan["drawn"]:
+        # One section alone, such as a diagram that code does not model:
+        # the one call that ADK sends reads it.
         return []
     drawn = (
         [
@@ -533,33 +545,51 @@ def _speaker(text: str, start: int) -> str:
 
 @dataclass(frozen=True)
 class SectionVoice:
-    """Where one section of a transcript sits in its Source, for the speaker
-    of each quote that the section's call writes."""
+    """One section of a Source as code reads its quotes: where it sits, the
+    turns of the Source where it is a transcript, and the section's text
+    folded once.
 
-    turns: Turns
+    **The one locator of a quote in a section.** The merge reads it for the
+    speaker of a member, and the resolver for the span of a row of a section
+    call, so the two agree.
+    """
+
+    turns: Turns | None
     start: int
     end: int
     indexed: IndexedSource | None
 
     @classmethod
-    def of(cls, text: str, start: int, end: int) -> SectionVoice:
-        """The voice of the section ``start`` to ``end`` of the transcript
-        ``text``."""
-        return cls(Turns.of(text), start, end, index_source(text[start:end]))
+    def of(cls, text: str, start: int, end: int, turns: Turns | None) -> SectionVoice:
+        """The section ``start`` to ``end`` of ``text``, with the ``turns``
+        of ``text`` where it is a transcript, which a caller reads once for
+        each Source."""
+        return cls(turns, start, end, index_source(text[start:end]))
+
+    def locate(self, quote: str) -> tuple[grounding.Span, ...] | None:
+        """Where ``quote`` sits in the Source, by its offsets there, where
+        this section holds it exactly once; else ``None``. The matcher is the
+        one of every span (:func:`~katra.grounding.locate_quote`)."""
+        if self.indexed is None:
+            return None
+        located = locate_quote(quote, self.indexed)
+        if located is None or any(
+            ambiguous_quote(fragment, self.indexed.haystack)
+            for fragment in fragments(quote)
+        ):
+            return None
+        return tuple(
+            grounding.Span(self.start + span.start, self.start + span.end)
+            for span in located
+        )
 
     def speaker_of(self, quote: str) -> str:
-        """The speaker of ``quote``, located in this section by the matcher
-        of every span (:func:`~katra.grounding.locate_quote`), or ``""``
-        where the section does not hold it."""
-        located = locate_quote(quote, self.indexed) if self.indexed else None
-        return self.turns.speaker_at(self.start + located[0].start) if located else ""
-
-    def speaker_at(self, position: int) -> str:
-        """The speaker at ``position`` of the Source, or ``""`` where the
-        position is outside this section."""
-        if not self.start <= position < self.end:
+        """The speaker of ``quote`` where this section of a transcript holds
+        it once, or ``""``."""
+        located = self.locate(quote)
+        if located is None or self.turns is None:
             return ""
-        return self.turns.speaker_at(position)
+        return self.turns.speaker_at(located[0].start)
 
 
 def _after_cue(text: str, position: int) -> bool:

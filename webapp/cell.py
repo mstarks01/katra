@@ -319,7 +319,7 @@ def build_startup(env: Mapping[str, str]) -> Startup:
             control_limits=deployment.resilience.control_limits(),
             images=images,
             deadline_seconds=deployment.job_deadline_seconds(),
-            wave_seconds=deployment.resilience.wave_allowance_seconds(),
+            wave_seconds=deployment.wave_allowance_seconds(),
             carries_catalog=deployment.carries_catalog,
             gate=deployment.gate,
         ),

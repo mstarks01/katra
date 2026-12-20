@@ -42,7 +42,7 @@
 # down still works and is still the blunt instrument; the budget is what makes
 # reaching for it rare.
 
-version = 12
+version = 13
 attempts = 3
 timeout_ms = 300000
 
@@ -93,6 +93,8 @@ job_deadline_ms = 900000
 #
 # 120 s IS UNMEASURED. It is one call of about 5,000 output tokens at an
 # assumed rate, with room for a slow call. The paid run of #2804 measures it.
+# A job pinned to an upstream with a row below scales it by that row's
+# `job_deadline_ms` over the base.
 wave_allowance_ms = 120000
 
 # THE ANTI-STORM BOUND. Retries draw from one process-wide token bucket: a retry

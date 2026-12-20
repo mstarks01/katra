@@ -135,7 +135,7 @@ from katra.vendors import UPSTREAM_SLUG
 # guide asks for a timeout above ten minutes, so the shipped row states thirty
 # minutes for both bounds. The table is required, and a deployment that wants
 # no per-upstream bound writes an empty one and means it.
-SUPPORTED_VERSION = 12
+SUPPORTED_VERSION = 13
 
 _ENV_PREFIX = "KATRA_"
 
@@ -301,16 +301,24 @@ class ResilienceConfig(BaseModel):
         """
         return self._pinned("job_deadline_ms", upstreams, self.job_deadline_ms) / 1000
 
-    def wave_allowance_seconds(self) -> float:
+    def wave_allowance_seconds(self, upstreams: Iterable[str]) -> float:
         """What a job deadline adds for each wave beyond the one-call path,
-        in seconds."""
-        return self.wave_allowance_ms / 1000
+        in seconds.
+
+        A slow upstream is slow for each wave too, so where :meth:`_pinned`
+        gives a pinned row, the allowance scales with that row's
+        ``job_deadline_ms`` over the base. The one reader of the table stays
+        :meth:`_pinned`.
+        """
+        pinned = self._pinned("job_deadline_ms", upstreams, self.job_deadline_ms)
+        return self.wave_allowance_ms * pinned / self.job_deadline_ms / 1000
 
     def _pinned(self, bound: str, upstreams: Iterable[str], base: int) -> int:
         """The largest row for ``bound`` among ``upstreams``, else ``base``.
 
-        The one reader of the table for both durations, so the two cannot
-        disagree about which pinned upstream wins.
+        The one reader of the table for both durations and the wave
+        allowance, so the three cannot disagree about which pinned upstream
+        wins.
         """
         rows = [
             getattr(self.bounds_by_upstream[name], bound)
@@ -413,7 +421,8 @@ def load_resilience(
             f"{path}: unsupported version {version!r};"
             f" expected {SUPPORTED_VERSION}, which carries 'attempts',"
             " 'timeout_ms', 'max_source_bytes', 'max_sources',"
-            " 'job_deadline_ms', 'retry_budget_ratio', 'max_active_jobs',"
+            " 'job_deadline_ms', 'wave_allowance_ms', 'retry_budget_ratio',"
+            " 'max_active_jobs',"
             " 'install_running_jobs',"
             " 'budget_window_seconds', 'max_jobs_per_window',"
             " 'max_tokens_per_window', 'global_max_tokens_per_window' and the"

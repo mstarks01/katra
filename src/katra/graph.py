@@ -284,7 +284,7 @@ from katra.sampling import (
     SamplingResolver,
     TierSampling,
 )
-from katra.sections import MAX_SECTION_REASKS, SectionVoice
+from katra.sections import MAX_SECTION_REASKS, SectionVoice, Turns
 from katra.skills import (
     compose_domain_skills,
     compose_lane_skills,
@@ -3326,8 +3326,14 @@ def extract_callback(
             (only,) = units
             emitted = json.dumps(emitted_model(only.model.model_dump(mode="json")))
             return answer_of(emitted, responses)
+        # The turns of each transcript, read once for all its sections.
+        turns = {
+            unit["label"]: Turns.of(texts[unit["label"]])
+            for unit in plan["texts"]
+            if unit["kind"] == "transcript" and unit["label"] in texts
+        }
         units += [
-            merge.Unit(model, unit["label"], _voice_of(unit, texts))
+            merge.Unit(model, unit["label"], _voice_of(unit, texts, turns))
             for unit, model in zip(plan["texts"], answered[0], strict=True)
             if model is not None
         ]
@@ -3369,12 +3375,16 @@ def extract_callback(
     return callback
 
 
-def _voice_of(unit: Mapping[str, Any], texts: Mapping[str, str]) -> SectionVoice | None:
+def _voice_of(
+    unit: Mapping[str, Any], texts: Mapping[str, str], turns: Mapping[str, Turns]
+) -> SectionVoice | None:
     """The voice of the text call ``unit`` where its Source is a transcript,
-    for the speaker of each quote (:class:`~katra.sections.SectionVoice`)."""
-    if unit["kind"] != "transcript" or unit["label"] not in texts:
+    for the speaker of each quote (:class:`~katra.sections.SectionVoice`),
+    with the ``turns`` of its Source."""
+    held = turns.get(unit["label"])
+    if held is None:
         return None
-    return SectionVoice.of(texts[unit["label"]], unit["start"], unit["end"])
+    return SectionVoice.of(texts[unit["label"]], unit["start"], unit["end"], held)
 
 
 async def _diagram_answers(

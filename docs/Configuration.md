@@ -1000,7 +1000,7 @@ implies a provider was tried.
 `max_jobs_per_window = 30`, `max_tokens_per_window = 20000000`,
 `global_max_tokens_per_window = 100000000`, and a `[bounds_by_upstream]` table
 whose one row gives `openai/flex` a `timeout_ms` and a `job_deadline_ms` of
-`1800000` each (`version = 12`). On library
+`1800000` each (`version = 13`). On library
 defaults the LLM nodes never retry and never time out, so a single 429 kills a
 paid-for job; two more bound what one job may carry, the deadline bounds how
 long one may run, and the ceiling bounds how many one caller may run at once.
@@ -1157,8 +1157,10 @@ waves: the sections of `extract`, the section calls of `assert`, the target
 batches of the lanes and the critic batches. The deadline of a job adds
 `wave_allowance_ms` for each wave beyond one in each stage (ADR 0174). The
 admission sets it from the plan of the job, and the run sets it again from
-the model once the gate passes it. The job record and the log hold it. The
-120 s value is not measured.
+the model once the gate passes it, never later than it is. A job pinned to an
+upstream with a row in `[bounds_by_upstream]` scales the allowance by that
+row's `job_deadline_ms` over the base. The job record and the log hold it.
+The 120 s value is not measured.
 
 A job that exceeds it becomes `failed` with a message that says so, rather than
 the generic internal-error text: the deadline is a fact about this deployment's

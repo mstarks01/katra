@@ -160,20 +160,37 @@ class _Run:
         self.on_change = on_change
         self.loop = asyncio.get_running_loop()
         self.rescheduled = False
+        self.exited = False
 
     def reschedule(self, calls: int) -> None:
         """Set the deadline once from ``calls`` lane calls. A node body runs
-        on a worker thread, so the scope changes on the loop."""
-        if self.rescheduled:
+        on a worker thread, so the scope changes on the loop. A loop that has
+        closed gets nothing."""
+        if self.rescheduled or self.loop.is_closed():
             return
         self.rescheduled = True
-        self.loop.call_soon_threadsafe(self._apply, self.deadline.with_lanes(calls))
+        try:
+            self.loop.call_soon_threadsafe(self._apply, self.deadline.with_lanes(calls))
+        except RuntimeError:
+            return
 
     def _apply(self, deadline: JobDeadline) -> None:
-        if self.scope.expired():
+        """Move the scope to ``deadline``, never later than it is now.
+
+        A stop ends the scope at once (:class:`~katra.jobs.StopSignal`), and
+        a change that came after it must not undo the stop, so the scope
+        keeps the earlier of the two times. A scope that expired or exited
+        changes no more.
+        """
+        if self.exited or self.scope.expired():
             return
+        when = self.start + deadline.seconds
+        held = self.scope.when()
+        if held is not None and held < when:
+            when = held
+            deadline = deadline.model_copy(update={"seconds": when - self.start})
         self.deadline = deadline
-        self.scope.reschedule(self.start + deadline.seconds)
+        self.scope.reschedule(when)
         self.on_change(deadline)
 
 
@@ -190,11 +207,14 @@ def bound(
     """Make ``scope``, which started at the loop time ``start``, the scope
     that :func:`reschedule` sets for the run inside, and call ``on_change``
     with the new deadline."""
-    token = _RUN.set(_Run(deadline, scope, start, on_change))
+    run = _RUN.set(_Run(deadline, scope, start, on_change))
     try:
         yield
     finally:
-        _RUN.reset(token)
+        held = _RUN.get()
+        if held is not None:
+            held.exited = True
+        _RUN.reset(run)
 
 
 def reschedule(frameworks: Sequence[FrameworkName], model: SystemModel) -> None:

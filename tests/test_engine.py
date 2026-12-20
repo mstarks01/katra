@@ -421,5 +421,5 @@ def test_the_deadline_comes_from_the_deployments_resilience_config():
     shipped = load_resilience(DEFAULT_RESILIENCE_PATH)
     assert engine._deadline == (
         shipped.deadline_seconds(upstreams=()),
-        shipped.wave_allowance_seconds(),
+        shipped.wave_allowance_seconds(upstreams=()),
     )

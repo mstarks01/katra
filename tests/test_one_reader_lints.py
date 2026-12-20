@@ -3682,7 +3682,7 @@ ONE_READERS: dict[str, _OneReader] = {
     ),
     "whether a quote names where it sits": _OneReader(
         lambda node: _calls(node, "placements"),
-        ("src/katra/assertions.py", "ambiguous_quote"),
+        ("src/katra/grounding.py", "ambiguous_quote"),
         {},
         "",
     ),

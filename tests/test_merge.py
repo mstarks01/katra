@@ -20,7 +20,7 @@ from katra.merge import (
     Unit,
     assemble,
 )
-from katra.sections import SectionVoice
+from katra.sections import SectionVoice, Turns
 from katra.system_model import Citation, SystemModel, cited_model, normalize_element_ids
 from katra.validation import validate
 from webapp.page_words import failure_line
@@ -119,7 +119,7 @@ def _spoken(excerpt: str, start: int, end: int, **fields: Any) -> Unit:
     """A unit of the section ``start`` to ``end`` of :data:`CALL`, with one
     process that quotes ``excerpt``."""
     unit = _unit(processes=[_process("API", excerpt, **fields)])
-    return Unit(unit.model, "Doc", SectionVoice.of(CALL, start, end))
+    return Unit(unit.model, "Doc", SectionVoice.of(CALL, start, end, Turns.of(CALL)))
 
 
 def test_one_speaker_who_corrects_their_own_statement_gives_the_later_value():

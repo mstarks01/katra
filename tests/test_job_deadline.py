@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 
+from katra import job_deadline
 from katra.critic_round import MAX_CRITIC_BATCHES
 from katra.diagram_model import MAX_DIAGRAM_BATCHES
 from katra.frameworks import PACKAGES, lane_calls, target_batches, widest_fan_out
@@ -99,3 +100,45 @@ def test_the_lane_waves_of_a_model_set_the_deadline_again():
 
 def test_a_run_with_no_bound_deadline_changes_nothing():
     reschedule(["stride"], valid_model())
+
+
+def test_a_change_after_a_stop_never_moves_the_deadline_later():
+    """The order of the review: a 5 s deadline, a queued change that would
+    add four waves, then a stop. The stop stands."""
+    admitted = JobDeadline(seconds=5.0, wave_seconds=120.0, lane_waves=0)
+    changed: list[JobDeadline] = []
+
+    async def scenario() -> bool:
+        loop = asyncio.get_running_loop()
+        try:
+            async with asyncio.timeout(admitted.seconds) as scope:
+                with bound(admitted, scope, loop.time(), changed.append):
+                    run = job_deadline._RUN.get()
+                    assert run is not None
+                    run.reschedule(100)
+                    scope.reschedule(loop.time())
+                    await asyncio.sleep(1)
+        except TimeoutError:
+            return True
+        return False
+
+    assert asyncio.run(scenario())
+    assert all(new.seconds <= admitted.seconds for new in changed)
+
+
+def test_a_change_after_the_run_or_its_loop_ended_does_nothing():
+    admitted = JobDeadline(seconds=5.0, wave_seconds=120.0, lane_waves=0)
+    held: list = []
+
+    async def scenario() -> None:
+        loop = asyncio.get_running_loop()
+        async with asyncio.timeout(admitted.seconds) as scope:
+            with bound(admitted, scope, loop.time(), lambda new: None):
+                held.append(job_deadline._RUN.get())
+                await asyncio.sleep(0)
+        held[0].reschedule(100)
+        await asyncio.sleep(0)
+
+    asyncio.run(scenario())
+    held[0].rescheduled = False
+    held[0].reschedule(100)

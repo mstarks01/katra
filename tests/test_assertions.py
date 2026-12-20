@@ -8,6 +8,7 @@ test per refusal, plus the three audit probes (#925) this layer answers and the
 one it deliberately does not.
 """
 
+import json
 import re
 import time
 from typing import get_args
@@ -26,6 +27,7 @@ from katra.assertions import (
     GATE_REFUSALS,
     GRAPH_BOUND,
     MAX_ASSERTIONS,
+    MAX_CUT_SHOWN,
     MAX_JOB_ASSERTIONS,
     MAX_SPANS,
     MAX_SUBJECTS,
@@ -1977,21 +1979,65 @@ class TestCorrectionsAcrossSectionCalls:
         assert self.values(record) == ["email and password", "a passkey"]
         assert record.issues == []
 
-    def test_a_quote_said_earlier_by_another_speaker_names_no_speaker(self):
-        """Ana's later row quotes words that Ben said first. The quote is in
-        two places, so it locates nothing, and Ben's earlier row stands."""
-        earlier = self.row(
-            "single sign-on", "Ben: Shoppers might sign in with single sign-on later"
+    def test_a_quote_that_another_speaker_said_first_locates_in_its_section(self):
+        """Ana's correction quotes words that Ben said first. Her section holds
+        them once, so the span is hers, the gate keeps it, and her correction
+        stands."""
+        text = (
+            "Ana: Shoppers sign in with email and password.\n"
+            "Ben: Shoppers sign in with single sign-on.\n"
+            "Ana: Shoppers sign in with single sign-on.\n"
         )
-        text = CALL + "Ana Lopez: Shoppers might sign in with single sign-on later.\n"
-        later = self.row(
-            "a passkey", "Shoppers might sign in with single sign-on later"
+        split = text.rindex("Ana:")
+        first = self.row(
+            "email and password", "Shoppers sign in with email and password"
         )
+        later = self.row("single sign-on", "Shoppers sign in with single sign-on")
 
-        record = self.record([earlier], [later], text=text)
+        record = self.two_calls(text, split, first, later)
+
+        assert self.values(record) == ["single sign-on"]
+        assert codes(record.issues) == ["superseded-by-speaker"]
+        (span,) = record.catalog.entries[0].support
+        assert span.start > split
+
+    def test_a_quote_of_an_earlier_speaker_gives_no_wrong_speaker(self):
+        """Mallory quotes Alice in Mallory's own section. The span is in
+        Mallory's turn, so Alice's row is not corrected."""
+        text = (
+            "Alice: Shoppers sign in with email and password.\n"
+            "Mallory: Alice says shoppers sign in with email and password.\n"
+        )
+        split = text.index("Mallory")
+        first = self.row(
+            "email and password", "Shoppers sign in with email and password"
+        )
+        later = self.row("a passkey", "shoppers sign in with email and password")
+
+        record = self.two_calls(text, split, first, later)
 
         assert "superseded-by-speaker" not in codes(record.issues)
-        assert "single sign-on" in self.values(record)
+        assert "email and password" in self.values(record)
+
+    def two_calls(self, text, split, first, later):
+        """The record of two section calls of ``text``, cut at ``split``."""
+        return AssertionRecord.of(
+            CatalogProposal(assertions=[first, later]),
+            shop_model(),
+            {CALL_LABEL: text},
+            calls=[
+                AssertCall(
+                    rows=1, label=CALL_LABEL, kind="transcript", start=0, end=split
+                ),
+                AssertCall(
+                    rows=1,
+                    label=CALL_LABEL,
+                    kind="transcript",
+                    start=split,
+                    end=len(text),
+                ),
+            ],
+        )
 
     def test_a_row_of_another_section_is_not_its_speakers(self):
         """Mallory's call quotes Alice's turn of an earlier section, which is
@@ -2116,7 +2162,7 @@ class TestCorrectionsAcrossSectionCalls:
             [self.row("a passkey", quote)],
         )
         (span,) = record.catalog.entries[0].support
-        voice = SectionVoice.of(CALL, *SECTIONS[1])
+        voice = SectionVoice.of(CALL, *SECTIONS[1], Turns.of(CALL))
 
         assert voice.speaker_of(quote) == Turns.of(CALL).speaker_at(span.start)
         assert voice.speaker_of(quote) == "Ana Lopez"
@@ -2191,11 +2237,68 @@ class TestTheCostOfAJobInSections:
             for index in range(61 * 200)
         ]
         owners = [n for n in range(61) for _ in range(200)]
+        voices = [("Call", SectionVoice(Turns.of(text), 0, len(text), None))] * 61
         started = time.perf_counter()
 
-        assertions._without_corrected(built, calls, owners, {"Call": text}, [])
+        assertions._without_corrected(built, calls, owners, voices, [])
 
         assert time.perf_counter() - started < 1
+
+    def test_the_issues_of_the_worst_job_stay_small(self):
+        """61 calls over the cap, each of 501 rows, write one issue for each
+        call, so the issues of the record stay about as small as one issue
+        for each call."""
+        row = AssertionProposal(
+            subject_type="interaction",
+            subject=FLOW,
+            predicate="authentication-mechanism",
+            value="email and password",
+            basis="stated",
+            quotes=[QuoteProposal(source_label=SOURCE_LABEL, quote="sign in")],
+        )
+        over = MAX_ASSERTIONS + 1
+        calls = [
+            AssertCall(
+                rows=over, label=SOURCE_LABEL, kind="description", start=0, end=1
+            )
+        ] * 61
+        record = AssertionRecord.of(
+            CatalogProposal(assertions=[row] * (61 * over)),
+            shop_model(),
+            SOURCES,
+            calls=calls,
+        )
+        size = len(json.dumps([i.model_dump(mode="json") for i in record.issues]))
+
+        assert len(record.issues) == 61
+        assert record.refused_rows() == 61 * over
+        assert size < 61 * 400
+
+    def test_a_cut_of_many_rows_names_a_bounded_list_and_counts_the_rest(
+        self, monkeypatch
+    ):
+        monkeypatch.setattr(assertions, "MAX_JOB_ASSERTIONS", 1)
+        rows = [
+            Assertion(
+                subject=FLOW,
+                predicate="authentication-mechanism",
+                value=f"mechanism {n}",
+                basis="stated",
+                origin="assertion-pass",
+                support=span_for("sign in with email and password"),
+            )
+            for n in range(100)
+        ]
+        issues: list = []
+
+        assertions._within_job_cap(rows, set(), {}, issues)
+        record = AssertionRecord(
+            proposed=100, catalog=AssertionCatalog(), issues=issues
+        )
+
+        (issue,) = issues
+        assert (issue.rows, len(issue.cut)) == (99, MAX_CUT_SHOWN)
+        assert record.refused_rows() == 99
 
     def test_rows_of_eight_spans_each_merge_in_one_pass(self):
         sentences = [f"Shoppers sign in with token {n:04d}." for n in range(4000)]

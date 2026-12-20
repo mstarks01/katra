@@ -295,32 +295,32 @@ class TestExecuteJob:
         assert record.status == "failed" and record.failure.kind == "deadline"
 
     def test_the_run_sets_its_deadline_again_from_its_lane_batches(self):
-        """A node body on a worker thread sets the deadline once, and the
-        record keeps the new deadline."""
+        """A node body on a worker thread sets the deadline once, from the
+        lane batches of the model, and the record keeps the new deadline."""
 
         class Rescheduling(StubPipelineRunner):
             async def run(self, job, on_node):
                 run = job_deadline._RUN.get()
                 assert run is not None
-                # 100 lane calls take five waves, four beyond the one.
-                await asyncio.to_thread(run.reschedule, 100)
-                await asyncio.sleep(0.1)
+                # 10 lane calls take one wave, so the four lane waves go.
+                await asyncio.to_thread(run.reschedule, 10)
+                await asyncio.sleep(0.5)
                 return await super().run(job, on_node)
 
         async def scenario():
             store = InMemoryJobStore()
             record = make_record()
-            record.deadline = JobDeadline(seconds=0.05, wave_seconds=10, lane_waves=0)
+            record.deadline = JobDeadline(seconds=40.1, wave_seconds=10, lane_waves=4)
             await admit(store, record)
             await execute_job(store, Rescheduling(), record.id, deadline_seconds=30)
             return await store.get(record.id)
 
         record = asyncio.run(scenario())
 
-        assert record.status == "completed"
-        assert record.deadline == JobDeadline(
-            seconds=40.05, wave_seconds=10, lane_waves=4
-        )
+        assert record.status == "failed" and record.failure.kind == "deadline"
+        assert record.deadline is not None
+        assert abs(record.deadline.seconds - 0.1) < 1e-6
+        assert record.deadline.lane_waves == 0
 
     def test_a_report_the_record_refuses_fails_the_job(self, caplog):
         """A report that does not answer the job's selection is refused by the

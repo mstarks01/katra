@@ -104,7 +104,8 @@ On the `full` transport, a job with a plan of text calls makes one `assert`
 section call for each text call, and one more call that reads the diagrams of
 the plan alone. The calls follow the order of the units of the merge: the
 diagrams first, then the sections (`katra.sections.assert_section_calls`). A
-job of one call, and a job of diagrams alone, keep one call. Each call reads
+job of one call, a job of diagrams alone, and a job of one text call and no
+diagrams, keep one call. Each call reads
 its own section, and a System Model of the elements that its unit of the
 merge names, all zones, and the flows between those elements
 (`section_views`). The view comes from the model after the repair: an ID that
@@ -120,8 +121,14 @@ its count of rows, the label and the kind of its Source, and the offsets of
 its section. A job of one call keeps its rule: above `MAX_ASSERTIONS` (500)
 rows, the whole proposal is refused. In a job in sections:
 
-- The rows of a call above 500 drop, each with a `call-over-cap` issue that
-  names the call, and the other calls keep theirs.
+- The rows of a call above 500 drop, with one `call-over-cap` issue that
+  names the call and counts its rows, and the other calls keep theirs.
+- Code locates each quote of a row first in the section of its call
+  (`SectionVoice.locate`, the locator that the merge reads too). Where the
+  section holds the quote exactly once, that span stands, and it names its
+  section (`SupportSpan.section`), so the gate asks whether the quote is
+  unique in that section. Code searches the whole Source only where the
+  section does not hold the quote.
 - Code resolves each row first. Then, where one speaker of one transcript
   states a row in a later call on the same place (`place_identity`: subject,
   predicate and scope), with another value, the later row stands, and the
@@ -129,8 +136,11 @@ rows, the whole proposal is refused. In a job in sections:
   never replaces a stated value. Code keeps the last row of each speaker. The
   rule is `katra.merge.same_voice`.
 - The speaker of a quote is the speaker of the turn that holds it
-  (`katra.sections.Turns`, the one reader). The merge and the resolver read
-  it, and no rule reads the speaker that a model writes. The resolver reads
+  (`katra.sections.Turns`). The merge and the resolver read it, and no rule
+  reads the speaker that a model writes. Code reads speakers only in a
+  transcript, because code cannot tell a speaker from the structure of a
+  Source of another kind. So a correction in a description gives
+  disagreeing values, where a model's speaker gave the later value before. The resolver reads
   the turn of the first span of a row, where that span lies in the row's own
   section. Code reads the turns of each Source once.
 - Code does not decide that one value refines another: both rows stand, and
@@ -140,11 +150,11 @@ rows, the whole proposal is refused. In a job in sections:
 - After that merge, the catalog keeps at most `MAX_JOB_ASSERTIONS` (2,000)
   extracted rows and `MAX_SUBJECTS` subjects. The rows that code wrote come
   first, then the rows of the calls in the order of the units. Code cuts each
-  row that does not fit, with a `catalog-cut` issue, and reads the next row.
-  No cut empties the catalog.
+  row that does not fit and reads the next row. One `catalog-cut` issue counts
+  the cut rows and names the first 20 of them. No cut empties the catalog.
 
 `AssertionRecord.refusals` counts each row that these three issues remove as
-lost.
+lost, from the counts of the issues.
 
 **The deadline of a job counts its waves** (`katra.job_deadline`). A job holds
 `widest_fan_out()` places, so a stage of `n` batch calls runs in
@@ -153,9 +163,12 @@ lost.
 batches of the lanes, and the batches of the critic and of its re-ask. The
 base deadline (`job_deadline_ms`) covers one wave of each stage. The deadline
 of a job adds `wave_allowance_ms` (120 s, not measured) for each wave beyond
-that. The admission sets it from the plan and the widest lane batches of the
+that. A job pinned to an upstream with a row in `[bounds_by_upstream]` scales
+the allowance by that row's `job_deadline_ms` over the base. The admission sets it from the plan and the widest lane batches of the
 selection, and writes it in the job record. After the gate, `prepare` sets it
-again, once, from the lane batches of the job's own model.
+again, once, from the lane batches of the job's own model. That change never
+moves the deadline later than it is, so it cannot undo a stop, and it does
+nothing once the run or its loop has ended.
 
 **The admission counts the calls of the job.** A job reserves its diagram
 batches, its sections, one join call for a job with text, and

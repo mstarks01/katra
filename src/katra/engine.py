@@ -194,7 +194,7 @@ class Engine:
             carried_frameworks=deployment.carried_frameworks,
             limits=deployment.resilience.source_limits(),
             deadline_seconds=deployment.job_deadline_seconds(),
-            wave_seconds=deployment.resilience.wave_allowance_seconds(),
+            wave_seconds=deployment.wave_allowance_seconds(),
             frameworks=selections,
             assertion_pass=deployment.carries_catalog,
         )

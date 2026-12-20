@@ -84,13 +84,13 @@ from katra.characters import plain_name
 from katra.errors import error_place
 from katra.grounding import (
     IndexedSource,
+    ambiguous_quote,
     fragments,
     holding_label,
     index_source,
     keeps_text,
     locate_quote,
     normalize,
-    placements,
     verify_quote,
 )
 from katra.merge import Voice, same_voice
@@ -98,7 +98,7 @@ from katra.mermaid import reading_nodes
 from katra.parsing import Sha256Hex, member, table_entry
 from katra.readings import TypedDfd
 from katra.references import canonical
-from katra.sections import Turns
+from katra.sections import SectionVoice, Turns
 from katra.sources import (
     ANSWERS_LABEL,
     MAX_LABEL_CHARS,
@@ -529,6 +529,10 @@ MAX_ASSERTIONS = 500
 #: at most :data:`MAX_ASSERTIONS` (ADR 0174). Above it, code cuts rows by
 #: :func:`_within_job_cap`. The gate holds every catalog to it.
 MAX_JOB_ASSERTIONS = 2000
+
+#: The most identities that one ``catalog-cut`` issue names. ``rows`` counts
+#: the rest.
+MAX_CUT_SHOWN = 20
 
 #: The most subjects one catalog may hold: the element cap, plus this layer's
 #: own subjects at the same order again.
@@ -1189,6 +1193,26 @@ class SupportSpan(BaseModel):
     start: int = Field(ge=0)
     end: int = Field(gt=0)
     quote: str = Field(min_length=1, max_length=EXCERPT_MAX_CHARS)
+    #: The section of a job in sections that holds the quote exactly once,
+    #: where the resolver located it there (ADR 0174), or ``None``. The gate
+    #: then asks whether the quote names where it sits in that section.
+    section: SpanSection | None = None
+
+    @model_validator(mode="after")
+    def _inside_its_section(self) -> Self:
+        held = self.section
+        if held is not None and not held.start <= self.start < self.end <= held.end:
+            raise ValueError("a span lies inside the section that it names")
+        return self
+
+
+class SpanSection(BaseModel):
+    """The offsets ``start`` to ``end`` of one section in its Source."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    start: int = Field(ge=0)
+    end: int = Field(gt=0)
 
 
 class Subject(BaseModel):
@@ -1464,6 +1488,13 @@ class CatalogIssue(BaseModel):
     #: refusals, so **rows dropped is the count of distinct values here**, and
     #: a count of issues is a count of reasons (#961).
     row: int | None = None
+    #: How many rows one issue of a job in sections is about (ADR 0174): the
+    #: ``rows`` proposed rows from ``row`` on, for ``call-over-cap``, and the
+    #: built rows that ``catalog-cut`` cut. ``None`` for one row.
+    rows: int | None = Field(default=None, ge=1)
+    #: The identities of the first rows that ``catalog-cut`` cut, at most
+    #: :data:`MAX_CUT_SHOWN`, so the report stays small.
+    cut: list[str] | None = Field(default=None, max_length=MAX_CUT_SHOWN)
 
 
 class Quarantined(BaseModel):
@@ -1486,6 +1517,17 @@ class Refusal(NamedTuple):
     identity: str = ""
     #: The proposed row's index, for a row lost before the gate built it.
     proposed_row: int | None = None
+
+
+def _cut_refusals(issue: CatalogIssue) -> list[Refusal]:
+    """One entry for each row that a ``catalog-cut`` issue counts: by its
+    identity where the issue names it, else with no identity."""
+    named = issue.cut or []
+    rest = (issue.rows or len(named)) - len(named)
+    return [
+        *(Refusal((issue.code,), identity=identity) for identity in named),
+        *(Refusal((issue.code,)) for _ in range(rest)),
+    ]
 
 
 class AssertionRecord(BaseModel):
@@ -1681,18 +1723,18 @@ class AssertionRecord(BaseModel):
         by_row: dict[int, set[str]] = {}
         for issue in refusals:
             if issue.row is not None:
-                by_row.setdefault(issue.row, set()).add(issue.code)
+                for row in range(issue.row, issue.row + (issue.rows or 1)):
+                    by_row.setdefault(row, set()).add(issue.code)
         return (
             *(
                 Refusal(tuple(sorted(codes)), proposed_row=row)
                 for row, codes in sorted(by_row.items())
             ),
             *(
-                Refusal((issue.code,), identity=issue.assertion)
+                refusal
                 for issue in refusals
-                if issue.row is None
-                and issue.code in SECTION_ISSUES
-                and issue.assertion is not None
+                if issue.row is None and issue.code in SECTION_ISSUES
+                for refusal in _cut_refusals(issue)
             ),
             *(
                 Refusal(tuple(sorted(removed.codes)), identity=removed.identity)
@@ -2069,22 +2111,6 @@ def subjects_of(
             named.add(entry.value)
     named -= UNIVERSAL_TERMS
     return [labels[subject] for subject in sorted(named) if subject in labels]
-
-
-def ambiguous_quote(quote: str, haystack: str) -> bool:
-    """Whether ``haystack`` holds ``quote`` in more than one place.
-
-    **The one reader of "does this quote name where it sits".** A submission
-    that says one thing twice holds the quote in both places, and offsets into
-    the first copy say nothing about which copy the row rests on. The gate asks
-    it of a span's fragment, so a repeated line is refused the same way
-    wherever it sits.
-
-    ``haystack`` is the folded text — :attr:`SpanSource.indexed`'s or a
-    :class:`_Checked`'s — because that is what
-    :func:`~katra.grounding.placements` counts in.
-    """
-    return placements(quote, haystack) > 1
 
 
 def conflicts(catalog: AssertionCatalog) -> tuple[Conflict, ...]:
@@ -2838,7 +2864,12 @@ def _span_issues(
                 )
             )
             continue
-        if ambiguous_quote(span.quote, source.haystack):
+        haystack = (
+            source.haystack
+            if span.section is None
+            else normalize(source.text[span.section.start : span.section.end])
+        )
+        if ambiguous_quote(span.quote, haystack):
             issues.append(
                 CatalogIssue(
                     code="ambiguous-span",
@@ -3111,6 +3142,7 @@ def _resolve(
     call_of = [] if calls is None else _call_of_rows(calls, len(proposal.assertions))
     over = set() if calls is None else _over_cap(calls, issues)
 
+    voices = [] if calls is None else _voices(calls, sources)
     built: list[tuple[int, str, Assertion]] = []
     for index, proposed in enumerate(proposal.assertions):
         if calls is not None and call_of[index] in over:
@@ -3118,15 +3150,23 @@ def _resolve(
         row = _without_reading_zones(proposed, readings)
         if row is None:
             continue
+        section = None if calls is None else voices[call_of[index]]
         resolved = _resolve_row(
-            index, row, element_ids, labels, subjects, prepared, checked, issues
+            index,
+            row,
+            element_ids,
+            labels,
+            subjects,
+            _Located(prepared, section),
+            checked,
+            issues,
         )
         if resolved is None:
             continue
         identity, entry = resolved
         built.append((index, identity, entry))
     if calls is not None:
-        built = _without_corrected(built, calls, call_of, sources, issues)
+        built = _without_corrected(built, calls, call_of, voices, issues)
 
     grouped: dict[str, list[Assertion]] = {}
     for index, identity, entry in built:
@@ -3173,23 +3213,23 @@ def _call_of_rows(calls: Sequence[AssertCall], rows: int) -> list[int]:
 
 
 def _over_cap(calls: Sequence[AssertCall], issues: list[CatalogIssue]) -> set[int]:
-    """The calls whose rows pass :data:`MAX_ASSERTIONS`, each row with a
-    ``call-over-cap`` issue that names its section call."""
+    """The calls whose rows pass :data:`MAX_ASSERTIONS`, each with one
+    ``call-over-cap`` issue that names the call and counts its rows."""
     over = set()
     first = 0
     for number, call in enumerate(calls):
         if call.rows > MAX_ASSERTIONS:
             over.add(number)
             named = call.label or "the diagrams"
-            issues.extend(
+            issues.append(
                 CatalogIssue(
                     code="call-over-cap",
                     message=f"section call {number + 1} of {len(calls)}, of"
                     f" {named!r}, proposed {call.rows} assertions; the cap of one"
                     f" call is {MAX_ASSERTIONS}, so its rows are not read",
-                    row=row,
+                    row=first,
+                    rows=call.rows,
                 )
-                for row in range(first, first + call.rows)
             )
         first += call.rows
     return over
@@ -3199,7 +3239,7 @@ def _without_corrected(
     built: list[tuple[int, str, Assertion]],
     calls: Sequence[AssertCall],
     call_of: Sequence[int],
-    sources: Mapping[str, str],
+    voices: Sequence[tuple[str, SectionVoice] | None],
     issues: list[CatalogIssue],
 ) -> list[tuple[int, str, Assertion]]:
     """``built`` without each row that one speaker corrects in a later call.
@@ -3212,19 +3252,12 @@ def _without_corrected(
     speaker of the turn that holds its first span, where that span lies in the
     row's own section (:meth:`~katra.sections.Turns.speaker_at`).
     """
-    turns = {
-        call.label: Turns.of(sources[call.label])
-        for call in calls
-        if call.kind == "transcript"
-        and call.label is not None
-        and call.label in sources
-    }
     last: dict[tuple[str, str, str], tuple[int, Assertion, Voice]] = {}
     dropped: set[int] = set()
     for index, _, entry in built:
         number = call_of[index]
         call = calls[number]
-        voice = Voice(number, _speaker_of(entry, call, turns), call.label or "")
+        voice = Voice(number, _speaker_of(entry, voices[number]), call.label or "")
         key = (place_identity(entry), voice.speaker, voice.label)
         held = last.get(key)
         if held is not None and held[1].value != entry.value:
@@ -3245,19 +3278,83 @@ def _without_corrected(
     return [row for row in built if row[0] not in dropped]
 
 
-def _speaker_of(entry: Assertion, call: AssertCall, turns: Mapping[str, Turns]) -> str:
+def _speaker_of(entry: Assertion, section: tuple[str, SectionVoice] | None) -> str:
     """Who spoke ``entry``: the speaker of the turn of its first span, where
-    each span cites the transcript of ``call`` and the first lies in the
-    call's section, else ``""``."""
-    held = None if call.label is None else turns.get(call.label)
+    each span cites the transcript of its section call and the first lies in
+    that section, else ``""``."""
     spans = entry.support
-    if held is None or not spans:
+    if section is None or not spans:
         return ""
-    if any(span.source_label != call.label for span in spans):
+    label, voice = section
+    if voice.turns is None or any(span.source_label != label for span in spans):
         return ""
-    if not call.start <= spans[0].start < call.end:
+    if not voice.start <= spans[0].start < voice.end:
         return ""
-    return held.speaker_at(spans[0].start)
+    return voice.turns.speaker_at(spans[0].start)
+
+
+def _voices(
+    calls: Sequence[AssertCall], sources: Mapping[str, str]
+) -> list[tuple[str, SectionVoice] | None]:
+    """The section of each call, by the label of its Source, with the turns
+    of each transcript read once; ``None`` for a call of the diagrams or of a
+    Source the job does not hold."""
+    turns = {
+        call.label: Turns.of(sources[call.label])
+        for call in calls
+        if call.kind == "transcript"
+        and call.label is not None
+        and call.label in sources
+    }
+    return [
+        None
+        if call.label is None or call.label not in sources
+        else (
+            call.label,
+            SectionVoice.of(
+                sources[call.label], call.start, call.end, turns.get(call.label)
+            ),
+        )
+        for call in calls
+    ]
+
+
+@dataclass(frozen=True)
+class _Located:
+    """Where the quotes of one row sit: first in the section of its call,
+    where that section holds the quote once, else in the whole Source."""
+
+    prepared: Mapping[str, SpanSource | None]
+    section: tuple[str, SectionVoice] | None
+
+    def spans(self, quote: QuoteProposal) -> tuple[SupportSpan, ...]:
+        """The spans of ``quote`` (ruling on PR #2825): its section first,
+        through the locator of the merge
+        (:meth:`~katra.sections.SectionVoice.locate`), then :func:`_spans`."""
+        if self.section is not None and len(quote.quote) <= EXCERPT_MAX_CHARS:
+            label, voice = self.section
+            held = self.prepared.get(label)
+            if (
+                held is not None
+                and canonical(quote.source_label, self.prepared) == label
+            ):
+                located = voice.locate(quote.quote)
+                if located is not None:
+                    section = SpanSection(start=voice.start, end=voice.end)
+                    return tuple(
+                        SupportSpan(
+                            source_label=label,
+                            digest=held.digest,
+                            start=span.start,
+                            end=span.end,
+                            quote=fragment,
+                            section=section,
+                        )
+                        for fragment, span in zip(
+                            fragments(quote.quote), located, strict=True
+                        )
+                    )
+        return _spans(quote, self.prepared)
 
 
 def _without_reading_zones(
@@ -3337,23 +3434,26 @@ def _within_job_cap(
     )
     held: set[str] = set()
     chosen: set[int] = set()
+    cut: list[str] = []
     for number in order:
         entry = entries[number]
         named = {entry.subject} | ({entry.value} & subjects.keys())
         new = named - held
         if len(chosen) >= MAX_JOB_ASSERTIONS or len(held) + len(new) > MAX_SUBJECTS:
-            issues.append(
-                CatalogIssue(
-                    code="catalog-cut",
-                    message=f"the catalog keeps at most {MAX_JOB_ASSERTIONS} rows"
-                    f" and {MAX_SUBJECTS} subjects, so this row is cut",
-                    subject=entry.subject,
-                    assertion=assertion_id(entry),
-                )
-            )
+            cut.append(assertion_id(entry))
             continue
         chosen.add(number)
         held |= new
+    if cut:
+        issues.append(
+            CatalogIssue(
+                code="catalog-cut",
+                message=f"the catalog keeps at most {MAX_JOB_ASSERTIONS} rows and"
+                f" {MAX_SUBJECTS} subjects, so {len(cut)} rows are cut",
+                rows=len(cut),
+                cut=cut[:MAX_CUT_SHOWN],
+            )
+        )
     return [entry for number, entry in enumerate(entries) if number in chosen]
 
 
@@ -3366,7 +3466,7 @@ def _one_row(
     ignores their order (#961).
 
     Identity settles the subject, the predicate, the scope and the value. The
-    fields come from **one** row: a row that code wrote (``code_rows``) first,
+    fields come from **one** row: the last row that code wrote (``code_rows``),
     else the row that ranks first by :data:`BASIS_RANK` and, on a tie, by its
     own serialized form. Its spans come first, then each span of the other
     rows that it lacks, in that order, and ``exclusive`` holds where any row
@@ -3383,7 +3483,8 @@ def _one_row(
     origin raise rather than join: the joined spans would quote the answers
     Source and another source on one row.
     """
-    ordered = [*code_rows, *sorted(rows, key=_merge_rank)]
+    # The last row that code wrote first, as a later reading joins in front.
+    ordered = [*reversed(code_rows), *sorted(rows, key=_merge_rank)]
     first = ordered[0]
     seen: set[tuple[str, str, int, int, str]] = set()
     spans: list[SupportSpan] = []
@@ -3434,7 +3535,7 @@ def _resolve_row(
     element_ids: Collection[str],
     labels: Mapping[str, str],
     subjects: dict[str, Subject],
-    prepared: Mapping[str, SpanSource | None],
+    located: _Located,
     checked: Mapping[str, _Checked],
     issues: list[CatalogIssue],
 ) -> tuple[str, Assertion] | None:
@@ -3492,7 +3593,7 @@ def _resolve_row(
             return None
         value = referent.id
 
-    spans = [span for quote in row.quotes for span in _spans(quote, prepared)]
+    spans = [span for quote in row.quotes for span in located.spans(quote)]
     entry = Assertion(
         subject=subject.id,
         predicate=row.predicate,

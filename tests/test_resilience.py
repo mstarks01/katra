@@ -581,6 +581,25 @@ def test_the_configuration_guide_states_each_range():
         assert numeric_bounds(field) == (*stated, _stated(ceiling)), var
 
 
+def test_the_wave_allowance_scales_with_the_deadline_of_a_pinned_upstream():
+    """A job on a slow upstream gets each wave in proportion to that
+    upstream's deadline over the base, through the one pinned reader."""
+    held = config(job_deadline_ms=900000, wave_allowance_ms=120000)
+
+    assert held.wave_allowance_seconds(upstreams=()) == 120.0
+    assert held.wave_allowance_seconds(upstreams=["openai/flex"]) == 240.0
+
+
+def test_the_version_message_names_the_wave_allowance(tmp_path):
+    path = write(
+        tmp_path, VALID.replace(f"version = {SUPPORTED_VERSION}", "version = 12")
+    )
+
+    with pytest.raises(ResilienceConfigError, match="wave_allowance_ms"):
+        load_resilience(path, env={})
+    assert SUPPORTED_VERSION == 13
+
+
 def test_a_request_limit_below_the_connect_limit_bounds_the_connect_phase():
     from katra.connect_limit import request_timeout
 

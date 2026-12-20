@@ -1140,7 +1140,7 @@ def _hold(
         wave_allowance_seconds,
         deployment,
         "wave_allowance_seconds",
-        lambda d: d.resilience.wave_allowance_seconds(),
+        lambda d: d.wave_allowance_seconds(),
     )
     state.max_active_jobs = _setting(
         max_active_jobs,
