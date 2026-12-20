@@ -164,7 +164,8 @@ def change_line(change: FindingChange) -> str:
 #: where, and the next step. ``{brand}`` is the deployment's display name.
 #: Each kind of a failed model call or answer also takes ``{during}``, the
 #: work of the step that failed or nothing, ``{vendor}``, the vendor's display
-#: name, ``{model}`` and ``{host}``. ``critic_unreconciled`` and
+#: name, ``{model}``, ``{host}`` and ``{at}``, the saved location after
+#: " at the location " or nothing. ``critic_unreconciled`` and
 #: ``critic_batch_limit`` also take ``{framework}``, the framework's display
 #: name, and ``critic_batch_limit`` takes ``{draft_count}``.
 FAILURE_WORDS: Mapping[JobFailureKind, str] = MappingProxyType(
@@ -183,6 +184,12 @@ FAILURE_WORDS: Mapping[JobFailureKind, str] = MappingProxyType(
             "{vendor} refused the request{during} (model {model})."
             " Ask the administrator to check the model of this tier on the"
             " Settings page."
+        ),
+        FailureKind.MODEL_NOT_SERVED: (
+            "{vendor} does not serve the model {model}{at}{during}. Ask the"
+            " administrator to check the model of this tier and the saved"
+            " settings of {vendor} on the Settings page, then to test the"
+            " connection."
         ),
         FailureKind.AUTHENTICATION: (
             "{vendor} refused the credential{during} (model {model})."
@@ -279,6 +286,9 @@ def failure_line(failure: JobFailure, brand: str, work: str | None) -> str:
             "vendor": VENDORS[place.vendor].display_name,
             "model": place.model,
             "host": place.host,
+            "at": (
+                "" if place.location is None else f" at the location {place.location}"
+            ),
         }
     if failure.framework is not None:
         names["framework"] = FRAMEWORK_NAMES[failure.framework]

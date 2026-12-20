@@ -479,10 +479,16 @@ class FailureKind(StrEnum):
     deliberately **not** one: the provider reported that call a success, and
     :func:`reject_unfinished` refuses it above the seam, so it never arrives
     as a failure to name. A member nothing can produce reads as coverage.
+
+    ``model_not_served`` is a ``404``: the vendor does not serve the model at
+    the saved location, or with the saved settings. A ``404`` that matches a
+    schema refusal is ``invalid_request``. OpenRouter's "no endpoints found"
+    matches one for each cause, also for a model with no provider.
     """
 
     AUTHENTICATION = "authentication"
     INVALID_REQUEST = "invalid_request"
+    MODEL_NOT_SERVED = "model_not_served"
     NETWORK = "network"
     QUOTA_EXHAUSTED = "quota_exhausted"
     THROTTLED = "throttled"
@@ -499,7 +505,7 @@ _KIND_FOR_STATUS: Mapping[int, FailureKind] = {
     400: FailureKind.INVALID_REQUEST,
     401: FailureKind.AUTHENTICATION,
     403: FailureKind.AUTHENTICATION,
-    404: FailureKind.INVALID_REQUEST,
+    404: FailureKind.MODEL_NOT_SERVED,
     408: FailureKind.TIMEOUT,
     413: FailureKind.INVALID_REQUEST,
     422: FailureKind.INVALID_REQUEST,
@@ -610,13 +616,16 @@ class ProviderFailure:
 @dataclass(frozen=True)
 class CallPlace:
     """Where one provider call goes: the node, its binding, the vendor row,
-    the model and the endpoint host.
+    the model, the endpoint host and the saved location.
 
     Each value comes from the configuration that built the adapter, and none
     comes from the provider's answer. The host is a host name alone, with no
     path, so no project ID and no prompt text reaches a log line (OWASP
     LLM02). ``node`` is ``None`` where the request carries no node label.
-    ``str()`` is the one text of a place, for each log line and each error.
+    ``location`` is the saved location or region of a vendor row whose
+    :attr:`~katra.vendors.Vendor.location_kwarg` names one, and ``None`` on
+    each other row. ``str()`` is the one text of a place, for each log line
+    and each error.
     """
 
     node: str | None
@@ -624,6 +633,7 @@ class CallPlace:
     vendor: VendorName
     model: str
     host: str
+    location: str | None
 
     def __str__(self) -> str:
         return (
@@ -641,17 +651,20 @@ def classify(exc: BaseException) -> ProviderFailure:
     boundary gets the same answer without the object.
     """
     retryable = _is_transient(exc)
+    schema_refusal = refusal_of(exc)
     return ProviderFailure(
-        kind=_kind_of(exc, retryable),
+        kind=_kind_of(exc, retryable, schema_refusal),
         retryable=retryable,
         retry_after_seconds=_retry_after_seconds(exc),
         detail=type(exc).__name__,
         cause=exc,
-        schema_refusal=refusal_of(exc),
+        schema_refusal=schema_refusal,
     )
 
 
-def _kind_of(exc: BaseException, retryable: bool) -> FailureKind:
+def _kind_of(
+    exc: BaseException, retryable: bool, schema_refusal: SchemaRefusal | None
+) -> FailureKind:
     """Name what this failure was, having already decided whether to retry it.
 
     Takes ``retryable`` rather than asking again: this is a label on the
@@ -659,8 +672,11 @@ def _kind_of(exc: BaseException, retryable: bool) -> FailureKind:
     :data:`_RATE_LIMIT_CLEARS_WITH_TIME` reads — a window that reopens is a
     throttle, a cap that does not is a spent quota — so the two meanings of one
     status code stay distinguishable in a record. A connect phase that
-    failed is ``network`` whatever status code litellm gave it.
+    failed is ``network`` whatever status code litellm gave it. A schema
+    refusal is ``invalid_request`` whatever its status code.
     """
+    if schema_refusal is not None:
+        return FailureKind.INVALID_REQUEST
     if _failed_to_connect(exc):
         return FailureKind.NETWORK
     status = getattr(exc, "status_code", None)

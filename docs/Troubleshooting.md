@@ -8,7 +8,8 @@ read the server log.
 
 A failed job shows one line on its page. The line says what failed, where it
 failed and what to do next. It names the step, the vendor, the model and,
-for a network failure, the endpoint host. It holds no text of the provider
+for a network failure, the endpoint host. For `model_not_served`, it names the
+saved location or region where the vendor row has one. It holds no text of the provider
 and no traceback. The `/v1` poll response holds the same facts in its
 `failure` field (see [HTTP API](HTTP-API.md#lifecycle)).
 
@@ -17,6 +18,7 @@ and no traceback. The `/v1` poll response holds the same facts in its
 | `network` | The server could not open a connection to the endpoint host. |
 | `timeout` | The vendor did not answer in the time limit of one call. |
 | `invalid_request` | The vendor refused the request. |
+| `model_not_served` | The vendor answered `404`: it does not serve the model at the saved location, or with the saved settings. |
 | `authentication` | The vendor refused the credential. |
 | `quota_exhausted` | A quota or a spend limit at the vendor is used up. |
 | `throttled` | The vendor limited the rate of requests. |
@@ -251,6 +253,28 @@ the capability table`, where `<n>` is the index of the row.
 that the model name is correct and that the location serves the model. Use the
 `global` location. If the error stays, choose another model for the tier on the
 Settings page.
+
+## A call fails with `model_not_served`
+
+**Symptom.** A job fails with the kind `model_not_served`. The job page says
+that the vendor does not serve the model. On the `vertex` and `bedrock` rows,
+the line also names the saved location or region.
+
+**Cause.** The vendor answered `404` to the model call. The vendor does not
+serve the model at the saved location or region, the model is retired, or
+the model name is wrong. The service reads only the status code, so a `404`
+for another cause, such as a wrong project, gets the same kind.
+The service does not try the call again, because the same request gets the
+same answer. OpenRouter's `404` "no endpoints found" matches a schema
+refusal, so it gives `invalid_request` and not `model_not_served`. This is
+also true when OpenRouter has no provider for the model.
+
+**Next step.** On the Settings page, check the model of the tier and the saved
+location, region or project of the vendor. Then click "Test connection". The
+test asks the vendor for each selected model, and it names a model that the
+vendor does not serve. A Claude model on Vertex AI gets no model request (see
+[Web App](Web-App.md)). On Vertex AI, choose a location that the
+documentation of the model lists.
 
 ## A call fails after the full time limit
 

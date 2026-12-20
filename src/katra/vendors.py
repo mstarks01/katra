@@ -1179,6 +1179,22 @@ class Vendor:
         return _api_key_var(self.name)
 
     @property
+    def location_kwarg(self) -> str | None:
+        """The kwarg of the :data:`REGION` entry of :attr:`credential_sources`,
+        which holds the location or the region where the vendor serves a model,
+        or ``None`` for a row with no such entry. The place of a failed call
+        names its value."""
+        return next(
+            (
+                entry.kwarg
+                for source in self.credential_sources.values()
+                for entry in source.env
+                if entry.shape is REGION
+            ),
+            None,
+        )
+
+    @property
     def credential_modes(self) -> tuple[CredentialMode, ...]:
         """Every mode this vendor allows, in the order that
         :attr:`credential_sources` lists them."""
