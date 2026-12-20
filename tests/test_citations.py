@@ -19,6 +19,7 @@ from katra.compact import FULL_FORMAT, parse_extraction
 from katra.provider import sent_schema
 from katra.system_model import (
     CITATIONS_FIELD,
+    CODE_RECORD_FIELDS,
     ELEMENT_GROUPS,
     QUOTE_FIELDS,
     Citation,
@@ -192,7 +193,7 @@ def test_a_model_answer_that_holds_citations_is_refused():
     """A model's answer fills the schema of three quote fields, so an answer
     element that holds ``citations`` is a schema issue, and the model is not
     built. A stored model in the new shape still reads."""
-    stored = valid_model().model_dump(mode="json")
+    stored = _without_code_records(valid_model().model_dump(mode="json"))
 
     model, issues = parse_and_validate(stored, normalize_ids=True, answer=True)
 
@@ -221,7 +222,7 @@ def test_the_extraction_gate_refuses_an_answer_that_holds_citations():
     """The production path of a model's answer, ``parse_extraction``, refuses
     an answer in the domain shape: the schema that a model fills holds the
     three quote fields and no ``citations``."""
-    domain = valid_model().model_dump(mode="json")
+    domain = _without_code_records(valid_model().model_dump(mode="json"))
 
     model, issues = parse_extraction(
         domain, FULL_FORMAT, sources={}, diagrams={}, archived=False
@@ -250,3 +251,11 @@ def test_an_excerpt_repair_names_the_citation_it_repaired():
         .citations[1]
         .excerpt.startswith("orders are stored in Postgres")
     )
+
+
+def _without_code_records(dumped: dict) -> dict:
+    """A dumped System Model without the keys that code writes, which an
+    answer refuses first (:data:`~katra.system_model.CODE_RECORD_FIELDS`)."""
+    return {
+        key: value for key, value in dumped.items() if key not in CODE_RECORD_FIELDS
+    }

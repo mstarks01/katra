@@ -289,8 +289,10 @@ from katra.skills import (
 )
 from katra.sources import render_fenced, text_digest
 from katra.system_model import (
+    COVERING_ZONE_FIELD,
     LIVE_CONTEXT,
     BoundaryCrossing,
+    CodeRecordField,
     EmittedSystemModel,
     SourceField,
     SystemModel,
@@ -308,6 +310,7 @@ from katra.validation import (
     ValidationIssue,
     parse_and_validate,
     repair_scope,
+    restore_code_records,
     restore_unimplicated,
     shown_citations,
 )
@@ -1681,20 +1684,20 @@ def validate_extraction(
     # as-is and takes the invalid edge, which from here is the rejection.
     if baseline is not None and model is not None:
         repair = ModelRepair(scope=baseline["scope"], implicated=baseline["implicated"])
+        overlaid = model.model_dump(mode="json")
         if repair.scope == "elements":
             overlaid, restored = restore_unimplicated(
-                baseline["model"],
-                model.model_dump(mode="json"),
-                repair.implicated,
-                baseline["shown"],
+                baseline["model"], overlaid, repair.implicated, baseline["shown"]
             )
             repair = repair.model_copy(update={"restored": restored})
-            model, issues = parse_and_validate(
-                overlaid,
-                normalize_ids=True,
-                sources=sources,
-                diagrams=diagrams,
-            )
+        # On both scopes, code's own records and the zone that code wrote come
+        # back as the first gate held them.
+        model, issues = parse_and_validate(
+            restore_code_records(baseline["model"], overlaid, baseline["shown"]),
+            normalize_ids=True,
+            sources=sources,
+            diagrams=diagrams,
+        )
         state.put(STATE_MODEL_REPAIR, repair.model_dump(mode="json"))
     if issues or model is None:
         parked = extracted_model if model is None else model.model_dump(mode="json")
@@ -1709,7 +1712,10 @@ def validate_extraction(
         view = (
             parked
             if model is None
-            else _without_excerpt_repairs(parked) | emitted_model(parked, quoted)
+            else _without_code_zone(
+                _without_excerpt_repairs(parked) | emitted_model(parked, quoted),
+                parked.get(COVERING_ZONE_FIELD),
+            )
         )
         state.prompt(STATE_PREVIOUS_MODEL, render_fenced(view))
         state.prompt(
@@ -1806,10 +1812,23 @@ def render_crossings(crossings: Sequence[BoundaryCrossing]) -> str:
 #: The lists of a System Model that code writes about the extraction, and
 #: that no model reads: the gate's excerpt repairs, and the stubs that the
 #: merge of a job in sections dropped.
-ExtractionRecord = Literal[
-    "excerpt_repairs", "dropped_stubs", "stripped_stubs", "covering_zone"
-]
-_EXTRACTION_RECORDS: frozenset[ExtractionRecord] = frozenset(get_args(ExtractionRecord))
+_EXTRACTION_RECORDS: frozenset[CodeRecordField] = frozenset(get_args(CodeRecordField))
+
+
+def _without_code_zone(view: dict, zone_id: str | None) -> dict:
+    """The repair view ``view`` without the zone that code wrote to cover
+    the system, and without the Assumption on it: no model writes that zone,
+    and code puts it back after the repair (:func:`restore_code_records`)."""
+    if zone_id is None:
+        return view
+    return view | {
+        "trust_boundaries": [
+            b for b in view.get("trust_boundaries", []) if b.get("id") != zone_id
+        ],
+        "assumptions": [
+            a for a in view.get("assumptions", []) if a.get("element_id") != zone_id
+        ],
+    }
 
 
 def _without_excerpt_repairs(valid_model: dict) -> dict:

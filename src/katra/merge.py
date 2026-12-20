@@ -814,9 +814,10 @@ def _with_system_zone(model: SystemModel) -> SystemModel:
     Assumption on its ``kind`` (ADR 0032). It places no element: each
     element whose placement no Source states stays ``unknown`` (ADR 0039).
     The zone cites no quote, because no Source states it. Its ``kind`` is
-    ``other``, the value that rule 2 gives a zone whose description supports
-    no kind, because a :class:`~katra.system_model.TrustBoundary` kind holds
-    no ``unknown``.
+    ``other``, because no Source states a kind and a
+    :class:`~katra.system_model.TrustBoundary` kind holds no ``unknown``; the
+    Assumption marks that code wrote it. Code never chooses a kind that a
+    Source would state, such as ``network``.
     """
     if model.trust_boundaries:
         return model

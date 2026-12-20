@@ -52,6 +52,7 @@ from katra.system_model import (
     CITATIONS_FIELD,
     CONTROL_FIELDS,
     CORE_ASSET_TAGS,
+    COVERING_ZONE_FIELD,
     ELEMENT_GROUPS,
     ELEMENT_TYPE_ATTRIBUTE,
     LIVE_CONTEXT,
@@ -1318,6 +1319,57 @@ def refused_text_issues(model: SystemModel) -> list[ValidationIssue]:
         for element_id, data in placed
         for place, reason in free_text_faults(data, verbatim=QUOTING_FIELDS)
     ]
+
+
+def restore_code_records(
+    previous: Mapping[str, Any],
+    repaired: Mapping[str, Any],
+    shown: Mapping[str, int],
+) -> dict[str, Any]:
+    """``repaired``, on either scope of the repair, with code's own records
+    put back from ``previous``, the model that the first gate held.
+
+    * ``dropped_stubs`` and ``stripped_stubs``, as the merge wrote them;
+    * the zone that code wrote to cover the system, exactly as it was, with
+      its Assumption and ``covering_zone``, so the gate's citation skip holds
+      only for that unchanged zone. The repair view leaves it out, so no
+      repair can rewrite it;
+    * the citations of each element whose ID survives that the repair did
+      not read (:func:`_with_unread_citations`);
+    * each excerpt repair of an element that survives.
+    """
+    result = dict(repaired)
+    for key in ("dropped_stubs", "stripped_stubs"):
+        result[key] = list(previous.get(key, ()))
+    zone_id = previous.get(COVERING_ZONE_FIELD)
+    result[COVERING_ZONE_FIELD] = zone_id
+    if zone_id is not None:
+        zone = next(
+            b for b in previous.get("trust_boundaries", ()) if b["id"] == zone_id
+        )
+        result["trust_boundaries"] = [
+            b for b in repaired.get("trust_boundaries", ()) if b["id"] != zone_id
+        ] + [zone]
+        result["assumptions"] = [
+            a for a in repaired.get("assumptions", ()) if a["element_id"] != zone_id
+        ] + [a for a in previous.get("assumptions", ()) if a["element_id"] == zone_id]
+    for group in ELEMENT_GROUPS:
+        before = {entry["id"]: entry for entry in previous.get(group, ())}
+        result[group] = [
+            _with_unread_citations(
+                entry, before[entry["id"]], shown.get(entry["id"], 0)
+            )
+            if entry["id"] in before
+            else entry
+            for entry in result.get(group, ())
+        ]
+    surviving = {entry["id"] for group in ELEMENT_GROUPS for entry in result[group]}
+    result["excerpt_repairs"] = [
+        entry
+        for entry in previous.get("excerpt_repairs", ())
+        if entry["element_id"] in surviving
+    ]
+    return result
 
 
 def _with_unread_citations(

@@ -26,7 +26,8 @@ gives pieces: a Markdown heading outside a code fence, a blank line, a line
 break, a sentence end that follows no common abbreviation, white space, and
 last a byte at the end of a UTF-8 character. No cut falls inside a code fence,
 unless the fence alone is above the bound. In a transcript, a line break is a
-cut point only before a line that starts a speaker turn. A diagram that the
+cut point only before a line that starts a speaker turn, after an optional
+time stamp, or before a WebVTT cue line. A diagram that the
 code path does not model, such as a refused diagram or a confirmed image
 reading, is never cut, so it is one section that can hold more than 2,048
 bytes. The answers Source goes to no call. A job with more
@@ -81,6 +82,13 @@ model fills holds one quote for each element and does not change, so code
 writes the merged model to `merged_model`, and the first gate reads that key.
 The repair node reads one citation of each element: the citation that an issue
 names, or the first. The overlay puts the other citations back.
+
+**A repair keeps what code wrote.** The repair view leaves the zone that code
+wrote out. After a repair, on either scope, code puts that zone back
+unchanged, carries `dropped_stubs`, `stripped_stubs` and the excerpt repairs
+of each surviving element, and puts back each citation of a surviving element
+that the repair did not read. A model's answer that holds one of those keys
+is refused.
 
 **The admission counts the calls of the job.** A job reserves its diagram
 batches, its sections, one join call for a job with text, and

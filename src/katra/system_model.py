@@ -675,6 +675,16 @@ def quote_field(field: ElementSourceField) -> Any:
     return copy.deepcopy(Citation.model_fields[_CITATION_FIELDS[field]])
 
 
+#: The keys of a System Model that code writes about an extraction and that
+#: no model's answer holds (ADR 0174): the gate's excerpt repairs, the stubs
+#: that a merge dropped or stripped, and the zone that code wrote.
+CodeRecordField = Literal[
+    "excerpt_repairs", "dropped_stubs", "stripped_stubs", "covering_zone"
+]
+CODE_RECORD_FIELDS: frozenset[CodeRecordField] = frozenset(get_args(CodeRecordField))
+COVERING_ZONE_FIELD: CodeRecordField = "covering_zone"
+
+
 def cited_element(data: Any, *, answer: bool = False, label: str | None = None) -> Any:
     """An element's input, with the quote that a model writes as three fields
     held as one :class:`Citation` in ``citations``.
@@ -728,6 +738,11 @@ def cited_model(data: Any, *, answer: bool = False, label: str | None = None) ->
     """
     if not isinstance(data, Mapping):
         return data
+    if answer and (held := sorted(CODE_RECORD_FIELDS & data.keys())):
+        raise ValueError(
+            f"a model's answer holds {', '.join(held)}, which code writes and no"
+            " answer holds"
+        )
     return {
         key: [cited_element(element, answer=answer, label=label) for element in value]
         if key in ELEMENT_GROUPS and isinstance(value, list)

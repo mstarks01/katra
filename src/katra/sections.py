@@ -125,9 +125,17 @@ _HEADING = re.compile(r"^(#{1,6})(?:[ \t]|$)", re.MULTILINE)
 _FENCE = re.compile(r"^[ \t]{0,3}(`{3,}|~{3,})", re.MULTILINE)
 _BLANK_LINES = re.compile(r"\n[ \t]*\n")
 _LINE_BREAK = re.compile(r"\n")
-#: A line break before a line that starts a speaker turn: a name of at most
-#: 60 characters, a colon and a space. A transcript is cut only there.
-_TURN_BREAK = re.compile(r"\n(?=[^\s:][^\n:]{0,59}:[ \t])")
+#: A time stamp before a speaker, as an export writes it: ``[hh:mm:ss]`` or
+#: ``hh:mm:ss``, with an optional fraction of a second.
+_STAMP = r"\[?\d{1,2}:\d{2}(?::\d{2})?(?:[.,]\d{1,3})?\]?[ \t]+"
+#: A line break before a line that starts a speaker turn: an optional time
+#: stamp, then a name of at most 60 characters, a colon and a space; or a
+#: line break before a cue line of WebVTT (``00:00:01.000 --> ...``). A
+#: transcript is cut only there.
+_CUE = r"\d{1,2}:\d{2}(?::\d{2})?[.,]\d{3}[ \t]+-->"
+_TURN_BREAK = re.compile(rf"\n(?=(?:{_STAMP})?[^\s:\[\d][^\n:]{{0,59}}:[ \t]|{_CUE})")
+#: A WebVTT cue line, whose turn starts at the cue and not at the line after.
+_CUE_LINE = re.compile(_CUE)
 _SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
 _WHITE_SPACE = re.compile(r"\s+")
 
@@ -398,9 +406,18 @@ def _split(
             continue
         if separator is _SENTENCE_END and _abbreviated(text, match.start()):
             continue
+        if separator is _TURN_BREAK and _after_cue(text, match.start()):
+            continue
         yield from _stripped(text, at, match.start())
         at = match.end()
     yield from _stripped(text, at, end)
+
+
+def _after_cue(text: str, position: int) -> bool:
+    """Whether the line that ends at ``position`` is a WebVTT cue line, so
+    the line after it is the text of that cue's turn."""
+    line_start = text.rfind("\n", 0, position) + 1
+    return _CUE_LINE.match(text, line_start, position) is not None
 
 
 def _abbreviated(text: str, position: int) -> bool:
@@ -414,19 +431,26 @@ def _abbreviated(text: str, position: int) -> bool:
 def _byte_cut(text: str, start: int, end: int) -> Iterator[Span]:
     """``text[start:end]`` in spans of at most :data:`SECTION_BYTES` bytes,
     each cut at the end of the last UTF-8 character that fits, and moved back
-    so that a combining mark stays with its base."""
+    to the last base character of the window, so that a combining mark stays
+    with its base. A window with no base but its first character is cut
+    where it is full. One pass, with a running count of bytes."""
     at = start
     held = 0
+    base, since_base = start, 0
     for position in range(start, end):
-        size = len(text[position].encode())
+        character = text[position]
+        size = len(character.encode())
         if held + size > SECTION_BYTES:
-            cut = position
-            while cut > at + 1 and unicodedata.combining(text[cut]):
-                cut -= 1
+            if base > at:
+                cut, held = base, since_base
+            else:
+                cut, held = position, 0
             yield at, cut
             at = cut
-            held = len(text[cut:position].encode())
+        if not unicodedata.combining(character):
+            base, since_base = position, 0
         held += size
+        since_base += size
     if at < end:
         yield at, end
 

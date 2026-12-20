@@ -4,6 +4,7 @@ makes (#2804, ADR 0174)."""
 from __future__ import annotations
 
 import asyncio
+import time
 import unicodedata
 
 import pytest
@@ -427,3 +428,41 @@ def test_a_byte_cut_keeps_a_combining_mark_with_its_base():
     assert len(cut) > 1
     assert all(not unicodedata.combining(s.text[0]) for s in cut)
     assert all(len(s.text.encode()) <= SECTION_BYTES for s in cut)
+
+
+@pytest.mark.parametrize(
+    ("line", "turn"),
+    [
+        pytest.param(
+            "00:00:{n:02d}.000 --> 00:00:{m:02d}.000\nAna: ", "00:", id="WebVTT cue"
+        ),
+        pytest.param("[00:{n:02d}:10] Dan: ", "[00", id="Zoom bracket stamp"),
+        pytest.param("00:{n:02d}:10 Dan: ", "00:", id="Zoom bare stamp"),
+    ],
+)
+def test_a_turn_with_a_time_stamp_is_cut_before_its_stamp(line, turn):
+    """D3: a time stamp, or a WebVTT cue line, before the speaker."""
+    text = "\n".join(
+        line.format(n=n, m=n + 1)
+        + "the API writes each loan " * 12
+        + "\nand the rest of it"
+        for n in range(50)
+    )
+
+    cut = sections_of(Source(kind="transcript", label="Call", text=text))
+
+    assert len(cut) > 1
+    assert all(s.text.startswith(turn) for s in cut)
+
+
+def test_the_byte_cut_runs_in_one_pass_on_the_worst_run_of_marks():
+    """A long run of combining marks after one base: each window walks back
+    only inside itself, with a running byte count."""
+    text = "a" + "́" * 61_439
+    started = time.perf_counter()
+
+    cut = sections_of(Source(kind="description", label="Doc", text=text))
+
+    assert time.perf_counter() - started < 1.0
+    assert all(len(s.text.encode()) <= SECTION_BYTES for s in cut)
+    assert "".join(s.text for s in cut) == text
