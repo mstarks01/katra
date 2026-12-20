@@ -2494,8 +2494,10 @@ def _builds_a_section_key(node: ast.AST) -> bool:
     for element in node.elts:
         if isinstance(element, ast.Attribute):
             names.append(element.attr)
-        elif isinstance(element, ast.Subscript) and isinstance(
-            element.slice, ast.Constant
+        elif (
+            isinstance(element, ast.Subscript)
+            and isinstance(element.slice, ast.Constant)
+            and isinstance(element.slice.value, str)
         ):
             names.append(element.slice.value)
         else:
