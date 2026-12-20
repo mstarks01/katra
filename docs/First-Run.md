@@ -538,6 +538,15 @@ the `seccomp` system call, which the default seccomp profile of Docker and
 `RuntimeDefault`. Do not give the container a seccomp profile that refuses the
 call: the app then refuses each job with a diagram Source.
 
+Where the kernel of the host has Landlock, the reader also runs under a
+Landlock rule set. Then the kernel lets the reader read only its bundle, Node
+and the system files under `/usr`, `/lib` and `/lib64`, also where a fault
+runs native code that the permission model does not see. Where the kernel has
+no Landlock, the reader runs under the two other limits. The start log and the
+Diagram reader section of the Settings page name the limits in force. The
+default seccomp profile of Docker and `RuntimeDefault` allow the Landlock
+calls.
+
 The image job of CI checks that the peak memory and the peak task count of
 the app and of its run-time checks stay at or below half of each limit. At
 the memory limit, the kernel stops one process of the container. If it stops

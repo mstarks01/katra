@@ -635,10 +635,19 @@ _LANDLOCK_READ_FILE = 1 << 2
 _LANDLOCK_READ_DIR = 1 << 3
 
 #: The system files that a parser under Landlock may read and run: the
-#: dynamic loader, the shared libraries and the data under ``/usr``, and the
-#: cache of the loader. No file of the service user is there. A path that
-#: the host does not have gets no rule.
-SYSTEM_READS = (Path("/usr"), Path("/lib"), Path("/lib64"), Path("/etc/ld.so.cache"))
+#: dynamic loader, the shared libraries and the data under ``/usr``, the
+#: cache of the loader, and the OpenSSL configuration under ``/etc/ssl``.
+#: Node's OpenSSL opens ``/etc/ssl/openssl.cnf`` at its start, and stops
+#: where the open gives ``EACCES``; it reads no file of ``/etc/ssl``
+#: otherwise. No file of the service user is there, and ``/etc/ssl/private``
+#: is not open to that user. A path that the host does not have gets no rule.
+SYSTEM_READS = (
+    Path("/usr"),
+    Path("/lib"),
+    Path("/lib64"),
+    Path("/etc/ld.so.cache"),
+    Path("/etc/ssl"),
+)
 
 # The Landlock system calls, with one number on each architecture.
 _LANDLOCK_CREATE_RULESET = 444
