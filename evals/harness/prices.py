@@ -344,6 +344,18 @@ def priced_by_location(model: str) -> bool:
     return premium is not None and premium > 1.0
 
 
+def location_priced(models: Iterable[str]) -> list[str]:
+    """Each model of ``models`` whose rate changes with the Vertex location,
+    in sorted order, once each.
+
+    The one question that a recorded cost and a recorded estimate ask before
+    they trust a record with no location. Pass the served builds beside the
+    requested routes, because :func:`price_calls` prices the served build
+    first, and a route with no premium can serve a build with one.
+    """
+    return sorted({model for model in models if priced_by_location(model)})
+
+
 def _entry(model: str) -> dict[str, Any] | None:
     """The map entry for ``model``, as :func:`unit_prices_at` describes."""
     if _routes_to_many_providers(model):
@@ -372,14 +384,20 @@ def _premium(entry: dict[str, Any]) -> float | None:
 
     - Absent, or ``None``: the map states no premium, so 1.0.
     - A finite number of 1 or more: that number.
-    - Any other value, such as a string, a bool, NaN, an infinity or a number
-      below 1: ``None``, and the route is unpriced. A factor below 1 would
+    - Any other value, such as a string, a bool, NaN, an infinity, an int
+      too large for a float or a number below 1: ``None``, and the route is
+      unpriced. A factor below 1 would
       price a call below the stated rate.
     """
     multiplier = entry.get("regional_endpoint_uplift_multiplier")
     if multiplier is None:
         multiplier = 1.0
-    is_number = isinstance(multiplier, int | float) and not isinstance(multiplier, bool)
-    if not is_number or not math.isfinite(multiplier) or multiplier < 1:
+    if not isinstance(multiplier, int | float) or isinstance(multiplier, bool):
         return None
-    return float(multiplier)
+    try:
+        value = float(multiplier)
+    except OverflowError:  # an int too large for a float, such as 10**400
+        return None
+    if not math.isfinite(value) or value < 1:
+        return None
+    return value

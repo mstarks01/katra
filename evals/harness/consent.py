@@ -73,8 +73,8 @@ from evals.harness.artifact import EvalArtifact, load_artifact
 from evals.harness.modes import MODE_ENTRIES
 from evals.harness.prices import (
     UnitPrices,
+    location_priced,
     price_calls,
-    priced_by_location,
     run_location,
     unit_prices,
 )
@@ -413,9 +413,19 @@ def _price_drift(manifest: dict[str, Any]) -> tuple[str, ...]:
     Baseline the contributor can go and read.
     """
     lines = []
+    here = run_location(os.environ)
+    recorded_at = _recorded_locations(manifest)
     for model, recorded in sorted(_recorded_prices(manifest).items()):
         current = unit_prices(model)
         if current is None or _same_rates(recorded, current):
+            continue
+        if location_priced([model]) and recorded_at != {here}:
+            places = ", ".join(sorted(place or "none" for place in recorded_at))
+            lines.append(
+                f"{model}: this Baseline recorded {_rates_text(recorded)} at the"
+                f" location {places}; this run's location {here or 'none'}"
+                f" prices it at {_rates_text(current)}, per million tokens"
+            )
             continue
         lines.append(
             f"{model}: this Baseline recorded {_rates_text(recorded)}; the price map"
@@ -459,21 +469,28 @@ def _recorded_actual(manifest: dict[str, Any]) -> float | None:
     return mean(actuals)
 
 
+def _recorded_locations(manifest: dict[str, Any]) -> set[str | None]:
+    """Each location that a sweep of a Baseline recorded in its cost."""
+    return {
+        sweep.get("cost", {}).get("vertex_location")
+        for sweep in manifest.get("sweeps", [])
+    }
+
+
 def _recorded_here(manifest: dict[str, Any], routes: Mapping[str, str]) -> bool:
     """Whether a Baseline's recorded actual holds at this run's Vertex location.
 
     The Baseline identity names no location. So a recorded actual stands only
-    where no route of this run changes its rate with the location, or where
-    each sweep recorded the location this run has. A sweep that recorded no
-    location does not match, and neither does a run with no location.
+    where no model of this run changes its rate with the location, or where
+    each sweep recorded the location this run has. The models are this run's
+    routes and each model that the Baseline priced, which holds its served
+    builds. A sweep that recorded no location does not match, and neither does
+    a run with no location.
     """
-    if not any(priced_by_location(route) for route in routes.values()):
+    if not location_priced([*routes.values(), *_recorded_prices(manifest)]):
         return True
     here = run_location(os.environ)
-    return here is not None and all(
-        sweep.get("cost", {}).get("vertex_location") == here
-        for sweep in manifest.get("sweeps", [])
-    )
+    return here is not None and _recorded_locations(manifest) == {here}
 
 
 def estimate(
@@ -512,7 +529,12 @@ def estimate(
             lines.append(
                 f"{manifest.get('name')} ran this exact configuration at another"
                 " location, or recorded none, so its token counts are priced"
-                " again at this run's location"
+                + (
+                    " again at this run's location"
+                    if run_location(os.environ) is not None
+                    else " again with the regional premium, because this run"
+                    " sets no location"
+                )
             )
             continue
         if exact and _ran_these_nodes(directory, manifest, node_tiers.keys()):

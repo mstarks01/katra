@@ -345,7 +345,9 @@ class TestARecordedEstimateAtAnotherLocation:
     @pytest.fixture(autouse=True)
     def by_location(self, monkeypatch, priced):
         monkeypatch.setattr(
-            consent, "priced_by_location", lambda route: route == "openai/gpt-5.6"
+            consent,
+            "location_priced",
+            lambda models: [model for model in models if model == "openai/gpt-5.6"],
         )
         monkeypatch.setenv(VERTEX_LOCATION_VAR, "us")
 
@@ -368,6 +370,55 @@ class TestARecordedEstimateAtAnotherLocation:
         merged(tmp_path, "one", IDENTITY, actual=0.60, location="us")
         estimate = consent.estimate(IDENTITY, ROUTES, TIER_NODES, tmp_path)
         assert estimate.label == "estimated"
+        assert "because this run sets no location" in " ".join(estimate.lines)
+
+    def test_the_drift_line_names_the_location_difference(
+        self, tmp_path, priced, monkeypatch
+    ):
+        recorded = UnitPrices("openai/gpt-5.6", 1e-6, 4e-6, 1e-7)
+        merged(
+            tmp_path,
+            "other",
+            {**IDENTITY, "repo_commit": "e" * 40},
+            actual=0.60,
+            recorded_prices=[recorded],
+            location="global",
+        )
+        estimate = consent.estimate(IDENTITY, ROUTES, TIER_NODES, tmp_path)
+        assert (
+            "at the location global; this run's location us prices it at"
+            in " ".join(estimate.lines)
+        )
+
+
+class TestAServedBuildWithAPremium:
+    """A route with no premium can serve a build with one, and a recorded
+    estimate asks about the served build too."""
+
+    ROUTE = "vertex_ai/claude-opus-latest"
+    SERVED = "vertex_ai/claude-opus-5-5@default"
+
+    def test_the_pair_is_a_route_without_and_a_build_with_a_premium(self):
+        assert not prices.priced_by_location(self.ROUTE)
+        assert prices.priced_by_location(self.SERVED)
+
+    def test_a_served_build_with_a_premium_is_priced_again(
+        self, tmp_path, priced, monkeypatch
+    ):
+        monkeypatch.setenv(VERTEX_LOCATION_VAR, "us")
+        served = UnitPrices(self.SERVED, 5e-6, 2.5e-5, 5e-7)
+        merged(
+            tmp_path,
+            "one",
+            IDENTITY,
+            actual=0.60,
+            recorded_prices=[served],
+            location="global",
+        )
+        routes = {**ROUTES, "strong": self.ROUTE}
+        estimate = consent.estimate(IDENTITY, routes, TIER_NODES, tmp_path)
+        assert estimate.label != "recorded"
+        assert "priced again at this run's location" in " ".join(estimate.lines)
 
 
 class TestTheEstimate:

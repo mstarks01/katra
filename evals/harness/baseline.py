@@ -89,8 +89,8 @@ from evals.harness.history import current_commit
 from evals.harness.modes import EvalRunError
 from evals.harness.prices import (
     UnitPrices,
+    location_priced,
     price_calls,
-    priced_by_location,
     unit_prices_at,
 )
 from katra.report import TokenUsage
@@ -578,7 +578,7 @@ def price_sweep(artifact: EvalArtifact) -> SweepCost:
     models = sorted(
         {model for served, requested, _ in calls for model in (served, requested)}
     )
-    if location is None and (needs := [m for m in models if priced_by_location(m)]):
+    if location is None and (needs := location_priced(models)):
         raise BaselineError(
             f"{artifact.path}: records no vertex_location, and the rate of"
             f" {needs} changes with the location; run the sweep again so that"

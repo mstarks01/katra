@@ -681,7 +681,7 @@ class TestTheVertexLocationPricesTheCall:
         assert prices.unit_prices("vertex_ai/no-such-model") is None
 
     @pytest.mark.parametrize(
-        "multiplier", ["1.1", True, 0, 0.5, math.nan, math.inf, -math.inf]
+        "multiplier", ["1.1", True, 0, 0.5, math.nan, math.inf, -math.inf, 10**400]
     )
     @pytest.mark.parametrize("location", ["us", "global"])
     def test_a_multiplier_that_is_not_a_finite_number_of_one_or_more_is_unpriced(
