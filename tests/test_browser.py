@@ -938,7 +938,7 @@ def test_one_shared_answer_saves_the_answer_for_every_element_ticked(page):
     assert share["answer"]["key"][0] == ""
 
 
-def test_cover_every_part_waits_for_a_shared_answer(page):
+def test_cover_every_element_waits_for_a_shared_answer(page):
     """The button "Cover every element" is disabled while the shared answer is
     empty, so a click copies no empty value. A choice enables it (ADR 0113)."""
     pause(page)
@@ -4607,9 +4607,10 @@ _NOTE_INSIDE = """() => Object.fromEntries([...document.querySelectorAll(
 }))"""
 
 
-def test_the_diagram_places_no_element_in_a_zone_the_model_does_not_state(browser):
-    """Placement is stated, never inferred: an element with no stated zone is
-    drawn outside every zone, and an inferred zone says so (#1884)."""
+def test_the_diagram_places_no_element_in_an_unstated_trust_boundary(browser):
+    """Placement is stated, never inferred: an element with no stated trust
+    boundary is drawn outside every trust boundary, and an inferred trust
+    boundary says so inside the box of the element (#1884)."""
     report, store, process = _unplaced_report()
     page, errors = _drawn(browser, report)
     placed = {p["id"]: p for p in page.evaluate(_PLACED)}
@@ -8007,7 +8008,7 @@ def test_the_controls_page_saves_each_card_and_shows_values_as_text(page):
     assert "evidence" not in edited
 
 
-def test_the_editor_warns_of_a_row_that_a_part_cannot_reach(page):
+def test_the_editor_warns_of_a_row_that_an_element_cannot_reach(page):
     page.goto("/controls")
     new_control(page, "TLS at the edge")
     cards = page.locator(".editor .q-card h3")
@@ -8281,7 +8282,7 @@ def test_start_stays_off_while_the_control_choices_save(zoned_page):
     page.wait_for_selector("#continue:enabled")
 
 
-def test_a_zone_control_fans_out_and_the_owner_ticks_a_part(zoned_page):
+def test_a_trust_boundary_control_fans_out_and_the_owner_ticks_an_element(zoned_page):
     page = zoned_page
     zone = keep_control(
         page, "Internal <b>WAF</b>", {"type": "boundary", "name": "Internal Network"}

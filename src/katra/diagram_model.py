@@ -124,6 +124,13 @@ ROWS_KEY = "diagram_rows"
 #: asks for one that covers the system.
 SYSTEM_ZONE_NAME = "system"
 
+#: The description of the one trust boundary of a diagram that draws none. A
+#: page shows it.
+DIAGRAM_ZONE_DESCRIPTION = (
+    "The diagram draws no trust boundary, so one trust boundary holds each"
+    " element that it draws."
+)
+
 PartKind = Literal["node", "group", "edge"]
 #: The type of a node, as a row states it.
 NodeType = Literal["external_entity", "process", "data_store"]
@@ -672,8 +679,7 @@ class _Build:
             id=f"{TrustBoundary.id_prefix}:{SYSTEM_ZONE_NAME}",
             name=name[:200],
             kind="network",
-            description="The diagram draws no trust zone, so one zone holds"
-            " each element that it draws.",
+            description=DIAGRAM_ZONE_DESCRIPTION,
             citations=[
                 Citation(
                     excerpt=diagram_header(self.texts[label])[:EXCERPT_MAX_CHARS],

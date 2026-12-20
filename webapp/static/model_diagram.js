@@ -418,12 +418,12 @@ const modelDiagram = (() => {
       const group = paint(svg("g", { class: `element ${kind}`, "data-element": e.id,
         "data-zone": column.id === null ? "" : column.id }), e.id);
       const isAssumed = assumed.has(e.id);
-      group.append(svg("title", {}, `${e.name} (${nouns[kind]})${isAssumed ? ", trust boundary assumed" : ""}`));
+      group.append(svg("title", {}, `${e.name} (${nouns[kind]})${isAssumed ? `, ${typeNouns.boundary} assumed` : ""}`));
       group.append(...shape(kind, x, y, D.nodeW, D.nodeH, 16));
       // The note of an assumed trust boundary takes two smaller lines, so it
       // stays inside the box.
       const words = wrapped(e.name, 17);
-      const note = isAssumed ? ["trust boundary", "assumed"] : [];
+      const note = isAssumed ? [typeNouns.boundary, "assumed"] : [];
       const all = [...words, ...note];
       const gap = at => (at === 0 ? 0 : at < words.length ? 15 : at === words.length ? 13 : 11);
       const span = all.reduce((sum, _, at) => sum + gap(at), 0);

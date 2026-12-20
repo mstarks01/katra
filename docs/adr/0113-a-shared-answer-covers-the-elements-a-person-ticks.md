@@ -73,7 +73,7 @@ The service stores the elements a shared answer covers
 
 `tests/test_evals_shared_answers.py`,
 `test_one_shared_answer_fills_only_the_elements_a_person_ticks`,
-`test_cover_every_part_ticks_each_element_with_no_answer_of_its_own` and
+`test_cover_every_element_ticks_each_element_with_no_answer_of_its_own` and
 `test_unticking_an_element_takes_back_only_the_shared_answer` in
 `tests/test_webapp_questions.py`, and
 `test_one_shared_answer_saves_the_answer_for_every_element_ticked` in

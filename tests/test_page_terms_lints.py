@@ -9,7 +9,8 @@ The page text is each string literal of a page script, each line of an HTML
 template without its comments, and each string with a space in the Python of
 the web app. A refusal or a reason of the service reaches a page too, so the
 lint also reads the modules of :data:`PAGE_MODULES`, the questions of the
-predicates and the words of each attribute.
+predicates, the words of each attribute and the words of a trust boundary that
+code writes.
 
 The word "part" has other meanings on a page, such as "answered in part". Each
 pattern of :data:`OTHER_MEANINGS` removes one of those meanings before the
@@ -26,6 +27,12 @@ from pathlib import Path
 import pytest
 
 from katra.assertions import REGISTRY
+from katra.diagram_model import DIAGRAM_ZONE_DESCRIPTION
+from katra.merge import (
+    SYSTEM_ZONE_ASSUMPTION,
+    SYSTEM_ZONE_BASIS,
+    SYSTEM_ZONE_DESCRIPTION,
+)
 from katra.open_facts import attribute_words
 from katra.system_model import ZONE_ATTRIBUTE, assumable_attribute_names
 from tests.source_tree import PYTHON, REPO_ROOT, parse, source_files
@@ -38,10 +45,12 @@ OFF_TERM = re.compile(r"\b(?:parts?|zones?)\b", re.IGNORECASE)
 
 #: Each other meaning of "part" or "zone" on a page, with the reason.
 OTHER_MEANINGS: dict[str, str] = {
-    r"\b(?:answered|is|display|that) part of\b": (
+    r"\b(?:answered|display|that) part of\b": (
         "a share of one thing: answered part of it, or a feature of the application"
     ),
-    r"\bin parts?\b": "answered in part, or saved in batches",
+    r"\banswered in part\b|\banswers in parts\b": (
+        "answered in part, or saved in batches"
+    ),
     r"\bparts left open\b": "the facets of one question that stay open",
     r"\btakes part\b": "a reader who joins a sitting",
     r"\bPart(?= [12]\b|$)": "the two steps of a sitting",
@@ -101,8 +110,12 @@ def _page_lines(path: Path) -> list[tuple[int, str]]:
 
 
 def _service_words() -> Iterator[tuple[str, str]]:
-    """Each question and statement that a page shows for a predicate, and the
-    words of each attribute that a page shows."""
+    """Each question and statement that a page shows for a predicate, the
+    words of each attribute that a page shows, and the words of the trust
+    boundary that code writes where the sources state none."""
+    yield "the trust boundary of a diagram", DIAGRAM_ZONE_DESCRIPTION
+    for text in SYSTEM_ZONE_DESCRIPTION, SYSTEM_ZONE_ASSUMPTION, SYSTEM_ZONE_BASIS:
+        yield "the trust boundary of the system", text
     for attribute in {ZONE_ATTRIBUTE, *assumable_attribute_names()}:
         yield attribute, attribute_words(attribute)
     for name, predicate in REGISTRY.items():
@@ -145,6 +158,10 @@ def test_no_page_text_calls_an_element_a_part_or_a_boundary_a_zone():
         ('counted(n, "part", "parts")', ["part", "parts"]),
         ("You answered part of it, and the parts left open stay open.", []),
         ("Earlier answer: answered in part", []),
+        ("Save your answers in parts, then run the follow-up.", []),
+        ("in parts of your system", ["parts"]),
+        ("Is part of your system missing?", ["part"]),
+        ("the checks that need that part of the application", []),
         ("a part of this description has its name", ["part"]),
         ("Part", []),
         ("Part 2 — compare with the recorded findings", []),

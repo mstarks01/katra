@@ -14,7 +14,6 @@
   // The button that opens a clamped quote.
   const SHOW_FULL_QUOTE = "Show full quote";
   // The head of a column of the tables of the model.
-  const TRUST_BOUNDARY = "Trust boundary";
   // The lead of the list of the items that use one item.
   const USED_BY = "Used by: ";
   // The heading of the analysis of one framework.
@@ -1674,12 +1673,14 @@
   // The drawing of model_diagram.js, with its legend under it. The table
   // below holds the same facts in words, so it stays the text a reader and a
   // screen reader use. An element whose trust boundary the service inferred
-  // says "zone assumed" (SystemModel.assumed_zone_elements), and whether a
-  // flow crosses a trust boundary is the service's reading too
+  // says "trust boundary assumed" (SystemModel.assumed_zone_elements), and
+  // whether a flow crosses a trust boundary is the service's reading too
   // (boundary_crossings), never the page's.
   // The noun of each element type, by its ID prefix, in the service's words
   // (ELEMENT_TYPE_NOUNS).
   const TYPE_NOUNS = JSON.parse(el("element_type_nouns").textContent);
+  // The column head of the trust boundary of an element.
+  const BOUNDARY_HEAD = TYPE_NOUNS.boundary.charAt(0).toUpperCase() + TYPE_NOUNS.boundary.slice(1);
   const diagram = modelDiagram.draw(R.system_model, {
     typeNouns: TYPE_NOUNS,
     crossings: R.boundary_crossings,
@@ -1740,15 +1741,15 @@
   const markedValue = (e, attribute) => withMark(e, attribute, [mark(e[attribute])]);
   const ELEMENT_TABLES = [
     { title: "External entities", rows: R.system_model.external_entities,
-      head: ["Name", TRUST_BOUNDARY, "Kind", "Assets"],
+      head: ["Name", BOUNDARY_HEAD, "Kind", "Assets"],
       cells: e => [named(e), zoneCell(e.trust_zone), cell(mark(e.kind)),
         cell(e.assets.length ? e.assets.join(", ") : "none stated")] },
     { title: "Processes", rows: R.system_model.processes,
-      head: ["Name", TRUST_BOUNDARY, "Technology", "Exposure", "Presents"],
+      head: ["Name", BOUNDARY_HEAD, "Technology", "Exposure", "Presents"],
       cells: e => [named(e), zoneCell(e.trust_zone), cell(...markedValue(e, "technology")),
         cell(mark(e.exposure)), cell(mark(e.interface_kind))] },
     { title: "Data stores", rows: R.system_model.data_stores,
-      head: ["Name", TRUST_BOUNDARY, "Technology", "Classification", "Encrypted at rest"],
+      head: ["Name", BOUNDARY_HEAD, "Technology", "Classification", "Encrypted at rest"],
       cells: e => [named(e), zoneCell(e.trust_zone), cell(...markedValue(e, "technology")),
         cell(mark(e.data_classification)), cell(...markedControl(e, "encryption_at_rest"))] },
     { title: "Data flows", rows: R.system_model.data_flows,

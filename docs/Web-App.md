@@ -750,8 +750,8 @@ note "Only its facts apply here". Under the line, when a Control is ticked,
 one sentence says how the Controls apply: with the questions on, you confirm
 what each one protects when the questions open; with the questions off, they
 apply with no check by you. A Control of the whole application always applies,
-a Control of a part or a zone applies where its name or an alias matches, and
-a Control that covers no part is left out.
+a Control of an element or a trust boundary applies where its name or an alias
+matches, and a Control that covers no element is left out.
 Controls apply at the pause. With the questions off, a job with Controls also
 pauses, and the service continues it at once with no answers (ADR 0125). The
 last line of that job before its pause reads "Preparing your Controls…". The
@@ -788,9 +788,9 @@ ADR 0123 notes where a later ADR changed it.
 
 | Case | Questions on | Questions off |
 | --- | --- | --- |
-| A name or an alias matches a part | The pause shows the match. You keep it, or untick the Control. | The Control applies to that part. |
-| Nothing matches | The pause lists the parts of the scope's type to choose from. "Keep this name" adds the name as an alias. | The Control is left out, with its reason in the report. |
-| A zone | Each part that a source places in the zone is ticked. A part that the service placed there, or that no source placed, is unticked, and you can tick it. | The Control covers only the parts that a source places in the zone. |
+| A name or an alias matches an element | The pause shows the match. You keep it, or untick the Control. | The Control applies to that element. |
+| Nothing matches | The pause lists the elements of the scope's type to choose from. "Keep this name" adds the name as an alias. | The Control is left out, with its reason in the report. |
+| A trust boundary | Each element that a source places in the trust boundary is ticked. An element that the service placed there, or that no source placed, is unticked, and you can tick it. | The Control covers only the elements that a source places in the trust boundary. |
 | Two Controls give one fact two values | The save is refused. The refusal names both Controls and their values. Untick one of them. | The job stays at the pause with the same refusal. Untick one of them, then continue. |
 | A row of another package version | The row is unticked at submission, and the report shows it as `left-out`. A Control with no row at the carried version and no fact cannot be ticked. | The same. |
 | The service restarts while a job waits | The job stays paused for your answers. | The job stays paused. The page says that the app did not continue it, and you continue it. |
@@ -2269,7 +2269,9 @@ framework asks when an answer satisfies its gate, at or above the floor, with th
 each element of its model, in model order, with `name`, `type`, its
 `citations`, and `facts`. `citations` holds each quote of the element as
 `{"excerpt", "label"}`: the words, and the label of the source they came from. `facts` holds each
-attribute that the model states, as `{"attribute", "value", "inferred"}`.
+attribute that the model states, as `{"attribute", "label", "value", "inferred"}`.
+`label` is the attribute as a page names it, such as "trust boundary" for
+`trust_zone`.
 `type` is the prefix of the element's ID: one of `entity`, `process`, `store`,
 `flow` and `boundary`. An attribute that the model leaves `unknown` is an open
 fact and the job asks it, so the list leaves it out. `inferred` holds the basis

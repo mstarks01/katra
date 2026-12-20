@@ -34,6 +34,7 @@ from katra.fact_answers import (
     read_back,
 )
 from katra.frameworks import check_unit
+from katra.open_facts import attribute_words
 from katra.question_kinds import QUESTION_KINDS, parse_question_kind
 from katra.selection import resolve_names
 from katra.sources import (
@@ -197,9 +198,9 @@ def states_a_protection(fact: FactAnswer) -> bool:
     return False
 
 
-_PART_REFUSAL = (
+_ELEMENT_REFUSAL = (
     "A Control states a protection: the questions about the element, "
-    + " or ".join(f"its {name.replace('_', ' ')}" for name in PROTECTIVE_ATTRIBUTES)
+    + " or ".join(f"its {attribute_words(name)}" for name in PROTECTIVE_ATTRIBUTES)
     + ". The description states the rest."
 )
 
@@ -210,10 +211,10 @@ SCOPE_FACT_REFUSALS: Mapping[ScopeType, str] = MappingProxyType(
             "The whole application takes no fact. Name the units the Control"
             " covers, or choose the element that a fact is about."
         ),
-        "entity": _PART_REFUSAL,
-        "process": _PART_REFUSAL,
-        "store": _PART_REFUSAL,
-        "boundary": _PART_REFUSAL,
+        "entity": _ELEMENT_REFUSAL,
+        "process": _ELEMENT_REFUSAL,
+        "store": _ELEMENT_REFUSAL,
+        "boundary": _ELEMENT_REFUSAL,
     }
 )
 

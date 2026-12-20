@@ -2384,7 +2384,7 @@ await settle();
     ]
 
 
-def test_the_box_says_which_parts_its_answer_covers():
+def test_the_box_says_which_elements_its_answer_covers():
     """The line beside the shared answer names each ticked element, and follows
     a tick and an untick (ADR 0114)."""
     first, second = valid_model().data_flows[:2]
@@ -2408,7 +2408,7 @@ calls.push({ line: line() });
     ]
 
 
-def test_cover_every_part_ticks_each_element_with_no_answer_of_its_own():
+def test_cover_every_element_ticks_each_element_with_no_answer_of_its_own():
     """A chosen answer with no element ticked says how to cover elements.
     "Cover every element" ticks each blank element and gives it the answer, and
     leaves an element answered by hand unticked (ADR 0113)."""
@@ -2448,7 +2448,7 @@ calls.push({ line: line(), ticks: ticks(), rows: rowsOf().map(r => own(r).value)
     ]
 
 
-def test_cover_every_part_waits_for_a_shared_answer():
+def test_cover_every_element_waits_for_a_shared_answer():
     """With an empty shared answer, "Cover every element" is disabled, so it
     ticks no element and copies no empty value. A value enables it, and an
     empty value disables it again (ADR 0113)."""

@@ -89,7 +89,7 @@ const questionList = ({
   };
   // The line beside a shared answer that says which elements it covers: each
   // ticked element, and the elements the saved share covers that the box does
-  // not list (ADR 0114). "Cover every part" copies the shared answer, so it is
+  // not list (ADR 0114). "Cover every element" copies the shared answer, so it is
   // disabled while the shared answer is empty (ADR 0113).
   const showCovers = (box) => {
     if (!box || !box.coverLine) return;
@@ -151,7 +151,7 @@ const questionList = ({
     onEdit(row, event);
   };
 
-  // "Cover every part": tick each element that has no answer of its own, so
+  // "Cover every element": tick each element that has no answer of its own, so
   // one click gives the shared answer to every blank element. An element with
   // its own answer, by hand or from before, stays as it is (ADR 0113).
   const coverAll = (box) => {
