@@ -47,6 +47,7 @@ app = create_app(
     carries_catalog=False,
     limits=test_api.TEST_LIMITS,
     job_deadline_seconds=test_api.TEST_DEADLINE_SECONDS,
+    wave_allowance_seconds=0.0,
     max_active_jobs=test_api.TEST_MAX_ACTIVE_JOBS,
     budget=SEEDING_BUDGET,
     install_running_jobs=10,

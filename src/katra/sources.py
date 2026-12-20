@@ -46,7 +46,7 @@ from typing import Any, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from katra.characters import plain_name
+from katra.characters import NOT_UNICODE, carries_surrogate, plain_name
 from katra.diagrams import DiagramReading, DiagramRefusal, DiagramStructure
 from katra.readings import (
     ELEMENT_COLUMNS,
@@ -309,6 +309,10 @@ class Source(BaseModel):
     @field_validator("text")
     @classmethod
     def _non_blank_text(cls, value: str) -> str:
+        # Before any reader encodes the text: the byte budget, the digest and
+        # the store each do.
+        if carries_surrogate(value):
+            raise ValueError(f"text {NOT_UNICODE}")
         if not value.strip():
             raise ValueError("text must not be blank")
         return value

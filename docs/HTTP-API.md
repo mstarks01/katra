@@ -335,6 +335,7 @@ when a deployment changes vendor. Shape is checked before size:
 | `400` | `sources` is present but empty. |
 | `400` | A source holds only emoji. The service removes each emoji, so no text remains. |
 | `400` | A source has `kind` `answers` and the label `Answers to link questions`. The service composes that source from the answers of a web app job. |
+| `422` | A text field of the body, such as a source `text`, a `label` or the `system_name`, holds a surrogate code point (U+D800 to U+DFFF), such as the JSON escape `"\ud800"` alone. Such a text is not valid Unicode, and no UTF-8 text holds it. The error names the field. The service refuses the text and does not replace the code point. |
 | `422` | A source has `kind` `answers` with any other label, or another `kind` with the label `Answers to link questions`. Only the answers source carries that label. |
 | `422` | `questions` is `true`, `answers_from` is present, or `links` is not empty. A Machine Account's job takes no answer (ADR 0146). |
 | `422` | `frameworks` is missing or empty. The message for an empty list says that a job must select at least one framework. There is no default, so an omitted selection is a malformed submission rather than an implied one. |
