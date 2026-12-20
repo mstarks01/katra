@@ -478,6 +478,9 @@ DESCRIPTION_MAX_CHARS = 2000
 #: The longest ``assumption`` or ``basis`` of an assumption.
 ASSUMPTION_MAX_CHARS = 1000
 
+#: The longest ``data_description`` of a data flow.
+DATA_DESCRIPTION_MAX_CHARS = 1000
+
 #: The longest value a control attribute holds. The element field, each
 #: record that keeps the field's raw text
 #: (:class:`~katra.analysis.UnknownControl`,
@@ -640,7 +643,7 @@ ELEMENT_TYPE_NOUNS: Mapping[ElementPrefix, str] = MappingProxyType(
 def id_prefix(handle: str) -> str:
     """The part of ``handle`` before its first colon: the type prefix of an
     element ID or of a subject ID, or ``handle`` whole where it holds no
-    colon. **The one split of a prefix.**"""
+    colon."""
     return handle.partition(":")[0]
 
 
@@ -948,7 +951,7 @@ class _DataFlowFields(BaseModel):
     destination: str
     protocol: str = Field(max_length=ATTRIBUTE_VALUE_MAX_CHARS)
     authentication: ControlValue
-    data_description: str = Field(max_length=1000)
+    data_description: str = Field(max_length=DATA_DESCRIPTION_MAX_CHARS)
     encryption_in_transit: ControlValue
     #: What the initiator does at the destination — the fact ``direction`` does
     #: **not** carry. A service reading a database and a service writing one are
@@ -1802,7 +1805,7 @@ ZONED_GROUPS: tuple[ElementGroup, ...] = (
 
 def dumped_elements(model: Mapping[str, Any]) -> Iterator[dict[str, Any]]:
     """Each element of ``model``, a dumped System Model, in the order of
-    :data:`ELEMENT_GROUPS`: **the one walk of a dumped model**."""
+    :data:`ELEMENT_GROUPS`."""
     for group in ELEMENT_GROUPS:
         yield from model.get(group, ())
 
@@ -1893,18 +1896,20 @@ def follow_by_slug(
     return candidates[0] if len(candidates) == 1 else endpoint
 
 
-def stub_targets(element_ids: Iterable[str]) -> list[str]:
-    """Each of ``element_ids`` that a stub may follow by its slug: an ID of
-    an endpoint class (:data:`ENDPOINT_PREFIXES`), in sorted order.
+def stub_targets(element_ids: Iterable[str]) -> dict[str, list[str]]:
+    """Each of ``element_ids`` that a stub may follow by its slug, by slug:
+    an ID of an endpoint class (:data:`ENDPOINT_PREFIXES`), in the order of
+    ``element_ids``. Indexed once, so each stub reads only the IDs of its own
+    slug.
 
-    **The one rule of the slug candidates of a stub.** The merge of a job in
-    sections and the repair that keeps its ``dropped_stubs`` call
-    :func:`follow_by_slug` over them."""
-    return sorted(
-        element_id
-        for element_id in element_ids
-        if element_prefix(element_id) in ENDPOINT_PREFIXES
-    )
+    The merge of a job in sections and the repair that keeps its
+    ``dropped_stubs`` call :func:`follow_by_slug` over the IDs of a stub's
+    slug."""
+    targets: dict[str, list[str]] = {}
+    for element_id in element_ids:
+        if element_prefix(element_id) in ENDPOINT_PREFIXES:
+            targets.setdefault(element_id.partition(":")[2], []).append(element_id)
+    return targets
 
 
 def normalize_element_ids(

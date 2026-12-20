@@ -1367,7 +1367,7 @@ def _unmatched_stubs(
     ID, or by the slug rule of :func:`~katra.system_model.follow_by_slug`
     over :func:`~katra.system_model.stub_targets`."""
     held = dumped_ids(model)
-    targets = stub_targets(held)
+    targets = stub_targets(sorted(held))
     unmatched = []
     for stub in stubs:
         slug = slug_or_none(stub["name"])
@@ -1375,7 +1375,8 @@ def _unmatched_stubs(
             unmatched.append(stub)
             continue
         stub_id = f"{stub['element_type']}:{slug}"
-        followed = follow_by_slug(stub_id, held, targets, ENDPOINT_PREFIXES)
+        candidates = targets.get(slug, [])
+        followed = follow_by_slug(stub_id, held, candidates, ENDPOINT_PREFIXES)
         if followed not in held:
             unmatched.append(stub)
     return unmatched

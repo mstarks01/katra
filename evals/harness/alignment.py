@@ -172,8 +172,8 @@ def slug_key(element_id: str) -> str:
     conformity; charging it as a different component would count one
     disagreement twice.
     """
-    prefix, _, slug = element_id.partition(":")
-    return f"{prefix}:{'-'.join(singular(part) for part in slug.split('-'))}"
+    slug = element_id.partition(":")[2]
+    return f"{id_prefix(element_id)}:{'-'.join(singular(part) for part in slug.split('-'))}"
 
 
 def retyped(element_id: str, candidates: Iterable[str]) -> tuple[str, ...]:

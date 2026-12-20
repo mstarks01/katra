@@ -135,7 +135,8 @@ class GraphFailed(Exception):
 #: stopped the answer at the output token limit; ``content_filter``, the
 #: provider stopped it at its content filter; ``empty_answer``, the node wrote
 #: nothing; ``invalid_answer``, the answer failed its schema after the last
-#: re-ask.
+#: re-ask; ``unmatched_rows``, the rows of the diagram batches of ``extract``
+#: do not answer each part once, or give no model of the diagrams.
 AnswerFailureKind = Literal[
     "truncated", "content_filter", "empty_answer", "invalid_answer", "unmatched_rows"
 ]

@@ -1283,7 +1283,9 @@ class RowsAnswerError(RuntimeError):
     part, a part has no row, or the rows do not build a model.
 
     The answers hold text, so this is not a :class:`SilentNodeError`. The
-    message holds no text of a model, and the graph names the node.
+    message names the refs of the rows at fault, each of at most 20
+    characters, and the log alone holds it; the job stores the kind
+    ``unmatched_rows``. The graph names the node.
     """
 
     def __init__(self, cause: Exception) -> None:
@@ -2185,6 +2187,7 @@ def _resolve_assertions(state: SessionState, model: SystemModel) -> AssertionRec
         (name, FactAnswer.model_validate(fact, context=STORED))
         for name, fact in state.get(STATE_CONTROL_LINES) or []
     ]
+    plan: PlanState | None = state.get(STATE_EXTRACT_PLAN)
     if held is not None or links or facts:
         # The submitter's answers settle what they answer, so they are written
         # over whatever the node proposed and gated with the rest. A held
@@ -2204,9 +2207,7 @@ def _resolve_assertions(state: SessionState, model: SystemModel) -> AssertionRec
                 *unplaced,
             ],
             quarantined=record.quarantined,
-            sections=plan_sections(
-                (state.get(STATE_EXTRACT_PLAN) or {}).get("texts", ())
-            ),
+            sections=plan_sections(() if plan is None else plan["texts"]),
         )
     state.put(STATE_ASSERTION_CATALOG, record.model_dump(mode="json"))
     return record
@@ -3659,7 +3660,7 @@ def assert_callback(template: str) -> Callable[..., Any]:
 
     async def callback(callback_context: Any, llm_request: Any) -> LlmResponse | None:
         state = callback_context.state
-        plan = state.get(STATE_EXTRACT_PLAN)
+        plan: PlanState | None = state.get(STATE_EXTRACT_PLAN)
         named = state.get(STATE_SECTION_ELEMENTS)
         calls = sections.assert_section_calls(plan)
         if named is None or not calls:

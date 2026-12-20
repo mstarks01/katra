@@ -4,7 +4,6 @@ from typing import ClassVar, get_args
 
 import pytest
 
-from katra.assertions import _ELEMENT_TYPES
 from katra.diagrams import Arrow
 from katra.early_questions import element_type
 from katra.evidence import _element_gloss
@@ -14,11 +13,13 @@ from katra.model_size import MAX_ELEMENTS
 from katra.readings import Direction, ElementType
 from katra.sources import ANSWERS_LABEL
 from katra.system_model import (
+    ELEMENT_CLASSES,
     UNKNOWN,
     Citation,
     ExcerptRepair,
     SystemModel,
     control_from_text,
+    element_prefix,
     make_flow_id,
 )
 from katra.validation import (
@@ -758,7 +759,7 @@ class TestTheElementTypeHasOneRule:
         prefix_disagrees = {
             element.id
             for element in model.elements()
-            if _ELEMENT_TYPES[element.id.partition(":")[0]] is not type(element)
+            if ELEMENT_CLASSES[element_prefix(element.id)] is not type(element)
         }
         refused = {i.element_id for i in issues if i.code == "empty-slug"}
         assert prefix_disagrees == refused == {"entity:ghost", "process:ghost"}

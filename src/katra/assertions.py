@@ -120,7 +120,6 @@ from katra.system_model import (
     DataClassification,
     DataFlow,
     ElementControl,
-    ElementPrefix,
     SystemModel,
     TrustBoundary,
     ZonedElement,
@@ -474,16 +473,13 @@ SUBJECT_PREFIXES: Mapping[SubjectType, frozenset[str]] = MappingProxyType(
     }
 )
 
-#: Which element class each ID prefix names.
-_ELEMENT_TYPES: Mapping[ElementPrefix, type[BaseModel]] = ELEMENT_CLASSES
-
 #: The subject types whose ID is an **Element ID**, and whose subject the model
 #: must therefore hold. Derived rather than listed again: a type is graph-bound
 #: exactly when its prefixes are the schema's.
 GRAPH_BOUND: frozenset[SubjectType] = frozenset(
     subject_type
     for subject_type, prefixes in SUBJECT_PREFIXES.items()
-    if prefixes <= frozenset(_ELEMENT_TYPES)
+    if prefixes <= frozenset(ELEMENT_CLASSES)
 )
 
 
@@ -4642,7 +4638,7 @@ def _attributes_of(element_id: str) -> frozenset[str]:
     moves this with it.
     """
     prefix = element_prefix(element_id)
-    return frozenset(_ELEMENT_TYPES[prefix].model_fields) if prefix else frozenset()
+    return frozenset(ELEMENT_CLASSES[prefix].model_fields) if prefix else frozenset()
 
 
 def _projected(

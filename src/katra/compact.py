@@ -105,9 +105,14 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from katra.diagrams import DiagramReading
 from katra.system_model import (
+    ASSUMPTION_MAX_CHARS,
+    ATTRIBUTE_VALUE_MAX_CHARS,
     DATA_CLASSIFICATION_FIELD,
+    DATA_DESCRIPTION_MAX_CHARS,
+    DESCRIPTION_MAX_CHARS,
     ELEMENT_GROUPS,
     ENDPOINT_PREFIXES,
+    NAME_MAX_CHARS,
     UNKNOWN,
     BoundaryKind,
     DataFlow,
@@ -261,13 +266,13 @@ class _CompactElement(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     ref: str = _ref_field()
-    name: str = Field(min_length=1, max_length=200)
-    description: str = Field(default="", max_length=2000)
+    name: str = Field(min_length=1, max_length=NAME_MAX_CHARS)
+    description: str = Field(default="", max_length=DESCRIPTION_MAX_CHARS)
     assets: list[str] = assets_field()
     source_excerpt: str = quote_field("source_excerpt")
     source_label: str = quote_field("source_label")
     source_speaker: str = quote_field("source_speaker")
-    notes: str = Field(default="", max_length=2000)
+    notes: str = Field(default="", max_length=DESCRIPTION_MAX_CHARS)
 
 
 class CompactExternalEntity(_CompactElement):
@@ -280,7 +285,7 @@ class CompactExternalEntity(_CompactElement):
 class CompactProcess(_CompactElement):
     """A :class:`~katra.system_model.Process` on the wire."""
 
-    technology: str = Field(max_length=200)
+    technology: str = Field(max_length=ATTRIBUTE_VALUE_MAX_CHARS)
     trust_zone: str = _ref_field(ZONE_REF)
     exposure: Exposure
     interface_kind: InterfaceKind
@@ -289,7 +294,7 @@ class CompactProcess(_CompactElement):
 class CompactDataStore(_CompactElement):
     """A :class:`~katra.system_model.DataStore` on the wire."""
 
-    technology: str = Field(max_length=200)
+    technology: str = Field(max_length=ATTRIBUTE_VALUE_MAX_CHARS)
     trust_zone: str = _ref_field(ZONE_REF)
     data_classification: str = DATA_CLASSIFICATION_FIELD
     encryption_at_rest: ElementControl
@@ -303,9 +308,9 @@ class CompactDataFlow(_CompactElement):
 
     source: str = _ref_field()
     destination: str = _ref_field()
-    protocol: str = Field(max_length=200)
+    protocol: str = Field(max_length=ATTRIBUTE_VALUE_MAX_CHARS)
     authentication: ElementControl
-    data_description: str = Field(max_length=1000)
+    data_description: str = Field(max_length=DATA_DESCRIPTION_MAX_CHARS)
     encryption_in_transit: ElementControl
     operations: Operations
 
@@ -333,7 +338,7 @@ class CompactAssumption(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    assumption: str = Field(min_length=1, max_length=1000)
+    assumption: str = Field(min_length=1, max_length=ASSUMPTION_MAX_CHARS)
     element: str = _ref_field()
     # The closed set, as the full model states it: one rule, and the compact
     # transport is not where it gets a second answer. Worth its tokens because
@@ -343,7 +348,7 @@ class CompactAssumption(BaseModel):
         max_length=100,
         json_schema_extra={"enum": list(assumption_attribute_names())},
     )
-    basis: str = Field(min_length=1, max_length=1000)
+    basis: str = Field(min_length=1, max_length=ASSUMPTION_MAX_CHARS)
 
 
 class CompactSystemModel(BaseModel):

@@ -265,6 +265,9 @@ from katra.vendors import ServedTrust, vendor_for_route
 # a catalog issue can count its ``rows`` and name the identities it ``cut``,
 # each left out where it is not set, and an assertion issue can be
 # ``call-over-cap``, ``superseded-by-speaker`` or ``catalog-cut`` (ADR 0174).
+# A failed job can carry the kind ``unmatched_rows``,
+# ``section_answers_invalid`` or ``join_answer_invalid``, and
+# ``merge_answer_invalid`` names the answer of one section alone.
 # A stored 4.6 job record gets 409 ``UnreadableSchema``.
 SCHEMA_VERSION = "4.7"
 

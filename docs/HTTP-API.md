@@ -204,10 +204,12 @@ flowchart LR
   input limit of the model of `extract` (`join_input_limit`). The three
   merge failures have no `place`: the answer of one section gave no model,
   also after its re-ask (`merge_answer_invalid`); more section answers failed
-  than the re-asks of one job, or the section answers merged into no model
+  than the re-asks of one job, the section answers merged into no model, or
+  the merge named another count of units than the calls of `assert`
   (`section_answers_invalid`); or the answer of the join call gave no model
   (`join_answer_invalid`). An `unmatched_rows` failure names the `place` of
-  `extract`: the rows of its diagram batches do not answer each part once.
+  `extract`: the rows of its diagram batches do not answer each part once,
+  or give no model of the diagrams.
   A job that
   is `running` when the service stops also fails, at the next startup, with
   the message "the service restarted during the analysis; submit the job

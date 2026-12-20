@@ -28,7 +28,7 @@ and no traceback. The `/v1` poll response holds the same facts in its
 | `content_filter` | The vendor stopped the answer of a node at its content filter. |
 | `empty_answer` | A node got an answer with no text and a normal stop, so it wrote nothing. |
 | `invalid_answer` | The answer of a node did not fit its schema, also after its one re-ask. |
-| `unmatched_rows` | The rows of the diagram batches of `extract` did not answer each part of the diagrams once. |
+| `unmatched_rows` | The rows of the diagram batches of `extract` did not answer each part of the diagrams once, or did not give a model of them. |
 | `deadline` | The run took longer than the job deadline. |
 | `critic_unreconciled` | The critic of a framework did not rule on each draft, also after its one re-ask. |
 | `critic_batch_limit` | A framework drafted more findings than its critic reviews in one job. |
@@ -36,7 +36,7 @@ and no traceback. The `/v1` poll response holds the same facts in its
 | `join_flow_limit` | The sections of a long text named more data flows than one join call reads. |
 | `join_input_limit` | The input of the join call is above the input limit of the model of `extract`. |
 | `merge_answer_invalid` | The answer of one section of `extract` gave no model, also after its re-ask. |
-| `section_answers_invalid` | More section answers of `extract` failed than the re-asks of one job, or the section answers merged into no model. |
+| `section_answers_invalid` | More section answers of `extract` failed than the re-asks of one job, the section answers merged into no model, or the merge named another count of units than the calls of `assert`. |
 | `join_answer_invalid` | The answer of the join call of `extract` gave no model. |
 
 A job that failed for another reason shows a general line. The server log

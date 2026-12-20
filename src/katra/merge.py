@@ -81,6 +81,7 @@ from katra.system_model import (
     StrippedStub,
     SystemModel,
     TrustBoundary,
+    ZonedElement,
     derive_element_id,
     element_prefix,
     follow_by_slug,
@@ -120,7 +121,7 @@ _ROSTER_CLASSES: Mapping[ElementPrefix, type[Element]] = {
 }
 
 #: The classes of a stub: an element a flow can run to.
-_STUB_CLASSES = (ExternalEntity, Process, DataStore)
+_STUB_CLASSES: tuple[type[ZonedElement], ...] = get_args(ZonedElement)
 
 #: The fields that name an element and say where it came from, which the
 #: table of the merge reads by their own rules.
@@ -663,10 +664,11 @@ def assemble(units: Sequence[Unit], readings: Mapping[str, DiagramReading]) -> A
             members.append(_Member(number, label, element, speaker))
     assumptions = [a for unit in units for a in unit.model.assumptions]
     cited = {member.element.id for member in members}
-    targets = stub_targets(cited)
+    targets = stub_targets(sorted(cited))
     rewrites: dict[str, str] = {}
     for stub_id in list(stubs):
-        followed = follow_by_slug(stub_id, cited, targets, ENDPOINT_PREFIXES)
+        candidates = targets.get(stub_id.partition(":")[2], [])
+        followed = follow_by_slug(stub_id, cited, candidates, ENDPOINT_PREFIXES)
         if followed in cited:
             if followed != stub_id:
                 rewrites[stub_id] = followed
@@ -734,10 +736,7 @@ def _conflicts(roster: Mapping[str, list[_Member]]) -> list[_Conflict]:
     unit that holds the slug in two types holds two elements, as the one
     call of a job of one call does."""
     conflicts = []
-    by_slug: dict[str, list[str]] = defaultdict(list)
-    for element_id in stub_targets(roster):
-        by_slug[element_id.partition(":")[2]].append(element_id)
-    for element_ids in by_slug.values():
+    for element_ids in stub_targets(roster).values():
         if len(element_ids) < 2:
             continue
         types_of_unit: dict[int, set[str]] = defaultdict(set)

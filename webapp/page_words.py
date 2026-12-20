@@ -160,6 +160,12 @@ def change_line(change: FindingChange) -> str:
     )
 
 
+#: The words of a failed job that stores no failure, on each page that shows
+#: it: the stream of the job and its status payload.
+FAILED_WORDS = (
+    "The analysis failed. Open an earlier paused run to retry, or start a new analysis."
+)
+
 #: What a failed job's page says about each kind of failure: what failed,
 #: where, and the next step. ``{brand}`` is the deployment's display name.
 #: Each kind of a failed model call or answer also takes ``{during}``, the
@@ -168,12 +174,6 @@ def change_line(change: FindingChange) -> str:
 #: " at the location " or nothing. ``critic_unreconciled`` and
 #: ``critic_batch_limit`` also take ``{framework}``, the framework's display
 #: name, and ``critic_batch_limit`` takes ``{draft_count}``.
-#: The words of a failed job that stores no failure, on each page that shows
-#: it: the stream of the job and its status payload.
-FAILED_WORDS = (
-    "The analysis failed. Open an earlier paused run to retry, or start a new analysis."
-)
-
 FAILURE_WORDS: Mapping[JobFailureKind, str] = MappingProxyType(
     {
         FailureKind.NETWORK: (

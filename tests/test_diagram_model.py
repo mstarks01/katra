@@ -413,15 +413,17 @@ def test_a_batch_with_an_empty_answer_fails_the_job():
     )
 
 
+@pytest.mark.parametrize("step", ["checked_rows", "build_model"])
 def test_rows_that_do_not_answer_each_part_fail_the_job_as_unmatched_rows(
-    monkeypatch,
+    monkeypatch, step
 ):
-    """A row fault is an answer with text, so it is no ``SilentNodeError``."""
+    """A row fault is an answer with text, so it is no ``SilentNodeError``:
+    rows that miss a part of a batch, and rows that build no model."""
 
-    def unmatched(batch, answer):
+    def unmatched(*args):
         raise DiagramAnswerError("no row for ['n1']")
 
-    monkeypatch.setattr(diagram_model, "checked_rows", unmatched)
+    monkeypatch.setattr(diagram_model, step, unmatched)
 
     with pytest.raises(GraphFailed) as caught:
         _drive(LARGE)

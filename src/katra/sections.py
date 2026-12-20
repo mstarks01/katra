@@ -292,9 +292,8 @@ def section_voices(
     read once, or ``None`` for a section of a Source that ``texts`` does not
     hold.
 
-    **The one builder of a section's voice.** The merge reads it for the
-    speaker of a member, and the resolver for the span of a row of a section
-    call.
+    The merge reads it for the speaker of a member, and the resolver for
+    the span of a row of a section call.
     """
     turns = {
         section.label: Turns.of(texts[section.label])
