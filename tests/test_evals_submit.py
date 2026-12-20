@@ -245,7 +245,7 @@ class TestTheVoteChecks:
         assert "nothing to submit" in check.problems[0]
 
     def test_a_self_raised_standing_is_refused(self, repo):
-        """#320's one dangerous edit, failed at the contributor's machine."""
+        """A vote that raises its own standing fails at the contributor's machine."""
         prepare_vote(
             repo,
             roster=ROSTER_BASE + '\n[voters.ada]\nstanding = "maintainer"\n',

@@ -7,9 +7,12 @@ test of ``tests/test_browser.py`` that opens the page, and on no other test.
 A test opens the page when a string in it holds the path ``/settings``. The
 string can sit in the test, its decorators, or a module-level function,
 fixture or constant that the test names, at any depth. A path under
-``/settings/`` is another route, so it does not count. The lint does not see a
-redirect: a test that reaches the page from ``/`` counts only when it names
-the path, for example in an assert on the URL.
+``/settings/`` is another route, and a docstring is no open, so neither
+counts.
+
+The lint does not see three shapes: a redirect from ``/``, a click on a link
+to the page, and a helper from another module. A test of one of those shapes
+counts only when it names the path, for example in an assert on the URL.
 """
 
 from __future__ import annotations
@@ -31,11 +34,23 @@ BROWSER_TESTS = REPO_ROOT / "tests" / "test_browser.py"
 _PATH = re.compile(r"(?<![\w/])/settings(?![\w/-])")
 
 
+def _docstrings(node: ast.AST) -> set[ast.AST]:
+    return {
+        each.body[0].value
+        for each in ast.walk(node)
+        if isinstance(each, ast.FunctionDef | ast.AsyncFunctionDef)
+        and ast.get_docstring(each) is not None
+        and isinstance(each.body[0], ast.Expr)
+    }
+
+
 def _holds_the_path(node: ast.AST) -> bool:
+    docstrings = _docstrings(node)
     return any(
         isinstance(each, ast.Constant)
         and isinstance(each.value, str)
         and _PATH.search(each.value)
+        and each not in docstrings
         for each in ast.walk(node)
     )
 
@@ -102,7 +117,7 @@ def test_the_marker_sits_on_each_test_that_opens_the_settings_page():
 
 
 def test_the_vendor_card_test_opens_the_settings_page():
-    """The positive check: the lint reads the test that #2812 left out."""
+    """The positive check: the lint reads the vendor-card test of the page."""
     assert (
         "test_a_vendor_card_shows_only_while_a_tier_or_an_override_uses_its_vendor"
         in opens_the_settings_page(parse(BROWSER_TESTS))
@@ -150,6 +165,10 @@ def test_a_sub_route(page):
 
 def test_a_longer_name(page):
     page.goto("/settingsx")
+
+def test_a_docstring(page):
+    '''Leaves /settings alone.'''
+    page.goto("/files")
 """
     assert opens_the_settings_page(ast.parse(source)) == {
         "test_a_literal",
