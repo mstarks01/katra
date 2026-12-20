@@ -42,6 +42,8 @@ jobs:
       - run: |
           npm ci --ignore-scripts --prefix diagram_reader
           npm run build --prefix diagram_reader
+      - run: sudo apt-get install -y -qq strace >/dev/null 2>&1 || true
+      - run: KATRA_OFFLINE=1 uv run python ci-probe/diag.py
       - run: KATRA_OFFLINE=1 uv run python ci-probe/measure.py
       - run: KATRA_OFFLINE=1 uv run pytest -p no:cacheprovider -q -rs tests/test_reader_sandbox.py tests/test_diagrams.py
         if: always()
