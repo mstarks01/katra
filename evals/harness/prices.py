@@ -386,8 +386,8 @@ def _premium(entry: dict[str, Any]) -> float | None:
     - A finite number of 1 or more: that number.
     - Any other value, such as a string, a bool, NaN, an infinity, an int
       too large for a float or a number below 1: ``None``, and the route is
-      unpriced. A factor below 1 would
-      price a call below the stated rate.
+      unpriced. A factor below 1 would price a call below the stated
+      rate.
     """
     multiplier = entry.get("regional_endpoint_uplift_multiplier")
     if multiplier is None:

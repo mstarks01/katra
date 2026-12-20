@@ -400,11 +400,13 @@ def _recorded_prices(manifest: dict[str, Any]) -> dict[str, UnitPrices]:
 
 
 def _price_drift(manifest: dict[str, Any]) -> tuple[str, ...]:
-    """Where the price map now disagrees with what this Baseline recorded.
+    """Where today's price differs from what this Baseline recorded, and why.
 
-    #331's whole alarm, and deliberately the only one: the repo pins litellm
-    exactly, so the map moves when somebody bumps the pin and then every
-    older Baseline drifts at once. A CI check would fail honest history the
+    Two causes give a difference. A recorded location that is not this run's
+    location changes the rate of a model that the location prices, and the
+    line names both locations. Otherwise the price map moved: the repo pins
+    litellm exactly, so the map moves when somebody bumps the pin and then
+    every older Baseline drifts at once. A CI check would fail honest history the
     day after a bump, so the drift is disclosed at the one moment it matters
     — to the person about to accept a number calibrated from that Baseline.
 
