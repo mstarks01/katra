@@ -14,8 +14,8 @@ from typing import get_args
 import pytest
 from fastapi.testclient import TestClient
 
-from katra.brand import LOGO_ROW
 from katra import sandbox
+from katra.brand import LOGO_ROW
 from katra.certification import CertifyResult
 from katra.claims import FRAMEWORK_NAMES
 from katra.deployment import (
@@ -676,14 +676,18 @@ def test_the_page_places_each_resilience_field_and_each_menu_anchor():
     [
         (
             sandbox.Landlock("on", 8),
-            "The diagram reader runs under the seccomp filter, the Node"
-            " permission model and Landlock (ABI 8).",
+            (
+                "The diagram reader runs under the seccomp filter, the Node"
+                " permission model and Landlock (ABI 8)."
+            ),
         ),
         (
             sandbox.Landlock("off", errno.EOPNOTSUPP),
-            "The diagram reader runs under the seccomp filter and the Node"
-            " permission model. Landlock is not available: the kernel of this"
-            " host has Landlock, but does not turn it on at boot.",
+            (
+                "The diagram reader runs under the seccomp filter and the Node"
+                " permission model. Landlock is not available: the kernel of"
+                " this host has Landlock, but does not turn it on at boot."
+            ),
         ),
     ],
 )

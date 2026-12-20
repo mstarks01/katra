@@ -5,7 +5,8 @@
 - **Effort**: [#2584](https://github.com/mstarks01/katra/issues/2584), item 1 of
   [#2549](https://github.com/mstarks01/katra/issues/2549);
   [#2614](https://github.com/mstarks01/katra/issues/2614) for the output limit
-  and the calls that act on another process
+  and the calls that act on another process;
+  [#2599](https://github.com/mstarks01/katra/issues/2599) for Landlock
 - **Relates to**: [ADR 0121](0121-mermaid-s-own-parsers-read-a-diagram-s-structure.md),
   whose reader this limits;
   [ADR 0160](0160-the-diagram-reader-ships-as-one-bundle.md), whose bundle is
@@ -70,9 +71,18 @@ gave the same output, byte for byte, as the reader with no sandbox.
 | Node permission model: `--experimental-permission --allow-fs-read=<dist>/` | each file outside `dist/` refused at the JavaScript API (tested); native code can go around it (read: the Node documentation says it "does not protect against malicious code") | all (tested) | child processes, workers, addons, WASI and the inspector refused (tested); signals the service (tested) | 417 ms (tested) | yes (tested) | yes: no kernel feature (read) |
 | seccomp launcher: no `socket`, `socketpair`, `fork`, `vfork`, `clone` without `CLONE_THREAD`, `io_uring`, `ptrace`, `process_vm_*`, namespace or mount call; `kill` only to itself | each file of the user (tested) | none: `socket` fails (tested) | none started; no signal to the service (tested) | 418 ms with a C launcher, 428 ms with a Python launcher (tested) | yes (tested under `dockerish`) | yes: needs only `no_new_privs` and the `seccomp` call, which `RuntimeDefault` and `Unconfined` allow (read) |
 | **The permission model and the seccomp launcher** | as the permission model (tested) | none (tested) | none (tested) | 418 ms (C) or 428 ms (Python) (tested) | yes (tested) | yes (read) |
-| Landlock in the launcher | a kernel-checked allow list (read) | TCP connect and bind refused from Landlock ABI 4, Linux 6.7 (read) | as the seccomp launcher | not measured | not tested: this kernel does not load Landlock (`landlock_create_ruleset` gives `EOPNOTSUPP`); the host kernel decides | the host kernel decides (read) |
+| Landlock in the launcher | the bundle, Node and the system files of `SYSTEM_READS`; a native read of `secret.key` gives `EACCES` (tested on the CI runner) | TCP connect and bind refused from Landlock ABI 4, Linux 6.7 (read) | as the seccomp launcher; from ABI 6, no signal out of the sandbox (read) | 384 ms against 382 ms with no rule set (tested on the CI runner) | yes: Docker 29.4.2 under its default profile gives ABI 8 in the container (tested on the CI runner); the default profile of Docker allows the three `landlock_*` calls (read) | yes where the node's kernel has Landlock: the `RuntimeDefault` profiles of containerd and of containers/common allow the three calls (read) |
 | A separate container with no network and no volume | none of the service (read) | none with `network_mode: none` (read) | only its own (read) | not measured | yes, as its own service | a sidecar shares the pod's network, so it needs its own pod, a NetworkPolicy and a CNI that enforces it (read) |
 | Its own user in the container | the files of that user | all | as now | — | **no**: a user change needs `CAP_SETUID` or a setuid helper, and `cap_drop: [ALL]` and `no-new-privileges` refuse both (read) | no (read) |
+
+The Landlock row came from tests of 2026-12-20 on the GitHub Actions runner
+`ubuntu-26.04` (image 20261207.648): Linux 7.0.0-1024-azure, with `landlock`
+in `/sys/kernel/security/lsm`, gives Landlock ABI 8. This machine does not
+turn Landlock on, so the test of a native read skips here with the reason
+"the version query gives off: Operation not supported", and the test passes
+on the runner. Node 22.23.5 stops
+at its start under a rule set that refuses `/etc/ssl/openssl.cnf`: its
+OpenSSL ignores a missing file, but not `EACCES` (tested on the runner).
 
 Two more facts came from the tests:
 
@@ -186,9 +196,40 @@ permission model, and the service is not dumpable.**
   service is the web app of the image. The smoke command and the eval
   harness also read diagrams, but they are maintainer tools that run from a
   checkout, and they stay dumpable.
+- **Landlock is a third limit where the kernel has it** (#2599). Before the
+  filter, the launcher asks the kernel for its Landlock ABI with
+  `landlock_create_ruleset` and the version flag. `katra.sandbox.landlock`
+  is the one reader of the answer:
+
+  | Answer | State | What the launcher does |
+  |---|---|---|
+  | an ABI version, 1 or more | `on` | puts on the rule set |
+  | `EOPNOTSUPP`: the kernel holds Landlock and does not turn it on at boot | `off` | runs Node under the two other limits |
+  | `ENOSYS`: the kernel has no such call | `absent` | runs Node under the two other limits |
+  | `EPERM`: a seccomp profile of the container refuses the call | `refused` | runs Node under the two other limits |
+  | each other answer | `unknown` | exits with code 125 |
+
+  The rule set lets the reader read the real path of the bundle's directory,
+  read and run Node, and read and run the system files of `SYSTEM_READS`:
+  `/usr`, `/lib`, `/lib64`, `/etc/ld.so.cache` and `/etc/ssl`. The loader and
+  the shared libraries of Node are there, and Node's OpenSSL reads its
+  configuration in `/etc/ssl`. No file of the service user is there. The
+  rule set handles the rights of the row of `LANDLOCK_RIGHTS` for the ABI:
+  each file right from ABI 1, TCP bind and connect from ABI 4, and the
+  signal and abstract socket scopes from ABI 6. A newer ABI gets the row of
+  ABI 6. No rule lets a write, a TCP port or a signal through. The image
+  decoder gets no rule set, because its filter refuses each `open`.
+- **The administrator sees the limits in force** (rulings of 2026-12-20 on
+  #2599). `katra.diagrams.reader_limits` reads the answer of the kernel and
+  writes one line. The web app logs the line at its start, and the Diagram
+  reader section of the Settings page shows it. Only an administrator opens
+  the Settings page.
 - **A launcher fault is an install fault.** Where the launcher cannot put on
   the filter, it exits with code 125 and runs no command, and the read raises
-  `DiagramReaderMissing`. The read never runs Node with no filter.
+  `DiagramReaderMissing`. The same is true where the kernel gives a Landlock
+  ABI and the rule set does not go on, and where the answer is `unknown`. The
+  read never runs Node with no filter, and never runs Node with no rule set
+  on a kernel that gives an ABI.
 - **One filter table for each parser.** The row of a parser in
   `CONFINEMENTS` gives the mode of its filter and its table. A `deny` table
   holds the system calls that the filter refuses, and the rules for `clone`,
@@ -219,10 +260,18 @@ that refuses the `seccomp` call.
 - A fault in jsdom or Mermaid that runs JavaScript cannot read a file outside
   `dist/`, write a file, open a socket, start a process or signal the service.
 - A fault that runs native code, for example through a V8 fault, goes around
-  the permission model. It can read each file of the service user, and its
-  output can carry the file to the report. The seccomp filter still stops
-  the network, each new process, each call that acts on the service and each
-  file write.
+  the permission model. Where the kernel has Landlock, the kernel still
+  refuses each read outside the bundle, Node and the system files. Where the
+  kernel has no Landlock, the fault can read each file of the service user,
+  and its output can carry the file to the report. The seccomp filter still
+  stops the network, each new process, each call that acts on the service
+  and each file write.
+- The rule set adds about 2 ms to each read: on the CI runner, the median
+  of 48 reads (the 24 diagrams of the table, two rounds) is 384 ms with the
+  rule set against 382 ms with no rule set, and each reading is the same.
+  Under the rule set, Node gets `EACCES` from `/proc/meminfo`,
+  `/proc/self/maps`, `/proc/self/cgroup`, `/proc/version_signature`,
+  `/dev/null` and `/`, and it reads each diagram (tested).
 - Each read takes about 15 ms more, for the start of the Python launcher:
   the median of 72 reads with Node 22.23.5 is 431 ms against 416 ms.
 - The filter is tied to x86_64. An arm64 image needs its own table of
@@ -255,8 +304,9 @@ kernel enforces stops that read:
 
 - bubblewrap does it, at about 9 ms for each read, but the default seccomp profile
   of Docker refuses it, and to allow it weakens the whole container.
-- Landlock does it with no namespace, but this machine's kernel does not load
-  it, and the host of each deployment decides.
+- Landlock does it with no namespace, but the host of each deployment
+  decides whether the kernel has it. So the decision adds it where the
+  kernel has it, and the administrator sees where it does not.
 - A separate container does it on each runtime, but it adds a service, a
   socket protocol, and in Kubernetes a pod and a NetworkPolicy.
 
@@ -273,9 +323,13 @@ from the job workers (#2549), which changes the deployment anyway.
   network, and the service stays open to a signal.
 - **The seccomp launcher alone.** Rejected: the reader can still read each
   file of the user, and the output carries it out.
-- **Landlock.** Deferred: not testable here, and absent on some hosts. A
-  later change can add it to the launcher as a third layer where the kernel
-  has it (#2599).
+- **Landlock on each host, with a refusal of each read where the kernel has
+  none.** Rejected (ruling of 2026-12-20 on #2599): the reader works without
+  Landlock, and the Settings page and the start log name the limits in
+  force.
+- **Landlock rules for `dist/` and Node alone.** Rejected: Node cannot start
+  without its loader and its shared libraries, and its OpenSSL stops where
+  `/etc/ssl/openssl.cnf` gives `EACCES` (tested).
 - **A separate container.** Deferred to the item-4 split, for the cost above.
 - **Its own user.** Rejected: the #2581 settings refuse the change of user.
 - **A C launcher.** Rejected for now: it saves 10 ms for each read, but the

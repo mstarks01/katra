@@ -22,32 +22,6 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  probe:
-    name: PROBE landlock reader
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: astral-sh/setup-uv@11f9893b081a58869d3b5fccaea48c9e9e46f990 # v8.3.2
-        with:
-          python-version: "3.12"
-          enable-cache: true
-      - run: uv sync --locked
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: diagram_reader/.node-version
-      - run: |
-          npm ci --ignore-scripts --prefix diagram_reader
-          npm run build --prefix diagram_reader
-      - run: sudo apt-get install -y -qq strace >/dev/null 2>&1 || true
-      - run: KATRA_OFFLINE=1 uv run python ci-probe/diag.py
-      - run: KATRA_OFFLINE=1 uv run python ci-probe/measure.py
-      - run: KATRA_OFFLINE=1 uv run pytest -p no:cacheprovider -q -rs tests/test_reader_sandbox.py tests/test_diagrams.py
-        if: always()
-
   # A push to main whose tree a pull request head already passed skips the
   # jobs below (.github/workflows/tree-tested.yml). A pull request always
   # runs them.
@@ -79,22 +53,6 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: PROBE landlock
-        run: |
-          python3 - <<'PY'
-          import ctypes, os, platform
-          libc = ctypes.CDLL(None, use_errno=True)
-          libc.syscall.restype = ctypes.c_long
-          r = libc.syscall(ctypes.c_long(444), None, ctypes.c_size_t(0), ctypes.c_uint32(1))
-          err = ctypes.get_errno()
-          print("kernel", platform.release())
-          print("landlock_create_ruleset version query:", r, "" if r >= 0 else f"errno {err} {os.strerror(err)}")
-          try:
-              print("lsm", open("/sys/kernel/security/lsm").read())
-          except OSError as e:
-              print("lsm unreadable", e)
-          PY
-
       - name: Set up uv and Python
         uses: astral-sh/setup-uv@11f9893b081a58869d3b5fccaea48c9e9e46f990 # v8.3.2
         with:
@@ -106,6 +64,12 @@ jobs:
       # because mypy reads the browser tests' imports.
       - name: Install dependencies
         run: uv sync --locked --group browser
+
+      # The kernel of the runner decides whether the diagram reader runs
+      # under Landlock (ADR 0165). The step prints the limits in force, with
+      # the Landlock ABI of the runner.
+      - name: Report the limits of the diagram reader
+        run: uv run python -c 'from katra.diagrams import reader_limits; print(reader_limits())'
 
       # Ruff's rule selection is its default set, held stable by the exact pin
       # in the uv.lock installed above — see the note in pyproject.toml.
