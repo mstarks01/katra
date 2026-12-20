@@ -201,7 +201,7 @@ closed section. A name that an agent writes, such as an element ID, an
 attribute or an asset tag, shows as words. The name itself shows when you hover
 over the words. An element shows as a tag in its own colour, with an outline
 in a darker shade of it; each element of the model has a colour of its own,
-the same in every view. A trust zone shows as a grey tag, and a flow as its
+the same in every view. A trust boundary shows as a grey tag, and a data flow as its
 two endpoint tags with an arrow between them. A question about an element and
 the Controls section show the element as the same tag.
 
@@ -226,15 +226,17 @@ versions that ran, and **Pipeline** has the served-build provenance and
 fingerprint of every LLM node.
 
 **The system model diagram**, above the DFD tables, draws the model: a dashed
-column for each trust zone, the elements inside the zone the model states, and
-an arrow for each flow. The elements go down the page in the order the flows
-reach them, so a flow inside a zone runs down its column and a flow between
-zones runs across. A coloured arrow crosses a trust boundary. A dotted arrow
-may cross one, because a zone is not stated. Each flow's name sits on its
-arrow. An element whose zone the model does not state is drawn outside every
-zone, in the last column, named **No trust boundary stated**, and an element
-whose zone the service inferred says "zone assumed". Each element's box takes
-the colour of its tag. Hover over an element or a flow to see its whole name.
+column for each trust boundary, the elements inside the trust boundary the
+model states, and an arrow for each data flow. The elements go down the page in
+the order the data flows reach them, so a data flow inside a trust boundary
+runs down its column and a data flow between trust boundaries runs across. A
+coloured arrow crosses a trust boundary. A dotted arrow may cross one, because
+a trust boundary is not stated. Each data flow's name sits on its arrow. An
+element whose trust boundary the model does not state is drawn outside every
+trust boundary, in the last column, named **No trust boundary stated**, and an
+element whose trust boundary the service inferred says "trust boundary
+assumed". Each element's box takes
+the colour of its tag. Hover over an element or a data flow to see its whole name.
 A legend under the diagram shows each element shape and each data flow line.
 **Download as Mermaid**, under the legend, saves the same model
 as a Mermaid flowchart (`system-model.mmd`) to paste into a document that

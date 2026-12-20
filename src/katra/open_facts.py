@@ -201,7 +201,7 @@ def _attribute_questions(attribute: str) -> tuple[str, str]:
     name = attribute_words(attribute)
     return (
         f"What is the {name} for {{element}}?",
-        f"What is the {name} for each part?",
+        f"What is the {name} for each element?",
     )
 
 

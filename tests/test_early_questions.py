@@ -390,7 +390,7 @@ class TestTheGroups:
 
     def test_an_attribute_with_no_worded_question_asks_of_each_part(self):
         ref = UnknownRef(element_id=STORE, attribute="trust_zone")
-        assert group_of(ref) == ("trust_zone", "What is the trust zone for each part?")
+        assert group_of(ref) == ("trust_zone", "What is the trust zone for each element?")
 
     def test_each_question_carries_its_group_and_its_element(self):
         (question,) = early_questions(
@@ -766,7 +766,7 @@ class TestAConflictIsAskedFirst:
         assert question.conflict is not None
         assert question.conflict.to_json() == {
             "lead": "Your sources state this differently.",
-            "question": "Which zone does Web App run in?",
+            "question": "Which trust boundary does Web App run in?",
             "values": [
                 {
                     "value": "boundary:internal-network",
@@ -1127,7 +1127,7 @@ class TestAJobWithNoRowsComparesNoSources:
     def test_a_zone_a_reading_places_says_so(self):
         assert self.listed(readings=True)["conflict"] == {
             "lead": None,
-            "question": "Which zone does Web App run in?",
+            "question": "Which trust boundary does Web App run in?",
             "values": [],
             "reading_words": "the confirmed diagram reading",
             "note": (

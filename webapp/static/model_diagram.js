@@ -418,10 +418,10 @@ const modelDiagram = (() => {
       const group = paint(svg("g", { class: `element ${kind}`, "data-element": e.id,
         "data-zone": column.id === null ? "" : column.id }), e.id);
       const isAssumed = assumed.has(e.id);
-      group.append(svg("title", {}, `${e.name} (${nouns[kind]})${isAssumed ? ", zone assumed" : ""}`));
+      group.append(svg("title", {}, `${e.name} (${nouns[kind]})${isAssumed ? ", trust boundary assumed" : ""}`));
       group.append(...shape(kind, x, y, D.nodeW, D.nodeH, 16));
       const words = wrapped(e.name, 17);
-      const all = isAssumed ? [...words, "zone assumed"] : words;
+      const all = isAssumed ? [...words, "trust boundary assumed"] : words;
       const label = svg("text", { x: x + D.nodeW / 2, y: y + D.nodeH / 2 - (all.length - 1) * 7 + 4,
         class: "element-label" });
       all.forEach((line, at) => label.append(svg("tspan", {

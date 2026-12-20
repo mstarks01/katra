@@ -99,9 +99,9 @@ LeftOutReason = Literal["missing-element", "empty-zone", "unticked"]
 MATCH_MEANINGS: Mapping[MatchOutcome, str] = MappingProxyType(
     {
         "application": "it applies with no match",
-        "matched-by-name": "a part of this description has its name",
-        "matched-by-alias": "a part of this description has one of its aliases",
-        "owner-mapped": "you chose the part at the pause",
+        "matched-by-name": "an element of this description has its name",
+        "matched-by-alias": "an element of this description has one of its aliases",
+        "owner-mapped": "you chose the element at the pause",
     }
 )
 
@@ -109,8 +109,8 @@ MATCH_MEANINGS: Mapping[MatchOutcome, str] = MappingProxyType(
 #: the report.
 LEFT_OUT_MEANINGS: Mapping[LeftOutReason, str] = MappingProxyType(
     {
-        "missing-element": "no part of this description has the name or an alias",
-        "empty-zone": "the zone holds no part of this description",
+        "missing-element": "no element of this description has the name or an alias",
+        "empty-zone": "the trust boundary holds no element of this description",
         "unticked": "it is not ticked",
     }
 )
@@ -122,9 +122,9 @@ CoverReason = Literal["stated-zone", "zone-inferred", "no-zone-stated"]
 #: How the pause reads each reason, beside a candidate.
 COVER_MEANINGS: Mapping[CoverReason, str] = MappingProxyType(
     {
-        "stated-zone": "a source places this part in the zone",
+        "stated-zone": "a source places this element in the trust boundary",
         "zone-inferred": "the service inferred this placement",
-        "no-zone-stated": "no source places this part",
+        "no-zone-stated": "no source places this element",
     }
 )
 
@@ -420,7 +420,7 @@ def _stated(
     outside = set(entry.ticked) - {cover.element for cover in candidates}
     if outside:
         raise ValueError(
-            f"“{name}” ticks an element outside the list of its zone: {min(outside)}."
+            f"“{name}” ticks an element outside the list of its trust boundary: {min(outside)}."
         )
     ticked = set(entry.ticked)
     covers = [

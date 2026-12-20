@@ -2657,7 +2657,7 @@ def test_the_shared_modules_load_before_the_page_script_that_draws_the_list():
 def test_the_link_group_heading_is_spelled_once():
     """The heading over the link questions has one spelling, in
     ``question_list.js``, and each page and the export read it there."""
-    heading = "Match each user, team or account to a part of your system"
+    heading = "Match each user, team or account to an element of your system"
     spelled = {
         name: page_javascript(name).count(heading)
         for name in STATIC_SCRIPTS

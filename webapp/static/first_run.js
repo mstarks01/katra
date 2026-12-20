@@ -647,7 +647,7 @@
     if (effect) parts.push(effect);
     // A link question holds no excerpts.
     for (const excerpt of q.excerpts || []) {
-      parts.push(`Your description of this part, for reference: “${excerpt}”`);
+      parts.push(`Your description of this element, for reference: “${excerpt}”`);
     }
     return parts;
   };
@@ -1429,7 +1429,7 @@
     if (kept + waiting + notKept) {
       const parts = [`${counted(kept, "answer is", "answers are")} kept and marked under Your answers`];
       if (notKept) parts.push(`${counted(notKept, "answer is", "answers are")} not kept`);
-      if (waiting) parts.push(`${counted(waiting, "answer waits", "answers wait")} for you to choose a part`);
+      if (waiting) parts.push(`${counted(waiting, "answer waits", "answers wait")} for you to choose an element`);
       const review = document.createElement("p");
       review.className = "carried-review";
       review.textContent = `From the earlier analysis: ${parts.join(", ")}.`;
@@ -1467,7 +1467,7 @@
       );
       if (choices.length) {
         const label = document.createElement("label");
-        label.textContent = "If it is now another part, choose it: ";
+        label.textContent = "If it is now another element, choose it: ";
         const pick = document.createElement("select");
         const option = (text, value) => {
           const one = document.createElement("option");
@@ -1480,7 +1480,7 @@
         label.append(pick);
         const keep = button("Keep these answers", () => {
           if (!pick.value) {
-            refuse(`Choose the part that ${earlier} is now.`);
+            refuse(`Choose the element that ${earlier} is now.`);
             return;
           }
           saveRenames([...renames, { earlier, element: pick.value }]);
@@ -1528,9 +1528,9 @@
     review.className = "detected";
     review.open = true;
     const title = document.createElement("summary");
-    title.textContent = `What your description says (${counted(detected.length, "part", "parts")})`;
+    title.textContent = `What your description says (${counted(detected.length, "element", "elements")})`;
     review.append(title, hint("These facts were read from your description. Where one is wrong, or"
-      + " a part is missing, say so in the box after the questions."));
+      + " an element is missing, say so in the box after the questions."));
     for (const element of detected) {
       const line = document.createElement("p");
       const name = document.createElement("b");
@@ -1557,7 +1557,7 @@
     const fix = document.createElement("details");
     fix.className = "amend";
     const fixTitle = document.createElement("summary");
-    fixTitle.textContent = "Is a part of your system missing, or described wrongly?";
+    fixTitle.textContent = "Is an element of your system missing, or described wrongly?";
     const fixHint = document.createElement("p");
     fixHint.className = "hint";
     fixHint.textContent = "Write what is true. The service reads your description again"

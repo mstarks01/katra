@@ -244,7 +244,7 @@ class TestTheDocument:
         fact = {"key": ["", "encryption_at_rest", "", "", "", ""]}
         held = "AES-256 " + "k" * (CONTROL_VALUE_MAX_CHARS - 8)
         assert ControlDocument.model_validate(document(facts=[fact | {"value": held}]))
-        assert "the most the part holds" in refusal(
+        assert "the most the element holds" in refusal(
             facts=[fact | {"value": held + "k"}]
         )
 

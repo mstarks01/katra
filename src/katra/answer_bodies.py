@@ -102,7 +102,7 @@ class AnswersSubmission(BaseModel):
         parts = len(self.facts) + sum(len(share.covers) for share in self.shares)
         if parts > MAX_FACT_ANSWERS:
             raise ValueError(
-                f"one request answers at most {MAX_FACT_ANSWERS} facts, each part"
+                f"one request answers at most {MAX_FACT_ANSWERS} facts, each element"
                 f" a shared answer covers counted; this one answers {parts}"
             )
         return self

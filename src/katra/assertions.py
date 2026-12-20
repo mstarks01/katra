@@ -880,7 +880,7 @@ REGISTRY: Mapping[PredicateName, Predicate] = MappingProxyType(
             meaning="which zone a sentence about where this component runs"
             " puts it in; its own name, what reaches it and what it talks to"
             " or sits on place it nowhere",
-            question="Which zone does {subject} run in?",
+            question="Which trust boundary does {subject} run in?",
             subjects=frozenset({"component"}),
             value="reference",
             refers_to=frozenset({"zone"}),

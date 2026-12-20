@@ -170,7 +170,7 @@ def test_one_request_counts_each_covered_part_toward_its_bound():
         }
         for side in "ab"
     ]
-    with pytest.raises(BodyRefused, match="each part"):
+    with pytest.raises(BodyRefused, match="each element"):
         read_answers({"shares": shares, "save": True, "revision": 0})
 
 
@@ -240,7 +240,7 @@ def test_a_draft_counts_each_covered_part_toward_the_held_limit():
         )
     )
     assert len(attributes) * MAX_FACT_ANSWERS > MAX_HELD_FACTS
-    with pytest.raises(ValueError, match="each part"):
+    with pytest.raises(ValueError, match="each element"):
         TypeAdapter(HeldSentAnswers).validate_python(draft)
 
 

@@ -243,7 +243,7 @@ FAILURE_WORDS: Mapping[JobFailureKind, str] = MappingProxyType(
             " parts, and submit each part."
         ),
         "join_roster_limit": (
-            "The sections of the description name more parts than {brand}"
+            "The sections of the description name more elements than {brand}"
             " joins in one analysis. Split the system into smaller parts, and"
             " submit each part."
         ),

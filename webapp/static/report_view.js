@@ -14,7 +14,7 @@
   // The button that opens a clamped quote.
   const SHOW_FULL_QUOTE = "Show full quote";
   // The head of a column of the tables of the model.
-  const TRUST_ZONE = "Trust zone";
+  const TRUST_BOUNDARY = "Trust boundary";
   // The lead of the list of the items that use one item.
   const USED_BY = "Used by: ";
   // The heading of the analysis of one framework.
@@ -582,7 +582,7 @@
     body.append(story);
 
     const refs = h("div", { class: "field refs" });
-    refs.append(h("div", { class: "lbl" }, "Affected components and flows"));
+    refs.append(h("div", { class: "lbl" }, "Affected elements"));
     // Put a pipe between two references. A flow is one reference, so its
     // arrow gets no pipe.
     t.affected_element_ids.forEach((r, i) => refs.append(...(i ? [" | "] : []), ref(r)));
@@ -1740,15 +1740,15 @@
   const markedValue = (e, attribute) => withMark(e, attribute, [mark(e[attribute])]);
   const ELEMENT_TABLES = [
     { title: "External entities", rows: R.system_model.external_entities,
-      head: ["Name", TRUST_ZONE, "Kind", "Assets"],
+      head: ["Name", TRUST_BOUNDARY, "Kind", "Assets"],
       cells: e => [named(e), zoneCell(e.trust_zone), cell(mark(e.kind)),
         cell(e.assets.length ? e.assets.join(", ") : "none stated")] },
     { title: "Processes", rows: R.system_model.processes,
-      head: ["Name", TRUST_ZONE, "Technology", "Exposure", "Presents"],
+      head: ["Name", TRUST_BOUNDARY, "Technology", "Exposure", "Presents"],
       cells: e => [named(e), zoneCell(e.trust_zone), cell(...markedValue(e, "technology")),
         cell(mark(e.exposure)), cell(mark(e.interface_kind))] },
     { title: "Data stores", rows: R.system_model.data_stores,
-      head: ["Name", TRUST_ZONE, "Technology", "Classification", "Encrypted at rest"],
+      head: ["Name", TRUST_BOUNDARY, "Technology", "Classification", "Encrypted at rest"],
       cells: e => [named(e), zoneCell(e.trust_zone), cell(...markedValue(e, "technology")),
         cell(mark(e.data_classification)), cell(...markedControl(e, "encryption_at_rest"))] },
     { title: "Data flows", rows: R.system_model.data_flows,
@@ -1785,8 +1785,8 @@
   };
   listed("crossings", "Boundary crossings", R.boundary_crossings, c => [
     ref(c.flow_id), " | ", ref(c.source_zone), " ", arrow(), " ", ref(c.destination_zone),
-    ...(c.decided ? [] : [" — may cross, because a zone is not stated"]),
-    ...c.assumed_endpoints.flatMap(id => [" — assumed zone for ", ref(id)]),
+    ...(c.decided ? [] : [" — may cross, because a trust boundary is not stated"]),
+    ...c.assumed_endpoints.flatMap(id => [" — assumed trust boundary for ", ref(id)]),
   ]);
   listed("assumptions", "Assumptions", R.system_model.assumptions, a => [
     ref(a.element_id), ` | ${a.assumption} — ${a.basis}`,
@@ -1906,7 +1906,7 @@
       if (q.answer) {
         item.append(h("div", { class: "meta" }, `Answer: ${kind === "link" ? linkAnswerText(q.answer) : answerText(q.answer)}`));
         const share = kind === "fact" && !q.corrected && shareOfKey.get(questionKey(q.key));
-        if (share) item.append(h("div", { class: "meta" }, `One shared answer for ${counted(coveredCount([share]), "part", "parts")}`));
+        if (share) item.append(h("div", { class: "meta" }, `One shared answer for ${counted(coveredCount([share]), "element", "elements")}`));
       }
       item.append(...correctionNote(q));
       if (q.history) item.append(h("div", { class: "meta" }, HISTORY[q.history]));

@@ -75,7 +75,7 @@ STEP_STAGES: Mapping[NodeStep, ProgressStage | None] = MappingProxyType(
 INITIAL_PROGRESS_WORDS: Mapping[RunStart, str] = MappingProxyType(
     {
         "description": (
-            "Reading your description and identifying the parts of your system…"
+            "Reading your description and identifying the elements of your system…"
         ),
         "answers": "Using your answers to continue the analysis…",
         "controls": "Continuing with your Controls…",
