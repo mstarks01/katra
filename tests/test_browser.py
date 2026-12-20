@@ -1467,6 +1467,37 @@ def test_an_older_list_answer_leaves_the_newer_list(page):
 
 
 @pytest.mark.settings_page
+def test_the_vertex_location_field_suggests_and_takes_any_location(browser, tmp_path):
+    """The location field of the Vertex card offers each location of
+    :data:`~katra.vendors.VERTEX_LOCATIONS`, and it takes a typed location
+    that is not one of them."""
+    from katra.vendors import VERTEX_LOCATIONS
+    from tests.test_settings_env import hand_written, settings_app
+
+    app, _ = settings_app(tmp_path, hand_written())
+    for url in serve(app):
+        page, errors = opened(browser, url + "/settings")
+        page.wait_for_selector("#models .vendor-card", state="attached")
+        row = page.locator('[data-key="credentials.vertex.location"]')
+        field = row.locator("input")
+        offered = field.evaluate(
+            "(input) => input.list && [...input.list.options].map((o) => o.value)"
+        )
+        field.fill("europe-west4")
+        page.locator("#settings-search").click()
+        typed = page.locator('[data-key="credentials.vertex.location"] input')
+        value = typed.input_value()
+        shown_errors = row.locator(".field-error:visible").count()
+        saving = page.is_visible("#save-bar")
+        page.close()
+    assert errors == [], f"the settings page raised: {errors}"
+    assert offered == list(VERTEX_LOCATIONS)
+    assert value == "europe-west4"
+    assert shown_errors == 0
+    assert saving
+
+
+@pytest.mark.settings_page
 def test_the_settings_page_runs_its_script(browser, tmp_path):
     from tests.test_settings_env import hand_written, settings_app
     from webapp.settings_page import EXAMPLES

@@ -1034,7 +1034,10 @@ def _vendor_rows() -> dict[str, dict[str, Any]]:
     """Each vendor variable that a vendor can read, with the vendor, and for a
     credential variable the modes that read it: a mode where the vendor allows
     more than one, a charge mode likewise, the upstreams where the vendor has
-    one to pin, and the credentials of each mode."""
+    one to pin, and the credentials of each mode. A credential variable with
+    suggested values (:meth:`~katra.vendors.Vendor.env_suggestions`) carries
+    them as ``suggestions``, and its field takes any other value that its
+    shape takes."""
     rows: dict[str, dict[str, Any]] = {}
     for vendor in VENDOR_NAMES:
         row = VENDORS[vendor]
@@ -1048,6 +1051,8 @@ def _vendor_rows() -> dict[str, dict[str, Any]]:
             for var in row.required_env_vars(mode):
                 owner = rows.setdefault(var, {"vendor": vendor, "modes": []})
                 owner["modes"].append(mode.value)
+        for var, values in row.env_suggestions().items():
+            rows[var]["suggestions"] = list(values)
     return rows
 
 

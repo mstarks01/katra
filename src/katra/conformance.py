@@ -217,8 +217,10 @@ REFERENCE_MODELS: dict[str, tuple[str, ...]] = {
     #
     # **Both models serve the same three locations.** Each model page lists
     # ``global`` and the ``us`` and ``eu`` multi-regions for Standard PayGo,
-    # and lists no single region such as ``us-central1``. So ``global`` is the
-    # location that ``docs/First-Run.md`` writes.
+    # and lists no single region such as ``us-central1``.
+    # ``katra.vendors.VERTEX_LOCATIONS`` holds the three, and the Settings
+    # page suggests them. ``global`` is the location that ``docs/First-Run.md``
+    # writes.
     #
     # The pinned translator reaches all three shapes:
     # ``vertex_ai.common_utils.get_vertex_base_url`` sends ``global`` to

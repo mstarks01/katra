@@ -72,6 +72,7 @@ from katra.vendors import (
     APPLICATION_CREDENTIALS_VAR,
     VENDOR_NAMES,
     VENDORS,
+    VERTEX_LOCATIONS,
     VendorName,
 )
 
@@ -1074,7 +1075,7 @@ EXAMPLES: dict[str, str] = {
     "upstreams.openrouter": "anthropic",
     BRAND_NAME_KEY: "Acme Security",
     "credentials.vertex.project": "my-project-123",
-    "credentials.vertex.location": "global",
+    "credentials.vertex.location": VERTEX_LOCATIONS[0],
     "credentials.bedrock.region": "us-east-1",
     "resilience.attempts": "3",
     "resilience.timeout_ms": "300000",

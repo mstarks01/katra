@@ -1658,6 +1658,8 @@ note. The note is not a refusal: the map lags each new model.
 Each text field that is not a key shows an example value that its loader
 accepts, such as "e.g. global". A field that no value passes shows "Not
 set", for example the upstreams of a vendor that routes to one provider.
+The Vertex AI location field also suggests `global`, `us` and `eu`, and
+takes any other location.
 
 A stored setting that this version does not read shows with its key. The
 engine does not build with such a row, so the banner also names it. "Remove

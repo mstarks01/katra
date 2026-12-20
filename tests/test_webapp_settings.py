@@ -43,7 +43,7 @@ from katra.network import env_variables as network_variables
 from katra.secret_key import SecretKey
 from katra.settings_variables import secret_vars
 from katra.store_backends import env_variables as store_variables
-from katra.vendors import VENDOR_NAMES, VENDORS
+from katra.vendors import VENDOR_NAMES, VENDORS, VERTEX_LOCATIONS
 from tests.factories import (
     PROJECT_ROOT,
     memory_store,
@@ -333,6 +333,18 @@ class TestTheRows:
 
         assert row["options"] == list(get_args(ReviewIndependence))
         assert (row["value"], row["source"]) == ("shared", "file")
+
+    def test_the_vertex_location_row_suggests_the_reference_locations(self, tmp_path):
+        """The Vertex location row carries the locations of
+        :data:`~katra.vendors.VERTEX_LOCATIONS` as suggestions, and no other
+        row carries suggestions."""
+        rows = rows_of(client_for(tmp_path, hand_written()))
+
+        suggesting = {key for key, row in rows.items() if "suggestions" in row}
+        assert suggesting == {"credentials.vertex.location"}
+        assert rows["credentials.vertex.location"]["suggestions"] == list(
+            VERTEX_LOCATIONS
+        )
 
 
 class TestTheSource:

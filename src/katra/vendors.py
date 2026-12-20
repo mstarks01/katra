@@ -122,6 +122,12 @@ _API_KEY_TEMPLATE = "KATRA_{vendor}_API_KEY" + SECRET_FILE_SUFFIX
 VERTEX_PROJECT_VAR = "KATRA_VERTEX_PROJECT"
 VERTEX_LOCATION_VAR = "KATRA_VERTEX_LOCATION"
 
+#: The locations that both ``vertex`` reference models serve: ``global`` and
+#: the ``us`` and ``eu`` multi-regions (``katra.conformance``). The ``vertex``
+#: row suggests them for its location. The location check is :data:`REGION`
+#: and not this set, because Google adds locations to a model.
+VERTEX_LOCATIONS = ("global", "us", "eu")
+
 #: The variable that litellm reads a Vertex AI credential from when the
 #: adapter passes none. The ``vertex`` row refuses it.
 VERTEX_AMBIENT_CREDENTIALS_VAR = "VERTEXAI_CREDENTIALS"
@@ -303,12 +309,16 @@ class _CredentialVar:
     ``shape`` is the pattern that a value which is not a secret must match in
     full. A secret entry has no shape, because
     :func:`~katra.config_files.secret_refusal` is its rule.
+
+    ``suggestions`` holds common values that the Settings page offers in the
+    field of the variable. ``shape`` alone decides which values pass.
     """
 
     kwarg: str
     var: str
     secret: bool
     shape: re.Pattern[str] | None
+    suggestions: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -354,7 +364,15 @@ def _api_key_var(vendor: VendorName) -> str:
 def _api_key_source(vendor: VendorName) -> _CredentialSource:
     """The source every key-bearing vendor shares: its own scoped variable, and nothing fixed."""
     return _CredentialSource(
-        env=(_CredentialVar("api_key", _api_key_var(vendor), secret=True, shape=None),),
+        env=(
+            _CredentialVar(
+                "api_key",
+                _api_key_var(vendor),
+                secret=True,
+                shape=None,
+                suggestions=(),
+            ),
+        ),
         fixed={},
         refused_env={},
     )
@@ -1415,6 +1433,16 @@ class Vendor:
         """
         return tuple(entry.var for entry in self._source_for(mode).env if entry.secret)
 
+    def env_suggestions(self) -> dict[str, tuple[str, ...]]:
+        """The suggested values of each variable that has some, over all the
+        credential modes of the vendor, keyed by the variable."""
+        return {
+            entry.var: entry.suggestions
+            for mode in self.credential_modes
+            for entry in self._source_for(mode).env
+            if entry.suggestions
+        }
+
     def all_env_vars(self) -> tuple[str, ...]:
         """The :meth:`required_env_vars` of every mode this vendor allows,
         once each, in mode order."""
@@ -1499,12 +1527,14 @@ VENDORS: dict[VendorName, Vendor] = {
                         VERTEX_PROJECT_VAR,
                         secret=False,
                         shape=VERTEX_PROJECT,
+                        suggestions=(),
                     ),
                     _CredentialVar(
                         "vertex_location",
                         VERTEX_LOCATION_VAR,
                         secret=False,
                         shape=REGION,
+                        suggestions=VERTEX_LOCATIONS,
                     ),
                 ),
                 fixed={},
@@ -1609,13 +1639,18 @@ VENDORS: dict[VendorName, Vendor] = {
             CredentialMode.API_KEY: _CredentialSource(
                 env=(
                     _CredentialVar(
-                        "api_key", _api_key_var("bedrock"), secret=True, shape=None
+                        "api_key",
+                        _api_key_var("bedrock"),
+                        secret=True,
+                        shape=None,
+                        suggestions=(),
                     ),
                     _CredentialVar(
                         "aws_region_name",
                         BEDROCK_REGION_VAR,
                         secret=False,
                         shape=REGION,
+                        suggestions=(),
                     ),
                 ),
                 fixed={},
@@ -1640,6 +1675,7 @@ VENDORS: dict[VendorName, Vendor] = {
                         BEDROCK_REGION_VAR,
                         secret=False,
                         shape=REGION,
+                        suggestions=(),
                     ),
                 ),
                 fixed={"api_key": ""},

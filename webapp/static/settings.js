@@ -124,6 +124,8 @@ function imageRow(row) {
   return Boolean(node) && row.key === (runsOnOverride(node) ? node.model_key : node.tier_model_key);
 }
 const listId = (row) => `${imageRow(row) ? "image-models" : "models"}-${suggests(row)}`;
+// The datalist of a free-text row that the server gives `suggestions`.
+const suggestionsId = (row) => `suggestions-${idOf(row.key)}`;
 function suggested(row, vendor) {
   const lists = imageRow(row) ? SETTINGS.image_models : SETTINGS.models;
   return Object.hasOwn(lists, vendor) ? lists[vendor] : [];
@@ -173,6 +175,7 @@ function textControl(row) {
     maxlength: String(row.max_chars ?? SETTINGS.value_chars),
   };
   if (suggests(row)) attrs.list = listId(row);
+  else if (row.suggestions) attrs.list = suggestionsId(row);
   const input = h("input", attrs);
   // A row that trims its value (`trims`) saves no space at an end, and an
   // empty field of it is a reset to the default.
@@ -982,9 +985,12 @@ function nodeRows(section, details) {
   return [hint(intro, where), table];
 }
 
-function modelLists() {
-  const lists = document.getElementById("model-lists");
+function suggestionLists() {
+  const lists = document.getElementById("suggestion-lists");
   lists.replaceChildren(
+    ...SETTINGS.rows.filter((row) => row.suggestions).map((row) =>
+      h("datalist", { id: suggestionsId(row) }, row.suggestions.map((value) => h("option", { value }))),
+    ),
     ...Object.entries(SETTINGS.models).map(([vendor, models]) =>
       h("datalist", { id: `models-${vendor}` }, models.map((model) => h("option", { value: model }))),
     ),
@@ -1382,7 +1388,7 @@ function banners() {
 function render() {
   environmentShown = new Set(SETTINGS.environment_shown);
   banners();
-  modelLists();
+  suggestionLists();
   fill();
   panel();
 }
