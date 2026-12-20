@@ -312,11 +312,10 @@ function flagSwitch(row) {
 // The vendor and the model of the tier of a sampling row whose param a model
 // may not take, with the unsaved changes applied, or null for another row.
 // The server states the row's param, its tier and the keys of that tier's
-// vendor row and model row (`_tier_keys` in webapp/settings_view.py).
+// vendor row and model row (`_tier_row_keys` in webapp/settings_view.py).
 function tierModel(row) {
   if (!row.tier) return null;
-  const vendor = rowOf(row.tier_vendor_key);
-  const model = rowOf(row.tier_model_key);
+  const [vendor, model] = tierRows(row);
   return vendor && model ? { vendor: pending(vendor), model: pending(model) } : null;
 }
 
@@ -863,6 +862,10 @@ function iamRow(setup, section) {
 
 // The vendor row and the model row of a node's override, or null for a re-ask
 // and a lane, which have none.
+// The vendor row and the model row of the tier of `row`, which names their
+// keys (`_tier_row_keys` in webapp/settings_view.py).
+const tierRows = (row) => [rowOf(row.tier_vendor_key), rowOf(row.tier_model_key)];
+
 function overrideRows(node) {
   const vendor = node.vendor_key && rowOf(node.vendor_key);
   const model = node.model_key && rowOf(node.model_key);
@@ -890,7 +893,7 @@ const nodeOf = (name) => SETTINGS.nodes.rows.find((node) => node.node === name);
 function runsOn(node) {
   if (node.follows) return runsOn(nodeOf(node.follows));
   if (node.lane) return node.lane;
-  const [vendor, model] = runsOnOverride(node) ? overrideRows(node) : [rowOf(node.tier_vendor_key), rowOf(node.tier_model_key)];
+  const [vendor, model] = runsOnOverride(node) ? overrideRows(node) : tierRows(node);
   return { vendor: pending(vendor), model: pending(model) };
 }
 
@@ -920,7 +923,7 @@ function runsOnControl(node) {
     [false, true].map((override) => h("option", { value: String(override), selected: override === now }, label(override))));
   select.addEventListener("change", () => {
     const override = select.value === "true";
-    const tier = [rowOf(node.tier_vendor_key), rowOf(node.tier_model_key)];
+    const tier = tierRows(node);
     if (override) chosenOverrides.add(node.node);
     else chosenOverrides.delete(node.node);
     rows.forEach((row, at) => change(row, override ? pending(tier[at]) ?? "" : null));
@@ -1262,7 +1265,6 @@ async function save() {
       else layout.removeAttribute("aria-busy");
       panel();
       if (!on) return;
-      document.getElementById("save-errors").hidden = true;
       document.getElementById("save-status").hidden = true;
       rowErrors.clear();
     },
@@ -1374,15 +1376,14 @@ function banners() {
         "ul",
         {},
         SETTINGS.unknown.map((row) => {
-          const button = h("button", { type: "button" }, "Remove the setting");
-          button.disabled = removals.has(row.key);
-          button.addEventListener("click", () => {
+          const remove = button("Remove the setting", () => {
             removals.add(row.key);
-            button.disabled = true;
+            remove.disabled = true;
             document.getElementById("save-status").hidden = true;
             panel();
           });
-          return h("li", {}, h("code", {}, row.key), " ", button);
+          remove.disabled = removals.has(row.key);
+          return h("li", {}, h("code", {}, row.key), " ", remove);
         }),
       ),
     );

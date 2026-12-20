@@ -124,6 +124,10 @@ UNIONS = (UnionType, Union)
 #: suppression: the constant still has to stay a subset, which
 #: :func:`test_no_declaration_outlives_its_subset` checks.
 PARTIAL: dict[tuple[str, str], str] = {
+    ("katra.host_needs", "DECODER_BUILD_NEEDS"): (
+        "the needs of a build of the image decoder; the kernel is a need of"
+        " each decoder, and Node and npm are needs of the diagram reader"
+    ),
     ("katra.merge", "_ROSTER_CLASSES"): (
         "the element types of the join's roster; a flow is in no roster,"
         " because its ID follows its endpoints"

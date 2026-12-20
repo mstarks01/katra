@@ -47,7 +47,7 @@ from katra.controls import (
 from katra.errors import refusal_text
 from katra.fact_answers import FactAnswer
 from katra.frameworks import PACKAGES, FrameworkPackage, framework_names
-from katra.job_controls import current_row
+from katra.job_controls import MITIGATION_HEADING, current_row
 from katra.jobs import WorkStore
 from katra.question_kinds import QUESTION_KINDS
 from katra.sources import MAX_LABEL_CHARS
@@ -259,6 +259,7 @@ def page_data(
             {*runnable, *(row.framework for row in rows)}
         ),
         "scope_types": scope_types(),
+        "mitigation_heading": MITIGATION_HEADING,
         "limits": {
             "max_controls": limits.max_controls,
             "max_aliases": MAX_CONTROL_ALIASES,
@@ -277,7 +278,9 @@ def page_data(
 
 
 class ControlBody(BaseModel):
-    """The fields of each Control save: a Control as the editor wrote it."""
+    """The fields of each Control save: a Control as the editor wrote it.
+    It is the body of ``POST /workspace/controls``, and the service gives
+    each new Control its ID."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -285,11 +288,6 @@ class ControlBody(BaseModel):
     scope: ControlScope
     facts: list[FactAnswer]
     rows: list[ControlRow]
-
-
-class ControlSave(ControlBody):
-    """The body of ``POST /workspace/controls``. The service gives each new
-    Control its ID."""
 
 
 class ControlEdit(ControlBody):
@@ -300,7 +298,7 @@ class ControlEdit(ControlBody):
 
 
 def saved_control(
-    save: ControlSave | ControlEdit, *, owner_id: str, control_id: str | None = None
+    save: ControlBody, *, owner_id: str, control_id: str | None = None
 ) -> Control:
     """The Control a save writes. ``control_id`` is the edited Control's ID,
     or ``None`` for a new one. Raises :class:`ValueError` where the document
@@ -457,7 +455,7 @@ def add_control_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
     async def add_control(request: Request) -> Response:
         """Keep a new Control of the caller."""
         current = cell.read()
-        save = await control_body(request, current, ControlSave, held=())
+        save = await control_body(request, current, ControlBody, held=())
         try:
             control = saved_control(save, owner_id=granted_owner(request))
         except ValueError as exc:

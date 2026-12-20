@@ -1778,10 +1778,7 @@
   // A refused answer is shown beside the list, and every answer stays as it
   // was, for the submitter to correct.
   const answerProblem = document.getElementById("answer-problem");
-  const refuse = (message) => {
-    answerProblem.textContent = message;
-    answerProblem.hidden = false;
-  };
+  const refuse = (message) => show("answer-problem", message);
 
   // Register every editor's current value, for a start or a skip that must
   // not lose what the submitter typed and did not commit.
@@ -2089,8 +2086,7 @@
         history.replaceState(null, "", "/");
         if (kept?.dropped.length) {
           // The tab storage had no room for an upload: the form shows which.
-          problem.textContent = kept.dropped.map((label) => `This page could not keep the ${label.toLowerCase()}. Add it again.`).join(" ");
-          problem.hidden = false;
+          show("problem", kept.dropped.map((label) => `This page could not keep the ${label.toLowerCase()}. Add it again.`).join(" "));
         }
         return;
       }
@@ -2099,8 +2095,7 @@
       if (kept) {
         // This page kept the form when the earlier session ended, so it says so.
         const dropped = kept.dropped.map((label) => ` It could not keep the ${label.toLowerCase()}. Add it again.`);
-        problem.textContent = `Your session ended, and this page kept your form.${dropped.join("")} Start the analysis again.`;
-        problem.hidden = false;
+        show("problem", `Your session ended, and this page kept your form.${dropped.join("")} Start the analysis again.`);
       }
     } catch {
       // Nothing kept, or no storage.

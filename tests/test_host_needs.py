@@ -18,7 +18,7 @@ from katra.host_needs import FIXES, Need, fix_list, shows_network_fault
 from katra.images import NO_CARGO, BuildFault
 from tests.test_settings_save import App
 from webapp import main
-from webapp.cell import MODEL_READS_NO_IMAGE, images_off
+from webapp.cell import DECODER_NOT_BUILT, MODEL_READS_NO_IMAGE, images_off
 
 #: The output of a build or an install with no network, as rustup, cargo and
 #: npm wrote it on a host whose proxy refused each connection.
@@ -158,6 +158,24 @@ class TestTheStartWarning:
 
 
 class TestThePages:
+    def test_an_unbuilt_decoder_with_only_the_kernel_unmet_names_the_build(self):
+        """The kernel is not a need of the build, so a decoder that is not
+        built with only the kernel unmet names the fault of the build too."""
+        off = images_off(needs=("kernel",), decoder_built=False, model_reads=True)
+        assert off.reason == (
+            f"Image upload is off. {fix_list(('kernel',))} {DECODER_NOT_BUILT}"
+        )
+
+    def test_the_build_needs_are_the_needs_of_an_unbuilt_decoder(self, monkeypatch):
+        """``DECODER_BUILD_NEEDS`` holds each need that ``image_needs``
+        checks for a decoder that is not built, beside the kernel."""
+        monkeypatch.setattr(host_needs, "rustup_installed", lambda: False)
+        monkeypatch.setattr(shutil, "which", lambda _: None)
+        monkeypatch.setattr(host_needs, "shows_network_fault", lambda _: True)
+        monkeypatch.setattr(host_needs, "kernel_accepts_filter", lambda: True)
+        unmet = host_needs.image_needs(decoder_built=False, build_output="")
+        assert set(unmet) == host_needs.DECODER_BUILD_NEEDS
+
     def test_the_reason_names_each_unmet_need_and_the_model(self):
         off = images_off(
             needs=("rustup", "kernel"), decoder_built=False, model_reads=False

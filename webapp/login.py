@@ -115,6 +115,7 @@ from webapp.page import (
     brand_mark,
     brand_of,
     client_scripts,
+    display_name,
     escape,
     is_same_origin,
     model_body,
@@ -947,7 +948,7 @@ def _registration_options(
     return webauthn.options_to_json(
         webauthn.generate_registration_options(
             rp_id=access(request).rp_id,
-            rp_name=brand_of(request).name,
+            rp_name=display_name(request),
             user_id=user_handle,
             user_name=name,
             user_display_name=name,

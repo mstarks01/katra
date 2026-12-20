@@ -26,6 +26,7 @@ from katra.images import rustup_installed
 
 __all__ = [
     "CHECK_TIMEOUT_SECONDS",
+    "DECODER_BUILD_NEEDS",
     "FIXES",
     "Need",
     "diagram_needs",
@@ -41,6 +42,10 @@ __all__ = [
 #: filter of :mod:`katra.sandbox`, and a network connection for a first build
 #: or install. The order is the order of :func:`fix_list`.
 Need = Literal["rustup", "linker", "node", "npm", "kernel", "network"]
+
+#: The needs of a build of the image decoder, which :func:`image_needs`
+#: checks for a decoder that is not built.
+DECODER_BUILD_NEEDS: frozenset[Need] = frozenset({"rustup", "linker", "network"})
 
 #: The longest wait of one check that runs a program, in seconds.
 CHECK_TIMEOUT_SECONDS = 10

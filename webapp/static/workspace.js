@@ -68,7 +68,7 @@ const workspace = (() => {
     if (!el("progress-panel").hidden) mark("progress-panel");
     el("report-list").replaceChildren();
     data.reports.forEach((report) => {
-      const link = h("a", { class: "analysis-row" }, "");
+      const link = h("a", { class: "analysis-row" });
       const generated = h("time", {}, "Generated " + new Date(report.generated_at).toLocaleString(undefined, {dateStyle: "medium", timeStyle: "short"}));
       generated.dateTime = report.generated_at;
       link.append(h("strong", {}, report.name), generated);
@@ -107,7 +107,11 @@ const workspace = (() => {
     if (!sure) return;
     const refused = [];
     for (const run of runs) {
-      const response = await fetch("/workspace/runs/" + encodeURIComponent(run.run), {method: "DELETE"});
+      const response = await fetch("/workspace/runs/" + encodeURIComponent(run.run), {method: "DELETE"}).catch(() => null);
+      if (!response) {
+        refused.push(run.name + ": The connection was interrupted.");
+        break;
+      }
       if (await recentLogin.refused(response)) {
         refused.push("Confirm your login, then delete “" + run.name + "” and each analysis after it.");
         break;
@@ -233,39 +237,33 @@ const workspace = (() => {
           link.href = "/?run=" + encodeURIComponent(run.run);
           const created = h("time", {}, new Date(run.created_at).toLocaleDateString(undefined, {dateStyle: "medium"}));
           created.dateTime = run.created_at;
-          const row = h("tr", {}, "");
-          const selectCell = h("td", {}, "");
-          const nameCell = h("td", { class: "name-cell" }, "");
-          const dateCell = h("td", {}, "");
-          const statusCell = h("td", {}, "");
-          const actionCell = h("td", {}, "");
+          const row = h("tr", {});
+          const selectCell = h("td", {});
+          const nameCell = h("td", { class: "name-cell" });
+          const dateCell = h("td", {});
+          const statusCell = h("td", {});
+          const actionCell = h("td", {});
           const box = document.createElement("input");
           box.type = "checkbox";
           box.checked = selected.has(run.run);
           box.setAttribute("aria-label", "Select " + run.name);
           box.onchange = () => { box.checked ? selected.add(run.run) : selected.delete(run.run); update(); };
-          const actions = h("div", { class: "row-actions" }, "");
-          const renameButton = h("button", {}, "Rename");
-          renameButton.type = "button";
+          const actions = h("div", { class: "row-actions" });
+          const renameButton = button("Rename", () => rename(run, nameCell));
           renameButton.setAttribute("aria-label", "Rename " + run.name);
-          renameButton.onclick = () => rename(run, nameCell);
-          const deleteButton = h("button", { class: "danger" }, "Delete");
-          deleteButton.type = "button";
+          const deleteButton = button("Delete", () => deleteRuns([run]), "danger");
           deleteButton.setAttribute("aria-label", "Delete " + run.name);
-          deleteButton.onclick = () => deleteRuns([run]);
           actions.append(renameButton);
           if (run.status === "running") {
-            const stopButton = h("button", { class: "danger" }, "Stop");
-            stopButton.type = "button";
-            stopButton.setAttribute("aria-label", "Stop " + run.name);
-            stopButton.disabled = stopping.has(run.run);
-            stopButton.onclick = async () => {
+            const stopButton = button("Stop", async () => {
               if (!await askStop(run)) return;
               stopButton.disabled = true;
               const {text} = await stopRun(run);
               await library();
               message(text);
-            };
+            }, "danger");
+            stopButton.setAttribute("aria-label", "Stop " + run.name);
+            stopButton.disabled = stopping.has(run.run);
             actions.append(stopButton);
           }
           actions.append(deleteButton);

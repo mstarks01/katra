@@ -380,7 +380,7 @@
     const { tree, count } = OFFERED.length ? unitTree(pending.framework) : { tree: null, count: "" };
     const unplaced = draft.scope.type === "application" || !draft.scope.type ? []
       : [...new Set(draft.rows.filter((row) => !units[row.framework]?.names_an_element).map((row) => frameworkName(row.framework)))];
-    return card("What it covers", required ? "3 of 3 · required" : "3 of 3 · optional", "Each row names one unit this Control covers. A finding on that unit, on an element that this Control protects, goes to the section “Mitigation applied” of the report. A Control of the whole application protects every element. A row on a chapter or a section covers no finding.",
+    return card("What it covers", required ? "3 of 3 · required" : "3 of 3 · optional", `Each row names one unit this Control covers. A finding on that unit, on an element that this Control protects, goes to the section “${PAGE.mitigation_heading}” of the report. A Control of the whole application protects every element. A row on a chapter or a section covers no finding.`,
       required ? h("p", { class: "hint" }, draft.scope.type === "application"
         ? "Add at least one unit."
         : "Tick a protection above, or add at least one unit.") : null,

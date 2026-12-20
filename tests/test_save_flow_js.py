@@ -201,3 +201,46 @@ assert.strictEqual((await saveFlow.write("/two", { method: "DELETE" }, "problem"
 assert.deepStrictEqual([el("problem").textContent, el("problem").hidden], ["", true]);
 """
     )
+
+
+def test_a_write_that_gets_no_answer_shows_that_the_app_did_not_answer():
+    """``saveFlow.write`` catches a fetch that gets no answer: its box shows
+    ``NO_APP_ANSWER``, and the write gives null."""
+    _run(
+        """
+answers = { "/write": "offline" };
+const answer = await saveFlow.write("/write", { method: "PUT" }, "box", "The write failed.", () => {});
+assert.strictEqual(answer, null);
+assert.strictEqual(document.getElementById("box").textContent, saveFlow.NO_APP_ANSWER);
+assert.strictEqual(document.getElementById("box").hidden, false);
+"""
+    )
+
+
+def test_a_load_that_gets_no_answer_shows_that_the_app_did_not_answer():
+    """``saveFlow.fetched`` gives the answer of the app, or null after its box
+    shows ``NO_APP_ANSWER``."""
+    _run(
+        """
+answers = { "/load": "offline", "/read": { status: 200, body: {} } };
+assert.strictEqual(await saveFlow.fetched("/load", {}, "box"), null);
+assert.strictEqual(document.getElementById("box").textContent, saveFlow.NO_APP_ANSWER);
+assert.strictEqual((await saveFlow.fetched("/read", {}, "other")).status, 200);
+assert.strictEqual(document.getElementById("other").hidden, false);
+assert.strictEqual(document.getElementById("other").textContent, "");
+"""
+    )
+
+
+def test_a_save_hides_the_save_errors_box_before_the_page_turns_busy():
+    """``saveFlow.run`` owns the save-errors box: it hides the box before it
+    calls ``busy``, and ``refused`` shows it again."""
+    _run(
+        """
+answers = { "/check": "offline" };
+document.getElementById("save-errors").hidden = false;
+const seen = [];
+await run({ busy: (on) => seen.push([on, document.getElementById("save-errors").hidden]) });
+assert.deepStrictEqual(seen, [[true, true], [false, true]]);
+"""
+    )

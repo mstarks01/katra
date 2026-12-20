@@ -295,7 +295,15 @@ def add_admin_page_routes(app: FastAPI, cell: Cell, gate: Access) -> None:
         return response(
             shown(
                 await admin_page(
-                    request, _AUDIT_PAGE, "/audit", "audit.js", groups=groups
+                    request,
+                    _AUDIT_PAGE,
+                    "/audit",
+                    "passkey.js",
+                    "recent_login.js",
+                    "confirm_dialog.js",
+                    "save_flow.js",
+                    "audit.js",
+                    groups=groups,
                 ),
                 request,
             )
@@ -316,6 +324,7 @@ def add_admin_page_routes(app: FastAPI, cell: Cell, gate: Access) -> None:
                     "recent_login.js",
                     "confirm_dialog.js",
                     "leave_guard.js",
+                    "save_flow.js",
                     "account.js",
                     owner=escape(owner_id),
                 ),

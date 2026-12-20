@@ -108,7 +108,8 @@
   const load = async (filter) => {
     const mine = ++newest;
     el("audit-export").href = `/audit/export.jsonl${filter ? `?${filter}` : ""}`;
-    const answer = await fetch(`/audit/records${filter ? `?${filter}` : ""}`);
+    const answer = await saveFlow.fetched(`/audit/records${filter ? `?${filter}` : ""}`, {}, "audit-problem");
+    if (!answer) return;
     if (!answer.ok) {
       const message = await messageOf(answer, recordsNotRead());
       if (mine === newest) show("audit-problem", message);
@@ -145,7 +146,8 @@
   el("audit-check").addEventListener("click", async () => {
     el("audit-check").disabled = true;
     try {
-      const answer = await fetch("/audit/check", {method: "POST"});
+      const answer = await saveFlow.fetched("/audit/check", {method: "POST"}, "audit-problem");
+      if (!answer) return;
       if (!answer.ok) {
         show("audit-problem", await messageOf(answer, chainNotChecked()));
         return;

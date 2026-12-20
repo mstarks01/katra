@@ -676,17 +676,24 @@ def _vendor_names() -> dict[VendorName, str]:
     return {vendor: VENDORS[vendor].display_name for vendor in VENDOR_NAMES}
 
 
+def _tier_row_keys(tier: TierName) -> dict[str, str]:
+    """The keys of the vendor row and the model row of ``tier``, so the page
+    parses no key."""
+    return {
+        "tier_vendor_key": tier_setting_key(tier, "vendor"),
+        "tier_model_key": tier_setting_key(tier, "model"),
+    }
+
+
 def _tier_keys(tier: TierName, param: ProbedParam) -> dict[str, str]:
     """What a tier's row of a param of :data:`~katra.model_gate.ProbedParam`
     carries beyond its control: the param, the words of its grid line, its
-    tier, and the keys of the tier's vendor row and model row, so the page
-    parses no key."""
+    tier, and the keys of the tier's vendor row and model row."""
     return {
         "param": param,
         "param_words": SETTINGS[sampling_key(tier, param)].line.lower(),
         "tier": tier,
-        "tier_vendor_key": tier_setting_key(tier, "vendor"),
-        "tier_model_key": tier_setting_key(tier, "model"),
+        **_tier_row_keys(tier),
     }
 
 
@@ -884,8 +891,7 @@ def _node_row(node: str) -> dict[str, Any]:
     return {
         "node": node,
         "tier_label": tier_label(tier),
-        "tier_vendor_key": tier_setting_key(tier, "vendor"),
-        "tier_model_key": tier_setting_key(tier, "model"),
+        **_tier_row_keys(tier),
         "vendor_key": node_setting_key(node, "vendor") if own else None,
         "model_key": node_setting_key(node, "model") if own else None,
         "follows": None if follows == node else follows,

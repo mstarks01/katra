@@ -46,16 +46,29 @@ const saveFlow = (() => {
     });
   };
 
-  // Posts `body` to `url` as JSON. Null where the app did not answer, after
-  // `refused` shows it.
-  const post = async (url, body, refused) => {
+  // Sends `init` to `url`. The answer, or null where the app did not answer,
+  // after `unanswered` runs.
+  const sent = async (url, init, unanswered) => {
     try {
-      return await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      return await fetch(url, init);
     } catch {
-      refused([{ message: NO_APP_ANSWER }]);
+      unanswered();
       return null;
     }
   };
+
+  // Sends `init` to `url`. The answer, or null where the app did not answer,
+  // after the box with the ID `box` shows NO_APP_ANSWER. Each write and each
+  // load of a page that does not go through `run` or `write` sends through it.
+  const fetched = (url, init, box) => sent(url, init, () => show(box, NO_APP_ANSWER));
+
+  // Posts `body` to `url` as JSON. Null where the app did not answer, after
+  // `refused` shows it.
+  const post = (url, body, refused) => sent(
+    url,
+    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) },
+    () => refused([{ message: NO_APP_ANSWER }]),
+  );
 
   // Checks `body` at `checkUrl`, asks the person to confirm, and saves it at
   // `saveUrl`. The page gives:
@@ -68,9 +81,11 @@ const saveFlow = (() => {
   //   page reads;
   // - `saved(payload)` and `refused(errors)`;
   // - `again`, which runs the save again after a login (recent_login.js).
-  // The save sends the body that the confirmation showed, and names each
+  // The save hides the box with the ID "save-errors" before it starts, and
+  // `refused` shows it again. The save sends the body that the confirmation showed, and names each
   // key that the person confirmed it deletes.
   const run = async ({ button, busy, checkUrl, saveUrl, body, readsCheck, items, readsSave, saved, refused, again }) => {
+    el("save-errors").hidden = true;
     busy(true);
     button.textContent = "Checking…";
     let cancelled = false;
@@ -115,11 +130,12 @@ const saveFlow = (() => {
   // Sends one write of `init` to `url`, after it empties the box with the ID
   // `box`. An old login offers the passkey confirm, which runs `again`. A
   // refusal shows its message, or `fallback`, in the box. The answer of a
-  // write that passed, or null.
+  // write that passed, or null. Where the app did not answer, the box shows
+  // NO_APP_ANSWER.
   const write = async (url, init, box, fallback, again) => {
     show(box, "");
-    const answer = await fetch(url, init);
-    if (await recentLogin.refused(answer, again)) return null;
+    const answer = await fetched(url, init, box);
+    if (!answer || await recentLogin.refused(answer, again)) return null;
     if (!answer.ok) {
       show(box, await messageOf(answer, fallback));
       return null;
@@ -127,5 +143,5 @@ const saveFlow = (() => {
     return answer;
   };
 
-  return { NO_APP_ANSWER, INVALID_SETTING, showErrors, run, write };
+  return { NO_APP_ANSWER, INVALID_SETTING, showErrors, run, write, fetched };
 })();

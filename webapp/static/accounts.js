@@ -32,11 +32,6 @@
   let refusedDialog = null;
 
   const day = (iso) => new Date(iso).toLocaleDateString();
-  const cell = (...children) => {
-    const item = h("td");
-    item.append(...children);
-    return item;
-  };
   const path = (...parts) => parts.map(encodeURIComponent).join("/");
 
   // The tabs, in their order, with the count of each from the page data. The
@@ -157,7 +152,7 @@
       // A passkey administrator account beside an OIDC source (ADR 0151).
       if (row.passkey_administrator) marks.append(h("span", { class: "tag" }, "Passkey administrator"));
       line.append(
-        cell(link),
+        h("td", {}, link),
         h("td", {}, row.web_login ? "Person" : "Machine Account"),
         h("td", {}, row.role),
         h("td", {}, (teamNames.get(row.owner_id) ?? []).join(", ")),
@@ -354,7 +349,8 @@
   const changeMember = async (team, ownerId, method, fallback) => {
     show("members-problem", "");
     const at = team.members.indexOf(ownerId);
-    const answer = await fetch(`/teams/${path(team.id, "members", ownerId)}`, {method});
+    const answer = await saveFlow.fetched(`/teams/${path(team.id, "members", ownerId)}`, {method}, "members-problem");
+    if (!answer) return;
     if (await recentLogin.refused(answer, () => {
       openMembers(team);
       return changeMember(team, ownerId, method, fallback);
@@ -383,11 +379,11 @@
   const drawInvitations = () => {
     el("invitations").replaceChildren(...data.invitations.map((invitation) => {
       const line = h("tr");
-      line.append(cell(h("strong", {}, invitation.note || NO_NOTE)),
+      line.append(h("td", {}, h("strong", {}, invitation.note || NO_NOTE)),
         h("td", {}, invitation.role),
         h("td", {}, invitation.made_by ?? "no account"),
         h("td", {}, day(invitation.expires_at)),
-        cell(button("Revoke", () => revokeInvitation(invitation), "danger")));
+        h("td", {}, button("Revoke", () => revokeInvitation(invitation), "danger")));
       return line;
     }));
     showTable("invitations-table", "invitations-empty", data.invitations.length);
@@ -422,7 +418,8 @@
 
   // Read the accounts and the Teams. The page draws only when it has both.
   const load = async () => {
-    const [listed, teamed] = await Promise.all([fetch("/accounts/list"), fetch("/teams/list")]);
+    const [listed, teamed] = await Promise.all(["/accounts/list", "/teams/list"].map((url) => saveFlow.fetched(url, {}, "page-problem")));
+    if (!listed || !teamed) return;
     for (const answer of [listed, teamed]) {
       if (!answer.ok) {
         show("page-problem", await messageOf(answer, ACCOUNTS_NOT_READ));
@@ -527,9 +524,10 @@
   const invite = async () => {
     const note = el("invite-note").value.trim();
     const body = note ? {role: el("invite-role").value, note} : {role: el("invite-role").value};
-    const answer = await fetch("/accounts/invitations",
-      {method: "POST", headers: send, body: JSON.stringify(body)});
+    const answer = await saveFlow.fetched("/accounts/invitations",
+      {method: "POST", headers: send, body: JSON.stringify(body)}, "invite-problem");
     refusedDialog = null;
+    if (!answer) return;
     if (await recentLogin.refused(answer, () => reopen(inviteDialog, invite))) {
       inviteDialog.close();
       refusedDialog = inviteDialog;
@@ -562,9 +560,10 @@
   el("machine-button").addEventListener("click", openMachine);
   el("machine-cancel").addEventListener("click", () => machineDialog.close());
   const makeMachine = async () => {
-    const answer = await fetch("/accounts/machines",
-      {method: "POST", headers: send, body: JSON.stringify({name: el("machine-name").value})});
+    const answer = await saveFlow.fetched("/accounts/machines",
+      {method: "POST", headers: send, body: JSON.stringify({name: el("machine-name").value})}, "machine-problem");
     refusedDialog = null;
+    if (!answer) return;
     if (await recentLogin.refused(answer, () => reopen(machineDialog, makeMachine))) {
       machineDialog.close();
       refusedDialog = machineDialog;

@@ -717,7 +717,7 @@ def add_settings_routes(
             request,
             "vendor_tests",
             caller.account.owner_id,
-            "Too many access tests. Wait a minute, then test again.",
+            "Too many connection tests. Wait a minute, then test again.",
         )
         async with httpx.AsyncClient(timeout=ACCESS_TIMEOUT_SECONDS) as client:
             outcome = await settings.test_access(vendor, client)

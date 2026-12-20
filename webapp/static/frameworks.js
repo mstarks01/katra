@@ -222,12 +222,8 @@
       busy: (on) => {
         saving = on;
         el("frameworks").inert = on;
-        if (on) {
-          el("save-errors").hidden = true;
-          panel();
-        } else {
-          draw();
-        }
+        if (on) panel();
+        else draw();
       },
       checkUrl: "/frameworks/check",
       saveUrl: "/frameworks",
@@ -239,8 +235,7 @@
         data = payload.frameworks;
         carriedChanges.clear();
         restrictionChanges.clear();
-        el("save-status").textContent = "Saved. A change applies when a run starts.";
-        el("save-status").hidden = false;
+        show("save-status", "Saved. A change applies when a run starts.");
       },
       refused: (errors) => saveFlow.showErrors("The frameworks were not saved.", errors),
       again: save,
@@ -256,11 +251,11 @@
   }
 
   async function load() {
-    const answer = await fetch("/frameworks/list");
+    const answer = await saveFlow.fetched("/frameworks/list", {}, "frameworks-problem");
+    if (!answer) return;
     const read = answer.ok ? await jsonOf(answer) : null;
     if (!read) {
-      el("frameworks-problem").textContent = await messageOf(answer, "The frameworks could not be read.");
-      el("frameworks-problem").hidden = false;
+      show("frameworks-problem", await messageOf(answer, "The frameworks could not be read."));
       return;
     }
     data = read;

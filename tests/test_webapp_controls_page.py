@@ -64,7 +64,7 @@ from tests.test_webapp import LOOPBACK, SAME_ORIGIN, WEBAPP_LIMITS
 from tests.test_webapp_controls import BOB, ORDERS_DB, Owner, ZonedRunner
 from tests.test_webapp_questions import app_for, ran
 from webapp import report_page
-from webapp.controls_page import ControlSave
+from webapp.controls_page import ControlBody
 from webapp.report_export import (
     CSV_COLUMNS,
     JUDGEMENT_CELLS,
@@ -266,7 +266,7 @@ class TestCreate:
                 for name, field in model.model_fields.items()
             }
 
-        assert set(ControlSave.model_fields) == {
+        assert set(ControlBody.model_fields) == {
             "name",
             "scope",
             "facts",
@@ -1026,6 +1026,7 @@ class TestTheTables:
         page read these sentences from the service, so no script holds one."""
         from katra.job_controls import (
             COVER_MEANINGS,
+            MITIGATION_HEADING,
             USED_STATE_WORDS,
         )
         from tests.test_webapp import page_javascript
@@ -1043,7 +1044,11 @@ class TestTheTables:
             "left out, because",
         ]
         assert not [sentence for sentence in sentences if sentence in scripts]
-        assert '"Mitigation applied"' not in scripts
+        assert not [
+            quoted
+            for quoted in (f'"{MITIGATION_HEADING}"', f"“{MITIGATION_HEADING}”")
+            if quoted in scripts
+        ]
 
     def test_each_row_meaning_formats_with_the_row_values(self):
         """The section formats every meaning with the row's version, its

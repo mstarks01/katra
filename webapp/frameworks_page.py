@@ -118,7 +118,7 @@ _BODY_RULE = (
 
 def _refused_restriction(refusal: RestrictionRefusal) -> Response:
     _, message = REFUSED[refusal]
-    return json_message(422, f"The frameworks were not saved. {message}")
+    return json_message(422, message)
 
 
 def add_frameworks_routes(app: FastAPI, settings: DeploymentSettings) -> None:

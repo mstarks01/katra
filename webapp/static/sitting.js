@@ -665,9 +665,7 @@ function stageRow(row, label, act) {
   const li = h("li");
   const line = h("div", { class: "line" });
   const text = h("span", {}, row.number + "  " + row.title);
-  const b = h("button", {}, label);
-  b.addEventListener("click", () => act(row.case));
-  line.append(text, b);
+  line.append(text, button(label, () => act(row.case)));
   li.append(line);
   return li;
 }
