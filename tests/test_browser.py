@@ -327,6 +327,7 @@ def test_a_form_that_opens_past_the_description_limit_says_so(page):
     assert "field-error" in note.get_attribute("class")
 
 
+@pytest.mark.settings_page
 def test_sidebar_collapses_and_stays_collapsed_on_settings(page):
     page.click("#sidebar-toggle")
     assert "sidebar-collapsed" in page.locator(".workspace").get_attribute("class")
@@ -349,6 +350,7 @@ def test_sidebar_collapses_and_stays_collapsed_on_settings(page):
     )
 
 
+@pytest.mark.settings_page
 def test_the_theme_switch_sets_the_theme_on_every_page(page):
     """The sidebar's theme switch sets the theme, its pressed button names the
     theme the page shows, and each page the reader opens next draws in it."""
@@ -377,6 +379,7 @@ def test_the_theme_switch_sets_the_theme_on_every_page(page):
     assert page.evaluate(canvas) == light
 
 
+@pytest.mark.settings_page
 def test_settings_is_the_last_entry_and_the_theme_at_the_foot(page):
     """Settings is the one administration entry of the sidebar, the theme
     switch and "Log out" are at the foot of the sidebar, and the foot stays at
@@ -1462,6 +1465,7 @@ def test_an_older_list_answer_leaves_the_newer_list(page):
     assert page.locator("text=An older list").count() == 0
 
 
+@pytest.mark.settings_page
 def test_the_settings_page_runs_its_script(browser, tmp_path):
     from tests.test_settings_env import hand_written, settings_app
     from webapp.settings_page import EXAMPLES
@@ -1537,6 +1541,7 @@ def test_the_settings_page_runs_its_script(browser, tmp_path):
     assert text_bound == "4096"
 
 
+@pytest.mark.settings_page
 def test_the_settings_page_records_and_undoes_a_change_in_its_save_bar(
     browser, tmp_path
 ):
@@ -1622,6 +1627,7 @@ def saved_by_ada(store) -> int:
     return rows[-1].seq
 
 
+@pytest.mark.settings_page
 def test_the_settings_page_shows_who_changed_a_row_last(browser, tmp_path):
     """A row that a save set shows "Changed by" with the account and the day
     of the save's Audit Record, as a link to that one record on the Audit
@@ -1655,6 +1661,7 @@ def test_the_settings_page_shows_who_changed_a_row_last(browser, tmp_path):
     assert titles == {f"Audit Record {seq}"}
 
 
+@pytest.mark.settings_page
 def test_the_settings_page_edits_a_sampling_value_in_a_grid_of_the_tiers(
     browser, tmp_path
 ):
@@ -1741,6 +1748,7 @@ def test_the_settings_page_edits_a_sampling_value_in_a_grid_of_the_tiers(
     assert cleared[0] == "Fits the model" and "Unsaved" not in cleared[1]
 
 
+@pytest.mark.settings_page
 def test_the_settings_page_shows_a_file_override_on_its_node(browser, tmp_path):
     """Each LLM node has a row. An override that the model tier file sets
     shows its vendor and its model, and the page cannot take it away. A
@@ -1801,6 +1809,7 @@ def test_the_settings_page_shows_a_file_override_on_its_node(browser, tmp_path):
     assert opened_by_search is not None
 
 
+@pytest.mark.settings_page
 def test_the_settings_page_sets_a_node_override_and_shows_a_breach(browser, tmp_path):
     """The choice "An override" for critic/stride shows a vendor choice and a
     model field on the tier's pair, with "Unsaved", "Was Strong tier", Undo
@@ -1896,6 +1905,7 @@ _FIELD_FIT = """(fields) => fields.filter((field) => field.offsetParent).map((fi
 }).filter((field) => field.width > field.room)"""
 
 
+@pytest.mark.settings_page
 def test_the_sampling_and_override_fields_fit_at_390_px(browser, tmp_path):
     """At 390 px, the text of each sampling field and each node-override field
     fits its field: no placeholder, such as "Model default", is cut off."""
@@ -1923,6 +1933,7 @@ def test_the_sampling_and_override_fields_fit_at_390_px(browser, tmp_path):
     assert cut == []
 
 
+@pytest.mark.settings_page
 @pytest.mark.parametrize("width", [1280, 390])
 def test_the_access_test_shows_its_result_below_its_button(browser, tmp_path, width):
     """Each vendor card has a "Test connection" button. A press shows the
@@ -1952,6 +1963,7 @@ def test_the_access_test_shows_its_result_below_its_button(browser, tmp_path, wi
     assert not wide
 
 
+@pytest.mark.settings_page
 @pytest.mark.parametrize("width", [1280, 390])
 def test_an_access_test_that_works_shows_each_low_ceiling_warning(
     browser, tmp_path, width, monkeypatch, supplied_transport
@@ -1983,6 +1995,7 @@ def test_an_access_test_that_works_shows_each_low_ceiling_warning(
     assert "the target of the base tier is 49152" in said
 
 
+@pytest.mark.settings_page
 @pytest.mark.parametrize("width", [1280, 390])
 def test_the_vertex_access_test_shows_the_login_command(
     browser, tmp_path, width, monkeypatch, supplied_transport
@@ -2023,6 +2036,7 @@ _CARDS = """() => [...document.querySelectorAll("#models .vendor-card")]
   .filter((card) => !card.hidden).map((card) => card.dataset.vendor)"""
 
 
+@pytest.mark.settings_page
 def test_a_vendor_card_shows_only_while_a_tier_or_an_override_uses_its_vendor(
     browser, tmp_path
 ):
@@ -2090,6 +2104,7 @@ def test_a_vendor_card_shows_only_while_a_tier_or_an_override_uses_its_vendor(
     assert back == ["vertex", "openai"]
 
 
+@pytest.mark.settings_page
 def test_the_settings_page_shows_the_binding_that_the_loader_gives(browser, tmp_path):
     """The pair that each node row shows, and whether it shows an override,
     equal what ``binding_of`` gives for the same settings: a file override, a
@@ -2150,6 +2165,7 @@ def test_the_settings_page_shows_the_binding_that_the_loader_gives(browser, tmp_
         assert shown[node] == (vendor, selection.model, override), node
 
 
+@pytest.mark.settings_page
 def test_an_override_starts_with_no_pair_where_its_tier_has_none(browser, tmp_path):
     """Where the tier selects no pair, "An override" still shows its vendor
     choice and its model field, with nothing chosen (ADR 0170)."""
@@ -2179,6 +2195,7 @@ def test_an_override_starts_with_no_pair_where_its_tier_has_none(browser, tmp_pa
     assert "Unsaved" not in state and bar_hidden
 
 
+@pytest.mark.settings_page
 def test_the_settings_page_saves_resets_and_refuses_a_stale_tab(browser, tmp_path):
     from tests.test_settings_env import hand_written, settings_app, stored
 
@@ -2230,6 +2247,7 @@ def test_the_settings_page_saves_resets_and_refuses_a_stale_tab(browser, tmp_pat
     assert "Reload the page" in stale
 
 
+@pytest.mark.settings_page
 def test_the_store_rows_show_only(browser, tmp_path):
     """Only the process environment sets a store setting, so each store row
     shows its value and offers no control (ADR 0153). The Storage group and
@@ -2264,6 +2282,7 @@ def test_the_store_rows_show_only(browser, tmp_path):
     assert said.count("only shows them") == 1
 
 
+@pytest.mark.settings_page
 def test_a_thinking_row_follows_its_tier_model_and_resets_to_the_default(
     browser, tmp_path
 ):
@@ -2319,6 +2338,7 @@ def _open_sampling(page) -> None:
     page.locator('details[data-part="sampling"] summary').click()
 
 
+@pytest.mark.settings_page
 def test_a_sampling_field_shows_only_where_the_tier_model_takes_the_param(
     browser, tmp_path
 ):
@@ -2380,6 +2400,7 @@ def test_a_sampling_field_shows_only_where_the_tier_model_takes_the_param(
     assert unlisted_inputs == 3
 
 
+@pytest.mark.settings_page
 def test_an_override_removes_a_field_that_its_model_does_not_take_from_its_tier(
     browser, tmp_path
 ):
@@ -2414,6 +2435,7 @@ def test_an_override_removes_a_field_that_its_model_does_not_take_from_its_tier(
     assert temperature_inputs == 1
 
 
+@pytest.mark.settings_page
 def test_a_saved_value_that_the_model_does_not_take_stays_until_it_is_cleared(
     browser, tmp_path
 ):
@@ -2453,6 +2475,7 @@ def test_a_saved_value_that_the_model_does_not_take_stays_until_it_is_cleared(
     assert "KATRA_SAMPLING_BASE_TEMPERATURE" not in written
 
 
+@pytest.mark.settings_page
 def test_an_override_whose_model_takes_no_level_holds_the_tier_thinking_row(
     browser, tmp_path
 ):
@@ -2496,6 +2519,7 @@ def test_an_override_whose_model_takes_no_level_holds_the_tier_thinking_row(
     assert "KATRA_SAMPLING_STRONG_THINKING" not in written
 
 
+@pytest.mark.settings_page
 @pytest.mark.parametrize(
     ("saved", "error"),
     [
@@ -2544,6 +2568,7 @@ def test_a_model_that_takes_one_temperature_refuses_only_another_value(
         assert alerts == [error]
 
 
+@pytest.mark.settings_page
 @pytest.mark.parametrize(
     ("env", "said"),
     [
@@ -2591,6 +2616,7 @@ def test_the_temperature_note_names_the_override_that_refuses_the_value(
     assert alerts == (1 if saved is not None and "takes no" in said else 0)
 
 
+@pytest.mark.settings_page
 def test_a_thinking_level_gets_no_model_note(browser, tmp_path):
     """The note of a model outside the model list sits only under a model
     row. A thinking row whose level the model takes shows no such note."""
@@ -2613,6 +2639,7 @@ def test_a_thinking_level_gets_no_model_note(browser, tmp_path):
     assert "Not in the model list" not in said
 
 
+@pytest.mark.settings_page
 def test_the_settings_page_saves_a_key_with_the_vendor_that_needs_it(browser, tmp_path):
     from katra.secret_key import decrypt
     from tests.test_settings_env import KEY, hand_written, settings_app, stored
@@ -2654,6 +2681,7 @@ def test_the_settings_page_saves_a_key_with_the_vendor_that_needs_it(browser, tm
     assert decrypt(KEY, "KATRA_ANTHROPIC_API_KEY_FILE", "ciphertext", sealed) == key
 
 
+@pytest.mark.settings_page
 def test_a_new_install_opens_the_models_section_with_its_steps(browser, tmp_path):
     """An administrator of a new install, where no tier names a vendor, goes
     from the form to the Models and vendors section, which shows the steps of
@@ -2698,6 +2726,7 @@ def test_a_member_of_a_new_install_gets_the_not_ready_page(browser, tmp_path):
     assert "Ask an administrator" in text
 
 
+@pytest.mark.settings_page
 def test_a_failed_deployment_shows_the_diagnostic_with_the_message_closed(
     browser, tmp_path
 ):
@@ -2735,6 +2764,7 @@ def test_a_failed_deployment_shows_the_diagnostic_with_the_message_closed(
 _BRAND = "O'Hara Threat Lab"
 
 
+@pytest.mark.settings_page
 def test_each_page_shows_the_brand_name_and_never_katra(browser, tmp_path):
     """With a display name set, each page shows the name in its title, its
     text and the label of the link home, and never "Katra" (#2724): the form,
@@ -2907,6 +2937,7 @@ def test_with_no_logo_the_sidebar_keeps_the_stack_icon_and_no_icon_link(
     assert (images, icon_visible, links) == (0, True, 0)
 
 
+@pytest.mark.settings_page
 def test_a_save_that_selects_the_models_links_to_the_analysis_form(browser, tmp_path):
     """The save that starts the engine of a new install says that Katra is
     ready, and its link opens the form of a new analysis."""
@@ -2941,6 +2972,7 @@ def test_a_save_that_selects_the_models_links_to_the_analysis_form(browser, tmp_
     assert landed == url + "/"
 
 
+@pytest.mark.settings_page
 @pytest.mark.parametrize("run", ["certified", "uncertified", "no run"])
 def test_the_uncertified_notes_show_or_hide_together(browser, tmp_path, run):
     """The row notes, the note above the Models grid, the warning of the
@@ -2981,6 +3013,7 @@ def test_the_uncertified_notes_show_or_hide_together(browser, tmp_path, run):
     assert (UNCERTIFIED_NOTE in said) is (run == "certified")
 
 
+@pytest.mark.settings_page
 def test_a_logo_and_a_name_save_through_the_settings_confirmation(browser, tmp_path):
     """The Brand rows go through the check, the confirmation and the save of
     the Settings page (#2723). The name field trims its spaces. A file that
@@ -3032,6 +3065,7 @@ def test_a_logo_and_a_name_save_through_the_settings_confirmation(browser, tmp_p
     assert shown == 64
 
 
+@pytest.mark.settings_page
 def test_a_settings_save_that_deletes_a_key_waits_for_its_confirmation(
     browser, tmp_path
 ):
@@ -3133,6 +3167,7 @@ def test_a_settings_save_that_deletes_a_key_waits_for_its_confirmation(
     assert after.values["KATRA_MODEL_STRONG_VENDOR"] == "vertex"
 
 
+@pytest.mark.settings_page
 def test_a_settings_save_from_the_vertex_rows_shows_its_status_in_view(
     browser, tmp_path
 ):
@@ -3181,6 +3216,7 @@ def test_a_settings_save_from_the_vertex_rows_shows_its_status_in_view(
     assert stored(store).values["KATRA_VERTEX_PROJECT"] == "my-project-123"
 
 
+@pytest.mark.settings_page
 def test_a_link_in_the_save_bar_brings_its_row_above_the_dock_on_a_phone(
     browser, tmp_path
 ):
@@ -3257,6 +3293,7 @@ def _flip_compact_extraction(page) -> None:
     page.get_by_role("switch", name="Compact extraction").click()
 
 
+@pytest.mark.settings_page
 def test_a_link_off_the_settings_page_asks_while_a_change_waits(browser, tmp_path):
     """While a change waits, a link to another page asks first, and the window
     holds one ``beforeunload`` listener. "Stay" keeps the page, the change and
@@ -3459,6 +3496,7 @@ def test_each_administration_page_asks_before_it_drops_a_change(
         assert stayed.endswith(path)
 
 
+@pytest.mark.settings_page
 @pytest.mark.parametrize(
     ("vendors", "override"),
     [
@@ -3521,6 +3559,7 @@ def test_the_confirmation_names_each_key_that_the_save_removes(
         assert f"credentials.{override}.api_key" not in removed
 
 
+@pytest.mark.settings_page
 def test_a_tier_model_suggests_the_models_of_the_vendor_just_chosen(browser, tmp_path):
     from tests.test_settings_env import hand_written, settings_app
 
@@ -3543,6 +3582,7 @@ def test_a_tier_model_suggests_the_models_of_the_vendor_just_chosen(browser, tmp
     assert "Not in the model list" in note
 
 
+@pytest.mark.settings_page
 def test_the_model_of_read_image_suggests_only_the_models_that_read_images(
     browser, tmp_path
 ):
@@ -3577,6 +3617,7 @@ def test_the_model_of_read_image_suggests_only_the_models_that_read_images(
     assert "The save checks whether it reads images" in note
 
 
+@pytest.mark.settings_page
 def test_a_node_override_suggests_the_models_of_its_own_vendor(browser, tmp_path):
     """The model field of an override suggests from the vendor that the
     override chooses; the override of read_image suggests only the models that
@@ -3617,6 +3658,7 @@ def test_a_node_override_suggests_the_models_of_its_own_vendor(browser, tmp_path
     assert kept == "a-model-of-my-own"
 
 
+@pytest.mark.settings_page
 def test_the_model_field_works_by_keyboard(browser, tmp_path):
     """A model field is a combobox with its name and the list of its vendor.
     The page draws its rows again after each change, and the focus stays: on
@@ -3662,6 +3704,7 @@ def test_the_model_field_works_by_keyboard(browser, tmp_path):
     assert value == "my-model-2"
 
 
+@pytest.mark.settings_page
 def test_a_click_after_a_model_edit_lands_on_the_control_it_pressed(browser, tmp_path):
     """The press of a button moves the focus out of an edited model field, and
     the page draws the rows again only after the release, so the click acts."""
@@ -3687,6 +3730,7 @@ def test_a_click_after_a_model_edit_lands_on_the_control_it_pressed(browser, tmp
     assert "Strong tier vendor" not in listed
 
 
+@pytest.mark.settings_page
 def test_a_saved_vendor_that_names_an_object_key_still_draws_the_table(
     browser, tmp_path
 ):
@@ -9779,6 +9823,7 @@ def test_a_control_change_behind_the_hold_goes_to_no_run(zoned_page):
     assert len(held) == 1
 
 
+@pytest.mark.settings_page
 def test_a_settings_save_whose_answer_is_not_json_says_to_reload(browser, tmp_path):
     from tests.test_settings_env import hand_written, settings_app
 
@@ -10556,6 +10601,7 @@ def test_the_own_account_page_renames_a_passkey_as_text(account_pages):
     shows_as_text(page, {"#passkeys": "the passkey name on /account"})
 
 
+@pytest.mark.settings_page
 @pytest.mark.parametrize(("minutes", "asks"), [(9, False), (12, True)])
 def test_a_page_with_a_recent_login_write_asks_for_the_login_at_open(
     account_pages, minutes, asks
@@ -10657,6 +10703,7 @@ def test_a_dialog_write_sent_again_after_the_confirm_shows_its_refusal(
     assert "name" in page.inner_text("#machine-problem")
 
 
+@pytest.mark.settings_page
 def test_a_refused_settings_save_keeps_the_changes_and_saves_after_the_confirm(
     account_pages,
 ):
@@ -10695,6 +10742,7 @@ def _save_half_way_down(page) -> int:
     return scrolled
 
 
+@pytest.mark.settings_page
 def test_a_refused_settings_save_shows_the_login_prompt_in_view(account_pages):
     """A save from low on the Settings page that the server refuses for an
     old login shows the prompt in the save dock, inside the window, and gives
@@ -10835,6 +10883,7 @@ def _settings_edits(page) -> int:
     return scrolled
 
 
+@pytest.mark.settings_page
 def test_a_provider_confirm_keeps_no_typed_key(key_pages):
     """Before the provider login the page keeps the timeout, the scroll and
     the refused save, under the page and the account, and keeps no typed
@@ -10858,6 +10907,7 @@ def test_a_provider_confirm_keeps_no_typed_key(key_pages):
     assert kept["edits"]["retype"] == ["credentials.anthropic.api_key"]
 
 
+@pytest.mark.settings_page
 def test_a_provider_confirm_puts_back_the_edits_and_asks_to_save(key_pages):
     """The provider opens the page again: the page puts back the timeout,
     scrolls to the spot, marks the vendor key to type again and does not
@@ -10890,6 +10940,7 @@ def test_a_provider_confirm_puts_back_the_edits_and_asks_to_save(key_pages):
     assert kept == {}
 
 
+@pytest.mark.settings_page
 def test_a_provider_confirm_starts_the_save_again_from_the_check(account_pages):
     """With no typed key, the page that the provider opens again puts back
     the change, scrolls to the spot and starts the save again: the person
@@ -10916,6 +10967,7 @@ def test_a_provider_confirm_starts_the_save_again_from_the_check(account_pages):
     assert page.locator(f"{timeout} input").input_value() == "4"
 
 
+@pytest.mark.settings_page
 def test_a_kept_spot_of_another_revision_puts_back_nothing(key_pages):
     """A save between the leave and the return makes another settings
     revision: the page puts back nothing and says that the edits must be made
@@ -10944,6 +10996,7 @@ def test_a_kept_spot_of_another_revision_puts_back_nothing(key_pages):
     assert page.evaluate(_SPOT) == {}
 
 
+@pytest.mark.settings_page
 def test_another_account_gets_no_kept_spot(key_pages):
     """The kept spot names its account: another administrator who opens the
     page in the same browser gets nothing, and the entry goes."""
@@ -12437,6 +12490,7 @@ def test_an_mfa_rule_shows_the_values_that_count(account_pages):
     assert not any(hidden.values()), hidden
 
 
+@pytest.mark.settings_page
 def test_the_session_timeouts_save_through_the_confirmation(page):
     """A timeout change shows Unsaved, Was and Undo, and saves after the
     confirmation names it as old → new. The Settings page and its menu hold
