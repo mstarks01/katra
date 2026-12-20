@@ -27,6 +27,7 @@ from katra.answer_state import (
 )
 from katra.brand import DEFAULT_BRAND
 from katra.claims import FrameworkName, UnknownRef
+from katra.critic_round import MAX_CRITIC_BATCHES
 from katra.deployment import FrameworkNotCarried
 from katra.errors import ConfigError
 from katra.fact_answers import FactAnswer
@@ -47,6 +48,7 @@ from katra.job_answers import (
     Started,
     Submission,
 )
+from katra.job_deadline import DeadlinePolicy, waves
 from katra.jobs import (
     ACCOUNT_DISABLED_MESSAGE,
     NEVER_STARTED_MESSAGE,
@@ -123,6 +125,7 @@ def operations(
         ceiling=ceiling,
         budget=SEEDING_BUDGET,
         places=places,
+        deadline=DeadlinePolicy(30.0, 0.0),
         carried_frameworks=CARRIED,
         audiences=OpenAccess(),
         carries_catalog=catalog,
@@ -537,6 +540,21 @@ class TestSubmitting:
         record = asyncio.run(answers.store.get(started.job_id))
         assert record is not None
         return record
+
+    def test_the_admission_writes_the_deadline_of_the_job_in_its_record(self):
+        """ADR 0174: the deadline is the base deadline and an allowance for
+        each wave beyond the one-call path, from the job's own plan."""
+        answers = replace(
+            operations(memory_store()), deadline=DeadlinePolicy(30.0, 10.0)
+        )
+
+        record = self.submit(answers, submission(frameworks=PICKED))
+
+        assert record.deadline is not None
+        assert record.deadline.seconds == 30.0 + 10.0 * (
+            record.deadline.lane_waves
+            + 2 * max(0, waves(len(PICKED) * MAX_CRITIC_BATCHES) - 1)
+        )
 
     @pytest.mark.parametrize("picked", [PICKED, tuple(reversed(PICKED))])
     def test_the_blocks_follow_the_config_order_whatever_order_was_sent(self, picked):

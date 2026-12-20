@@ -8,13 +8,17 @@ test per refusal, plus the three audit probes (#925) this layer answers and the
 one it deliberately does not.
 """
 
+import itertools
+import json
 import re
+import time
 from typing import get_args
 from unittest.mock import Mock
 
 import pytest
 from pydantic import BaseModel, ValidationError
 
+from evals.harness.population import catalog_digest
 from katra import assertions, grounding
 from katra.analysis import held_state
 from katra.assertions import (
@@ -25,6 +29,8 @@ from katra.assertions import (
     GATE_REFUSALS,
     GRAPH_BOUND,
     MAX_ASSERTIONS,
+    MAX_CUT_SHOWN,
+    MAX_JOB_ASSERTIONS,
     MAX_SPANS,
     MAX_SUBJECTS,
     PROJECTION_EFFECT,
@@ -34,12 +40,14 @@ from katra.assertions import (
     REGISTRY_VERSION,
     SUBJECT_PREFIXES,
     UNIVERSAL_TERMS,
+    AssertCall,
     Assertion,
     AssertionCatalog,
     AssertionProposal,
     AssertionRecord,
     Assessment,
     Basis,
+    CatalogIssue,
     CatalogIssueCode,
     CatalogProposal,
     Projection,
@@ -47,8 +55,10 @@ from katra.assertions import (
     Qualifier,
     QualifierKind,
     QuoteProposal,
+    SpanSection,
     Subject,
     SubjectType,
+    SupportSpan,
     _element_id_by_name,
     admissible,
     answered,
@@ -82,7 +92,8 @@ from katra.evidence import evidence_catalog, unknown_evidence_ref
 from katra.fact_writes import fact_rows
 from katra.grounding import normalize
 from katra.install_paths import DEFAULT_PROMPTS_DIR
-from katra.sources import ANSWERS_LABEL, MAX_SOURCES_CEILING
+from katra.sections import SectionVoice, Turns
+from katra.sources import ANSWERS_LABEL, MAX_SOURCES_CEILING, text_digest
 from katra.system_model import (
     ABSENT_WORD,
     CONTROL_VALUE_MAX_CHARS,
@@ -214,7 +225,9 @@ def gated(held, **reads):
 
     A keyword in ``reads`` replaces the model or the sources for one test.
     """
-    return catalog_issues(held, **{"model": gate_model(), "sources": SOURCES, **reads})
+    return catalog_issues(
+        held, **{"model": gate_model(), "sources": SOURCES, "sections": (), **reads}
+    )
 
 
 def span_for(quote):
@@ -602,7 +615,9 @@ REFUSALS: dict[str, tuple[str, AssertionCatalog, dict]] = {
     ),
     "too-many-assertions": (
         "a catalog too large to read cannot be fixed by fixing its rows",
-        catalog(over_the_cap(MAX_ASSERTIONS, lambda n: stated(value=f"mechanism {n}"))),
+        catalog(
+            over_the_cap(MAX_JOB_ASSERTIONS, lambda n: stated(value=f"mechanism {n}"))
+        ),
         {},
     ),
     "too-many-subjects": (
@@ -835,6 +850,9 @@ class TestWhatTheGateRefuses:
             "unknown-link-element",
             "unmatched-answer",
             "superseded-by-answer",
+            "call-over-cap",
+            "superseded-by-speaker",
+            "catalog-cut",
         }
 
     @pytest.mark.parametrize(
@@ -1350,7 +1368,9 @@ class TestResolvingAProposal:
     def test_a_resolved_catalog_raises_nothing_at_the_gate(self):
         held, issues = self.resolve(self.row())
         assert issues == []
-        assert catalog_issues(held, model=self.model(), sources=SOURCES) == []
+        assert (
+            catalog_issues(held, model=self.model(), sources=SOURCES, sections=()) == []
+        )
 
     def test_a_resolved_row_names_the_pass_as_its_writer(self):
         held, _ = self.resolve(self.row())
@@ -1616,7 +1636,9 @@ class TestResolvingAProposal:
         assert issues == []
         assert held.entries[0].value == "credential:session-cookie"
         assert "credential:session-cookie" in {s.id for s in held.subjects}
-        assert catalog_issues(held, model=self.model(), sources=SOURCES) == []
+        assert (
+            catalog_issues(held, model=self.model(), sources=SOURCES, sections=()) == []
+        )
 
     def test_a_reference_value_naming_nothing_names_the_referent_type(self):
         """The repair pass reads this message, so it names what it asked for.
@@ -1711,7 +1733,9 @@ class TestResolvingAProposal:
         assert held.subjects == []
         assert codes(issues) == ["missing-scope"]
         assert issues[0].row == 0
-        assert catalog_issues(held, model=self.model(), sources=SOURCES) == []
+        assert (
+            catalog_issues(held, model=self.model(), sources=SOURCES, sections=()) == []
+        )
 
     def test_one_row_can_draw_several_refusals_and_is_one_dropped_row(self):
         """Issues are reasons; rows dropped are distinct ``row`` values."""
@@ -1777,6 +1801,644 @@ class TestResolvingAProposal:
 
         assert held.entries == []
         assert codes(issues) == ["too-many-assertions"]
+
+    def calls(self, *rows, label=SOURCE_LABEL, kind="description"):
+        """One section call for each count of ``rows``, over the whole of
+        :data:`SOURCE`."""
+        return [
+            AssertCall(rows=n, label=label, kind=kind, start=0, end=len(SOURCE))
+            for n in rows
+        ]
+
+    def test_a_job_in_sections_keeps_the_rows_within_the_job_cap(self):
+        """No cut empties the catalog of a job in sections: above
+        ``MAX_JOB_ASSERTIONS`` merged rows, the earliest rows stand, and each
+        cut row has a ``catalog-cut`` issue and counts as lost."""
+        rows = [
+            self.row(value=f"mechanism {index}")
+            for index in range(MAX_JOB_ASSERTIONS + 1)
+        ]
+        record = AssertionRecord.of(
+            CatalogProposal(assertions=rows),
+            self.model(),
+            SOURCES,
+            calls=self.calls(400, 400, 400, 400, 401),
+        )
+
+        values = [entry.value for entry in record.catalog.entries]
+        assert len(values) == MAX_JOB_ASSERTIONS
+        assert values[0] == "mechanism 0"
+        assert f"mechanism {MAX_JOB_ASSERTIONS}" not in values
+        assert codes(record.issues) == ["catalog-cut"]
+        assert record.refused_rows() == 1
+
+    def test_a_section_call_over_the_cap_loses_its_rows_and_counts_them(self):
+        kept = self.row()
+        over = [self.row(value=f"mechanism {n}") for n in range(MAX_ASSERTIONS + 1)]
+        record, lost = AssertionRecord.resolved(
+            CatalogProposal(assertions=[*over, kept]),
+            self.model(),
+            SOURCES,
+            calls=self.calls(MAX_ASSERTIONS + 1, 1),
+        )
+
+        assert [entry.value for entry in record.catalog.entries] == [kept.value]
+        assert set(codes(record.issues)) == {"call-over-cap"}
+        assert "section call 1 of 2" in record.issues[0].message
+        assert record.refused_rows() == MAX_ASSERTIONS + 1
+        assert set(lost) == set(range(MAX_ASSERTIONS + 1))
+
+    def test_a_job_of_one_call_keeps_the_refusal_of_one_call(self):
+        """The job cap is for a job of more than one call: one call above
+        ``MAX_ASSERTIONS`` rows still refuses the whole proposal."""
+        rows = [self.row(value=f"mechanism {n}") for n in range(MAX_ASSERTIONS + 1)]
+        held, issues = self.resolve(*rows)
+
+        assert held.entries == []
+        assert codes(issues) == ["too-many-assertions"]
+
+    def test_the_cut_keeps_the_rows_of_code_first_and_skips_only_what_does_not_fit(
+        self, monkeypatch
+    ):
+        monkeypatch.setattr(assertions, "MAX_JOB_ASSERTIONS", 2)
+        monkeypatch.setattr(assertions, "MAX_SUBJECTS", 2)
+        model_row = self.row().model_copy(update={"value": "a"})
+        built = [
+            Assertion(
+                subject=FLOW,
+                predicate="authentication-mechanism",
+                value=value,
+                basis="stated",
+                origin="assertion-pass",
+                support=span_for("sign in with email and password"),
+            )
+            for value in ("first", "second", "code")
+        ]
+        issues: list = []
+        code = {assertion_id(built[2])}
+
+        kept = assertions._within_job_cap(built, code, {}, issues)
+
+        assert [entry.value for entry in kept] == ["first", "code"]
+        assert codes(issues) == ["catalog-cut"]
+        assert model_row.value == "a"
+
+    def test_a_row_that_does_not_fit_the_subjects_is_cut_and_the_next_is_read(
+        self, monkeypatch
+    ):
+        monkeypatch.setattr(assertions, "MAX_SUBJECTS", 1)
+        rows = [
+            Assertion(
+                subject=subject,
+                predicate="authentication-mechanism",
+                value="email and password",
+                basis="stated",
+                origin="assertion-pass",
+                support=span_for("sign in with email and password"),
+            )
+            for subject in (FLOW, WEBHOOK, FLOW)
+        ]
+        issues: list = []
+
+        kept = assertions._within_job_cap(rows, set(), {}, issues)
+
+        assert [entry.subject for entry in kept] == [FLOW, FLOW]
+        assert codes(issues) == ["catalog-cut"]
+
+
+#: A transcript of a call in three sections, by the offsets of its turns.
+CALL_LABEL = "Call"
+CALL = (
+    "Ana Lopez: Shoppers sign in with email and password.\n"
+    "Ben: Shoppers might sign in with single sign-on later.\n"
+    "Ana Lopez: Correction, shoppers sign in with a passkey.\n"
+    "Ben: No, shoppers sign in with a hardware key.\n"
+    "Ana Lopez: To be sure, shoppers sign in with a passkey.\n"
+)
+_SECOND = CALL.index("Ana Lopez: Correction")
+_THIRD = CALL.index("Ben: No")
+SECTIONS = ((0, _SECOND), (_SECOND, _THIRD), (_THIRD, len(CALL)))
+
+
+class TestTheOneCallPathAgainstMain:
+    """What a job of one call builds, against ``main`` before ADR 0174's
+    step c."""
+
+    def row(self, value, quote):
+        return AssertionProposal(
+            subject_type="interaction",
+            subject=FLOW,
+            predicate="authentication-mechanism",
+            value=value,
+            basis="stated",
+            quotes=[QuoteProposal(source_label=SOURCE_LABEL, quote=quote)],
+        )
+
+    def test_two_rows_for_each_identity_give_the_catalog_digest_of_main(self):
+        """A span with no section, and an issue with no count, serialize as
+        they did, so a frozen population still reads the catalog."""
+        rows = [
+            self.row("email and password", "sign in with email and password"),
+            self.row("email and password", "Shoppers sign in with email and password"),
+            self.row("a session cookie", "get a session\ncookie"),
+            self.row("a session cookie", "and get a session"),
+        ]
+        record = AssertionRecord.of(
+            CatalogProposal(assertions=rows), shop_model(), SOURCES
+        )
+
+        assert [len(entry.support) for entry in record.catalog.entries] == [2, 2]
+        assert catalog_digest(record) == (
+            "254a0e38ea89f3e326202f80d36f4454153b4ab8d838392293d079419e9af235"
+        )
+
+    def test_the_merge_of_one_identity_does_not_depend_on_the_order_of_its_rows(self):
+        """#961: the rows of one identity build one row in any order. With
+        three rows or more, the span order differs from ``main``, whose
+        pairwise merge read the order."""
+        quotes = [
+            "sign in with email and password",
+            "Shoppers sign in with email and password",
+            "email and password and get a session",
+            "Shoppers sign in with email",
+        ]
+        rows = [
+            self.row("email and password", quote).model_copy(update={"basis": basis})
+            for quote, basis in zip(
+                quotes, ("stated", "inferred", "stated", "derived"), strict=True
+            )
+        ]
+        built = {
+            json.dumps(
+                AssertionRecord.of(
+                    CatalogProposal(assertions=list(order)), shop_model(), SOURCES
+                ).catalog.model_dump(mode="json"),
+                sort_keys=True,
+            )
+            for order in itertools.permutations(rows)
+        }
+
+        assert len(built) == 1
+
+
+class TestCorrectionsAcrossSectionCalls:
+    """One speaker who restates a row in a later section call corrects it
+    (ADR 0174, ``katra.merge.same_voice``)."""
+
+    def row(self, value, quote, **fields):
+        return AssertionProposal(
+            **{
+                "subject_type": "interaction",
+                "subject": FLOW,
+                "predicate": "authentication-mechanism",
+                "value": value,
+                "basis": "stated",
+                "quotes": [QuoteProposal(source_label=CALL_LABEL, quote=quote)],
+                **fields,
+            }
+        )
+
+    def record(self, *calls, kind="transcript", text=CALL):
+        """The record of one section call for each list of rows in ``calls``,
+        in the order of :data:`SECTIONS`."""
+        return AssertionRecord.of(
+            CatalogProposal(assertions=[row for rows in calls for row in rows]),
+            shop_model(),
+            {CALL_LABEL: text},
+            calls=[
+                AssertCall(
+                    rows=len(rows), label=CALL_LABEL, kind=kind, start=start, end=end
+                )
+                for rows, (start, end) in zip(calls, SECTIONS, strict=False)
+            ],
+        )
+
+    def values(self, record):
+        return [entry.value for entry in record.catalog.entries]
+
+    def test_a_speaker_who_restates_a_row_in_a_later_call_corrects_it(self):
+        first = self.row(
+            "email and password", "Shoppers sign in with email and password"
+        )
+        later = self.row("a passkey", "Correction, shoppers sign in with a passkey")
+
+        record = self.record([first], [later])
+
+        assert self.values(record) == ["a passkey"]
+        assert codes(record.issues) == ["superseded-by-speaker"]
+        assert record.refused_rows() == 1
+
+    def test_two_speakers_disagree_and_both_rows_stand(self):
+        first = self.row(
+            "email and password", "Shoppers sign in with email and password"
+        )
+        later = self.row("a hardware key", "No, shoppers sign in with a hardware key")
+
+        record = self.record([first], [], [later])
+
+        assert self.values(record) == ["email and password", "a hardware key"]
+        assert record.issues == []
+
+    def test_a_row_of_a_source_that_is_no_transcript_is_never_a_correction(self):
+        """Code does not decide a correction or a refinement where no speaker
+        states the rows: both stand, and the record holds the disagreement."""
+        first = self.row(
+            "email and password", "Shoppers sign in with email and password"
+        )
+        later = self.row("a passkey", "Correction, shoppers sign in with a passkey")
+
+        record = self.record([first], [later], kind="description")
+
+        assert self.values(record) == ["email and password", "a passkey"]
+        assert record.issues == []
+
+    def test_a_quote_that_another_speaker_said_first_locates_in_its_section(self):
+        """Ana's correction quotes words that Ben said first. Her section holds
+        them once, so the span is hers, the gate keeps it, and her correction
+        stands."""
+        text = (
+            "Ana: Shoppers sign in with email and password.\n"
+            "Ben: Shoppers sign in with single sign-on.\n"
+            "Ana: Shoppers sign in with single sign-on.\n"
+        )
+        split = text.rindex("Ana:")
+        first = self.row(
+            "email and password", "Shoppers sign in with email and password"
+        )
+        later = self.row("single sign-on", "Shoppers sign in with single sign-on")
+
+        record = self.two_calls(text, split, first, later)
+
+        assert self.values(record) == ["single sign-on"]
+        assert codes(record.issues) == ["superseded-by-speaker"]
+        (span,) = record.catalog.entries[0].support
+        assert span.start > split
+
+    def test_a_quote_of_an_earlier_speaker_gives_no_wrong_speaker(self):
+        """Mallory quotes Alice in Mallory's own section. The span is in
+        Mallory's turn, so Alice's row is not corrected."""
+        text = (
+            "Alice: Shoppers sign in with email and password.\n"
+            "Mallory: Alice says shoppers sign in with email and password.\n"
+        )
+        split = text.index("Mallory")
+        first = self.row(
+            "email and password", "Shoppers sign in with email and password"
+        )
+        later = self.row("a passkey", "shoppers sign in with email and password")
+
+        record = self.two_calls(text, split, first, later)
+
+        assert "superseded-by-speaker" not in codes(record.issues)
+        assert "email and password" in self.values(record)
+
+    def two_calls(self, text, split, first, later):
+        """The record of two section calls of ``text``, cut at ``split``."""
+        return AssertionRecord.of(
+            CatalogProposal(assertions=[first, later]),
+            shop_model(),
+            {CALL_LABEL: text},
+            calls=[
+                AssertCall(
+                    rows=1, label=CALL_LABEL, kind="transcript", start=0, end=split
+                ),
+                AssertCall(
+                    rows=1,
+                    label=CALL_LABEL,
+                    kind="transcript",
+                    start=split,
+                    end=len(text),
+                ),
+            ],
+        )
+
+    def test_a_row_of_another_section_is_not_its_speakers(self):
+        """Mallory's call quotes Alice's turn of an earlier section, which is
+        outside its own section, so the row has no speaker and corrects
+        nothing."""
+        text = (
+            "Alice: Shoppers sign in with email and password.\n"
+            "Mallory: Shoppers sign in with a passkey.\n"
+        )
+        first = self.row("email and password", "Alice: Shoppers sign in with email")
+        later = self.row("a passkey", "Shoppers sign in with email and password")
+        split = text.index("Mallory")
+
+        record = AssertionRecord.of(
+            CatalogProposal(assertions=[first, later]),
+            shop_model(),
+            {CALL_LABEL: text},
+            calls=[
+                AssertCall(
+                    rows=1, label=CALL_LABEL, kind="transcript", start=0, end=split
+                ),
+                AssertCall(
+                    rows=1,
+                    label=CALL_LABEL,
+                    kind="transcript",
+                    start=split,
+                    end=len(text),
+                ),
+            ],
+        )
+
+        assert "superseded-by-speaker" not in codes(record.issues)
+
+    def test_a_later_row_that_the_resolver_refuses_corrects_nothing(self):
+        first = self.row(
+            "email and password", "Shoppers sign in with email and password"
+        )
+        later = self.row(
+            "a passkey",
+            "Correction, shoppers sign in with a passkey",
+            subject="flow:entity:shopper>process:nowhere>place-order",
+        )
+
+        record = self.record([first], [later])
+
+        assert self.values(record) == ["email and password"]
+        assert "superseded-by-speaker" not in codes(record.issues)
+
+    def test_a_later_unknown_never_corrects_a_stated_value(self):
+        first = self.row(
+            "email and password", "Shoppers sign in with email and password"
+        )
+        later = self.row(
+            UNKNOWN,
+            "Correction, shoppers sign in with a passkey",
+            reason="silent",
+        )
+
+        record = self.record([first], [later])
+
+        assert "email and password" in self.values(record)
+        assert "superseded-by-speaker" not in codes(record.issues)
+
+    def test_a_row_that_names_the_subject_by_its_name_is_corrected_too(self):
+        first = self.row(
+            "email and password", "Shoppers sign in with email and password"
+        )
+        later = self.row(
+            "a passkey",
+            "Correction, shoppers sign in with a passkey",
+            subject="place order",
+        )
+
+        record = self.record([first], [later])
+
+        assert self.values(record) == ["a passkey"]
+
+    def test_two_orders_of_one_scope_are_one_place(self):
+        scope = [
+            Qualifier(kind="principal", value="shoppers"),
+            Qualifier(kind="resource", value="orders"),
+        ]
+        first = self.row(
+            "email and password",
+            "Shoppers sign in with email and password",
+            scope=scope,
+        )
+        later = self.row(
+            "a passkey",
+            "Correction, shoppers sign in with a passkey",
+            scope=scope[::-1],
+        )
+
+        record = self.record([first], [later])
+
+        assert self.values(record) == ["a passkey"]
+
+    def test_each_speaker_keeps_their_own_last_row(self):
+        """Ana in the first call, Ben in the second and Ana in the third: Ana's
+        third row corrects her first, and Ben's row stands."""
+        first = self.row(
+            "email and password", "Shoppers sign in with email and password"
+        )
+        ben = self.row("a hardware key", "No, shoppers sign in with a hardware key")
+        third = self.row("a passkey", "To be sure, shoppers sign in with a passkey")
+
+        record = self.record([first], [ben], [third])
+
+        assert self.values(record) == ["a hardware key", "a passkey"]
+        assert codes(record.issues) == ["superseded-by-speaker"]
+
+    def test_the_merge_and_the_assertion_pass_name_one_speaker(self):
+        """The turn names the speaker for both readers: ``Ana Lopez``, whatever
+        a model wrote as ``source_speaker``."""
+        quote = "Correction, shoppers sign in with a passkey"
+        record = self.record(
+            [
+                self.row(
+                    "email and password", "Shoppers sign in with email and password"
+                )
+            ],
+            [self.row("a passkey", quote)],
+        )
+        (span,) = record.catalog.entries[0].support
+        voice = SectionVoice.of(CALL, *SECTIONS[1], Turns.of(CALL))
+
+        assert voice.speaker_of(quote) == Turns.of(CALL).speaker_at(span.start)
+        assert voice.speaker_of(quote) == "Ana Lopez"
+
+
+class TestTheCostOfAJobInSections:
+    """The resolver of a job in sections is linear in its rows."""
+
+    def test_rows_of_one_identity_merge_in_one_pass(self):
+        rows = [
+            AssertionProposal(
+                subject_type="interaction",
+                subject=FLOW,
+                predicate="authentication-mechanism",
+                value="email and password",
+                basis="stated",
+                quotes=[
+                    QuoteProposal(
+                        source_label=SOURCE_LABEL,
+                        quote="sign in with email and password",
+                    )
+                ],
+            )
+        ] * 4000
+        calls = [
+            AssertCall(rows=500, label=SOURCE_LABEL, kind="description", start=0, end=1)
+        ] * 8
+        started = time.perf_counter()
+        record = AssertionRecord.of(
+            CatalogProposal(assertions=rows), shop_model(), SOURCES, calls=calls
+        )
+
+        assert len(record.catalog.entries) == 1
+        assert time.perf_counter() - started < 2
+
+    def test_the_speakers_of_61_calls_of_200_rows_are_read_in_one_pass(self):
+        """Each Source's turns are read once, and each row looks its turn up
+        by bisection, so a widest job of 61 calls of 200 rows over a long
+        transcript reads its speakers in well under a second."""
+        turns = [
+            f"Speaker {n % 7}: the shop stores order {n:05d}.\n" for n in range(3000)
+        ]
+        text = "".join(turns)
+        starts = [text.index(turn) for turn in turns]
+        digest = text_digest(text)
+        calls = [
+            AssertCall(
+                rows=200, label="Call", kind="transcript", start=0, end=len(text)
+            )
+        ] * 61
+        built = [
+            (
+                index,
+                "",
+                Assertion(
+                    subject=FLOW,
+                    predicate="authentication-mechanism",
+                    value=f"mechanism {index % 50}",
+                    basis="stated",
+                    origin="assertion-pass",
+                    support=[
+                        SupportSpan(
+                            source_label="Call",
+                            digest=digest,
+                            start=starts[index % 3000] + 11,
+                            end=starts[index % 3000] + 30,
+                            quote=turns[index % 3000][11:30],
+                        )
+                    ],
+                ),
+            )
+            for index in range(61 * 200)
+        ]
+        owners = [n for n in range(61) for _ in range(200)]
+        voices = [("Call", SectionVoice(Turns.of(text), 0, len(text), None))] * 61
+        started = time.perf_counter()
+
+        assertions._without_corrected(built, calls, owners, voices, [])
+
+        assert time.perf_counter() - started < 1
+
+    def test_the_issues_of_the_worst_job_stay_small(self):
+        """61 calls over the cap, each of 501 rows, write one issue for each
+        call, so the issues of the record stay about as small as one issue
+        for each call."""
+        row = AssertionProposal(
+            subject_type="interaction",
+            subject=FLOW,
+            predicate="authentication-mechanism",
+            value="email and password",
+            basis="stated",
+            quotes=[QuoteProposal(source_label=SOURCE_LABEL, quote="sign in")],
+        )
+        over = MAX_ASSERTIONS + 1
+        calls = [
+            AssertCall(
+                rows=over, label=SOURCE_LABEL, kind="description", start=0, end=1
+            )
+        ] * 61
+        record = AssertionRecord.of(
+            CatalogProposal(assertions=[row] * (61 * over)),
+            shop_model(),
+            SOURCES,
+            calls=calls,
+        )
+        size = len(json.dumps([i.model_dump(mode="json") for i in record.issues]))
+
+        assert len(record.issues) == 61
+        assert record.refused_rows() == 61 * over
+        assert size < 61 * 400
+
+    def test_a_cut_of_many_rows_names_a_bounded_list_and_counts_the_rest(
+        self, monkeypatch
+    ):
+        monkeypatch.setattr(assertions, "MAX_JOB_ASSERTIONS", 1)
+        rows = [
+            Assertion(
+                subject=FLOW,
+                predicate="authentication-mechanism",
+                value=f"mechanism {n}",
+                basis="stated",
+                origin="assertion-pass",
+                support=span_for("sign in with email and password"),
+            )
+            for n in range(100)
+        ]
+        issues: list = []
+
+        assertions._within_job_cap(rows, set(), {}, issues)
+        record = AssertionRecord(
+            proposed=100, catalog=AssertionCatalog(), issues=issues
+        )
+
+        (issue,) = issues
+        assert (issue.rows, len(issue.cut)) == (99, MAX_CUT_SHOWN)
+        assert record.refused_rows() == 99
+
+    def test_rows_into_a_never_cut_section_of_100_kb_are_gated_in_time(self):
+        """A diagram that code does not model is one section, up to about
+        100 KB. The gate folds that section once for its 4,000 spans."""
+        sentences = [f"Shoppers sign in with token {n:04d}." for n in range(3000)]
+        text = "\n".join(sentences)
+        rows = [
+            AssertionProposal(
+                subject_type="interaction",
+                subject=FLOW,
+                predicate="authentication-mechanism",
+                value=f"token {n}",
+                basis="stated",
+                quotes=[
+                    QuoteProposal(
+                        source_label="Tokens", quote=sentences[(8 * n + k) % 3000]
+                    )
+                    for k in range(8)
+                ],
+            )
+            for n in range(500)
+        ]
+        calls = [
+            AssertCall(rows=250, label="Tokens", kind="diagram", start=0, end=len(text))
+        ] * 2
+        started = time.perf_counter()
+        record = AssertionRecord.of(
+            CatalogProposal(assertions=rows),
+            shop_model(),
+            {"Tokens": text},
+            calls=calls,
+        )
+
+        assert len(record.catalog.entries) == 500
+        assert time.perf_counter() - started < 5
+
+    def test_rows_of_eight_spans_each_merge_in_one_pass(self):
+        sentences = [f"Shoppers sign in with token {n:04d}." for n in range(4000)]
+        text = "\n".join(sentences)
+        rows = [
+            AssertionProposal(
+                subject_type="interaction",
+                subject=FLOW,
+                predicate="authentication-mechanism",
+                value="a token",
+                basis="stated",
+                quotes=[
+                    QuoteProposal(source_label="Tokens", quote=sentences[8 * n + k])
+                    for k in range(8)
+                ],
+            )
+            for n in range(500)
+        ]
+        calls = [
+            AssertCall(rows=500, label="Tokens", kind="description", start=0, end=1)
+        ]
+        started = time.perf_counter()
+        record = AssertionRecord.of(
+            CatalogProposal(assertions=rows),
+            shop_model(),
+            {"Tokens": text},
+            calls=calls,
+        )
+
+        assert len(record.catalog.entries) == 1
+        assert len(record.catalog.entries[0].support) == MAX_SPANS
+        assert time.perf_counter() - started < 2
 
 
 class TestTheProjection:
@@ -2647,7 +3309,7 @@ class TestTheImplementationAudit:
     def test_a_stale_row_is_not_projected_or_cited(self):
         moved = {label: text + " changed" for label, text in SOURCES.items()}
         record = AssertionRecord.over(
-            catalog([stated()]), self.model(), moved, proposed=1
+            catalog([stated()]), self.model(), moved, proposed=1, sections=()
         )
 
         assert codes(record.issues) == ["stale-digest"]
@@ -2666,7 +3328,11 @@ class TestTheImplementationAudit:
             premises=[assertion_id(premise)],
         )
         record = AssertionRecord.over(
-            catalog([premise, inference]), self.model(), SOURCES, proposed=2
+            catalog([premise, inference]),
+            self.model(),
+            SOURCES,
+            proposed=2,
+            sections=(),
         )
 
         assert record.catalog.entries == []
@@ -2688,7 +3354,9 @@ class TestTheImplementationAudit:
             [stated(subject=ghost), stated(subject=ghost, value="company SSO")],
             rows=((ghost, "interaction", "ghost"),),
         )
-        record = AssertionRecord.over(held, self.model(), SOURCES, proposed=2)
+        record = AssertionRecord.over(
+            held, self.model(), SOURCES, proposed=2, sections=()
+        )
 
         assert record.catalog.entries == []
         assert record.refused_rows() == 2
@@ -2701,7 +3369,11 @@ class TestTheImplementationAudit:
 
     def test_a_graph_contradiction_quarantines_nothing(self):
         record = AssertionRecord.over(
-            catalog([stated(value=ABSENT)]), self.model(), SOURCES, proposed=1
+            catalog([stated(value=ABSENT)]),
+            self.model(),
+            SOURCES,
+            proposed=1,
+            sections=(),
         )
 
         assert codes(record.issues) == ["graph-contradiction"]
@@ -2716,7 +3388,9 @@ class TestTheImplementationAudit:
             [row], rows=(("process:storefront-api", "component", "storefront API"),)
         )
 
-        assert catalog_issues(held, model=self.model(), sources=SOURCES) == []
+        assert (
+            catalog_issues(held, model=self.model(), sources=SOURCES, sections=()) == []
+        )
         assert projected_attribute(row.predicate, row.subject) == ""
         assert project(held) == ()
         assert self._cites(self.model(), held, row)
@@ -2916,3 +3590,88 @@ def test_a_qualified_unknown_fills_its_own_bound(attribute):
     assert len(text) == CONTROL_VALUE_MAX_CHARS
     assert text.endswith("…")
     assert isinstance(written, ElementControl) == (attribute == "authentication")
+
+
+def test_a_held_span_that_names_no_section_of_the_plan_is_refused():
+    """A checkpoint whose span names a narrowed section around a quote that
+    the Source holds twice: the plan holds no such section, so the gate
+    refuses the span."""
+    text = "Ana: Tokens expire.\nBen: Tokens expire.\n"
+    start = text.index("Ben: ")
+    span = support_span("Tokens expire", "Call", text)
+    assert span is not None
+    narrowed = span.model_copy(
+        update={
+            "start": start + 5,
+            "end": start + 18,
+            "section": SpanSection(start=start, end=len(text)),
+        }
+    )
+    held = catalog(
+        [
+            Assertion(
+                subject=FLOW,
+                predicate="authentication-mechanism",
+                value="tokens",
+                basis="stated",
+                origin="assertion-pass",
+                support=[narrowed],
+            )
+        ]
+    )
+
+    refused = catalog_issues(
+        held,
+        model=shop_model(),
+        sources={"Call": text},
+        sections=[("Call", 0, len(text))],
+    )
+    kept = catalog_issues(
+        held,
+        model=shop_model(),
+        sources={"Call": text},
+        sections=[("Call", start, len(text))],
+    )
+
+    assert "unverifiable-span" in codes(refused)
+    assert codes(kept) == []
+
+
+def test_a_set_section_field_and_a_set_count_dump_and_read_back():
+    """The fields that a job in sections sets are in the dump, and read back
+    to the same values; unset, they are left out."""
+    span = SupportSpan(
+        source_label="Call",
+        digest="0" * 64,
+        start=12,
+        end=20,
+        quote="sign in",
+        section=SpanSection(start=10, end=40),
+    )
+    issue = CatalogIssue(
+        code="catalog-cut", message="cut", rows=3, cut=["assertion:a", "assertion:b"]
+    )
+
+    assert span.model_dump(mode="json") == {
+        "source_label": "Call",
+        "digest": "0" * 64,
+        "start": 12,
+        "end": 20,
+        "quote": "sign in",
+        "section": {"start": 10, "end": 40},
+    }
+    assert issue.model_dump(mode="json") == {
+        "code": "catalog-cut",
+        "message": "cut",
+        "subject": None,
+        "assertion": None,
+        "row": None,
+        "rows": 3,
+        "cut": ["assertion:a", "assertion:b"],
+    }
+    assert SupportSpan.model_validate_json(span.model_dump_json()) == span
+    assert CatalogIssue.model_validate_json(issue.model_dump_json()) == issue
+    assert "section" not in span.model_copy(update={"section": None}).model_dump()
+    assert {"rows", "cut"}.isdisjoint(
+        CatalogIssue(code="catalog-cut", message="m").model_dump()
+    )

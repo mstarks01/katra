@@ -135,7 +135,7 @@ from katra.vendors import UPSTREAM_SLUG
 # guide asks for a timeout above ten minutes, so the shipped row states thirty
 # minutes for both bounds. The table is required, and a deployment that wants
 # no per-upstream bound writes an empty one and means it.
-SUPPORTED_VERSION = 12
+SUPPORTED_VERSION = 13
 
 _ENV_PREFIX = "KATRA_"
 
@@ -146,6 +146,7 @@ MAX_SOURCES_VAR = f"{_ENV_PREFIX}MAX_SOURCES"
 MAX_OWNER_FILES_VAR = f"{_ENV_PREFIX}MAX_OWNER_FILES"
 MAX_CONTROLS_VAR = f"{_ENV_PREFIX}MAX_CONTROLS"
 JOB_DEADLINE_MS_VAR = f"{_ENV_PREFIX}JOB_DEADLINE_MS"
+WAVE_ALLOWANCE_MS_VAR = f"{_ENV_PREFIX}WAVE_ALLOWANCE_MS"
 RETRY_BUDGET_RATIO_VAR = f"{_ENV_PREFIX}RETRY_BUDGET_RATIO"
 MAX_ACTIVE_JOBS_VAR = f"{_ENV_PREFIX}MAX_ACTIVE_JOBS"
 INSTALL_RUNNING_JOBS_VAR = f"{_ENV_PREFIX}INSTALL_RUNNING_JOBS"
@@ -165,6 +166,7 @@ ENV_OVERRIDES: dict[str, tuple[str, Callable[[str], float]]] = {
     "max_owner_files": (MAX_OWNER_FILES_VAR, int),
     "max_controls": (MAX_CONTROLS_VAR, int),
     "job_deadline_ms": (JOB_DEADLINE_MS_VAR, int),
+    "wave_allowance_ms": (WAVE_ALLOWANCE_MS_VAR, int),
     "retry_budget_ratio": (RETRY_BUDGET_RATIO_VAR, float),
     "max_active_jobs": (MAX_ACTIVE_JOBS_VAR, int),
     "install_running_jobs": (INSTALL_RUNNING_JOBS_VAR, int),
@@ -243,6 +245,9 @@ class ResilienceConfig(BaseModel):
     #: either.
     max_controls: int = Field(ge=1, le=MAX_CONTROLS_CEILING)
     job_deadline_ms: int = Field(gt=0, le=JOB_DEADLINE_MS_CEILING)
+    #: What a job deadline adds for each wave of calls beyond the one-call
+    #: path (:mod:`katra.job_deadline`, ADR 0174).
+    wave_allowance_ms: int = Field(ge=0, le=TIMEOUT_MS_CEILING)
     retry_budget_ratio: float = Field(gt=0, le=1)
     max_active_jobs: int = Field(ge=1, le=100)
     #: How many jobs of every owner run at one time: the install limit. A job
@@ -296,11 +301,24 @@ class ResilienceConfig(BaseModel):
         """
         return self._pinned("job_deadline_ms", upstreams, self.job_deadline_ms) / 1000
 
+    def wave_allowance_seconds(self, upstreams: Iterable[str]) -> float:
+        """What a job deadline adds for each wave beyond the one-call path,
+        in seconds.
+
+        A slow upstream is slow for each wave too, so where :meth:`_pinned`
+        gives a pinned row, the allowance scales with that row's
+        ``job_deadline_ms`` over the base. The one reader of the table stays
+        :meth:`_pinned`.
+        """
+        pinned = self._pinned("job_deadline_ms", upstreams, self.job_deadline_ms)
+        return self.wave_allowance_ms * pinned / self.job_deadline_ms / 1000
+
     def _pinned(self, bound: str, upstreams: Iterable[str], base: int) -> int:
         """The largest row for ``bound`` among ``upstreams``, else ``base``.
 
-        The one reader of the table for both durations, so the two cannot
-        disagree about which pinned upstream wins.
+        The one reader of the table for both durations and the wave
+        allowance, so the three cannot disagree about which pinned upstream
+        wins.
         """
         rows = [
             getattr(self.bounds_by_upstream[name], bound)
@@ -403,7 +421,8 @@ def load_resilience(
             f"{path}: unsupported version {version!r};"
             f" expected {SUPPORTED_VERSION}, which carries 'attempts',"
             " 'timeout_ms', 'max_source_bytes', 'max_sources',"
-            " 'job_deadline_ms', 'retry_budget_ratio', 'max_active_jobs',"
+            " 'job_deadline_ms', 'wave_allowance_ms', 'retry_budget_ratio',"
+            " 'max_active_jobs',"
             " 'install_running_jobs',"
             " 'budget_window_seconds', 'max_jobs_per_window',"
             " 'max_tokens_per_window', 'global_max_tokens_per_window' and the"

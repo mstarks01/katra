@@ -530,6 +530,22 @@ def index_source(source: str) -> IndexedSource | None:
     return IndexedSource(haystack, kept, tuple(offsets))
 
 
+def ambiguous_quote(quote: str, haystack: str) -> bool:
+    """Whether ``haystack`` holds ``quote`` in more than one place.
+
+    **The one reader of "does this quote name where it sits".** A submission
+    that says one thing twice holds the quote in both places, and offsets into
+    the first copy say nothing about which copy the row rests on. The gate asks
+    it of a span's fragment, so a repeated line is refused the same way
+    wherever it sits.
+
+    ``haystack`` is the folded text — :attr:`~katra.assertions.SpanSource.indexed`'s or a
+    checked source's — because that is what
+    :func:`placements` counts in.
+    """
+    return placements(quote, haystack) > 1
+
+
 def locate_quote(quote: str, indexed: IndexedSource) -> tuple[Span, ...] | None:
     """Where ``quote`` sits in the source ``indexed`` was built from.
 

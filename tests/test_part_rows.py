@@ -16,7 +16,7 @@ from katra import assertions
 from katra.assertions import (
     ABSENT,
     EXTRACTED,
-    MAX_ASSERTIONS,
+    MAX_JOB_ASSERTIONS,
     REGISTRY,
     UNKNOWN,
     Assertion,
@@ -114,7 +114,7 @@ def written(model, facts, held=None, controls=()):
     linked, _ = apply_answers(catalog, model, [], facts, controls)
     sources = with_link_answers([DESCRIPTION], [], facts, controls)
     texts = {source.label: source.text for source in sources}
-    assert catalog_issues(linked, model=model, sources=texts) == []
+    assert catalog_issues(linked, model=model, sources=texts, sections=()) == []
     return linked
 
 
@@ -594,19 +594,24 @@ class TestTheBound:
         )
         held = AssertionCatalog(
             subjects=[Subject(id=PROCESS, type="component", label="Web app")],
-            entries=[entry] * (MAX_ASSERTIONS + 1),
+            entries=[entry] * (MAX_JOB_ASSERTIONS + 1),
         )
-        codes = {i.code for i in catalog_issues(held, model=model, sources={})}
+        codes = {
+            i.code for i in catalog_issues(held, model=model, sources={}, sections=())
+        }
         assert "too-many-assertions" not in codes
         extracted = held.model_copy(
             update={
                 "entries": [
                     entry.model_copy(update={"origin": "assertion-pass", "support": []})
                 ]
-                * (MAX_ASSERTIONS + 1)
+                * (MAX_JOB_ASSERTIONS + 1)
             }
         )
-        codes = {i.code for i in catalog_issues(extracted, model=model, sources={})}
+        codes = {
+            i.code
+            for i in catalog_issues(extracted, model=model, sources={}, sections=())
+        }
         assert codes == {"too-many-assertions"}
 
 

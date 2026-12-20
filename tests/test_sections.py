@@ -10,7 +10,7 @@ import unicodedata
 import pytest
 from fastapi.testclient import TestClient
 
-from katra.compact import FULL_FORMAT
+from katra.compact import COMPACT_FORMAT, FULL_FORMAT
 from katra.diagrams import read_diagram
 from katra.engine import EngineInputError
 from katra.execution import measured_input, seed_state
@@ -21,8 +21,13 @@ from katra.sections import (
     MAX_SECTION_REASKS,
     MAX_TEXT_BYTES,
     SECTION_BYTES,
+    SectionVoice,
+    Turns,
+    assert_calls,
+    assert_section_calls,
     extract_calls,
     extract_plan,
+    reserved_assert_calls,
     sections_of,
 )
 from katra.sources import ANSWERS_LABEL, Source, SourceLimits
@@ -488,3 +493,89 @@ def test_plain_text_at_the_byte_bound_passes_both_checks():
     )
 
     assert measured.extract_calls == MAX_EXTRACT_SECTIONS + 1 + MAX_SECTION_REASKS
+
+
+def test_the_speaker_of_a_turn_is_the_name_at_its_start():
+    text = "Ana: We sign in.\n[00:01:02] Ben: We use tokens.\nThey expire.\n"
+    turns = Turns.of(text)
+
+    assert turns.speaker_at(text.index("sign in")) == "Ana"
+    assert turns.speaker_at(text.index("They expire")) == "Ben"
+    assert Turns.of("No speaker here.").speaker_at(3) == ""
+
+
+def test_the_speaker_of_a_cue_is_on_the_line_after_the_cue():
+    text = "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nAna: We sign in.\n"
+
+    assert Turns.of(text).speaker_at(text.index("sign in")) == "Ana"
+
+
+def test_a_section_names_the_speaker_of_a_quote_it_holds_and_no_other():
+    text = "Ana: We sign in with tokens.\nBen: We sign in with tokens too.\n"
+    split = text.index("Ben")
+    turns = Turns.of(text)
+    first = SectionVoice.of(text, 0, split, turns)
+    second = SectionVoice.of(text, split, len(text), turns)
+
+    assert first.speaker_of("We sign in with tokens") == "Ana"
+    assert second.speaker_of("We sign in with tokens too") == "Ben"
+    assert first.speaker_of("We sign in with tokens too") == ""
+
+
+def test_a_section_locates_a_quote_it_holds_once_by_its_offsets_in_the_source():
+    """Ben's quote is twice in the Source and once in his section."""
+    text = "Ana: Tokens expire.\nBen: Tokens expire.\n"
+    split = text.index("Ben")
+    voice = SectionVoice.of(text, split, len(text), None)
+
+    (span,) = voice.locate("Tokens expire") or ()
+
+    assert text[span.start : span.end].startswith("Tokens expire")
+    assert span.start > split
+    assert voice.speaker_of("Tokens expire") == ""
+
+
+def test_one_section_and_no_diagrams_keeps_one_assert_call():
+    """A diagram that code does not model is one section, which can be large:
+    the one call that ADK sends reads it."""
+    text = {"label": "Map", "kind": "diagram", "start": 0, "end": 9, "input": "x"}
+
+    assert (
+        assert_section_calls({"drawn": [], "drawn_input": None, "texts": [text]}) == []
+    )
+
+
+def test_the_turns_of_each_transcript_are_read_once_for_all_its_sections():
+    """The extract callback reads the turns of a long transcript once, so 60
+    sections of it take well under a second."""
+    text = "".join(f"Speaker {n % 7}: order {n:05d} ships.\n" for n in range(3000))
+    size = len(text) // 60
+    started = time.perf_counter()
+
+    turns = Turns.of(text)
+    voices = [SectionVoice.of(text, n * size, (n + 1) * size, turns) for n in range(60)]
+
+    assert time.perf_counter() - started < 1
+    assert all(voice.turns is turns for voice in voices)
+
+
+def test_assert_makes_one_call_for_each_section_and_one_for_the_diagrams():
+    """Ruling 3 of step c: a job of diagrams alone, or of one call, keeps its
+    one call. The diagrams come first, as in the merge."""
+    text = {"label": "Notes", "kind": "description", "start": 0, "end": 9, "input": "x"}
+    drawn_only = {"drawn": ["Map"], "drawn_input": None, "texts": []}
+    mixed = {"drawn": ["Map"], "drawn_input": "flowchart", "texts": [text] * 4}
+
+    assert reserved_assert_calls(None) == 1
+    assert reserved_assert_calls(drawn_only) == 1
+    assert reserved_assert_calls({**mixed, "drawn": []}) == 4
+    assert reserved_assert_calls({**mixed, "drawn": [], "texts": [text]}) == 1
+    assert reserved_assert_calls(mixed) == 5
+    assert assert_section_calls(mixed)[0]["kind"] == "diagram"
+    assert assert_calls(FULL_FORMAT) == MAX_EXTRACT_SECTIONS + 1
+    assert assert_calls(COMPACT_FORMAT) == 1
+
+
+def test_the_widest_job_makes_150_calls_of_extract_and_assert():
+    """The widest bound of the two nodes, which sets the retry capacity."""
+    assert extract_calls(FULL_FORMAT) + assert_calls(FULL_FORMAT) == 150

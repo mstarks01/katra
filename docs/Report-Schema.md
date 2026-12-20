@@ -31,7 +31,7 @@ framework's own findings sit in its own block under `analyses`.
 
 ```python
 class Report:
-    schema_version: str  # "4.6"
+    schema_version: str  # "4.7"
     disclaimer: str  # the SERVICE's: AI-generated, not human-reviewed
     job: Job  # id, status="completed", timestamps, revise_rounds, frameworks
     input: InputRef  # system_name + one ref per submitted source
@@ -1582,6 +1582,15 @@ version before it. Read it when you load an archived report.
   ([ADR 0172](adr/0172-a-ticked-control-row-is-true-and-code-decides-coverage.md)).
   Not additive: a covered finding leaves `claims` and `rejected_claims`. A route
   that parses a stored 4.3 job record answers `409` (see
+  [HTTP-API](HTTP-API.md#a-job-from-an-older-schema-version)).
+- **Version 4.7:** an entry of `assertions.catalog.entries[].support` of a job
+  in sections can name its `section`, the offsets of the section that holds
+  its quote once, and an entry of `assertions.issues` can count its `rows` and
+  name the identities that it `cut`. Each field is left out where it is not
+  set. An assertion issue can carry the code `call-over-cap`,
+  `superseded-by-speaker` or `catalog-cut`
+  ([ADR 0174](adr/0174-a-large-text-job-is-extracted-in-sections-and-merged-by-code.md)).
+  A route that parses a stored 4.6 job record answers `409` (see
   [HTTP-API](HTTP-API.md#a-job-from-an-older-schema-version)).
 - **Version 4.6:** an element holds the citation of each section of the job
   that states it, `system_model` carries `dropped_stubs`, `stripped_stubs`,

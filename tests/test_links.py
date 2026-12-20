@@ -261,7 +261,9 @@ class TestTheRowAnAnswerWrites:
     def test_the_row_is_stated_and_passes_the_gate(self, model):
         link = LinkAnswer(principal="Customer accounts", element="entity:customer")
         linked, issues = apply_answers(catalog(), model, [link], [])
-        record = AssertionRecord.over(linked, model, answered([link]), proposed=1)
+        record = AssertionRecord.over(
+            linked, model, answered([link]), proposed=1, sections=()
+        )
 
         assert issues == []
         assert record.issues == []
@@ -273,7 +275,9 @@ class TestTheRowAnAnswerWrites:
     def test_none_of_these_settles_the_link_as_absent(self, model):
         link = LinkAnswer(principal="customer accounts", element=NONE_OF_THESE)
         linked, _ = apply_answers(catalog(), model, [link], [])
-        record = AssertionRecord.over(linked, model, answered([link]), proposed=1)
+        record = AssertionRecord.over(
+            linked, model, answered([link]), proposed=1, sections=()
+        )
 
         assert record.issues == []
         (row,) = answers_of(record.catalog)(PRINCIPAL, "represented-by").settled
@@ -318,7 +322,11 @@ class TestTheRowAnAnswerWrites:
         link = LinkAnswer(principal="customer accounts", element="entity:customer")
         linked, _ = apply_answers(catalog(), model, [link], [])
         record = AssertionRecord.over(
-            linked, model, {DESCRIPTION.label: DESCRIPTION.text}, proposed=1
+            linked,
+            model,
+            {DESCRIPTION.label: DESCRIPTION.text},
+            proposed=1,
+            sections=(),
         )
         assert "dangling-source" in {issue.code for issue in record.issues}
 
@@ -375,6 +383,7 @@ def catalog_client(runner=None):
         verifier=test_api.FakeVerifier(),
         limits=test_api.TEST_LIMITS,
         job_deadline_seconds=test_api.TEST_DEADLINE_SECONDS,
+        wave_allowance_seconds=0.0,
         max_active_jobs=test_api.TEST_MAX_ACTIVE_JOBS,
         install_running_jobs=10,
         budget=test_api.SEEDING_BUDGET,

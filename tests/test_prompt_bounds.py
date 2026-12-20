@@ -267,8 +267,8 @@ class TestTheAdmission:
 class TestTheEstimate:
     def test_it_counts_the_rendered_sources_and_the_instructions(self):
         selection = [FrameworkSelection(name="stride", options={})]
-        assert estimate(1_000, selection, 50_000, 1) == tokens_of(
-            1_000 * llm_calls_for(selection, 1) + 50_000
+        assert estimate(1_000, selection, 50_000, 1, 1) == tokens_of(
+            1_000 * llm_calls_for(selection, 1, 1) + 50_000
         )
 
     def test_a_diagram_reserves_its_reading(self):
@@ -309,7 +309,7 @@ class TestTheEstimate:
         batch_bytes = sum(len(text.encode()) for text in rows)
         # The stand-in holds no extract node, so it reserves one call.
         assert record.reserved_tokens == estimate(
-            rendered, selection, 1_000 + batch_bytes, 1
+            rendered, selection, 1_000 + batch_bytes, 1, 1
         )
         structure = len(structure_text(read_diagram(cross.text)).encode())
         assert rendered > cross.size_bytes() + structure

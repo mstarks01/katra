@@ -55,7 +55,7 @@ from katra.model_gate import (
 from katra.model_tiers import SUPPORTED_VERSION as TIERS_SUPPORTED_VERSION
 from katra.model_tiers import ModelConfigError, TierName
 from katra.sampling import output_target
-from katra.sections import extract_calls
+from katra.sections import assert_calls, extract_calls
 from katra.system_model import EmittedSystemModel
 from katra.vendors import VENDORS, ProviderAuthError, VendorName, vendor_for
 from tests.factories import (
@@ -600,7 +600,9 @@ def test_both_tiers_draw_on_one_shared_retry_budget():
     # Capacity is one retry per LLM call of the widest job: what one job may
     # spend from a cold bucket.
     budget = nodes[CRITIC_NODE].model.retry_policy.budget
-    assert budget.capacity == widest_llm_calls(extract_calls(FULL_FORMAT))
+    assert budget.capacity == widest_llm_calls(
+        extract_calls(FULL_FORMAT), assert_calls(FULL_FORMAT)
+    )
     assert budget.ratio == 0.1
 
 

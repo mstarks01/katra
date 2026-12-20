@@ -50,13 +50,14 @@ import json
 from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Annotated, Any, Literal, cast, get_args
+from typing import Annotated, Any, Literal, NamedTuple, cast, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, create_model
 
 from katra.diagrams import DiagramReading, DiagramStructure, node_names
 from katra.model_size import MAX_ELEMENTS
 from katra.readings import TypedDfd
+from katra.sections import SectionVoice
 from katra.sources import render_fenced
 from katra.system_model import (
     ELEMENT_TYPE_ATTRIBUTE,
@@ -93,8 +94,10 @@ __all__ = [
     "JoinRosterLimit",
     "MergeAnswerFailed",
     "Unit",
+    "Voice",
     "assemble",
     "drawn_names",
+    "same_voice",
 ]
 
 #: The most rows of the roster that one join call reads: twice the most
@@ -168,20 +171,50 @@ class MergeAnswerFailed(RuntimeError):
 @dataclass(frozen=True)
 class Unit:
     """One model that the merge reads, with the ``label`` of the Source of
-    its section, or ``None`` for the diagrams that code models."""
+    its section, or ``None`` for the diagrams that code models, and the
+    ``voice`` of a section of a transcript, which says who spoke each quote
+    (:class:`~katra.sections.SectionVoice`)."""
 
     model: SystemModel
     label: str | None = None
+    voice: SectionVoice | None = None
+
+
+class Voice(NamedTuple):
+    """Who states a value, where: the place of the unit in the order of the
+    job's units, the speaker, or ``""``, and the label of the Source."""
+
+    unit: int
+    speaker: str
+    label: str
+
+
+def same_voice(before: Voice, after: Voice) -> bool:
+    """Whether ``after`` is a later statement of the speaker of ``before`` in
+    the same Source: one speaker who corrects their own statement.
+
+    **The one reader of the rule** (rule 3 of "Reading what a source says" in
+    ``prompts/extract.md``). The merge reads it for an attribute, and the
+    assertion pass of a job in sections for a row
+    (:func:`~katra.graph.assert_callback`).
+    """
+    return (
+        after.unit > before.unit
+        and bool(before.speaker)
+        and before.speaker == after.speaker
+        and before.label == after.label
+    )
 
 
 @dataclass(frozen=True)
 class _Member:
     """One element of one unit: the unit's place in the order, its label,
-    and the element."""
+    the element, and who spoke its first quote, or ``""``."""
 
     unit: int
     label: str | None
     element: Element
+    speaker: str = ""
 
     @property
     def origin_label(self) -> str:
@@ -193,10 +226,9 @@ class _Member:
         return quoted[0].label if quoted else ""
 
     @property
-    def speaker(self) -> str:
-        """Who spoke the first quote of this member, or ``""``."""
-        quoted = quoted_citations(self.element)
-        return quoted[0].speaker if quoted else ""
+    def voice(self) -> Voice:
+        """Who states the values of this member, where."""
+        return Voice(self.unit, self.speaker, self.origin_label)
 
 
 @dataclass(frozen=True)
@@ -237,6 +269,25 @@ class Assembly:
     roster: list[tuple[str, list[_Member]]] = field(default_factory=list)
     #: Each stub whose values code removed.
     stripped: list[StrippedStub] = field(default_factory=list)
+    #: The element IDs that each unit names, its members and its stubs, by
+    #: the unit's place in the order, before any rewrite.
+    unit_ids: dict[int, set[str]] = field(default_factory=dict)
+    #: Each rewrite that :meth:`model` applied, the last time it ran.
+    final_rewrites: dict[str, str] = field(default_factory=dict)
+
+    def elements_by_unit(self, model: SystemModel) -> list[list[str]]:
+        """The IDs of ``model`` that each unit names, its members and its
+        resolved stubs, in unit order: what the assertion pass of that unit
+        reads (ruling 1 of step c of #2804). Call it after :meth:`model`."""
+        held = {element.id for element in model.elements()}
+        count = max(self.unit_ids, default=-1) + 1
+        return [
+            sorted(
+                {_final(self.final_rewrites, i) for i in self.unit_ids.get(unit, ())}
+                & held
+            )
+            for unit in range(count)
+        ]
 
     def needs_join(self) -> bool:
         """Whether the join has a decision to make: a stub with no match, a
@@ -358,6 +409,7 @@ class Assembly:
         """
         answer = answer or {}
         rewrites = dict(self.rewrites)
+        self.final_rewrites = rewrites
         notes: dict[str, list[str]] = defaultdict(list)
         dropped = self._matched_stubs(answer.get("stubs") or {}, rewrites)
         names = self._grouped(answer.get("same") or {}, rewrites, notes)
@@ -562,6 +614,7 @@ def assemble(units: Sequence[Unit], readings: Mapping[str, DiagramReading]) -> A
         for number, unit in enumerate(units)
         for element in unit.model.elements()
     ]
+    spoken = [_spoken(units[number], element) for number, _, element in elements]
     is_stub = [
         isinstance(element, _STUB_CLASSES) and not quoted_citations(element)
         for _, _, element in elements
@@ -578,7 +631,12 @@ def assemble(units: Sequence[Unit], readings: Mapping[str, DiagramReading]) -> A
     members: list[_Member] = []
     stubs: dict[str, list[_Member]] = {}
     stripped: list[StrippedStub] = []
-    for (number, label, element), stub in zip(elements, is_stub, strict=True):
+    unit_ids: dict[int, set[str]] = {number: set() for number in range(len(units))}
+    for number, _, element in elements:
+        unit_ids[number].add(element.id)
+    for (number, label, element), stub, speaker in zip(
+        elements, is_stub, spoken, strict=True
+    ):
         if stub:
             element, held = _stub_of(element)
             if held:
@@ -590,9 +648,11 @@ def assemble(units: Sequence[Unit], readings: Mapping[str, DiagramReading]) -> A
                         attributes=held,
                     )
                 )
-            stubs.setdefault(element.id, []).append(_Member(number, label, element))
+            stubs.setdefault(element.id, []).append(
+                _Member(number, label, element, speaker)
+            )
         else:
-            members.append(_Member(number, label, element))
+            members.append(_Member(number, label, element, speaker))
     assumptions = [a for unit in units for a in unit.model.assumptions]
     cited = {member.element.id for member in members}
     by_slug: dict[str, list[str]] = defaultdict(list)
@@ -626,7 +686,17 @@ def assemble(units: Sequence[Unit], readings: Mapping[str, DiagramReading]) -> A
         drawn=drawn_names(readings),
         roster=list(roster.items()),
         stripped=stripped,
+        unit_ids=unit_ids,
     )
+
+
+def _spoken(unit: Unit, element: Element) -> str:
+    """Who spoke the first quote of ``element``, by the turn of the section
+    that holds it, or ``""`` (:class:`~katra.sections.Turns`)."""
+    quoted = quoted_citations(element)
+    if unit.voice is None or not quoted:
+        return ""
+    return unit.voice.speaker_of(quoted[0].excerpt)
 
 
 def _stub_of(element: Element) -> tuple[Element, list[str]]:
@@ -773,7 +843,7 @@ def _built(
         except ValueError:
             flow_id = flow.id
         flow_groups.setdefault(flow_id, []).append(
-            _Member(member.unit, member.label, moved)
+            _Member(member.unit, member.label, moved, member.speaker)
         )
     for stub_id in sorted(dropped):
         stub = stubs[stub_id][0]
@@ -936,14 +1006,8 @@ def _holds_unknown(annotation: Any) -> bool:
 
 
 def _same_voice(before: _Member, after: _Member) -> bool:
-    """Whether ``after`` is a later statement of the speaker of ``before`` in
-    the same Source: one speaker who corrects their own statement."""
-    return (
-        after.unit > before.unit
-        and bool(before.speaker)
-        and before.speaker == after.speaker
-        and before.origin_label == after.origin_label
-    )
+    """Whether ``after`` corrects ``before`` (:func:`same_voice`)."""
+    return same_voice(before.voice, after.voice)
 
 
 def _settled(

@@ -415,6 +415,7 @@ def test_an_assertion_answer_replaces_its_open_row_and_passes_the_gate():
         valid_model(),
         {source.label: source.text for source in sources},
         proposed=1,
+        sections=(),
     )
 
     assert issues == []

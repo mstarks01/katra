@@ -322,6 +322,11 @@ PARTIAL: dict[tuple[str, str], str] = {
         "the packages holding a lane no case exercises, which a package whose"
         " every lane is exercised does not appear in"
     ),
+    ("katra.assertions", "SECTION_ISSUES"): (
+        "the codes of the assertion pass of a job in sections, about rows the"
+        " catalog does not hold, so a code that refuses a row is absent by"
+        " construction"
+    ),
     ("katra.assertions", "ANSWER_ISSUES"): (
         "the codes a submitter's answer draws when it places nothing, so a code"
         " that refuses a row, or that a row draws whatever the answers, is"

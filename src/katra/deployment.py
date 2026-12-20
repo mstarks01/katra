@@ -360,6 +360,11 @@ class Deployment:
         """
         return self.resilience.deadline_seconds(self.tiers.pinned_upstreams())
 
+    def wave_allowance_seconds(self) -> float:
+        """What the deadline of one job of this deployment adds for each wave
+        beyond the one-call path, by the upstreams the tiers file pins."""
+        return self.resilience.wave_allowance_seconds(self.tiers.pinned_upstreams())
+
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> Self:
         """Read and validate this deployment's configuration, or fail closed.

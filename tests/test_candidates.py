@@ -729,6 +729,7 @@ class TestAPrincipalReachesAnElementOnlyWhenTheSourcesSaySo:
             self.catalog(guessed, identified=False),
             model=model,
             sources={SOURCE_LABEL: SOURCE},
+            sections=(),
         )
         assert "inference-refused" in {issue.code for issue in issues}
 

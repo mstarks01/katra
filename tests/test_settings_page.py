@@ -284,6 +284,7 @@ class TestThePageModule:
             "attempts": "retries",
             "timeout_ms": "retries",
             "job_deadline_ms": "retries",
+            "wave_allowance_ms": "retries",
             "retry_budget_ratio": "retries",
         }
         assert SETTINGS["resilience.budget_window_seconds"].help == (

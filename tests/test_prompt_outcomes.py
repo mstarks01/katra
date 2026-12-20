@@ -159,6 +159,20 @@ def a_payload_the_schema_refuses_returns_no_model():
 
 
 @decides
+def a_section_call_reads_its_elements_all_zones_and_the_flows_between_them():
+    whole = valid_model().model_dump(mode="json")
+    view = graph.section_model(whole, ["entity:customer", "process:web-app"])
+
+    held = {e["id"] for e in view["external_entities"] + view["processes"]}
+    assert held == {"entity:customer", "process:web-app"}
+    assert view["data_stores"] == []
+    assert view["trust_boundaries"] == whole["trust_boundaries"]
+    assert {(f["source"], f["destination"]) for f in view["data_flows"]} == {
+        ("entity:customer", "process:web-app")
+    }
+
+
+@decides
 def a_failed_extraction_gets_one_repair_pass_then_a_rejection(pipeline):  # noqa: F811
     assert (
         routed_targets(pipeline, graph.VALIDATE_NODE)[graph.ROUTE_INVALID]

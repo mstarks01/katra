@@ -55,7 +55,7 @@ class TestAnUnregisteredPredicateIsRefusedOnItsRow:
     def test_the_gate_names_the_row(self):
         held = catalog([stated(), stated(predicate="vibes")])
 
-        issues = catalog_issues(held, model=gate_model(), sources=SOURCES)
+        issues = catalog_issues(held, model=gate_model(), sources=SOURCES, sections=())
 
         refused = [issue for issue in issues if issue.code == "unknown-predicate"]
         assert [(issue.message, issue.subject) for issue in refused] == [
@@ -66,7 +66,7 @@ class TestAnUnregisteredPredicateIsRefusedOnItsRow:
         held = catalog([stated(), stated(predicate="vibes")])
 
         kept, removed = quarantine(
-            held, catalog_issues(held, model=gate_model(), sources=SOURCES)
+            held, catalog_issues(held, model=gate_model(), sources=SOURCES, sections=())
         )
 
         assert [entry.predicate for entry in kept.entries] == [

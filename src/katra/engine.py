@@ -42,11 +42,13 @@ from collections.abc import Mapping, Sequence
 from functools import partial
 from typing import Any, Self
 
+from katra import job_deadline
 from katra.claims import FrameworkName
 from katra.deployment import Deployment
 from katra.execution import measured_input
 from katra.graph import ENTRY_EXTRACT
 from katra.job_answers import RunnerFor
+from katra.job_deadline import DeadlinePolicy, JobDeadline
 from katra.jobs import JobRecord, NodeCallback, PipelineOutcome
 from katra.links import (
     refuse_answers_source,
@@ -117,6 +119,7 @@ class Engine:
         carried_frameworks: Sequence[FrameworkName],
         limits: SourceLimits,
         deadline_seconds: float,
+        wave_seconds: float,
         frameworks: Sequence[FrameworkSelection],
         assertion_pass: bool,
     ) -> None:
@@ -138,7 +141,7 @@ class Engine:
         self._runner_for = partial(runner_for, self.frameworks)
         self._limits = limits
         self._principals = PrincipalTable()
-        self._deadline_seconds = deadline_seconds
+        self._deadline = DeadlinePolicy(deadline_seconds, wave_seconds)
         # Whether a job here runs the assertion pass, which its record keeps.
         self._assertion_pass = assertion_pass
 
@@ -191,6 +194,7 @@ class Engine:
             carried_frameworks=deployment.carried_frameworks,
             limits=deployment.resilience.source_limits(),
             deadline_seconds=deployment.job_deadline_seconds(),
+            wave_seconds=deployment.wave_allowance_seconds(),
             frameworks=selections,
             assertion_pass=deployment.carries_catalog,
         )
@@ -289,17 +293,25 @@ class Engine:
         """
         runner = self._runner_for(entry_of(job))
         try:
-            await measured_input(
+            measured = await measured_input(
                 job.whole_sources(),
                 runner.prompt_bounds,
                 limits=self._limits,
             )
         except InputRefused as exc:
             raise EngineInputError(str(exc)) from exc
+        deadline = JobDeadline.admitted(self._deadline, measured.waves, self.frameworks)
+        job.deadline = deadline
         started = time.monotonic()
+
+        def changed(new: JobDeadline) -> None:
+            job.deadline = new
+
         try:
-            async with asyncio.timeout(self._deadline_seconds) as bound:
-                return await runner.run(job, on_node or _ignore_node)
+            async with asyncio.timeout(deadline.seconds) as bound:
+                start = asyncio.get_running_loop().time()
+                with job_deadline.bound(deadline, bound, start, changed):
+                    return await runner.run(job, on_node or _ignore_node)
         except TimeoutError as exc:
             # Only *this* bound expiring is a deadline. A TimeoutError raised
             # inside the graph is somebody else's timeout and keeps its own
@@ -309,14 +321,15 @@ class Engine:
             # Node names go to the log rather than into the message, matching
             # ``execute_job``: a deadline that keeps firing at the same node is
             # what sizes ``timeout_ms``, and it is the operator who needs it.
+            seconds = job.deadline.seconds if job.deadline else deadline.seconds
             logger.error(
                 "in-process run exceeded the %.0fs deadline after %.1fs",
-                self._deadline_seconds,
+                seconds,
                 time.monotonic() - started,
             )
             raise EngineDeadlineError(
                 "the analysis exceeded this deployment's time budget"
-                f" of {self._deadline_seconds:.0f}s and was stopped"
+                f" of {seconds:.0f}s and was stopped"
             ) from exc
 
     def analyze_sync(

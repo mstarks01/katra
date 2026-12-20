@@ -26,6 +26,7 @@ from katra.host_needs import Need, fix_list, image_needs
 from katra.image_reading import ImageModel
 from katra.images import DECODER
 from katra.job_answers import JobAnswers, RunnerFor
+from katra.job_deadline import DeadlinePolicy
 from katra.jobs import WorkStore
 from katra.model_gate import reads_images
 from katra.model_tiers import READ_IMAGE_NODE, ModelTierConfig, NoVendorSelected
@@ -89,6 +90,8 @@ class Settings:
     #: The install limit on running jobs (ADR 0142).
     places: int
     deadline_seconds: float
+    #: What a job deadline adds for each wave beyond the one-call path.
+    wave_seconds: float
     carries_catalog: bool
     #: How many Owner Files each account keeps in Files (ADR 0118).
     max_owner_files: int
@@ -256,6 +259,9 @@ class Startup:
                 ceiling=settings.ceiling,
                 budget=settings.budget,
                 places=settings.places,
+                deadline=DeadlinePolicy(
+                    settings.deadline_seconds, settings.wave_seconds
+                ),
                 carried_frameworks=self.carried_frameworks,
                 audiences=audiences,
                 carries_catalog=settings.carries_catalog,
@@ -313,6 +319,7 @@ def build_startup(env: Mapping[str, str]) -> Startup:
             control_limits=deployment.resilience.control_limits(),
             images=images,
             deadline_seconds=deployment.job_deadline_seconds(),
+            wave_seconds=deployment.wave_allowance_seconds(),
             carries_catalog=deployment.carries_catalog,
             gate=deployment.gate,
         ),

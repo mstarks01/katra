@@ -2485,6 +2485,35 @@ class _OneReader:
     within: str | tuple[str, ...]
 
 
+def _builds_a_section_key(node: ast.AST) -> bool:
+    """A tuple of a label, a start and an end: the key of a section, built
+    again."""
+    if not isinstance(node, ast.Tuple) or len(node.elts) != 3:
+        return False
+    names = []
+    for element in node.elts:
+        if isinstance(element, ast.Attribute):
+            names.append(element.attr)
+        elif (
+            isinstance(element, ast.Subscript)
+            and isinstance(element.slice, ast.Constant)
+            and isinstance(element.slice.value, str)
+        ):
+            names.append(element.slice.value)
+        else:
+            return False
+    return names == ["label", "start", "end"]
+
+
+def _compares_speakers(node: ast.AST) -> bool:
+    """A comparison of the ``speaker`` of two statements: the rule of a
+    correction, written again."""
+    return isinstance(node, ast.Compare) and any(
+        isinstance(side, ast.Attribute) and side.attr == "speaker"
+        for side in (node.left, *node.comparators)
+    )
+
+
 def _catches_a_slug_fault(node: ast.AST) -> bool:
     """A ``try`` that calls ``normalize_name`` and catches ``ValueError``:
     the gate's name key, written again."""
@@ -3673,7 +3702,7 @@ ONE_READERS: dict[str, _OneReader] = {
     ),
     "whether a quote names where it sits": _OneReader(
         lambda node: _calls(node, "placements"),
-        ("src/katra/assertions.py", "ambiguous_quote"),
+        ("src/katra/grounding.py", "ambiguous_quote"),
         {},
         "",
     ),
@@ -4465,6 +4494,18 @@ ONE_READERS: dict[str, _OneReader] = {
     "the capabilities the sources state": _OneReader(
         lambda node: _calls(node, "with_stated_capabilities"),
         ("src/katra/graph.py", "stated"),
+        {},
+        "",
+    ),
+    "the sections of a job (#2804)": _OneReader(
+        _builds_a_section_key,
+        ("src/katra/sections.py", "plan_sections"),
+        {},
+        "src/",
+    ),
+    "a speaker who corrects their own statement (#2804)": _OneReader(
+        _compares_speakers,
+        ("src/katra/merge.py", "same_voice"),
         {},
         "",
     ),

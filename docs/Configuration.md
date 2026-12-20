@@ -993,14 +993,14 @@ implies a provider was tried.
 
 `attempts = 3`, `timeout_ms = 300000`, `max_source_bytes = 102400`,
 `max_sources = 10`, `max_owner_files = 100`, `max_controls = 50`,
-`job_deadline_ms = 900000`,
+`job_deadline_ms = 900000`, `wave_allowance_ms = 120000`,
 `retry_budget_ratio = 0.1`,
 `max_active_jobs = 3`, `install_running_jobs = 10`,
 `budget_window_seconds = 3600`,
 `max_jobs_per_window = 30`, `max_tokens_per_window = 20000000`,
 `global_max_tokens_per_window = 100000000`, and a `[bounds_by_upstream]` table
 whose one row gives `openai/flex` a `timeout_ms` and a `job_deadline_ms` of
-`1800000` each (`version = 12`). On library
+`1800000` each (`version = 13`). On library
 defaults the LLM nodes never retry and never time out, so a single 429 kills a
 paid-for job; two more bound what one job may carry, the deadline bounds how
 long one may run, and the ceiling bounds how many one caller may run at once.
@@ -1150,6 +1150,17 @@ repair pass and a critic re-ask is ~200 s, and one transient retry on the
 slowest node puts it near 260 s. It fires on runs that are wedged, not merely
 slow. Turn it *down* to shed load mid-incident — a job killed at the deadline
 costs only what it had already spent, while one that hangs holds a worker.
+
+`job_deadline_ms` covers one wave of calls for each stage. A job holds
+`widest_fan_out()` places, so a stage of many batch calls runs in several
+waves: the sections of `extract`, the section calls of `assert`, the target
+batches of the lanes and the critic batches. The deadline of a job adds
+`wave_allowance_ms` for each wave beyond one in each stage (ADR 0174). The
+admission sets it from the plan of the job, and the run sets it again from
+the model once the gate passes it, never later than it is. A job pinned to an
+upstream with a row in `[bounds_by_upstream]` scales the allowance by that
+row's `job_deadline_ms` over the base. The job record and the log hold it.
+The 120 s value is not measured.
 
 A job that exceeds it becomes `failed` with a message that says so, rather than
 the generic internal-error text: the deadline is a fact about this deployment's
@@ -1522,6 +1533,7 @@ it with a measurement — see [Tuning the models](../evals/TUNING.md).
 | `KATRA_MAX_OWNER_FILES` | How many Owner Files one owner keeps in the web app's Files section. | 1 to 10,000 |
 | `KATRA_MAX_CONTROLS` | How many Controls one owner keeps in the web app's Controls section. | 1 to 1,000 |
 | `KATRA_JOB_DEADLINE_MS` | Wall-clock budget for one whole job, milliseconds, where no pinned upstream has a row in `[bounds_by_upstream]`. Turn it down to shed load. | 1 to 86,400,000 |
+| `KATRA_WAVE_ALLOWANCE_MS` | What the deadline of a job adds for each wave of calls beyond the one-call path, milliseconds (ADR 0174). Not measured. | 0 to 3,600,000 |
 | `KATRA_RETRY_BUDGET_RATIO` | Retries as a share of successful requests. Turn it down to give up sooner under sustained failure. | over 0, to 1 |
 | `KATRA_BUDGET_WINDOW_SECONDS` | Width of the rolling budget window. | 1 to 2,592,000 |
 | `KATRA_MAX_JOBS_PER_WINDOW` | Jobs one owner may start per window. Turn it down to shed load. | 1 to 100,000 |

@@ -42,7 +42,7 @@
 # down still works and is still the blunt instrument; the budget is what makes
 # reaching for it rare.
 
-version = 12
+version = 13
 attempts = 3
 timeout_ms = 300000
 
@@ -81,6 +81,21 @@ timeout_ms = 300000
 # job does exceed the deadline the log names the nodes that had landed, which
 # is the evidence that settles it.
 job_deadline_ms = 900000
+
+# What a job deadline adds for each wave of calls beyond the one-call path
+# (ADR 0174). A job holds `widest_fan_out()` places, so a stage of n batch
+# calls runs in ceil(n / places) waves: the sections of `extract`, its
+# re-asks and its join, the section calls of `assert`, the target batches of
+# the lanes, and the critic batches. The base deadline above covers one wave
+# of each stage. The admission sets a job's deadline from its plan and the
+# widest lane batches of its selection, and the run sets it again once the
+# model gives the lane batches.
+#
+# 120 s IS UNMEASURED. It is one call of about 5,000 output tokens at an
+# assumed rate, with room for a slow call. The paid run of #2804 measures it.
+# A job pinned to an upstream with a row below scales it by that row's
+# `job_deadline_ms` over the base.
+wave_allowance_ms = 120000
 
 # THE ANTI-STORM BOUND. Retries draw from one process-wide token bucket: a retry
 # costs a token, a successful request credits `retry_budget_ratio` of one. So

@@ -745,7 +745,10 @@ def run_probe(name: ProbeName, case: GoldenCase, reference: SignedReference) -> 
         if corrupted.sources is None
         else dict(corrupted.sources)
     )
-    gated = AssertionRecord.over(catalog, model, sources, proposed=len(catalog.entries))
+    # A corpus catalog is of one call, so it holds no span of a section.
+    gated = AssertionRecord.over(
+        catalog, model, sources, proposed=len(catalog.entries), sections=()
+    )
     refused = sorted({issue.code for issue in gated.issues})
     graded = replay_assertions(
         case,
@@ -958,8 +961,9 @@ def consumer_view(
     an open question on the same attribute is still a lead a lane can raise; a
     lead with nothing left on its attribute is one it cannot.
     """
+    # A corpus catalog is of one call, so it holds no span of a section.
     record = AssertionRecord.over(
-        catalog, model, sources, proposed=len(catalog.entries)
+        catalog, model, sources, proposed=len(catalog.entries), sections=()
     )
     projected, _, evidence = prepared_view(model, record.catalog)
     facts = frozenset(

@@ -133,6 +133,7 @@ def make_client(
         verifier=verifier if verifier is not None else FakeVerifier(),
         limits=limits,
         job_deadline_seconds=TEST_DEADLINE_SECONDS,
+        wave_allowance_seconds=0.0,
         max_active_jobs=max_active_jobs,
         install_running_jobs=install_running_jobs,
         budget=budget,
@@ -209,6 +210,7 @@ class TestInjectedBoundsMustBeStated:
                 runner=StubPipelineRunner(),
                 verifier=FakeVerifier(),
                 job_deadline_seconds=TEST_DEADLINE_SECONDS,
+                wave_allowance_seconds=0.0,
                 max_active_jobs=TEST_MAX_ACTIVE_JOBS,
                 install_running_jobs=10,
                 carried_frameworks=DEFAULT_FRAMEWORKS,
@@ -223,6 +225,7 @@ class TestInjectedBoundsMustBeStated:
                 verifier=FakeVerifier(),
                 limits=TEST_LIMITS,
                 job_deadline_seconds=TEST_DEADLINE_SECONDS,
+                wave_allowance_seconds=0.0,
                 carried_frameworks=DEFAULT_FRAMEWORKS,
                 carries_catalog=False,
             )
@@ -1683,7 +1686,7 @@ class TestConsumptionBudgets:
         rendered = render_sources([Source.description("a web app storing orders")])
         # The stub runner holds no extract node, so it reserves one call.
         one = estimate(
-            len(rendered.encode()), [FrameworkSelection(name="stride")], 0, 1
+            len(rendered.encode()), [FrameworkSelection(name="stride")], 0, 1, 1
         )
         tiny = self.TIGHT.model_copy(update={"max_tokens_per_window": one * 3 // 2})
         client, _ = make_client(budget=tiny)

@@ -44,6 +44,7 @@ text holds more than :data:`MAX_TEXT_BYTES` is refused before the split.
 
 from __future__ import annotations
 
+import bisect
 import re
 import sys
 import unicodedata
@@ -53,6 +54,7 @@ from dataclasses import dataclass
 from itertools import pairwise
 from typing import Any, Literal, get_args
 
+from katra import grounding
 from katra.diagram_model import (
     MAX_DIAGRAM_BATCHES,
     batches,
@@ -60,6 +62,13 @@ from katra.diagram_model import (
     extracts_in_batches,
 )
 from katra.diagrams import DiagramReading, DiagramStructure
+from katra.grounding import (
+    IndexedSource,
+    ambiguous_quote,
+    fragments,
+    index_source,
+    locate_quote,
+)
 from katra.sources import ANSWERS_LABEL, Source, render_section, render_sources
 
 __all__ = [
@@ -70,9 +79,16 @@ __all__ = [
     "SECTION_BYTES",
     "ExtractPlan",
     "Section",
+    "SectionVoice",
+    "Turns",
+    "assert_calls",
+    "assert_section_calls",
     "extract_calls",
+    "extract_phases",
     "extract_plan",
+    "plan_sections",
     "plan_state",
+    "reserved_assert_calls",
     "reserved_calls",
     "sections_of",
     "text_bytes",
@@ -100,21 +116,31 @@ MAX_TEXT_BYTES = MAX_EXTRACT_SECTIONS * SECTION_BYTES
 MAX_SECTION_REASKS = 6
 
 
+def extract_phases(diagram_batches: int, sections: int) -> tuple[int, int, int]:
+    """The most calls of each phase of ``extract`` for a job of
+    ``diagram_batches`` and ``sections``, in the order they run: each batch
+    and each section, in parallel; the re-asks of the sections, at most
+    :data:`MAX_SECTION_REASKS`; and one join for a job with text.
+
+    :func:`reserved_calls` counts them, and the deadline counts the waves of
+    each phase (:func:`~katra.job_deadline.plan_waves`).
+    """
+    return (
+        diagram_batches + sections,
+        min(MAX_SECTION_REASKS, sections),
+        int(sections > 0),
+    )
+
+
 def reserved_calls(diagram_batches: int, sections: int) -> int:
     """The most calls of ``extract`` for a job of ``diagram_batches`` and
-    ``sections``: each batch, each section, one join for a job with text, and
-    the re-asks of the sections, at most :data:`MAX_SECTION_REASKS`.
+    ``sections``: each call of :func:`extract_phases`.
 
     The admission reserves them
     (:func:`~katra.prompt_bounds.check_sections`), and :func:`extract_calls`
     gives the widest job through this function.
     """
-    return (
-        diagram_batches
-        + sections
-        + int(sections > 0)
-        + min(MAX_SECTION_REASKS, sections)
-    )
+    return sum(extract_phases(diagram_batches, sections))
 
 
 #: The abbreviations after which a full stop ends no sentence.
@@ -133,9 +159,13 @@ _STAMP = r"\[?\d{1,2}:\d{2}(?::\d{2})?(?:[.,]\d{1,3})?\]?[ \t]+"
 #: line break before a cue line of WebVTT (``00:00:01.000 --> ...``). A
 #: transcript is cut only there.
 _CUE = r"\d{1,2}:\d{2}(?::\d{2})?[.,]\d{3}[ \t]+-->"
-_TURN_BREAK = re.compile(rf"\n(?=(?:{_STAMP})?[^\s:\[\d][^\n:]{{0,59}}:[ \t]|{_CUE})")
+#: The name of a speaker at the start of a turn: at most 60 characters.
+_NAME = r"[^\s:\[\d][^\n:]{0,59}"
+_TURN_BREAK = re.compile(rf"\n(?=(?:{_STAMP})?{_NAME}:[ \t]|{_CUE})")
 #: A WebVTT cue line, whose turn starts at the cue and not at the line after.
 _CUE_LINE = re.compile(_CUE)
+#: The speaker at the start of a turn's line, after an optional time stamp.
+_SPEAKER = re.compile(rf"(?:{_STAMP})?({_NAME}):[ \t]")
 _SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
 _WHITE_SPACE = re.compile(r"\s+")
 
@@ -147,6 +177,76 @@ _SEPARATORS = (_BLANK_LINES, _LINE_BREAK, _SENTENCE_END, _WHITE_SPACE)
 _TRANSCRIPT_SEPARATORS = (_BLANK_LINES, _TURN_BREAK, _SENTENCE_END, _WHITE_SPACE)
 
 Span = tuple[int, int]
+
+
+def assert_section_calls(plan: Mapping[str, Any] | None) -> list[dict[str, Any]]:
+    """The calls of ``assert`` for the job of ``plan``, in the order of the
+    units of the merge: the diagrams that code models first, then each text
+    call of the plan (step c of #2804). A job with no text call has none, and
+    makes the one call that ADK sends, and so does a job of one text call
+    and no diagrams.
+
+    Each call has the ``label`` and the ``kind`` of its Source, or ``None``
+    and ``diagram`` for the diagrams, the offsets ``start`` to ``end`` of its
+    section in that Source, and the ``input`` that it reads.
+    """
+    if plan is None or not plan["texts"]:
+        return []
+    if len(plan["texts"]) == 1 and not plan["drawn"]:
+        # One section alone, such as a diagram that code does not model:
+        # the one call that ADK sends reads it.
+        return []
+    drawn = (
+        [
+            {
+                "label": None,
+                "kind": "diagram",
+                "start": 0,
+                "end": 0,
+                "input": plan["drawn_input"],
+            }
+        ]
+        if plan["drawn"]
+        else []
+    )
+    return [*drawn, *plan["texts"]]
+
+
+def plan_sections(plan: Mapping[str, Any] | None) -> list[tuple[str, int, int]]:
+    """The label and the offsets of each section of ``plan``, which a span
+    that names a section must name (:func:`~katra.assertions.catalog_issues`).
+
+    **The one reader of a job's sections.** The resolver reads its section
+    calls through it, and ``prepare`` the plan of a held record.
+    """
+    if plan is None:
+        return []
+    return [(text["label"], text["start"], text["end"]) for text in plan["texts"]]
+
+
+def reserved_assert_calls(plan: Mapping[str, Any] | None) -> int:
+    """The most calls of ``assert`` for the job of ``plan``: one for each
+    call of :func:`assert_section_calls`, or one call.
+
+    The admission reserves this count, the callback of ``assert`` makes the
+    calls it counts, and :func:`assert_calls` gives the widest job through
+    it.
+    """
+    return len(assert_section_calls(plan)) or 1
+
+
+def assert_calls(extraction_format: str | None) -> int:
+    """The most calls of ``assert`` in the widest job on the transport
+    ``extraction_format``: 60 sections and the diagrams (61), or one call."""
+    if not extracts_in_batches(extraction_format):
+        return 1
+    section = {"label": "", "kind": "description", "start": 0, "end": 0, "input": ""}
+    widest = {
+        "drawn": ["diagram"],
+        "drawn_input": "",
+        "texts": [section] * MAX_EXTRACT_SECTIONS,
+    }
+    return reserved_assert_calls(widest)
 
 
 def extract_calls(extraction_format: str | None) -> int:
@@ -291,7 +391,13 @@ def plan_state(
     if plan is None:
         return None
     texts = [
-        {"label": section.source.label, "input": section.rendered(readings)}
+        {
+            "label": section.source.label,
+            "kind": section.source.kind,
+            "start": section.start,
+            "end": section.end,
+            "input": section.rendered(readings),
+        }
         for section in plan.sections
     ]
     drawn = [source for source in sources if source.label in plan.drawn]
@@ -411,6 +517,92 @@ def _split(
         yield from _stripped(text, at, match.start())
         at = match.end()
     yield from _stripped(text, at, end)
+
+
+@dataclass(frozen=True)
+class Turns:
+    """The turns of one transcript: where each starts, and who speaks it.
+
+    **Who spoke a quote.** In a transcript Source, the speaker of a quote is
+    the speaker of the turn that holds it: the name at
+    the start of the turn, after a time stamp, or on the line after a WebVTT
+    cue. Turns start where :data:`_TURN_BREAK` cuts a transcript, so the cut
+    and the speaker read one rule. The merge reads it for an attribute, and
+    the resolver for an assertion. A speaker that a model writes is data, and
+    no rule reads it.
+    """
+
+    starts: tuple[int, ...]
+    speakers: tuple[str, ...]
+
+    @classmethod
+    def of(cls, text: str) -> Turns:
+        """The turns of ``text``, read once."""
+        starts = [0, *(match.start() + 1 for match in _TURN_BREAK.finditer(text))]
+        return cls(tuple(starts), tuple(_speaker(text, start) for start in starts))
+
+    def speaker_at(self, position: int) -> str:
+        """The speaker of the turn that holds ``position``, or ``""`` where
+        the turn names none."""
+        return self.speakers[bisect.bisect_right(self.starts, position) - 1]
+
+
+def _speaker(text: str, start: int) -> str:
+    """The name at the start of the turn that starts at ``start``, or ``""``."""
+    line_end = text.find("\n", start)
+    if _CUE_LINE.match(text, start) is not None and line_end != -1:
+        start = line_end + 1
+    named = _SPEAKER.match(text, start)
+    return named.group(1).strip() if named else ""
+
+
+@dataclass(frozen=True)
+class SectionVoice:
+    """One section of a Source as code reads its quotes: where it sits, the
+    turns of the Source where it is a transcript, and the section's text
+    folded once.
+
+    **The one locator of a quote in a section.** The merge reads it for the
+    speaker of a member, and the resolver for the span of a row of a section
+    call, so the two agree.
+    """
+
+    turns: Turns | None
+    start: int
+    end: int
+    indexed: IndexedSource | None
+
+    @classmethod
+    def of(cls, text: str, start: int, end: int, turns: Turns | None) -> SectionVoice:
+        """The section ``start`` to ``end`` of ``text``, with the ``turns``
+        of ``text`` where it is a transcript, which a caller reads once for
+        each Source."""
+        return cls(turns, start, end, index_source(text[start:end]))
+
+    def locate(self, quote: str) -> tuple[grounding.Span, ...] | None:
+        """Where ``quote`` sits in the Source, by its offsets there, where
+        this section holds it exactly once; else ``None``. The matcher is the
+        one of every span (:func:`~katra.grounding.locate_quote`)."""
+        if self.indexed is None:
+            return None
+        located = locate_quote(quote, self.indexed)
+        if located is None or any(
+            ambiguous_quote(fragment, self.indexed.haystack)
+            for fragment in fragments(quote)
+        ):
+            return None
+        return tuple(
+            grounding.Span(self.start + span.start, self.start + span.end)
+            for span in located
+        )
+
+    def speaker_of(self, quote: str) -> str:
+        """The speaker of ``quote`` where this section of a transcript holds
+        it once, or ``""``."""
+        located = self.locate(quote)
+        if located is None or self.turns is None:
+            return ""
+        return self.turns.speaker_at(located[0].start)
 
 
 def _after_cue(text: str, position: int) -> bool:

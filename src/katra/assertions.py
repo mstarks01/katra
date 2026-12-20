@@ -61,7 +61,7 @@ from __future__ import annotations
 import json
 from collections import defaultdict
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Literal, NamedTuple, Self, get_args
 
@@ -84,22 +84,25 @@ from katra.characters import plain_name
 from katra.errors import error_place
 from katra.grounding import (
     IndexedSource,
+    ambiguous_quote,
     fragments,
     holding_label,
     index_source,
     keeps_text,
     locate_quote,
     normalize,
-    placements,
     verify_quote,
 )
+from katra.merge import Voice, same_voice
 from katra.mermaid import reading_nodes
 from katra.parsing import Sha256Hex, member, table_entry
 from katra.readings import TypedDfd
 from katra.references import canonical
+from katra.sections import SectionVoice, Turns, plan_sections
 from katra.sources import (
     ANSWERS_LABEL,
     MAX_LABEL_CHARS,
+    SourceKind,
     check_answer_quotes,
     text_digest,
 )
@@ -136,6 +139,7 @@ __all__ = [
     "FACET_ANSWERS",
     "GATE_REFUSALS",
     "MAX_ASSERTIONS",
+    "MAX_JOB_ASSERTIONS",
     "MAX_PREMISES",
     "MAX_QUALIFIERS",
     "MAX_SPANS",
@@ -146,11 +150,13 @@ __all__ = [
     "REGISTRY",
     "REGISTRY_VERSION",
     "REJECTING",
+    "SECTION_ISSUES",
     "SETTLING_REASONS",
     "SPAN_REFUSALS",
     "UNIVERSAL_TERMS",
     "Answer",
     "AnswerAt",
+    "AssertCall",
     "Assertion",
     "AssertionCatalog",
     "AssertionProposal",
@@ -502,10 +508,12 @@ def graph_subject_type(element_id: str) -> SubjectType | None:
 # own ``max_length`` would answer, a gate rule answers instead, so the message
 # names the count a writer can act on.
 
-#: The most assertions one catalog may hold. A model of 150 elements — the
-#: element cap — at three assertions each, with room for the principals and
-#: credentials the graph has no node for. Awaiting evidence, like the element
-#: cap: what a real extraction emits is #926 Phase 3's measurement.
+#: The most assertions that one call of the assertion pass may propose. A
+#: model of 150 elements — the element cap — at three assertions each, with
+#: room for the principals and credentials the graph has no node for.
+#: Awaiting evidence, like the element cap: what a real extraction emits is
+#: #926 Phase 3's measurement. A job in sections makes several calls, and
+#: :data:`MAX_JOB_ASSERTIONS` bounds its catalog.
 #:
 #: It bounds model output, so a row an answer wrote does not count. The answer
 #: bounds hold those: a job holds at most ``MAX_HELD_FACTS`` answers, and one
@@ -515,6 +523,16 @@ def graph_subject_type(element_id: str) -> SubjectType | None:
 #: and the largest pause asks 262 questions, so one cap over both would refuse
 #: a real job (#2054).
 MAX_ASSERTIONS = 500
+
+#: The most rows of a catalog that the extraction wrote, after the rows of
+#: one identity merge: the cap of a job in sections, whose calls each propose
+#: at most :data:`MAX_ASSERTIONS` (ADR 0174). Above it, code cuts rows by
+#: :func:`_within_job_cap`. The gate holds every catalog to it.
+MAX_JOB_ASSERTIONS = 2000
+
+#: The most identities that one ``catalog-cut`` issue names. ``rows`` counts
+#: the rest.
+MAX_CUT_SHOWN = 20
 
 #: The most subjects one catalog may hold: the element cap, plus this layer's
 #: own subjects at the same order again.
@@ -1152,6 +1170,11 @@ class Qualifier(BaseModel):
     value: str = Field(min_length=1, max_length=CONTROL_VALUE_MAX_CHARS)
 
 
+def _is_none(value: object) -> bool:
+    """Whether a field holds ``None``, which its dump then leaves out."""
+    return value is None
+
+
 class SupportSpan(BaseModel):
     """Where a source says what an assertion says it says.
 
@@ -1175,6 +1198,28 @@ class SupportSpan(BaseModel):
     start: int = Field(ge=0)
     end: int = Field(gt=0)
     quote: str = Field(min_length=1, max_length=EXCERPT_MAX_CHARS)
+    #: The section of a job in sections that holds the quote exactly once,
+    #: where the resolver located it there (ADR 0174), or ``None``. The gate
+    #: then asks whether the quote names where it sits in that section.
+    #: Left out of a dump where it is ``None``, so a span of a job of one
+    #: call serializes as it did before, and so does the catalog digest.
+    section: SpanSection | None = Field(default=None, exclude_if=_is_none)
+
+    @model_validator(mode="after")
+    def _inside_its_section(self) -> Self:
+        held = self.section
+        if held is not None and not held.start <= self.start < self.end <= held.end:
+            raise ValueError("a span lies inside the section that it names")
+        return self
+
+
+class SpanSection(BaseModel):
+    """The offsets ``start`` to ``end`` of one section in its Source."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    start: int = Field(ge=0)
+    end: int = Field(gt=0)
 
 
 class Subject(BaseModel):
@@ -1361,6 +1406,14 @@ CatalogIssueCode = Literal[
     # row's own fact, which the row disputed; see
     # :func:`~katra.fact_writes.fact_rows`.
     "superseded-by-answer",
+    # A row that the resolver of a job in sections removes before the gate
+    # (ADR 0174), which :meth:`AssertionRecord.refusals` counts as lost: a
+    # row of a section call that proposed more than :data:`MAX_ASSERTIONS`
+    # rows; an earlier row that one speaker corrects in a later call; and a
+    # row that :data:`MAX_JOB_ASSERTIONS` or :data:`MAX_SUBJECTS` cuts.
+    "call-over-cap",
+    "superseded-by-speaker",
+    "catalog-cut",
 ]
 
 
@@ -1371,8 +1424,14 @@ ANSWER_ISSUES: frozenset[CatalogIssueCode] = frozenset(
     {"unmatched-link", "unknown-link-element", "unmatched-answer"}
 )
 
-#: Every code that refuses a row or a whole catalog: every code but three and
-#: the answer issues.
+#: The issues of the resolver of a job in sections, each about a row that
+#: the catalog loses before the gate.
+SECTION_ISSUES: frozenset[CatalogIssueCode] = frozenset(
+    {"call-over-cap", "superseded-by-speaker", "catalog-cut"}
+)
+
+#: Every code that refuses a row or a whole catalog: every code but three,
+#: the section issues and the answer issues.
 #:
 #: :data:`CatalogIssueCode` holds what a report's ``assertions.issues`` can say.
 #: ``graph-contradiction`` is not a refusal: the row stands in the catalog, and
@@ -1389,6 +1448,7 @@ ANSWER_ISSUES: frozenset[CatalogIssueCode] = frozenset(
 GATE_REFUSALS: frozenset[CatalogIssueCode] = (
     frozenset(get_args(CatalogIssueCode))
     - {"graph-contradiction", "support-truncated", "superseded-by-answer"}
+    - SECTION_ISSUES
     - ANSWER_ISSUES
 )
 
@@ -1435,6 +1495,15 @@ class CatalogIssue(BaseModel):
     #: refusals, so **rows dropped is the count of distinct values here**, and
     #: a count of issues is a count of reasons (#961).
     row: int | None = None
+    #: How many rows one issue of a job in sections is about (ADR 0174): the
+    #: ``rows`` proposed rows from ``row`` on, for ``call-over-cap``, and the
+    #: built rows that ``catalog-cut`` cut. ``None`` for one row.
+    rows: int | None = Field(default=None, ge=1, exclude_if=_is_none)
+    #: The identities of the first rows that ``catalog-cut`` cut, at most
+    #: :data:`MAX_CUT_SHOWN`, so the report stays small.
+    cut: list[str] | None = Field(
+        default=None, max_length=MAX_CUT_SHOWN, exclude_if=_is_none
+    )
 
 
 class Quarantined(BaseModel):
@@ -1457,6 +1526,17 @@ class Refusal(NamedTuple):
     identity: str = ""
     #: The proposed row's index, for a row lost before the gate built it.
     proposed_row: int | None = None
+
+
+def _cut_refusals(issue: CatalogIssue) -> list[Refusal]:
+    """One entry for each row that a ``catalog-cut`` issue counts: by its
+    identity where the issue names it, else with no identity."""
+    named = issue.cut or []
+    rest = (issue.rows or len(named)) - len(named)
+    return [
+        *(Refusal((issue.code,), identity=identity) for identity in named),
+        *(Refusal((issue.code,)) for _ in range(rest)),
+    ]
 
 
 class AssertionRecord(BaseModel):
@@ -1500,13 +1580,16 @@ class AssertionRecord(BaseModel):
         sources: Mapping[str, str],
         *,
         readings: Mapping[str, TypedDfd] = MappingProxyType({}),
+        calls: Sequence[AssertCall] | None = None,
     ) -> AssertionRecord:
         """The record that :meth:`resolved` builds and gates from one proposal.
 
         **What the node's proposal came to**, read through :meth:`resolved`,
         the one reader of it.
         """
-        record, _ = cls.resolved(proposal, model, sources, readings=readings)
+        record, _ = cls.resolved(
+            proposal, model, sources, readings=readings, calls=calls
+        )
         return record
 
     @classmethod
@@ -1517,9 +1600,13 @@ class AssertionRecord(BaseModel):
         sources: Mapping[str, str],
         *,
         readings: Mapping[str, TypedDfd] = MappingProxyType({}),
+        calls: Sequence[AssertCall] | None = None,
     ) -> tuple[AssertionRecord, dict[int, tuple[str, ...]]]:
         """The record of one proposal, resolved and gated, and each proposed
         row the record lost, by index, with its codes.
+
+        ``calls`` is each section call that wrote the joined proposal of a
+        job in sections, in order, or ``None`` for a job of one call.
 
         The gate runs over the resolver's output rather than being assumed:
         the resolver's contract is that its catalog raises nothing, and here
@@ -1528,16 +1615,22 @@ class AssertionRecord(BaseModel):
         **The one reader of "which proposed row did this record lose".** It
         reads :meth:`refusals`, so a refusal of the whole catalog loses every
         row, and a built row the gate removed loses each proposed row that
-        built it. A reader that keys a proposed row's fate on
-        :attr:`CatalogIssue.row` sees neither, because neither carries a row.
+        built it. A ``catalog-cut`` of a job in sections names at most
+        :data:`MAX_CUT_SHOWN` identities, so a cut row past those has no index
+        here. Only the replay reads this map, and it resolves one call. A
+        reader that keys a proposed row's fate on :attr:`CatalogIssue.row`
+        sees neither, because neither carries a row.
         """
-        catalog, issues, identities = _resolve(proposal, model, sources, readings)
+        catalog, issues, identities = _resolve(
+            proposal, model, sources, readings, calls
+        )
         record = cls.over(
             catalog,
             model,
             sources,
             proposed=len(proposal.assertions),
             issues=issues,
+            sections=_sections_of(calls),
         )
         rows_of: dict[str, list[int]] = defaultdict(list)
         for index, identity in identities.items():
@@ -1565,6 +1658,7 @@ class AssertionRecord(BaseModel):
         proposed: int,
         issues: Sequence[CatalogIssue] = (),
         quarantined: Sequence[Quarantined] = (),
+        sections: Collection[tuple[str, int, int]],
     ) -> AssertionRecord:
         """One record over a catalog something else built, with the gate run on it.
 
@@ -1580,7 +1674,9 @@ class AssertionRecord(BaseModel):
         ``issues`` is what its builder already refused, kept in front of what
         the gate says now, so a reader sees a row lost in construction apart
         from a fault in what was built. ``quarantined`` is what an earlier gate
-        removed, carried the same way.
+        removed, carried the same way. ``sections`` is each section of the
+        job's plan, by label and offsets, which a span that names a section
+        must name.
 
         **A refusal quarantines, it does not only report.** The catalog on the
         record is what every consumer reads, so a row the gate refuses leaves
@@ -1599,7 +1695,9 @@ class AssertionRecord(BaseModel):
         found: list[CatalogIssue] = []
         removed = list(quarantined)
         admitted = catalog
-        while refusals := catalog_issues(admitted, model=model, sources=sources):
+        while refusals := catalog_issues(
+            admitted, model=model, sources=sources, sections=sections
+        ):
             found.extend(refusals)
             admitted, dropped = quarantine(admitted, refusals)
             removed.extend(dropped)
@@ -1623,9 +1721,16 @@ class AssertionRecord(BaseModel):
         rows :func:`quarantine` actually took, because a refusal of one subject
         takes every row about it. A refusal of the whole catalog loses every
         proposed row, so each proposed row is one entry. ``support-truncated``
-        and ``graph-contradiction`` refuse nothing and are not entries.
+        and ``graph-contradiction`` refuse nothing and are not entries. The
+        resolver of a job in sections removes rows before the gate
+        (:data:`SECTION_ISSUES`): each is an entry, by its proposed row or,
+        for a cut, by its identity.
         """
-        refusals = [issue for issue in self.issues if issue.code in GATE_REFUSALS]
+        refusals = [
+            issue
+            for issue in self.issues
+            if issue.code in GATE_REFUSALS | SECTION_ISSUES
+        ]
         whole = tuple(
             sorted({issue.code for issue in refusals if issue.code in CATALOG_REFUSALS})
         )
@@ -1636,11 +1741,18 @@ class AssertionRecord(BaseModel):
         by_row: dict[int, set[str]] = {}
         for issue in refusals:
             if issue.row is not None:
-                by_row.setdefault(issue.row, set()).add(issue.code)
+                for row in range(issue.row, issue.row + (issue.rows or 1)):
+                    by_row.setdefault(row, set()).add(issue.code)
         return (
             *(
                 Refusal(tuple(sorted(codes)), proposed_row=row)
                 for row, codes in sorted(by_row.items())
+            ),
+            *(
+                refusal
+                for issue in refusals
+                if issue.row is None and issue.code in SECTION_ISSUES
+                for refusal in _cut_refusals(issue)
             ),
             *(
                 Refusal(tuple(sorted(removed.codes)), identity=removed.identity)
@@ -1870,7 +1982,9 @@ def support_span(quote: str, source_label: str, source_text: str) -> SupportSpan
     return spans[0] if spans else None
 
 
-def spans_for(quote: str, prepared: SpanSource) -> tuple[SupportSpan, ...]:
+def spans_for(
+    quote: str, prepared: SpanSource, section: SpanSection | None = None
+) -> tuple[SupportSpan, ...]:
     """Every span ``quote`` occupies, one per fragment, or empty when absent.
 
     Each span carries its own fragment, paired with its offsets by the one
@@ -1882,19 +1996,25 @@ def spans_for(quote: str, prepared: SpanSource) -> tuple[SupportSpan, ...]:
     Refused rather than cut: a truncated quote beside the offsets of the whole
     one is a span that does not hold what it says it holds, and a citation is
     bounded but never rewritten — the rule a **Source**'s label already follows.
+
+    Where ``prepared`` folds one ``section`` of its Source, the offsets are
+    the section's, and each span gives them in the Source and names the
+    section (ADR 0174).
     """
     if len(quote) > EXCERPT_MAX_CHARS:
         return ()
     located = locate_quote(quote, prepared.indexed)
     if located is None:
         return ()
+    shift = 0 if section is None else section.start
     return tuple(
         SupportSpan(
             source_label=prepared.label,
             digest=prepared.digest,
-            start=span.start,
-            end=span.end,
+            start=shift + span.start,
+            end=shift + span.end,
             quote=fragment,
+            section=section,
         )
         for fragment, span in zip(fragments(quote), located, strict=True)
     )
@@ -2017,22 +2137,6 @@ def subjects_of(
             named.add(entry.value)
     named -= UNIVERSAL_TERMS
     return [labels[subject] for subject in sorted(named) if subject in labels]
-
-
-def ambiguous_quote(quote: str, haystack: str) -> bool:
-    """Whether ``haystack`` holds ``quote`` in more than one place.
-
-    **The one reader of "does this quote name where it sits".** A submission
-    that says one thing twice holds the quote in both places, and offsets into
-    the first copy say nothing about which copy the row rests on. The gate asks
-    it of a span's fragment, so a repeated line is refused the same way
-    wherever it sits.
-
-    ``haystack`` is the folded text — :attr:`SpanSource.indexed`'s or a
-    :class:`_Checked`'s — because that is what
-    :func:`~katra.grounding.placements` counts in.
-    """
-    return placements(quote, haystack) > 1
 
 
 def conflicts(catalog: AssertionCatalog) -> tuple[Conflict, ...]:
@@ -2475,11 +2579,14 @@ def catalog_issues(
     *,
     model: SystemModel,
     sources: Mapping[str, str],
+    sections: Collection[tuple[str, int, int]],
 ) -> list[CatalogIssue]:
     """Every way this catalog is malformed; an empty result means it is ready.
 
     ``model`` is the model each graph binding must resolve in. ``sources`` is
-    the text each span must name. **A check that cannot be made is never a
+    the text each span must name. ``sections`` gives the label and the
+    offsets of each section of the job's plan, and a span that names another
+    section is refused. **A check that cannot be made is never a
     check that passed**: with no sources, the span checks do not run, and
     :func:`_span_issues` says so.
 
@@ -2496,11 +2603,11 @@ def catalog_issues(
             )
         ]
     extracted = sum(1 for entry in catalog.entries if not answered(entry))
-    if extracted > MAX_ASSERTIONS:
+    if extracted > MAX_JOB_ASSERTIONS:
         return [
             CatalogIssue(
                 code="too-many-assertions",
-                message=f"{extracted} assertions; the cap is {MAX_ASSERTIONS}",
+                message=f"{extracted} assertions; the cap is {MAX_JOB_ASSERTIONS}",
             )
         ]
     if len(catalog.subjects) > MAX_SUBJECTS:
@@ -2513,7 +2620,7 @@ def catalog_issues(
 
     issues = _subject_issues(catalog, model)
     by_id = {subject.id: subject for subject in catalog.subjects}
-    checked = _checked(sources)
+    checked = _checked(sources, sections)
 
     # One identity per row, computed once. Four checks below read them, and
     # recomputing per check is how two of them would come to disagree.
@@ -2709,16 +2816,36 @@ class _Checked:
     text: str
     digest: str
     haystack: str
+    #: The offsets of each section of the job's plan in this source.
+    sections: frozenset[tuple[int, int]] = frozenset()
+    #: Each section folded once in one pass of the gate, by its offsets.
+    folded: dict[tuple[int, int], str] = field(default_factory=dict)
+
+    def section_haystack(self, start: int, end: int) -> str:
+        """The folded text of the section ``start`` to ``end``, folded once
+        for every span of the pass that names it."""
+        held = self.folded.get((start, end))
+        if held is None:
+            held = self.folded[(start, end)] = normalize(self.text[start:end])
+        return held
 
 
-def _checked(sources: Mapping[str, str]) -> Mapping[str, _Checked]:
-    """Every source folded once for the span checks, keyed by label.
+def _checked(
+    sources: Mapping[str, str], sections: Collection[tuple[str, int, int]]
+) -> Mapping[str, _Checked]:
+    """Every source folded once for the span checks, keyed by label, with the
+    offsets of each section of the job's plan in it.
 
     Named for what it returns rather than for a check, as :func:`_prepare` is:
     it verifies nothing, and the gate is what reads it.
     """
     return {
-        label: _Checked(text, text_digest(text), normalize(text))
+        label: _Checked(
+            text,
+            text_digest(text),
+            normalize(text),
+            frozenset((start, end) for held, start, end in sections if held == label),
+        )
         for label, text in sources.items()
     }
 
@@ -2786,7 +2913,23 @@ def _span_issues(
                 )
             )
             continue
-        if ambiguous_quote(span.quote, source.haystack):
+        section = span.section
+        if section is not None and (section.start, section.end) not in source.sections:
+            issues.append(
+                CatalogIssue(
+                    code="unverifiable-span",
+                    message=f"offsets {section.start}-{section.end} of"
+                    f" {span.source_label!r} name no section of this job",
+                    assertion=identity,
+                )
+            )
+            continue
+        haystack = (
+            source.haystack
+            if section is None
+            else source.section_haystack(section.start, section.end)
+        )
+        if ambiguous_quote(span.quote, haystack):
             issues.append(
                 CatalogIssue(
                     code="ambiguous-span",
@@ -2962,11 +3105,28 @@ class CatalogProposal(BaseModel):
     assertions: list[AssertionProposal] = Field(default_factory=list)
 
 
+class AssertCall(BaseModel):
+    """One call of ``assert`` on a job in sections, as the resolver reads its
+    rows (ADR 0174): how many ``rows`` of the joined proposal it wrote, the
+    ``label`` and the ``kind`` of the Source of its section, or ``None`` and
+    ``diagram`` for the diagrams that code models, and the offsets ``start``
+    to ``end`` of its section in that Source."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    rows: int = Field(ge=0)
+    label: str | None
+    kind: SourceKind
+    start: int = Field(ge=0)
+    end: int = Field(ge=0)
+
+
 def _resolve(
     proposal: CatalogProposal,
     model: SystemModel,
     sources: Mapping[str, str],
     readings: Mapping[str, TypedDfd],
+    calls: Sequence[AssertCall] | None,
 ) -> tuple[AssertionCatalog, list[CatalogIssue], dict[int, str]]:
     """Build the catalog a proposal describes, and say what it cost.
 
@@ -2995,9 +3155,16 @@ def _resolve(
     row it refused by :attr:`CatalogIssue.row`, so rows dropped is a count of
     distinct rows and never a count of issues.
 
-    The count is checked first and returns alone, as the gate's is: this is
-    where :data:`MAX_ASSERTIONS` is enforced, because the schema cannot carry
-    it without costing a vendor.
+    **A job of one call** (``calls`` is ``None``): the count is checked first
+    and returns alone, as the gate's is: this is where :data:`MAX_ASSERTIONS`
+    is enforced, because the schema cannot carry it without costing a vendor.
+
+    **A job in sections** gives each of its ``calls`` (ADR 0174). The rows of
+    a call above :data:`MAX_ASSERTIONS` drop, each with a ``call-over-cap``
+    issue, and the other calls keep theirs. A speaker who restates a row in
+    a later call corrects it (:func:`_without_corrected`). After the merge of
+    one identity, the catalog keeps at most :data:`MAX_JOB_ASSERTIONS` rows
+    (:func:`_within_job_cap`).
 
     **A confirmed reading's zones are code's** (ADR 0162). ``readings`` maps
     the label of each ``diagram`` Source from a confirmed reading to its typed
@@ -3007,7 +3174,7 @@ def _resolve(
     reading places (:func:`_reading_rows`). A proposed row that states the
     same fact joins it, behind the reading's quote.
     """
-    if len(proposal.assertions) > MAX_ASSERTIONS:
+    if calls is None and len(proposal.assertions) > MAX_ASSERTIONS:
         return (
             AssertionCatalog(),
             [
@@ -3025,29 +3192,48 @@ def _resolve(
     prepared = _prepare(
         {label: text for label, text in sources.items() if label != ANSWERS_LABEL}
     )
-    checked = _checked(sources)
+    checked = _checked(sources, _sections_of(calls))
     element_ids = [element.id for element in model.elements()]
     labels = {element.id: element.name for element in model.elements()}
 
-    kept: dict[str, Assertion] = {}
     subjects: dict[str, Subject] = {}
     issues: list[CatalogIssue] = []
     identities: dict[int, str] = {}
+    call_of = [] if calls is None else _call_of_rows(calls, len(proposal.assertions))
+    over = set() if calls is None else _over_cap(calls, issues)
 
+    voices = [] if calls is None else _voices(calls, sources)
+    built: list[tuple[int, str, Assertion]] = []
     for index, proposed in enumerate(proposal.assertions):
+        if calls is not None and call_of[index] in over:
+            continue
         row = _without_reading_zones(proposed, readings)
         if row is None:
             continue
+        section = None if calls is None else voices[call_of[index]]
         resolved = _resolve_row(
-            index, row, element_ids, labels, subjects, prepared, checked, issues
+            index,
+            row,
+            element_ids,
+            labels,
+            subjects,
+            _Located(prepared, section),
+            checked,
+            issues,
         )
         if resolved is None:
             continue
         identity, entry = resolved
-        identities[index] = identity
-        held = kept.get(identity)
-        kept[identity] = entry if held is None else _merge(held, entry)
+        built.append((index, identity, entry))
+    if calls is not None:
+        built = _without_corrected(built, calls, call_of, voices, issues)
 
+    grouped: dict[str, list[Assertion]] = {}
+    for index, identity, entry in built:
+        identities[index] = identity
+        grouped.setdefault(identity, []).append(entry)
+
+    code_rows: dict[str, list[Assertion]] = {}
     for entry, about in _reading_rows(model, readings, sources):
         identity = assertion_id(entry)
         declared = {**subjects, **{subject.id: subject for subject in about}}
@@ -3057,11 +3243,14 @@ def _resolve(
             continue
         for subject in about:
             subjects.setdefault(subject.id, subject)
-        held = kept.get(identity)
-        kept[identity] = entry if held is None else _joined(entry, held)
+        code_rows.setdefault(identity, []).append(entry)
 
-    entries, cut = _bounded(kept.values())
-    issues.extend(cut)
+    entries = [
+        _one_row(grouped.get(identity, []), code_rows.get(identity, []), issues)
+        for identity in {**grouped, **code_rows}
+    ]
+    if calls is not None:
+        entries = _within_job_cap(entries, set(code_rows), subjects, issues)
 
     # Through :func:`_catalog`, so how a subject table is derived from rows is
     # written down once. It also drops a subject whose only row the gate then
@@ -3069,6 +3258,161 @@ def _resolve(
     # table naming something no row is about says the catalog holds a fact it
     # does not.
     return _catalog(entries, subjects), issues, identities
+
+
+def _sections_of(calls: Sequence[AssertCall] | None) -> list[tuple[str, int, int]]:
+    """The label and the offsets of the section of each call that has one,
+    by :func:`~katra.sections.plan_sections`."""
+    texts = [call.model_dump() for call in calls or () if call.label is not None]
+    return plan_sections({"texts": texts})
+
+
+def _call_of_rows(calls: Sequence[AssertCall], rows: int) -> list[int]:
+    """The call that wrote each row of a joined proposal, by the row's index.
+
+    Raises :class:`ValueError` where the calls give another count of rows
+    than the proposal holds, because code wrote both from one join.
+    """
+    owners = [number for number, call in enumerate(calls) for _ in range(call.rows)]
+    if len(owners) != rows:
+        raise ValueError(f"the calls wrote {len(owners)} rows, the proposal {rows}")
+    return owners
+
+
+def _over_cap(calls: Sequence[AssertCall], issues: list[CatalogIssue]) -> set[int]:
+    """The calls whose rows pass :data:`MAX_ASSERTIONS`, each with one
+    ``call-over-cap`` issue that names the call and counts its rows."""
+    over = set()
+    first = 0
+    for number, call in enumerate(calls):
+        if call.rows > MAX_ASSERTIONS:
+            over.add(number)
+            named = call.label or "the diagrams"
+            issues.append(
+                CatalogIssue(
+                    code="call-over-cap",
+                    message=f"section call {number + 1} of {len(calls)}, of"
+                    f" {named!r}, proposed {call.rows} assertions; the cap of one"
+                    f" call is {MAX_ASSERTIONS}, so its rows are not read",
+                    row=first,
+                    rows=call.rows,
+                )
+            )
+        first += call.rows
+    return over
+
+
+def _without_corrected(
+    built: list[tuple[int, str, Assertion]],
+    calls: Sequence[AssertCall],
+    call_of: Sequence[int],
+    voices: Sequence[tuple[str, SectionVoice] | None],
+    issues: list[CatalogIssue],
+) -> list[tuple[int, str, Assertion]]:
+    """``built`` without each row that one speaker corrects in a later call.
+
+    Two resolved rows of one place (:func:`place_identity`) with two values,
+    where one speaker of one transcript states each in a later call
+    (:func:`~katra.merge.same_voice`): the later row stands, and the earlier
+    row goes with a ``superseded-by-speaker`` issue. A later ``unknown`` never
+    corrects a stated value, as in the merge. The speaker of a row is the
+    speaker of the turn that holds its first span, where that span lies in the
+    row's own section (:meth:`~katra.sections.Turns.speaker_at`).
+    """
+    last: dict[tuple[str, str, str], tuple[int, Assertion, Voice]] = {}
+    dropped: set[int] = set()
+    for index, _, entry in built:
+        number = call_of[index]
+        call = calls[number]
+        voice = Voice(number, _speaker_of(entry, voices[number]), call.label or "")
+        key = (place_identity(entry), voice.speaker, voice.label)
+        held = last.get(key)
+        if held is not None and held[1].value != entry.value:
+            if entry.value == UNKNOWN or not same_voice(held[2], voice):
+                continue
+            dropped.add(held[0])
+            issues.append(
+                CatalogIssue(
+                    code="superseded-by-speaker",
+                    message=f"{voice.speaker} restated {entry.predicate} of"
+                    f" {entry.subject!r} in a later section of {voice.label!r},"
+                    " and the later statement stands",
+                    subject=entry.subject,
+                    row=held[0],
+                )
+            )
+        last[key] = (index, entry, voice)
+    return [row for row in built if row[0] not in dropped]
+
+
+def _speaker_of(entry: Assertion, section: tuple[str, SectionVoice] | None) -> str:
+    """Who spoke ``entry``: the speaker of the turn of its first span, where
+    each span cites the transcript of its section call and the first lies in
+    that section, else ``""``."""
+    spans = entry.support
+    if section is None or not spans:
+        return ""
+    label, voice = section
+    if voice.turns is None or any(span.source_label != label for span in spans):
+        return ""
+    if not voice.start <= spans[0].start < voice.end:
+        return ""
+    return voice.turns.speaker_at(spans[0].start)
+
+
+def _voices(
+    calls: Sequence[AssertCall], sources: Mapping[str, str]
+) -> list[tuple[str, SectionVoice] | None]:
+    """The section of each call, by the label of its Source, with the turns
+    of each transcript read once; ``None`` for a call of the diagrams or of a
+    Source the job does not hold."""
+    turns = {
+        call.label: Turns.of(sources[call.label])
+        for call in calls
+        if call.kind == "transcript"
+        and call.label is not None
+        and call.label in sources
+    }
+    return [
+        None
+        if call.label is None or call.label not in sources
+        else (
+            call.label,
+            SectionVoice.of(
+                sources[call.label], call.start, call.end, turns.get(call.label)
+            ),
+        )
+        for call in calls
+    ]
+
+
+@dataclass(frozen=True)
+class _Located:
+    """Where the quotes of one row sit: first in the section of its call,
+    where that section holds the quote once, else in the whole Source."""
+
+    prepared: Mapping[str, SpanSource | None]
+    section: tuple[str, SectionVoice] | None
+
+    def spans(self, quote: QuoteProposal) -> tuple[SupportSpan, ...]:
+        """The spans of ``quote`` (ruling on PR #2825): its section first,
+        through the locator of the merge
+        (:meth:`~katra.sections.SectionVoice.locate`), then :func:`_spans`."""
+        if self.section is not None and len(quote.quote) <= EXCERPT_MAX_CHARS:
+            label, voice = self.section
+            held = self.prepared.get(label)
+            if (
+                held is not None
+                and canonical(quote.source_label, self.prepared) == label
+                and voice.indexed is not None
+                and voice.locate(quote.quote)
+            ):
+                return spans_for(
+                    quote.quote,
+                    SpanSource(label, held.digest, voice.indexed),
+                    SpanSection(start=voice.start, end=voice.end),
+                )
+        return _spans(quote, self.prepared)
 
 
 def _without_reading_zones(
@@ -3127,35 +3471,109 @@ def _reading_rows(
     return rows
 
 
-def _bounded(
-    entries: Iterable[Assertion],
-) -> tuple[list[Assertion], list[CatalogIssue]]:
-    """Each row cut to :data:`MAX_SPANS`, and a ``support-truncated`` issue per cut.
+def _within_job_cap(
+    entries: list[Assertion],
+    code_rows: Collection[str],
+    subjects: Mapping[str, Subject],
+    issues: list[CatalogIssue],
+) -> list[Assertion]:
+    """``entries`` within :data:`MAX_JOB_ASSERTIONS` rows and
+    :data:`MAX_SUBJECTS` subjects, with a ``catalog-cut`` issue for each row
+    that code cuts (ruling 2 of step c of #2804).
 
-    **The one reader of "what happens when merged rows cross the span bound".**
-    Rows of one identity each passed the bound alone and may cross it
-    together. The merged row keeps the first spans and the cut is recorded,
-    rather than refusing a fact for being stated too often or keeping eight
-    spans with nothing to say a ninth was cited. :func:`_resolve` calls it.
-    The proposal the emission archive keeps still carries every quote.
+    The rows that code wrote (``code_rows``, by identity) come first, then the
+    rows of the calls in the order of the units of the merge. A row that does
+    not fit is cut, and the next row is still read, so no cut empties the
+    catalog.
     """
-    kept = []
-    issues = []
-    for entry in entries:
-        if len(entry.support) > MAX_SPANS:
-            issues.append(
-                CatalogIssue(
-                    code="support-truncated",
-                    message=f"rows stating this fact cited {len(entry.support)}"
-                    f" passages between them; the row keeps the first"
-                    f" {MAX_SPANS} and drops {len(entry.support) - MAX_SPANS}",
-                    subject=entry.subject,
-                    assertion=assertion_id(entry),
-                )
+    order = sorted(
+        range(len(entries)),
+        key=lambda n: assertion_id(entries[n]) not in code_rows,
+    )
+    held: set[str] = set()
+    chosen: set[int] = set()
+    cut: list[str] = []
+    for number in order:
+        entry = entries[number]
+        named = {entry.subject} | ({entry.value} & subjects.keys())
+        new = named - held
+        if len(chosen) >= MAX_JOB_ASSERTIONS or len(held) + len(new) > MAX_SUBJECTS:
+            cut.append(assertion_id(entry))
+            continue
+        chosen.add(number)
+        held |= new
+    if cut:
+        issues.append(
+            CatalogIssue(
+                code="catalog-cut",
+                message=f"the catalog keeps at most {MAX_JOB_ASSERTIONS} rows and"
+                f" {MAX_SUBJECTS} subjects, so {len(cut)} rows are cut",
+                rows=len(cut),
+                cut=cut[:MAX_CUT_SHOWN],
             )
-            entry = entry.model_copy(update={"support": entry.support[:MAX_SPANS]})
-        kept.append(entry)
-    return kept, issues
+        )
+    return [entry for number, entry in enumerate(entries) if number in chosen]
+
+
+def _one_row(
+    rows: Sequence[Assertion],
+    code_rows: Sequence[Assertion],
+    issues: list[CatalogIssue],
+) -> Assertion:
+    """The rows of one identity as one row, in one pass, by a rule that
+    ignores their order (#961).
+
+    Identity settles the subject, the predicate, the scope and the value. The
+    fields come from **one** row: the last row that code wrote (``code_rows``),
+    else the row that ranks first by :data:`BASIS_RANK` and, on a tie, by its
+    own serialized form. Its spans come first, then each span of the other
+    rows that it lacks, in that order, and ``exclusive`` holds where any row
+    states it.
+
+    **The one reader of "what happens when merged rows cross the span
+    bound".** Rows of one identity each passed :data:`MAX_SPANS` alone and may
+    cross it together. The row keeps the first spans, and a
+    ``support-truncated`` issue records the cut, rather than refusing a fact
+    for being stated too often. The proposal the emission archive keeps still
+    carries every quote.
+
+    The joined row is validated once, so an answer row and a row of another
+    origin raise rather than join: the joined spans would quote the answers
+    Source and another source on one row.
+    """
+    # The last row that code wrote first, as a later reading joins in front.
+    ordered = [*reversed(code_rows), *sorted(rows, key=_merge_rank)]
+    first = ordered[0]
+    seen: set[tuple[str, str, int, int, str]] = set()
+    spans: list[SupportSpan] = []
+    for row in ordered:
+        for span in row.support:
+            key = (span.source_label, span.digest, span.start, span.end, span.quote)
+            if key in seen:
+                continue
+            seen.add(key)
+            if len(spans) < MAX_SPANS:
+                spans.append(span)
+    if len(seen) > MAX_SPANS:
+        issues.append(
+            CatalogIssue(
+                code="support-truncated",
+                message=f"rows stating this fact cited {len(seen)} passages"
+                f" between them; the row keeps the first {MAX_SPANS} and drops"
+                f" {len(seen) - MAX_SPANS}",
+                subject=first.subject,
+                assertion=assertion_id(first),
+            )
+        )
+    if len(ordered) == 1 and len(seen) == len(spans):
+        return first
+    return Assertion.model_validate(
+        {
+            **dict(first),
+            "support": spans,
+            "exclusive": any(row.exclusive for row in ordered),
+        }
+    )
 
 
 def _prepare(sources: Mapping[str, str]) -> Mapping[str, SpanSource | None]:
@@ -3175,7 +3593,7 @@ def _resolve_row(
     element_ids: Collection[str],
     labels: Mapping[str, str],
     subjects: dict[str, Subject],
-    prepared: Mapping[str, SpanSource | None],
+    located: _Located,
     checked: Mapping[str, _Checked],
     issues: list[CatalogIssue],
 ) -> tuple[str, Assertion] | None:
@@ -3233,7 +3651,7 @@ def _resolve_row(
             return None
         value = referent.id
 
-    spans = [span for quote in row.quotes for span in _spans(quote, prepared)]
+    spans = [span for quote in row.quotes for span in located.spans(quote)]
     entry = Assertion(
         subject=subject.id,
         predicate=row.predicate,
@@ -3442,49 +3860,6 @@ def _spans(
 BASIS_RANK: Mapping[Basis, int] = MappingProxyType(
     {basis: rank for rank, basis in enumerate[Basis](("stated", "derived", "inferred"))}
 )
-
-
-def _merge(held: Assertion, found: Assertion) -> Assertion:
-    """Two rows of one identity as one row, by a rule that ignores their order.
-
-    Identity settles the subject, the predicate, the scope and the value. The
-    spans join, deduplicated and bounded, and either row stating the set is
-    complete states it for the merged row. Everything else — basis,
-    explanation, reason — comes from **one** of the two rows, the one that
-    ranks first: by :data:`BASIS_RANK`, and on a tie by the row's own
-    serialized form, so two orderings of one proposal build one catalog and
-    the result does not depend on arrival order (#961).
-
-    **The joined spans are not cut here.** :data:`MAX_SPANS` is the one bound a
-    merge can cross, since each row passed it alone. A cut here would be
-    silent, so every caller cuts what it merged through :func:`_bounded`, which
-    records ``support-truncated`` (#926). The first row's
-    spans come first, so a cut keeps them.
-
-    The merged row is validated again, so an answer row and a row of another
-    origin raise rather than join: the joined spans would quote the answers
-    Source and another source on one row.
-    """
-    first, second = sorted((held, found), key=_merge_rank)
-    return _joined(first, second)
-
-
-def _joined(first: Assertion, second: Assertion) -> Assertion:
-    """Two rows of one identity as one row: the fields of ``first``, its spans
-    then each span of ``second`` it lacks, and ``exclusive`` where either row
-    states it. :func:`_merge` and the join of a reading row both call it, and
-    each decides which row is ``first``. The row is validated again."""
-    spans = list(first.support)
-    for span in second.support:
-        if span not in spans:
-            spans.append(span)
-    return Assertion.model_validate(
-        {
-            **dict(first),
-            "support": spans,
-            "exclusive": first.exclusive or second.exclusive,
-        }
-    )
 
 
 def _merge_rank(entry: Assertion) -> tuple[int, str]:

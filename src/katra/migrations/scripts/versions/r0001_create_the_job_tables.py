@@ -34,6 +34,7 @@ _JSON_COLUMNS = (
     "failure",
     "certification",
     "unreported_nodes",
+    "deadline",
 )
 
 #: Frozen copies of the closed sets of ``katra.account_model`` and
