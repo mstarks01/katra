@@ -66,9 +66,10 @@ uv run --group browser pytest tests/test_browser.py
 Without them the browser tests skip. CI sets `REQUIRE_BROWSER=1`, so there a
 missing browser fails the suite instead.
 
-Each browser test that opens the Settings page carries the `settings_page`
-marker, and a lint keeps the marker on exactly those tests. The lint reads
-`tests/test_browser.py` and each test module that imports from it. Before you
+Each test of a browser module that reaches the path `/settings` carries the
+`settings_page` marker, and a lint keeps the marker on exactly those tests. The
+browser modules are `tests/test_browser.py` and each test module that imports
+from it. Before you
 push a change to the Settings page, run the marked tests:
 
 ```bash
