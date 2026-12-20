@@ -1357,8 +1357,9 @@ class JobAnswers:
         the checks of ``runner``'s prompt bounds (ADR 0156).
 
         :func:`~katra.execution.measured_input` renders and checks the
-        sources. A diagram whose reading is over the multiple, and a prompt over a node's
-        input limit, raise
+        sources. A diagram whose reading is over the multiple, a prompt over a
+        node's input limit, diagrams over the element or the part limit, and a
+        diagram with a node whose label has no ASCII name, each raise an
         :class:`~katra.prompt_bounds.InputRefused` before any model runs. A
         diagram reader that is not installed raises :class:`RunnerUnavailable`,
         because no job with a diagram can run.

@@ -4,6 +4,7 @@ any model runs (#2503, ADR 0156)."""
 from __future__ import annotations
 
 import asyncio
+import logging
 from collections.abc import Callable
 from pathlib import Path
 from types import MappingProxyType
@@ -207,6 +208,10 @@ class Bounded(StubPipelineRunner):
         return await super().run(job, on_node)
 
 
+#: A diagram whose node ``a`` has no ASCII letter or digit in its label.
+UNNAMED = 'flowchart LR\n  a["数据库"] --> b[Shop]\n'
+
+
 def post(runner: Bounded, text: str, kind: str = "description"):
     client, _ = make_client(
         runner=runner,
@@ -229,6 +234,20 @@ class TestTheAdmission:
         assert response.status_code == 422
         assert "'strong'" in response.json()["detail"]
         assert "at most 2,000 tokens" in response.json()["detail"]
+        assert not runner.ran
+
+    def test_a_node_with_no_ascii_name_gets_a_422_that_names_it(self, caplog):
+        """The reservation logs the refusal and raises it again, and ``/v1``
+        answers it with a ``422`` that names the node, before any model call."""
+        runner = Bounded(limit=500_000)
+
+        with caplog.at_level(logging.WARNING, logger="katra.job_answers"):
+            response = post(runner, UNNAMED, kind="diagram")
+
+        assert response.status_code == 422
+        assert "The node 'a' of the diagram 'Doc'" in response.json()["detail"]
+        assert "not admitted" in caplog.text
+        assert "The node 'a'" in caplog.text
         assert not runner.ran
 
     def test_a_job_that_fits_runs(self):
@@ -316,6 +335,21 @@ def test_the_engine_refuses_a_job_too_large_for_a_tier_before_it_runs():
     )
     with pytest.raises(EngineInputError, match="at most 2,000 tokens"):
         asyncio.run(engine.analyze([Source.description("word " * 1_000)]))
+    assert not runner.ran
+
+
+def test_the_engine_refuses_a_node_with_no_ascii_name_before_it_runs():
+    runner = Bounded(limit=500_000)
+    engine = stand_in_engine(
+        runner,
+        limits=LIMITS,
+        deadline_seconds=30.0,
+        frameworks=sample_selection(),
+    )
+    diagram = Source(kind="diagram", label="Doc", text=UNNAMED)
+
+    with pytest.raises(EngineInputError, match="The node 'a' of the diagram 'Doc'"):
+        asyncio.run(engine.analyze([diagram]))
     assert not runner.ran
 
 

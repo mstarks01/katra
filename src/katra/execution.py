@@ -322,10 +322,10 @@ async def measured_input(
     **The one measure of a job before it runs.** The sources are rendered by
     :func:`seed_state`, as the run renders them, and the render is discarded:
     the run renders them again. The admission of both HTTP surfaces and the
-    in-process engine call it. Raises
-    :class:`~katra.prompt_bounds.InputTooLarge`, and
-    :class:`~katra.diagrams.DiagramReaderMissing` where a diagram cannot be
-    read.
+    in-process engine call it. Raises an
+    :class:`~katra.prompt_bounds.InputRefused` where a check refuses the
+    input, and :class:`~katra.diagrams.DiagramReaderMissing` where a diagram
+    cannot be read.
     """
     if any(source.kind == "diagram" for source in sources):
         seed = await seed_off_the_loop(sources, None)
