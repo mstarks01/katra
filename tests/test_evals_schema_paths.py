@@ -10,12 +10,12 @@ from __future__ import annotations
 import argparse
 from dataclasses import replace
 
+from evals.harness.bundle import read_report
 from evals.harness.run import COMMANDS
 from evals.harness.schema_paths import NO_SCHEMA, schema_paths, sweep
 from katra import graph
 from katra.ladder import SchemaRefusal
 from katra.provider import ExecutedLlm, GenerationRequest
-from katra.report import Report
 from tests.factories import (
     PROJECT_ROOT,
     STRONG_MODEL,
@@ -80,7 +80,7 @@ def test_a_graph_run_s_schema_facts_are_counted_per_node():
 
 
 def test_the_sweep_reads_every_report_under_the_root(tmp_path):
-    report = Report.model_validate_json(ARCHIVED.read_text(encoding="utf-8"))
+    report = read_report(ARCHIVED)
     nodes = _lane_run().node_runs
     for name in ("a", "b"):
         written = report.model_copy(update={"nodes": nodes})

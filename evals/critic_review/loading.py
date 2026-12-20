@@ -13,7 +13,7 @@ from pathlib import Path
 from evals.critic_review.model import CriticFixture
 from evals.harness.reference import load_case
 from katra.sources import Source
-from katra.system_model import SystemModel
+from katra.system_model import SystemModel, stored_model
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 CASES = REPO_ROOT / "evals" / "critic_review" / "cases.json"
@@ -33,7 +33,7 @@ def corpus_model(case_id: str) -> SystemModel:
     cannot quietly go on describing a system the corpus no longer holds.
     """
     path = CORPUS / case_id / "model.json"
-    return SystemModel.model_validate(json.loads(path.read_text(encoding="utf-8")))
+    return stored_model(path.read_text(encoding="utf-8"))
 
 
 def corpus_sources(case_id: str) -> tuple[Source, ...]:

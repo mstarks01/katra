@@ -832,8 +832,8 @@ def _routed(route: str | list[str], output: dict[str, Any]) -> Event:
 
 STATE_INPUT_TEXT = "input_text"
 # The job's sources as ``label -> text``, for the two checks that take data
-# from outside the model: the gate rule that a ``source_excerpt``'s citation
-# names a source the job actually carried, and the fan-in's check that a
+# from outside the model: the gate rule that an element's citation names a
+# source the job actually carried, and the fan-in's check that a
 # finding's quote is really in the source it names. Written by the executor
 # beside the rendered input, never by a node.
 #
@@ -1737,11 +1737,10 @@ def reject_model(validation_issues: str, ctx, keys: GraphKeys) -> dict[str, Any]
     return {"rejected": True}
 
 
-# Element fields stripped from the model rendered to every lane agent and every
-# critic. They survive on STATE_VALID_MODEL, so the report still
-# carries them.
-#: The fields that hold a quote: an element's citations, and the three quote
-#: fields of a capability statement.
+#: The fields stripped from the model rendered to every lane agent and every
+#: critic: an element's citations, and the three quote fields of a capability
+#: statement. They survive on STATE_VALID_MODEL, so the report still carries
+#: them.
 _SOURCE_FIELDS: tuple[SourceField, ...] = get_args(SourceField)
 
 

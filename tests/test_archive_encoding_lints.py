@@ -46,7 +46,7 @@ from evals.harness.archive import (
     archive_bytes,
     kind_of,
 )
-from katra.report import Report
+from evals.harness.bundle import read_report
 
 pytestmark = pytest.mark.lint
 
@@ -140,7 +140,7 @@ def test_the_pydantic_producer_and_this_table_spell_one_encoding():
     """
     reports = [path for path, kind in SEALED if kind == "report"]
     assert reports, "no archived report to compare the two writers on"
-    report = Report.model_validate_json(reports[0].read_text(encoding="utf-8"))
+    report = read_report(reports[0])
 
     assert archive_bytes("report", json.loads(report.model_dump_json())) == (
         report.model_dump_json(indent=2) + "\n"

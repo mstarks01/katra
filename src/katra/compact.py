@@ -104,12 +104,11 @@ from typing import Any, Literal, get_args
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from katra.diagrams import DiagramReading
-from katra.sources import MAX_LABEL_CHARS
 from katra.system_model import (
     DATA_CLASSIFICATION_FIELD,
     ELEMENT_GROUPS,
     ENDPOINT_PREFIXES,
-    EXCERPT_MAX_CHARS,
+    QUOTE_FIELD_INFO,
     UNKNOWN,
     BoundaryKind,
     DataFlow,
@@ -251,8 +250,9 @@ def _ref_field(pattern: str = REF) -> Any:
 class _CompactElement(BaseModel):
     """What every compact element carries: its ref, its name, its provenance.
 
-    Field for field :class:`~katra.system_model._Element`, with ``id``
-    replaced by ``ref`` and every default kept identical. Keeping the defaults
+    Field for field the element of a model's answer
+    (:class:`~katra.system_model.EmittedSystemModel`), with ``id`` replaced by
+    ``ref`` and every default kept identical. Keeping the defaults
     identical is what makes an omission mean the same thing on both routes: an
     element that omits ``source_excerpt`` fails the citation rung here exactly
     as it does there, rather than being refused earlier by a stricter schema.
@@ -264,9 +264,9 @@ class _CompactElement(BaseModel):
     name: str = Field(min_length=1, max_length=200)
     description: str = Field(default="", max_length=2000)
     assets: list[str] = assets_field()
-    source_excerpt: str = Field(default="", max_length=EXCERPT_MAX_CHARS)
-    source_label: str = Field(default="", max_length=MAX_LABEL_CHARS)
-    source_speaker: str = Field(default="", max_length=200)
+    source_excerpt: str = QUOTE_FIELD_INFO["source_excerpt"]
+    source_label: str = QUOTE_FIELD_INFO["source_label"]
+    source_speaker: str = QUOTE_FIELD_INFO["source_speaker"]
     notes: str = Field(default="", max_length=2000)
 
 

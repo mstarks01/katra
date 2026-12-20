@@ -25,7 +25,7 @@ from katra.fan_in import DraftJoinError, fan_in
 from katra.frameworks import PACKAGES, run_precondition, schemas_for
 from katra.graph import FrameworkNodes, framework_lane_inputs
 from katra.prompts import lane_exemplars_doc
-from katra.system_model import SystemModel
+from katra.system_model import stored_model
 from katra.validation import validate
 from tests.test_capability_reader import WIDEST_OPTIONS
 from tests.test_prompt_lints import (
@@ -44,9 +44,7 @@ FIXTURES = Path(__file__).resolve().parent / "fixtures" / "exemplar-systems"
 
 def fixture_model(name):
     """The System Model fixture for one exemplar system, by its letter."""
-    return SystemModel.model_validate_json(
-        (FIXTURES / f"{name.lower()}.json").read_text()
-    )
+    return stored_model((FIXTURES / f"{name.lower()}.json").read_text())
 
 
 def sources_of(name):

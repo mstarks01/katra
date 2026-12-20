@@ -5,11 +5,10 @@ from __future__ import annotations
 import pytest
 
 from evals.harness import audit, early_policies
-from evals.harness.bundle import UnreadableReport
+from evals.harness.bundle import UnreadableReport, read_report
 from evals.harness.early_policies import POLICIES, _answer_within, needs_of, readings
 from katra.answer_sets import AnswerSet
 from katra.answer_state import question_set
-from katra.report import Report
 from tests.factories import valid_model
 from tests.source_tree import REPO_ROOT
 
@@ -138,7 +137,7 @@ def test_no_to_the_rest_answers_every_capability_left_in_one_choice(name):
 
 
 def test_a_finding_completes_only_when_every_fact_it_waits_on_is_answered():
-    report = Report.model_validate_json(BASELINE.read_text(encoding="utf-8"))
+    report = read_report(BASELINE)
     needs = needs_of(report)
     assert needs.findings
     found = readings("01", str(BASELINE), report, {"alone": {"stride": {}}})

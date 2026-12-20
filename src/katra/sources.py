@@ -10,7 +10,8 @@ is a description-only job. There is no separate single-text path.
 register, and a change to the extraction prompt where the register alone does
 not say how to read the text.
 
-``label`` is the key a ``source_excerpt`` cites, which is what keeps the
+``label`` is the key that an element citation and a capability statement
+cite, which is what keeps the
 traceability chain intact across any number of sources — threat, then element,
 then the user's own words, then which source spoke them. It is therefore unique
 within a job, because a citation that named two sources at once would resolve
@@ -156,7 +157,7 @@ ANSWERS_LABEL = "Answers to link questions"
 # A label is a citation key, so a caller's label is bounded but never
 # rewritten: trimming or escaping one would mean the report cites something the
 # caller did not submit, and would break the uniqueness check and the gate that
-# resolves a ``source_excerpt``'s ``source_label`` against the job's labels.
+# resolves the label of each citation against the job's labels.
 # The service builds the label of a reading from its image name, and
 # :func:`numbered_label` numbers a repeated one.
 MAX_LABEL_CHARS = 200
@@ -478,8 +479,8 @@ class SourceLimits:
         """The position of the first source whose label an earlier one holds,
         and the position of that earlier one, or ``None``.
 
-        A label is a **citation key**, not a caption: every ``source_excerpt``
-        in the report names one, and the validity gate checks that name against
+        A label is a **citation key**, not a caption: every element citation
+        and capability statement in the report names one, and the validity gate checks that name against
         the job's label set. Set membership cannot see a duplicate — two
         sources sharing a label both resolve — so a report would cite ``'Notes'``
         with no way to say *which* ``'Notes'`` it quoted, and the traceability
@@ -557,7 +558,7 @@ def fence_for(body: str) -> str:
     ``json.dumps`` escapes quotes, ``\\n`` and ``\\r`` but **not** backticks, and
     **not** U+2028, U+2029 or U+0085 — three characters it passes through as
     themselves and that ``str.splitlines`` and most renderers break a line on.
-    So a ``notes`` or ``source_excerpt`` value carrying a fence and one of those
+    So a ``notes`` value or a citation's ``excerpt`` carrying a fence and one of those
     has both halves of a closing fence, and would close a fence written into a
     prompt file. Sizing the fence to the body is what makes that unspellable,
     here and downstream.
@@ -592,7 +593,7 @@ def render_fenced(value: Any) -> str:
     are line terminators to ``str.splitlines`` and to most renderers, so a value
     holding one plus a backtick run has both halves of a closing fence.
 
-    A System Model carries caller words by rule — ``source_excerpt`` verbatim,
+    A System Model carries caller words by rule — each citation's ``excerpt`` verbatim,
     and ``notes`` quoting what a speaker said — and a merged draft carries a
     lane agent's own prose. Against a fence written into the prompt file, such a
     value closes the block and lands the bytes after it in instruction position.

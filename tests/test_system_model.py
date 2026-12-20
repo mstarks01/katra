@@ -15,6 +15,7 @@ from katra.system_model import (
     FLOW_ID_RULES,
     FLOW_ID_VERSION,
     Assumption,
+    Citation,
     DataFlow,
     Element,
     ElementPrefix,
@@ -241,7 +242,10 @@ class TestSchema:
     def test_illegal_enum_value_is_rejected(self):
         with pytest.raises(ValidationError):
             TrustBoundary(
-                id="boundary:dmz", name="DMZ", kind="firewall", source_excerpt="dmz"
+                id="boundary:dmz",
+                name="DMZ",
+                kind="firewall",
+                citations=[Citation(excerpt="dmz")],
             )
 
     def test_exposure_accepts_unknown(self):

@@ -46,7 +46,13 @@ from katra.claims import FrameworkName
 from katra.early_questions import QUESTION_PRIOR, EarlyQuestion
 from katra.fact_answers import attribute_place, key_ref
 from katra.frameworks import PACKAGES
-from katra.system_model import UNKNOWN, ElementControl, SystemModel, control_text
+from katra.system_model import (
+    UNKNOWN,
+    ElementControl,
+    SystemModel,
+    control_text,
+    stored_model,
+)
 
 #: The options each framework is read with, keyed by framework. ASVS sets no
 #: default level, so the instrument names one.
@@ -165,7 +171,7 @@ def sweep(corpus: Path) -> tuple[list[Box], list[Path]]:
         for path in paths
         for box in boxes(
             path.parent.name,
-            SystemModel.model_validate_json(path.read_text(encoding="utf-8")),
+            stored_model(path.read_text(encoding="utf-8")),
         )
     ]
     return found, paths

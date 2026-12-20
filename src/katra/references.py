@@ -11,7 +11,7 @@ It is a leaf, and imports nothing from this package, because both the validity
 gate and the critic's seams need it and the gate runs long before a threat
 exists. The functions that apply it to a particular schema live with that
 schema's own checks: draft and ruling references in
-:mod:`katra.critic`, and an element's ``source_label`` in
+:mod:`katra.critic`, and the label of an element's citation in
 :func:`~katra.system_model.normalize_element_ids`.
 
 It is not a resolver. It never finds the element a reference meant. It only

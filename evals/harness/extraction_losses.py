@@ -64,7 +64,7 @@ from evals.harness.stability import (
     refuse_incomparable,
 )
 from katra.claims import FrameworkName
-from katra.system_model import SystemModel, normalize_element_ids
+from katra.system_model import SystemModel, cited_model, normalize_element_ids
 
 Fate = Literal["both", "downstream", "extraction", "recovered"]
 FATES: tuple[Fate, ...] = ("both", "downstream", "extraction", "recovered")
@@ -265,7 +265,9 @@ def extracted_model(artifact: EvalArtifact, case_id: str) -> SystemModel:
         # (#989). The shipped derivation is the lift: it rebuilds each ID from
         # the element's own name and endpoints and rewrites every reference,
         # which is a no-op on a report already at this version.
-        return normalize_element_ids(SystemModel.model_validate(raw["system_model"]))
+        return normalize_element_ids(
+            SystemModel.model_validate(cited_model(raw["system_model"]))
+        )
     except (OSError, ValueError, KeyError, TypeError) as exc:
         raise ProvenanceError(f"{path}: cannot read its system model: {exc}") from exc
 

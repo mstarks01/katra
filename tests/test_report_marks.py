@@ -10,6 +10,7 @@ from collections import Counter
 
 import pytest
 
+from evals.harness.bundle import read_report
 from katra import Report, graph, reading_origins
 from katra.api import MAX_SOURCES_PER_BODY
 from katra.basis import unbased_attributes, unbased_controls
@@ -31,6 +32,7 @@ from katra.report_marks import (
     unverified_line,
 )
 from katra.sources import DEFAULT_DESCRIPTION_LABEL, Source, text_digest
+from katra.system_model import cited_report
 from tests.factories import (
     DESCRIPTION_TEXT,
     claims_json,
@@ -547,7 +549,7 @@ class TestAQuoteThatFailsItsCheck:
             }
         ]
 
-        [found] = Report.model_validate(archived).analyses
+        [found] = Report.model_validate(cited_report(archived)).analyses
 
         [mark] = found.unverified_grounds
         kept = next(one for one in found.claims if one.id == old["claim_id"])
@@ -584,7 +586,7 @@ def test_the_tracked_baselines_show_each_mark_at_its_measured_rate_or_below():
     refused: Counter[str] = Counter()
     reports = flagged = 0
     for path in sorted((REPO_ROOT / "evals/baselines").rglob("*.report.json")):
-        report = Report.model_validate_json(path.read_text(encoding="utf-8"))
+        report = read_report(path)
         sources = {ref.label: texts.get(ref.sha256) for ref in report.input.sources}
         if all(sources.values()):
             reports += 1

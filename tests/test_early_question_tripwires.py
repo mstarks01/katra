@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import pytest
 
+from evals.harness.bundle import read_report
 from katra.answer_state import passes_floor
 from katra.assertions import EXTRACTED, AssertionCatalog
 from katra.early_questions import early_questions
@@ -76,10 +77,7 @@ def test_stated_parts_stay_rare():
             "the tripwire can no longer measure: it needs a committed Baseline"
             " and a part of a question kind that the assertion pass extracts"
         )
-    reports = [
-        Report.model_validate_json(path.read_text(encoding="utf-8"))
-        for path in BASELINES
-    ]
+    reports = [read_report(path) for path in BASELINES]
     rate = sum(_stated_choices(report) for report in reports) / len(reports)
     assert rate < STATED_PART_THRESHOLD, (
         f"Early questions now ask {rate:.2f} part choices per archived"

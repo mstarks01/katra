@@ -70,6 +70,7 @@ from katra.system_model import (
     ZONE_ATTRIBUTE,
     ModelIndex,
     SystemModel,
+    cited_model,
     flow_label,
     make_flow_id,
     normalize_element_ids,
@@ -2594,7 +2595,7 @@ class TestAStateAgreementIsJoinedToItsBasis:
                     )
                     replaced += 1
         assert replaced, "the fixture must replace something"
-        return SystemModel.model_validate(raw), replaced
+        return SystemModel.model_validate(cited_model(raw)), replaced
 
     def _score(self, case, extracted):
         unbased, coverage = modes._basis(case, extracted)

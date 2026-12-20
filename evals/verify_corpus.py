@@ -88,6 +88,7 @@ from katra.system_model import (
     UNKNOWN,
     ModelIndex,
     SystemModel,
+    cited_element,
     make_element_id,
     make_flow_id,
 )
@@ -703,29 +704,45 @@ def _check_citations(model: object, sources: dict[str, str]) -> Iterator[str]:
         for element in elements:
             if not isinstance(element, dict):
                 continue
-            excerpt = element.get("source_excerpt")
-            label = element.get("source_label")
-            if not excerpt:
-                yield (
-                    f"model.json: {element.get('id')} carries no source_excerpt,"
-                    " so nothing ties it to the case's own sources"
-                )
-                continue
-            if not label:
-                yield (
-                    f"model.json: {element.get('id')} has a source_excerpt with"
-                    " no source_label"
-                )
-            elif label not in sources:
-                yield (
-                    f"model.json: {element.get('id')} cites source_label"
-                    f" {label!r}, which this case does not declare"
-                )
-            elif sources[label] and not verify_quote(excerpt, sources[label]):
-                yield (
-                    f"model.json: {element.get('id')} quotes {excerpt!r}, which is"
-                    f" not found in the source it cites, {label!r}"
-                )
+            yield from _citation_problems(element, sources)
+
+
+def _citation_problems(element: dict, sources: dict[str, str]) -> Iterator[str]:
+    """What is wrong with each citation of one element of ``model.json``.
+
+    The element is read through the one reader of the quote fields
+    (:func:`~katra.system_model.cited_element`), so a case file in the shape a
+    model writes and one that holds ``citations`` read alike.
+    """
+    try:
+        cited = cited_element(element)
+    except ValueError as error:
+        yield f"model.json: {element.get('id')}: {error}"
+        return
+    for citation in cited.get("citations") or [{}]:
+        excerpt = citation.get("excerpt")
+        label = citation.get("label")
+        if not excerpt:
+            yield (
+                f"model.json: {element.get('id')} carries no source_excerpt,"
+                " so nothing ties it to the case's own sources"
+            )
+            continue
+        if not label:
+            yield (
+                f"model.json: {element.get('id')} has a source_excerpt with"
+                " no source_label"
+            )
+        elif label not in sources:
+            yield (
+                f"model.json: {element.get('id')} cites source_label"
+                f" {label!r}, which this case does not declare"
+            )
+        elif sources[label] and not verify_quote(excerpt, sources[label]):
+            yield (
+                f"model.json: {element.get('id')} quotes {excerpt!r}, which is"
+                f" not found in the source it cites, {label!r}"
+            )
 
 
 def _check_case_metadata(case_dir: Path, meta: dict) -> Iterator[str]:

@@ -742,7 +742,8 @@ class Job(BaseModel):
 class SourceRef(BaseModel):
     """One submitted source, identified without carrying its text.
 
-    The label is the same key an element's ``source_label`` cites, so a reader
+    The label is the same key that the ``label`` of an element's citation
+    names, so a reader
     holding only the report can tell which source a quote came from and verify
     that source's bytes against a digest — without the service ever storing the
     untrusted text.

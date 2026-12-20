@@ -56,7 +56,7 @@ from katra.graph import (
     diagram_readings,
 )
 from katra.report import Report
-from katra.system_model import FLOW_ID_RULES
+from katra.system_model import FLOW_ID_RULES, cited_report
 
 
 class UnreadableReport(modes.EvalRunError):
@@ -76,8 +76,12 @@ def read_report(path: Path) -> Report:
     where the file does not parse, in one line that names the file and each
     field :class:`Report` refuses.
     """
+    # An archived report holds each element's quote as the three fields of
+    # its day, which the one reader maps into citations.
     try:
-        return Report.model_validate_json(path.read_bytes())
+        return Report.model_validate(cited_report(json.loads(path.read_bytes())))
+    except json.JSONDecodeError as error:
+        raise UnreadableReport(f"{path}: the file is not JSON: {error.msg}") from None
     except ValidationError as error:
         raise UnreadableReport(
             f"{path}: today's Report refuses {refusal_text(error)}"

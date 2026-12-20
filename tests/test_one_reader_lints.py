@@ -18,7 +18,7 @@ from collections.abc import Callable, Iterable, Iterator
 from functools import cache, partial
 from itertools import pairwise
 from pathlib import Path
-from typing import TypeGuard
+from typing import TypeGuard, get_args
 
 import pytest
 
@@ -29,6 +29,7 @@ from katra.analysis import CONTROL_ATTRIBUTES
 from katra.authorization import PERMISSIONS
 from katra.claims import UNKNOWN_KEY_FIELDS, Ruling
 from katra.sql_store import DIGEST_COLUMNS
+from katra.system_model import ElementSourceField
 from tests.source_tree import (
     EXPERIMENTS_LEFT_OUT,
     PYTHON,
@@ -1943,6 +1944,29 @@ def _loads(node: ast.AST, name: str) -> bool:
     )
 
 
+#: The quote fields of a model's answer, which a dumped element holds no more.
+_QUOTE_FIELD_NAMES = frozenset(get_args(ElementSourceField))
+
+
+def _reads_a_quote_field(node: ast.AST) -> bool:
+    """Whether ``node`` reads the table of the quote fields, or reads one quote
+    field off a mapping by its name: ``element["source_label"]`` or
+    ``element.get("source_label")``."""
+    keyed = (
+        isinstance(node, ast.Subscript)
+        and isinstance(node.ctx, ast.Load)
+        and isinstance(node.slice, ast.Constant)
+        and node.slice.value in _QUOTE_FIELD_NAMES
+    )
+    got = (
+        _calls(node, "get")
+        and bool(node.args)
+        and isinstance(node.args[0], ast.Constant)
+        and node.args[0].value in _QUOTE_FIELD_NAMES
+    )
+    return keyed or got or _loads(node, "_CITATION_FIELDS")
+
+
 def _loads_attribute(node: ast.AST, attr: str) -> TypeGuard[ast.Attribute]:
     """Whether ``node`` reads an attribute named ``attr``."""
     return (
@@ -2452,13 +2476,13 @@ class _OneReader:
     ``match`` finds each node that applies the rule, ``reader`` is the site
     that reads it, and ``others`` keys each other site that ``match`` finds
     to the reason it is no second reader. ``within`` is the path prefix of the
-    sites the rule covers.
+    sites the rule covers, or several prefixes.
     """
 
     match: Callable[[ast.AST], bool]
     reader: Site
     others: dict[Site, str]
-    within: str
+    within: str | tuple[str, ...]
 
 
 def _catches_a_slug_fault(node: ast.AST) -> bool:
@@ -3072,15 +3096,28 @@ ONE_READERS: dict[str, _OneReader] = {
         "src/",
     ),
     "the quote fields of an element (#2804)": _OneReader(
-        lambda node: _loads(node, "_CITATION_FIELDS"),
-        ("src/katra/system_model.py", "_cited"),
+        _reads_a_quote_field,
+        ("src/katra/system_model.py", "cited_element"),
         {
             ("src/katra/system_model.py", "emitted_element"): (
                 "it writes one citation back as the three fields of a model's"
                 " answer, the inverse of the reader"
             ),
+            ("src/katra/system_model.py", MODULE_OWNER): (
+                "QUOTE_FIELD_INFO reads the table once to take each field's"
+                " bound from Citation, and the answer classes take their quote"
+                " fields from it; neither maps an element"
+            ),
+            ("src/katra/compact.py", MODULE_OWNER): (
+                "a compact row takes its quote fields from QUOTE_FIELD_INFO, so"
+                " its bounds are Citation's, and it maps no element"
+            ),
+            ("src/katra/claims.py", "_lifted"): (
+                "it reads the label of an archived ground, which keeps its own"
+                " quote fields, and no element"
+            ),
         },
-        "src/",
+        ("src/", "evals/"),
     ),
     "the share of the output cap that warns (#2804)": _OneReader(
         lambda node: _loads(node, "CAP_WARNING_SHARE"),

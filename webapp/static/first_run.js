@@ -645,6 +645,7 @@
     if (use) parts.push(use);
     const effect = effectOf(q);
     if (effect) parts.push(effect);
+    // Only an early question carries excerpts; the other kinds hold none.
     for (const excerpt of q.excerpts || []) {
       parts.push(`Your description of this part, for reference: “${excerpt}”`);
     }
@@ -1538,7 +1539,7 @@
         + (fact.inferred ? ` (inferred: ${fact.inferred})` : ""));
       line.append(name, ` (${TYPE_NOUNS[element.type]})`, facts.length ? ` — ${facts.join("; ")}` : "");
       review.append(line);
-      for (const citation of element.citations || []) {
+      for (const citation of element.citations) {
         review.append(hint(`From ${citation.label}: “${citation.excerpt}”`));
       }
     }

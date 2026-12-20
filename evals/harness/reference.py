@@ -559,7 +559,7 @@ class CaseSource(BaseModel):
 
     The corpus declares its sources the way a job submits them, so the harness
     reads the label from here rather than hard-coding one at each seed site —
-    which is also what ties a case's ``source_label`` values to something a
+    which is also what ties the labels that a case's citations name to something a
     lint can check.
     """
 

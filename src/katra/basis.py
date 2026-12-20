@@ -411,7 +411,7 @@ def control_measurability(
     Two values are outside the measurement, each for a reason that is not
     a pass:
 
-    * ``uncited`` — the element's ``source_label`` names no source the job
+    * ``uncited`` — no citation of the element names a source the job
       carried, so there is no text to search. An element citing nothing is a
       different failure from one citing a source that does not support it, and
       the validity gate refuses both shapes
@@ -422,7 +422,7 @@ def control_measurability(
     """
     for element in model.elements():
         label = cited_label(element, sources)
-        cited = bool(sources.get(label))
+        cited = bool(label)
         for attribute in IN_SCOPE:
             if attribute not in type(element).model_fields:
                 continue
@@ -607,7 +607,7 @@ def read_attributes(
     read = 0
     for element in model.elements():
         label = cited_label(element, sources)
-        if not sources.get(label):
+        if not label:
             continue
         for attribute in get_args(StatedAttribute):
             value = getattr(element, attribute, None)

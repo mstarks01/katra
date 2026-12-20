@@ -63,7 +63,7 @@ from katra.fact_answers import (
     merged_facts,
 )
 from katra.jobs import Checkpoint
-from katra.system_model import ElementControl, SystemModel, control_text
+from katra.system_model import ElementControl, SystemModel, control_text, stored_model
 
 #: A replay that has not ended by this save is reported as not ending.
 MAX_SAVES = 50
@@ -394,9 +394,7 @@ def replays(root: Path, corpus: Path) -> tuple[list[Replay], dict[Path, Selectio
         if not blessed_path.is_file():
             continue
         report = read_report(path)
-        blessed = SystemModel.model_validate_json(
-            blessed_path.read_text(encoding="utf-8")
-        )
+        blessed = stored_model(blessed_path.read_text(encoding="utf-8"))
         frameworks = {
             selection.name: selection.options for selection in report.job.frameworks
         }

@@ -63,10 +63,12 @@ from katra.system_model import (
     ExcerptRepair,
     ExternalEntity,
     Process,
+    SourceField,
     SystemModel,
     TrustBoundary,
     ZonedElement,
     assumable_attributes,
+    cited_model,
     derive_element_id,
     duplicate_ids,
     normalize_element_ids,
@@ -1177,7 +1179,7 @@ def parse_and_validate(
     authored artifacts — the golden corpus above all — want a mismatch
     reported, because there the two disagreeing fields are an authoring error
     a human should see rather than a slug to canonicalize. It carries the same
-    decision for an element's ``source_label``, which that pass snaps to the
+    decision for the label of an element's citation, which that pass snaps to the
     job's own spelling and sets to the one submitted source that holds the
     excerpt where its own does not, and for an asset tag that spells "no tag", which it
     drops: same flag, same reason, so a model arriving from a model has one
@@ -1192,8 +1194,8 @@ def parse_and_validate(
     as a string is a ``schema`` issue that goes to repair.
 
     ``sources`` maps each of the job's source labels to that source's text. The
-    keys are what a ``source_label`` must name; the values are what a
-    ``source_excerpt`` must be found in. Empty — the default — runs neither
+    keys are what a citation's ``label`` must name; the values are what its
+    ``excerpt`` must be found in. Empty — the default — runs neither
     half, which is what a hand-authored model checked outside a job wants.
 
     **An ID two elements arrived with is refused before it is derived away.**
@@ -1206,9 +1208,11 @@ def parse_and_validate(
     rather than the ID they shared keeps the repair scoped to them and the
     references, which is the narrowest repair that can answer it (#961).
     """
+    # A model's answer and a stored file hold each element's quote as three
+    # fields, and the System Model holds it as ``citations``.
     try:
         model = SystemModel.model_validate(
-            data, context=None if archived else LIVE_CONTEXT
+            cited_model(data), context=None if archived else LIVE_CONTEXT
         )
     except ValidationError as exc:
         issues = [
@@ -1220,6 +1224,8 @@ def parse_and_validate(
             for error in exc.errors()
         ]
         return None, issues
+    except ValueError as exc:
+        return None, [ValidationIssue(code="schema", message=str(exc))]
     issues = []
     if normalize_ids:
         emitted = model.elements()
@@ -1244,17 +1250,17 @@ def parse_and_validate(
     return model, issues + validate(model, max_elements, sources, diagrams)
 
 
-#: The fields of an element that quote a source, which the free-text rule
-#: does not read: a quote must match its source, and a source can hold an
-#: address.
-QUOTING_FIELDS: frozenset[ElementSourceField] = frozenset(get_args(ElementSourceField))
+#: The fields that quote a source, which the free-text rule does not read: an
+#: element's ``citations``, and the three quote fields of a model's answer. A
+#: quote must match its source, and a source can hold an address.
+QUOTING_FIELDS: frozenset[SourceField] = frozenset(get_args(SourceField))
 
 
 def refused_text_issues(model: SystemModel) -> list[ValidationIssue]:
     """Each string the extraction wrote that the free-text rule refuses.
 
-    The rule reads every field of each element but the quoting fields, and
-    each assumption (:mod:`katra.free_text`). Each issue names its element,
+    The rule reads every field of each element but its citations, and each
+    assumption (:mod:`katra.free_text`). Each issue names its element,
     so the repair stays on that element. Only a model that arrives from a
     model meets it: an answer writes the submitter's words into an element's
     notes, and the rule does not judge a person's words.

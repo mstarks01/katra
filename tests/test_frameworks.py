@@ -30,6 +30,7 @@ from katra.frameworks import (
     validate_package,
 )
 from katra.markdown_loader import MarkdownLoader, MarkdownNotFoundError
+from katra.system_model import stored_model
 from tests.factories import (
     PROJECT_ROOT,
     package_answering,
@@ -180,10 +181,9 @@ def _undecidable_models():
     interfaces or its transport (#1542 F1), the shared model with no
     process and each pair of flow protocols below, and the shared model whose
     interfaces are unsaid and whose flows state non-web protocols."""
-    from katra.system_model import SystemModel
 
     models = [
-        (case.name, SystemModel.model_validate_json((case / "model.json").read_text()))
+        (case.name, stored_model((case / "model.json").read_text()))
         for case in sorted((PROJECT_ROOT / "evals" / "corpus").iterdir())
     ]
     silent = valid_model()

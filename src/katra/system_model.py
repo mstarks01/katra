@@ -22,12 +22,13 @@ A capability nothing states has no entry, and a reader takes it as unknown.
 
 from __future__ import annotations
 
+import json
 import re
 from collections import Counter
 from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Literal, Self, get_args
+from typing import Annotated, Any, ClassVar, Literal, Self, get_args
 
 from pydantic import (
     BaseModel,
@@ -36,7 +37,6 @@ from pydantic import (
     Field,
     TypeAdapter,
     ValidationInfo,
-    create_model,
     model_validator,
 )
 
@@ -97,7 +97,7 @@ CORE_ASSET_TAGS: frozenset[AssetTag] = frozenset(get_args(AssetTag))
 #: The fields of one quote as a model writes it on an element, and as a
 #: capability statement holds it: its text, where it came from, and who spoke
 #: it. An element of the System Model holds its quotes as ``citations``
-#: (:class:`Citation`), and :func:`_cited` maps the three fields into one.
+#: (:class:`Citation`), and :func:`cited_element` maps the three fields into one.
 ElementSourceField = Literal["source_excerpt", "source_label", "source_speaker"]
 
 #: The three quote fields, in the order a model writes them.
@@ -667,17 +667,25 @@ _CITATION_FIELDS: Mapping[ElementSourceField, str] = MappingProxyType(
     {"source_excerpt": "excerpt", "source_label": "label", "source_speaker": "speaker"}
 )
 
+#: Each quote field of a model's answer, with the default and the bound of
+#: the :class:`Citation` field it fills, so the bounds have one source.
+QUOTE_FIELD_INFO: Mapping[ElementSourceField, Any] = MappingProxyType(
+    {field: Citation.model_fields[name] for field, name in _CITATION_FIELDS.items()}
+)
 
-def _cited(data: Any) -> Any:
+
+def cited_element(data: Any) -> Any:
     """An element's input, with the quote that a model writes as three fields
     held as one :class:`Citation` in ``citations``.
 
     **The one reader of the quote fields of an element.** A model writes
     ``source_excerpt``, ``source_label`` and ``source_speaker``
-    (:class:`EmittedSystemModel`), and so does each recorded emission, Baseline
-    and corpus case. An input that holds ``citations`` is the System Model's
-    own shape and passes as it is. An input that holds both is refused,
-    because it states one quote twice.
+    (:class:`EmittedSystemModel`), and so does each recorded emission,
+    Baseline, stored report and corpus case. The System Model takes only
+    ``citations``, so each boundary where such an element enters calls this
+    reader (:func:`cited_model`). An input that holds ``citations`` passes as
+    it is. An input that holds both is refused, because it states one quote
+    twice. A value that is not a mapping passes, for the schema to refuse.
     """
     if not isinstance(data, Mapping):
         return data
@@ -692,6 +700,39 @@ def _cited(data: Any) -> Any:
     citation = {_CITATION_FIELDS[field]: data[field] for field in written}
     rest = {key: value for key, value in data.items() if key not in written}
     return {**rest, CITATIONS_FIELD: [citation]}
+
+
+def cited_model(data: Any) -> Any:
+    """A model's input, with each element through :func:`cited_element`.
+
+    The boundary of each model that holds elements in the shape a model
+    writes: a model's answer (:func:`~katra.validation.parse_and_validate`),
+    and each stored file that a loader reads. A value that is not a mapping
+    passes, for the schema to refuse.
+    """
+    if not isinstance(data, Mapping):
+        return data
+    return {
+        key: [cited_element(element) for element in value]
+        if key in ELEMENT_GROUPS and isinstance(value, list)
+        else value
+        for key, value in data.items()
+    }
+
+
+def stored_model(text: str | bytes) -> SystemModel:
+    """The System Model that a stored file holds, as JSON text: a corpus
+    case, a Baseline's model or a recorded emission's, in the shape a model
+    writes or in its own, read through :func:`cited_model`."""
+    return SystemModel.model_validate(cited_model(json.loads(text)))
+
+
+def cited_report(data: Any) -> Any:
+    """A stored report's input, with its System Model through
+    :func:`cited_model`. A report holds elements only in ``system_model``."""
+    if not isinstance(data, Mapping) or "system_model" not in data:
+        return data
+    return {**data, "system_model": cited_model(data["system_model"])}
 
 
 def emitted_element(element: Mapping[str, Any]) -> dict[str, Any]:
@@ -732,8 +773,8 @@ def emitted_model(model: Mapping[str, Any]) -> dict[str, Any]:
     } | {"assumptions": list(model.get("assumptions") or [])}
 
 
-class _Element(BaseModel):
-    """Attributes common to every element type."""
+class _Identity(BaseModel):
+    """What names an element and what it holds, on every element type."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -741,22 +782,38 @@ class _Element(BaseModel):
     name: str = Field(min_length=1, max_length=200)
     description: str = Field(default="", max_length=2000)
     assets: list[str] = assets_field()
+
+
+def _notes_field() -> Any:
+    """The ``notes`` field of an element."""
+    return Field(default="", max_length=2000)
+
+
+class _Element(_Identity):
+    """Attributes common to every element type."""
+
     #: The quotes this element cites. A model writes one quote for each
     #: element, so each element holds exactly one citation, empty where the
     #: model quoted nothing.
     citations: list[Citation] = Field(
         default_factory=lambda: [Citation()], min_length=1, max_length=1
     )
-    notes: str = Field(default="", max_length=2000)
-
-    @model_validator(mode="before")
-    @classmethod
-    def _quote_as_citation(cls, data: Any) -> Any:
-        return _cited(data)
+    notes: str = _notes_field()
 
 
-class ExternalEntity(_Element):
-    """An actor outside the system's control: users, third-party systems."""
+class _AnswerElement(_Identity):
+    """Attributes common to every element type, as a model's answer holds
+    them: the one quote of the element as three fields
+    (:data:`QUOTE_FIELD_INFO`)."""
+
+    source_excerpt: str = QUOTE_FIELD_INFO["source_excerpt"]
+    source_label: str = QUOTE_FIELD_INFO["source_label"]
+    source_speaker: str = QUOTE_FIELD_INFO["source_speaker"]
+    notes: str = _notes_field()
+
+
+class _ExternalEntityFields(BaseModel):
+    """The fields of the ExternalEntity type."""
 
     id_prefix: ClassVar[ElementPrefix] = "entity"
 
@@ -764,7 +821,22 @@ class ExternalEntity(_Element):
     trust_zone: str
 
 
-class Process(_Element):
+class ExternalEntity(_ExternalEntityFields, _Element):
+    """An actor outside the system's control: users, third-party systems."""
+
+
+class _ProcessFields(BaseModel):
+    """The fields of the Process type."""
+
+    id_prefix: ClassVar[ElementPrefix] = "process"
+
+    technology: str = Field(max_length=ATTRIBUTE_VALUE_MAX_CHARS)
+    trust_zone: str
+    exposure: Exposure
+    interface_kind: InterfaceKind
+
+
+class Process(_ProcessFields, _Element):
     """Running code or a component that transforms data.
 
     ``interface_kind`` says what kind of interface this process presents, which
@@ -782,16 +854,9 @@ class Process(_Element):
     does not say, exactly as it is for every other attribute here.
     """
 
-    id_prefix: ClassVar[ElementPrefix] = "process"
 
-    technology: str = Field(max_length=ATTRIBUTE_VALUE_MAX_CHARS)
-    trust_zone: str
-    exposure: Exposure
-    interface_kind: InterfaceKind
-
-
-class DataStore(_Element):
-    """Where data rests: databases, buckets, queues-at-rest."""
+class _DataStoreFields(BaseModel):
+    """The fields of the DataStore type."""
 
     id_prefix: ClassVar[ElementPrefix] = "store"
 
@@ -801,8 +866,12 @@ class DataStore(_Element):
     encryption_at_rest: ControlValue
 
 
-class DataFlow(_Element):
-    """A directed connection carrying data. Direction = who initiates."""
+class DataStore(_DataStoreFields, _Element):
+    """Where data rests: databases, buckets, queues-at-rest."""
+
+
+class _DataFlowFields(BaseModel):
+    """The fields of the DataFlow type."""
 
     id_prefix: ClassVar[ElementPrefix] = "flow"
 
@@ -839,7 +908,19 @@ class DataFlow(_Element):
     operations: Operations = "unknown"
 
 
-class TrustBoundary(_Element):
+class DataFlow(_DataFlowFields, _Element):
+    """A directed connection carrying data. Direction = who initiates."""
+
+
+class _TrustBoundaryFields(BaseModel):
+    """The fields of the TrustBoundary type."""
+
+    id_prefix: ClassVar[ElementPrefix] = "boundary"
+
+    kind: BoundaryKind
+
+
+class TrustBoundary(_TrustBoundaryFields, _Element):
     """A named flat trust zone: network zones, auth boundaries, privilege levels.
 
     ``kind`` says *what separates* this zone from the rest, and the four values
@@ -863,60 +944,33 @@ class TrustBoundary(_Element):
         zone typed ``other`` tells a downstream rule nothing at all.
     """
 
-    id_prefix: ClassVar[ElementPrefix] = "boundary"
-
-    kind: BoundaryKind
-
 
 Element = ExternalEntity | Process | DataStore | DataFlow | TrustBoundary
 
 
-#: Each quote field of an element as a model's answer holds it.
-_QUOTE_FIELD_INFO: Mapping[str, Any] = MappingProxyType(
-    {
-        "source_excerpt": (str, Field(default="", max_length=EXCERPT_MAX_CHARS)),
-        "source_label": (str, Field(default="", max_length=MAX_LABEL_CHARS)),
-        "source_speaker": (str, Field(default="", max_length=200)),
-    }
-)
+# The element classes of a model's answer: each one has the fields of its
+# System Model class, with the three quote fields in place of ``citations``.
+# Each takes the name and the text of its System Model class, because the
+# schema that a model fills names each class by its name.
 
 
-def _emitted(domain: type[_Element]) -> type[BaseModel]:
-    """The element class of a model's answer for ``domain``: the same name,
-    text and fields in the same order, with the three quote fields in place of
-    ``citations``. The schema a model fills is built from this class, so it
-    asks for one quote on each element."""
-    fields: dict[str, Any] = {}
-    for name, info in domain.model_fields.items():
-        if name == CITATIONS_FIELD:
-            fields.update(_QUOTE_FIELD_INFO)
-        else:
-            fields[name] = (info.annotation, info)
-    emitted = create_model(
-        domain.__name__,
-        __config__=domain.model_config,
-        __doc__=domain.__doc__,
-        __module__=__name__,
-        **fields,
-    )
-    emitted.id_prefix = domain.id_prefix  # type: ignore[attr-defined]
-    return emitted
+class _Answer:
+    """The element classes of a model's answer, one for each element type."""
 
+    class ExternalEntity(_ExternalEntityFields, _AnswerElement):
+        __doc__ = ExternalEntity.__doc__
 
-if TYPE_CHECKING:
-    # A model's answer is validated and dumped and never read field by field,
-    # so a checker may read each class as its System Model twin.
-    EmittedExternalEntity = ExternalEntity
-    EmittedProcess = Process
-    EmittedDataStore = DataStore
-    EmittedDataFlow = DataFlow
-    EmittedTrustBoundary = TrustBoundary
-else:
-    EmittedExternalEntity = _emitted(ExternalEntity)
-    EmittedProcess = _emitted(Process)
-    EmittedDataStore = _emitted(DataStore)
-    EmittedDataFlow = _emitted(DataFlow)
-    EmittedTrustBoundary = _emitted(TrustBoundary)
+    class Process(_ProcessFields, _AnswerElement):
+        __doc__ = Process.__doc__
+
+    class DataStore(_DataStoreFields, _AnswerElement):
+        __doc__ = DataStore.__doc__
+
+    class DataFlow(_DataFlowFields, _AnswerElement):
+        __doc__ = DataFlow.__doc__
+
+    class TrustBoundary(_TrustBoundaryFields, _AnswerElement):
+        __doc__ = TrustBoundary.__doc__
 
 
 def is_zone(element_id: str) -> bool:
@@ -1230,11 +1284,11 @@ class EmittedSystemModel(BaseModel):
         },
     )
 
-    external_entities: list[EmittedExternalEntity] = Field(default_factory=list)
-    processes: list[EmittedProcess] = Field(default_factory=list)
-    data_stores: list[EmittedDataStore] = Field(default_factory=list)
-    data_flows: list[EmittedDataFlow] = Field(default_factory=list)
-    trust_boundaries: list[EmittedTrustBoundary] = Field(default_factory=list)
+    external_entities: list[_Answer.ExternalEntity] = Field(default_factory=list)
+    processes: list[_Answer.Process] = Field(default_factory=list)
+    data_stores: list[_Answer.DataStore] = Field(default_factory=list)
+    data_flows: list[_Answer.DataFlow] = Field(default_factory=list)
+    trust_boundaries: list[_Answer.TrustBoundary] = Field(default_factory=list)
     assumptions: list[Assumption] = Field(default_factory=list)
 
 

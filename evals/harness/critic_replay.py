@@ -85,7 +85,7 @@ from katra.graph import (
     parked_quotes_checked,
 )
 from katra.markdown_loader import MarkdownLoader
-from katra.system_model import SystemModel
+from katra.system_model import SystemModel, cited_model
 
 
 @dataclass(frozen=True)
@@ -199,7 +199,7 @@ def _from_failure(
                 STATE_INPUT_TEXT
             ],
         },
-        model=SystemModel.model_validate(state[STATE_VALID_MODEL]),
+        model=SystemModel.model_validate(cited_model(state[STATE_VALID_MODEL])),
         assertions=(
             None
             if state.get(STATE_ASSERTION_CATALOG) is None

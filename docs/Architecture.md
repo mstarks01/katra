@@ -79,8 +79,8 @@ valid model goes on to the next node.
 - **prepare** derives the per-analysis context, all of it a pure function of the
   validated model: the boundary crossings; the **deterministic candidates** for
   each lane; the **domain packs** this system earns; and the system model as the
-  agents will see it — with `source_excerpt`, `source_label` and
-  `source_speaker` stripped, so the only submitter words downstream of here are
+  agents will see it — with each element's `citations` stripped, so the only
+  submitter words downstream of here are
   the ones a finding chose to quote.
 - **lane agents** (`analyze_<framework>_<lane>`) run in parallel — one per lane
   of each framework the job selected, which for STRIDE is its six categories.

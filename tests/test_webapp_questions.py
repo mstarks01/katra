@@ -47,7 +47,7 @@ from katra.question_kinds import QUESTION_KINDS
 from katra.rate_limit import LIMITS
 from katra.selection import SelectionError, resolve_names
 from katra.sources import FORMATS
-from katra.system_model import ABSENT_WORD, ELEMENT_TYPE_NOUNS
+from katra.system_model import ABSENT_WORD, ELEMENT_TYPE_NOUNS, stored_model
 from tests import test_open_facts, test_questions, test_webapp
 from tests.factories import (
     WEB_OWNER,
@@ -3649,10 +3649,9 @@ def test_the_page_opens_the_list_with_the_questions_the_service_counts(case):
     a list without such a part: two readers of one rule, so a real ASVS
     level 2 list is given to both (#1378)."""
     from katra.answer_state import question_set
-    from katra.system_model import SystemModel
 
     path = PROJECT_ROOT / "evals/corpus" / case / "model.json"
-    model = SystemModel.model_validate_json(path.read_text())
+    model = stored_model(path.read_text())
     asked = question_set(
         model,
         None,

@@ -141,8 +141,7 @@ def test_a_flow_to_an_external_system_proves_a_separate_service_connection():
             name="Stripe",
             kind="external-system",
             trust_zone="boundary:internet",
-            source_excerpt=model.get(LOGIN).citations[0].excerpt,
-            source_label=model.get(LOGIN).citations[0].label,
+            citations=list(model.get(LOGIN).citations),
         )
     )
     model.data_flows.append(

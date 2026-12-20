@@ -23,9 +23,12 @@ from katra.system_model import (
     EmittedSystemModel,
     Process,
     SystemModel,
+    cited_element,
+    cited_model,
     emitted_element,
     emitted_model,
 )
+from katra.validation import refused_text_issues
 from tests.factories import valid_model
 
 ANSWERED = {
@@ -42,7 +45,7 @@ ANSWERED = {
 
 
 def test_the_quote_of_an_answer_is_one_citation():
-    process = Process.model_validate(ANSWERED)
+    process = Process.model_validate(cited_element(ANSWERED))
 
     assert process.citations == [
         Citation(
@@ -58,12 +61,19 @@ def test_an_element_with_no_quote_holds_one_empty_citation():
         key: value for key, value in ANSWERED.items() if key not in QUOTE_FIELDS
     }
 
-    assert Process.model_validate(quoteless).citations == [Citation()]
+    assert Process.model_validate(cited_element(quoteless)).citations == [Citation()]
 
 
 def test_an_element_that_states_its_quote_twice_is_refused():
-    with pytest.raises(ValidationError, match="never both"):
-        Process.model_validate(ANSWERED | {CITATIONS_FIELD: [{"excerpt": "x"}]})
+    with pytest.raises(ValueError, match="never both"):
+        cited_element(ANSWERED | {CITATIONS_FIELD: [{"excerpt": "x"}]})
+
+
+def test_an_element_of_the_domain_refuses_the_quote_fields_of_an_answer():
+    """Only the one reader maps the three quote fields: the domain element
+    takes ``citations`` alone."""
+    with pytest.raises(ValidationError, match="source_excerpt"):
+        Process.model_validate(ANSWERED)
 
 
 @pytest.mark.parametrize("count", [0, 2])
@@ -73,11 +83,13 @@ def test_an_element_holds_exactly_one_citation(count):
     }
 
     with pytest.raises(ValidationError):
-        Process.model_validate(quoteless | {CITATIONS_FIELD: [{}] * count})
+        Process.model_validate(
+            cited_element(quoteless | {CITATIONS_FIELD: [{}] * count})
+        )
 
 
 def test_an_element_reads_back_in_the_shape_a_model_writes():
-    process = Process.model_validate(ANSWERED)
+    process = Process.model_validate(cited_element(ANSWERED))
 
     answer = emitted_element(process.model_dump(mode="json"))
 
@@ -85,11 +97,11 @@ def test_an_element_reads_back_in_the_shape_a_model_writes():
         field: ANSWERED[field] for field in QUOTE_FIELDS
     }
     assert CITATIONS_FIELD not in answer
-    assert Process.model_validate(answer) == process
+    assert Process.model_validate(cited_element(answer)) == process
 
 
 def test_an_element_with_no_one_citation_has_no_shape_of_an_answer():
-    dumped = Process.model_validate(ANSWERED).model_dump(mode="json")
+    dumped = Process.model_validate(cited_element(ANSWERED)).model_dump(mode="json")
 
     with pytest.raises(ValueError, match="holds one citation"):
         emitted_element(dumped | {CITATIONS_FIELD: []})
@@ -103,7 +115,7 @@ def test_a_dumped_model_reads_back_as_the_answer_it_came_from():
     answer = emitted_model(model.model_dump(mode="json"))
 
     assert EmittedSystemModel.model_validate(answer)
-    assert SystemModel.model_validate(answer) == model
+    assert SystemModel.model_validate(cited_model(answer)) == model
 
 
 def test_the_schema_a_model_fills_asks_for_one_quote_on_each_element():
@@ -140,3 +152,23 @@ class _Context:
 
     def __init__(self) -> None:
         self.state: dict = {}
+
+
+def test_the_free_text_rule_does_not_read_a_citation():
+    """A quote may hold an address, as its source can: the rule reads every
+    field of a domain element but its ``citations``."""
+    model = valid_model()
+    quoted = model.processes[0].model_copy(
+        update={
+            "citations": [
+                Citation(
+                    excerpt="the web app runs at https://shop.example.com",
+                    label="System description",
+                    speaker="ops@example.com",
+                )
+            ]
+        }
+    )
+    model.processes[0] = quoted
+
+    assert refused_text_issues(model) == []

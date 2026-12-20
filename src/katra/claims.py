@@ -669,7 +669,7 @@ class Ground(BaseModel):
     Chosen by a category agent, constructed by the service. An agent names the
     fact it relied on — a catalog entry, or a span and the source it came from
     — and :func:`~katra.evidence.resolve_proposals` builds the record.
-    Never derived from the affected elements' ``source_excerpt``s: a derived
+    Never derived from the affected elements' citations: a derived
     citation would always render *a* quote and frequently the wrong one. An
     excerpt says why an *element* exists; a ground says why a *threat* was
     raised.
@@ -696,7 +696,7 @@ class Ground(BaseModel):
     The branches, and why each carries what it does:
 
     * ``quote`` — ``text`` + ``source_label``. 1000 characters is the same
-      number as an element's ``source_excerpt``: one repo answer to "how long
+      number as the ``excerpt`` of an element's citation: one repo answer to "how long
       is a quoted span", not two. The label is what makes the quote resolvable
       to a :class:`~katra.report.SourceRef`, and the text is checked against that source's
       bytes by :mod:`katra.grounding`.

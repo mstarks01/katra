@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 
+from evals.harness.bundle import read_report
 from katra.assertions import (
     ABSENT,
     Assertion,
@@ -26,7 +27,6 @@ from katra.fixes import (
     missing_controls,
     missing_rows,
 )
-from katra.report import Report
 from tests.factories import sample_threat, valid_model
 
 REPORTS = sorted(
@@ -39,7 +39,7 @@ REPORTS = sorted(
 
 def _archived(path):
     """One archived report, read as the service reads a stored one."""
-    return Report.model_validate_json(path.read_text(encoding="utf-8"))
+    return read_report(path)
 
 
 @pytest.fixture(scope="module", params=REPORTS, ids=lambda path: path.name[:2])

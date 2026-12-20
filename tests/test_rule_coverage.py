@@ -34,7 +34,7 @@ from katra.assertions import AssertionCatalog
 from katra.candidates import generate_candidates
 from katra.frameworks import PACKAGES
 from katra.knowledge import MAX_CASES, MAX_NOTES, select_per_lane
-from katra.system_model import SystemModel
+from katra.system_model import SystemModel, stored_model
 from katra.validation import parse_and_validate
 
 CORPUS_DIR = Path(__file__).resolve().parents[1] / "evals" / "corpus"
@@ -271,7 +271,7 @@ class TestEveryCrossingKeyedRuleNamesItsInference:
     def leads(self):
         """Every candidate any package raises over every blessed model."""
         for path in sorted((CORPUS).glob("*/model.json")):
-            model = SystemModel.model_validate(json.loads(path.read_text()))
+            model = stored_model(path.read_text())
             for name, package in PACKAGES.items():
                 for rule in package.rules:
                     for elements, facts in rule.find(model, AssertionCatalog()):

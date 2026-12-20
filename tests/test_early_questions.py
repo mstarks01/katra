@@ -37,6 +37,7 @@ from katra.system_model import (
     all_attribute_names,
     attribute_names,
     control_from_text,
+    stored_model,
 )
 from tests.factories import WEB_OWNER, valid_model
 from tests.source_tree import REPO_ROOT
@@ -277,7 +278,7 @@ def test_an_idle_lane_leads_no_early_question(level):
     options = {"level": level}
     led = 0
     for path in CORPUS_MODELS:
-        model = SystemModel.model_validate_json(path.read_text())
+        model = stored_model(path.read_text())
         idle = {
             lane for lane in package.lanes if package.record.idle(model, options, lane)
         }
@@ -687,7 +688,7 @@ class TestTheFrameworkGates:
 
     def test_a_framework_whose_precondition_is_total_asks_no_gate_question(self):
         for case in sorted((REPO_ROOT / "evals/corpus").iterdir()):
-            model = SystemModel.model_validate_json((case / "model.json").read_text())
+            model = stored_model((case / "model.json").read_text())
             asked = early_questions(model, {"stride": {}}, None)
             assert not any(q.gates for q in asked), case.name
 
