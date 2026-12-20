@@ -1449,8 +1449,8 @@ docstring of `webapp/settings_page.py` names each file that makes the page.
   account. "All owners" holds the install running jobs and the global max
   tokens per window. The closed panel "Retries and timeouts" holds the
   attempts, the timeout of one call, the job deadline, the deadline
-  allowance for each wave and the retry budget ratio. A number field shows its unit, such as "bytes" or "ms", inside the
-  field.
+  allowance for each wave and the retry budget ratio. A number field shows
+  its unit, such as "bytes" or "ms", inside the field.
 - **Brand** holds the display name and the logo of the deployment. The name
   takes at most 40 characters: letters, marks, digits, spaces and the
   punctuation `-_.,:;!?()+/'@#`. A mark must follow a letter or a digit, with

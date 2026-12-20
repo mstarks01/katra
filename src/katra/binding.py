@@ -175,7 +175,8 @@ def _vertex_host(kwargs: Mapping[str, str]) -> str:
 
 #: The endpoint host that a call of each vendor row reaches, from the kwargs
 #: that :meth:`~katra.vendors.Vendor.credential_kwargs` gives. Each fixed host
-#: is the pinned litellm's default for the row, as no row takes a base URL.
+#: is the pinned litellm's default for the row, as no row takes a base URL
+#: (``test_binding.py::test_each_fixed_endpoint_host_is_the_host_that_litellm_calls``).
 #: The host names a place, and no row reads a secret here.
 _ENDPOINT_HOSTS: dict[VendorName, Callable[[Mapping[str, str]], str]] = {
     "vertex": _vertex_host,

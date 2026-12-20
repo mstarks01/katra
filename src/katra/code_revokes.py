@@ -19,7 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 from katra.account_rows import (
     invitation_open,
     link_code_open,
-    role_and_disable,
+    role_and_disabled_at,
     sql_tables,
 )
 from katra.audit import Actor, AuditEntry, AuditRow
@@ -51,7 +51,7 @@ async def may_make(
     ``permission``, and a disabled account."""
     if owner_id is None:
         return False
-    maker = await role_and_disable(connection, owner_id)
+    maker = await role_and_disabled_at(connection, owner_id)
     return (
         maker is not None
         and maker.disabled_at is None

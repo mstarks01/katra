@@ -221,7 +221,7 @@ async def lock_install(connection: AsyncConnection) -> None:
     )
 
 
-async def role_and_disable(
+async def role_and_disabled_at(
     connection: AsyncConnection, owner_id: str
 ) -> Row[Any] | None:
     """The ``role`` and the ``disabled_at`` of the account ``owner_id``, or

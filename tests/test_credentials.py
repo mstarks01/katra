@@ -37,7 +37,7 @@ def test_plain_text_holds_no_credential():
         ('"apiToken": "abc"', "a password, key, secret or token set to a value"),
     ],
 )
-def test_a_credential_is_found_by_line_and_shape(line, shape):
+def test_a_credential_is_found_by_its_shape(line, shape):
     text = f"first line\nsecond line\n{line}\nlast line\n"
     assert credential_hit(text) == shape
 
@@ -191,8 +191,9 @@ def test_each_other_splitlines_break_is_refused():
 @pytest.mark.parametrize("end", LINE_ENDS)
 def test_a_credential_line_counts_each_line_end_a_text_may_hold(end):
     """Each line end that ``text_refusal`` lets through starts a line, as it
-    does in an editor."""
-    text = end.join(["first line", "second line", "DB_PASSWORD=s3cr3t!", ""])
+    does in an editor. An unquoted value ends only at the end of its line, so
+    the value is found only where the scan splits the lines."""
+    text = end.join(["password = pw1", "more words", ""])
     assert credential_hit(text) == SETTING
 
 

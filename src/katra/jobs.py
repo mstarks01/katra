@@ -2255,8 +2255,6 @@ async def execute_job(
         record.record_node(node)
         await store.save(record)
 
-    # The deadline starts when the job took its place, so a wait in the queue
-    # takes none of it (ADR 0142).
     def seconds() -> float:
         """The deadline that the job runs under now."""
         held = record.deadline
@@ -2268,6 +2266,8 @@ async def execute_job(
     held = record.deadline
     deadline = seconds()
     announce()
+    # The deadline starts when the job took its place, so a wait in the queue
+    # takes none of it (ADR 0142).
     elapsed = (datetime.now(UTC) - started).total_seconds()
 
     def changed(new: JobDeadline) -> None:
