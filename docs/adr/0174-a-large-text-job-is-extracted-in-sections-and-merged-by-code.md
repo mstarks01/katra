@@ -19,35 +19,52 @@ call. A long text still goes to one call.
 **Code cuts a large text into sections** (`katra.sections`). Where the text
 Sources of a job hold more than `SECTION_BYTES` (2,048) together, or where a
 diagram goes to the code path of ADR 0173 beside text, `extract` makes several
-calls. A section never spans two Sources. Code cuts at a Markdown heading,
-then at a blank line, then at a sentence end, and packs whole pieces. A turn
-of a transcript, a sentence and a diagram that the code path does not model
-are never cut. The answers Source goes to no call. A job with more than
-`MAX_EXTRACT_SECTIONS` (60) sections is refused at the admission
-(`SectionLimit`).
+calls. Code cuts each text Source by itself, and then by size, so a section
+never spans two Sources and each section carries the label of its Source. A
+section holds at most 2,048 bytes. Code cuts at the first of these that
+gives pieces: a Markdown heading outside a code fence, a blank line, a line
+break, a sentence end that follows no common abbreviation, white space, and
+last a byte at the end of a UTF-8 character. No cut falls inside a code fence,
+unless the fence alone is above the bound. A diagram that the code path does
+not model is never cut. The answers Source goes to no call. A job with more
+than `MAX_EXTRACT_SECTIONS` (60) sections is refused at the admission
+(`SectionLimit`), and a job whose text holds more than 60 × 2,048 bytes is
+refused before the split.
 
-**Each call reads only its own part.** A section call reads its section, a
-call for the text of a mixed job reads the text Sources, and a diagram batch
-of a mixed job reads the diagrams. So a diagram never reaches a text call. A
-section call can write a **stub**: the name and the type of an element that
-another part describes, with each other attribute `unknown` and no quote.
-Code writes the label of each quote of a section.
+**Each call reads only its own part.** A section call reads its section, and
+a diagram batch of a mixed job reads the diagrams. So a diagram never reaches
+a text call. A section call can write a **stub**: the name and the type of an
+element that another part describes, with each other attribute `unknown` and
+no quote. Code writes the label of each quote of a section. Where a section
+writes other values on a stub, code keeps the name and the type, removes the
+values, and records them in `stripped_stubs`. A section answer that gives no
+model gets one re-ask of that call, with the fault named, and a second fault
+fails the job as `merge_answer_invalid`.
 
 **Code merges the models by the slug rule** (`katra.merge`), attribute by
-attribute. Two different values of an attribute that can hold `unknown` give
-`unknown`, and the element keeps the quote of each part. One speaker who
-corrects their own statement in a later section of one Source gives the later
-value. Tags and quotes take the union, and prose is joined with its labels.
-An element holds a list of citations.
+attribute. Two values that are equal after case folding and white space are
+equal. Two different values of an attribute that can hold `unknown` give
+`unknown`, the element keeps the quote of each part, and each claim goes to
+`notes` with its label. Code does not decide that one value refines another,
+such as `Postgres` and `Postgres 13`. One speaker who corrects their own
+statement in a later section of one Source gives the later value. Tags and
+quotes take the union, and prose is joined with its labels. An element holds
+a list of citations. Where the merged model holds no zone, code writes one
+that covers the system.
 
 **One join call makes the three decisions that code cannot make**, each from a
-closed set in its schema: the element that a stub with no match names, the
-elements that are one thing under two names, and the value of an attribute
-that cannot hold `unknown` (the type, or `kind`). Code writes the Assumption
-of a chosen value. Code drops a stub that the join matches to no element, and
-each flow that runs to it, and records each one in `dropped_stubs`. A merge
-whose roster holds more than `MAX_ROSTER_ROWS` (300) elements is refused
-before the join, with the typed failure `join_roster_limit`.
+closed set that code writes into its schema: the element that a stub with no
+match names, the elements of one type that are one thing under two names, and
+the value of an attribute that cannot hold `unknown`. A type conflict exists
+only where the units state two types of one slug and no unit holds that slug
+in both types. Code resolves the groups first, and applies a conflict's choice
+to the final ID of the whole group. Code writes the Assumption of a chosen
+value. Code drops a stub that the join matches to no element, and each flow
+that runs to it, and records each one in `dropped_stubs`. A merge whose
+roster and stubs pass `MAX_ROSTER_ROWS` (300), whose flows and stubs pass
+`MAX_FLOW_ROWS` (300), or whose join input passes the input limit of the
+model, fails before the join as `join_roster_limit`. A join answer that gives
+no model fails the job as `merge_answer_invalid`.
 
 **The emission holds the first citation of each element.** The schema that a
 model fills holds one quote for each element and does not change, so code
@@ -56,8 +73,10 @@ The repair node reads one citation of each element: the citation that an issue
 names, or the first. The overlay puts the other citations back.
 
 **The admission counts the calls of the job.** A job reserves its diagram
-batches, its text calls and one join call. The widest bound, 22 + 60 + 1 = 83
-calls, sets only the retry capacity of the process.
+batches, its sections and one join call for a job with text. The join is
+skipped where it has no decision to make, so the count is an upper bound. The
+widest bound, 22 + 60 + 1 = 83 calls, sets only the retry capacity of the
+process, which also covers each re-ask.
 
 ## Consequences
 

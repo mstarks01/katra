@@ -722,8 +722,8 @@ def cited_model(data: Any, *, answer: bool = False, label: str | None = None) ->
 
     The boundary of each model that holds elements in the shape a model
     writes: a model's answer (:func:`~katra.validation.parse_and_validate`),
-    and each stored file that a loader reads. A stored excerpt repair takes
-    the index of the one citation of its day. A value that is not a mapping
+    and each stored file that a loader reads. A stored excerpt repair with no
+    citation index takes ``0`` (:func:`_indexed_repairs`). A value that is not a mapping
     passes, for the schema to refuse.
     """
     if not isinstance(data, Mapping):
@@ -740,8 +740,8 @@ def cited_model(data: Any, *, answer: bool = False, label: str | None = None) ->
 
 def _indexed_repairs(repairs: list[Any]) -> list[Any]:
     """Each excerpt repair of a stored model, with the index of the citation
-    it repaired: ``0`` for a repair stored before an element held several
-    citations, when each element held one."""
+    it repaired. An archived eval file holds a repair with no index, and its
+    element holds one citation, so the index is ``0``."""
     return [
         {"citation": 0, **repair} if isinstance(repair, Mapping) else repair
         for repair in repairs
@@ -1357,6 +1357,23 @@ class DroppedStub(BaseModel):
     flows: list[str] = Field(default_factory=list)
 
 
+class StrippedStub(BaseModel):
+    """A stub of a section answer that held values other than its name, its
+    type and its ``kind`` (#2804, ADR 0174). Code kept the stub and removed
+    the values, because a stub states only what it names. Written by
+    :mod:`katra.merge` alone and outside :class:`EmittedSystemModel`.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1, max_length=200)
+    element_type: ElementPrefix
+    #: The label of the Source of the section that wrote the stub.
+    label: str = Field(min_length=1, max_length=MAX_LABEL_CHARS)
+    #: The name of each field whose value code removed.
+    attributes: list[str] = Field(min_length=1)
+
+
 class ExcerptRepair(BaseModel):
     """An element excerpt the extraction gate replaced with the source's own span.
 
@@ -1402,6 +1419,8 @@ class SystemModel(BaseModel):
     excerpt_repairs: list[ExcerptRepair] = Field(default_factory=list)
     #: Each stub that the merge of a job in sections dropped.
     dropped_stubs: list[DroppedStub] = Field(default_factory=list)
+    #: Each stub of a section answer whose values code removed.
+    stripped_stubs: list[StrippedStub] = Field(default_factory=list)
 
     def elements(self) -> list[Element]:
         """All elements in a stable order: :data:`ELEMENT_GROUPS`, each in list order."""

@@ -61,6 +61,7 @@ from __future__ import annotations
 import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
+from typing import Any
 
 from katra.budgets import tokens_of
 from katra.diagram_model import (
@@ -80,9 +81,9 @@ from katra.model_size import MAX_ELEMENTS
 from katra.model_tiers import Binding
 from katra.sections import (
     MAX_EXTRACT_SECTIONS,
+    MAX_TEXT_BYTES,
     SECTION_BYTES,
-    ExtractPlan,
-    extract_plan,
+    text_bytes,
 )
 from katra.sources import Source, SourceLimits, structure_text
 from katra.system_model import slug_or_none
@@ -99,6 +100,7 @@ __all__ = [
     "SectionLimit",
     "check_diagram_size",
     "check_sections",
+    "check_text_bytes",
 ]
 
 
@@ -295,22 +297,39 @@ class SectionLimit(InputTooLarge):
     :data:`~katra.sections.MAX_EXTRACT_SECTIONS` (ADR 0174)."""
 
 
-def check_sections(plan: ExtractPlan | None) -> int:
-    """Apply check 7 of this module to the plan of a job's ``extract``
-    calls, and give the most calls of ``extract`` for the job: one for each
-    batch of its diagrams, one for its text or one for each section, and one
-    join where the merge reads two models or more. A job of one call
-    (``plan`` is ``None``) gives one."""
+def check_text_bytes(sources: Sequence[Source]) -> None:
+    """The cheap half of check 7, before the split: raise
+    :class:`SectionLimit` where the text of the job holds more than
+    :data:`~katra.sections.MAX_TEXT_BYTES`, which no :data:`MAX_EXTRACT_SECTIONS`
+    sections hold."""
+    held = text_bytes(sources)
+    if held > MAX_TEXT_BYTES:
+        raise SectionLimit(
+            f"The text of the analysis holds {held:,} bytes, and this service reads"
+            f" at most {MAX_TEXT_BYTES:,} in one analysis ({MAX_EXTRACT_SECTIONS:,}"
+            f" sections of at most {SECTION_BYTES:,} bytes). Submit less text, or"
+            " split the system."
+        )
+
+
+def check_sections(plan: Mapping[str, Any] | None) -> int:
+    """Apply check 7 of this module to the plan of a job's ``extract`` calls
+    (:func:`~katra.sections.plan_state`), and give the most calls of
+    ``extract`` for the job: one for each batch of its diagrams, one for
+    each section, and one join for a job with text. The join is skipped
+    where it has no decision to make, so the count is an upper bound. A job
+    of one call (``plan`` is ``None``) gives one."""
     if plan is None:
         return 1
-    if len(plan.sections) > MAX_EXTRACT_SECTIONS:
+    sections = len(plan["texts"])
+    if sections > MAX_EXTRACT_SECTIONS:
         raise SectionLimit(
-            f"The text of the analysis gives {len(plan.sections):,} sections of at"
+            f"The text of the analysis gives {sections:,} sections of at"
             f" most {SECTION_BYTES:,} bytes, and this service reads at most"
             f" {MAX_EXTRACT_SECTIONS:,} in one analysis. Submit less text, or"
             " split the system."
         )
-    return plan.text_calls() + plan.joins() + plan.diagram_batches
+    return plan["diagram_batches"] + sections + int(sections > 0)
 
 
 class DiagramPartLimit(InputTooLarge):
@@ -323,12 +342,15 @@ def check_diagram_size(
     readings: Mapping[str, DiagramReading],
     input_bytes: int,
     bounds: PromptBounds,
+    plan: Mapping[str, Any] | None,
 ) -> int:
     """Apply checks 3 to 6 of this module to the diagrams of a job, and give
     the bytes of the rows that its batch calls send, or 0 for a job that
     makes no batch call.
 
-    ``input_bytes`` is the size of the rendered sources. Each batch call sends
+    ``plan`` is the plan of the job's ``extract`` calls
+    (:func:`~katra.sections.plan_state`), which names the diagrams that code
+    models. ``input_bytes`` is the size of the rendered sources. Each batch call sends
     them, its node's batch instruction and the rows of its batch, so the
     reservation counts the rows of each batch once, beside the instructions.
     """
@@ -343,12 +365,11 @@ def check_diagram_size(
             f" elements, and a System Model holds at most {MAX_ELEMENTS:,}."
             " Split the system."
         )
-    plan = extract_plan(sources, readings)
-    if plan is None or not plan.drawn:
+    if plan is None or not plan["drawn"]:
         return 0
     drawn = {
         label: reading
-        for label in plan.drawn
+        for label in plan["drawn"]
         if isinstance(reading := readings[label], DiagramStructure)
     }
     parts = drawn_parts(drawn)

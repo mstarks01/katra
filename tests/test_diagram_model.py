@@ -50,7 +50,7 @@ from katra.prompt_bounds import (
     PromptBounds,
     check_diagram_size,
 )
-from katra.sections import extract_calls, extract_plan
+from katra.sections import extract_calls, extract_plan, plan_state
 from katra.sources import Source
 from katra.system_model import (
     ELEMENT_TYPE_ATTRIBUTE,
@@ -161,8 +161,9 @@ def test_the_path_takes_each_parsed_diagram():
     alone = extract_plan([diagram], {LABEL: structure})
     beside = extract_plan([diagram, notes], {LABEL: structure})
 
-    assert alone is not None and (alone.drawn, alone.whole) == ((LABEL,), ())
-    assert beside is not None and (beside.drawn, beside.whole) == ((LABEL,), (notes,))
+    assert alone is not None and (alone.drawn, alone.sections) == ((LABEL,), ())
+    assert beside is not None and beside.drawn == (LABEL,)
+    assert [s.source for s in beside.sections] == [notes]
     assert extract_plan([diagram], {LABEL: refused}) is None
     assert extract_plan([notes], {}) is None
 
@@ -289,7 +290,7 @@ def test_the_admission_refuses_diagrams_past_the_element_limit():
     source = Source(kind="diagram", label=LABEL, text=text)
 
     with pytest.raises(DiagramElementLimit, match="at least 151 elements"):
-        check_diagram_size([source], {LABEL: _structure(text)}, 0, NO_BOUNDS)
+        _checked_size([source], {LABEL: _structure(text)}, 0, NO_BOUNDS)
 
 
 class _RowsLlm(ScriptedLlm):
@@ -540,7 +541,7 @@ def test_the_element_check_admits_its_limit():
     text = "flowchart LR\n" + "\n".join(f"  n{i}[Node {i}]" for i in range(150))
     source = Source(kind="diagram", label=LABEL, text=text)
 
-    assert check_diagram_size([source], {LABEL: _structure(text)}, 0, NO_BOUNDS) == (
+    assert _checked_size([source], {LABEL: _structure(text)}, 0, NO_BOUNDS) == (
         sum(
             len(rows.encode())
             for rows in batch_rows(drawn_parts({LABEL: _structure(text)}))
@@ -572,9 +573,9 @@ def test_the_part_check_admits_its_limit_and_refuses_one_more(nested):
 
     if nested:
         with pytest.raises(DiagramPartLimit, match="301 nodes, groups and edges"):
-            check_diagram_size([source], {LABEL: structure}, 0, NO_BOUNDS)
+            _checked_size([source], {LABEL: structure}, 0, NO_BOUNDS)
     else:
-        check_diagram_size([source], {LABEL: structure}, 0, NO_BOUNDS)
+        _checked_size([source], {LABEL: structure}, 0, NO_BOUNDS)
 
 
 #: The shape that made the rows text grow with the members of a group: 100
@@ -597,6 +598,13 @@ def test_an_edge_to_a_group_lists_its_members_by_ref_only():
     assert "x" * 500 not in rows[-1]
     # 14 edge rows of 100 short choices each.
     assert max(len(text.encode()) for text in rows) < 50_000
+
+
+def _checked_size(sources, readings, input_bytes, bounds) -> int:
+    """:func:`check_diagram_size` over the plan that the seed writes."""
+    return check_diagram_size(
+        sources, readings, input_bytes, bounds, plan_state(sources, readings)
+    )
 
 
 def _extract_bounds(limit: int) -> PromptBounds:
@@ -622,10 +630,10 @@ def test_the_admission_counts_the_rows_of_the_largest_batch():
     largest = 1_000 + 4_000 + max(len(text.encode()) for text in rows)
 
     with pytest.raises(InputTooLarge, match="one batch prompt holds"):
-        check_diagram_size(
+        _checked_size(
             [source], {LABEL: structure}, 1_000, _extract_bounds(tokens_of(largest) - 1)
         )
-    admitted = check_diagram_size(
+    admitted = _checked_size(
         [source], {LABEL: structure}, 1_000, _extract_bounds(tokens_of(largest))
     )
     assert admitted == sum(len(text.encode()) for text in rows)
@@ -710,4 +718,4 @@ def test_the_admission_refuses_a_node_with_no_ascii_name():
     source = Source(kind="diagram", label=LABEL, text=text)
 
     with pytest.raises(DiagramNodeUnnamed, match="'a' of the diagram 'Diagram'"):
-        check_diagram_size([source], {LABEL: _structure(text)}, 0, NO_BOUNDS)
+        _checked_size([source], {LABEL: _structure(text)}, 0, NO_BOUNDS)

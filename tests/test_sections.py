@@ -6,6 +6,7 @@ from __future__ import annotations
 import asyncio
 
 import pytest
+from fastapi.testclient import TestClient
 
 from katra.compact import FULL_FORMAT
 from katra.diagrams import read_diagram
@@ -15,15 +16,18 @@ from katra.graph import EXTRACT_NODE, STATE_EXTRACT_PLAN
 from katra.prompt_bounds import NodePrompt, PromptBounds, SectionLimit
 from katra.sections import (
     MAX_EXTRACT_SECTIONS,
+    MAX_TEXT_BYTES,
     SECTION_BYTES,
     extract_calls,
     extract_plan,
     sections_of,
 )
 from katra.sources import ANSWERS_LABEL, Source, SourceLimits
+from tests import test_webapp
 from tests.factories import sample_selection, stand_in_engine
 from tests.test_api import auth, make_client, one_framework
 from tests.test_prompt_bounds import Bounded
+from webapp.main import create_app
 
 LIMITS = SourceLimits(max_total_bytes=1_000_000, max_sources=10)
 
@@ -86,16 +90,95 @@ def test_a_heading_starts_a_piece_and_rides_above_each_later_section():
     assert "# Orders" in second.rendered({})
 
 
-def test_a_long_paragraph_is_cut_at_its_sentences_and_a_turn_never_is():
+def test_a_long_paragraph_is_cut_at_its_sentences_and_a_long_turn_at_white_space():
+    """Ruling H2: the bound always holds. A paragraph is cut at a sentence
+    end, and a turn or a sentence above the bound at white space."""
     paragraph = " ".join([PARAGRAPH] * 3)
     description = Source(kind="description", label="Doc", text=paragraph)
-    transcript = Source(kind="transcript", label="Call", text=f"Ana: {paragraph}")
+    long_turn = Source(kind="transcript", label="Call", text="Ana: " + "word " * 1_000)
 
     cut = sections_of(description)
+    turns = sections_of(long_turn)
 
     assert len(cut) == 2
     assert all(section.text.endswith(".") for section in cut)
-    assert [section.text for section in sections_of(transcript)] == [transcript.text]
+    assert len(turns) == 3
+    assert all(len(s.text.encode()) <= SECTION_BYTES for s in [*cut, *turns])
+
+
+TRANSCRIPT = "\n".join(
+    f"{'Ana' if n % 2 else 'Dan'}: point {n} of the call." * 3 for n in range(80)
+)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        pytest.param(
+            "\n".join(f"- item {n} of the list" for n in range(300)), id="bullets"
+        ),
+        pytest.param(TRANSCRIPT, id="single-newline turns"),
+        pytest.param(
+            "\n".join(f"| a{n} | b{n} | c{n} |" for n in range(300)), id="table"
+        ),
+        pytest.param(" ".join(["word"] * 2_000), id="no full stops"),
+        pytest.param("x" * 5_000 + "é" * 1_500, id="no white space"),
+    ],
+)
+def test_the_bound_holds_on_each_shape_of_text(text):
+    """Ruling H2: a line break, white space, and last a UTF-8-safe byte cut."""
+    source = Source(kind="transcript", label="Doc", text=text)
+
+    cut = sections_of(source)
+
+    assert len(cut) > 1
+    assert all(len(s.text.encode()) <= SECTION_BYTES for s in cut)
+    assert all(s.text in text for s in cut)
+
+
+def test_a_turn_ends_at_a_line_break():
+    cut = sections_of(Source(kind="transcript", label="Call", text=TRANSCRIPT))
+
+    assert all(s.text.startswith(("Ana:", "Dan:")) for s in cut)
+
+
+def test_no_cut_falls_after_an_abbreviation():
+    """Ruling L3: a full stop after a common abbreviation ends no sentence."""
+    sentence = "The API serves e.g. orders and i.e. carts for Dr. Smith. " * 50
+    cut = sections_of(Source(kind="description", label="Doc", text=sentence))
+
+    assert len(cut) > 1
+    assert all(s.text.endswith("Smith.") for s in cut)
+
+
+def test_a_hash_line_in_a_code_fence_is_no_heading_and_no_cut_falls_in_a_fence():
+    """Ruling L3."""
+    fence = "```\n# not a heading\n" + "a = 1\n" * 200 + "```"
+    text = "Intro.\n\n" + fence + "\n\n# Real\n\nBody."
+    small = (
+        "Intro.\n\n```\n# not a heading\n" + "a = 1\n" * 50 + "```\n\n# Real\n\nBody."
+    )
+
+    cut = sections_of(Source(kind="description", label="Doc", text=small * 3))
+    large = sections_of(Source(kind="description", label="Doc", text=text))
+
+    assert all(s.text.count("```") % 2 == 0 for s in cut)
+    assert all(heading == "# Real" for s in cut for heading in s.headings)
+    assert all(len(s.text.encode()) <= SECTION_BYTES for s in large)
+
+
+def test_the_headings_above_are_found_in_one_pass():
+    """S2: the enclosing headings of each section, from one sweep."""
+    text = "\n\n".join(
+        f"# Part {n}\n\n{PARAGRAPH}\n\n{PARAGRAPH}\n\n{PARAGRAPH}" for n in range(5)
+    )
+
+    cut = sections_of(Source(kind="description", label="Doc", text=text))
+
+    for section in cut:
+        if not section.text.startswith("# Part"):
+            (heading,) = section.headings
+            assert heading.startswith("# Part")
 
 
 def test_the_answers_source_goes_to_no_call_and_a_refused_diagram_is_one_section():
@@ -112,8 +195,8 @@ def test_the_answers_source_goes_to_no_call_and_a_refused_diagram_is_one_section
 
 def test_a_job_counts_the_calls_of_its_own_plan():
     """A text-only job counts its sections and the join, a diagram-only job
-    its batches, and a mixed job its batches, its one text call and the
-    join (ruling 5)."""
+    its batches, and a mixed job its batches, the section of each text
+    Source and the join (rulings 5, H1 and M5)."""
     diagram = Source(
         kind="diagram", label="Map", text="flowchart LR\n  a[Shop] --> b[DB]\n"
     )
@@ -128,6 +211,16 @@ def test_a_job_counts_the_calls_of_its_own_plan():
     assert text_only.extract_calls == 3 + 1
     assert diagram_only.extract_calls == 1
     assert mixed.extract_calls == 1 + 1 + 1
+    assert (
+        asyncio.run(
+            measured_input(
+                [diagram, small, small.model_copy(update={"label": "Two"})],
+                _bounds(),
+                limits=LIMITS,
+            )
+        ).extract_calls
+        == 1 + 2 + 1
+    )
     assert one_call.extract_calls == 1
     assert extract_calls(FULL_FORMAT) == 22 + MAX_EXTRACT_SECTIONS + 1
 
@@ -142,9 +235,9 @@ def test_the_reservation_counts_the_calls_of_the_job_not_the_widest():
 
 
 def _sections(count: int) -> list[Source]:
-    """Sources that give ``count`` sections: one paragraph of 2,048 bytes
-    each, in ten Sources."""
-    paragraph = "x" * SECTION_BYTES
+    """Sources that give ``count`` sections: one paragraph of 1,100 bytes
+    each, so that no two share a section, in ten Sources."""
+    paragraph = "x" * 1_100
     per = -(-count // 10)
     sources = []
     for n in range(10):
@@ -235,6 +328,41 @@ def test_the_http_admission_refuses_too_many_sections_with_a_422():
     assert not runner.ran
 
 
+def test_text_above_the_byte_bound_is_refused_before_the_split(monkeypatch):
+    """S2: a cheap check refuses the job before the split, which never
+    runs."""
+    from katra import sections
+
+    def no_split(*_args):
+        raise AssertionError("the split ran")
+
+    monkeypatch.setattr(sections, "sections_of", no_split)
+    over = Source(kind="description", label="Doc", text="x" * (MAX_TEXT_BYTES + 1))
+
+    with pytest.raises(SectionLimit, match="holds"):
+        asyncio.run(measured_input([over], _bounds(), limits=LIMITS))
+
+
+def test_the_admission_splits_the_text_once_off_the_event_loop(monkeypatch):
+    """S2: the plan is computed once, on a worker thread, and the checks
+    read it."""
+    import threading
+
+    from katra import sections
+
+    seen = []
+    split = sections.sections_of
+
+    def counted(source):
+        seen.append(threading.current_thread() is threading.main_thread())
+        return split(source)
+
+    monkeypatch.setattr(sections, "sections_of", counted)
+    asyncio.run(measured_input([_description(5)], _bounds(), limits=LIMITS))
+
+    assert seen == [False]
+
+
 def test_the_seed_holds_what_each_call_reads():
     seed = seed_state([_description(5)])
     plan = seed[STATE_EXTRACT_PLAN]
@@ -248,3 +376,28 @@ def test_the_seed_holds_what_each_call_reads():
         ]
         is None
     )
+
+
+tiers = test_webapp.tiers
+
+
+def test_a_run_with_too_many_sections_gets_a_422_that_names_them(tiers):
+    """The page's route answers the section limit as each admission does
+    (ADR 0174)."""
+    runner = _Sectioned()
+    page = TestClient(
+        create_app(test_webapp.startup_for(tiers, runner=runner)),
+        base_url=test_webapp.LOOPBACK,
+    )
+    body = test_webapp.posted("unused") | {
+        "sources": [
+            {"kind": s.kind, "label": s.label, "text": s.text}
+            for s in _sections(MAX_EXTRACT_SECTIONS + 1)
+        ]
+    }
+
+    refused = page.post("/analyze", json=body, headers=test_webapp.SAME_ORIGIN)
+
+    assert refused.status_code == 422
+    assert "sections" in refused.text
+    assert not runner.ran

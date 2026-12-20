@@ -247,6 +247,12 @@ FAILURE_WORDS: Mapping[JobFailureKind, str] = MappingProxyType(
             " joins in one analysis. Split the system into smaller parts, and"
             " submit each part."
         ),
+        "merge_answer_invalid": (
+            "{brand} asked the extraction model two times, and its answer gave"
+            " no system model. Submit the analysis again."
+            " If each run fails in the same way, ask the administrator to"
+            " choose another model for this tier on the Settings page."
+        ),
     }
 )
 

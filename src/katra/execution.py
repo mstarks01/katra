@@ -62,7 +62,12 @@ from katra.graph import (
 )
 from katra.identity import build_identity, execution_fingerprint
 from katra.ladder import SchemaPath, SchemaRefusal
-from katra.prompt_bounds import PromptBounds, check_diagram_size, check_sections
+from katra.prompt_bounds import (
+    PromptBounds,
+    check_diagram_size,
+    check_sections,
+    check_text_bytes,
+)
 from katra.prompt_cache import CACHE_WRITE_METADATA_KEY
 from katra.provider import (
     ANSWER_UNWRAPPED_METADATA_KEY,
@@ -84,7 +89,7 @@ from katra.retry import (
     RefusedCompletionError,
     TruncatedCompletionError,
 )
-from katra.sections import extract_plan, plan_state
+from katra.sections import plan_state
 from katra.sources import Source, SourceLimits, render_sources
 from katra.vendors import join_served
 
@@ -334,20 +339,21 @@ async def measured_input(
     input, and :class:`~katra.diagrams.DiagramReaderMissing` where a diagram
     cannot be read.
     """
+    if bounds.batches_extract():
+        # Before the split, which grows with the text.
+        check_text_bytes(sources)
     if any(source.kind == "diagram" for source in sources):
         seed = await seed_off_the_loop(sources, None)
     else:
-        # No diagram, so no Node process: the render takes no reader slot.
-        seed = seed_state(sources)
+        # No diagram, so no Node process: the render takes no reader slot,
+        # and the split runs on a worker thread.
+        seed = await anyio.to_thread.run_sync(seed_state, sources)
     input_bytes = len(seed[STATE_INPUT_TEXT].encode())
     readings = diagram_readings(seed[STATE_DIAGRAM_READINGS])
+    plan = seed[STATE_EXTRACT_PLAN]
     bounds.check(sources, readings, input_bytes, limits=limits)
-    batch_bytes = check_diagram_size(sources, readings, input_bytes, bounds)
-    calls = (
-        check_sections(extract_plan(sources, readings))
-        if bounds.batches_extract()
-        else 1
-    )
+    batch_bytes = check_diagram_size(sources, readings, input_bytes, bounds, plan)
+    calls = check_sections(plan) if bounds.batches_extract() else 1
     return MeasuredInput(input_bytes, batch_bytes, calls)
 
 

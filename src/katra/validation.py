@@ -1496,6 +1496,7 @@ def restore_unimplicated(
         if entry["element_id"] not in named
     ]
     result["dropped_stubs"] = list(previous.get("dropped_stubs", ()))
+    result["stripped_stubs"] = list(previous.get("stripped_stubs", ()))
     restored: list[str] = []
     for group in ELEMENT_GROUPS:
         before = {entry["id"]: entry for entry in previous.get(group, ())}

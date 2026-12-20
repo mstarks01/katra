@@ -8,24 +8,30 @@ attribute, and a join call makes only the three decisions that code cannot
 make (:class:`Assembly`):
 
 1. **A stub with no match.** A section names an element that another section
-   describes as a stub: a name and a type, and no quote. A stub whose ID no
-   cited element holds takes the roster element that the join names. Code
-   drops a stub that the join matches to no element, and each flow that runs
-   to it, with a mark (:class:`~katra.system_model.DroppedStub`). The model
-   never holds an uncited element.
+   describes as a stub: a name and a type, and no quote. A stub whose ID or
+   slug no cited element holds takes the roster element that the join names.
+   Code drops a stub that the join matches to no element, and each flow that
+   runs to it, with a mark (:class:`~katra.system_model.DroppedStub`). The
+   model never holds an uncited element. A stub that holds other values keeps
+   its name and its type, and code removes the values with a mark
+   (:class:`~katra.system_model.StrippedStub`).
 2. **One thing, two names.** The join names the roster elements that are one
    thing, and code merges each group.
 3. **A conflict on an attribute that cannot hold ``unknown``**: the type of
-   an element, or ``kind``. The join chooses one of the values, and code
-   writes the Assumption.
+   a slug that the units state two ways, where no unit holds the slug in two
+   types, or ``kind``. The join chooses one of the values, and code writes
+   the Assumption.
 
 **The table of the merge** (:func:`merged_element`), for the members of one
 element, in unit order:
 
-* an attribute that can hold ``unknown``: equal values stay, ``unknown``
-  takes the other value, and two different values give ``unknown``. Where one
-  speaker of one Source states a value and then another, the later value
-  stands (rule 3 of "Reading what a source says" in ``prompts/extract.md``).
+* an attribute that can hold ``unknown``: values that are equal after case
+  folding and white space are equal, ``unknown`` takes the other value, and
+  two different values give ``unknown``, with each claim in ``notes`` with its
+  label (rule 6 of "Reading what a source says" in ``prompts/extract.md``).
+  Code does not decide that one value refines another. Where one speaker of
+  one Source states a value and then another, the later value stands (rule
+  3).
 * a control: its ``state`` by that rule. ``detail`` follows the state, and
   each detail that the state does not keep goes to ``notes`` with its label.
 * ``assets``: the union. ``citations``: the union, in unit order.
@@ -33,15 +39,18 @@ element, in unit order:
 * an assumption on an attribute that the merge leaves ``unknown`` goes, as
   an attribute left ``unknown`` takes no entry.
 
-Each unit is equal: no unit's value wins over another's (ADR 0001).
+Each unit is equal: no unit's value wins over another's (ADR 0001). Where
+the merged model holds no trust zone, code writes one that covers the
+system, as rule 2 of ``prompts/extract.md`` asks.
 """
 
 from __future__ import annotations
 
 import json
+from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Any, Literal, cast, get_args
+from typing import Annotated, Any, Literal, cast, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, create_model
 
@@ -65,6 +74,7 @@ from katra.system_model import (
     ElementPrefix,
     ExternalEntity,
     Process,
+    StrippedStub,
     SystemModel,
     TrustBoundary,
     derive_element_id,
@@ -74,11 +84,12 @@ from katra.system_model import (
 )
 
 __all__ = [
+    "MAX_FLOW_ROWS",
     "MAX_ROSTER_ROWS",
     "Assembly",
     "JoinAnswerError",
     "JoinRosterLimit",
-    "StubError",
+    "MergeAnswerFailed",
     "Unit",
     "assemble",
     "drawn_names",
@@ -88,6 +99,10 @@ __all__ = [
 #: elements of one model, as the most parts of the diagrams of one job are.
 #: A merge with more is refused before the join (:class:`JoinRosterLimit`).
 MAX_ROSTER_ROWS = 2 * MAX_ELEMENTS
+
+#: The most flows and stubs of all the units of one job together, checked
+#: before any work for each stub (:class:`JoinRosterLimit`).
+MAX_FLOW_ROWS = 2 * MAX_ELEMENTS
 
 #: The element classes in the roster, by ID prefix: each but a flow.
 _ROSTER_CLASSES: dict[ElementPrefix, type[Element]] = {
@@ -121,36 +136,31 @@ OptionLetter = Literal["a", "b", "c", "d"]
 _LETTERS: tuple[OptionLetter, ...] = get_args(OptionLetter)
 
 
-class StubError(ValueError):
-    """A section call wrote a stub that holds a value other than its name,
-    its type and its ``kind``, so its answer does not give a model."""
-
-
 class JoinAnswerError(ValueError):
-    """The join answered a decision twice, left one out, or grouped elements
-    of two types, so its answer does not give a model."""
+    """The join answered a decision twice or left one out, so its answer does
+    not give a model."""
 
 
 class JoinRosterLimit(RuntimeError):
-    """The units of one job hold more roster rows than one join call reads
-    (:data:`MAX_ROSTER_ROWS`).
+    """The units of one job hold more than one join call reads: more roster
+    rows and stubs than :data:`MAX_ROSTER_ROWS`, more flows and stubs than
+    :data:`MAX_FLOW_ROWS`, or a join input above the input limit of the
+    model of ``extract``.
 
     It holds no text of a model, so the job stores a typed failure.
     """
 
-    def __init__(self, rows: int) -> None:
-        super().__init__(
-            f"the sections give {rows} elements, and one join reads at most"
-            f" {MAX_ROSTER_ROWS}"
-        )
-        self.rows = rows
+
+class MergeAnswerFailed(RuntimeError):
+    """A section answer gave no model, also after its re-ask, or the join's
+    answer gave no model. It holds no text of a model, so the job stores a
+    typed failure."""
 
 
 @dataclass(frozen=True)
 class Unit:
     """One model that the merge reads, with the ``label`` of the Source of
-    its section, or ``None`` for the diagrams and for a call that read
-    several Sources."""
+    its section, or ``None`` for the diagrams that code models."""
 
     model: SystemModel
     label: str | None = None
@@ -217,6 +227,8 @@ class Assembly:
     #: requires an element to hold (:func:`drawn_names`).
     drawn: frozenset[str]
     roster: list[tuple[str, list[_Member]]] = field(default_factory=list)
+    #: Each stub whose values code removed.
+    stripped: list[StrippedStub] = field(default_factory=list)
 
     def needs_join(self) -> bool:
         """Whether the join has a decision to make: a stub with no match, a
@@ -225,7 +237,7 @@ class Assembly:
             return True
         units: dict[str, set[frozenset[int]]] = {}
         for element_id, members in self.roster:
-            units.setdefault(element_id.split(":", 1)[0], set()).add(
+            units.setdefault(_prefix(element_id), set()).add(
                 frozenset(member.unit for member in members)
             )
         return any(
@@ -237,6 +249,10 @@ class Assembly:
     def refs(self) -> dict[str, str]:
         """The roster ref of each roster element ID: ``r1``, ``r2``, and on."""
         return {element_id: f"r{n}" for n, (element_id, _) in enumerate(self.roster, 1)}
+
+    def _stub_refs(self) -> dict[str, str]:
+        """The ref of each stub ID: ``s1``, ``s2``, and on."""
+        return {stub_id: f"s{n}" for n, stub_id in enumerate(self.stubs, 1)}
 
     def join_input(self) -> str:
         """What the join call reads in place of the join placeholder: the
@@ -254,14 +270,15 @@ class Assembly:
             }
             for element_id, members in self.roster
         ]
+        flows = self._flows_by_end()
         stubs = [
             {
-                "ref": f"s{n}",
+                "ref": ref,
                 "type": ELEMENT_TYPE_NOUNS[_prefix(stub_id)],
-                "name": members[0].element.name,
-                "flows": self._flows_of(stub_id),
+                "name": self.stubs[stub_id][0].element.name,
+                "flows": flows.get(stub_id, []),
             }
-            for n, (stub_id, members) in enumerate(self.stubs.items(), 1)
+            for stub_id, ref in self._stub_refs().items()
         ]
         conflicts = [
             {
@@ -284,52 +301,61 @@ class Assembly:
         return render_fenced({"roster": roster, "stubs": stubs, "conflicts": conflicts})
 
     def join_schema(self) -> type[BaseModel]:
-        """The schema of the join's answer, with each ref set as an enum: a
-        model writes a ref of a closed set."""
-        refs = tuple(self.refs().values())
-        stub_refs = tuple(f"s{n}" for n in range(1, len(self.stubs) + 1))
-        conflict_refs = tuple(f"c{n}" for n in range(1, len(self.conflicts) + 1))
-        fields: dict[str, Any] = {}
-        if stub_refs:
-            match = create_model(
-                "StubMatch",
-                __config__=ConfigDict(extra="forbid"),
-                stub=(_enum(stub_refs), ...),
-                element=(_enum((*refs, "none")), ...),
-            )
-            fields["stubs"] = (_list_of(match), Field(default_factory=list))
-        if len(refs) > 1:
-            same = create_model(
-                "SameThing",
-                __config__=ConfigDict(extra="forbid"),
-                elements=(_list_of(_enum(refs)), Field(min_length=2)),
-            )
-            fields["same"] = (_list_of(same), Field(default_factory=list))
-        if conflict_refs:
-            choice = create_model(
-                "ConflictChoice",
-                __config__=ConfigDict(extra="forbid"),
-                conflict=(_enum(conflict_refs), ...),
-                value=(OptionLetter, ...),
-            )
-            fields["conflicts"] = (_list_of(choice), Field(default_factory=list))
-        return create_model(
-            "JoinDecisions", __config__=ConfigDict(extra="forbid"), **fields
+        """The schema of the join's answer, closed in code: one required key
+        for each stub, whose enum is the refs of the roster elements that a
+        flow can run to and ``none``; for each type with two roster elements
+        or more, a list of groups of its refs; and one required key for each
+        conflict, whose enum is the letters of its options."""
+        refs = self.refs()
+        endpoints = tuple(
+            ref
+            for element_id, ref in refs.items()
+            if _prefix(element_id) in ENDPOINT_PREFIXES
         )
+        fields: dict[str, Any] = {}
+        if self.stubs:
+            stubs = {
+                ref: (_enum((*endpoints, "none")), ...)
+                for ref in self._stub_refs().values()
+            }
+            fields["stubs"] = (_closed("StubMatches", stubs), ...)
+        by_type: dict[str, list[str]] = defaultdict(list)
+        for element_id, ref in refs.items():
+            by_type[_prefix(element_id)].append(ref)
+        same: dict[str, Any] = {
+            prefix: (
+                _list_of(Annotated[_list_of(_enum(tuple(held))), Field(min_length=2)]),
+                Field(default_factory=list),
+            )
+            for prefix, held in by_type.items()
+            if len(held) > 1
+        }
+        if same:
+            fields["same"] = (_closed("SameThings", same), Field(default_factory=dict))
+        if self.conflicts:
+            choices = {
+                f"c{n}": (_enum(_LETTERS[: len(conflict.options)]), ...)
+                for n, conflict in enumerate(self.conflicts, 1)
+            }
+            fields["conflicts"] = (_closed("ConflictChoices", choices), ...)
+        return _closed("JoinDecisions", fields)
 
     def model(self, answer: Mapping[str, Any] | None) -> SystemModel:
         """The merged model, with the join's ``answer`` applied, or with no
         decision where the merge needs no join.
 
-        Raises :class:`JoinAnswerError` for an answer that answers a stub or
-        a conflict twice or not at all, or that groups elements of two types.
+        The groups resolve first, and each conflict's choice applies to the
+        final ID of its whole group. Raises :class:`JoinAnswerError` for an
+        answer that answers a stub or a conflict twice or not at all.
         """
         answer = answer or {}
         rewrites = dict(self.rewrites)
-        notes: dict[str, list[str]] = {}
-        dropped = self._matched_stubs(answer.get("stubs", []), rewrites)
-        names = self._grouped(answer.get("same", []), rewrites, notes)
-        types, kinds, assumptions = self._chosen(answer.get("conflicts", []), rewrites)
+        notes: dict[str, list[str]] = defaultdict(list)
+        dropped = self._matched_stubs(answer.get("stubs") or {}, rewrites)
+        names = self._grouped(answer.get("same") or {}, rewrites, notes)
+        types, kinds, assumptions = self._chosen(
+            answer.get("conflicts") or {}, rewrites
+        )
         return _built(
             self.members,
             [*self.assumptions, *assumptions],
@@ -340,67 +366,68 @@ class Assembly:
             notes,
             dropped,
             self.stubs,
+            self.stripped,
         )
 
-    def _flows_of(self, element_id: str) -> list[dict[str, str]]:
-        """Each flow that runs to ``element_id``: its name, the name of its
-        other end, and its first quote."""
+    def _flows_by_end(self) -> dict[str, list[dict[str, str]]]:
+        """Each flow, by each of its ends: its name, the name of its other
+        end, and its first quote. One pass over the members."""
         names = {m.element.id: m.element.name for m in self.members}
         for stub_id, stubs in self.stubs.items():
             names.setdefault(stub_id, stubs[0].element.name)
-        flows = []
+        by_end: dict[str, list[dict[str, str]]] = defaultdict(list)
         for member in self.members:
             flow = member.element
             if not isinstance(flow, DataFlow):
                 continue
-            if element_id not in (flow.source, flow.destination):
-                continue
-            other = flow.destination if flow.source == element_id else flow.source
-            flows.append(
-                {
-                    "name": flow.name,
-                    "other_end": names.get(other, other),
-                    "excerpt": _first_excerpt(flow),
-                }
-            )
-        return flows
+            for end, other in (
+                (flow.source, flow.destination),
+                (flow.destination, flow.source),
+            ):
+                by_end[end].append(
+                    {
+                        "name": flow.name,
+                        "other_end": names.get(other, other),
+                        "excerpt": _first_excerpt(flow),
+                    }
+                )
+        return by_end
 
     def _matched_stubs(
-        self, matches: Sequence[Mapping[str, str]], rewrites: dict[str, str]
+        self, matches: Mapping[str, str], rewrites: dict[str, str]
     ) -> set[str]:
         """Rewrite each matched stub to its element, and give the IDs of the
         stubs that the join matched to no element."""
         refs = {ref: element_id for element_id, ref in self.refs().items()}
-        stub_ids = {f"s{n}": stub_id for n, stub_id in enumerate(self.stubs, 1)}
-        answered = [match["stub"] for match in matches]
-        if sorted(answered) != sorted(stub_ids):
+        stub_ids = {ref: stub_id for stub_id, ref in self._stub_refs().items()}
+        if set(matches) != set(stub_ids):
             raise JoinAnswerError(
-                f"the join answered the stubs {sorted(answered)}, and it answers"
+                f"the join answered the stubs {sorted(matches)}, and it answers"
                 f" each of {sorted(stub_ids)} once"
             )
         dropped = set()
-        for match in matches:
-            stub_id = stub_ids[match["stub"]]
-            if match["element"] == "none":
+        for ref, element in matches.items():
+            stub_id = stub_ids[ref]
+            if element == "none":
                 dropped.add(stub_id)
             else:
-                rewrites[stub_id] = refs[match["element"]]
+                rewrites[stub_id] = refs[element]
         return dropped
 
     def _grouped(
         self,
-        groups: Sequence[Mapping[str, Sequence[str]]],
+        groups: Mapping[str, Sequence[Sequence[str]]],
         rewrites: dict[str, str],
         notes: dict[str, list[str]],
     ) -> dict[str, str]:
         """Rewrite each member of each group that the join names to the
         element that keeps its name, and give the name of each kept element.
 
-        A ref in two groups joins them. The kept name is one that a diagram
-        of the job draws, where a member holds one, because the gate requires
-        an element of that name; else the name of the member with the most
-        quotes, the first in unit order on a tie. Each other name goes to the
-        kept element's notes.
+        A ref in two groups joins them (union-find). The kept name is one
+        that a diagram of the job draws, where a member holds one, because the
+        gate requires an element of that name; else the name of the member
+        with the most quotes, the first in unit order on a tie. Each other
+        name goes to the kept element's notes.
         """
         refs = {ref: element_id for element_id, ref in self.refs().items()}
         members = dict(self.roster)
@@ -408,22 +435,20 @@ class Assembly:
 
         def root(ref: str) -> str:
             while parent.setdefault(ref, ref) != ref:
+                parent[ref] = parent[parent[ref]]
                 ref = parent[ref]
             return ref
 
-        for group in groups:
-            first, *rest = group["elements"]
-            for ref in rest:
-                parent[root(ref)] = root(first)
-        joined: dict[str, list[str]] = {}
-        for ref in parent:
-            joined.setdefault(root(ref), []).append(refs[ref])
+        for held in groups.values():
+            for group in held:
+                first, *rest = group
+                for ref in rest:
+                    parent[root(ref)] = root(first)
+        joined: dict[str, list[str]] = defaultdict(list)
+        for ref in list(parent):
+            joined[root(ref)].append(refs[ref])
         names: dict[str, str] = {}
         for element_ids in joined.values():
-            if len({element_id.split(":", 1)[0] for element_id in element_ids}) > 1:
-                raise JoinAnswerError(
-                    f"the join groups {sorted(element_ids)}, which are of two types"
-                )
             ordered = sorted(element_ids, key=lambda i: members[i][0].unit)
             kept = max(
                 ordered,
@@ -437,34 +462,33 @@ class Assembly:
                 if element_id == kept:
                     continue
                 rewrites[element_id] = kept
-                notes.setdefault(kept, []).append(
+                notes[kept].append(
                     f"Also named {members[element_id][0].element.name!r} in"
                     f" {members[element_id][0].origin_label or 'a source'}."
                 )
         return names
 
     def _chosen(
-        self, choices: Sequence[Mapping[str, str]], rewrites: dict[str, str]
+        self, choices: Mapping[str, str], rewrites: dict[str, str]
     ) -> tuple[dict[str, type[Element]], dict[str, str], list[Assumption]]:
         """The type and the ``kind`` that the join chose for each conflict,
-        by the element ID that holds it, and the Assumption of each choice."""
-        answered = [choice["conflict"] for choice in choices]
-        expected = [f"c{n}" for n in range(1, len(self.conflicts) + 1)]
-        if sorted(answered) != expected:
+        by the final ID of the element that holds it, and the Assumption of
+        each choice."""
+        expected = {f"c{n}" for n in range(1, len(self.conflicts) + 1)}
+        if set(choices) != expected:
             raise JoinAnswerError(
-                f"the join answered the conflicts {sorted(answered)}, and it"
-                f" answers each of {expected} once"
+                f"the join answered the conflicts {sorted(choices)}, and it"
+                f" answers each of {sorted(expected)} once"
             )
         types: dict[str, type[Element]] = {}
         kinds: dict[str, str] = {}
         assumptions = []
-        for choice in choices:
-            conflict = self.conflicts[int(choice["conflict"][1:]) - 1]
-            letter = choice["value"]
-            if _LETTERS.index(letter) >= len(conflict.options):
+        for n, conflict in enumerate(self.conflicts, 1):
+            letter = choices[f"c{n}"]
+            if letter not in _LETTERS[: len(conflict.options)]:
                 raise JoinAnswerError(
-                    f"the join chose option {letter!r} of {choice['conflict']!r},"
-                    f" which has {len(conflict.options)} options"
+                    f"the join chose option {letter!r} of 'c{n}', which has"
+                    f" {len(conflict.options)} options"
                 )
             value, member = conflict.options[_LETTERS.index(letter)]
             others = ", ".join(
@@ -472,15 +496,17 @@ class Assembly:
                 for v, m in conflict.options
             )
             if conflict.attribute == ELEMENT_TYPE_ATTRIBUTE:
-                kept = member.element.id
+                kept = _final(rewrites, member.element.id)
                 types[kept] = type(member.element)
                 for element_id in conflict.element_ids:
-                    if element_id != kept:
-                        rewrites[element_id] = kept
+                    moved = _final(rewrites, element_id)
+                    if moved != kept:
+                        rewrites[moved] = kept
                 noun = ELEMENT_TYPE_NOUNS[_prefix(kept)]
                 inferred = f"{member.element.name} is a {noun}"
             else:
-                (kept,) = conflict.element_ids
+                (element_id,) = conflict.element_ids
+                kept = _final(rewrites, element_id)
                 kinds[kept] = value
                 inferred = (
                     f"the {conflict.attribute} of {member.element.name} is {value}"
@@ -517,32 +543,55 @@ def drawn_names(readings: Mapping[str, DiagramReading]) -> frozenset[str]:
 def assemble(units: Sequence[Unit], readings: Mapping[str, DiagramReading]) -> Assembly:
     """The units merged by ID, before the join.
 
-    Raises :class:`StubError` for a stub that holds a value, and
-    :class:`JoinRosterLimit` for a roster above :data:`MAX_ROSTER_ROWS`.
+    The flows and stubs of all units are counted before any work for each
+    stub. Raises :class:`JoinRosterLimit` where they pass
+    :data:`MAX_FLOW_ROWS`, or where the roster rows and the stubs pass
+    :data:`MAX_ROSTER_ROWS`.
     """
+    elements = [
+        (number, unit.label, element)
+        for number, unit in enumerate(units)
+        for element in unit.model.elements()
+    ]
+    is_stub = [
+        isinstance(element, _STUB_CLASSES) and not quoted_citations(element)
+        for _, _, element in elements
+    ]
+    flows = sum(isinstance(element, DataFlow) for _, _, element in elements)
+    if flows + sum(is_stub) > MAX_FLOW_ROWS:
+        raise JoinRosterLimit(
+            f"the sections give {flows} flows and {sum(is_stub)} stubs, and one"
+            f" join reads at most {MAX_FLOW_ROWS}"
+        )
     members: list[_Member] = []
     stubs: dict[str, list[_Member]] = {}
-    assumptions: list[Assumption] = []
-    for number, unit in enumerate(units):
-        for element in unit.model.elements():
-            member = _Member(number, unit.label, element)
-            if isinstance(element, _STUB_CLASSES) and not quoted_citations(element):
-                _check_stub(element)
-                stubs.setdefault(element.id, []).append(member)
-            else:
-                members.append(member)
-        assumptions.extend(unit.model.assumptions)
+    stripped: list[StrippedStub] = []
+    for (number, label, element), stub in zip(elements, is_stub, strict=True):
+        if stub:
+            element, held = _stub_of(element)
+            if held:
+                stripped.append(
+                    StrippedStub(
+                        name=element.name,
+                        element_type=element.id_prefix,
+                        label=label or "",
+                        attributes=held,
+                    )
+                )
+            stubs.setdefault(element.id, []).append(_Member(number, label, element))
+        else:
+            members.append(_Member(number, label, element))
+    assumptions = [a for unit in units for a in unit.model.assumptions]
     cited = {member.element.id for member in members}
-    zoned = sorted(
-        {
-            member.element.id
-            for member in members
-            if isinstance(member.element, _STUB_CLASSES)
-        }
-    )
+    by_slug: dict[str, list[str]] = defaultdict(list)
+    for element_id in sorted(
+        {m.element.id for m in members if isinstance(m.element, _STUB_CLASSES)}
+    ):
+        by_slug[element_id.partition(":")[2]].append(element_id)
     rewrites: dict[str, str] = {}
     for stub_id in list(stubs):
-        followed = follow_by_slug(stub_id, cited, zoned, ENDPOINT_PREFIXES)
+        candidates = by_slug.get(stub_id.partition(":")[2], [])
+        followed = follow_by_slug(stub_id, cited, candidates, ENDPOINT_PREFIXES)
         if followed in cited:
             if followed != stub_id:
                 rewrites[stub_id] = followed
@@ -551,8 +600,11 @@ def assemble(units: Sequence[Unit], readings: Mapping[str, DiagramReading]) -> A
     for member in members:
         if not isinstance(member.element, DataFlow):
             roster.setdefault(member.element.id, []).append(member)
-    if len(roster) > MAX_ROSTER_ROWS:
-        raise JoinRosterLimit(len(roster))
+    if len(roster) + len(stubs) > MAX_ROSTER_ROWS:
+        raise JoinRosterLimit(
+            f"the sections give {len(roster)} elements and {len(stubs)} stubs,"
+            f" and one join reads at most {MAX_ROSTER_ROWS}"
+        )
     return Assembly(
         members=members,
         assumptions=assumptions,
@@ -561,23 +613,23 @@ def assemble(units: Sequence[Unit], readings: Mapping[str, DiagramReading]) -> A
         rewrites=rewrites,
         drawn=drawn_names(readings),
         roster=list(roster.items()),
+        stripped=stripped,
     )
 
 
-def _check_stub(element: Element) -> None:
-    """Raise :class:`StubError` where the stub ``element`` holds a value
-    other than its name, its type and its ``kind``."""
-    written = [
+def _stub_of(element: Element) -> tuple[Element, list[str]]:
+    """The stub ``element`` with each value but its name, its type and its
+    ``kind`` removed, and the name of each field that held a value."""
+    held = [
         name
         for name in type(element).model_fields
         if name not in {"id", "name", "kind", "citations"}
         and getattr(element, name) != _empty(name, getattr(element, name))
     ]
-    if written:
-        raise StubError(
-            f"the stub {element.name!r} holds {', '.join(written)}; a stub holds"
-            " its name and its type, and each other attribute is unknown"
-        )
+    if not held:
+        return element, []
+    cleared = {name: _empty(name, getattr(element, name)) for name in held}
+    return element.model_copy(update=cleared), held
 
 
 def _empty(name: str, value: Any) -> Any:
@@ -591,26 +643,35 @@ def _empty(name: str, value: Any) -> Any:
 
 
 def _conflicts(roster: Mapping[str, list[_Member]]) -> list[_Conflict]:
-    """Each conflict on an attribute that cannot hold ``unknown``: the types
-    of one slug, then the ``kind`` of one element, in roster order."""
+    """Each conflict on an attribute that cannot hold ``unknown``, in roster
+    order: the types of one slug that the units state two ways, where no
+    unit holds the slug in two types, then the ``kind`` of one element. One
+    unit that holds the slug in two types holds two elements, as the one
+    call of a job of one call does."""
     conflicts = []
-    by_slug: dict[str, list[str]] = {}
+    by_slug: dict[str, list[str]] = defaultdict(list)
     for element_id in roster:
         prefix, _, slug = element_id.partition(":")
         if prefix in ENDPOINT_PREFIXES:
-            by_slug.setdefault(slug, []).append(element_id)
+            by_slug[slug].append(element_id)
     for element_ids in by_slug.values():
-        if len(element_ids) > 1:
-            conflicts.append(
-                _Conflict(
-                    ELEMENT_TYPE_ATTRIBUTE,
-                    tuple(element_ids),
-                    tuple(
-                        (ELEMENT_TYPE_NOUNS[_prefix(i)], roster[i][0])
-                        for i in element_ids
-                    )[: len(_LETTERS)],
-                )
+        if len(element_ids) < 2:
+            continue
+        types_of_unit: dict[int, set[str]] = defaultdict(set)
+        for element_id in element_ids:
+            for member in roster[element_id]:
+                types_of_unit[member.unit].add(_prefix(element_id))
+        if any(len(held) > 1 for held in types_of_unit.values()):
+            continue
+        conflicts.append(
+            _Conflict(
+                ELEMENT_TYPE_ATTRIBUTE,
+                tuple(element_ids),
+                tuple(
+                    (ELEMENT_TYPE_NOUNS[_prefix(i)], roster[i][0]) for i in element_ids
+                )[: len(_LETTERS)],
             )
+        )
     for element_id, members in roster.items():
         stated: dict[str, _Member] = {}
         for member in members:
@@ -624,6 +685,15 @@ def _conflicts(roster: Mapping[str, list[_Member]]) -> list[_Conflict]:
     return conflicts
 
 
+def _final(rewrites: Mapping[str, str], element_id: str) -> str:
+    """``element_id`` through each rewrite, to the ID it ends at."""
+    seen = set()
+    while element_id in rewrites and element_id not in seen:
+        seen.add(element_id)
+        element_id = rewrites[element_id]
+    return element_id
+
+
 def _built(
     members: Sequence[_Member],
     assumptions: Sequence[Assumption],
@@ -634,17 +704,20 @@ def _built(
     notes: Mapping[str, list[str]],
     dropped: set[str],
     stubs: Mapping[str, list[_Member]],
+    stripped: Sequence[StrippedStub],
 ) -> SystemModel:
     """The model of the members, with each ID rewritten, each group merged by
-    the table, and each dropped stub and its flows gone."""
+    the table, each dropped stub and its flows gone, and a zone that covers
+    the system where no unit states one. Each name, type, ``kind`` and note
+    is keyed on the final ID of its element."""
 
     def final(element_id: str) -> str:
-        seen = set()
-        while element_id in rewrites and element_id not in seen:
-            seen.add(element_id)
-            element_id = rewrites[element_id]
-        return element_id
+        return _final(rewrites, element_id)
 
+    final_names = {final(k): v for k, v in names.items()}
+    final_notes: dict[str, list[str]] = defaultdict(list)
+    for key, held in notes.items():
+        final_notes[final(key)].extend(held)
     groups: dict[str, list[_Member]] = {}
     flows: list[_Member] = []
     for member in members:
@@ -657,13 +730,16 @@ def _built(
         cls = types.get(element_id) or _class_of(element_id, group)
         data = merged_element(cls, group, final)
         data["id"] = element_id
-        if element_id in names:
-            data["name"] = names[element_id]
+        if element_id in final_names:
+            data["name"] = final_names[element_id]
         if element_id in kinds:
             data["kind"] = kinds[element_id]
-        if element_id in notes:
+        if final_notes.get(element_id):
             data["notes"] = _joined(
-                [("", data.get("notes", "")), *(("", n) for n in notes[element_id])],
+                [
+                    ("", data.get("notes", "")),
+                    *(("", n) for n in final_notes[element_id]),
+                ],
                 limit=cls.model_fields["notes"].metadata,
             )
         built[element_id] = cls.model_validate(data)
@@ -708,8 +784,46 @@ def _built(
         data_flows=[e for e in built.values() if isinstance(e, DataFlow)],
         trust_boundaries=[e for e in built.values() if isinstance(e, TrustBoundary)],
         dropped_stubs=dropped_stubs,
+        stripped_stubs=list(stripped),
     )
     model.assumptions = _kept_assumptions(model, assumptions, final)
+    return _with_system_zone(model)
+
+
+#: The ID of the zone that code writes where no unit states one.
+SYSTEM_ZONE_ID = "boundary:system"
+
+
+def _with_system_zone(model: SystemModel) -> SystemModel:
+    """``model``, with one zone that covers the system where it holds no
+    zone, and each zoned element that no unit placed in it. The zone cites
+    the first quote of the model. Rule 2 of ``prompts/extract.md`` asks the
+    one call of a small job for that zone; code writes it for a merge."""
+    if model.trust_boundaries:
+        return model
+    quote = next(
+        (
+            quoted[0]
+            for element in model.elements()
+            if (quoted := quoted_citations(element))
+        ),
+        None,
+    )
+    if quote is None:
+        return model
+    model.trust_boundaries.append(
+        TrustBoundary(
+            id=SYSTEM_ZONE_ID,
+            name="System",
+            kind="network",
+            description="No part of the sources states a trust zone, so one zone"
+            " covers the system.",
+            citations=[quote],
+        )
+    )
+    for element in model.zoned_elements():
+        if element.trust_zone == UNKNOWN:
+            element.trust_zone = SYSTEM_ZONE_ID
     return model
 
 
@@ -721,6 +835,11 @@ def _enum(values: tuple[str, ...]) -> Any:
 def _list_of(item: Any) -> Any:
     """A list of ``item``, as a schema states it."""
     return list.__class_getitem__(item)
+
+
+def _closed(name: str, fields: Mapping[str, Any]) -> type[BaseModel]:
+    """A schema object ``name`` with ``fields`` and no other key."""
+    return create_model(name, __config__=ConfigDict(extra="forbid"), **fields)
 
 
 def _prefix(element_id: str) -> ElementPrefix:
@@ -757,11 +876,13 @@ def merged_element(
         if name == "trust_zone":
             stated = [(final(value), member) for value, member in stated]
         if isinstance(stated[0][0], ElementControl):
-            control, lost = _settled_control(stated)
+            control, lost = _settled_control(name, stated)
             data[name] = control
             notes.extend(lost)
         elif _holds_unknown(cls.model_fields[name].annotation):
-            data[name] = _settled(stated)
+            value, lost = _settled(name, stated)
+            data[name] = value
+            notes.extend(lost)
         else:
             data[name] = stated[0][0]
     if issubclass(cls, DataFlow):
@@ -808,28 +929,39 @@ def _same_voice(before: _Member, after: _Member) -> bool:
     )
 
 
-def _settled(stated: Sequence[tuple[Any, _Member]]) -> Any:
-    """The value of an attribute that can hold ``unknown``, by the table."""
+def _settled(
+    name: str, stated: Sequence[tuple[Any, _Member]]
+) -> tuple[Any, list[_Part]]:
+    """The value of the attribute ``name`` that can hold ``unknown``, by the
+    table, and the notes of each claim where the units disagree."""
     value: Any = UNKNOWN
     at: _Member | None = None
     for held, member in stated:
         if _key(held) == _key(UNKNOWN):
             continue
-        if at is None or _key(held) == _key(value) or _same_voice(at, member):
+        if at is None or _same_voice(at, member) and _key(held) != _key(value):
             value, at = held, member
+        elif _key(held) == _key(value):
+            at = member
         else:
-            return UNKNOWN
-    return value
+            claims = [
+                _labelled(m, f"{name}: {_shown(v)}")
+                for v, m in stated
+                if _key(v) != _key(UNKNOWN)
+            ]
+            return UNKNOWN, claims
+    return value, []
 
 
 def _settled_control(
-    stated: Sequence[tuple[ElementControl, _Member]],
+    name: str, stated: Sequence[tuple[ElementControl, _Member]]
 ) -> tuple[ElementControl, list[_Part]]:
-    """The control of the members, by its ``state``, and the notes of each
-    ``detail`` that the state does not keep."""
-    state: ControlStateWord = _settled(
-        [(control.state, member) for control, member in stated]
+    """The control ``name`` of the members, by its ``state``, and the notes
+    of each claim and each ``detail`` that the state does not keep."""
+    state, claims = _settled(
+        name, [(control.state, member) for control, member in stated]
     )
+    state = cast(ControlStateWord, state)
     kept = next(
         (
             c.detail
@@ -844,13 +976,23 @@ def _settled_control(
         if control.detail and control.detail != kept
     ]
     if state == "stated" and not kept:
-        return ElementControl(state="unknown"), lost
-    return ElementControl(state=state, detail=kept), lost
+        return ElementControl(state="unknown"), [*claims, *lost]
+    return ElementControl(state=state, detail=kept), [*claims, *lost]
 
 
 def _key(value: Any) -> Any:
-    """A value as the table compares it: a control by its state."""
-    return value.state if isinstance(value, ElementControl) else value
+    """A value as the table compares it: a control by its state, and a text
+    by its case-folded words."""
+    if isinstance(value, ElementControl):
+        value = value.state
+    if isinstance(value, str):
+        return " ".join(value.casefold().split())
+    return value
+
+
+def _shown(value: Any) -> str:
+    """A value as a note shows it."""
+    return value.state if isinstance(value, ElementControl) else str(value)
 
 
 def _labelled(member: _Member, text: str) -> _Part:

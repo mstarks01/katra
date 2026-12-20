@@ -155,6 +155,7 @@ from katra.batch_calls import (
     rulings_reader,
     silent_answer,
 )
+from katra.budgets import tokens_of
 from katra.candidates import (
     CandidateSet,
     catalog_leads,
@@ -1804,7 +1805,7 @@ def render_crossings(crossings: Sequence[BoundaryCrossing]) -> str:
 #: The lists of a System Model that code writes about the extraction, and
 #: that no model reads: the gate's excerpt repairs, and the stubs that the
 #: merge of a job in sections dropped.
-ExtractionRecord = Literal["excerpt_repairs", "dropped_stubs"]
+ExtractionRecord = Literal["excerpt_repairs", "dropped_stubs", "stripped_stubs"]
 _EXTRACTION_RECORDS: frozenset[ExtractionRecord] = frozenset(get_args(ExtractionRecord))
 
 
@@ -1842,7 +1843,8 @@ def _without_source_fields(valid_model: dict) -> dict:
 
     ``excerpt_repairs`` goes too, for the first reason: it holds what an
     extraction wrote before the gate put the source's span in its place. So
-    does ``dropped_stubs``, which names what no element of the model is.
+    do ``dropped_stubs``, which names what no element of the model is, and
+    ``stripped_stubs``, which holds what a section call wrote on a stub.
 
     The drawback: the bytes an agent saw are no longer the bytes the report
     carries.
@@ -3157,8 +3159,13 @@ def _extract_node(
     resolve_model: ModelResolver,
     resolve_sampling: SamplingResolver,
     extraction_format: ExtractionFormat,
+    join_limit: int | None,
 ) -> LlmAgent:
     """The extraction node, shared by the production graph and eval mode 1.
+
+    ``join_limit`` is the input tokens that the model of ``extract`` reads
+    beside its output, which the join input must fit, or ``None`` where
+    litellm's table does not hold the model.
 
     The transport decides two things together — the schema the model fills and
     the prompt that describes it — and both are read off ``extraction_format``
@@ -3182,6 +3189,7 @@ def _extract_node(
                 compose_extract_diagram_prompt(prompt_loader),
                 compose_extract_section_prompt(prompt_loader),
                 compose_extract_join_prompt(prompt_loader),
+                join_limit,
             )
             if batched
             else None
@@ -3195,7 +3203,10 @@ JOIN_KEY = "join_input"
 
 
 def extract_callback(
-    diagram_template: str, section_template: str, join_template: str
+    diagram_template: str,
+    section_template: str,
+    join_template: str,
+    join_limit: int | None,
 ) -> Callable[..., Any]:
     """The model callback of ``extract`` on the ``full`` transport.
 
@@ -3207,20 +3218,25 @@ def extract_callback(
     * one call for each batch of the parts of the diagrams that code models
       (ADR 0173), which build their model
       (:func:`~katra.diagram_model.build_model`);
-    * one call for the text of the job, or one for each section of it
-      (ADR 0174);
-    * one join call, where the merge reads two models or more and has a
-      decision to make (:mod:`katra.merge`).
+    * one call for each section of the text (ADR 0174), and one re-ask of a
+      section call whose answer gives no model, with the fault named;
+    * one join call, where the merge has a decision to make
+      (:mod:`katra.merge`). Its input must fit ``join_limit``, the input
+      tokens of the model of ``extract``, or ``None`` where that is not
+      known.
 
     The node answers one emission, metered as every call. A job of diagrams
     alone answers the model that code built. Each other job writes the merged
     model to :data:`STATE_MERGED_MODEL`, and answers its elements with their
     first citations. A call whose answer holds no text makes the node answer
-    with no text (:func:`~katra.batch_calls.silent_answer`), and an answer
-    that gives no model fails the job, as each fails the job whose one call
-    wrote nothing.
+    with no text (:func:`~katra.batch_calls.silent_answer`), as the job whose
+    one call wrote nothing. A section answer that fails twice, and a join
+    answer that gives no model, fail the job with a typed failure
+    (:class:`~katra.merge.MergeAnswerFailed`).
     """
-    remember = remember_stable_prefix(stable_prefix(diagram_template))
+    remember_diagram = remember_stable_prefix(stable_prefix(diagram_template))
+    remember_section = remember_stable_prefix(stable_prefix(section_template))
+    remember_join = remember_stable_prefix(stable_prefix(join_template))
 
     async def callback(callback_context: Any, llm_request: Any) -> LlmResponse | None:
         state = callback_context.state
@@ -3234,58 +3250,74 @@ def extract_callback(
             for label in plan["drawn"]
             if isinstance(reading := readings.get(label), DiagramStructure)
         }
-        remember(callback_context, llm_request)
         places = job_places(callback_context)
-        diagrams, answered = await asyncio.gather(
-            _diagram_answers(
+
+        async def diagrams() -> tuple[dict[str, Any], list[LlmResponse]]:
+            remember_diagram(callback_context, llm_request)
+            return await _diagram_answers(
                 callback_context,
                 llm_request,
                 diagram_template,
                 structures,
                 plan.get("drawn_input"),
                 places,
-            ),
-            _section_answers(
-                callback_context, llm_request, section_template, plan["texts"], places
-            ),
-        )
-        responses = [*diagrams[1], *answered[1]]
+            )
+
+        async def sections() -> tuple[list[SystemModel | None], list[LlmResponse]]:
+            remember_section(callback_context, llm_request)
+            return await _section_models(
+                callback_context,
+                llm_request,
+                section_template,
+                plan["texts"],
+                texts,
+                places,
+            )
+
+        drawn, answered = await asyncio.gather(diagrams(), sections())
+        responses = [*drawn[1], *answered[1]]
         if (silent := silent_answer(responses)) is not None:
             return silent
         units = []
+        if structures:
+            try:
+                model = diagram_model.build_model(structures, texts, drawn[0])
+            except diagram_model.DiagramAnswerError as exc:
+                raise SilentNodeError(
+                    f"the rows of the batches do not give a model: {exc}. Run"
+                    " the job again, or use another model for this node's tier.",
+                    EXTRACT_NODE,
+                ) from exc
+            units.append(merge.Unit(model))
+        if not plan["texts"]:
+            (only,) = units
+            emitted = json.dumps(emitted_model(only.model.model_dump(mode="json")))
+            return answer_of(emitted, responses)
+        units += [
+            merge.Unit(model, unit["label"])
+            for unit, model in zip(plan["texts"], answered[0], strict=True)
+            if model is not None
+        ]
+        assembly = merge.assemble(units, readings)
+        answer = None
+        if assembly.needs_join():
+            remember_join(callback_context, llm_request)
+            answer, joined = await _join_answer(
+                callback_context,
+                llm_request,
+                join_template,
+                assembly,
+                places,
+                join_limit,
+            )
+            responses.append(joined)
+            if (silent := silent_answer(responses)) is not None:
+                return silent
         try:
-            if structures:
-                model = diagram_model.build_model(structures, texts, diagrams[0])
-                units.append(merge.Unit(model))
-            units += [
-                merge.Unit(_section_model(answer, unit["label"], texts), unit["label"])
-                for unit, (answer,) in zip(plan["texts"], answered[0], strict=True)
-            ]
-            if len(units) == 1 and not plan["texts"]:
-                emitted = json.dumps(
-                    emitted_model(units[0].model.model_dump(mode="json"))
-                )
-                return answer_of(emitted, responses)
-            assembly = merge.assemble(units, readings)
-            answer = None
-            if assembly.needs_join():
-                answer, joined = await _join_answer(
-                    callback_context, llm_request, join_template, assembly, places
-                )
-                responses.append(joined)
-                if (silent := silent_answer(responses)) is not None:
-                    return silent
             merged = assembly.model(answer)
-        except (
-            diagram_model.DiagramAnswerError,
-            merge.StubError,
-            merge.JoinAnswerError,
-            ValidationError,
-        ) as exc:
-            raise SilentNodeError(
-                f"the answers of the calls do not give a model: {exc}. Run the"
-                " job again, or use another model for this node's tier.",
-                EXTRACT_NODE,
+        except merge.JoinAnswerError as exc:
+            raise merge.MergeAnswerFailed(
+                f"the join answer gives no model: {exc}"
             ) from exc
         dumped = merged.model_dump(mode="json")
         state[STATE_MERGED_MODEL] = dumped
@@ -3348,14 +3380,21 @@ async def _diagram_answers(
     return rows, responses
 
 
-async def _section_answers(
+async def _section_models(
     context: Any,
     llm_request: Any,
     template: str,
     units: Sequence[Mapping[str, Any]],
+    texts: Mapping[str, str],
     places: asyncio.Semaphore,
-) -> tuple[list[list[Any]], list[LlmResponse]]:
-    """The answer of each text call of the plan, and each response."""
+) -> tuple[list[SystemModel | None], list[LlmResponse]]:
+    """The model of each text call of the plan, and each response.
+
+    A section answer whose model does not validate gets one re-ask of that
+    same call, with the fault named in its turn. A second fault raises
+    :class:`~katra.merge.MergeAnswerFailed`. A call whose answer holds no
+    text gives ``None``, and the node answers with no text.
+    """
     if not units:
         return [], []
     requests = [
@@ -3364,7 +3403,7 @@ async def _section_answers(
         )
         for n, unit in enumerate(units, start=1)
     ]
-    return await batch_answers(
+    answers, responses = await batch_answers(
         context,
         llm_request,
         template,
@@ -3372,15 +3411,57 @@ async def _section_answers(
         answer_reader(EmittedSystemModel),
         places,
     )
+    if silent_answer(responses) is not None:
+        return [None] * len(units), responses
+    models: list[SystemModel | None] = []
+    faults: dict[int, str] = {}
+    for index, (unit, (answer,)) in enumerate(zip(units, answers, strict=True)):
+        try:
+            models.append(_section_model(answer, unit["label"], texts))
+        except ValidationError as exc:
+            models.append(None)
+            faults[index] = str(exc)
+    if not faults:
+        return models, responses
+    reasks = [
+        BatchRequest(
+            requests[index].rendered,
+            {
+                "section": index + 1,
+                "of": len(units),
+                "fault": f"Your answer gave no System Model: {fault}. Answer again.",
+            },
+        )
+        for index, fault in faults.items()
+    ]
+    again, more = await batch_answers(
+        context,
+        llm_request,
+        template,
+        reasks,
+        answer_reader(EmittedSystemModel),
+        places,
+    )
+    responses = [*responses, *more]
+    if silent_answer(more) is not None:
+        return [None] * len(units), responses
+    for index, (answer,) in zip(faults, again, strict=True):
+        try:
+            models[index] = _section_model(answer, units[index]["label"], texts)
+        except ValidationError as exc:
+            raise merge.MergeAnswerFailed(
+                f"the answer of section {index + 1} gives no model, also after its"
+                f" re-ask: {exc.error_count()} faults"
+            ) from exc
+    return models, responses
 
 
 def _section_model(
-    answer: Mapping[str, Any], label: str | None, texts: Mapping[str, str]
+    answer: Mapping[str, Any], label: str, texts: Mapping[str, str]
 ) -> SystemModel:
-    """The model of one text call's ``answer``, with its IDs derived.
+    """The model of one section call's ``answer``, with its IDs derived.
 
-    Code writes ``label`` on each quote of a section of one Source. A call
-    that read several Sources (``label`` is ``None``) writes its own labels.
+    Code writes ``label``, the label of the section's Source, on each quote.
     The answer fills the schema of a model's answer, so it reads through
     :func:`~katra.system_model.cited_model` as one.
     """
@@ -3396,14 +3477,24 @@ async def _join_answer(
     template: str,
     assembly: merge.Assembly,
     places: asyncio.Semaphore,
+    limit: int | None,
 ) -> tuple[dict[str, Any] | None, LlmResponse]:
-    """The join's answer, and its response: one call."""
+    """The join's answer, and its response: one call. Raises
+    :class:`~katra.merge.JoinRosterLimit` before the call where its
+    instruction and its input are above ``limit``."""
     schema = assembly.join_schema()
+    joined = assembly.join_input()
+    held = tokens_of(len(template.encode()) + len(joined.encode()))
+    if limit is not None and held > limit:
+        raise merge.JoinRosterLimit(
+            f"the join input counts as {held:,} tokens, and the model of"
+            f" extract reads at most {limit:,}"
+        )
     answers, (response,) = await batch_answers(
         context,
         llm_request,
         template,
-        [BatchRequest({JOIN_KEY: assembly.join_input()}, {"join": 1})],
+        [BatchRequest({JOIN_KEY: joined}, {"join": 1})],
         answer_reader(schema),
         places,
         schema=schema,
@@ -3977,7 +4068,11 @@ def build_pipeline(
 
     if entry == ENTRY_EXTRACT_ONLY:
         extract = _extract_node(
-            prompt_loader, resolve_model, resolve_sampling, extraction_format
+            prompt_loader,
+            resolve_model,
+            resolve_sampling,
+            extraction_format,
+            _input_limit(binding, _SHARED_TIER_NODES[EXTRACT_NODE]),
         )
         return pipeline(
             Workflow(name=PIPELINE_NAME, edges=[(START, extract)]), [extract]
@@ -4058,7 +4153,11 @@ def build_pipeline(
     extraction_nodes: list[LlmAgent] = []
     if extracts:
         extract = _extract_node(
-            prompt_loader, resolve_model, resolve_sampling, extraction_format
+            prompt_loader,
+            resolve_model,
+            resolve_sampling,
+            extraction_format,
+            _input_limit(binding, _SHARED_TIER_NODES[EXTRACT_NODE]),
         )
         repair = _llm_node(
             name=REPAIR_NODE,
@@ -4261,6 +4360,15 @@ def batched_nodes(extracts_in_batches: bool) -> dict[str, BatchedNode]:
     return {**review, **lanes, **extract}
 
 
+def _input_limit(binding: NodeBinding, tier_node: str) -> int | None:
+    """The input tokens that the model of ``tier_node`` reads beside the
+    output that the node asks for, or ``None`` where litellm's table does not
+    hold the model: a vendor can count both against one context window."""
+    limit = binding.input_limit_of(tier_node)
+    output = binding.resolve_sampling(tier_node).max_output_tokens or 0
+    return None if limit is None else limit - output
+
+
 def _prompt_bounds(
     sizes: Mapping[str, InstructionSize],
     binding: NodeBinding,
@@ -4279,8 +4387,6 @@ def _prompt_bounds(
     nodes = {}
     for name, size in sizes.items():
         tier_node = tier_nodes[name]
-        limit = binding.input_limit_of(tier_node)
-        output = binding.resolve_sampling(tier_node).max_output_tokens or 0
         nodes[name] = NodePrompt(
             binding=binding.binding_of(tier_node),
             instruction_bytes=size.bytes,
@@ -4291,7 +4397,7 @@ def _prompt_bounds(
                 ),
                 default=0,
             ),
-            input_limit=None if limit is None else limit - output,
+            input_limit=_input_limit(binding, tier_node),
             calls=batched[name].calls if name in batched else 1,
         )
     return PromptBounds(nodes=nodes)

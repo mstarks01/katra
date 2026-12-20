@@ -6,15 +6,18 @@ from __future__ import annotations
 import asyncio
 import json
 
+import pytest
 from google.adk.models.llm_response import LlmResponse
 from google.genai import types
+from pydantic import Field
 
 from katra import graph
 from katra.diagrams import read_diagram
-from katra.jobs import JobRecord, PipelineCompleted
+from katra.execution import GraphFailed
+from katra.jobs import JobFailure, JobRecord, PipelineCompleted, failure_of
 from katra.sections import plan_state
 from katra.sources import DEFAULT_DESCRIPTION_LABEL, Source
-from katra.system_model import emitted_model
+from katra.system_model import SystemModel, emitted_model
 from tests.factories import (
     ScriptedLlm,
     adk_runner,
@@ -78,12 +81,17 @@ class _SectionsLlm(ScriptedLlm):
     and the join with no decision."""
 
     reply: str = ""
+    #: The text of the user turn of each call.
+    turns: list[str] = Field(default_factory=list)
 
     async def generate_content_async(self, llm_request, stream=False):
         instruction = llm_request.config.system_instruction or ""
         self.seen.append(instruction)
+        self.turns.append(
+            "".join(part.text or "" for part in llm_request.contents[-1].parts)
+        )
         if "# Join of the Sections" in instruction:
-            text = json.dumps({"same": []})
+            text = json.dumps({})
         elif "customers log in from the browser" in instruction:
             text = json.dumps(FIRST)
         else:
@@ -158,7 +166,48 @@ def test_a_diagram_never_reaches_a_text_call_and_no_text_a_diagram_batch():
 
     assert plan is not None
     (unit,) = plan["texts"]
-    assert unit["label"] is None
+    assert unit["label"] == "Notes"
     assert "sells books" in unit["input"] and "flowchart" not in unit["input"]
     assert "flowchart" in plan["drawn_input"]
     assert "sells books" not in plan["drawn_input"]
+
+
+def _failing_sections(monkeypatch, faults: int) -> None:
+    """Make the model of the second section fail to validate ``faults``
+    times, as an answer that the schema of the answer reads and the System
+    Model refuses."""
+    model_of = graph._section_model
+
+    def section_model(answer, label, texts):
+        if faults_left[0] and any(
+            e["id"] == "store:orders-db" for e in answer.get("data_stores", [])
+        ):
+            faults_left[0] -= 1
+            SystemModel.model_validate({"processes": [{"id": "bad"}]})
+        return model_of(answer, label, texts)
+
+    faults_left = [faults]
+    monkeypatch.setattr(graph, "_section_model", section_model)
+
+
+def test_a_section_answer_that_gives_no_model_gets_one_re_ask(monkeypatch):
+    """Ruling M4: the same section call again, with the fault named."""
+    _failing_sections(monkeypatch, 1)
+
+    outcome, model = _drive([Source.description(TEXT)])
+
+    assert isinstance(outcome, PipelineCompleted)
+    sections = [seen for seen in model.seen if "## Input in sections" in seen]
+    assert len(sections) == 3
+    assert "fault" in model.turns[-2]
+
+
+def test_a_second_fault_of_a_section_answer_fails_the_job_with_a_typed_failure(
+    monkeypatch,
+):
+    _failing_sections(monkeypatch, 2)
+
+    with pytest.raises(GraphFailed) as caught:
+        _drive([Source.description(TEXT)])
+
+    assert failure_of(caught.value) == JobFailure(kind="merge_answer_invalid")

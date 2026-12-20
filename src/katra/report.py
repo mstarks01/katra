@@ -252,9 +252,9 @@ from katra.vendors import ServedTrust, vendor_for_route
 # stored 4.4 job record gets 409 ``UnreadableSchema``.
 #
 # Version 4.6: an element holds the citation of each part of the job that
-# states it, ``system_model`` carries ``dropped_stubs``, an excerpt repair
-# names its ``citation``, and a job can fail as ``join_roster_limit``
-# (ADR 0174). A stored 4.5 job record gets 409 ``UnreadableSchema``.
+# states it, ``system_model`` carries ``dropped_stubs`` and
+# ``stripped_stubs``, an excerpt repair names its ``citation``, and a job can
+# fail as ``join_roster_limit`` or ``merge_answer_invalid`` (ADR 0174). A stored 4.5 job record gets 409 ``UnreadableSchema``.
 SCHEMA_VERSION = "4.6"
 
 # The envelope's disclaimer, which is about the *service* rather than about any

@@ -10,15 +10,23 @@ each section in its own call, and code merges the answers
 :data:`SECTION_BYTES` together, and no diagram goes to the code path of
 ADR 0173, ``extract`` makes one call.
 
-**Else each text Source is cut**, and a section never spans two Sources:
+**Else each text Source is cut**, and a section never spans two Sources, so
+each section carries the label of its Source. A section holds at most
+:data:`SECTION_BYTES`. Code cuts a piece above the bound at the first of
+these that gives pieces, in order:
 
-1. Each ATX heading (``#`` to ``######``) starts a new piece.
-2. A piece above :data:`SECTION_BYTES` is cut at its blank lines, into
-   paragraphs. A transcript is cut only there, so a turn is never cut.
-3. A paragraph above :data:`SECTION_BYTES` is cut at its sentence ends. A
-   sentence is never cut.
-4. Code packs whole pieces, in order, into a section until the next piece
-   would pass :data:`SECTION_BYTES`.
+1. an ATX heading (``#`` to ``######``) outside a code fence;
+2. a blank line;
+3. a line break, which is also where one turn of a transcript ends, because
+   a turn starts a line with its speaker;
+4. a sentence end, but not after a common abbreviation
+   (:data:`ABBREVIATIONS`);
+5. white space;
+6. a byte, at the end of the last UTF-8 character that fits.
+
+No cut falls inside a code fence, unless the fence alone is above the bound.
+Code packs whole pieces, in order, into a section until the next piece
+would pass the bound.
 
 A ``diagram`` Source that Mermaid's parser read goes to the code path of
 ADR 0173. Each other ``diagram`` Source, a confirmed image reading or a
@@ -26,16 +34,19 @@ diagram that the parser refused, is one section and is never cut. The
 answers Source goes to no call, because code reads it.
 
 A job with more than :data:`MAX_EXTRACT_SECTIONS` sections is refused before
-any model runs (:class:`~katra.prompt_bounds.SectionLimit`).
+any model runs (:class:`~katra.prompt_bounds.SectionLimit`), and a job whose
+text holds more than :data:`MAX_TEXT_BYTES` is refused before the split.
 """
 
 from __future__ import annotations
 
 import re
+import sys
+from bisect import bisect_right
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from itertools import pairwise
-from typing import Any
+from typing import Any, Literal, get_args
 
 from katra.diagram_model import (
     MAX_DIAGRAM_BATCHES,
@@ -47,7 +58,9 @@ from katra.diagrams import DiagramReading, DiagramStructure
 from katra.sources import ANSWERS_LABEL, Source, render_section, render_sources
 
 __all__ = [
+    "ABBREVIATIONS",
     "MAX_EXTRACT_SECTIONS",
+    "MAX_TEXT_BYTES",
     "SECTION_BYTES",
     "ExtractPlan",
     "Section",
@@ -55,6 +68,7 @@ __all__ = [
     "extract_plan",
     "plan_state",
     "sections_of",
+    "text_bytes",
 ]
 
 #: The most bytes of one section. At the worst measured rate of output for
@@ -69,10 +83,27 @@ SECTION_BYTES = 2048
 #: for each section.
 MAX_EXTRACT_SECTIONS = 60
 
-_HEADING = re.compile(r"^#{1,6}(?:[ \t]|$)", re.MULTILINE)
-_HEADING_LEVEL = re.compile(r"^(#{1,6})")
+#: The most bytes of the text Sources of one job on the path of sections:
+#: as many as :data:`MAX_EXTRACT_SECTIONS` full sections hold. A cheap check
+#: refuses a larger job before the split.
+MAX_TEXT_BYTES = MAX_EXTRACT_SECTIONS * SECTION_BYTES
+
+#: The abbreviations after which a full stop ends no sentence.
+Abbreviation = Literal["e.g.", "i.e.", "dr.", "mr.", "ms.", "etc.", "vs."]
+ABBREVIATIONS: frozenset[Abbreviation] = frozenset(get_args(Abbreviation))
+
+_HEADING = re.compile(r"^(#{1,6})(?:[ \t]|$)", re.MULTILINE)
+_FENCE = re.compile(r"^[ \t]{0,3}(`{3,}|~{3,})", re.MULTILINE)
 _BLANK_LINES = re.compile(r"\n[ \t]*\n")
+_LINE_BREAK = re.compile(r"\n")
 _SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
+_WHITE_SPACE = re.compile(r"\s+")
+
+#: The separators of the cut, in the order that code tries them, after the
+#: headings and before the byte cut.
+_SEPARATORS = (_BLANK_LINES, _LINE_BREAK, _SENTENCE_END, _WHITE_SPACE)
+
+Span = tuple[int, int]
 
 
 def extract_calls(extraction_format: str | None) -> int:
@@ -116,31 +147,15 @@ class Section:
 class ExtractPlan:
     """The calls of ``extract`` for a job that does not take one call.
 
-    ``drawn`` is the labels of the diagrams that code models (ADR 0173).
-    ``whole`` is the text Sources that go to one call together, in a job
-    whose text fits one call beside a diagram that code models. ``sections``
-    is the sections of a job whose text does not fit one call. A job holds
-    ``whole`` or ``sections``, never both. ``diagram_batches`` is the calls
-    of the batches of the parts of ``drawn`` (ADR 0173).
+    ``drawn`` is the labels of the diagrams that code models (ADR 0173), and
+    ``diagram_batches`` the calls of the batches of their parts.
+    ``sections`` is the sections of the text Sources, each with the label of
+    its Source.
     """
 
     drawn: tuple[str, ...]
-    whole: tuple[Source, ...]
     sections: tuple[Section, ...]
     diagram_batches: int = 0
-
-    def units(self) -> int:
-        """The models that the merge reads: one for the diagrams, one for the
-        whole text, and one for each section."""
-        return bool(self.drawn) + bool(self.whole) + len(self.sections)
-
-    def text_calls(self) -> int:
-        """The calls of ``extract`` that read text."""
-        return bool(self.whole) + len(self.sections)
-
-    def joins(self) -> int:
-        """The join calls: one where the merge reads two models or more."""
-        return int(self.units() > 1)
 
 
 def extract_plan(
@@ -149,9 +164,10 @@ def extract_plan(
     """The plan of the calls of ``extract`` on the ``full`` transport, or
     ``None`` for a job whose sources go to one call.
 
-    **The one reader of "does a job take one call".** The admission counts
-    the calls of the plan, and :func:`~katra.execution.seed_state` writes the
-    plan for the model callback of ``extract``.
+    **The one reader of "does a job take one call".**
+    :func:`~katra.execution.seed_state` writes the plan for the model
+    callback of ``extract`` (:func:`plan_state`), and the admission counts
+    the calls of that plan.
     """
     drawn = tuple(
         source.label
@@ -170,33 +186,40 @@ def extract_plan(
         return None
     structures = {label: readings[label] for label in drawn}
     calls = len(batches(drawn_parts(structures))) if drawn else 0  # type: ignore[arg-type]
-    if fits:
-        return ExtractPlan(drawn, texts, (), calls)
     return ExtractPlan(
         drawn,
-        (),
         tuple(section for source in texts for section in sections_of(source)),
         calls,
+    )
+
+
+def text_bytes(sources: Sequence[Source]) -> int:
+    """The bytes of the description and transcript Sources of a job, which
+    the cheap check of the admission reads before the split."""
+    return sum(
+        len(source.text.encode())
+        for source in sources
+        if source.kind in ("description", "transcript")
     )
 
 
 def sections_of(source: Source) -> list[Section]:
     """The sections of one text Source, in order, by the rules of this
     module. A ``diagram`` Source is one section."""
+    text = source.text
     if source.kind == "diagram":
-        spans = [(0, len(source.text))]
+        spans = [(0, len(text))]
+        headings: list[tuple[str, ...]] = [()]
     else:
-        spans = _packed(source.text, _pieces(source))
+        fences = _fences(text)
+        heads = _headings(text, fences)
+        spans = _packed(text, _pieces(text, fences, heads))
+        headings = _headings_above(heads, [start for start, _ in spans])
     return [
-        Section(
-            source,
-            start,
-            end,
-            number,
-            len(spans),
-            _headings_above(source.text, start),
+        Section(source, start, end, number, len(spans), above)
+        for number, ((start, end), above) in enumerate(
+            zip(spans, headings, strict=True), start=1
         )
-        for number, (start, end) in enumerate(spans, start=1)
     ]
 
 
@@ -204,63 +227,163 @@ def plan_state(
     sources: Sequence[Source], readings: Mapping[str, DiagramReading]
 ) -> dict[str, Any] | None:
     """The plan of the calls of ``extract`` for ``sources``, as the model
-    callback of ``extract`` reads it (:data:`~katra.graph.STATE_EXTRACT_PLAN`),
-    or ``None`` for a job of one call. :func:`~katra.execution.seed_state`
-    writes it.
+    callback of ``extract`` and the admission read it
+    (:data:`~katra.graph.STATE_EXTRACT_PLAN`), or ``None`` for a job of one
+    call. :func:`~katra.execution.seed_state` writes it.
 
-    ``drawn`` is the labels of the diagrams that code models. ``texts`` is
-    what each text call reads, in order: the ``label`` that code writes on
-    each quote, or ``None`` for the whole text, which writes its own labels,
-    and the ``input`` that the call reads in place of the job's sources.
-    ``drawn_input`` is the diagrams that code models, rendered alone, which
-    each diagram batch reads where the job holds text beside them: a diagram
-    never reaches a text call, and no text reaches a diagram batch. A job of
-    diagrams alone has none, and its batches read the job's sources.
+    ``drawn`` is the labels of the diagrams that code models, and
+    ``diagram_batches`` the calls of their batches. ``texts`` is what each
+    text call reads, in order: the ``label`` of its Source, which code writes
+    on each quote, and the ``input`` that the call reads in place of the
+    job's sources. ``drawn_input`` is the diagrams that code models, rendered
+    alone, which each diagram batch reads where the job holds text beside
+    them: a diagram never reaches a text call, and no text reaches a diagram
+    batch. A job of diagrams alone has none, and its batches read the job's
+    sources.
     """
     plan = extract_plan(sources, readings)
     if plan is None:
         return None
-    if plan.whole:
-        texts: list[dict[str, str | None]] = [
-            {"label": None, "input": render_sources(plan.whole, readings)}
-        ]
-    else:
-        texts = [
-            {"label": section.source.label, "input": section.rendered(readings)}
-            for section in plan.sections
-        ]
+    texts = [
+        {"label": section.source.label, "input": section.rendered(readings)}
+        for section in plan.sections
+    ]
     drawn = [source for source in sources if source.label in plan.drawn]
     return {
         "drawn": list(plan.drawn),
         "drawn_input": render_sources(drawn, readings) if texts and drawn else None,
         "texts": texts,
+        "diagram_batches": plan.diagram_batches,
     }
 
 
-def _pieces(source: Source) -> Iterator[tuple[int, int]]:
-    """The spans of ``source`` that a section never cuts, in order."""
-    text = source.text
-    starts = [match.start() for match in _HEADING.finditer(text)]
-    bounds = sorted({0, *starts, len(text)})
-    for start, end in pairwise(bounds):
-        if _size(text, start, end) <= SECTION_BYTES:
-            yield from _stripped(text, start, end)
+def _fences(text: str) -> list[Span]:
+    """The span of each code fence of ``text``, from its opening line to the
+    end of its closing line, or to the end of the text where none closes."""
+    fences: list[Span] = []
+    at = 0
+    while (opening := _FENCE.search(text, at)) is not None:
+        marker = opening.group(1)
+        line_end = text.find("\n", opening.end())
+        if line_end == -1:
+            fences.append((opening.start(), len(text)))
+            break
+        closing = re.compile(
+            rf"^[ \t]{{0,3}}{re.escape(marker[0])}{{{len(marker)},}}[ \t]*$",
+            re.MULTILINE,
+        ).search(text, line_end + 1)
+        end = len(text) if closing is None else closing.end()
+        fences.append((opening.start(), end))
+        at = end
+    return fences
+
+
+def _inside(position: int, fences: Sequence[Span]) -> Span | None:
+    """The fence that holds ``position`` within its text, or ``None``."""
+    index = bisect_right(fences, (position, sys.maxsize)) - 1
+    if index >= 0 and fences[index][0] < position < fences[index][1]:
+        return fences[index]
+    return None
+
+
+def _headings(text: str, fences: Sequence[Span]) -> list[tuple[int, int, str]]:
+    """The start, the level and the line of each ATX heading of ``text``
+    outside a code fence, in order."""
+    heads = []
+    for match in _HEADING.finditer(text):
+        if _inside(match.start(), fences):
             continue
-        for para_start, para_end in _split(text, start, end, _BLANK_LINES):
-            if (
-                source.kind == "transcript"
-                or _size(text, para_start, para_end) <= SECTION_BYTES
-            ):
-                yield para_start, para_end
-            else:
-                yield from _split(text, para_start, para_end, _SENTENCE_END)
+        line_end = text.find("\n", match.start())
+        line = text[match.start() : line_end if line_end != -1 else len(text)]
+        heads.append((match.start(), len(match.group(1)), line.strip()))
+    return heads
 
 
-def _packed(text: str, pieces: Iterator[tuple[int, int]]) -> list[tuple[int, int]]:
+def _pieces(
+    text: str, fences: Sequence[Span], heads: Sequence[tuple[int, int, str]]
+) -> Iterator[Span]:
+    """The pieces of ``text`` in order, each at most :data:`SECTION_BYTES`:
+    each piece between two headings, cut by :func:`_fit` where it is above
+    the bound."""
+    bounds = sorted({0, *(start for start, _, _ in heads), len(text)})
+    for start, end in pairwise(bounds):
+        for span in _stripped(text, start, end):
+            yield from _fit(text, span, fences, 0)
+
+
+def _fit(text: str, span: Span, fences: Sequence[Span], level: int) -> Iterator[Span]:
+    """``span`` as pieces of at most :data:`SECTION_BYTES`, cut at the
+    separator of ``level`` and then at each later one, and last by bytes."""
+    start, end = span
+    if _size(text, start, end) <= SECTION_BYTES:
+        yield span
+        return
+    if level == len(_SEPARATORS):
+        yield from _byte_cut(text, start, end)
+        return
+    whole_fence = _inside(start + 1, fences)
+    within = (
+        whole_fence is not None and whole_fence[0] <= start and end <= whole_fence[1]
+    )
+    pieces = list(_split(text, start, end, _SEPARATORS[level], fences, within))
+    if pieces == [span]:
+        yield from _fit(text, span, fences, level + 1)
+        return
+    for piece in pieces:
+        yield from _fit(text, piece, fences, level + 1)
+
+
+def _split(
+    text: str,
+    start: int,
+    end: int,
+    separator: re.Pattern[str],
+    fences: Sequence[Span],
+    within: bool,
+) -> Iterator[Span]:
+    """The spans of ``text[start:end]`` between the matches of
+    ``separator``, each with no white space at its ends, and none empty.
+    A match inside a code fence is no cut, unless the span is in one fence
+    (``within``), and a full stop after an abbreviation ends no sentence."""
+    at = start
+    for match in separator.finditer(text, start, end):
+        if not within and _inside(match.start(), fences):
+            continue
+        if separator is _SENTENCE_END and _abbreviated(text, match.start()):
+            continue
+        yield from _stripped(text, at, match.start())
+        at = match.end()
+    yield from _stripped(text, at, end)
+
+
+def _abbreviated(text: str, position: int) -> bool:
+    """Whether the word that ends at ``position`` is an abbreviation."""
+    begin = position
+    while begin > 0 and not text[begin - 1].isspace():
+        begin -= 1
+    return text[begin:position].lower() in ABBREVIATIONS
+
+
+def _byte_cut(text: str, start: int, end: int) -> Iterator[Span]:
+    """``text[start:end]`` in spans of at most :data:`SECTION_BYTES` bytes,
+    each cut at the end of the last UTF-8 character that fits."""
+    at = start
+    held = 0
+    for position in range(start, end):
+        size = len(text[position].encode())
+        if held + size > SECTION_BYTES:
+            yield at, position
+            at, held = position, 0
+        held += size
+    if at < end:
+        yield at, end
+
+
+def _packed(text: str, pieces: Iterator[Span]) -> list[Span]:
     """The sections that hold ``pieces``: each piece in one section, and
     each section as many whole pieces, in order, as fit in
-    :data:`SECTION_BYTES`. A piece above the size is a section of its own."""
-    spans: list[tuple[int, int]] = []
+    :data:`SECTION_BYTES`."""
+    spans: list[Span] = []
     for start, end in pieces:
         if spans and _size(text, spans[-1][0], end) <= SECTION_BYTES:
             spans[-1] = (spans[-1][0], end)
@@ -269,19 +392,7 @@ def _packed(text: str, pieces: Iterator[tuple[int, int]]) -> list[tuple[int, int
     return spans
 
 
-def _split(
-    text: str, start: int, end: int, separator: re.Pattern[str]
-) -> Iterator[tuple[int, int]]:
-    """The spans of ``text[start:end]`` between the matches of
-    ``separator``, each with no white space at its ends, and none empty."""
-    at = start
-    for match in separator.finditer(text, start, end):
-        yield from _stripped(text, at, match.start())
-        at = match.end()
-    yield from _stripped(text, at, end)
-
-
-def _stripped(text: str, start: int, end: int) -> Iterator[tuple[int, int]]:
+def _stripped(text: str, start: int, end: int) -> Iterator[Span]:
     """The span ``text[start:end]`` with no white space at its ends, or
     nothing where it holds only white space."""
     while start < end and text[start].isspace():
@@ -297,18 +408,21 @@ def _size(text: str, start: int, end: int) -> int:
     return len(text[start:end].encode())
 
 
-def _headings_above(text: str, start: int) -> tuple[str, ...]:
-    """The heading lines above ``start`` that enclose it: for each level, the
-    last heading of that level before ``start``, under no later heading of a
-    higher level. A heading that starts at ``start`` is in the section."""
+def _headings_above(
+    heads: Sequence[tuple[int, int, str]], starts: Sequence[int]
+) -> list[tuple[str, ...]]:
+    """The heading lines above each of ``starts`` that enclose it, in one
+    pass: for each level, the last heading of that level before the start,
+    under no later heading of a higher level. A heading that starts at a
+    start is in its section."""
+    above = []
     enclosing: dict[int, str] = {}
-    for match in _HEADING.finditer(text, 0, start):
-        if match.start() == start:
-            break
-        line_end = text.find("\n", match.start())
-        line = text[match.start() : line_end if line_end != -1 else len(text)]
-        level_match = _HEADING_LEVEL.match(line)
-        level = len(level_match.group(1)) if level_match else 1
-        enclosing = {k: v for k, v in enclosing.items() if k < level}
-        enclosing[level] = line.strip()
-    return tuple(enclosing[level] for level in sorted(enclosing))
+    at = 0
+    for start in starts:
+        while at < len(heads) and heads[at][0] < start:
+            _, level, line = heads[at]
+            enclosing = {k: v for k, v in enclosing.items() if k < level}
+            enclosing[level] = line
+            at += 1
+        above.append(tuple(enclosing[level] for level in sorted(enclosing)))
+    return above
