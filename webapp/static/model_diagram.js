@@ -420,12 +420,17 @@ const modelDiagram = (() => {
       const isAssumed = assumed.has(e.id);
       group.append(svg("title", {}, `${e.name} (${nouns[kind]})${isAssumed ? ", trust boundary assumed" : ""}`));
       group.append(...shape(kind, x, y, D.nodeW, D.nodeH, 16));
+      // The note of an assumed trust boundary takes two smaller lines, so it
+      // stays inside the box.
       const words = wrapped(e.name, 17);
-      const all = isAssumed ? [...words, "trust boundary assumed"] : words;
-      const label = svg("text", { x: x + D.nodeW / 2, y: y + D.nodeH / 2 - (all.length - 1) * 7 + 4,
+      const note = isAssumed ? ["trust boundary", "assumed"] : [];
+      const all = [...words, ...note];
+      const gap = at => (at === 0 ? 0 : at < words.length ? 15 : at === words.length ? 13 : 11);
+      const span = all.reduce((sum, _, at) => sum + gap(at), 0);
+      const label = svg("text", { x: x + D.nodeW / 2, y: y + D.nodeH / 2 - span / 2 + 4,
         class: "element-label" });
       all.forEach((line, at) => label.append(svg("tspan", {
-        x: x + D.nodeW / 2, dy: at ? 15 : 0, class: at >= words.length ? "assumed" : "",
+        x: x + D.nodeW / 2, dy: gap(at), class: at >= words.length ? "assumed" : "",
       }, line)));
       group.append(label);
       root.append(group);

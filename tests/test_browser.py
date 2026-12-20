@@ -4596,6 +4596,17 @@ def _unplaced_report():
     return report, store, process
 
 
+#: For each element with the note of an assumed trust boundary, whether its
+#: whole label stays inside its box.
+_NOTE_INSIDE = """() => Object.fromEntries([...document.querySelectorAll(
+  '#model-diagram > svg g.element')].filter(g => g.querySelector('tspan.assumed')).map(g => {
+  const box = g.querySelector('rect').getBBox();
+  const text = g.querySelector('text').getBBox();
+  return [g.dataset.element, text.x >= box.x && text.x + text.width <= box.x + box.width
+    && text.y >= box.y && text.y + text.height <= box.y + box.height];
+}))"""
+
+
 def test_the_diagram_places_no_element_in_a_zone_the_model_does_not_state(browser):
     """Placement is stated, never inferred: an element with no stated zone is
     drawn outside every zone, and an inferred zone says so (#1884)."""
@@ -4610,12 +4621,14 @@ def test_the_diagram_places_no_element_in_a_zone_the_model_does_not_state(browse
         "[...document.querySelectorAll('#model-diagram > svg path.flow.undecided')]"
         ".map(p => p.dataset.flow)"
     )
+    noted = page.evaluate(_NOTE_INSIDE)
     page.close()
 
     assert errors == []
     assert placed[store.id]["zone"] == "" and placed[store.id]["inside"]
     assert unplaced == "No trust boundary stated"
     assert "trust boundary assumed" in placed[process.id]["text"]
+    assert noted == {process.id: True}
     assert sorted(dotted) == sorted(
         c.flow_id for c in report.boundary_crossings if not c.decided
     )
