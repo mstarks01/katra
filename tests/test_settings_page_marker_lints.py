@@ -14,6 +14,8 @@ counts.
 The lint does not see three shapes: a redirect from ``/``, a click on a link
 to the page, and a helper from another module. A test of one of those shapes
 counts only when it names the path, for example in an assert on the URL.
+A module that reaches ``tests.test_browser`` with no ``from tests.test_browser
+import`` is no browser module to the lint.
 """
 
 from __future__ import annotations
