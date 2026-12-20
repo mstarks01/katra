@@ -17,9 +17,8 @@ from katra.validation import (
     ValidationIssue,
     citation_faults,
     kept_excerpt_repairs,
+    overlay_repair,
     parse_and_validate,
-    restore_code_records,
-    restore_unimplicated,
     shown_citations,
 )
 from tests.factories import valid_model
@@ -98,8 +97,7 @@ def test_an_elements_scope_repair_that_names_the_zone_gets_it_back_unchanged():
         ],
     }
 
-    overlaid, _ = restore_unimplicated(previous, repaired, [zone_id], {}, {})
-    restored = restore_code_records(previous, overlaid, {}, {})
+    restored, _ = overlay_repair(previous, repaired, "elements", [zone_id], {}, {})
 
     assert restored["trust_boundaries"] == previous["trust_boundaries"]
     assert restored["covering_zone"] == zone_id
@@ -238,9 +236,14 @@ def test_a_refused_citation_that_the_repair_did_not_read_is_removed_with_a_recor
     written = {**good, "excerpt": "the web app runs on Cloud Run"}
     repaired = {**previous, "processes": [{**process, "citations": [written]}]}
 
-    restored = restore_code_records(
-        previous, repaired, shown_citations(issues), citation_faults(issues)
-    )
+    restored = overlay_repair(
+        previous,
+        repaired,
+        "whole",
+        [],
+        shown_citations(issues),
+        citation_faults(issues),
+    )[0]
 
     assert restored["processes"][0]["citations"] == [written, good]
     (dropped,) = restored["dropped_citations"]
@@ -264,6 +267,107 @@ def test_a_dropped_stub_record_goes_where_the_final_model_holds_it(held):
     group = "data_stores" if prefix == "store" else "processes"
     repaired = {**previous, group: [*previous[group], cited_element(element)]}
 
-    restored = restore_code_records(previous, repaired, {}, {})
+    restored = overlay_repair(previous, repaired, "whole", [], {}, {})[0]
 
     assert restored["dropped_stubs"] == []
+
+
+def _three_citations(excerpts: list[str]) -> tuple[dict, dict]:
+    """A one-call model whose web app quotes ``excerpts``, and the source."""
+    previous = valid_model().model_dump(mode="json")
+    label = previous["processes"][0]["citations"][0]["label"]
+    previous["processes"][0]["citations"] = [
+        {"excerpt": e, "label": label, "speaker": ""} for e in excerpts
+    ]
+    return previous, {label: SOURCE}
+
+
+def test_a_record_keeps_its_citation_after_an_earlier_citation_is_dropped():
+    """G1, the probe: [refused 0, refused 1, snapped 2]. The repair reads 0,
+    code drops 1, and the record of the snap moves to the final index of
+    its citation."""
+    previous, _ = _three_citations(["no such words", "other words", "the queue"])
+    snap = {
+        "element_id": "process:web-app",
+        "citation": 2,
+        "written": "the queu",
+        "similarity": 0.9,
+        "scan_complete": True,
+    }
+    previous["excerpt_repairs"] = [snap]
+    written = {**previous["processes"][0]["citations"][0], "excerpt": "the web app"}
+    repaired = {
+        **previous,
+        "excerpt_repairs": [],
+        "processes": [{**previous["processes"][0], "citations": [written]}],
+    }
+    refused = {
+        "process:web-app": [
+            {"citation": 0, "code": "unverifiable-excerpt"},
+            {"citation": 1, "code": "unverifiable-excerpt"},
+        ]
+    }
+
+    result, _ = overlay_repair(
+        previous,
+        repaired,
+        "elements",
+        ["process:web-app"],
+        {"process:web-app": 0},
+        refused,
+    )
+
+    assert [c["excerpt"] for c in result["processes"][0]["citations"]] == [
+        "the web app",
+        "the queue",
+    ]
+    assert result["excerpt_repairs"] == [{**snap, "citation": 1}]
+
+
+def test_one_dropped_citation_is_recorded_once_on_the_elements_scope():
+    """G2, the probe: the one overlay writes one record of each drop."""
+    previous, _ = _three_citations(["no such words", "the web app", "other words"])
+    written = {**previous["processes"][0]["citations"][0], "excerpt": "the web app"}
+    repaired = {
+        **previous,
+        "processes": [{**previous["processes"][0], "citations": [written]}],
+    }
+    refused = {
+        "process:web-app": [
+            {"citation": 0, "code": "unverifiable-excerpt"},
+            {"citation": 2, "code": "unverifiable-excerpt"},
+        ]
+    }
+
+    result, _ = overlay_repair(
+        previous,
+        repaired,
+        "elements",
+        ["process:web-app"],
+        {"process:web-app": 0},
+        refused,
+    )
+
+    assert [d["citation"] for d in result["dropped_citations"]] == [2]
+
+
+def test_a_named_element_whose_citation_the_repair_left_keeps_its_record():
+    """The keep half: the repair names the element and leaves its quote, so
+    the first-gate record of that quote stays."""
+    previous = valid_model().model_dump(mode="json")
+    record = {
+        "element_id": "process:web-app",
+        "citation": 0,
+        "written": "the web ap runs on Cloud Run",
+        "similarity": 0.9,
+        "scan_complete": True,
+    }
+    previous["excerpt_repairs"] = [record]
+    repaired = {**previous, "excerpt_repairs": []}
+    repaired["processes"] = [{**previous["processes"][0], "technology": "Go"}]
+
+    result, _ = overlay_repair(
+        previous, repaired, "elements", ["process:web-app"], {}, {}
+    )
+
+    assert result["excerpt_repairs"] == [record]

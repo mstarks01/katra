@@ -783,7 +783,7 @@ def emitted_element(element: Mapping[str, Any], shown: int) -> dict[str, Any]:
     model's answer, calls it: the repair node, the answer of ``extract``, and
     a test's scripted answer. A model's answer holds one quote, so an element
     with several citations shows one of them, and the repair node puts the
-    others back (:func:`~katra.validation.restore_unimplicated`). It raises
+    others back (:func:`~katra.validation.overlay_repair`). It raises
     ``ValueError`` for an element with no citation ``shown``.
     """
     citations = element.get(CITATIONS_FIELD)
@@ -1397,7 +1397,7 @@ class DroppedCitation(BaseModel):
     """A citation that the gate refused, that the repair pass did not read,
     and that code removed after the repair (#2804, ADR 0174). The repair
     reads one citation of an element, so it could not mend this one. Written
-    by :func:`~katra.validation.restore_code_records` alone and outside
+    by :func:`~katra.validation.overlay_repair` alone and outside
     :class:`EmittedSystemModel`.
     """
 

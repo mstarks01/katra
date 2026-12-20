@@ -26,8 +26,8 @@ from katra.validation import (
     CITATION_FIELDS,
     READING_ARROWS,
     READING_TYPE_CLASSES,
+    overlay_repair,
     parse_and_validate,
-    restore_unimplicated,
     validate,
 )
 from tests.factories import valid_model
@@ -962,8 +962,8 @@ class TestTheRungRepairsAnExcerpt:
         # a citation that the store no longer holds.
         repaired["data_stores"][0]["citations"][0]["excerpt"] = "orders are stored"
 
-        overlaid, _ = restore_unimplicated(
-            previous, repaired, ["store:orders-db"], {}, {}
+        overlaid, _ = overlay_repair(
+            previous, repaired, "elements", ["store:orders-db"], {}, {}
         )
 
         assert [entry["element_id"] for entry in overlaid["excerpt_repairs"]] == [

@@ -143,7 +143,7 @@ TOKEN_CAPS: dict[str, int] = {
     # the text of extraction rule 3's exception rather than a pointer to it;
     # and it does not claim "the same shape as extraction", which is false on
     # the compact route. It says which half of "change nothing the issues do
-    # not cite" the service enforces, because `restore_unimplicated` restores
+    # not cite" the service enforces, because `overlay_repair` restores
     # whole elements and never a field on an implicated one.
     "prompts/repair": 1200,
     # The assertion body alone. The predicate table beside it is rendered from

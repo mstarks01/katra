@@ -308,10 +308,9 @@ from katra.target_batches import (
 from katra.validation import (
     ValidationIssue,
     citation_faults,
+    overlay_repair,
     parse_and_validate,
     repair_scope,
-    restore_code_records,
-    restore_unimplicated,
     shown_citations,
 )
 
@@ -1684,22 +1683,21 @@ def validate_extraction(
     # as-is and takes the invalid edge, which from here is the rejection.
     if baseline is not None and model is not None:
         repair = ModelRepair(scope=baseline["scope"], implicated=baseline["implicated"])
-        overlaid = model.model_dump(mode="json")
+        # One overlay, on either scope: the elements the issues did not name,
+        # the citations the repair did not read, and what code wrote come back
+        # as the first gate held them.
+        overlaid, restored = overlay_repair(
+            baseline["model"],
+            model.model_dump(mode="json"),
+            repair.scope,
+            repair.implicated,
+            baseline["shown"],
+            baseline["refused"],
+        )
         if repair.scope == "elements":
-            overlaid, restored = restore_unimplicated(
-                baseline["model"],
-                overlaid,
-                repair.implicated,
-                baseline["shown"],
-                baseline["refused"],
-            )
             repair = repair.model_copy(update={"restored": restored})
-        # On both scopes, code's own records and the zone that code wrote come
-        # back as the first gate held them.
         model, issues = parse_and_validate(
-            restore_code_records(
-                baseline["model"], overlaid, baseline["shown"], baseline["refused"]
-            ),
+            overlaid,
             normalize_ids=True,
             sources=sources,
             diagrams=diagrams,
