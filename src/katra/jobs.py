@@ -92,6 +92,7 @@ from katra.job_controls import (
     control_answers,
 )
 from katra.links import MAX_HELD_LINKS
+from katra.merge import JoinRosterLimit
 from katra.owner_files import FileAdmission, OwnerFile
 from katra.prompt_bounds import PromptBounds
 from katra.provider import ProviderCallFailed
@@ -338,9 +339,13 @@ RESTART_ERRORS: dict[JobStatus, str] = {
 
 #: A kind of failure that names no place of a model call: ``deadline``, a run
 #: that the job deadline stopped, ``critic_unreconciled``, a critic whose
-#: one re-ask did not reconcile, and ``critic_batch_limit``, a framework that
-#: drafted more than its critic rules on in its most batches.
-RunFailureKind = Literal["deadline", "critic_unreconciled", "critic_batch_limit"]
+#: one re-ask did not reconcile, ``critic_batch_limit``, a framework that
+#: drafted more than its critic rules on in its most batches, and
+#: ``join_roster_limit``, sections that give more elements than one join
+#: reads (:class:`~katra.merge.JoinRosterLimit`).
+RunFailureKind = Literal[
+    "deadline", "critic_unreconciled", "critic_batch_limit", "join_roster_limit"
+]
 
 #: The kinds that name a framework and a graph node: the node of the re-ask
 #: of ``critic_unreconciled``, and the critic node of ``critic_batch_limit``.
@@ -421,6 +426,8 @@ def _failure_of_link(link: BaseException) -> JobFailure | None:
         return JobFailure(
             kind="critic_unreconciled", framework=link.framework, node=link.node
         )
+    if isinstance(link, JoinRosterLimit):
+        return JobFailure(kind="join_roster_limit")
     if isinstance(link, CriticBatchLimit):
         return JobFailure(
             kind="critic_batch_limit",

@@ -94,7 +94,6 @@ from katra.charges import (
 )
 from katra.compact import FULL_FORMAT
 from katra.connect_limit import connect_bounding_client_class, request_timeout
-from katra.diagram_model import extract_calls
 from katra.ladder import RUNG_KWARGS, Ladder, Rung, rungs_for, would_send
 
 # Imported before anything that could pull in ``litellm``: this module's import
@@ -145,6 +144,7 @@ from katra.sampling import (
     output_target,
     sampling_by_binding,
 )
+from katra.sections import extract_calls
 from katra.vendors import (
     RefusalShape,
     Vendor,

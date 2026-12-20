@@ -11,6 +11,8 @@
   the structure", for a job whose sources are diagrams
 - **Amends**: [ADR 0001](0001-sources-replace-description.md), which ADR 0121
   reads as "extraction alone writes elements"
+- **Amended by**: [ADR 0174](0174-a-large-text-job-is-extracted-in-sections-and-merged-by-code.md),
+  where a diagram beside a text Source takes this path too
 - **Relates to**: [ADR 0059](0059-the-critic-rules-each-draft-and-rejects-no-duplicate.md)
   and #2809, whose critic batches give the mechanism of the calls
 
@@ -36,11 +38,14 @@ the type, and not about the copy.
 
 **A job whose sources are diagrams takes this path.** Each Source that is
 not the answers Source must be a `diagram` that Mermaid's parser read.
-`katra.diagram_model.drawn_structures` decides that rule, and the admission
-and the `extract` callback both call it. A job
-with a text Source, a diagram that the parser refused, or a confirmed image
-reading keeps one `extract` call. A deployment on the `compact-v4` transport
-also keeps one call.
+A deployment on the `compact-v4` transport keeps one call.
+
+> **Amended by [ADR 0174](0174-a-large-text-job-is-extracted-in-sections-and-merged-by-code.md).** Each diagram that Mermaid's parser read takes this
+> path, also beside a text Source. `katra.sections.extract_plan` decides it,
+> and the admission and the `extract` callback both read the plan. The text
+> of the job goes to its own calls, and code merges the code-built model with
+> their models. A diagram that the parser refused, and a confirmed image
+> reading, each go to a text call as one section.
 
 **Code decides each fact that the structure states:**
 
@@ -125,9 +130,9 @@ call.
 - The effect on report quality is not measured. It needs paid runs on the
   three diagram sets.
 
-**Open:** ADR 0001's rule that Sources carry equal weight is not decided for
-a job with a diagram and a text Source. #2804 step (b) merges a code-built
-diagram model with a model's reading of the text, and rules on it there.
+ADR 0174 decides ADR 0001's rule for a job with a diagram and a text
+Source: the code-built model is one more part of the merge, with no
+precedence.
 
 ## Considered options
 
@@ -136,5 +141,6 @@ diagram model with a model's reading of the text, and rules on it there.
   wrong shape.
 - **One `extract` call with the structure as a closed roster.** Rejected: the
   output still grows with the diagram.
-- **A typed failure above 32 parts** (#2804 ruling 6). It applies only to a
-  job with a diagram and a text Source, which keeps one `extract` call.
+- **A typed failure above 32 parts** (#2804 ruling 6). Dropped by the
+  rulings of step (b): on the `full` transport a diagram never reaches a text
+  call.

@@ -367,3 +367,23 @@ def test_a_web_process_reaching_a_person_proves_none():
             flow.source, flow.destination = flow.destination, flow.source
 
     assert "browser-frontend" not in _written(model)
+
+
+def test_a_statement_quotes_the_first_quote_of_its_proving_element():
+    """An element with several citations proves a row with its first quote:
+    any one of them cites a Source that states the element (ADR 0174)."""
+    model = _model(**{LOGIN: "HTTPS"})
+    flow = model.get(LOGIN)
+    first = flow.citations[0]
+    flow.citations = [
+        first.model_copy(update={"excerpt": ""}),
+        first,
+        first.model_copy(update={"excerpt": "the web app runs on Cloud Run"}),
+    ]
+
+    statement = _written(model)["tls-use"]
+
+    assert (statement.source_excerpt, statement.source_label) == (
+        first.excerpt,
+        first.label,
+    )

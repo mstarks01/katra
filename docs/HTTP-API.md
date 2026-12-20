@@ -186,7 +186,7 @@ flowchart LR
   `failure` holds the kind and no text of the provider or the model. The `kind` is one of `network`, `timeout`, `invalid_request`,
   `authentication`, `quota_exhausted`, `throttled`, `unavailable`, `unknown`,
   `truncated`, `content_filter`, `empty_answer`, `invalid_answer`, `deadline`,
-  `critic_unreconciled` and `critic_batch_limit`. For a failed model call or answer, the `place`
+  `critic_unreconciled`, `critic_batch_limit` and `join_roster_limit`. For a failed model call or answer, the `place`
   names the `binding`, the `vendor`, the `model`, the endpoint `host` and,
   where the call has one, the graph `node`. A failed answer always names its
   `node`. A `deadline` failure has no `place`. A
@@ -194,7 +194,8 @@ flowchart LR
   the graph `node` of the re-ask, for example `recritic_stride`. A
   `critic_batch_limit` failure has no `place`, and names the `framework`, the
   graph `node` of the critic, for example `critic_stride`, and the
-  `draft_count`. A job that
+  `draft_count`. A `join_roster_limit` failure has no `place`: the sections of
+  a long text named more elements than one join call reads. A job that
   is `running` when the service stops also fails, at the next startup, with
   the message "the service restarted during the analysis; submit the job
   again". The service never runs it again on its own, because that is a

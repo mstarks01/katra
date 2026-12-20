@@ -275,6 +275,7 @@ _RUN_FAILURES: dict[RunFailureKind, JobFailure] = {
         node="critic_stride",
         draft_count=201,
     ),
+    "join_roster_limit": JobFailure(kind="join_roster_limit"),
 }
 
 #: Each kind of failure that names a place: a failed call or a failed answer.

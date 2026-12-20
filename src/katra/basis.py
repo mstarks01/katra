@@ -309,17 +309,23 @@ def content_tokens(value: str) -> tuple[str, ...]:
 Measurability = Literal["measurable", "uncited", "tokenless"]
 
 
-def cited_label(element: Element, sources: Mapping[str, str]) -> str:
-    """The label of the first citation of ``element`` whose Source the job
-    carries with text, or ``""``: the Source that the checks of this module
-    read a value of the element against."""
-    return next(
-        (
+def cited_labels(element: Element, sources: Mapping[str, str]) -> tuple[str, ...]:
+    """The label of each Source that a citation of ``element`` names and that
+    the job carries with text, once each, in the order of the citations: the
+    Sources that the checks of this module read a value of the element
+    against.
+
+    **The one rule for several citations here.** A value is echoed where one
+    of these Sources holds one of its tokens: an element that a merge of
+    sections built cites each section that states it (ADR 0174), and any one
+    of them may be the Source of a value. A flag names the first.
+    """
+    return tuple(
+        dict.fromkeys(
             citation.label
             for citation in element.citations
             if sources.get(citation.label)
-        ),
-        "",
+        )
     )
 
 
@@ -336,8 +342,11 @@ class StatedControl(NamedTuple):
     element_id: str
     attribute: str
     value: str
+    #: The first of ``source_labels``, which a flag names.
     source_label: str
     tokens: tuple[str, ...]
+    #: Each Source that the value is searched in (:func:`cited_labels`).
+    source_labels: tuple[str, ...] = ()
 
 
 class Coverage(BaseModel):
@@ -421,8 +430,8 @@ def control_measurability(
       script :data:`_TOKEN` does not read, since the token rule is ASCII.
     """
     for element in model.elements():
-        label = cited_label(element, sources)
-        cited = bool(label)
+        labels = cited_labels(element, sources)
+        cited = bool(labels)
         for attribute in IN_SCOPE:
             if attribute not in type(element).model_fields:
                 continue
@@ -435,8 +444,9 @@ def control_measurability(
                 element_id=element.id,
                 attribute=attribute,
                 value=value[:CONTROL_VALUE_MAX_CHARS],
-                source_label=label,
+                source_label=labels[0] if labels else "",
                 tokens=tokens,
+                source_labels=labels,
             )
             if not cited:
                 yield control, "uncited"
@@ -463,7 +473,7 @@ def read_controls(
         counts[measurability] += 1
         if measurability != "measurable":
             continue
-        echoes_none = scan.echoes_none(control.tokens, control.source_label)
+        echoes_none = scan.echoes_none_in(control.tokens, control.source_labels)
         if echoes_none is None:
             exhausted += 1
         elif echoes_none:
@@ -606,8 +616,8 @@ def read_attributes(
     flags: list[UnbasedAttribute] = []
     read = 0
     for element in model.elements():
-        label = cited_label(element, sources)
-        if not label:
+        labels = cited_labels(element, sources)
+        if not labels:
             continue
         for attribute in get_args(StatedAttribute):
             value = getattr(element, attribute, None)
@@ -622,7 +632,7 @@ def read_attributes(
                     word for token in tokens for word in (token, *table.get(token, ()))
                 )
             )
-            echoes_none = scan.echoes_none(words, label)
+            echoes_none = scan.echoes_none_in(words, labels)
             if echoes_none is None:
                 continue
             read += 1
@@ -632,7 +642,7 @@ def read_attributes(
                         element_id=element.id,
                         attribute=attribute,
                         value=value,
-                        source_label=label,
+                        source_label=labels[0],
                         tokens=words,
                     )
                 )
@@ -671,6 +681,20 @@ class _Scan:
         self._present: dict[tuple[str, str], bool] = {}
         self._work = 0
         self._stopped = False
+
+    def echoes_none_in(
+        self, tokens: Sequence[str], labels: Sequence[str]
+    ) -> bool | None:
+        """Whether each Source that ``labels`` names carries none of
+        ``tokens``: ``False`` where one of them echoes a token, and ``None``
+        where none echoes one and the budget left one of them undecided."""
+        undecided = False
+        for label in labels:
+            echoes_none = self.echoes_none(tokens, label)
+            if echoes_none is False:
+                return False
+            undecided = undecided or echoes_none is None
+        return None if undecided else True
 
     def echoes_none(self, tokens: Sequence[str], label: str) -> bool | None:
         """Whether the source ``label`` names carries none of ``tokens``.

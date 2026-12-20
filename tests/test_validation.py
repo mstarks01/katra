@@ -926,6 +926,7 @@ class TestTheRungRepairsAnExcerpt:
         model.excerpt_repairs = [
             ExcerptRepair(
                 element_id="process:ghost",
+                citation=0,
                 written="a quote",
                 similarity=0.95,
                 scan_complete=True,
@@ -956,7 +957,7 @@ class TestTheRungRepairsAnExcerpt:
         previous = {**valid_model().model_dump(mode="json"), "excerpt_repairs": records}
         repaired = valid_model().model_dump(mode="json")
 
-        overlaid, _ = restore_unimplicated(previous, repaired, ["store:orders-db"])
+        overlaid, _ = restore_unimplicated(previous, repaired, ["store:orders-db"], {})
 
         assert [entry["element_id"] for entry in overlaid["excerpt_repairs"]] == [
             "process:web-app"

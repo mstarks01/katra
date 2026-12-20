@@ -15,6 +15,7 @@ from pydantic import ValidationError
 
 from evals.harness.bundle import UnreadableReport, read_report, stored_model
 from katra import graph
+from katra.compact import FULL_FORMAT, parse_extraction
 from katra.provider import sent_schema
 from katra.system_model import (
     CITATIONS_FIELD,
@@ -29,7 +30,7 @@ from katra.system_model import (
     emitted_element,
     emitted_model,
 )
-from katra.validation import parse_and_validate, refused_text_issues
+from katra.validation import parse_and_validate, refused_text_issues, repair_excerpts
 from tests.factories import valid_model
 
 ANSWERED = {
@@ -77,22 +78,25 @@ def test_an_element_of_the_domain_refuses_the_quote_fields_of_an_answer():
         Process.model_validate(ANSWERED)
 
 
-@pytest.mark.parametrize("count", [0, 2])
-def test_an_element_holds_exactly_one_citation(count):
+def test_an_element_holds_one_citation_at_least():
     quoteless = {
         key: value for key, value in ANSWERED.items() if key not in QUOTE_FIELDS
     }
 
     with pytest.raises(ValidationError):
-        Process.model_validate(
-            cited_element(quoteless | {CITATIONS_FIELD: [{}] * count})
+        Process.model_validate(cited_element(quoteless | {CITATIONS_FIELD: []}))
+    held = Process.model_validate(
+        cited_element(
+            quoteless | {CITATIONS_FIELD: [{"excerpt": "a"}, {"excerpt": "b"}]}
         )
+    )
+    assert [citation.excerpt for citation in held.citations] == ["a", "b"]
 
 
 def test_an_element_reads_back_in_the_shape_a_model_writes():
     process = Process.model_validate(cited_element(ANSWERED))
 
-    answer = emitted_element(process.model_dump(mode="json"))
+    answer = emitted_element(process.model_dump(mode="json"), 0)
 
     assert {field: answer[field] for field in QUOTE_FIELDS} == {
         field: ANSWERED[field] for field in QUOTE_FIELDS
@@ -101,11 +105,20 @@ def test_an_element_reads_back_in_the_shape_a_model_writes():
     assert Process.model_validate(cited_element(answer)) == process
 
 
-def test_an_element_with_no_one_citation_has_no_shape_of_an_answer():
+def test_an_element_shows_one_of_its_citations_in_the_shape_of_an_answer():
+    """A model's answer holds one quote, so an element with several shows the
+    one that the caller names, and an element shows no citation it lacks."""
     dumped = Process.model_validate(cited_element(ANSWERED)).model_dump(mode="json")
+    two = dumped | {
+        CITATIONS_FIELD: [
+            *dumped[CITATIONS_FIELD],
+            {**dumped[CITATIONS_FIELD][0], "excerpt": "b"},
+        ]
+    }
 
-    with pytest.raises(ValueError, match="holds one citation"):
-        emitted_element(dumped | {CITATIONS_FIELD: []})
+    assert emitted_element(two, 1)["source_excerpt"] == "b"
+    with pytest.raises(ValueError, match="shows citation 0"):
+        emitted_element(dumped | {CITATIONS_FIELD: []}, 0)
 
 
 def test_a_dumped_model_reads_back_as_the_answer_it_came_from():
@@ -195,10 +208,45 @@ def test_a_stored_element_that_states_its_quote_twice_is_unreadable(read, tmp_pa
     :class:`~evals.harness.bundle.UnreadableReport`, never a traceback."""
     model = valid_model().model_dump(mode="json")
     element = model["processes"][0]
-    element |= emitted_element(element) | {CITATIONS_FIELD: element[CITATIONS_FIELD]}
+    element |= emitted_element(element, 0) | {CITATIONS_FIELD: element[CITATIONS_FIELD]}
     data = {"system_model": model} if read is read_report else model
     path = tmp_path / "stored.json"
     path.write_text(json.dumps(data), encoding="utf-8")
 
     with pytest.raises(UnreadableReport, match=f"{path}: element .*never both"):
         read(path)
+
+
+def test_the_extraction_gate_refuses_an_answer_that_holds_citations():
+    """The production path of a model's answer, ``parse_extraction``, refuses
+    an answer in the domain shape: the schema that a model fills holds the
+    three quote fields and no ``citations``."""
+    domain = valid_model().model_dump(mode="json")
+
+    model, issues = parse_extraction(
+        domain, FULL_FORMAT, sources={}, diagrams={}, archived=False
+    )
+
+    assert model is None
+    assert [issue.code for issue in issues] == ["schema"]
+    assert "'citations'" in issues[0].message
+
+
+def test_an_excerpt_repair_names_the_citation_it_repaired():
+    source = "The web app runs on Cloud Run, and orders are stored in Postgres."
+    model = valid_model("Doc")
+    process = model.processes[0]
+    process.citations = [
+        process.citations[0],
+        Citation(excerpt="orders are stored in Postgress", label="Doc"),
+    ]
+
+    repaired = repair_excerpts(model, {"Doc": source})
+
+    (record,) = repaired.excerpt_repairs
+    assert (record.element_id, record.citation) == ("process:web-app", 1)
+    assert (
+        repaired.processes[0]
+        .citations[1]
+        .excerpt.startswith("orders are stored in Postgres")
+    )

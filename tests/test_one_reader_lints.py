@@ -4471,6 +4471,10 @@ ONE_READERS: dict[str, _OneReader] = {
                 "it renders sources to check the fence around them, and it"
                 " drives no graph and shows no job to a model"
             ),
+            ("src/katra/sections.py", "plan_state"): (
+                "it renders the parts of the job's sources that each call of"
+                " extract reads, and seed_state is its one caller"
+            ),
         },
         "",
     ),

@@ -112,6 +112,7 @@ critic seams here.
 
 from __future__ import annotations
 
+import asyncio
 import functools
 import json
 import logging
@@ -129,7 +130,7 @@ from google.adk.workflow import START, FunctionNode, JoinNode, Workflow
 from google.genai import types
 from pydantic import BaseModel, TypeAdapter, ValidationError
 
-from katra import diagram_model
+from katra import diagram_model, merge, sections
 from katra.assertions import (
     ANSWER_ISSUES,
     AssertionCatalog,
@@ -184,7 +185,7 @@ from katra.compact import (
     FULL_FORMAT,
     CompactSystemModel,
     ExtractionFormat,
-    parse_extraction,
+    gate_extraction,
 )
 from katra.coverage import lane_scope
 from katra.critic import CriticNotReconciled
@@ -202,7 +203,7 @@ from katra.critic_round import (
     recritic_instruction,
     recritic_requests,
 )
-from katra.diagrams import DiagramReading
+from katra.diagrams import DiagramReading, DiagramStructure
 from katra.domains import select_domain_packs
 from katra.errors import error_place
 from katra.evidence import (
@@ -256,7 +257,9 @@ from katra.prompts import (
     compose_assert_prompt,
     compose_capabilities_prompt,
     compose_extract_diagram_prompt,
+    compose_extract_join_prompt,
     compose_extract_prompt,
+    compose_extract_section_prompt,
     compose_repair_prompt,
     lane_closing,
     render_capabilities,
@@ -284,11 +287,14 @@ from katra.skills import (
 )
 from katra.sources import render_fenced, text_digest
 from katra.system_model import (
+    LIVE_CONTEXT,
     BoundaryCrossing,
     EmittedSystemModel,
     SourceField,
     SystemModel,
+    cited_model,
     emitted_model,
+    normalize_element_ids,
 )
 from katra.tag_classification import with_tag_classification
 from katra.target_batches import (
@@ -301,6 +307,7 @@ from katra.validation import (
     parse_and_validate,
     repair_scope,
     restore_unimplicated,
+    shown_citations,
 )
 
 if TYPE_CHECKING:
@@ -876,6 +883,16 @@ STATE_UNBASED_CONTROLS = "unbased_controls"
 STATE_UNBASED_ATTRIBUTES = "unbased_attributes"
 
 STATE_EXTRACTED_MODEL = "extracted_model"
+#: The plan of the calls of ``extract`` for a job that does not take one call
+#: (:func:`~katra.sections.extract_plan`), written by
+#: :func:`~katra.execution.seed_state`: the labels of the diagrams that code
+#: models, and what each text call reads. ``None`` for a job of one call.
+STATE_EXTRACT_PLAN = "extract_plan"
+#: The model that code merged from the calls of ``extract`` on a job of
+#: several units (:mod:`katra.merge`), with each element's citations. The
+#: emission of the node holds the first citation of each element, because
+#: the schema of a model's answer holds one, so the first gate reads this key.
+STATE_MERGED_MODEL = "merged_model"
 # What ``extract`` emitted, kept apart from the key it arrived in. ``repair``
 # writes its own emission over :data:`STATE_EXTRACTED_MODEL`, so after a
 # repair nothing else holds the first pass, and a driver that archives a run
@@ -1037,6 +1054,8 @@ SHARED_STRUCTURED_KEYS: frozenset[str] = frozenset(
         STATE_DIAGRAM_READINGS,
         STATE_EXTRACTED_MODEL,
         STATE_FIRST_PASS,
+        STATE_EXTRACT_PLAN,
+        STATE_MERGED_MODEL,
         STATE_ASSERTION_PROPOSAL,
         STATE_CAPABILITY_READING,
         STATE_ASSERTION_CATALOG,
@@ -1625,16 +1644,21 @@ def validate_extraction(
     state = keys.state(ctx)
     sources = seeded_source_texts(source_texts)
     baseline = state.get(STATE_REPAIR_BASELINE)
+    # The model that code merged from the calls of ``extract``, which the
+    # first gate reads in place of the emission; ``repair`` answers itself.
+    merged = state.get(STATE_MERGED_MODEL) if baseline is None else None
     if baseline is None:
         # The first gate, on every route out of it: what arrived is kept
         # before ``repair`` can write over the key it arrived in.
-        state.put(STATE_FIRST_PASS, extracted_model)
+        state.put(STATE_FIRST_PASS, extracted_model if merged is None else merged)
     diagrams = diagram_readings(state.get(STATE_DIAGRAM_READINGS))
-    model, issues = parse_extraction(
+    model, issues = gate_extraction(
         extracted_model,
+        merged,
         extraction_format,
         sources=sources,
         diagrams=diagrams,
+        archived=False,
     )
     if model is None and extraction_format != FULL_FORMAT:
         # The emission was not a compact model at all, so there is nothing for
@@ -1657,7 +1681,10 @@ def validate_extraction(
         repair = ModelRepair(scope=baseline["scope"], implicated=baseline["implicated"])
         if repair.scope == "elements":
             overlaid, restored = restore_unimplicated(
-                baseline["model"], model.model_dump(mode="json"), repair.implicated
+                baseline["model"],
+                model.model_dump(mode="json"),
+                repair.implicated,
+                baseline["shown"],
             )
             repair = repair.model_copy(update={"restored": restored})
             model, issues = parse_and_validate(
@@ -1674,20 +1701,33 @@ def validate_extraction(
         # model is shown without ``excerpt_repairs``, which the repair schema
         # does not carry: the gate's own record, kept on the baseline for the
         # overlay.
-        shown = (
+        # An element with several citations shows the one that an issue
+        # names, and the overlay puts the others back.
+        quoted = shown_citations(issues)
+        view = (
             parked
             if model is None
-            else _without_excerpt_repairs(parked) | emitted_model(parked)
+            else _without_excerpt_repairs(parked) | emitted_model(parked, quoted)
         )
-        state.prompt(STATE_PREVIOUS_MODEL, render_fenced(shown))
+        state.prompt(STATE_PREVIOUS_MODEL, render_fenced(view))
         state.prompt(
             STATE_VALIDATION_ISSUES,
-            render_fenced([issue.model_dump(mode="json") for issue in issues]),
+            render_fenced(
+                [
+                    issue.model_dump(mode="json", exclude={"citation"})
+                    for issue in issues
+                ]
+            ),
         )
         scope, implicated = repair_scope(issues, parked)
         state.put(
             STATE_REPAIR_BASELINE,
-            {"model": parked, "scope": scope, "implicated": implicated},
+            {
+                "model": parked,
+                "scope": scope,
+                "implicated": implicated,
+                "shown": quoted,
+            },
         )
         # The scope decides what ``repair`` emits: the listed elements, or the
         # whole model. Fenced, because the IDs are built from caller words.
@@ -1761,10 +1801,19 @@ def render_crossings(crossings: Sequence[BoundaryCrossing]) -> str:
     return render_fenced([crossing.model_dump(mode="json") for crossing in crossings])
 
 
+#: The lists of a System Model that code writes about the extraction, and
+#: that no model reads: the gate's excerpt repairs, and the stubs that the
+#: merge of a job in sections dropped.
+ExtractionRecord = Literal["excerpt_repairs", "dropped_stubs"]
+_EXTRACTION_RECORDS: frozenset[ExtractionRecord] = frozenset(get_args(ExtractionRecord))
+
+
 def _without_excerpt_repairs(valid_model: dict) -> dict:
-    """``valid_model`` without ``excerpt_repairs``, the extraction gate's own record."""
+    """``valid_model`` without the records of :data:`_EXTRACTION_RECORDS`."""
     return {
-        key: value for key, value in valid_model.items() if key != "excerpt_repairs"
+        key: value
+        for key, value in valid_model.items()
+        if key not in _EXTRACTION_RECORDS
     }
 
 
@@ -1792,7 +1841,8 @@ def _without_source_fields(valid_model: dict) -> dict:
     because it *is* verbatim submitter text.
 
     ``excerpt_repairs`` goes too, for the first reason: it holds what an
-    extraction wrote before the gate put the source's span in its place.
+    extraction wrote before the gate put the source's span in its place. So
+    does ``dropped_stubs``, which names what no element of the model is.
 
     The drawback: the bytes an agent saw are no longer the bytes the report
     carries.
@@ -3114,8 +3164,9 @@ def _extract_node(
     the prompt that describes it — and both are read off ``extraction_format``
     here, so a run cannot be asked for one shape and told about another.
 
-    On the ``full`` transport the node also answers a job whose sources are
-    diagrams in batches (:func:`diagram_callback`, ADR 0173).
+    On the ``full`` transport the node also answers, in several calls, a job
+    whose sources are diagrams (ADR 0173) and a job whose text does not fit
+    one call (ADR 0174): :func:`extract_callback`.
     """
     batched = diagram_model.extracts_in_batches(extraction_format)
     return _llm_node(
@@ -3127,79 +3178,237 @@ def _extract_node(
         resolve_model=resolve_model,
         resolve_sampling=resolve_sampling,
         answer=(
-            diagram_callback(compose_extract_diagram_prompt(prompt_loader))
+            extract_callback(
+                compose_extract_diagram_prompt(prompt_loader),
+                compose_extract_section_prompt(prompt_loader),
+                compose_extract_join_prompt(prompt_loader),
+            )
             if batched
             else None
         ),
     )
 
 
-def diagram_callback(template: str) -> Callable[..., Any]:
-    """The model callback of ``extract``: one call for each batch of parts of
-    a job whose sources are diagrams (ADR 0173), and no answer for any other
-    job, which ADK then sends to the model as one call.
+#: The placeholder of ``prompts/extract-join.md`` that holds the roster, the
+#: stubs and the conflicts of the join call. The call renders its own.
+JOIN_KEY = "join_input"
 
-    Code builds the System Model from the parsed structure and the rows of
-    the batches (:func:`~katra.diagram_model.build_model`), and the node
-    answers it as one emission, metered as every call. Each call takes a place
-    of its job (:func:`~katra.batch_calls.job_places`). A call whose answer
-    holds no text makes the node answer with no text
-    (:func:`~katra.batch_calls.silent_answer`), so the job fails as a job
-    whose one call wrote nothing does. A batch whose rows do not answer each
-    of its parts once fails the job too.
+
+def extract_callback(
+    diagram_template: str, section_template: str, join_template: str
+) -> Callable[..., Any]:
+    """The model callback of ``extract`` on the ``full`` transport.
+
+    A job of one call (:func:`~katra.sections.extract_plan` gives ``None``)
+    gets no answer here, and ADK sends its one call. Each other job takes
+    the calls of its plan, each in a place of its job
+    (:func:`~katra.batch_calls.job_places`):
+
+    * one call for each batch of the parts of the diagrams that code models
+      (ADR 0173), which build their model
+      (:func:`~katra.diagram_model.build_model`);
+    * one call for the text of the job, or one for each section of it
+      (ADR 0174);
+    * one join call, where the merge reads two models or more and has a
+      decision to make (:mod:`katra.merge`).
+
+    The node answers one emission, metered as every call. A job of diagrams
+    alone answers the model that code built. Each other job writes the merged
+    model to :data:`STATE_MERGED_MODEL`, and answers its elements with their
+    first citations. A call whose answer holds no text makes the node answer
+    with no text (:func:`~katra.batch_calls.silent_answer`), and an answer
+    that gives no model fails the job, as each fails the job whose one call
+    wrote nothing.
     """
-    remember = remember_stable_prefix(stable_prefix(template))
+    remember = remember_stable_prefix(stable_prefix(diagram_template))
 
     async def callback(callback_context: Any, llm_request: Any) -> LlmResponse | None:
         state = callback_context.state
-        texts = seeded_source_texts(state.get(STATE_SOURCE_TEXTS))
-        structures = diagram_model.drawn_structures(
-            texts, diagram_readings(state.get(STATE_DIAGRAM_READINGS))
-        )
-        if structures is None:
+        plan = state.get(STATE_EXTRACT_PLAN)
+        if plan is None:
             return None
-        parts = diagram_model.drawn_parts(structures)
-        cut = diagram_model.batches(parts)
-        if len(cut) > diagram_model.MAX_DIAGRAM_BATCHES:
-            raise ValueError(
-                f"the diagrams of the job give {len(parts)} parts, which need"
-                f" {len(cut)} calls; the admission allows at most"
-                f" {diagram_model.MAX_DIAGRAM_BATCHES}"
-            )
+        texts = seeded_source_texts(state.get(STATE_SOURCE_TEXTS))
+        readings = diagram_readings(state.get(STATE_DIAGRAM_READINGS))
+        structures = {
+            label: reading
+            for label in plan["drawn"]
+            if isinstance(reading := readings.get(label), DiagramStructure)
+        }
         remember(callback_context, llm_request)
-        requests = [
-            BatchRequest(
-                {diagram_model.ROWS_KEY: rows}, {"batch": number, "of": len(cut)}
-            )
-            for number, rows in enumerate(diagram_model.batch_rows(parts), start=1)
-        ]
-        answers, responses = await batch_answers(
-            callback_context,
-            llm_request,
-            template,
-            requests,
-            answer_reader(diagram_model.DiagramRows),
-            job_places(callback_context),
-            schema=diagram_model.DiagramRows,
+        places = job_places(callback_context)
+        diagrams, answered = await asyncio.gather(
+            _diagram_answers(
+                callback_context,
+                llm_request,
+                diagram_template,
+                structures,
+                plan.get("drawn_input"),
+                places,
+            ),
+            _section_answers(
+                callback_context, llm_request, section_template, plan["texts"], places
+            ),
         )
+        responses = [*diagrams[1], *answered[1]]
         if (silent := silent_answer(responses)) is not None:
             return silent
-        rows: dict[str, Any] = {}
+        units = []
         try:
-            for batch, (answer,) in zip(cut, answers, strict=True):
-                read = diagram_model.DiagramRows.model_validate(answer)
-                rows |= diagram_model.checked_rows(batch, read)
-            model = diagram_model.build_model(structures, texts, rows)
-        except diagram_model.DiagramAnswerError as exc:
+            if structures:
+                model = diagram_model.build_model(structures, texts, diagrams[0])
+                units.append(merge.Unit(model))
+            units += [
+                merge.Unit(_section_model(answer, unit["label"], texts), unit["label"])
+                for unit, (answer,) in zip(plan["texts"], answered[0], strict=True)
+            ]
+            if len(units) == 1 and not plan["texts"]:
+                emitted = json.dumps(
+                    emitted_model(units[0].model.model_dump(mode="json"))
+                )
+                return answer_of(emitted, responses)
+            assembly = merge.assemble(units, readings)
+            answer = None
+            if assembly.needs_join():
+                answer, joined = await _join_answer(
+                    callback_context, llm_request, join_template, assembly, places
+                )
+                responses.append(joined)
+                if (silent := silent_answer(responses)) is not None:
+                    return silent
+            merged = assembly.model(answer)
+        except (
+            diagram_model.DiagramAnswerError,
+            merge.StubError,
+            merge.JoinAnswerError,
+            ValidationError,
+        ) as exc:
             raise SilentNodeError(
-                f"the rows of the batches do not give a model: {exc}. Run the"
+                f"the answers of the calls do not give a model: {exc}. Run the"
                 " job again, or use another model for this node's tier.",
                 EXTRACT_NODE,
             ) from exc
-        emitted = json.dumps(emitted_model(model.model_dump(mode="json")))
-        return answer_of(emitted, responses)
+        dumped = merged.model_dump(mode="json")
+        state[STATE_MERGED_MODEL] = dumped
+        return answer_of(json.dumps(emitted_model(dumped)), responses)
 
     return callback
+
+
+async def _diagram_answers(
+    context: Any,
+    llm_request: Any,
+    template: str,
+    structures: Mapping[str, DiagramStructure],
+    drawn_input: str | None,
+    places: asyncio.Semaphore,
+) -> tuple[dict[str, Any], list[LlmResponse]]:
+    """The checked rows of each part of ``structures``, and each response:
+    one call for each batch of parts. ``drawn_input`` is the diagrams as each
+    call reads them in place of the job's sources, or ``None`` where the
+    job's sources are the diagrams alone."""
+    if not structures:
+        return {}, []
+    parts = diagram_model.drawn_parts(structures)
+    cut = diagram_model.batches(parts)
+    if len(cut) > diagram_model.MAX_DIAGRAM_BATCHES:
+        raise ValueError(
+            f"the diagrams of the job give {len(parts)} parts, which need"
+            f" {len(cut)} calls; the admission allows at most"
+            f" {diagram_model.MAX_DIAGRAM_BATCHES}"
+        )
+    shared = {} if drawn_input is None else {STATE_INPUT_TEXT: drawn_input}
+    requests = [
+        BatchRequest(
+            {**shared, diagram_model.ROWS_KEY: rows}, {"batch": number, "of": len(cut)}
+        )
+        for number, rows in enumerate(diagram_model.batch_rows(parts), start=1)
+    ]
+    answers, responses = await batch_answers(
+        context,
+        llm_request,
+        template,
+        requests,
+        answer_reader(diagram_model.DiagramRows),
+        places,
+        schema=diagram_model.DiagramRows,
+    )
+    if silent_answer(responses) is not None:
+        return {}, responses
+    rows: dict[str, Any] = {}
+    try:
+        for batch, (answer,) in zip(cut, answers, strict=True):
+            read = diagram_model.DiagramRows.model_validate(answer)
+            rows |= diagram_model.checked_rows(batch, read)
+    except diagram_model.DiagramAnswerError as exc:
+        raise SilentNodeError(
+            f"the rows of the batches do not give a model: {exc}. Run the"
+            " job again, or use another model for this node's tier.",
+            EXTRACT_NODE,
+        ) from exc
+    return rows, responses
+
+
+async def _section_answers(
+    context: Any,
+    llm_request: Any,
+    template: str,
+    units: Sequence[Mapping[str, Any]],
+    places: asyncio.Semaphore,
+) -> tuple[list[list[Any]], list[LlmResponse]]:
+    """The answer of each text call of the plan, and each response."""
+    if not units:
+        return [], []
+    requests = [
+        BatchRequest(
+            {STATE_INPUT_TEXT: unit["input"]}, {"section": n, "of": len(units)}
+        )
+        for n, unit in enumerate(units, start=1)
+    ]
+    return await batch_answers(
+        context,
+        llm_request,
+        template,
+        requests,
+        answer_reader(EmittedSystemModel),
+        places,
+    )
+
+
+def _section_model(
+    answer: Mapping[str, Any], label: str | None, texts: Mapping[str, str]
+) -> SystemModel:
+    """The model of one text call's ``answer``, with its IDs derived.
+
+    Code writes ``label`` on each quote of a section of one Source. A call
+    that read several Sources (``label`` is ``None``) writes its own labels.
+    The answer fills the schema of a model's answer, so it reads through
+    :func:`~katra.system_model.cited_model` as one.
+    """
+    model = SystemModel.model_validate(
+        cited_model(answer, answer=True, label=label), context=LIVE_CONTEXT
+    )
+    return normalize_element_ids(model, texts)
+
+
+async def _join_answer(
+    context: Any,
+    llm_request: Any,
+    template: str,
+    assembly: merge.Assembly,
+    places: asyncio.Semaphore,
+) -> tuple[dict[str, Any] | None, LlmResponse]:
+    """The join's answer, and its response: one call."""
+    schema = assembly.join_schema()
+    answers, (response,) = await batch_answers(
+        context,
+        llm_request,
+        template,
+        [BatchRequest({JOIN_KEY: assembly.join_input()}, {"join": 1})],
+        answer_reader(schema),
+        places,
+        schema=schema,
+    )
+    return (answers[0][0] if answers[0] else None), response
 
 
 def park_catalog(ctx, keys: GraphKeys, valid_model: dict) -> dict[str, Any]:
@@ -4043,7 +4252,7 @@ def batched_nodes(extracts_in_batches: bool) -> dict[str, BatchedNode]:
         {
             EXTRACT_NODE: BatchedNode(
                 diagram_model.DIAGRAM_BATCH_PARTS,
-                diagram_model.extract_calls(FULL_FORMAT),
+                sections.extract_calls(FULL_FORMAT),
             )
         }
         if extracts_in_batches
@@ -4056,7 +4265,7 @@ def _prompt_bounds(
     sizes: Mapping[str, InstructionSize],
     binding: NodeBinding,
     tier_nodes: Mapping[str, str],
-    batch_instructions: Mapping[str, str],
+    batch_instructions: Mapping[str, Mapping[str, str]],
 ) -> PromptBounds:
     """Each LLM node's binding, instruction bytes and input limit, by node.
 
@@ -4075,7 +4284,13 @@ def _prompt_bounds(
         nodes[name] = NodePrompt(
             binding=binding.binding_of(tier_node),
             instruction_bytes=size.bytes,
-            batch_instruction_bytes=len(batch_instructions.get(name, "").encode()),
+            batch_instruction_bytes=max(
+                (
+                    len(text.encode())
+                    for text in batch_instructions.get(name, {}).values()
+                ),
+                default=0,
+            ),
             input_limit=None if limit is None else limit - output,
             calls=batched[name].calls if name in batched else 1,
         )
@@ -4086,21 +4301,28 @@ def batch_instructions(
     prompt_loader: MarkdownLoader,
     extraction_format: ExtractionFormat | None,
     llm_nodes: Sequence[LlmAgent],
-) -> dict[str, str]:
-    """The batch instruction of each node that has one beside its own, by node
-    name: ``extract`` on the ``full`` transport, which answers a diagram job
-    in batches (ADR 0173). The digest hashes it, and the admission counts the
-    longer of the two instructions."""
+) -> dict[str, dict[str, str]]:
+    """The batch instructions of each node that has some beside its own, by
+    node name and then by the call: ``extract`` on the ``full`` transport,
+    whose diagram batches (ADR 0173), sections and join (ADR 0174) each send
+    their own. The digest hashes each, and the admission counts the longest
+    instruction of the node for each of its calls."""
     if not diagram_model.extracts_in_batches(extraction_format) or (
         EXTRACT_NODE not in {node.name for node in llm_nodes}
     ):
         return {}
-    return {EXTRACT_NODE: compose_extract_diagram_prompt(prompt_loader)}
+    return {
+        EXTRACT_NODE: {
+            "diagram": compose_extract_diagram_prompt(prompt_loader),
+            "section": compose_extract_section_prompt(prompt_loader),
+            "join": compose_extract_join_prompt(prompt_loader),
+        }
+    }
 
 
 def instruction_digest(
     llm_nodes: Sequence[LlmAgent],
-    batch_instructions: Mapping[str, str],
+    batch_instructions: Mapping[str, Mapping[str, str]],
 ) -> str:
     """One hash over what every LLM node was told, before any job reaches it.
 
@@ -4149,7 +4371,7 @@ def instruction_digest(
                 "instruction": text,
                 "batch_size": batched[node.name].size,
                 **(
-                    {"batch_instruction": batch_instructions[node.name]}
+                    {"batch_instructions": dict(batch_instructions[node.name])}
                     if node.name in batch_instructions
                     else {}
                 ),

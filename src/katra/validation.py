@@ -49,6 +49,7 @@ from katra.readings import DfdElement, Direction, ElementType, TypedDfd
 from katra.references import canonical
 from katra.sources import ANSWERS_LABEL
 from katra.system_model import (
+    CITATIONS_FIELD,
     CONTROL_FIELDS,
     CORE_ASSET_TAGS,
     ELEMENT_GROUPS,
@@ -111,6 +112,10 @@ class ValidationIssue(BaseModel):
     message: str
     element_id: str | None = None
     field: str | None = None
+    #: The index of the citation of the element that the issue names, for an
+    #: issue of the citation rule, else ``None``. Code reads it to show that
+    #: citation to the repair pass (:func:`shown_citations`).
+    citation: int | None = None
 
     @property
     def is_citation(self) -> bool:
@@ -304,17 +309,18 @@ def validate(
         elif isinstance(reading, TypedDfd):
             others = [other for other in sources if other != label]
             issues.extend(_reading_issues(model, label, reading, others))
-    element_ids = {element.id for element in elements}
+    citation_counts = {element.id: len(element.citations) for element in elements}
     issues += [
         ValidationIssue(
             code="invalid-reference",
-            message=f"excerpt repair names {repair.element_id!r}, which is not an"
-            " element of this model",
+            message=f"excerpt repair names citation {repair.citation} of"
+            f" {repair.element_id!r}, which is not a citation of an element of"
+            " this model",
             element_id=repair.element_id,
             field="excerpt_repairs",
         )
         for repair in model.excerpt_repairs
-        if repair.element_id not in element_ids
+        if repair.citation >= citation_counts.get(repair.element_id, 0)
     ]
     return issues
 
@@ -981,7 +987,7 @@ def _citation_issues(
     folded = {label: normalize(text) for label, text in sources.items()}
     issues: list[ValidationIssue] = []
     for element in elements:
-        for citation in element.citations:
+        for index, citation in enumerate(element.citations):
             if not citation.excerpt:
                 issues.append(
                     ValidationIssue(
@@ -991,6 +997,7 @@ def _citation_issues(
                         f" one of this job's sources {sorted(sources)} that names it",
                         element_id=element.id,
                         field="source_excerpt",
+                        citation=index,
                     )
                 )
                 continue
@@ -999,7 +1006,11 @@ def _citation_issues(
                 code, field, message = found
                 issues.append(
                     ValidationIssue(
-                        code=code, message=message, element_id=element.id, field=field
+                        code=code,
+                        message=message,
+                        element_id=element.id,
+                        field=field,
+                        citation=index,
                     )
                 )
     for statement in capabilities:
@@ -1131,7 +1142,7 @@ def repair_excerpts(model: SystemModel, sources: Mapping[str, str]) -> SystemMod
     deadline = repair_deadline()
     repaired = model.model_copy(deep=True)
     for element in repaired.elements():
-        for citation in element.citations:
+        for index, citation in enumerate(element.citations):
             written, label = citation.excerpt, citation.label
             if not written or not sources.get(label) or label == ANSWERS_LABEL:
                 continue
@@ -1148,6 +1159,7 @@ def repair_excerpts(model: SystemModel, sources: Mapping[str, str]) -> SystemMod
             repaired.excerpt_repairs.append(
                 ExcerptRepair(
                     element_id=element.id,
+                    citation=index,
                     written=written,
                     similarity=round(repair.similarity, 3),
                     scan_complete=repair.complete,
@@ -1294,6 +1306,18 @@ def refused_text_issues(model: SystemModel) -> list[ValidationIssue]:
     ]
 
 
+def _with_unread_citations(
+    repaired: Mapping[str, Any], before: Mapping[str, Any], shown: int
+) -> Mapping[str, Any]:
+    """``repaired``, with the citations of ``before`` that the repair did not
+    read put back around the one it wrote in place of citation ``shown``."""
+    held = list(before.get(CITATIONS_FIELD) or [])
+    written = list(repaired.get(CITATIONS_FIELD) or [])
+    if len(held) < 2 or len(written) != 1 or not 0 <= shown < len(held):
+        return repaired
+    return {**repaired, CITATIONS_FIELD: [*held[:shown], *written, *held[shown + 1 :]]}
+
+
 #: The issue codes whose repair changes an element's *name*, and therefore its
 #: ID. ``duplicate-id``: two elements hold one ID, and the repair either names
 #: them apart or keeps one of them. ``empty-slug``: the name has no slug, and
@@ -1379,10 +1403,31 @@ def _flows_touching(model: Mapping[str, Any], element_ids: Collection[str]) -> s
     return touching
 
 
+def shown_citations(issues: Sequence[ValidationIssue]) -> dict[str, int]:
+    """The citation of each element that the repair pass reads, by element
+    ID: the first citation that an issue names. An element that no issue of
+    the citation rule names shows its first citation, and is not here.
+
+    A model's answer holds one quote for each element, so the repair pass
+    reads one citation of an element with several
+    (:func:`~katra.system_model.emitted_element`), and
+    :func:`restore_unimplicated` puts the others back.
+    """
+    shown: dict[str, int] = {}
+    for issue in issues:
+        if issue.element_id is None or issue.citation is None:
+            continue
+        shown[issue.element_id] = min(
+            issue.citation, shown.get(issue.element_id, issue.citation)
+        )
+    return shown
+
+
 def restore_unimplicated(
     previous: Mapping[str, Any],
     repaired: Mapping[str, Any],
     implicated: Collection[str],
+    shown: Mapping[str, int],
 ) -> tuple[dict[str, Any], list[str]]:
     """The repaired model with every element the issues did not name put back.
 
@@ -1413,6 +1458,11 @@ def restore_unimplicated(
     also add an entry on an element put back, for an attribute the first pass
     recorded none on: that is the repoint ``repair.md`` asks for when the
     first pass put the assumption on an ID no element carries.
+
+    An element the issues named, and that the repair kept under its ID, holds
+    the citation the repair wrote in place of the one it read (``shown``, by
+    :func:`shown_citations`), and each other citation it held before. The
+    repair read one quote of the element, so it changed no other.
     """
     named = set(implicated)
     result: dict[str, Any] = dict(repaired)
@@ -1445,6 +1495,7 @@ def restore_unimplicated(
         for entry in previous.get("excerpt_repairs", ())
         if entry["element_id"] not in named
     ]
+    result["dropped_stubs"] = list(previous.get("dropped_stubs", ()))
     restored: list[str] = []
     for group in ELEMENT_GROUPS:
         before = {entry["id"]: entry for entry in previous.get(group, ())}
@@ -1453,7 +1504,11 @@ def restore_unimplicated(
         for element_id, entry in before.items():
             if element_id in named:
                 if element_id in after:
-                    merged.append(after[element_id])
+                    merged.append(
+                        _with_unread_citations(
+                            after[element_id], entry, shown.get(element_id, 0)
+                        )
+                    )
                 continue
             if element_id in after and after[element_id] != entry:
                 restored.append(element_id)

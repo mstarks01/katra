@@ -39,7 +39,6 @@ from katra.deployment import (
     ConfigPaths,
     Deployment,
 )
-from katra.diagram_model import extract_calls
 from katra.errors import ConfigError
 from katra.framework_config import CARRIED_VAR, FrameworkConfigError
 from katra.frameworks import PACKAGES, reads_capabilities
@@ -56,6 +55,7 @@ from katra.model_gate import (
 from katra.model_tiers import SUPPORTED_VERSION as TIERS_SUPPORTED_VERSION
 from katra.model_tiers import ModelConfigError, TierName
 from katra.sampling import output_target
+from katra.sections import extract_calls
 from katra.system_model import EmittedSystemModel
 from katra.vendors import VENDORS, ProviderAuthError, VendorName, vendor_for
 from tests.factories import (

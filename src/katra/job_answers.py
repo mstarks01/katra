@@ -1358,8 +1358,9 @@ class JobAnswers:
 
         :func:`~katra.execution.measured_input` renders and checks the
         sources. A diagram whose reading is over the multiple, a prompt over a
-        node's input limit, diagrams over the element or the part limit, and a
-        diagram with a node whose label has no ASCII name, each raise an
+        node's input limit, diagrams over the element or the part limit, text
+        over the section limit, and a diagram with a node whose label has no
+        ASCII name, each raise an
         :class:`~katra.prompt_bounds.InputRefused` before any model runs. A
         diagram reader that is not installed raises :class:`RunnerUnavailable`,
         because no job with a diagram can run.
@@ -1376,11 +1377,13 @@ class JobAnswers:
         except DiagramReaderMissing as exc:
             logger.error("cannot read a diagram of job %s: %s", record.id, exc)
             raise RunnerUnavailable() from None
+        # The calls of ``extract`` that this job makes, not the widest job's.
+        bounds = runner.prompt_bounds.with_calls(EXTRACT_NODE, measured.extract_calls)
         return budgets.estimate(
             measured.input_bytes,
             record.whole_frameworks(),
-            runner.prompt_bounds.instruction_bytes() + measured.batch_bytes,
-            runner.prompt_bounds.calls_of(EXTRACT_NODE),
+            bounds.instruction_bytes() + measured.batch_bytes,
+            bounds.calls_of(EXTRACT_NODE),
         )
 
     async def _fail_unstarted(self, job_id: str) -> None:

@@ -1,9 +1,10 @@
 """The System Model of a job whose sources are diagrams, built by code from
 the structure that Mermaid's parsers read (ADR 0173).
 
-A job takes this path where each Source that is not the answers Source is a
-``diagram`` that Mermaid's parser read (:func:`drawn_structures`). Each other
-job keeps one ``extract`` call.
+Each ``diagram`` Source that Mermaid's parser read takes this path on the
+``full`` transport (:func:`~katra.sections.extract_plan`). Where the job also
+holds text, the text goes to its own calls, and code merges the models
+(:mod:`katra.merge`, ADR 0174).
 
 **Code decides each fact that the structure states.** Each node is an
 element, named by :func:`~katra.diagrams.node_names`. Each edge between two
@@ -38,9 +39,9 @@ from typing import Literal, TypeVar
 from pydantic import BaseModel, ConfigDict, Field
 
 from katra.compact import FULL_FORMAT
-from katra.diagrams import DiagramReading, DiagramStructure, node_names
+from katra.diagrams import DiagramStructure, node_names
 from katra.model_size import MAX_ELEMENTS
-from katra.sources import ANSWERS_LABEL, diagram_header, fenced
+from katra.sources import diagram_header, fenced
 from katra.system_model import (
     ATTRIBUTE_VALUE_MAX_CHARS,
     ELEMENT_TYPE_ATTRIBUTE,
@@ -81,9 +82,7 @@ __all__ = [
     "build_model",
     "checked_rows",
     "drawn_parts",
-    "drawn_structures",
     "end_choices",
-    "extract_calls",
     "extracts_in_batches",
     "fewest_elements",
     "rows_text",
@@ -113,12 +112,6 @@ def extracts_in_batches(extraction_format: str | None) -> bool:
     ``compact-v4`` deployment, and a graph that extracts nothing, keep one
     call."""
     return extraction_format == FULL_FORMAT
-
-
-def extract_calls(extraction_format: str | None) -> int:
-    """The most calls of ``extract`` in one job on the transport
-    ``extraction_format``."""
-    return MAX_DIAGRAM_BATCHES if extracts_in_batches(extraction_format) else 1
 
 
 #: The placeholder of ``prompts/extract-diagram.md`` that holds the rows of
@@ -228,27 +221,6 @@ class DrawnPart:
     structure: DiagramStructure
     index: int
     pair: int = 0
-
-
-def drawn_structures(
-    labels: Iterable[str], readings: Mapping[str, DiagramReading]
-) -> dict[str, DiagramStructure] | None:
-    """Each diagram's structure, by label, where the job takes this path, or
-    ``None`` where it does not.
-
-    A job takes the path where each of its Source ``labels`` but the answers
-    Source names a diagram that Mermaid's parser read. The admission and the
-    model callback of ``extract`` both ask this function. A refused diagram, a confirmed image reading and a
-    text Source each keep the job on one ``extract`` call.
-    """
-    drawn = {label: readings.get(label) for label in labels if label != ANSWERS_LABEL}
-    if not drawn or not all(isinstance(r, DiagramStructure) for r in drawn.values()):
-        return None
-    return {
-        label: reading
-        for label, reading in drawn.items()
-        if isinstance(reading, DiagramStructure)
-    }
 
 
 def fewest_elements(structures: Iterable[DiagramStructure]) -> int:

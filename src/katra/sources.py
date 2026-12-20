@@ -700,16 +700,53 @@ def render_sources(
         raise ValueError("a job carries at least one source")
 
     total = len(sources)
-    blocks = []
-    for index, source in enumerate(sources, start=1):
-        body = f"label: {source.label}\n{_HEADER_RULE}\n{source.text}"
-        register = (
-            _REGISTERS[source.kind] if source.reading is None else _READING_REGISTER
-        )
-        block = f"### Source {index} of {total} — {register}\n\n{fenced(body)}"
-        if source.kind == "diagram":
-            if source.label not in diagrams:
-                raise ValueError(f"the diagram {source.label!r} has no reading")
-            block += f"\n\n{reading_block(diagrams[source.label])}"
-        blocks.append(block)
-    return "\n\n".join(blocks)
+    return "\n\n".join(
+        _block(source, source.text, f"Source {index} of {total}", diagrams)
+        for index, source in enumerate(sources, start=1)
+    )
+
+
+def render_section(
+    source: Source,
+    text: str,
+    number: int,
+    of: int,
+    headings: Sequence[str],
+    diagrams: Mapping[str, DiagramReading],
+) -> str:
+    """Render one section of ``source``, the words ``text``, as the
+    untrusted-data section of the prompt of its ``extract`` call (#2804).
+
+    The block is the block of :func:`render_sources`, with the section's
+    place in its Source on the marker line. The ``headings`` above the
+    section follow it in a fence of their own, because they are the caller's
+    words.
+    """
+    block = _block(source, text, f"Section {number} of {of} of one Source", diagrams)
+    if not headings:
+        return block
+    return f"{block}\n\n{_HEADINGS_LINE}\n\n{fenced(chr(10).join(headings))}"
+
+
+#: The line of this module's words before the headings above a section.
+_HEADINGS_LINE = (
+    "The headings above this section in its Source, which the section does not hold:"
+)
+
+
+def _block(
+    source: Source,
+    text: str,
+    place: str,
+    diagrams: Mapping[str, DiagramReading],
+) -> str:
+    """The block of one Source that holds ``text``, under a marker line that
+    names its ``place`` and its register."""
+    body = f"label: {source.label}\n{_HEADER_RULE}\n{text}"
+    register = _REGISTERS[source.kind] if source.reading is None else _READING_REGISTER
+    block = f"### {place} — {register}\n\n{fenced(body)}"
+    if source.kind == "diagram":
+        if source.label not in diagrams:
+            raise ValueError(f"the diagram {source.label!r} has no reading")
+        block += f"\n\n{reading_block(diagrams[source.label])}"
+    return block

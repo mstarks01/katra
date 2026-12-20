@@ -18,7 +18,7 @@ from google.genai import types
 
 from katra import diagram_model, graph
 from katra.budgets import tokens_of
-from katra.compact import COMPACT_FORMAT, parse_extraction
+from katra.compact import COMPACT_FORMAT, FULL_FORMAT, parse_extraction
 from katra.diagram_model import (
     DIAGRAM_BATCH_PARTS,
     MAX_DIAGRAM_BATCHES,
@@ -33,7 +33,6 @@ from katra.diagram_model import (
     build_model,
     checked_rows,
     drawn_parts,
-    drawn_structures,
     end_choices,
     fewest_elements,
     rows_text,
@@ -51,7 +50,8 @@ from katra.prompt_bounds import (
     PromptBounds,
     check_diagram_size,
 )
-from katra.sources import ANSWERS_LABEL, Source
+from katra.sections import extract_calls, extract_plan
+from katra.sources import Source
 from katra.system_model import (
     ELEMENT_TYPE_ATTRIBUTE,
     DataStore,
@@ -129,6 +129,7 @@ def _gated_job(texts: dict[str, str], **overrides: dict[str, object]):
         "full",
         sources=texts,
         diagrams=structures,
+        archived=False,
     )
     return model, gated, issues
 
@@ -148,17 +149,22 @@ def test_each_part_reaches_exactly_one_batch():
     assert all(len(batch) <= DIAGRAM_BATCH_PARTS for batch in cut)
 
 
-def test_the_path_takes_only_jobs_whose_sources_are_parsed_diagrams():
+def test_the_path_takes_each_parsed_diagram():
+    """Each diagram that Mermaid's parser read takes the code path, also
+    beside a text Source (ADR 0174). A refused diagram is text, and a job of
+    text that fits one call keeps one call."""
     structure = _structure(CHECKOUT)
     refused = DiagramRefusal(refused="no", cause="reader")
+    diagram = Source(kind="diagram", label=LABEL, text=CHECKOUT)
+    notes = Source(kind="description", label="Notes", text="The shop sells books.")
 
-    assert drawn_structures([LABEL], {LABEL: structure}) == {LABEL: structure}
-    assert drawn_structures([LABEL, ANSWERS_LABEL], {LABEL: structure}) == {
-        LABEL: structure
-    }
-    assert drawn_structures([LABEL, "Notes"], {LABEL: structure}) is None
-    assert drawn_structures([LABEL], {LABEL: refused}) is None
-    assert drawn_structures([ANSWERS_LABEL], {}) is None
+    alone = extract_plan([diagram], {LABEL: structure})
+    beside = extract_plan([diagram, notes], {LABEL: structure})
+
+    assert alone is not None and (alone.drawn, alone.whole) == ((LABEL,), ())
+    assert beside is not None and (beside.drawn, beside.whole) == ((LABEL,), (notes,))
+    assert extract_plan([diagram], {LABEL: refused}) is None
+    assert extract_plan([notes], {}) is None
 
 
 def test_code_writes_each_node_edge_and_zone_and_the_gate_passes_it():
@@ -635,9 +641,9 @@ def test_extract_answers_in_batches_only_on_the_full_transport():
 
     assert graph.EXTRACT_NODE in graph.batched_nodes(True)
     assert graph.EXTRACT_NODE not in graph.batched_nodes(False)
-    assert on_full.calls == MAX_DIAGRAM_BATCHES
+    assert on_full.calls == extract_calls(FULL_FORMAT)
     assert on_full.all_bytes() == max(
-        on_full.instruction_bytes, on_full.batch_instruction_bytes * MAX_DIAGRAM_BATCHES
+        on_full.instruction_bytes, on_full.batch_instruction_bytes * on_full.calls
     )
     assert (on_compact.calls, on_compact.batch_instruction_bytes) == (1, 0)
     assert on_compact.all_bytes() == on_compact.instruction_bytes
