@@ -13,7 +13,6 @@
   const NOT_SAVED = "Not saved";
   // The button that opens a clamped quote.
   const SHOW_FULL_QUOTE = "Show full quote";
-  // The head of a column of the tables of the model.
   // The lead of the list of the items that use one item.
   const USED_BY = "Used by: ";
   // The heading of the analysis of one framework.
