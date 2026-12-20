@@ -4,6 +4,7 @@ makes (#2804, ADR 0174)."""
 from __future__ import annotations
 
 import asyncio
+import unicodedata
 
 import pytest
 from fastapi.testclient import TestClient
@@ -16,6 +17,7 @@ from katra.graph import EXTRACT_NODE, STATE_EXTRACT_PLAN
 from katra.prompt_bounds import NodePrompt, PromptBounds, SectionLimit
 from katra.sections import (
     MAX_EXTRACT_SECTIONS,
+    MAX_SECTION_REASKS,
     MAX_TEXT_BYTES,
     SECTION_BYTES,
     extract_calls,
@@ -208,9 +210,9 @@ def test_a_job_counts_the_calls_of_its_own_plan():
     mixed = asyncio.run(measured_input([diagram, small], _bounds(), limits=LIMITS))
     one_call = asyncio.run(measured_input([small], _bounds(), limits=LIMITS))
 
-    assert text_only.extract_calls == 3 + 1
+    assert text_only.extract_calls == 3 + 1 + 3
     assert diagram_only.extract_calls == 1
-    assert mixed.extract_calls == 1 + 1 + 1
+    assert mixed.extract_calls == 1 + 1 + 1 + 1
     assert (
         asyncio.run(
             measured_input(
@@ -219,10 +221,10 @@ def test_a_job_counts_the_calls_of_its_own_plan():
                 limits=LIMITS,
             )
         ).extract_calls
-        == 1 + 2 + 1
+        == 1 + 2 + 1 + 2
     )
     assert one_call.extract_calls == 1
-    assert extract_calls(FULL_FORMAT) == 22 + MAX_EXTRACT_SECTIONS + 1
+    assert extract_calls(FULL_FORMAT) == 22 + MAX_EXTRACT_SECTIONS + 1 + 6
 
 
 def test_the_reservation_counts_the_calls_of_the_job_not_the_widest():
@@ -259,7 +261,7 @@ def test_the_section_limit_admits_its_limit_and_refuses_one_more():
     over = _sections(MAX_EXTRACT_SECTIONS + 1)
 
     measured = asyncio.run(measured_input(at, _bounds(), limits=LIMITS))
-    assert measured.extract_calls == MAX_EXTRACT_SECTIONS + 1
+    assert measured.extract_calls == MAX_EXTRACT_SECTIONS + 1 + MAX_SECTION_REASKS
     with pytest.raises(
         SectionLimit, match=f"gives {MAX_EXTRACT_SECTIONS + 1} sections"
     ):
@@ -401,3 +403,27 @@ def test_a_run_with_too_many_sections_gets_a_422_that_names_them(tiers):
     assert refused.status_code == 422
     assert "sections" in refused.text
     assert not runner.ran
+
+
+def test_a_wrapped_turn_is_cut_only_before_the_next_speaker():
+    """F5: in a transcript a line break is a cut point only before a line
+    that starts a speaker turn; a wrapped turn stays whole."""
+    turn = "Ana: " + "\n".join(["the lending API writes each loan"] * 30)
+    text = "\n".join([turn, "Dan: " + "and the app reads it. " * 5] * 6)
+
+    cut = sections_of(Source(kind="transcript", label="Call", text=text))
+
+    assert len(cut) > 1
+    assert all(s.text.startswith(("Ana:", "Dan:")) for s in cut)
+
+
+def test_a_byte_cut_keeps_a_combining_mark_with_its_base():
+    """The byte cut moves back so that a mark stays with the letter it
+    marks."""
+    text = "e\u0301" * 2_000
+
+    cut = sections_of(Source(kind="description", label="Doc", text=text))
+
+    assert len(cut) > 1
+    assert all(not unicodedata.combining(s.text[0]) for s in cut)
+    assert all(len(s.text.encode()) <= SECTION_BYTES for s in cut)

@@ -28,9 +28,13 @@ No cut falls inside a code fence, unless the fence alone is above the bound.
 Code packs whole pieces, in order, into a section until the next piece
 would pass the bound.
 
+A transcript is cut at a line break only before a line that starts a
+speaker turn, so a wrapped turn is not cut there.
+
 A ``diagram`` Source that Mermaid's parser read goes to the code path of
 ADR 0173. Each other ``diagram`` Source, a confirmed image reading or a
-diagram that the parser refused, is one section and is never cut. The
+diagram that the parser refused, is one section and is never cut, so it can
+hold more than :data:`SECTION_BYTES` (ruling 8 of #2804). The
 answers Source goes to no call, because code reads it.
 
 A job with more than :data:`MAX_EXTRACT_SECTIONS` sections is refused before
@@ -42,6 +46,7 @@ from __future__ import annotations
 
 import re
 import sys
+import unicodedata
 from bisect import bisect_right
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
@@ -60,6 +65,7 @@ from katra.sources import ANSWERS_LABEL, Source, render_section, render_sources
 __all__ = [
     "ABBREVIATIONS",
     "MAX_EXTRACT_SECTIONS",
+    "MAX_SECTION_REASKS",
     "MAX_TEXT_BYTES",
     "SECTION_BYTES",
     "ExtractPlan",
@@ -67,6 +73,7 @@ __all__ = [
     "extract_calls",
     "extract_plan",
     "plan_state",
+    "reserved_calls",
     "sections_of",
     "text_bytes",
 ]
@@ -88,6 +95,28 @@ MAX_EXTRACT_SECTIONS = 60
 #: refuses a larger job before the split.
 MAX_TEXT_BYTES = MAX_EXTRACT_SECTIONS * SECTION_BYTES
 
+#: The most re-asks of section calls in one job. A section answer that gives
+#: no model gets one re-ask, while the job has re-asks left.
+MAX_SECTION_REASKS = 6
+
+
+def reserved_calls(diagram_batches: int, sections: int) -> int:
+    """The most calls of ``extract`` for a job of ``diagram_batches`` and
+    ``sections``: each batch, each section, one join for a job with text, and
+    the re-asks of the sections, at most :data:`MAX_SECTION_REASKS`.
+
+    The admission reserves them
+    (:func:`~katra.prompt_bounds.check_sections`), and :func:`extract_calls`
+    gives the widest job through this function.
+    """
+    return (
+        diagram_batches
+        + sections
+        + int(sections > 0)
+        + min(MAX_SECTION_REASKS, sections)
+    )
+
+
 #: The abbreviations after which a full stop ends no sentence.
 Abbreviation = Literal["e.g.", "i.e.", "dr.", "mr.", "ms.", "etc.", "vs."]
 ABBREVIATIONS: frozenset[Abbreviation] = frozenset(get_args(Abbreviation))
@@ -96,26 +125,32 @@ _HEADING = re.compile(r"^(#{1,6})(?:[ \t]|$)", re.MULTILINE)
 _FENCE = re.compile(r"^[ \t]{0,3}(`{3,}|~{3,})", re.MULTILINE)
 _BLANK_LINES = re.compile(r"\n[ \t]*\n")
 _LINE_BREAK = re.compile(r"\n")
+#: A line break before a line that starts a speaker turn: a name of at most
+#: 60 characters, a colon and a space. A transcript is cut only there.
+_TURN_BREAK = re.compile(r"\n(?=[^\s:][^\n:]{0,59}:[ \t])")
 _SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
 _WHITE_SPACE = re.compile(r"\s+")
 
 #: The separators of the cut, in the order that code tries them, after the
 #: headings and before the byte cut.
 _SEPARATORS = (_BLANK_LINES, _LINE_BREAK, _SENTENCE_END, _WHITE_SPACE)
+#: The separators of a transcript: a line break counts only before a turn,
+#: so a wrapped turn is not cut at its line breaks.
+_TRANSCRIPT_SEPARATORS = (_BLANK_LINES, _TURN_BREAK, _SENTENCE_END, _WHITE_SPACE)
 
 Span = tuple[int, int]
 
 
 def extract_calls(extraction_format: str | None) -> int:
     """The most calls of ``extract`` in the widest job on the transport
-    ``extraction_format``: each diagram batch, each section and the join
-    (22 + 60 + 1 = 83), or one call. Only the process-wide retry capacity
-    and the instruction bytes of a graph read this bound; the admission of a
-    job counts the calls of its own plan
+    ``extraction_format``: each diagram batch, each section, the join and the
+    re-asks (22 + 60 + 1 + 6 = 89), or one call. Only the process-wide retry
+    capacity and the instruction bytes of a graph read this bound; the
+    admission of a job counts the calls of its own plan
     (:func:`~katra.prompt_bounds.check_sections`)."""
     if not extracts_in_batches(extraction_format):
         return 1
-    return MAX_DIAGRAM_BATCHES + MAX_EXTRACT_SECTIONS + 1
+    return reserved_calls(MAX_DIAGRAM_BATCHES, MAX_EXTRACT_SECTIONS)
 
 
 @dataclass(frozen=True)
@@ -213,7 +248,10 @@ def sections_of(source: Source) -> list[Section]:
     else:
         fences = _fences(text)
         heads = _headings(text, fences)
-        spans = _packed(text, _pieces(text, fences, heads))
+        separators = (
+            _TRANSCRIPT_SEPARATORS if source.kind == "transcript" else _SEPARATORS
+        )
+        spans = _packed(text, _pieces(text, fences, heads, separators))
         headings = _headings_above(heads, [start for start, _ in spans])
     return [
         Section(source, start, end, number, len(spans), above)
@@ -300,7 +338,10 @@ def _headings(text: str, fences: Sequence[Span]) -> list[tuple[int, int, str]]:
 
 
 def _pieces(
-    text: str, fences: Sequence[Span], heads: Sequence[tuple[int, int, str]]
+    text: str,
+    fences: Sequence[Span],
+    heads: Sequence[tuple[int, int, str]],
+    separators: Sequence[re.Pattern[str]],
 ) -> Iterator[Span]:
     """The pieces of ``text`` in order, each at most :data:`SECTION_BYTES`:
     each piece between two headings, cut by :func:`_fit` where it is above
@@ -308,29 +349,35 @@ def _pieces(
     bounds = sorted({0, *(start for start, _, _ in heads), len(text)})
     for start, end in pairwise(bounds):
         for span in _stripped(text, start, end):
-            yield from _fit(text, span, fences, 0)
+            yield from _fit(text, span, fences, separators, 0)
 
 
-def _fit(text: str, span: Span, fences: Sequence[Span], level: int) -> Iterator[Span]:
+def _fit(
+    text: str,
+    span: Span,
+    fences: Sequence[Span],
+    separators: Sequence[re.Pattern[str]],
+    level: int,
+) -> Iterator[Span]:
     """``span`` as pieces of at most :data:`SECTION_BYTES`, cut at the
     separator of ``level`` and then at each later one, and last by bytes."""
     start, end = span
     if _size(text, start, end) <= SECTION_BYTES:
         yield span
         return
-    if level == len(_SEPARATORS):
+    if level == len(separators):
         yield from _byte_cut(text, start, end)
         return
     whole_fence = _inside(start + 1, fences)
     within = (
         whole_fence is not None and whole_fence[0] <= start and end <= whole_fence[1]
     )
-    pieces = list(_split(text, start, end, _SEPARATORS[level], fences, within))
+    pieces = list(_split(text, start, end, separators[level], fences, within))
     if pieces == [span]:
-        yield from _fit(text, span, fences, level + 1)
+        yield from _fit(text, span, fences, separators, level + 1)
         return
     for piece in pieces:
-        yield from _fit(text, piece, fences, level + 1)
+        yield from _fit(text, piece, fences, separators, level + 1)
 
 
 def _split(
@@ -366,14 +413,19 @@ def _abbreviated(text: str, position: int) -> bool:
 
 def _byte_cut(text: str, start: int, end: int) -> Iterator[Span]:
     """``text[start:end]`` in spans of at most :data:`SECTION_BYTES` bytes,
-    each cut at the end of the last UTF-8 character that fits."""
+    each cut at the end of the last UTF-8 character that fits, and moved back
+    so that a combining mark stays with its base."""
     at = start
     held = 0
     for position in range(start, end):
         size = len(text[position].encode())
         if held + size > SECTION_BYTES:
-            yield at, position
-            at, held = position, 0
+            cut = position
+            while cut > at + 1 and unicodedata.combining(text[cut]):
+                cut -= 1
+            yield at, cut
+            at = cut
+            held = len(text[cut:position].encode())
         held += size
     if at < end:
         yield at, end

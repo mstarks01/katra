@@ -403,7 +403,12 @@ class StrippedStub:
     element_type: str  # the ID prefix: "entity", "process" or "store"
     label: str  # the Source of the section
     attributes: list[str]  # the name of each field whose value code removed
-``` An element's `notes` may
+```
+
+`system_model.covering_zone` is the ID of the zone that code wrote to cover
+the system, where no section of a merge states a zone, or `null`. That zone
+cites no quote, its `kind` is `other`, an Assumption on its `kind` says that
+code wrote it, and it holds no element that no Source places. An element's `notes` may
 also quote submitted words — a speaker's hedge, or two sources disagreeing —
 so both fields ship raw caller text in the report JSON, as does every `quote`
 ground on a claim.
@@ -1567,9 +1572,10 @@ version before it. Read it when you load an archived report.
   that parses a stored 4.3 job record answers `409` (see
   [HTTP-API](HTTP-API.md#a-job-from-an-older-schema-version)).
 - **Version 4.6:** an element holds the citation of each section of the job
-  that states it, `system_model` carries `dropped_stubs` and `stripped_stubs`,
-  an entry of `system_model.excerpt_repairs` names its `citation`, and a
-  failed job can carry the kind `join_roster_limit` or `merge_answer_invalid`
+  that states it, `system_model` carries `dropped_stubs`, `stripped_stubs`
+  and `covering_zone`, an entry of `system_model.excerpt_repairs` names its
+  `citation`, and a failed job can carry the kind `join_roster_limit`,
+  `join_flow_limit`, `join_input_limit` or `merge_answer_invalid`
   ([ADR 0174](adr/0174-a-large-text-job-is-extracted-in-sections-and-merged-by-code.md)).
   Not additive: a consumer that read one citation reads a list. A route that
   parses a stored 4.5 job record answers `409` (see

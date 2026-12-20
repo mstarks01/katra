@@ -88,6 +88,8 @@ __all__ = [
     "MAX_ROSTER_ROWS",
     "Assembly",
     "JoinAnswerError",
+    "JoinFlowLimit",
+    "JoinInputLimit",
     "JoinRosterLimit",
     "MergeAnswerFailed",
     "Unit",
@@ -142,13 +144,19 @@ class JoinAnswerError(ValueError):
 
 
 class JoinRosterLimit(RuntimeError):
-    """The units of one job hold more than one join call reads: more roster
-    rows and stubs than :data:`MAX_ROSTER_ROWS`, more flows and stubs than
-    :data:`MAX_FLOW_ROWS`, or a join input above the input limit of the
-    model of ``extract``.
+    """The units of one job hold more roster rows and stubs than one join
+    call reads (:data:`MAX_ROSTER_ROWS`). It holds no text of a model, so the
+    job stores a typed failure, as each limit below does."""
 
-    It holds no text of a model, so the job stores a typed failure.
-    """
+
+class JoinFlowLimit(RuntimeError):
+    """The units of one job hold more distinct data flows and stubs than one
+    merge reads (:data:`MAX_FLOW_ROWS`)."""
+
+
+class JoinInputLimit(RuntimeError):
+    """The instruction and the input of the join call are above the input
+    limit of the model of ``extract``."""
 
 
 class MergeAnswerFailed(RuntimeError):
@@ -543,9 +551,10 @@ def drawn_names(readings: Mapping[str, DiagramReading]) -> frozenset[str]:
 def assemble(units: Sequence[Unit], readings: Mapping[str, DiagramReading]) -> Assembly:
     """The units merged by ID, before the join.
 
-    The flows and stubs of all units are counted before any work for each
-    stub. Raises :class:`JoinRosterLimit` where they pass
-    :data:`MAX_FLOW_ROWS`, or where the roster rows and the stubs pass
+    The distinct flows and stubs of all units are counted by ID before any
+    work for each stub: a flow that many sections state is one flow. Raises
+    :class:`JoinFlowLimit` where they pass :data:`MAX_FLOW_ROWS`, and
+    :class:`JoinRosterLimit` where the roster rows and the stubs pass
     :data:`MAX_ROSTER_ROWS`.
     """
     elements = [
@@ -557,11 +566,14 @@ def assemble(units: Sequence[Unit], readings: Mapping[str, DiagramReading]) -> A
         isinstance(element, _STUB_CLASSES) and not quoted_citations(element)
         for _, _, element in elements
     ]
-    flows = sum(isinstance(element, DataFlow) for _, _, element in elements)
-    if flows + sum(is_stub) > MAX_FLOW_ROWS:
-        raise JoinRosterLimit(
-            f"the sections give {flows} flows and {sum(is_stub)} stubs, and one"
-            f" join reads at most {MAX_FLOW_ROWS}"
+    flows = len({e.id for _, _, e in elements if isinstance(e, DataFlow)})
+    stub_ids = len(
+        {e.id for (_, _, e), stub in zip(elements, is_stub, strict=True) if stub}
+    )
+    if flows + stub_ids > MAX_FLOW_ROWS:
+        raise JoinFlowLimit(
+            f"the sections give {flows} data flows and {stub_ids} stubs, and one"
+            f" merge reads at most {MAX_FLOW_ROWS}"
         )
     members: list[_Member] = []
     stubs: dict[str, list[_Member]] = {}
@@ -796,34 +808,38 @@ SYSTEM_ZONE_ID = "boundary:system"
 
 def _with_system_zone(model: SystemModel) -> SystemModel:
     """``model``, with one zone that covers the system where it holds no
-    zone, and each zoned element that no unit placed in it. The zone cites
-    the first quote of the model. Rule 2 of ``prompts/extract.md`` asks the
-    one call of a small job for that zone; code writes it for a merge."""
+    zone, as rule 2 of ``prompts/extract.md`` asks.
+
+    Code writes the zone and records it in ``covering_zone`` and in an
+    Assumption on its ``kind`` (ADR 0032). It places no element: each
+    element whose placement no Source states stays ``unknown`` (ADR 0039).
+    The zone cites no quote, because no Source states it. Its ``kind`` is
+    ``other``, the value that rule 2 gives a zone whose description supports
+    no kind, because a :class:`~katra.system_model.TrustBoundary` kind holds
+    no ``unknown``.
+    """
     if model.trust_boundaries:
-        return model
-    quote = next(
-        (
-            quoted[0]
-            for element in model.elements()
-            if (quoted := quoted_citations(element))
-        ),
-        None,
-    )
-    if quote is None:
         return model
     model.trust_boundaries.append(
         TrustBoundary(
             id=SYSTEM_ZONE_ID,
             name="System",
-            kind="network",
-            description="No part of the sources states a trust zone, so one zone"
-            " covers the system.",
-            citations=[quote],
+            kind="other",
+            description="No section of the sources states a trust zone, so code"
+            " wrote one zone that covers the system.",
         )
     )
-    for element in model.zoned_elements():
-        if element.trust_zone == UNKNOWN:
-            element.trust_zone = SYSTEM_ZONE_ID
+    model.covering_zone = SYSTEM_ZONE_ID
+    model.assumptions.append(
+        Assumption(
+            assumption="Code wrote this zone, which covers the system, and its kind",
+            element_id=SYSTEM_ZONE_ID,
+            attribute="kind",
+            basis="No section of the job states a trust zone, and rule 2 of the"
+            " extraction asks for one zone that covers the system. No Source"
+            " places an element in it.",
+        )
+    )
     return model
 
 

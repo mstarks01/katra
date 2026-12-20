@@ -186,8 +186,8 @@ flowchart LR
   `failure` holds the kind and no text of the provider or the model. The `kind` is one of `network`, `timeout`, `invalid_request`,
   `authentication`, `quota_exhausted`, `throttled`, `unavailable`, `unknown`,
   `truncated`, `content_filter`, `empty_answer`, `invalid_answer`, `deadline`,
-  `critic_unreconciled`, `critic_batch_limit`, `join_roster_limit` and
-  `merge_answer_invalid`. For a failed model call or answer, the `place`
+  `critic_unreconciled`, `critic_batch_limit`, `join_roster_limit`,
+  `join_flow_limit`, `join_input_limit` and `merge_answer_invalid`. For a failed model call or answer, the `place`
   names the `binding`, the `vendor`, the `model`, the endpoint `host` and,
   where the call has one, the graph `node`. A failed answer always names its
   `node`. A `deadline` failure has no `place`. A
@@ -195,8 +195,10 @@ flowchart LR
   the graph `node` of the re-ask, for example `recritic_stride`. A
   `critic_batch_limit` failure has no `place`, and names the `framework`, the
   graph `node` of the critic, for example `critic_stride`, and the
-  `draft_count`. A `join_roster_limit` failure has no `place`: the sections of
-  a long text named more than one join call reads. A `merge_answer_invalid`
+  `draft_count`. The three join limits have no `place`: the sections of a
+  long text named more elements (`join_roster_limit`) or more data flows
+  (`join_flow_limit`) than one join reads, or the join input is above the
+  input limit of the model of `extract` (`join_input_limit`). A `merge_answer_invalid`
   failure has no `place`: a section answer gave no model, also after its
   re-ask, or the join answer gave no model. A job that
   is `running` when the service stops also fails, at the next startup, with

@@ -1421,6 +1421,10 @@ class SystemModel(BaseModel):
     dropped_stubs: list[DroppedStub] = Field(default_factory=list)
     #: Each stub of a section answer whose values code removed.
     stripped_stubs: list[StrippedStub] = Field(default_factory=list)
+    #: The ID of the zone that code wrote to cover the system, where no
+    #: section of a merge states a zone (ADR 0174), or ``None``. The zone
+    #: cites no Source, because no Source states it.
+    covering_zone: str | None = None
 
     def elements(self) -> list[Element]:
         """All elements in a stable order: :data:`ELEMENT_GROUPS`, each in list order."""

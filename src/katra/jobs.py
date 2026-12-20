@@ -92,7 +92,12 @@ from katra.job_controls import (
     control_answers,
 )
 from katra.links import MAX_HELD_LINKS
-from katra.merge import JoinRosterLimit, MergeAnswerFailed
+from katra.merge import (
+    JoinFlowLimit,
+    JoinInputLimit,
+    JoinRosterLimit,
+    MergeAnswerFailed,
+)
 from katra.owner_files import FileAdmission, OwnerFile
 from katra.prompt_bounds import PromptBounds
 from katra.provider import ProviderCallFailed
@@ -341,15 +346,18 @@ RESTART_ERRORS: dict[JobStatus, str] = {
 #: that the job deadline stopped, ``critic_unreconciled``, a critic whose
 #: one re-ask did not reconcile, ``critic_batch_limit``, a framework that
 #: drafted more than its critic rules on in its most batches, and
-#: ``join_roster_limit``, sections that give more than one join reads
-#: (:class:`~katra.merge.JoinRosterLimit`), and ``merge_answer_invalid``, a
-#: section or join answer that gives no model
-#: (:class:`~katra.merge.MergeAnswerFailed`).
+#: ``join_roster_limit``, ``join_flow_limit`` and ``join_input_limit``,
+#: sections that give more elements, more data flows, or a larger join input
+#: than one join reads (:class:`~katra.merge.JoinRosterLimit` and its two
+#: siblings), and ``merge_answer_invalid``, a section or join answer that
+#: gives no model (:class:`~katra.merge.MergeAnswerFailed`).
 RunFailureKind = Literal[
     "deadline",
     "critic_unreconciled",
     "critic_batch_limit",
     "join_roster_limit",
+    "join_flow_limit",
+    "join_input_limit",
     "merge_answer_invalid",
 ]
 
@@ -434,6 +442,10 @@ def _failure_of_link(link: BaseException) -> JobFailure | None:
         )
     if isinstance(link, JoinRosterLimit):
         return JobFailure(kind="join_roster_limit")
+    if isinstance(link, JoinFlowLimit):
+        return JobFailure(kind="join_flow_limit")
+    if isinstance(link, JoinInputLimit):
+        return JobFailure(kind="join_input_limit")
     if isinstance(link, MergeAnswerFailed):
         return JobFailure(kind="merge_answer_invalid")
     if isinstance(link, CriticBatchLimit):

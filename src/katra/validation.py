@@ -302,7 +302,21 @@ def validate(
                 )
             )
 
-    issues.extend(_citation_issues(elements, model.capabilities, sources))
+    # The zone that code wrote to cover the system cites no Source, because
+    # no Source states it (ADR 0174).
+    cited = [element for element in elements if element.id != model.covering_zone]
+    issues.extend(_citation_issues(cited, model.capabilities, sources))
+    if model.covering_zone is not None and model.covering_zone not in {
+        boundary.id for boundary in model.trust_boundaries
+    }:
+        issues.append(
+            ValidationIssue(
+                code="invalid-reference",
+                message=f"the covering zone {model.covering_zone!r} is not a trust"
+                " boundary of this model",
+                field="covering_zone",
+            )
+        )
     for label, reading in diagrams.items():
         if isinstance(reading, DiagramStructure):
             issues.extend(_diagram_issues(model, label, reading))
@@ -1497,6 +1511,7 @@ def restore_unimplicated(
     ]
     result["dropped_stubs"] = list(previous.get("dropped_stubs", ()))
     result["stripped_stubs"] = list(previous.get("stripped_stubs", ()))
+    result["covering_zone"] = previous.get("covering_zone")
     restored: list[str] = []
     for group in ELEMENT_GROUPS:
         before = {entry["id"]: entry for entry in previous.get(group, ())}

@@ -29,7 +29,9 @@ and no traceback. The `/v1` poll response holds the same facts in its
 | `deadline` | The run took longer than the job deadline. |
 | `critic_unreconciled` | The critic of a framework did not rule on each draft, also after its one re-ask. |
 | `critic_batch_limit` | A framework drafted more findings than its critic reviews in one job. |
-| `join_roster_limit` | The sections of a long text named more than one join call reads. |
+| `join_roster_limit` | The sections of a long text named more elements than one join call reads. |
+| `join_flow_limit` | The sections of a long text named more data flows than one join call reads. |
+| `join_input_limit` | The input of the join call is above the input limit of the model of `extract`. |
 | `merge_answer_invalid` | A section answer of `extract` gave no model, also after its re-ask, or the join answer gave no model. |
 
 A job that failed for another reason shows a general line. The server log
@@ -73,9 +75,12 @@ the kind `join_roster_limit`.
 
 **Cause.** The service cuts a long text into sections, one `extract` call
 reads each section, and one join call reads the merged elements. The join
-reads at most `MAX_ROSTER_ROWS` (300) elements and stubs, at most
-`MAX_FLOW_ROWS` (300) flows and stubs, and an input that fits the model of
-`extract`, so the service stops the job before the join
+reads at most `MAX_ROSTER_ROWS` (300) elements and stubs
+(`join_roster_limit`), and at most `MAX_FLOW_ROWS` (300) distinct data flows
+and stubs (`join_flow_limit`), so the service stops the job before the join.
+Where the join input is above the input limit of the model of `extract`, the
+kind is `join_input_limit`: ask the administrator to choose a model with a
+larger input limit for that tier on the Settings page
 ([ADR 0174](adr/0174-a-large-text-job-is-extracted-in-sections-and-merged-by-code.md)).
 
 **Next step.** Split the system into smaller parts, and submit each part as

@@ -13,12 +13,15 @@ from katra.merge import (
     MAX_FLOW_ROWS,
     MAX_ROSTER_ROWS,
     JoinAnswerError,
+    JoinFlowLimit,
+    JoinInputLimit,
     JoinRosterLimit,
     MergeAnswerFailed,
     Unit,
     assemble,
 )
-from katra.system_model import SystemModel, cited_model, normalize_element_ids
+from katra.system_model import Citation, SystemModel, cited_model, normalize_element_ids
+from katra.validation import validate
 from webapp.page_words import failure_line
 
 
@@ -247,7 +250,9 @@ def test_the_join_matches_a_stub_and_drops_one_with_no_match():
         "store",
         ["write"],
     )
-    assert all(e.citations[0].excerpt for e in model.elements())
+    assert all(
+        e.citations[0].excerpt for e in model.elements() if e.id != model.covering_zone
+    )
 
 
 def test_the_join_schema_requires_one_key_for_each_stub_and_each_conflict():
@@ -348,11 +353,8 @@ def test_the_join_chooses_a_type_and_code_writes_the_assumption():
         "billing runs",
         "billing holds rows",
     ]
-    (assumption,) = model.assumptions
-    assert (assumption.element_id, assumption.attribute) == (
-        "store:billing",
-        "element_type",
-    )
+    (assumption,) = [a for a in model.assumptions if a.attribute == "element_type"]
+    assert assumption.element_id == "store:billing"
     assert "One" in assumption.basis and "Two" in assumption.basis
 
 
@@ -434,16 +436,39 @@ def test_two_values_give_unknown_and_each_claim_goes_to_notes():
     assert "Two: technology: Postgres 13" in api.notes
 
 
-def test_a_merge_with_no_zone_gets_one_that_covers_the_system():
-    """Ruling L4: code applies rule 2 of extract.md once, after the merge."""
-    one = _unit(processes=[_process("API", "the API runs")])
-    two = _unit("Other", data_stores=[_store("DB", "the DB holds rows")])
+def test_a_merge_with_no_zone_gets_one_that_covers_the_system_and_places_nothing():
+    """F1, the probe: "the API" and "the DB", and no zone in any section.
+    Code writes the zone that rule 2 asks for, cites no quote, records it in
+    an Assumption, and leaves both elements unplaced (ADRs 0032, 0039)."""
+    one = _unit(processes=[_process("API", "the API")])
+    two = _unit("Other", data_stores=[_store("DB", "the DB")])
 
     model = assemble([one, two], {}).model(None)
 
     (zone,) = model.trust_boundaries
-    assert zone.citations[0].excerpt == "the API runs"
-    assert {e.trust_zone for e in model.zoned_elements()} == {zone.id}
+    assert model.covering_zone == zone.id
+    assert (zone.kind, zone.citations) == ("other", [Citation()])
+    assert {e.trust_zone for e in model.zoned_elements()} == {"unknown"}
+    (assumption,) = model.assumptions
+    assert (assumption.element_id, assumption.attribute) == (zone.id, "kind")
+    assert "Code wrote" in assumption.assumption
+    issues = validate(model, sources={"Doc": "the API", "Other": "the DB"})
+    assert not [i for i in issues if i.element_id == zone.id]
+
+
+def test_a_union_of_tags_above_the_bound_is_a_validation_error():
+    """B: a vendor that does not enforce the tag enum can write 24 tags in
+    each section, and their union is above the bound of ``assets``."""
+    one = _unit(
+        processes=[_process("API", "a", assets=[f"one-{n}" for n in range(24)])]
+    )
+    two = _unit(
+        "Other",
+        processes=[_process("API", "b", assets=[f"two-{n}" for n in range(24)])],
+    )
+
+    with pytest.raises(ValidationError, match="assets"):
+        assemble([one, two], {}).model(None)
 
 
 def test_a_merge_needs_no_join_where_each_element_comes_from_one_part():
@@ -471,8 +496,8 @@ def test_the_roster_limit_counts_the_stubs(rows):
 
 @pytest.mark.parametrize("rows", [MAX_FLOW_ROWS, MAX_FLOW_ROWS + 1])
 def test_the_flows_and_stubs_of_all_units_are_bounded_first(rows):
-    """S1: the flows and the stubs of all units, before any work for each
-    stub, so a crafted job cannot spend the event loop."""
+    """S1: the distinct flows and stubs of all units, before any work for
+    each stub, so a crafted job cannot spend the event loop."""
     flows = [
         _flow("process:web", f"process:s{n}", "call", "the web app calls")
         for n in range(rows // 2)
@@ -481,10 +506,29 @@ def test_the_flows_and_stubs_of_all_units_are_bounded_first(rows):
     one = _unit(processes=[_process("Web", "the web app"), *stubs], data_flows=flows)
 
     if rows > MAX_FLOW_ROWS:
-        with pytest.raises(JoinRosterLimit, match="flows"):
+        with pytest.raises(JoinFlowLimit, match="data flows"):
             assemble([one], {})
     else:
         assert len(assemble([one], {}).stubs) == rows - rows // 2
+
+
+def test_a_flow_that_many_sections_state_counts_once():
+    """F2, the probe: 51 sections that state the same 6 flows give 6 flows."""
+    flows = [
+        _flow("process:web", f"process:p{n}", "call", "the web app calls")
+        for n in range(6)
+    ]
+    ends = [_process(f"P{n}", f"p{n}") for n in range(6)]
+    units = [
+        _unit(
+            f"Doc {n}",
+            processes=[_process("Web", "the web app"), *ends],
+            data_flows=flows,
+        )
+        for n in range(51)
+    ]
+
+    assert len(assemble(units, {}).model(None).data_flows) == 6
 
 
 def test_a_roster_over_its_limit_fails_the_job_with_a_typed_failure():
@@ -498,6 +542,24 @@ def test_a_roster_over_its_limit_fails_the_job_with_a_typed_failure():
 
     assert failure == JobFailure(kind="join_roster_limit")
     assert "Split the system" in failure_line(failure, "Katra", None)
+
+
+@pytest.mark.parametrize(
+    ("error", "kind", "words"),
+    [
+        (JoinFlowLimit("over"), "join_flow_limit", "data flows"),
+        (JoinInputLimit("over"), "join_input_limit", "input limit of the model"),
+    ],
+)
+def test_each_join_limit_has_its_own_kind_and_words(error, kind, words):
+    """F4: each cause names itself on the page."""
+    raised = RuntimeError("the node failed")
+    raised.__cause__ = error
+
+    failure = failure_of(raised)
+
+    assert failure == JobFailure(kind=kind)
+    assert words in failure_line(failure, "Katra", None)
 
 
 def test_a_merge_answer_that_gives_no_model_fails_the_job_with_a_typed_failure():

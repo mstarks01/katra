@@ -83,6 +83,7 @@ from katra.sections import (
     MAX_EXTRACT_SECTIONS,
     MAX_TEXT_BYTES,
     SECTION_BYTES,
+    reserved_calls,
     text_bytes,
 )
 from katra.sources import Source, SourceLimits, structure_text
@@ -316,8 +317,10 @@ def check_sections(plan: Mapping[str, Any] | None) -> int:
     """Apply check 7 of this module to the plan of a job's ``extract`` calls
     (:func:`~katra.sections.plan_state`), and give the most calls of
     ``extract`` for the job: one for each batch of its diagrams, one for
-    each section, and one join for a job with text. The join is skipped
-    where it has no decision to make, so the count is an upper bound. A job
+    each section, one join for a job with text, and the re-asks of the
+    sections (:func:`~katra.sections.reserved_calls`). The join and the
+    re-asks are skipped where they are not needed, so the count is an upper
+    bound. A job
     of one call (``plan`` is ``None``) gives one."""
     if plan is None:
         return 1
@@ -329,7 +332,7 @@ def check_sections(plan: Mapping[str, Any] | None) -> int:
             f" {MAX_EXTRACT_SECTIONS:,} in one analysis. Submit less text, or"
             " split the system."
         )
-    return plan["diagram_batches"] + sections + int(sections > 0)
+    return reserved_calls(plan["diagram_batches"], sections)
 
 
 class DiagramPartLimit(InputTooLarge):

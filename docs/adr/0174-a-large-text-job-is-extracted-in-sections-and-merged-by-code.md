@@ -25,8 +25,11 @@ section holds at most 2,048 bytes. Code cuts at the first of these that
 gives pieces: a Markdown heading outside a code fence, a blank line, a line
 break, a sentence end that follows no common abbreviation, white space, and
 last a byte at the end of a UTF-8 character. No cut falls inside a code fence,
-unless the fence alone is above the bound. A diagram that the code path does
-not model is never cut. The answers Source goes to no call. A job with more
+unless the fence alone is above the bound. In a transcript, a line break is a
+cut point only before a line that starts a speaker turn. A diagram that the
+code path does not model, such as a refused diagram or a confirmed image
+reading, is never cut, so it is one section that can hold more than 2,048
+bytes. The answers Source goes to no call. A job with more
 than `MAX_EXTRACT_SECTIONS` (60) sections is refused at the admission
 (`SectionLimit`), and a job whose text holds more than 60 × 2,048 bytes is
 refused before the split.
@@ -38,8 +41,10 @@ element that another part describes, with each other attribute `unknown` and
 no quote. Code writes the label of each quote of a section. Where a section
 writes other values on a stub, code keeps the name and the type, removes the
 values, and records them in `stripped_stubs`. A section answer that gives no
-model gets one re-ask of that call, with the fault named, and a second fault
-fails the job as `merge_answer_invalid`.
+model gets one re-ask of that call, with the place and the message of each
+fault as data. A job gets at most `MAX_SECTION_REASKS` (6) re-asks, so more
+faults, or a second fault of one section, fail the job as
+`merge_answer_invalid`.
 
 **Code merges the models by the slug rule** (`katra.merge`), attribute by
 attribute. Two values that are equal after case folding and white space are
@@ -50,7 +55,11 @@ such as `Postgres` and `Postgres 13`. One speaker who corrects their own
 statement in a later section of one Source gives the later value. Tags and
 quotes take the union, and prose is joined with its labels. An element holds
 a list of citations. Where the merged model holds no zone, code writes one
-that covers the system.
+that covers the system, as rule 2 of `extract.md` asks. That zone cites no
+quote, its kind is `other`, and an Assumption says that code wrote it
+(ADR 0032). It places no element: each element whose placement no Source
+states stays `unknown` (ADR 0039). `covering_zone` names it, and the citation
+rule of the gate skips it.
 
 **One join call makes the three decisions that code cannot make**, each from a
 closed set that code writes into its schema: the element that a stub with no
@@ -60,11 +69,12 @@ only where the units state two types of one slug and no unit holds that slug
 in both types. Code resolves the groups first, and applies a conflict's choice
 to the final ID of the whole group. Code writes the Assumption of a chosen
 value. Code drops a stub that the join matches to no element, and each flow
-that runs to it, and records each one in `dropped_stubs`. A merge whose
-roster and stubs pass `MAX_ROSTER_ROWS` (300), whose flows and stubs pass
-`MAX_FLOW_ROWS` (300), or whose join input passes the input limit of the
-model, fails before the join as `join_roster_limit`. A join answer that gives
-no model fails the job as `merge_answer_invalid`.
+that runs to it, and records each one in `dropped_stubs`. Each limit of the
+join has its own typed failure, before the join: roster rows and stubs above
+`MAX_ROSTER_ROWS` (300) are `join_roster_limit`, distinct data flows and stubs
+above `MAX_FLOW_ROWS` (300) are `join_flow_limit`, and a join input above the
+input limit of the model of `extract` is `join_input_limit`. A join answer or
+a merge that gives no model fails the job as `merge_answer_invalid`.
 
 **The emission holds the first citation of each element.** The schema that a
 model fills holds one quote for each element and does not change, so code
@@ -73,10 +83,12 @@ The repair node reads one citation of each element: the citation that an issue
 names, or the first. The overlay puts the other citations back.
 
 **The admission counts the calls of the job.** A job reserves its diagram
-batches, its sections and one join call for a job with text. The join is
-skipped where it has no decision to make, so the count is an upper bound. The
-widest bound, 22 + 60 + 1 = 83 calls, sets only the retry capacity of the
-process, which also covers each re-ask.
+batches, its sections, one join call for a job with text, and
+min(6, sections) re-asks (`katra.sections.reserved_calls`, the one reader).
+Each reserved call counts the section instruction again. The join and the
+re-asks are skipped where they are not needed, so the count is an upper
+bound. The widest bound, 22 + 60 + 1 + 6 = 89 calls, sets the retry capacity
+of the process.
 
 ## Consequences
 

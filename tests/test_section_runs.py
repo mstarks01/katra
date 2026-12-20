@@ -11,11 +11,11 @@ from google.adk.models.llm_response import LlmResponse
 from google.genai import types
 from pydantic import Field
 
-from katra import graph
+from katra import graph, merge
 from katra.diagrams import read_diagram
 from katra.execution import GraphFailed
 from katra.jobs import JobFailure, JobRecord, PipelineCompleted, failure_of
-from katra.sections import plan_state
+from katra.sections import MAX_SECTION_REASKS, plan_state
 from katra.sources import DEFAULT_DESCRIPTION_LABEL, Source
 from katra.system_model import SystemModel, emitted_model
 from tests.factories import (
@@ -104,9 +104,16 @@ class _SectionsLlm(ScriptedLlm):
 
 
 def _drive(sources: list[Source]):
+    return _drive_capturing(sources, [])
+
+
+def _drive_capturing(sources: list[Source], models: list):
+    """:func:`_drive`, with the scripted model put in ``models`` first, so a
+    test of a failed job can read its calls."""
     pipeline, _ = build({})
     agent = pipeline.model_agents()[graph.EXTRACT_NODE]
     model = _SectionsLlm(model=agent.canonical_model.model)
+    models.append(model)
     agent.model = model
     record = JobRecord.create(
         caller_role="member",
@@ -206,6 +213,54 @@ def test_a_second_fault_of_a_section_answer_fails_the_job_with_a_typed_failure(
     monkeypatch,
 ):
     _failing_sections(monkeypatch, 2)
+
+    with pytest.raises(GraphFailed) as caught:
+        _drive([Source.description(TEXT)])
+
+    assert failure_of(caught.value) == JobFailure(kind="merge_answer_invalid")
+
+
+def test_the_re_ask_holds_the_faults_as_data_and_no_value_of_the_answer(monkeypatch):
+    _failing_sections(monkeypatch, 1)
+
+    _, model = _drive([Source.description(TEXT)])
+
+    (reask,) = [turn for turn in model.turns if "fault" in turn]
+    assert "```" in reask
+    assert "input_value" not in reask and "'bad'" not in reask
+
+
+def test_a_job_gets_at_most_six_re_asks(monkeypatch):
+    """F3: more section faults than the job's re-asks fail the job, and no
+    re-ask is sent."""
+    model_of = graph._section_model
+
+    def always_failing(answer, label, texts):
+        SystemModel.model_validate({"processes": [{"id": "bad"}]})
+        return model_of(answer, label, texts)
+
+    monkeypatch.setattr(graph, "_section_model", always_failing)
+    paragraph = "The team reviews the plan each week. " * 30
+    text = "\n\n".join([paragraph] * (MAX_SECTION_REASKS + 1))
+    pipeline_model = []
+
+    with pytest.raises(GraphFailed) as caught:
+        _drive_capturing([Source.description(text)], pipeline_model)
+
+    assert failure_of(caught.value) == JobFailure(kind="merge_answer_invalid")
+    (model,) = pipeline_model
+    sections = [s for s in model.seen if "## Input in sections" in s]
+    assert len(sections) == MAX_SECTION_REASKS + 1
+
+
+def test_a_merge_that_fails_validation_fails_the_job_with_a_typed_failure(monkeypatch):
+    """B: a ValidationError of the merge, such as a union of tags above the
+    bound, is the typed ``merge_answer_invalid``."""
+
+    def invalid(self, answer):
+        SystemModel.model_validate({"processes": [{"id": "bad"}]})
+
+    monkeypatch.setattr(merge.Assembly, "model", invalid)
 
     with pytest.raises(GraphFailed) as caught:
         _drive([Source.description(TEXT)])

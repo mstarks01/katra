@@ -247,6 +247,17 @@ FAILURE_WORDS: Mapping[JobFailureKind, str] = MappingProxyType(
             " joins in one analysis. Split the system into smaller parts, and"
             " submit each part."
         ),
+        "join_flow_limit": (
+            "The sections of the description name more data flows than {brand}"
+            " joins in one analysis. Split the system into smaller parts, and"
+            " submit each part."
+        ),
+        "join_input_limit": (
+            "The input limit of the model of the extraction is too small to join"
+            " the sections of this description in {brand}. Ask the administrator"
+            " to choose a model with a larger input limit for this tier on the"
+            " Settings page, or split the system into smaller parts."
+        ),
         "merge_answer_invalid": (
             "{brand} asked the extraction model two times, and its answer gave"
             " no system model. Submit the analysis again."

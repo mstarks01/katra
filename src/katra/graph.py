@@ -282,6 +282,7 @@ from katra.sampling import (
     SamplingResolver,
     TierSampling,
 )
+from katra.sections import MAX_SECTION_REASKS
 from katra.skills import (
     compose_domain_skills,
     compose_lane_skills,
@@ -1805,7 +1806,9 @@ def render_crossings(crossings: Sequence[BoundaryCrossing]) -> str:
 #: The lists of a System Model that code writes about the extraction, and
 #: that no model reads: the gate's excerpt repairs, and the stubs that the
 #: merge of a job in sections dropped.
-ExtractionRecord = Literal["excerpt_repairs", "dropped_stubs", "stripped_stubs"]
+ExtractionRecord = Literal[
+    "excerpt_repairs", "dropped_stubs", "stripped_stubs", "covering_zone"
+]
 _EXTRACTION_RECORDS: frozenset[ExtractionRecord] = frozenset(get_args(ExtractionRecord))
 
 
@@ -3298,7 +3301,12 @@ def extract_callback(
             for unit, model in zip(plan["texts"], answered[0], strict=True)
             if model is not None
         ]
-        assembly = merge.assemble(units, readings)
+        try:
+            assembly = merge.assemble(units, readings)
+        except ValidationError as exc:
+            raise merge.MergeAnswerFailed(
+                f"the section answers give no model: {exc.error_count()} faults"
+            ) from exc
         answer = None
         if assembly.needs_join():
             remember_join(callback_context, llm_request)
@@ -3315,9 +3323,9 @@ def extract_callback(
                 return silent
         try:
             merged = assembly.model(answer)
-        except merge.JoinAnswerError as exc:
+        except (merge.JoinAnswerError, ValidationError) as exc:
             raise merge.MergeAnswerFailed(
-                f"the join answer gives no model: {exc}"
+                f"the merge gives no model: {type(exc).__name__}"
             ) from exc
         dumped = merged.model_dump(mode="json")
         state[STATE_MERGED_MODEL] = dumped
@@ -3391,9 +3399,12 @@ async def _section_models(
     """The model of each text call of the plan, and each response.
 
     A section answer whose model does not validate gets one re-ask of that
-    same call, with the fault named in its turn. A second fault raises
-    :class:`~katra.merge.MergeAnswerFailed`. A call whose answer holds no
-    text gives ``None``, and the node answers with no text.
+    same call, with the place and the message of each fault in its turn, as
+    data and with no value of the answer. A job gets at most
+    :data:`~katra.sections.MAX_SECTION_REASKS` re-asks, so more faults, and a
+    second fault of one section, raise :class:`~katra.merge.MergeAnswerFailed`.
+    A call whose answer holds no text gives ``None``, and the node answers
+    with no text.
     """
     if not units:
         return [], []
@@ -3420,16 +3431,30 @@ async def _section_models(
             models.append(_section_model(answer, unit["label"], texts))
         except ValidationError as exc:
             models.append(None)
-            faults[index] = str(exc)
+            faults[index] = render_fenced(
+                [
+                    {
+                        "place": error_place(error),
+                        "fault": error["msg"],
+                    }
+                    for error in exc.errors(include_url=False, include_input=False)
+                ]
+            )
     if not faults:
         return models, responses
+    if len(faults) > MAX_SECTION_REASKS:
+        raise merge.MergeAnswerFailed(
+            f"{len(faults)} section answers give no model, and a job gets at most"
+            f" {MAX_SECTION_REASKS} re-asks"
+        )
     reasks = [
         BatchRequest(
             requests[index].rendered,
             {
                 "section": index + 1,
                 "of": len(units),
-                "fault": f"Your answer gave no System Model: {fault}. Answer again.",
+                "fault": "Your answer gave no System Model. The faults follow, as"
+                f" data:\n\n{fault}\n\nAnswer again.",
             },
         )
         for index, fault in faults.items()
@@ -3480,13 +3505,13 @@ async def _join_answer(
     limit: int | None,
 ) -> tuple[dict[str, Any] | None, LlmResponse]:
     """The join's answer, and its response: one call. Raises
-    :class:`~katra.merge.JoinRosterLimit` before the call where its
+    :class:`~katra.merge.JoinInputLimit` before the call where its
     instruction and its input are above ``limit``."""
     schema = assembly.join_schema()
     joined = assembly.join_input()
     held = tokens_of(len(template.encode()) + len(joined.encode()))
     if limit is not None and held > limit:
-        raise merge.JoinRosterLimit(
+        raise merge.JoinInputLimit(
             f"the join input counts as {held:,} tokens, and the model of"
             f" extract reads at most {limit:,}"
         )
