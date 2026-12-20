@@ -100,6 +100,7 @@ from katra.merge import (
     JoinInputLimit,
     JoinRosterLimit,
     MergeAnswerFailed,
+    MergeFailureKind,
 )
 from katra.owner_files import FileAdmission, OwnerFile
 from katra.prompt_bounds import PromptBounds
@@ -353,8 +354,9 @@ RESTART_ERRORS: dict[JobStatus, str] = {
 #: ``join_roster_limit``, ``join_flow_limit`` and ``join_input_limit``,
 #: sections that give more elements, more data flows, or a larger join input
 #: than one join reads (:class:`~katra.merge.JoinRosterLimit` and its two
-#: siblings), and ``merge_answer_invalid``, a section or join answer that
-#: gives no model (:class:`~katra.merge.MergeAnswerFailed`).
+#: siblings), and each :data:`~katra.merge.MergeFailureKind`, answers of the
+#: calls of ``extract`` that give no model
+#: (:class:`~katra.merge.MergeAnswerFailed`).
 RunFailureKind = Literal[
     "deadline",
     "critic_unreconciled",
@@ -362,7 +364,7 @@ RunFailureKind = Literal[
     "join_roster_limit",
     "join_flow_limit",
     "join_input_limit",
-    "merge_answer_invalid",
+    MergeFailureKind,
 ]
 
 #: The kinds that name a framework and a graph node: the node of the re-ask
@@ -421,9 +423,11 @@ class JobFailure(BaseModel):
 
 
 def failure_of(error: BaseException) -> JobFailure | None:
-    """The failure of the first failed model call, failed model answer or
-    critic that did not reconcile in the chain of ``error``, or ``None`` where
-    none is in it."""
+    """The failure of the first link in the chain of ``error`` that names
+    one (:func:`_failure_of_link`): a failed model call, a failed model
+    answer, a critic that did not reconcile or that drafted past its batch
+    limit, a join over one of its three limits, or answers of ``extract``
+    that give no model. ``None`` where no link names one."""
     return next(
         (
             failure
@@ -451,7 +455,7 @@ def _failure_of_link(link: BaseException) -> JobFailure | None:
     if isinstance(link, JoinInputLimit):
         return JobFailure(kind="join_input_limit")
     if isinstance(link, MergeAnswerFailed):
-        return JobFailure(kind="merge_answer_invalid")
+        return JobFailure(kind=link.kind)
     if isinstance(link, CriticBatchLimit):
         return JobFailure(
             kind="critic_batch_limit",
@@ -737,8 +741,8 @@ class JobRecord(BaseModel):
     events: list[JobEvent] = Field(default_factory=list)
     validation_issues: list[ValidationIssue] = Field(default_factory=list)
     error: str | None = None
-    # What a failed job's owner reads about the failure, or ``None`` where the
-    # job did not fail in a model call or at the deadline.
+    # What a failed job's owner reads about the failure, or ``None`` where no
+    # link of the error names one (``failure_of``).
     failure: JobFailure | None = None
     report: Report | None = None
     # The certification verdict for this run, or None if the job produced no

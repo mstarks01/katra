@@ -249,15 +249,15 @@ def test_a_job_gets_at_most_six_re_asks(monkeypatch):
     with pytest.raises(GraphFailed) as caught:
         _drive_capturing([Source.description(text)], pipeline_model)
 
-    assert failure_of(caught.value) == JobFailure(kind="merge_answer_invalid")
+    assert failure_of(caught.value) == JobFailure(kind="section_answers_invalid")
     (model,) = pipeline_model
     sections = [s for s in model.seen if "## Input in sections" in s]
     assert len(sections) == MAX_SECTION_REASKS + 1
 
 
 def test_a_merge_that_fails_validation_fails_the_job_with_a_typed_failure(monkeypatch):
-    """B: a ValidationError of the merge, such as a union of tags above the
-    bound, is the typed ``merge_answer_invalid``."""
+    """B: a ValidationError of the merge of a join answer, such as a union
+    of tags above the bound, is the typed ``join_answer_invalid``."""
 
     def invalid(self, answer):
         SystemModel.model_validate({"processes": [{"id": "bad"}]})
@@ -267,7 +267,7 @@ def test_a_merge_that_fails_validation_fails_the_job_with_a_typed_failure(monkey
     with pytest.raises(GraphFailed) as caught:
         _drive([Source.description(TEXT)])
 
-    assert failure_of(caught.value) == JobFailure(kind="merge_answer_invalid")
+    assert failure_of(caught.value) == JobFailure(kind="join_answer_invalid")
 
 
 def _row(subject: str, value: str, quote: str) -> dict:
@@ -493,7 +493,8 @@ def test_a_merge_that_names_another_count_of_units_fails_the_job_typed(monkeypat
         _drive_asserting([Source.description(TEXT)])
 
     failure = failure_of(raised.value)
-    assert isinstance(failure, JobFailure) and failure.kind == "merge_answer_invalid"
+    assert isinstance(failure, JobFailure)
+    assert failure.kind == "section_answers_invalid"
 
 
 def test_each_view_reads_the_model_after_the_repair():

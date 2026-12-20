@@ -76,10 +76,10 @@ const workspace = (() => {
       el("report-list").append(link);
     });
     // A failed or stopped analysis makes no report, so its panel shows how it
-    // ended in the style of the form's problem line. A failure that the
-    // service names comes with its own next step.
+    // ended in the style of the form's problem line. The service gives the
+    // words of each failed analysis, with its next step.
     const ended = {
-      failed: data.failure ?? "The analysis failed. Open an earlier paused run to retry, or start a new analysis.",
+      failed: data.failure,
       stopped: "You stopped the analysis. Open an earlier paused run to retry, or start a new analysis.",
     }[data.status];
     if (!data.reports.length && ended) el("report-list").append(h("div", { class: "problem" }, ended));

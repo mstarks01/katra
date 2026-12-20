@@ -36,6 +36,7 @@ from katra.system_model import (
     FlowIdError,
     SystemModel,
     flow_id_version,
+    id_prefix,
     make_flow_id,
     parse_flow_id,
 )
@@ -65,7 +66,7 @@ class ElementRename(BaseModel):
 
 def _type_of(element_id: str) -> str:
     """The type an element ID names: its prefix."""
-    return element_id.partition(":")[0]
+    return id_prefix(element_id)
 
 
 def _renamed_id(element_id: str, renames: Sequence[ElementRename]) -> str:

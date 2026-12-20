@@ -25,7 +25,7 @@ from __future__ import annotations
 import copy
 import re
 from collections import Counter
-from collections.abc import Callable, Collection, Iterable, Mapping
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Annotated, Any, ClassVar, Literal, Self, get_args
@@ -469,6 +469,18 @@ DataClassification = Literal["public", "internal", "confidential", "unknown"]
 #: support span or a capability row holds.
 EXCERPT_MAX_CHARS = 1000
 
+#: The longest name of an element or a stub.
+NAME_MAX_CHARS = 200
+
+#: The longest ``description`` or ``notes`` of an element.
+DESCRIPTION_MAX_CHARS = 2000
+
+#: The longest ``assumption`` or ``basis`` of an assumption.
+ASSUMPTION_MAX_CHARS = 1000
+
+#: The longest ``data_description`` of a data flow.
+DATA_DESCRIPTION_MAX_CHARS = 1000
+
 #: The longest value a control attribute holds. The element field, each
 #: record that keeps the field's raw text
 #: (:class:`~katra.analysis.UnknownControl`,
@@ -628,13 +640,20 @@ ELEMENT_TYPE_NOUNS: Mapping[ElementPrefix, str] = MappingProxyType(
 )
 
 
+def id_prefix(handle: str) -> str:
+    """The part of ``handle`` before its first colon: the type prefix of an
+    element ID or of a subject ID, or ``handle`` whole where it holds no
+    colon."""
+    return handle.partition(":")[0]
+
+
 def element_prefix(element_id: str) -> ElementPrefix | None:
     """The element type prefix ``element_id`` carries before its first colon.
 
     ``None`` where that part is no element type prefix. An ID with no colon is
     read whole, so ``flow`` alone reads as the prefix ``flow``.
     """
-    return member(element_id.split(":", 1)[0], _ELEMENT_PREFIXES)
+    return member(id_prefix(element_id), _ELEMENT_PREFIXES)
 
 
 class Citation(BaseModel):
@@ -687,6 +706,10 @@ CodeRecordField = Literal[
 ]
 CODE_RECORD_FIELDS: frozenset[CodeRecordField] = frozenset(get_args(CodeRecordField))
 COVERING_ZONE_FIELD: CodeRecordField = "covering_zone"
+EXCERPT_REPAIRS_FIELD: CodeRecordField = "excerpt_repairs"
+DROPPED_STUBS_FIELD: CodeRecordField = "dropped_stubs"
+STRIPPED_STUBS_FIELD: CodeRecordField = "stripped_stubs"
+DROPPED_CITATIONS_FIELD: CodeRecordField = "dropped_citations"
 
 
 def cited_element(data: Any, *, answer: bool = False, label: str | None = None) -> Any:
@@ -751,7 +774,7 @@ def cited_model(data: Any, *, answer: bool = False, label: str | None = None) ->
         key: [cited_element(element, answer=answer, label=label) for element in value]
         if key in ELEMENT_GROUPS and isinstance(value, list)
         else _indexed_repairs(value)
-        if key == "excerpt_repairs" and isinstance(value, list)
+        if key == EXCERPT_REPAIRS_FIELD and isinstance(value, list)
         else value
         for key, value in data.items()
     }
@@ -827,14 +850,14 @@ class _Identity(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     id: str = Field(max_length=ELEMENT_ID_MAX_CHARS, pattern=ELEMENT_ID)
-    name: str = Field(min_length=1, max_length=200)
-    description: str = Field(default="", max_length=2000)
+    name: str = Field(min_length=1, max_length=NAME_MAX_CHARS)
+    description: str = Field(default="", max_length=DESCRIPTION_MAX_CHARS)
     assets: list[str] = assets_field()
 
 
 def _notes_field() -> Any:
     """The ``notes`` field of an element."""
-    return Field(default="", max_length=2000)
+    return Field(default="", max_length=DESCRIPTION_MAX_CHARS)
 
 
 class _Element(_Identity):
@@ -928,7 +951,7 @@ class _DataFlowFields(BaseModel):
     destination: str
     protocol: str = Field(max_length=ATTRIBUTE_VALUE_MAX_CHARS)
     authentication: ControlValue
-    data_description: str = Field(max_length=1000)
+    data_description: str = Field(max_length=DATA_DESCRIPTION_MAX_CHARS)
     encryption_in_transit: ControlValue
     #: What the initiator does at the destination — the fact ``direction`` does
     #: **not** carry. A service reading a database and a service writing one are
@@ -995,6 +1018,11 @@ class TrustBoundary(_TrustBoundaryFields, _Element):
 
 
 Element = ExternalEntity | Process | DataStore | DataFlow | TrustBoundary
+
+#: The element class that each ID prefix names, read off the five classes.
+ELEMENT_CLASSES: Mapping[ElementPrefix, type[Element]] = MappingProxyType(
+    {element_type.id_prefix: element_type for element_type in get_args(Element)}
+)
 
 
 # The element classes of a model's answer: each one has the fields of its
@@ -1168,7 +1196,7 @@ class Assumption(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    assumption: str = Field(min_length=1, max_length=1000)
+    assumption: str = Field(min_length=1, max_length=ASSUMPTION_MAX_CHARS)
     element_id: str = Field(max_length=ELEMENT_ID_MAX_CHARS)
     # The provider-facing schema lists the legal names, on the rule
     # :class:`~katra.claims.Ground` already follows: a model asked
@@ -1183,7 +1211,7 @@ class Assumption(BaseModel):
         max_length=100,
         json_schema_extra={"enum": list(assumption_attribute_names())},
     )
-    basis: str = Field(min_length=1, max_length=1000)
+    basis: str = Field(min_length=1, max_length=ASSUMPTION_MAX_CHARS)
 
 
 #: Who wrote a :class:`CapabilityStatement`: an ``answer``, the ``field`` rules
@@ -1368,7 +1396,7 @@ class DroppedStub(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    name: str = Field(min_length=1, max_length=200)
+    name: str = Field(min_length=1, max_length=NAME_MAX_CHARS)
     element_type: ElementPrefix
     #: The label of the Source of the section that named the stub.
     label: str = Field(min_length=1, max_length=MAX_LABEL_CHARS)
@@ -1385,7 +1413,7 @@ class StrippedStub(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    name: str = Field(min_length=1, max_length=200)
+    name: str = Field(min_length=1, max_length=NAME_MAX_CHARS)
     element_type: ElementPrefix
     #: The label of the Source of the section that wrote the stub.
     label: str = Field(min_length=1, max_length=MAX_LABEL_CHARS)
@@ -1766,6 +1794,37 @@ ElementGroup = Literal[
 #: together, or fails that test.
 ELEMENT_GROUPS: tuple[ElementGroup, ...] = get_args(ElementGroup)
 
+#: The groups of :data:`ELEMENT_GROUPS` that hold a zoned element: an element
+#: that a data flow runs between and a trust boundary holds.
+ZONED_GROUPS: tuple[ElementGroup, ...] = (
+    "external_entities",
+    "processes",
+    "data_stores",
+)
+
+
+def dumped_elements(model: Mapping[str, Any]) -> Iterator[dict[str, Any]]:
+    """Each element of ``model``, a dumped System Model, in the order of
+    :data:`ELEMENT_GROUPS`."""
+    for group in ELEMENT_GROUPS:
+        yield from model.get(group, ())
+
+
+def dumped_ids(model: Mapping[str, Any]) -> set[str]:
+    """The ID of each element of ``model``, a dumped System Model."""
+    return {element["id"] for element in dumped_elements(model)}
+
+
+def dumped_element(
+    model: Mapping[str, Any], element_id: str
+) -> Mapping[str, Any] | None:
+    """The element ``element_id`` of ``model``, a dumped System Model, or
+    ``None``."""
+    return next(
+        (element for element in dumped_elements(model) if element["id"] == element_id),
+        None,
+    )
+
 
 def duplicate_ids(elements: Iterable[Element]) -> dict[str, int]:
     """Each element ID more than one element carries, with how many carry it.
@@ -1830,11 +1889,27 @@ def follow_by_slug(
     holds one handle per zoned element, so a slug two elements carry gives
     two candidates and the endpoint stays as written for the gate to report.
     """
-    prefix, _, slug = endpoint.partition(":")
-    if endpoint in named or prefix not in endpoint_prefixes:
+    slug = endpoint.partition(":")[2]
+    if endpoint in named or id_prefix(endpoint) not in endpoint_prefixes:
         return endpoint
     candidates = [handle for handle in zoned if handle.partition(":")[2] == slug]
     return candidates[0] if len(candidates) == 1 else endpoint
+
+
+def stub_targets(element_ids: Iterable[str]) -> dict[str, list[str]]:
+    """Each of ``element_ids`` that a stub may follow by its slug, by slug:
+    an ID of an endpoint class (:data:`ENDPOINT_PREFIXES`), in the order of
+    ``element_ids``. Indexed once, so each stub reads only the IDs of its own
+    slug.
+
+    The merge of a job in sections and the repair that keeps its
+    ``dropped_stubs`` call :func:`follow_by_slug` over the IDs of a stub's
+    slug."""
+    targets: dict[str, list[str]] = {}
+    for element_id in element_ids:
+        if element_prefix(element_id) in ENDPOINT_PREFIXES:
+            targets.setdefault(element_id.partition(":")[2], []).append(element_id)
+    return targets
 
 
 def normalize_element_ids(

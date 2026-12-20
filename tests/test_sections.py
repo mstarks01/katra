@@ -21,6 +21,7 @@ from katra.sections import (
     MAX_SECTION_REASKS,
     MAX_TEXT_BYTES,
     SECTION_BYTES,
+    PlanSection,
     SectionVoice,
     Turns,
     assert_calls,
@@ -28,6 +29,7 @@ from katra.sections import (
     extract_calls,
     extract_plan,
     reserved_assert_calls,
+    section_voices,
     sections_of,
 )
 from katra.sources import ANSWERS_LABEL, Source, SourceLimits
@@ -580,3 +582,22 @@ def test_assert_makes_one_call_for_each_section_and_one_for_the_diagrams():
 def test_the_widest_job_makes_150_calls_of_extract_and_assert():
     """The widest bound of the two nodes, which sets the retry capacity."""
     assert extract_calls(FULL_FORMAT) + assert_calls(FULL_FORMAT) == 150
+
+
+def test_one_builder_gives_the_voice_of_each_section():
+    """``section_voices`` is the voice of each section for the merge and the
+    resolver: the turns of a transcript, no turns for a description, and
+    ``None`` for a Source that the job does not hold."""
+    texts = {"Call": "Ana: the API serves orders.\nDan: it does.", "Doc": "The API."}
+    sections = [
+        PlanSection("Call", "transcript", 0, 27),
+        PlanSection("Doc", "description", 0, 8),
+        PlanSection("Gone", "description", 0, 4),
+    ]
+
+    call, doc, gone = section_voices(sections, texts)
+
+    assert call is not None and call.speaker_of("the API serves orders") == "Ana"
+    assert doc is not None and doc.turns is None
+    assert doc.locate("The API") is not None
+    assert gone is None

@@ -18,10 +18,10 @@ from __future__ import annotations
 import asyncio
 import logging
 import math
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
-from typing import Any, NamedTuple
+from typing import NamedTuple
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -33,7 +33,7 @@ from katra.frameworks import (
     target_batches,
     widest_fan_out,
 )
-from katra.sections import extract_phases, reserved_assert_calls
+from katra.sections import PlanState, extract_phases, reserved_assert_calls
 from katra.system_model import SystemModel
 
 __all__ = [
@@ -68,7 +68,7 @@ def _beyond_one(stage_waves: int) -> int:
     return max(0, stage_waves - 1)
 
 
-def plan_waves(plan: Mapping[str, Any] | None) -> int:
+def plan_waves(plan: PlanState | None) -> int:
     """The waves of ``extract`` and ``assert`` for the job of ``plan``,
     beyond the waves of the one-call path: each phase of ``extract``
     (:func:`~katra.sections.extract_phases`), and the calls of ``assert``

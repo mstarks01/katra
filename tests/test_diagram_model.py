@@ -413,6 +413,26 @@ def test_a_batch_with_an_empty_answer_fails_the_job():
     )
 
 
+@pytest.mark.parametrize("step", ["checked_rows", "build_model"])
+def test_rows_that_do_not_answer_each_part_fail_the_job_as_unmatched_rows(
+    monkeypatch, step
+):
+    """A row fault is an answer with text, so it is no ``SilentNodeError``:
+    rows that miss a part of a batch, and rows that build no model."""
+
+    def unmatched(*args):
+        raise DiagramAnswerError("no row for ['n1']")
+
+    monkeypatch.setattr(diagram_model, step, unmatched)
+
+    with pytest.raises(GraphFailed) as caught:
+        _drive(LARGE)
+
+    assert isinstance(caught.value.__cause__, graph.RowsAnswerError)
+    assert caught.value.__cause__.node == graph.EXTRACT_NODE
+    assert "do not give a model" in str(caught.value)
+
+
 def test_a_change_of_the_batch_size_moves_the_instruction_digest(monkeypatch):
     before = build({})[0].instruction_sha256
     monkeypatch.setattr(diagram_model, "DIAGRAM_BATCH_PARTS", DIAGRAM_BATCH_PARTS + 1)
@@ -647,8 +667,10 @@ def test_extract_answers_in_batches_only_on_the_full_transport():
     on_full = full.prompt_bounds.nodes[graph.EXTRACT_NODE]
     on_compact = compact.prompt_bounds.nodes[graph.EXTRACT_NODE]
 
-    assert graph.EXTRACT_NODE in graph.batched_nodes(True)
-    assert graph.EXTRACT_NODE not in graph.batched_nodes(False)
+    assert graph.ASSERT_NODE in graph.batched_nodes(FULL_FORMAT)
+    assert graph.ASSERT_NODE not in graph.batched_nodes(COMPACT_FORMAT)
+    assert graph.EXTRACT_NODE in graph.batched_nodes(FULL_FORMAT)
+    assert graph.EXTRACT_NODE not in graph.batched_nodes(COMPACT_FORMAT)
     assert on_full.calls == extract_calls(FULL_FORMAT)
     assert on_full.all_bytes() == max(
         on_full.instruction_bytes, on_full.batch_instruction_bytes * on_full.calls

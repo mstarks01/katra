@@ -56,6 +56,7 @@ from katra.capabilities import (
 )
 from katra.claims import (
     CONDITIONAL_GROUNDS,
+    REASON_MAX_CHARS,
     RULED_IN_UNRAISED_REASON,
     ApplicabilityEntry,
     BlockSummary,
@@ -435,7 +436,9 @@ def _entry(unit: str, decision: Decision) -> ApplicabilityEntry:
             unit=unit,
             state="unknown",
             missing=list(decision.missing),
-            reason=f"Unknown: {why}, and the input does not say. {asked}"[:1000],
+            reason=f"Unknown: {why}, and the input does not say. {asked}"[
+                :REASON_MAX_CHARS
+            ],
         )
     stated = "; ".join(_stated(fact) for fact in decision.deciding)
     if decision.state == "not-applicable":
@@ -449,7 +452,7 @@ def _entry(unit: str, decision: Decision) -> ApplicabilityEntry:
         state=decision.state,
         unconditional=not decision.deciding,
         deciding=[_deciding(fact) for fact in decision.deciding],
-        reason=reason[:1000],
+        reason=reason[:REASON_MAX_CHARS],
     )
 
 

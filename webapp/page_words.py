@@ -160,6 +160,12 @@ def change_line(change: FindingChange) -> str:
     )
 
 
+#: The words of a failed job that stores no failure, on each page that shows
+#: it: the stream of the job and its status payload.
+FAILED_WORDS = (
+    "The analysis failed. Open an earlier paused run to retry, or start a new analysis."
+)
+
 #: What a failed job's page says about each kind of failure: what failed,
 #: where, and the next step. ``{brand}`` is the deployment's display name.
 #: Each kind of a failed model call or answer also takes ``{during}``, the
@@ -229,6 +235,12 @@ FAILURE_WORDS: Mapping[JobFailureKind, str] = MappingProxyType(
             " ask the administrator to choose another model for this tier on"
             " the Settings page."
         ),
+        "unmatched_rows": (
+            "{vendor} sent rows that do not describe each node and edge of the"
+            " diagrams{during} (model {model}). Submit the analysis again. If"
+            " each run fails in the same way, ask the administrator to choose"
+            " another model for this tier on the Settings page."
+        ),
         "invalid_answer": (
             "{vendor} sent an answer in the wrong form{during} (model {model}),"
             " also after a second request. Submit the analysis again. If each"
@@ -266,8 +278,22 @@ FAILURE_WORDS: Mapping[JobFailureKind, str] = MappingProxyType(
             " Settings page, or split the system into smaller parts."
         ),
         "merge_answer_invalid": (
-            "{brand} asked the extraction model two times, and its answer gave"
-            " no system model. Submit the analysis again."
+            "{brand} asked the extraction model two times about one section,"
+            " and its answer gave no system model. Submit the analysis again."
+            " If each run fails in the same way, ask the administrator to"
+            " choose another model for this tier on the Settings page."
+        ),
+        "section_answers_invalid": (
+            "{brand} could not merge the answers of the extraction model to"
+            " the sections of the description into one system model. Submit"
+            " the analysis again."
+            " If each run fails in the same way, ask the administrator to"
+            " choose another model for this tier on the Settings page."
+        ),
+        "join_answer_invalid": (
+            "{brand} asked the extraction model to join the sections of the"
+            " description, and its answer gave no system model. Submit the"
+            " analysis again."
             " If each run fails in the same way, ask the administrator to"
             " choose another model for this tier on the Settings page."
         ),

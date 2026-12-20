@@ -24,7 +24,7 @@ from evals.harness.instruments import (
     latency_by_node,
     usage_by_node,
 )
-from katra import execution, graph
+from katra import diagram_model, execution, graph
 from katra.binding import fit_output_caps
 from katra.compact import COMPACT_FORMAT, FULL_FORMAT
 from katra.deployment import Deployment
@@ -1067,3 +1067,19 @@ class TestTheFailedAnswer:
         assert failed is not None
         assert failed.kind == "empty_answer"
         assert failed.place.node == self.LANE
+
+    def test_rows_that_give_no_model_of_the_diagrams_are_unmatched_rows(self):
+        """The batch rows of ``extract`` hold text, so a fault of the rows is
+        not an empty answer."""
+        from tests.factories import ScriptedExecutor, on_executed_adapter
+
+        pipeline, _ = scripted_pipeline(happy_replies())
+        on_executed_adapter(pipeline, graph.EXTRACT_NODE, ScriptedExecutor())
+        cause = diagram_model.DiagramAnswerError("no row for ['n1']")
+        error = self.raised_in(graph.RowsAnswerError(cause), graph.EXTRACT_NODE)
+
+        failed = execution._answer_failure(error, pipeline.model_agents())
+
+        assert failed is not None
+        assert failed.kind == "unmatched_rows"
+        assert failed.place.node == graph.EXTRACT_NODE

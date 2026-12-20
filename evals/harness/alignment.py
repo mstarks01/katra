@@ -85,6 +85,7 @@ from katra.system_model import (
     SystemModel,
     derive_element_id,
     flow_label,
+    id_prefix,
     make_element_id,
     normalize_name,
     slug_or_none,
@@ -171,8 +172,8 @@ def slug_key(element_id: str) -> str:
     conformity; charging it as a different component would count one
     disagreement twice.
     """
-    prefix, _, slug = element_id.partition(":")
-    return f"{prefix}:{'-'.join(singular(part) for part in slug.split('-'))}"
+    slug = element_id.partition(":")[2]
+    return f"{id_prefix(element_id)}:{'-'.join(singular(part) for part in slug.split('-'))}"
 
 
 def retyped(element_id: str, candidates: Iterable[str]) -> tuple[str, ...]:
@@ -199,7 +200,7 @@ def element_type(element_id: str) -> str:
     a malformed one comparable only to itself, rather than pooling every
     malformed ID under one empty type.
     """
-    return element_id.split(":", 1)[0] if ":" in element_id else element_id
+    return id_prefix(element_id)
 
 
 @dataclass(frozen=True)

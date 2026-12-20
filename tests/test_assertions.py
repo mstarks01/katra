@@ -92,7 +92,7 @@ from katra.evidence import evidence_catalog, unknown_evidence_ref
 from katra.fact_writes import fact_rows
 from katra.grounding import normalize
 from katra.install_paths import DEFAULT_PROMPTS_DIR
-from katra.sections import SectionVoice, Turns
+from katra.sections import PlanSection, SectionVoice, Turns
 from katra.sources import ANSWERS_LABEL, MAX_SOURCES_CEILING, text_digest
 from katra.system_model import (
     ABSENT_WORD,
@@ -3624,13 +3624,13 @@ def test_a_held_span_that_names_no_section_of_the_plan_is_refused():
         held,
         model=shop_model(),
         sources={"Call": text},
-        sections=[("Call", 0, len(text))],
+        sections=[PlanSection("Call", "transcript", 0, len(text))],
     )
     kept = catalog_issues(
         held,
         model=shop_model(),
         sources={"Call": text},
-        sections=[("Call", start, len(text))],
+        sections=[PlanSection("Call", "transcript", start, len(text))],
     )
 
     assert "unverifiable-span" in codes(refused)

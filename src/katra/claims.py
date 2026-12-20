@@ -860,6 +860,9 @@ class Ground(BaseModel):
         return self
 
 
+#: The longest title of a claim, a draft or a mark on one.
+TITLE_MAX_CHARS = 200
+
 # The bound on a verdict's ``reason``, named because code writes one too.
 # :func:`rests_on` composes a sentence from a draft's unknown grounds, and a
 # draft can cite more pairs than a sentence of this length names. A writer that
@@ -1099,7 +1102,7 @@ class Claim(BaseModel):
     id: str = Field(min_length=1, max_length=CLAIM_ID_MAX_CHARS)
     framework: FrameworkName
     framework_version: str = Field(min_length=1, max_length=100)
-    title: str = Field(min_length=1, max_length=200)
+    title: str = Field(min_length=1, max_length=TITLE_MAX_CHARS)
     description: str = Field(min_length=1, max_length=4000)
     affected_element_ids: list[str] = Field(default_factory=list)
     # What the attacker does, from :mod:`katra.actions`. Optional here
@@ -1609,7 +1612,7 @@ class Proposal(BaseModel):
     # Sized against measured output: the 18 exemplar descriptions run 524-811
     # characters, median 702, against 4000. Roughly 5x headroom, and the risk
     # is a filed decision rather than an accident of where a constraint sits.
-    title: str = Field(min_length=1, max_length=200)
+    title: str = Field(min_length=1, max_length=TITLE_MAX_CHARS)
     description: str = Field(min_length=1, max_length=4000)
     # Unconstrained here and narrowed by the packages that need it, exactly as
     # :class:`Claim`'s own is: a proposal that validates must be resolvable into
@@ -1655,6 +1658,10 @@ PROPOSAL_QUOTE_FIELDS: frozenset[Literal["quotes"]] = frozenset({"quotes"})
 # under ten; the bound is against an emission that is not a proposal at all.
 SCALARS_MAX = 20
 
+#: The most characters of the name and of a text value of one scalar.
+SCALAR_NAME_MAX_CHARS = 100
+SCALAR_TEXT_MAX_CHARS = TITLE_MAX_CHARS
+
 
 class InvalidProposal(BaseModel):
     """One proposal a lane emitted that failed its own schema, kept by the batch.
@@ -1680,7 +1687,9 @@ class InvalidProposal(BaseModel):
     def of(cls, index: int, item: Any, error: ValidationError) -> InvalidProposal:
         fields = item if isinstance(item, dict) else {}
         scalars = {
-            str(name)[:100]: value[:200] if isinstance(value, str) else value
+            str(name)[:SCALAR_NAME_MAX_CHARS]: (
+                value[:SCALAR_TEXT_MAX_CHARS] if isinstance(value, str) else value
+            )
             for name, value in list(fields.items())[:SCALARS_MAX]
             if isinstance(value, str | int | float | bool)
         }
@@ -2147,7 +2156,7 @@ class UnknownClaimIdentity(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     claim_id: str = Field(min_length=1, max_length=CLAIM_ID_MAX_CHARS)
-    title: str = Field(min_length=1, max_length=200)
+    title: str = Field(min_length=1, max_length=TITLE_MAX_CHARS)
 
 
 # How much of a lost quote a groundless mark carries. A quote is agent text
@@ -2157,7 +2166,7 @@ DROPPED_REASON_MAX_CHARS = 500
 # How much of an agent's own title a dropped claim carries. Named rather
 # than spelled at the field, because :meth:`DroppedClaim.of` cuts to it and
 # a second spelling is how the cut and the bound come to disagree.
-DROPPED_TITLE_MAX_CHARS = 200
+DROPPED_TITLE_MAX_CHARS = TITLE_MAX_CHARS
 
 #: What a dropped claim is called where the agent named it nothing. A
 #: proposal that failed its own schema may carry no title at all, and
@@ -2182,6 +2191,10 @@ class DroppedClaim(BaseModel):
     * every element it named is absent from the model, its ID duplicates an
       earlier draft's, or its only grounds are quotes the source it names does
       not contain (:func:`~katra.fan_in.join_drafts`).
+    * it names a target of another target batch of its lane and none of its
+      own (:func:`~katra.target_batches.joined_proposals`); its ``claim_id``
+      is then the one that :func:`~katra.target_batches.is_target_stray`
+      reads.
 
     Each of these drops one entry, and the job goes on. The case against a drop
     is that a finding deleted for a reason recorded in a list is a silent
@@ -2758,7 +2771,7 @@ class ApplicabilityEntry(BaseModel):
     unconditional: bool = False
     deciding: list[DecidingFact] = Field(default_factory=list, max_length=20)
     missing: list[str] = Field(default_factory=list, max_length=20)
-    reason: str = Field(min_length=1, max_length=1000)
+    reason: str = Field(min_length=1, max_length=REASON_MAX_CHARS)
 
     @model_validator(mode="after")
     def _check_shape(self) -> Self:

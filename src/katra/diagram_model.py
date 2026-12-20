@@ -38,15 +38,18 @@ from typing import Literal, TypeVar
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from katra.compact import FULL_FORMAT
+from katra.compact import FULL_FORMAT, ExtractionFormat
 from katra.diagrams import DiagramStructure, node_names
 from katra.model_size import MAX_ELEMENTS
+from katra.readings import KnownElementType
 from katra.sources import diagram_header, fenced
 from katra.system_model import (
     ATTRIBUTE_VALUE_MAX_CHARS,
+    DESCRIPTION_MAX_CHARS,
     ELEMENT_TYPE_ATTRIBUTE,
     ELEMENT_TYPE_NOUNS,
     EXCERPT_MAX_CHARS,
+    NAME_MAX_CHARS,
     UNKNOWN,
     AssetTag,
     Assumption,
@@ -66,17 +69,19 @@ from katra.system_model import (
     derive_element_id,
     slug_or_none,
 )
-from katra.validation import ARROW_DIRECTIONS, runs_either_way
+from katra.validation import ARROW_DIRECTIONS, TYPE_CLASSES, runs_either_way
 
 __all__ = [
     "DIAGRAM_BATCH_PARTS",
     "MAX_DIAGRAM_BATCHES",
     "MAX_DIAGRAM_PARTS",
     "ROWS_KEY",
+    "SYSTEM_ZONE_ID",
     "SYSTEM_ZONE_NAME",
     "DiagramAnswerError",
     "DiagramRows",
     "DrawnPart",
+    "Roots",
     "batch_rows",
     "batches",
     "build_model",
@@ -85,6 +90,7 @@ __all__ = [
     "end_choices",
     "extracts_in_batches",
     "fewest_elements",
+    "node_slugs",
     "rows_text",
 ]
 
@@ -106,7 +112,7 @@ MAX_DIAGRAM_PARTS = 2 * MAX_ELEMENTS
 MAX_DIAGRAM_BATCHES = math.ceil(MAX_DIAGRAM_PARTS / DIAGRAM_BATCH_PARTS)
 
 
-def extracts_in_batches(extraction_format: str | None) -> bool:
+def extracts_in_batches(extraction_format: ExtractionFormat | None) -> bool:
     """Whether ``extract`` answers a diagram job in batches on the transport
     ``extraction_format``: only on the ``full`` transport (ADR 0173). A
     ``compact-v4`` deployment, and a graph that extracts nothing, keep one
@@ -124,6 +130,10 @@ ROWS_KEY = "diagram_rows"
 #: asks for one that covers the system.
 SYSTEM_ZONE_NAME = "system"
 
+#: The ID of the trust boundary that code writes to cover the system, on a
+#: diagram whose label has no slug and on a merge where no unit states one.
+SYSTEM_ZONE_ID = f"{TrustBoundary.id_prefix}:{SYSTEM_ZONE_NAME}"
+
 #: The description of the one trust boundary of a diagram that draws none. A
 #: page shows it.
 DIAGRAM_ZONE_DESCRIPTION = (
@@ -132,20 +142,11 @@ DIAGRAM_ZONE_DESCRIPTION = (
 )
 
 PartKind = Literal["node", "group", "edge"]
-#: The type of a node, as a row states it.
-NodeType = Literal["external_entity", "process", "data_store"]
 #: The direction that a row gives an edge with two arrowheads or none: one
 #: flow from source to target, one from target to source, or one flow each
 #: way. Each is an :data:`~katra.diagrams.Arrow`, read through
 #: :data:`~katra.validation.ARROW_DIRECTIONS`.
 EdgeDirection = Literal["forward", "backward", "both"]
-
-#: The element class and ID prefix of each node type.
-_NODE_CLASSES: dict[NodeType, type[ExternalEntity | Process | DataStore]] = {
-    "external_entity": ExternalEntity,
-    "process": Process,
-    "data_store": DataStore,
-}
 
 
 class DiagramAnswerError(RuntimeError):
@@ -162,7 +163,8 @@ class _Row(BaseModel):
 class NodeRow(_Row):
     """What the model decides about one node."""
 
-    type: NodeType
+    #: The type of the node (:data:`~katra.validation.TYPE_CLASSES`).
+    type: KnownElementType
     type_stated: bool
     entity_kind: EntityKind
     interface_kind: InterfaceKind
@@ -175,7 +177,7 @@ class GroupRow(_Row):
 
     trust_zone: bool
     kind: BoundaryKind
-    name: str = Field(max_length=200)
+    name: str = Field(max_length=NAME_MAX_CHARS)
 
 
 class EdgeRow(_Row):
@@ -185,7 +187,7 @@ class EdgeRow(_Row):
     protocol: str = Field(max_length=ATTRIBUTE_VALUE_MAX_CHARS)
     operations: Operations
     assets: list[AssetTag] = Field(max_length=6)
-    name: str = Field(default="", max_length=200)
+    name: str = Field(default="", max_length=NAME_MAX_CHARS)
     source: str = Field(default="", max_length=20)
     target: str = Field(default="", max_length=20)
 
@@ -230,6 +232,40 @@ class DrawnPart:
     pair: int = 0
 
 
+def node_slugs(label: str) -> list[str]:
+    """The slug of each name of a node with ``label``
+    (:func:`~katra.diagrams.node_names`) that has one, in order: the gate's
+    key of each name."""
+    return [
+        slug for name in node_names(label) if (slug := slug_or_none(name)) is not None
+    ]
+
+
+class Roots:
+    """Sets of keys that :meth:`join` joins (union-find, with the path
+    halved): the one join of the groups of the merge and of the nodes that
+    share a slug."""
+
+    def __init__(self) -> None:
+        self._parent: dict[str, str] = {}
+
+    def root(self, key: str) -> str:
+        """The key that stands for the set of ``key``."""
+        parent = self._parent
+        while parent.setdefault(key, key) != key:
+            parent[key] = parent[parent[key]]
+            key = parent[key]
+        return key
+
+    def join(self, key: str, other: str) -> None:
+        """Join the set of ``other`` to the set of ``key``."""
+        self._parent[self.root(other)] = self.root(key)
+
+    def met(self) -> list[str]:
+        """Each key that a call met, in the order that the calls met them."""
+        return list(self._parent)
+
+
 def fewest_elements(structures: Iterable[DiagramStructure]) -> int:
     """The fewest elements that a model of these diagrams can hold and pass
     the gate of ADR 0121.
@@ -243,27 +279,17 @@ def fewest_elements(structures: Iterable[DiagramStructure]) -> int:
     elements, so each pair of groups that an edge joins needs one flow at
     least. A node with no name that has a slug is a group of its own.
     """
-    parent: dict[str, str] = {}
-
-    def root(key: str) -> str:
-        while parent.setdefault(key, key) != key:
-            parent[key] = parent[parent[key]]
-            key = parent[key]
-        return key
-
+    roots = Roots()
+    root = roots.root
     keys: dict[tuple[int, int], str] = {}
     for structure in structures:
         for index, part in enumerate(structure.parts):
             if part.type != "node":
                 continue
-            slugs = [
-                slug
-                for name in node_names(structure.name(index))
-                if (slug := slug_or_none(name)) is not None
-            ]
+            slugs = node_slugs(structure.name(index))
             key = slugs[0] if slugs else f"{id(structure)}:{index}"
             for slug in slugs[1:]:
-                parent[root(slug)] = root(key)
+                roots.join(key, slug)
             keys[id(structure), index] = key
     edges = {
         frozenset((root(keys[id(s), source]), root(keys[id(s), target])))
@@ -460,7 +486,7 @@ def _derived(element: E) -> E:
 
 def _slugged(part: DrawnPart) -> bool:
     """Whether a name from the label of ``part`` has a slug."""
-    return any(slug_or_none(name) is not None for name in node_names(part.label))
+    return bool(node_slugs(part.label))
 
 
 def _name(label: str, written: str = "") -> str:
@@ -470,7 +496,7 @@ def _name(label: str, written: str = "") -> str:
     where none has an ASCII letter or digit."""
     for name in (*reversed(node_names(label)), written.strip()):
         if slug_or_none(name) is not None:
-            return name[:200]
+            return name[:NAME_MAX_CHARS]
     raise DiagramAnswerError(
         f"the part {label!r} has no name with an ASCII letter or digit"
     )
@@ -554,7 +580,8 @@ class _Build:
         zone = _derived(zone)
         while zone.id in self.boundaries:
             number += 1
-            zone.name = f"{base[:190]} {number}"
+            # Room for the number, which a job of fewer than 10**9 zones holds.
+            zone.name = f"{base[: NAME_MAX_CHARS - 10]} {number}"
             zone = _derived(zone)
         self.boundaries[zone.id] = zone
         return zone
@@ -573,10 +600,10 @@ class _Build:
             ),
             UNKNOWN,
         )
-        description = part.label[:2000] if part.label != name else ""
+        description = part.label[:DESCRIPTION_MAX_CHARS] if part.label != name else ""
         assets: list[str] = list(dict.fromkeys(row.assets))
         excerpt, label = self.citation(part, drawn.line, drawn.id)
-        prefix = _NODE_CLASSES[row.type].id_prefix
+        prefix = TYPE_CLASSES[row.type].id_prefix
         element_id = f"{prefix}:{part.ref}"
         element: ExternalEntity | Process | DataStore
         if row.type == "external_entity":
@@ -655,7 +682,9 @@ class _Build:
             flow = DataFlow(
                 id=f"{DataFlow.id_prefix}:{part.ref}",
                 name=name,
-                description=part.label[:2000] if part.label != name else "",
+                description=part.label[:DESCRIPTION_MAX_CHARS]
+                if part.label != name
+                else "",
                 assets=list(dict.fromkeys(row.assets)),
                 source=start,
                 destination=finish,
@@ -676,8 +705,8 @@ class _Build:
         first diagram line."""
         name = label if slug_or_none(label) is not None else SYSTEM_ZONE_NAME
         zone = TrustBoundary(
-            id=f"{TrustBoundary.id_prefix}:{SYSTEM_ZONE_NAME}",
-            name=name[:200],
+            id=SYSTEM_ZONE_ID,
+            name=name[:NAME_MAX_CHARS],
             kind="network",
             description=DIAGRAM_ZONE_DESCRIPTION,
             citations=[

@@ -77,7 +77,7 @@ from katra.system_model import (
     read_control,
     slug_or_none,
 )
-from katra.validation import READING_ARROWS, runs_either_way
+from katra.validation import READING_ARROWS, TYPE_CLASSES, runs_either_way
 
 EVALS = Path(__file__).resolve().parents[1]
 CORPUS = EVALS / "corpus"
@@ -248,9 +248,7 @@ E = TypeVar("E", bound=Element)
 #: The System Model class of each reading type. An ``unknown`` type converts
 #: to a process, and :attr:`ConvertedReading.unknown_types` lists it.
 _CLASSES: Mapping[ElementType, type[ZonedElement]] = {
-    "external_entity": ExternalEntity,
-    "process": Process,
-    "data_store": DataStore,
+    **{key: cls for key, cls in TYPE_CLASSES.items()},
     "unknown": Process,
 }
 

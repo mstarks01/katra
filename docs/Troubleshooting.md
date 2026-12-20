@@ -28,13 +28,16 @@ and no traceback. The `/v1` poll response holds the same facts in its
 | `content_filter` | The vendor stopped the answer of a node at its content filter. |
 | `empty_answer` | A node got an answer with no text and a normal stop, so it wrote nothing. |
 | `invalid_answer` | The answer of a node did not fit its schema, also after its one re-ask. |
+| `unmatched_rows` | The rows of the diagram batches of `extract` did not answer each part of the diagrams once, or did not give a model of them. |
 | `deadline` | The run took longer than the job deadline. |
 | `critic_unreconciled` | The critic of a framework did not rule on each draft, also after its one re-ask. |
 | `critic_batch_limit` | A framework drafted more findings than its critic reviews in one job. |
 | `join_roster_limit` | The sections of a long text named more elements than one join call reads. |
 | `join_flow_limit` | The sections of a long text named more data flows than one join call reads. |
 | `join_input_limit` | The input of the join call is above the input limit of the model of `extract`. |
-| `merge_answer_invalid` | A section answer of `extract` gave no model, also after its re-ask, or the join answer gave no model. |
+| `merge_answer_invalid` | The answer of one section of `extract` gave no model, also after its re-ask. |
+| `section_answers_invalid` | More section answers of `extract` failed than the re-asks of one job, the section answers merged into no model, or the merge named another count of units than the calls of `assert`. |
+| `join_answer_invalid` | The answer of the join call of `extract` gave no model. |
 
 A job that failed for another reason shows a general line. The server log
 then holds the cause.
@@ -93,8 +96,8 @@ its own job.
 **Symptom.** The job page says that the vendor stopped the answer, sent an
 empty answer or sent an answer in the wrong form. The line names the step,
 the vendor and the model. The `/v1` poll response shows the kind
-`truncated`, `content_filter`, `empty_answer` or `invalid_answer`, and the
-`place` names the graph `node`.
+`truncated`, `content_filter`, `empty_answer`, `invalid_answer` or
+`unmatched_rows`, and the `place` names the graph `node`.
 
 **Cause.** The call itself did not fail, but its answer cannot go to the
 next step:
@@ -110,6 +113,8 @@ next step:
 - `invalid_answer`: the answer did not fit the schema of the node. The
   service asked the model again one time with the errors, and the second
   answer did not fit either.
+- `unmatched_rows`: the rows of the diagram batches of `extract` did not
+  answer each part of the diagrams once, or did not give a model of them.
 
 The line holds no text of the answer. The server log names the node, the
 model and, for `invalid_answer`, the fields that failed.
@@ -117,7 +122,8 @@ model and, for `invalid_answer`, the fields that failed.
 **Next step.** For `truncated`, set a higher output limit for the tier in
 **Advanced sampling** on the Settings page, up to the output ceiling of the
 model, or choose a model with a higher ceiling. For `content_filter`, choose
-another model for the tier. For `empty_answer` and `invalid_answer`, submit
+another model for the tier. For `empty_answer`, `invalid_answer` and
+`unmatched_rows`, submit
 the analysis again. If each run fails in the same way, choose another model
 for the tier.
 

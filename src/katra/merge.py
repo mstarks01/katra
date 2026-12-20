@@ -54,12 +54,15 @@ from typing import Annotated, Any, Literal, NamedTuple, cast, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, create_model
 
-from katra.diagrams import DiagramReading, DiagramStructure, node_names
+from katra.diagram_model import SYSTEM_ZONE_ID, Roots, node_slugs
+from katra.diagrams import DiagramReading, DiagramStructure
 from katra.model_size import MAX_ELEMENTS
 from katra.readings import TypedDfd
 from katra.sections import SectionVoice
 from katra.sources import render_fenced
 from katra.system_model import (
+    ASSUMPTION_MAX_CHARS,
+    ELEMENT_CLASSES,
     ELEMENT_TYPE_ATTRIBUTE,
     ELEMENT_TYPE_NOUNS,
     ENDPOINT_PREFIXES,
@@ -78,10 +81,13 @@ from katra.system_model import (
     StrippedStub,
     SystemModel,
     TrustBoundary,
+    ZonedElement,
     derive_element_id,
+    element_prefix,
     follow_by_slug,
     quoted_citations,
     slug_or_none,
+    stub_targets,
 )
 
 __all__ = [
@@ -110,15 +116,12 @@ MAX_ROSTER_ROWS = 2 * MAX_ELEMENTS
 MAX_FLOW_ROWS = 2 * MAX_ELEMENTS
 
 #: The element classes in the roster, by ID prefix: each but a flow.
-_ROSTER_CLASSES: dict[ElementPrefix, type[Element]] = {
-    "entity": ExternalEntity,
-    "process": Process,
-    "store": DataStore,
-    "boundary": TrustBoundary,
+_ROSTER_CLASSES: Mapping[ElementPrefix, type[Element]] = {
+    prefix: cls for prefix, cls in ELEMENT_CLASSES.items() if cls is not DataFlow
 }
 
 #: The classes of a stub: an element a flow can run to.
-_STUB_CLASSES = (ExternalEntity, Process, DataStore)
+_STUB_CLASSES: tuple[type[ZonedElement], ...] = get_args(ZonedElement)
 
 #: The fields that name an element and say where it came from, which the
 #: table of the merge reads by their own rules.
@@ -162,10 +165,25 @@ class JoinInputLimit(RuntimeError):
     limit of the model of ``extract``."""
 
 
+#: Why the answers of the calls of ``extract`` gave no model:
+#: ``merge_answer_invalid``, the answer of one section, also after its re-ask;
+#: ``section_answers_invalid``, more faulty section answers than the job's
+#: re-asks, section answers that merge into no model, or a merge that names
+#: another count of units than the calls of ``assert``;
+#: ``join_answer_invalid``, the answer of the one join call.
+MergeFailureKind = Literal[
+    "merge_answer_invalid", "section_answers_invalid", "join_answer_invalid"
+]
+
+
 class MergeAnswerFailed(RuntimeError):
-    """A section answer gave no model, also after its re-ask, or the join's
-    answer gave no model. It holds no text of a model, so the job stores a
-    typed failure."""
+    """The answers of the calls of ``extract`` gave no model, for the reason
+    ``kind`` names. It holds no text of a model, so the job stores a typed
+    failure."""
+
+    def __init__(self, message: str, kind: MergeFailureKind) -> None:
+        super().__init__(message)
+        self.kind: MergeFailureKind = kind
 
 
 @dataclass(frozen=True)
@@ -491,22 +509,15 @@ class Assembly:
         """
         refs = {ref: element_id for element_id, ref in self.refs().items()}
         members = dict(self.roster)
-        parent: dict[str, str] = {}
-
-        def root(ref: str) -> str:
-            while parent.setdefault(ref, ref) != ref:
-                parent[ref] = parent[parent[ref]]
-                ref = parent[ref]
-            return ref
-
+        roots = Roots()
         for held in groups.values():
             for group in held:
                 first, *rest = group
                 for ref in rest:
-                    parent[root(ref)] = root(first)
+                    roots.join(first, ref)
         joined: dict[str, list[str]] = defaultdict(list)
-        for ref in list(parent):
-            joined[root(ref)].append(refs[ref])
+        for ref in roots.met():
+            joined[roots.root(ref)].append(refs[ref])
         names: dict[str, str] = {}
         for element_ids in joined.values():
             ordered = sorted(element_ids, key=lambda i: members[i][0].unit)
@@ -573,10 +584,10 @@ class Assembly:
                 )
             assumptions.append(
                 Assumption(
-                    assumption=inferred[:1000],
+                    assumption=inferred[:ASSUMPTION_MAX_CHARS],
                     element_id=kept,
                     attribute=conflict.attribute,
-                    basis=f"The sources disagree: {others}."[:1000],
+                    basis=f"The sources disagree: {others}."[:ASSUMPTION_MAX_CHARS],
                 )
             )
         return types, kinds, assumptions
@@ -592,9 +603,7 @@ def drawn_names(readings: Mapping[str, DiagramReading]) -> frozenset[str]:
         if isinstance(reading, DiagramStructure):
             for index, part in enumerate(reading.parts):
                 if part.type == "node":
-                    names.update(
-                        slug_or_none(name) for name in node_names(reading.name(index))
-                    )
+                    names.update(node_slugs(reading.name(index)))
         elif isinstance(reading, TypedDfd):
             names.update(slug_or_none(element.name) for element in reading.elements)
     return frozenset(name for name in names if name is not None)
@@ -655,14 +664,10 @@ def assemble(units: Sequence[Unit], readings: Mapping[str, DiagramReading]) -> A
             members.append(_Member(number, label, element, speaker))
     assumptions = [a for unit in units for a in unit.model.assumptions]
     cited = {member.element.id for member in members}
-    by_slug: dict[str, list[str]] = defaultdict(list)
-    for element_id in sorted(
-        {m.element.id for m in members if isinstance(m.element, _STUB_CLASSES)}
-    ):
-        by_slug[element_id.partition(":")[2]].append(element_id)
+    targets = stub_targets(sorted(cited))
     rewrites: dict[str, str] = {}
     for stub_id in list(stubs):
-        candidates = by_slug.get(stub_id.partition(":")[2], [])
+        candidates = targets.get(stub_id.partition(":")[2], [])
         followed = follow_by_slug(stub_id, cited, candidates, ENDPOINT_PREFIXES)
         if followed in cited:
             if followed != stub_id:
@@ -731,12 +736,7 @@ def _conflicts(roster: Mapping[str, list[_Member]]) -> list[_Conflict]:
     unit that holds the slug in two types holds two elements, as the one
     call of a job of one call does."""
     conflicts = []
-    by_slug: dict[str, list[str]] = defaultdict(list)
-    for element_id in roster:
-        prefix, _, slug = element_id.partition(":")
-        if prefix in ENDPOINT_PREFIXES:
-            by_slug[slug].append(element_id)
-    for element_ids in by_slug.values():
+    for element_ids in stub_targets(roster).values():
         if len(element_ids) < 2:
             continue
         types_of_unit: dict[int, set[str]] = defaultdict(set)
@@ -872,9 +872,6 @@ def _built(
     return _with_system_zone(model)
 
 
-#: The ID of the zone that code writes where no unit states one.
-SYSTEM_ZONE_ID = "boundary:system"
-
 #: The words that the trust boundary which code writes for the whole system
 #: carries: its description, and the assumption and the basis of its kind. A
 #: page shows them.
@@ -943,8 +940,12 @@ def _closed(name: str, fields: Mapping[str, Any]) -> type[BaseModel]:
 
 
 def _prefix(element_id: str) -> ElementPrefix:
-    """The type prefix of ``element_id``."""
-    return cast(ElementPrefix, element_id.split(":", 1)[0])
+    """The type prefix of ``element_id``, an ID of an element of the merge
+    (:func:`~katra.system_model.element_prefix`)."""
+    prefix = element_prefix(element_id)
+    if prefix is None:
+        raise ValueError(f"{element_id!r} is not an element ID")
+    return prefix
 
 
 def _class_of(element_id: str, group: Sequence[_Member]) -> type[Element]:
@@ -1131,10 +1132,15 @@ def _kept_assumptions(
     return list(kept.values())
 
 
+#: The most characters of the description of a roster row of the join.
+_ROSTER_DESCRIPTION_MAX_CHARS = 200
+
+
 def _first_sentence(text: str) -> str:
-    """The first sentence of ``text``, at most 200 characters."""
+    """The first sentence of ``text``, at most
+    :data:`_ROSTER_DESCRIPTION_MAX_CHARS` characters."""
     head = text.split(". ", 1)[0]
-    return head[:200]
+    return head[:_ROSTER_DESCRIPTION_MAX_CHARS]
 
 
 def _first_excerpt(element: Element) -> str:

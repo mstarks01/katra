@@ -283,21 +283,29 @@ from katra.sampling import (
     SamplingResolver,
     TierSampling,
 )
-from katra.sections import MAX_SECTION_REASKS, SectionVoice, Turns, plan_sections
+from katra.sections import (
+    MAX_SECTION_REASKS,
+    PlanState,
+    TextCall,
+    plan_sections,
+    section_voices,
+)
 from katra.skills import (
     compose_domain_skills,
     compose_lane_skills,
 )
 from katra.sources import render_fenced, text_digest
 from katra.system_model import (
+    CODE_RECORD_FIELDS,
     ELEMENT_GROUPS,
     LIVE_CONTEXT,
+    ZONED_GROUPS,
     BoundaryCrossing,
-    CodeRecordField,
     EmittedSystemModel,
     SourceField,
     SystemModel,
     cited_model,
+    dumped_ids,
     emitted_model,
     normalize_element_ids,
 )
@@ -1268,6 +1276,26 @@ class SilentNodeError(RuntimeError):
         self.node = node
 
 
+class RowsAnswerError(RuntimeError):
+    """The rows that the batch calls of ``extract`` answered do not give a
+    model of the diagrams (:class:`~katra.diagram_model.DiagramAnswerError`):
+    a row names a part outside its batch, a row of the wrong kind answers a
+    part, a part has no row, or the rows do not build a model.
+
+    The answers hold text, so this is not a :class:`SilentNodeError`. The
+    message names the refs of the rows at fault, each of at most 20
+    characters, and the log alone holds it; the job stores the kind
+    ``unmatched_rows``. The graph names the node.
+    """
+
+    def __init__(self, cause: Exception) -> None:
+        super().__init__(
+            f"the rows of the batches do not give a model: {cause}. Run the job"
+            " again, or use another model for this node's tier."
+        )
+        self.node = EXTRACT_NODE
+
+
 # Every SilentNodeError says the same two things: nothing was written, and the
 # next step. Kept in one place because the raise sites are one failure.
 _SILENT_HINT = (
@@ -1616,7 +1644,7 @@ def validate_extraction(
     keys: GraphKeys,
     extracted_model: dict | None,
     source_texts: dict | None,
-    extraction_format: str,
+    extraction_format: ExtractionFormat,
 ) -> Event:
     """Run the mechanical validity gate and route on the result.
 
@@ -1729,7 +1757,7 @@ def validate_extraction(
         view = (
             parked
             if model is None
-            else _without_excerpt_repairs(parked) | emitted_model(parked, quoted)
+            else _without_code_records(parked) | emitted_model(parked, quoted)
         )
         state.prompt(STATE_PREVIOUS_MODEL, render_fenced(view))
         state.prompt(
@@ -1824,18 +1852,14 @@ def render_crossings(crossings: Sequence[BoundaryCrossing]) -> str:
     return render_fenced([crossing.model_dump(mode="json") for crossing in crossings])
 
 
-#: The lists of a System Model that code writes about the extraction, and
-#: that no model reads: the gate's excerpt repairs, and the stubs that the
-#: merge of a job in sections dropped.
-_EXTRACTION_RECORDS: frozenset[CodeRecordField] = frozenset(get_args(CodeRecordField))
-
-
-def _without_excerpt_repairs(valid_model: dict) -> dict:
-    """``valid_model`` without the records of :data:`_EXTRACTION_RECORDS`."""
+def _without_code_records(valid_model: dict) -> dict:
+    """``valid_model`` without the records that code writes about the
+    extraction and that no model reads
+    (:data:`~katra.system_model.CODE_RECORD_FIELDS`)."""
     return {
         key: value
         for key, value in valid_model.items()
-        if key not in _EXTRACTION_RECORDS
+        if key not in CODE_RECORD_FIELDS
     }
 
 
@@ -1870,7 +1894,7 @@ def _without_source_fields(valid_model: dict) -> dict:
     The drawback: the bytes an agent saw are no longer the bytes the report
     carries.
     """
-    stripped = _without_excerpt_repairs(valid_model)
+    stripped = _without_code_records(valid_model)
     for collection, entries in stripped.items():
         if collection == "assumptions" or not isinstance(entries, list):
             continue
@@ -2163,6 +2187,7 @@ def _resolve_assertions(state: SessionState, model: SystemModel) -> AssertionRec
         (name, FactAnswer.model_validate(fact, context=STORED))
         for name, fact in state.get(STATE_CONTROL_LINES) or []
     ]
+    plan: PlanState | None = state.get(STATE_EXTRACT_PLAN)
     if held is not None or links or facts:
         # The submitter's answers settle what they answer, so they are written
         # over whatever the node proposed and gated with the rest. A held
@@ -2182,7 +2207,7 @@ def _resolve_assertions(state: SessionState, model: SystemModel) -> AssertionRec
                 *unplaced,
             ],
             quarantined=record.quarantined,
-            sections=plan_sections(state.get(STATE_EXTRACT_PLAN)),
+            sections=plan_sections(() if plan is None else plan["texts"]),
         )
     state.put(STATE_ASSERTION_CATALOG, record.model_dump(mode="json"))
     return record
@@ -3273,7 +3298,7 @@ def extract_callback(
 
     async def callback(callback_context: Any, llm_request: Any) -> LlmResponse | None:
         state = callback_context.state
-        plan = state.get(STATE_EXTRACT_PLAN)
+        plan: PlanState | None = state.get(STATE_EXTRACT_PLAN)
         if plan is None:
             return None
         texts = seeded_source_texts(state.get(STATE_SOURCE_TEXTS))
@@ -3291,7 +3316,7 @@ def extract_callback(
                 llm_request,
                 diagram_template,
                 structures,
-                plan.get("drawn_input"),
+                plan["drawn_input"],
             )
 
         async def sections() -> tuple[list[SystemModel | None], list[LlmResponse]]:
@@ -3313,32 +3338,26 @@ def extract_callback(
             try:
                 model = diagram_model.build_model(structures, texts, drawn[0])
             except diagram_model.DiagramAnswerError as exc:
-                raise SilentNodeError(
-                    f"the rows of the batches do not give a model: {exc}. Run"
-                    " the job again, or use another model for this node's tier.",
-                    EXTRACT_NODE,
-                ) from exc
+                raise RowsAnswerError(exc) from exc
             units.append(merge.Unit(model))
         if not plan["texts"]:
             (only,) = units
             emitted = json.dumps(emitted_model(only.model.model_dump(mode="json")))
             return answer_of(emitted, responses)
-        # The turns of each transcript, read once for all its sections.
-        turns = {
-            unit["label"]: Turns.of(texts[unit["label"]])
-            for unit in plan["texts"]
-            if unit["kind"] == "transcript" and unit["label"] in texts
-        }
+        voices = section_voices(plan_sections(plan["texts"]), texts)
         units += [
-            merge.Unit(model, unit["label"], _voice_of(unit, texts, turns))
-            for unit, model in zip(plan["texts"], answered[0], strict=True)
+            merge.Unit(model, unit["label"], voice)
+            for unit, model, voice in zip(
+                plan["texts"], answered[0], voices, strict=True
+            )
             if model is not None
         ]
         try:
             assembly = merge.assemble(units, readings)
         except ValidationError as exc:
             raise merge.MergeAnswerFailed(
-                f"the section answers give no model: {exc.error_count()} faults"
+                f"the section answers give no model: {exc.error_count()} faults",
+                "section_answers_invalid",
             ) from exc
         answer = None
         if assembly.needs_join():
@@ -3357,7 +3376,8 @@ def extract_callback(
             merged = assembly.model(answer)
         except (merge.JoinAnswerError, ValidationError) as exc:
             raise merge.MergeAnswerFailed(
-                f"the merge gives no model: {type(exc).__name__}"
+                f"the merge gives no model: {type(exc).__name__}",
+                "section_answers_invalid" if answer is None else "join_answer_invalid",
             ) from exc
         dumped = merged.model_dump(mode="json")
         state[STATE_MERGED_MODEL] = dumped
@@ -3369,18 +3389,6 @@ def extract_callback(
         return answer_of(json.dumps(emitted_model(dumped)), responses)
 
     return callback
-
-
-def _voice_of(
-    unit: Mapping[str, Any], texts: Mapping[str, str], turns: Mapping[str, Turns]
-) -> SectionVoice | None:
-    """The voice of the text call ``unit`` where its Source is a transcript,
-    for the speaker of each quote (:class:`~katra.sections.SectionVoice`),
-    with the ``turns`` of its Source."""
-    held = turns.get(unit["label"])
-    if held is None:
-        return None
-    return SectionVoice.of(texts[unit["label"]], unit["start"], unit["end"], held)
 
 
 async def _diagram_answers(
@@ -3427,11 +3435,7 @@ async def _diagram_answers(
             read = diagram_model.DiagramRows.model_validate(answer)
             rows |= diagram_model.checked_rows(batch, read)
     except diagram_model.DiagramAnswerError as exc:
-        raise SilentNodeError(
-            f"the rows of the batches do not give a model: {exc}. Run the"
-            " job again, or use another model for this node's tier.",
-            EXTRACT_NODE,
-        ) from exc
+        raise RowsAnswerError(exc) from exc
     return rows, responses
 
 
@@ -3439,7 +3443,7 @@ async def _section_models(
     context: Any,
     llm_request: Any,
     template: str,
-    units: Sequence[Mapping[str, Any]],
+    units: Sequence[TextCall],
     texts: Mapping[str, str],
 ) -> tuple[list[SystemModel | None], list[LlmResponse]]:
     """The model of each text call of the plan, and each response.
@@ -3490,7 +3494,8 @@ async def _section_models(
     if len(faults) > MAX_SECTION_REASKS:
         raise merge.MergeAnswerFailed(
             f"{len(faults)} section answers give no model, and a job gets at most"
-            f" {MAX_SECTION_REASKS} re-asks"
+            f" {MAX_SECTION_REASKS} re-asks",
+            "section_answers_invalid",
         )
     reasks = [
         BatchRequest(
@@ -3520,7 +3525,8 @@ async def _section_models(
         except ValidationError as exc:
             raise merge.MergeAnswerFailed(
                 f"the answer of section {index + 1} gives no model, also after its"
-                f" re-ask: {exc.error_count()} faults"
+                f" re-ask: {exc.error_count()} faults",
+                "merge_answer_invalid",
             ) from exc
     return models, responses
 
@@ -3654,7 +3660,7 @@ def assert_callback(template: str) -> Callable[..., Any]:
 
     async def callback(callback_context: Any, llm_request: Any) -> LlmResponse | None:
         state = callback_context.state
-        plan = state.get(STATE_EXTRACT_PLAN)
+        plan: PlanState | None = state.get(STATE_EXTRACT_PLAN)
         named = state.get(STATE_SECTION_ELEMENTS)
         calls = sections.assert_section_calls(plan)
         if named is None or not calls:
@@ -3662,7 +3668,8 @@ def assert_callback(template: str) -> Callable[..., Any]:
         if len(named) != len(calls):
             raise merge.MergeAnswerFailed(
                 f"the merge names the elements of {len(named)} units for"
-                f" {len(calls)} section calls of assert"
+                f" {len(calls)} section calls of assert",
+                "section_answers_invalid",
             )
         views = section_views(
             state.get(STATE_VALID_MODEL), state.get(STATE_MERGED_MODEL), named
@@ -3721,9 +3728,7 @@ def section_views(
     names.
     """
     renames = repair_renames(merged_model, valid_model)
-    merged = {e["id"] for group in ELEMENT_GROUPS for e in merged_model.get(group, [])}
-    valid = {e["id"] for group in ELEMENT_GROUPS for e in valid_model.get(group, [])}
-    added = valid - merged - set(renames.values())
+    added = dumped_ids(valid_model) - dumped_ids(merged_model) - set(renames.values())
     return [
         section_model(valid_model, [*(renames.get(i, i) for i in ids), *added])
         for ids in named
@@ -3736,8 +3741,8 @@ def repair_renames(
     """Each ID of ``merged_model`` that ``valid_model`` does not hold, to the
     one element of ``valid_model`` of the same type and name that the merged
     model does not hold: the renames of the repair."""
-    held = {e["id"] for group in ELEMENT_GROUPS for e in valid_model.get(group, [])}
-    gone = {e["id"] for group in ELEMENT_GROUPS for e in merged_model.get(group, [])}
+    held = dumped_ids(valid_model)
+    gone = dumped_ids(merged_model)
     by_name: dict[tuple[str, str], list[str]] = {}
     for group in ELEMENT_GROUPS:
         for element in valid_model.get(group, []):
@@ -3762,14 +3767,14 @@ def section_model(valid_model: Mapping[str, Any], ids: Sequence[str]) -> dict[st
     zones = [b["id"] for b in valid_model.get("trust_boundaries", [])]
     named = held | set(zones)
     view = dict(valid_model)
-    for group in ("external_entities", "processes", "data_stores"):
+    for group in ZONED_GROUPS:
         view[group] = [e for e in valid_model.get(group, []) if e["id"] in held]
     view["data_flows"] = [
         flow
         for flow in valid_model.get("data_flows", [])
         if flow["id"] in held or {flow["source"], flow["destination"]} <= held
     ]
-    kept = {e["id"] for group in ELEMENT_GROUPS for e in view.get(group, [])} | named
+    kept = dumped_ids(view) | named
     view["assumptions"] = [
         a for a in valid_model.get("assumptions", []) if a["element_id"] in kept
     ]
@@ -4273,9 +4278,13 @@ def build_pipeline(
             node_models={node.name: _model_name(node.model) for node in llm_nodes},
             tier_sampling=dict(binding.tier_sampling),
             node_sampling=_node_sampling(llm_nodes, resolve_sampling, tier_nodes),
-            instruction_sha256=instruction_digest(llm_nodes, batch_texts),
+            instruction_sha256=instruction_digest(
+                llm_nodes, batch_texts, extraction_format
+            ),
             node_instructions=sizes,
-            prompt_bounds=_prompt_bounds(sizes, binding, tier_nodes, batch_texts),
+            prompt_bounds=_prompt_bounds(
+                sizes, binding, tier_nodes, batch_texts, extraction_format
+            ),
             frameworks=tuple(frameworks),
             tier_nodes=tier_nodes,
             node_bindings={
@@ -4445,7 +4454,9 @@ def build_pipeline(
     return pipeline(workflow, llm_nodes)
 
 
-def _validate_node_func(keys: GraphKeys, extraction_format: str) -> Callable[..., Any]:
+def _validate_node_func(
+    keys: GraphKeys, extraction_format: ExtractionFormat
+) -> Callable[..., Any]:
     """The validity gate, with this graph's key families bound to it.
 
     ADK binds a FunctionNode's parameters from session state, so ``keys`` — a
@@ -4550,13 +4561,15 @@ class BatchedNode(NamedTuple):
     calls: int
 
 
-def batched_nodes(extracts_in_batches: bool) -> dict[str, BatchedNode]:
+def batched_nodes(extraction_format: ExtractionFormat | None) -> dict[str, BatchedNode]:
     """Each node that makes one call for each batch.
 
     The critic and the re-ask of each package, each lane of a package with
-    target batches, and ``extract`` where ``extracts_in_batches``: on the
-    ``full`` transport, which answers a diagram job in batches of parts
-    (ADR 0173). The digest holds each batch size, and the admission counts
+    target batches, and ``extract`` and ``assert`` where
+    :func:`~katra.diagram_model.extracts_in_batches` holds for
+    ``extraction_format``: on the ``full`` transport, which answers a diagram
+    job in batches of parts (ADR 0173) and a large text in sections (ADR
+    0174). The digest holds each batch size, and the admission counts
     each node's most calls.
     """
     review = {
@@ -4571,7 +4584,7 @@ def batched_nodes(extracts_in_batches: bool) -> dict[str, BatchedNode]:
         for name, size in target_batch_sizes().items()
         for lane in FrameworkNodes(name).lanes
     }
-    extract: dict[str, BatchedNode] = (
+    sectioned: dict[str, BatchedNode] = (
         {
             EXTRACT_NODE: BatchedNode(
                 diagram_model.DIAGRAM_BATCH_PARTS,
@@ -4580,10 +4593,10 @@ def batched_nodes(extracts_in_batches: bool) -> dict[str, BatchedNode]:
             # One section call for each section, and one for the diagrams.
             ASSERT_NODE: BatchedNode(1, sections.assert_calls(FULL_FORMAT)),
         }
-        if extracts_in_batches
+        if diagram_model.extracts_in_batches(extraction_format)
         else {}
     )
-    return {**review, **lanes, **extract}
+    return {**review, **lanes, **sectioned}
 
 
 def _input_limit(binding: NodeBinding, tier_node: str) -> int | None:
@@ -4600,6 +4613,7 @@ def _prompt_bounds(
     binding: NodeBinding,
     tier_nodes: Mapping[str, str],
     batch_instructions: Mapping[str, Mapping[str, str]],
+    extraction_format: ExtractionFormat | None,
 ) -> PromptBounds:
     """Each LLM node's binding, instruction bytes and input limit, by node.
 
@@ -4609,7 +4623,7 @@ def _prompt_bounds(
     calls. ``extract`` on the ``full`` transport carries its batch instruction
     beside its own (:func:`batch_instructions`).
     """
-    batched = batched_nodes(EXTRACT_NODE in batch_instructions)
+    batched = batched_nodes(extraction_format)
     nodes = {}
     for name, size in sizes.items():
         tier_node = tier_nodes[name]
@@ -4658,6 +4672,7 @@ def batch_instructions(
 def instruction_digest(
     llm_nodes: Sequence[LlmAgent],
     batch_instructions: Mapping[str, Mapping[str, str]],
+    extraction_format: ExtractionFormat | None,
 ) -> str:
     """One hash over what every LLM node was told, before any job reaches it.
 
@@ -4695,7 +4710,7 @@ def instruction_digest(
     that has one (:func:`batch_instructions`) is digested beside it too.
     """
     full_table = render_capabilities(CAPABILITIES.keys())
-    batched = batched_nodes(EXTRACT_NODE in batch_instructions)
+    batched = batched_nodes(extraction_format)
     digested: dict[str, Any] = {}
     for node in llm_nodes:
         text = str(node.instruction).replace(

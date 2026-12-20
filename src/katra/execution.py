@@ -55,6 +55,7 @@ from katra.graph import (
     GraphProducedNothing,
     Pipeline,
     Rejected,
+    RowsAnswerError,
     SilentNodeError,
     diagram_readings,
     result_of,
@@ -134,9 +135,10 @@ class GraphFailed(Exception):
 #: stopped the answer at the output token limit; ``content_filter``, the
 #: provider stopped it at its content filter; ``empty_answer``, the node wrote
 #: nothing; ``invalid_answer``, the answer failed its schema after the last
-#: re-ask.
+#: re-ask; ``unmatched_rows``, the rows of the diagram batches of ``extract``
+#: do not answer each part once, or give no model of the diagrams.
 AnswerFailureKind = Literal[
-    "truncated", "content_filter", "empty_answer", "invalid_answer"
+    "truncated", "content_filter", "empty_answer", "invalid_answer", "unmatched_rows"
 ]
 
 
@@ -165,7 +167,9 @@ def _answer_failure(
 ) -> ModelAnswerFailed | None:
     """The failed answer of a model node that ``error`` names, or ``None``.
 
-    A :class:`~katra.graph.SilentNodeError` names the node that wrote nothing.
+    A :class:`~katra.graph.SilentNodeError` names the node that wrote
+    nothing, and a :class:`~katra.graph.RowsAnswerError` the node whose
+    batch rows give no model of the diagrams.
     Each other kind is an error that a node of ``agents`` raised, and ADK
     names that node in the ``error_node_path`` of the ``__context__`` of the
     error. A ``ValidationError`` counts only where its title is the output
@@ -177,6 +181,8 @@ def _answer_failure(
     node: str | None
     if isinstance(error, SilentNodeError):
         kind, node = "empty_answer", error.node
+    elif isinstance(error, RowsAnswerError):
+        kind, node = "unmatched_rows", error.node
     else:
         path = getattr(error.__context__, "error_node_path", None)
         node = None if path is None else _node_of_path(path)

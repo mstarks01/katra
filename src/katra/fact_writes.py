@@ -66,9 +66,11 @@ from katra.question_kinds import parse_question_kind
 from katra.sources import ANSWERS_LABEL
 from katra.system_model import (
     CONTROL_FIELDS,
+    DESCRIPTION_MAX_CHARS,
     CapabilityStatement,
     SystemModel,
     attribute_names,
+    dumped_elements,
 )
 from katra.validation import validate
 
@@ -322,17 +324,7 @@ def answered_model(model: SystemModel, answers: Sequence[FactAnswer]) -> SystemM
     so the capability stays open.
     """
     data = model.model_dump(mode="json")
-    by_id = {
-        element["id"]: element
-        for group in (
-            "external_entities",
-            "processes",
-            "data_stores",
-            "data_flows",
-            "trust_boundaries",
-        )
-        for element in data.get(group, [])
-    }
+    by_id = {element["id"]: element for element in dumped_elements(data)}
     for answer in answers:
         if answer.kind != "attribute":
             continue
@@ -353,7 +345,7 @@ def answered_model(model: SystemModel, answers: Sequence[FactAnswer]) -> SystemM
         # A resumed job's checkpoint already holds the answers an earlier run wrote.
         notes = element.get("notes", "")
         if note not in notes:
-            element["notes"] = f"{notes} {note}".strip()[:2000]
+            element["notes"] = f"{notes} {note}".strip()[:DESCRIPTION_MAX_CHARS]
     answered = {
         attribute_place(answer.key)
         for answer in answers

@@ -61,7 +61,6 @@ from __future__ import annotations
 import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
-from typing import Any
 
 from katra.budgets import tokens_of
 from katra.diagram_model import (
@@ -69,13 +68,13 @@ from katra.diagram_model import (
     batch_rows,
     drawn_parts,
     fewest_elements,
+    node_slugs,
 )
 from katra.diagrams import (
     READ_TIMEOUT_SECONDS,
     DiagramReading,
     DiagramRefusal,
     DiagramStructure,
-    node_names,
 )
 from katra.model_size import MAX_ELEMENTS
 from katra.model_tiers import Binding
@@ -83,11 +82,11 @@ from katra.sections import (
     MAX_EXTRACT_SECTIONS,
     MAX_TEXT_BYTES,
     SECTION_BYTES,
+    PlanState,
     reserved_calls,
     text_bytes,
 )
 from katra.sources import Source, SourceLimits, structure_text
-from katra.system_model import slug_or_none
 
 __all__ = [
     "STRUCTURE_ALLOWANCE",
@@ -313,7 +312,7 @@ def check_text_bytes(sources: Sequence[Source]) -> None:
         )
 
 
-def check_sections(plan: Mapping[str, Any] | None) -> int:
+def check_sections(plan: PlanState | None) -> int:
     """Apply check 7 of this module to the plan of a job's ``extract`` calls
     (:func:`~katra.sections.plan_state`), and give the most calls of
     ``extract`` for the job: one for each batch of its diagrams, one for
@@ -345,7 +344,7 @@ def check_diagram_size(
     readings: Mapping[str, DiagramReading],
     input_bytes: int,
     bounds: PromptBounds,
-    plan: Mapping[str, Any] | None,
+    plan: PlanState | None,
 ) -> int:
     """Apply checks 3 to 6 of this module to the diagrams of a job, and give
     the bytes of the rows that its batch calls send, or 0 for a job that
@@ -410,8 +409,7 @@ def _check_node_names(label: str, structure: DiagramStructure) -> None:
     for index, part in enumerate(structure.parts):
         if part.type != "node":
             continue
-        names = node_names(structure.name(index))
-        if all(slug_or_none(name) is None for name in names):
+        if not node_slugs(structure.name(index)):
             raise DiagramNodeUnnamed(
                 f"The node {part.id!r} of the diagram {label!r} has the label"
                 f" {structure.name(index)!r}, which has no ASCII letter or digit."

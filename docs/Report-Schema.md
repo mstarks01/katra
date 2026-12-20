@@ -1590,7 +1590,9 @@ version before it. Read it when you load an archived report.
   set. An assertion issue can carry the code `call-over-cap`,
   `superseded-by-speaker` or `catalog-cut`
   ([ADR 0174](adr/0174-a-large-text-job-is-extracted-in-sections-and-merged-by-code.md)).
-  A route that parses a stored 4.6 job record answers `409` (see
+  A failed job can carry the kind `unmatched_rows`, `section_answers_invalid`
+  or `join_answer_invalid`, and `merge_answer_invalid` names the answer of
+  one section alone. A route that parses a stored 4.6 job record answers `409` (see
   [HTTP-API](HTTP-API.md#a-job-from-an-older-schema-version)).
 - **Version 4.6:** an element holds the citation of each section of the job
   that states it, `system_model` carries `dropped_stubs`, `stripped_stubs`,

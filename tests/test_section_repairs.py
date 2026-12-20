@@ -272,6 +272,23 @@ def test_a_dropped_stub_record_goes_where_the_final_model_holds_it(held):
     assert restored["dropped_stubs"] == []
 
 
+def test_a_dropped_stub_record_stays_beside_a_boundary_of_its_slug():
+    """A stub follows only an element of an endpoint class by its slug, in
+    the merge and in the repair, so a trust boundary named "Ledger" holds
+    no stub."""
+    previous = _merged()
+    boundary = {**previous["trust_boundaries"][0], "name": "Ledger"}
+    boundary["id"] = "boundary:ledger"
+    repaired = {
+        **previous,
+        "trust_boundaries": [*previous["trust_boundaries"], boundary],
+    }
+
+    restored = overlay_repair(previous, repaired, "whole", [], {}, {})[0]
+
+    assert [stub["name"] for stub in restored["dropped_stubs"]] == ["Ledger"]
+
+
 def _three_citations(excerpts: list[str]) -> tuple[dict, dict]:
     """A one-call model whose web app quotes ``excerpts``, and the source."""
     previous = valid_model().model_dump(mode="json")

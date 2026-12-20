@@ -64,14 +64,18 @@ from webapp.cell import Cell, Current
 from webapp.job_refusals import REFUSAL_STATUS, refusal_key, refusal_words
 from webapp.login import check_stream, count_or_refuse
 from webapp.page import (
-    brand_of,
     display_name,
     fields_refusal,
     json_body,
     json_message,
     model_body,
 )
-from webapp.page_words import READ_FROM_AN_IMAGE, FilesUsedNote, failure_line
+from webapp.page_words import (
+    FAILED_WORDS,
+    READ_FROM_AN_IMAGE,
+    FilesUsedNote,
+    failure_line,
+)
 from webapp.progress import progress_line, step_work
 from webapp.workspace import Workspace, job_or_none
 
@@ -214,13 +218,14 @@ def _owned_by_viewer(record: JobRecord, request: Request) -> bool:
     return owns(caller_of(request), record.owner_id)
 
 
-def _failure_words(record: JobRecord, brand: str) -> str | None:
-    """The words of the failure that a failed job stores, or ``None`` where it
-    stores none. An envelope of another schema version holds no selection, so
-    its words name no step."""
+def _failure_words(record: JobRecord, brand: str) -> str:
+    """The words of a failed job on its pages: the words of the failure that
+    it stores, or :data:`~webapp.page_words.FAILED_WORDS` where it stores
+    none. An envelope of another schema version holds no selection, so its
+    words name no step."""
     failure = record.failure
     if failure is None:
-        return None
+        return FAILED_WORDS
     frameworks = [selection.name for selection in record.frameworks or ()]
     node = None if failure.place is None else failure.place.node
     return failure_line(failure, brand, step_work(node, frameworks))
@@ -354,8 +359,7 @@ async def _stream(
     elif status == "stopped":
         yield _frame("stopped", {})
     else:
-        message = _failure_words(record, brand) or record.error
-        yield _frame("failed", {"message": message or "The analysis failed."})
+        yield _frame("failed", {"message": _failure_words(record, brand)})
 
 
 class FilesUsedEntry(TypedDict):
@@ -477,7 +481,11 @@ def add_run_routes(app: FastAPI, cell: Cell, workspace: Workspace) -> None:
         if payload["continuing"]:
             asked = None
         payload["error"] = record.error
-        payload["failure"] = _failure_words(record, brand_of(request).name)
+        payload["failure"] = (
+            _failure_words(record, display_name(request))
+            if record.status == "failed"
+            else None
+        )
         payload["issues"] = [
             {"code": issue.code, "message": issue.message}
             for issue in record.validation_issues

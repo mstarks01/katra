@@ -1396,7 +1396,7 @@ class JobAnswers:
             frameworks,
             bounds.instruction_bytes() + measured.batch_bytes,
             bounds.calls_of(EXTRACT_NODE),
-            measured.assert_calls,
+            bounds.calls_of(ASSERT_NODE),
         )
         deadline = JobDeadline.admitted(
             self.deadline, measured.waves, [f.name for f in frameworks]
