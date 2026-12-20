@@ -39,14 +39,15 @@ parser that :data:`CONFINEMENTS` does not name.
 **Landlock** (ADR 0165). Where the row of the parser sets ``landlock``, the
 launcher asks the kernel for its Landlock ABI (:func:`landlock`) before the
 filter. Where the kernel gives an ABI, the launcher puts on a rule set that
-lets the command read only each ``--read`` folder of the launcher command,
-its own binary and the system files of :data:`SYSTEM_READS`, and refuses each
+lets the command read only each ``--read`` folder of the launcher command, its
+own binary and the system files of :data:`SYSTEM_READS`, and refuses each
 other file access, each TCP connect and bind from ABI 4, and each signal and
-each abstract UNIX socket connect out of the sandbox from ABI 6. Where the kernel has no Landlock, the command runs
-under the other limits, and :func:`katra.diagrams.reader_limits` names them.
-Where the kernel gives an ABI but the rule set does not go on, or where the
-kernel gives an answer that :data:`_LANDLOCK_STATES` does not name, the
-launcher exits with :data:`FAULT_EXIT`.
+each abstract UNIX socket connect out of the sandbox from ABI 6. Where the
+kernel has no Landlock, the command runs under the other limits, and
+:func:`katra.diagrams.reader_limits` names them. Where the kernel gives an ABI
+but the rule set does not go on, or where the kernel gives an answer that
+:data:`_LANDLOCK_STATES` does not name, the launcher exits with
+:data:`FAULT_EXIT`.
 
 The launcher imports only the standard library, because ``-I -S`` gives it no
 package and no ``PYTHON*`` variable.

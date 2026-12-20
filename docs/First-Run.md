@@ -542,11 +542,10 @@ Where the kernel of the host has Landlock, the reader also runs under a
 Landlock rule set. Then the kernel lets the reader read only its bundle, Node
 and the system files of `/usr`, `/lib`, `/lib64`, `/etc/ld.so.cache` and
 `/etc/ssl`. The kernel also refuses each other read from native code that the
-permission model does not see. Where the kernel has
-no Landlock, the reader runs under the two other limits. The start log and the
-Diagram reader section of the Settings page name the limits in force. The
-default seccomp profile of Docker and `RuntimeDefault` allow the Landlock
-calls.
+permission model does not see. Where the kernel has no Landlock, the reader
+runs under the two other limits. The start log and the Diagram reader section
+of the Settings page name the limits in force. The default seccomp profile of
+Docker and `RuntimeDefault` allow the Landlock calls.
 
 The image job of CI checks that the peak memory and the peak task count of
 the app and of its run-time checks stay at or below half of each limit. At
