@@ -409,6 +409,7 @@ def test_the_settings_menu_lists_frameworks_with_the_deployment():
             "Limits",
             "Brand",
             "Environment",
+            "Diagram reader",
         ],
         "People and access": ["Accounts and Teams", "Sign-in"],
         "Records": ["Audit"],
