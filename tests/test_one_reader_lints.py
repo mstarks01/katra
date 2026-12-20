@@ -5429,25 +5429,49 @@ def test_only_event_label_reads_the_event_labels():
     ]
 
 
-def _names(node: ast.expr | None, name: str) -> bool:
-    """Whether the type of an ``except`` clause names ``name``."""
+def _names(node: ast.expr | None, *names: str) -> bool:
+    """Whether the type of an ``except`` clause names one of ``names``."""
     if isinstance(node, ast.Tuple):
-        return any(_is_name(kind, name) for kind in node.elts)
-    return node is not None and _is_name(node, name)
+        return any(_is_name(kind, *names) for kind in node.elts)
+    return node is not None and _is_name(node, *names)
+
+
+def _asks_unicode_validity(node: ast.AST) -> bool:
+    """Whether ``node`` asks whether a text is valid Unicode: an ``except``
+    clause that catches ``UnicodeEncodeError`` or its base ``UnicodeError``,
+    the general category ``"Cs"``, a string that holds a surrogate code point,
+    or an int from 0xD800 to 0xDFFF."""
+    if isinstance(node, ast.ExceptHandler):
+        return _names(node.type, "UnicodeEncodeError", "UnicodeError")
+    if not isinstance(node, ast.Constant):
+        return False
+    value = node.value
+    if isinstance(value, str):
+        return value == "Cs" or any("\ud800" <= char <= "\udfff" for char in value)
+    return type(value) is int and 0xD800 <= value <= 0xDFFF
+
+
+@pytest.mark.parametrize(
+    ("source", "refused"),
+    [
+        ("try:\n    t.encode()\nexcept UnicodeEncodeError:\n    pass", True),
+        ("try:\n    t.encode()\nexcept (ValueError, UnicodeError):\n    pass", True),
+        ("try:\n    t.encode()\nexcept ValueError:\n    pass", False),
+        ('re.search("[\\ud800-\\udfff]", text)', True),
+        ('unicodedata.category(char) == "Cs"', True),
+        ("0xD800 <= ord(char) <= 0xDFFF", True),
+        ("ord(char) == 57343", True),
+        ("ord(char) < 0xD7FF", False),
+        ('unicodedata.category(char) == "Cc"', False),
+    ],
+)
+def test_the_unicode_validity_lint_reads_each_form(source: str, refused: bool):
+    found = any(_asks_unicode_validity(node) for node in ast.walk(ast.parse(source)))
+    assert found is refused
 
 
 def test_valid_unicode_text_has_one_reader():
-    """Only ``carries_surrogate`` asks whether a text is valid Unicode. No
-    other site catches ``UnicodeEncodeError`` as the answer, or holds a
-    surrogate code point in a string."""
-
-    def asks(node: ast.AST) -> bool:
-        if isinstance(node, ast.ExceptHandler):
-            return _names(node.type, "UnicodeEncodeError")
-        return (
-            isinstance(node, ast.Constant)
-            and isinstance(node.value, str)
-            and any("\ud800" <= char <= "\udfff" for char in node.value)
-        )
-
-    assert _sites(asks) == [("src/katra/characters.py", "carries_surrogate")]
+    """Only ``carries_surrogate`` asks whether a text is valid Unicode."""
+    assert _sites(_asks_unicode_validity) == [
+        ("src/katra/characters.py", "carries_surrogate")
+    ]

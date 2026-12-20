@@ -17,6 +17,7 @@ what the report says.
 from __future__ import annotations
 
 import asyncio
+import json
 
 import pytest
 from fastapi.testclient import TestClient
@@ -48,6 +49,9 @@ BIDI_OVERRIDE = "Orders\u202egnirdrO"
 ZERO_WIDTH = "Orders\u200bhidden"
 NEXT_LINE = "Orders\u0085next line"
 LINE_SEPARATOR = "Orders\u2028second line"
+#: A surrogate code point, which a JSON escape can carry and no UTF-8 text
+#: holds (#2826).
+SURROGATE = "Orders\ud800"
 
 #: Every name whose treatment could turn on which door it arrives through,
 #: plus the ordinary ones that must keep working. One list, both readers.
@@ -64,7 +68,18 @@ NAMES = [
     BIDI_OVERRIDE,
     ZERO_WIDTH,
     NEXT_LINE,
+    SURROGATE,
 ]
+
+
+#: The content type of a body that :func:`_json` writes.
+JSON_TYPE = {"content-type": "application/json"}
+
+
+def _json(body: object) -> bytes:
+    """``body`` as the bytes a client sends, with each surrogate as a JSON
+    escape. httpx's ``json=`` encodes the body as UTF-8 and raises on one."""
+    return json.dumps(body).encode()
 
 
 #: What a door did with a name: whether it admitted it, and the name it wrote
@@ -89,7 +104,9 @@ def _http_outcome(name: str) -> Outcome:
     client, _ = make_client(runner=runner)
 
     response = client.post(
-        "/v1/jobs", json=submission(system_name=name), headers=auth()
+        "/v1/jobs",
+        content=_json(submission(system_name=name)),
+        headers=auth() | JSON_TYPE,
     )
 
     assert response.status_code in {201, 422}, response.status_code
@@ -118,7 +135,9 @@ def _webapp_outcome(name: str) -> Outcome:
     )
 
     response = client.post(
-        "/analyze", json=posted("text") | {"name": name}, headers=SAME_ORIGIN
+        "/analyze",
+        content=_json(posted("text") | {"name": name}),
+        headers=SAME_ORIGIN | JSON_TYPE,
     )
 
     assert response.status_code in {200, 400}, response.status_code
@@ -139,10 +158,14 @@ def _title_outcome(name: str) -> Outcome:
     with client:
         run = run_to_completion(client)
         response = client.put(
-            f"/workspace/runs/{run}/title", json={"title": name}, headers=SAME_ORIGIN
+            f"/workspace/runs/{run}/title",
+            content=_json({"title": name}),
+            headers=SAME_ORIGIN | JSON_TYPE,
         )
-        assert response.status_code in {200, 422}, response.status_code
-        if response.status_code == 422:
+        # A 400 is the body reader's refusal of a surrogate; a 422 is the
+        # route's refusal by the rule.
+        assert response.status_code in {200, 400, 422}, response.status_code
+        if response.status_code != 200:
             return (False, None)
         record = asyncio.run(workspace.store.get(run))
         assert record is not None

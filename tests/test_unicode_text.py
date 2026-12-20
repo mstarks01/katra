@@ -1,5 +1,8 @@
 """Caller text holds no surrogate code point, at each entry (#2826).
 
+``tests/test_system_name_readers.py`` holds the system name doors and the
+run title against each other for a surrogate; this file holds the others.
+
 A JSON escape such as ``"\\ud800"`` decodes to a surrogate, and
 ``str.encode`` raises on it. :func:`~katra.characters.carries_surrogate` is
 the one rule. ``Source``, :func:`~katra.characters.plain_name` and the web
@@ -9,7 +12,6 @@ admission encodes it, and no entry replaces a code point.
 
 from __future__ import annotations
 
-import asyncio
 import json
 import sys
 
@@ -107,13 +109,6 @@ class TestV1:
         assert error["loc"] == "body.sources.0.text"
         assert NOT_UNICODE in error["msg"]
 
-    def test_a_surrogate_in_the_system_name_is_a_422(self):
-        response = self._submit(system_name="Orders" + SURROGATE)
-        assert response.status_code == 422, response.text
-        (error,) = response.json()["errors"]
-        assert error["loc"] == "body.system_name"
-        assert NOT_UNICODE in error["msg"]
-
 
 class TestTheWebApp:
     def _refused(self, response):
@@ -125,22 +120,6 @@ class TestTheWebApp:
         body = posted("A web app talks to a database.")
         body["sources"][0]["text"] += SURROGATE
         self._refused(_raw_post(client, "/analyze", body, SAME_ORIGIN))
-
-    def test_a_surrogate_in_the_name_is_refused(self, tiers):  # noqa: F811
-        client, _ = seeded_client(tiers)
-        body = posted("A web app talks to a database.") | {"name": "N" + SURROGATE}
-        self._refused(_raw_post(client, "/analyze", body, SAME_ORIGIN))
-
-    def test_a_surrogate_in_a_title_is_refused(self, tiers):  # noqa: F811
-        client, store = seeded_client(tiers)
-        job = waiting(store, owner=WEB_OWNER)
-        response = client.put(
-            f"/workspace/runs/{job}/title",
-            content=json.dumps({"title": "T" + SURROGATE}).encode(),
-            headers=SAME_ORIGIN | {"content-type": "application/json"},
-        )
-        self._refused(response)
-        assert asyncio.run(store.get(job)).title is None
 
     def test_a_surrogate_in_a_key_of_an_answer_is_refused(self, tiers):  # noqa: F811
         """A key of an object is text too: ``facets`` takes any key."""
