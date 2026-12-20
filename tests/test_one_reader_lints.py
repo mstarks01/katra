@@ -4617,6 +4617,12 @@ ONE_READERS: dict[str, _OneReader] = {
         {},
         "",
     ),
+    "the price premium of a Vertex location (#2818)": _OneReader(
+        lambda node: _is_constant(node, "regional_endpoint_uplift_multiplier"),
+        ("evals/harness/prices.py", "_premium"),
+        {},
+        "",
+    ),
 }
 
 

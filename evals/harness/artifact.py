@@ -437,6 +437,11 @@ ENVELOPE_KEYS: tuple[str, ...] = (
     # sweep on an arm by it. It covers the corpus Sources only: the answered
     # and withheld modes add an answers Source after it is taken.
     "rendered_sources",
+    # Declared without a version bump, on the ``flow_identity_version``
+    # precedent: ``carries`` says whether an artifact holds it. The Vertex
+    # location the sweep ran at, or ``None`` where its environment named none.
+    # The cost of the sweep is priced at it (#2818).
+    "vertex_location",
 )
 
 #: What a **re-score** writes and a sweep never does, which is why these are
@@ -540,6 +545,7 @@ def build(
     corpus: str,
     rendered: Mapping[str, str],
     series: Mapping[str, Any] | None,
+    vertex_location: str | None,
 ) -> dict[str, Any]:
     """The whole artifact: the sweep's envelope, plus every instrument's keys.
 
@@ -589,6 +595,8 @@ def build(
         "repo_commit": commit.model_dump(),
         "corpus_digest": corpus,
         "rendered_sources": dict(rendered),
+        # Where the Vertex calls of the sweep ran, which sets their rate.
+        "vertex_location": vertex_location,
         # Which rule spelled every flow ID in this artifact and its report
         # bundle (ADR 0037 rule 4). The version the writing code holds, because
         # every ID in the bundle came out of that code.

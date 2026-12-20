@@ -87,7 +87,12 @@ from evals.harness.artifact import (
 from evals.harness.bundle import FINISHED_KINDS, finished_file, reports_dir
 from evals.harness.history import current_commit
 from evals.harness.modes import EvalRunError
-from evals.harness.prices import UnitPrices, price_calls
+from evals.harness.prices import (
+    UnitPrices,
+    location_priced,
+    price_calls,
+    unit_prices_at,
+)
 from katra.report import TokenUsage
 
 EVALS_ROOT = Path(__file__).resolve().parents[1]
@@ -468,6 +473,10 @@ class SweepCost:
     #: was charged, which no reader can derive. A sweep on a gateway route has
     #: only the second, because ``unpriced`` holds every model in it.
     reported_usd: float | None
+    #: The Vertex location the sweep recorded, which the rates are priced at,
+    #: or ``None`` where the sweep recorded none. The estimate gate reads it
+    #: before it offers ``actual_usd`` to a run at another location.
+    vertex_location: str | None
 
     def to_json(self) -> dict[str, Any]:
         return {
@@ -476,6 +485,7 @@ class SweepCost:
             "fallbacks": dict(self.fallbacks),
             "actual_usd": self.actual_usd,
             "reported_usd": self.reported_usd,
+            "vertex_location": self.vertex_location,
         }
 
 
@@ -533,13 +543,53 @@ def _calls(artifact: EvalArtifact) -> list[tuple[str, str, TokenUsage]]:
     return calls
 
 
+def recorded_location(artifact: EvalArtifact) -> str | None:
+    """The Vertex location a sweep recorded, or ``None`` where it recorded none.
+
+    Each shape of the field: a string is the location, and ``None`` or an
+    absent field is no location. Any other value refuses the sweep by name.
+    """
+    location = (
+        artifact.block("vertex_location")
+        if artifact.carries("vertex_location")
+        else None
+    )
+    if location is not None and not isinstance(location, str):
+        raise BaselineError(
+            f"{artifact.path}: vertex_location is {type(location).__name__},"
+            " not a location name"
+        )
+    return location
+
+
 def price_sweep(artifact: EvalArtifact) -> SweepCost:
     """One sweep's cost, through :func:`evals.harness.prices.price_calls`.
 
     Never a silent zero: an unpriced model is named, and the total covers
     only what is priced.
+
+    **Priced at the location the sweep recorded**, never at the location of
+    the shell that prices it. A sweep that recorded no location and called a
+    model whose rate changes with the location is refused, because no
+    recorded fact gives its rate.
     """
-    priced = price_calls(_calls(artifact))
+    location = recorded_location(artifact)
+    calls = _calls(artifact)
+    models = sorted(
+        {model for served, requested, _ in calls for model in (served, requested)}
+    )
+    if location is None and (needs := location_priced(models)):
+        raise BaselineError(
+            f"{artifact.path}: records no vertex_location, and the rate of"
+            f" {needs} changes with the location; run the sweep again so that"
+            " it records one"
+        )
+    rates = {
+        model: prices
+        for model in models
+        if (prices := unit_prices_at(model, location)) is not None
+    }
+    priced = price_calls(calls, rates=rates)
     reported = charges_of(artifact)
     return SweepCost(
         unit_prices=priced.unit_prices,
@@ -550,6 +600,7 @@ def price_sweep(artifact: EvalArtifact) -> SweepCost:
         # states no charge has no such figure, and a zero there would read as a
         # sweep that was charged nothing.
         reported_usd=sum(reported.values()) if reported else None,
+        vertex_location=location,
     )
 
 
@@ -920,6 +971,9 @@ def manifest_problems(manifest: object) -> list[str]:
         fallbacks = cost.get("fallbacks", {})
         if not isinstance(fallbacks, Mapping) or not strings(list(fallbacks.values())):
             problems.append(f"{where}: cost.fallbacks is not a table of strings")
+        location = cost.get("vertex_location")
+        if location is not None and not isinstance(location, str):
+            problems.append(f"{where}: cost.vertex_location is not a string")
     return problems
 
 
@@ -1034,6 +1088,12 @@ def verify(directory: Path, root: Path, base_ref: str) -> list[str]:
                     f"{filename}: recorded units x recorded unit prices is"
                     f" {recomputed_cost}, not the recorded"
                     f" {recorded.get('actual_usd')!r}"
+                )
+            if recorded.get("vertex_location") != recorded_location(artifact):
+                problems.append(
+                    f"{filename}: the manifest's vertex_location"
+                    f" {recorded.get('vertex_location')!r} is not the location"
+                    " the sweep recorded"
                 )
         except BaselineError as exc:
             problems.append(str(exc))

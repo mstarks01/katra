@@ -244,6 +244,12 @@ OPEN_BY_DECISION: dict[str, str] = {
         " about: it is required, it is not a credential, and the redactor that"
         " read it as one substituted a region out of provider error text."
     ),
+    "vertex_location": (
+        "The field of a sweep and of its manifest cost that records the value"
+        " of VERTEX_LOCATION_VAR, the location the Vertex calls ran at, which"
+        " sets their price (#2818). No other vendor prices by a location in"
+        " the map, so there is nothing for another vendor to record here."
+    ),
     "BEDROCK_REGION_VAR": (
         "One vendor's own addressing config, the same reading as the Vertex"
         " pair above. AWS scopes a request to a region and the other providers"

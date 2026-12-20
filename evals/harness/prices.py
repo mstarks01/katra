@@ -32,6 +32,14 @@ It is carried as ``None`` rather than zero, and :attr:`UnitPrices.cached_rate`
 bills those tokens at the full input rate. An unknown discount priced as no
 discount over-states rather than under-states.
 
+**The rate of a Vertex AI call depends on the location the call runs at.**
+The map states the rate of the ``global`` endpoint and a premium for each
+other location. An estimate reads ``KATRA_VERTEX_LOCATION`` from the process
+environment through :func:`run_location`. A sweep records that location in its
+``vertex_location`` field when it runs, and the cost of the sweep is priced at
+the recorded location, never at the location of the shell that submits it.
+:func:`unit_prices_at` states the rule.
+
 The cost rule is spelled once, so submit and CI compute the same number:
 uncached prompt tokens at the input rate, cached prompt tokens at the cache-read
 rate, prompt tokens written to the cache at the cache-write rate, and
@@ -47,12 +55,14 @@ a floor, and this module says so rather than pretending otherwise.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+import math
+import os
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
 from katra.report import TokenUsage
-from katra.vendors import vendor_for_route
+from katra.vendors import VERTEX_LOCATION_VAR, plain_value, vendor_for_route
 
 
 @dataclass(frozen=True)
@@ -252,8 +262,28 @@ def _routes_to_many_providers(model: str) -> bool:
     return not vendor.routes_to_one_provider
 
 
+def run_location(env: Mapping[str, str]) -> str | None:
+    """The Vertex location that ``env`` gives a run, or ``None`` where it gives none.
+
+    :func:`katra.vendors.plain_value` reads the variable, as it does for the
+    run itself, so the price and the call read one value.
+    """
+    return plain_value(env, VERTEX_LOCATION_VAR) or None
+
+
 def unit_prices(model: str) -> UnitPrices | None:
-    """The map's rates for ``model``, or None where the map has no entry.
+    """The map's rates for ``model`` at the Vertex location of this process.
+
+    The location comes from :func:`run_location` over the process
+    environment, and :func:`unit_prices_at` states the rule. This is the
+    estimate side: a sweep records its own location, and
+    :func:`evals.harness.baseline.price_sweep` prices at that.
+    """
+    return unit_prices_at(model, run_location(os.environ))
+
+
+def unit_prices_at(model: str, location: str | None) -> UnitPrices | None:
+    """The map's rates for ``model`` at the Vertex ``location``, or None.
 
     Tried as given and then bare of its provider prefix, because the map keys
     some models both ways and a tier string may carry either. A hit without
@@ -266,7 +296,68 @@ def unit_prices(model: str) -> UnitPrices | None:
     A route in front of many providers is refused before the map is read at
     all, because there the map's answer is wrong rather than absent. See
     :func:`_routes_to_many_providers`.
+
+    **The rate depends on the location.** The map states the rate of the
+    Vertex AI ``global`` endpoint. An entry that carries a premium for the
+    other locations prices each rate at the premium, unless ``location`` is
+    ``global``. ``None`` means that nothing states the location, and the
+    premium applies, because the dearer rate over-states rather than
+    under-states. An entry that carries no premium keeps its stated rate at
+    each location: ``vertex_ai/gemini-3.1-pro-preview`` does, and so does a
+    bare-name fallback such as ``gemini-2.5-pro``. An entry whose premium is
+    not a finite number of 1 or more gives ``None``. See :func:`_premium`.
     """
+    entry = _entry(model)
+    if entry is None:
+        return None
+    input_rate = entry.get("input_cost_per_token")
+    output_rate = entry.get("output_cost_per_token")
+    premium = _premium(entry)
+    if input_rate is None or output_rate is None or premium is None:
+        return None
+    uplift = 1.0 if location == "global" else premium
+    return UnitPrices(
+        model=model,
+        input_per_token=float(input_rate) * uplift,
+        output_per_token=float(output_rate) * uplift,
+        cache_read_per_token=(
+            None
+            if (cached := entry.get("cache_read_input_token_cost")) is None
+            else float(cached) * uplift
+        ),
+        cache_write_per_token=(
+            None
+            if (written := entry.get("cache_creation_input_token_cost")) is None
+            else float(written) * uplift
+        ),
+    )
+
+
+def priced_by_location(model: str) -> bool:
+    """Whether the rate of ``model`` changes with the Vertex location.
+
+    True for an entry with a valid premium above 1. A caller that holds no
+    location for such a model cannot state its price.
+    """
+    entry = _entry(model)
+    premium = None if entry is None else _premium(entry)
+    return premium is not None and premium > 1.0
+
+
+def location_priced(models: Iterable[str]) -> list[str]:
+    """Each model of ``models`` whose rate changes with the Vertex location,
+    in sorted order, once each.
+
+    The one question that a recorded cost and a recorded estimate ask before
+    they trust a record with no location. Pass the served builds beside the
+    requested routes, because :func:`price_calls` prices the served build
+    first, and a route with no premium can serve a build with one.
+    """
+    return sorted({model for model in models if priced_by_location(model)})
+
+
+def _entry(model: str) -> dict[str, Any] | None:
+    """The map entry for ``model``, as :func:`unit_prices_at` describes."""
     if _routes_to_many_providers(model):
         return None
 
@@ -274,24 +365,39 @@ def unit_prices(model: str) -> UnitPrices | None:
 
     bare = _bare_name(model)
     entry = model_cost.get(model) or (None if bare is None else model_cost.get(bare))
-    if not isinstance(entry, dict):
+    return entry if isinstance(entry, dict) else None
+
+
+def _premium(entry: dict[str, Any]) -> float | None:
+    """The factor on every rate of ``entry`` at a Vertex location that is not
+    ``global``.
+
+    This function is the one reader of the map's location premium.
+
+    Google charges each Vertex AI location but ``global`` a flat premium on
+    all token types, and the entry states it as
+    ``regional_endpoint_uplift_multiplier``. Only keys with the Vertex prefix
+    carry it, so only a Vertex route reaches it; a test in
+    ``tests/test_evals_baseline.py`` holds that fact of the pinned map.
+
+    The rule for each shape of the value:
+
+    - Absent, or ``None``: the map states no premium, so 1.0.
+    - A finite number of 1 or more: that number.
+    - Any other value, such as a string, a bool, NaN, an infinity, an int
+      too large for a float or a number below 1: ``None``, and the route is
+      unpriced. A factor below 1 would price a call below the stated
+      rate.
+    """
+    multiplier = entry.get("regional_endpoint_uplift_multiplier")
+    if multiplier is None:
+        multiplier = 1.0
+    if not isinstance(multiplier, int | float) or isinstance(multiplier, bool):
         return None
-    input_rate = entry.get("input_cost_per_token")
-    output_rate = entry.get("output_cost_per_token")
-    if input_rate is None or output_rate is None:
+    try:
+        value = float(multiplier)
+    except OverflowError:  # an int too large for a float, such as 10**400
         return None
-    return UnitPrices(
-        model=model,
-        input_per_token=float(input_rate),
-        output_per_token=float(output_rate),
-        cache_read_per_token=(
-            None
-            if (cached := entry.get("cache_read_input_token_cost")) is None
-            else float(cached)
-        ),
-        cache_write_per_token=(
-            None
-            if (written := entry.get("cache_creation_input_token_cost")) is None
-            else float(written)
-        ),
-    )
+    if not math.isfinite(value) or value < 1:
+        return None
+    return value

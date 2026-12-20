@@ -12,6 +12,7 @@ less.
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
 
 import pytest
@@ -35,7 +36,7 @@ from evals.harness.bundle import FINISHED_KINDS, case_file, reports_dir
 from evals.harness.prices import UnitPrices
 from evals.harness.submit import BASE_REF
 from katra.report import TokenUsage
-from katra.vendors import VENDORS, vendor_for
+from katra.vendors import VENDORS, VERTEX_LOCATION_VAR, CredentialMode, vendor_for
 from tests.eval_factories import SWEEP_COMMIT, sweep_document
 
 #: A corpus case, because ``case_file`` refuses a case ID outside the corpus.
@@ -68,6 +69,7 @@ def priced(monkeypatch):
         return rates.get(model)
 
     monkeypatch.setattr(prices, "unit_prices", fake)
+    monkeypatch.setattr(baseline, "unit_prices_at", lambda model, _: fake(model))
     return fake
 
 
@@ -622,6 +624,182 @@ class TestAGatewayRouteCarriesNoUnitPrice:
         assert not prices._routes_to_many_providers("gemini-2.5-pro")
         assert not prices._routes_to_many_providers("deepseek/deepseek-v4-pro")
         assert prices.unit_prices("gemini-2.5-pro") is not None
+
+
+class TestTheVertexLocationPricesTheCall:
+    """A non-global Vertex location costs the map's regional multiplier.
+
+    These drive the real pinned map: ``vertex_ai/gemini-3.8-flash`` states
+    the global rate and a multiplier of 1.1.
+    """
+
+    ROUTE = "vertex_ai/gemini-3.8-flash"
+    GLOBAL_RATES = (7.5e-07, 3.75e-06, 7.5e-08)
+
+    @staticmethod
+    def rates(priced: UnitPrices | None) -> tuple[float, float, float | None]:
+        assert priced is not None
+        return (
+            priced.input_per_token,
+            priced.output_per_token,
+            priced.cache_read_per_token,
+        )
+
+    def test_the_global_location_prices_at_the_stated_rate(self, monkeypatch):
+        monkeypatch.setenv(VERTEX_LOCATION_VAR, "global")
+        assert self.rates(prices.unit_prices(self.ROUTE)) == self.GLOBAL_RATES
+
+    @pytest.mark.parametrize("location", ["us", "eu", "us-central1"])
+    def test_a_non_global_location_prices_at_the_uplift(self, monkeypatch, location):
+        monkeypatch.setenv(VERTEX_LOCATION_VAR, location)
+        assert self.rates(prices.unit_prices(self.ROUTE)) == pytest.approx(
+            tuple(rate * 1.1 for rate in self.GLOBAL_RATES)
+        )
+
+    @pytest.mark.parametrize("location", [None, "", "  "])
+    def test_an_absent_location_prices_at_the_uplift(self, monkeypatch, location):
+        """The figure goes up, never down, when the location is unknown."""
+        if location is None:
+            monkeypatch.delenv(VERTEX_LOCATION_VAR, raising=False)
+        else:
+            monkeypatch.setenv(VERTEX_LOCATION_VAR, location)
+        assert self.rates(prices.unit_prices(self.ROUTE)) == pytest.approx(
+            tuple(rate * 1.1 for rate in self.GLOBAL_RATES)
+        )
+
+    def test_an_entry_with_no_multiplier_prices_at_the_stated_rate(self, monkeypatch):
+        monkeypatch.setenv(VERTEX_LOCATION_VAR, "us")
+        from litellm import model_cost
+
+        stated = model_cost["gemini-2.5-pro"]
+        priced = prices.unit_prices("vertex_ai/gemini-2.5-pro")
+        assert priced is not None
+        assert priced.input_per_token == stated["input_cost_per_token"]
+
+    def test_a_route_with_no_entry_is_unpriced(self, monkeypatch):
+        monkeypatch.setenv(VERTEX_LOCATION_VAR, "us")
+        assert prices.unit_prices("vertex_ai/no-such-model") is None
+
+    @pytest.mark.parametrize(
+        "multiplier", ["1.1", True, 0, 0.5, math.nan, math.inf, -math.inf, 10**400]
+    )
+    @pytest.mark.parametrize("location", ["us", "global"])
+    def test_a_multiplier_that_is_not_a_finite_number_of_one_or_more_is_unpriced(
+        self, monkeypatch, multiplier, location
+    ):
+        """A route whose multiplier is not a finite number of 1 or more has no
+        price at any location."""
+        from litellm import model_cost
+
+        monkeypatch.setenv(VERTEX_LOCATION_VAR, location)
+        entry = {
+            "input_cost_per_token": 1e-06,
+            "output_cost_per_token": 2e-06,
+            "regional_endpoint_uplift_multiplier": multiplier,
+        }
+        monkeypatch.setitem(model_cost, "vertex_ai/broken-uplift", entry)
+        assert prices.unit_prices("vertex_ai/broken-uplift") is None
+
+    def test_only_a_vertex_route_reaches_an_entry_with_a_multiplier(self):
+        """The Vertex location prices an entry only the Vertex row reaches.
+
+        The bare-name fallback strips the prefix, so a bare key with the field
+        would let another vendor's route read the Vertex location.
+        """
+        from litellm import model_cost
+
+        carriers = [
+            key
+            for key, entry in model_cost.items()
+            if isinstance(entry, dict)
+            and "regional_endpoint_uplift_multiplier" in entry
+        ]
+        assert carriers
+        assert all(key.startswith(VENDORS["vertex"].prefix) for key in carriers)
+
+    def test_an_explicit_location_sets_the_rate_whatever_the_environment(
+        self, monkeypatch
+    ):
+        monkeypatch.setenv(VERTEX_LOCATION_VAR, "us")
+        at_global = prices.unit_prices_at(self.ROUTE, "global")
+        assert self.rates(at_global) == self.GLOBAL_RATES
+        assert self.rates(prices.unit_prices_at(self.ROUTE, None)) == pytest.approx(
+            tuple(rate * 1.1 for rate in self.GLOBAL_RATES)
+        )
+
+    @pytest.mark.parametrize(
+        ("model", "expected"),
+        [
+            ("vertex_ai/gemini-3.8-flash", True),
+            ("vertex_ai/gemini-2.5-pro", False),
+            ("openai/gpt-5.6-terra", False),
+            ("vertex_ai/no-such-model", False),
+        ],
+    )
+    def test_only_an_entry_with_a_premium_is_priced_by_location(self, model, expected):
+        assert prices.priced_by_location(model) is expected
+
+    def test_the_price_and_the_run_read_one_location(self):
+        """The run's credential kwargs and the price read the same value."""
+        env = {"KATRA_VERTEX_PROJECT": "my-project-1", VERTEX_LOCATION_VAR: " us "}
+        kwargs = VENDORS["vertex"].credential_kwargs(env, CredentialMode.IAM)
+        assert prices.run_location(env) == kwargs["vertex_location"] == "us"
+        assert prices.run_location({}) is None
+
+
+def vertex_sweep(tmp_path: Path, **fields) -> Path:
+    """One sweep whose strong node ran on a Vertex model with a premium."""
+    route = "vertex_ai/gemini-3.8-flash"
+    document = sweep_document(strong_model=route, served_strong=route) | fields
+    return write_sweep(tmp_path, document)
+
+
+class TestASweepIsPricedAtItsRecordedLocation:
+    """A sweep's cost reads the location it recorded, never the shell's."""
+
+    def strong_rate(self, path: Path) -> float:
+        cost = baseline.price_sweep(load_artifact(path))
+        row = next(p for p in cost.unit_prices if p.model.startswith("vertex_ai/"))
+        return row.input_per_token
+
+    @pytest.mark.parametrize("shell", ["global", "us", None])
+    def test_a_sweep_on_us_records_the_premium_from_any_shell(
+        self, tmp_path, monkeypatch, shell
+    ):
+        if shell is None:
+            monkeypatch.delenv(VERTEX_LOCATION_VAR, raising=False)
+        else:
+            monkeypatch.setenv(VERTEX_LOCATION_VAR, shell)
+        path = vertex_sweep(tmp_path, vertex_location="us")
+        assert self.strong_rate(path) == pytest.approx(7.5e-07 * 1.1)
+        cost = baseline.price_sweep(load_artifact(path))
+        assert cost.to_json()["vertex_location"] == "us"
+
+    def test_a_sweep_on_global_records_the_stated_rate_from_a_us_shell(
+        self, tmp_path, monkeypatch
+    ):
+        monkeypatch.setenv(VERTEX_LOCATION_VAR, "us")
+        path = vertex_sweep(tmp_path, vertex_location="global")
+        assert self.strong_rate(path) == 7.5e-07
+
+    @pytest.mark.parametrize("recorded", [{}, {"vertex_location": None}])
+    def test_a_vertex_sweep_with_no_recorded_location_is_refused(
+        self, tmp_path, monkeypatch, recorded
+    ):
+        monkeypatch.setenv(VERTEX_LOCATION_VAR, "global")
+        path = vertex_sweep(tmp_path, **recorded)
+        with pytest.raises(BaselineError, match="records no vertex_location"):
+            baseline.price_sweep(load_artifact(path))
+
+    def test_a_sweep_off_vertex_needs_no_location(self, tmp_path, monkeypatch):
+        monkeypatch.setenv(VERTEX_LOCATION_VAR, "us")
+        path = write_sweep(tmp_path, sweep_document())
+        assert baseline.price_sweep(load_artifact(path)).vertex_location is None
+
+    def test_a_location_that_is_not_a_string_is_refused(self, tmp_path):
+        path = vertex_sweep(tmp_path, vertex_location=["us"])
+        with pytest.raises(BaselineError, match="not a location name"):
+            baseline.price_sweep(load_artifact(path))
 
 
 class TestAssembleAndVerify:

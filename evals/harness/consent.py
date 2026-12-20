@@ -62,6 +62,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -70,7 +71,13 @@ from typing import Any, Literal, get_args
 from evals.harness import baseline
 from evals.harness.artifact import EvalArtifact, load_artifact
 from evals.harness.modes import MODE_ENTRIES
-from evals.harness.prices import UnitPrices, price_calls, unit_prices
+from evals.harness.prices import (
+    UnitPrices,
+    location_priced,
+    price_calls,
+    run_location,
+    unit_prices,
+)
 from evals.harness.rates import mean
 from katra.budgets import retried_prompt_tokens
 from katra.charges import records_reported_charge
@@ -393,11 +400,13 @@ def _recorded_prices(manifest: dict[str, Any]) -> dict[str, UnitPrices]:
 
 
 def _price_drift(manifest: dict[str, Any]) -> tuple[str, ...]:
-    """Where the price map now disagrees with what this Baseline recorded.
+    """Where today's price differs from what this Baseline recorded, and why.
 
-    #331's whole alarm, and deliberately the only one: the repo pins litellm
-    exactly, so the map moves when somebody bumps the pin and then every
-    older Baseline drifts at once. A CI check would fail honest history the
+    Two causes give a difference. A recorded location that is not this run's
+    location changes the rate of a model that the location prices, and the
+    line names both locations. Otherwise the price map moved: the repo pins
+    litellm exactly, so the map moves when somebody bumps the pin and then
+    every older Baseline drifts at once. A CI check would fail honest history the
     day after a bump, so the drift is disclosed at the one moment it matters
     — to the person about to accept a number calibrated from that Baseline.
 
@@ -406,9 +415,19 @@ def _price_drift(manifest: dict[str, Any]) -> tuple[str, ...]:
     Baseline the contributor can go and read.
     """
     lines = []
+    here = run_location(os.environ)
+    recorded_at = _recorded_locations(manifest)
     for model, recorded in sorted(_recorded_prices(manifest).items()):
         current = unit_prices(model)
         if current is None or _same_rates(recorded, current):
+            continue
+        if location_priced([model]) and recorded_at != {here}:
+            places = ", ".join(sorted(place or "none" for place in recorded_at))
+            lines.append(
+                f"{model}: this Baseline recorded {_rates_text(recorded)} at the"
+                f" location {places}; this run's location {here or 'none'}"
+                f" prices it at {_rates_text(current)}, per million tokens"
+            )
             continue
         lines.append(
             f"{model}: this Baseline recorded {_rates_text(recorded)}; the price map"
@@ -452,6 +471,30 @@ def _recorded_actual(manifest: dict[str, Any]) -> float | None:
     return mean(actuals)
 
 
+def _recorded_locations(manifest: dict[str, Any]) -> set[str | None]:
+    """Each location that a sweep of a Baseline recorded in its cost."""
+    return {
+        sweep.get("cost", {}).get("vertex_location")
+        for sweep in manifest.get("sweeps", [])
+    }
+
+
+def _recorded_here(manifest: dict[str, Any], routes: Mapping[str, str]) -> bool:
+    """Whether a Baseline's recorded actual holds at this run's Vertex location.
+
+    The Baseline identity names no location. So a recorded actual stands only
+    where no model of this run changes its rate with the location, or where
+    each sweep recorded the location this run has. The models are this run's
+    routes and each model that the Baseline priced, which holds its served
+    builds. A sweep that recorded no location does not match, and neither does
+    a run with no location.
+    """
+    if not location_priced([*routes.values(), *_recorded_prices(manifest)]):
+        return True
+    here = run_location(os.environ)
+    return here is not None and _recorded_locations(manifest) == {here}
+
+
 def estimate(
     identity: dict[str, Any],
     routes: dict[str, str],
@@ -464,7 +507,8 @@ def estimate(
     ``identity`` is the five-part Baseline identity this sweep would carry,
     ``routes`` is the requested route per tier, and ``node_tiers`` is the tier
     of each graph node that this run sends to a model. An exact identity match
-    is a ``recorded`` number; any other Baseline lends its token counts for
+    is a ``recorded`` number where :func:`_recorded_here` holds, and its
+    counts are priced again otherwise; any other Baseline lends its token counts for
     those nodes, repriced with this run's models, for an ``estimated`` one. A
     node that the lender holds no count for makes the estimate ``unpriced``,
     and a line names each such node. The identity names no mode, so a
@@ -483,6 +527,18 @@ def estimate(
     lines: list[str] = []
     for directory, manifest in baselines:
         exact = manifest.get("identity") == identity
+        if exact and not _recorded_here(manifest, routes):
+            lines.append(
+                f"{manifest.get('name')} ran this exact configuration at another"
+                " location, or recorded none, so its token counts are priced"
+                + (
+                    " again at this run's location"
+                    if run_location(os.environ) is not None
+                    else " again with the regional premium, because this run"
+                    " sets no location"
+                )
+            )
+            continue
         if exact and _ran_these_nodes(directory, manifest, node_tiers.keys()):
             actual = _recorded_actual(manifest)
             if actual is not None:
