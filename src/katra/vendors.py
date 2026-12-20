@@ -122,6 +122,12 @@ _API_KEY_TEMPLATE = "KATRA_{vendor}_API_KEY" + SECRET_FILE_SUFFIX
 VERTEX_PROJECT_VAR = "KATRA_VERTEX_PROJECT"
 VERTEX_LOCATION_VAR = "KATRA_VERTEX_LOCATION"
 
+#: The locations that both ``vertex`` reference models serve: ``global`` and
+#: the ``us`` and ``eu`` multi-regions (``katra.conformance``). The Settings
+#: page suggests them. The location check is :data:`REGION` and not this set,
+#: because Google adds locations to a model.
+VERTEX_LOCATIONS = ("global", "us", "eu")
+
 #: The variable that litellm reads a Vertex AI credential from when the
 #: adapter passes none. The ``vertex`` row refuses it.
 VERTEX_AMBIENT_CREDENTIALS_VAR = "VERTEXAI_CREDENTIALS"

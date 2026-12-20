@@ -139,7 +139,7 @@ from katra.store_settings import (
     holds_password,
 )
 from katra.vendor_access import ACCESS_CALLS
-from katra.vendors import VENDOR_NAMES, VENDORS, VendorName
+from katra.vendors import VENDOR_NAMES, VENDORS, VERTEX_LOCATIONS, VendorName
 from webapp.cell import CellShape
 from webapp.page import LOGO_PATH, logo_url
 from webapp.settings_page import (
@@ -595,7 +595,9 @@ def _controls() -> dict[str, Mapping[str, object]]:
     ``multiple`` marks a list of names separated by commas. A tier's model row
     carries the key of its vendor row, and a tier's row of a param that a
     model may not take its tier and the keys of both
-    (:func:`_tier_keys`), so the page parses no key."""
+    (:func:`_tier_keys`), so the page parses no key. A free-text row with
+    common values carries them as ``suggestions``, and takes any other value
+    that its loader takes."""
     vendor_keys = [
         *(tier_setting_key(tier, "vendor") for tier in TIER_NAMES),
         *(node_setting_key(node, "vendor") for node in VARIABLE_OVERRIDE_NODES),
@@ -641,6 +643,7 @@ def _controls() -> dict[str, Mapping[str, object]]:
     }
     return {
         BRAND_NAME_KEY: {"trims": True, "max_chars": MAX_NAME_CHARS},
+        "credentials.vertex.location": {"suggestions": list(VERTEX_LOCATIONS)},
         **numeric,
         **switches,
         **{
