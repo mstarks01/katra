@@ -27,6 +27,7 @@ from google.auth import exceptions
 from google.auth.transport import requests as google_requests
 from litellm.llms.vertex_ai.common_utils import get_vertex_base_url
 
+from evals.harness.paths import REPO_ROOT
 from katra import vendor_access
 from katra.rate_limit import LIMITS
 from katra.settings_variables import settings_env
@@ -38,7 +39,6 @@ from katra.vendor_access import (
     check_access,
 )
 from katra.vendors import VENDORS, CredentialMode, VendorName
-from tests.factories import PROJECT_ROOT
 from tests.test_settings_save import BASE_MODEL, App, hand_written
 from tests.test_webapp import SAME_ORIGIN
 from tests.test_webapp_settings import page_data
@@ -1056,7 +1056,7 @@ def test_each_result_has_its_words():
 def test_the_page_colours_only_results_that_exist():
     """Each result that the style of the page names is an access result, or
     ``refused``, which the page gives where the route itself refuses."""
-    style = (PROJECT_ROOT / "webapp" / "settings.html").read_text(encoding="utf-8")
+    style = (REPO_ROOT / "webapp" / "settings.html").read_text(encoding="utf-8")
     named = set(re.findall(r'data-result="([a-z_]+)"', style))
 
     assert named

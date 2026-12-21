@@ -26,7 +26,8 @@ from pathlib import Path
 
 import pytest
 
-from tests.source_tree import REPO_ROOT, TESTS, parse, source_files
+from evals.harness.paths import REPO_ROOT
+from tests.source_tree import TESTS, parse, source_files
 
 pytestmark = pytest.mark.lint
 

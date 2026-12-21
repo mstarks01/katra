@@ -22,7 +22,7 @@ from evals.harness.standings import (
     narrow,
     substance_class,
 )
-from tests.eval_factories import cast
+from tests.eval_factories import cast_sample_vote
 
 
 def test_every_standing_reaches_a_series():
@@ -44,7 +44,7 @@ def components(target="process:a"):
 
 
 def vote(voter, verdict="up", reason=None, target="process:a"):
-    return cast(components(target), "01", verdict, voter, reason=reason)
+    return cast_sample_vote(components(target), "01", verdict, voter, reason=reason)
 
 
 def roster(**people):
@@ -166,7 +166,7 @@ class TestTheAgreementReport:
 
         def on(voter, mechanism, verdict="up", reason=None):
             parts = replace(components("process:a"), mechanism=mechanism)
-            return cast(parts, "01", verdict, voter, reason=reason)
+            return cast_sample_vote(parts, "01", verdict, voter, reason=reason)
 
         ledger = Ledger(
             votes=[

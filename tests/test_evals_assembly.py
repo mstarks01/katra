@@ -18,6 +18,7 @@ from pydantic import ValidationError
 from evals.harness import assembly
 from evals.harness.artifact import RepoCommit, load_artifact
 from evals.harness.bundle import read_report, reports_dir
+from evals.harness.paths import REPO_ROOT
 from evals.harness.reference import load_case
 from evals.harness.run import main
 from katra import graph
@@ -26,7 +27,6 @@ from katra.claims import CLAIM_BOUND_MARKS, Severity, Verdict
 from katra.report import Report
 from katra.report_marks import claim_sources
 from tests.factories import repo_package_loaders, valid_model
-from tests.source_tree import REPO_ROOT
 from tests.test_assertion_use import ABSENCE, SHOPPERS
 from tests.test_control_coverage import (
     DB_CONTROL,

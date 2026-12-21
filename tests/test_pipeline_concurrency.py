@@ -23,6 +23,7 @@ from google.adk.models.base_llm import BaseLlm
 from google.adk.models.llm_response import LlmResponse
 from google.genai import types
 
+from evals.harness.paths import REPO_ROOT
 from katra import graph
 from katra.binding import NodeBinding
 from katra.compact import FULL_FORMAT
@@ -35,7 +36,6 @@ from tests.factories import (
     DEFAULT_FRAMEWORKS,
     DESCRIPTION_TEXT,
     EMPTY_CLAIMS,
-    PROJECT_ROOT,
     STRONG_MODEL,
     ScriptedLlm,
     adk_runner,
@@ -105,10 +105,10 @@ def _build_shared_pipeline() -> graph.Pipeline:
         return ScriptedLlm(model=model_name, reply=EMPTY_CLAIMS, seen=[])
 
     tiers = repo_tiers()
-    sampling = load_sampling(PROJECT_ROOT / "config" / "sampling.toml", env={})
+    sampling = load_sampling(REPO_ROOT / "config" / "sampling.toml", env={})
     pipeline = graph.build_pipeline(
-        prompt_loader=MarkdownLoader(PROJECT_ROOT / "prompts"),
-        domain_loader=MarkdownLoader(PROJECT_ROOT / "domains"),
+        prompt_loader=MarkdownLoader(REPO_ROOT / "prompts"),
+        domain_loader=MarkdownLoader(REPO_ROOT / "domains"),
         package_loaders=repo_package_loaders(),
         binding=NodeBinding.from_configs(tiers, sampling, resolve),
         frameworks=DEFAULT_FRAMEWORKS,

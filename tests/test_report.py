@@ -8,6 +8,7 @@ from typing import get_args
 import pytest
 from pydantic import ValidationError
 
+from evals.harness.paths import REPO_ROOT
 from katra.assertions import (
     ABSENT,
     PROJECTION_VERSION,
@@ -65,7 +66,6 @@ from tests.factories import (
     sample_threat,
     valid_model,
 )
-from tests.source_tree import REPO_ROOT
 
 
 class TestSeverityMatrix:

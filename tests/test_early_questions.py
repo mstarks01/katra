@@ -10,6 +10,7 @@ from __future__ import annotations
 import pytest
 
 from evals.harness.bundle import stored_model
+from evals.harness.paths import REPO_ROOT
 from katra.analysis import held_text
 from katra.answer_forms import YES_NO, answer_choices, answer_form
 from katra.answer_sets import NO_ANSWERS, AnswerSet, SentAnswers
@@ -40,7 +41,6 @@ from katra.system_model import (
     control_from_text,
 )
 from tests.factories import WEB_OWNER, valid_model
-from tests.source_tree import REPO_ROOT
 from tests.test_job_store import completed
 from tests.test_pause import waiting
 from tests.test_webapp_questions import (  # noqa: F401

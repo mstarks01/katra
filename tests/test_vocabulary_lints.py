@@ -94,16 +94,16 @@ from typing import Literal, Union, get_args, get_origin
 
 import pytest
 
+from evals.harness.paths import REPO_ROOT
 from tests.source_tree import (
     EXPERIMENTS_LEFT_OUT,
     PYTHON,
-    REPO_ROOT,
     SHORTEST_REASON,
+    declared_subset,
     imports,
     module_name,
     parse,
     source_files,
-    without,
 )
 
 pytestmark = pytest.mark.lint
@@ -1063,7 +1063,7 @@ def _set_reads(
 
 TREES = [
     (module_name(path), parse(path))
-    for path in without(source_files(*PYTHON), EXPERIMENTS_LEFT_OUT)
+    for path in declared_subset(source_files(*PYTHON), EXPERIMENTS_LEFT_OUT)
 ]
 CONSTANTS = _set_constants(TREES)
 READ_AS_SETS = _set_reads(TREES, CONSTANTS)

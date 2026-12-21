@@ -17,13 +17,13 @@ from __future__ import annotations
 
 import json
 import re
-from pathlib import Path
 from typing import get_args
 
 import pytest
 from pydantic import ValidationError
 
 from evals.bench.deterministic import as_compact
+from evals.harness.paths import REPO_ROOT
 from katra.compact import (
     COMPACT_ELEMENTS,
     COMPACT_FORMAT,
@@ -67,8 +67,7 @@ from katra.validation import parse_and_validate, repair_scope
 from tests.factories import emitted, valid_model
 from tests.test_validation import codes
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
-CORPUS_MODELS = sorted((PROJECT_ROOT / "evals" / "corpus").glob("*/model.json"))
+CORPUS_MODELS = sorted((REPO_ROOT / "evals" / "corpus").glob("*/model.json"))
 
 
 def compact_fixture() -> dict:
@@ -831,7 +830,7 @@ class TestTheTablesAnswerTheirRegistries:
 
     def test_an_unknown_transport_raises_at_both_seams(self):
         """Fail closed: never fall back to a route the caller did not ask for."""
-        loader = MarkdownLoader(PROJECT_ROOT / "prompts")
+        loader = MarkdownLoader(REPO_ROOT / "prompts")
 
         with pytest.raises(ValueError, match="unknown extraction format"):
             parse_extraction(
@@ -862,7 +861,7 @@ class TestTheFullRouteIsUntouched:
         delta that reached the shared body would change the full route's
         instruction digest and make every run before it incomparable.
         """
-        loader = MarkdownLoader(PROJECT_ROOT / "prompts")
+        loader = MarkdownLoader(REPO_ROOT / "prompts")
 
         assert compose_extract_prompt(loader, extraction_format=FULL_FORMAT) == (
             loader.load(EXTRACT_PROMPT_NAME).strip() + "\n"

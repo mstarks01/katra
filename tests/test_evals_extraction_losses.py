@@ -26,15 +26,14 @@ from evals.harness.extraction_losses import (
     refuse_unpaired,
 )
 from evals.harness.modes import EvalRunError
+from evals.harness.paths import CORPUS_DIR
 from evals.harness.reference import load_case
 from evals.harness.stability import load_runs
 from katra.system_model import SystemModel, read_control
 from tests.test_evals_provenance import provenance, sampling  # noqa: F401
 from tests.test_evals_stability import score, write_run
 
-CASE_DIR = (
-    Path(__file__).resolve().parents[1] / "evals" / "corpus" / "01-payments-checkout"
-)
+CASE_DIR = CORPUS_DIR / "01-payments-checkout"
 CASE = "01-payments-checkout"
 
 

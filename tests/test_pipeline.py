@@ -18,6 +18,7 @@ import pytest
 from fastapi.testclient import TestClient
 from google.adk.models import LlmResponse
 
+from evals.harness.paths import REPO_ROOT
 from katra import graph
 from katra.api import create_app
 from katra.assertions import (
@@ -48,7 +49,6 @@ from tests.factories import (
     DEFAULT_FRAMEWORKS,
     DESCRIPTION_TEXT,
     EMPTY_CLAIMS,
-    PROJECT_ROOT,
     SCRIPTED_FRAMEWORKS,
     TOKENS,
     ScriptedLlm,
@@ -491,7 +491,7 @@ def test_report_stamps_the_per_tier_sampling_clear_block():
     outcome, _ = run(pipeline, job())
 
     sampling = fit_output_caps(
-        load_sampling(PROJECT_ROOT / "config" / "sampling.toml", env={}), repo_tiers()
+        load_sampling(REPO_ROOT / "config" / "sampling.toml", env={}), repo_tiers()
     )
     assert outcome.report.sampling == {
         tier: sampling.for_binding(tier).model_dump() for tier in sampling.tiers
@@ -508,7 +508,7 @@ def test_a_tier_running_a_reasoning_effort_still_produces_a_report():
     node, and then fail at assembly.
     """
     sampling = load_sampling(
-        PROJECT_ROOT / "config" / "sampling.toml",
+        REPO_ROOT / "config" / "sampling.toml",
         env={"KATRA_SAMPLING_STRONG_THINKING": "low"},
     )
     pipeline, _ = build(happy_replies(), sampling=sampling)

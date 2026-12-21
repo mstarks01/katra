@@ -43,14 +43,13 @@ from pathlib import Path
 
 import pytest
 
+from evals.harness.paths import REPO_ROOT
 from katra.diagrams import _install_steps
 from katra.frameworks import CONTENT_LICENSE
 from katra.install_paths import DEFAULT_DIAGRAM_READER_DIR
 from tests.source_tree import WHOLE_TREE, held_files, matching
 
 pytestmark = pytest.mark.lint
-
-REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
 def _unpunctuated(text: str) -> str:

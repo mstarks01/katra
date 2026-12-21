@@ -14,7 +14,6 @@ from __future__ import annotations
 import asyncio
 import json
 from dataclasses import replace
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -27,6 +26,7 @@ from evals.harness import modes
 from evals.harness.archive import kind_of
 from evals.harness.bundle import reports_dir, write_failures
 from evals.harness.coverage import aggregate_coverage, coverage_totals
+from evals.harness.paths import REPO_ROOT
 from evals.harness.reference import load_case
 from evals.harness.run import _run_mode
 from katra.critic import CriticOutputError
@@ -46,7 +46,6 @@ from tests.test_evals_modes import lane_of, reaching_refs, scripted_ruling
 
 TIER_NODE_BY_GRAPH_NODE = tier_node_by_graph_node(DEFAULT_FRAMEWORKS)
 
-REPO_ROOT = Path(__file__).resolve().parents[1]
 CASE_DIR = REPO_ROOT / "evals" / "corpus" / "01-payments-checkout"
 
 

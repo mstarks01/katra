@@ -16,6 +16,7 @@ from typing import get_args
 import pytest
 from fastapi.testclient import TestClient
 
+from evals.harness.paths import REPO_ROOT
 from katra import graph
 from katra.api import create_app
 from katra.binding import LowCeiling, low_ceilings
@@ -60,7 +61,6 @@ from katra.system_model import EmittedSystemModel
 from katra.vendors import VENDORS, ProviderAuthError, VendorName, vendor_for
 from tests.factories import (
     DEFAULT_FRAMEWORKS,
-    PROJECT_ROOT,
     TOKENS,
     declared_env,
     memory_store,
@@ -113,7 +113,7 @@ def test_from_env_resolves_the_repo_configs_without_credentials():
     assert set(deployment.sampling.tiers) == {"base", "strong"}
     assert deployment.resilience.attempts >= 1
     assert deployment.manifest.version == MANIFEST_VERSION
-    assert deployment.paths.model_tiers == PROJECT_ROOT / "config/model_tiers.toml"
+    assert deployment.paths.model_tiers == REPO_ROOT / "config/model_tiers.toml"
 
 
 def test_each_config_file_is_read_exactly_once(monkeypatch):
@@ -177,7 +177,7 @@ def test_an_override_on_a_framework_the_install_does_not_carry_stops_the_load(
     and names the framework (ADR 0136)."""
     tiers = tmp_path / "model_tiers.toml"
     tiers.write_text(
-        (PROJECT_ROOT / "config" / "model_tiers.toml").read_text(encoding="utf-8")
+        (REPO_ROOT / "config" / "model_tiers.toml").read_text(encoding="utf-8")
         + f'\n[nodes."{key}"]\nvendor = "vertex"\nmodel = "gemini-2.5-flash"\n',
         encoding="utf-8",
     )
@@ -192,7 +192,7 @@ def test_an_override_on_a_framework_the_install_does_not_carry_stops_the_load(
 def test_an_override_with_its_own_sampling_block_runs_on_it(tmp_path):
     tiers = tmp_path / "model_tiers.toml"
     tiers.write_text(
-        (PROJECT_ROOT / "config" / "model_tiers.toml").read_text(encoding="utf-8")
+        (REPO_ROOT / "config" / "model_tiers.toml").read_text(encoding="utf-8")
         + '\n[nodes."critic/stride"]\nvendor = "vertex"\nmodel = "gemini-2.5-flash"\n',
         encoding="utf-8",
     )
@@ -245,12 +245,10 @@ def test_every_bundled_root_the_wheel_force_includes_exists():
     Asserted against the file rather than a copied list: a fifth root added to
     the wheel is covered by this test existing.
     """
-    manifest = tomllib.loads(
-        (PROJECT_ROOT / "pyproject.toml").read_text(encoding="utf-8")
-    )
+    manifest = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     included = manifest["tool"]["hatch"]["build"]["targets"]["wheel"]["force-include"]
 
-    missing = [root for root in included if not (PROJECT_ROOT / root).is_dir()]
+    missing = [root for root in included if not (REPO_ROOT / root).is_dir()]
 
     assert not missing, (
         f"pyproject.toml force-includes roots that do not exist: {missing}"
@@ -263,9 +261,7 @@ def test_every_bundled_root_is_one_the_service_reads():
     keeps ``force-include`` and ``_default_dir`` describing one layout."""
     from katra import install_paths as module
 
-    manifest = tomllib.loads(
-        (PROJECT_ROOT / "pyproject.toml").read_text(encoding="utf-8")
-    )
+    manifest = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     included = {
         target.removeprefix("katra/_bundled/")
         for target in manifest["tool"]["hatch"]["build"]["targets"]["wheel"][
@@ -453,7 +449,7 @@ def test_the_optional_passes_table_states_each_pass_and_its_default():
     """The "Optional passes" table of ``Configuration.md`` agrees with
     :data:`PASS_FLAGS`: one row for each pass, and "On by default" only in the
     row of a pass that is on by default."""
-    doc = Path(__file__).resolve().parents[1] / "docs" / "Configuration.md"
+    doc = REPO_ROOT / "docs" / "Configuration.md"
     section = doc.read_text(encoding="utf-8").split("### Optional passes\n", 1)[1]
     section = section.split("\n#", 1)[0]
     row = re.compile(r"^\| `(KATRA_[A-Z_]+)` \|[^|]*\|(.*)\|$", re.MULTILINE)
@@ -1523,10 +1519,10 @@ def test_config_paths_are_repo_relative_by_default():
     # Three text roots: the prompts, the shared domains root, and each
     # package's own text under KATRA_FRAMEWORKS_DIR. The knowledge corpus
     # lives in its package and has no root of its own.
-    assert paths.prompts == PROJECT_ROOT / "prompts"
-    assert paths.domains == PROJECT_ROOT / "domains"
-    assert paths.frameworks == PROJECT_ROOT / "frameworks"
-    assert paths.frameworks_file == PROJECT_ROOT / "config/frameworks.toml"
+    assert paths.prompts == REPO_ROOT / "prompts"
+    assert paths.domains == REPO_ROOT / "domains"
+    assert paths.frameworks == REPO_ROOT / "frameworks"
+    assert paths.frameworks_file == REPO_ROOT / "config/frameworks.toml"
     assert paths.blessed_fingerprints == (
-        PROJECT_ROOT / "config/blessed-fingerprints.toml"
+        REPO_ROOT / "config/blessed-fingerprints.toml"
     )

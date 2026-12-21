@@ -14,10 +14,9 @@ do not match. What is here is what the gate does not reach: the token caps, the
 full heading set, and the shared root's own contract.
 """
 
-from pathlib import Path
-
 import pytest
 
+from evals.harness.paths import REPO_ROOT
 from katra.domains import DETECTORS
 from katra.frameworks import LANE_SECTION_HEADINGS, PACKAGES
 from katra.markdown_loader import MarkdownLoader
@@ -32,9 +31,8 @@ from tests.source_tree import MODEL_TEXT, held_files
 
 pytestmark = pytest.mark.lint
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
-FRAMEWORKS_DIR = PROJECT_ROOT / "frameworks"
-DOMAINS_DIR = PROJECT_ROOT / "domains"
+FRAMEWORKS_DIR = REPO_ROOT / "frameworks"
+DOMAINS_DIR = REPO_ROOT / "domains"
 
 # Every capped file of every registered package, resolved to its cap's key.
 # Collected once, and parametrized over, so a package ``PACKAGES`` names cannot

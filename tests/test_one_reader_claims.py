@@ -51,20 +51,20 @@ from pathlib import Path
 
 import pytest
 
+from evals.harness.paths import REPO_ROOT
 from tests.source_tree import (
     DEFINITIONS,
     EXPERIMENTS_LEFT_OUT,
     PYTHON,
-    REPO_ROOT,
     SHORTEST_REASON,
     block_comments,
     comment_runs,
+    declared_subset,
     imports,
     line_comments,
     module_name,
     parse,
     source_files,
-    without,
 )
 from tests.test_one_reader_lints import MODULE_OWNER, ONE_READERS, Site
 
@@ -72,7 +72,9 @@ pytestmark = pytest.mark.lint
 
 #: The files the lint reads: the Python the project runs, and the page scripts
 #: beside it.
-FILES = without(source_files(*PYTHON, suffixes=(".py", ".js")), EXPERIMENTS_LEFT_OUT)
+FILES = declared_subset(
+    source_files(*PYTHON, suffixes=(".py", ".js")), EXPERIMENTS_LEFT_OUT
+)
 
 
 #: The words that make a one-reader claim, with any whitespace between them.

@@ -20,7 +20,7 @@ import pytest
 from evals.harness import submit
 from evals.harness.fingerprint import Components
 from evals.harness.run import main
-from tests.eval_factories import cast
+from tests.eval_factories import cast_sample_vote
 
 ROSTER_BASE = """version = 1
 
@@ -44,7 +44,7 @@ def git(cwd: Path, *args: str) -> str:
 
 
 def vote_line(target: str = "process:a", voter: str = "ada") -> str:
-    vote = cast(
+    vote = cast_sample_vote(
         Components("stride", "information-disclosure", (target,), verb="read"),
         "01-payments-checkout",
         "up",
@@ -203,7 +203,7 @@ class TestTheVoteChecks:
         An added row is the one row a pull request can insist is current.
         """
         votes = prepare_vote(repo)
-        stale = cast(
+        stale = cast_sample_vote(
             Components("stride", "information-disclosure", ("process:a",), verb="read"),
             "01-payments-checkout",
             "up",
@@ -634,7 +634,7 @@ class TestTheChecklistSurvivesAShapeNobodyListed:
         # Self-consistent, so `__post_init__` accepts it and `_stale_keys` is
         # what meets the unknown name. A mismatched fingerprint would be caught
         # one step earlier and would not exercise this path at all.
-        stray = cast(
+        stray = cast_sample_vote(
             Components(
                 "not-a-package", "information-disclosure", ("process:a",), verb="read"
             ),

@@ -23,6 +23,7 @@ from evals.harness.fan_in_accounting import FanInAccount, FanInSweep
 from evals.harness.identity import SubsetVerbIdentity
 from evals.harness.ledger import Ledger
 from evals.harness.modes import EvalRunError
+from evals.harness.paths import REPO_ROOT
 from evals.harness.rates import Rate
 from evals.harness.reference import development_cases, flows_by_case, load_corpus
 from evals.harness.run import main
@@ -39,7 +40,6 @@ from evals.harness.scorecard import (
 )
 from evals.harness.scorer import none_stated, score_case
 from katra.claims import FrameworkName
-from tests.source_tree import REPO_ROOT
 
 BASELINE = (
     REPO_ROOT / "evals/baselines/6bff717-gpt-5.6-terra-24dda4db/mstarks01-e32ad9c5.json"

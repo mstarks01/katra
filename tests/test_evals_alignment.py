@@ -10,7 +10,6 @@ from __future__ import annotations
 
 from collections import Counter
 from dataclasses import replace
-from pathlib import Path
 
 import pytest
 
@@ -23,6 +22,7 @@ from evals.harness.alignment import (
     protocol_state,
 )
 from evals.harness.extraction_losses import attribute_handoff
+from evals.harness.paths import CORPUS_DIR
 from evals.harness.reference import ElementAlias, load_case, load_corpus
 from evals.harness.stability import load_runs
 from katra.system_model import (
@@ -36,11 +36,9 @@ from tests.test_evals_provenance import provenance, sampling  # noqa: F401
 from tests.test_evals_stability import score as score_block
 from tests.test_evals_stability import write_run
 
-CORPUS = Path(__file__).resolve().parents[1] / "evals" / "corpus"
-
 
 def case(prefix: str):
-    return load_case(next(CORPUS.glob(prefix + "-*")))
+    return load_case(next(CORPUS_DIR.glob(prefix + "-*")))
 
 
 def scored(golden, model: SystemModel) -> modes.ExtractionScore:
@@ -444,7 +442,7 @@ class TestTheAlignmentIsTheOneReader:
         }
 
     def test_the_blessed_model_aligns_exactly_everywhere(self):
-        for golden in load_corpus(CORPUS):
+        for golden in load_corpus(CORPUS_DIR):
             aligned = align(golden, golden.model)
             assert {pair.evidence for pair in aligned.pairs} == {"exact"}, golden.id
             assert aligned.unaligned_reference == (), golden.id
@@ -503,7 +501,7 @@ class TestTheLossInstrumentReadsTheAlignment:
         tmp_path,
         sampling,  # noqa: F811
     ):
-        golden = load_case(CORPUS / self.CASE)
+        golden = load_case(CORPUS_DIR / self.CASE)
         index = next(
             i
             for i, claim in enumerate(golden.stride_claims())

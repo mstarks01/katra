@@ -8,11 +8,11 @@ named by its endpoints — are the ones the critic actually writes.
 from __future__ import annotations
 
 import re
-from pathlib import Path
 
 import pytest
 
 from evals.harness.bundle import read_report
+from evals.harness.paths import REPO_ROOT
 from katra.assertions import Subject
 from katra.claims import UnknownRef
 from katra.evidence import evidence_catalog
@@ -27,12 +27,7 @@ from katra.system_model import CORE_ASSET_TAGS, control_from_text, control_text
 from tests.factories import valid_model
 from tests.test_evidence import assertions, row
 
-REPORTS = sorted(
-    Path(__file__)
-    .resolve()
-    .parents[1]
-    .glob("evals/baselines/6bff717-*/*.reports/*.report.json")
-)
+REPORTS = sorted(REPO_ROOT.glob("evals/baselines/6bff717-*/*.reports/*.report.json"))
 
 
 @pytest.fixture(scope="module", params=REPORTS[:4], ids=lambda path: path.name[:2])

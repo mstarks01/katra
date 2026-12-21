@@ -30,7 +30,7 @@ from evals.harness.modes import EvalRunError
 from evals.harness.reference import load_case
 from evals.harness.run import main
 from katra.report import Report
-from tests.eval_factories import cast, write_finished_sweep
+from tests.eval_factories import cast_sample_vote, write_finished_sweep
 from tests.test_evals_run_grounds import CASE_DIR, sweep
 
 
@@ -123,7 +123,7 @@ def down_vote(entry: dict, artifact: Path, case, path: Path) -> None:
         identifier=None,
         scope=case.id,
     )
-    recorded = cast(
+    recorded = cast_sample_vote(
         components,
         case=case.id,
         content=structural(claim),
@@ -307,7 +307,7 @@ class TestAVoteReachesTheNumbersWithoutASweep:
             {flow.id: (flow.source, flow.destination) for flow in case.model.data_flows}
         )
         append_vote(
-            cast(
+            cast_sample_vote(
                 components_for(
                     "stride",
                     claim.category,

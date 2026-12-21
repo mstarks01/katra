@@ -12,6 +12,7 @@ from typing import get_args
 
 import pytest
 
+from evals.harness.paths import REPO_ROOT
 from katra import critic
 from katra.claims import (
     AnalysisMarks,
@@ -44,7 +45,6 @@ from katra.graph import (
 )
 from katra.markdown_loader import MarkdownLoader
 from tests.factories import asvs_draft, sample_draft, sample_ruling, valid_model
-from tests.test_graph import PROJECT_ROOT
 
 NO_MARKS = AnalysisMarks()
 
@@ -320,8 +320,8 @@ class TestTheRequest:
 
         ((instruction, turn),) = asyncio.run(
             critic_request(
-                MarkdownLoader(PROJECT_ROOT / "frameworks" / "stride"),
-                MarkdownLoader(PROJECT_ROOT / "prompts"),
+                MarkdownLoader(REPO_ROOT / "frameworks" / "stride"),
+                MarkdownLoader(REPO_ROOT / "prompts"),
                 FrameworkNodes("stride"),
                 shared,
                 round_over(*drafts),

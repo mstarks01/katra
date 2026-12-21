@@ -43,16 +43,16 @@ import pytest
 
 from evals.harness.calibration import IDENTITY_VALIDATION
 from evals.harness.instruments import INSTRUMENTS, PACKAGE_SCORERS
+from evals.harness.paths import REPO_ROOT
 from katra.claims import FRAMEWORK_NAMES, Claim, FrameworkAnalysis
 from katra.frameworks import CONTENT_LICENSE, PACKAGES, SCHEMAS
 from tests.factories import SCRIPTED_FRAMEWORKS
 from tests.source_tree import (
     MODEL_TEXT,
     PYTHON,
-    REPO_ROOT,
+    declared_subset,
     lint_modules,
     source_files,
-    without,
 )
 
 pytestmark = pytest.mark.lint
@@ -1460,7 +1460,7 @@ def test_the_hook_table_reads_both_neutral_classes():
 # neither may name one. ``frameworks/<name>/`` is that package's own text and is
 # exempt for the same reason its modules are.
 
-SHARED_MARKDOWN = without(
+SHARED_MARKDOWN = declared_subset(
     source_files(*MODEL_TEXT, suffixes=(".md",)),
     {
         "frameworks": (

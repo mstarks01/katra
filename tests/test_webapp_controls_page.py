@@ -24,6 +24,7 @@ import pytest
 from anyio import wait_all_tasks_blocked
 from fastapi.testclient import TestClient
 
+from evals.harness.paths import REPO_ROOT
 from katra import PACKAGES, Report, job_answers
 from katra.api import max_body_bytes, max_control_body_bytes
 from katra.claims import (
@@ -57,7 +58,6 @@ from katra.sources import MAX_LABEL_CHARS
 from katra.system_model import ELEMENT_ID_MAX_CHARS, ELEMENT_TYPE_NOUNS
 from tests import test_webapp
 from tests.factories import sample_analysis
-from tests.source_tree import REPO_ROOT
 from tests.test_controls import fact, row
 from tests.test_structural_readers import sound_report
 from tests.test_webapp import LOOPBACK, SAME_ORIGIN, WEBAPP_LIMITS

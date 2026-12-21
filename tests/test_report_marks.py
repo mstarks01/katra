@@ -11,6 +11,7 @@ from collections import Counter
 import pytest
 
 from evals.harness.bundle import read_report
+from evals.harness.paths import REPO_ROOT
 from katra import Report, graph, reading_origins
 from katra.api import MAX_SOURCES_PER_BODY
 from katra.basis import unbased_attributes, unbased_controls
@@ -45,7 +46,6 @@ from tests.factories import (
     valid_reading,
 )
 from tests.factories import scripted_pipeline as build
-from tests.source_tree import REPO_ROOT
 from tests.test_framework_units import BASELINE_REPORTS
 from tests.test_pipeline import block, happy_replies, job, run
 from webapp.report_export import report_csv, report_markdown

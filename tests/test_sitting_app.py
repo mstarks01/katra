@@ -250,7 +250,7 @@ def build_tree(tmp_path):
     with the same corpus one layer down, against the module rather than the
     app.
     """
-    root = Path(__file__).resolve().parents[1]
+    root = REPO_ROOT
     tmp_path = tmp_path / "clone"
     (tmp_path / "evals" / "corpus").mkdir(parents=True)
     for case in CASES:
@@ -369,12 +369,7 @@ class TestTheOwnListRuleIsEnforced:
         blob = json.dumps(body)
         claims = json.loads(
             (
-                Path(__file__).resolve().parents[1]
-                / "evals"
-                / "corpus"
-                / CASE
-                / "claims"
-                / "stride.json"
+                REPO_ROOT / "evals" / "corpus" / CASE / "claims" / "stride.json"
             ).read_text(encoding="utf-8")
         )
         first = claims[0]["claim"]

@@ -12,11 +12,11 @@ projection and evidence catalog, unreviewed and reviewed.
 from __future__ import annotations
 
 from dataclasses import replace
-from pathlib import Path
 
 import pytest
 
 from evals.harness import falsify
+from evals.harness.paths import CORPUS_DIR
 from evals.harness.replay import ROW_FATES
 from evals.harness.run import COMMANDS
 from katra.assertions import (
@@ -34,12 +34,10 @@ from tests.test_assertions import (
     stated,
 )
 
-CORPUS = Path(__file__).resolve().parents[1] / "evals" / "corpus"
-
 
 @pytest.fixture(scope="module")
 def probed() -> dict[str, falsify.Outcome]:
-    return {row.probe: row for row in falsify.outcomes(CORPUS)}
+    return {row.probe: row for row in falsify.outcomes(CORPUS_DIR)}
 
 
 class TestTheTableAnswersTheAcceptanceList:
@@ -187,11 +185,11 @@ class TestAProbeThatCostsNothingFails:
         monkeypatch.setattr(falsify, "PROBES", {"absence-inferred": probe})
         case = next(
             case
-            for case in falsify.development_cases(falsify.load_corpus(CORPUS))
+            for case in falsify.development_cases(falsify.load_corpus(CORPUS_DIR))
             if case.id == probe.case_id
         )
 
-        reference = falsify.signed_reference(CORPUS, case)
+        reference = falsify.signed_reference(CORPUS_DIR, case)
         assert reference is not None
         outcome = falsify.run_probe("absence-inferred", case, reference)
 
@@ -207,7 +205,7 @@ class TestAProbeThatCostsNothingFails:
 
 @pytest.fixture(scope="module")
 def consumed() -> dict[tuple[str, bool], falsify.Consumed]:
-    return {(row.probe, row.reviewed): row for row in falsify.consumed(CORPUS)}
+    return {(row.probe, row.reviewed): row for row in falsify.consumed(CORPUS_DIR)}
 
 
 class TestTheProductionPath:
@@ -256,7 +254,7 @@ class TestTheProductionPath:
 def _arguments():
     import argparse
 
-    return argparse.Namespace(corpus=str(CORPUS))
+    return argparse.Namespace(corpus=str(CORPUS_DIR))
 
 
 @pytest.mark.parametrize("name", sorted(falsify.PROBES))
@@ -268,7 +266,7 @@ def test_the_reading_without_the_corrupted_rows_keeps_no_subject_behind(name):
     from evals.harness.replay import signed_reference
     from katra.assertions import without
 
-    corpus = Path(__file__).resolve().parents[1] / "evals" / "corpus"
+    corpus = CORPUS_DIR
     case = next(
         one for one in load_corpus(corpus) if one.id == falsify.PROBES[name].case_id
     )

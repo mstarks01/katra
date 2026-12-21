@@ -13,13 +13,13 @@ import re
 from collections import defaultdict
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
 from typing import Literal
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import update
 
+from evals.harness.paths import REPO_ROOT
 from katra import job_answers
 from katra.account_model import Actor
 from katra.budgets import MAX_KEPT_JOBS, LimitOverride
@@ -261,7 +261,7 @@ def set_limits(client, owner_id: str, **limits):
 
 
 #: The scripts of the web app.
-STATIC = Path(__file__).resolve().parents[1] / "webapp/static"
+STATIC = REPO_ROOT / "webapp/static"
 
 
 class TestALimitOverrideOnThePage:

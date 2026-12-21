@@ -25,6 +25,7 @@ from evals.harness.artifact import (
     load_artifact,
 )
 from evals.harness.certify import plan_promotion
+from evals.harness.paths import REPO_ROOT
 from evals.harness.provenance import (
     NodeExecution,
     ProvenanceError,
@@ -52,7 +53,6 @@ from tests.test_evals_certify import tier_of
 from tests.test_evals_run_grounds import CASE_DIR
 from tests.test_evals_run_grounds import sweep as drive_sweep
 
-REPO_ROOT = Path(__file__).resolve().parents[1]
 SAMPLING_PATH = REPO_ROOT / "config" / "sampling.toml"
 TIERS_VERSION = repo_tiers().version
 

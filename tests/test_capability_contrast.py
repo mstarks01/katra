@@ -18,6 +18,7 @@ from typing import Any
 import pytest
 from pydantic import Field
 
+from evals.harness.paths import REPO_ROOT
 from katra import graph
 from katra.capability_reader import (
     CapabilityReading,
@@ -32,7 +33,6 @@ from katra.sources import DEFAULT_DESCRIPTION_LABEL, Source
 from katra.system_model import SystemModel
 from tests.factories import (
     DESCRIPTION_TEXT,
-    PROJECT_ROOT,
     ScriptedLlm,
     adk_runner,
     emitted,
@@ -41,7 +41,7 @@ from tests.factories import (
     valid_model,
 )
 
-CASES = PROJECT_ROOT / "evals" / "capability_contrast"
+CASES = REPO_ROOT / "evals" / "capability_contrast"
 CASE_DIRS = sorted(path for path in CASES.iterdir() if path.is_dir())
 MFA = "multi-factor-authentication"
 
@@ -123,7 +123,7 @@ def test_the_cases_hold_each_contrast_the_mfa_rule_draws():
 class TestEachCase:
     def test_the_node_sends_the_mfa_rule_the_source_and_the_schema(self, path):
         _, reader = _run(path, _case(path)["reading"])
-        prompt = compose_capabilities_prompt(MarkdownLoader(PROJECT_ROOT / "prompts"))
+        prompt = compose_capabilities_prompt(MarkdownLoader(REPO_ROOT / "prompts"))
         [rule] = [line for line in prompt.splitlines() if f"State `{MFA}` only" in line]
         [instruction] = reader.seen
         assert rule in instruction

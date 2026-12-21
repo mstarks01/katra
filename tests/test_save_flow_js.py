@@ -5,11 +5,12 @@ from __future__ import annotations
 
 import shutil
 import subprocess
-from pathlib import Path
 
 import pytest
 
-STATIC = Path(__file__).resolve().parents[1] / "webapp/static"
+from evals.harness.paths import REPO_ROOT
+
+STATIC = REPO_ROOT / "webapp/static"
 
 #: A stand-in DOM, a ``fetch`` that answers from ``answers`` by URL and
 #: records each request in ``sent``, a ``recentLogin`` that refuses a 401, and

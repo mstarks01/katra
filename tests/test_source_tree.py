@@ -26,6 +26,7 @@ from pathlib import Path
 
 import pytest
 
+from evals.harness.paths import REPO_ROOT
 from tests import source_tree
 from tests.source_tree import (
     _SKIPPED,
@@ -37,16 +38,15 @@ from tests.source_tree import (
     NOT_GUIDES,
     PROMPTS,
     PYTHON,
-    REPO_ROOT,
     SHORTEST_REASON,
     TESTS,
     WORKFLOWS,
+    declared_subset,
     guide_files,
     lint_modules,
     parse,
     prompt_files,
     source_files,
-    without,
 )
 from tests.test_five_class_read import check
 
@@ -493,7 +493,7 @@ def test_every_walk_reads_a_named_set():
 
     A lint that passes the walk its own roots is a second reader of "which
     files count", and the narrowest copy wins with no warning. A lint that
-    reads less than a set says so through :func:`~tests.source_tree.without`.
+    reads less than a set says so through :func:`~tests.source_tree.declared_subset`.
     """
     found = sorted(
         f"{relative}:{line}"
@@ -504,7 +504,7 @@ def test_every_walk_reads_a_named_set():
 
     assert not found, (
         f"these walk roots of their own: {found}. Read a named set from"
-        " tests/source_tree.py, and leave out a part of it with `without`."
+        " tests/source_tree.py, and leave out a part of it with `declared_subset`."
     )
 
 
@@ -640,12 +640,12 @@ def test_a_subset_names_what_it_leaves_out_and_why():
     files = source_files(*PYTHON)
     reason = "a reason long enough to say what a reader can check here"
 
-    kept = without(files, {"examples": reason})
+    kept = declared_subset(files, {"examples": reason})
 
     assert kept and not any(
         path.is_relative_to(REPO_ROOT / "examples") for path in kept
     )
     with pytest.raises(ValueError, match="no file"):
-        without(files, {"no-such-tree": reason})
+        declared_subset(files, {"no-such-tree": reason})
     with pytest.raises(ValueError, match="reason"):
-        without(files, {"examples": "short"})
+        declared_subset(files, {"examples": "short"})

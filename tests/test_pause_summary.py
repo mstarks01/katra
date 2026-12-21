@@ -12,10 +12,11 @@ from __future__ import annotations
 import pytest
 
 from evals.harness.bundle import stored_model
+from evals.harness.paths import REPO_ROOT
 from katra.answer_sets import AnswerSet, SentAnswers
 from katra.answer_state import question_set
 from katra.fact_answers import FactAnswer
-from tests.factories import PROJECT_ROOT, valid_model
+from tests.factories import valid_model
 
 
 def _paused(model, selection, answers=(), shown=(), skipped=()):
@@ -140,7 +141,7 @@ class TestTheExposureIsCountedApartFromTheLimit:
     def test_a_pause_skipped_save_by_save_counts_every_question_it_showed(self, case):
         """``introduced`` counts each question the pause showed once, however
         many saves showed it, and ``choices`` a choice a facet."""
-        path = PROJECT_ROOT / "evals/corpus" / case / "model.json"
+        path = REPO_ROOT / "evals/corpus" / case / "model.json"
         model = stored_model(path)
         selection = {"stride": {}}
         shown, skipped, seen = (), [], {}
@@ -180,7 +181,7 @@ def test_the_summary_counts_only_the_questions_the_page_presented():
 def test_a_pause_whose_questions_left_were_all_skipped_says_so():
     """A skipped question stays open and takes an answer, so the reason is not
     ``nothing-left`` (ADR 0068, checkpoint review c4)."""
-    path = PROJECT_ROOT / "evals/corpus/07-cicd-store-deploy/model.json"
+    path = REPO_ROOT / "evals/corpus/07-cicd-store-deploy/model.json"
     model = stored_model(path)
     selection = {"asvs": {"level": 1}}
     shown, skipped = (), []

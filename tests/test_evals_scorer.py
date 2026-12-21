@@ -9,7 +9,6 @@ vote-status lookup, the severity arithmetic — the halves that must never drift
 from __future__ import annotations
 
 from dataclasses import replace
-from pathlib import Path
 from types import MappingProxyType
 
 import pytest
@@ -20,6 +19,7 @@ from evals.harness.content import structural
 from evals.harness.fingerprint import components_for, version_for
 from evals.harness.identity import SubsetVerbIdentity
 from evals.harness.ledger import Ledger
+from evals.harness.paths import CORPUS_DIR
 from evals.harness.reference import flows_by_case, load_case
 from evals.harness.scorer import (
     candidate_claim,
@@ -32,14 +32,13 @@ from evals.harness.scorer import (
 from katra.claims import Ground
 from tests.eval_factories import (
     ScriptedMatcher,
-    cast,
+    cast_sample_vote,
     draft_threat,
     produced_threat,
     ruled_position,
     threat_for,
 )
 
-CORPUS_DIR = Path(__file__).resolve().parents[1] / "evals" / "corpus"
 NEAR_CASE = CORPUS_DIR / "01-payments-checkout"
 
 
@@ -75,7 +74,7 @@ def vote_on(case, threat, verdict, reason=None, content=None):
         identifier=None,
         scope=case.id,
     )
-    return cast(
+    return cast_sample_vote(
         components,
         case.id,
         verdict,
@@ -477,7 +476,7 @@ def test_a_rejection_wins_over_a_second_reviewers_pool_vote(case):
     votes = Ledger(
         [
             vote_on(case, produced[0], "up"),
-            cast(
+            cast_sample_vote(
                 components_for(
                     "stride",
                     produced[0].category,

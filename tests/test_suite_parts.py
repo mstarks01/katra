@@ -8,8 +8,8 @@ import importlib.util
 
 import pytest
 
+from evals.harness.paths import REPO_ROOT
 from tests.conftest import shard_of
-from tests.source_tree import REPO_ROOT
 
 SCRIPT = REPO_ROOT / ".github" / "scripts" / "suite_parts.py"
 _spec = importlib.util.spec_from_file_location("suite_parts", SCRIPT)

@@ -15,6 +15,7 @@ from typing import get_args
 
 import pytest
 
+from evals.harness.paths import REPO_ROOT
 from evals.harness.submit import run_command
 from katra.claims import FrameworkName
 from katra.frameworks import (
@@ -24,7 +25,7 @@ from katra.frameworks import (
     PACKAGES,
     SEVERITY_RUBRIC_DOC,
 )
-from tests.source_tree import REPO_ROOT, matching, prompt_files
+from tests.source_tree import matching, prompt_files
 from tests.test_workflow_lints import FILTERED_WORKFLOWS, _filter_paths
 
 pytestmark = pytest.mark.lint

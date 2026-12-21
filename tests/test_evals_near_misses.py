@@ -6,13 +6,13 @@ import csv
 import json
 import shutil
 from dataclasses import replace
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
 from evals.harness import near_misses
 from evals.harness.losses import CaseLosses, Loss
+from evals.harness.paths import CORPUS_DIR
 from evals.harness.reference import (
     RULINGS_FILE,
     CorpusError,
@@ -23,7 +23,6 @@ from evals.harness.reference import (
 from katra.system_model import SystemModel, normalize_element_ids
 from tests.eval_factories import draft_threat
 
-CORPUS_DIR = Path(__file__).resolve().parents[1] / "evals" / "corpus"
 CASE = "02-iot-fleet-telemetry"
 
 

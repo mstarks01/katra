@@ -16,6 +16,7 @@ from pydantic import ValidationError
 
 from evals import verify_corpus
 from evals.harness.identity import endpoint_form, endpoint_subset
+from evals.harness.paths import CORPUS_DIR
 from evals.harness.reference import (
     MAX_CORPUS_SOURCE_BYTES,
     CaseMetadata,
@@ -32,8 +33,6 @@ from katra.report import InputRef
 from katra.resilience import MAX_SOURCE_BYTES_VAR
 from katra.sources import Source
 from katra.system_model import SystemModel, normalize_element_ids
-
-CORPUS_DIR = Path(__file__).resolve().parents[1] / "evals" / "corpus"
 
 
 @pytest.fixture(scope="module")

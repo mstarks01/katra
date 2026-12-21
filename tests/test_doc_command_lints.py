@@ -33,8 +33,9 @@ from pathlib import Path
 
 import pytest
 
+from evals.harness.paths import REPO_ROOT
 from evals.harness.run import COMMANDS
-from tests.source_tree import REPO_ROOT, guide_files
+from tests.source_tree import guide_files
 
 pytestmark = pytest.mark.lint
 

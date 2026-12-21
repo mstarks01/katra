@@ -409,7 +409,7 @@ rule. Show that it fails on a deliberate second reader, then revert that.
 
 The lint reads a named file set from `tests/source_tree.py`, such as `PYTHON`
 or `guide_files()`, and never a list of roots of its own. If the lint must read
-less than a set, name each part it leaves out with `without` and give the
+less than a set, name each part it leaves out with `declared_subset` and give the
 reason. A lint module declares itself with `pytestmark = pytest.mark.lint`.
 
 Without the lint, each new reader of the rule needs a pull request of its own.

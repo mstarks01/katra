@@ -8,13 +8,13 @@ tested against is in ``tests/test_certification.py``.
 from __future__ import annotations
 
 import tomllib
-from pathlib import Path
 
 import pytest
 
 from evals.harness import certify as certify_module
 from evals.harness import modes
 from evals.harness.certify import TierIdentityKey, promote
+from evals.harness.paths import REPO_ROOT
 from katra.certification import (
     MANIFEST_VERSION,
     BlessedManifest,
@@ -37,7 +37,6 @@ from tests.factories import (
 
 TIER_NODE_BY_GRAPH_NODE = tier_node_by_graph_node(DEFAULT_FRAMEWORKS)
 
-REPO_ROOT = Path(__file__).resolve().parents[1]
 SAMPLING_PATH = REPO_ROOT / "config" / "sampling.toml"
 _TIER_OF = repo_tiers().binding_of
 

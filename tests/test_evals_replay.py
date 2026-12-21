@@ -32,6 +32,7 @@ from evals.harness.bundle import (
     write_extractions,
 )
 from evals.harness.modes import AssertionResult, EvalRunError, ExtractionResult
+from evals.harness.paths import REPO_ROOT
 from evals.harness.reference import load_corpus
 from evals.harness.run import main, rescore_artifact
 from katra.assertions import (
@@ -67,7 +68,6 @@ from tests.test_evals_extraction_losses import CASE
 from tests.test_evals_provenance import provenance, sampling  # noqa: F401
 from tests.test_evals_stability import score, write_run
 
-REPO_ROOT = Path(__file__).resolve().parents[1]
 CORPUS = REPO_ROOT / "evals" / "corpus"
 EMISSIONS = REPO_ROOT / "evals" / "emissions"
 ARMS = EMISSIONS / "20260917T-arms-luna-pro"

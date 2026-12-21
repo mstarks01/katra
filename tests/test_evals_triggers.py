@@ -10,16 +10,13 @@ references. That is not hypothetical: pooling STRIDE's 194/243 with ASVS's
 deterministic layer sees a third of what its reference set says applies.
 """
 
-from pathlib import Path
-
 import pytest
 
 from evals import verify_corpus
+from evals.harness.paths import CORPUS_DIR
 from evals.harness.reference import load_corpus
 from evals.harness.triggers import by_framework, case_trigger_recall, corpus_recall
 from katra.frameworks import PACKAGES
-
-CORPUS = Path(__file__).resolve().parents[1] / "evals" / "corpus"
 
 #: Floors per framework, and **floors are not targets**.
 #:
@@ -108,7 +105,7 @@ UNLED_CASES: dict[tuple[str, str], str] = {}
 
 @pytest.fixture(scope="module")
 def results():
-    return corpus_recall(load_corpus(CORPUS))
+    return corpus_recall(load_corpus(CORPUS_DIR))
 
 
 @pytest.fixture(scope="module")
@@ -128,7 +125,7 @@ def test_every_framework_the_corpus_declares_is_measured(totals):
     """A package scored by nothing is the failure #218 was filed for."""
     declared = {
         name
-        for case in load_corpus(CORPUS)
+        for case in load_corpus(CORPUS_DIR)
         for name in (entry.name for entry in case.meta.frameworks)
     }
     assert set(totals) == declared == set(PACKAGES)
@@ -227,6 +224,6 @@ def test_a_miss_is_recorded_rather_than_hidden(results):
 
 
 def test_scoring_is_stable_across_calls():
-    case = load_corpus(CORPUS)[0]
+    case = load_corpus(CORPUS_DIR)[0]
     assert case_trigger_recall(case, "stride") == case_trigger_recall(case, "stride")
     assert case_trigger_recall(case, "asvs") == case_trigger_recall(case, "asvs")

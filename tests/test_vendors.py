@@ -13,11 +13,11 @@ import sys
 import tomllib
 from collections.abc import Callable
 from dataclasses import FrozenInstanceError
-from pathlib import Path
 from typing import ClassVar, get_args
 
 import pytest
 
+from evals.harness.paths import REPO_ROOT
 from katra.config_files import SECRET_FILE_SUFFIX, refused_var
 from katra.vendors import (
     _CATCH_ALL,
@@ -46,8 +46,6 @@ from katra.vendors import (
     vendor_for_route,
 )
 from tests.factories import AMBIENT_KEY_VARS, secret_env
-
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 API_KEY = "sk-test-not-a-real-key"
 
@@ -85,7 +83,7 @@ class TestVendorSdks:
         an operator to an install command that fails.
         """
         pyproject = tomllib.loads(
-            (PROJECT_ROOT / "pyproject.toml").read_text(encoding="utf-8")
+            (REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8")
         )
         defined = set(pyproject["project"].get("optional-dependencies", {}))
         named = {vendor.sdk.extra for vendor in VENDORS.values() if vendor.sdk}

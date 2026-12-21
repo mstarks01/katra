@@ -29,6 +29,7 @@ from typing import Any, get_args
 import pytest
 from fastapi.testclient import TestClient
 
+from evals.harness.paths import REPO_ROOT
 from katra import FrameworkName, PipelineCompleted, Source, SourceLimits
 from katra.answer_shares import SharedAnswer
 from katra.answer_state import ANSWER_LIMITS, AlreadyResumed
@@ -94,8 +95,6 @@ from webapp.report_page import render_report
 from webapp.settings_save import MAX_SAVE_BYTES, MAX_SETTINGS_SAVE_BYTES
 from webapp.uploads import PAGE_SOURCE_LABELS, FileRefusal
 from webapp.workspace import Workspace
-
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 SAME_ORIGIN = {"Sec-Fetch-Site": "same-origin"}
 
@@ -240,7 +239,7 @@ def run_to_completion(client, text: str = "A web app talks to a database.") -> s
 
 
 def test_the_form_page_omits_run_configuration():
-    page = (PROJECT_ROOT / "webapp/workspace.html").read_text()
+    page = (REPO_ROOT / "webapp/workspace.html").read_text()
     assert "Run configuration" not in page
     assert 'class="configuration"' not in page
 
@@ -304,7 +303,7 @@ def test_the_page_reads_the_format_table_the_server_renders(client):
     }
     assert f'accept="{",".join(extensions)}"' in page
     for name in ("workspace.html", "static/first_run.js"):
-        held = (PROJECT_ROOT / "webapp" / name).read_text()
+        held = (REPO_ROOT / "webapp" / name).read_text()
         assert not [ext for ext in extensions if ext in held], name
 
 
@@ -1077,7 +1076,7 @@ def test_the_diagnostic_reports_the_client_library_a_vendor_needs():
     from webapp.not_ready_page import vendor_sections
 
     tiers = load_model_tiers(
-        PROJECT_ROOT / "config" / "model_tiers.toml",
+        REPO_ROOT / "config" / "model_tiers.toml",
         env={
             "KATRA_MODEL_BASE_VENDOR": "bedrock",
             "KATRA_MODEL_BASE_MODEL": "anthropic.claude-sonnet-4-6",
@@ -1120,7 +1119,7 @@ def test_the_diagnostic_reports_the_vendors_the_build_actually_binds():
         # the other two tiers do not use.
         **secret_env("KATRA_ANTHROPIC_API_KEY_FILE", "declared"),
     }
-    config = PROJECT_ROOT / "config"
+    config = REPO_ROOT / "config"
     tiers = load_model_tiers(config / "model_tiers.toml", env=env)
 
     # The build is the authority on what this deployment needs: it succeeds
@@ -1146,7 +1145,7 @@ def test_the_diagnostic_names_no_library_for_a_vendor_that_needs_none():
     from webapp.not_ready_page import vendor_sections
 
     tiers = load_model_tiers(
-        PROJECT_ROOT / "config" / "model_tiers.toml",
+        REPO_ROOT / "config" / "model_tiers.toml",
         env={
             "KATRA_MODEL_BASE_VENDOR": "anthropic",
             "KATRA_MODEL_BASE_MODEL": "claude-sonnet-4-6",
@@ -1748,7 +1747,7 @@ def test_the_form_page_javascript_parses():
     if node is None:
         pytest.skip("no node on PATH to parse the form's script block")
 
-    form_page = (PROJECT_ROOT / "webapp" / "workspace.html").read_text(encoding="utf-8")
+    form_page = (REPO_ROOT / "webapp" / "workspace.html").read_text(encoding="utf-8")
     body = form_page.split('<script nonce="__CSP_NONCE__">')[-1].split("</script>")[0]
     with tempfile.NamedTemporaryFile("w", suffix=".js") as handle:
         handle.write(body)
@@ -2273,7 +2272,7 @@ STATIC_SCRIPTS = sorted(
 def test_a_component_script_is_mounted_by_its_test(script):
     """A component that no page loads is mounted by the test it names, so
     the script is live code."""
-    test = (PROJECT_ROOT / COMPONENT_SCRIPTS[script]).read_text(encoding="utf-8")
+    test = (REPO_ROOT / COMPONENT_SCRIPTS[script]).read_text(encoding="utf-8")
     assert f"client_script('{script}')" in test
 
 
@@ -2643,7 +2642,7 @@ def test_the_shared_modules_load_before_the_page_script_that_draws_the_list():
         for module in ("report_page.py", "workspace.py")
         for block in re.findall(
             r"client_scripts\(([^)]*)\)",
-            (PROJECT_ROOT / "webapp" / module).read_text(encoding="utf-8"),
+            (REPO_ROOT / "webapp" / module).read_text(encoding="utf-8"),
         )
     ]
     lists = [names for names in served if "question_list.js" in names]
@@ -2930,7 +2929,7 @@ def test_the_first_run_belongs_to_the_account_of_the_session(tiers):
 def test_every_workspace_page_takes_the_one_sidebar(name):
     """Each page fills the shared sidebar and carries no copy of its own, so
     the copies cannot drift apart."""
-    template = (PROJECT_ROOT / "webapp" / name).read_text(encoding="utf-8")
+    template = (REPO_ROOT / "webapp" / name).read_text(encoding="utf-8")
     assert "<!--sidebar-->" in template
     assert 'id="sidebar-navigation"' not in template
 
@@ -3272,7 +3271,7 @@ def test_the_page_and_the_server_refuse_one_control_class():
     node = shutil.which("node")
     if node is None:
         pytest.skip("no node on PATH to run the page's script")
-    script = (PROJECT_ROOT / "webapp/static/text_file.js").read_text()
+    script = (REPO_ROOT / "webapp/static/text_file.js").read_text()
     literal = re.search(r"const CONTROL = (/.*?/);", script).group(1)
     program = (
         f"const CONTROL = {literal};"
@@ -3300,7 +3299,7 @@ def test_no_page_script_words_a_refusal_the_server_words():
         for script in STATIC_SCRIPTS
         for fragment in fragments
         if fragment
-        in (PROJECT_ROOT / "webapp" / "static" / script).read_text(encoding="utf-8")
+        in (REPO_ROOT / "webapp" / "static" / script).read_text(encoding="utf-8")
     ]
     assert not spelled
 

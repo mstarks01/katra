@@ -26,12 +26,12 @@ from evals.harness.modes import (
     ExtractionScore,
     render_extraction,
 )
+from evals.harness.paths import REPO_ROOT
 from evals.harness.reference import CorpusError
 from evals.harness.run import _models_record, _print_certification
 from katra.certification import CertifyResult, UncertifiedNode
 from katra.deployment import Deployment
 from tests.factories import TEST_CREDENTIAL_ENV, TEST_TIER_ENV
-from tests.source_tree import REPO_ROOT
 from tests.test_evals_assembly import UNREADABLE_CASE, unreadable_sweep  # noqa: F401
 
 BLESSED = "a" * 64

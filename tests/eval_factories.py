@@ -369,10 +369,10 @@ def produced_threat(
         impact=impact,
         attacker_position=attacker_position,
     )
-    return promote(draft, verdict=verdict)
+    return critiqued(draft, verdict=verdict)
 
 
-def promote(draft: DraftThreat, *, verdict: Verdict | None = None) -> Threat:
+def critiqued(draft: DraftThreat, *, verdict: Verdict | None = None) -> Threat:
     """The draft as the critic would return it: same claim, plus its rulings."""
     return Threat(
         **draft.model_dump(),
@@ -434,12 +434,11 @@ def unreconciled(
     )
 
 
-def cast(*args: object, **kwargs: object) -> Vote:
+def cast_sample_vote(*args: object, **kwargs: object) -> Vote:
     """:func:`evals.harness.ledger.cast` with the two digests defaulted.
 
-    Shadows the ledger's own name on purpose, so a test that does not care what
-    was voted on names no digest. A test
-    *about* the digests passes them itself, or calls the ledger directly.
+    A test that does not care what was voted on names no digest. A test *about*
+    the digests passes them itself, or calls the ledger directly.
     """
     kwargs.setdefault("content", SAMPLE_CONTENT)
     kwargs.setdefault("prose", SAMPLE_PROSE)

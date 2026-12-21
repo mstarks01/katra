@@ -26,6 +26,7 @@ from pathlib import Path
 
 import pytest
 
+from evals.harness.paths import REPO_ROOT
 from katra.assertions import REGISTRY
 from katra.diagram_model import DIAGRAM_ZONE_DESCRIPTION
 from katra.merge import (
@@ -35,7 +36,7 @@ from katra.merge import (
 )
 from katra.open_facts import attribute_words
 from katra.system_model import ZONE_ATTRIBUTE, assumable_attribute_names
-from tests.source_tree import PYTHON, REPO_ROOT, parse, source_files
+from tests.source_tree import PYTHON, parse, source_files
 from tests.test_framework_neutrality import PAGES, script_strings
 
 pytestmark = pytest.mark.lint

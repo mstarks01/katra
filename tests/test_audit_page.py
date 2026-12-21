@@ -10,11 +10,11 @@ from __future__ import annotations
 import json
 import re
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
 
 import pytest
 from sqlalchemy import select
 
+from evals.harness.paths import REPO_ROOT
 from katra.audit import ENCODERS, Actor, AuditEntry, stored_row
 from katra.brand import BRAND_NAME_VAR, DEFAULT_NAME
 from katra.frameworks import PACKAGES
@@ -30,7 +30,7 @@ from tests.test_webapp import tiers  # noqa: F401
 web = test_machine_accounts.web
 
 #: The folder of the web app's pages and scripts.
-WEBAPP = Path(__file__).resolve().parents[1] / "webapp"
+WEBAPP = REPO_ROOT / "webapp"
 
 #: Each route of the Audit page, with its method.
 AUDIT_ROUTES = [

@@ -35,9 +35,10 @@ from pathlib import Path
 
 import pytest
 
+from evals.harness.paths import REPO_ROOT
 from katra.sampling import OFFERED_PARAMS, TierSampling
 from katra.vendors import VENDORS
-from tests.source_tree import PYTHON, REPO_ROOT, parse, source_files
+from tests.source_tree import PYTHON, parse, source_files
 
 pytestmark = pytest.mark.lint
 

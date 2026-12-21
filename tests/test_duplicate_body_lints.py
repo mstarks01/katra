@@ -29,7 +29,8 @@ from collections import Counter, defaultdict
 
 import pytest
 
-from tests.source_tree import PYTHON, REPO_ROOT, TESTS, parse, source_files
+from evals.harness.paths import REPO_ROOT
+from tests.source_tree import PYTHON, TESTS, parse, source_files
 from tests.test_framework_neutrality import script_literals
 
 pytestmark = pytest.mark.lint

@@ -15,7 +15,7 @@ from dataclasses import fields, replace
 import pytest
 
 from evals.harness.bundle import read_report
-from evals.harness.paths import CORPUS_DIR
+from evals.harness.paths import CORPUS_DIR, REPO_ROOT
 from evals.harness.reference import load_corpus
 from katra.claims import Claim
 from katra.frameworks import (
@@ -29,9 +29,9 @@ from katra.frameworks import (
 )
 from katra.frameworks.asvs.catalog import CHAPTERS, REQUIREMENTS
 from katra.frameworks.asvs.record import DraftRequirementRuling
-from tests.factories import PROJECT_ROOT, asvs_draft, carrying, sample_threat
+from tests.factories import asvs_draft, carrying, sample_threat
 
-BASELINE_REPORTS = sorted((PROJECT_ROOT / "evals/baselines").rglob("*.report.json"))
+BASELINE_REPORTS = sorted((REPO_ROOT / "evals/baselines").rglob("*.report.json"))
 _KEY_OF = {req.id: req.key for req in REQUIREMENTS}
 
 
@@ -83,7 +83,7 @@ def test_a_unit_declared_twice_fails_when_the_package_is_built():
 def test_a_package_with_an_empty_unit_set_passes_the_gate():
     package = replace(PACKAGES["stride"], units=())
 
-    validate_package(package, PROJECT_ROOT / "frameworks" / "stride")
+    validate_package(package, REPO_ROOT / "frameworks" / "stride")
 
 
 def test_stride_offers_its_six_lanes_and_nothing_finer():

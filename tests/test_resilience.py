@@ -14,6 +14,7 @@ from typing import Any
 
 import pytest
 
+from evals.harness.paths import REPO_ROOT
 from katra.connect_limit import CONNECT_TIMEOUT_SECONDS
 from katra.controls import ControlLimits
 from katra.frameworks.stride.record import STRIDE_CATEGORIES
@@ -38,8 +39,7 @@ from katra.resilience import (
 )
 from tests.factories import secret_env, translator_of
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
-CONFIG_PATH = PROJECT_ROOT / "config" / "resilience.toml"
+CONFIG_PATH = REPO_ROOT / "config" / "resilience.toml"
 
 VALID = (
     f"version = {SUPPORTED_VERSION}\n"
@@ -300,8 +300,8 @@ def test_the_timeout_reaching_litellm_is_the_one_the_file_states(
         **secret_env("KATRA_OPENAI_API_KEY_FILE", "not-a-real-key"),
     }
     adapter = build_tier_adapters(
-        load_model_tiers(PROJECT_ROOT / "config" / "model_tiers.toml", env=env),
-        load_sampling(PROJECT_ROOT / "config" / "sampling.toml", env={}),
+        load_model_tiers(REPO_ROOT / "config" / "model_tiers.toml", env=env),
+        load_sampling(REPO_ROOT / "config" / "sampling.toml", env={}),
         resilience,
         env=env,
     )["base"]
@@ -568,7 +568,7 @@ def _stated(number: str) -> float:
 def test_the_configuration_guide_states_each_range():
     """Each row's Range cell states the floor and the ceiling the loader takes:
     "1 to 10", or "over 0, to 1" for an exclusive floor."""
-    guide = (PROJECT_ROOT / "docs" / "Configuration.md").read_text(encoding="utf-8")
+    guide = (REPO_ROOT / "docs" / "Configuration.md").read_text(encoding="utf-8")
     for field, (var, _) in ENV_OVERRIDES.items():
         row = next(
             line for line in guide.splitlines() if line.startswith(f"| `{var}` |")

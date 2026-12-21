@@ -23,7 +23,12 @@ from evals.harness.queue import (
     priority_of,
     summarise,
 )
-from tests.eval_factories import SAMPLE_CONTENT, SAMPLE_PROSE, cast, other_content
+from tests.eval_factories import (
+    SAMPLE_CONTENT,
+    SAMPLE_PROSE,
+    cast_sample_vote,
+    other_content,
+)
 
 #: The reviewer of a test that names none: no ledger here holds a vote of
 #: theirs. Production always names the reviewer.
@@ -87,7 +92,9 @@ def test_an_answered_finding_never_comes_back():
     """The economic argument for the fingerprint, as one assertion."""
     known = finding()
     ledger = Ledger(
-        votes=[cast(value_of(known), "01", "up", "sam", content=known.content)]
+        votes=[
+            cast_sample_vote(value_of(known), "01", "up", "sam", content=known.content)
+        ]
     )
 
     assert build_queue([known], FLOWS, ledger, voter="sam", sitting=SITTING) == []
@@ -104,7 +111,9 @@ def test_naming_a_voter_asks_only_what_that_voter_has_not_answered():
     """What makes a second, independent opinion possible."""
     known = finding()
     ledger = Ledger(
-        votes=[cast(value_of(known), "01", "up", "sam", content=known.content)]
+        votes=[
+            cast_sample_vote(value_of(known), "01", "up", "sam", content=known.content)
+        ]
     )
 
     assert build_queue([known], FLOWS, ledger, voter="sam", sitting=SITTING) == []
@@ -185,7 +194,9 @@ def test_a_second_voter_is_not_told_how_the_first_one_voted():
     # "01", keys the vote elsewhere and quietly makes this a test about two
     # unpooled findings.
     ledger.votes.append(
-        cast(value_of(pooled), pooled.case, "up", "ada", content=pooled.content)
+        cast_sample_vote(
+            value_of(pooled), pooled.case, "up", "ada", content=pooled.content
+        )
     )
 
     items = build_queue(
@@ -253,7 +264,7 @@ def test_the_summary_counts_what_a_reviewer_decides_from(tmp_path):
     elsewhere = finding(target="process:z")
     ledger = Ledger(
         votes=[
-            cast(
+            cast_sample_vote(
                 value_of(elsewhere),
                 "01",
                 "up",
@@ -408,7 +419,7 @@ class TestNeedsEvidenceIsNotAnAnswer:
     def _ledger(self, item, *, sitting):
         led = Ledger()
         led.votes.append(
-            cast(
+            cast_sample_vote(
                 value_of(item),
                 # The finding's own case. The key reads the case, so a vote
                 # cast under "01-payments-checkout" against a finding that says
@@ -446,7 +457,7 @@ class TestNeedsEvidenceIsNotAnAnswer:
         answered = finding(title="Judged", target="process:b")
         led = Ledger()
         led.votes.append(
-            cast(
+            cast_sample_vote(
                 value_of(answered),
                 "01",
                 "up",
@@ -480,7 +491,7 @@ class TestARewrittenFindingIsAskedAgain:
     def _ledger(self, item, voter="sam", **kwargs):
         led = Ledger()
         led.votes.append(
-            cast(
+            cast_sample_vote(
                 value_of(item),
                 item.case,
                 kwargs.pop("verdict", "up"),
@@ -592,7 +603,9 @@ def test_two_mechanisms_under_one_fingerprint_are_two_questions():
     assert len({item.key for item in items}) == 2
 
     voted = replace(value_of(server), mechanism=server.mechanism)
-    ledger = Ledger(votes=[cast(voted, "01", "up", "sam", content=server.content)])
+    ledger = Ledger(
+        votes=[cast_sample_vote(voted, "01", "up", "sam", content=server.content)]
+    )
     assert [
         item.finding.title
         for item in build_queue(
@@ -627,8 +640,10 @@ def test_a_voters_later_vote_decides_whether_an_item_is_answered():
     parts = value_of(known)
     ledger = Ledger(
         votes=[
-            cast(replace(parts, mechanism=("authentication",)), "01", "up", "sam"),
-            cast(
+            cast_sample_vote(
+                replace(parts, mechanism=("authentication",)), "01", "up", "sam"
+            ),
+            cast_sample_vote(
                 replace(parts, mechanism=("encryption_in_transit",)),
                 "01",
                 "needs-evidence",

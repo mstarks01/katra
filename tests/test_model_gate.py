@@ -21,6 +21,7 @@ from typing import ClassVar, get_args
 
 import pytest
 
+from evals.harness.paths import REPO_ROOT
 from katra.binding import _check_supported, check_temperature, fit_output_caps
 from katra.conformance import REFERENCE_MODELS
 from katra.model_gate import (
@@ -704,12 +705,11 @@ def test_every_documented_vendor_passes_the_gate_on_shipped_sampling(
     mirrors a table by hand is a second reader of it. It can name other models
     than the table names, and it misses each vendor added after it.
     """
-    from pathlib import Path
 
     from katra.sampling import load_sampling
     from tests.factories import tiers_for
 
-    root = Path(__file__).resolve().parents[1]
+    root = REPO_ROOT
     tiers = tiers_for(vendor)
     assert (tiers.tiers["base"].model, tiers.tiers["strong"].model) == (
         base_model,

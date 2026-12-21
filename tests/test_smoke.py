@@ -17,7 +17,6 @@ not have, which is the specific dishonesty
 from __future__ import annotations
 
 import asyncio
-from pathlib import Path
 
 from katra import smoke
 from katra.deployment import Deployment
@@ -76,8 +75,6 @@ from tests.factories import (
     served_build,
     stand_in_engine,
 )
-
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 # A deployment is buildable with no credentials at all: the configs load
 # eagerly and the adapters do not, which is what lets every check below run in

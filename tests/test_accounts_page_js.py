@@ -7,11 +7,12 @@ from __future__ import annotations
 import json
 import shutil
 import subprocess
-from pathlib import Path
 
 import pytest
 
-STATIC = Path(__file__).resolve().parents[1] / "webapp/static"
+from evals.harness.paths import REPO_ROOT
+
+STATIC = REPO_ROOT / "webapp/static"
 
 #: A stand-in for the DOM that the script reads, a ``fetch`` that answers
 #: ``/accounts/list`` with ``listed`` and ``/teams/list`` with ``teamed``, and

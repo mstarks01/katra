@@ -8,6 +8,7 @@ import pytest
 
 from evals.harness import early_rounds
 from evals.harness.early_rounds import ROUND_ANSWERERS, replay_rounds
+from evals.harness.paths import CORPUS_DIR
 from katra.frameworks.asvs.catalog import AsvsLevel
 from katra.system_model import control_from_text
 from tests.factories import FrameworkSelection, sample_report, valid_model
@@ -16,7 +17,6 @@ from tests.test_asvs import _block
 STRIDE: dict = {"stride": {}}
 ASVS: dict = {"asvs": {"level": 1}}
 BOTH: dict = STRIDE | ASVS
-CORPUS = Path(__file__).resolve().parents[1] / "evals" / "corpus"
 
 
 def open_controls():
@@ -138,7 +138,7 @@ def test_a_joint_replay_keeps_the_options_the_report_chose(tmp_path, monkeypatch
         ),
     )
 
-    early_rounds.replays(tmp_path, CORPUS)
+    early_rounds.replays(tmp_path, CORPUS_DIR)
 
     joint = {case: frameworks for case, frameworks, _ in calls if len(frameworks) > 1}
     assert joint["13-dispatch-control-plane"]["asvs"] == {"level": 1}
@@ -152,12 +152,12 @@ def test_a_replay_names_each_file_it_read(tmp_path, monkeypatch):
     _archived(tmp_path, "05-cookbook-queue-webapp", sample_report())
     monkeypatch.setattr(early_rounds, "replay_rounds", lambda *args: None)
 
-    _, inputs = early_rounds.replays(tmp_path, CORPUS)
+    _, inputs = early_rounds.replays(tmp_path, CORPUS_DIR)
 
     asvs = tmp_path / "01-payments-checkout" / "01-payments-checkout.report.json"
     assert inputs[asvs] == {
         "alone": {"asvs": {"level": 2}},
         "all": {"stride": {}, "asvs": {"level": 2}},
     }
-    assert inputs[CORPUS / "01-payments-checkout" / "model.json"] == {}
+    assert inputs[CORPUS_DIR / "01-payments-checkout" / "model.json"] == {}
     assert len(inputs) == 4

@@ -14,6 +14,7 @@ from typing import cast, get_args
 
 import pytest
 
+from evals.harness.paths import REPO_ROOT
 from katra.answer_state import EmptyListReason
 from katra.assertions import FACET_ANSWERS
 from katra.brand import DEFAULT_BRAND, DEFAULT_NAME
@@ -34,7 +35,7 @@ from katra.report import SourceRef
 from katra.report_changes import Change, FindingChange
 from katra.retry import FailureKind
 from tests.factories import TEST_PLACE, report_state, sample_report
-from tests.test_webapp import PROJECT_ROOT, _island, page_javascript
+from tests.test_webapp import _island, page_javascript
 from webapp import page_words, review
 from webapp.report_page import render_report
 
@@ -140,7 +141,7 @@ def test_the_form_words_hold_each_form_table():
 
 def test_the_style_sheet_names_a_colour_for_each_severity_level():
     """``report_view.js`` reads the colour of a level as ``--sev-<level>``."""
-    sheet = (PROJECT_ROOT / "webapp" / "report_view.html").read_text(encoding="utf-8")
+    sheet = (REPO_ROOT / "webapp" / "report_view.html").read_text(encoding="utf-8")
     assert set(re.findall(r"--sev-([\w-]+):", sheet)) == set(get_args(SeverityLevel))
 
 
@@ -411,7 +412,7 @@ def test_the_network_line_names_the_host_and_the_next_step():
 def test_each_doc_list_of_failure_kinds_names_each_kind(doc):
     """The docs spell the kinds by hand, so a new kind fails here until each
     list names it."""
-    text = (PROJECT_ROOT / "docs" / doc).read_text(encoding="utf-8")
+    text = (REPO_ROOT / "docs" / doc).read_text(encoding="utf-8")
     assert [
         kind for kind in sorted(_JOB_FAILURE_KINDS) if f"`{kind}`" not in text
     ] == []

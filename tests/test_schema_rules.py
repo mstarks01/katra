@@ -26,6 +26,7 @@ from google.adk.utils._schema_utils import validate_schema
 from google.genai import types
 from pydantic import BaseModel, ValidationError
 
+from evals.harness.paths import REPO_ROOT
 from katra.assertions import CatalogProposal
 from katra.binding import build_tier_adapters
 from katra.capability_reader import CapabilityReading, CapabilityRow
@@ -55,7 +56,6 @@ from katra.vendors import (
     vendor_for,
 )
 from tests.factories import (
-    PROJECT_ROOT,
     collected,
     declared_env,
     inject_transport,
@@ -67,7 +67,7 @@ from tests.test_vendor_neutrality import _model_facing_schemas
 #: Every call here ends at a client the test supplies, never at a network.
 pytestmark = pytest.mark.usefixtures("supplied_transport")
 
-CONFIG = PROJECT_ROOT / "config"
+CONFIG = REPO_ROOT / "config"
 
 #: A real node schema, so the bounds under test are ones the graph sends.
 SCHEMA = schemas_for("stride").proposals

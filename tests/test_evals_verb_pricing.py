@@ -16,18 +16,13 @@ import pytest
 from evals.harness.artifact import load_artifact
 from evals.harness.bundle import runs_from_reports, stride_threats
 from evals.harness.calibration import load_pairs
-from evals.harness.paths import CORPUS_DIR
+from evals.harness.paths import CORPUS_DIR, REPO_ROOT
 from evals.harness.reference import flows_by_case, load_corpus
 from evals.harness.verb_pricing import parse_groups, price
 from katra.actions import VerbError
 from tests.test_evals_identity import FRONTIER
 
-BASELINE_DIR = (
-    Path(__file__).resolve().parents[1]
-    / "evals"
-    / "baselines"
-    / "d4edd64-gpt-5.6-terra-fd1c49af"
-)
+BASELINE_DIR = REPO_ROOT / "evals" / "baselines" / "d4edd64-gpt-5.6-terra-fd1c49af"
 
 
 def _baseline_sweep() -> Path:

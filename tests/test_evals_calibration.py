@@ -29,6 +29,7 @@ from evals.harness.calibration import (
     measure_merges,
 )
 from evals.harness.identity import SubsetVerbIdentity
+from evals.harness.paths import CORPUS_DIR
 from evals.harness.reference import flows_by_case, load_corpus
 from katra.frameworks import PACKAGES
 from tests.eval_factories import LabelReplayMatcher
@@ -125,11 +126,10 @@ def test_result_serializes_every_disagreement(pairs, labels):
 def test_reference_claims_stay_attached_to_the_corpus(pairs):
     # build_pairs.py pulls reference claims from claims/stride.json by index, so a
     # reworded reference cannot silently detach a fixture from what it labels.
-    from pathlib import Path
 
     from evals.harness.reference import load_corpus
 
-    corpus_dir = Path(__file__).resolve().parents[1] / "evals" / "corpus"
+    corpus_dir = CORPUS_DIR
     claims_by_case = {
         case.id: {reference.claim for reference in case.claims_for("stride")}
         for case in load_corpus(corpus_dir)

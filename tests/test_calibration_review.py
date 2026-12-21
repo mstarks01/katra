@@ -7,7 +7,7 @@ import json
 import math
 
 from evals.harness.calibration import load_pairs
-from tests.source_tree import REPO_ROOT
+from evals.harness.paths import REPO_ROOT
 
 REVIEW_PATH = REPO_ROOT / "evals/calibration_labels/reviews/02.json"
 

@@ -31,7 +31,7 @@ from katra.deployment import RESILIENCE_VAR
 from katra.migrations.__main__ import main as migrations_main
 from katra.store_settings import DATABASE_URL_VAR
 from tests.factories import TEST_TIER_ENV
-from tests.source_tree import PYTHON, module_name, parse, source_files, without
+from tests.source_tree import PYTHON, declared_subset, module_name, parse, source_files
 from tests.sql_stores import migrate, sqlite_url
 from tests.test_evals_assembly import OLD_BASELINE
 from webapp import offline_sitting, review, sitting
@@ -205,7 +205,7 @@ def _command(path: Path) -> str | None:
 
 
 def test_each_service_command_states_how_it_meets_a_broken_configuration():
-    files = without(source_files(*PYTHON), _NOT_SERVICE_COMMANDS)
+    files = declared_subset(source_files(*PYTHON), _NOT_SERVICE_COMMANDS)
     commands = {name for path in files if (name := _command(path))}
 
     assert commands == SERVICE_ENTRY_POINTS.keys()

@@ -31,7 +31,7 @@ from pathlib import Path
 import pytest
 
 from evals.harness.bundle import read_report
-from evals.harness.paths import CORPUS_DIR
+from evals.harness.paths import CORPUS_DIR, REPO_ROOT
 from katra.assertions import ABSENT, Assertion, AssertionCatalog, Subject
 from katra.basis import unbased_attributes
 from katra.brand import DEFAULT_BRAND, DEFAULT_NAME
@@ -1838,9 +1838,7 @@ def test_the_settings_page_shows_a_file_override_on_its_node(browser, tmp_path):
 
     tiers = tmp_path / "model_tiers.toml"
     tiers.write_text(
-        (Path(__file__).resolve().parents[1] / "config" / "model_tiers.toml").read_text(
-            encoding="utf-8"
-        )
+        (REPO_ROOT / "config" / "model_tiers.toml").read_text(encoding="utf-8")
         + '\n[nodes."critic/stride"]\nvendor = "anthropic"\n'
         'model = "claude-opus-5"\n',
         encoding="utf-8",
@@ -2200,9 +2198,7 @@ def test_the_settings_page_shows_the_binding_that_the_loader_gives(browser, tmp_
 
     tiers = tmp_path / "model_tiers.toml"
     tiers.write_text(
-        (Path(__file__).resolve().parents[1] / "config" / "model_tiers.toml").read_text(
-            encoding="utf-8"
-        )
+        (REPO_ROOT / "config" / "model_tiers.toml").read_text(encoding="utf-8")
         + '\n[nodes."critic/stride"]\nvendor = "anthropic"\n'
         'model = "claude-opus-5"\n',
         encoding="utf-8",
@@ -3604,9 +3600,7 @@ def test_the_confirmation_names_each_key_that_the_save_removes(
     if override is not None:
         tiers = tmp_path / "model_tiers.toml"
         tiers.write_text(
-            (
-                Path(__file__).resolve().parents[1] / "config" / "model_tiers.toml"
-            ).read_text(encoding="utf-8")
+            (REPO_ROOT / "config" / "model_tiers.toml").read_text(encoding="utf-8")
             + f'\n[nodes."critic/stride"]\nvendor = "{override}"\n'
             f'model = "{models[override]}"\n',
             encoding="utf-8",
@@ -4690,9 +4684,7 @@ def test_the_diagram_s_flows_and_labels_stay_clear_on_every_archived_model(brows
 
     reports = {}
     for path in sorted(
-        glob.glob(
-            str(Path(__file__).parents[1] / "evals/baselines/*/*.reports/*.report.json")
-        )
+        glob.glob(str(REPO_ROOT / "evals/baselines/*/*.reports/*.report.json"))
     ):
         report = read_report(Path(path))
         reports.setdefault(report.system_model.model_dump_json(), (path, report))
@@ -4800,7 +4792,7 @@ def _diagram_page(browser):
 
     style = re.search(
         r"<style[^>]*>(.*?)</style>",
-        (Path(__file__).parents[1] / "webapp/report_view.html").read_text(),
+        (REPO_ROOT / "webapp/report_view.html").read_text(),
         re.DOTALL,
     )[1].replace("<!--workspace_style-->", WORKSPACE_STYLE)
     page = browser.new_page()
@@ -15011,9 +15003,9 @@ HELD_SAVE_TIMERS = """() => {
 def test_the_held_save_delay_is_the_delay_of_the_review():
     """The page script of the tests holds the timers of the delay that
     ``reading_review.js`` states."""
-    script = (
-        Path(__file__).parents[1] / "webapp" / "static" / "reading_review.js"
-    ).read_text(encoding="utf-8")
+    script = (REPO_ROOT / "webapp" / "static" / "reading_review.js").read_text(
+        encoding="utf-8"
+    )
     stated = re.search(r"const SAVE_DELAY_MS = (\d+);", script)
 
     assert stated is not None

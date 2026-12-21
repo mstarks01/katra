@@ -17,7 +17,8 @@ from types import ModuleType
 
 import pytest
 
-from tests.source_tree import REPO_ROOT, TESTS, imports, parse, source_files
+from evals.harness.paths import REPO_ROOT
+from tests.source_tree import TESTS, imports, parse, source_files
 
 pytestmark = pytest.mark.lint
 

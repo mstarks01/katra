@@ -7,10 +7,9 @@ name bare from two of the modules that define it, a reader of a call such as
 ``pooled(rows)`` cannot tell which rule it runs without the import block.
 
 The lint reads the module level of each file of :data:`PYTHON`, less the audit
-scripts, for the names it defines, and every file of :data:`PYTHON` and
-:data:`TESTS` for ``from <module> import <name>`` with no other local name. The
-shared test helpers under ``tests/`` define no name for the lint, so a helper
-that shares a name with a module of :data:`PYTHON` passes. A public name that
+scripts, and of each shared test helper under :data:`TESTS`, for the names it
+defines. It reads every file of :data:`PYTHON` and :data:`TESTS` for
+``from <module> import <name>`` with no other local name. A public name that
 two modules define, and that callers import bare from two of them, fails,
 unless :data:`KEPT` gives it with the reason. The fix is a name that says what
 the value holds in its module, or a caller that reaches it module-qualified.
@@ -30,19 +29,23 @@ from tests.source_tree import (
     PYTHON,
     SHORTEST_REASON,
     TESTS,
+    declared_subset,
+    helper_modules,
     module_name,
     parse,
     source_files,
-    without,
 )
 
 pytestmark = pytest.mark.lint
 
+#: The files of :data:`PYTHON` that the lint reads.
+CODE = declared_subset(source_files(*PYTHON), EXPERIMENTS_LEFT_OUT)
+
 #: The files that define the names the lint compares.
-DEFINERS = without(source_files(*PYTHON), EXPERIMENTS_LEFT_OUT)
+DEFINERS = [*CODE, *helper_modules()]
 
 #: The files whose imports the lint reads.
-IMPORTERS = [*DEFINERS, *source_files(*TESTS)]
+IMPORTERS = [*CODE, *source_files(*TESTS)]
 
 #: The shared names that callers may import bare from several modules, with
 #: the reason. Each is a shape that the modules repeat on purpose, so one
@@ -175,3 +178,15 @@ def test_each_definition_shape_is_read():
     )
 
     assert module_names(tree) == {"f", "C", "A", "B", "D", "E", "F", "G", "H", "J"}
+
+
+def test_the_shared_test_helpers_define_names():
+    """Positive check: a shared helper under ``tests/`` defines its names for
+    the lint, and neither a test module nor a ``conftest.py`` is a helper."""
+    helpers = {path.name for path in helper_modules()}
+    defined = definitions(DEFINERS)
+
+    assert {"eval_factories.py", "factories.py", "source_tree.py"} <= helpers
+    assert "conftest.py" not in helpers
+    assert "test_bare_name_lints.py" not in helpers
+    assert "tests.eval_factories" in defined["cast_sample_vote"]

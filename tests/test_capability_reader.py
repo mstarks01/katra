@@ -14,6 +14,7 @@ from typing import Literal
 import pytest
 from google.adk.utils._schema_utils import validate_schema
 
+from evals.harness.paths import REPO_ROOT
 from katra import frameworks, graph
 from katra.budgets import llm_calls_for
 from katra.capabilities import CAPABILITIES
@@ -35,7 +36,6 @@ from katra.sources import ANSWERS_LABEL, DEFAULT_DESCRIPTION_LABEL, Source
 from katra.system_model import CapabilityStatement, SystemModel
 from tests.factories import (
     DESCRIPTION_TEXT,
-    PROJECT_ROOT,
     adk_runner,
     emitted,
     sample_selection,
@@ -200,7 +200,7 @@ class TestTheChecks:
 
 class TestThePrompt:
     def test_the_prompt_templates_the_job_s_table_last(self):
-        prompt = compose_capabilities_prompt(MarkdownLoader(PROJECT_ROOT / "prompts"))
+        prompt = compose_capabilities_prompt(MarkdownLoader(REPO_ROOT / "prompts"))
         assert prompt.rstrip().endswith("{capability_table}")
         assert (
             prompt.replace("{input_text}", "").replace("{capability_table}", "")

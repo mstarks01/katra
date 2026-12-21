@@ -36,13 +36,12 @@ from evals.harness.instruments import (
     render_all,
 )
 from evals.harness.ledger import Ledger
+from evals.harness.paths import CORPUS_DIR
 from evals.harness.reference import load_case
 from katra.claims import FrameworkName
 from katra.frameworks import PACKAGES
 from tests.factories import sample_report
 from tests.test_asvs import _block as asvs_block
-
-CORPUS = Path(__file__).resolve().parents[1] / "evals" / "corpus"
 
 
 def empty_run(frameworks: tuple[FrameworkName, ...]) -> ModeRun:
@@ -412,7 +411,7 @@ class TestOneCaseMeasuredAlone:
         """
         from evals.harness.instruments import measure_case
 
-        case = load_case(CORPUS / "01-payments-checkout")
+        case = load_case(CORPUS_DIR / "01-payments-checkout")
         report = sample_report(analyses=analyses)
         return measure_case(case, _AnalysisRunStub(report, drafts or {}), ["an issue"])
 

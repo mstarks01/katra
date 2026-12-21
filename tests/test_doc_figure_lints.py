@@ -69,7 +69,7 @@ from evals.harness.calibration import (
     measure_merges,
 )
 from evals.harness.identity import MechanicalIdentity, SubsetVerbIdentity
-from evals.harness.paths import CORPUS_DIR
+from evals.harness.paths import CORPUS_DIR, REPO_ROOT
 from evals.harness.reference import development_cases, flows_by_case, load_corpus
 from evals.harness.replay import unsigned_rows
 from katra.assertions import EXTRACTED, REGISTRY
@@ -77,7 +77,6 @@ from katra.frameworks import widest_fan_out
 
 pytestmark = pytest.mark.lint
 
-REPO_ROOT = Path(__file__).resolve().parents[1]
 
 #: Small numbers as the prose writes them. Only the counts a guide spells out
 #: need an entry; a figure written in digits everywhere needs none.

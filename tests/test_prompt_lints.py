@@ -48,6 +48,7 @@ from typing import Literal, get_args, get_origin
 import pytest
 
 from evals.harness.exemplar_verbs import _JSON_BLOCK, proposal_type
+from evals.harness.paths import REPO_ROOT
 from katra.actions import menu
 from katra.claims import (
     CriticStep,
@@ -106,11 +107,10 @@ from katra.token_caps import (
 )
 from tests.source_tree import (
     MODEL_TEXT,
-    REPO_ROOT,
+    declared_subset,
     held_files,
     prompt_files,
     source_files,
-    without,
 )
 
 pytestmark = pytest.mark.lint
@@ -1122,7 +1122,7 @@ _FLOW_SHOWING_TEXTS = {
     **{f"prompts/{name}.md": name for name in PROMPT_BODY_NAMES + PROMPT_DELTA_NAMES},
     **{
         path.relative_to(REPO_ROOT).as_posix(): path
-        for path in without(
+        for path in declared_subset(
             source_files(*MODEL_TEXT, suffixes=(".md",)),
             {
                 "prompts": (

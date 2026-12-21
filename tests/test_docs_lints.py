@@ -12,16 +12,13 @@ than prose and carries no checked-in report to keep in sync.
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import pytest
 
+from evals.harness.paths import REPO_ROOT
 from examples import sync_docs
 from examples.sync_docs import IncludeError, doc_paths, extract
 
 pytestmark = pytest.mark.lint
-
-REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_every_generated_block_matches_its_source():

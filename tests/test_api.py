@@ -56,7 +56,7 @@ from tests.factories import (
     StubPipelineRunner,
     admit,
     assert_each_route_checks_the_job_id,
-    identity_of,
+    identity_for,
     memory_store,
     reading_source,
     sample_selection,
@@ -73,7 +73,7 @@ class FakeVerifier:
 
     def verify(self, token: str, sources) -> Identity:
         try:
-            return identity_of(TOKENS[token])
+            return identity_for(TOKENS[token])
         except KeyError:
             raise AuthenticationError("invalid or expired credentials") from None
 

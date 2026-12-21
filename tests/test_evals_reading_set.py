@@ -34,7 +34,6 @@ from katra.system_model import (
     SystemModel,
 )
 
-CORPUS = CORPUS_DIR
 CASE = "01-payments-checkout"
 #: An export whose answer holds two flows on the same directed endpoints:
 #: Dispatch requests and Live job status, from the console to the API.
@@ -126,14 +125,14 @@ def _without(entry: ReadingCase, read: ImageRead, slug: str) -> tuple[ReadEdge, 
 def case_entry(tmp_path):
     folder = tmp_path / "readings"
     _entry(folder, "01-checkout-export", {"kind": "export", "case": CASE})
-    return load_reading(folder / "01-checkout-export", CORPUS)
+    return load_reading(folder / "01-checkout-export", CORPUS_DIR)
 
 
 class TestTheLoader:
     def test_a_case_answer_is_the_blessed_model_and_its_digest(self, case_entry):
         """A case ID answer reads the case's blessed model.json, and the entry
         records the SHA-256 of that file."""
-        blessed = CORPUS / CASE / "model.json"
+        blessed = CORPUS_DIR / CASE / "model.json"
         assert (
             case_entry.answer_sha256 == hashlib.sha256(blessed.read_bytes()).hexdigest()
         )
@@ -146,8 +145,8 @@ class TestTheLoader:
         """With no case ID, the model.json beside the image is the answer; the
         entry records its digest and does not gate."""
         folder = _entry(tmp_path / "r", "22-outside", {"kind": "export"})
-        shutil.copy(CORPUS / CASE / "model.json", folder / "model.json")
-        loaded = load_reading(folder, CORPUS)
+        shutil.copy(CORPUS_DIR / CASE / "model.json", folder / "model.json")
+        loaded = load_reading(folder, CORPUS_DIR)
         assert loaded.case is None
         assert (
             loaded.answer_sha256
@@ -180,25 +179,27 @@ class TestTheLoader:
         for file, data in files.items():
             (folder / file).write_bytes(data)
         with pytest.raises(ReadingSetError, match=said):
-            load_reading(folder, CORPUS)
+            load_reading(folder, CORPUS_DIR)
 
     def test_an_image_drawn_from_another_model_is_refused(self, tmp_path):
         """An entry that states the digest of the model its image shows loads
         while the answer has that digest, and is refused once the answer
         changes, with the command that draws the image again."""
-        digest = hashlib.sha256((CORPUS / CASE / "model.json").read_bytes()).hexdigest()
+        digest = hashlib.sha256(
+            (CORPUS_DIR / CASE / "model.json").read_bytes()
+        ).hexdigest()
         same = {"kind": "export", "case": CASE, "drawn_sha256": digest}
-        assert load_reading(_entry(tmp_path / "r", "01-a", same), CORPUS).gated
+        assert load_reading(_entry(tmp_path / "r", "01-a", same), CORPUS_DIR).gated
         stale = {**same, "drawn_sha256": "0" * 64}
         with pytest.raises(ReadingSetError, match="build_reading_exports.py"):
-            load_reading(_entry(tmp_path / "r", "01-b", stale), CORPUS)
+            load_reading(_entry(tmp_path / "r", "01-b", stale), CORPUS_DIR)
 
     def test_an_entry_of_a_holdout_case_is_refused(self, tmp_path):
         """No diagnosis reads a holdout case, so an entry that names one is
         refused by name, as a replay of the case is."""
         entry = {"kind": "export", "case": HOLDOUT}
         with pytest.raises(CorpusError, match=f"{HOLDOUT} is a holdout"):
-            load_reading(_entry(tmp_path / "r", "21-a", entry), CORPUS)
+            load_reading(_entry(tmp_path / "r", "21-a", entry), CORPUS_DIR)
 
     def test_the_kinds_are_the_closed_set_and_two_gate(self):
         assert reading_set.ReadingKind.__args__ == (
@@ -222,13 +223,13 @@ class TestTheConversion:
             return derived[-1]
 
         monkeypatch.setattr(reading_set, "derive_element_id", spy)
-        model = load_corpus(CORPUS)[0].model
+        model = load_corpus(CORPUS_DIR)[0].model
         converted = reading_model(fake_read(model))
         assert sorted(e.id for e in converted.model.elements()) == sorted(derived)
         assert len(derived) == len(model.elements())
 
     def test_a_whole_read_converts_to_the_ids_of_its_model(self):
-        model = load_corpus(CORPUS)[0].model
+        model = load_corpus(CORPUS_DIR)[0].model
         converted = reading_model(fake_read(model))
         assert {e.id for e in converted.model.elements()} >= {
             e.id for e in model.zoned_elements()
@@ -524,7 +525,7 @@ class TestTheGate:
         and do not gate; a set with no gated entry leaves the gate unread."""
         whiteboard = load_reading(
             _entry(tmp_path / "w", "02-board", {"kind": "whiteboard", "case": CASE}),
-            CORPUS,
+            CORPUS_DIR,
         )
         empty = ImageRead(outcome="no_dfd", reason="unreadable")
         reported = score_reading(whiteboard, empty)
@@ -555,7 +556,7 @@ def test_the_committed_set_holds_an_export_of_each_development_case():
     every entry of the set loads."""
     loaded = load_readings()
     exports = [entry for entry in loaded if entry.kind == "export"]
-    cases = {case.id for case in development_cases(load_corpus(CORPUS))}
+    cases = {case.id for case in development_cases(load_corpus(CORPUS_DIR))}
     assert HOLDOUT not in cases
     assert sorted(e.case.id for e in exports if e.case) == sorted(cases)
     for entry in exports:

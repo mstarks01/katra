@@ -16,10 +16,10 @@ from evals.harness.early_answerers import (
     walk,
 )
 from evals.harness.early_policies import Selection
+from evals.harness.paths import REPO_ROOT
 from katra.claims import UnknownRef
 from katra.fact_answers import FactAnswer, key_ref
 from tests.factories import valid_model
-from tests.source_tree import REPO_ROOT
 
 LEVEL_2: Selection = {"asvs": {"level": 2}}
 BOTH = {"stride": {}, "asvs": {"level": 2}}

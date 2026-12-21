@@ -7,14 +7,8 @@ import ast
 
 import pytest
 
-from tests.source_tree import (
-    EXPERIMENTS,
-    PYTHON,
-    REPO_ROOT,
-    parse,
-    source_files,
-    without,
-)
+from evals.harness.paths import REPO_ROOT
+from tests.source_tree import EXPERIMENTS, PYTHON, declared_subset, parse, source_files
 
 pytestmark = pytest.mark.lint
 
@@ -108,7 +102,7 @@ def _writers() -> dict[str, bool]:
             elif isinstance(child, ast.ClassDef):
                 visit(child, f"{prefix}{child.name}.")
 
-    for path in without(source_files(*PYTHON), LEFT_OUT):
+    for path in declared_subset(source_files(*PYTHON), LEFT_OUT):
         module = path.relative_to(REPO_ROOT / "evals").with_suffix("")
         visit(parse(path), f"{'.'.join(module.parts)}.")
     return found
@@ -140,7 +134,7 @@ def test_a_record_of_a_run_that_may_write_nothing_has_one_helper():
     """``run_record_for`` is the one place a run with no output skips the record."""
     sites = [
         f"{path.relative_to(REPO_ROOT)}:{node.lineno}"
-        for path in without(source_files(*PYTHON), LEFT_OUT)
+        for path in declared_subset(source_files(*PYTHON), LEFT_OUT)
         for node in ast.walk(parse(path))
         if isinstance(node, ast.IfExp)
         and any(

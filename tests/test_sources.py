@@ -17,6 +17,7 @@ from typing import get_args
 import pytest
 from pydantic import ValidationError
 
+from evals.harness.paths import REPO_ROOT
 from katra.compact import COMPACT_FORMAT, FULL_FORMAT
 from katra.diagrams import DiagramRefusal
 from katra.markdown_loader import MarkdownLoader
@@ -239,7 +240,7 @@ class TestEmpty:
             render_sources([])
 
 
-_REPO_PROMPTS = Path(__file__).resolve().parents[1] / "prompts"
+_REPO_PROMPTS = REPO_ROOT / "prompts"
 
 
 class TestComposedPromptFencing:

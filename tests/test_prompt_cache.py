@@ -16,6 +16,7 @@ import pytest
 from google.adk.models.llm_request import LlmRequest
 from google.genai import types
 
+from evals.harness.paths import REPO_ROOT
 from evals.harness.prices import UnitPrices, unit_prices
 from katra.binding import build_tier_adapters, fit_output_caps
 from katra.execution import event_usage
@@ -34,11 +35,11 @@ from katra.report import TokenUsage
 from katra.resilience import load_resilience
 from katra.sampling import load_sampling
 from katra.vendors import VendorName, vendor_for
-from tests.factories import PROJECT_ROOT, inject_transport, secret_env, tiers_for
+from tests.factories import inject_transport, secret_env, tiers_for
 
 pytestmark = pytest.mark.usefixtures("supplied_transport")
 
-CONFIG = PROJECT_ROOT / "config"
+CONFIG = REPO_ROOT / "config"
 PREFIX = "# Role\n\nYou rule on drafts.\n\n"
 REST = "The drafts:\n\n[]\n"
 WRITTEN = 30

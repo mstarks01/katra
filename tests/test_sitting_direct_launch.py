@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import subprocess
 import sys
-from pathlib import Path
+
+from evals.harness.paths import REPO_ROOT
 
 
 def test_documented_direct_launch_resolves_repo_packages() -> None:
-    root = Path(__file__).resolve().parents[1]
+    root = REPO_ROOT
     result = subprocess.run(
         [sys.executable, "webapp/sitting.py", "--list"],
         cwd=root,

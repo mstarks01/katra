@@ -18,6 +18,7 @@ from dataclasses import fields, replace
 import pytest
 
 from evals.harness.bundle import stored_model
+from evals.harness.paths import REPO_ROOT
 from katra.frameworks import (
     PACKAGES,
     PRECONDITION_RESULTS,
@@ -31,14 +32,9 @@ from katra.frameworks import (
     validate_package,
 )
 from katra.markdown_loader import MarkdownLoader, MarkdownNotFoundError
-from tests.factories import (
-    PROJECT_ROOT,
-    package_answering,
-    package_whose_precondition,
-    valid_model,
-)
+from tests.factories import package_answering, package_whose_precondition, valid_model
 
-STRIDE_ROOT = PROJECT_ROOT / "frameworks" / "stride"
+STRIDE_ROOT = REPO_ROOT / "frameworks" / "stride"
 
 
 def test_the_three_states_are_the_contract_s_own():
@@ -184,7 +180,7 @@ def _undecidable_models():
 
     models = [
         (case.name, stored_model(case / "model.json"))
-        for case in sorted((PROJECT_ROOT / "evals" / "corpus").iterdir())
+        for case in sorted((REPO_ROOT / "evals" / "corpus").iterdir())
     ]
     silent = valid_model()
     for process in silent.processes:

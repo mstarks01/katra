@@ -15,13 +15,12 @@ import argparse
 import json
 import re
 from dataclasses import replace
-from pathlib import Path
 
 import pytest
 
 from evals.harness import promotion
 from evals.harness.ledger import Ledger
-from evals.harness.paths import CORPUS_DIR
+from evals.harness.paths import CORPUS_DIR, REPO_ROOT
 from evals.harness.reference import load_case, load_corpus
 from evals.harness.replay import signed_reference
 from evals.harness.run import COMMANDS
@@ -38,7 +37,6 @@ from tests.eval_factories import ScriptedMatcher
 from tests.test_evals_descendants import archive  # noqa: F401  (fixture)
 from tests.test_evals_run_grounds import case  # noqa: F401  (fixture)
 
-REPO_ROOT = Path(__file__).resolve().parents[1]
 FLOW = "flow:entity:shopper>process:storefront-api>place-order"
 #: A sealed Baseline: `analysis` mode, scored, with its reports beside it. It
 #: carries no `assertion_backed` field, which makes it the right artifact to
@@ -132,7 +130,7 @@ class TestTheTwoKindsOfGate:
         The score block comes from the scorer, which wrote 0.0 here before an
         empty denominator read as no value; the gate then failed on that zero.
         """
-        corpus = Path(__file__).resolve().parents[1] / "evals" / "corpus"
+        corpus = CORPUS_DIR
         payments = load_case(corpus / "01-payments-checkout")
         score = replace(
             score_case(payments, [], ScriptedMatcher(), Ledger()), must_find_total=0

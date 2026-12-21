@@ -9,8 +9,9 @@ from collections.abc import Iterator
 
 import pytest
 
+from evals.harness.paths import REPO_ROOT
 from katra.characters import EMOJI
-from tests.source_tree import PYTHON, REPO_ROOT, source_files
+from tests.source_tree import PYTHON, source_files
 
 pytestmark = pytest.mark.lint
 

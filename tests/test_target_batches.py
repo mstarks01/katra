@@ -22,6 +22,7 @@ from google.adk.models.llm_response import LlmResponse
 from google.genai import types
 from pydantic import Field
 
+from evals.harness.paths import REPO_ROOT
 from katra import batch_calls, budgets, frameworks, graph
 from katra.budgets import llm_calls_for
 from katra.candidates import Candidate, CandidateSet
@@ -51,7 +52,6 @@ from katra.target_batches import (
 )
 from tests.factories import (
     DESCRIPTION_TEXT,
-    PROJECT_ROOT,
     TEST_PLACE,
     ScriptedExecutor,
     ScriptedLlm,
@@ -255,14 +255,14 @@ def test_the_lane_callback_reads_the_candidates_that_prepare_rendered():
     ctx = SimpleNamespace(
         state=seed_state([Source.description(DESCRIPTION_TEXT)], extra)
     )
-    loader = MarkdownLoader(PROJECT_ROOT / "frameworks" / "stride")
+    loader = MarkdownLoader(REPO_ROOT / "frameworks" / "stride")
 
     graph.prepare_analysis(
         model,
         ctx,
         graph.GraphKeys.of(["stride"]),
         ["stride"],
-        MarkdownLoader(PROJECT_ROOT / "domains"),
+        MarkdownLoader(REPO_ROOT / "domains"),
         {"stride": loader},
         assertions=False,
     )

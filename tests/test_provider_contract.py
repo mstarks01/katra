@@ -54,6 +54,7 @@ from google.adk.models.llm_request import LlmRequest
 from google.adk.runners import InMemoryRunner
 from google.genai import types
 
+from evals.harness.paths import REPO_ROOT
 from katra.binding import build_tier_adapters, fit_output_caps
 from katra.charges import CHARGE_METADATA_KEY, UPSTREAM_METADATA_KEY
 from katra.conformance import REFERENCE_MODELS
@@ -78,18 +79,12 @@ from katra.retry import (
 from katra.sampling import load_sampling
 from katra.system_model import SystemModel
 from katra.vendors import VENDORS, VendorName, vendor_for
-from tests.factories import (
-    PROJECT_ROOT,
-    inject_transport,
-    secret_env,
-    tiers_for,
-    valid_model,
-)
+from tests.factories import inject_transport, secret_env, tiers_for, valid_model
 
 #: Every test here drives the real translator to a transport it supplies.
 pytestmark = pytest.mark.usefixtures("supplied_transport")
 
-CONFIG = PROJECT_ROOT / "config"
+CONFIG = REPO_ROOT / "config"
 
 #: An answer that passes the ``SystemModel`` schema these calls bind, so no
 #: test here takes a schema re-ask it did not ask for.

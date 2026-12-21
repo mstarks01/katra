@@ -33,9 +33,9 @@ from evals.harness.instruction_delta import (
 from evals.harness.instruction_delta import (
     artifact as delta_artifact,
 )
+from evals.harness.paths import REPO_ROOT
 from evals.harness.provenance import RunProvenance
 from katra.identity import IDENTITY_VERSION
-from tests.source_tree import REPO_ROOT
 
 #: A committed sweep that carries no ``applicability_holdout_split`` block.
 OLDER_SWEEP = (

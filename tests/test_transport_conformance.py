@@ -37,6 +37,7 @@ import pytest
 from google.adk.models.llm_request import LlmRequest
 from google.genai import types
 
+from evals.harness.paths import REPO_ROOT
 from katra.binding import build_tier_adapters, fit_output_caps
 from katra.conformance import REFERENCE_MODELS
 from katra.model_gate import output_ceiling
@@ -46,7 +47,6 @@ from katra.system_model import SystemModel
 from katra.vendors import ProviderAuthError, VendorName, vendor_for
 from tests.factories import (
     AMBIENT_KEY_VARS,
-    PROJECT_ROOT,
     SDK_CLIENT_KEY,
     inject_transport,
     secret_env,
@@ -57,7 +57,7 @@ from tests.factories import (
 #: Every test here drives the real translator to a transport it supplies.
 pytestmark = pytest.mark.usefixtures("supplied_transport")
 
-CONFIG = PROJECT_ROOT / "config"
+CONFIG = REPO_ROOT / "config"
 
 #: A key-shaped string that is visibly not a key. Nothing here authenticates:
 #: the transport answers before anything reads it, which is the point — a

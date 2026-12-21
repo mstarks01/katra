@@ -20,6 +20,7 @@ import pytest
 from google.genai import types
 from pydantic import Field
 
+from evals.harness.paths import REPO_ROOT
 from katra import batch_calls, graph
 from katra import critic_round as critic_round_module
 from katra.critic_round import MAX_CRITIC_BATCHES, critic_request
@@ -29,7 +30,6 @@ from katra.markdown_loader import MarkdownLoader
 from katra.provider import GenerationResult
 from katra.system_model import SystemModel
 from tests.factories import (
-    PROJECT_ROOT,
     TEST_PLACE,
     RulingByIdLlm,
     adk_runner,
@@ -305,8 +305,8 @@ def test_each_rebuilt_batch_request_is_the_one_the_graph_sent(monkeypatch):
         rebuilt.extend(
             asyncio.run(
                 critic_request(
-                    MarkdownLoader(PROJECT_ROOT / "frameworks" / "stride"),
-                    MarkdownLoader(PROJECT_ROOT / "prompts"),
+                    MarkdownLoader(REPO_ROOT / "frameworks" / "stride"),
+                    MarkdownLoader(REPO_ROOT / "prompts"),
                     nodes,
                     shared,
                     critic_round,

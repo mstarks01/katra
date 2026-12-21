@@ -7,6 +7,7 @@ from urllib.parse import urlparse
 
 import pytest
 
+from evals.harness.paths import REPO_ROOT
 from katra import graph
 from katra.compact import FULL_FORMAT
 from katra.protocol_defaults import PROTOCOL_DEFAULTS, with_protocol_defaults
@@ -20,7 +21,6 @@ from katra.system_model import (
 )
 from katra.validation import validate
 from tests.factories import valid_model
-from tests.source_tree import REPO_ROOT
 from tests.test_graph import KEYS, FakeContext
 
 FLOW = "flow:entity:customer>process:web-app>login"

@@ -15,7 +15,8 @@ import re
 
 import pytest
 
-from tests.source_tree import PYTHON, REPO_ROOT, parse, source_files
+from evals.harness.paths import REPO_ROOT
+from tests.source_tree import PYTHON, parse, source_files
 
 pytestmark = pytest.mark.lint
 

@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 from evals import review_submission as review_submissions
 from evals.harness import envelope as envelopes
 from evals.harness import sitting as sittings
+from evals.harness.paths import REPO_ROOT
 from tests.test_sitting_app import unruled
 from webapp import sitting
 from webapp.page import client_script
@@ -29,7 +30,7 @@ standing = "contributor"
 
 
 def tree_for(tmp_path: Path) -> Path:
-    source_root = Path(__file__).resolve().parents[1]
+    source_root = REPO_ROOT
     tree = tmp_path / "tree"
     for case in (CASE, OTHER):
         source = source_root / "evals" / "corpus" / case

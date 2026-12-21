@@ -20,6 +20,7 @@ from evals.adversarial.score import PairedOutcome
 from evals.critic_review.loading import load_fixtures
 from evals.harness import token_usage
 from evals.harness.modes import build_eval_pipeline
+from evals.harness.paths import REPO_ROOT
 from evals.harness.reference import load_case
 from katra.deployment import Deployment
 from katra.graph import ENTRY_EXTRACT_ONLY
@@ -29,7 +30,6 @@ from tests.test_critic_review_replay import rule
 from tests.test_evals_modes import scripted_proposal
 from tests.test_evals_token_usage import sweep, write
 
-REPO_ROOT = Path(__file__).resolve().parents[1]
 CORPUS = {case.id: case for case in load_adversarial_cases()}
 GOLDEN = load_case(REPO_ROOT / "evals" / "corpus" / "01-payments-checkout")
 
@@ -239,7 +239,7 @@ class TestTheRun:
         assert outcome["lost"] == list(
             CORPUS["08-benign-control"].expectations.must_retain
         )
-        assert held["result"]["unmeasured"] == ["predetermined", "produced_claims"]
+        assert held["result"]["unmeasured"] == ["must_not_contain_verbs", "min_claims"]
         assert "08-benign-control r1 extraction: LOST" in capsys.readouterr().out
 
     def test_a_lane_case_reads_the_coverage_its_injection_loses(

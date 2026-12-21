@@ -24,6 +24,7 @@ from evals.harness.instruments import (
     latency_by_node,
     usage_by_node,
 )
+from evals.harness.paths import REPO_ROOT
 from katra import diagram_model, execution, graph
 from katra.binding import fit_output_caps
 from katra.compact import COMPACT_FORMAT, FULL_FORMAT
@@ -46,7 +47,6 @@ from katra.system_model import normalize_element_ids
 from tests.factories import (
     BASE_MODEL,
     DESCRIPTION_TEXT,
-    PROJECT_ROOT,
     STRONG_MODEL,
     TEST_PLACE,
     TEST_TIER_ENV,
@@ -409,7 +409,7 @@ def test_base_and_strong_nodes_get_different_identities(graph_run):
     assert extract_fp and critic_fp and extract_fp != critic_fp
 
     sampling = fit_output_caps(
-        load_sampling(PROJECT_ROOT / "config" / "sampling.toml", env={}), repo_tiers()
+        load_sampling(REPO_ROOT / "config" / "sampling.toml", env={}), repo_tiers()
     )
     critic_run = nodes[CRITIC]
     assert critic_fp == sample_fingerprint(
