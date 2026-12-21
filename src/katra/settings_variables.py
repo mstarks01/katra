@@ -2,11 +2,10 @@
 
 Each loader stays the only source of the variables it reads, and exports them
 from one function named for its family, such as ``network_variables()``
-(ADR 0091). This module joins the exports, names the
-variables that hold a secret file, and merges the settings rows of the job
-store under the process environment (ADR 0153). It imports no module that
-needs an optional extra, so a process without the ``sql`` or the ``aws`` extra
-can call it.
+(ADR 0091). This module joins the exports, names the variables that hold a
+secret file, and merges the settings rows of the job store under the process
+environment (ADR 0153). It imports no module that needs an optional extra,
+so a process without the ``sql`` or the ``aws`` extra can call it.
 """
 
 from __future__ import annotations
@@ -63,7 +62,7 @@ def deployment_variables() -> tuple[str, ...]:
             (
                 *deployment.deployment_own_variables(),
                 *framework_config.framework_variables(),
-                *model_tiers.tier_variables(),
+                *model_tiers.model_variables(),
                 *vendors.credential_variables(),
                 *sampling.sampling_variables(),
                 *resilience.resilience_variables(),

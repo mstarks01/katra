@@ -3760,7 +3760,7 @@ class TestNoPromptWritesItsOwnFence:
     """A fence in a prompt file is only ever as long as itself.
 
     So a value interpolated into one closes it as soon as the value carries a
-    backtick run -- and ``render`` leaves U+2028, U+2029 and U+0085 literal,
+    backtick run -- and ``prompt_json`` leaves U+2028, U+2029 and U+0085 literal,
     which is the other half a closing fence needs. Every rendered key ships its
     own fence, sized over its body, and mixing the two styles reintroduces the
     one a body can close.
@@ -3843,7 +3843,7 @@ class TestUnfenceIsTheInverseOfTheFence:
     exactly the way it went on.
 
     `render_fenced` joins with a literal newline. `str.splitlines` breaks on
-    more than that -- U+2028, U+2029 and U+0085 among them -- and `render`
+    more than that -- U+2028, U+2029 and U+0085 among them -- and `prompt_json`
     passes all three through as themselves, so taking the fence off that way
     rewrote a terminator the value carried into a raw newline. A raw newline
     inside a JSON string is exactly what `json.loads` refuses, which turned a
