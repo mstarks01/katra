@@ -24,11 +24,9 @@ the provider side already holds.**
 
 | direction | carries |
 | --- | --- |
-| out | the route, the turn's contents, the system instruction, the output schema as
-JSON, the per-call decoding params, the deadline |
+| out | the route, the turn's contents, the system instruction, the output schema as JSON, the per-call decoding params, the deadline |
 | never out | the credential, the seed, the reasoning effort, the request timeout |
-| back | content parts, the served build, usage, the finish reason, the refusal
-category, the reported charge, the named upstream |
+| back | content parts, the served build, usage, the finish reason, the refusal category, the reported charge, the named upstream |
 | back, as data | what a failure was — see :func:`~katra.retry.classify` |
 
 The credential is the extreme case of that rule and the reason for it: it is
@@ -51,7 +49,7 @@ adapter ``binding`` already built. The seam is proven rather than hypothetical
 because every call the service makes crosses it — the transport tests read the
 bytes a direct adapter call would send, and ``tests/test_provider_contract.py`` reads
 the same ten facts off the other side.
-"""
+"""  # noqa: W505
 
 from __future__ import annotations
 
