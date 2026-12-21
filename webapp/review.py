@@ -71,11 +71,9 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-REPO_ROOT = Path(__file__).resolve().parents[1]
-if str(REPO_ROOT) not in sys.path:
-    sys.path.insert(0, str(REPO_ROOT))
+if str(Path(__file__).resolve().parents[1]) not in sys.path:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from evals import verify_corpus
 from evals.harness import baseline, bundle
 from evals.harness import queue as review_queue
 from evals.harness.artifact import ProvenanceError, load_artifact
@@ -95,6 +93,7 @@ from evals.harness.ledger import (
     load,
 )
 from evals.harness.modes import EvalRunError
+from evals.harness.paths import CORPUS_DIR
 from evals.harness.reference import (
     flows_by_case,
     load_corpus,
@@ -260,7 +259,7 @@ def build_session(
     the queue asks first about a finding the sweeps disagree on. That count
     only exists if the caller says where one run ends and the next begins.
     """
-    corpus = load_corpus(verify_corpus.CORPUS_DIR)
+    corpus = load_corpus(CORPUS_DIR)
     flows = flows_by_case(corpus)
     sources = {
         case.meta.id: "\n\n".join(source.text for source in case.sources)

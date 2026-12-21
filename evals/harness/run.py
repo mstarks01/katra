@@ -99,7 +99,6 @@ from evals.harness import (
 )
 from evals.harness.archive import archive_bytes
 from evals.harness.artifact import (
-    REPO_ROOT,
     EvalArtifact,
     ScoredAgainst,
     corpus_digest,
@@ -154,6 +153,7 @@ from evals.harness.instruments import (
     usage_by_node,
 )
 from evals.harness.losses import CaseLosses
+from evals.harness.paths import EVALS_ROOT, REPO_ROOT
 from evals.harness.prices import run_location
 from evals.harness.provenance import (
     UNSET,
@@ -212,7 +212,6 @@ from katra.retry import RefusedCompletionError, UnfinishedCompletionError
 from katra.sampling import sampling_by_binding
 from katra.sequences import batched
 
-EVALS_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_CORPUS_DIR = EVALS_ROOT / "corpus"
 
 #: The faults that are the graph refusing a case's output: a model the gate

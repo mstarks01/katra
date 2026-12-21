@@ -40,17 +40,15 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from katra.compact import FULL_FORMAT, ExtractionFormat
 from katra.diagrams import DiagramStructure, node_names
-from katra.model_size import MAX_ELEMENTS
+from katra.model_size import ATTRIBUTE_VALUE_MAX_CHARS, MAX_ELEMENTS, NAME_MAX_CHARS
 from katra.readings import KnownElementType
 from katra.sequences import batched
 from katra.sources import diagram_header, fenced
 from katra.system_model import (
-    ATTRIBUTE_VALUE_MAX_CHARS,
     DESCRIPTION_MAX_CHARS,
     ELEMENT_TYPE_ATTRIBUTE,
     ELEMENT_TYPE_NOUNS,
     EXCERPT_MAX_CHARS,
-    NAME_MAX_CHARS,
     UNKNOWN,
     AssetTag,
     Assumption,

@@ -19,7 +19,7 @@ import pytest
 from evals.harness import critic_replay, critic_yield
 from evals.harness.bundle import case_file, reports_dir, write_failures
 from evals.harness.modes import EvalRunError
-from evals.harness.provenance import REPO_ROOT
+from evals.harness.paths import REPO_ROOT
 from evals.harness.run_record import loaded
 from katra.assertions import AssertionCatalog, AssertionRecord
 from katra.claims import ReturnedClaim

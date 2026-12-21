@@ -56,6 +56,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from evals import review_submission as review_submissions
 from evals.harness import envelope as envelopes
 from evals.harness import sitting as sittings
+from evals.harness.envelope import Line
 from evals.harness.sitting import MIN_OWN_LIST, own_list_is_written
 from katra.errors import MAX_RENDERED_ERRORS
 from katra.frameworks import framework_names
@@ -73,9 +74,7 @@ from webapp.page import (
 
 HOST = "127.0.0.1"
 PORT = 8020
-REPO_ROOT = Path(__file__).resolve().parents[1]
 _PAGE_GRANTS = Grants(script=True, style=True, connect=True)
-Line = envelopes.Line
 CaseId = Annotated[str, Field(max_length=120)]
 
 

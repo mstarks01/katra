@@ -13,10 +13,10 @@ from pathlib import Path
 
 import pytest
 
-from evals import verify_corpus
 from evals.harness.artifact import load_artifact
 from evals.harness.bundle import runs_from_reports, stride_threats
 from evals.harness.calibration import load_pairs
+from evals.harness.paths import CORPUS_DIR
 from evals.harness.reference import flows_by_case, load_corpus
 from evals.harness.verb_pricing import parse_groups, price
 from katra.actions import VerbError
@@ -49,7 +49,7 @@ BASELINE = _baseline_sweep()
 
 @pytest.fixture(scope="module")
 def corpus():
-    return load_corpus(verify_corpus.CORPUS_DIR)
+    return load_corpus(CORPUS_DIR)
 
 
 @pytest.fixture(scope="module")

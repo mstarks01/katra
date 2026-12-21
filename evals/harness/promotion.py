@@ -67,6 +67,7 @@ from evals.harness import falsify
 from evals.harness.artifact import load_artifact
 from evals.harness.bundle import assertions_from_reports, finished_file
 from evals.harness.modes import AssertionResult, EvalRunError
+from evals.harness.paths import CORPUS_DIR
 from evals.harness.rates import UNAVAILABLE, ratio, shown_figure
 from evals.harness.reference import GoldenCase, load_corpus
 from evals.harness.replay import (
@@ -316,10 +317,6 @@ def support_shares(report: Mapping[str, Any]) -> Mapping[str, float] | None:
     return MappingProxyType({key: count / len(rows) for key, count in counts.items()})
 
 
-#: Where the critical fixtures read their cases and signed references.
-CORPUS = Path(__file__).resolve().parents[1] / "corpus"
-
-
 def _critical_failures(
     artifact: Mapping[str, Any], report: Mapping[str, Any]
 ) -> float | None:
@@ -332,7 +329,7 @@ def _critical_failures(
     reaches analysis at all. ``tests/test_release_blockers.py`` holds the same
     two guarantees through ``prepare_analysis`` as release blockers.
     """
-    found = falsify.consumed(CORPUS)
+    found = falsify.consumed(CORPUS_DIR)
     return len(falsify.critical_failures(found, reviewed=False)) + len(
         falsify.critical_failures(found, reviewed=True)
     )
@@ -348,7 +345,7 @@ def _case_of(report: Mapping[str, Any]) -> GoldenCase | None:
     wanted = {source["sha256"] for source in report.get("input", {}).get("sources", [])}
     if not wanted:
         return None
-    for case in load_corpus(CORPUS):
+    for case in load_corpus(CORPUS_DIR):
         if {text_digest(source.text) for source in case.sources} == wanted:
             return case
     return None
@@ -371,7 +368,7 @@ def _required_fact_recall(
     case = _case_of(report)
     if record is None or case is None:
         return None
-    reference = signed_reference(CORPUS, case)
+    reference = signed_reference(CORPUS_DIR, case)
     if reference is None:
         return None
     graded = replay_assertions(case, reference, AssertionResult(case.id, {}, record))
@@ -661,16 +658,16 @@ def pooled_recall(paths: Sequence[Path]) -> float:
     Pooled by row rather than averaged by case, so case 11's three rows weigh
     three and case 01's fifteen weigh fifteen.
     """
-    cases = [case for case in load_corpus(CORPUS) if case.id in RECALL_CASES]
+    cases = [case for case in load_corpus(CORPUS_DIR) if case.id in RECALL_CASES]
     found = required = 0
     for path in paths:
         artifact = load_artifact(path)
         held = [case for case in cases if case.id in artifact.cases]
         for case_id, result in assertions_from_reports(artifact, held).items():
             case = next(case for case in held if case.id == case_id)
-            reference = signed_reference(CORPUS, case)
+            reference = signed_reference(CORPUS_DIR, case)
             if reference is None:
-                raise ValueError(f"{case_id}: {unsigned_reason(CORPUS, case)}")
+                raise ValueError(f"{case_id}: {unsigned_reason(CORPUS_DIR, case)}")
             graded = replay_assertions(case, reference, result)
             found += graded.recovered
             required += len(graded.required)

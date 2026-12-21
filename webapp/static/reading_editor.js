@@ -12,7 +12,7 @@
 // - typeNouns: the service's ELEMENT_TYPE_NOUNS;
 // - limits: { items, name, data }: the most elements, trust boundaries and
 //   data flows of one model (MAX_ELEMENTS), and the longest name and data
-//   (NAME_MAX_CHARS, DATA_MAX_CHARS);
+//   (NAME_MAX_CHARS, DATA_DESCRIPTION_MAX_CHARS);
 // - imageUrl: the address of the uploaded image, for the thumbnail; or
 //   imageFile: the image file that the page holds, which the thumbnail draws
 //   on a canvas, because the page policy allows no blob: or data: image.

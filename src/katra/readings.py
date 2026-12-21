@@ -50,7 +50,12 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validat
 
 from katra.characters import as_plain_name, plain_name, without_emoji
 from katra.images import Size
-from katra.model_size import MAX_ELEMENTS
+from katra.model_size import (
+    ATTRIBUTE_VALUE_MAX_CHARS,
+    DATA_DESCRIPTION_MAX_CHARS,
+    MAX_ELEMENTS,
+    NAME_MAX_CHARS,
+)
 from katra.parsing import Sha256Hex
 
 __all__ = [
@@ -131,10 +136,6 @@ ItemOrigin = Literal["read", "added"]
 #: The state of a reading row.
 ReadingState = Literal["draft", "confirmed"]
 
-#: The System Model's limits (``tests/test_readings.py`` holds them to it): a
-#: name, a technology and a protocol, and the data of a flow.
-NAME_MAX_CHARS = 200
-DATA_MAX_CHARS = 1000
 #: The most nodes, groups or edges of one read: the System Model's element
 #: limit.
 MAX_READ_ITEMS = MAX_ELEMENTS
@@ -157,8 +158,8 @@ def new_reading_id() -> str:
 DIRECT_READING_LIFETIME = timedelta(hours=24)
 
 _Name = Annotated[str, Field(min_length=1, max_length=NAME_MAX_CHARS)]
-_Attribute = Annotated[str, Field(max_length=NAME_MAX_CHARS)]
-_Data = Annotated[str, Field(max_length=DATA_MAX_CHARS)]
+_Attribute = Annotated[str, Field(max_length=ATTRIBUTE_VALUE_MAX_CHARS)]
+_Data = Annotated[str, Field(max_length=DATA_DESCRIPTION_MAX_CHARS)]
 
 
 #: The texts of a reading: the same limits as the model's read, and plain

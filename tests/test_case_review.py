@@ -43,10 +43,10 @@ import hashlib
 import pytest
 from pydantic import ValidationError
 
-from evals import verify_corpus
+from evals.harness.paths import CORPUS_DIR, REPO_ROOT
 from evals.harness.reference import ReadRecord, load_corpus
 from evals.harness.sitting import moved
-from evals.review_submission import REPO_ROOT, unreviewed_cases
+from evals.review_submission import unreviewed_cases
 
 #: Cases nobody has read, each with what that leaves unchecked. Every entry is
 #: a case nobody read rather than an exemption: unlike the lists in
@@ -68,7 +68,7 @@ UNREVIEWED: dict[str, str] = {
 
 @pytest.fixture(scope="module")
 def corpus():
-    return load_corpus(verify_corpus.CORPUS_DIR)
+    return load_corpus(CORPUS_DIR)
 
 
 @pytest.fixture(scope="module")

@@ -57,9 +57,9 @@ from pathlib import Path
 from typing import Any, cast
 
 from evals.harness.calibration import fixture_id
+from evals.harness.paths import CORPUS_DIR
 
 HERE = Path(__file__).resolve().parent
-CORPUS = HERE.parent / "corpus"
 OUT = HERE / "pairs.json"
 
 # (case, reference index, candidate claim, label, note, candidate element ids,
@@ -380,7 +380,7 @@ def main() -> None:
         case_dir.name: json.loads(
             (case_dir / "claims" / "stride.json").read_text()
         )
-        for case_dir in sorted(CORPUS.iterdir())
+        for case_dir in sorted(CORPUS_DIR.iterdir())
         if case_dir.is_dir()
     }
     pairs = []

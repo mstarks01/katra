@@ -14,13 +14,13 @@ from pathlib import Path
 from types import ModuleType, SimpleNamespace
 from typing import Any
 
-from evals import verify_corpus
 from evals.harness import ledger
 from evals.harness.artifact import ARTIFACT_VERSION, EvalArtifact, load_artifact
 from evals.harness.bundle import case_file, reports_dir, write_reports
 from evals.harness.identity import ClaimPair, ClaimRuling
 from evals.harness.ledger import Vote
 from evals.harness.node_call import NodeRoute
+from evals.harness.paths import CORPUS_DIR
 from evals.harness.provenance import RunProvenance
 from evals.harness.reference import GoldenCase, ReferenceThreat, load_corpus
 from katra.actions import ActionVerb
@@ -422,9 +422,7 @@ SAMPLE_PROSE = "p1:0000000000000000"
 
 def corpus_case(case_id: str) -> GoldenCase:
     """One corpus case by ID, loaded through the shipped corpus verifier."""
-    return next(
-        entry for entry in load_corpus(verify_corpus.CORPUS_DIR) if entry.id == case_id
-    )
+    return next(entry for entry in load_corpus(CORPUS_DIR) if entry.id == case_id)
 
 
 def unreconciled(

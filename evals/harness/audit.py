@@ -73,7 +73,7 @@ from types import MappingProxyType
 from typing import Any, Literal
 
 from evals.harness.history import current_commit
-from evals.harness.provenance import REPO_ROOT
+from evals.harness.paths import REPO_ROOT
 from evals.harness.reference import DEFAULT_CORPUS, load_corpus
 from katra.claims import FrameworkName
 from katra.frameworks import PACKAGES

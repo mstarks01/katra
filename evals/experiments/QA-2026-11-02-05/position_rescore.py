@@ -16,7 +16,8 @@ from io import BytesIO
 from pathlib import Path
 from typing import Any
 
-from evals.harness.artifact import CORPUS_DIR, REPO_ROOT, corpus_digest
+from evals.harness.artifact import corpus_digest
+from evals.harness.paths import CORPUS_DIR, REPO_ROOT
 from evals.harness.reference import load_case
 
 HERE = Path(__file__).parent

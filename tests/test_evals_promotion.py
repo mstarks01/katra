@@ -21,6 +21,7 @@ import pytest
 
 from evals.harness import promotion
 from evals.harness.ledger import Ledger
+from evals.harness.paths import CORPUS_DIR
 from evals.harness.reference import load_case, load_corpus
 from evals.harness.replay import signed_reference
 from evals.harness.run import COMMANDS
@@ -301,11 +302,9 @@ class TestRecallIsReadOffTheReport:
 
     def report(self, entries) -> dict:
         checkout = next(
-            one
-            for one in load_corpus(promotion.CORPUS)
-            if one.id == "01-payments-checkout"
+            one for one in load_corpus(CORPUS_DIR) if one.id == "01-payments-checkout"
         )
-        reference = signed_reference(promotion.CORPUS, checkout)
+        reference = signed_reference(CORPUS_DIR, checkout)
         assert reference is not None
         rows = list(entries(reference))
         record = AssertionRecord(

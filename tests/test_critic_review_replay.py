@@ -22,7 +22,6 @@ from evals.critic_review import __main__ as critic_review
 from evals.critic_review import replay as R
 from evals.critic_review.loading import (
     CASES,
-    REPO_ROOT,
     corpus_model,
     corpus_sources,
     load_fixtures,
@@ -30,6 +29,7 @@ from evals.critic_review.loading import (
 from evals.critic_review.model import CriticFixture, Expectation
 from evals.harness import critic_replay
 from evals.harness.assembly import ruling_type
+from evals.harness.paths import REPO_ROOT
 from evals.harness.provenance import ProvenanceError
 from evals.harness.run_record import loaded
 from katra.frameworks import PACKAGES, schemas_for

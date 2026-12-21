@@ -50,6 +50,7 @@ from evals.harness.alignment import (
 )
 from evals.harness.matching import maximum_match
 from evals.harness.modes import ExtractionResult, ExtractionScore, score_extraction
+from evals.harness.paths import CORPUS_DIR, EVALS_ROOT
 from evals.harness.rates import ratio, shown_figure
 from evals.harness.reference import (
     ElementAlias,
@@ -61,8 +62,9 @@ from evals.harness.reference import (
     refuse_holdout,
 )
 from katra.analysis import crossings_by_flow
+from katra.model_size import NAME_MAX_CHARS
 from katra.parsing import Sha256Hex
-from katra.readings import NAME_MAX_CHARS, ElementType, ImageRead, TypedDfd, flatten
+from katra.readings import ElementType, ImageRead, TypedDfd, flatten
 from katra.system_model import (
     UNKNOWN,
     DataFlow,
@@ -79,9 +81,7 @@ from katra.system_model import (
 )
 from katra.validation import READING_ARROWS, TYPE_CLASSES, runs_either_way
 
-EVALS = Path(__file__).resolve().parents[1]
-CORPUS = EVALS / "corpus"
-READINGS = EVALS / "readings"
+READINGS = EVALS_ROOT / "readings"
 
 #: What an image of the set is: a diagram tool's export, a screenshot of one,
 #: a photo of a whiteboard, or a network diagram.
@@ -211,7 +211,7 @@ def load_reading(entry_dir: Path, corpus_dir: Path) -> ReadingCase:
 
 
 def load_readings(
-    readings_dir: Path = READINGS, corpus_dir: Path = CORPUS
+    readings_dir: Path = READINGS, corpus_dir: Path = CORPUS_DIR
 ) -> tuple[ReadingCase, ...]:
     """Every entry of the set, in the order of its folder names."""
     return tuple(

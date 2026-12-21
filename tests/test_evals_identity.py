@@ -27,7 +27,6 @@ from typing import ClassVar
 
 import pytest
 
-from evals import verify_corpus
 from evals.harness.calibration import (
     AGREEMENT_BAR,
     CalibrationError,
@@ -47,6 +46,7 @@ from evals.harness.identity import (
     endpoint_form,
     endpoint_subset,
 )
+from evals.harness.paths import CORPUS_DIR
 from evals.harness.reference import ReferenceThreat, load_corpus
 from evals.harness.verbs import UNSEPARATED, same_action
 
@@ -187,7 +187,7 @@ def _rules(flows_by_case):
 
 @pytest.fixture(scope="module")
 def corpus():
-    return load_corpus(verify_corpus.CORPUS_DIR)
+    return load_corpus(CORPUS_DIR)
 
 
 @pytest.fixture(scope="module")

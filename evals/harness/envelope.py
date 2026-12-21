@@ -42,6 +42,7 @@ from typing import Annotated
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, ValidationError
 
 from evals.harness import sitting as sittings
+from evals.harness.paths import REPO_ROOT
 from evals.harness.reference import (
     MAX_NAME,
     SUBMITTED_FOR_PATTERN,
@@ -339,7 +340,7 @@ def command_import(args: argparse.Namespace) -> int:
     Checked **before** :func:`apply`, because apply writes the submission
     file, and a refusal after it would leave a file to delete by hand.
     """
-    root = Path(args.root).resolve() if args.root else sittings.REPO_ROOT
+    root = Path(args.root).resolve() if args.root else REPO_ROOT
     submitted_for = args.submitted_for or args.submitted_by
     try:
         envelope = read(Path(args.envelope))

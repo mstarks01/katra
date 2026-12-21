@@ -16,7 +16,6 @@ from __future__ import annotations
 
 import pytest
 
-from evals import verify_corpus
 from evals.harness.exemplar_verbs import (
     collisions,
     corpus_undemonstrated,
@@ -25,6 +24,7 @@ from evals.harness.exemplar_verbs import (
     verb_keyed_frameworks,
 )
 from evals.harness.fingerprint import IDENTIFIER_OF
+from evals.harness.paths import CORPUS_DIR
 from evals.harness.reference import development_cases, load_corpus
 from katra.actions import family_of
 from katra.frameworks import PACKAGES, package_for
@@ -32,7 +32,7 @@ from katra.frameworks import PACKAGES, package_for
 
 @pytest.fixture(scope="module")
 def corpus():
-    return load_corpus(verify_corpus.CORPUS_DIR)
+    return load_corpus(CORPUS_DIR)
 
 
 @pytest.fixture(scope="module")

@@ -78,9 +78,8 @@ from evals.harness.node_call import (
     node_route,
     spent_line,
 )
-from evals.harness.provenance import REPO_ROOT
+from evals.harness.paths import CORPUS_DIR, REPO_ROOT
 from evals.harness.reference import (
-    DEFAULT_CORPUS,
     CorpusError,
     GoldenCase,
     load_case,
@@ -405,7 +404,7 @@ def prepare_today(
         STATE_VALID_MODEL: valid_model,
     }
     if arm == "signed":
-        facts = load_facts(REPO_ROOT / DEFAULT_CORPUS / case.id)
+        facts = load_facts(CORPUS_DIR / case.id)
         extra[STATE_ASSERTION_PROPOSAL] = signed_proposal(facts).model_dump(mode="json")
     ctx = SimpleNamespace(state=seed_state(case.sources, extra))
     domains = MarkdownLoader(REPO_ROOT / "domains")
@@ -648,7 +647,7 @@ def _one_request(
     """The one request the single-call flags name."""
     check_out(args.out)
     refuse_holdout(args.case)
-    case = load_case(REPO_ROOT / DEFAULT_CORPUS / args.case)
+    case = load_case(CORPUS_DIR / args.case)
     if args.system_model is not None:
         case = with_system_model(case, args.system_model)
         inputs[args.system_model] = {}
@@ -707,7 +706,7 @@ def _planned_requests(
     requests = []
     for index, call in enumerate(planned, start=1):
         refuse_holdout(call.case)
-        case = load_case(REPO_ROOT / DEFAULT_CORPUS / call.case)
+        case = load_case(CORPUS_DIR / call.case)
         key = (call.case, call.prepare_today)
         if key not in prepared:
             prepared[key] = prepare_today(case, args.framework, call.prepare_today)

@@ -14,6 +14,7 @@ Deterministic and free of provider calls, so it gates on every PR.
 
 from __future__ import annotations
 
+from evals.harness.paths import CORPUS_DIR
 from evals.harness.verbs import (
     ACTION_VERBS,
     EQUIVALENT,
@@ -42,13 +43,12 @@ def test_the_shipped_equivalence_is_free_on_both_error_axes():
     an empty table, through the pricing module's own readers, so a later
     group is held to the same bar.
     """
-    from evals import verify_corpus
     from evals.harness.calibration import load_pairs
     from evals.harness.reference import flows_by_case, load_corpus
     from evals.harness.verb_pricing import _labelled, _references
 
     assert EQUIVALENT == (frozenset({"forge", "inject", "plant"}),)
-    corpus = load_corpus(verify_corpus.CORPUS_DIR)
+    corpus = load_corpus(CORPUS_DIR)
     flows = flows_by_case(corpus)
     pairs = load_pairs()
     bare_splits, bare_merges = _labelled(pairs, flows, ())

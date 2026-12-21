@@ -15,6 +15,7 @@ from pathlib import Path
 import pytest
 
 from evals.harness import population
+from evals.harness.paths import CORPUS_DIR
 from evals.harness.run import COMMANDS
 from katra.assertions import (
     ABSENT,
@@ -226,7 +227,7 @@ class TestAPopulationIsFrozenBeforeReview:
         source.write_text(json.dumps(report(record(stated()))), encoding="utf-8")
         out = tmp_path / "population.json"
         args = argparse.Namespace(
-            reports=[source], assertions=[], corpus=population.CORPUS, out=out
+            reports=[source], assertions=[], corpus=CORPUS_DIR, out=out
         )
 
         assert population.command_freeze_population(args) == 0
@@ -334,7 +335,7 @@ class TestAnAssertionSweepIsFrozenToo:
     def test_every_case_of_a_sweep_is_frozen_with_its_rows(self, tmp_path) -> None:
         out = tmp_path / "population.json"
         args = argparse.Namespace(
-            reports=[], assertions=[self.SWEEP], corpus=population.CORPUS, out=out
+            reports=[], assertions=[self.SWEEP], corpus=CORPUS_DIR, out=out
         )
 
         assert population.command_freeze_population(args) == 0
@@ -354,7 +355,7 @@ class TestAnAssertionSweepIsFrozenToo:
             paths.append(path)
         out = tmp_path / "population.json"
         args = argparse.Namespace(
-            reports=paths, assertions=[], corpus=population.CORPUS, out=out
+            reports=paths, assertions=[], corpus=CORPUS_DIR, out=out
         )
 
         assert population.command_freeze_population(args) == 0

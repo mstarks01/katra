@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 
 from evals.harness.artifact import load_artifact
-from evals.harness.provenance import REPO_ROOT
+from evals.harness.paths import REPO_ROOT
 from evals.harness.roster import DEFAULT_ROSTER_PATH
 from evals.harness.roster import load as load_roster
 from katra.certification import load_manifest

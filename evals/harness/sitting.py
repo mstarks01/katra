@@ -82,9 +82,6 @@ from katra.errors import error_place
 from katra.markdown_loader import RESOLVE_ERRORS
 from katra.system_model import ModelIndex
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
-CORPUS_DIR = REPO_ROOT / "evals" / "corpus"
-
 #: Where the ``UNREVIEWED`` table lives. It says what each unread case leaves
 #: unchecked; the count itself is derived from the merged submissions by
 #: :func:`evals.review_submission.unreviewed_cases`.

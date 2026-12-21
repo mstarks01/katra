@@ -23,11 +23,15 @@ from urllib.parse import quote, urlencode
 from evals.harness import envelope as envelopes
 from evals.harness import sitting as sittings
 from evals.harness import submit as submit_spine
-from evals.harness.envelope import relative_path, serialize, submission_name
+from evals.harness.envelope import (
+    SUBMISSIONS_DIR,
+    relative_path,
+    serialize,
+    submission_name,
+)
+from evals.harness.paths import REPO_ROOT
 from evals.harness.reference import CorpusError
 
-REPO_ROOT = Path(__file__).resolve().parents[1]
-SUBMISSIONS_DIR = envelopes.SUBMISSIONS_DIR
 SUBMISSIONS_PREFIX = f"{SUBMISSIONS_DIR.as_posix()}/"
 
 

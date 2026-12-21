@@ -33,6 +33,7 @@ from evals.harness import envelope as envelopes
 from evals.harness import sitting as sittings
 from evals.harness import submit as submit_spine
 from evals.harness.envelope import VERSION
+from evals.harness.paths import CORPUS_DIR
 from evals.harness.reference import ANONYMOUS, CorpusError
 from tests.test_page_words import _copies
 from tests.test_sitting_app import CASE, build_tree
@@ -480,10 +481,9 @@ def test_the_page_stamps_the_time_it_was_built():
     """The stamp orders one reader's sittings of one case within a day."""
     import re
 
-    from evals import verify_corpus
     from webapp.offline_sitting import payload
 
-    built = payload(verify_corpus.CORPUS_DIR, "ada", "ada")
+    built = payload(CORPUS_DIR, "ada", "ada")
 
     assert re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{6}Z", built["generated"])
 

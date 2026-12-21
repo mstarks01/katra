@@ -54,7 +54,7 @@ from evals.harness.critic_replay import (
 )
 from evals.harness.modes import EvalRunError
 from evals.harness.node_call import NodeCall, node_call, node_route, spent_line
-from evals.harness.provenance import REPO_ROOT
+from evals.harness.paths import REPO_ROOT
 from evals.harness.reference import CorpusError, refuse_holdout
 from evals.harness.run_record import loaded, run_record_for
 from katra.claims import (

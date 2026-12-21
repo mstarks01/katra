@@ -25,7 +25,7 @@ from evals.harness.identity import CaseFlows, SubsetVerbIdentity
 from evals.harness.ledger import Ledger
 from evals.harness.modes import EvalRunError
 from evals.harness.node_call import NodeRoute
-from evals.harness.provenance import REPO_ROOT
+from evals.harness.paths import REPO_ROOT
 from evals.harness.reference import DEFAULT_CORPUS
 from evals.harness.run_record import loaded
 from evals.harness.scorer import score_case

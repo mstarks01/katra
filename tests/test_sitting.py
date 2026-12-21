@@ -22,6 +22,7 @@ from pydantic import ValidationError
 
 from evals import build_review_docs as docs
 from evals.harness import sitting as sittings
+from evals.harness.paths import CORPUS_DIR
 from evals.harness.reference import ANONYMOUS
 from evals.harness.sitting import Draft, Store
 from tests.test_sitting_app import CASE, build_tree, drafts_root
@@ -308,14 +309,14 @@ class TestUnsureIsAnAnswer:
 class TestASittingReadsEverySource:
     def test_a_second_source_is_pinned_beside_the_first(self):
         """A transcript the reader is shown is a file the record signs."""
-        case_dir = sittings.CORPUS_DIR / "16-library-lending-interview"
+        case_dir = CORPUS_DIR / "16-library-lending-interview"
         prepared = sittings.prepare(case_dir)
         assert prepared.shared_files == ["source.md", "transcript.md", "model.json"]
         assert set(prepared.shared_files) <= set(prepared.files)
 
     def test_the_reading_document_pins_the_files_the_app_pins(self):
         """Two readers of one rule, held to each other over every case."""
-        for case_dir in sorted(sittings.CORPUS_DIR.iterdir()):
+        for case_dir in sorted(CORPUS_DIR.iterdir()):
             meta = docs.load_meta(case_dir / "case.json")
             closing = docs.closing(case_dir.name, meta)
             pinned = re.findall(r'^\s+"([^"]+)": "[0-9a-f]{64}"', closing, re.MULTILINE)

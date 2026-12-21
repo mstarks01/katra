@@ -89,7 +89,7 @@ from evals.harness.baseline import holds_commit, is_ancestor, is_shallow
 from evals.harness.bundle import UnreadableReport, finished_file, read_report
 from evals.harness.history import current_commit
 from evals.harness.modes import REPORTING_MODES, EvalRunError
-from evals.harness.provenance import REPO_ROOT
+from evals.harness.paths import REPO_ROOT
 from evals.harness.reference import GoldenCase, development_cases, load_corpus
 from katra.claims import (
     AnalysisMarks,

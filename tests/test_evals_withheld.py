@@ -12,10 +12,9 @@ import json
 import pytest
 
 from evals.harness import modes, run
-from evals.harness.provenance import REPO_ROOT
+from evals.harness.paths import CORPUS_DIR, REPO_ROOT
 from evals.harness.reference import development_cases, load_corpus
 from evals.harness.withheld import AnswerFile, load_answer_file, withheld_case
-from evals.verify_corpus import CORPUS_DIR
 from katra.analysis import held_text
 from katra.system_model import control_text
 from tests.test_evals_modes import case  # noqa: F401  (fixture)

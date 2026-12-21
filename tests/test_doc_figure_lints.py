@@ -69,6 +69,7 @@ from evals.harness.calibration import (
     measure_merges,
 )
 from evals.harness.identity import MechanicalIdentity, SubsetVerbIdentity
+from evals.harness.paths import CORPUS_DIR
 from evals.harness.reference import development_cases, flows_by_case, load_corpus
 from evals.harness.replay import unsigned_rows
 from katra.assertions import EXTRACTED, REGISTRY
@@ -131,7 +132,7 @@ class Figure:
 
 def _calibration() -> Mapping[str, object]:
     """The admission-gate ratio, for both rules the guides tabulate."""
-    matcher = SubsetVerbIdentity(flows_by_case(load_corpus(verify_corpus.CORPUS_DIR)))
+    matcher = SubsetVerbIdentity(flows_by_case(load_corpus(CORPUS_DIR)))
     pairs = load_pairs()
     result = measure_agreement(matcher, pairs)
     floor = measure_agreement(MechanicalIdentity(), pairs)
@@ -154,7 +155,7 @@ def _error_directions() -> Mapping[str, object]:
     alone would be worse than one that updated none. The three denominators are
     three populations and are named apart for that reason.
     """
-    corpus = load_corpus(verify_corpus.CORPUS_DIR)
+    corpus = load_corpus(CORPUS_DIR)
     matcher = SubsetVerbIdentity(flows_by_case(corpus))
     pairs = [pair for pair in load_pairs() if pair.is_scored]
     result = measure_agreement(matcher, pairs)
@@ -207,7 +208,7 @@ def _direction() -> Mapping[str, object]:
     and that is *why* both readings of an absent one are dead. Split apart, a
     guide could update the price and leave the coverage saying otherwise.
     """
-    corpus = load_corpus(verify_corpus.CORPUS_DIR)
+    corpus = load_corpus(CORPUS_DIR)
     flows = flows_by_case(corpus)
     result = measure_direction(corpus, load_pairs(), flows, SubsetVerbIdentity(flows))
     return {
@@ -231,7 +232,7 @@ def _stride_reference_claims() -> Mapping[str, object]:
     below. A corpus addition moves the number, and a docstring nobody claims
     goes on stating whatever it was written with.
     """
-    corpus = load_corpus(verify_corpus.CORPUS_DIR)
+    corpus = load_corpus(CORPUS_DIR)
     return {"value": sum(len(case.references.get("stride", ())) for case in corpus)}
 
 
@@ -246,7 +247,7 @@ def _exemplar_verbs() -> Mapping[str, object]:
 
     from evals.harness.exemplar_verbs import corpus_undemonstrated, lane_verbs
 
-    corpus = load_corpus(verify_corpus.CORPUS_DIR)
+    corpus = load_corpus(CORPUS_DIR)
     rows = corpus_undemonstrated(corpus)
     near = [row for row in rows if row.siblings]
     alone = [row for row in rows if not row.siblings]
@@ -327,7 +328,7 @@ def _corpus() -> Mapping[str, object]:
 
 def _collisions() -> Mapping[str, object]:
     """Each package's collision count, and the pairs ASVS's chapter removes first."""
-    corpus = load_corpus(verify_corpus.CORPUS_DIR)
+    corpus = load_corpus(CORPUS_DIR)
     flows = flows_by_case(corpus)
     stride = measure_merges(corpus, "stride", flows)
     asvs = measure_merges(corpus, "asvs", flows)
@@ -357,7 +358,7 @@ def _unprojected() -> Mapping[str, object]:
 
 def _signed_facts() -> Mapping[str, object]:
     """How many cases carry a facts file with every row signed."""
-    corpus_dir = verify_corpus.CORPUS_DIR
+    corpus_dir = CORPUS_DIR
     count = sum(
         unsigned_rows(corpus_dir, case) == 0 for case in load_corpus(corpus_dir)
     )

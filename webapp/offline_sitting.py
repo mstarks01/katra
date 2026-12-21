@@ -61,6 +61,7 @@ from evals.harness import sitting as sittings
 from evals.harness import submit as submit_spine
 from evals.harness.entry_refusal import ENTRY_ERRORS, refuse_entry
 from evals.harness.envelope import VERSION, stamp
+from evals.harness.paths import CORPUS_DIR, REPO_ROOT
 from evals.harness.reference import (
     ANONYMOUS,
     is_submitted_for,
@@ -68,8 +69,6 @@ from evals.harness.reference import (
 from katra.file_writes import replace_file
 from webapp.page import WORKSPACE_STYLE, client_scripts, script_json
 from webapp.sitting import REVIEW_LABELS
-
-REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
 def payload(corpus_dir: Path, submitted_by: str, submitted_for: str) -> dict:
@@ -232,7 +231,7 @@ def main(argv: list[str] | None = None) -> int:
     # catches the same error: a corpus that does not parse is the operator's
     # to fix, and it names the case rather than a pydantic frame.
     try:
-        page = build(sittings.CORPUS_DIR, submitted_by, submitted_for)
+        page = build(CORPUS_DIR, submitted_by, submitted_for)
     except ENTRY_ERRORS as exc:
         return refuse_entry(exc)
 

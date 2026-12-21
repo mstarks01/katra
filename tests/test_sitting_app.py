@@ -28,6 +28,7 @@ from evals import review_submission as review_submissions
 from evals import verify_corpus
 from evals.harness import envelope as envelopes
 from evals.harness import sitting as sittings
+from evals.harness.paths import REPO_ROOT
 from evals.harness.reference import CorpusError, load_case
 from katra.actions import ACTION_VERBS, family_of
 from katra.frameworks import framework_display_name
@@ -330,7 +331,7 @@ def rendered_document(session, case=CASE):
         held.notes,
         session.submitted_by,
         session.submitted_for,
-        sittings.REPO_ROOT.name,
+        REPO_ROOT.name,
     )
 
 

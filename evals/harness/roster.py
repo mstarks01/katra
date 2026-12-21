@@ -28,9 +28,9 @@ from pathlib import Path
 from typing import Literal, cast, get_args
 
 from evals.harness import ledger
+from evals.harness.paths import EVALS_ROOT
 from katra.parsing import is_version, strings
 
-EVALS_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_ROSTER_PATH = EVALS_ROOT / "review" / "voters.toml"
 
 #: The file's contract version. A shape change bumps it, and an old file fails

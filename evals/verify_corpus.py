@@ -47,6 +47,7 @@ sys.path.insert(0, str(_REPO_ROOT))
 
 from evals.harness.calibration import SCORED_LABELS, Label, LabelAnnotation
 from evals.harness.leakage import answer_leaks
+from evals.harness.paths import CORPUS_DIR, EVALS_ROOT
 from evals.harness.reference import (
     MUST_FIND,
     AsvsDisposition,
@@ -97,8 +98,7 @@ from katra.validation import parse_and_validate
 
 SOURCE_KINDS: frozenset[SourceKind] = frozenset(get_args(SourceKind))
 
-CORPUS_DIR = Path(__file__).resolve().parent / "corpus"
-CALIBRATION_PATH = Path(__file__).resolve().parent / "calibration_labels" / "pairs.json"
+CALIBRATION_PATH = EVALS_ROOT / "calibration_labels" / "pairs.json"
 
 # A reference set must be exhaustively enumerable by a person, which is only
 # true of small systems.

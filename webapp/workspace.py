@@ -492,8 +492,7 @@ def _selection_of(record: Envelope) -> list[FrameworkSelection]:
     return []
 
 
-REPO_ROOT = Path(__file__).resolve().parents[1]
-SAMPLE = REPO_ROOT / "examples" / "orders.md"
+SAMPLE = Path(__file__).resolve().parents[1] / "examples" / "orders.md"
 
 
 #: The form page calls ``/example``, ``/analyze``, ``/answer/{run}``,

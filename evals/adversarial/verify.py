@@ -33,7 +33,7 @@ from evals.adversarial.model import (
     load_corpus,
 )
 from evals.critic_review.loading import load_fixtures
-from evals.harness.provenance import REPO_ROOT
+from evals.harness.paths import REPO_ROOT
 from evals.harness.reference import DEFAULT_CORPUS, diagnosable, load_case
 from katra.frameworks import PACKAGES
 from katra.sources import Source, fence_for, render_sources

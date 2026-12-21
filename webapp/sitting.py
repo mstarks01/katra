@@ -23,19 +23,17 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from evals import review_submission as review_submissions
 from evals.harness import envelope as envelopes
+from evals.harness import sitting as sittings
 from evals.harness import submit as submit_spine
 from evals.harness.entry_refusal import ENTRY_ERRORS, refuse_entry
+from evals.harness.paths import REPO_ROOT
 from evals.harness.reference import (
     ANONYMOUS,
     is_submitted_for,
 )
 from webapp import sitting_base as base
 from webapp.page import client_scripts
-
-sittings = base.sittings
-REPO_ROOT = base.REPO_ROOT
-HOST = base.HOST
-PORT = base.PORT
+from webapp.sitting_base import HOST, PORT, Session, build_session
 
 LOCAL_SUBMITTER = "local-review"
 
@@ -71,10 +69,6 @@ class ContributionChoice(BaseModel):
     model_config = ConfigDict(extra="forbid")
     reviewer: ReviewerMode = "anonymous"
     author: str | None = Field(default=None, max_length=AUTHOR_MAX_CHARS)
-
-
-build_session = base.build_session
-Session = base.Session
 
 
 class ReviewState(NamedTuple):

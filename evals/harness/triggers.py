@@ -52,7 +52,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
-from evals.harness.provenance import REPO_ROOT
+from evals.harness.paths import REPO_ROOT
 from evals.harness.rates import ratio, rounded_figure
 from evals.harness.reference import MUST_FIND, GoldenCase, ReferenceClaim
 from katra.candidates import CandidateSet, generate_candidates

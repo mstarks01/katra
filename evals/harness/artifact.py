@@ -33,12 +33,8 @@ from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 
 from evals.harness.instruments import INSTRUMENTS, Sweep, artifact_blocks
 from evals.harness.modes import SweepMode
-from evals.harness.provenance import (
-    REPO_ROOT,
-    ProvenanceError,
-    RunProvenance,
-    checkout_state,
-)
+from evals.harness.paths import CORPUS_DIR
+from evals.harness.provenance import ProvenanceError, RunProvenance, checkout_state
 from evals.harness.reference import GoldenCase
 from katra.certification import CertifyResult
 from katra.execution import seed_state
@@ -47,8 +43,6 @@ from katra.identity import IDENTITY_VERSION
 from katra.parsing import is_version
 from katra.sources import text_digest
 from katra.system_model import FLOW_ID_VERSION
-
-CORPUS_DIR = REPO_ROOT / "evals" / "corpus"
 
 # The eval artifact's schema version. The loader reads this version only, and
 # it refuses every other version by name rather than half-understanding it.

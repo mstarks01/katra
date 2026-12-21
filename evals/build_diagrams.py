@@ -26,18 +26,17 @@ from __future__ import annotations
 from pathlib import Path
 
 from evals.harness.entry_refusal import ENTRY_ERRORS, refuse_entry
+from evals.harness.paths import CORPUS_DIR, EVALS_ROOT
 from evals.harness.reference import (
     development_cases,
     load_corpus,
 )
 from katra.mermaid import model_mermaid
 
-EVALS = Path(__file__).resolve().parent
-CORPUS = EVALS / "corpus"
-DIAGRAMS = EVALS / "diagrams"
+DIAGRAMS = EVALS_ROOT / "diagrams"
 
 
-def diagrams(corpus_dir: Path = CORPUS) -> dict[str, str]:
+def diagrams(corpus_dir: Path = CORPUS_DIR) -> dict[str, str]:
     """The Mermaid text of each case a diagnosis may read, by case ID."""
     return {
         case.meta.id: model_mermaid(case.model)

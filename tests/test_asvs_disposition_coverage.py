@@ -25,7 +25,7 @@ from __future__ import annotations
 
 from typing import get_args
 
-from evals import verify_corpus
+from evals.harness.paths import CORPUS_DIR
 from evals.harness.reference import (
     DISPOSITION_FOR_EVIDENCE,
     AsvsDisposition,
@@ -57,7 +57,7 @@ RECORDS_PER_CASE: dict[str, int] = {
 def _corpus() -> dict[str, tuple[ReferenceRequirement, ...]]:
     return {
         case.id: records
-        for case in load_corpus(verify_corpus.CORPUS_DIR)
+        for case in load_corpus(CORPUS_DIR)
         if (records := case.requirement_records("asvs"))
     }
 

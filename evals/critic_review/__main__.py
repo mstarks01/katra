@@ -28,7 +28,6 @@ from pathlib import Path
 
 from evals.critic_review.loading import (
     CASES,
-    REPO_ROOT,
     corpus_model,
     corpus_sources,
     load_fixtures,
@@ -39,6 +38,7 @@ from evals.harness.artifact import ProvenanceError, corpus_digest
 from evals.harness.bundle import check_out
 from evals.harness.modes import EvalRunError
 from evals.harness.node_call import node_call
+from evals.harness.paths import REPO_ROOT
 from evals.harness.run_record import loaded, run_record_for
 from katra.deployment import Deployment
 from katra.errors import ConfigError, config_refusal

@@ -87,6 +87,7 @@ from evals.harness.artifact import (
 from evals.harness.bundle import FINISHED_KINDS, finished_file, reports_dir
 from evals.harness.history import current_commit
 from evals.harness.modes import EvalRunError
+from evals.harness.paths import EVALS_ROOT
 from evals.harness.prices import (
     UnitPrices,
     location_priced,
@@ -95,7 +96,6 @@ from evals.harness.prices import (
 )
 from katra.report import TokenUsage
 
-EVALS_ROOT = Path(__file__).resolve().parents[1]
 BASELINES_DIR = EVALS_ROOT / "baselines"
 
 #: One Baseline holds at most this many sweeps (#321). A contributor may

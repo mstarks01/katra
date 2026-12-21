@@ -15,7 +15,7 @@ Deterministic over the corpus and free of provider calls, so it gates on every P
 
 from __future__ import annotations
 
-from evals import verify_corpus
+from evals.harness.paths import CORPUS_DIR
 from evals.harness.reference import ReferenceThreat, load_corpus
 from evals.harness.verbs import ACTION_VERBS, unknown_verbs
 
@@ -61,7 +61,7 @@ def test_every_reference_claim_carries_a_verb():
     A case with an unassigned claim is named, with the claim, because "12 of 13"
     tells nobody which sentence to go and read.
     """
-    corpus = load_corpus(verify_corpus.CORPUS_DIR)
+    corpus = load_corpus(CORPUS_DIR)
     missing = [
         f"{case.meta.id}: {claim.claim}"
         for case in corpus
@@ -76,7 +76,7 @@ def test_every_reference_claim_carries_a_verb():
 
 def test_the_claim_counts_are_what_is_recorded():
     """A new case must add itself here, so it cannot arrive uncounted."""
-    corpus = load_corpus(verify_corpus.CORPUS_DIR)
+    corpus = load_corpus(CORPUS_DIR)
     measured = {case.meta.id: len(_stride_claims(case)) for case in corpus}
     assert measured == CLAIMS_PER_CASE, (
         f"the corpus now holds {measured}. Update CLAIMS_PER_CASE, and check"
@@ -87,7 +87,7 @@ def test_the_claim_counts_are_what_is_recorded():
 
 def test_every_assigned_verb_is_in_the_vocabulary():
     """A verb outside the set matches nothing, so it fails where it is written."""
-    corpus = load_corpus(verify_corpus.CORPUS_DIR)
+    corpus = load_corpus(CORPUS_DIR)
     for case in corpus:
         bad = unknown_verbs(
             claim.verb for claim in _stride_claims(case) if claim.verb is not None
@@ -111,7 +111,7 @@ def test_every_verb_is_used_or_exempted_with_a_reason():
     earns no place in the corpus's claims is one to justify or to remove, and this is
     where that gets noticed rather than in a review two years from now.
     """
-    corpus = load_corpus(verify_corpus.CORPUS_DIR)
+    corpus = load_corpus(CORPUS_DIR)
     used = {
         claim.verb for case in corpus for claim in _stride_claims(case) if claim.verb
     }

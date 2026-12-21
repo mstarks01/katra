@@ -34,6 +34,7 @@ import shutil
 from pathlib import Path
 
 from evals.harness.entry_refusal import ENTRY_ERRORS, refuse_entry
+from evals.harness.paths import CORPUS_DIR, EVALS_ROOT
 from evals.harness.reading_set import (
     ANSWER_FILE,
     ENTRY_FILE,
@@ -52,8 +53,6 @@ from katra.element_hues import element_hues
 from katra.system_model import ELEMENT_TYPE_NOUNS
 from webapp.page import WORKSPACE_STYLE, client_scripts
 
-EVALS = Path(__file__).resolve().parent
-CORPUS = EVALS / "corpus"
 #: The suffix of the folder of each case's export.
 EXPORT = "-export"
 #: The viewport of the page: wide enough for the widest case's drawing.
@@ -61,7 +60,7 @@ VIEWPORT = {"width": 2400, "height": 1600}
 
 #: The report page's first style block, with the workspace style where the
 #: page puts it.
-_REPORT = (EVALS.parent / "webapp/report_view.html").read_text(encoding="utf-8")
+_REPORT = (EVALS_ROOT.parent / "webapp/report_view.html").read_text(encoding="utf-8")
 _STYLE = _REPORT[
     _REPORT.index(">", _REPORT.index("<style")) + 1 : _REPORT.index("</style>")
 ].replace("<!--workspace_style-->", WORKSPACE_STYLE)
@@ -149,7 +148,7 @@ def main() -> int:
     from playwright.sync_api import sync_playwright
 
     try:
-        cases = development_cases(load_corpus(CORPUS))
+        cases = development_cases(load_corpus(CORPUS_DIR))
     except ENTRY_ERRORS as exc:
         return refuse_entry(exc)
     READINGS.mkdir(exist_ok=True)
@@ -166,7 +165,7 @@ def main() -> int:
                 entry = ReadingEntry(
                     kind="export",
                     case=case.id,
-                    drawn_sha256=read_digest(CORPUS / case.id / ANSWER_FILE),
+                    drawn_sha256=read_digest(CORPUS_DIR / case.id / ANSWER_FILE),
                 )
                 (folder / ENTRY_FILE).write_text(
                     json.dumps(entry.model_dump(), indent=2) + "\n", encoding="utf-8"

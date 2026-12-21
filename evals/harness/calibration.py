@@ -95,6 +95,7 @@ from evals.harness.identity import (
     endpoint_subset,
     flow_directions,
 )
+from evals.harness.paths import EVALS_ROOT
 from evals.harness.rates import ratio, rounded_figure
 from evals.harness.reference import GoldenCase
 from evals.harness.verbs import UNSEPARATED, same_action
@@ -103,7 +104,6 @@ from katra.frameworks.stride.record import STRIDE_CATEGORIES, StrideCategory
 from katra.parsing import strings
 from katra.sources import text_digest
 
-EVALS_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_PAIRS_PATH = EVALS_ROOT / "calibration_labels" / "pairs.json"
 
 AGREEMENT_BAR = 0.90

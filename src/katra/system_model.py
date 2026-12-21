@@ -47,6 +47,11 @@ from katra.capabilities import (
     Presence,
     StatedPresence,
 )
+from katra.model_size import (
+    ATTRIBUTE_VALUE_MAX_CHARS,
+    DATA_DESCRIPTION_MAX_CHARS,
+    NAME_MAX_CHARS,
+)
 from katra.parsing import leading_word, member
 from katra.references import canonical
 from katra.sources import MAX_LABEL_CHARS, check_answer_quotes
@@ -470,17 +475,11 @@ DataClassification = Literal["public", "internal", "confidential", "unknown"]
 #: support span or a capability row holds.
 EXCERPT_MAX_CHARS = 1000
 
-#: The longest name of an element or a stub.
-NAME_MAX_CHARS = 200
-
 #: The longest ``description`` or ``notes`` of an element.
 DESCRIPTION_MAX_CHARS = 2000
 
 #: The longest ``assumption`` or ``basis`` of an assumption.
 ASSUMPTION_MAX_CHARS = 1000
-
-#: The longest ``data_description`` of a data flow.
-DATA_DESCRIPTION_MAX_CHARS = 1000
 
 #: The longest value a control attribute holds. The element field, each
 #: record that keeps the field's raw text
@@ -488,10 +487,6 @@ DATA_DESCRIPTION_MAX_CHARS = 1000
 #: :class:`~katra.basis.StatedControl`), and each assertion value
 #: and scope qualifier that projects into the field, read this one bound.
 CONTROL_VALUE_MAX_CHARS = 200
-
-#: The longest ``technology`` or ``protocol`` value. The element fields and
-#: :class:`~katra.basis.UnbasedAttribute` read this one bound.
-ATTRIBUTE_VALUE_MAX_CHARS = 200
 
 #: What a model states about a control: the mechanism (``stated``), that the
 #: control is not there (``absent``), or nothing (``unknown``).

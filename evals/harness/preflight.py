@@ -32,7 +32,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
-from evals.harness.provenance import REPO_ROOT
+from evals.harness.paths import REPO_ROOT
 from evals.harness.reference import load_case
 from evals.harness.sitting import current_marks, mark_targets, prepare
 from evals.review_submission import ReviewSubmissionError, iter_submissions

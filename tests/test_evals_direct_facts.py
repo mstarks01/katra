@@ -15,7 +15,7 @@ from google.adk.models.base_llm import BaseLlm
 
 from evals.harness import modes, replay, run
 from evals.harness.audit import CONDITION_STAGES
-from evals.harness.provenance import REPO_ROOT
+from evals.harness.paths import REPO_ROOT
 from evals.reference_facts import load_facts, signed_proposal
 from katra.assertions import assertion_id
 from katra.deployment import Deployment

@@ -57,6 +57,7 @@ from pydantic import (
     model_validator,
 )
 
+from evals.harness.paths import REPO_ROOT
 from katra.certification import CertificationError
 from katra.charges import UPSTREAM_MAX_CHARS
 from katra.identity import IDENTITY_VERSION, execution_fingerprint
@@ -64,13 +65,6 @@ from katra.model_tiers import TIER_NAMES, Binding, tier_named
 from katra.parsing import Sha256Hex
 from katra.report import NodeRun
 from katra.sampling import SamplingConfig, TierSampling, sampling_by_binding
-
-#: The checkout this harness is part of. Every reader of the tree's identity
-#: asks about this directory, so the commit an artifact stops on and the tree
-#: its provenance records name one checkout wherever the sweep was launched
-#: from. The process working directory is not that fact: a sweep run from
-#: another clone would have recorded that clone's HEAD.
-REPO_ROOT = Path(__file__).resolve().parents[2]
 
 # How an unset param reads in the operator-facing display. A param this
 # deployment leaves unset is not the same claim as one pinned to zero, and the

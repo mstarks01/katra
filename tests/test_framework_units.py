@@ -14,8 +14,8 @@ from dataclasses import fields, replace
 
 import pytest
 
-from evals.harness.artifact import CORPUS_DIR
 from evals.harness.bundle import read_report
+from evals.harness.paths import CORPUS_DIR
 from evals.harness.reference import load_corpus
 from katra.claims import Claim
 from katra.frameworks import (

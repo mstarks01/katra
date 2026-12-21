@@ -36,7 +36,6 @@ from google.genai import types
 
 from evals.harness import consent
 from evals.harness.artifact import (
-    CORPUS_DIR,
     EvalArtifact,
     ProvenanceError,
     load_artifact,
@@ -54,7 +53,7 @@ from evals.harness.critic_yield import (
 from evals.harness.lane_replay import material_at
 from evals.harness.modes import EvalRunError
 from evals.harness.node_call import NodeCall, node_call, node_route, spent_line
-from evals.harness.provenance import REPO_ROOT
+from evals.harness.paths import CORPUS_DIR, REPO_ROOT
 from evals.harness.reference import CorpusError, load_case, refuse_holdout
 from evals.harness.run_record import loaded, run_record_for
 from katra.assertions import AssertionRecord, catalog_of

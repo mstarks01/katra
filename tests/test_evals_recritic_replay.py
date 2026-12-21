@@ -18,7 +18,7 @@ import pytest
 from evals.harness import critic_replay, modes, recritic_replay
 from evals.harness.bundle import write_failures, write_reports
 from evals.harness.modes import EvalRunError
-from evals.harness.provenance import REPO_ROOT
+from evals.harness.paths import REPO_ROOT
 from evals.harness.run_record import loaded
 from katra.claims import (
     ARCHIVED_UNRECONCILED_KINDS,

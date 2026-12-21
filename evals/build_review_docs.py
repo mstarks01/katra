@@ -36,14 +36,12 @@ import json
 from collections.abc import Callable
 from pathlib import Path
 
+from evals.harness.paths import CORPUS_DIR
 from evals.harness.reference import read_digest
 from katra.claims import FrameworkName
 from katra.frameworks import PACKAGES
 from katra.frameworks.asvs.catalog import ASVS_VERSION, requirement_text
 from katra.system_model import control_text, read_control
-
-EVALS = Path(__file__).resolve().parent
-CORPUS = EVALS / "corpus"
 
 #: Case 01's sitting document is hand-written and is the template of this
 #: generator; regenerating it would overwrite that record.
@@ -440,7 +438,7 @@ def part_markdown(rendered: dict, part: int) -> str:
 
 
 def closing(case_id: str, meta: dict) -> str:
-    case_dir = CORPUS / case_id
+    case_dir = CORPUS_DIR / case_id
     read = ["source.md"]
     read += [source["file"] for source in meta["sources"] if source["file"] not in read]
     read.append("model.json")
@@ -637,7 +635,7 @@ def build_doc(case_dir: Path) -> str:
     return "\n".join(lines)
 
 
-def documents(corpus: Path = CORPUS) -> list[Path]:
+def documents(corpus: Path = CORPUS_DIR) -> list[Path]:
     """Every case this generator writes a document for.
 
     Split out of :func:`main` so the check that pins those documents reads the

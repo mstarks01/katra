@@ -36,7 +36,7 @@ from katra.errors import refusal_text
 from katra.image_reading import Decoder, ImageReaderMissing
 from katra.images import IMAGE_EXTENSIONS, MAX_IMAGE_BYTES, TOO_LARGE_FILE
 from katra.jobs import WorkStore
-from katra.model_size import MAX_ELEMENTS
+from katra.model_size import DATA_DESCRIPTION_MAX_CHARS, MAX_ELEMENTS, NAME_MAX_CHARS
 from katra.owner_files import (
     FORMAT_LABELS,
     IMAGE_FORMAT,
@@ -56,8 +56,6 @@ from katra.reading_lifecycle import (
     starts,
 )
 from katra.readings import (
-    DATA_MAX_CHARS,
-    NAME_MAX_CHARS,
     DirectImage,
     NotConfirmable,
     ReadingRefusal,
@@ -200,7 +198,7 @@ _READING_PAGE = (Path(__file__).parent / "file_reading.html").read_text(
 READING_LIMITS = {
     "items": MAX_ELEMENTS,
     "name": NAME_MAX_CHARS,
-    "data": DATA_MAX_CHARS,
+    "data": DATA_DESCRIPTION_MAX_CHARS,
 }
 
 
