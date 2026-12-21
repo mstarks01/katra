@@ -135,6 +135,19 @@ def test_a_text_field_of_another_type_is_refused(overrides):
         _one(outcome="refuted", **overrides)
 
 
+class TestAnArtifactOutlivesTheSession:
+    """A new row cites only artifacts that a reboot keeps."""
+
+    def test_an_artifact_under_tmp_is_refused(self):
+        row = _one(artifacts=["evals/experiments/A/kept.json", "/tmp/A/lost.json"])
+        with pytest.raises(audit.ExperimentError, match="/tmp/A/lost.json"):
+            audit.admit(row, [], [_grant()], (), audit.holdout_cases(), frozenset())
+
+    def test_an_artifact_in_the_audit_folder_is_admitted(self):
+        row = _one(artifacts=["evals/experiments/A/kept.json"])
+        audit.admit(row, [], [_grant()], (), audit.holdout_cases(), frozenset())
+
+
 class TestARerunSaysWhy:
     """Criterion 2: an audit reuses evidence and explains any rerun."""
 

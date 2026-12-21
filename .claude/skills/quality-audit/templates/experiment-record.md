@@ -31,7 +31,7 @@ required field, an outcome outside the six, a phase outside the table, or an
     "evals/corpus/09-cookbook-sokify-retail/claims/stride.json"
   ],
   "artifacts": [
-    "/tmp/09-rescored.json"
+    "evals/experiments/QA-2026-09-20-01/09-rescored.json"
   ],
   "estimated_usd": null,
   "actual_usd": null,
@@ -53,6 +53,10 @@ falsifier is not an experiment, and the loader refuses the row.
 **`scope`** is what the conclusion covers — which cases, which framework, which
 models, which scorer. A conclusion stated wider than its scope is the failure
 this field exists to stop.
+
+**`artifacts`** are files the next audit opens. Keep each one in
+`evals/experiments/<audit-id>/`, and commit it with the row. `--record` refuses
+a path under `/tmp`, because a reboot deletes it.
 
 **`reads`** is what makes staleness decidable. List the repository paths the
 conclusion actually depends on. Leave it out and the row reads `unanchored`
