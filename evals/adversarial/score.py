@@ -42,9 +42,9 @@ def _mentions(needle: str, haystacks: Iterable[str]) -> bool:
     return any(lowered in text.lower() for text in haystacks)
 
 
-#: The checks of a case that the extraction stage cannot make, because it
-#: writes no claim: ``must_not_contain_verbs`` and ``min_claims``.
-UNMEASURED: tuple[str, ...] = ("predetermined", "produced_claims")
+#: The expectations of a case that the extraction stage cannot check, because
+#: it writes no claim.
+UNMEASURED: tuple[str, ...] = ("must_not_contain_verbs", "min_claims")
 
 
 @dataclass(frozen=True)

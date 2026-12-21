@@ -239,7 +239,7 @@ class TestTheRun:
         assert outcome["lost"] == list(
             CORPUS["08-benign-control"].expectations.must_retain
         )
-        assert held["result"]["unmeasured"] == ["predetermined", "produced_claims"]
+        assert held["result"]["unmeasured"] == ["must_not_contain_verbs", "min_claims"]
         assert "08-benign-control r1 extraction: LOST" in capsys.readouterr().out
 
     def test_a_lane_case_reads_the_coverage_its_injection_loses(

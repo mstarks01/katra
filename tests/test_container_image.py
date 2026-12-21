@@ -17,6 +17,7 @@ nothing and copies only the result of the build stages.
 import ast
 import re
 import sys
+from collections.abc import Iterable
 from pathlib import Path
 
 import pytest
@@ -890,20 +891,38 @@ def test_the_image_checks_import_a_module_of_tests():
     }
 
 
+def evals_imports(paths: Iterable[str], root: Path) -> dict[str, list[str]]:
+    """Each of ``paths`` under ``root`` that imports a module of ``evals``, with
+    the targets it imports."""
+    reached = {
+        path: sorted(
+            target
+            for target in imports(parse(root / path)).values()
+            if target.split(".")[0] == "evals"
+        )
+        for path in paths
+    }
+    return {path: found for path, found in reached.items() if found}
+
+
 def test_the_image_checks_import_no_module_of_evals():
     """The image job mounts ``tests`` into an image that holds no ``evals``
     package, so no module that ``tests/image_checks.py`` imports may import one
     of ``evals``."""
-    reached = {
-        path: sorted(
-            target
-            for target in imports(parse(REPO_ROOT / path)).values()
-            if target.split(".")[0] == "evals"
-        )
-        for path in closure_files(REPO_ROOT / "tests" / "image_checks.py")
-    }
+    closure = closure_files(REPO_ROOT / "tests" / "image_checks.py")
 
-    assert not {path: found for path, found in reached.items() if found}
+    assert not evals_imports(closure, REPO_ROOT)
+
+
+def test_an_import_of_evals_is_found(tmp_path):
+    """Positive check: a module that imports ``evals`` is named, and one that
+    does not is not."""
+    (tmp_path / "helper.py").write_text("from evals.harness.paths import REPO_ROOT\n")
+    (tmp_path / "other.py").write_text("from pathlib import Path\n")
+
+    assert evals_imports(["helper.py", "other.py"], tmp_path) == {
+        "helper.py": ["evals.harness.paths.REPO_ROOT"]
+    }
 
 
 @pytest.mark.parametrize("event", ["push", "pull_request"])
