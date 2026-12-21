@@ -68,9 +68,10 @@ valid model goes on to the next node.
   boundary). It writes that model in one of two **transports**, selected by the
   deployment — see [The extraction transport](#the-extraction-transport). On
   the `full` transport, code models each diagram that Mermaid's parser read
-  (ADR 0173), and code cuts a text above 2,048 bytes into **Sections**: one
-  call reads each section, code merges the models by element ID, and one join
-  call makes the decisions that code cannot make (ADR 0174).
+  (ADR 0173), and code cuts the text Sources into **Sections** where they
+  hold more than 2,048 bytes together: one call reads each section, code
+  merges the models by element ID, and one join call makes the decisions that
+  code cannot make (ADR 0174).
 - **validate** is a mechanical gate. On the compact transport it expands the
   wire form into the same canonical model first, and an emission that is not a
   compact model at all is rejected rather than repaired. Failures route to **repair** (one bounded

@@ -299,7 +299,8 @@ class SectionLimit(InputTooLarge):
 
 def check_text_bytes(sources: Sequence[Source]) -> None:
     """The cheap half of check 7, before the split: raise
-    :class:`SectionLimit` where the text of the job holds more than
+    :class:`SectionLimit` where the description and transcript Sources of the
+    job hold more than
     :data:`~katra.sections.MAX_TEXT_BYTES`, which no :data:`MAX_EXTRACT_SECTIONS`
     sections hold."""
     held = text_bytes(sources)

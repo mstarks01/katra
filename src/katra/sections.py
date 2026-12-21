@@ -6,9 +6,12 @@ states. So code cuts the text of a large job into sections, ``extract`` reads
 each section in its own call, and code merges the answers
 (:mod:`katra.merge`). Code decides each cut, from the structure of the text.
 
-**One call where it fits.** Where the text Sources of a job hold at most
-:data:`SECTION_BYTES` together, and no diagram goes to the code path of
-ADR 0173, ``extract`` makes one call.
+**One call where it fits.** The text Sources of a job are each Source
+except the answers Source and the diagrams that go to the code path of
+ADR 0173, so a refused diagram and a confirmed image reading are text
+Sources. Where the text Sources hold at most :data:`SECTION_BYTES` together,
+and no diagram goes to the code path of ADR 0173, ``extract`` makes one call
+(:func:`extract_plan`).
 
 **Else each text Source is cut**, and a section never spans two Sources, so
 each section carries the label of its Source. A section holds at most
@@ -39,7 +42,9 @@ answers Source goes to no call, because code reads it.
 
 A job with more than :data:`MAX_EXTRACT_SECTIONS` sections is refused before
 any model runs (:class:`~katra.prompt_bounds.SectionLimit`), and a job whose
-text holds more than :data:`MAX_TEXT_BYTES` is refused before the split.
+description and transcript Sources hold more than :data:`MAX_TEXT_BYTES`
+together is refused before the split (:func:`text_bytes`), because the split
+cuts only those Sources.
 """
 
 from __future__ import annotations
@@ -117,7 +122,8 @@ SECTION_BYTES = 2048
 #: for each section.
 MAX_EXTRACT_SECTIONS = 60
 
-#: The most bytes of the text Sources of one job on the path of sections:
+#: The most bytes of the description and transcript Sources of one job on
+#: the path of sections:
 #: as many as :data:`MAX_EXTRACT_SECTIONS` full sections hold. A cheap check
 #: refuses a larger job before the split.
 MAX_TEXT_BYTES = MAX_EXTRACT_SECTIONS * SECTION_BYTES
