@@ -28,6 +28,7 @@ from evals import review_submission as review_submissions
 from evals import verify_corpus
 from evals.harness import envelope as envelopes
 from evals.harness import sitting as sittings
+from evals.harness.paths import REPO_ROOT
 from evals.harness.reference import CorpusError, load_case
 from katra.actions import ACTION_VERBS, family_of
 from katra.frameworks import framework_display_name
@@ -330,7 +331,7 @@ def rendered_document(session, case=CASE):
         held.notes,
         session.submitted_by,
         session.submitted_for,
-        sittings.REPO_ROOT.name,
+        REPO_ROOT.name,
     )
 
 
@@ -1947,8 +1948,8 @@ class TestTheDraftStore:
         """The whole reason the root is a field: a test points it at a
         temporary directory, and no test writes into a real home directory."""
         named = tmp_path / "elsewhere"
-        assert build_session(tree, "ada", drafts=named).drafts == named
-        assert build_session(tree, "ada").drafts == sittings.draft_root()
+        assert build_session(tree, "ada", None, None, drafts=named).drafts == named
+        assert build_session(tree, "ada", None, None).drafts == sittings.draft_root()
 
 
 class TestThePinnedRailFooter:

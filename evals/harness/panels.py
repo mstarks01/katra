@@ -31,7 +31,7 @@ from typing import Any, Literal, get_args
 
 from evals.harness.audit import Experiment, Phase, changed_since, phase_of
 from evals.harness.delivery import FACT_DELIVERIES, PLACE_FACT_SETS, Delivery
-from evals.harness.provenance import REPO_ROOT
+from evals.harness.paths import REPO_ROOT
 from evals.harness.rates import mean, shown_figure
 from evals.harness.replay import (
     FATES,

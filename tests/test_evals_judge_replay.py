@@ -15,14 +15,14 @@ import random
 import pytest
 
 from evals.harness import judge_replay, plants
-from evals.harness.artifact import CORPUS_DIR, load_artifact, rendered_sources
+from evals.harness.artifact import load_artifact, rendered_sources
 from evals.harness.bundle import read_report, stride_threats
 from evals.harness.identity import SubsetVerbIdentity
 from evals.harness.judge_replay import JUDGE_NODE
 from evals.harness.ledger import Ledger
 from evals.harness.modes import EvalRunError
 from evals.harness.node_call import measured_run
-from evals.harness.provenance import REPO_ROOT
+from evals.harness.paths import CORPUS_DIR, REPO_ROOT
 from evals.harness.reference import flows_by_case, load_case
 from evals.harness.scorer import score_case
 from evals.reference_facts import load_facts

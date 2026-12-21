@@ -93,9 +93,9 @@ from evals.harness.fingerprint import (
     version_for,
     version_of,
 )
+from evals.harness.paths import EVALS_ROOT
 from katra.claim_identity import distinct_mechanisms
 
-EVALS_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_LEDGER_PATH = EVALS_ROOT / "review" / "votes"
 
 #: The shape of a GitHub login: alphanumeric with single inner hyphens, at

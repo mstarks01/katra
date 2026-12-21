@@ -35,7 +35,6 @@ import itertools
 
 import pytest
 
-from evals import verify_corpus
 from evals.harness.fingerprint import key_claim
 from evals.harness.identity import (
     CaseFlows,
@@ -43,6 +42,7 @@ from evals.harness.identity import (
     SubsetVerbIdentity,
     endpoint_form,
 )
+from evals.harness.paths import CORPUS_DIR
 from evals.harness.reference import GoldenCase, ReferenceThreat, load_corpus
 from katra.claim_identity import endpoint_targets
 from katra.system_model import ModelIndex, TrustBoundary
@@ -154,7 +154,7 @@ def identity_key(case: GoldenCase, claim: ReferenceThreat) -> str:
 
 @pytest.fixture(scope="module")
 def corpus() -> tuple[GoldenCase, ...]:
-    return load_corpus(verify_corpus.CORPUS_DIR)
+    return load_corpus(CORPUS_DIR)
 
 
 @pytest.fixture(scope="module")
@@ -165,7 +165,7 @@ def collisions() -> dict[str, str]:
     reader has to look at rather than a key they would have to go and resolve.
     """
     found = {}
-    for case in load_corpus(verify_corpus.CORPUS_DIR):
+    for case in load_corpus(CORPUS_DIR):
         keyed: dict[str, list[str]] = {}
         for claim in case.references.get("stride", ()):
             # The registry maps "stride" to this record, so the narrowing is a

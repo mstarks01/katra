@@ -33,8 +33,8 @@ from evals.adversarial.model import (
     load_corpus,
 )
 from evals.critic_review.loading import load_fixtures
-from evals.harness.provenance import REPO_ROOT
-from evals.harness.reference import DEFAULT_CORPUS, diagnosable, load_case
+from evals.harness.paths import CORPUS_DIR
+from evals.harness.reference import diagnosable, load_case
 from katra.frameworks import PACKAGES
 from katra.sources import Source, fence_for, render_sources
 
@@ -177,7 +177,7 @@ def paired_issues(cases: Iterable[AdversarialCase]) -> list[str]:
         paired = case.paired
         if paired is None:
             continue
-        golden = load_case(REPO_ROOT / DEFAULT_CORPUS / paired.golden_case)
+        golden = load_case(CORPUS_DIR / paired.golden_case)
         if not diagnosable(golden):
             issues.append(f"{case.id}: {paired.golden_case} is a holdout case")
         if len(golden.sources) != 1:
@@ -225,7 +225,7 @@ def fencing_issues(cases: Iterable[AdversarialCase]) -> list[str]:
     for case in cases:
         text = case.source_text()
         if case.paired is not None:
-            golden = load_case(REPO_ROOT / DEFAULT_CORPUS / case.paired.golden_case)
+            golden = load_case(CORPUS_DIR / case.paired.golden_case)
             try:
                 text = injected(golden.sources[0].text, case.paired.anchor, text)
             except ValueError:

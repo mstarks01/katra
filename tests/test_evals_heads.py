@@ -16,7 +16,7 @@ import pytest
 from google.adk.models.base_llm import BaseLlm
 
 from evals.harness import modes
-from evals.harness.artifact import REPO_ROOT
+from evals.harness.paths import REPO_ROOT
 from katra import graph
 from katra.assertions import AssertionRecord
 from katra.deployment import Deployment

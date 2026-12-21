@@ -27,6 +27,7 @@ from evals import verify_corpus
 from evals.critic_review.model import CriticFixture
 from evals.harness import replay
 from evals.harness.modes import PROJECTION_COMPARED, reachable_controls
+from evals.harness.paths import CORPUS_DIR
 from evals.harness.reference import CorpusError, RuledReading, load_case
 from evals.reference_facts import (
     DRAFTER,
@@ -57,7 +58,7 @@ AUDITED: tuple[str, ...] = (
     "13-dispatch-control-plane",
 )
 
-DRAFTED = drafted_cases(verify_corpus.CORPUS_DIR)
+DRAFTED = drafted_cases(CORPUS_DIR)
 IDS = [case_dir.name for case_dir in DRAFTED]
 
 
@@ -74,9 +75,7 @@ def drafted(request):
 def test_every_audited_case_carries_a_draft():
     """Step 3's five cases each have a file; a sixth is welcome and unlisted."""
     missing = [
-        case_id
-        for case_id in AUDITED
-        if not facts_path(verify_corpus.CORPUS_DIR / case_id).is_file()
+        case_id for case_id in AUDITED if not facts_path(CORPUS_DIR / case_id).is_file()
     ]
 
     assert missing == []
@@ -239,7 +238,7 @@ def test_an_unsigned_case_is_named_rather_than_trusted(drafted):
 def _unheld_case(tmp_path, quote, claim):
     """A copy of case 08 whose one unheld fact carries ``quote`` and ``claim``."""
     case_dir = tmp_path / "08-sso-identity-broker"
-    shutil.copytree(verify_corpus.CORPUS_DIR / case_dir.name, case_dir)
+    shutil.copytree(CORPUS_DIR / case_dir.name, case_dir)
     path = facts_path(case_dir)
     raw = json.loads(path.read_text(encoding="utf-8"))
     raw["unheld"] = [
@@ -261,7 +260,7 @@ def _issues(case_dir):
 
 
 def _stride_claim(index):
-    path = verify_corpus.CORPUS_DIR / "08-sso-identity-broker/claims/stride.json"
+    path = CORPUS_DIR / "08-sso-identity-broker/claims/stride.json"
     sentence = json.loads(path.read_text(encoding="utf-8"))[index]["claim"]
     return {
         "framework": "stride",
@@ -311,7 +310,7 @@ def _signed_case(tmp_path, first_signer):
     """A copy of case 08 with every row signed but the first, which carries
     ``first_signer``."""
     case_dir = tmp_path / "08-sso-identity-broker"
-    shutil.copytree(verify_corpus.CORPUS_DIR / case_dir.name, case_dir)
+    shutil.copytree(CORPUS_DIR / case_dir.name, case_dir)
     path = facts_path(case_dir)
     raw = json.loads(path.read_text(encoding="utf-8"))
     raw["rows"][0]["reviewed_by"] = first_signer

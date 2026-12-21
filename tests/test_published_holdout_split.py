@@ -19,7 +19,7 @@ import pytest
 from evals.harness import applicability, audit, scorer, writing
 from evals.harness.comparison import build, held_out_cases
 from evals.harness.instruments import Cases
-from evals.harness.provenance import REPO_ROOT
+from evals.harness.paths import REPO_ROOT
 from tests.test_evals_comparison import merged
 
 HELD = "15-multitenant-invoicing"

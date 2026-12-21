@@ -42,7 +42,7 @@ import re
 import sys
 from pathlib import Path
 
-REPO_ROOT = Path(__file__).resolve().parents[1]
+_REPO_ROOT = Path(__file__).resolve().parents[1]
 
 # Every Markdown file that may carry an include. Scanned wholesale rather than
 # listed file by file, so a new page cannot quietly opt out of the lint.
@@ -72,7 +72,7 @@ def _region_markers(name: str) -> tuple[str, str]:
 
 def extract(source: str, region: str | None) -> str:
     """The text an include pulls in: a whole file, or one marked region of it."""
-    path = REPO_ROOT / source
+    path = _REPO_ROOT / source
     try:
         text = path.read_text(encoding="utf-8")
     except OSError as exc:
@@ -135,7 +135,7 @@ def render(doc_text: str) -> str:
 
 def doc_paths() -> list[Path]:
     """Every Markdown file in scope, deduplicated and stably ordered."""
-    found = {path for glob in DOC_GLOBS for path in REPO_ROOT.glob(glob)}
+    found = {path for glob in DOC_GLOBS for path in _REPO_ROOT.glob(glob)}
     return sorted(found)
 
 
@@ -147,7 +147,7 @@ def sync(*, write: bool) -> list[str]:
         updated = render(current)
         if updated == current:
             continue
-        stale.append(str(path.relative_to(REPO_ROOT)))
+        stale.append(str(path.relative_to(_REPO_ROOT)))
         if write:
             path.write_text(updated, encoding="utf-8")
     return stale

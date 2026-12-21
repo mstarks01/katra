@@ -99,7 +99,6 @@ from evals.harness import (
 )
 from evals.harness.archive import archive_bytes
 from evals.harness.artifact import (
-    REPO_ROOT,
     EvalArtifact,
     ScoredAgainst,
     corpus_digest,
@@ -154,6 +153,7 @@ from evals.harness.instruments import (
     usage_by_node,
 )
 from evals.harness.losses import CaseLosses
+from evals.harness.paths import CORPUS_DIR, REPO_ROOT
 from evals.harness.prices import run_location
 from evals.harness.provenance import (
     UNSET,
@@ -211,9 +211,6 @@ from katra.report import NodeRun, TokenUsage
 from katra.retry import RefusedCompletionError, UnfinishedCompletionError
 from katra.sampling import sampling_by_binding
 from katra.sequences import batched
-
-EVALS_ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_CORPUS_DIR = EVALS_ROOT / "corpus"
 
 #: The faults that are the graph refusing a case's output: a model the gate
 #: refused, and a critic whose re-ask still did not account for its drafts.
@@ -2509,7 +2506,7 @@ def _run_arguments(parser: argparse.ArgumentParser) -> None:
         " no option and changes no reference set. Default is every framework a"
         " case declares.",
     )
-    parser.add_argument("--corpus", default=DEFAULT_CORPUS_DIR)
+    parser.add_argument("--corpus", default=CORPUS_DIR)
     parser.add_argument(
         "--cases-in-flight",
         type=int,
@@ -2564,7 +2561,7 @@ def _calibrate_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--out", help="where to write the agreement report")
     parser.add_argument(
         "--corpus",
-        default=str(DEFAULT_CORPUS_DIR),
+        default=str(CORPUS_DIR),
         help="corpus root, for the flow maps the rule resolves endpoints against",
     )
 
@@ -2605,7 +2602,7 @@ def _near_misses_arguments(parser: argparse.ArgumentParser) -> None:
     )
     parser.add_argument(
         "--corpus",
-        default=str(DEFAULT_CORPUS_DIR),
+        default=str(CORPUS_DIR),
         help="corpus root, for the reference sets and flow maps",
     )
 
@@ -2620,7 +2617,7 @@ def _near_miss_rulings_arguments(parser: argparse.ArgumentParser) -> None:
     )
     parser.add_argument(
         "--corpus",
-        default=str(DEFAULT_CORPUS_DIR),
+        default=str(CORPUS_DIR),
         help="corpus root whose rulings.json files receive the rulings",
     )
 
@@ -2639,7 +2636,7 @@ def _score_arguments(parser: argparse.ArgumentParser) -> None:
     )
     parser.add_argument(
         "--corpus",
-        default=str(DEFAULT_CORPUS_DIR),
+        default=str(CORPUS_DIR),
         help="corpus root, for the reference sets and flow maps",
     )
     parser.add_argument(
@@ -2653,7 +2650,7 @@ def _sweep_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("artifact", help="a sweep artifact with a .reports/ dir")
     parser.add_argument(
         "--corpus",
-        default=str(DEFAULT_CORPUS_DIR),
+        default=str(CORPUS_DIR),
         help="corpus root, for the reference sets and flow maps",
     )
     parser.add_argument("--out", help="where to write the result as JSON")
@@ -2699,7 +2696,7 @@ def _price_verbs_arguments(parser: argparse.ArgumentParser) -> None:
         default=None,
         help="a finished sweep whose reports are re-scored for the gain column",
     )
-    parser.add_argument("--corpus", default=DEFAULT_CORPUS_DIR)
+    parser.add_argument("--corpus", default=CORPUS_DIR)
     parser.add_argument("--pairs", default=DEFAULT_PAIRS_PATH)
     parser.add_argument("--out", default=None, help="write the table as JSON here too")
 
@@ -2709,7 +2706,7 @@ def _pairing_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--case", required=True, help="which corpus case to pair")
     parser.add_argument(
         "--corpus",
-        default=str(DEFAULT_CORPUS_DIR),
+        default=str(CORPUS_DIR),
         help="corpus root, for the reference set this pairs against",
     )
     parser.add_argument(
@@ -2762,7 +2759,7 @@ def _extraction_losses_arguments(parser: argparse.ArgumentParser) -> None:
     )
     parser.add_argument(
         "--corpus",
-        default=str(DEFAULT_CORPUS_DIR),
+        default=str(CORPUS_DIR),
         help="corpus root, for the reference sets and the blessed models",
     )
     parser.add_argument("--out", help="where to write the extraction-loss report")
@@ -2782,7 +2779,7 @@ def _bind_arguments(parser: argparse.ArgumentParser) -> None:
     )
     parser.add_argument(
         "--corpus",
-        default=str(DEFAULT_CORPUS_DIR),
+        default=str(CORPUS_DIR),
         help="corpus root: the blessed models the proposals were seeded with",
     )
     parser.add_argument(
@@ -2812,7 +2809,7 @@ def _replay_arguments(parser: argparse.ArgumentParser) -> None:
     )
     parser.add_argument(
         "--corpus",
-        default=str(DEFAULT_CORPUS_DIR),
+        default=str(CORPUS_DIR),
         help="corpus root: the blessed models and the signed reference facts"
         " the emissions are scored against",
     )

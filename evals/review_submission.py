@@ -23,11 +23,15 @@ from urllib.parse import quote, urlencode
 from evals.harness import envelope as envelopes
 from evals.harness import sitting as sittings
 from evals.harness import submit as submit_spine
-from evals.harness.envelope import relative_path, serialize, submission_name
+from evals.harness.envelope import (
+    SUBMISSIONS_DIR,
+    relative_path,
+    serialize,
+    submission_name,
+)
+from evals.harness.paths import CORPUS_PATH, REPO_ROOT
 from evals.harness.reference import CorpusError
 
-REPO_ROOT = Path(__file__).resolve().parents[1]
-SUBMISSIONS_DIR = envelopes.SUBMISSIONS_DIR
 SUBMISSIONS_PREFIX = f"{SUBMISSIONS_DIR.as_posix()}/"
 
 
@@ -68,7 +72,7 @@ def covers(root: Path, case_id: str, answers: envelopes.CaseAnswers) -> list[str
     :func:`~evals.harness.sitting.covered_frameworks`."""
     try:
         return sittings.covered_frameworks(
-            root / "evals" / "corpus" / case_id, answers.opened_digests
+            root / CORPUS_PATH / case_id, answers.opened_digests
         )
     except (CorpusError, sittings.SittingError, OSError, ValueError):
         return []
@@ -83,7 +87,7 @@ def _case_problems(
     """This case's answers, against the one reader every surface asks."""
     try:
         return sittings.sitting_problems(
-            root / "evals" / "corpus" / case_id,
+            root / CORPUS_PATH / case_id,
             own_list=answers.own_list,
             opened_digests=answers.opened_digests,
             marks=answers.marks,
@@ -115,9 +119,7 @@ def validate(
         return [*problems, "the review contains no completed cases"]
 
     try:
-        offered = {
-            case.meta.id for case in sittings.load_corpus(root / "evals" / "corpus")
-        }
+        offered = {case.meta.id for case in sittings.load_corpus(root / CORPUS_PATH)}
     except (CorpusError, sittings.SittingError, OSError, ValueError) as exc:
         return [*problems, f"the corpus cannot be read: {exc}"]
 
@@ -233,7 +235,7 @@ def current_reviews(root: Path) -> dict[str, dict[str, MergedReview]]:
 def declared(root: Path, case_id: str) -> list[str]:
     """Every **Framework** this case declares, in its own order."""
     try:
-        prepared = sittings.prepare(root / "evals" / "corpus" / case_id)
+        prepared = sittings.prepare(root / CORPUS_PATH / case_id)
     except (CorpusError, sittings.SittingError, OSError, ValueError):
         return []
     return list(prepared.part_two_blocks)
@@ -330,7 +332,7 @@ def unreviewed_cases(root: Path) -> list[str]:
     covered = current_reviews(root)
     return [
         case.meta.id
-        for case in sittings.load_corpus(root / "evals" / "corpus")
+        for case in sittings.load_corpus(root / CORPUS_PATH)
         if waiting(root, case.meta.id, covered)
     ]
 

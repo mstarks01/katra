@@ -47,6 +47,7 @@ from evals.harness.applicability import (
     declared_level,
     score_applicability,
 )
+from evals.harness.paths import REPO_ROOT
 from evals.harness.reference import GoldenCase
 from katra.claims import (
     FrameworkAnalysis,
@@ -54,10 +55,6 @@ from katra.claims import (
 )
 from katra.frameworks.asvs.catalog import Requirement, requirements_for
 from katra.frameworks.asvs.record import requirement_of
-
-#: The repository this module lives in. A rendered pairing may not be written
-#: inside it; see the licensing note above.
-REPO_ROOT = Path(__file__).resolve().parents[2]
 
 #: What the page says about the text it reproduces. Required rather than
 #: optional: the page carries ASVS sentences, so it carries ASVS's terms.

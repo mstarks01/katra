@@ -104,15 +104,17 @@ from typing import Any, Literal, get_args
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from katra.diagrams import DiagramReading
+from katra.model_size import (
+    ATTRIBUTE_VALUE_MAX_CHARS,
+    DATA_DESCRIPTION_MAX_CHARS,
+    NAME_MAX_CHARS,
+)
 from katra.system_model import (
     ASSUMPTION_MAX_CHARS,
-    ATTRIBUTE_VALUE_MAX_CHARS,
     DATA_CLASSIFICATION_FIELD,
-    DATA_DESCRIPTION_MAX_CHARS,
     DESCRIPTION_MAX_CHARS,
     ELEMENT_GROUPS,
     ENDPOINT_PREFIXES,
-    NAME_MAX_CHARS,
     UNKNOWN,
     BoundaryKind,
     DataFlow,

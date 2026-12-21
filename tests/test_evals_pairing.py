@@ -19,12 +19,12 @@ from evals.harness.applicability import (
 )
 from evals.harness.pairing import (
     ATTRIBUTION,
-    REPO_ROOT,
     PairingError,
     pair_case,
     refuse_path_inside_repo,
     render_html,
 )
+from evals.harness.paths import REPO_ROOT
 from katra.frameworks.asvs.catalog import requirements_for
 from tests.eval_factories import corpus_case
 from tests.test_evals_applicability import CASE_ID, Block, Scoped, ruling

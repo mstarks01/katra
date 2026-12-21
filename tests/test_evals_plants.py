@@ -8,7 +8,7 @@ from functools import cache
 import pytest
 
 from evals.harness import plants
-from evals.harness.provenance import REPO_ROOT
+from evals.harness.paths import REPO_ROOT
 from evals.harness.reference import DEFAULT_CORPUS, development_cases, load_corpus
 from evals.reference_facts import facts_path, load_facts
 from katra.analysis import held_state, held_text

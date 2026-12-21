@@ -32,7 +32,8 @@ from pydantic import BaseModel, ValidationError
 
 from evals.harness import flow_ids, modes, replay
 from evals.harness.archive import CaseKind, archive_bytes, case_suffix
-from evals.harness.artifact import CORPUS_DIR, EvalArtifact, load_artifact
+from evals.harness.artifact import EvalArtifact, load_artifact
+from evals.harness.paths import CORPUS_DIR
 from evals.harness.reference import GoldenCase, case_ids
 from katra.assertions import (
     GRAPH_BOUND,

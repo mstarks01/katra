@@ -12,7 +12,7 @@ from __future__ import annotations
 from functools import cache
 from pathlib import Path
 
-from evals.harness.provenance import REPO_ROOT
+from evals.harness.paths import REPO_ROOT
 
 __all__ = ["HISTORY_DIR", "current_commit"]
 

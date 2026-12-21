@@ -25,7 +25,7 @@ from evals.harness.flow_ids import (
     rewrite_text,
     table_between,
 )
-from evals.harness.provenance import REPO_ROOT
+from evals.harness.paths import REPO_ROOT
 from katra.system_model import (
     FLOW_ID_VERSION,
     flow_id_rule,

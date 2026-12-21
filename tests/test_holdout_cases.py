@@ -31,7 +31,7 @@ from evals.harness import (
     scorer,
 )
 from evals.harness.bundle import UnreadableReport
-from evals.harness.provenance import REPO_ROOT
+from evals.harness.paths import REPO_ROOT
 from evals.harness.reference import (
     CorpusError,
     development_cases,

@@ -15,6 +15,7 @@ import pytest
 from pydantic import ValidationError
 
 from evals import build_review_docs, verify_corpus
+from evals.harness.paths import CORPUS_DIR
 from evals.harness.reference import ReferenceRequirement
 from katra.grounding import verify_quote
 from katra.report import (
@@ -45,7 +46,7 @@ class TestAPlacementsBasisAgreesOnBothSides:
     @pytest.fixture
     def case_dir(self, tmp_path):
         target = tmp_path / self.CASE
-        shutil.copytree(verify_corpus.CORPUS_DIR / self.CASE, target)
+        shutil.copytree(CORPUS_DIR / self.CASE, target)
         return target
 
     @staticmethod
@@ -567,7 +568,7 @@ def test_no_corpus_element_asserts_a_fact_on_its_own_authority():
 #: The corpus table in ``evals/README.md``: one row per case, and a single
 #: proximity column. ``exemplar_proximity`` is declared per (case, framework),
 #: so the column is only writable while a case's frameworks agree.
-README = verify_corpus.CORPUS_DIR.parent / "README.md"
+README = CORPUS_DIR.parent / "README.md"
 TABLE_ROW = re.compile(
     r"^\| `(?P<case>[0-9]{2}-[a-z0-9-]+)` \| [^|]+ \| \*{0,2}(?P<proximity>near|far)\*{0,2} \|",
     re.MULTILINE,
@@ -620,7 +621,7 @@ def test_the_readme_table_agrees_with_the_case(case_dir):
 
 #: ``evals/README.md``'s harness table: one row per module, keyed by path.
 HARNESS_ROW = re.compile(r"^\| `harness/(?P<module>[a-z_]+\.py)` \|", re.MULTILINE)
-HARNESS_DIR = verify_corpus.CORPUS_DIR.parent / "harness"
+HARNESS_DIR = CORPUS_DIR.parent / "harness"
 
 
 def test_the_harness_table_names_every_module():
@@ -866,14 +867,14 @@ class TestTheReviewedAliases:
 
         return {
             (case.id, alias.element): alias
-            for case in load_corpus(verify_corpus.CORPUS_DIR)
+            for case in load_corpus(CORPUS_DIR)
             for alias in case.meta.aliases
         }
 
     def test_every_alias_names_an_element_its_case_holds(self):
         from evals.harness.reference import load_corpus
 
-        for case in load_corpus(verify_corpus.CORPUS_DIR):
+        for case in load_corpus(CORPUS_DIR):
             held = {element.id for element in case.model.elements()}
             for alias in case.meta.aliases:
                 assert alias.element in held, f"{case.id}: {alias.element}"
@@ -886,7 +887,7 @@ class TestTheReviewedAliases:
         test cannot agree with an expectation the lint does not hold."""
         from evals.harness.reference import load_corpus
 
-        for case in load_corpus(verify_corpus.CORPUS_DIR):
+        for case in load_corpus(CORPUS_DIR):
             text = "\n".join(source.text for source in case.sources)
             for alias in case.meta.aliases:
                 assert verify_quote(alias.excerpt, text), f"{case.id}: {alias.name}"
@@ -896,7 +897,7 @@ class TestTheReviewedAliases:
         alias."""
         from evals import verify_corpus
 
-        case_dir = verify_corpus.CORPUS_DIR / "04-ml-inference-service"
+        case_dir = CORPUS_DIR / "04-ml-inference-service"
         meta = json.loads((case_dir / "case.json").read_text("utf-8"))
         flow_id = "flow:process:model-server>store:model-registry-bucket>load-artifact"
         excerpt = "The model server loads model artifacts from a model registry bucket"
@@ -926,7 +927,7 @@ class TestTheReviewedAliases:
         from evals.harness.reference import load_case
         from katra.system_model import make_element_id
 
-        case = load_case(verify_corpus.CORPUS_DIR / "12-overclaiming-supplier-portal")
+        case = load_case(CORPUS_DIR / "12-overclaiming-supplier-portal")
         store = next(
             element
             for element in case.model.elements()
@@ -947,7 +948,7 @@ class TestTheReviewedAliases:
         because the gate folds whitespace before it looks. An alias excerpt asks
         the same question of the same bytes and must get the same answer.
         """
-        source = verify_corpus.CORPUS_DIR / "01-payments-checkout"
+        source = CORPUS_DIR / "01-payments-checkout"
         case_dir = tmp_path / source.name
         shutil.copytree(source, case_dir)
         meta = json.loads((case_dir / "case.json").read_text(encoding="utf-8"))
@@ -1001,7 +1002,7 @@ class TestTheTwoReadersOfTheIdRule:
         )
 
         checked = 0
-        for case_dir in sorted((verify_corpus.CORPUS_DIR).glob("*/")):
+        for case_dir in sorted((CORPUS_DIR).glob("*/")):
             path = case_dir / "model.json"
             if not path.is_file():
                 continue
@@ -1049,7 +1050,7 @@ ESCALATE_REGRESSIONS = [
 
 
 def _model_of(case_id: str):
-    case_dir = verify_corpus.CORPUS_DIR / case_id
+    case_dir = CORPUS_DIR / case_id
     model, _ = parse_and_validate(
         verify_corpus._load_json(case_dir / "model.json"), archived=True
     )

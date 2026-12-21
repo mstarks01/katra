@@ -53,8 +53,7 @@ from evals.harness.fingerprint import (
     version_for,
     version_of,
 )
-
-REPO_ROOT = Path(__file__).resolve().parents[2]
+from evals.harness.paths import REPO_ROOT
 
 #: The fixed point every submission diffs against and branches from. The PR
 #: targets the default branch, so the delta that matters is the delta to it.

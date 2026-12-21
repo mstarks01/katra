@@ -1,8 +1,8 @@
-"""The size limit of one System Model.
+"""The size limits of one System Model and of the text its elements hold.
 
-A leaf module: the validity gate (:mod:`katra.validation`) and the confirm
-of a reading (:mod:`katra.readings`) both read the limit, and a reading
-imports no module that imports :mod:`katra.sources`.
+A leaf module: the System Model (:mod:`katra.system_model`), the validity gate
+(:mod:`katra.validation`) and a reading (:mod:`katra.readings`) all read these
+limits, and a reading imports no module that imports :mod:`katra.sources`.
 """
 
 from __future__ import annotations
@@ -18,3 +18,13 @@ from __future__ import annotations
 # corpus holds 8 to 20 elements by design. So this number is a guard, and no
 # run calibrated it.
 MAX_ELEMENTS = 150
+
+#: The longest name of an element or a stub.
+NAME_MAX_CHARS = 200
+
+#: The longest ``technology`` or ``protocol`` value. The element fields and
+#: :class:`~katra.basis.UnbasedAttribute` read this one bound.
+ATTRIBUTE_VALUE_MAX_CHARS = 200
+
+#: The longest ``data_description`` of a data flow.
+DATA_DESCRIPTION_MAX_CHARS = 1000

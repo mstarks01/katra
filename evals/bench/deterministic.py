@@ -61,6 +61,7 @@ from typing import Any, Literal, get_args
 
 from google.adk.workflow import FunctionNode
 
+from evals.harness.paths import CORPUS_DIR
 from katra import evidence, fan_in, graph
 from katra.claims import Ground
 from katra.compact import (
@@ -89,9 +90,6 @@ from katra.system_model import (
     normalize_name,
 )
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
-CORPUS = REPO_ROOT / "evals" / "corpus"
-
 # The synthetic source's vocabulary. A small closed set on purpose: windows that
 # share the quote's character multiset are what defeat `quick_ratio`'s prune, so
 # this shape exercises the repair rung's expensive path rather than its cheap
@@ -114,7 +112,7 @@ def corpus_sources() -> dict[str, str]:
     """Every corpus case's submitted text, by case id."""
     return {
         path.parent.name: path.read_text(encoding="utf-8")
-        for path in sorted(CORPUS.glob("*/source.md"))
+        for path in sorted(CORPUS_DIR.glob("*/source.md"))
     }
 
 
@@ -693,7 +691,7 @@ def case_transport() -> None:
     """
     total_full = total_compact = 0
     print(f"{'case':34}{'full':>9}{'compact':>9}{'saved':>8}")
-    for path in sorted(CORPUS.glob("*/model.json")):
+    for path in sorted(CORPUS_DIR.glob("*/model.json")):
         blessed = json.loads(path.read_text(encoding="utf-8"))
         full = _serialized(blessed)
         compact = _serialized(as_compact(blessed))

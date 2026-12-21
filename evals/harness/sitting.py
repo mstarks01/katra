@@ -67,6 +67,7 @@ from evals.harness.fingerprint import (
     key_claim,
 )
 from evals.harness.identity import CaseFlows
+from evals.harness.paths import CORPUS_PATH
 from evals.harness.reference import (
     CLAIMS_DIR,
     GoldenCase,
@@ -81,9 +82,6 @@ from katra.config_files import xdg_dir
 from katra.errors import error_place
 from katra.markdown_loader import RESOLVE_ERRORS
 from katra.system_model import ModelIndex
-
-REPO_ROOT = Path(__file__).resolve().parents[2]
-CORPUS_DIR = REPO_ROOT / "evals" / "corpus"
 
 #: Where the ``UNREVIEWED`` table lives. It says what each unread case leaves
 #: unchecked; the count itself is derived from the merged submissions by
@@ -1177,7 +1175,7 @@ class Store:
 
     @property
     def corpus_dir(self) -> Path:
-        return self.root / "evals" / "corpus"
+        return self.root / CORPUS_PATH
 
     @property
     def document_name(self) -> str:

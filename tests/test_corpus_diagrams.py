@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from evals import build_diagrams
+from evals.harness.paths import CORPUS_DIR
 from evals.harness.reference import diagnosable, load_corpus
 
 
@@ -17,7 +18,7 @@ def test_each_diagram_is_what_the_generator_writes():
 
 def test_a_diagram_draws_each_element_and_flow_of_its_case():
     texts = build_diagrams.diagrams()
-    for case in load_corpus(build_diagrams.CORPUS):
+    for case in load_corpus(CORPUS_DIR):
         if not diagnosable(case):
             assert case.meta.id not in texts
             continue

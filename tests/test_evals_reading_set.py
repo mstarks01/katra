@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 
 from evals.harness import reading_set
+from evals.harness.paths import CORPUS_DIR
 from evals.harness.reading_set import (
     GATED_KINDS,
     READING_GATE,
@@ -33,7 +34,7 @@ from katra.system_model import (
     SystemModel,
 )
 
-CORPUS = reading_set.CORPUS
+CORPUS = CORPUS_DIR
 CASE = "01-payments-checkout"
 #: An export whose answer holds two flows on the same directed endpoints:
 #: Dispatch requests and Live job status, from the console to the API.

@@ -16,7 +16,7 @@ import json
 import pytest
 
 from evals.harness import audit, gain
-from evals.harness.provenance import REPO_ROOT
+from evals.harness.paths import REPO_ROOT
 from evals.harness.run import COMMANDS
 from katra.frameworks import PACKAGES
 

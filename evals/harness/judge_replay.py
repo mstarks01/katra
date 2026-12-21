@@ -84,7 +84,6 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from evals.harness import consent
 from evals.harness.artifact import (
-    CORPUS_DIR,
     EvalArtifact,
     ProvenanceError,
     corpus_digest,
@@ -102,9 +101,9 @@ from evals.harness.identity import SubsetVerbIdentity
 from evals.harness.ledger import Ledger
 from evals.harness.modes import EvalRunError
 from evals.harness.node_call import NodeCall, measured_run, selection_call, spent_line
+from evals.harness.paths import CORPUS_DIR, REPO_ROOT
 from evals.harness.plants import Plant, write_plants
 from evals.harness.prices import price_calls, unit_prices
-from evals.harness.provenance import REPO_ROOT
 from evals.harness.reference import (
     CorpusError,
     flows_by_case,

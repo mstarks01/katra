@@ -38,6 +38,7 @@ from pathlib import Path
 from evals.harness.artifact import load_artifact
 from evals.harness.bundle import assertions_from_reports, listed_extractions
 from evals.harness.modes import EvalRunError
+from evals.harness.paths import CORPUS_DIR
 from evals.harness.provenance import ProvenanceError
 from evals.harness.reference import (
     GoldenCase,
@@ -55,8 +56,6 @@ from katra.execution import source_texts
 from katra.frameworks import PACKAGES, FrameworkName
 from katra.system_model import SystemModel
 from katra.validation import validate
-
-CORPUS = Path(__file__).resolve().parents[1] / "corpus"
 
 #: One candidate, keyed by what makes it a separate lead: its package, rule,
 #: lane and elements. The facts are left out, because a rule that fires on the
@@ -279,7 +278,7 @@ def arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--corpus",
         type=Path,
-        default=CORPUS,
+        default=CORPUS_DIR,
         help="corpus root: the cases and their must-finds",
     )
 

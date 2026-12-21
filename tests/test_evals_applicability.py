@@ -18,7 +18,6 @@ from types import SimpleNamespace
 
 import pytest
 
-from evals import verify_corpus
 from evals.harness.applicability import (
     APPLIES,
     ApplicabilityError,
@@ -34,6 +33,7 @@ from evals.harness.applicability import (
     score_dispositions,
 )
 from evals.harness.modes import case_frameworks
+from evals.harness.paths import CORPUS_DIR
 from evals.harness.reference import load_corpus
 from katra.claims import (
     FrameworkAnalysis,
@@ -53,7 +53,7 @@ CASE_ID = "01-payments-checkout"
 
 @pytest.fixture(scope="module")
 def corpus():
-    return load_corpus(verify_corpus.CORPUS_DIR)
+    return load_corpus(CORPUS_DIR)
 
 
 @pytest.fixture(scope="module")

@@ -9,6 +9,7 @@ from pathlib import Path
 from evals import review_submission as reviews
 from evals.harness import envelope as envelopes
 from evals.harness import sitting as sittings
+from evals.harness.paths import CORPUS_DIR
 from evals.harness.reference import load_case
 
 CASE = "03-batch-data-pipeline"
@@ -278,10 +279,9 @@ def test_no_older_key_names_two_targets():
     it by name rather than read it as an answer on one of them."""
     from collections import Counter
 
-    from evals import verify_corpus
     from evals.harness.reference import load_corpus
 
-    for case in load_corpus(verify_corpus.CORPUS_DIR):
+    for case in load_corpus(CORPUS_DIR):
         targets = sittings.mark_targets(case)
         owners = Counter(alias for target in targets for alias in target.aliases)
         assert not [a for a, n in owners.items() if n > 1], f"{case.id}: two owners"

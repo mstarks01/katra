@@ -151,9 +151,9 @@ from katra.analysis import (
     held_text,
     matches_term,
 )
+from katra.model_size import ATTRIBUTE_VALUE_MAX_CHARS
 from katra.sources import MAX_LABEL_CHARS
 from katra.system_model import (
-    ATTRIBUTE_VALUE_MAX_CHARS,
     CONTROL_VALUE_MAX_CHARS,
     ELEMENT_ID_MAX_CHARS,
     Element,

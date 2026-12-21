@@ -31,6 +31,7 @@ from pathlib import Path
 import pytest
 
 from evals.harness.bundle import read_report
+from evals.harness.paths import CORPUS_DIR
 from katra.assertions import ABSENT, Assertion, AssertionCatalog, Subject
 from katra.basis import unbased_attributes
 from katra.brand import DEFAULT_BRAND, DEFAULT_NAME
@@ -4868,7 +4869,7 @@ def test_the_export_image_of_a_case_repeats_its_bytes(browser):
     from evals import build_reading_exports
     from evals.harness.reference import development_cases, load_corpus
 
-    case = development_cases(load_corpus(build_reading_exports.CORPUS))[0]
+    case = development_cases(load_corpus(CORPUS_DIR))[0]
     first = build_reading_exports.render(browser, case)
     assert first.startswith(b"\x89PNG\r\n\x1a\n")
     assert build_reading_exports.render(browser, case) == first
@@ -5092,8 +5093,11 @@ def _editor_page(
     service's nouns and limits and the tables of threat categories in
     ``categories``, its script errors, and the readings that ``onChange``
     and ``onConfirm`` got in ``changes`` and ``confirmed``."""
-    from katra.model_size import MAX_ELEMENTS
-    from katra.readings import DATA_MAX_CHARS, NAME_MAX_CHARS
+    from katra.model_size import (
+        DATA_DESCRIPTION_MAX_CHARS,
+        MAX_ELEMENTS,
+        NAME_MAX_CHARS,
+    )
     from katra.system_model import ELEMENT_TYPE_NOUNS
     from webapp.page import client_script
 
@@ -5109,7 +5113,7 @@ def _editor_page(
         "limits": {
             "items": MAX_ELEMENTS,
             "name": NAME_MAX_CHARS,
-            "data": DATA_MAX_CHARS,
+            "data": DATA_DESCRIPTION_MAX_CHARS,
         },
         "imageUrl": _IMAGE,
         "categories": list(categories),
@@ -9123,6 +9127,7 @@ def sitting_page(browser, tmp_path, request, monkeypatch):
         tree,
         sitting.LOCAL_SUBMITTER,
         "anonymous",
+        None,
         drafts=tree.parent / "state" / "reviews",
     )
     with contextmanager(serve)(sitting.create_app(session)) as base:

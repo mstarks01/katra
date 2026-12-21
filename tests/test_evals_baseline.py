@@ -18,7 +18,7 @@ from pathlib import Path
 import pytest
 
 from evals.harness import baseline, prices
-from evals.harness.artifact import REPO_ROOT, load_artifact
+from evals.harness.artifact import load_artifact
 from evals.harness.baseline import (
     BASELINE_RULES,
     DIRTY_MARKER,
@@ -33,6 +33,7 @@ from evals.harness.baseline import (
     verify,
 )
 from evals.harness.bundle import FINISHED_KINDS, case_file, reports_dir
+from evals.harness.paths import REPO_ROOT
 from evals.harness.prices import UnitPrices
 from evals.harness.submit import BASE_REF
 from katra.report import TokenUsage
@@ -1044,7 +1045,8 @@ def test_every_submitter_has_a_roster_line():
 
 def test_the_corpus_digest_at_head_matches_the_live_computation():
     """The git-blob recomputation mirrors the working-tree one, byte for byte."""
-    from evals.harness.artifact import REPO_ROOT, corpus_digest
+    from evals.harness.artifact import corpus_digest
+    from evals.harness.paths import REPO_ROOT
 
     head = baseline._git(REPO_ROOT, "rev-parse", "HEAD")
     status = baseline._git(REPO_ROOT, "status", "--porcelain", "--", "evals/corpus")

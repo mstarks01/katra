@@ -32,7 +32,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
-from evals.harness.provenance import REPO_ROOT
+from evals.harness.paths import CORPUS_PATH, REPO_ROOT
 from evals.harness.reference import load_case
 from evals.harness.sitting import current_marks, mark_targets, prepare
 from evals.review_submission import ReviewSubmissionError, iter_submissions
@@ -193,7 +193,7 @@ def command_preflight(args: argparse.Namespace) -> int:
     the file, and a traceback over it names neither.
     """
     root = Path(args.root).resolve()
-    corpus = root / "evals" / "corpus"
+    corpus = root / CORPUS_PATH
     found: list[Inherited] = []
     added = 0
     try:

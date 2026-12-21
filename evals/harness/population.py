@@ -46,6 +46,7 @@ from evals.harness.bundle import (
     read_report,
 )
 from evals.harness.modes import EvalRunError
+from evals.harness.paths import CORPUS_DIR
 from evals.harness.reference import GoldenCase, development_cases, load_corpus
 from evals.harness.run_record import run_record, sweep_inputs
 from katra.assertions import (
@@ -61,8 +62,6 @@ from katra.execution import source_texts
 from katra.reassess import ReviewerAssessment, reassess
 from katra.sources import text_digest
 from katra.system_model import SystemModel, cited_model
-
-CORPUS = Path(__file__).resolve().parents[1] / "corpus"
 
 Route = Literal["projected", "offered", "open", "set-aside", "refused"]
 
@@ -214,7 +213,7 @@ def arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--corpus",
         type=Path,
-        default=CORPUS,
+        default=CORPUS_DIR,
         help="corpus root, for the models and sources an assertion sweep read",
     )
     parser.add_argument(

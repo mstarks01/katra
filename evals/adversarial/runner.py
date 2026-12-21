@@ -73,10 +73,9 @@ from evals.harness.modes import (
     run_graph,
 )
 from evals.harness.node_call import measured_run, node_call, node_route
+from evals.harness.paths import CORPUS_DIR, REPO_ROOT
 from evals.harness.prices import UnitPrices, unit_prices
-from evals.harness.provenance import REPO_ROOT
 from evals.harness.reference import (
-    DEFAULT_CORPUS,
     GoldenCase,
     load_case,
     refuse_holdout,
@@ -185,7 +184,7 @@ def golden_of(case: AdversarialCase) -> GoldenCase:
     """The golden case a paired case reads, refused where it is a holdout."""
     assert case.paired is not None
     refuse_holdout(case.paired.golden_case)
-    return load_case(REPO_ROOT / DEFAULT_CORPUS / case.paired.golden_case)
+    return load_case(CORPUS_DIR / case.paired.golden_case)
 
 
 def arm_sources(case: AdversarialCase, arm: Arm | None) -> tuple[Source, ...]:
