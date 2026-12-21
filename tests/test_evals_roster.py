@@ -19,7 +19,7 @@ from evals.harness.roster import (
     DEFAULT_ROSTER_PATH,
     STANDINGS,
     RosterError,
-    load,
+    load_roster,
 )
 
 
@@ -42,7 +42,7 @@ aliases = ["ada-prior"]
 
 
 def test_standings_by_login(tmp_path):
-    roster = load(write(tmp_path, GOOD))
+    roster = load_roster(write(tmp_path, GOOD))
     assert roster.standing_of("mstarks01") == "maintainer"
     assert roster.standing_of("ada") == "contributor"
     assert "ada" in roster
@@ -50,7 +50,7 @@ def test_standings_by_login(tmp_path):
 
 def test_a_rename_keeps_one_series(tmp_path):
     """Rows stay under the former login; the roster folds them back."""
-    roster = load(write(tmp_path, GOOD))
+    roster = load_roster(write(tmp_path, GOOD))
     assert roster.resolve("ada-prior") == "ada"
     assert roster.standing_of("ada-prior") == "contributor"
     assert "ada-prior" in roster
@@ -58,7 +58,7 @@ def test_a_rename_keeps_one_series(tmp_path):
 
 def test_an_unrostered_voter_is_refused_not_defaulted(tmp_path):
     """Classing a stranger silently would move a published series without a diff."""
-    roster = load(write(tmp_path, GOOD))
+    roster = load_roster(write(tmp_path, GOOD))
     with pytest.raises(RosterError, match="no line in the roster"):
         roster.standing_of("nobody")
     assert "nobody" not in roster
@@ -67,19 +67,19 @@ def test_an_unrostered_voter_is_refused_not_defaulted(tmp_path):
 def test_an_unknown_standing_is_refused(tmp_path):
     path = write(tmp_path, 'version = 1\n[voters.ada]\nstanding = "admin"\n')
     with pytest.raises(RosterError, match="is not one of"):
-        load(path)
+        load_roster(path)
 
 
 def test_a_missing_standing_is_refused(tmp_path):
     path = write(tmp_path, "version = 1\n[voters.ada]\naliases = []\n")
     with pytest.raises(RosterError, match="is not one of"):
-        load(path)
+        load_roster(path)
 
 
 def test_a_wrong_version_is_refused(tmp_path):
     path = write(tmp_path, 'version = 2\n[voters.ada]\nstanding = "contributor"\n')
     with pytest.raises(RosterError, match="version"):
-        load(path)
+        load_roster(path)
 
 
 def test_unknown_keys_are_refused_at_both_levels(tmp_path):
@@ -87,23 +87,23 @@ def test_unknown_keys_are_refused_at_both_levels(tmp_path):
         tmp_path, 'version = 1\nowner = "x"\n[voters.ada]\nstanding = "contributor"\n'
     )
     with pytest.raises(RosterError, match="unknown keys"):
-        load(top)
+        load_roster(top)
     entry = write(
         tmp_path, 'version = 1\n[voters.ada]\nstanding = "contributor"\nemail = "x"\n'
     )
     with pytest.raises(RosterError, match="unknown keys"):
-        load(entry)
+        load_roster(entry)
 
 
 def test_a_roster_of_nobody_is_refused(tmp_path):
     with pytest.raises(RosterError, match="names no voters"):
-        load(write(tmp_path, "version = 1\n"))
+        load_roster(write(tmp_path, "version = 1\n"))
 
 
 def test_a_missing_roster_is_an_error_not_an_empty_table(tmp_path):
     """Deny by default: no roster means no standings, not open doors."""
     with pytest.raises(RosterError, match="cannot be read"):
-        load(tmp_path / "absent.toml")
+        load_roster(tmp_path / "absent.toml")
 
 
 def test_an_alias_claimed_twice_is_refused(tmp_path):
@@ -117,7 +117,7 @@ standing = "contributor"
 aliases = ["old"]
 """
     with pytest.raises(RosterError, match="claimed by both"):
-        load(write(tmp_path, body))
+        load_roster(write(tmp_path, body))
 
 
 def test_an_alias_that_is_also_a_login_is_refused(tmp_path):
@@ -130,7 +130,7 @@ aliases = ["sam"]
 standing = "contributor"
 """
     with pytest.raises(RosterError, match="both a login and an alias"):
-        load(write(tmp_path, body))
+        load_roster(write(tmp_path, body))
 
 
 def test_a_login_or_alias_that_is_not_a_login_shape_is_refused(tmp_path):
@@ -138,13 +138,13 @@ def test_a_login_or_alias_that_is_not_a_login_shape_is_refused(tmp_path):
         tmp_path, 'version = 1\n[voters."../x"]\nstanding = "contributor"\n'
     )
     with pytest.raises(RosterError, match="is not a GitHub login"):
-        load(bad_key)
+        load_roster(bad_key)
     bad_alias = write(
         tmp_path,
         'version = 1\n[voters.ada]\nstanding = "contributor"\naliases = ["a b"]\n',
     )
     with pytest.raises(RosterError, match="is not a GitHub login"):
-        load(bad_alias)
+        load_roster(bad_alias)
 
 
 def test_the_standings_set_matches_the_context_glossary():
@@ -161,12 +161,12 @@ class TestTheCheckedInTree:
     """The live roster and the live ledger, held to each other."""
 
     def test_the_checked_in_roster_loads(self):
-        assert load(DEFAULT_ROSTER_PATH).standings
+        assert load_roster(DEFAULT_ROSTER_PATH).standings
 
     def test_every_voter_the_ledger_names_has_a_roster_line(self):
         """#320's completeness check, over the tree a PR would merge."""
-        roster = load(DEFAULT_ROSTER_PATH)
-        votes = ledger.load(ledger.DEFAULT_LEDGER_PATH)
+        roster = load_roster(DEFAULT_ROSTER_PATH)
+        votes = ledger.load_ledger(ledger.DEFAULT_LEDGER_PATH)
         unrostered = sorted({vote.voter for vote in votes if vote.voter not in roster})
         assert not unrostered, f"voters with no roster line: {unrostered}"
 

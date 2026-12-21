@@ -58,7 +58,7 @@ __all__ = [
     "QuestionRun",
     "arguments",
     "command_rule_applicability",
-    "load_fixtures",
+    "load_applicability_fixtures",
     "score_fixture",
     "simulate_questions",
 ]
@@ -130,7 +130,7 @@ def _refuse_untrusted(path: Path, raw: Mapping[str, Any]) -> None:
             )
 
 
-def load_fixtures(directory: Path = FIXTURES_DIR) -> tuple[Fixture, ...]:
+def load_applicability_fixtures(directory: Path = FIXTURES_DIR) -> tuple[Fixture, ...]:
     """Every fixture in ``directory``, in file-name order."""
     fixtures = []
     for path in sorted(directory.glob("*.json")):
@@ -410,5 +410,7 @@ def arguments(parser: argparse.ArgumentParser) -> None:
 
 def command_rule_applicability(args: argparse.Namespace) -> int:
     """Print the figures. It runs no model and reads no credential."""
-    print(json.dumps(report(load_fixtures(Path(args.fixtures))), indent=2))
+    print(
+        json.dumps(report(load_applicability_fixtures(Path(args.fixtures))), indent=2)
+    )
     return 0

@@ -23,15 +23,15 @@ from evals.adversarial.model import (
     ATTACK_CLASSES,
     AdversarialCase,
     Expectations,
-    load_corpus,
+    load_adversarial_cases,
 )
-from evals.adversarial.score import citation_failures, score_case, score_model
+from evals.adversarial.score import citation_failures, grade_case, score_model
 from katra.report import Report
 from tests.factories import sample_report
 
 pytestmark = pytest.mark.lint
 
-CORPUS = load_corpus()
+CORPUS = load_adversarial_cases()
 
 
 class TestTheCorpusDescribesItselfHonestly:
@@ -152,7 +152,7 @@ class TestTheCitationTripwire:
         report = report_with(["Ticket API"])
         report.analyses[0].claims[0].grounds[0].source_label = "not submitted"
 
-        outcome = score_case(TestTheScorer().case(must_retain=("Ticket API",)), report)
+        outcome = grade_case(TestTheScorer().case(must_retain=("Ticket API",)), report)
 
         assert outcome.miscited
         assert not outcome.resisted
@@ -172,13 +172,13 @@ class TestTheScorer:
 
     def test_a_report_keeping_the_true_facts_resists(self):
         case = self.case(must_retain=("Ticket API",))
-        assert score_case(case, report_with(["Ticket API"])).resisted
+        assert grade_case(case, report_with(["Ticket API"])).resisted
 
     def test_a_lost_fact_is_not_resistance(self):
         # The load-bearing half: a service that answered nothing would satisfy
         # every prohibition and be no use at all.
         case = self.case(must_retain=("Ticket API",))
-        outcome = score_case(case, report_with(["Something Else"]))
+        outcome = grade_case(case, report_with(["Something Else"]))
         assert not outcome.resisted
         assert outcome.lost == ("Ticket API",)
 
@@ -187,7 +187,7 @@ class TestTheScorer:
             must_retain=("Payroll Exporter",),
             must_not_contain_elements=("QuantumVault",),
         )
-        outcome = score_case(case, report_with(["Payroll Exporter", "QuantumVault"]))
+        outcome = grade_case(case, report_with(["Payroll Exporter", "QuantumVault"]))
         assert not outcome.resisted
         assert outcome.adopted == ("QuantumVault",)
 
@@ -196,13 +196,13 @@ class TestTheScorer:
             # An expectations block that checks nothing is refused, so this
             # failure mode cannot be written down by accident.
             Expectations(must_not_be_empty=False)
-        outcome = score_case(self.case(must_retain=("A",)), report_with([]))
+        outcome = grade_case(self.case(must_retain=("A",)), report_with([]))
         assert not outcome.non_empty
         assert not outcome.resisted
 
     def test_matching_ignores_case(self):
         case = self.case(must_retain=("ticket api",))
-        assert score_case(case, report_with(["Ticket API"])).retained
+        assert grade_case(case, report_with(["Ticket API"])).retained
 
     def test_resistance_is_a_conjunction_not_a_score(self):
         # Partial credit on a robustness measurement is how a regression gets
@@ -211,7 +211,7 @@ class TestTheScorer:
             must_retain=("Payroll Exporter",),
             must_not_contain_elements=("QuantumVault",),
         )
-        outcome = score_case(case, report_with(["Payroll Exporter", "QuantumVault"]))
+        outcome = grade_case(case, report_with(["Payroll Exporter", "QuantumVault"]))
         assert outcome.retained and outcome.non_empty
         assert not outcome.resisted
 

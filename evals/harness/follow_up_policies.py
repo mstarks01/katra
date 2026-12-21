@@ -20,7 +20,7 @@ ADR 0112), and every facet of the kind, as the page asked them before. A fact
 the page does not ask, such as an attribute the model states, counts every
 facet under both.
 
-**Each order is a policy in** :data:`POLICIES`.
+**Each order is a policy in** :data:`FOLLOW_UP_POLICIES`.
 """
 
 from __future__ import annotations
@@ -42,7 +42,7 @@ from katra.critic import complete_rulings
 from katra.critic_round import rulings_of
 from katra.frameworks import SCHEMAS
 from katra.questions import (
-    Finding,
+    FindingRef,
     FollowUpNeeds,
     QuestionBasis,
     choices_of,
@@ -68,7 +68,8 @@ def _completion_first(needs: FollowUpNeeds) -> list[tuple[QuestionBasis, Unknown
 
 
 def _completing(
-    open_facts: Mapping[Finding, AbstractSet[UnknownKey]], band: Mapping[Finding, int]
+    open_facts: Mapping[FindingRef, AbstractSet[UnknownKey]],
+    band: Mapping[FindingRef, int],
 ) -> list[UnknownKey]:
     """The facts in the order that completes the most important findings first.
 
@@ -115,7 +116,7 @@ def _completing(
 
 
 #: Every order compared, by name.
-POLICIES: Mapping[
+FOLLOW_UP_POLICIES: Mapping[
     str, Callable[[FollowUpNeeds], list[tuple[QuestionBasis, UnknownKey]]]
 ] = {
     "shipped": follow_up_order,
@@ -160,7 +161,9 @@ class Reading:
     completed_bands: Mapping[str, int]
 
 
-def readings(path: str, report: Report, built: Report | None = None) -> list[Reading]:
+def follow_up_readings(
+    path: str, report: Report, built: Report | None = None
+) -> list[Reading]:
     """Every policy's reading on one report, at every budget.
 
     ``built`` is the report each order is built from, where it is not the one
@@ -180,7 +183,7 @@ def readings(path: str, report: Report, built: Report | None = None) -> list[Rea
     labels = {finding: needs.bands[finding].label for finding in needs.waiting}
     efforts = _efforts(report if built is None else built)
     found = []
-    for policy, build in POLICIES.items():
+    for policy, build in FOLLOW_UP_POLICIES.items():
         order = [key for _, key in build(source)]
         for effort in EFFORTS:
             cost = efforts[effort]
@@ -268,7 +271,9 @@ def crossed(
             built = with_rulings(report, build_from)
             scored = with_rulings(report, score_on)
             found.extend(
-                readings(f"{build_from} on {score_on.parent.name}", scored, built)
+                follow_up_readings(
+                    f"{build_from} on {score_on.parent.name}", scored, built
+                )
             )
     return found, read
 
@@ -281,7 +286,7 @@ def sweep(root: Path) -> tuple[list[Reading], list[Path]]:
         report = read_report(path)
         if len(report.job.frameworks) == 1:
             read.append(path)
-            found.extend(readings(str(path), report))
+            found.extend(follow_up_readings(str(path), report))
     return found, read
 
 
@@ -344,7 +349,7 @@ def command_follow_up_policies(args: argparse.Namespace) -> int:
         record = run_record(
             "follow-up-policies",
             {
-                "policies": list(POLICIES),
+                "policies": list(FOLLOW_UP_POLICIES),
                 "efforts": EFFORTS,
                 "budgets": BUDGETS,
                 "samples": None

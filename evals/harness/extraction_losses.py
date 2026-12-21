@@ -60,7 +60,7 @@ from evals.harness.modes import ExtractionResult, ExtractionScore, score_extract
 from evals.harness.provenance import ProvenanceError
 from evals.harness.reference import GoldenCase
 from evals.harness.stability import (
-    Scope,
+    FrameworkCase,
     ScoredRun,
     comparability_warnings,
     refuse_incomparable,
@@ -69,7 +69,7 @@ from katra.claims import FrameworkName
 from katra.system_model import SystemModel, cited_model, normalize_element_ids
 
 Fate = Literal["both", "downstream", "extraction", "recovered"]
-FATES: tuple[Fate, ...] = ("both", "downstream", "extraction", "recovered")
+HANDOFF_FATES: tuple[Fate, ...] = ("both", "downstream", "extraction", "recovered")
 
 #: What an ``extraction`` loss is charged to, in :attr:`ReferenceFate.lacked`'s
 #: own order. ``unread`` is not a reading of the model; it says no model was
@@ -201,7 +201,7 @@ class CaseHandoff:
     def by_fate(self) -> dict[str, int]:
         counts = Counter(entry.fate for entry in self.fates)
         counts["downstream"] += self.unnamed_downstream
-        return {fate: counts[fate] for fate in FATES}
+        return {fate: counts[fate] for fate in HANDOFF_FATES}
 
     def to_json(self) -> dict[str, Any]:
         return {
@@ -318,7 +318,7 @@ def attribute_handoff(
 
 
 def _case_handoff(
-    scope: Scope,
+    scope: FrameworkCase,
     end_to_end: ScoredRun,
     analysis: ScoredRun,
     corpus: Mapping[str, GoldenCase],
@@ -416,8 +416,8 @@ def pooled(rows: Sequence[CaseHandoff]) -> dict[str, Any]:
     return {
         "cases": len(rows),
         "references": sum(totals.values()),
-        "by_fate": {fate: totals[fate] for fate in FATES},
-        "must_find_by_fate": {fate: must_find[fate] for fate in FATES},
+        "by_fate": {fate: totals[fate] for fate in HANDOFF_FATES},
+        "must_find_by_fate": {fate: must_find[fate] for fate in HANDOFF_FATES},
         # What the extracted model lacked at each extraction loss, one kind
         # per row, off :attr:`ReferenceFate.lacked`.
         "extraction_lacked": {kind: lacked[kind] for kind in LACKED_KINDS},
@@ -451,7 +451,7 @@ def render(rows: Sequence[CaseHandoff], warnings: Sequence[str]) -> None:
     )
     print(
         f"  {'framework':10} {'case':26} "
-        + " ".join(f"{fate:>11}" for fate in FATES)
+        + " ".join(f"{fate:>11}" for fate in HANDOFF_FATES)
         + f" {'crossings':>10}"
     )
     for row in rows:
@@ -463,7 +463,7 @@ def render(rows: Sequence[CaseHandoff], warnings: Sequence[str]) -> None:
         )
         print(
             f"  {row.framework:10} {row.case:26} "
-            + " ".join(f"{counts[fate]:>11}" for fate in FATES)
+            + " ".join(f"{counts[fate]:>11}" for fate in HANDOFF_FATES)
             + f" {crossings:>10}"
         )
         for note in row.warnings:
@@ -484,7 +484,7 @@ def render(rows: Sequence[CaseHandoff], warnings: Sequence[str]) -> None:
         f"pooled over {totals['cases']} case(s): {totals['references']} references, "
         + ", ".join(
             f"{fate} {totals['by_fate'][fate]} (must-find {totals['must_find_by_fate'][fate]})"
-            for fate in FATES
+            for fate in HANDOFF_FATES
         )
         + "; extraction losses lacked: "
         + ", ".join(

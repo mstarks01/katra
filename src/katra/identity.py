@@ -161,7 +161,7 @@ def execution_identity(
     }
 
 
-def fingerprint(identity: Mapping[str, Any]) -> str:
+def identity_fingerprint(identity: Mapping[str, Any]) -> str:
     """The sha256 of one execution identity, canonically serialized.
 
     Sorted keys and no whitespace, so two processes that agree on the identity
@@ -181,8 +181,9 @@ def execution_fingerprint(
     instruction_sha256: str,
     build: Mapping[str, str],
 ) -> str:
-    """One node execution's fingerprint: :func:`fingerprint` of its identity."""
-    return fingerprint(
+    """One node execution's fingerprint: :func:`identity_fingerprint` of its
+    identity."""
+    return identity_fingerprint(
         execution_identity(
             requested_route=requested_route,
             served_route=served_route,

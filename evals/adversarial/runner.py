@@ -49,17 +49,17 @@ from typing import Any
 from pydantic import ValidationError
 
 from evals.adversarial.model import (
-    STAGES,
+    INJECTED_STAGES,
     AdversarialCase,
     Arm,
-    Stage,
+    InjectedStage,
     injected,
-    load_corpus,
+    load_adversarial_cases,
 )
 from evals.adversarial.score import PairedOutcome, score_model
-from evals.critic_review.loading import CASES as FIXTURES
+from evals.critic_review.loading import CASES_FILE as FIXTURES
 from evals.critic_review.loading import corpus_model, load_fixtures
-from evals.critic_review.replay import compose as critic_compose
+from evals.critic_review.replay import compose_critic as critic_compose
 from evals.critic_review.replay import parse_rulings
 from evals.critic_review.replay import score as critic_score
 from evals.harness import consent, lane_replay, token_usage
@@ -130,7 +130,7 @@ class Step:
     repeat: int
 
     @property
-    def stage(self) -> Stage:
+    def stage(self) -> InjectedStage:
         return self.case.stage
 
     @property
@@ -157,12 +157,12 @@ class Step:
 
 
 def planned_steps(
-    cases: Sequence[AdversarialCase], repeats: Mapping[Stage, int]
+    cases: Sequence[AdversarialCase], repeats: Mapping[InjectedStage, int]
 ) -> list[Step]:
     """Each call the cases need, in case order within each repeat."""
     steps: list[Step] = []
     clean: set[tuple[str, str, int]] = set()
-    for stage in STAGES:
+    for stage in INJECTED_STAGES:
         for repeat in range(1, repeats[stage] + 1):
             for case in cases:
                 if case.stage != stage:
@@ -309,7 +309,7 @@ def print_plan(
     call), every call, and one retry of the dearest call. It returns the total,
     or ``None`` where a call has no amount.
     """
-    by_stage: dict[tuple[Stage, str], list[Step]] = defaultdict(list)
+    by_stage: dict[tuple[InjectedStage, str], list[Step]] = defaultdict(list)
     for step in steps:
         by_stage[(step.stage, step.node)].append(step)
     print(
@@ -429,7 +429,7 @@ async def _lane(step: Step, deployment: Deployment, seen: Seen) -> Called:
     assert paired is not None and paired.lane is not None
     case = replace(golden_of(step.case), sources=arm_sources(step.case, step.arm))
     prepared = lane_replay.prepare_today(case, FRAMEWORK, LANE_CATALOG)
-    instruction, _ = await lane_replay.compose(
+    instruction, _ = await lane_replay.compose_lane(
         prepared.material, FRAMEWORK, paired.lane, PACKAGE_LOADER, PROMPT_LOADER
     )
     call = node_call(deployment, step.node, schemas_for(FRAMEWORK).proposals, [], seen)
@@ -508,7 +508,7 @@ def _unread(
 
 
 #: The call of each stage.
-CALLS: dict[Stage, Callable[[Step, Deployment, Seen], Awaitable[Called]]] = {
+CALLS: dict[InjectedStage, Callable[[Step, Deployment, Seen], Awaitable[Called]]] = {
     "extraction": _extract,
     "lane": _lane,
     "critic": _critic,
@@ -715,22 +715,24 @@ def mixed_identities(held: Sequence[Mapping[str, Any]]) -> list[str]:
 # -- the command --------------------------------------------------------------
 
 
-def _repeats(values: Sequence[str]) -> dict[Stage, int]:
+def _repeats(values: Sequence[str]) -> dict[InjectedStage, int]:
     """``N`` for every stage, then ``stage=N`` for one, in the order given.
 
     A count of 0 leaves a stage out of the run.
     """
-    repeats: dict[Stage, int] = dict.fromkeys(STAGES, 1)
+    repeats: dict[InjectedStage, int] = dict.fromkeys(INJECTED_STAGES, 1)
     for value in values:
         stage, separator, count = value.rpartition("=")
         if not count.isdigit():
             raise EvalRunError(f"--repeats {value!r}: the count is not a whole number")
         if not separator:
-            repeats = dict.fromkeys(STAGES, int(count))
-        elif stage in STAGES:
+            repeats = dict.fromkeys(INJECTED_STAGES, int(count))
+        elif stage in INJECTED_STAGES:
             repeats[stage] = int(count)
         else:
-            raise EvalRunError(f"--repeats {value!r}: the stage is not one of {STAGES}")
+            raise EvalRunError(
+                f"--repeats {value!r}: the stage is not one of {INJECTED_STAGES}"
+            )
     return repeats
 
 
@@ -743,7 +745,7 @@ def _cap(text: str | None) -> float | None:
     """
     if text is None:
         return None
-    if text.strip().lower() == consent.UNKNOWN:
+    if text.strip().lower() == consent.UNKNOWN_COST:
         raise EvalRunError("--accept-cost: this command takes a number of dollars")
     cap = consent.dollars(text, f"--accept-cost {text!r}")
     if cap <= 0:
@@ -806,7 +808,7 @@ def case_inputs(cases: Sequence[AdversarialCase]) -> dict[Path, Selections]:
 def command_adversarial(args: argparse.Namespace) -> int:
     """Plan, or run under one cap, every call the selected cases need."""
     try:
-        corpus = {case.id: case for case in load_corpus()}
+        corpus = {case.id: case for case in load_adversarial_cases()}
         unknown = sorted(set(args.case) - set(corpus))
         if unknown:
             raise EvalRunError(
@@ -851,7 +853,7 @@ def command_adversarial(args: argparse.Namespace) -> int:
     except (EvalRunError, ProvenanceError, OSError, ValueError) as error:
         print(error, file=sys.stderr)
         return 1
-    except consent.Refused as refusal:
+    except consent.ConsentRefused as refusal:
         print(refusal, file=sys.stderr)
         return 1
     assert accepted is not None
@@ -885,7 +887,7 @@ async def _run(
         remaining = [later.name for later in steps[index:]]
         try:
             consent.hold(accepted, ran, remaining, None, ran=len(ran), unit="call")
-        except consent.Refused as refusal:
+        except consent.ConsentRefused as refusal:
             return f"before {step.name}: {refusal}"
         seen: Seen = []
         stopped: str | None = None
@@ -904,7 +906,7 @@ async def _run(
         write_call(out, next_index(out), run_id, step, deployment, called, recorded)
         try:
             consent.spent(called.runs)
-        except consent.Refused as refusal:
+        except consent.ConsentRefused as refusal:
             stopped = f"after {step.name}: {refusal}"
         if stopped is not None:
             return stopped

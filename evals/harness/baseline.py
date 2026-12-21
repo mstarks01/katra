@@ -204,7 +204,8 @@ class BaselineIdentity:
         )
 
     def to_json(self) -> dict[str, Any]:
-        """The identity as the manifest stores it and :func:`verify` recomputes.
+        """The identity as the manifest stores it and :func:`verify_baseline`
+        recomputes.
 
         ``upstreams`` and ``upstream_pins`` are written only where a tier
         carries one. A direct route carries neither, and a key that was always
@@ -514,7 +515,7 @@ def charges_of(artifact: EvalArtifact) -> dict[str, float]:
     shape.
 
     A figure that is not money is dropped rather than summed.
-    ``node_charges`` is written by :func:`evals.harness.artifact.build` from a
+    ``node_charges`` is written by :func:`evals.harness.artifact.build_artifact` from a
     fold this repository owns, so a bad value there means a hand-edited
     artifact — and :func:`money` is the rule that says what a recorded figure
     has to look like, wherever it was written.
@@ -734,7 +735,8 @@ def _file_digests(directory: Path, sweep_stem: str) -> dict[str, str]:
 
 @dataclass(frozen=True)
 class _CheckedSweep:
-    """One sweep that :func:`assemble` may copy: its bytes, reports and entry."""
+    """One sweep that :func:`assemble_baseline` may copy: its bytes, reports and
+    entry."""
 
     stem: str
     payload: bytes
@@ -774,7 +776,7 @@ def _checked_sweep(source: Path, artifact: EvalArtifact, author: str) -> _Checke
     )
 
 
-def assemble(root: Path, author: str, artifact_paths: list[Path]) -> Path:
+def assemble_baseline(root: Path, author: str, artifact_paths: list[Path]) -> Path:
     """Lay one or more sweeps into their Baseline directory, and write the manifest.
 
     The convenience half of #321: CI recomputes everything this writes, so
@@ -785,7 +787,7 @@ def assemble(root: Path, author: str, artifact_paths: list[Path]) -> Path:
     **A sweep is keyed by its own bytes, so re-assembling one replaces it.**
     The stem is a digest of the artifact, which makes re-running ``submit
     baseline`` over the same file the same sweep rather than a second one.
-    :func:`verify` cannot see a duplicate — the file digests and the cost
+    :func:`verify_baseline` cannot see a duplicate — the file digests and the cost
     arithmetic both recompute per entry and a duplicate agrees with itself —
     so the key is the digest. A duplicate would double the directory's
     recorded cost, spend one of the ten cap slots, and print a range across
@@ -943,7 +945,7 @@ def _is_price_entry(entry: object) -> bool:
 def manifest_problems(manifest: object) -> list[str]:
     """Where a ``baseline.json`` holds a field of the wrong shape, as problems.
 
-    The shapes :func:`assemble` writes, checked before any value is
+    The shapes :func:`assemble_baseline` writes, checked before any value is
     read. A string ``unpriced`` would read as one model per character, and a
     list where a table belongs would raise rather than be reported.
     """
@@ -981,7 +983,7 @@ def manifest_problems(manifest: object) -> list[str]:
     return problems
 
 
-def verify(directory: Path, root: Path, base_ref: str) -> list[str]:
+def verify_baseline(directory: Path, root: Path, base_ref: str) -> list[str]:
     """Every #323 check that needs no PR context, as a list of problems.
 
     The submit preflight and the repo-wide test both run this, so a

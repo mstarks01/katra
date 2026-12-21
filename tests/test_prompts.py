@@ -16,7 +16,7 @@ from katra.prompts import (
     PROMPT_BODY_NAMES,
     PROMPT_SECTION_HEADINGS,
     REFERENCE_FORMS,
-    Stage,
+    PredicateComposer,
     compose_analyze_prompt,
     compose_assert_prompt,
     compose_critic_prompt,
@@ -196,7 +196,7 @@ class TestThePredicateTableSpeaksItsStageSpelling:
         stage the table cannot spell rather than at render time in a shipped
         prompt.
         """
-        assert set(REFERENCE_FORMS) == set(get_args(Stage))
+        assert set(REFERENCE_FORMS) == set(get_args(PredicateComposer))
 
     def test_every_composer_renders_a_stage_the_table_holds(self, loader):
         """Each composer names its own stage, because there is no default."""

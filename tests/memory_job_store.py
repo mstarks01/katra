@@ -22,7 +22,7 @@ from katra.jobs import (
     Checkpoint,
     Claimed,
     DeleteRefusal,
-    Envelope,
+    EnvelopeRead,
     JobEvent,
     JobRecord,
     JobStatus,
@@ -515,7 +515,7 @@ class InMemoryJobStore:
         record.continue_refusal = refusal
         return True
 
-    async def owned_jobs(self, owner_id: str) -> list[Envelope]:
+    async def owned_jobs(self, owner_id: str) -> list[EnvelopeRead]:
         """Every job of the owner, as envelopes, oldest first.
 
         A deleted job is not listed: its usage row is admission's to read.

@@ -57,9 +57,9 @@ from katra.smoke import (
     analyze_nodes,
     checks_for,
     critic_nodes,
-    render_markdown,
     required_nodes,
     run_smoke,
+    smoke_markdown,
 )
 from katra.validation import ValidationIssue
 from katra.vendors import join_served
@@ -512,14 +512,14 @@ class TestTheRenderedSummary:
             },
             checks=checks_for(smoke_report(), DEPLOYMENT),
         )
-        rendered = render_markdown(result)
+        rendered = smoke_markdown(result)
 
         assert "gpt-4o" in rendered
         for name in CHECKS:
             assert name in rendered
 
     def test_an_unexercised_lane_says_so_in_words(self):
-        rendered = render_markdown(
+        rendered = smoke_markdown(
             SmokeResult(
                 tiers={},
                 checks=tuple(

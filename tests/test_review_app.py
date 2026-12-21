@@ -17,7 +17,7 @@ from fastapi.testclient import TestClient
 from evals.harness import queue as review_queue
 from evals.harness.artifact import load_artifact
 from evals.harness.baseline import configuration_label
-from evals.harness.ledger import Ledger, append, load
+from evals.harness.ledger import Ledger, append_vote, load_ledger
 from evals.harness.modes import EvalRunError
 from evals.harness.provenance import ProvenanceError
 from katra.frameworks import PACKAGES
@@ -36,7 +36,7 @@ from tests.test_asvs import sample_asvs_claim
 from webapp.review import (
     QUESTIONS,
     VoteBody,
-    build_session,
+    build_review_session,
     create_app,
     findings_from_artifacts,
 )
@@ -99,7 +99,7 @@ def runs():
 
 @pytest.fixture
 def client(runs, tmp_path):
-    session = build_session(
+    session = build_review_session(
         runs,
         voter="ada",
         ledger_path=tmp_path / "votes",
@@ -177,7 +177,7 @@ def test_a_vote_is_appended_and_the_finding_does_not_come_back(client):
         == 200
     )
 
-    ledger = load(session.ledger_path)
+    ledger = load_ledger(session.ledger_path)
     assert len(ledger) == 1
     assert ledger.votes[0].voter == "ada"
     assert ledger.votes[0].config == "engine-1.2.3"
@@ -198,7 +198,7 @@ def test_a_style_downvote_keeps_the_finding_in_the_pool(client):
             "reason": "poorly-written",
         },
     )
-    assert {value for value, _ in load(session.ledger_path).pool()} == {
+    assert {value for value, _ in load_ledger(session.ledger_path).pool()} == {
         item["fingerprint"]
     }
 
@@ -215,7 +215,7 @@ def test_a_substance_downvote_does_not(client):
             "reason": "not-a-threat",
         },
     )
-    assert load(session.ledger_path).pool() == frozenset()
+    assert load_ledger(session.ledger_path).pool() == frozenset()
 
 
 def test_a_vote_on_an_unoffered_finding_is_refused(client):
@@ -225,7 +225,7 @@ def test_a_vote_on_an_unoffered_finding_is_refused(client):
         "/api/vote", json={"fingerprint": "v1:deadbeefdeadbeef", "verdict": "up"}
     )
     assert response.status_code == 404
-    assert len(load(session.ledger_path)) == 0
+    assert len(load_ledger(session.ledger_path)) == 0
 
 
 def test_an_invented_verdict_is_refused_without_writing(client):
@@ -235,7 +235,7 @@ def test_an_invented_verdict_is_refused_without_writing(client):
         "/api/vote", json={"fingerprint": item["fingerprint"], "verdict": "lgtm"}
     )
     assert response.status_code == 422
-    assert len(load(session.ledger_path)) == 0
+    assert len(load_ledger(session.ledger_path)) == 0
 
 
 def test_a_downvote_with_no_reason_is_refused(client):
@@ -245,7 +245,7 @@ def test_a_downvote_with_no_reason_is_refused(client):
         "/api/vote", json={"fingerprint": item["fingerprint"], "verdict": "down"}
     )
     assert response.status_code == 422
-    assert len(load(session.ledger_path)) == 0
+    assert len(load_ledger(session.ledger_path)) == 0
 
 
 def test_an_unknown_field_is_refused(client):
@@ -269,7 +269,7 @@ def test_the_voter_cannot_be_set_from_the_request(client):
     item = app.get("/api/next").json()
     app.post("/api/vote", json={"fingerprint": item["fingerprint"], "verdict": "up"})
 
-    assert {vote.voter for vote in load(session.ledger_path)} == {"ada"}
+    assert {vote.voter for vote in load_ledger(session.ledger_path)} == {"ada"}
 
 
 def test_the_queue_empties_and_says_so(client):
@@ -313,8 +313,8 @@ def test_a_second_tab_cannot_double_answer_one_finding(client):
     # Accepted and recorded as a correction, never silently dropped: the ledger
     # is append-only and a reviewer changing their mind is a real event.
     assert stale.status_code == 200
-    assert len(load(session.ledger_path)) == 2
-    assert load(session.ledger_path).pool() == frozenset()
+    assert len(load_ledger(session.ledger_path)) == 2
+    assert load_ledger(session.ledger_path).pool() == frozenset()
 
 
 class TestReadingSeveralSweeps:
@@ -424,7 +424,7 @@ def test_a_rebound_host_is_refused_before_it_can_forge_a_vote(runs, tmp_path):
     quality number, so a forged row here would be laundered into a real PR
     under the reviewer's own name.
     """
-    session = build_session(runs, voter="ada", ledger_path=tmp_path / "votes")
+    session = build_review_session(runs, voter="ada", ledger_path=tmp_path / "votes")
     client = TestClient(create_app(session), base_url="http://attacker.example")
     assert client.get("/").status_code == 400
     assert (
@@ -441,7 +441,7 @@ def test_a_cross_site_vote_is_refused(runs, tmp_path):
     is asking. Only the browser-set header does, and this is the endpoint where
     it decides whether a row enters under the reviewer's name.
     """
-    session = build_session(runs, voter="ada", ledger_path=tmp_path / "votes")
+    session = build_review_session(runs, voter="ada", ledger_path=tmp_path / "votes")
     client = TestClient(create_app(session), base_url="http://127.0.0.1:8010")
     real = client.get("/api/next").json()["fingerprint"]
 
@@ -469,7 +469,7 @@ def test_neither_page_can_be_framed(client):
 
 def test_localhost_is_allowed_beside_the_numeric_loopback(runs, tmp_path):
     """Both spellings a person types, and nothing else."""
-    session = build_session(runs, voter="ada", ledger_path=tmp_path / "votes")
+    session = build_review_session(runs, voter="ada", ledger_path=tmp_path / "votes")
     client = TestClient(create_app(session), base_url="http://localhost:8010")
     assert client.get("/").status_code == 200
 
@@ -489,7 +489,7 @@ def test_the_question_is_the_finding_s_own_framework(tmp_path):
     """One heading asked STRIDE's question over an ASVS record. It does not now."""
     questions = {}
     for finding in (STEADY, REQUIREMENT):
-        session = build_session(
+        session = build_review_session(
             [[finding]],
             voter="ada",
             ledger_path=tmp_path / f"votes-{finding.framework}",
@@ -515,7 +515,7 @@ def test_a_vote_without_the_page_token_is_refused(runs, tmp_path):
     quality number, and the sitting app's writes have carried both from the
     start — this one carried only the first.
     """
-    session = build_session(runs, voter="ada", ledger_path=tmp_path / "votes")
+    session = build_review_session(runs, voter="ada", ledger_path=tmp_path / "votes")
     app = TestClient(
         create_app(session), base_url="http://127.0.0.1:8010", headers=SAME_ORIGIN
     )
@@ -526,11 +526,11 @@ def test_a_vote_without_the_page_token_is_refused(runs, tmp_path):
     )
 
     assert response.status_code == 403
-    assert load(session.ledger_path).votes == [], "a refused vote wrote nothing"
+    assert load_ledger(session.ledger_path).votes == [], "a refused vote wrote nothing"
 
 
 def test_the_page_carries_the_token_the_vote_needs(runs, tmp_path):
-    session = build_session(runs, voter="ada", ledger_path=tmp_path / "votes")
+    session = build_review_session(runs, voter="ada", ledger_path=tmp_path / "votes")
     app = TestClient(create_app(session), base_url="http://127.0.0.1:8010")
 
     page = app.get("/review").text
@@ -547,9 +547,9 @@ def test_a_needs_evidence_finding_comes_back_in_a_later_sitting(runs, tmp_path):
     re-offered and `Vote.sitting` would reach no reader that decided anything.
     """
     ledger_path = tmp_path / "votes"
-    first = build_session(runs, voter="ada", ledger_path=ledger_path)
-    item = first.remaining(load(ledger_path))[0]
-    append(
+    first = build_review_session(runs, voter="ada", ledger_path=ledger_path)
+    item = first.remaining(load_ledger(ledger_path))[0]
+    append_vote(
         cast(
             item.components,
             item.finding.case,
@@ -563,21 +563,21 @@ def test_a_needs_evidence_finding_comes_back_in_a_later_sitting(runs, tmp_path):
     )
 
     assert item.fingerprint not in {
-        served.fingerprint for served in first.remaining(load(ledger_path))
+        served.fingerprint for served in first.remaining(load_ledger(ledger_path))
     }, "within its own sitting it stays down"
 
-    later = build_session(runs, voter="ada", ledger_path=ledger_path)
+    later = build_review_session(runs, voter="ada", ledger_path=ledger_path)
 
     assert item.fingerprint in {
-        served.fingerprint for served in later.remaining(load(ledger_path))
+        served.fingerprint for served in later.remaining(load_ledger(ledger_path))
     }, "a later sitting asks again, which is what the button says"
 
 
 def test_an_ordinary_answer_is_still_spent(runs, tmp_path):
     ledger_path = tmp_path / "votes"
-    first = build_session(runs, voter="ada", ledger_path=ledger_path)
-    item = first.remaining(load(ledger_path))[0]
-    append(
+    first = build_review_session(runs, voter="ada", ledger_path=ledger_path)
+    item = first.remaining(load_ledger(ledger_path))[0]
+    append_vote(
         cast(
             item.components,
             item.finding.case,
@@ -589,10 +589,10 @@ def test_an_ordinary_answer_is_still_spent(runs, tmp_path):
         ledger_path,
     )
 
-    later = build_session(runs, voter="ada", ledger_path=ledger_path)
+    later = build_review_session(runs, voter="ada", ledger_path=ledger_path)
 
     assert item.fingerprint not in {
-        served.fingerprint for served in later.remaining(load(ledger_path))
+        served.fingerprint for served in later.remaining(load_ledger(ledger_path))
     }
 
 
@@ -602,7 +602,7 @@ def test_the_summary_reads_the_ledger_once(client, monkeypatch):
     from webapp import review as review_module
 
     loads = []
-    real = review_module.load
+    real = review_module.load_ledger
 
     def counted(path):
         loads.append(path)
@@ -626,7 +626,7 @@ def test_an_item_whose_mechanism_names_long_flows_can_take_a_vote():
     from tests.test_evals_queue import FLOWS, SITTING, VOTER, finding
 
     flows = tuple(f"flow:process:{'a' * 300}>process:b>{label}" for label in "xy")
-    item = review_queue.build(
+    item = review_queue.build_queue(
         [replace(finding(), mechanism=flows)],
         FLOWS,
         Ledger(),

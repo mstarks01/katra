@@ -18,7 +18,7 @@ from evals.harness.ledger import Ledger, LedgerError
 from evals.harness.queue import (
     PRIORITIES,
     Finding,
-    build,
+    build_queue,
     merge_runs,
     priority_of,
     summarise,
@@ -90,14 +90,14 @@ def test_an_answered_finding_never_comes_back():
         votes=[cast(value_of(known), "01", "up", "sam", content=known.content)]
     )
 
-    assert build([known], FLOWS, ledger, voter="sam", sitting=SITTING) == []
+    assert build_queue([known], FLOWS, ledger, voter="sam", sitting=SITTING) == []
 
 
 @pytest.mark.parametrize("voter", ["", " ", "Ada L"])
 def test_a_queue_for_a_voter_the_ledger_refuses_is_refused(voter):
     """A queue is built for one reviewer whose votes the ledger accepts."""
     with pytest.raises(LedgerError):
-        build([finding()], FLOWS, Ledger(), voter=voter, sitting=SITTING)
+        build_queue([finding()], FLOWS, Ledger(), voter=voter, sitting=SITTING)
 
 
 def test_naming_a_voter_asks_only_what_that_voter_has_not_answered():
@@ -107,13 +107,15 @@ def test_naming_a_voter_asks_only_what_that_voter_has_not_answered():
         votes=[cast(value_of(known), "01", "up", "sam", content=known.content)]
     )
 
-    assert build([known], FLOWS, ledger, voter="sam", sitting=SITTING) == []
-    assert len(build([known], FLOWS, ledger, voter="ada", sitting=SITTING)) == 1
+    assert build_queue([known], FLOWS, ledger, voter="sam", sitting=SITTING) == []
+    assert len(build_queue([known], FLOWS, ledger, voter="ada", sitting=SITTING)) == 1
 
 
 def test_one_finding_in_two_runs_is_one_question():
     """Deduplicated by fingerprint; two runs agreeing is not two questions."""
-    items = build([finding(), finding()], FLOWS, Ledger(), voter=VOTER, sitting=SITTING)
+    items = build_queue(
+        [finding(), finding()], FLOWS, Ledger(), voter=VOTER, sitting=SITTING
+    )
     assert len(items) == 1
 
 
@@ -142,7 +144,11 @@ def test_a_flow_and_its_endpoints_are_one_question():
         prose=SAMPLE_PROSE,
     )
     assert (
-        len(build([as_flow, as_ends], FLOWS, Ledger(), voter=VOTER, sitting=SITTING))
+        len(
+            build_queue(
+                [as_flow, as_ends], FLOWS, Ledger(), voter=VOTER, sitting=SITTING
+            )
+        )
         == 1
     )
 
@@ -152,7 +158,9 @@ def test_a_volatile_finding_outranks_an_unmatched_one():
     volatile = finding(title="Sometimes found", target="process:v", seen_in=2, runs=5)
     unmatched = finding(title="Always found", target="process:u")
 
-    items = build([unmatched, volatile], FLOWS, Ledger(), voter=VOTER, sitting=SITTING)
+    items = build_queue(
+        [unmatched, volatile], FLOWS, Ledger(), voter=VOTER, sitting=SITTING
+    )
     assert [item.finding.title for item in items] == [
         "Sometimes found",
         "Always found",
@@ -180,7 +188,9 @@ def test_a_second_voter_is_not_told_how_the_first_one_voted():
         cast(value_of(pooled), pooled.case, "up", "ada", content=pooled.content)
     )
 
-    items = build([pooled, untouched], FLOWS, ledger, voter="bob", sitting=SITTING)
+    items = build_queue(
+        [pooled, untouched], FLOWS, ledger, voter="bob", sitting=SITTING
+    )
 
     assert {item.finding.title for item in items} == {"Ada said yes", "Nobody voted"}
     assert len({item.priority for item in items}) == 1, (
@@ -210,11 +220,11 @@ def test_the_order_is_stable_across_rebuilds():
     findings = [finding(title=f"Threat {n}", target=f"process:{n}") for n in range(8)]
     first = [
         item.fingerprint
-        for item in build(findings, FLOWS, Ledger(), voter=VOTER, sitting=SITTING)
+        for item in build_queue(findings, FLOWS, Ledger(), voter=VOTER, sitting=SITTING)
     ]
     second = [
         item.fingerprint
-        for item in build(
+        for item in build_queue(
             reversed(findings), FLOWS, Ledger(), voter=VOTER, sitting=SITTING
         )
     ]
@@ -223,7 +233,7 @@ def test_the_order_is_stable_across_rebuilds():
 
 def test_a_queue_item_carries_no_configuration():
     """Blind by construction: there is no field for a model name to sit in."""
-    item = build([finding()], FLOWS, Ledger(), voter=VOTER, sitting=SITTING)[0]
+    item = build_queue([finding()], FLOWS, Ledger(), voter=VOTER, sitting=SITTING)[0]
     payload = item.to_json()
 
     forbidden = {"config", "model", "vendor", "tier", "temperature", "run"}
@@ -233,7 +243,9 @@ def test_a_queue_item_carries_no_configuration():
 
 def test_a_case_with_no_flow_map_still_queues():
     """A case the caller did not resolve flows for is not a crash."""
-    items = build([finding(case="99")], {}, Ledger(), voter=VOTER, sitting=SITTING)
+    items = build_queue(
+        [finding(case="99")], {}, Ledger(), voter=VOTER, sitting=SITTING
+    )
     assert len(items) == 1
 
 
@@ -250,7 +262,7 @@ def test_the_summary_counts_what_a_reviewer_decides_from(tmp_path):
             )
         ]
     )
-    items = build(
+    items = build_queue(
         [finding(target="process:a"), finding(case="02", target="process:b")],
         FLOWS,
         ledger,
@@ -268,7 +280,7 @@ def test_the_summary_counts_what_a_reviewer_decides_from(tmp_path):
 def test_a_stride_finding_with_no_verb_fails_closed():
     """Never a silent fall back to the weaker rule for a package that has one."""
     with pytest.raises(Exception, match="verb"):
-        build([finding(verb=None)], FLOWS, Ledger(), voter=VOTER, sitting=SITTING)
+        build_queue([finding(verb=None)], FLOWS, Ledger(), voter=VOTER, sitting=SITTING)
 
 
 def test_each_framework_is_keyed_by_its_own_rule():
@@ -294,7 +306,9 @@ def test_each_framework_is_keyed_by_its_own_rule():
     )
     items = {
         item.finding.framework: item
-        for item in build([stride, asvs], FLOWS, Ledger(), voter=VOTER, sitting=SITTING)
+        for item in build_queue(
+            [stride, asvs], FLOWS, Ledger(), voter=VOTER, sitting=SITTING
+        )
     }
 
     assert items["stride"].fingerprint.startswith(f"v{version_for('stride')}:")
@@ -317,7 +331,7 @@ def test_two_requirements_in_one_chapter_are_two_questions():
             prose=SAMPLE_PROSE,
         )
 
-    items = build(
+    items = build_queue(
         [ruling("V6.2.1"), ruling("V6.2.2")],
         FLOWS,
         Ledger(),
@@ -351,7 +365,9 @@ class TestTheRunCountsComeFromTheRuns:
 
         assert (merged[0].seen_in, merged[0].runs) == (1, 1)
         assert (
-            build(merged, FLOWS, Ledger(), voter=VOTER, sitting=SITTING)[0].volatile
+            build_queue(merged, FLOWS, Ledger(), voter=VOTER, sitting=SITTING)[
+                0
+            ].volatile
             is False
         )
 
@@ -371,7 +387,9 @@ class TestTheRunCountsComeFromTheRuns:
 
         items = {
             item.finding.title: item
-            for item in build(merged, FLOWS, Ledger(), voter=VOTER, sitting=SITTING)
+            for item in build_queue(
+                merged, FLOWS, Ledger(), voter=VOTER, sitting=SITTING
+            )
         }
 
         assert items["Sometimes"].volatile is True
@@ -409,7 +427,7 @@ class TestNeedsEvidenceIsNotAnAnswer:
         unanswerable = finding(title="Cannot judge this", target="process:a")
         led = self._ledger(unanswerable, sitting="web-1")
 
-        queue = build([unanswerable], FLOWS, led, voter="ada", sitting="web-1")
+        queue = build_queue([unanswerable], FLOWS, led, voter="ada", sitting="web-1")
 
         assert queue == []
 
@@ -419,7 +437,7 @@ class TestNeedsEvidenceIsNotAnAnswer:
         unanswerable = finding(title="Cannot judge this", target="process:a")
         led = self._ledger(unanswerable, sitting="web-1")
 
-        queue = build([unanswerable], FLOWS, led, voter="ada", sitting="web-2")
+        queue = build_queue([unanswerable], FLOWS, led, voter="ada", sitting="web-2")
 
         assert [item.finding.title for item in queue] == ["Cannot judge this"]
 
@@ -438,7 +456,7 @@ class TestNeedsEvidenceIsNotAnAnswer:
             )
         )
 
-        assert build([answered], FLOWS, led, voter="ada", sitting="web-2") == []
+        assert build_queue([answered], FLOWS, led, voter="ada", sitting="web-2") == []
 
     def test_another_voter_is_unaffected_by_it(self):
         """It records what one reviewer could not judge, not a fact about the
@@ -446,7 +464,7 @@ class TestNeedsEvidenceIsNotAnAnswer:
         unanswerable = finding(title="Cannot judge this", target="process:a")
         led = self._ledger(unanswerable, sitting="web-1")
 
-        queue = build([unanswerable], FLOWS, led, voter="bob", sitting="web-1")
+        queue = build_queue([unanswerable], FLOWS, led, voter="bob", sitting="web-1")
 
         assert [item.finding.title for item in queue] == ["Cannot judge this"]
 
@@ -478,14 +496,14 @@ class TestARewrittenFindingIsAskedAgain:
         known = finding()
         led = self._ledger(known)
 
-        assert build([known], FLOWS, led, voter="sam", sitting=SITTING) == []
+        assert build_queue([known], FLOWS, led, voter="sam", sitting=SITTING) == []
 
     def test_a_re_argued_finding_comes_back_to_its_voter(self):
         answered_before = finding()
         led = self._ledger(answered_before)
         reargued = finding(content=other_content())
 
-        queue = build([reargued], FLOWS, led, voter="sam", sitting=SITTING)
+        queue = build_queue([reargued], FLOWS, led, voter="sam", sitting=SITTING)
 
         assert len(queue) == 1
         assert "re-argued" in queue[0].why
@@ -497,7 +515,7 @@ class TestARewrittenFindingIsAskedAgain:
         led = self._ledger(answered_before)
         reworded = finding(title="Said another way", prose="p1:1111111111111111")
 
-        assert build([reworded], FLOWS, led, voter="sam", sitting=SITTING) == []
+        assert build_queue([reworded], FLOWS, led, voter="sam", sitting=SITTING) == []
 
     def test_the_reader_sees_their_own_earlier_answer(self):
         """What makes the second look a re-read rather than a fresh question."""
@@ -505,7 +523,7 @@ class TestARewrittenFindingIsAskedAgain:
         led = self._ledger(answered_before, verdict="down", reason="too-vague")
         reargued = finding(content=other_content())
 
-        queue = build([reargued], FLOWS, led, voter="sam", sitting=SITTING)
+        queue = build_queue([reargued], FLOWS, led, voter="sam", sitting=SITTING)
 
         assert queue[0].previously == "down (too-vague)"
 
@@ -517,7 +535,7 @@ class TestARewrittenFindingIsAskedAgain:
         reargued = finding(title="Re-argued since", content=other_content())
         fresh = finding(target="process:b", title="Never asked")
 
-        queue = build([reargued, fresh], FLOWS, led, voter="sam", sitting=SITTING)
+        queue = build_queue([reargued, fresh], FLOWS, led, voter="sam", sitting=SITTING)
 
         assert [item.finding.title for item in queue] == [
             "Never asked",
@@ -532,7 +550,7 @@ class TestARewrittenFindingIsAskedAgain:
         led = self._ledger(answered_before)
         reargued = finding(content=other_content())
 
-        assert not build([reargued], FLOWS, led, voter="ada", sitting=SITTING)[
+        assert not build_queue([reargued], FLOWS, led, voter="ada", sitting=SITTING)[
             0
         ].previously
 
@@ -542,13 +560,15 @@ class TestARewrittenFindingIsAskedAgain:
         unanswerable = finding(title="Cannot judge this")
         led = self._ledger(unanswerable, verdict="needs-evidence", sitting="web-1")
 
-        queue = build([unanswerable], FLOWS, led, voter="sam", sitting="web-2")
+        queue = build_queue([unanswerable], FLOWS, led, voter="sam", sitting="web-2")
 
         assert len(queue) == 1
         assert "re-argued" not in queue[0].why
 
     def test_the_item_carries_the_digests_a_vote_will_record(self):
-        item = build([finding()], FLOWS, Ledger(), voter=VOTER, sitting=SITTING)[0]
+        item = build_queue([finding()], FLOWS, Ledger(), voter=VOTER, sitting=SITTING)[
+            0
+        ]
 
         assert (item.content, item.prose) == (SAMPLE_CONTENT, SAMPLE_PROSE)
 
@@ -563,7 +583,7 @@ def test_two_mechanisms_under_one_fingerprint_are_two_questions():
     server = replace(finding(title="Fake server"), mechanism=("encryption_in_transit",))
     caller = replace(finding(title="Fake caller"), mechanism=("authentication",))
 
-    items = build([server, caller], FLOWS, Ledger(), voter=VOTER, sitting=SITTING)
+    items = build_queue([server, caller], FLOWS, Ledger(), voter=VOTER, sitting=SITTING)
     assert sorted(item.finding.title for item in items) == [
         "Fake caller",
         "Fake server",
@@ -575,7 +595,9 @@ def test_two_mechanisms_under_one_fingerprint_are_two_questions():
     ledger = Ledger(votes=[cast(voted, "01", "up", "sam", content=server.content)])
     assert [
         item.finding.title
-        for item in build([server, caller], FLOWS, ledger, voter="sam", sitting=SITTING)
+        for item in build_queue(
+            [server, caller], FLOWS, ledger, voter="sam", sitting=SITTING
+        )
     ] == ["Fake caller"]
 
 
@@ -587,7 +609,8 @@ def test_one_finding_citing_overlapping_controls_in_two_runs_is_one_question():
     second = replace(finding(), mechanism=("authentication", "encryption_in_transit"))
 
     assert (
-        len(build([first, second], FLOWS, Ledger(), voter=VOTER, sitting=SITTING)) == 1
+        len(build_queue([first, second], FLOWS, Ledger(), voter=VOTER, sitting=SITTING))
+        == 1
     )
 
 
@@ -615,4 +638,4 @@ def test_a_voters_later_vote_decides_whether_an_item_is_answered():
         ]
     )
 
-    assert len(build([known], FLOWS, ledger, voter="sam", sitting="now")) == 1
+    assert len(build_queue([known], FLOWS, ledger, voter="sam", sitting="now")) == 1

@@ -50,8 +50,8 @@ from evals.harness import baseline, comparison, ledger, roster
 from evals.harness.artifact import ProvenanceError
 from evals.harness.fingerprint import (
     FingerprintError,
+    fingerprint_version,
     version_for,
-    version_of,
 )
 from evals.harness.paths import REPO_ROOT
 
@@ -392,7 +392,7 @@ def _check_scope(root: Path, author: str, kind_name: KindName) -> Check:
 
 def _standing_of(root: Path, author: str) -> str:
     """The author's standing, for the sentence each kind closes its PR with."""
-    return roster.load(root / ROSTER_FILE).standing_of(author)
+    return roster.load_roster(root / ROSTER_FILE).standing_of(author)
 
 
 #: The one sentence every kind's PR body carries. Spelled once because it is
@@ -403,7 +403,7 @@ REVIEW_SENTENCE = "A maintainer reviews every line before this merges."
 def _check_ledger_loads(root: Path, author: str) -> Check:
     problems = []
     try:
-        ledger.load(root / "evals" / "review" / "votes")
+        ledger.load_ledger(root / "evals" / "review" / "votes")
     except ledger.LedgerError as exc:
         problems.append(str(exc))
     return _check("the whole ledger loads, fail-closed", problems)
@@ -412,8 +412,8 @@ def _check_ledger_loads(root: Path, author: str) -> Check:
 def _check_roster_covers(root: Path, author: str) -> Check:
     problems = []
     try:
-        table = roster.load(root / ROSTER_FILE)
-        votes = ledger.load(root / "evals" / "review" / "votes")
+        table = roster.load_roster(root / ROSTER_FILE)
+        votes = ledger.load_ledger(root / "evals" / "review" / "votes")
         problems += [
             f"{voter!r} has no roster line"
             for voter in sorted({vote.voter for vote in votes})
@@ -459,7 +459,7 @@ def _stale_keys(rel: str, rows: list[ledger.Vote]) -> list[str]:
     problems = []
     for vote in rows:
         want = version_for(vote.components.framework)
-        got = version_of(vote.fingerprint)
+        got = fingerprint_version(vote.fingerprint)
         if got != want:
             problems.append(
                 f"{rel}: a vote on {vote.case} is keyed at version {got}, and"
@@ -516,7 +516,7 @@ def _voters_table(raw: str) -> dict[str, Any] | None:
 
     **The one tolerant reader of a roster's voters table**, for the two
     preflight checks that read a base revision and must report rather than
-    raise. :func:`~evals.harness.roster.load` is the strict loader every other
+    raise. :func:`~evals.harness.roster.load_roster` is the strict loader every other
     reader asks, and it refuses an absent or empty table; the checks here call
     it for the live file and report its refusal. Two checks ask this of the
     same file and each has to handle the same two shapes: ``voters`` need
@@ -596,7 +596,7 @@ def _check_no_self_raise(root: Path, author: str) -> Check:
     base_raw = base_text(root, ROSTER_FILE)
     live = root / ROSTER_FILE
     try:
-        now = roster.load(live).standing_of(author) if live.exists() else None
+        now = roster.load_roster(live).standing_of(author) if live.exists() else None
         was = None
         if base_raw is not None:
             # Through :func:`_voters_table`, so a base roster whose ``voters`` is a
@@ -661,7 +661,7 @@ def _vote_closing(root: Path, author: str) -> str:
 def _check_author_rostered(root: Path, author: str) -> Check:
     problems = []
     try:
-        if author not in roster.load(root / ROSTER_FILE):
+        if author not in roster.load_roster(root / ROSTER_FILE):
             problems.append(
                 f"{author!r} has no roster line; add yourself to"
                 f' {ROSTER_FILE} with standing "contributor"'
@@ -681,7 +681,7 @@ def _baseline_prepare(root: Path, author: str, args: argparse.Namespace) -> None
     """
     paths = [Path(raw) for raw in getattr(args, "artifact", None) or []]
     if paths:
-        baseline.assemble(root, author, paths)
+        baseline.assemble_baseline(root, author, paths)
     comparison.write(root)
 
 
@@ -833,7 +833,7 @@ def _check_baseline_verifies(root: Path, author: str) -> Check:
     name = _baseline_dir(root)
     if name is None:
         return _check("the Baseline recomputes: identity, name, digests, cost", [])
-    problems = baseline.verify(
+    problems = baseline.verify_baseline(
         root / "evals" / "baselines" / name, root=root, base_ref=BASE_REF
     )
     return _check("the Baseline recomputes: identity, name, digests, cost", problems)
@@ -1147,7 +1147,7 @@ def _register(root: Path, author: str) -> bool:
     maintainer's edit, and :func:`_check_no_self_raise` still refuses one.
     """
     path = root / ROSTER_FILE
-    if author in roster.load(path):
+    if author in roster.load_roster(path):
         return False
     text = path.read_text(encoding="utf-8").rstrip("\n")
     path.write_text(

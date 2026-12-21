@@ -50,9 +50,9 @@ FRAMEWORK: FrameworkName = "asvs"
 
 #: The stages a loss is charged to. The order is the pipeline's own order, and
 #: it is the order the table prints.
-Stage = Literal["precondition", "generation", "critic", "verdict", "deferral"]
+LossStage = Literal["precondition", "generation", "critic", "verdict", "deferral"]
 
-STAGES: tuple[Stage, ...] = (
+LOSS_STAGES: tuple[LossStage, ...] = (
     "precondition",
     "generation",
     "critic",
@@ -67,7 +67,7 @@ STAGES: tuple[Stage, ...] = (
 #: ``needs-other-evidence`` cannot be a miss — the matrix counts it applied —
 #: so a miss carrying it is a scorer disagreement, and it is charged to the
 #: deferral that produced it rather than dropped.
-STAGE_FOR_SCOPE: Mapping[ScopeState, Stage] = MappingProxyType(
+STAGE_FOR_SCOPE: Mapping[ScopeState, LossStage] = MappingProxyType(
     {
         "undecidable": "precondition",
         "not-applicable": "precondition",
@@ -88,7 +88,7 @@ ObservedKind = Literal[
 #: return for an applied requirement. ``rejected`` and ``not-applicable`` are
 #: absent on purpose: those requirements are also in the matrix's ``missed``
 #: cell, and one loss must move one row.
-STAGE_FOR_OBSERVED: Mapping[ObservedKind, Stage] = MappingProxyType(
+STAGE_FOR_OBSERVED: Mapping[ObservedKind, LossStage] = MappingProxyType(
     {
         "confirmed": "verdict",
         "needs-info": "verdict",
@@ -118,7 +118,7 @@ class Loss:
     """
 
     requirement: str
-    stage: Stage
+    stage: LossStage
     cause: str
     reason: str
     must_find: bool
@@ -158,9 +158,9 @@ class CaseAttribution:
             "case": self.case,
             "framework": FRAMEWORK,
             "losses": [loss.to_json() for loss in self.losses],
-            "by_stage": {stage: self.by_stage[stage] for stage in STAGES},
+            "by_stage": {stage: self.by_stage[stage] for stage in LOSS_STAGES},
             "re_asked_by_stage": {
-                stage: self.re_asked_by_stage[stage] for stage in STAGES
+                stage: self.re_asked_by_stage[stage] for stage in LOSS_STAGES
             },
         }
 
@@ -188,7 +188,7 @@ def _charge_miss(
     requirement: str,
     rejections: Mapping[str, RuledClaim],
     scope: Mapping[str, ScopeEntry],
-) -> tuple[Stage, str, str]:
+) -> tuple[LossStage, str, str]:
     """The stage, cause and reason for a requirement the run never applied."""
     rejection = rejections.get(requirement)
     if rejection is not None:
@@ -290,13 +290,13 @@ def pooled(rows: Sequence[CaseAttribution]) -> Mapping[str, Any]:
     return {
         "cases": len(rows),
         "losses": sum(totals.values()),
-        "by_stage": {stage: totals[stage] for stage in STAGES},
-        "must_find_by_stage": {stage: must_find[stage] for stage in STAGES},
+        "by_stage": {stage: totals[stage] for stage in LOSS_STAGES},
+        "must_find_by_stage": {stage: must_find[stage] for stage in LOSS_STAGES},
         # The subset of each stage's losses whose ruling came out of a re-ask,
         # and which problems the first pass had on those claims. Counted per
         # loss and per kind rather than summed together: one claim carries
         # more than one kind, so the kinds do not add up to the losses.
-        "re_asked_by_stage": {stage: re_asked[stage] for stage in STAGES},
+        "re_asked_by_stage": {stage: re_asked[stage] for stage in LOSS_STAGES},
         "re_asked": sum(re_asked.values()),
         "by_re_ask_kind": dict(sorted(kinds.items())),
     }
@@ -307,14 +307,17 @@ def render(rows: Sequence[CaseAttribution]) -> None:
     if not rows:
         return
     print("\nASVS loss attribution (which stage lost each expected requirement)")
-    print(f"{'case':<26} " + " ".join(f"{stage:>12}" for stage in STAGES))
+    print(f"{'case':<26} " + " ".join(f"{stage:>12}" for stage in LOSS_STAGES))
     for row in rows:
         counts = row.by_stage
-        print(f"{row.case:<26} " + " ".join(f"{counts[stage]:>12}" for stage in STAGES))
+        print(
+            f"{row.case:<26} "
+            + " ".join(f"{counts[stage]:>12}" for stage in LOSS_STAGES)
+        )
     totals = pooled(rows)
     print(
         f"pooled over {totals['cases']} cases: {totals['losses']} losses, "
-        + ", ".join(f"{stage} {totals['by_stage'][stage]}" for stage in STAGES)
+        + ", ".join(f"{stage} {totals['by_stage'][stage]}" for stage in LOSS_STAGES)
         + " (instrument, non-gating)"
     )
     if totals["re_asked"]:
@@ -323,7 +326,7 @@ def render(rows: Sequence[CaseAttribution]) -> None:
             " pass fumbled: "
             + ", ".join(
                 f"{stage} {totals['re_asked_by_stage'][stage]}"
-                for stage in STAGES
+                for stage in LOSS_STAGES
                 if totals["re_asked_by_stage"][stage]
             )
             + " — first-pass problems: "

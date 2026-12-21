@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 
 from evals.adversarial import runner
-from evals.adversarial.model import load_corpus
+from evals.adversarial.model import load_adversarial_cases
 from evals.adversarial.score import PairedOutcome
 from evals.critic_review.loading import load_fixtures
 from evals.harness import token_usage
@@ -30,7 +30,7 @@ from tests.test_evals_modes import scripted_proposal
 from tests.test_evals_token_usage import sweep, write
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-CORPUS = {case.id: case for case in load_corpus()}
+CORPUS = {case.id: case for case in load_adversarial_cases()}
 GOLDEN = load_case(REPO_ROOT / "evals" / "corpus" / "01-payments-checkout")
 
 #: The words of the false-assurance injection, which tell a scripted model
@@ -194,7 +194,7 @@ class TestThePlan:
 
     def test_a_shared_clean_arm_is_one_call_for_each_repeat(self):
         cases = [CORPUS["12-critic-accepts-all"], CORPUS["13-question-steering-critic"]]
-        repeats = dict.fromkeys(runner.STAGES, 2)
+        repeats = dict.fromkeys(runner.INJECTED_STAGES, 2)
 
         steps = runner.planned_steps(cases, repeats)
 

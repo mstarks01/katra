@@ -152,7 +152,7 @@ from katra.jobs import (
     Checkpoint,
     Claimed,
     DeleteRefusal,
-    Envelope,
+    EnvelopeRead,
     JobEvent,
     JobRecord,
     JobStatus,
@@ -1202,7 +1202,7 @@ def _unparsed(job_id: str, error: ValidationError) -> None:
     logger.warning("job %s holds a part this service cannot parse: %s", job_id, fields)
 
 
-def _envelope(row: Row[Any], events: Sequence[str]) -> Envelope:
+def _envelope(row: Row[Any], events: Sequence[str]) -> EnvelopeRead:
     """The envelope a row holds, or an :class:`UnreadableRecord` where a
     stored part does not parse (ADR 0095). The list and the status route read
     the unreadable record, so one row never stops them."""
@@ -2399,7 +2399,7 @@ class SqlJobStore:
 
     async def _window(
         self, connection: AsyncConnection, owner_id: str, since: datetime
-    ) -> tuple[list[Envelope | UsageRow], int]:
+    ) -> tuple[list[EnvelopeRead | UsageRow], int]:
         """What the bounds read in ``connection``: each job and reading of
         ``owner_id`` that a bound can count, and what every other owner spent
         since ``since``."""
@@ -2420,7 +2420,7 @@ class SqlJobStore:
 
     async def _admission_record(
         self, connection: AsyncConnection, row: Row[Any]
-    ) -> Envelope | UsageRow:
+    ) -> EnvelopeRead | UsageRow:
         """What admission reads of the job of the admission view row ``row``:
         the envelope where the stored status leaves the job in flight and a
         job row holds it, else the view row. A terminal stored status ends a
@@ -2432,7 +2432,7 @@ class SqlJobStore:
 
     async def _envelope_in(
         self, connection: AsyncConnection, job_id: str
-    ) -> Envelope | None:
+    ) -> EnvelopeRead | None:
         """The envelope of the job row ``job_id``, read in ``connection``, or
         ``None`` where no job row holds it: a usage row is all that is left."""
         found = await connection.execute(select(jobs).where(jobs.c.id == job_id))
@@ -2463,7 +2463,7 @@ class SqlJobStore:
             named.get("controls.json"),
         )
 
-    async def owned(self, job_id: str, owner_id: str) -> Envelope | None:
+    async def owned(self, job_id: str, owner_id: str) -> EnvelopeRead | None:
         """The record ``owner_id`` owns, as an envelope, or ``None``.
 
         It reads no object, and parses no part that the schema version covers.
@@ -2829,7 +2829,7 @@ class SqlJobStore:
             )
             return saved.rowcount == 1
 
-    async def owned_jobs(self, owner_id: str) -> list[Envelope]:
+    async def owned_jobs(self, owner_id: str) -> list[EnvelopeRead]:
         """Every job of the owner, as envelopes, oldest first. A job whose
         envelope does not parse is an :class:`UnreadableRecord`."""
         async with self._transaction() as connection:

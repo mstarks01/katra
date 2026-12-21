@@ -72,11 +72,11 @@ from webapp.settings_save import (
     Checked,
     CheckOutcome,
     Deletion,
-    Refusal,
     Save,
     SaveConflict,
     Saved,
     SaveOutcome,
+    SaveRefusal,
     SaveRefused,
     apply_save,
     build_failure,
@@ -442,7 +442,7 @@ def unsaved_answer(outcome: SaveConflict | SaveRefused) -> JSONResponse:
     return _refused_save(outcome.refusals)
 
 
-def _refused_save(found: Sequence[Refusal]) -> JSONResponse:
+def _refused_save(found: Sequence[SaveRefusal]) -> JSONResponse:
     return JSONResponse(
         {
             "errors": [

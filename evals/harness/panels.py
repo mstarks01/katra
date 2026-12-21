@@ -34,7 +34,7 @@ from evals.harness.delivery import FACT_DELIVERIES, PLACE_FACT_SETS, Delivery
 from evals.harness.paths import REPO_ROOT
 from evals.harness.rates import mean, shown_figure
 from evals.harness.replay import (
-    FATES,
+    ALIGNMENT_FATES,
     PRODUCED_FATES,
     ROW_FATES,
     Kept,
@@ -204,7 +204,7 @@ def extraction_panel(sweep: SweepReplay) -> Panel:
         source=_source(sweep),
         unit="signed-model element, once per emission",
         counts={
-            **{fate: pool["fates"][fate] for fate in FATES},
+            **{fate: pool["fates"][fate] for fate in ALIGNMENT_FATES},
             "emissions": pool["emissions"],
             "unparsed emissions": pool["unparsed"],
             "unreviewed extra elements": pool["extra"],

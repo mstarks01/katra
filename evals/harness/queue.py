@@ -49,7 +49,7 @@ from evals.harness import content as digests
 from evals.harness import ledger
 from evals.harness.fingerprint import Components, key_claim
 from evals.harness.identity import NO_FLOWS, CaseFlows, channels
-from evals.harness.ledger import Identity, Ledger, github_login, identity_of
+from evals.harness.ledger import FindingIdentity, Ledger, github_login, identity_of
 from katra.claim_identity import (
     grounded_mechanism,
 )
@@ -247,8 +247,8 @@ def answered(
     *,
     voter: str,
     sitting: str,
-    contents: Mapping[Identity, str],
-) -> frozenset[Identity]:
+    contents: Mapping[FindingIdentity, str],
+) -> frozenset[FindingIdentity]:
     """The items this queue skips, and the two answers that do not count.
 
     ``needs-evidence`` is not an answer about the finding. The reviewer said
@@ -298,8 +298,8 @@ def restated(
     ledger: Ledger,
     *,
     voter: str,
-    contents: Mapping[Identity, str],
-) -> dict[Identity, str]:
+    contents: Mapping[FindingIdentity, str],
+) -> dict[FindingIdentity, str]:
     """Each fingerprint this reviewer answered on a claim that has moved since,
     with what they said.
 
@@ -324,7 +324,7 @@ def _said(vote: ledger.Vote) -> str:
     return f"{vote.verdict} ({vote.reason})" if vote.reason else vote.verdict
 
 
-def build(
+def build_queue(
     findings: Iterable[Finding],
     flows_by_case: Mapping[str, CaseFlows],
     ledger: Ledger,
@@ -357,13 +357,13 @@ def build(
     # First occurrence wins here for the same reason it wins below: two runs
     # producing one finding are one question, and the queue shows the first
     # run's version of it.
-    contents: dict[Identity, str] = {}
+    contents: dict[FindingIdentity, str] = {}
     for identity, _, finding in keyed:
         contents.setdefault(identity, finding.content)
     skip = answered(ledger, voter=voter, sitting=sitting, contents=contents)
     reargued = restated(ledger, voter=voter, contents=contents)
 
-    items: dict[Identity, QueueItem] = {}
+    items: dict[FindingIdentity, QueueItem] = {}
     for identity, components, finding in keyed:
         if identity in skip or identity in items:
             continue
@@ -470,11 +470,11 @@ def merge_runs(
     runs, so a lane repeating itself inside one report is a different question
     from a sweep disagreeing with itself.
     """
-    produced_in: Counter[Identity] = Counter()
-    first: dict[Identity, Finding] = {}
+    produced_in: Counter[FindingIdentity] = Counter()
+    first: dict[FindingIdentity, Finding] = {}
     groups: dict[str, list[tuple[str, ...]]] = {}
     for findings in runs:
-        in_run: dict[Identity, Finding] = {}
+        in_run: dict[FindingIdentity, Finding] = {}
         for value, components, finding in _keyed(findings, flows_by_case):
             in_run.setdefault(identity_of(value, components.mechanism, groups), finding)
         produced_in.update(in_run.keys())
@@ -519,11 +519,11 @@ def command_review(args: argparse.Namespace) -> int:
     Prints per case, never one total: a sitting is usually one case, and a
     reviewer with fifteen minutes needs to know which one they can finish.
     """
-    from webapp.review import build_session, findings_from_artifacts
+    from webapp.review import build_review_session, findings_from_artifacts
 
     runs, _ = findings_from_artifacts([Path(path) for path in args.artifact])
-    session = build_session(runs, args.voter, Path(args.ledger))
-    recorded = ledger.load(Path(args.ledger))
+    session = build_review_session(runs, args.voter, Path(args.ledger))
+    recorded = ledger.load_ledger(Path(args.ledger))
     waiting = session.remaining(recorded)
     summary = summarise(waiting, recorded)
 

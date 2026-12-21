@@ -338,7 +338,7 @@ contributed sweep starts this table — see [`../BASELINES.md`](../BASELINES.md)
 """
 
 
-def build(root: Path) -> str:
+def comparison_file(root: Path) -> str:
     """The whole file, from the merged Baselines and nothing else."""
     directory = root / "evals" / "baselines"
     rows = []
@@ -530,14 +530,14 @@ def is_stale(root: Path = REPO_ROOT) -> bool:
     """Whether the committed file disagrees with what the data says today."""
     path = root / TABLE_REL
     current = path.read_text(encoding="utf-8") if path.is_file() else ""
-    return current != build(root)
+    return current != comparison_file(root)
 
 
 def write(root: Path) -> Path:
     """Rebuild the file. What ``submit baseline`` and the command both call."""
     path = root / TABLE_REL
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(build(root), encoding="utf-8")
+    path.write_text(comparison_file(root), encoding="utf-8")
     return path
 
 

@@ -888,7 +888,7 @@ def check_marks(
 
     **One reader, three callers.** :func:`finish` asks it when a reader
     presses, :func:`document` asks it before it renders one, and
-    :func:`evals.review_submission.validate` asks it of a merged file. A key
+    :func:`evals.review_submission.validate_submission` asks it of a merged file. A key
     the case does not carry is either a page that lost its targets or a request
     that never read one, and either way the mark answers nothing.
 

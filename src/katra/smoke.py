@@ -790,7 +790,7 @@ async def run_smoke(deployment: Deployment | None = None) -> SmokeResult:
     )
 
 
-def render_markdown(result: SmokeResult) -> str:
+def smoke_markdown(result: SmokeResult) -> str:
     """The result as a Markdown section, for a CI job summary."""
     lines = ["| tier | vendor | model |", "| --- | --- | --- |"]
     for tier, selection in result.tiers.items():
@@ -824,7 +824,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     result = asyncio.run(run_smoke())
-    print(render_markdown(result))
+    print(smoke_markdown(result))
     if args.out:
         text = json.dumps(result.to_json(), indent=2) + "\n"
         replace_file(args.out, text.encode("utf-8"))

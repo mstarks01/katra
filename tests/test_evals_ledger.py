@@ -24,9 +24,9 @@ from evals.harness.ledger import (
     Ledger,
     LedgerError,
     Vote,
-    append,
+    append_vote,
     cast,
-    load,
+    load_ledger,
     rekey,
     write_all,
 )
@@ -156,13 +156,13 @@ def test_an_invented_verdict_is_refused():
 def test_a_correction_is_a_new_event_and_the_old_one_survives(tmp_path):
     """Append-only: history stays reconstructible at any past date."""
     path = tmp_path / "votes"
-    append(
+    append_vote(
         cast(
             components(), "01", "up", "sam", content=SAMPLE_CONTENT, prose=SAMPLE_PROSE
         ),
         path,
     )
-    append(
+    append_vote(
         cast(
             components(),
             "01",
@@ -175,7 +175,7 @@ def test_a_correction_is_a_new_event_and_the_old_one_survives(tmp_path):
         path,
     )
 
-    ledger = load(path)
+    ledger = load_ledger(path)
     assert len(ledger) == 2, "the first vote was overwritten"
     key = (fingerprint(components(), version=version_for("stride")), "sam", ())
     assert ledger.current()[key].verdict == "down"
@@ -185,7 +185,7 @@ def test_a_correction_is_a_new_event_and_the_old_one_survives(tmp_path):
 def test_the_pool_is_derived_from_the_live_verdicts(tmp_path):
     """Never stored, so it cannot disagree with the ledger it came from."""
     path = tmp_path / "votes"
-    append(
+    append_vote(
         cast(
             components("process:a"),
             "01",
@@ -196,7 +196,7 @@ def test_the_pool_is_derived_from_the_live_verdicts(tmp_path):
         ),
         path,
     )
-    append(
+    append_vote(
         cast(
             components("process:b"),
             "01",
@@ -208,7 +208,7 @@ def test_the_pool_is_derived_from_the_live_verdicts(tmp_path):
         ),
         path,
     )
-    append(
+    append_vote(
         cast(
             components("process:c"),
             "01",
@@ -221,7 +221,7 @@ def test_the_pool_is_derived_from_the_live_verdicts(tmp_path):
         path,
     )
 
-    pool = {value for value, _ in load(path).pool()}
+    pool = {value for value, _ in load_ledger(path).pool()}
     assert fingerprint(components("process:a"), version=version_for("stride")) in pool
     assert (
         fingerprint(components("process:b"), version=version_for("stride")) in pool
@@ -233,15 +233,15 @@ def test_the_pool_is_derived_from_the_live_verdicts(tmp_path):
 
 def test_a_retracted_upvote_leaves_the_pool(tmp_path):
     path = tmp_path / "votes"
-    append(
+    append_vote(
         cast(
             components(), "01", "up", "sam", content=SAMPLE_CONTENT, prose=SAMPLE_PROSE
         ),
         path,
     )
-    assert load(path).pool()
+    assert load_ledger(path).pool()
 
-    append(
+    append_vote(
         cast(
             components(),
             "01",
@@ -253,12 +253,12 @@ def test_a_retracted_upvote_leaves_the_pool(tmp_path):
         ),
         path,
     )
-    assert not load(path).pool()
+    assert not load_ledger(path).pool()
 
 
 def test_double_voted_findings_are_the_agreement_sample(tmp_path):
     path = tmp_path / "votes"
-    append(
+    append_vote(
         cast(
             components("process:a"),
             "01",
@@ -269,7 +269,7 @@ def test_double_voted_findings_are_the_agreement_sample(tmp_path):
         ),
         path,
     )
-    append(
+    append_vote(
         cast(
             components("process:a"),
             "01",
@@ -281,7 +281,7 @@ def test_double_voted_findings_are_the_agreement_sample(tmp_path):
         ),
         path,
     )
-    append(
+    append_vote(
         cast(
             components("process:b"),
             "01",
@@ -293,7 +293,7 @@ def test_double_voted_findings_are_the_agreement_sample(tmp_path):
         path,
     )
 
-    ledger = load(path)
+    ledger = load_ledger(path)
     assert ledger.double_voted() == (
         (fingerprint(components("process:a"), version=version_for("stride")), ()),
     )
@@ -307,7 +307,7 @@ def test_a_rekey_needs_no_revote(tmp_path):
     were stored, so the new key is a recomputation rather than a re-vote.
     """
     path = tmp_path / "votes"
-    append(
+    append_vote(
         cast(
             components(),
             "01",
@@ -319,7 +319,7 @@ def test_a_rekey_needs_no_revote(tmp_path):
         ),
         path,
     )
-    original = load(path)
+    original = load_ledger(path)
     assert original.votes[0].fingerprint.startswith("v4:")
 
     moved = rekey(original.votes)
@@ -332,12 +332,12 @@ def test_a_rekey_needs_no_revote(tmp_path):
     assert [vote.verdict for vote in moved] == [vote.verdict for vote in original.votes]
 
     write_all(moved, path)
-    assert len(load(path)) == 1
+    assert len(load_ledger(path)) == 1
 
 
 def test_a_missing_ledger_is_empty_rather_than_an_error(tmp_path):
     """Before the first sitting there are no votes; that is a start, not a fault."""
-    ledger = load(tmp_path / "nothing-here")
+    ledger = load_ledger(tmp_path / "nothing-here")
     assert len(ledger) == 0
     assert ledger.pool() == frozenset()
 
@@ -345,7 +345,7 @@ def test_a_missing_ledger_is_empty_rather_than_an_error(tmp_path):
 def test_a_malformed_row_fails_closed_and_names_its_line(tmp_path):
     """A row nobody can read is worse than a missing one: it counts in a denominator."""
     path = tmp_path / "votes"
-    append(
+    append_vote(
         cast(
             components(), "01", "up", "sam", content=SAMPLE_CONTENT, prose=SAMPLE_PROSE
         ),
@@ -355,7 +355,7 @@ def test_a_malformed_row_fails_closed_and_names_its_line(tmp_path):
         handle.write('{"fingerprint": "v1:aa"}\n')
 
     with pytest.raises(LedgerError, match=r":2: malformed vote"):
-        load(path)
+        load_ledger(path)
 
 
 def test_a_row_that_is_not_json_names_its_line(tmp_path):
@@ -363,7 +363,7 @@ def test_a_row_that_is_not_json_names_its_line(tmp_path):
     path.mkdir()
     (path / "sam.jsonl").write_text("not json at all\n", encoding="utf-8")
     with pytest.raises(LedgerError, match=r":1: invalid JSON"):
-        load(path)
+        load_ledger(path)
 
 
 def test_blank_lines_are_tolerated(tmp_path):
@@ -375,7 +375,7 @@ def test_blank_lines_are_tolerated(tmp_path):
     (path / "sam.jsonl").write_text(
         "\n" + json.dumps(vote.to_json(), sort_keys=True) + "\n\n", encoding="utf-8"
     )
-    assert len(load(path)) == 1
+    assert len(load_ledger(path)) == 1
 
 
 def test_a_row_in_the_wrong_voters_file_fails_closed(tmp_path):
@@ -389,7 +389,7 @@ def test_a_row_in_the_wrong_voters_file_fails_closed(tmp_path):
         json.dumps(vote.to_json(), sort_keys=True) + "\n", encoding="utf-8"
     )
     with pytest.raises(LedgerError, match="one voter's history lives in one file"):
-        load(path)
+        load_ledger(path)
 
 
 def test_a_single_file_ledger_is_refused(tmp_path):
@@ -400,25 +400,25 @@ def test_a_single_file_ledger_is_refused(tmp_path):
     )
     path.write_text(json.dumps(vote.to_json(), sort_keys=True) + "\n", encoding="utf-8")
     with pytest.raises(LedgerError, match="not a shape this loader reads"):
-        load(path)
+        load_ledger(path)
 
 
 def test_files_load_in_filename_order(tmp_path):
     """Order between voters carries no meaning, so it must at least be stable."""
     path = tmp_path / "votes"
-    append(
+    append_vote(
         cast(
             components(), "01", "up", "sam", content=SAMPLE_CONTENT, prose=SAMPLE_PROSE
         ),
         path,
     )
-    append(
+    append_vote(
         cast(
             components(), "01", "up", "ada", content=SAMPLE_CONTENT, prose=SAMPLE_PROSE
         ),
         path,
     )
-    assert [vote.voter for vote in load(path)] == ["ada", "sam"]
+    assert [vote.voter for vote in load_ledger(path)] == ["ada", "sam"]
 
 
 def test_a_voter_that_is_not_a_login_is_refused():
@@ -480,7 +480,7 @@ def test_a_rekey_moves_each_row_under_its_own_frameworks_rule(tmp_path):
     """One version for the file stopped being a coherent request when the table
     grew its second row: either value raised on the other package's rows."""
     path = tmp_path / "votes"
-    append(
+    append_vote(
         cast(
             _components_for("stride"),
             "01",
@@ -491,7 +491,7 @@ def test_a_rekey_moves_each_row_under_its_own_frameworks_rule(tmp_path):
         ),
         path,
     )
-    append(
+    append_vote(
         cast(
             _components_for("asvs"),
             "01",
@@ -503,7 +503,7 @@ def test_a_rekey_moves_each_row_under_its_own_frameworks_rule(tmp_path):
         path,
     )
 
-    moved = rekey(load(path).votes)
+    moved = rekey(load_ledger(path).votes)
 
     assert sorted(vote.fingerprint.split(":")[0] for vote in moved) == sorted(
         [f"v{version_for('stride')}", f"v{version_for('asvs')}"]
@@ -730,9 +730,9 @@ class TestTheVoteRecordsWhatItJudged:
         """A version move re-keys the topic. What a person judged is not a key
         and never recomputes."""
         path = tmp_path / "votes"
-        append(self._vote(), path)
+        append_vote(self._vote(), path)
 
-        moved = rekey(load(path))
+        moved = rekey(load_ledger(path))
 
         assert [(vote.content, vote.prose) for vote in moved] == [
             (SAMPLE_CONTENT, SAMPLE_PROSE)
@@ -742,8 +742,8 @@ class TestTheVoteRecordsWhatItJudged:
         """Nothing here is retired. It keeps its place in the topic's history
         and stays readable."""
         path = tmp_path / "votes"
-        append(self._vote(), path)
-        ledger = load(path)
+        append_vote(self._vote(), path)
+        ledger = load_ledger(path)
 
         assert len(ledger.for_fingerprint(ledger.votes[0].fingerprint)) == 1
 
@@ -760,7 +760,7 @@ def test_a_vote_on_a_distinct_mechanism_keeps_the_other_live(tmp_path):
     server = replace(components(), mechanism=("encryption_in_transit",))
     caller = replace(components(), mechanism=("authentication",))
     for parts, verdict in ((server, "up"), (caller, "down")):
-        append(
+        append_vote(
             cast(
                 parts,
                 "01",
@@ -772,7 +772,7 @@ def test_a_vote_on_a_distinct_mechanism_keeps_the_other_live(tmp_path):
             ),
             path,
         )
-    ledger = load(path)
+    ledger = load_ledger(path)
     value = ledger.votes[0].fingerprint
 
     assert len(ledger.current()) == 2
@@ -786,13 +786,13 @@ def test_a_vote_on_a_distinct_mechanism_keeps_the_other_live(tmp_path):
 def test_a_vote_stored_without_a_mechanism_still_binds(tmp_path):
     """An archived vote carries no mechanism, and an empty set binds by the rule."""
     path = tmp_path / "votes"
-    append(
+    append_vote(
         cast(
             components(), "01", "up", "sam", content=SAMPLE_CONTENT, prose=SAMPLE_PROSE
         ),
         path,
     )
-    ledger = load(path)
+    ledger = load_ledger(path)
 
     assert ledger.verdicts_for(ledger.votes[0].fingerprint, ("authentication",))
 
@@ -804,7 +804,7 @@ def _two_findings_under_one_key(path, verdicts, voters):
     server = replace(components(), mechanism=("encryption_in_transit",))
     caller = replace(components(), mechanism=("authentication",))
     for parts, verdict, voter in zip((server, caller), verdicts, voters):
-        append(
+        append_vote(
             cast(
                 parts,
                 "01",
@@ -816,7 +816,7 @@ def _two_findings_under_one_key(path, verdicts, voters):
             ),
             path,
         )
-    return load(path)
+    return load_ledger(path)
 
 
 def test_the_pool_counts_two_findings_under_one_key_as_two(tmp_path):
@@ -843,7 +843,7 @@ def test_a_rekey_preview_finds_the_pool_unmoved_across_a_version(tmp_path, capsy
     from evals.harness.ledger import command_rekey
 
     path = tmp_path / "votes"
-    append(
+    append_vote(
         cast(
             components(),
             "01",
@@ -872,7 +872,7 @@ def test_a_rekey_preview_names_a_rule_that_splits_a_finding(tmp_path, capsys):
 
     path = tmp_path / "votes"
     for verb, voter in (("forge", "sam"), ("inject", "ada")):
-        append(
+        append_vote(
             cast(
                 components(verb=verb),
                 "01",
@@ -895,7 +895,7 @@ def test_the_pool_groups_each_archived_vote_where_verdicts_for_finds_it():
     ``distinct_mechanisms`` is not transitive, so the two can part where one
     voter holds two live votes under one key; the archived ledger is put to
     both."""
-    ledger = load(DEFAULT_LEDGER_PATH)
+    ledger = load_ledger(DEFAULT_LEDGER_PATH)
     live = ledger.current()
 
     for (value, mechanism), held in ledger.pool_members().items():

@@ -393,7 +393,7 @@ def reference_matrix() -> tuple[ProviderProfile, ...]:
     )
 
 
-def render_markdown(profiles: Sequence[ProviderProfile]) -> str:
+def conformance_markdown(profiles: Sequence[ProviderProfile]) -> str:
     """The matrix as a Markdown table, for a CI job summary.
 
     Every cell is one of the three words. A pair the map does not carry renders
@@ -431,7 +431,7 @@ def main() -> None:
     service would refuse to bind.
     """
     profiles = reference_matrix()
-    print(render_markdown(profiles))
+    print(conformance_markdown(profiles))
     unanswered = {
         f"{entry.vendor}/{entry.model}": entry.unknowns
         for entry in profiles

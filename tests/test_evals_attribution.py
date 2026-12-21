@@ -12,20 +12,14 @@ from typing import get_args, get_type_hints
 
 import pytest
 
+from evals.harness import attribution
 from evals.harness.applicability import (
     EVIDENCE_FOR_DISPOSITION,
     Observation,
     score_applicability,
     score_dispositions,
 )
-from evals.harness.attribution import (
-    STAGE_FOR_OBSERVED,
-    STAGE_FOR_SCOPE,
-    STAGES,
-    artifact,
-    attribute_case,
-    pooled,
-)
+from evals.harness.attribution import LOSS_STAGES, STAGE_FOR_OBSERVED, STAGE_FOR_SCOPE
 from evals.harness.critic_yield import UNSTATED
 from katra.claims import ScopeEntry, UnreconciledRuling
 from katra.sources import CARRIED_EVIDENCE_KINDS
@@ -42,7 +36,7 @@ def case():
 
 
 def attribute(case, block):
-    return attribute_case(
+    return attribution.attribute_case(
         case, block, score_applicability(case, block), score_dispositions(case, block)
     )
 
@@ -104,14 +98,14 @@ class TestTheTablesCoverTheirVocabularies:
 
     def test_every_stage_a_table_names_is_a_stage(self):
         named = set(STAGE_FOR_SCOPE.values()) | set(STAGE_FOR_OBSERVED.values())
-        assert named <= set(STAGES)
+        assert named <= set(LOSS_STAGES)
 
 
 def test_a_perfect_run_charges_nothing(case):
     row = attribute(case, perfect(case))
 
     assert row.losses == ()
-    assert all(row.by_stage[stage] == 0 for stage in STAGES)
+    assert all(row.by_stage[stage] == 0 for stage in LOSS_STAGES)
 
 
 class TestAMissIsChargedToTheStageThatLostIt:
@@ -251,7 +245,7 @@ def test_pooling_counts_losses_and_the_must_find_ones_apart(case):
     verdict = perfect(case, without={"V6.2.1"}, claims=[ruling("V6.2.1", "needs-info")])
     rows = [attribute(case, generation), attribute(case, verdict)]
 
-    totals = pooled(rows)
+    totals = attribution.pooled(rows)
 
     assert totals["cases"] == 2
     assert totals["losses"] == 3
@@ -352,7 +346,7 @@ class TestARuleFromARepairIsChargedApartFromOneTheCriticArgued:
         row = attribute(case, block)
 
         assert row.losses[0].re_ask == ("dropped", "verdict-shape")
-        totals = pooled([row])
+        totals = attribution.pooled([row])
         assert totals["re_asked"] == 1
         assert totals["re_asked_by_stage"]["critic"] == 1
         assert totals["by_re_ask_kind"] == {"dropped": 1, "verdict-shape": 1}
@@ -363,10 +357,13 @@ def test_the_artifact_carries_the_rows_and_their_fold(case):
         case, perfect(case, without={"V1.2.4"}, scope=[not_raised("V1.2.4")])
     )
 
-    blocks = artifact([row])
+    blocks = attribution.artifact([row])
 
     assert set(blocks) == {"attribution", "attribution_aggregate"}
     assert blocks["attribution"][0]["by_stage"]["generation"] == 1
     assert blocks["attribution"][0]["losses"][0]["requirement"] == "V1.2.4"
     assert blocks["attribution_aggregate"]["losses"] == 1
-    assert artifact([]) == {"attribution": [], "attribution_aggregate": None}
+    assert attribution.artifact([]) == {
+        "attribution": [],
+        "attribution_aggregate": None,
+    }

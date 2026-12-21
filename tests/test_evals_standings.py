@@ -19,8 +19,8 @@ from evals.harness.standings import (
     RECOMMENDED_SAMPLE,
     SERIES,
     agreement,
-    classify,
     narrow,
+    substance_class,
 )
 from tests.eval_factories import cast
 
@@ -94,18 +94,18 @@ class TestNarrowing:
 
 class TestSubstanceClasses:
     def test_a_substance_rejection_is_rejected(self):
-        assert classify(vote("ada", "down", reason="not-a-threat")) == "rejected"
+        assert substance_class(vote("ada", "down", reason="not-a-threat")) == "rejected"
 
     def test_a_style_rejection_is_pooled(self):
         """The finding stays in the pool, so taste cannot look like disagreement."""
-        assert classify(vote("ada", "down", reason="poorly-written")) == "pooled"
+        assert substance_class(vote("ada", "down", reason="poorly-written")) == "pooled"
 
     def test_an_upvote_is_pooled(self):
-        assert classify(vote("ada", "up")) == "pooled"
+        assert substance_class(vote("ada", "up")) == "pooled"
 
     def test_unsure_and_needs_evidence_are_open(self):
-        assert classify(vote("ada", "unsure")) == "open"
-        assert classify(vote("ada", "needs-evidence")) == "open"
+        assert substance_class(vote("ada", "unsure")) == "open"
+        assert substance_class(vote("ada", "needs-evidence")) == "open"
 
 
 class TestTheAgreementReport:

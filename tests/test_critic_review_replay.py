@@ -21,7 +21,7 @@ import pytest
 from evals.critic_review import __main__ as critic_review
 from evals.critic_review import replay as R
 from evals.critic_review.loading import (
-    CASES,
+    CASES_FILE,
     corpus_model,
     corpus_sources,
     load_fixtures,
@@ -70,7 +70,7 @@ def model() -> SystemModel:
 def composed(fixtures, model) -> str:
     """Each batch's instruction, joined."""
     requests = asyncio.run(
-        R.compose(
+        R.compose_critic(
             fixtures,
             model,
             corpus_sources("01-payments-checkout"),
@@ -92,7 +92,7 @@ def test_the_replays_request_is_the_graphs(recorded, case):  # noqa: F811
     from a job, so the two requests can be equal at all.
     """
     out, seen = recorded
-    archived = critic_replay.load(finished(out, case.id), case.id, "stride")
+    archived = critic_replay.load_critic_call(finished(out, case.id), case.id, "stride")
     assert archived.marks.unverified_grounds == []
     assert archived.marks.repaired_quotes == []
     fixtures = [
@@ -109,7 +109,7 @@ def test_the_replays_request_is_the_graphs(recorded, case):  # noqa: F811
     ]
 
     requests = asyncio.run(
-        R.compose(
+        R.compose_critic(
             fixtures,
             archived.model,
             case.sources,
@@ -228,7 +228,7 @@ def run(fixtures, model, payload: dict):
         return json.dumps(payload)
 
     return asyncio.run(
-        R.replay(
+        R.replay_critic(
             fixtures,
             model,
             corpus_sources("01-payments-checkout"),
@@ -712,7 +712,7 @@ def test_the_user_turn_is_the_merge_nodes_output_over_the_fixture_drafts(
     stride = [fixture for fixture in fixtures if fixture.framework == "stride"]
 
     ((_, turn), *_) = asyncio.run(
-        R.compose(
+        R.compose_critic(
             stride,
             model,
             corpus_sources("01-payments-checkout"),
@@ -746,4 +746,4 @@ def test_a_critic_review_record_names_each_prompt_and_package_file(monkeypatch):
     framework = next(iter({entry.framework for entry in load_fixtures()}))
     package = MarkdownLoader(REPO_ROOT / "frameworks" / framework)
     prompts = MarkdownLoader(REPO_ROOT / "prompts")
-    assert held.keys() == {CASES, *loaded((package, prompts))}
+    assert held.keys() == {CASES_FILE, *loaded((package, prompts))}

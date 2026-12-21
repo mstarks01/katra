@@ -85,13 +85,13 @@ from evals.harness.content import (
     STRUCTURAL_PREFIX,
     ContentError,
 )
-from evals.harness.content import version_of as digest_version_of
+from evals.harness.content import digest_version as digest_version_of
 from evals.harness.fingerprint import (
     Components,
     FingerprintError,
     fingerprint,
+    fingerprint_version,
     version_for,
-    version_of,
 )
 from evals.harness.paths import EVALS_ROOT
 from katra.claim_identity import distinct_mechanisms
@@ -102,7 +102,7 @@ DEFAULT_LEDGER_PATH = EVALS_ROOT / "review" / "votes"
 #: most 39 characters. #320 makes the login the voter's one name, and the
 #: login names the voter's file under :data:`DEFAULT_LEDGER_PATH` — so this
 #: check is also what keeps a ``voter`` from carrying a path (A01: the value
-#: reaches a filesystem join in :func:`append` and :func:`write_all`).
+#: reaches a filesystem join in :func:`append_vote` and :func:`write_all`).
 GITHUB_LOGIN = re.compile(r"(?=.{1,39}\Z)[A-Za-z0-9](?:-?[A-Za-z0-9])*\Z")
 
 #: What a reviewer can answer. ``unsure`` is a real answer and is counted as
@@ -318,7 +318,7 @@ class Vote:
             # on the pull request that adds it -- and `rekey` names any row it
             # cannot move.
             expected = fingerprint(
-                self.components, version=version_of(self.fingerprint)
+                self.components, version=fingerprint_version(self.fingerprint)
             )
         except FingerprintError as exc:
             raise LedgerError(f"vote fingerprint: {exc}") from exc
@@ -486,12 +486,12 @@ def cast(
 #: it. Two claims under one fingerprint are one finding unless their
 #: mechanisms are distinct (ADR 0060). The queue asks one question per
 #: identity, and the ledger counts by it.
-Identity = tuple[str, tuple[str, ...]]
+FindingIdentity = tuple[str, tuple[str, ...]]
 
 
 def identity_of(
     value: str, mechanism: tuple[str, ...], groups: dict[str, list[tuple[str, ...]]]
-) -> Identity:
+) -> FindingIdentity:
     """The finding a claim joins: the first under its fingerprint whose
     mechanism is not distinct from its own, or a new one.
 
@@ -573,17 +573,17 @@ class Ledger:
                 answers[voter] = vote
         return answers
 
-    def pool(self) -> frozenset[Identity]:
+    def pool(self) -> frozenset[FindingIdentity]:
         """The reference pool: every finding a live verdict puts in it.
 
         Derived, never stored. A pool file kept beside the ledger would be a
         second source of truth that could disagree with it, and the disagreement
         would be silent. Recomputing costs one pass over a small file. Counted
-        by :data:`Identity`, so two findings under one fingerprint are two.
+        by :data:`FindingIdentity`, so two findings under one fingerprint are two.
         """
         return frozenset(self.pool_members())
 
-    def pool_members(self) -> dict[Identity, frozenset[Components]]:
+    def pool_members(self) -> dict[FindingIdentity, frozenset[Components]]:
         """Each finding in the pool, against the components of its live votes.
 
         The components are what a re-key keeps, so two pools keyed under two
@@ -594,7 +594,7 @@ class Ledger:
         archived ledger.
         """
         groups: dict[str, list[tuple[str, ...]]] = {}
-        members: dict[Identity, set[Components]] = {}
+        members: dict[FindingIdentity, set[Components]] = {}
         for (value, _, mechanism), vote in self.current().items():
             if vote.joins_the_pool:
                 identity = identity_of(value, mechanism, groups)
@@ -609,23 +609,23 @@ class Ledger:
         """Everyone who has ever voted, sorted, for the agreement measures."""
         return tuple(sorted({vote.voter for vote in self.votes}))
 
-    def double_voted(self) -> tuple[Identity, ...]:
+    def double_voted(self) -> tuple[FindingIdentity, ...]:
         """Findings two or more people answered independently.
 
         The sample that measures reviewer agreement, which is the ceiling on
-        what any single vote can mean. Counted by :data:`Identity`, so two
+        what any single vote can mean. Counted by :data:`FindingIdentity`, so two
         people who answered two findings under one fingerprint are not a
         double vote.
         """
         groups: dict[str, list[tuple[str, ...]]] = {}
-        by_finding: dict[Identity, set[str]] = {}
+        by_finding: dict[FindingIdentity, set[str]] = {}
         for vote in self.votes:
             identity = identity_of(vote.fingerprint, vote.components.mechanism, groups)
             by_finding.setdefault(identity, set()).add(vote.voter)
         return tuple(sorted(key for key, who in by_finding.items() if len(who) > 1))
 
 
-def load(path: Path | str) -> Ledger:
+def load_ledger(path: Path | str) -> Ledger:
     """Read every voter's file in filename order, failing closed on any row.
 
     ``path`` is the ledger *directory*, one ``<login>.jsonl`` per voter. A
@@ -683,7 +683,7 @@ def _read_voter_file(path: Path) -> list[Vote]:
     return votes
 
 
-def append(vote: Vote, path: Path | str) -> Vote:
+def append_vote(vote: Vote, path: Path | str) -> Vote:
     """Add one vote to the end of its voter's file, and never touch what is there.
 
     ``path`` is the ledger directory; the vote routes to
@@ -798,7 +798,7 @@ def command_rekey(args: argparse.Namespace) -> int:
     old or new — rather than half of a new one.
     """
     path = Path(args.ledger)
-    current = load(path)
+    current = load_ledger(path)
     if not current:
         print(f"{path}: no votes to re-key")
         return 0
@@ -814,8 +814,8 @@ def command_rekey(args: argparse.Namespace) -> int:
         for before, after in zip(current.votes, moved, strict=True)
         if before.fingerprint != after.fingerprint
     )
-    was = sorted({version_of(v.fingerprint) for v in current.votes})
-    now = sorted({version_of(v.fingerprint) for v in moved})
+    was = sorted({fingerprint_version(v.fingerprint) for v in current.votes})
+    now = sorted({fingerprint_version(v.fingerprint) for v in moved})
     print(f"{len(moved)} votes at version {was} -> {now}")
     print(f"{changed} fingerprints move, {len(moved) - changed} unchanged")
     # Both pools are computed, not one asserted to hold for the other: a

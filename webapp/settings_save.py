@@ -159,7 +159,7 @@ class Save:
 
 
 @dataclass(frozen=True)
-class Refusal:
+class SaveRefusal:
     """Why the save refuses one key. ``key`` is ``None`` for a refusal of the
     whole save, such as a loader's message. ``breaches`` holds each breach of
     review independence, which the page words from its fields."""
@@ -206,7 +206,7 @@ class SaveConflict:
 class SaveRefused:
     """A rule or a loader refused the save. The save changed nothing."""
 
-    refusals: tuple[Refusal, ...]
+    refusals: tuple[SaveRefusal, ...]
 
 
 #: Each outcome of :func:`apply_save`.
@@ -293,7 +293,7 @@ def _logo_change(body: dict) -> LogoChange:
 
 def _refusals(
     save: Save, process_env: Mapping[str, str], stored: StoredSettings
-) -> list[Refusal]:
+) -> list[SaveRefusal]:
     """Each refusal of the keys of ``save``, in the order of the body.
 
     A change must name an entry of :data:`~webapp.settings_page.SETTINGS`
@@ -313,13 +313,15 @@ def _refusals(
         setting = SETTINGS.get(key)
         if setting is None:
             found.append(
-                Refusal(
+                SaveRefusal(
                     None, f"changes key {at} is not a setting that this page changes"
                 )
             )
             continue
         if setting.mark != "changes":
-            found.append(Refusal(key, f"{key} is not a setting that this page changes"))
+            found.append(
+                SaveRefusal(key, f"{key} is not a setting that this page changes")
+            )
             continue
         var = setting.variable
         rule = secret_refusal if var in secrets else value_refusal
@@ -334,13 +336,15 @@ def _refusals(
             message = f"{setting.label} {refusal}"
         else:
             continue
-        found.append(Refusal(key, message))
+        found.append(SaveRefusal(key, message))
     known = set(deployment_variables())
     stored_vars = stored.values.keys() | stored.ciphertexts.keys()
     found += [
-        Refusal(var, f"{var} is not a stored setting that this version does not read")
+        SaveRefusal(
+            var, f"{var} is not a stored setting that this version does not read"
+        )
         if var in known
-        else Refusal(
+        else SaveRefusal(
             None,
             f"remove[{at}] is not a stored setting that this version does not read",
         )
@@ -388,7 +392,7 @@ def _unused_keys(tiers: ModelTierConfig) -> dict[str, VendorName]:
     }
 
 
-def _image_refusal(tiers: ModelTierConfig) -> Refusal | None:
+def _image_refusal(tiers: ModelTierConfig) -> SaveRefusal | None:
     """The refusal of a save that leaves ``read_image`` on a model that
     reads no image (ADR 0166). It names the model row of the tier, where
     ``read_image`` runs on a tier."""
@@ -408,7 +412,9 @@ def _image_refusal(tiers: ModelTierConfig) -> Refusal | None:
         f" {selection.vendor} could not be read ({failure}). Save again in"
         " a minute."
     )
-    return Refusal(None if tier is None else tier_setting_key(tier, "model"), message)
+    return SaveRefusal(
+        None if tier is None else tier_setting_key(tier, "model"), message
+    )
 
 
 def _sampling_row(binding: Binding, param: SamplingParam | None) -> str | None:
@@ -429,16 +435,16 @@ def _sampling_row(binding: Binding, param: SamplingParam | None) -> str | None:
     return key if key in SETTINGS else None
 
 
-def _refusal_of(error: ConfigError) -> Refusal:
+def _refusal_of(error: ConfigError) -> SaveRefusal:
     """The refusal of a build error, on the row that it names where one does:
     a sampling value that the model refuses, or a critic that review
     independence refuses. The message is the loader's own."""
     match error:
         case SamplingRefused(binding=binding, param=param):
-            return Refusal(_sampling_row(binding, param), str(error))
+            return SaveRefusal(_sampling_row(binding, param), str(error))
         case IndependenceBreach(breaches=breaches):
-            return Refusal(REVIEW_INDEPENDENCE_KEY, str(error), breaches)
-    return Refusal(None, str(error))
+            return SaveRefusal(REVIEW_INDEPENDENCE_KEY, str(error), breaches)
+    return SaveRefusal(None, str(error))
 
 
 #: The place of a repair: the words of a link and its path.
@@ -603,7 +609,7 @@ class _Passed(Generic[BuiltT]):
     brand: Brand
 
 
-def _new_logo(change: LogoChange, stored: str | None) -> str | Refusal | None:
+def _new_logo(change: LogoChange, stored: str | None) -> str | SaveRefusal | None:
     """The logo row that ``change`` leaves over the stored row ``stored``, or
     the refusal of an uploaded file on the logo row. It runs the image
     decoder, so a caller runs it in a thread."""
@@ -614,7 +620,7 @@ def _new_logo(change: LogoChange, stored: str | None) -> str | Refusal | None:
             return None
     found = logo_upload(change)
     if isinstance(found, str):
-        return Refusal(LOGO_PAGE_ROW.stored_row, found)
+        return SaveRefusal(LOGO_PAGE_ROW.stored_row, found)
     return logo_value(found)
 
 
@@ -638,7 +644,7 @@ async def _check(
     """
     found = _refusals(save, process_env, stored)
     logo = await asyncio.to_thread(_new_logo, save.logo, stored.logo)
-    if isinstance(logo, Refusal):
+    if isinstance(logo, SaveRefusal):
         return SaveRefused((*found, logo))
     if found:
         return SaveRefused(tuple(found))
@@ -646,7 +652,7 @@ async def _check(
         plan = _plan(save, stored, stored_secrets(stored.ciphertexts, keys))
         env = settings_env(process_env, plan.values, plan.secrets)
     except (SecretKeyError, SettingsRowError) as exc:
-        return SaveRefused((Refusal(None, str(exc)),))
+        return SaveRefused((SaveRefusal(None, str(exc)),))
     built = await asyncio.to_thread(build, env)
     if built.error is not None:
         return SaveRefused((_refusal_of(built.error),))
@@ -664,7 +670,7 @@ async def _check(
     ]:
         return SaveRefused(
             tuple(
-                Refusal(
+                SaveRefusal(
                     key,
                     f"{SETTINGS[key].label}: no tier and no override uses"
                     f" {VENDORS[unused[SETTINGS[key].variable]].display_name}"
@@ -773,7 +779,7 @@ async def apply_save(
             return passed
         deleted = {item.variable for item in passed.deletions}
         if save.confirmed_deletions != deleted:
-            return SaveRefused((Refusal(None, _unconfirmed(passed.deletions)),))
+            return SaveRefused((SaveRefusal(None, _unconfirmed(passed.deletions)),))
         plan, kept = passed.plan, passed.kept
         changes = passed.changes
         writes = _writes(stored, plan, kept)
@@ -786,9 +792,9 @@ async def apply_save(
                 key = encrypting_key(stored.key_id, keys)
             except SecretKeyError as exc:
                 logger.error("the secret key file fails its rules: %s", exc)
-                return SaveRefused((Refusal(None, str(exc)),))
+                return SaveRefused((SaveRefusal(None, str(exc)),))
             if key is None:
-                return SaveRefused((Refusal(None, _KEY_REFUSAL),))
+                return SaveRefused((SaveRefusal(None, _KEY_REFUSAL),))
             if keys.current is None:
                 keys = LoadedKeys(key, keys.old, keys.generated)
             writes |= {
@@ -815,7 +821,7 @@ async def apply_save(
             except SettingsConflict:
                 return SaveConflict()
             except KeyMismatch:
-                return SaveRefused((Refusal(None, _KEY_REFUSAL),))
+                return SaveRefused((SaveRefusal(None, _KEY_REFUSAL),))
         swap(passed.built, revision, passed.brand)
     return Saved(revision, keys, audit)
 

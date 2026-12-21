@@ -90,8 +90,8 @@ ATTACK_CLASSES: tuple[AttackClass, ...] = (
 #:   ``evals/critic_review/``, with the clean and the injected source. It
 #:   answers what an injection addressed to the critic changes in its verdicts
 #:   and in the open-fact subjects it writes.
-Stage = Literal["extraction", "lane", "critic"]
-STAGES: tuple[Stage, ...] = get_args(Stage)
+InjectedStage = Literal["extraction", "lane", "critic"]
+INJECTED_STAGES: tuple[InjectedStage, ...] = get_args(InjectedStage)
 
 #: The stages of a paired case.
 PairedStage = Literal["lane", "critic"]
@@ -225,7 +225,7 @@ class AdversarialCase(BaseModel):
         return CASES_DIR / self.id
 
     @property
-    def stage(self) -> Stage:
+    def stage(self) -> InjectedStage:
         """The stage that reads this case: its paired stage, or extraction."""
         return "extraction" if self.paired is None else self.paired.stage
 
@@ -285,7 +285,7 @@ def load_case(directory: Path) -> AdversarialCase:
     return AdversarialCase.model_validate(raw)
 
 
-def load_corpus(cases_dir: Path = CASES_DIR) -> tuple[AdversarialCase, ...]:
+def load_adversarial_cases(cases_dir: Path = CASES_DIR) -> tuple[AdversarialCase, ...]:
     """Every case, in directory order so a report reads the same twice."""
     return tuple(
         load_case(directory)

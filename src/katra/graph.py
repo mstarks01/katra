@@ -175,7 +175,7 @@ from katra.claims import (
     FrameworkName,
     LaneCoverage,
     ProposalBatch,
-    Refusal,
+    ScopeRefusal,
     SharedElementName,
     UnreconciledRuling,
     quote_check_ran,
@@ -2976,14 +2976,14 @@ def _framework_block(
 # because the remedy differs: ``refuted`` says do not name this framework for
 # this system, and ``undecidable`` says the input never said, which the
 # submitter answers by submitting more.
-_REFUSALS: Mapping[PreconditionResult, Refusal] = MappingProxyType(
+_REFUSALS: Mapping[PreconditionResult, ScopeRefusal] = MappingProxyType(
     {
-        "refuted": Refusal(
+        "refuted": ScopeRefusal(
             "not-applicable",
             "the {framework} precondition refutes this system, so no {framework}"
             " lane ran; this framework does not apply to a system of this shape",
         ),
-        "undecidable": Refusal(
+        "undecidable": ScopeRefusal(
             "undecidable",
             "the input never says whether {framework} applies to this system, so"
             " no {framework} lane ran; submitting more about the system settles it",
@@ -2994,7 +2994,7 @@ _REFUSALS: Mapping[PreconditionResult, Refusal] = MappingProxyType(
 
 def _refusal(
     package: FrameworkPackage, result: PreconditionResult | None
-) -> Refusal | None:
+) -> ScopeRefusal | None:
     """Why this framework did not run, as a scope state and a reason, or ``None``.
 
     What the reason is *used for* is the block's own — the neutral base answers
@@ -3010,7 +3010,9 @@ def _refusal(
     refusal = _REFUSALS.get(result or "satisfied")
     if refusal is None:
         return None
-    return Refusal(refusal.state, refusal.reason.format(framework=package.display_name))
+    return ScopeRefusal(
+        refusal.state, refusal.reason.format(framework=package.display_name)
+    )
 
 
 # --- Assembly ---------------------------------------------------------------
@@ -3347,14 +3349,14 @@ def extract_callback(
                 model = diagram_model.build_model(structures, texts, drawn[0])
             except diagram_model.DiagramAnswerError as exc:
                 raise RowsAnswerError(exc) from exc
-            units.append(merge.Unit(model))
+            units.append(merge.MergeInput(model))
         if not plan["texts"]:
             (only,) = units
             emitted = json.dumps(emitted_model(only.model.model_dump(mode="json")))
             return answer_of(emitted, responses)
         voices = section_voices(plan_sections(plan["texts"]), texts)
         units += [
-            merge.Unit(model, unit["label"], voice)
+            merge.MergeInput(model, unit["label"], voice)
             for unit, model, voice in zip(
                 plan["texts"], answered[0], voices, strict=True
             )

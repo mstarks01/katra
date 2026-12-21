@@ -80,8 +80,8 @@ def test_name_is_stable_and_content_addressed(tmp_path: Path):
 def test_validation_binds_the_pr_author(tmp_path: Path):
     tree = tree_for(tmp_path)
     envelope = envelope_for(tree)
-    assert reviews.validate(envelope, tree, author="ada") == []
-    problems = reviews.validate(envelope, tree, author="mallory")
+    assert reviews.validate_submission(envelope, tree, author="ada") == []
+    problems = reviews.validate_submission(envelope, tree, author="mallory")
     assert any(
         "pull request was opened by 'mallory'" in problem for problem in problems
     )
@@ -147,10 +147,10 @@ def test_two_sittings_by_one_reader_on_one_date_are_refused(tmp_path: Path):
     first = dated(envelope_for(tree), "2026-09-05", "first")
     second = dated(envelope_for(tree), "2026-09-05", "second")
     write_review(tree, first)
-    refused = reviews.validate(second, tree, author="ada")
+    refused = reviews.validate_submission(second, tree, author="ada")
     assert any("nothing says which is later" in problem for problem in refused)
     # The merged file is this envelope, and a file is not a tie with itself.
-    assert reviews.validate(first, tree, author="ada") == []
+    assert reviews.validate_submission(first, tree, author="ada") == []
 
     write_review(tree, second)
     assert reviews.current_reviews(tree) == {}
@@ -163,7 +163,7 @@ def test_two_stamped_sittings_on_one_day_are_ordered(tmp_path: Path):
     first = dated(envelope_for(tree), "2026-09-05T090000Z", "first")
     second = dated(envelope_for(tree), "2026-09-05T143000Z", "second")
     write_review(tree, first)
-    assert reviews.validate(second, tree, author="ada") == []
+    assert reviews.validate_submission(second, tree, author="ada") == []
 
     write_review(tree, second)
     current = reviews.current_for_case(tree, CASE)

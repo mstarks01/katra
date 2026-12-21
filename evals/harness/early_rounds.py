@@ -158,7 +158,7 @@ AnswererName = Literal[
 ]
 
 #: The answerers, keyed by name.
-ANSWERERS: Mapping[AnswererName, Answerer] = {
+ROUND_ANSWERERS: Mapping[AnswererName, Answerer] = {
     "capability-yes": _capabilities("yes"),
     "capability-no": _capabilities("no"),
     "controls-none": _every_control(stated=False),
@@ -290,7 +290,7 @@ def _by_package(
     }
 
 
-def replay(
+def replay_rounds(
     case: str,
     extracted: SystemModel,
     blessed: SystemModel,
@@ -298,7 +298,7 @@ def replay(
     name: AnswererName,
 ) -> Replay:
     """Answer ``extracted``'s early list, as the service shows it, with one answerer."""
-    answerer = ANSWERERS[name]
+    answerer = ROUND_ANSWERERS[name]
     answered: list[FactAnswer] = []
     listed = early_questions(extracted, frameworks, None)
     first = _eligible(listed)
@@ -400,14 +400,14 @@ def replays(root: Path, corpus: Path) -> tuple[list[Replay], dict[Path, Selectio
             selection.name: selection.options for selection in report.job.frameworks
         }
         found.extend(
-            replay(case, report.system_model, blessed, frameworks, name)
-            for name in ANSWERERS
+            replay_rounds(case, report.system_model, blessed, frameworks, name)
+            for name in ROUND_ANSWERERS
         )
         inputs[path] = {"alone": frameworks}
         inputs[blessed_path] = {}
         if len(every) > 1 and set(frameworks) != set(every):
             found.append(
-                replay(
+                replay_rounds(
                     case,
                     report.system_model,
                     blessed,
@@ -530,7 +530,7 @@ def command_early_rounds(args: argparse.Namespace) -> int:
                 {
                     "record": run_record(
                         "early-rounds",
-                        {"answerers": list(ANSWERERS), "max_saves": MAX_SAVES},
+                        {"answerers": list(ROUND_ANSWERERS), "max_saves": MAX_SAVES},
                         inputs,
                     ),
                     "summary": table,

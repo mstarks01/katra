@@ -55,7 +55,7 @@ from evals.harness import (
     scorer,
     writing,
 )
-from evals.harness.coverage import LaneCoverage, TaggedRow
+from evals.harness.coverage import PooledLaneCoverage, TaggedRow
 from evals.harness.critic_yield import CriticYield
 from evals.harness.grounds import CaseGrounds, GroundsFailure
 from evals.harness.instruction import NodeInstruction
@@ -380,7 +380,7 @@ class Sweep:
     # is complete and a scored sweep is a ``replace``, which starts empty. The
     # console line and the artifact value read the same rows.
     @cached_property
-    def lanes(self) -> list[LaneCoverage]:
+    def lanes(self) -> list[PooledLaneCoverage]:
         """The pooled coverage rows, over the frameworks the sweep built."""
         return coverage.aggregate_coverage(self.run.coverage, self.run.frameworks)
 

@@ -15,8 +15,7 @@ import pytest
 
 from evals.harness.artifact import load_artifact
 from evals.harness.paths import REPO_ROOT
-from evals.harness.roster import DEFAULT_ROSTER_PATH
-from evals.harness.roster import load as load_roster
+from evals.harness.roster import DEFAULT_ROSTER_PATH, load_roster
 from katra.certification import load_manifest
 from katra.framework_config import load_frameworks
 from katra.model_tiers import load_model_tiers

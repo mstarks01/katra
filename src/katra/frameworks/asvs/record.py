@@ -66,11 +66,11 @@ from katra.claims import (
     Ground,
     Proposal,
     ProposalBatch,
-    Refusal,
     RuledClaim,
     Ruling,
     RulingBatch,
     ScopeEntry,
+    ScopeRefusal,
     ScopeState,
     build_block_summary,
     deferral_reason,
@@ -129,7 +129,7 @@ ASVS_ID_FORMAT = f"v{ASVS_VERSION}-{{prefix}}.{{key}}"
 REQUIREMENT_KEY_PATTERN = r"^\d{1,2}\.\d{1,2}$"
 
 #: What a draft says of its requirement (ADR 0028).
-Direction = Literal["gap", "question", "excluded"]
+DraftDirection = Literal["gap", "question", "excluded"]
 
 #: The kind of evidence that would settle a ``question``, or ``""`` for a
 #: ``gap`` or an ``excluded``.
@@ -137,7 +137,7 @@ NeededEvidence = Literal["", "prose", EvidenceClass]
 
 #: The one field a lane writes for both: the direction, and for a question
 #: the kind, joined by a hyphen. ``tests/test_asvs.py`` holds it to
-#: :data:`Direction` and :data:`NeededEvidence`.
+#: :data:`DraftDirection` and :data:`NeededEvidence`.
 DirectionAndKind = Literal[
     "gap",
     "excluded",
@@ -214,7 +214,7 @@ class DraftRequirementRuling(Claim):
     # as ``rejected_because`` is: the service fills it from the
     # proposal, whose schema requires it, and recording nothing is truthful
     # where inventing a direction the lane never stated is not.
-    direction: Literal["", Direction] = ""
+    direction: Literal["", DraftDirection] = ""
     # The claim side of the pair narrowed on the proposal above, and it has to
     # move with it: a proposal that validates must resolve into a claim that
     # validates, which is the rule `Proposal.verb`'s own comment states.
@@ -564,10 +564,10 @@ class RequirementProposal(Proposal):
 
     @computed_field  # type: ignore[prop-decorator]
     @property
-    def direction(self) -> Direction:
+    def direction(self) -> DraftDirection:
         """What the draft says of its requirement: ``gap``, ``question`` or
         ``excluded`` (ADR 0028)."""
-        return cast(Direction, self.direction_and_kind.split("-", 1)[0])
+        return cast(DraftDirection, self.direction_and_kind.split("-", 1)[0])
 
     @computed_field  # type: ignore[prop-decorator]
     @property
@@ -673,7 +673,7 @@ def build_asvs_summary(
 
 def _scope_state(
     unit: str,
-    refusal: Refusal | None,
+    refusal: ScopeRefusal | None,
     deferred: Mapping[str, str],
     ruled_out: Mapping[str, str],
 ) -> ScopeState:
@@ -738,7 +738,7 @@ class AsvsAnalysis(FrameworkAnalysis):
         lanes: Sequence[str],
         claims: Sequence[RuledClaim],
         options: Mapping[str, Any],
-        refusal: Refusal | None,
+        refusal: ScopeRefusal | None,
         deferred: Mapping[str, str],
         ruled_out: Mapping[str, str],
         ruled_in: Mapping[str, str],

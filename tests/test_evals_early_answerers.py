@@ -10,9 +10,9 @@ from evals.harness.bundle import read_report
 from evals.harness.early_answerers import (
     ANSWERERS,
     BUDGETS,
-    POLICIES,
+    EFFECT_POLICIES,
     _reversal,
-    readings,
+    answerer_readings,
     walk,
 )
 from evals.harness.early_policies import Selection
@@ -85,7 +85,7 @@ def test_a_reversal_reopens_what_a_no_removed_and_closes_what_a_yes_listed():
     report = read_report(BASELINE)
     at = {
         (one.answerer, one.budget): one
-        for one in readings("01", str(BASELINE), report, {"all": BOTH})
+        for one in answerer_readings("01", str(BASELINE), report, {"all": BOTH})
         if one.policy == "effects"
     }
     assert at[("no", 5)].reopened > 0 and at[("no", 5)].closed == 0
@@ -105,7 +105,7 @@ def test_the_two_policies_agree_on_the_order_up_to_ties():
                 valid_model(), LEVEL_2, ANSWERERS["unknown"], effects=on, budget=6
             ).steps
         ]
-        for name, on in POLICIES.items()
+        for name, on in EFFECT_POLICIES.items()
     }
     assert orders["effects"][0][-1] == "authentication"
     assert set(orders["effects"]) == set(orders["no-effects"])
@@ -123,15 +123,15 @@ def test_a_no_decides_more_units_at_five_choices_than_a_yes():
         answers = [step.answer for step in walked.steps if step.answer is not None]
         return early_answerers._decided(model, LEVEL_2, "asvs", answers)[1]
 
-    for effects in POLICIES.values():
+    for effects in EFFECT_POLICIES.values():
         assert decided("no", effects) > decided("yes", effects)
         assert decided("yes", effects) > decided("skip", effects)
 
 
 def test_readings_cover_every_policy_answerer_selection_and_budget():
     report = read_report(BASELINE)
-    found = readings("01", str(BASELINE), report, {"alone": {"stride": {}}})
-    assert len(found) == len(POLICIES) * len(ANSWERERS) * len(BUDGETS)
+    found = answerer_readings("01", str(BASELINE), report, {"alone": {"stride": {}}})
+    assert len(found) == len(EFFECT_POLICIES) * len(ANSWERERS) * len(BUDGETS)
     for one in found:
         assert one.completed <= one.findings and one.decided <= one.units
         assert one.choices <= one.budget

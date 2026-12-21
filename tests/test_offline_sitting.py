@@ -37,8 +37,8 @@ from evals.harness.paths import CORPUS_DIR
 from evals.harness.reference import ANONYMOUS, CorpusError
 from tests.test_page_words import _copies
 from tests.test_sitting_app import CASE, build_tree
-from webapp.offline_sitting import build, payload
 from webapp.offline_sitting import main as offline_main
+from webapp.offline_sitting import offline_page, payload
 from webapp.page import client_script
 from webapp.sitting import REVIEW_LABELS, _review_state
 
@@ -143,7 +143,7 @@ class TestTheRailWordsComeFromTheServiceTable:
 
 class TestThePayloadCannotEndItsOwnBlock:
     def test_no_raw_angle_bracket_survives_into_the_script(self, corpus):
-        page = build(corpus, "ada", ANONYMOUS)
+        page = offline_page(corpus, "ada", ANONYMOUS)
         literal = page.split("const DATA = ", 1)[1].split(";\n", 1)[0]
 
         assert "<" not in literal
@@ -158,7 +158,7 @@ class TestThePayloadCannotEndItsOwnBlock:
             encoding="utf-8",
         )
 
-        page = build(corpus, "ada", ANONYMOUS)
+        page = offline_page(corpus, "ada", ANONYMOUS)
 
         assert page.count("</script>") == 1
         case = next(c for c in embedded(page)["cases"] if c["case"] == CASE)
@@ -178,7 +178,7 @@ class TestThePageIsSelfContained:
         reader with no network reads every case. And it sends nothing on its
         own: the only way their words leave is a press they make.
         """
-        page = build(corpus, "ada", ANONYMOUS)
+        page = offline_page(corpus, "ada", ANONYMOUS)
 
         for reach in ("fetch(", "XMLHttpRequest", "navigator.sendBeacon", "<link"):
             assert reach not in page, f"the page reaches for {reach}"
@@ -193,7 +193,7 @@ class TestThePageIsSelfContained:
         did not agree to send their words. The SVG namespace of the DOM
         helpers is a name, not a place, so it does not count.
         """
-        page = build(corpus, "ada", ANONYMOUS)
+        page = offline_page(corpus, "ada", ANONYMOUS)
 
         addresses = set(re.findall(r"https?://[^\"'\s+]+", page)) - {SVG_NAMESPACE}
         assert addresses == {"https://github.com/"}, (
@@ -216,7 +216,7 @@ class TestACorpusThatDoesNotLoad:
         def refuse(corpus_dir, submitted_by, submitted_for):
             raise CorpusError("03-batch-data-pipeline: case.json: 1 validation error")
 
-        monkeypatch.setattr("webapp.offline_sitting.build", refuse)
+        monkeypatch.setattr("webapp.offline_sitting.offline_page", refuse)
         monkeypatch.setattr("evals.harness.submit.gh_login", lambda root: "sam")
         out = tmp_path / "sitting.html"
         assert offline_main(["--out", str(out)]) == 1

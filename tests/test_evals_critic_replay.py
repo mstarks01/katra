@@ -50,12 +50,12 @@ def test_a_finished_case_with_a_lost_file_is_refused(recorded, case, kind):  # n
     case_file(out, case.id, kind).unlink()
 
     with pytest.raises(EvalRunError, match=f"holds no {kind} file"):
-        critic_replay.load(finished(out, case.id), case.id, "stride")
+        critic_replay.load_critic_call(finished(out, case.id), case.id, "stride")
 
 
 def test_the_critic_request_is_rebuilt_byte_for_byte(recorded, case):  # noqa: F811
     out, seen = recorded
-    archived = critic_replay.load(finished(out, case.id), case.id, "stride")
+    archived = critic_replay.load_critic_call(finished(out, case.id), case.id, "stride")
 
     requests = asyncio.run(
         critic_replay.compose(archived, PACKAGE_LOADER, PROMPT_LOADER)
@@ -71,7 +71,7 @@ def test_the_critic_request_is_rebuilt_byte_for_byte(recorded, case):  # noqa: F
 def test_changed_drafts_make_a_request_the_critic_never_saw(recorded, case):  # noqa: F811
     """The positive check for the byte-for-byte test."""
     out, seen = recorded
-    archived = critic_replay.load(finished(out, case.id), case.id, "stride")
+    archived = critic_replay.load_critic_call(finished(out, case.id), case.id, "stride")
     archived.drafts.pop()
 
     requests = asyncio.run(
@@ -85,7 +85,7 @@ def test_changed_drafts_make_a_request_the_critic_never_saw(recorded, case):  # 
 
 def test_a_replayed_answer_is_compared_draft_by_draft(recorded, case):  # noqa: F811
     out, _ = recorded
-    archived = critic_replay.load(finished(out, case.id), case.id, "stride")
+    archived = critic_replay.load_critic_call(finished(out, case.id), case.id, "stride")
     block = archived.block
     first = block.all_claims()[0]
     flipped = {
@@ -127,7 +127,7 @@ def test_a_replayed_answer_is_compared_draft_by_draft(recorded, case):  # noqa: 
 
 def test_an_answer_outside_the_contract_is_refused(recorded, case):  # noqa: F811
     out, _ = recorded
-    archived = critic_replay.load(finished(out, case.id), case.id, "stride")
+    archived = critic_replay.load_critic_call(finished(out, case.id), case.id, "stride")
 
     async def call(instruction, turn):
         return json.dumps({"threats": []})
@@ -150,7 +150,7 @@ def test_the_replayed_rulings_are_written_completed(
     """
     out, _ = recorded
     artifact = finished(out, case.id)
-    archived = critic_replay.load(artifact, case.id, "stride")
+    archived = critic_replay.load_critic_call(artifact, case.id, "stride")
     bare = json.dumps(
         {
             "claims": [
@@ -227,7 +227,7 @@ def test_a_failed_case_rebuilds_its_critic_request_from_the_dump(
     out = tmp_path / "sweep.json"
     write_failures(str(out), run.failed_states)
 
-    archived = critic_replay.load(failed(out, case.id), case.id, "stride")
+    archived = critic_replay.load_critic_call(failed(out, case.id), case.id, "stride")
     requests = asyncio.run(
         critic_replay.compose(archived, PACKAGE_LOADER, PROMPT_LOADER)
     )
@@ -263,7 +263,7 @@ def test_a_failure_dump_keeps_the_fact_catalog_the_drafts_cited(
     written["state"][STATE_ASSERTION_CATALOG] = record.model_dump(mode="json")
     dump.write_text(json.dumps(written), encoding="utf-8")
 
-    archived = critic_replay.load(failed(out, case.id), case.id, "stride")
+    archived = critic_replay.load_critic_call(failed(out, case.id), case.id, "stride")
 
     assert archived.assertions == record
 
@@ -272,7 +272,7 @@ def test_a_claim_assembly_returned_reads_as_returned(recorded, case):  # noqa: F
     """Assembly took the claim out of both arrays after the critic kept it, so
     the archive holds no verdict for it, and the critic did rule on it."""
     out, _ = recorded
-    archived = critic_replay.load(finished(out, case.id), case.id, "stride")
+    archived = critic_replay.load_critic_call(finished(out, case.id), case.id, "stride")
     first, *rest = archived.block.claims
     block = archived.block.model_copy(
         update={
@@ -300,7 +300,7 @@ def test_a_returned_claim_is_counted_apart_from_agreement(
     count leaves it out of the denominator and names it on its own line."""
     out, _ = recorded
     artifact = finished(out, case.id)
-    archived = critic_replay.load(artifact, case.id, "stride")
+    archived = critic_replay.load_critic_call(artifact, case.id, "stride")
     first, *rest = archived.block.claims
     block = archived.block.model_copy(
         update={
@@ -353,7 +353,7 @@ def test_a_returned_claim_is_counted_apart_from_agreement(
 
 def test_an_omitted_draft_is_counted_apart(recorded, case):  # noqa: F811
     out, _ = recorded
-    archived = critic_replay.load(finished(out, case.id), case.id, "stride")
+    archived = critic_replay.load_critic_call(finished(out, case.id), case.id, "stride")
     block = archived.block.model_copy(update={"claims": archived.block.claims[1:]})
     rows = critic_replay.compare(replace(archived, block=block), [])
     sides = [row.archived for row in rows]
@@ -368,7 +368,7 @@ def test_an_omitted_draft_is_counted_apart(recorded, case):  # noqa: F811
 
 def test_a_case_with_no_block_has_no_verdict_to_agree_with(recorded, case):  # noqa: F811
     out, _ = recorded
-    archived = critic_replay.load(finished(out, case.id), case.id, "stride")
+    archived = critic_replay.load_critic_call(finished(out, case.id), case.id, "stride")
     rows = critic_replay.compare(replace(archived, block=None), [])
     assert len(rows) > 1
 
@@ -387,7 +387,7 @@ def test_a_draft_the_replay_left_unruled_still_counts_as_a_disagreement(
 ):
     """The archived side ruled, so the pair is a verdict that did not repeat."""
     out, _ = recorded
-    archived = critic_replay.load(finished(out, case.id), case.id, "stride")
+    archived = critic_replay.load_critic_call(finished(out, case.id), case.id, "stride")
     rows = critic_replay.compare(archived, [])
     assert {row.archived for row in rows} <= critic_yield.VERDICT_STATUSES
 
@@ -409,7 +409,7 @@ def test_the_no_verdict_sides_are_every_archived_side_outside_the_statuses():
 
 def test_a_draft_the_archived_block_lacks_reads_as_omitted(recorded, case):  # noqa: F811
     out, _ = recorded
-    archived = critic_replay.load(finished(out, case.id), case.id, "stride")
+    archived = critic_replay.load_critic_call(finished(out, case.id), case.id, "stride")
     first, *rest = archived.block.claims
     block = archived.block.model_copy(update={"claims": rest})
 
@@ -423,7 +423,7 @@ def test_a_draft_the_archived_block_lacks_reads_as_omitted(recorded, case):  # n
 def test_a_case_with_no_block_reads_every_draft_as_unruled(recorded, case):  # noqa: F811
     """A case that failed before assembly has no archived verdict to read."""
     out, _ = recorded
-    archived = critic_replay.load(finished(out, case.id), case.id, "stride")
+    archived = critic_replay.load_critic_call(finished(out, case.id), case.id, "stride")
 
     rows = critic_replay.compare(replace(archived, block=None), [])
 

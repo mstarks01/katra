@@ -17,7 +17,7 @@ from katra.merge import (
     JoinInputLimit,
     JoinRosterLimit,
     MergeAnswerFailed,
-    Unit,
+    MergeInput,
     assemble,
 )
 from katra.sections import SectionVoice, Turns
@@ -79,9 +79,9 @@ def _zone(name: str, excerpt: str, kind: str = "network") -> dict[str, Any]:
     }
 
 
-def _unit(label: str = "Doc", **groups: list[dict[str, Any]]) -> Unit:
+def _unit(label: str = "Doc", **groups: list[dict[str, Any]]) -> MergeInput:
     model = SystemModel.model_validate(cited_model(groups, answer=True))
-    return Unit(normalize_element_ids(model, [label]), label)
+    return MergeInput(normalize_element_ids(model, [label]), label)
 
 
 def test_equal_values_stay_and_unknown_takes_the_other_value():
@@ -115,11 +115,13 @@ CALL = (
 LATER = CALL.index("Priya Shah: No")
 
 
-def _spoken(excerpt: str, start: int, end: int, **fields: Any) -> Unit:
+def _spoken(excerpt: str, start: int, end: int, **fields: Any) -> MergeInput:
     """A unit of the section ``start`` to ``end`` of :data:`CALL`, with one
     process that quotes ``excerpt``."""
     unit = _unit(processes=[_process("API", excerpt, **fields)])
-    return Unit(unit.model, "Doc", SectionVoice.of(CALL, start, end, Turns.of(CALL)))
+    return MergeInput(
+        unit.model, "Doc", SectionVoice.of(CALL, start, end, Turns.of(CALL))
+    )
 
 
 def test_one_speaker_who_corrects_their_own_statement_gives_the_later_value():
@@ -152,7 +154,7 @@ def test_the_turn_and_not_the_model_says_who_spoke_a_quote():
         exposure="internet-facing",
         source_speaker="Priya Shah",
     )
-    unnamed = Unit(
+    unnamed = MergeInput(
         _unit(
             processes=[
                 _process(

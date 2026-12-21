@@ -12,7 +12,7 @@ from dataclasses import replace
 
 from evals.harness.bundle import read_report
 from evals.harness.run import COMMANDS
-from evals.harness.schema_paths import NO_SCHEMA, schema_paths, sweep
+from evals.harness.schema_paths import NO_SCHEMA, schema_paths, sweep_schema_paths
 from katra import graph
 from katra.ladder import SchemaRefusal
 from katra.provider import ExecutedLlm, GenerationRequest
@@ -88,14 +88,14 @@ def test_the_sweep_reads_every_report_under_the_root(tmp_path):
             written.model_dump_json(), encoding="utf-8"
         )
 
-    totals = sweep(tmp_path)
+    totals = sweep_schema_paths(tmp_path)
 
     assert totals[LANE].reasks == 2
     assert totals[LANE].fallbacks == {"schema_field_refused": 2}
 
 
 def test_an_archived_report_reads_as_no_schema_and_no_reask():
-    totals = sweep(ARCHIVED.parent)
+    totals = sweep_schema_paths(ARCHIVED.parent)
 
     assert all(node.reasks == 0 for node in totals.values())
     assert {path for node in totals.values() for path in node.paths} == {NO_SCHEMA}

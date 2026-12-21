@@ -72,7 +72,7 @@ from webapp import settings_view as settings_view_module
 from webapp.cell import LoadedTiers
 from webapp.main import create_app
 from webapp.settings_page import (
-    LIMITS,
+    LIMIT_FIELDS,
     PAGE_ROWS,
     PARTS,
     SECTIONS,
@@ -666,7 +666,7 @@ def test_the_page_places_each_resilience_field_and_each_menu_anchor():
     from katra import resilience
     from webapp.admin_pages import ADMIN_MENU
 
-    assert LIMITS.keys() == resilience.ENV_OVERRIDES.keys()
+    assert LIMIT_FIELDS.keys() == resilience.ENV_OVERRIDES.keys()
     anchors = {
         path.partition("#")[2]
         for _, entries in ADMIN_MENU

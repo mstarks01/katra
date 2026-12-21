@@ -173,7 +173,9 @@ def _review_envelope(
             status_code=409,
             detail=f"the review will not package — {sittings.first_problem(exc)}",
         ) from None
-    problems = review_submissions.validate(envelope, session.root, author=author)
+    problems = review_submissions.validate_submission(
+        envelope, session.root, author=author
+    )
     if problems:
         raise HTTPException(status_code=409, detail="; ".join(problems))
     return envelope

@@ -125,7 +125,7 @@ def test_every_lane_request_is_rebuilt_byte_for_byte(recorded, case):  # noqa: F
 
     for lane in FrameworkNodes("stride").lanes:
         instruction, turn = asyncio.run(
-            lane_replay.compose(
+            lane_replay.compose_lane(
                 material, "stride", lane.lane, PACKAGE_LOADER, PROMPT_LOADER
             )
         )
@@ -210,7 +210,7 @@ def test_an_appended_part_follows_the_captured_turn(recorded, case):  # noqa: F8
     out, _ = recorded
     material = load_material(finished(out, case.id), case.id)
     _, captured = asyncio.run(
-        lane_replay.compose(
+        lane_replay.compose_lane(
             material, "stride", "spoofing", PACKAGE_LOADER, PROMPT_LOADER
         )
     )
@@ -563,7 +563,7 @@ def test_the_fidelity_check_fails_on_material_the_lane_never_had(recorded, case)
     material["lanes"]["stride"]["spoofing"]["candidates"] = "a lead nobody wrote"
 
     instruction, _ = asyncio.run(
-        lane_replay.compose(
+        lane_replay.compose_lane(
             material, "stride", "spoofing", PACKAGE_LOADER, PROMPT_LOADER
         )
     )

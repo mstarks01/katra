@@ -52,9 +52,9 @@ from typing import Any, cast
 from unittest import mock
 
 from evals.harness.bundle import read_report
-from evals.harness.early_policies import Needs, Selection, needs_of, paired
+from evals.harness.early_policies import Needs, Selection, paired, report_needs
 from evals.harness.early_rounds import dont_know, paused_state
-from evals.harness.rule_applicability import TRUTH_ANSWERS, load_fixtures
+from evals.harness.rule_applicability import TRUTH_ANSWERS, load_applicability_fixtures
 from evals.harness.run_record import run_record
 from katra import answer_state
 from katra.answer_forms import YesNo
@@ -126,13 +126,13 @@ ANSWERERS: Mapping[str, Answerer] = {
     "skip": _skip,
     **{
         f"fixture {fixture.name}": _truth(fixture.truth)
-        for fixture in load_fixtures()
+        for fixture in load_applicability_fixtures()
         if fixture.signed and fixture.truth
     },
 }
 
 #: The policies, keyed by name: whether the effects rank the list.
-POLICIES: Mapping[str, bool] = {"effects": True, "no-effects": False}
+EFFECT_POLICIES: Mapping[str, bool] = {"effects": True, "no-effects": False}
 
 
 @contextmanager
@@ -382,14 +382,14 @@ def _read(
     }
 
 
-def readings(
+def answerer_readings(
     case: str, path: str, report: Report, selections: Mapping[str, Selection]
 ) -> list[Reading]:
     """Every policy's and answerer's reading on one report, at every budget."""
     (framework,) = (selection.name for selection in report.job.frameworks)
-    needs = needs_of(report)
+    needs = report_needs(report)
     found = []
-    for name, effects in POLICIES.items():
+    for name, effects in EFFECT_POLICIES.items():
         for who, answerer in ANSWERERS.items():
             for selected, frameworks in selections.items():
                 walked = walk(
@@ -424,7 +424,7 @@ def _readings_of(job: tuple[str, str, Mapping[str, Selection]]) -> list[dict[str
     """One report's readings, for a worker process."""
     case, path, selections = job
     report = read_report(Path(path))
-    return [asdict(one) for one in readings(case, path, report, selections)]
+    return [asdict(one) for one in answerer_readings(case, path, report, selections)]
 
 
 def jobs(
@@ -532,7 +532,7 @@ def command_early_answerers(args: argparse.Namespace) -> int:
         record = run_record(
             "early-answerers",
             {
-                "policies": dict(POLICIES),
+                "policies": dict(EFFECT_POLICIES),
                 "answerers": list(ANSWERERS),
                 "budgets": BUDGETS,
             },

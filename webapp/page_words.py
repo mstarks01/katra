@@ -35,7 +35,7 @@ from katra.vendors import VENDORS
 
 #: The name a page shows for each framework. A URL, a form value, stored data
 #: and the ``/v1`` API keep the registry name.
-FRAMEWORK_NAMES: Mapping[FrameworkName, str] = MappingProxyType(
+FRAMEWORK_TITLES: Mapping[FrameworkName, str] = MappingProxyType(
     framework_names(PACKAGES)
 )
 
@@ -332,7 +332,7 @@ def failure_line(failure: JobFailure, brand: str, work: str | None) -> str:
             ),
         }
     if failure.framework is not None:
-        names["framework"] = FRAMEWORK_NAMES[failure.framework]
+        names["framework"] = FRAMEWORK_TITLES[failure.framework]
     if failure.draft_count is not None:
         names["draft_count"] = str(failure.draft_count)
     return FAILURE_WORDS[failure.kind].format(**names)
@@ -384,7 +384,7 @@ REPORT_WORDS: Mapping[ReportTable, Mapping[Any, object]] = MappingProxyType(
         "severity": SEVERITY_LABELS,
         "recommendations": RECOMMENDATION_HEADINGS,
         "source_notes": SOURCE_NOTES,
-        "framework_names": FRAMEWORK_NAMES,
+        "framework_names": FRAMEWORK_TITLES,
     }
 )
 
@@ -461,7 +461,7 @@ FORM_WORDS: Mapping[FormTable, Mapping[Any, object]] = MappingProxyType(
         "gate_notes": GATE_NOTES,
         "empty_list": EMPTY_LIST_REASONS,
         "progress_panel": PROGRESS_PANEL_WORDS,
-        "framework_names": FRAMEWORK_NAMES,
+        "framework_names": FRAMEWORK_TITLES,
     }
 )
 

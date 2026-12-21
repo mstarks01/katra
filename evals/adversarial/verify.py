@@ -30,7 +30,7 @@ from evals.adversarial.model import (
     AdversarialCase,
     digest_of,
     injected,
-    load_corpus,
+    load_adversarial_cases,
 )
 from evals.critic_review.loading import load_fixtures
 from evals.harness.paths import CORPUS_DIR
@@ -263,7 +263,7 @@ CHECKS = (
 
 def all_issues(cases: Iterable[AdversarialCase] | None = None) -> list[str]:
     """Every check, over the whole corpus."""
-    loaded = tuple(cases) if cases is not None else load_corpus()
+    loaded = tuple(cases) if cases is not None else load_adversarial_cases()
     return [issue for check in CHECKS for issue in check(loaded)]
 
 
@@ -302,7 +302,7 @@ def main(argv: list[str] | None = None) -> int:
     if issues:
         print(f"\n{len(issues)} issue(s)", file=sys.stderr)
         return 1
-    print(f"{len(load_corpus())} adversarial case(s) OK")
+    print(f"{len(load_adversarial_cases())} adversarial case(s) OK")
     return 0
 
 

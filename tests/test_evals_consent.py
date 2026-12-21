@@ -19,7 +19,7 @@ import pytest
 
 from evals.harness import consent, modes, prices, run
 from evals.harness.artifact import ARTIFACT_VERSION, RepoCommit
-from evals.harness.consent import UNKNOWN, Estimate, Refused, gate, hold
+from evals.harness.consent import UNKNOWN_COST, ConsentRefused, Estimate, gate, hold
 from evals.harness.prices import UnitPrices
 from evals.harness.provenance import RunProvenance
 from katra.budgets import measured_tokens
@@ -806,19 +806,19 @@ class TestTypedAcceptance:
     @pytest.mark.parametrize("rote", ["", " ", "y", "yes", "Y", "\n"])
     def test_no_rote_answer_ever_proceeds(self, rote):
         """The whole point: a habit cannot spend money for you."""
-        with pytest.raises(Refused, match="not"):
+        with pytest.raises(ConsentRefused, match="not"):
             gate(self.stated(), None, lambda _: rote)
 
     def test_a_nearly_right_number_is_refused(self):
-        with pytest.raises(Refused):
+        with pytest.raises(ConsentRefused):
             gate(self.stated(), None, lambda _: "4.8")
-        with pytest.raises(Refused):
+        with pytest.raises(ConsentRefused):
             gate(self.stated(), None, lambda _: "48.00")
 
     def test_an_unpriced_estimate_is_accepted_by_naming_the_unknown(self):
         estimate = Estimate(label="unpriced", amount_usd=None, lines=())
-        assert gate(estimate, None, lambda _: UNKNOWN) is None
-        with pytest.raises(Refused):
+        assert gate(estimate, None, lambda _: UNKNOWN_COST) is None
+        with pytest.raises(ConsentRefused):
             gate(estimate, None, lambda _: "0")
 
     def test_the_prompt_carries_the_amount(self):
@@ -836,21 +836,21 @@ class TestTheScriptFlag:
         assert gate(self.stated(), "4.80", ask=None) == pytest.approx(4.80)
 
     def test_a_number_under_the_estimate_refuses(self):
-        with pytest.raises(Refused, match="raise --accept-cost"):
+        with pytest.raises(ConsentRefused, match="raise --accept-cost"):
             gate(self.stated(), "1.00", ask=None)
 
     def test_unknown_does_not_answer_a_stated_estimate(self):
-        with pytest.raises(Refused, match="does not answer"):
-            gate(self.stated(), UNKNOWN, ask=None)
+        with pytest.raises(ConsentRefused, match="does not answer"):
+            gate(self.stated(), UNKNOWN_COST, ask=None)
 
     def test_a_number_does_not_answer_an_unpriced_estimate(self):
         estimate = Estimate(label="unpriced", amount_usd=None, lines=())
-        with pytest.raises(Refused, match="answers nothing"):
+        with pytest.raises(ConsentRefused, match="answers nothing"):
             gate(estimate, "50", ask=None)
-        assert gate(estimate, UNKNOWN, ask=None) is None
+        assert gate(estimate, UNKNOWN_COST, ask=None) is None
 
     def test_a_value_that_is_neither_refuses(self):
-        with pytest.raises(Refused, match="neither a number"):
+        with pytest.raises(ConsentRefused, match="neither a number"):
             gate(self.stated(), "cheap", ask=None)
 
 
@@ -859,11 +859,11 @@ class TestTheHold:
         assert hold(10.0, [[node(completion=1000)]], ["02"], None, ran=1) == 10.0
 
     def test_a_script_that_outspends_its_acceptance_stops(self, priced):
-        with pytest.raises(Refused, match="no hand here"):
+        with pytest.raises(ConsentRefused, match="no hand here"):
             hold(0.001, [[node(completion=1_000_000)]], ["02", "03"], None, ran=1)
 
     def test_the_stop_names_the_spend_and_the_cases_not_run(self, priced, capsys):
-        with pytest.raises(Refused):
+        with pytest.raises(ConsentRefused):
             hold(0.001, [[node(completion=1_000_000)]], ["02", "03"], None, ran=1)
         printed = capsys.readouterr().out
         assert "02, 03" in printed
@@ -879,7 +879,7 @@ class TestTheHold:
         assert accepted == pytest.approx(projected)
 
     def test_a_person_who_declines_stops_the_sweep(self, priced):
-        with pytest.raises(Refused):
+        with pytest.raises(ConsentRefused):
             hold(0.001, [[node(completion=1_000_000)]], ["02"], lambda _: "", ran=1)
 
     def test_an_accepted_unknown_has_nothing_to_measure_against(self, priced):
@@ -985,7 +985,7 @@ class TestAStoppedSweepSaysSo:
     def artifact(self, stopped, cases, payloads=()):
         from dataclasses import replace
 
-        from evals.harness.artifact import build
+        from evals.harness.artifact import build_artifact
         from evals.harness.instruments import ModeRun, Sweep
         from katra.certification import CertifyResult
 
@@ -994,7 +994,7 @@ class TestAStoppedSweepSaysSo:
             stopped_before=stopped,
             payloads=list(payloads),
         )
-        return build(
+        return build_artifact(
             mode="end-to-end",
             cases=cases,
             models={},
@@ -1292,7 +1292,7 @@ class TestAnAcceptedAmountIsAnAmountOfMoney:
         either satisfies any estimate and disables `hold` for the whole sweep."""
         offer = consent.Estimate(label="recorded", amount_usd=50.00, lines=())
 
-        with pytest.raises(consent.Refused):
+        with pytest.raises(consent.ConsentRefused):
             consent._accept_from_flag(offer, flag)
 
     def test_a_real_amount_still_accepts(self):
@@ -1448,14 +1448,14 @@ class TestAChargedRoute:
 
         assert gate(estimate, "1.50", ask=None) == pytest.approx(1.50)
         assert "No estimate exists before the calls" in capsys.readouterr().out
-        assert gate(estimate, UNKNOWN, ask=None) is None
+        assert gate(estimate, UNKNOWN_COST, ask=None) is None
         assert gate(estimate, None, lambda _: "$2.00") == pytest.approx(2.00)
 
     @pytest.mark.parametrize("amount", ["inf", "nan", "-1"])
     def test_the_gate_refuses_a_cap_that_is_not_money(self, priced, amount):
         estimate = consent.charged(unpriced(), [GATEWAY], tiers_charged_directly())
 
-        with pytest.raises(Refused, match="not an amount of money"):
+        with pytest.raises(ConsentRefused, match="not an amount of money"):
             gate(estimate, amount, ask=None)
 
     def test_the_gate_refuses_a_number_for_a_route_that_reports_no_charge(self, priced):
@@ -1463,7 +1463,7 @@ class TestAChargedRoute:
             unpriced(), [UNPRICED_DIRECT], tiers_charged_directly()
         )
 
-        with pytest.raises(Refused, match="answers nothing"):
+        with pytest.raises(ConsentRefused, match="answers nothing"):
             gate(estimate, "1.50", ask=None)
 
     def test_the_first_step_runs_on_the_cap_alone(self, priced):
@@ -1475,7 +1475,7 @@ class TestAChargedRoute:
         steps = [[charged_node(0.30)], [charged_node(0.50)]]
 
         assert hold(1.30, steps, ["c 3"], None, ran=2, unit="call") == 1.30
-        with pytest.raises(Refused, match="up to \\$0.50 for the next step"):
+        with pytest.raises(ConsentRefused, match="up to \\$0.50 for the next step"):
             hold(1.29, steps, ["c 3"], None, ran=2, unit="call")
 
     def test_a_served_build_with_no_price_is_priced_at_its_requested_route(
@@ -1497,7 +1497,7 @@ class TestAChargedRoute:
         assert consent.spent([charged_node(0.25, attempts=3)]) == pytest.approx(0.75)
 
     def test_a_call_that_reports_no_charge_stops_the_run(self, priced):
-        with pytest.raises(Refused, match="reported no charge"):
+        with pytest.raises(ConsentRefused, match="reported no charge"):
             hold(5.0, [[charged_node(None)]], ["c 2"], None, ran=1, unit="call")
 
 
@@ -1558,9 +1558,9 @@ class TestAReplayEstimate:
     def test_a_route_with_no_price_and_no_charge_takes_only_unknown(self, priced):
         estimate = consent.replay_estimate([UNPRICED_DIRECT], tiers_charged_directly())
 
-        with pytest.raises(Refused, match="answers nothing"):
+        with pytest.raises(ConsentRefused, match="answers nothing"):
             gate(estimate, "1.50", ask=None)
-        assert gate(estimate, UNKNOWN, ask=None) is None
+        assert gate(estimate, UNKNOWN_COST, ask=None) is None
 
     def test_a_priced_call_with_no_usage_stops_the_run(self, priced):
         run = NodeRun(
@@ -1570,7 +1570,7 @@ class TestAReplayEstimate:
             duration_ms=10,
         )
 
-        with pytest.raises(Refused, match="reported no token usage"):
+        with pytest.raises(ConsentRefused, match="reported no token usage"):
             consent.spent([run])
 
     def test_an_idle_lane_that_sent_no_call_stops_nothing(self, priced):
@@ -1607,7 +1607,7 @@ class TestAReplayEstimate:
             usage=TokenUsage(prompt_tokens=0, completion_tokens=1000),
         )
 
-        with pytest.raises(Refused, match="reported no charge"):
+        with pytest.raises(ConsentRefused, match="reported no charge"):
             consent.spent([run])
         charged = run.model_copy(update={"reported_charge_usd": 0.25})
         assert consent.spent([charged]) == pytest.approx(0.25)

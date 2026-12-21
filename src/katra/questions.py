@@ -56,7 +56,7 @@ from katra.system_model import SystemModel
 __all__ = [
     "FactQuestion",
     "Fallback",
-    "Finding",
+    "FindingRef",
     "FollowUpNeeds",
     "QuestionBasis",
     "choices_of",
@@ -71,7 +71,7 @@ QuestionBasis = Literal["evidence", "critic"]
 
 
 #: One finding: its framework and its claim ID.
-Finding = tuple[str, str]
+FindingRef = tuple[str, str]
 
 
 @dataclass(frozen=True)
@@ -152,9 +152,9 @@ def choices_of(key: UnknownKey) -> int:
 
 
 def _by_band(
-    open_facts: Mapping[Finding, AbstractSet[UnknownKey]],
-    band: Mapping[Finding, int],
-    needed: Mapping[Finding, Mapping[UnknownKey, tuple[str, ...]]],
+    open_facts: Mapping[FindingRef, AbstractSet[UnknownKey]],
+    band: Mapping[FindingRef, int],
+    needed: Mapping[FindingRef, Mapping[UnknownKey, tuple[str, ...]]],
 ) -> list[UnknownKey]:
     """The facts in the order that serves the most important findings first.
 
@@ -173,7 +173,7 @@ def _by_band(
     """
     left = {finding: set(keys) for finding, keys in open_facts.items() if keys}
 
-    def choices(finding: Finding, key: UnknownKey) -> int:
+    def choices(finding: FindingRef, key: UnknownKey) -> int:
         return len(needed_facets(key, needed.get(finding, {}).get(key, ()))) or 1
 
     order: list[UnknownKey] = []
@@ -222,20 +222,20 @@ class FollowUpNeeds:
     """What a report's findings wait on: read once, for the order and the counts."""
 
     #: Each draft's open grounds, whatever its verdict.
-    evidence: Mapping[Finding, frozenset[UnknownKey]]
+    evidence: Mapping[FindingRef, frozenset[UnknownKey]]
     #: The open facts each draft waits on
     #: (:meth:`~katra.claims.RuledClaim.waits_on`).
-    named: Mapping[Finding, frozenset[UnknownKey]]
+    named: Mapping[FindingRef, frozenset[UnknownKey]]
     #: Each conditional finding's ``named`` facts: the findings an answer can
     #: cover. A ground the critic dismissed is not one (ADR 0094).
-    waiting: Mapping[Finding, frozenset[UnknownKey]]
+    waiting: Mapping[FindingRef, frozenset[UnknownKey]]
     #: Each draft's band, as its package ranks it.
-    bands: Mapping[Finding, Band]
+    bands: Mapping[FindingRef, Band]
     #: The reference each open fact was first cited by.
     refs: Mapping[UnknownKey, UnknownRef]
     #: For each draft, the question kinds it waits on only in part, with the
     #: facets it needs of each (ADR 0073). A kind it waits on whole is absent.
-    facets: Mapping[Finding, Mapping[UnknownKey, tuple[str, ...]]] = field(
+    facets: Mapping[FindingRef, Mapping[UnknownKey, tuple[str, ...]]] = field(
         default_factory=dict
     )
 
@@ -268,16 +268,16 @@ def follow_up_needs(
     A finding a Control row covers (``mitigated_claims``) asks nothing: the
     owner states a mitigation for it (ADR 0172).
     """
-    evidence: dict[Finding, frozenset[UnknownKey]] = {}
-    named: dict[Finding, frozenset[UnknownKey]] = {}
+    evidence: dict[FindingRef, frozenset[UnknownKey]] = {}
+    named: dict[FindingRef, frozenset[UnknownKey]] = {}
     refs: dict[UnknownKey, UnknownRef] = {}
-    conditional: set[Finding] = set()
+    conditional: set[FindingRef] = set()
     prepared = prepared_model(model, catalog)
     routes = fact_routes(catalog, prepared)
     done = answered_keys(earlier)
     said = {answer.key: answer for answer in earlier}
-    bands: dict[Finding, Band] = {}
-    facets: dict[Finding, dict[UnknownKey, tuple[str, ...]]] = {}
+    bands: dict[FindingRef, Band] = {}
+    facets: dict[FindingRef, dict[UnknownKey, tuple[str, ...]]] = {}
     for block in analyses:
         rank = PACKAGES[block.framework].rank
         for claim in (*block.claims, *block.rejected_claims):

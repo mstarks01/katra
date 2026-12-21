@@ -6,7 +6,12 @@ import pytest
 
 from evals.harness import audit, early_policies
 from evals.harness.bundle import UnreadableReport, read_report
-from evals.harness.early_policies import POLICIES, _answer_within, needs_of, readings
+from evals.harness.early_policies import (
+    POLICIES,
+    _answer_within,
+    policy_readings,
+    report_needs,
+)
 from katra.answer_sets import AnswerSet
 from katra.answer_state import question_set
 from tests.factories import valid_model
@@ -138,9 +143,9 @@ def test_no_to_the_rest_answers_every_capability_left_in_one_choice(name):
 
 def test_a_finding_completes_only_when_every_fact_it_waits_on_is_answered():
     report = read_report(BASELINE)
-    needs = needs_of(report)
+    needs = report_needs(report)
     assert needs.findings
-    found = readings("01", str(BASELINE), report, {"alone": {"stride": {}}})
+    found = policy_readings("01", str(BASELINE), report, {"alone": {"stride": {}}})
     whole = {
         one.policy: one
         for one in found

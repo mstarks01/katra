@@ -9,7 +9,7 @@ producing would read as a sweep that measured nothing, which is a plausible
 number rather than an error.
 
 The keys are declared: the envelope's here, and every instrument's on its
-own entry in :data:`~evals.harness.instruments.INSTRUMENTS`. :func:`build`
+own entry in :data:`~evals.harness.instruments.INSTRUMENTS`. :func:`build_artifact`
 writes exactly that set and :func:`load_artifact` refuses a file missing any of
 it, so ``ARTIFACT_VERSION`` guards a described shape rather than a number.
 
@@ -527,7 +527,7 @@ def _completion(sweep: Sweep, cases: Sequence[str]) -> dict[str, int]:
     }
 
 
-def build(
+def build_artifact(
     *,
     mode: SweepMode,
     cases: Sequence[str],

@@ -66,7 +66,7 @@ def schema_paths(nodes: Iterable[NodeRun]) -> dict[str, NodeSchemaPaths]:
     return totals
 
 
-def sweep(root: Path) -> dict[str, NodeSchemaPaths]:
+def sweep_schema_paths(root: Path) -> dict[str, NodeSchemaPaths]:
     """:func:`schema_paths` over every archived report under ``root``."""
     nodes = []
     for path in sorted(root.rglob(f"*{case_suffix('report')}")):
@@ -86,7 +86,7 @@ def arguments(parser: argparse.ArgumentParser) -> None:
 
 def command_schema_paths(args: argparse.Namespace) -> int:
     """Print each node's schema facts over the reports under ``--root``."""
-    totals = sweep(args.root)
+    totals = sweep_schema_paths(args.root)
     if not totals:
         print(f"no archived report under {args.root}", file=sys.stderr)
         return 1

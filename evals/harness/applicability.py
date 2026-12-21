@@ -83,7 +83,7 @@ if TYPE_CHECKING:
 APPLIES: frozenset[VerdictStatus] = frozenset({"confirmed", "needs-info"})
 
 #: This scorer's package, at the closed type the corpus is keyed by.
-FRAMEWORK: FrameworkName = "asvs"
+APPLICABILITY_FRAMEWORK: FrameworkName = "asvs"
 
 
 #: The cells a run applied, which divide the precision figure. The per-case
@@ -202,7 +202,7 @@ class ApplicabilityScore:
     def to_json(self) -> dict[str, Any]:
         return {
             "case": self.case,
-            "framework": FRAMEWORK,
+            "framework": APPLICABILITY_FRAMEWORK,
             "level": self.level,
             "exemplar_proximity": self.exemplar_proximity,
             "holdout": self.holdout,
@@ -229,7 +229,7 @@ class ApplicabilityScore:
 def declared(case: GoldenCase) -> CaseFramework:
     """This case's ASVS declaration, or a refusal naming what is missing."""
     for entry in case.meta.frameworks:
-        if entry.name == FRAMEWORK:
+        if entry.name == APPLICABILITY_FRAMEWORK:
             return entry
     raise ApplicabilityError(f"{case.id}: case.json does not declare asvs")
 
@@ -286,7 +286,7 @@ def score_applicability(
     level = declared_level(case)
     universe = {requirement.id for requirement in requirements_for(level)}
 
-    references = case.requirement_records(FRAMEWORK)
+    references = case.requirement_records(APPLICABILITY_FRAMEWORK)
     positives, negatives = split_references(references)
     expected = {reference.requirement for reference in positives}
     must_find = {
@@ -649,7 +649,7 @@ class DispositionScore:
     def to_json(self) -> dict[str, Any]:
         return {
             "case": self.case,
-            "framework": FRAMEWORK,
+            "framework": APPLICABILITY_FRAMEWORK,
             "carried": list(self.carried),
             "judged": len(self.judged),
             "correct": len(self.correct),
@@ -681,7 +681,7 @@ def score_dispositions(
     catalog identifier — a verdict status, a scope state, an evidence kind. No
     claim prose is read, so a model's text cannot move a number (OWASP LLM01).
     """
-    references = case.requirement_records(FRAMEWORK)
+    references = case.requirement_records(APPLICABILITY_FRAMEWORK)
     applied_by_id = {
         requirement_of(claim.id): claim
         for claim in block.claims
@@ -997,7 +997,7 @@ def over_applied_for_promotion(
     return [
         {
             "case": score.case,
-            "framework": FRAMEWORK,
+            "framework": APPLICABILITY_FRAMEWORK,
             "level": score.level,
             "requirement": requirement,
         }
@@ -1072,7 +1072,7 @@ class ApplicabilityYield:
     def to_json(self) -> dict[str, Any]:
         return {
             "case": self.case,
-            "framework": FRAMEWORK,
+            "framework": APPLICABILITY_FRAMEWORK,
             "drafts": self.drafts,
             "with_verdict": self.with_verdict,
             "confirmed": len(self.confirmed),
@@ -1111,7 +1111,9 @@ def score_yield(
     returned or omits has none.
     """
     fate_of = fate_by_claim(block)
-    positives, negatives = split_references(case.requirement_records(FRAMEWORK))
+    positives, negatives = split_references(
+        case.requirement_records(APPLICABILITY_FRAMEWORK)
+    )
     expected = {reference.requirement for reference in positives}
     negative = {reference.requirement for reference in negatives}
     # Read from the list a claim sits in, not from its verdict: the two lists

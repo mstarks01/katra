@@ -69,7 +69,7 @@ from katra.system_model import ModelIndex, SystemModel, cited_model
 #: instruments answer over different sets — STRIDE's open claim set through a
 #: composed identity, ASVS's finite catalog by string compare — so pooling their spread
 #: would report one volatility figure over two populations.
-Scope = tuple[FrameworkName, str]
+FrameworkCase = tuple[FrameworkName, str]
 
 
 @dataclass(frozen=True)
@@ -114,25 +114,25 @@ class ScoredRun:
     corpus_digest: str
     mode: SweepMode
     models: dict[str, Any]
-    matched: dict[Scope, frozenset[str]]
-    references: dict[Scope, int]
-    recall: dict[Scope, float | None]
+    matched: dict[FrameworkCase, frozenset[str]]
+    references: dict[FrameworkCase, int]
+    recall: dict[FrameworkCase, float | None]
     #: Each missed reference's charged cause, per scope, off the ``losses``
     #: block. ``None`` where the artifact carries no such block: an absent record is
     #: not a run whose causes all agreed.
-    causes: dict[Scope, dict[str, str]] | None = None
+    causes: dict[FrameworkCase, dict[str, str]] | None = None
     #: Each matched reference's content, per scope: the matching claim's
     #: severity band and its endpoint-resolved place, off the report bundle.
     #: ``None`` where no bundle sits beside the artifact.
-    content: dict[Scope, dict[str, tuple[str, frozenset[str]]]] | None = None
+    content: dict[FrameworkCase, dict[str, tuple[str, frozenset[str]]]] | None = None
     #: This run's must-find fates per scope: which the run matched, and which
     #: it named as missed. Both packages answer, out of their own block, and
     #: the missed half is empty for a package whose record names only the
     #: matched ones — see :func:`band` for why the reading loses nothing there.
-    must_find: dict[Scope, MustFindFate] = field(default_factory=dict)
+    must_find: dict[FrameworkCase, MustFindFate] = field(default_factory=dict)
 
     @property
-    def cases(self) -> frozenset[Scope]:
+    def cases(self) -> frozenset[FrameworkCase]:
         return frozenset(self.matched)
 
 
@@ -252,9 +252,9 @@ def read_run(artifact: EvalArtifact) -> ScoredRun:
     ``applicability`` is enough**: a sweep over ASVS-only cases produces no
     STRIDE score block and its ASVS half still compares.
     """
-    matched: dict[Scope, frozenset[str]] = {}
-    references: dict[Scope, int] = {}
-    recall: dict[Scope, float | None] = {}
+    matched: dict[FrameworkCase, frozenset[str]] = {}
+    references: dict[FrameworkCase, int] = {}
+    recall: dict[FrameworkCase, float | None] = {}
 
     # Refused by name rather than raised through: an artifact whose blocks are
     # the wrong shape is a file to re-produce, and a KeyError out of a
@@ -263,10 +263,10 @@ def read_run(artifact: EvalArtifact) -> ScoredRun:
     # and the handler below names the artifact as malformed. A file that is
     # perfectly well formed would be blamed for a defect in the code.
     scored = _claim_scored_framework()
-    must_find: dict[Scope, MustFindFate] = {}
+    must_find: dict[FrameworkCase, MustFindFate] = {}
     try:
         for score in artifact.block("scores"):
-            scope: Scope = (scored, str(score["case"]))
+            scope: FrameworkCase = (scored, str(score["case"]))
             matched[scope] = frozenset(
                 str(pair["reference_index"]) for pair in score["matched"]
             )
@@ -318,7 +318,7 @@ def read_run(artifact: EvalArtifact) -> ScoredRun:
     )
 
 
-def _causes(artifact: EvalArtifact) -> dict[Scope, dict[str, str]] | None:
+def _causes(artifact: EvalArtifact) -> dict[FrameworkCase, dict[str, str]] | None:
     """Each missed reference's charged cause, off the ``losses`` block, or ``None``
     without one.
 
@@ -350,8 +350,8 @@ def _causes(artifact: EvalArtifact) -> dict[Scope, dict[str, str]] | None:
 
 
 def _content(
-    artifact: EvalArtifact, matched: Mapping[Scope, frozenset[str]]
-) -> dict[Scope, dict[str, tuple[str, frozenset[str]]]] | None:
+    artifact: EvalArtifact, matched: Mapping[FrameworkCase, frozenset[str]]
+) -> dict[FrameworkCase, dict[str, tuple[str, frozenset[str]]]] | None:
     """Each matched reference's severity band and resolved place, off the report bundle.
 
     Read for the package :func:`_claim_scored_framework` names, which is the
@@ -366,14 +366,14 @@ def _content(
     directory = reports_dir(artifact.path)
     if not directory.is_dir():
         return None
-    content: dict[Scope, dict[str, tuple[str, frozenset[str]]]] = {}
+    content: dict[FrameworkCase, dict[str, tuple[str, frozenset[str]]]] = {}
     # Outside the try: a second composed package is a fact about the registry,
     # and the handler below names the artifact as malformed. A file that is
     # perfectly well formed would be blamed for a defect in the code.
     scored = _claim_scored_framework()
     try:
         for score in artifact.block("scores"):
-            scope: Scope = (scored, str(score["case"]))
+            scope: FrameworkCase = (scored, str(score["case"]))
             path = finished_file(artifact, scope[1], "report")
             if path is None:
                 continue
@@ -402,7 +402,7 @@ def _content(
 
 
 @dataclass(frozen=True)
-class Band:
+class NoiseBand:
     """How far a sweep's must-find total moves when nothing about it changed.
 
     **The number every "is this fix worth a run" judgement rests on**, and the
@@ -494,7 +494,7 @@ class Band:
 
 def _fates(
     runs: Sequence[ScoredRun], rows: Collection[tuple[str, str]] = ()
-) -> dict[tuple[Scope, str], tuple[int, int]]:
+) -> dict[tuple[FrameworkCase, str], tuple[int, int]]:
     """Each must-find reference's ``(matched runs, runs that scored its case)``.
 
     A reference is a must-find where **any** run says so, which is how the two
@@ -517,7 +517,7 @@ def _fates(
     **if the change does nothing**, which is what an effect has to clear.
     """
     shared = frozenset.intersection(*(frozenset(run.must_find) for run in runs))
-    known: dict[Scope, set[str]] = {}
+    known: dict[FrameworkCase, set[str]] = {}
     for run in runs:
         for scope in shared:
             fate = run.must_find[scope]
@@ -529,7 +529,7 @@ def _fates(
             scope: {ref for ref in refs if (scope[1], ref) in wanted}
             for scope, refs in known.items()
         }
-    fates: dict[tuple[Scope, str], tuple[int, int]] = {}
+    fates: dict[tuple[FrameworkCase, str], tuple[int, int]] = {}
     for scope, refs in known.items():
         for ref in refs:
             matched = sum(1 for run in runs if ref in run.must_find[scope].matched)
@@ -537,7 +537,7 @@ def _fates(
     return fates
 
 
-def _floor(fates: Mapping[tuple[Scope, str], tuple[int, int]]) -> float:
+def _floor(fates: Mapping[tuple[FrameworkCase, str], tuple[int, int]]) -> float:
     """The variance the fates account for, summed over the references."""
     return sum(
         matched * (scoring - matched) / (scoring * (scoring - 1))
@@ -550,7 +550,7 @@ def band(
     runs: Sequence[ScoredRun],
     calibration: Sequence[Sequence[ScoredRun]],
     rows: Collection[tuple[str, str]],
-) -> Band:
+) -> NoiseBand:
     """The spread of the must-find total over ``runs``, off their fates.
 
     ``calibration`` is repeat sets — the same case or corpus run several times
@@ -581,7 +581,7 @@ def band(
         observed += sum((total - mean) ** 2 for total in totals)
         floor += _floor(_fates(repeat)) * degrees
         freedom += degrees
-    return Band(
+    return NoiseBand(
         references=len(fates),
         volatile=sum(1 for m, k in fates.values() if 0 < m < k),
         runs=len(runs),
@@ -600,7 +600,7 @@ def _totals(runs: Sequence[ScoredRun]) -> list[int]:
     every run matched is outside it for a record that names only the missed
     ones, and it is a constant, so it moves the mean and not the spread.
     """
-    universe: dict[Scope, set[str]] = {}
+    universe: dict[FrameworkCase, set[str]] = {}
     for scope, ref in _fates(runs):
         universe.setdefault(scope, set()).add(ref)
     return [
@@ -674,7 +674,7 @@ def compare_runs(runs: Sequence[ScoredRun]) -> list[CaseStability]:
 
 def _cause_stability(
     runs: Sequence[ScoredRun],
-    scope: Scope,
+    scope: FrameworkCase,
     references: int,
     sets: Sequence[frozenset[str]],
 ) -> dict[str, int | None]:
@@ -711,7 +711,7 @@ def _cause_stability(
 
 
 def _content_stability(
-    runs: Sequence[ScoredRun], scope: Scope, sets: Sequence[frozenset[str]]
+    runs: Sequence[ScoredRun], scope: FrameworkCase, sets: Sequence[frozenset[str]]
 ) -> dict[str, int | None]:
     """Over the references two or more runs matched: one band and one place, or not."""
     no_record: dict[str, int | None] = {
@@ -775,7 +775,7 @@ def refuse_incomparable(runs: Sequence[ScoredRun]) -> None:
         )
 
 
-def _one_reference_count(runs: Sequence[ScoredRun], scope: Scope) -> int:
+def _one_reference_count(runs: Sequence[ScoredRun], scope: FrameworkCase) -> int:
     """The case's reference count, which every run must agree on.
 
     One corpus digest should make this unanimous, and the check is here because

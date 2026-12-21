@@ -15,7 +15,7 @@ from evals.harness.modes import EvalRunError
 from evals.harness.provenance import ProvenanceError
 from evals.harness.run import _print_stability
 from evals.harness.stability import (
-    Band,
+    NoiseBand,
     aggregate_stability,
     band,
     comparability_warnings,
@@ -907,12 +907,12 @@ class TestTheBandIsReadOffTheFates:
     ):
         """``n >= 8v/effect**2``, and never fewer than one: a comparison needs
         a before and an after however small the spread."""
-        measured = Band(references=1, volatile=1, runs=2, floor_variance=variance)
+        measured = NoiseBand(references=1, volatile=1, runs=2, floor_variance=variance)
 
         assert measured.runs_needed(effect) == expected
 
     def test_an_effect_of_nothing_is_refused(self):
-        measured = Band(references=1, volatile=1, runs=2, floor_variance=1.0)
+        measured = NoiseBand(references=1, volatile=1, runs=2, floor_variance=1.0)
 
         with pytest.raises(ValueError, match="an effect of nothing"):
             measured.runs_needed(0)

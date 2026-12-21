@@ -184,15 +184,15 @@ def retyped(element_id: str, candidates: Iterable[str]) -> tuple[str, ...]:
     and the reading score pairs an element with the one candidate here.
     """
     slug = slug_key(element_id).partition(":")[2]
-    kind = element_type(element_id)
+    kind = id_type(element_id)
     return tuple(
         one
         for one in candidates
-        if slug_key(one).partition(":")[2] == slug and element_type(one) != kind
+        if slug_key(one).partition(":")[2] == slug and id_type(one) != kind
     )
 
 
-def element_type(element_id: str) -> str:
+def id_type(element_id: str) -> str:
     """An element ID's type prefix — ``store`` of ``store:feature-store``.
 
     The whole ID where it carries no prefix, which no model this reads
@@ -343,7 +343,7 @@ def _align_nodes(
     by_key = _by_slug_key(
         (_named_id(element), element.id)
         for element in produced.elements()
-        if element.id not in nodes and element_type(element.id) != DataFlow.id_prefix
+        if element.id not in nodes and id_type(element.id) != DataFlow.id_prefix
     )
     # Every produced element under the alias's key is a claim, so two
     # spellings of one slug reach the ambiguity below as two claims.
@@ -351,7 +351,7 @@ def _align_nodes(
     for alias in aliases:
         if alias.element in held or alias.element not in nodes:
             continue
-        key = slug_key(make_element_id(element_type(alias.element), alias.name))
+        key = slug_key(make_element_id(id_type(alias.element), alias.name))
         for found in by_key.get(key, ()):
             claims.setdefault((alias.element, found), alias.excerpt)
     # One to one on both sides: a produced element two rulings derive, and a
@@ -427,7 +427,7 @@ def _nodes(element_ids: Iterable[str]) -> Iterable[str]:
     return (
         element_id
         for element_id in element_ids
-        if element_type(element_id) != DataFlow.id_prefix
+        if id_type(element_id) != DataFlow.id_prefix
     )
 
 
@@ -495,7 +495,7 @@ def _align_flows(
     """
     aliased: dict[str, list[tuple[str, str]]] = defaultdict(list)
     for alias in aliases:
-        if element_type(alias.element) == "flow":
+        if id_type(alias.element) == "flow":
             aliased[alias.element].append((normalize_name(alias.name), alias.excerpt))
     produced_of = {pair.reference: pair.produced for pair in pairs}
     theirs: dict[tuple[str, str], list[DataFlow]] = defaultdict(list)

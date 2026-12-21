@@ -33,7 +33,13 @@ from typing import Any
 
 from evals.harness.artifact import load_artifact
 from evals.harness.bundle import finished_file
-from evals.harness.rates import UNAVAILABLE, Presence, complete_mean, mean, presence
+from evals.harness.rates import (
+    UNAVAILABLE,
+    FigurePresence,
+    complete_mean,
+    mean,
+    presence,
+)
 
 #: Each quality figure against the margin ADR 0035 allows it, in the order the
 #: record tabulates them. A table rather than six comparisons, so a figure added
@@ -144,7 +150,7 @@ def _primary(full: Arm, compact: Arm) -> tuple[bool, str]:
     return sigmas >= PRIMARY_SIGMAS, f"{saved:+.1f}%, {-sigmas:.2f} sd"
 
 
-def _value_presence(arm: Arm, figure: str) -> dict[str, Presence]:
+def _value_presence(arm: Arm, figure: str) -> dict[str, FigurePresence]:
     """Each case, and whether the sweeps of ``arm`` hold a value for ``figure``.
 
     A case that some sweeps hold and others lack would drop out of those

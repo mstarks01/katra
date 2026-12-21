@@ -19,7 +19,6 @@ from evals.harness.content import structural
 from evals.harness.critic_yield import (
     CriticAudit,
     CriticPopulations,
-    aggregate_yield,
     score_case_with_yield,
 )
 from evals.harness.fingerprint import components_for, version_for
@@ -304,7 +303,7 @@ def test_aggregate_pools_counts_rather_than_averaging_rates(case):
         block=_ruled_block(case, [kept], []),
     )
 
-    totals = aggregate_yield([big, small.critic_yield])
+    totals = critic_yield.aggregate_yield([big, small.critic_yield])
 
     assert totals["cases"] == 2
     assert totals["drafts_in"] == 3
@@ -507,7 +506,7 @@ def test_an_untouched_critic_yields_nothing_and_breaks_nothing(case):
     # rates over those inputs are unavailable, never a zero.
     assert result.rates["rejected_kill_rate"].value is None
     assert result.rates["kill_precision"].value is None
-    totals = aggregate_yield([result])
+    totals = critic_yield.aggregate_yield([result])
     assert totals["rejected_kill_rate"] is None
     assert totals["kill_precision"] is None
     assert result.to_json()["metrics"]["kill_precision"] is None
@@ -580,7 +579,10 @@ def test_the_critic_stated_cause_rides_on_the_kill(case):
     assert result.killed_by_cause == {
         "lane": {"killed": 1, "matched": 1, "must_find": 1}
     }
-    assert aggregate_yield([result])["killed_by_cause"]["lane"]["must_find"] == 1
+    assert (
+        critic_yield.aggregate_yield([result])["killed_by_cause"]["lane"]["must_find"]
+        == 1
+    )
 
     unstated = rejected.model_copy(
         update={"verdict": Verdict(status="rejected", reason="not this lane")}
@@ -615,8 +617,8 @@ def test_the_critic_stated_cause_rides_on_the_kill(case):
 def test_the_net_kill_count_agrees_with_the_loss_instrument(case):
     """Two readers of one fact — a must-find the critic lost for good — tested against
     each other."""
+    from evals.harness import losses
     from evals.harness.identity import SubsetVerbIdentity
-    from evals.harness.losses import attribute_case
     from katra.system_model import ModelIndex
     from tests.test_evals_applicability import Block
 
@@ -635,7 +637,7 @@ def test_the_net_kill_count_agrees_with_the_loss_instrument(case):
         rows=NO_ROWS,
         block=_report_with(case, []).analyses[0],
     )
-    charged = attribute_case(
+    charged = losses.attribute_case(
         case,
         scored.score,
         [killed, saved],
@@ -800,7 +802,7 @@ def test_a_yield_rate_counts_an_omitted_draft_apart(case, capsys):
     assert result.killed_by_cause == {
         "omitted": {"killed": 2, "matched": 1, "must_find": 1}
     }
-    totals = aggregate_yield([result])
+    totals = critic_yield.aggregate_yield([result])
     assert totals["no_verdict"] == 2
     assert totals["kill_rate"] == 0.0
     critic_yield.render([result])

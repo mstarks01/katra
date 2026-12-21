@@ -906,7 +906,7 @@ def command_judge_replay(args: argparse.Namespace) -> int:
         return 1
     try:
         accepted = consent.gate(cost, args.accept_cost, None)
-    except consent.Refused as refusal:
+    except consent.ConsentRefused as refusal:
         print(refusal, file=sys.stderr)
         return 1
     spent: list[float | None] = []
@@ -938,7 +938,7 @@ def command_judge_replay(args: argparse.Namespace) -> int:
                 accepted = consent.hold(
                     accepted, steps, remaining, ask, ran=index, unit="call"
                 )
-            except consent.Refused as refusal:
+            except consent.ConsentRefused as refusal:
                 stopped = (
                     f"stopped before {request.case} sample {request.sample}: {refusal}"
                 )

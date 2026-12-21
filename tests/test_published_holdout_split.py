@@ -17,7 +17,7 @@ from pathlib import Path
 import pytest
 
 from evals.harness import applicability, audit, scorer, writing
-from evals.harness.comparison import build, held_out_cases
+from evals.harness.comparison import comparison_file, held_out_cases
 from evals.harness.instruments import Cases
 from evals.harness.paths import REPO_ROOT
 from tests.test_evals_comparison import merged
@@ -145,7 +145,7 @@ class TestThePagePrintsTheTwoApart:
                 _score(HELD, 0.9, holdout=True),
             ],
         )
-        text = build(tmp_path)
+        text = comparison_file(tmp_path)
 
         assert f"Held-out cases, printed apart: `{HELD}`." in text
         development, held_out = (
@@ -160,7 +160,7 @@ class TestThePagePrintsTheTwoApart:
 
     def test_a_baseline_with_no_held_out_case_says_so(self, tmp_path):
         merged(tmp_path, "one", scores=[_score("01", 0.4, holdout=False)])
-        text = build(tmp_path)
+        text = comparison_file(tmp_path)
 
         assert "every figure below is over development cases" in text
         assert "held-out cases\n" not in text
@@ -205,4 +205,4 @@ def test_the_page_has_no_unread_part(tmp_path: Path):
     """Every part the page can print is reached by some Baseline shape."""
     merged(tmp_path, "one", scores=[_score(HELD, 0.9, holdout=True)])
 
-    assert "`stride`, held-out cases" in build(tmp_path)
+    assert "`stride`, held-out cases" in comparison_file(tmp_path)

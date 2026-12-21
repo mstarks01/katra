@@ -18,7 +18,7 @@ one :data:`~katra.system_model.ELEMENT_GROUPS` list is the element at
 that position of the parsed model's list, which is how the parse pairs its own
 two walks. A group whose two lists differ in length pairs nothing.
 
-Each check takes one :data:`Stage`:
+Each check takes one :data:`TraceStage`:
 
 * ``agrees``: the raw value and the parsed value both agree with the signed one.
 * ``corrected-by-code``: the raw value is wrong, and the parse made it right.
@@ -59,7 +59,7 @@ from katra.system_model import (
 
 #: Where a check's value went wrong, if it did. The module docstring defines
 #: each stage.
-Stage = Literal[
+TraceStage = Literal[
     "agrees",
     "corrected-by-code",
     "wrong-in-raw",
@@ -67,7 +67,7 @@ Stage = Literal[
     "changed-and-wrong",
     "raw-unread",
 ]
-STAGES: tuple[Stage, ...] = get_args(Stage)
+STAGES: tuple[TraceStage, ...] = get_args(TraceStage)
 
 #: How the extracted state of a state-reduced attribute differs from the
 #: signed state. ``unjustified-certainty``: the signed model states nothing and the
@@ -113,7 +113,7 @@ class FactTrace:
     raw: str | None
 
     @property
-    def stage(self) -> Stage:
+    def stage(self) -> TraceStage:
         if self.raw is None:
             return "raw-unread"
         raw_right = self.raw == self.check.blessed
@@ -207,7 +207,7 @@ def trace(
 
 def pooled(traces: Iterable[FactTrace]) -> dict[str, Any]:
     """Each attribute's checks by stage, and its wrong checks by certainty."""
-    stages: dict[str, Counter[Stage]] = {}
+    stages: dict[str, Counter[TraceStage]] = {}
     certainties: dict[str, Counter[Certainty]] = {}
     for fact in traces:
         key = fact.check.key

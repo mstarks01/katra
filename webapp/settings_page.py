@@ -278,7 +278,7 @@ class Limit:
 
 #: Each field of :data:`~katra.resilience.ENV_OVERRIDES` on the page. A test
 #: holds the keys to that table.
-LIMITS: dict[str, Limit] = {
+LIMIT_FIELDS: dict[str, Limit] = {
     "max_source_bytes": Limit("job_size", "Max source size", "bytes"),
     "max_sources": Limit("job_size", "Max sources"),
     "max_owner_files": Limit("owner_storage", "Max owner files"),
@@ -842,13 +842,13 @@ def _deployment_settings() -> list[tuple[str, Setting]]:
             f"resilience.{field}",
             Setting(
                 var,
-                LIMITS[field].part,
-                LIMITS[field].label,
+                LIMIT_FIELDS[field].part,
+                LIMIT_FIELDS[field].label,
                 "changes",
                 "",
                 ("resilience", (field,)),
-                unit=LIMITS[field].unit,
-                help=LIMITS[field].help,
+                unit=LIMIT_FIELDS[field].unit,
+                help=LIMIT_FIELDS[field].help,
             ),
         )
         for field, (var, _) in resilience.ENV_OVERRIDES.items()

@@ -21,7 +21,7 @@ from katra.identity import (
     build_identity,
     execution_fingerprint,
     execution_identity,
-    fingerprint,
+    identity_fingerprint,
     served_trust_for,
 )
 from katra.sampling import TierSampling
@@ -124,7 +124,7 @@ class TestShape:
             instruction_sha256=INSTRUCTIONS,
             build=BUILD,
         )
-        assert fingerprint(identity) == fp()
+        assert identity_fingerprint(identity) == fp()
 
     def test_nesting_keeps_a_sampling_param_from_colliding_with_a_field(self):
         # A flat payload would let a param named "served" overwrite the served

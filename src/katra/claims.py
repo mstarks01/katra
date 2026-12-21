@@ -2663,7 +2663,7 @@ class BlockSummary(BaseModel):
     rejected_count: int = Field(ge=0)
 
 
-class Refusal(NamedTuple):
+class ScopeRefusal(NamedTuple):
     """Why a framework's lanes did not run: the scope state that says so, and the
     reason.
 
@@ -3218,7 +3218,7 @@ class FrameworkAnalysis(BaseModel):
         lanes: Sequence[str],
         claims: Sequence[RuledClaim],
         options: Mapping[str, Any],
-        refusal: Refusal | None,
+        refusal: ScopeRefusal | None,
         deferred: Mapping[str, str],
         ruled_out: Mapping[str, str],
         ruled_in: Mapping[str, str],

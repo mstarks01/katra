@@ -26,7 +26,7 @@ from katra.job_state import (
 )
 from katra.jobs import (
     Checkpoint,
-    Envelope,
+    EnvelopeRead,
     JobRecord,
     JobStatus,
     Resumption,
@@ -98,7 +98,7 @@ class _ParentAs(InMemoryJobStore):
     ``parent_id`` with ``read``: no store lets a locked parent go, so only a
     stand-in can."""
 
-    def __init__(self, parent_id: str, read: Envelope | None) -> None:
+    def __init__(self, parent_id: str, read: EnvelopeRead | None) -> None:
         super().__init__()
         self._parent_id = parent_id
         self._read = read
@@ -108,7 +108,7 @@ class _ParentAs(InMemoryJobStore):
     # holds an unreadable record, so its own read says JobRecord.
     async def owned(  # type: ignore[override]
         self, job_id: str, owner_id: str
-    ) -> Envelope | None:
+    ) -> EnvelopeRead | None:
         if self.replace and job_id == self._parent_id:
             return self._read
         return await super().owned(job_id, owner_id)
@@ -130,7 +130,7 @@ class _LockedBy(InMemoryJobStore):
         return await super().resumed_by(job_id, owner_id)
 
 
-def _envelope(store: InMemoryJobStore, job_id: str) -> Envelope:
+def _envelope(store: InMemoryJobStore, job_id: str) -> EnvelopeRead:
     envelope = asyncio.run(store.owned(job_id, "alice"))
     assert envelope is not None
     return envelope

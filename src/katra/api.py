@@ -98,13 +98,13 @@ from katra.job_answers import (
     ClaimYield,
     JobAnswers,
     JobDataMissing,
+    JobSaveConflict,
     NoCatalog,
     NoSuchJob,
     NotAdmitted,
     NotCompleted,
     Refused,
     RunnerUnavailable,
-    SaveConflict,
     Start,
     Started,
     Submission,
@@ -115,7 +115,7 @@ from katra.job_deadline import DeadlinePolicy
 from katra.jobs import (
     Admission,
     DeleteRefusal,
-    Envelope,
+    EnvelopeRead,
     JobFailure,
     JobRecord,
     JobStatus,
@@ -954,7 +954,7 @@ async def _guard(
     request.state.grant = grant
 
 
-def _status_view(record: Envelope) -> JobStatusView:
+def _status_view(record: EnvelopeRead) -> JobStatusView:
     if not isinstance(record, JobRecord):
         return JobStatusView(
             job_id=record.id,
@@ -1053,7 +1053,7 @@ JOB_REFUSAL_STATUS: dict[type[Exception], int] = {
     NotCompleted: 409,
     NoCatalog: 400,
     Refused: 400,
-    SaveConflict: 409,
+    JobSaveConflict: 409,
     NoCatalogError: 409,
     UnreadableSchema: 409,
     JobDataMissing: 500,
