@@ -12,10 +12,10 @@ from evals.harness.early_policies import (
     policy_readings,
     report_needs,
 )
+from evals.harness.paths import REPO_ROOT
 from katra.answer_sets import AnswerSet
 from katra.answer_state import question_set
 from tests.factories import valid_model
-from tests.source_tree import REPO_ROOT
 
 BOTH = {"stride": {}, "asvs": {"level": 2}}
 

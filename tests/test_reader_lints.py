@@ -32,6 +32,7 @@ import pytest
 
 from evals.harness.archive import CaseKind, case_suffix
 from evals.harness.bundle import REPORTS_SUFFIX
+from evals.harness.paths import REPO_ROOT
 from evals.harness.reference import CASE_FILES, MUST_FIND
 from evals.harness.roster import STANDINGS
 from katra.assertions import QUALIFIED_SPELLING, UNKNOWN
@@ -46,14 +47,13 @@ from katra.system_model import (
 from tests.source_tree import (
     EXPERIMENTS_LEFT_OUT,
     PYTHON,
-    REPO_ROOT,
     TESTS,
+    declared_subset,
     imports,
     matching,
     parse,
     source_file,
     source_files,
-    without,
 )
 from tests.test_webapp import PAGE_SCRIPTS, STATIC_SCRIPTS, page_javascript
 from webapp import offline_sitting, review, sitting
@@ -774,7 +774,7 @@ def test_the_first_word_scan_finds_one_when_there_is_one(tmp_path):
 # moves, and its own test still passes.
 
 #: The production files, less the scripts an audit ran.
-_CASE_NAME_FILES = without(source_files(*PYTHON), EXPERIMENTS_LEFT_OUT)
+_CASE_NAME_FILES = declared_subset(source_files(*PYTHON), EXPERIMENTS_LEFT_OUT)
 
 
 def _case_name_spellings() -> frozenset[str]:
@@ -937,7 +937,7 @@ def _word_choices(tree: ast.Module) -> list[tuple[int, str]]:
 def _untyped_word_choices() -> list[str]:
     return [
         f"{path.relative_to(REPO_ROOT).as_posix()}:{function}"
-        for path in without(source_files(*PYTHON), NOT_PAGE_DATA)
+        for path in declared_subset(source_files(*PYTHON), NOT_PAGE_DATA)
         for _, function in _word_choices(parse(path))
     ]
 

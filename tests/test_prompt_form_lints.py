@@ -13,8 +13,9 @@ from pathlib import Path
 
 import pytest
 
+from evals.harness.paths import REPO_ROOT
 from katra.claims import UnknownRef
-from tests.source_tree import MODEL_TEXT, REPO_ROOT, source_files
+from tests.source_tree import MODEL_TEXT, source_files
 
 pytestmark = pytest.mark.lint
 

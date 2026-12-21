@@ -20,10 +20,10 @@ from pathlib import Path
 
 import pytest
 
+from evals.harness.paths import REPO_ROOT
 from katra.config_files import SECRET_FILE_SUFFIX
 from tests.source_tree import (
     PYTHON,
-    REPO_ROOT,
     WORKFLOWS,
     closure_files,
     import_closure,

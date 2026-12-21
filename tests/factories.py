@@ -391,7 +391,7 @@ def sample_fingerprint(
 TEST_ISSUER = "https://issuer.example"
 
 
-def identity_of(sub: str) -> Identity:
+def identity_for(sub: str) -> Identity:
     """The identity a test names by its ``sub``, under :data:`TEST_ISSUER`."""
     return Identity(issuer=TEST_ISSUER, sub=sub)
 

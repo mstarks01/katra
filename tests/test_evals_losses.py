@@ -38,7 +38,7 @@ from katra.claims import (
     UnresolvedReference,
 )
 from katra.system_model import ModelIndex
-from tests.eval_factories import draft_threat, promote, ruled_position, unreconciled
+from tests.eval_factories import critiqued, draft_threat, ruled_position, unreconciled
 from tests.test_evals_applicability import Block
 from tests.test_evals_critic_yield import _report_with
 
@@ -202,7 +202,7 @@ def test_a_surviving_claim_at_the_place_with_another_verb_is_a_verb_loss(case, f
     other = "guess-credential" if reference.verb != "guess-credential" else "replay"
     draft = at(case, reference, 1, other)
 
-    charged = charge(case, flows, [draft], [promote(draft)])
+    charged = charge(case, flows, [draft], [critiqued(draft)])
 
     loss = by_index(charged)[0]
     assert loss.cause == "verb"
@@ -228,7 +228,7 @@ def test_a_claim_with_the_action_and_another_position_is_a_position_or_unstated_
     )
     ruled = replace(case, ruled_positions=MappingProxyType({0: "in-component"}))
 
-    charged = by_index(charge(ruled, flows, [draft], [promote(draft)]))
+    charged = by_index(charge(ruled, flows, [draft], [critiqued(draft)]))
 
     assert (charged[0].cause if 0 in charged else None) == cause
 
@@ -244,7 +244,9 @@ def test_a_claim_that_states_another_position_beside_one_that_states_none_is_a_p
         )
         for sequence, stated in ((1, None), (2, "storage-copy"))
     ]
-    charged = charge(_ruled_at_zero(case), flows, drafts, [promote(d) for d in drafts])
+    charged = charge(
+        _ruled_at_zero(case), flows, drafts, [critiqued(d) for d in drafts]
+    )
 
     assert by_index(charged)[0].cause == "position"
 
@@ -271,7 +273,7 @@ def test_two_references_at_one_place_under_one_verb_leave_one_merged(
     first, second = pair[0]
     draft = at(case, references[first], 1, references[first].verb)
 
-    charged = by_index(charge(case, flows, [draft], [promote(draft)]))
+    charged = by_index(charge(case, flows, [draft], [critiqued(draft)]))
 
     merged = [i for i in (first, second) if i in charged]
     assert len(merged) == 1
@@ -325,7 +327,7 @@ def test_a_claim_with_a_ruled_readings_action_is_charged_through_that_reading(
     the scorer forgives."""
     draft = _at_ruled_reading(case, stated)
 
-    charged = by_index(charge(case, flows, [draft], [promote(draft)]))
+    charged = by_index(charge(case, flows, [draft], [critiqued(draft)]))
 
     assert charged[0].cause == cause
 
@@ -333,7 +335,7 @@ def test_a_claim_with_a_ruled_readings_action_is_charged_through_that_reading(
 def test_a_claim_at_a_ruled_reading_with_the_ruled_position_is_no_loss(case, flows):
     draft = _at_ruled_reading(case, ruled_position(case, case.stride_claims()[0]))
 
-    charged = by_index(charge(case, flows, [draft], [promote(draft)]))
+    charged = by_index(charge(case, flows, [draft], [critiqued(draft)]))
 
     assert 0 not in charged, "the scorer matched it through the ruled reading"
 
@@ -385,7 +387,9 @@ def test_a_surviving_claim_that_holds_the_position_wins_over_one_that_fails_it(
     ruled, failing, holding = _two_readings(case)
 
     charged = by_index(
-        charge(ruled, flows, [failing, holding], [promote(failing), promote(holding)])
+        charge(
+            ruled, flows, [failing, holding], [critiqued(failing), critiqued(holding)]
+        )
     )
 
     assert (charged[0].cause, charged[0].draft_id) == ("merged", holding.id)
@@ -489,7 +493,7 @@ def test_a_merge_names_the_claim_that_states_the_ruled_position(
     )
 
     charged = by_index(
-        charge(ruled, flows, [other, holding], [promote(other), promote(holding)])
+        charge(ruled, flows, [other, holding], [critiqued(other), critiqued(holding)])
     )
 
     (missed,) = [i for i in (first, second) if i in charged]
@@ -545,7 +549,7 @@ def test_an_equivalent_verb_is_the_reference_action(case, flows, monkeypatch):
     assert killed.cause == "critic"
     assert killed.draft_verb == other
 
-    survived = by_index(charge(case, flows, [draft], [promote(draft)]))
+    survived = by_index(charge(case, flows, [draft], [critiqued(draft)]))
     assert 0 not in survived, "the rule matched it, so the reference is not a miss"
 
 
@@ -590,7 +594,7 @@ def test_every_miss_is_charged_once_and_a_match_is_not(case, flows):
     reference = case.stride_claims()[0]
     draft = at(case, reference, 1, reference.verb)
 
-    charged = charge(case, flows, [draft], [promote(draft)])
+    charged = charge(case, flows, [draft], [critiqued(draft)])
 
     assert 0 not in by_index(charged), "a matched reference has no loss"
     assert len(charged.losses) == len(case.stride_claims()) - 1
@@ -601,7 +605,7 @@ def test_pooled_counts_and_the_verb_pairs(case, flows):
     reference = case.stride_claims()[0]
     other = "guess-credential" if reference.verb != "guess-credential" else "replay"
     draft = at(case, reference, 1, other)
-    row = charge(case, flows, [draft], [promote(draft)])
+    row = charge(case, flows, [draft], [critiqued(draft)])
 
     totals = losses.pooled([row, row])
 
@@ -676,7 +680,7 @@ class TestAKillDuringARepairIsChargedApartFromOneTheCriticArgued:
             case,
             flows,
             [draft],
-            [promote(draft)],
+            [critiqued(draft)],
             unreconciled=[unreconciled(draft.id, "verdict-shape")],
         )
 
@@ -734,7 +738,7 @@ class TestADisplacedRow:
         assert not endpoint_subset(
             reference.affected_element_ids, draft.affected_element_ids, flows
         )
-        charged = charge(case, flows, [draft], [promote(draft)])
+        charged = charge(case, flows, [draft], [critiqued(draft)])
         loss = by_index(charged)[index]
 
         assert loss.cause in ("place", "unled")
@@ -749,7 +753,7 @@ class TestADisplacedRow:
         the ledger by hand to tell them apart.
         """
         index, draft = _one_element_over(case, flows)
-        claim = promote(draft)
+        claim = critiqued(draft)
 
         # One draft can sit one element over from several references, so the
         # pooled counts are per row rather than per draft.
@@ -774,7 +778,7 @@ class TestADisplacedRow:
         ``unvoted`` there would claim a person declined a question nobody put.
         """
         index, draft = _one_element_over(case, flows)
-        claim = promote(draft)
+        claim = critiqued(draft)
         produced = [claim]
         score = score_case(
             case, produced, SubsetVerbIdentity({case.id: flows}), Ledger()
@@ -800,7 +804,7 @@ class TestADisplacedRow:
         reference = case.stride_claims()[0]
         other = "guess-credential" if reference.verb != "guess-credential" else "replay"
         draft = at(case, reference, 1, other)
-        charged = charge(case, flows, [draft], [promote(draft)])
+        charged = charge(case, flows, [draft], [critiqued(draft)])
         assert by_index(charged)[0].displaced_draft_id is None
 
 
@@ -821,7 +825,7 @@ class TestAMisfiledMiss:
             verb=reference.verb,
             attacker_position=ruled_position(case, reference),
         )
-        charged = charge(case, flows, [draft], [promote(draft)])
+        charged = charge(case, flows, [draft], [critiqued(draft)])
         loss = by_index(charged)[index]
 
         assert loss.cause == "misfiled"
@@ -846,7 +850,7 @@ class TestAMisfiledMiss:
             verb=reference.verb,
             attacker_position=ruled_position(case, reference),
         )
-        charged = charge(case, flows, [draft], [promote(draft)])
+        charged = charge(case, flows, [draft], [critiqued(draft)])
         assert by_index(charged)[index].cause not in ("place", "unled")
 
 
@@ -865,7 +869,7 @@ class TestHowTheTwoPlacesRelate:
         reference = case.stride_claims()[0]
         other = "guess-credential" if reference.verb != "guess-credential" else "replay"
         draft = at(case, reference, 1, other)
-        charged = charge(case, flows, [draft], [promote(draft)])
+        charged = charge(case, flows, [draft], [critiqued(draft)])
         loss = by_index(charged)[0]
 
         assert loss.cause == "verb"
@@ -885,7 +889,7 @@ class TestHowTheTwoPlacesRelate:
         draft = draft_threat(
             1, reference.category, "narrower", element_ids=inside, verb=other
         )
-        charged = charge(case, flows, [draft], [promote(draft)])
+        charged = charge(case, flows, [draft], [critiqued(draft)])
         loss = by_index(charged)[index]
 
         assert loss.cause == "verb"
@@ -904,7 +908,7 @@ class TestHowTheTwoPlacesRelate:
         draft = draft_threat(
             1, reference.category, "wider", element_ids=[*place, wider], verb=other
         )
-        charged = charge(case, flows, [draft], [promote(draft)])
+        charged = charge(case, flows, [draft], [critiqued(draft)])
         loss = by_index(charged)[0]
 
         assert loss.cause == "verb"
@@ -918,7 +922,7 @@ class TestHowTheTwoPlacesRelate:
         reference = case.stride_claims()[0]
         other = "guess-credential" if reference.verb != "guess-credential" else "replay"
         draft = at(case, reference, 1, other)
-        charged = charge(case, flows, [draft], [promote(draft)])
+        charged = charge(case, flows, [draft], [critiqued(draft)])
         totals = losses.pooled([charged])
 
         assert totals["verb_by_relation"]["equal"] == 1
@@ -932,7 +936,7 @@ class TestHowTheTwoPlacesRelate:
         reference = case.stride_claims()[0]
         other = "guess-credential" if reference.verb != "guess-credential" else "replay"
         draft = at(case, reference, 1, other)
-        losses.render([charge(case, flows, [draft], [promote(draft)])])
+        losses.render([charge(case, flows, [draft], [critiqued(draft)])])
 
         assert "1 equal" in capsys.readouterr().out
 
@@ -980,7 +984,7 @@ def test_two_claims_at_one_place_charge_the_same_cause_in_either_order(
     other = "guess-credential" if reference.verb != "guess-credential" else "replay"
     same_verb = at(case, reference, 1, reference.verb)
     other_verb = at(case, reference, 2, other)
-    produced = [promote(same_verb), promote(other_verb)]
+    produced = [critiqued(same_verb), critiqued(other_verb)]
 
     forward = by_index(charge(case, flows, [same_verb, other_verb], produced))
     reversed_ = by_index(
@@ -1020,7 +1024,7 @@ def test_a_claim_carrying_the_references_action_wins_over_one_that_does_not(
             case,
             flows,
             [other_verb, same_verb],
-            [promote(other_verb), promote(same_verb)],
+            [critiqued(other_verb), critiqued(same_verb)],
         )
     )
 
@@ -1073,7 +1077,7 @@ def test_a_displaced_draft_is_named_the_same_way_in_either_order(case, flows):
         element_ids=[here[1], elsewhere[1]],
         verb=reference.verb,
     )
-    produced = [promote(near_a), promote(near_b)]
+    produced = [critiqued(near_a), critiqued(near_b)]
 
     forward = by_index(charge(case, flows, [near_a, near_b], produced))
     reversed_ = by_index(
@@ -1110,7 +1114,7 @@ class TestWhatTheAssertionLayerBacked:
     def test_a_claim_resting_on_a_row_that_matched_is_counted(self, case, flows):
         reference = case.stride_claims()[0]
         draft = self.resting_on_a_row(case, reference)
-        charged = charge(case, flows, [draft], [promote(draft)])
+        charged = charge(case, flows, [draft], [critiqued(draft)])
 
         backed = charged.assertion_backed
         assert backed.resting == 1
@@ -1127,7 +1131,7 @@ class TestWhatTheAssertionLayerBacked:
         ).model_copy(
             update={"grounds": [Ground(kind="assertion", assertion="assertion:x~y~~z")]}
         )
-        charged = charge(case, flows, [stranger], [promote(stranger)])
+        charged = charge(case, flows, [stranger], [critiqued(stranger)])
 
         assert charged.assertion_backed.resting == 1
         assert charged.assertion_backed.matched == 0
@@ -1145,7 +1149,7 @@ class TestWhatTheAssertionLayerBacked:
                 ]
             }
         )
-        charged = charge(case, flows, [draft], [promote(draft)])
+        charged = charge(case, flows, [draft], [critiqued(draft)])
 
         assert charged.assertion_backed.resting == 1
         assert charged.assertion_backed.matched == 1
@@ -1158,7 +1162,7 @@ class TestWhatTheAssertionLayerBacked:
         """
         reference = case.stride_claims()[0]
         draft = at(case, reference, 1, reference.verb)
-        charged = charge(case, flows, [draft], [promote(draft)])
+        charged = charge(case, flows, [draft], [critiqued(draft)])
 
         assert charged.assertion_backed == losses.AssertionBacking()
         assert charged.to_json()["assertion_backed"] == {
@@ -1177,7 +1181,7 @@ class TestWhatTheAssertionLayerBacked:
         Baseline."""
         reference = case.stride_claims()[0]
         draft = self.resting_on_a_row(case, reference)
-        block = losses.artifact([charge(case, flows, [draft], [promote(draft)])])
+        block = losses.artifact([charge(case, flows, [draft], [critiqued(draft)])])
 
         assert set(block) == {"losses", "losses_aggregate"}
         assert block["losses_aggregate"]["assertion_backed"]["matched"] == 1
@@ -1339,7 +1343,7 @@ class TestAFanInDrop:
             case,
             flows,
             [narrowed],
-            [promote(narrowed)],
+            [critiqued(narrowed)],
             proposed=proposed_at(
                 reference, reference.verb, position=ruled_position(case, reference)
             ),

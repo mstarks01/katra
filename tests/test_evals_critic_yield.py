@@ -32,9 +32,9 @@ from katra.claim_identity import NO_ROWS
 from katra.claims import ReturnedClaim, Verdict
 from tests.eval_factories import (
     ScriptedMatcher,
-    cast,
+    cast_sample_vote,
+    critiqued,
     draft_threat,
-    promote,
     ruled_position,
 )
 
@@ -76,7 +76,7 @@ def _rejecting(case, *drafts):
     )
     return Ledger(
         [
-            cast(
+            cast_sample_vote(
                 components_for(
                     "stride",
                     draft.category,
@@ -121,7 +121,7 @@ def test_a_ruled_needs_info_threat_is_keyed_too(case):
     # A verdict exempts nothing from a vote: a conditional finding that asks
     # the wrong question is a person's to reject.
     draft = draft_threat(1, "spoofing", "An attacker forges a webhook.")
-    ruled = promote(
+    ruled = critiqued(
         draft,
         verdict=Verdict(
             status="needs-info",
@@ -150,7 +150,7 @@ def test_killing_a_rejected_draft_is_the_critic_earning_its_cost(case):
     scored = score_case_with_yield(
         case,
         [kept, junk],
-        [promote(kept)],
+        [critiqued(kept)],
         _identity_matcher([kept]),
         votes,
         rows=NO_ROWS,
@@ -216,7 +216,7 @@ def test_the_post_critic_score_is_the_scorer_verbatim(case):
     junk = draft_threat(
         9, "tampering", "An attacker edits a table that does not exist."
     )
-    threats = [promote(kept)]
+    threats = [critiqued(kept)]
 
     with_yield = score_case_with_yield(
         case,
@@ -242,7 +242,7 @@ def test_the_scored_claim_is_the_same_string_on_both_sides(case):
     score_case_with_yield(
         case,
         [draft],
-        [promote(draft)],
+        [critiqued(draft)],
         matcher,
         Ledger(),
         rows=NO_ROWS,
@@ -259,7 +259,7 @@ def test_a_critic_edit_to_the_title_is_a_real_second_question(case):
     # ruling.
     reference = _must_find(case)
     draft = _draft_for(case, reference, 1)
-    reworded = promote(draft.model_copy(update={"title": "Reworded by the critic."}))
+    reworded = critiqued(draft.model_copy(update={"title": "Reworded by the critic."}))
     matcher = _identity_matcher([draft])
 
     score_case_with_yield(
@@ -287,7 +287,7 @@ def test_aggregate_pools_counts_rather_than_averaging_rates(case):
     big = score_case_with_yield(
         case,
         [kept, junk],
-        [promote(kept)],
+        [critiqued(kept)],
         _identity_matcher([kept]),
         _rejecting(case, junk),
         rows=NO_ROWS,
@@ -296,7 +296,7 @@ def test_aggregate_pools_counts_rather_than_averaging_rates(case):
     small = score_case_with_yield(
         case,
         [kept],
-        [promote(kept)],
+        [critiqued(kept)],
         _identity_matcher([kept]),
         Ledger(),
         rows=NO_ROWS,
@@ -324,7 +324,7 @@ def test_the_cli_reports_both_sides_per_case_and_pooled(case, capsys):
         9, "tampering", "An attacker edits a table that does not exist."
     )
     analysis = modes.AnalysisRun(
-        report=_report_with(case, [promote(kept)]).model_copy(
+        report=_report_with(case, [critiqued(kept)]).model_copy(
             update={"analyses": [_ruled_block(case, [kept], [junk])]}
         ),
         drafts={"stride": (kept, junk)},
@@ -364,7 +364,7 @@ def test_a_case_with_no_stride_proposal_is_charged_as_proposing_nothing(case):
 
     kept = _draft_for(case, _must_find(case), 1)
     analysis = modes.AnalysisRun(
-        report=_report_with(case, [promote(kept)]),
+        report=_report_with(case, [critiqued(kept)]),
         drafts={"stride": (kept,)},
         proposals={},
     )
@@ -395,7 +395,7 @@ def test_a_holdout_case_is_scored_and_charged_no_losses(case):
     )
     kept = _draft_for(case, _must_find(case), 1)
     analysis = modes.AnalysisRun(
-        report=_report_with(case, [promote(kept)]), drafts={"stride": (kept,)}
+        report=_report_with(case, [critiqued(kept)]), drafts={"stride": (kept,)}
     )
     flows = CaseFlows.of_graph(
         {flow.id: (flow.source, flow.destination) for flow in case.model.data_flows}
@@ -466,12 +466,12 @@ def _ruled_block(case, kept, rejected):
     Both lists hold drafts, and the helper rules on each.
     """
     return (
-        _report_with(case, [promote(draft) for draft in kept])
+        _report_with(case, [critiqued(draft) for draft in kept])
         .analyses[0]
         .model_copy(
             update={
                 "rejected_claims": [
-                    promote(
+                    critiqued(
                         draft,
                         verdict=Verdict(
                             status="rejected",
@@ -492,7 +492,7 @@ def test_an_untouched_critic_yields_nothing_and_breaks_nothing(case):
     result = score_case_with_yield(
         case,
         [draft],
-        [promote(draft)],
+        [critiqued(draft)],
         _identity_matcher([draft]),
         Ledger(),
         rows=NO_ROWS,
@@ -521,7 +521,7 @@ def test_a_kill_another_draft_made_good_is_gross_but_not_lost(case):
     result = score_case_with_yield(
         case,
         [first, second],
-        [promote(second)],
+        [critiqued(second)],
         _identity_matcher([first, second]),
         Ledger(),
         rows=NO_ROWS,
@@ -560,7 +560,7 @@ def test_the_critic_stated_cause_rides_on_the_kill(case):
     """
     reference = _must_find(case)
     killed = _draft_for(case, reference, 1)
-    rejected = promote(
+    rejected = critiqued(
         killed,
         verdict=Verdict(
             status="rejected", reason="not this lane", rejected_because="lane"
@@ -627,7 +627,7 @@ def test_the_net_kill_count_agrees_with_the_loss_instrument(case):
     saved = _draft_for(case, _expected(case), 2)
     flows = CaseFlows.of_graph(ModelIndex.of(case.model).flow_endpoints)
     matcher = SubsetVerbIdentity({case.id: flows})
-    produced = [promote(saved)]
+    produced = [critiqued(saved)]
     scored = score_case_with_yield(
         case,
         [killed, saved],
@@ -664,7 +664,7 @@ def test_the_populations_split_each_label_by_what_the_critic_did(case):
     junk = draft_threat(
         9, "tampering", "An attacker edits a table that does not exist."
     )
-    asked = promote(
+    asked = critiqued(
         expected,
         verdict=Verdict(
             status="needs-info",
@@ -677,14 +677,14 @@ def test_the_populations_split_each_label_by_what_the_critic_did(case):
             ],
         ),
     )
-    killed = promote(
+    killed = critiqued(
         must_find,
         verdict=Verdict(
             status="rejected", reason="does not follow", rejected_because="reasoning"
         ),
     )
     block = (
-        _report_with(case, [asked, promote(junk)])
+        _report_with(case, [asked, critiqued(junk)])
         .analyses[0]
         .model_copy(update={"rejected_claims": [killed]})
     )
@@ -692,7 +692,7 @@ def test_the_populations_split_each_label_by_what_the_critic_did(case):
     result = score_case_with_yield(
         case,
         [must_find, expected, junk],
-        [asked, promote(junk)],
+        [asked, critiqued(junk)],
         _identity_matcher([must_find, expected]),
         _rejecting(case, junk),
         block,
@@ -716,7 +716,7 @@ def test_an_empty_population_reads_unavailable_and_names_its_stale_drafts(case, 
     draft = draft_threat(
         9, "tampering", "An attacker edits a table that does not exist."
     )
-    reported = promote(draft)
+    reported = critiqued(draft)
     votes = _rejecting(case, reported)
 
     result = score_case_with_yield(
@@ -779,7 +779,7 @@ def test_a_yield_rate_counts_an_omitted_draft_apart(case, capsys):
     result = score_case_with_yield(
         case,
         [kept, down_voted, lost],
-        [promote(kept)],
+        [critiqued(kept)],
         _identity_matcher([kept, lost]),
         _rejecting(case, down_voted),
         _ruled_block(case, [kept], []),
@@ -828,7 +828,7 @@ def test_a_returned_draft_is_a_kill_counted_under_its_fate(case):
     result = score_case_with_yield(
         case,
         [kept, returned],
-        [promote(kept)],
+        [critiqued(kept)],
         _identity_matcher([kept, returned]),
         Ledger(),
         block,

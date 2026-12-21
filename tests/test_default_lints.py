@@ -54,10 +54,10 @@ from typing import Literal, TypeGuard
 
 import pytest
 
+from evals.harness.paths import REPO_ROOT
 from tests.source_tree import (
     DEFINITIONS,
     PYTHON,
-    REPO_ROOT,
     SHORTEST_REASON,
     imports,
     module_name,

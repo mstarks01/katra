@@ -47,10 +47,9 @@ from evals.harness.archive import (
     kind_of,
 )
 from evals.harness.bundle import read_report
+from evals.harness.paths import REPO_ROOT
 
 pytestmark = pytest.mark.lint
-
-REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
 def _tracked_manifests() -> list[Path]:

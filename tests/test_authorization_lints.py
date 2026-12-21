@@ -8,9 +8,10 @@ from typing import get_args
 
 import pytest
 
+from evals.harness.paths import REPO_ROOT
 from katra.account_model import ROLE_WITHOUT_MFA, Role
 from katra.authorization import held
-from tests.source_tree import PYTHON, REPO_ROOT, parse, source_files
+from tests.source_tree import PYTHON, parse, source_files
 
 pytestmark = pytest.mark.lint
 

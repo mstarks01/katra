@@ -27,6 +27,7 @@ from pydantic import TypeAdapter
 
 from evals.harness.early_rounds import paused_state
 from evals.harness.instruments import INSTRUMENTS
+from evals.harness.paths import REPO_ROOT
 from katra import install_paths, resilience
 from katra.account_model import ApiSource
 from katra.analysis import CONTROL_ATTRIBUTES
@@ -89,7 +90,7 @@ from katra.store_backends import MAX_RETENTION_DAYS
 from katra.system_model import EXCERPT_MAX_CHARS, ElementPrefix, _Element
 from katra.vendors import VENDORS, CredentialMode
 from tests.factories import valid_model
-from tests.source_tree import REPO_ROOT, guide_files
+from tests.source_tree import guide_files
 from tests.test_api import make_client
 from webapp.workspace import MAX_RUNS
 

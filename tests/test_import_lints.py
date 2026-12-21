@@ -16,8 +16,9 @@ from importlib.metadata import packages_distributions
 import pytest
 
 import katra
+from evals.harness.paths import REPO_ROOT
 from katra.frameworks import PACKAGES
-from tests.source_tree import PYTHON, REPO_ROOT, TESTS, parse, source_files, without
+from tests.source_tree import PYTHON, TESTS, declared_subset, parse, source_files
 
 pytestmark = pytest.mark.lint
 
@@ -43,7 +44,7 @@ def _importers(needle: str, left_out: dict[str, str]) -> set[str]:
     relative to the root."""
     return {
         path.relative_to(REPO_ROOT).as_posix()
-        for path in without(source_files(*PYTHON), left_out)
+        for path in declared_subset(source_files(*PYTHON), left_out)
         if needle in path.read_text(encoding="utf-8")
     }
 
@@ -80,7 +81,7 @@ def test_every_distribution_the_package_imports_is_declared():
     provides = packages_distributions()
 
     imported: set[str] = set()
-    for source in without(source_files(*PYTHON), NOT_THE_WHEEL):
+    for source in declared_subset(source_files(*PYTHON), NOT_THE_WHEEL):
         for node in ast.walk(parse(source)):
             if isinstance(node, ast.Import):
                 imported |= {alias.name.split(".")[0] for alias in node.names}

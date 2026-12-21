@@ -64,14 +64,14 @@ from pathlib import Path
 
 import pytest
 
+from evals.harness.paths import REPO_ROOT
 from tests.source_tree import (
     DEFINITIONS,
     PYTHON,
-    REPO_ROOT,
     TESTS,
+    declared_subset,
     parse,
     source_files,
-    without,
 )
 
 pytestmark = pytest.mark.lint
@@ -85,7 +85,7 @@ _EXPORTS = {
 }
 
 #: Every file that may legitimately reach a name, including the tests.
-SEARCHED = without(source_files(*PYTHON, *TESTS), _EXPORTS)
+SEARCHED = declared_subset(source_files(*PYTHON, *TESTS), _EXPORTS)
 
 #: Where definitions are looked for: the Python the project runs.
 SCOPES = source_files(*PYTHON)
@@ -101,7 +101,7 @@ NAMED_BY_A_LIBRARY: dict[str, str] = {
 }
 
 #: Where a use counts for the second lint: every searched file but the tests.
-PRODUCTION = without(SCOPES, _EXPORTS)
+PRODUCTION = declared_subset(SCOPES, _EXPORTS)
 
 _PINNED = (
     "a measurement the tests pin, so the figure in the module docstring is"
@@ -112,15 +112,6 @@ _PINNED = (
 #: as a property of the name, never as a ticket number. Delete the name and its
 #: tests instead when the reason is only that the tests exist.
 TEST_ONLY: dict[str, str] = {
-    "grade_case": (
-        "the grader of a whole report against an adversarial case; the runner"
-        " grades the stage models with score_model, and the adversarial lints"
-        " hold the report rules on synthetic reports"
-    ),
-    "citation_failures": (
-        "the citation check that grade_case reads, which only the adversarial"
-        " lints reach through it"
-    ),
     "AWAITING_ROUTES": (
         "the recent-login permissions that no route checks; the"
         " route table test reads it, and a route that checks one removes it"

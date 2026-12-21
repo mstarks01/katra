@@ -42,9 +42,8 @@ from __future__ import annotations
 import json
 import sys
 from collections.abc import Sequence
-from pathlib import Path
 
-REPO_ROOT = Path(__file__).resolve().parents[1]
+from evals.harness.paths import REPO_ROOT
 
 #: What a sitting adds, and so the only read that can make a figure move.
 SUBMISSIONS = "evals/review/submissions"

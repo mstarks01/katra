@@ -20,6 +20,7 @@ from pathlib import Path
 
 import pytest
 
+from evals.harness.paths import REPO_ROOT
 from katra import images, sandbox, sandbox_runner
 from katra.images import (
     DecodedImage,
@@ -29,7 +30,6 @@ from katra.images import (
     decode_image,
 )
 from tests.image_checks import png_chunk
-from tests.source_tree import REPO_ROOT
 
 #: The test binaries beside the decoder.
 _TEST_IMAGES = images.DECODER.with_name("test_images")

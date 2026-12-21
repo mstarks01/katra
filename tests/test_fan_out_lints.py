@@ -28,8 +28,9 @@ from pathlib import Path
 
 import pytest
 
+from evals.harness.paths import REPO_ROOT
 from katra.frameworks import PACKAGES, widest_fan_out
-from tests.source_tree import REPO_ROOT, TESTS, WHOLE_TREE, source_files, without
+from tests.source_tree import TESTS, WHOLE_TREE, declared_subset, source_files
 
 pytestmark = pytest.mark.lint
 
@@ -46,7 +47,7 @@ LEFT_OUT: dict[str, str] = {
 }
 
 #: Where a fan-out claim can be made: every file of :data:`SUFFIXES`.
-SEARCHED = without(source_files(*WHOLE_TREE, suffixes=SUFFIXES), LEFT_OUT)
+SEARCHED = declared_subset(source_files(*WHOLE_TREE, suffixes=SUFFIXES), LEFT_OUT)
 
 #: A fixed count of the agents a job fans out. Words as well as digits, because
 #: every instance #286 found was spelled "six" rather than "6".

@@ -12,7 +12,7 @@ import re
 
 import pytest
 
-from tests.source_tree import REPO_ROOT
+from evals.harness.paths import REPO_ROOT
 
 pytestmark = pytest.mark.lint
 

@@ -32,7 +32,7 @@ from evals.harness.scorer import (
 from katra.claims import Ground
 from tests.eval_factories import (
     ScriptedMatcher,
-    cast,
+    cast_sample_vote,
     draft_threat,
     produced_threat,
     ruled_position,
@@ -75,7 +75,7 @@ def vote_on(case, threat, verdict, reason=None, content=None):
         identifier=None,
         scope=case.id,
     )
-    return cast(
+    return cast_sample_vote(
         components,
         case.id,
         verdict,
@@ -477,7 +477,7 @@ def test_a_rejection_wins_over_a_second_reviewers_pool_vote(case):
     votes = Ledger(
         [
             vote_on(case, produced[0], "up"),
-            cast(
+            cast_sample_vote(
                 components_for(
                     "stride",
                     produced[0].category,

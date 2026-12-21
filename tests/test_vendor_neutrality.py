@@ -70,6 +70,8 @@ from typing import get_args, get_type_hints
 import pytest
 from pydantic import BaseModel
 
+from evals.harness.paths import REPO_ROOT
+
 # Imported first so the model-cost map is pinned before anything reaches
 # litellm; `vendor_keyed_tables` imports every shipped module.
 from katra import model_gate  # noqa: F401
@@ -83,7 +85,7 @@ from katra.vendors import (
     Vendor,
     VendorName,
 )
-from tests.source_tree import PYTHON, REPO_ROOT, guide_files, parse, source_files
+from tests.source_tree import PYTHON, guide_files, parse, source_files
 
 pytestmark = pytest.mark.lint
 

@@ -15,14 +15,14 @@ import pytest
 from evals.harness.fingerprint import Components, version_for
 from evals.harness.ledger import append_vote, load_ledger
 from evals.harness.run import main
-from tests.eval_factories import cast, produced_threat, write_report_sweep
+from tests.eval_factories import cast_sample_vote, produced_threat, write_report_sweep
 from tests.factories import sample_report
 
 
 def seed(path, *, version=4):
     for target, verb in (("process:a", "read"), ("store:b", "alter")):
         append_vote(
-            cast(
+            cast_sample_vote(
                 Components("stride", "information-disclosure", (target,), verb=verb),
                 "01-payments-checkout",
                 "up",
@@ -71,7 +71,7 @@ def test_rekey_refuses_a_move_the_components_cannot_satisfy(tmp_path, capsys):
     # Version 4 keys this row by its verb, and ASVS keys at version 5, which
     # reads a catalog identifier the row does not carry.
     append_vote(
-        cast(
+        cast_sample_vote(
             Components("asvs", "authentication", ("process:a",), verb="read"),
             "01-payments-checkout",
             "up",

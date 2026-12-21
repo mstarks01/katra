@@ -17,10 +17,10 @@ from datetime import UTC, datetime
 import pytest
 from fastapi.testclient import TestClient
 
+from evals.harness.paths import REPO_ROOT
 from katra.brand import BRAND_NAME_VAR, DEFAULT_NAME
 from katra.log_lines import LOG_CONFIG, JsonLines
 from tests.factories import TOKENS, StubPipelineRunner, memory_store
-from tests.source_tree import REPO_ROOT
 from tests.test_api import IssuerVerifier, auth, make_client, submission
 from tests.test_settings_save import App, hand_written, save, v1_app
 from tests.test_webapp import (  # noqa: F401

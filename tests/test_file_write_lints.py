@@ -9,7 +9,8 @@ from collections.abc import Iterator, Mapping
 
 import pytest
 
-from tests.source_tree import PYTHON, REPO_ROOT, parse, source_files, without
+from evals.harness.paths import REPO_ROOT
+from tests.source_tree import PYTHON, declared_subset, parse, source_files
 
 pytestmark = pytest.mark.lint
 
@@ -166,7 +167,7 @@ def _calls(tree: ast.AST, function: str = "") -> Iterator[tuple[str, ast.Call]]:
 
 def _found() -> dict[tuple[str, str], list[int]]:
     found: dict[tuple[str, str], list[int]] = {}
-    for path in without(source_files(*PYTHON), NOT_THE_SERVICE):
+    for path in declared_subset(source_files(*PYTHON), NOT_THE_SERVICE):
         relative = path.relative_to(REPO_ROOT).as_posix()
         if relative == WRITER:
             continue

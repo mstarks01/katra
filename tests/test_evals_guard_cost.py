@@ -8,9 +8,8 @@ the pooled reading to its own accounting over one archived pair of sweeps.
 
 from __future__ import annotations
 
-from pathlib import Path
-
 from evals.harness import guard_cost
+from evals.harness.paths import REPO_ROOT
 from evals.harness.reference import load_corpus
 from evals.harness.run import COMMANDS
 from katra.assertions import (
@@ -20,7 +19,6 @@ from katra.assertions import (
     Subject,
 )
 
-REPO_ROOT = Path(__file__).resolve().parents[1]
 CORPUS = REPO_ROOT / "evals" / "corpus"
 CASES = {case.id: case for case in load_corpus(CORPUS)}
 RETAIL = CASES["09-cookbook-sokify-retail"]

@@ -6,12 +6,9 @@ import asyncio
 import json
 import re
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
 from typing import ClassVar
 
 import pytest
-
-REPO_ROOT = Path(__file__).resolve().parents[1]
 
 from katra.conformance import REFERENCE_MODELS
 from katra.identity import (

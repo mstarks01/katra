@@ -21,18 +21,18 @@ from pathlib import Path
 
 import pytest
 
+from evals.harness.paths import REPO_ROOT
 from image_cuts import read_cuts
 from katra import install_paths
 from tests.source_tree import (
     PYTHON,
-    REPO_ROOT,
     WHOLE_TREE,
     closure_files,
+    declared_subset,
     held_files,
     import_closure,
     parse,
     source_files,
-    without,
     workflow_paths,
 )
 
@@ -931,7 +931,7 @@ def test_each_literal_repo_root_path_of_the_image_code_is_in_the_context():
     """
     named = {
         "/".join(re.findall(r'"([^"]+)"', match))
-        for path in without(source_files(*PYTHON), _NOT_IN_THE_IMAGE)
+        for path in declared_subset(source_files(*PYTHON), _NOT_IN_THE_IMAGE)
         for match in re.findall(
             r'\b_?REPO_ROOT((?:\s*/\s*"[^"]+")+)', path.read_text(encoding="utf-8")
         )

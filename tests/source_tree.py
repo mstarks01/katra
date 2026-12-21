@@ -9,7 +9,7 @@ It also holds the named file sets: the one answer to "which files count" for
 each kind of file a lint reads, such as the Python the project runs, the test
 modules, the lint modules, the prompts and the guides. A lint reads a named set
 and applies its own predicate to it. A lint that reads less than a whole set
-names what it leaves out, with the reason, through :func:`without`. Nothing
+names what it leaves out, with the reason, through :func:`declared_subset`. Nothing
 here judges a file; each lint keeps its own predicates and declarations.
 """
 
@@ -24,6 +24,7 @@ from collections.abc import Iterable, Mapping
 from functools import cache
 from pathlib import Path
 
+from evals.harness.paths import REPO_ROOT
 from katra.frameworks import (
     CRITIC_DOC,
     LANE_CLOSING_DOC,
@@ -32,8 +33,6 @@ from katra.frameworks import (
     OUTPUT_DOC,
     SEVERITY_RUBRIC_DOC,
 )
-
-REPO_ROOT = Path(__file__).resolve().parents[1]
 
 #: Directory names the repository does not hold, wherever they sit inside it:
 #: build and tool caches, git's own store, a coverage report, and a virtual
@@ -85,7 +84,7 @@ EXPERIMENTS = "evals/experiments"
 FROZEN_PROSE = ("docs/research", EXPERIMENTS)
 
 #: The part of :data:`PYTHON` that a lint of a live rule may leave out, with
-#: the reason, keyed for :func:`without`.
+#: the reason, keyed for :func:`declared_subset`.
 EXPERIMENTS_LEFT_OUT: Mapping[str, str] = {
     EXPERIMENTS: (
         "an audit script there runs one experiment as it ran on its day, so it"
@@ -423,7 +422,7 @@ def _under(path: Path, places: Iterable[str]) -> str | None:
     )
 
 
-def without(paths: Iterable[Path], left_out: Mapping[str, str]) -> list[Path]:
+def declared_subset(paths: Iterable[Path], left_out: Mapping[str, str]) -> list[Path]:
     """``paths`` less each file under a file or tree that ``left_out`` names.
 
     The form of a declared subset: a lint that reads less than a named set keys

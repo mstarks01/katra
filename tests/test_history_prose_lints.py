@@ -37,23 +37,23 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from evals.harness.paths import REPO_ROOT
 from tests.source_tree import (
     HOOKS,
     MODEL_TEXT,
     PYTHON,
-    REPO_ROOT,
     TESTS,
     WHOLE_TREE,
     WORKFLOWS,
     block_comments,
     comment_runs,
+    declared_subset,
     guide_files,
     held_files,
     joined_runs,
     line_comments,
     parse,
     source_files,
-    without,
 )
 from tests.test_five_class_read import HELD_ROWS
 
@@ -75,7 +75,7 @@ MARKUP = source_files(*PYTHON, suffixes=(".html", ".css"))
 #: Domain Packs.
 GUIDES: tuple[Path, ...] = (
     *guide_files(),
-    *without(
+    *declared_subset(
         source_files(*MODEL_TEXT, suffixes=(".md",)),
         {
             "frameworks/asvs/lanes": (
@@ -105,7 +105,7 @@ SHELL: tuple[Path, ...] = (
 )
 
 #: The Mermaid diagram sources, whose ``%%`` comments are read.
-DIAGRAMS = without(
+DIAGRAMS = declared_subset(
     source_files(*WHOLE_TREE, suffixes=(".mmd",)),
     {
         "evals/experiments": (
@@ -498,7 +498,7 @@ MONEY = re.compile(r"\b(debts?|clean bill|ow(e|es|ed|ing))\b", re.IGNORECASE)
 #: and workflows, and every text a model reads, read whole: comments,
 #: docstrings, strings and identifiers. A hit in model text that a row of
 #: ``.github/scripts/held_wording.toml`` holds for the lint's rule is skipped.
-MONEY_SEARCHED = without(
+MONEY_SEARCHED = declared_subset(
     [
         *source_files(*PYTHON, *TESTS, suffixes=(".py", ".js", ".html", ".css")),
         *guide_files(),
@@ -601,7 +601,7 @@ SPEND = re.compile(
 
 #: The files the spend lint reads: those of the money lint, but the prompt
 #: outcome table, whose rows quote prompt sentences word for word.
-SPEND_SEARCHED = without(
+SPEND_SEARCHED = declared_subset(
     MONEY_SEARCHED,
     {
         ".github/scripts/prompt_outcomes.toml": (

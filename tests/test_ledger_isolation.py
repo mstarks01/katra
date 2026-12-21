@@ -16,8 +16,8 @@ import pytest
 
 from evals.harness.audit import EXPERIMENTS_REL
 from evals.harness.ledger_isolation import LEDGER_DIRS, code_beside_ledger
+from evals.harness.paths import REPO_ROOT
 from evals.harness.submit import run_command
-from tests.source_tree import REPO_ROOT
 
 SCRIPT = REPO_ROOT / "evals" / "harness" / "ledger_isolation.py"
 WORKFLOW = REPO_ROOT / ".github" / "workflows" / "ledger.yml"

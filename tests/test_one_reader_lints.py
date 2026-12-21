@@ -24,6 +24,7 @@ import pytest
 
 from evals.harness.critic_replay import UNRULED
 from evals.harness.critic_yield import FATES, OMITTED
+from evals.harness.paths import REPO_ROOT
 from evals.harness.prices import UnitPrices
 from katra.analysis import CONTROL_ATTRIBUTES
 from katra.authorization import PERMISSIONS
@@ -33,14 +34,13 @@ from katra.system_model import ElementSourceField
 from tests.source_tree import (
     EXPERIMENTS_LEFT_OUT,
     PYTHON,
-    REPO_ROOT,
     TESTS,
+    declared_subset,
     imports,
     module_name,
     parse,
     source_file,
     source_files,
-    without,
 )
 from tests.test_five_class_read import HELD_ROWS
 from webapp.page_words import READ_FROM_AN_IMAGE
@@ -56,7 +56,7 @@ MODULE_OWNER = "<module>"
 
 
 #: The files each lint walks.
-FILES = without(source_files(*PYTHON), EXPERIMENTS_LEFT_OUT)
+FILES = declared_subset(source_files(*PYTHON), EXPERIMENTS_LEFT_OUT)
 
 
 def _sites(
@@ -1775,7 +1775,7 @@ def test_a_dotted_module_name_reaches_its_file_through_module_file():
 def test_each_source_file_is_the_file_of_its_module_name():
     """``source_file`` and ``module_name`` state the place of a module in two
     directions, so each one gives back what the other takes."""
-    paths = without(
+    paths = declared_subset(
         source_files(*PYTHON),
         {".github/scripts": "a script here runs by its path, and no import names it"},
     )

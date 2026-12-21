@@ -27,6 +27,7 @@ from typing import get_args
 import pytest
 from pydantic import ValidationError
 
+from evals.harness.paths import REPO_ROOT
 from katra import graph
 from katra.assertions import assertion_id
 from katra.capabilities import resolve
@@ -46,7 +47,6 @@ from katra.frameworks.asvs.record import RequirementProposal
 from katra.system_model import ModelIndex, normalize_name
 from katra.validation import IssueCode, parse_and_validate, validate
 from tests.factories import sample_draft, sample_proposal, sample_ruling, valid_model
-from tests.source_tree import REPO_ROOT
 from tests.test_capabilities import _facts
 from tests.test_compact import compact_fixture
 from tests.test_evidence import assertions, row

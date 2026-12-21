@@ -17,6 +17,7 @@ from evals.harness.bundle import read_report, stride_block
 from evals.harness.lane_replay import SharedInput, captured_lane
 from evals.harness.ledger import Ledger
 from evals.harness.modes import PROJECTION_COMPARED, AssertionResult, EvalRunError
+from evals.harness.paths import REPO_ROOT
 from evals.harness.reference import development_cases, flows_by_case, load_corpus
 from evals.harness.replay import replay_assertions, signed_reference
 from evals.harness.scorecard import charged_misses
@@ -37,7 +38,6 @@ from katra.frameworks import package_for
 from katra.graph import render_model, unfence
 from katra.sources import render_fenced
 
-REPO_ROOT = Path(__file__).resolve().parent.parent
 CASE = "05-cookbook-queue-webapp"
 REPORT = (
     REPO_ROOT

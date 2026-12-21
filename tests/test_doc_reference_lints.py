@@ -72,17 +72,17 @@ from pathlib import Path
 
 import pytest
 
+from evals.harness.paths import REPO_ROOT
 from tests.source_tree import (
     DEFINITIONS,
     FROZEN_PROSE,
     PYTHON,
-    REPO_ROOT,
     TESTS,
     WHOLE_TREE,
+    declared_subset,
     held_files,
     parse,
     source_files,
-    without,
 )
 
 pytestmark = pytest.mark.lint
@@ -365,7 +365,7 @@ def _resolves_role(ref: str, module_name: str) -> bool:
 
 
 def _code_files() -> list[Path]:
-    return without(CODE_FILES, ROLES_LEFT_OUT)
+    return declared_subset(CODE_FILES, ROLES_LEFT_OUT)
 
 
 @pytest.mark.parametrize("source", _code_files(), ids=_relative)

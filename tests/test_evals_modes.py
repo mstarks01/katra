@@ -36,6 +36,7 @@ from katra.system_model import (
 from tests.factories import write_text
 
 CORPUS = Path(__file__).resolve().parents[1] / "evals" / "corpus"
+from evals.harness.paths import REPO_ROOT
 from katra.analysis import states_a_protocol
 from katra.assertions import ABSENT, projection_fields
 from katra.basis import IN_SCOPE
@@ -88,7 +89,6 @@ from tests.factories import (
     valid_model,
 )
 
-REPO_ROOT = Path(__file__).resolve().parents[1]
 CASE_DIR = REPO_ROOT / "evals" / "corpus" / "01-payments-checkout"
 
 TIER_NODE_BY_GRAPH_NODE = tier_node_by_graph_node(DEFAULT_FRAMEWORKS)

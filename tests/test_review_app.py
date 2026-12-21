@@ -25,7 +25,7 @@ from tests.eval_factories import (
     SAMPLE_CONTENT,
     SAMPLE_PROSE,
     SWEEP_COMMIT,
-    cast,
+    cast_sample_vote,
     produced_threat,
     sweep_document,
     write_report_sweep,
@@ -550,7 +550,7 @@ def test_a_needs_evidence_finding_comes_back_in_a_later_sitting(runs, tmp_path):
     first = build_review_session(runs, voter="ada", ledger_path=ledger_path)
     item = first.remaining(load_ledger(ledger_path))[0]
     append_vote(
-        cast(
+        cast_sample_vote(
             item.components,
             item.finding.case,
             "needs-evidence",
@@ -578,7 +578,7 @@ def test_an_ordinary_answer_is_still_spent(runs, tmp_path):
     first = build_review_session(runs, voter="ada", ledger_path=ledger_path)
     item = first.remaining(load_ledger(ledger_path))[0]
     append_vote(
-        cast(
+        cast_sample_vote(
             item.components,
             item.finding.case,
             "up",
