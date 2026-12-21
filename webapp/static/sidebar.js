@@ -39,6 +39,8 @@
       if (guard && !(await guard.ask())) return;
       problem.hidden = true;
       const reply = await sendRequest("/logout", {method: "POST"}, () => {
+        // By hand and not through dom.js `show`: the page that the app shows
+        // before it is ready loads no dom.js.
         setCollapsed(false);
         problem.textContent = NO_APP_ANSWER;
         problem.hidden = false;

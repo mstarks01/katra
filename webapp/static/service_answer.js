@@ -31,9 +31,10 @@ const UNEXPECTED_ANSWER = "The service did not answer as expected.";
 const NO_APP_ANSWER = "The app did not answer. Check that it runs, then try again.";
 
 // Sends `init` to `url`. The answer, or null where the app did not answer,
-// after `unanswered` runs. Each request of a page goes through it, or
-// through a function of `saveFlow` that calls it, so a request that gets no
-// answer shows NO_APP_ANSWER.
+// after `unanswered` runs. The scripts of the Settings, Frameworks,
+// Sign-in, Accounts, Account, Audit, own account and Sessions pages, the
+// sidebar log out and each passkey POST send each request through it, or
+// through a function of `saveFlow` that calls it.
 const sendRequest = async (url, init, unanswered) => {
   try {
     return await fetch(url, init);

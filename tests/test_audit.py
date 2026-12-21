@@ -97,7 +97,7 @@ def app_brand(brand: Brand):
 
 def test_the_line_names_the_stored_product_as_the_product_and_the_service():
     """Each name of the service in an OCSF event is the product name that the
-    row stores, whatever Brand the formatter of the lines holds."""
+    row stores, whatever Brand the app holds (``LINE_BRAND``)."""
     store = memory_store()
     swept = AuditEntry(event="audit_swept", outcome="allowed", actor=SERVICE)
     rows = written(store, ENTRY, swept)
