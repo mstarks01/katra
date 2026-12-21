@@ -9,8 +9,8 @@ that comes near its time limit.
 * Python timers, at ``EARLY_SECONDS`` and ``LEAD_SECONDS`` before
   ``limit``, which write the CPU time of the main thread and the process,
   the host steal time, the state of each ``aiosqlite`` worker thread, the
-  live thread count and the longest GC pause of the test. The lateness of a timer against its due time
-  is the time that it waited for the GIL.
+  live thread count and the longest GC pause of the test. The lateness of a
+  timer against its due time is the time that it waited for the GIL.
 
 Each file goes to ``KATRA_SLOT_DUMP_DIR``. A test that ends in time leaves no
 file.
@@ -96,11 +96,19 @@ def armed(name: str, limit: float) -> Iterator[None]:
     pauses: list[float] = []
     begun: dict[str, float] = {}
 
-    def on_gc(phase: str, _info: dict) -> None:
+    collections: list[tuple[int, float, float]] = []
+
+    def on_gc(phase: str, info: dict) -> None:
+        now = time.perf_counter()
         if phase == "start":
-            begun["t"] = time.perf_counter()
+            begun["t"] = now
         elif "t" in begun:
-            pauses.append(time.perf_counter() - begun["t"])
+            pauses.append(now - begun["t"])
+            if now - begun["t"] >= 0.05:
+                collections.append(
+                    (info["generation"], begun["t"] - start, now - begun["t"])
+                )
+            del begun["t"]
 
     start = time.perf_counter()
     due = limit - LEAD_SECONDS
@@ -122,6 +130,9 @@ def armed(name: str, limit: float) -> Iterator[None]:
             ),
             f"load {Path('/proc/loadavg').read_text().strip()}",
             f"gc pauses {len(pauses)}, longest {max(pauses, default=0):.3f} s",
+            f"gc in progress since {begun['t'] - start:.3f} s"
+            if "t" in begun
+            else "no gc in progress",
             f"gc counts {gc.get_count()}",
             "aiosqlite workers:",
             *_worker_states(),
@@ -150,5 +161,11 @@ def armed(name: str, limit: float) -> Iterator[None]:
     if path.stat().st_size == 0:
         path.unlink()
     else:
+        slow = ", ".join(
+            f"gen {gen} at {at:.3f} s for {length:.3f} s"
+            for gen, at, length in collections
+        )
         with path.open("a") as out:
             out.write(f"test body took {took:.3f} s\n")
+            out.write(f"collections of 50 ms or more: {slow or 'none'}\n")
+            out.write(f"heap objects {len(gc.get_objects())}, stats {gc.get_stats()}\n")
