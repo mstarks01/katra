@@ -100,8 +100,12 @@ from katra.model_tiers import (
     tier_of_node,
     upstreams_env_var_for,
 )
-from katra.network import TLS_KEY_FILE_VAR, network_defaults, tls_files
-from katra.network import env_variables as network_variables
+from katra.network import (
+    TLS_KEY_FILE_VAR,
+    network_defaults,
+    network_variables,
+    tls_files,
+)
 from katra.objects import OBJECT_ROOT_VAR, OBJECT_STORE_VAR, object_reads
 from katra.sampling import (
     OFFERED_PARAMS,
@@ -128,9 +132,7 @@ from katra.store_backends import (
     WorkStore,
     build_store,
     job_store_name,
-)
-from katra.store_backends import (
-    env_variables as store_variables,
+    store_variables,
 )
 from katra.store_settings import (
     DATABASE_URL_VAR,

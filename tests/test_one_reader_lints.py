@@ -4085,7 +4085,7 @@ ONE_READERS: dict[str, _OneReader] = {
     ),
     "whether a catalog row is an answer": _OneReader(
         _compares_an_origin,
-        ("src/katra/assertions.py", "answered"),
+        ("src/katra/assertions.py", "writes_an_answer"),
         {
             ("src/katra/validation.py", "_citation_issues"): (
                 "it reads whether an answer stated a capability statement, and"

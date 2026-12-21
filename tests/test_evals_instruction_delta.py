@@ -22,13 +22,13 @@ from pathlib import Path
 
 import pytest
 
+from evals.harness import instruction_delta
 from evals.harness.artifact import ARTIFACT_VERSION, DECLARED_KEYS, load_artifact
 from evals.harness.instruction_delta import (
     absent_blocks,
     command_compare,
     measurement_deltas,
     node_deltas,
-    render,
 )
 from evals.harness.instruction_delta import (
     artifact as delta_artifact,
@@ -213,7 +213,7 @@ class TestTheMeasurementSide:
         ]
         assert (moved.before, moved.after, moved.delta) == (0.5, None, None)
         assert moved.to_json()["delta"] is None
-        render([], [moved], [])
+        instruction_delta.render([], [moved], [])
         assert "unavailable" in capsys.readouterr().out
 
     def test_two_identical_sweeps_report_nothing(self, tmp_path):

@@ -41,11 +41,10 @@ from katra.model_tiers import (
     tier_key,
     tier_of_node,
 )
-from katra.network import TLS_CERT_FILE_VAR, TLS_KEY_FILE_VAR
-from katra.network import env_variables as network_variables
+from katra.network import TLS_CERT_FILE_VAR, TLS_KEY_FILE_VAR, network_variables
 from katra.secret_key import SecretKey
 from katra.settings_variables import secret_vars
-from katra.store_backends import env_variables as store_variables
+from katra.store_backends import store_variables
 from katra.vendors import VENDOR_NAMES, VENDORS, VERTEX_LOCATIONS
 from tests.factories import (
     PROJECT_ROOT,

@@ -923,14 +923,14 @@ def _deployment_settings() -> list[tuple[str, Setting]]:
                 _STORE,
             ),
         )
-        for var in store_backends.env_variables()
+        for var in store_backends.store_variables()
     ]
     entries += [
         (
             f"network.{var.removeprefix('KATRA_').lower()}",
             Setting(var, "network", _NETWORK_LABELS[var], "shows", _NETWORK),
         )
-        for var in network.env_variables()
+        for var in network.network_variables()
     ]
     return entries
 

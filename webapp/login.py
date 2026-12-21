@@ -73,7 +73,7 @@ from katra.account_model import (
     SessionTimeouts,
     SessionView,
     TargetKind,
-    digest,
+    secret_digest,
 )
 from katra.account_tables import AccountTables
 from katra.audiences import AudienceStore
@@ -503,7 +503,7 @@ class Answer(Exception):
         self.answer = answer
 
 
-async def answered(request: Request, exc: Answer) -> Response:
+async def guard_answer(request: Request, exc: Answer) -> Response:
     return exc.answer
 
 
@@ -586,7 +586,7 @@ async def _session_caller(request: Request) -> Caller:
     if token:
         gate = access(request)
         session, ended = await gate.tables.sessions.session(
-            digest(token), gate.timeouts, rp_id=gate.rp_id
+            secret_digest(token), gate.timeouts, rp_id=gate.rp_id
         )
         emit(ended)
     if session is None:
@@ -905,7 +905,7 @@ async def open_setup_at_start(
         return
     code = own_code if own_code is not None else secrets.token_urlsafe(32)
     rows, expiry = await tables.setup.open_setup(
-        digest(code), number if recovery else None
+        secret_digest(code), number if recovery else None
     )
     emit(rows)
     before = "" if expiry is None else f" before {expiry.isoformat()}"
@@ -1092,7 +1092,7 @@ def add_login_routes(app: FastAPI) -> None:
         state = await gate.tables.setup.install()
         held_digest = state.setup_code_sha256
         if held_digest is None or not secrets.compare_digest(
-            held_digest, digest(start.code)
+            held_digest, secret_digest(start.code)
         ):
             return await refused_attempt_counted(
                 request, "The setup code is not valid."
@@ -1126,7 +1126,7 @@ def add_login_routes(app: FastAPI) -> None:
                 request, "The passkey was not accepted."
             )
         made = await gate.tables.setup.finish_setup(
-            digest(body.code),
+            secret_digest(body.code),
             name=record.name or "Administrator",
             user_handle=record.user_handle,
             passkey=passkey,
@@ -1321,7 +1321,7 @@ def add_login_routes(app: FastAPI) -> None:
             actor=client_actor(request),
             label=browser_label(request.headers.get("user-agent", "")),
             rp_id=gate.rp_id,
-            ends=digest(earlier) if earlier else None,
+            ends=secret_digest(earlier) if earlier else None,
         )
         match made:
             case "no-link-code" | "no-way-in":
@@ -1604,7 +1604,7 @@ async def _log_in(
         verified.new_sign_count,
         actor=actor,
         label=browser_label(request.headers.get("user-agent", "")),
-        ends=digest(earlier) if earlier else None,
+        ends=secret_digest(earlier) if earlier else None,
         rp_id=gate.rp_id,
     )
     if isinstance(logged_in, str):

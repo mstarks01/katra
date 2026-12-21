@@ -157,7 +157,7 @@ GLOBAL_MAX_TOKENS_PER_WINDOW_VAR = f"{_ENV_PREFIX}GLOBAL_MAX_TOKENS_PER_WINDOW"
 
 #: Each env override, by the field it replaces, with the parse of its value.
 #: The one list of the overrides: :func:`load_resilience` and
-#: :func:`env_variables` read it.
+#: :func:`resilience_variables` read it.
 ENV_OVERRIDES: dict[str, tuple[str, Callable[[str], float]]] = {
     "attempts": (ATTEMPTS_VAR, int),
     "timeout_ms": (TIMEOUT_MS_VAR, int),
@@ -177,7 +177,7 @@ ENV_OVERRIDES: dict[str, tuple[str, Callable[[str], float]]] = {
 }
 
 
-def env_variables() -> tuple[str, ...]:
+def resilience_variables() -> tuple[str, ...]:
     """Every env override this loader reads."""
     return tuple(var for var, _ in ENV_OVERRIDES.values())
 

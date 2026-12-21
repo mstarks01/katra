@@ -15,7 +15,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from sqlalchemy import delete, select, update
 
-from katra.account_model import digest
+from katra.account_model import secret_digest
 from katra.link_codes import LinkCodes
 from katra.passkeys import Passkeys
 from katra.sql_store import accounts as accounts_table
@@ -96,7 +96,7 @@ class TestALinkCode:
         code = LINK.fullmatch(made.json()["link"])[1]
         [row] = rows(store, select(link_codes_table))
         assert (row.digest, row.owner_id, row.created_by) == (
-            digest(code),
+            secret_digest(code),
             owner_id,
             "operator",
         )
@@ -601,8 +601,11 @@ class TestTheSessionsPage:
         write(
             store,
             update(sessions_table)
-            .where(sessions_table.c.id_sha256 != digest(client.cookies[SESSION_COOKIE]))
-            .where(sessions_table.c.id_sha256 != digest(older))
+            .where(
+                sessions_table.c.id_sha256
+                != secret_digest(client.cookies[SESSION_COOKIE])
+            )
+            .where(sessions_table.c.id_sha256 != secret_digest(older))
             .values(last_used_at=datetime.now(UTC) - timedelta(hours=2)),
         )
         listed = listed_sessions(client)
@@ -619,9 +622,11 @@ class TestTheSessionsPage:
     def test_a_person_ends_one_session(self, web):
         client, store = web
         _, _, older = two_sessions(client, store)
-        ended = client.delete(f"/sessions/{digest(older)}", headers=SAME_ORIGIN)
+        ended = client.delete(f"/sessions/{secret_digest(older)}", headers=SAME_ORIGIN)
         assert ended.status_code == 204, ended.text
-        assert digest(older) not in [item["id"] for item in listed_sessions(client)]
+        assert secret_digest(older) not in [
+            item["id"] for item in listed_sessions(client)
+        ]
         client.cookies.set(SESSION_COOKIE, older)
         assert client.get("/workspace/runs").json()["reason"] == "session-ended"
 
@@ -629,7 +634,9 @@ class TestTheSessionsPage:
         client, store = web
         owner_id, _, older = two_sessions(client, store)
         an_hour_ago(store)
-        refused = client.delete(f"/sessions/{digest(older)}", headers=SAME_ORIGIN)
+        refused = client.delete(
+            f"/sessions/{secret_digest(older)}", headers=SAME_ORIGIN
+        )
         assert (refused.status_code, refused.json()["reason"]) == (
             401,
             "reauth-required",
@@ -638,7 +645,7 @@ class TestTheSessionsPage:
 
     def test_a_session_of_another_account_is_not_found(self, web):
         client, store = web
-        admin = digest(client.cookies[SESSION_COOKIE])
+        admin = secret_digest(client.cookies[SESSION_COOKIE])
         two_sessions(client, store)
         assert (
             client.delete(f"/sessions/{admin}", headers=SAME_ORIGIN).status_code == 404

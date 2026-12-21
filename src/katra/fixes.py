@@ -90,7 +90,9 @@ def missing_controls(
     )
 
 
-def label_of(key: MissingControl, names: Mapping[str, str], model: SystemModel) -> str:
+def control_label(
+    key: MissingControl, names: Mapping[str, str], model: SystemModel
+) -> str:
     """The control to add, and where (:func:`~katra.open_facts.place_words`).
 
     A part of a question kind is named by the protection it asks for, because
@@ -121,7 +123,7 @@ def fixes(
         for key in needs[claim.id]:
             rests[key].append(claim.id)
     names = element_names(model)
-    labels = {key: label_of(key, names, model) for key in rests}
+    labels = {key: control_label(key, names, model) for key in rests}
     order = sorted(
         (key for key, ids in rests.items() if len(ids) > 1),
         key=lambda key: (-len(rests[key]), labels[key]),

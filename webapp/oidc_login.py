@@ -50,9 +50,9 @@ from katra.account_model import (
     OidcLogin,
     Role,
     SourceRow,
-    digest,
     mfa_lowers,
     mfa_met,
+    secret_digest,
 )
 from katra.audit import AuditEntry, emit
 from katra.authorization import Caller, Refusal, authorize, held
@@ -626,7 +626,7 @@ async def _person_login(
     actor = client_actor(request)
     label = browser_label(request.headers.get("user-agent", ""))
     earlier = request.cookies.get(SESSION_COOKIE)
-    ends = digest(earlier) if earlier else None
+    ends = secret_digest(earlier) if earlier else None
     holder = await gate.tables.identity_sources.oidc_holder(
         source.id, login.sub, gate.rp_id
     )

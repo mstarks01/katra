@@ -61,7 +61,6 @@ from katra.assertions import (
     SupportSpan,
     _element_id_by_name,
     admissible,
-    answered,
     answers_of,
     apply_projection,
     assertion_id,
@@ -86,6 +85,7 @@ from katra.assertions import (
     spans_for,
     subject_id,
     support_span,
+    writes_an_answer,
 )
 from katra.claims import Ground
 from katra.evidence import evidence_catalog, unknown_evidence_ref
@@ -1238,7 +1238,7 @@ def admits(model: type[BaseModel], raw: dict) -> bool:
 
 
 class TestARowNamesItsWriter:
-    """``origin`` says who wrote a row, and :func:`answered` reads only it."""
+    """``origin`` says who wrote a row, and :func:`writes_an_answer` reads only it."""
 
     ANSWERS_TEXT = "Shopper accounts: MFA is required."
 
@@ -1315,11 +1315,11 @@ class TestARowNamesItsWriter:
         written = Assertion.model_validate(self.raw("answer", "answers"))
         row = Assertion.model_construct(**{**dict(written), "origin": "assertion-pass"})
         assert row.support[0].source_label == ANSWERS_LABEL
-        assert not answered(row)
+        assert not writes_an_answer(row)
 
     def test_an_answer_row_is_an_answer(self):
         row = Assertion.model_validate(self.raw("answer", "answers"))
-        assert answered(row)
+        assert writes_an_answer(row)
 
 
 class TestResolvingAProposal:

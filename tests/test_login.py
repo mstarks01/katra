@@ -21,7 +21,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select, update
 
-from katra.account_model import digest
+from katra.account_model import secret_digest
 from katra.brand import DEFAULT_NAME
 from katra.jobs import StreamClose
 from katra.sql_store import accounts as accounts_table
@@ -316,7 +316,7 @@ class TestThePasskeyLogin:
         [row] = [
             row
             for row in rows(store, select(sessions_table))
-            if row.id_sha256 == digest(token)
+            if row.id_sha256 == secret_digest(token)
         ]
         [held] = rows(store, select(passkeys_table.c.id))
         assert row.passkey_id == held.id
@@ -472,7 +472,7 @@ class TestTwoLoginsAtOnce:
 
 class TestTheSession:
     def session_of(self, client, store):
-        return digest(client.cookies[SESSION_COOKIE])
+        return secret_digest(client.cookies[SESSION_COOKIE])
 
     @pytest.mark.parametrize(
         ("column", "age"),
@@ -583,7 +583,7 @@ def stream_request(client, token: str):
     return SimpleNamespace(
         app=client.app,
         state=SimpleNamespace(
-            session=SimpleNamespace(id_sha256=digest(token)),
+            session=SimpleNamespace(id_sha256=secret_digest(token)),
             caller=SimpleNamespace(actor=Actor(client_address="127.0.0.1")),
         ),
     )
@@ -743,7 +743,9 @@ class TestTheLastUseOfASession:
         gate = client.app.state.access
         view, _ = asyncio.run(
             gate.tables.sessions.session(
-                digest(client.cookies[SESSION_COOKIE]), gate.timeouts, rp_id=gate.rp_id
+                secret_digest(client.cookies[SESSION_COOKIE]),
+                gate.timeouts,
+                rp_id=gate.rp_id,
             )
         )
         return view

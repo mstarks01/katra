@@ -584,7 +584,7 @@ def fenced(body: str) -> str:
     return f"{fence}\n{body}\n{fence}"
 
 
-def render(value: Any) -> str:
+def prompt_json(value: Any) -> str:
     """The one way a structured value enters a prompt: pretty, stable JSON."""
     return json.dumps(value, indent=2, ensure_ascii=False, sort_keys=False)
 
@@ -592,7 +592,7 @@ def render(value: Any) -> str:
 def render_fenced(value: Any) -> str:
     """A rendered value plus a fence it cannot close.
 
-    ``render`` is ``json.dumps`` with ``ensure_ascii=False``. It escapes quotes,
+    ``prompt_json`` is ``json.dumps`` with ``ensure_ascii=False``. It escapes quotes,
     backslashes, ``\\n`` and ``\\r`` — and **not** backticks, and **not**
     U+2028, U+2029 or U+0085, which it passes through as themselves. Those three
     are line terminators to ``str.splitlines`` and to most renderers, so a value
@@ -615,7 +615,7 @@ def render_fenced(value: Any) -> str:
     as itself, so the two cannot be mixed: one written in the file would be the
     one a body could close.
     """
-    return fenced(render(value))
+    return fenced(prompt_json(value))
 
 
 #: The line above a diagram's reading, by whether the parser read it. This

@@ -29,13 +29,13 @@ from katra.model_tiers import (
     ModelTierConfig,
     NoVendorSelected,
     TierSelection,
-    env_variables,
     env_vars_for,
     is_binding_name,
     lane_key,
     load_model_tiers,
     node_env_vars_for,
     tier_key,
+    tier_variables,
     tiers_in_use,
     validate_model_string,
 )
@@ -551,12 +551,12 @@ class TestNodeVariables:
             var for node in VARIABLE_OVERRIDE_NODES for var in node_env_vars_for(node)
         ]
         assert len(set(pairs)) == len(pairs)
-        assert set(pairs) <= set(env_variables())
+        assert set(pairs) <= set(tier_variables())
         assert node_env_vars_for("critic/stride") == (
             "KATRA_MODEL_NODE_CRITIC_STRIDE_VENDOR",
             "KATRA_MODEL_NODE_CRITIC_STRIDE_MODEL",
         )
-        assert REVIEW_INDEPENDENCE_VAR in env_variables()
+        assert REVIEW_INDEPENDENCE_VAR in tier_variables()
 
     def test_a_lane_key_has_no_variable(self, config_path):
         lane = node_env_vars_for(lane_key("stride", "spoofing"))[0]

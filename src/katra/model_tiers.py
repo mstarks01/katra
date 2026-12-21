@@ -960,7 +960,7 @@ def selection_env_variables() -> tuple[str, ...]:
     )
 
 
-def env_variables() -> tuple[str, ...]:
+def tier_variables() -> tuple[str, ...]:
     """Every ``KATRA_MODEL_*`` override this loader reads.
 
     The one list of them: :func:`_apply_env_overrides` refuses each other
@@ -1011,7 +1011,7 @@ def _apply_env_overrides(raw: dict[str, object], env: Mapping[str, str]) -> None
     land would mean no deployment could configure itself from the environment
     alone.
     """
-    known = env_variables()
+    known = tier_variables()
     retired = sorted(var for var in env if is_retired_review_variable(var))
     if retired:
         raise ModelConfigError(retired_review_message(retired))

@@ -145,8 +145,8 @@ from webapp.login import (
     Answer,
     HostCheck,
     add_login_routes,
-    answered,
     guard,
+    guard_answer,
     open_setup_at_start,
     recovery_number,
     route_row,
@@ -307,7 +307,7 @@ def create_app(
         keys=deployment_settings.keys,
         keep_keys=deployment_settings.keep_keys,
     )
-    app.exception_handler(Answer)(answered)
+    app.exception_handler(Answer)(guard_answer)
     add_login_routes(app)
     add_account_routes(app, workspace.fail_queued_of, workspace.store)
     add_own_account_routes(app)

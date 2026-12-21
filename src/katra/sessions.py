@@ -26,10 +26,10 @@ from katra.account_model import (
     SessionRow,
     SessionTimeouts,
     SessionView,
-    digest,
     last_use_due,
     mfa_met,
     new_token,
+    secret_digest,
 )
 from katra.account_rows import (
     Transaction,
@@ -266,7 +266,7 @@ async def new_session(
     token = new_token()
     await connection.execute(
         insert(t.sessions).values(
-            id_sha256=digest(token),
+            id_sha256=secret_digest(token),
             owner_id=account.owner_id,
             principal_id=principal_id,
             passkey_id=passkey_id,

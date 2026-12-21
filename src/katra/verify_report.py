@@ -45,7 +45,7 @@ EXIT_CODES: dict[VerificationOutcome, int] = {
 }
 
 
-def render(result: Verification) -> str:
+def render_verification(result: Verification) -> str:
     """One line a person reads, and the caveat that must ride with a pass.
 
     The caveat is on the **passing** path specifically. A failure is already
@@ -99,7 +99,7 @@ def main(argv: list[str] | None = None) -> int:
             return 2
 
     result = verify(report, attestation, keyring)
-    print(render(result))
+    print(render_verification(result))
     return EXIT_CODES[result.outcome]
 
 

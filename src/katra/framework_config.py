@@ -33,7 +33,7 @@ __all__ = [
     "CARRIED_VAR",
     "SUPPORTED_VERSION",
     "FrameworkConfigError",
-    "env_variables",
+    "framework_variables",
     "load_frameworks",
 ]
 
@@ -45,7 +45,7 @@ SUPPORTED_VERSION = 1
 CARRIED_VAR = "KATRA_FRAMEWORKS_CARRIED"
 
 
-def env_variables() -> tuple[str, ...]:
+def framework_variables() -> tuple[str, ...]:
     """Every env override this loader reads."""
     return (CARRIED_VAR,)
 

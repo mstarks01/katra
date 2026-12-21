@@ -36,10 +36,10 @@ from katra.account_model import (
     KeyCheck,
     KeyDays,
     KeyView,
-    digest,
     key_expired,
     last_use_due,
     new_api_key,
+    secret_digest,
 )
 from katra.account_rows import (
     Transaction,
@@ -214,7 +214,7 @@ class MachineAccounts:
             await connection.execute(
                 insert(t.api_keys).values(
                     id=issued.id,
-                    digest=digest(key),
+                    digest=secret_digest(key),
                     owner_id=owner_id,
                     hint=issued.hint,
                     expires_at=issued.expires_at,
@@ -270,7 +270,7 @@ class MachineAccounts:
         t = sql_tables()
         async with self._transaction() as connection:
             return await _key_check(
-                connection, t.api_keys.c.digest == digest(presented)
+                connection, t.api_keys.c.digest == secret_digest(presented)
             )
 
     async def credential_now(self, credential: Credential) -> Credential | None:
@@ -349,7 +349,7 @@ class MachineAccounts:
         OIDC Principal, and an identity belongs to one account."""
         t = sql_tables()
         now = datetime.now(UTC)
-        which = t.link_codes.c.digest == digest(code)
+        which = t.link_codes.c.digest == secret_digest(code)
         async with self._transaction(writes=True) as connection:
             await lock_install(connection)
             row = (

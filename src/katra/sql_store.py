@@ -167,7 +167,7 @@ from katra.jobs import (
     UsageRow,
     Yielded,
     check_bounds,
-    check_save,
+    check_job_save,
     check_status_save,
     check_tokens,
     ended,
@@ -1072,7 +1072,7 @@ def _row_names_object(row: Row[Any], name: ObjectName) -> bool:
     the object's digest. The sources digest is never null, so a row always
     names its sources. A row names its report only after a save wrote the
     report's digest. A usage row names no object. A save hands
-    :func:`~katra.jobs.check_save` that same digest column, which
+    :func:`~katra.jobs.check_job_save` that same digest column, which
     holds ``None`` exactly where this says the row names no report.
     """
     return row._mapping[DIGEST_COLUMNS[name]] is not None
@@ -2634,7 +2634,7 @@ class SqlJobStore:
         if row is None:
             raise ValueError(f"job {record.id!r} does not exist")
         check_status_save(record, row.status)
-        check_save(record, row.report_sha256, _stored_events(row, events))
+        check_job_save(record, row.report_sha256, _stored_events(row, events))
         values = _job_row(record)
         # Only set_title writes the title after admission (ADR 0106), and
         # only set_continue_refusal and a child's admission write the

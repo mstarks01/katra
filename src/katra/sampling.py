@@ -600,7 +600,7 @@ OVERRIDE_PARAMS: dict[str, SamplingParam] = {
 }
 
 
-def env_variables() -> tuple[str, ...]:
+def sampling_variables() -> tuple[str, ...]:
     """Every ``KATRA_SAMPLING_{TIER}_{PARAM}`` override this loader reads:
     one for each tier and each offered param."""
     return tuple(OVERRIDE_PARAMS)

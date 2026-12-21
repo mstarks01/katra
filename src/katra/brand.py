@@ -121,7 +121,7 @@ LOGO_RULE = (
 TOO_LARGE_LOGO = f"The file is larger than {MAX_LOGO_BYTES // 1024} KB. {LOGO_RULE}"
 
 
-def env_variables() -> tuple[str, ...]:
+def brand_variables() -> tuple[str, ...]:
     """The variable of the display name. The logo has no variable."""
     return (BRAND_NAME_VAR,)
 

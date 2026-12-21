@@ -32,7 +32,7 @@ from katra.account_model import (
     Role,
     SessionTimeouts,
     SourceSettings,
-    digest,
+    secret_digest,
 )
 from katra.authorization import PERMISSIONS, Permission, runnable_frameworks
 from katra.frameworks import PACKAGES
@@ -947,7 +947,7 @@ class TestTheInstallRowComesFirst:
                 )
                 ready = await prepare(store.account_tables, machine)
                 event.listen(store._engine.sync_engine, "before_cursor_execute", record)
-                await act(acting, digest(token), machine, ready)
+                await act(acting, secret_digest(token), machine, ready)
                 return seen
             finally:
                 await store.close()

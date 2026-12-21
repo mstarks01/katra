@@ -22,8 +22,8 @@ from katra.account_model import (
     LOGIN_RECORD_LIFE,
     LoginPurpose,
     LoginRecord,
-    digest,
     new_token,
+    secret_digest,
 )
 from katra.account_rows import Transaction, sql_tables
 
@@ -121,7 +121,7 @@ class LoginRecords:
             async with self._transaction(writes=True) as connection:
                 await connection.execute(
                     insert(t.login_records).values(
-                        id_sha256=digest(token),
+                        id_sha256=secret_digest(token),
                         purpose=purpose,
                         challenge=challenge,
                         name=name,
@@ -155,7 +155,7 @@ class LoginRecords:
         takes at once, one gets the record. With ``state``, only a record of
         that OIDC state matches, and a record of another state stays."""
         t = sql_tables()
-        key = t.login_records.c.id_sha256 == digest(token)
+        key = t.login_records.c.id_sha256 == secret_digest(token)
         if state is not None:
             key &= t.login_records.c.state == state
         async with self._transaction(writes=True) as connection:

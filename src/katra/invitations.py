@@ -15,8 +15,8 @@ from katra.account_model import (
     NewPasskey,
     Role,
     SourceRow,
-    digest,
     new_token,
+    secret_digest,
 )
 from katra.account_rows import (
     Transaction,
@@ -62,7 +62,7 @@ class Invitations:
         now = datetime.now(UTC)
         code = new_token()
         view = InvitationView(
-            digest=digest(code),
+            digest=secret_digest(code),
             role=role,
             note=note,
             created_at=now,
@@ -129,7 +129,7 @@ class Invitations:
             held = (
                 await connection.execute(
                     select(t.invitations).where(
-                        t.invitations.c.digest == digest(code),
+                        t.invitations.c.digest == secret_digest(code),
                         invitation_open(datetime.now(UTC)),
                     )
                 )
@@ -229,7 +229,7 @@ class Invitations:
             row = (
                 await connection.execute(
                     select(t.invitations.c.digest, t.invitations.c.source_id).where(
-                        t.invitations.c.digest == digest(code),
+                        t.invitations.c.digest == secret_digest(code),
                         invitation_open(datetime.now(UTC)),
                     )
                 )

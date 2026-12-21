@@ -573,7 +573,7 @@ async def seed_login(
     """
     from sqlalchemy import insert, select, update
 
-    from katra.account_model import digest, new_token
+    from katra.account_model import new_token, secret_digest
     from katra.sql_store import accounts as accounts_table
     from katra.sql_store import identity_sources as identity_sources_table
     from katra.sql_store import passkeys as passkeys_table
@@ -636,7 +636,7 @@ async def seed_login(
             )
         await connection.execute(
             insert(sessions_table).values(
-                id_sha256=digest(token),
+                id_sha256=secret_digest(token),
                 owner_id=owner_id,
                 principal_id=principal_id,
                 login_at=now,

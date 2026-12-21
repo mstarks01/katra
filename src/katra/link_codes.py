@@ -14,8 +14,8 @@ from katra.account_model import (
     LinkCodeView,
     LinkStart,
     NewPasskey,
-    digest,
     new_token,
+    secret_digest,
 )
 from katra.account_rows import (
     Transaction,
@@ -66,7 +66,7 @@ class LinkCodes:
         now = datetime.now(UTC)
         code = new_token()
         view = LinkCodeView(
-            digest=digest(code),
+            digest=secret_digest(code),
             created_at=now,
             expires_at=now + LINK_CODE_LIFE,
             made_by=actor.name,
@@ -147,7 +147,7 @@ class LinkCodes:
                         )
                     )
                     .where(
-                        t.link_codes.c.digest == digest(code),
+                        t.link_codes.c.digest == secret_digest(code),
                         link_code_open(datetime.now(UTC)),
                         t.principals.c.id.in_(passkey_principals()),
                     )

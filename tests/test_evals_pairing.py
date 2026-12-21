@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 
+from evals.harness import pairing as harness_pairing
 from evals.harness.applicability import (
     APPLIED_CELLS,
     declared_level,
@@ -22,7 +23,6 @@ from evals.harness.pairing import (
     PairingError,
     pair_case,
     refuse_path_inside_repo,
-    render,
     render_html,
 )
 from katra.frameworks.asvs.catalog import requirements_for
@@ -138,7 +138,7 @@ def test_a_requirement_the_case_labels_not_applicable_and_the_run_applies_is_sho
     score = score_applicability(case, Block([ruling("V9.1.1")]))
 
     pairing = pair_case(case, Block([ruling("V9.1.1")]), score)
-    render(pairing)
+    harness_pairing.render(pairing)
 
     assert score.negatives_applied == ("V9.1.1",)
     assert [pair.requirement for pair in pairing.negatives_applied] == ["V9.1.1"]

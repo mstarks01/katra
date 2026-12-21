@@ -18,7 +18,7 @@ from sqlalchemy import delete, select, update
 from katra.account_model import (
     MAX_ACCOUNT_NAME_CHARS,
     Actor,
-    digest,
+    secret_digest,
 )
 from katra.invitations import Invitations
 from katra.jobs import ACCOUNT_DISABLED_MESSAGE, JobFailure
@@ -108,7 +108,7 @@ class TestAnInvitation:
         assert made.headers["cache-control"] == "no-store"
         code = LINK.fullmatch(made.json()["link"])[1]
         [row] = rows(store, select(invitations_table))
-        assert row.digest == digest(code)
+        assert row.digest == secret_digest(code)
         assert (row.role, row.note, row.created_by) == (
             "member",
             "Priya, new analyst",
@@ -631,7 +631,7 @@ class TestADisable:
         client.cookies.set(SESSION_COOKIE, admin)
         if enabled:
             assert _status(client, "bob", enabled=False).status_code == 200
-        own = sessions_table.c.id_sha256 == digest(admin)
+        own = sessions_table.c.id_sha256 == secret_digest(admin)
         old = datetime.now(UTC) - timedelta(minutes=20)
         write(store, update(sessions_table).where(own).values(login_at=old))
         refused = _status(client, "bob", enabled=enabled)
