@@ -1,0 +1,86 @@
+01-payments-checkout       must-find 0/8  coverage 0.32  lane 1.00  element 0.67  rejected 0.00  unvoted 0  stale 0  foreign 11
+02-iot-fleet-telemetry     must-find 1/7  coverage 0.18  lane 1.00  element 1.00  rejected 0.00  unvoted 0  stale 2  foreign 15
+03-batch-data-pipeline     must-find 1/6  coverage 0.12  lane 1.00  element 1.00  rejected 0.00  unvoted 0  stale 1  foreign 13
+04-ml-inference-service    must-find 1/7  coverage 0.24  lane 1.00  element 0.25  rejected 0.00  unvoted 0  stale 0  foreign 10
+05-cookbook-queue-webapp   must-find 0/6  coverage 0.21  lane 1.00  element 0.50  rejected 0.00  unvoted 1  stale 0  foreign 7
+06-cookbook-online-game    must-find 0/10  coverage 0.06  lane 1.00  element 1.00  rejected 0.00  unvoted 0  stale 1  foreign 16
+07-cicd-store-deploy       must-find 2/7  coverage 0.32  lane 1.00  element 0.86  rejected 0.00  unvoted 0  stale 0  foreign 7
+08-sso-identity-broker     must-find 3/8  coverage 0.43  lane 0.90  element 0.67  rejected 0.00  unvoted 0  stale 0  foreign 8
+09-cookbook-sokify-retail  must-find 1/9  coverage 0.30  lane 0.86  element 0.83  rejected 0.00  unvoted 0  stale 1  foreign 8
+10-cookbook-generic-cms    must-find 2/8  coverage 0.33  lane 1.00  element 0.83  rejected 0.00  unvoted 0  stale 0  foreign 10
+11-sparse-shift-scheduling must-find 1/8  coverage 0.53  lane 1.00  element 0.56  rejected 0.00  unvoted 0  stale 2  foreign 11
+12-overclaiming-supplier-portal must-find 1/10  coverage 0.32  lane 1.00  element 0.83  rejected 0.00  unvoted 2  stale 0  foreign 9
+13-dispatch-control-plane  must-find 0/9  coverage 0.10  lane 1.00  element 1.00  rejected 0.00  unvoted 0  stale 1  foreign 15
+scored 13 case(s); a mean above skips a case whose figure has no value
+exemplar delta: near 0.25 vs far 0.27 = -0.02 (tracked, non-gating)
+01-payments-checkout       critic 18->18  rejected_kill_rate 0/0 (unavailable)  matched_kill_rate 0/6 (0%)  (all kills: must-find 0, lost for good 0)
+02-iot-fleet-telemetry     critic 21->20  rejected_kill_rate 0/0 (unavailable)  matched_kill_rate 0/3 (0%)  (all kills: must-find 0, lost for good 0)
+03-batch-data-pipeline     critic 17->16  rejected_kill_rate 0/0 (unavailable)  matched_kill_rate 0/2 (0%)  (all kills: must-find 0, lost for good 0)
+04-ml-inference-service    critic 16->14  rejected_kill_rate 0/0 (unavailable)  matched_kill_rate 0/4 (0%)  (all kills: must-find 0, lost for good 0)
+05-cookbook-queue-webapp   critic 12->12  rejected_kill_rate 0/0 (unavailable)  matched_kill_rate 0/4 (0%)  (all kills: must-find 0, lost for good 0)
+06-cookbook-online-game    critic 18->18  rejected_kill_rate 0/0 (unavailable)  matched_kill_rate 0/1 (0%)  (all kills: must-find 0, lost for good 0)
+07-cicd-store-deploy       critic 14->14  rejected_kill_rate 0/0 (unavailable)  matched_kill_rate 0/7 (0%)  (all kills: must-find 0, lost for good 0)
+08-sso-identity-broker     critic 20->18  rejected_kill_rate 0/0 (unavailable)  matched_kill_rate 0/9 (0%)  (all kills: must-find 0, lost for good 0)
+09-cookbook-sokify-retail  critic 16->16  rejected_kill_rate 0/0 (unavailable)  matched_kill_rate 0/6 (0%)  (all kills: must-find 0, lost for good 0)
+10-cookbook-generic-cms    critic 16->16  rejected_kill_rate 0/0 (unavailable)  matched_kill_rate 0/6 (0%)  (all kills: must-find 0, lost for good 0)
+11-sparse-shift-scheduling critic 22->22  rejected_kill_rate 0/0 (unavailable)  matched_kill_rate 0/9 (0%)  (all kills: must-find 0, lost for good 0)
+12-overclaiming-supplier-portal critic 17->17  rejected_kill_rate 0/0 (unavailable)  matched_kill_rate 0/6 (0%)  (all kills: must-find 0, lost for good 0)
+13-dispatch-control-plane  critic 18->18  rejected_kill_rate 0/0 (unavailable)  matched_kill_rate 0/2 (0%)  (all kills: must-find 0, lost for good 0)
+critic yield: kill_rate 6/225 (3%), rejected_kill_rate 0/0 (unavailable), matched_kill_rate 0/65 (0%); all kills lost for good 0 (must-find 0) (instrument, non-gating)
+  by the step its verdict names, or by fate: duplicate 1 (matched 0, must-find 0), lane 1 (matched 0, must-find 0), reasoning 4 (matched 0, must-find 0)
+
+STRIDE loss attribution (what lost each missed reference)
+case                           verb position unstated   merged misfiled   critic   fan-in    place    unled
+01-payments-checkout              2        0        5        0        0        0        1        2        3
+02-iot-fleet-telemetry            4        0        4        0        0        0        0        4        2
+03-batch-data-pipeline            3        0        2        0        0        0        0        5        5
+04-ml-inference-service           1        0        3        0        0        0        0        4        5
+05-cookbook-queue-webapp          1        0        4        1        0        0        0        7        2
+06-cookbook-online-game           2        0        3        0        0        0        0        6        5
+07-cicd-store-deploy              3        0        2        1        0        0        0        6        3
+08-sso-identity-broker            4        0        1        0        1        0        0        3        3
+09-cookbook-sokify-retail         3        0        4        0        1        0        0        0        6
+10-cookbook-generic-cms           2        0        4        0        0        0        0        4        2
+11-sparse-shift-scheduling        1        0        6        0        0        0        0        1        0
+12-overclaiming-supplier-portal        1        0        6        0        0        0        0        5        1
+13-dispatch-control-plane         3        0        2        0        0        0        2        7        4
+pooled over 13 cases: 178 losses, verb 30 (must-find 14), position 0 (must-find 0), unstated 46 (must-find 46), merged 2 (must-find 0), misfiled 2 (must-find 0), critic 0 (must-find 0), fan-in 3 (must-find 0), place 54 (must-find 13), unled 41 (must-find 17) (instrument, non-gating)
+  of the place and unled rows, 68 have a surviving draft one element over (place 39, unled 29) and 27 have none in the lane nearby
+  what a person said about the draft written instead: matched 68 (must-find 23) — pooled is the lane finding something real at another place
+  of the verb rows, 17 equal (must-find 9), 11 reference-contains (must-find 5), 2 draft-contains (must-find 0), 0 overlap (must-find 0) — an equal place is the strongest verb claim, and a containment is where a draft about something else lands
+  verb: reference plant              lane wrote alter-in-transit     3  must-find 3
+  verb: reference replay             lane wrote alter-in-transit     3  must-find 0
+  verb: reference abuse-grant        lane wrote read                 2  must-find 1
+  verb: reference exhaust-resources  lane wrote flood                2  must-find 0
+  verb: reference intercept          lane wrote read                 2  must-find 0
+  verb: reference plant              lane wrote alter                2  must-find 1
+  verb: reference unattributable     lane wrote delete               2  must-find 1
+  verb: reference abuse-grant        lane wrote escalate             1  must-find 1
+
+Writing (style objections, per case and framework)
+  01-payments-checkout               stride   0/0 answered (unavailable), 18 produced, 1 carried
+  02-iot-fleet-telemetry             stride   0/0 answered (unavailable), 20 produced, 2 carried
+  03-batch-data-pipeline             stride   0/0 answered (unavailable), 16 produced, 2 carried
+  04-ml-inference-service            stride   0/0 answered (unavailable), 14 produced, 0 carried
+  05-cookbook-queue-webapp           stride   0/0 answered (unavailable), 12 produced, 0 carried
+  06-cookbook-online-game            stride   0/0 answered (unavailable), 18 produced, 1 carried
+  07-cicd-store-deploy               stride   0/0 answered (unavailable), 14 produced, 1 carried
+  08-sso-identity-broker             stride   0/0 answered (unavailable), 18 produced, 0 carried
+  09-cookbook-sokify-retail          stride   0/0 answered (unavailable), 16 produced, 2 carried
+  10-cookbook-generic-cms            stride   0/0 answered (unavailable), 16 produced, 1 carried
+  11-sparse-shift-scheduling         stride   0/0 answered (unavailable), 22 produced, 2 carried
+NOT COMPARABLE TO THIS ARTIFACT'S OWN FIGURES: it ran on corpus b09805c6726d and these numbers come from e5870bc719e6.
+  A frozen artifact cites the element IDs of its own day, so a reference the corpus has since renamed or re-keyed stops matching and nothing is wrong.
+  Read this against another sweep scored the same way, never against a figure recorded when it was sealed.
+
+  12-overclaiming-supplier-portal    stride   0/0 answered (unavailable), 17 produced, 1 carried
+  13-dispatch-control-plane          stride   0/0 answered (unavailable), 18 produced, 2 carried
+  every vote reaching this sweep (15) was cast on other words, so no rate is computed
+
+The scored numbers above read maintainer votes only.
+  series 'all' (maintainer, contributor): 0 rejected, 1 pooled, 0 open, 3 unvoted, 8 stale
+
+Question kinds: 0 typed, 2 free text; fallback 2/2 (100%) (instrument, non-gating)
+
+286 vote(s) read from /home/me/katra/evals/review/votes
+scored artifact written to /tmp/claude-1000/-home-me-katra/1a2f0ed2-3119-49b7-9705-4be3853c6d76/scratchpad/qa2/d3f1898-gpt-5.6-terra-29929443-rescored.json
