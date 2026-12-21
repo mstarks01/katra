@@ -1,4 +1,5 @@
-"""Archived emissions re-scored under today's coordinates, and every loss named (#961 step 4).
+"""Archived emissions re-scored under today's coordinates, and every loss named (#961
+step 4).
 
 The probes are the issue's own classes: a store written as a process, a flow
 pointed at the wrong endpoint, an actor under a plural, a dropped element
@@ -137,7 +138,8 @@ class TestEveryBlessedElementTakesOneFate:
         )
 
     def test_two_plurals_of_one_slug_are_ambiguous_not_paired(self, golden):
-        """``cards-processor`` and ``card-processors`` singularise alike: listed, not chosen."""
+        """``cards-processor`` and ``card-processors`` singularise alike: listed, not
+        chosen."""
         model = renamed(golden.model, "entity:card-processor", "Card processors")
         raw = model.model_dump(mode="json")
         raw["external_entities"].append(
@@ -181,7 +183,8 @@ class TestEveryBlessedElementTakesOneFate:
     def test_a_zone_held_only_because_the_schema_requires_one_is_a_placeholder(
         self, golden
     ):
-        """#961 step 6: the reader removed the DMZ expectation; the model keeps the zone."""
+        """#961 step 6: the reader removed the DMZ expectation; the model keeps the
+        zone."""
         raw = emitted_model(golden.model.model_dump(mode="json"))
         zone = "boundary:storefront-dmz"
         assert zone in placeholder_zones(golden.model)
@@ -600,7 +603,8 @@ class TestEveryReferenceRowTakesOneFate:
     def test_a_subject_alias_also_rewrites_a_value_that_points_at_it(
         self, golden, reference
     ):
-        """A credential named otherwise is one credential wherever a row points at it."""
+        """A credential named otherwise is one credential wherever a row points at
+        it."""
         row = next(
             e
             for e in reference.entries
@@ -1561,7 +1565,8 @@ class TestTheArchivedEmissionsReplay:
         tmp_path,
         sampling,  # noqa: F811
     ):
-        """An analysis sweep keeps its model inside its report, which this does not read."""
+        """An analysis sweep keeps its model inside its report, which this does not
+        read."""
         from evals.harness.modes import EvalRunError
 
         path = write_run(
@@ -1619,7 +1624,8 @@ class TestTheArchivedEmissionsReplay:
         monkeypatch,
         sampling,  # noqa: F811
     ):
-        """A replay names every element a case lost, and no diagnosis reads a holdout's (#744)."""
+        """A replay names every element a case lost, and no diagnosis reads a holdout's
+        (#744)."""
         # An empty ledger exhausts no case, so every flagged case is held out.
         (tmp_path / "ledger").mkdir()
         monkeypatch.setattr(audit, "EXPERIMENTS_DIR", tmp_path / "ledger")

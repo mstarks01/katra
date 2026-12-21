@@ -219,8 +219,9 @@ packages = ["src/katra"]
 [tool.ruff]
 # Stated rather than inferred from `requires-python`, so raising the floor to
 # 3.12 is a deliberate lint decision rather than a side effect. Rule selection
-# is deliberately ruff's default set: it is a curated cross-family subset, so
-# naming families here would enable far more than it pins. What holds it stable
+# is ruff's default set and one rule, W505 (see `[tool.ruff.lint]`): the default
+# is a curated cross-family subset, so naming families here would enable far
+# more than it pins. What holds it stable
 # is the exact `ruff` pin in uv.lock, which CI installs with `uv sync --locked`.
 target-version = "py311"
 # The research probes are frozen artifacts, so neither check nor format may
@@ -232,6 +233,19 @@ target-version = "py311"
 # where an editor will be standing. Nothing here is imported by the package,
 # and `[tool.mypy]`'s `files` never named `docs`.
 extend-exclude = ["docs/research"]
+
+[tool.ruff.lint]
+# The one rule added to the default set. No other check reads the width of a
+# docstring or a comment line, so W505 holds it to the code's line length (88,
+# ruff's default). Two kinds of docstring carry a `# noqa: W505`: one with a
+# line that cannot break, such as a long cross-reference, and one that a JSON
+# schema copies into its `description`, because a new line break there changes
+# the text that a model receives.
+extend-select = ["W505"]
+
+[tool.ruff.lint.pycodestyle]
+max-doc-length = 88
+
 [tool.mypy]
 # Every Python file in the repository, not just the shipped package. The eval
 # harness and the corpus lints are where a `Literal` vocabulary is most often

@@ -65,7 +65,8 @@ def test_both_halves_of_the_measurement_have_rows():
 
 @pytest.mark.parametrize("fixture", ALL, ids=IDS)
 def test_each_draft_is_one_a_lane_agent_could_have_emitted(fixture):
-    """The package's own record parses it, so the fixture is a draft and not a sketch."""
+    """The package's own record parses it, so the fixture is a draft and not a
+    sketch."""
     draft_of(fixture)
 
 
@@ -250,10 +251,10 @@ def test_a_recommendation_ruled_sound_is_about_this_claim(fixture):
     """A fixture's own `recommendation_sound` decides which rule applies.
 
     A package whose critic text rules on a draft's recommendation needs the
-    set to carry both kinds. Where the reader ruled the advice sound it has to be about this
-    claim, and the mechanical half of that is decidable: advice about this
-    claim names a place this claim is about, and advice about the harness
-    names the harness.
+    set to carry both kinds. Where the reader ruled the advice sound it has
+    to be about this claim, and the mechanical half of that is decidable:
+    advice about this claim names a place this claim is about, and advice
+    about the harness names the harness.
 
     Where the reader ruled it unsound it is a deliberate distractor, and
     :func:`test_the_set_carries_both_answers_about_a_recommendation` is what

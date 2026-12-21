@@ -72,7 +72,7 @@ RETRIEVED_CORPUS_CEILING = 4000
 #: **Empty today.** ASVS's lane skills carry the published requirement text for
 #: the whole chapter, so a note that restates a requirement would put the
 #: catalog in a second place to drift.
-#: :func:`~tests.test_license_lints.test_no_upstream_sentence_appears_in_an_ungoverned_file`
+#: :func:`~tests.test_license_lints.test_no_upstream_sentence_appears_in_an_ungoverned_file`  # noqa: W505
 #: holds that risk off. A package added here needs its own reason, in this
 #: comment, in the same shape.
 EMPTY_CORPUS: set[str] = set()

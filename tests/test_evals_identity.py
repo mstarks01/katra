@@ -2,9 +2,9 @@
 
 The measurement [#201](https://github.com/mstarks01/katra/issues/201) asks
 for. `tests/test_claim_identity.py` answers the false-merge direction over the
-blessed reference sets.
-The calibration set's candidate side carries element IDs, so this module
-answers the direction the issue's title names. It runs :class:`~evals.harness.identity.MechanicalIdentity` through
+blessed reference sets. The calibration set's candidate side carries element
+IDs, so this module answers the direction the issue's title names. It runs
+:class:`~evals.harness.identity.MechanicalIdentity` through
 :func:`~evals.harness.calibration.measure_agreement`, against the same hand
 labels and the same 90% bar every matcher is held to.
 
@@ -56,8 +56,8 @@ from evals.harness.verbs import UNSEPARATED, same_action
 #: **Both halves are assigned** (#511). The ``match`` and the ``no-match``
 #: candidates both carry the fields, so this rule is priced in both
 #: directions. The 111 scored negatives say what element equality really
-#: does: it merges 22 of them. Every number here is quoted in #201, so moving one means updating the
-#: issue.
+#: does: it merges 22 of them. Every number here is quoted in #201, so
+#: moving one means updating the issue.
 MEASURED = {
     "assigned_pairs": 261,
     "match_pairs": 169,

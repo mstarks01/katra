@@ -1,4 +1,5 @@
-"""The authentication of case 12's category-manager flow, on the signed model and each extracted one."""
+"""The authentication of case 12's category-manager flow, on the signed model and each
+extracted one."""
 
 import sys
 from pathlib import Path

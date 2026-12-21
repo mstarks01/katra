@@ -2,7 +2,8 @@
 
 Usage::
 
-    KATRA_OFFLINE=1 PYTHONPATH=src:. python trace.py <run dir> <corpus> <verb rows csv | -> <out dir>
+    KATRA_OFFLINE=1 PYTHONPATH=src:. python trace.py <run dir> <corpus> <verb rows csv |
+    -> <out dir>
 
 ``<run dir>`` holds the case artifacts of one run. ``<verb rows csv>`` is
 ``evals/experiments/QA-2026-11-17-13/verb-rows.csv`` for the 2026-10-24 sweep,

@@ -110,8 +110,9 @@ OWN_VOCABULARIES: dict[str, frozenset] = {
     # CredentialMode uses, and a Machine Account has no `iam`.
     "katra.machine_accounts._LAST_USE": frozenset(get_args(CredentialKind)),
     # The token count of each publisher that Vertex AI serves, or the reason
-    # why it has none, keyed by the Source Vendor that a Vertex model ID names. Its `anthropic` is the word
-    # that VENDOR_NAMES uses, and the set is the makers of the Vertex row.
+    # why it has none, keyed by the Source Vendor that a Vertex model ID
+    # names. Its `anthropic` is the word that VENDOR_NAMES uses, and the set
+    # is the makers of the Vertex row.
     "katra.vendor_access._VERTEX_COUNTS": frozenset(
         getattr(VENDORS["vertex"].source_vendor_rule, "makers", {}).values()
     ),

@@ -715,9 +715,10 @@ class TestTheLiveLanesSweepWhatWasProfiled:
         "gemini": None,
         # No lane, and this one is a decision rather than an absence of
         # appetite. A sweep names a **Baseline**, and a Baseline may not be
-        # named after a route whose served build does not name the weights
-        # that answered — see ``evals/harness/baseline.py``. Measured on
-        # 2026-09-11: the response repeats the requested slug, and one slug is fronted by many upstream providers
+        # named after a route whose served build does not name the weights that
+        # answered — see ``evals/harness/baseline.py``. Measured on 2026-09-11:
+        # the response repeats the requested slug, and one slug is fronted by
+        # many upstream providers
         # (``docs/research/openrouter-served-model.md``). The smoke lane covers
         # this vendor; the corpus sweep does not.
         "openrouter": None,
@@ -925,8 +926,9 @@ def test_a_stated_temperature_cannot_bind_openais_strong_reference_model(tmp_pat
     request, which is the shape the build-time gates exist to prevent.
 
     The shipped file states nothing, so only a deployment that states a value
-    meets this refusal, not every OpenAI deployment. Asserted rather than fixed, because the choice between
-    greedy decoding and this model belongs to whoever states the value.
+    meets this refusal, not every OpenAI deployment. Asserted rather than
+    fixed, because the choice between greedy decoding and this model belongs
+    to whoever states the value.
     """
     stated = tmp_path / "sampling.toml"
     stated.write_text(

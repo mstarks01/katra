@@ -471,14 +471,14 @@ async def store_lifespan(
     jobs. The order is: the retention settings, the store's startup check (the
     schema revision, then the object store), the restart scan (#1529), the
     ``brand_changed`` Audit Record of a changed product name
-    (:meth:`~katra.audit_records.AuditRecords.note_brand`), then requests.
-    A failed check stops the startup. The sweeps start after the
-    restart scan and stop with the app: the orphan sweep always, because an
-    owner delete can also leave an orphan, the retention sweep where a
-    retention period is set, and the audit sweep. When the app stops, a pass that runs ends at its next check of
-    the stop. Then the app closes the store. The store closes on every path:
-    also where the startup fails, and where the wait for the sweep raises or is
-    cancelled.
+    (:meth:`~katra.audit_records.AuditRecords.note_brand`), then requests. A
+    failed check stops the startup. The sweeps start after the restart scan and
+    stop with the app: the orphan sweep always, because an owner delete can
+    also leave an orphan, the retention sweep where a retention period is set,
+    and the audit sweep. When the app stops, a pass that runs ends at its next
+    check of the stop. Then the app closes the store. The store closes on every
+    path: also where the startup fails, and where the wait for the sweep raises
+    or is cancelled.
     """
     try:
         days = retention_days(env)

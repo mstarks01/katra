@@ -851,7 +851,8 @@ def ambiguous_lead(value: str) -> str | None:
 
 
 def _ambiguous_control_issues(element: Element) -> list[ValidationIssue]:
-    """Every text control whose leading word is a negation other than ``none``, or a doubt.
+    """Every text control whose leading word is a negation other than ``none``, or a
+    doubt.
 
     A text control has three shapes: ``unknown`` for a fact the input never
     mentions, ``none`` for one it says is not there, and otherwise the value.
@@ -986,7 +987,8 @@ def _citation_issues(
     capabilities: Collection[CapabilityStatement],
     sources: Mapping[str, str],
 ) -> list[ValidationIssue]:
-    """The traceability chain exists, resolves *and* leads somewhere, or the model fails.
+    """The traceability chain exists, resolves *and* leads somewhere, or the model
+    fails.
 
     Three rungs, and the first one is what lets the other two mean anything.
     **An element with no excerpt cites nothing**, so it asserts its facts on the
@@ -1182,12 +1184,13 @@ def repair_excerpts(model: SystemModel, sources: Mapping[str, str]) -> SystemMod
     ``unverifiable-excerpt``, so the repair pass still sees it.
 
     Run only on a model that arrived from a model, after
-    :func:`~katra.system_model.normalize_element_ids` has snapped
-    each label to the job's spelling. Each element's label is first set to the
-    one submitted source that holds its excerpt where its own does not
-    (:func:`_relabelled`, #2367); like a label snap, that leaves no record. An authored model is never rewritten, and
-    a quote of the answers Source is the gate's to refuse. The scans of one
-    call share :func:`~katra.grounding.repair_deadline`.
+    :func:`~katra.system_model.normalize_element_ids` has snapped each label
+    to the job's spelling. Each element's label is first set to the one
+    submitted source that holds its excerpt where its own does not
+    (:func:`_relabelled`, #2367); like a label snap, that leaves no record. An
+    authored model is never rewritten, and a quote of the answers Source is
+    the gate's to refuse. The scans of one call share
+    :func:`~katra.grounding.repair_deadline`.
     """
     if not sources:
         return model

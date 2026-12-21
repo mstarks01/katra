@@ -1485,7 +1485,8 @@ def test_revalidate_puts_every_uncited_element_back_and_records_it():
 
 
 def test_the_first_gate_keeps_the_emission_and_the_repair_does_not_write_over_it():
-    """#961: ``repair`` lands in the key ``extract`` wrote, so the first pass is parked apart."""
+    """#961: ``repair`` lands in the key ``extract`` wrote, so the first pass is parked
+    apart."""
     broken = emitted_model(valid_model().model_dump(mode="json"))
     broken["data_flows"][0]["destination"] = "process:does-not-exist"
     ctx = FakeContext()
@@ -1624,7 +1625,8 @@ def test_prepare_marks_an_undecidable_crossing_in_the_block_the_agents_read(
     ctx = FakeContext()
     output = prepare(ctx, model, domain_loader, package_loaders)
 
-    # Two: the login flow crosses, and the store's flow cannot be compared. Eligibility for analysis is what the second one confers.
+    # Two: the login flow crosses, and the store's flow cannot be compared. Eligibility
+    # for analysis is what the second one confers.
     assert output["crossing_count"] == 2
     block = ctx.state[graph.STATE_BOUNDARY_CROSSINGS]
     assert '"decided": false' in block

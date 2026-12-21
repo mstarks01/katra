@@ -380,7 +380,8 @@ class TestTheAssertionsBesideTheArtifact:
         assert offline.to_json() == live.to_json()
 
     def test_the_proposal_is_kept_beside_the_rows_code_built(self, case, tmp_path):
-        """Resolving drops rows and locates spans, so what arrived cannot be recomputed."""
+        """Resolving drops rows and locates spans, so what arrived cannot be
+        recomputed."""
         written = self.written(case, tmp_path)
 
         assert len(written["proposal"]["assertions"]) == 2

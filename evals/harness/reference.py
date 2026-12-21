@@ -1081,7 +1081,8 @@ MAX_CORPUS_SOURCE_BYTES = 262_144
 
 
 def source_limits() -> SourceLimits:
-    """The deployment's input bounds, from the ``resilience.toml`` the environment names.
+    """The deployment's input bounds, from the ``resilience.toml`` the environment
+    names.
 
     The one site in the harness that reads the environment for the bounds.
     :func:`load_corpus` reads it once for every case it loads; a caller that
@@ -1242,7 +1243,8 @@ def flows_by_case(
 
 
 def _case_flows(blessed: SystemModel, analysed: SystemModel | None) -> CaseFlows:
-    """One case's map: the blessed flows over the analysed ones, each graph's siblings."""
+    """One case's map: the blessed flows over the analysed ones, each graph's
+    siblings."""
     corpus = _endpoints(blessed)
     extracted = _endpoints(analysed) if analysed is not None else {}
     return CaseFlows(

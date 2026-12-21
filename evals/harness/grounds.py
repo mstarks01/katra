@@ -278,11 +278,12 @@ class CaseGrounds:
 class GroundMisShape(RuntimeError):
     """A ``Ground`` this service assembled wrongly. Never an agent's doing.
 
-    THE EXPECTED RATE OF THIS IS ZERO. No model writes a ``Ground``: a category agent selects catalog entries and
-    proposes quotes, and :func:`~katra.evidence.resolve_proposals`
-    builds the record out of the entry it looked up. So a mis-shape is this
-    service mis-assembling its own data structure, and there is no agent
-    behaviour behind it to have a rate.
+    THE EXPECTED RATE OF THIS IS ZERO. No model writes a ``Ground``: a
+    category agent selects catalog entries and proposes quotes, and
+    :func:`~katra.evidence.resolve_proposals` builds the record out of the
+    entry it looked up. So a mis-shape is this service mis-assembling its
+    own data structure, and there is no agent behaviour behind it to have a
+    rate.
 
     It therefore **ends the sweep** rather than being counted and survived. The
     counted kinds are things models do, and a number is the right answer to

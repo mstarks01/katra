@@ -1,4 +1,5 @@
-"""The format ladder: how a tier sends its node schema, and when it moves down (ADR 0058).
+"""The format ladder: how a tier sends its node schema, and when it moves down (ADR
+0058).
 
 A tier has a ladder of rungs, best first. Each rung is one way to send a node
 schema to the provider. :func:`rungs_for` builds the ladder when the service
@@ -294,7 +295,8 @@ class Ladder:
     def moved_below(
         self, step: int, schema: Mapping[str, Any] | None, refusal: SchemaRefusal
     ) -> int | None:
-        """The step to send on after ``refusal`` at ``step``, or ``None`` on the last rung.
+        """The step to send on after ``refusal`` at ``step``, or ``None`` on the last
+        rung.
 
         The move is kept, by :data:`REFUSAL_SCOPE`, for every later request it
         covers.

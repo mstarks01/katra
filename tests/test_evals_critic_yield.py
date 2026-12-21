@@ -613,7 +613,8 @@ def test_the_critic_stated_cause_rides_on_the_kill(case):
 
 
 def test_the_net_kill_count_agrees_with_the_loss_instrument(case):
-    """Two readers of one fact — a must-find the critic lost for good — tested against each other."""
+    """Two readers of one fact — a must-find the critic lost for good — tested against
+    each other."""
     from evals.harness.identity import SubsetVerbIdentity
     from evals.harness.losses import attribute_case
     from katra.system_model import ModelIndex

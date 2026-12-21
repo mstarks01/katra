@@ -1,4 +1,5 @@
-"""The voter roster: who may vote, hold a sitting or submit a sweep, and with what standing.
+"""The voter roster: who may vote, hold a sitting or submit a sweep, and with what
+standing.
 
 ``evals/review/voters.toml`` is one checked-in table, mapping a GitHub login to
 a **Standing** from the closed set ``maintainer`` and ``contributor``. A

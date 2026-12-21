@@ -1654,7 +1654,8 @@ class TestAnUnrejectedExclusion:
 
 
 class TestAnUnruledMisfiledDraft:
-    """Code writes the lane rejection a re-ask could only produce for code to replace."""
+    """Code writes the lane rejection a re-ask could only produce for code to
+    replace."""
 
     def _misfiled(self):
         return sample_draft("S-01", verb="flood")

@@ -653,7 +653,7 @@ class ModelRepair(BaseModel):
     ``scope`` is ``whole`` when an issue named no element — a fault over the
     whole object — and then nothing is put back, because no narrower patch
     could answer it; ``implicated`` and ``restored`` are empty.
-    """
+    """  # noqa: W505
 
     model_config = ConfigDict(extra="forbid")
 
@@ -897,13 +897,14 @@ class Report(BaseModel):
     input: InputRef
     nodes: list[NodeRun]
     # The resolved decoding params this run used, in the clear, once per
-    # binding: binding -> its resolved sampling values (the
-    # serialized ``TierSampling``). Recorded as plain scalars, not the
-    # ``TierSampling`` model, so this low-level schema module stays free of the
+    # binding: binding -> its resolved sampling values (the serialized
+    # ``TierSampling``). Recorded as plain scalars, not the ``TierSampling``
+    # model, so this low-level schema module stays free of the
     # sampling/model_tiers import (which cycles back through skills). Each
     # node's execution_fingerprint is recomputable from its two routes and its
-    # binding's entry here, together with ``analysis_context`` and ``execution``. Empty only on reports with no LLM provenance at all —
-    # the stub runner's. An eval report carries this block like any other: a
+    # binding's entry here, together with ``analysis_context`` and
+    # ``execution``. Empty only on reports with no LLM provenance at all — the
+    # stub runner's. An eval report carries this block like any other: a
     # sweep's fingerprints are evidence, and evidence nobody can recompute from
     # the artifact is an assertion.
     sampling: dict[str, dict[str, SamplingValue]] = Field(default_factory=dict)

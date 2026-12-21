@@ -5090,8 +5090,8 @@ def _editor_page(
 ):
     """A blank page that mounts the reading editor on ``reading`` with the
     service's nouns and limits and the tables of threat categories in
-    ``categories``, its script errors, and the readings that ``onChange`` and ``onConfirm`` got in
-    ``changes`` and ``confirmed``."""
+    ``categories``, its script errors, and the readings that ``onChange``
+    and ``onConfirm`` got in ``changes`` and ``confirmed``."""
     from katra.model_size import MAX_ELEMENTS
     from katra.readings import DATA_MAX_CHARS, NAME_MAX_CHARS
     from katra.system_model import ELEMENT_TYPE_NOUNS
@@ -5828,9 +5828,9 @@ def test_delete_removes_the_selected_item_only_from_the_drawing(browser):
 
 
 def test_the_reading_editor_refuses_a_value_it_does_not_know(browser):
-    """A type, a direction, an end kind, a drawn kind or an origin with no row in the editor throws
-    when the editor mounts, also where the value names a property that each
-    object has."""
+    """A type, a direction, an end kind, a drawn kind or an origin with no
+    row in the editor throws when the editor mounts, also where the value
+    names a property that each object has."""
     page, errors = _editor_page(browser, _reading())
     refusals = []
     for field, at, key, value in (

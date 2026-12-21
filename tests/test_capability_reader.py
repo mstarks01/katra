@@ -1,4 +1,5 @@
-"""The capabilities a job's sources state, read by a model and checked by code (ADR 0086)."""
+"""The capabilities a job's sources state, read by a model and checked by code (ADR
+0086)."""
 
 from __future__ import annotations
 

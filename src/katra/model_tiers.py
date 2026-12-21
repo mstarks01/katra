@@ -1,10 +1,10 @@
 """Model-tier configuration for the graph's LLM nodes.
 
 There are two vendor-neutral tiers. ``base`` runs extraction, repair, the
-assertion pass, the capability reader and the image reader. ``strong`` runs each framework's lane
-agents, its critic and its re-ask. Each tier selects its own ``(vendor, model)``
-pair, so the two may run different vendors at once, and no vendor is
-privileged. Which tier a node belongs to is fixed in code, in
+assertion pass, the capability reader and the image reader. ``strong`` runs each
+framework's lane agents, its critic and its re-ask. Each tier selects its own
+``(vendor, model)`` pair, so the two may run different vendors at once, and no
+vendor is privileged. Which tier a node belongs to is fixed in code, in
 :data:`NODE_TIERS`.
 
 A node can also name its own ``(vendor, model)`` pair: an **override**, under

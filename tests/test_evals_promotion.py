@@ -176,7 +176,8 @@ class TestAnAbsentFigureIsNotAZero:
     """The rule the table rests on, and the one an artifact can break quietly."""
 
     def test_an_artifact_without_the_backing_field_is_unread(self, sealed) -> None:
-        """The sealed Baseline carries no `assertion_backed` field, so it backs nothing."""
+        """The sealed Baseline carries no `assertion_backed` field, so it backs
+        nothing."""
         artifact, report = sealed
         reading = promotion.read_gate("backs-claims", artifact, report, spread=None)
 

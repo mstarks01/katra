@@ -545,9 +545,9 @@ UNKNOWN_KEY_FIELDS = (
 
 #: The shapes of a sound reference that a critic writes, by spelling, as the
 #: fields each shape holds. Each string field of a shape is required and not
-#: empty; ``facets`` is optional and can be empty. A ``capability`` is not here, because no
-#: critic names one. :func:`reference_shapes` builds the schema from this
-#: table, and a test holds the schema and
+#: empty; ``facets`` is optional and can be empty. A ``capability`` is not
+#: here, because no critic names one. :func:`reference_shapes` builds the
+#: schema from this table, and a test holds the schema and
 #: :func:`~katra.critic.review_issues` to one rule.
 REFERENCE_SHAPES: Mapping[Spelling, tuple[str, ...]] = MappingProxyType(
     {
@@ -770,7 +770,7 @@ class Ground(BaseModel):
       readings differ: a settled row is a fact in hand, and an open row is a
       question. The fields are identical and the fact is not, which is the
       argument ``absent-attribute`` already makes against ``unknown-attribute``.
-    """
+    """  # noqa: W505
 
     model_config = ConfigDict(extra="forbid")
 
@@ -1256,7 +1256,8 @@ class Claim(BaseModel):
 
     @classmethod
     def unit_band(cls, unit: str) -> Band | None:
-        """The band of one unit :meth:`applicability` answers for, as the framework ranks its units.
+        """The band of one unit :meth:`applicability` answers for, as the framework
+        ranks its units.
 
         A paused job counts the units whose applicability its answers leave
         open in each band, so a reader can see a level that a higher level's
@@ -2063,7 +2064,7 @@ class UnresolvedMention(BaseModel):
     tell the agent never to cite that system's IDs. A description arguing
     about ``process:web-api`` in a job whose model has no such element is that
     contamination, in the one field where it reads as ordinary analysis.
-    """
+    """  # noqa: W505
 
     model_config = ConfigDict(extra="forbid")
 
@@ -2108,7 +2109,7 @@ class UnresolvedEvidence(BaseModel):
 
     Service-owned rather than a field on :class:`~katra.frameworks.stride.record.DraftThreat`, for the reason
     every mark here is: an agent must not report on its own accuracy.
-    """
+    """  # noqa: W505
 
     model_config = ConfigDict(extra="forbid")
 
@@ -2663,7 +2664,8 @@ class BlockSummary(BaseModel):
 
 
 class Refusal(NamedTuple):
-    """Why a framework's lanes did not run: the scope state that says so, and the reason.
+    """Why a framework's lanes did not run: the scope state that says so, and the
+    reason.
 
     The graph's refusal table answers in this shape, and every scope builder
     reads it, so the two refusing states of a **Precondition** reach the report
@@ -3001,7 +3003,7 @@ class FrameworkAnalysis(BaseModel):
     A consumer that does not know a framework reads the base claim — an ID, the
     pair, a title, a description, the elements and the grounds. That is the
     honest outcome, and it is what the viewer's fallback card renders.
-    """
+    """  # noqa: W505
 
     model_config = ConfigDict(extra="forbid")
 
@@ -3242,14 +3244,14 @@ class FrameworkAnalysis(BaseModel):
         ``ruled_out`` maps a unit the package's own rules ruled out of this
         model to the reason, from :meth:`Claim.ruled_out`, and each becomes a
         ``not-applicable`` entry. ``deferred`` maps a unit this job could not
-        settle to the reason, from :meth:`Claim.partition_proposals`. Empty for a package that defers
-        nothing, which is every package whose claims rest on the system's own
-        shape. It arrives here rather than being recomputed because the fan-in
-        is where the proposals were, and a second derivation could disagree with
-        the first. ``ruled_in`` maps a unit the package's rules applied to the
-        reason, from :meth:`Claim.ruled_in`; a package that answers in its own
-        units states it on a unit no lane filed on, and the base, which lists
-        only the exceptions, has no such entry.
+        settle to the reason, from :meth:`Claim.partition_proposals`. Empty for
+        a package that defers nothing, which is every package whose claims rest
+        on the system's own shape. It arrives here rather than being recomputed
+        because the fan-in is where the proposals were, and a second derivation
+        could disagree with the first. ``ruled_in`` maps a unit the package's
+        rules applied to the reason, from :meth:`Claim.ruled_in`; a package that
+        answers in its own units states it on a unit no lane filed on, and the
+        base, which lists only the exceptions, has no such entry.
         """
         del claims, options, ruled_in
         if refusal is None:

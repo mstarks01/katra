@@ -637,13 +637,13 @@ class JobAnswers:
     is what the deployment carries, in ``config/frameworks.toml`` order, which
     is the order a report's blocks take (ADR 0102). ``audiences`` holds the
     Framework Restrictions, which narrow the carried set to the frameworks
-    that an account can run (:meth:`runnable`). ``carries_catalog``
-    says whether a job here builds an assertion catalog. A link answer places
-    a principal in that catalog, so a deployment without one refuses it
+    that an account can run (:meth:`runnable`). ``carries_catalog`` says
+    whether a job here builds an assertion catalog. A link answer places a
+    principal in that catalog, so a deployment without one refuses it
     (:class:`NoCatalog`); the answer's line also goes into the job's answers
-    Source (:func:`~katra.links.with_link_answers`). ``gate`` is the certification gate that withholds an
-    unblessed report; ``None`` where the runner is a stand-in and nothing was
-    certified.
+    Source (:func:`~katra.links.with_link_answers`). ``gate`` is the
+    certification gate that withholds an unblessed report; ``None`` where the
+    runner is a stand-in and nothing was certified.
     """
 
     store: WorkStore

@@ -1,4 +1,5 @@
-"""Where a wrong fact on a paired element went wrong: the raw emission or the code after it (#2271).
+"""Where a wrong fact on a paired element went wrong: the raw emission or the code after
+it (#2271).
 
 The extraction replay compares each scored attribute of a paired element with
 the signed (blessed) model, after

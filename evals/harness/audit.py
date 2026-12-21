@@ -1,4 +1,5 @@
-"""The quality audit's two rules in code: which phase owns a node, and what a prior audit found.
+"""The quality audit's two rules in code: which phase owns a node, and what a prior
+audit found.
 
 A quality audit asks two questions a Markdown instruction cannot answer on its
 own. *Where did this loss happen?* and *has somebody already tested this?* Both
@@ -703,7 +704,8 @@ def parse(row: Mapping[str, Any], *, source: str) -> Experiment:
 
 
 def _block(held: object, block: str, where: str) -> dict[str, Any] | None:
-    """One optional object of a row: ``None`` where absent, refused where not an object."""
+    """One optional object of a row: ``None`` where absent, refused where not an
+    object."""
     if held is None:
         return None
     if not isinstance(held, dict):
@@ -992,7 +994,8 @@ def changed_since(revision: str, root: Path | None) -> tuple[str, ...] | None:
 def paths_between(
     base: str, commit: str, root: Path | None = None
 ) -> tuple[str, ...] | None:
-    """Every path ``commit`` changed against ``base``, or ``None`` where git cannot say."""
+    """Every path ``commit`` changed against ``base``, or ``None`` where git cannot
+    say."""
     cwd = str(root if root is not None else REPO_ROOT)
     try:
         done = subprocess.run(

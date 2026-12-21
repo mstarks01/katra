@@ -48,13 +48,14 @@ Four things about the surface:
   Every LLM node carries a schema the adapter can convert, so this field is the
   only thing that decides whether one is sent.
 
-  Turning it off is not currently a working configuration. Measured against Claude Sonnet 4.6 with the extraction schema suppressed, the
-  model fenced its JSON in a ```` ```json ```` block, which ADK hands to
-  validation unstripped, so it fails before anything reads it. The model also
-  omitted required fields, including every ``trust_boundaries[*].kind``. The
-  repair node sits on the same tier and is equally unconstrained, so the repair
-  loop does not rescue it. The field stays because the mechanism is right, but a
-  tier that turns it off needs the graph to tolerate a fenced response first.
+  Turning it off is not currently a working configuration. Measured against
+  Claude Sonnet 4.6 with the extraction schema suppressed, the model fenced its
+  JSON in a ```` ```json ```` block, which ADK hands to validation unstripped,
+  so it fails before anything reads it. The model also omitted required fields,
+  including every ``trust_boundaries[*].kind``. The repair node sits on the same
+  tier and is equally unconstrained, so the repair loop does not rescue it. The
+  field stays because the mechanism is right, but a tier that turns it off needs
+  the graph to tolerate a fenced response first.
 
 Loading fails closed (OWASP A02 and A10). An unsupported version, an unknown key
 or tier, an out-of-range value, or a ``candidate_count`` other than 1 raises

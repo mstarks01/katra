@@ -72,8 +72,9 @@ A protocol name and a domain-pack term are whole names, and
 conjunctions, prepositions, pronouns and auxiliaries. It was written from that
 rule and not from the values it went on to flag, and it is frozen there. That
 matters, because a list grown after seeing which values fail fits the list to
-the sample and makes the rate it reports mean nothing (#465). So the list is ordinary rather than complete — a word it omits reads
-as content, which costs a mark and never a rejection.
+the sample and makes the rate it reports mean nothing (#465). So the list is
+ordinary rather than complete — a word it omits reads as content, which costs
+a mark and never a rejection.
 
 The measurement
 ===============

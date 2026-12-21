@@ -107,8 +107,9 @@ _REPAIR_WIDTH_SLACK = 2
 #:
 #: No cost model of `difflib` holds, so this caps the input. A model that
 #: prices a comparison from its operands can be wrong by 200x: 156,976 matching
-#: pairs ran in 0.015 s and 332,002 ran in 6.5 s. `SequenceMatcher` recurses on the blocks
-#: it finds, and nothing computable from the inputs sees how many that will be.
+#: pairs ran in 0.015 s and 332,002 ran in 6.5 s. `SequenceMatcher` recurses on
+#: the blocks it finds, and nothing computable from the inputs sees how many
+#: that will be.
 #:
 #: So this does not predict the cost. It caps the input, and the worst case is
 #: measured rather than modelled. Against the shape that beats everything else
@@ -539,9 +540,9 @@ def ambiguous_quote(quote: str, haystack: str) -> bool:
     it of a span's fragment, so a repeated line is refused the same way
     wherever it sits.
 
-    ``haystack`` is the folded text — :attr:`~katra.assertions.SpanSource.indexed`'s or a
-    checked source's — because that is what
-    :func:`placements` counts in.
+    ``haystack`` is the folded text —
+    :attr:`~katra.assertions.SpanSource.indexed`'s or a checked source's
+    — because that is what :func:`placements` counts in.
     """
     return placements(quote, haystack) > 1
 
@@ -740,11 +741,11 @@ def repair_prepared(
     returning it are worse: refusing the answer throws away a correct match --
     measured, the median case finds its span at window 1,500 and is cut off at
     window 26,445 -- and scanning to the end is what the bound exists to stop.
-    Returning nothing is right only when nothing reached the threshold. It does not discard that answer: the
-    budget exists to bound the time, and throwing away a match already above
-    :data:`REPAIR_THRESHOLD` uses the time and gains nothing. A truncated scan
-    can return a match that is merely good rather than the best one, which is
-    the limit of the bound.
+    Returning nothing is right only when nothing reached the threshold. It
+    does not discard that answer: the budget exists to bound the time, and
+    throwing away a match already above :data:`REPAIR_THRESHOLD` uses the time
+    and gains nothing. A truncated scan can return a match that is merely good
+    rather than the best one, which is the limit of the bound.
 
     Finding nothing still answers ``None``, which is what the threshold already
     answers when no window is close enough, and the caller already handles it:

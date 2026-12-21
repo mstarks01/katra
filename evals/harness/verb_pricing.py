@@ -98,7 +98,8 @@ class VerbPrice:
 
 
 def parse_groups(spellings: Sequence[str]) -> Groups:
-    """``"forge=inject=plant"`` to a group; every member must be a verb the vocabulary carries."""
+    """``"forge=inject=plant"`` to a group; every member must be a verb the vocabulary
+    carries."""
     groups = []
     for spelling in spellings:
         members = frozenset(part.strip() for part in spelling.split("="))
@@ -272,7 +273,8 @@ def price(
 
 
 def render(shipped: VerbPrice, candidates: Sequence[VerbPrice]) -> None:
-    """The shipped rule's row, then one row per candidate, then every new merge named."""
+    """The shipped rule's row, then one row per candidate, then every new merge
+    named."""
     scored = shipped.matched is not None
     head = f"{'equivalence':44} {'splits':>7} {'merges':>7} {'ref':>5}"
     if scored:

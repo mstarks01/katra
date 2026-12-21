@@ -179,11 +179,11 @@ class EarlyRule:
     ``floor`` is the score a question needs, and ``limit`` how many places
     of the kind one pause holds for each selected framework, or ``None`` for
     no limit. A group of field questions takes one place and a capability
-    question one (:func:`limit_place`, ADR 0081). A place counts toward the limit of every
-    framework its questions serve, so a second framework takes no place from
-    the first. The two kinds' scores are not on one scale: a field
-    question's is a ranking value read off the prior, and a capability
-    question's is units it could settle.
+    question one (:func:`limit_place`, ADR 0081). A place counts toward the
+    limit of every framework its questions serve, so a second framework
+    takes no place from the first. The two kinds' scores are not on one
+    scale: a field question's is a ranking value read off the prior, and a
+    capability question's is units it could settle.
     """
 
     floor: float
@@ -207,7 +207,8 @@ EARLY_RULES: Mapping[EarlyKind, EarlyRule] = {
 }
 
 
-#: Why a waiting job asks nothing more (:attr:`QuestionSet.empty_list_reason`, ADR 0068).
+#: Why a waiting job asks nothing more (:attr:`QuestionSet.empty_list_reason`, ADR
+#: 0068).
 EmptyListReason = Literal["budget-exhausted", "below-floor", "skipped", "nothing-left"]
 
 #: Why a carried fact answer is not taken (:meth:`Carried.reason`, ADR 0116).
@@ -618,18 +619,18 @@ class QuestionSet:
         choices, so its message is safe to show. A link answer to a job with no
         catalog raises :class:`~katra.links.NoCatalogError`. ``save`` admits
         answers a waiting job keeps, or a report's draft (ADR 0070), which must
-        answer or skip something and starts nothing. ``skips`` names questions
-        the submitter skips for now; only a save skips. ``presented`` names
-        the early questions the page showed, which is what the record keeps
-        as shown and what a skip must be of (:meth:`presented`). A report's one follow-up is
-        refused where its answers add no information
-        (:func:`_adds_information`), so it does not go to a run that reads
-        nothing new.
+        answer or skip something and starts nothing. ``skips`` names questions the
+        submitter skips for now; only a save skips. ``presented`` names the early
+        questions the page showed, which is what the record keeps as shown and what
+        a skip must be of (:meth:`presented`). A report's one follow-up is refused
+        where its answers add no information (:func:`_adds_information`), so it
+        does not go to a run that reads nothing new.
 
         **Each share writes one answer for each element it covers** (ADR
         0114), and that answer is admitted as any other. A share that takes an
-        element back removes the answer it wrote (:func:`~katra.answer_shares.merged_shares`),
-        and that take-back is checked as an ``unknown`` answer
+        element back removes the answer it wrote
+        (:func:`~katra.answer_shares.merged_shares`), and that take-back is
+        checked as an ``unknown`` answer
         (:func:`~katra.fact_writes.check_take_back`).
         """
         if self.resumed_by is not None:
@@ -739,7 +740,8 @@ class QuestionSet:
         corrections: Sequence[FactAnswer],
         facts: Sequence[FactAnswer],
     ) -> list[FactAnswer]:
-        """Every correction a final report carries once ``facts`` land, or a ``ValueError``.
+        """Every correction a final report carries once ``facts`` land, or a
+        ``ValueError``.
 
         A final report takes corrections, never answers (ADR 0054): a change
         to a fact its run's answers covered, "I don't know" included. No model
@@ -822,24 +824,24 @@ def question_set(
 ) -> QuestionSet:
     """The questions a job asks: a waiting job's list, or its report's list.
 
-    ``frameworks`` maps each selected framework to its options, and ranks the
-    early list; ``analyses`` ranks the report's list. So a waiting job passes
-    no analyses, and a finished one's frameworks go unread. ``answered`` holds
-    the saved answers, whose questions are not asked again. ``asks`` is
-    whether the analysis asks a person. The pause and the report of an
-    analysis that asks nobody ask nothing. ``final`` marks a report the follow-up wrote, and ``shown``
-    is every early question the pause presented. ``skipped`` is every early
-    question and link question the pause's submitter skipped for now; a
-    report's list reads both to say what became of each question before the
-    analysis (:func:`~katra.fact_answers.fact_status`). A waiting
-    job's ``model`` and ``catalog`` are its checkpoint's, and the saved answers
-    are written in here, as the resumed run writes them. ``resumed_by`` is the
-    job this one's answers started and that locks it, which a store reads
-    (:meth:`~katra.jobs.JobStore.resumed_by`); such a job asks
-    nothing. ``readings`` maps the label of each Source from a confirmed
-    reading to its typed DFD. Where the job has no catalog, a zone question about an
-    element that a reading places says that the deployment does not compare
-    Sources (:func:`~katra.early_questions.uncompared`).
+    ``frameworks`` maps each selected framework to its options, and ranks the early
+    list; ``analyses`` ranks the report's list. So a waiting job passes no analyses,
+    and a finished one's frameworks go unread. ``answered`` holds the saved answers,
+    whose questions are not asked again. ``asks`` is whether the analysis asks a
+    person. The pause and the report of an analysis that asks nobody ask nothing.
+    ``final`` marks a report the follow-up wrote, and ``shown`` is every early
+    question the pause presented. ``skipped`` is every early question and link
+    question the pause's submitter skipped for now; a report's list reads both to
+    say what became of each question before the analysis
+    (:func:`~katra.fact_answers.fact_status`). A waiting job's ``model`` and
+    ``catalog`` are its checkpoint's, and the saved answers are written in here, as
+    the resumed run writes them. ``resumed_by`` is the job this one's answers
+    started and that locks it, which a store reads
+    (:meth:`~katra.jobs.JobStore.resumed_by`); such a job asks nothing. ``readings``
+    maps the label of each Source from a confirmed reading to its typed DFD. Where
+    the job has no catalog, a zone question about an element that a reading places
+    says that the deployment does not compare Sources
+    (:func:`~katra.early_questions.uncompared`).
     """
     if resumed_by is not None:
         return QuestionSet(
@@ -1240,7 +1242,8 @@ def recommended(
     tuple[tuple[EarlyQuestion, Reason], ...],
     tuple[EarlyQuestion, ...],
 ]:
-    """The list as the page shows it, the questions that wait on a parent, and the questions the limits hold back.
+    """The list as the page shows it, the questions that wait on a parent, and the
+    questions the limits hold back.
 
     **The one reader of the list's order** (ADR 0078). A question a save
     answered in full is not asked again. One it answered in part is listed
@@ -1948,7 +1951,8 @@ class AnswerState:
     def answer(
         self, answers: Answers, *, limits: SourceLimits | None
     ) -> SavedAnswers | SavedDraft | ResumedJob:
-        """The answers a waiting job keeps, a report's draft, or the Resumed Job the answers start.
+        """The answers a waiting job keeps, a report's draft, or the Resumed Job the
+        answers start.
 
         **A report's follow-up saves in batches** (ADR 0070). A save to a
         report keeps a draft and runs nothing; the run composes every saved
@@ -2072,7 +2076,8 @@ class AnswerState:
     def correct(
         self, facts: Sequence[FactAnswer], *, revision: int | None
     ) -> list[FactAnswer]:
-        """Every correction a final report carries once ``facts`` land, or a ``ValueError``.
+        """Every correction a final report carries once ``facts`` land, or a
+        ``ValueError``.
 
         A correction names the revision it read, as a save does (ADR 0090).
         """

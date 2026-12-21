@@ -1,4 +1,5 @@
-"""An attribute answer is the effective fact for every reader, whatever the catalog held.
+"""An attribute answer is the effective fact for every reader, whatever the catalog
+held.
 
 The catalog must not write over an answer that the model takes in
 ``prepare`` (#1289, Q1). A test of one function at a time cannot see that

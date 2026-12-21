@@ -308,7 +308,8 @@ def test_an_unheld_claim_past_the_end_fails(tmp_path):
 
 
 def _signed_case(tmp_path, first_signer):
-    """A copy of case 08 with every row signed but the first, which carries ``first_signer``."""
+    """A copy of case 08 with every row signed but the first, which carries
+    ``first_signer``."""
     case_dir = tmp_path / "08-sso-identity-broker"
     shutil.copytree(verify_corpus.CORPUS_DIR / case_dir.name, case_dir)
     path = facts_path(case_dir)

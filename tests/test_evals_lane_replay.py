@@ -609,7 +609,8 @@ def test_the_closing_table_answers_for_every_package():
 
 
 def test_fresh_leads_on_todays_run_are_the_leads_it_captured(recorded, case):  # noqa: F811
-    """One reader: rebuilt with today's code, every lane's inputs are the captured ones."""
+    """One reader: rebuilt with today's code, every lane's inputs are the captured
+    ones."""
     out, _ = recorded
     material = load_material(finished(out, case.id), case.id)
 

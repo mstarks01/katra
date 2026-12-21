@@ -32,8 +32,8 @@ how the list moves.
 
 **The order without the effects is the shipped code with one reader stubbed.**
 ``answer_state.capability_effects`` answers with no effect, so
-:func:`~katra.answer_state.recommended` breaks a tie by the
-question's place in the early list. Everything else, the limits, the floors, the turns and the
+:func:`~katra.answer_state.recommended` breaks a tie by the question's place
+in the early list. Everything else, the limits, the floors, the turns and the
 parts that wait on a parent, is the shipped code.
 """
 
@@ -473,7 +473,8 @@ SUMMED = (
 
 
 def summary(found: Sequence[Mapping[str, Any]]) -> dict[str, dict[str, dict[str, int]]]:
-    """Sums over reports, by framework and selection, then policy, answerer and budget."""
+    """Sums over reports, by framework and selection, then policy, answerer and
+    budget."""
     sums: dict[str, dict[str, Counter[str]]] = {}
     for one in found:
         group = sums.setdefault(f"{one['framework']} / {one['selected']}", {})

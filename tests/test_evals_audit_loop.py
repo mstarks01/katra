@@ -182,7 +182,8 @@ class TestARerunSaysWhy:
         ids=["stale", "superseded", "same-audit"],
     )
     def test_no_reason_is_owed(self, state, superseded, audit_id):
-        """A stale or corrected row answers nothing, and an audit's own series is not a rerun."""
+        """A stale or corrected row answers nothing, and an audit's own series is not a
+        rerun."""
         earlier = _one(experiment_id="B-E1", audit_id=audit_id)
 
         audit.admit(

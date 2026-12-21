@@ -21,11 +21,11 @@ changes applied, so one save sets a tier and its key. An entry marked
 ``excluded`` never shows.
 
 A row that the page changes carries the closed set of its setting where the
-loader holds one, so the page offers a choice, and the example of a free-text setting from
-:data:`~webapp.settings_page.EXAMPLES`. The data carries the settings
-revision, which a save sends back (:mod:`webapp.settings_save`), and the
-lost secrets that the reset clears where no loaded key matches the stored key
-ID.
+loader holds one, so the page offers a choice, and the example of a free-text
+setting from :data:`~webapp.settings_page.EXAMPLES`. The data carries the
+settings revision, which a save sends back (:mod:`webapp.settings_save`), and
+the lost secrets that the reset clears where no loaded key matches the stored
+key ID.
 
 The data also holds one row for each LLM node (``nodes``): the keys of the
 rows of its tier and of its override, and the node whose setting a re-ask
@@ -252,25 +252,23 @@ def settings_view(
     engine: CellShape,
     warned: frozenset[str],
 ) -> dict[str, Any]:
-    """The page's data: the rows, each with its section and its part, the
-    sections and the parts of the page in their order, the label and the
-    vendor row of each tier (``tiers``), the lines of each grid of the tiers
-    by part (``grids``), the key of "Require a certified configuration"
-    (``certified_row``), the keys of the shown store rows and network
-    rows (``environment_shown``), the stored rows that this version does not read, the
-    state of the engine (``engine``), the reset of the lost secrets (``reset``), the modes of
-    each vendor, the keys of the rows that choose a tier's vendor
-    (``vendor_rows``), the vendors that the lane overrides select
-    (``lane_vendors``), the row of each LLM node (``nodes``), the node that
-    reads images (``image_node``), the key of the review independence row
-    (``review_independence_row``), the display name (``vendor_names``), the
-    label, the note and the command of the ``iam`` row of a vendor
-    (``iam``), the model suggestions of each vendor, the credential
-    modes of each vendor that have an access test (``access_tests``) and the
-    words of a test that is not available (``access_unavailable``). A choice of a
-    vendor carries the display name of each option (``labels``). The page's script picks
-    the suggestions of a tier from the vendor that the unsaved changes choose
-    for it.
+    """The page's data: the rows, each with its section and its part, the sections and
+    the parts of the page in their order, the label and the vendor row of each tier
+    (``tiers``), the lines of each grid of the tiers by part (``grids``), the key of
+    "Require a certified configuration" (``certified_row``), the keys of the shown store
+    rows and network rows (``environment_shown``), the stored rows that this version
+    does not read, the state of the engine (``engine``), the reset of the lost secrets
+    (``reset``), the modes of each vendor, the keys of the rows that choose a tier's
+    vendor (``vendor_rows``), the vendors that the lane overrides select
+    (``lane_vendors``), the row of each LLM node (``nodes``), the node that reads images
+    (``image_node``), the key of the review independence row
+    (``review_independence_row``), the display name (``vendor_names``), the label, the
+    note and the command of the ``iam`` row of a vendor (``iam``), the model suggestions
+    of each vendor, the credential modes of each vendor that have an access test
+    (``access_tests``) and the words of a test that is not available
+    (``access_unavailable``). A choice of a vendor carries the display name of each
+    option (``labels``). The page's script picks the suggestions of a tier from the
+    vendor that the unsaved changes choose for it.
 
     ``stored`` is the settings rows of one revision, and ``keys`` the keys
     that this instance loaded. Each row of ``warned`` has the note of

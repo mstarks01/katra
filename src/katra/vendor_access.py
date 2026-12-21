@@ -391,10 +391,11 @@ async def _google_sign(kwargs: _Kwargs, requests: Sequence[httpx.Request]) -> No
 def _aws_sign_all(requests: Sequence[httpx.Request], region: str) -> None:
     """Put the SigV4 headers of each GET of ``requests`` in ``region`` on it,
     signed with the credentials of the standard AWS chain: an attached role,
-    ``AWS_PROFILE`` or SSO. It blocks, so the caller runs it in a thread. A region that the
-    endpoint data of botocore does not name for Bedrock in a partition whose
-    hosts end in :data:`_AWS_SUFFIX` is ``not_found``, and no request leaves.
-    Each failure raises :class:`_NoRequest` with its result."""
+    ``AWS_PROFILE`` or SSO. It blocks, so the caller runs it in a thread. A
+    region that the endpoint data of botocore does not name for Bedrock in a
+    partition whose hosts end in :data:`_AWS_SUFFIX` is ``not_found``, and no
+    request leaves. Each failure raises :class:`_NoRequest` with its
+    result."""
     try:
         import botocore.session
         from botocore import exceptions
@@ -620,9 +621,9 @@ async def check_access(
     """Send the access call of ``vendor`` and a request for each of
     ``models`` that the vendor has a model check for, through ``client``,
     with the credentials of ``env`` in the saved credential ``mode``, or
-    ``None`` where the saved settings declare no mode for the vendor. The result of the access request comes first, then
-    the first model, in the order of ``models``, that has a result other than
-    ``works``."""
+    ``None`` where the saved settings declare no mode for the vendor. The
+    result of the access request comes first, then the first model, in the
+    order of ``models``, that has a result other than ``works``."""
     if mode is None:
         return AccessOutcome("not_saved", None)
     call = ACCESS_CALLS[vendor].get(mode)

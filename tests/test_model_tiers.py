@@ -620,8 +620,9 @@ class TestPinValidation:
                 validate_model_string(value, vendor, source="t")
 
     def test_an_older_generation_in_the_pinned_form_is_accepted(self):
-        # Well-formed and of an older generation. The rule reads the identifier's shape, never its version, so
-        # which model is worth running stays the deployment's call.
+        # Well-formed and of an older generation. The rule reads the identifier's shape,
+        # never its version, so which model is worth running stays the deployment's
+        # call.
         assert (
             validate_model_string("claude-haiku-4-5", "anthropic", source="t")
             == "claude-haiku-4-5"

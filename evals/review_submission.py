@@ -367,7 +367,8 @@ def upload_url(slug: str) -> str:
 
 
 def contribution_route(envelope: envelopes.Envelope, slug: str) -> ContributionRoute:
-    """The editor link when it fits GitHub's limit, and the upload page when it does not.
+    """The editor link when it fits GitHub's limit, and the upload page when it does
+    not.
 
     One reader for the choice. The offline page makes the same choice in its
     own script from the same limit, and ``tests/test_offline_sitting.py``

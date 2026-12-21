@@ -969,7 +969,8 @@ class TestAssembleAndVerify:
 
     @pytest.mark.parametrize("kind", sorted(FINISHED_KINDS["end-to-end"]))
     def test_a_finished_case_with_a_lost_file_is_refused(self, tmp_path, priced, kind):
-        """A non-empty reports folder is not enough: each finished case needs each file."""
+        """A non-empty reports folder is not enough: each finished case needs each
+        file."""
         source = write_sweep(tmp_path, sweep_document())
         case_file(source, CASE, kind).unlink()
         with pytest.raises(BaselineError, match=f"holds no {kind} file"):

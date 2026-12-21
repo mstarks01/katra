@@ -704,16 +704,17 @@ class ImageFacts(_Shape):
     sent_size: Size
 
 
-#: Why a reading wrote no row: a model that reads no image (``model``),
-#: image reading that is off or a decoder that cannot run (``off``), a decode
-#: of the owner that runs (``busy``), a bad image at upload (``image``), a
+#: Why a reading wrote no row: a model that reads no image (``model``), image
+#: reading that is off or a decoder that cannot run (``off``), a decode of
+#: the owner that runs (``busy``), a bad image at upload (``image``), a
 #: decode of the stored PNG that failed at read time, such as a timeout, a
-#: crash or the memory limit (``decode``), a file that is gone (``file``), a spent token window (``window``), a failed call or an
-#: empty answer of the model service (``vendor``), a refusal of the model
-#: (``refused``), a reading past the output limit (``truncated``), an image
-#: with no DFD (``no_dfd``), an answer that breaks the schema or a rule of a
-#: reading (``schema``), a store that did not keep the row (``store``), and
-#: a fault of the service (``fault``).
+#: crash or the memory limit (``decode``), a file that is gone (``file``), a
+#: spent token window (``window``), a failed call or an empty answer of the
+#: model service (``vendor``), a refusal of the model (``refused``), a
+#: reading past the output limit (``truncated``), an image with no DFD
+#: (``no_dfd``), an answer that breaks the schema or a rule of a reading
+#: (``schema``), a store that did not keep the row (``store``), and a fault
+#: of the service (``fault``).
 ReadingRefusalCause = Literal[
     "model",
     "off",

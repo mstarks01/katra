@@ -1082,8 +1082,9 @@ def test_a_closed_set_states_its_literal():
 
     A set that code reads by membership or by a key is a vocabulary, and the
     ``Literal`` lets the type checker refuse a member it does not hold. The
-    annotation is the claim :func:`test_a_constant_enumerates_the_type_it_is_annotated_with`
-    holds to the members.
+    annotation is the claim
+    :func:`test_a_constant_enumerates_the_type_it_is_annotated_with` holds
+    to the members.
     """
     bare = sorted(READ_AS_SETS - ANNOTATED - set(OPEN))
 
@@ -1257,7 +1258,8 @@ _REVIEW_FIELDS = frozenset({"reviewed_by", "REVIEWED_BY"})
 
 
 def _defines_a_review_field(tree: ast.Module) -> bool:
-    """Whether ``tree`` declares a field or a constant named in :data:`_REVIEW_FIELDS`."""
+    """Whether ``tree`` declares a field or a constant named in
+    :data:`_REVIEW_FIELDS`."""
     return any(
         (isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name))
         and node.target.id in _REVIEW_FIELDS

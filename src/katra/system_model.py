@@ -1,4 +1,5 @@
-"""Canonical System Model: the extraction agent's output, every downstream agent's input.
+"""Canonical System Model: the extraction agent's output, every downstream agent's
+input.
 
 Terminology for this schema lives in GLOSSARY.md.
 
@@ -969,14 +970,14 @@ class _DataFlowFields(BaseModel):
     #: it stays out of :data:`~katra.analysis.CONTROL_ATTRIBUTES` and
     #: an ``unknown`` here is never counted as an unstated control.
     #:
-    #: **This default is honest.** Every other
-    #: attribute is required, so an extraction that omits one fails rather than
-    #: reading as silence. This one carries ``unknown`` because a stored report
-    #: that holds no ``operations`` key has to keep loading, and ``unknown`` is
-    #: exactly what such a model says about operations: nobody stated them. A live extraction is
-    #: still asked for the value by ``prompts/extract.md`` and graded on it by
-    #: the extraction scorer, so omitting it loses an attribute against the
-    #: blessed model rather than passing unnoticed.
+    #: **This default is honest.** Every other attribute is required, so an
+    #: extraction that omits one fails rather than reading as silence. This one
+    #: carries ``unknown`` because a stored report that holds no ``operations``
+    #: key has to keep loading, and ``unknown`` is exactly what such a model
+    #: says about operations: nobody stated them. A live extraction is still
+    #: asked for the value by ``prompts/extract.md`` and graded on it by the
+    #: extraction scorer, so omitting it loses an attribute against the blessed
+    #: model rather than passing unnoticed.
     operations: Operations = "unknown"
 
 
@@ -1305,7 +1306,7 @@ class BoundaryCrossing(BaseModel):
     It carries element IDs rather than zone names: the zones are already in
     ``source_zone`` and ``destination_zone``, and what a reader needs is which
     *end* of this flow was placed by the service.
-    """
+    """  # noqa: W505
 
     model_config = ConfigDict(extra="forbid")
 
@@ -1495,7 +1496,8 @@ class SystemModel(BaseModel):
     covering_zone: str | None = None
 
     def elements(self) -> list[Element]:
-        """All elements in a stable order: :data:`ELEMENT_GROUPS`, each in list order."""
+        """All elements in a stable order: :data:`ELEMENT_GROUPS`, each in list
+        order."""
         return [element for group in ELEMENT_GROUPS for element in getattr(self, group)]
 
     def zoned_elements(self) -> list[ZonedElement]:

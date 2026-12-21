@@ -576,7 +576,8 @@ class TestRenderCatalog:
         assert "| cite this exactly |" in rendered
 
     def test_it_states_how_many_facts_there_are(self):
-        """The count is what makes the set readable as closed rather than as a sample."""
+        """The count is what makes the set readable as closed rather than as a
+        sample."""
         catalog = evidence_catalog(valid_model())
 
         assert f"{len(catalog)} facts" in render_catalog(
@@ -1136,8 +1137,8 @@ class TestTheElementRoster:
     as fenced JSON to read it out of.
 
     On a live end-to-end sweep a lane agent produced
-    ``flow:process:a>process:b>label:label``, its own label concatenated twice: well-formed,
-    plausible, absent from the set.
+    ``flow:process:a>process:b>label:label``, its own label concatenated
+    twice: well-formed, plausible, absent from the set.
     """
 
     def test_every_element_appears_exactly_once(self):

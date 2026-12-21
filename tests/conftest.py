@@ -153,8 +153,8 @@ def _web_clients(
     login, so the client gets a seeded account and Session
     (``seed_login``), and its cookie, unless the test takes the
     ``no_login`` mark. The account is an ``administrator``, or a ``member``
-    where the test takes the ``member`` mark. ``tests/test_login.py`` drives the setup and the login
-    through the routes.
+    where the test takes the ``member`` mark. ``tests/test_login.py``
+    drives the setup and the login through the routes.
     """
     from contextlib import ExitStack
 

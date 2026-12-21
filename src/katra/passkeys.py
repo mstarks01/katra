@@ -94,9 +94,9 @@ class Passkeys:
         ``no-way-in`` a passkey that cannot log in now
         (:func:`_passkey_logs_in`) or that is gone at the write. It refuses
         with ``sign-count`` a new count that :func:`_sign_count_refused`
-        refuses against the stored count. A refusal writes nothing. ``ends`` is the digest of the caller's
-        earlier session, which this login ends: each login makes a new
-        session ID.
+        refuses against the stored count. A refusal writes nothing. ``ends``
+        is the digest of the caller's earlier session, which this login ends:
+        each login makes a new session ID.
         """
         t = sql_tables()
         now = datetime.now(UTC)

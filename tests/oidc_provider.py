@@ -1,11 +1,12 @@
 """A local OIDC provider for the tests of the OIDC sources (ADR 0140).
 
-It answers the discovery document, the JWKS, the token endpoint, the
-UserInfo endpoint and the pushed authorization request endpoint over an ``httpx`` mock transport, under
-the transport of :mod:`katra.source_requests`, so each request of the web app
-passes the address check on a private address. :meth:`FakeProvider.authorize`
-plays the person at the provider: it reads the authorization URL that the
-web app gave and returns the callback URL, as a browser would follow it.
+It answers the discovery document, the JWKS, the token endpoint, the UserInfo
+endpoint and the pushed authorization request endpoint over an ``httpx`` mock
+transport, under the transport of :mod:`katra.source_requests`, so each
+request of the web app passes the address check on a private address.
+:meth:`FakeProvider.authorize` plays the person at the provider: it reads the
+authorization URL that the web app gave and returns the callback URL, as a
+browser would follow it.
 """
 
 from __future__ import annotations

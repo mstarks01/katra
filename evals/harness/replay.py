@@ -1,4 +1,5 @@
-"""Archived emissions re-scored under the coordinates that stand, and every loss named (#961).
+"""Archived emissions re-scored under the coordinates that stand, and every loss named
+(#961).
 
 An extraction sweep keeps what ``extract`` emitted and an assertion sweep
 keeps what ``assert`` proposed, so a scorer, a normalizer or a reference that
@@ -410,7 +411,8 @@ def classify_elements(
 
 
 def _node_fate(reference: str, loose: Sequence[str]) -> ElementFate:
-    """A node nothing stood for: the same slug under another type, a type-mate, or nothing.
+    """A node nothing stood for: the same slug under another type, a type-mate, or
+    nothing.
 
     A plural of the same slug under the same type is the alignment's rule 3,
     so one left here sits beside a second candidate and is already listed as
@@ -1190,7 +1192,8 @@ TreatmentBy = Literal["rendered_sources", "named", "sweep"]
 
 @dataclass(frozen=True)
 class Arm:
-    """What one archived sweep was: the reading route, its input, and the models that answered it.
+    """What one archived sweep was: the reading route, its input, and the models that
+    answered it.
 
     ``models`` is what answered the archived route, read off the sweep's own
     execution record, never the tier table. Two sweeps with one tier table
@@ -1293,7 +1296,8 @@ KEEPS: Mapping[SweepMode, Kept] = {
 
 
 def arm_of(artifact: EvalArtifact, named: str | None) -> Arm:
-    """Which prompts, which input and which models an archived sweep ran, off its own record.
+    """Which prompts, which input and which models an archived sweep ran, off its own
+    record.
 
     One route of :data:`ROUTES_OF`, and one prompt per node of it. A sweep
     carrying the nodes of two routes is two arms and is refused, and so is one
@@ -1506,7 +1510,8 @@ def _spread(sweeps: Sequence[SweepReplay]) -> dict[str, Any]:
 
 
 def pooled_assertions(sweeps: Sequence[SweepReplay]) -> dict[str, Any]:
-    """Every assertion fate over a set of sweeps, the endpoint, and the rows omitted most.
+    """Every assertion fate over a set of sweeps, the endpoint, and the rows omitted
+    most.
 
     ``found`` counts every reference row a run answered; ``recovered`` counts
     only the rows ``required`` holds. The two differ by the inferred and

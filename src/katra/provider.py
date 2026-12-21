@@ -24,9 +24,11 @@ the provider side already holds.**
 
 | direction | carries |
 | --- | --- |
-| out | the route, the turn's contents, the system instruction, the output schema as JSON, the per-call decoding params, the deadline |
+| out | the route, the turn's contents, the system instruction, the output schema as
+JSON, the per-call decoding params, the deadline |
 | never out | the credential, the seed, the reasoning effort, the request timeout |
-| back | content parts, the served build, usage, the finish reason, the refusal category, the reported charge, the named upstream |
+| back | content parts, the served build, usage, the finish reason, the refusal
+category, the reported charge, the named upstream |
 | back, as data | what a failure was — see :func:`~katra.retry.classify` |
 
 The credential is the extreme case of that rule and the reason for it: it is
@@ -249,9 +251,10 @@ class GenerationResult:
     """What one provider call answered, as the facts this service reads.
 
     The ten ``tests/test_provider_contract.py`` drives, plus the cache-write
-    count ``tests/test_prompt_cache.py`` drives, minus the attempt count — that one is the retry loop's own, written above this seam
-    on the way back out, because an implementation cannot know how many times
-    its caller asked.
+    count ``tests/test_prompt_cache.py`` drives, minus the attempt count —
+    that one is the retry loop's own, written above this seam on the way back
+    out, because an implementation cannot know how many times its caller
+    asked.
     """
 
     content: types.Content | None
@@ -261,8 +264,8 @@ class GenerationResult:
     reported_charge_usd: float | None
     served_upstream: str | None
     cache_write_tokens: int | None
-    #: ``native``, ``tool`` or ``prompt``, as the executor sent the schema; ``None`` where
-    #: the call sent no schema.
+    #: ``native``, ``tool`` or ``prompt``, as the executor sent the schema; ``None``
+    #: where the call sent no schema.
     schema_path: SchemaPath | None
     #: The refusal category the provider stated beside a filter stop, or
     #: ``None`` where the service read none.

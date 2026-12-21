@@ -4,12 +4,12 @@ A report's follow-up runs again on the owner's answers (ADR 0054). Its reader
 needs to know what those answers did: which findings the run confirmed,
 which it ruled out, which are new and which it no longer raised (#561).
 
-A finding is matched by :func:`~katra.claim_identity.finding_key` and,
-under one key, by :func:`~katra.claim_identity.distinct_mechanisms`: two
-claims are one finding where their keys agree and their grounded controls are
-not disjoint. The comparison reads no prose and makes no model call. Rejected drafts take part on both sides, because a draft the
-earlier report rejected and the follow-up confirmed is a change a reader has to
-see.
+A finding is matched by :func:`~katra.claim_identity.finding_key` and, under
+one key, by :func:`~katra.claim_identity.distinct_mechanisms`: two claims are
+one finding where their keys agree and their grounded controls are not
+disjoint. The comparison reads no prose and makes no model call. Rejected
+drafts take part on both sides, because a draft the earlier report rejected and
+the follow-up confirmed is a change a reader has to see.
 
 The follow-up drafts again, so a finding it writes at another place or with
 another verb reads as one new finding and one that is gone. On the

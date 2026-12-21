@@ -442,8 +442,9 @@ def test_each_entry_refuses_each_character_that_a_report_shows():
     """One pass over every code point. The name rule, the quote rule, the
     display name rule and the character part of the free-text rule refuse each
     character that a report shows as its code point, so a report never shows
-    the code point of a name or a text that a person or a model gave. The free-text rule also refuses
-    each character that a name refuses, and each line terminator."""
+    the code point of a name or a text that a person or a model gave. The
+    free-text rule also refuses each character that a name refuses, and each
+    line terminator."""
     admitted = []
     for char in map(chr, range(sys.maxunicode + 1)):
         text = f"a{char}b"

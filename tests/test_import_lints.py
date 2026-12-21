@@ -118,15 +118,15 @@ def test_no_document_is_reachable_from_the_evidence_seam():
 def test_nothing_outside_the_prompt_seam_reads_a_candidate():
     """Candidates reach the agents and stop there.
 
-    The importers of ``candidates`` are the seam that renders the prompt
-    (``graph``), the target batch calls of a lane (``target_batches``), which choose the
-    candidates that each call reads, the fan-in that regenerates the same candidates for the
-    coverage account (``fan_in``), the accounting itself (``coverage``), the
-    ranking of the questions a paused job asks (``early_questions``), which
-    orders questions and writes no finding, and the rule definitions: the
-    framework registry and each package's rules module, which build a
-    candidate's type and never read one. Neither the critic nor the report can
-    see one, so no code path exists that turns a fired rule into a threat.
+    The importers of ``candidates`` are the seam that renders the prompt (``graph``),
+    the target batch calls of a lane (``target_batches``), which choose the candidates
+    that each call reads, the fan-in that regenerates the same candidates for the
+    coverage account (``fan_in``), the accounting itself (``coverage``), the ranking of
+    the questions a paused job asks (``early_questions``), which orders questions and
+    writes no finding, and the rule definitions: the framework registry and each
+    package's rules module, which build a candidate's type and never read one. Neither
+    the critic nor the report can see one, so no code path exists that turns a fired
+    rule into a threat.
     """
     package = "src/katra"
     assert _importers("from katra.candidates import", NOT_A_JOB) == {

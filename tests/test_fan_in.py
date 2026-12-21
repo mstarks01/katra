@@ -1,4 +1,5 @@
-"""Tests for the fan-in: one framework's lane batches merged into its critic's drafts."""
+"""Tests for the fan-in: one framework's lane batches merged into its critic's
+drafts."""
 
 import json
 import time
@@ -215,7 +216,8 @@ class TestJoinDrafts:
         element="store:orders-db",
         attribute="encryption_at_rest",
     ):
-        """A draft an ``unknown`` ground makes conditional. The critic still reads it."""
+        """A draft an ``unknown`` ground makes conditional. The critic still reads
+        it."""
         return sample_draft(
             threat_id,
             "information-disclosure",
@@ -575,7 +577,8 @@ class TestMissingMitigations:
         assert [m.claim_id for m in joined.marks.missing_mitigations] == ["S-01"]
 
     def test_empty_on_a_threat_conditional_on_an_unknown_is_licensed(self, model):
-        """The one case the prompt allows, recognized by the branch its trigger picks."""
+        """The one case the prompt allows, recognized by the branch its trigger
+        picks."""
         joined = join_drafts(
             self.drafted(
                 mitigations=[],

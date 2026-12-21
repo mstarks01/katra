@@ -1,4 +1,5 @@
-"""Count the end-to-end matches the sibling rule refuses only because the extraction renamed a flow."""
+"""Count the end-to-end matches the sibling rule refuses only because the extraction
+renamed a flow."""
 
 import sys
 from collections import Counter

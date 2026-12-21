@@ -1,8 +1,9 @@
 """The critic rules on its drafts in batches of a fixed count (#2804).
 
 Each test runs the real graph over scripted model replies. The critic node
-makes one call for each batch of :attr:`~katra.frameworks.FrameworkPackage.critic_batch_size`
-drafts, so the output of one call does not grow with the number of drafts.
+makes one call for each batch of
+:attr:`~katra.frameworks.FrameworkPackage.critic_batch_size` drafts, so
+the output of one call does not grow with the number of drafts.
 """
 
 from __future__ import annotations

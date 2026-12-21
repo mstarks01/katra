@@ -204,7 +204,8 @@ class TestTheReportPage:
 
 
 def test_two_mechanisms_under_one_key_are_matched_apart():
-    """Two claims at one place resting on disjoint controls are two findings (ADR 0060)."""
+    """Two claims at one place resting on disjoint controls are two findings (ADR
+    0060)."""
     from katra.claims import Ground
 
     flow = "flow:process:web-app>store:orders-db>store-order"

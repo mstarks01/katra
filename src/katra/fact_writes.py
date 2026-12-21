@@ -431,8 +431,9 @@ def fact_rows(
     writes none where the sources state its own predicate (ADR 0125). A row
     that can hold beside the answer stays, and so does a row of another scope.
     A ``superseded-by-answer`` issue names each row that an assertion answer
-    or a part row removes and that holds a value. An assertion answer at an attribute that an attribute answer
-    settles writes nothing, and an ``unmatched-answer`` issue names its place.
+    or a part row removes and that holds a value. An assertion answer at an
+    attribute that an attribute answer settles writes nothing, and an
+    ``unmatched-answer`` issue names its place.
     """
     replaced: dict[str, Assertion] = {}
     placed: dict[str, Assertion] = {}
@@ -664,14 +665,14 @@ def _part_rows(
 
     A place is an element and a predicate. Each part of a kind that admits the
     element's subject type is asked there, whatever the answer. A part writes
-    a stated row where its answer has a value (:attr:`~katra.assertions.OwnerQuestion.values`),
-    the sources do not state it (:func:`source_states`), no assertion answer
-    in ``assertion_rows`` writes the same place, no attribute answer in
-    ``attributes`` settles the attribute it projects into, and no source row
-    of the paired predicate disagrees with it
-    (:data:`~katra.assertions.CROSS_CONFLICTS`): a stated fact stands, a
-    Control fills only an open fact (ADR 0125), and an answer to the
-    attribute itself is the narrower one.
+    a stated row where its answer has a value
+    (:attr:`~katra.assertions.OwnerQuestion.values`), the sources do not state
+    it (:func:`source_states`), no assertion answer in ``assertion_rows``
+    writes the same place, no attribute answer in ``attributes`` settles the
+    attribute it projects into, and no source row of the paired predicate
+    disagrees with it (:data:`~katra.assertions.CROSS_CONFLICTS`): a stated
+    fact stands, a Control fills only an open fact (ADR 0125), and an answer
+    to the attribute itself is the narrower one.
     """
     answered_places = {
         (row.subject, row.predicate) for row in assertion_rows if not row.scope

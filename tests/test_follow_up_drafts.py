@@ -1,4 +1,5 @@
-"""A report's follow-up saves its answers in batches, then runs once (#1542 F3, ADR 0070).
+"""A report's follow-up saves its answers in batches, then runs once (#1542 F3, ADR
+0070).
 
 A report can ask more questions than one answer request admits. So a
 follow-up saves its answers as a draft in batches, which runs nothing, and its

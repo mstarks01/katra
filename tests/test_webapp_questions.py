@@ -323,7 +323,8 @@ class TestTheSaves:
         assert "event: done" in done
 
     def test_a_save_from_a_page_left_on_an_earlier_revision_is_refused(self, tiers):
-        """A page left open on an earlier revision cannot save over a later one (#1289)."""
+        """A page left open on an earlier revision cannot save over a later one
+        (#1289)."""
         client = client_for(tiers, PausingRunner(catalog=False), catalog=False)
         paused = start(client, questions=True)
         shown = shown_list(client, paused)
@@ -1649,7 +1650,8 @@ def tallies(
     analyses: list[dict] | None = None,
     starts: str = "Your",
 ) -> list[str]:
-    """The running lines starting ``starts`` after answering the questions in ``answer``.
+    """The running lines starting ``starts`` after answering the questions in
+    ``answer``.
 
     Each answer is ``value`` where one is given, and otherwise the first choice
     or a line of text. ``analyses`` stands in for the report's findings.

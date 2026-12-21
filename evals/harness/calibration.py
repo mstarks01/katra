@@ -378,10 +378,9 @@ def measure_agreement(
 
     A refusal (:class:`~evals.harness.identity.IdentityError`) is counted and
     set aside, never scored, so a rule cannot gain agreement by refusing a hard
-    pair. A label that carries no
-    answer — ``unclear``, ``unsupported`` or ``invalid-claim`` — is set aside
-    the same way and counted under its own key, because a rule cannot disagree with an answer
-    nobody gave it.
+    pair. A label that carries no answer — ``unclear``, ``unsupported`` or
+    ``invalid-claim`` — is set aside the same way and counted under its own
+    key, because a rule cannot disagree with an answer nobody gave it.
     """
     if not pairs:
         raise CalibrationError("no labelled pairs to calibrate against")

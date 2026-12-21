@@ -1,8 +1,9 @@
 """ADR 0035's gate, applied to arms built in the test rather than paid for.
 
-A gate applied by hand can leave one criterion unchecked. So the property that matters here is not that a good arm passes: it
-is that **each criterion can fail on its own**, and that an arm which is
-missing the evidence for a criterion is refused rather than passed.
+A gate applied by hand can leave one criterion unchecked. So the
+property that matters here is not that a good arm passes: it is that
+**each criterion can fail on its own**, and that an arm which is missing
+the evidence for a criterion is refused rather than passed.
 """
 
 from __future__ import annotations
@@ -89,7 +90,8 @@ def test_one_case_below_its_floor_vetoes_a_holding_corpus_mean():
 
 
 def _readings(arm, figure, by_case):
-    """Set ``figure`` for each case in ``by_case`` to its five readings, in sweep order."""
+    """Set ``figure`` for each case in ``by_case`` to its five readings, in sweep
+    order."""
     for sweep, artifact in enumerate(arm.artifacts):
         for row in artifact["mode_output"]:
             if row["case"] in by_case:

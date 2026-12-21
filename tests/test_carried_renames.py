@@ -1,4 +1,5 @@
-"""The owner maps a carried answer's element to an element of the new model (ADR 0116)."""
+"""The owner maps a carried answer's element to an element of the new model (ADR
+0116)."""
 
 from __future__ import annotations
 

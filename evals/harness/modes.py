@@ -1,8 +1,9 @@
 """The eval modes over one corpus, and the three the split exists for.
 
 :data:`MODE_ENTRIES` holds every mode. Two artifacts per case give the three
-below, and the point of the split is attribution. An end-to-end-only fixture cannot say whether a recall miss was a
-category-agent failure or an element ``extract`` never produced.
+below, and the point of the split is attribution. An end-to-end-only fixture
+cannot say whether a recall miss was a category-agent failure or an element
+``extract`` never produced.
 
 * extraction — source text against the blessed model. It runs the shipped
   ``extract`` node alone, and puts its emission through the same shipped
@@ -1020,7 +1021,8 @@ class ExtractionScore:
 
     @property
     def same_zone_recall(self) -> float | None:
-        """Of the aligned pairs the blessed model puts together, the share the extraction does too.
+        """Of the aligned pairs the blessed model puts together, the share the
+        extraction does too.
 
         The co-memberships, on their own. Case 01's elements split into a zone
         each leaves every apart pair agreeing and every together pair not, and
@@ -1033,7 +1035,8 @@ class ExtractionScore:
 
     @property
     def different_zone_agreement(self) -> float | None:
-        """Of the aligned pairs the blessed model keeps apart, the share the extraction does too.
+        """Of the aligned pairs the blessed model keeps apart, the share the extraction
+        does too.
 
         The separations, on their own: one zone for everything leaves every
         together pair agreeing and this at zero.
@@ -1045,7 +1048,8 @@ class ExtractionScore:
 
     @property
     def zone_pair_coverage(self) -> float | None:
-        """What share of the blessed model's zoned pairs the partition figures were asked over.
+        """What share of the blessed model's zoned pairs the partition figures were
+        asked over.
 
         A pair with an unaligned element is outside every figure above, so a
         model that dropped half the zoned elements can read a perfect
@@ -1844,7 +1848,8 @@ Stratum = Literal["stated", "absent"]
 
 
 def reachable_controls(model: SystemModel) -> Mapping[tuple[str, str], Stratum]:
-    """Every ``(element, attribute)`` pair a catalog can be asked to reproduce, by stratum.
+    """Every ``(element, attribute)`` pair a catalog can be asked to reproduce, by
+    stratum.
 
     The projection's denominator, derived from the blessed model rather than
     authored: an attribute is reachable when some predicate in
@@ -2461,7 +2466,8 @@ def build_direct_facts_pipeline(
 async def run_direct_facts(
     case: GoldenCase, pipeline: Pipeline, proposal: CatalogProposal
 ) -> AnalysisRun:
-    """The ``direct-facts`` mode: ``analysis`` mode, with ``proposal`` as the catalog."""
+    """The ``direct-facts`` mode: ``analysis`` mode, with ``proposal`` as the
+    catalog."""
     token = SIGNED_PROPOSAL.set(proposal)
     try:
         return await run_analysis(case, pipeline)
@@ -2534,7 +2540,8 @@ def _report_of(
     pipeline: Pipeline,
     extraction: ExtractionResult | None,
 ) -> AnalysisRun:
-    """Complete the graph's :class:`~katra.graph.Analysis` into a report, as production does.
+    """Complete the graph's :class:`~katra.graph.Analysis` into a report, as production
+    does.
 
     The report is built by :meth:`~katra.graph.Analysis.into_report`,
     the same method :class:`~katra.pipeline.AdkPipelineRunner` calls,

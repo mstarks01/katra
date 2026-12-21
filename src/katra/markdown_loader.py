@@ -59,8 +59,8 @@ def split_sections(text: str) -> dict[str, str]:
 
     Headings are everything after ``## ``, with surrounding whitespace removed,
     which is the same reading the package gate's own heading lint applies. Two
-    readings of one heading is a file that passes the gate and fails the load. Duplicate or empty headings raise
-    :class:`MarkdownFormatError`.
+    readings of one heading is a file that passes the gate and fails the load.
+    Duplicate or empty headings raise :class:`MarkdownFormatError`.
     """
     sections: dict[str, str] = {}
     heading: str | None = None

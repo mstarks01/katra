@@ -129,10 +129,10 @@ def admin_banners(
     pending_sources: int,
 ) -> str:
     """The banners of an administration page of the app of the display name
-    ``brand_name``, as markup: one where a session
-    timeout is outside its range, one where no tier names a vendor yet, one
-    where the Deployment does not load (ADR 0152), one where the last chain check found the Audit Record
-    ``audit_break`` changed or missing (ADR 0145), and one while a new
+    ``brand_name``, as markup: one where a session timeout is outside its
+    range, one where no tier names a vendor yet, one where the Deployment
+    does not load (ADR 0152), one where the last chain check found the Audit
+    Record ``audit_break`` changed or missing (ADR 0145), and one while a new
     identity source waits for its test login, with the one action that keeps
     it (a Pending Change, ADR 0144). The Settings page shows the error of the
     state of the engine itself, so it gives ``None``."""

@@ -538,7 +538,8 @@ def catalog_reading(fact: str, facts: CaseFacts) -> tuple[StageReading, str]:
 
 
 def shared_refusal(facts: CaseFacts, key: str) -> StageReading | None:
-    """The ``unavailable`` reading of a shared ``key`` the trace did not read, or ``None``."""
+    """The ``unavailable`` reading of a shared ``key`` the trace did not read, or
+    ``None``."""
     if facts.shared is None:
         return StageReading("unavailable", facts.unshared)
     if key in facts.shared.refused:

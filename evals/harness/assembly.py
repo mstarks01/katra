@@ -38,13 +38,14 @@ from the deferred set, back to the deferred set, and the report lists it in
 again on what it assembles, and checks each returned draft only for being on
 the unit its entry names.
 
-**What it cannot see.** The report is the only record of the critic's
-rulings, so a claim filed against its own verdict is the report's check to
-refuse, and one whose verdict moved with it reads as the critic's ruling. The
-report's check also owns each block's summary, so a summary that miscounts its
-block fails the load and is named as an unreadable report. The report does
-not hold the units a Control row kept from the deferred set, only those it sent back, so a
-kept claim that assembly failed to send back reads as the critic's ruling.
+**What it cannot see.** The report is the only record of the critic's rulings,
+so a claim filed against its own verdict is the report's check to refuse, and
+one whose verdict moved with it reads as the critic's ruling. The report's
+check also owns each block's summary, so a summary that miscounts its block
+fails the load and is named as an unreadable report. The report does not hold
+the units a Control row kept from the deferred set, only those it sent back,
+so a kept claim that assembly failed to send back reads as the critic's
+ruling.
 
 **Severity.** No ruling carries a severity, so each reported claim's severity
 must be its draft's, and the replay compares the two for a package whose

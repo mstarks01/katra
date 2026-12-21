@@ -281,7 +281,8 @@ class TestInteractionsAlignOneToOne:
 
 
 class TestAFlowAliasIsReadBetweenItsEndpoints:
-    """A ruled label for one flow pairs the produced flow that carries it, and no other."""
+    """A ruled label for one flow pairs the produced flow that carries it, and no
+    other."""
 
     def test_a_ruled_label_pairs_the_flow_as_an_alias(self):
         golden = case("04")
@@ -492,7 +493,8 @@ class TestTheAlignmentIsTheOneReader:
 
 
 class TestTheLossInstrumentReadsTheAlignment:
-    """An end-to-end loss on a reference whose element the model renamed under a ruling."""
+    """An end-to-end loss on a reference whose element the model renamed under a
+    ruling."""
 
     CASE = "03-batch-data-pipeline"
 

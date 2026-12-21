@@ -1,4 +1,5 @@
-"""Every ASVS reference record says what the submission can conclude, and a new one must too.
+"""Every ASVS reference record says what the submission can conclude, and a new one must
+too.
 
 The applicability matrix answers whether a requirement is in play. It cannot
 answer the question a submitter actually acts on: *what do I do next*. A run that

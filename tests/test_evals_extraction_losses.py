@@ -1,4 +1,5 @@
-"""What an end-to-end run lost before its lanes ran, driven over synthetic pairs and case 01.
+"""What an end-to-end run lost before its lanes ran, driven over synthetic pairs and
+case 01.
 
 The instrument joins two artifacts that were never joined: the analysis-mode
 run's matched set and the end-to-end run's, on one corpus. The tests here
@@ -46,7 +47,8 @@ def case():
 def write_report_model(
     artifact: Path, case_id: str, model: SystemModel, matched: tuple[int, ...] = ()
 ) -> None:
-    """The two blocks a reader takes off a report: its model, and one claim per matched index."""
+    """The two blocks a reader takes off a report: its model, and one claim per matched
+    index."""
     directory = reports_dir(artifact)
     directory.mkdir(exist_ok=True)
     claims = [
@@ -95,7 +97,8 @@ def without_flow(model: SystemModel, flow_id: str) -> SystemModel:
 
 
 def with_invented_control(model: SystemModel) -> tuple[SystemModel, str, str]:
-    """The corpus's most repeated extraction failure: a control stated where the blessed model says unknown."""
+    """The corpus's most repeated extraction failure: a control stated where the blessed
+    model says unknown."""
     raw = model.model_dump(mode="json")
     for flow in raw["data_flows"]:
         if read_control(flow["encryption_in_transit"]).state == "unknown":
@@ -268,7 +271,8 @@ class TestWhatTheModelLacked:
         sampling,  # noqa: F811
         case,
     ):
-        """The sharper finding: the lanes lost it on a model with nothing missing there."""
+        """The sharper finding: the lanes lost it on a model with nothing missing
+        there."""
         n = len(case.stride_claims())
         end, analysis = pair(
             tmp_path,

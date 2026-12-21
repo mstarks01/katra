@@ -444,12 +444,12 @@ def cast(
 ) -> Vote:
     """Build one validated vote, stamping its fingerprint and the time.
 
-    The version comes from :data:`~evals.harness.fingerprint.VERSION_FOR` keyed by the claim's own
-    framework, never from a default. A default is a single rule for a table with
-    one row per package: it keyed an ASVS claim under STRIDE's rule, which reads
-    an action verb an ASVS claim does not carry, so every ASVS vote raised
-    instead of recording. ``version`` stays overridable for a caller re-keying a
-    row deliberately.
+    The version comes from :data:`~evals.harness.fingerprint.VERSION_FOR` keyed
+    by the claim's own framework, never from a default. A default is a single
+    rule for a table with one row per package: it keyed an ASVS claim under
+    STRIDE's rule, which reads an action verb an ASVS claim does not carry, so
+    every ASVS vote raised instead of recording. ``version`` stays overridable
+    for a caller re-keying a row deliberately.
 
     ``components`` is stamped with ``case`` as its scope, so the fields the key
     is made of and the case the row is filed under cannot disagree. A caller
@@ -708,7 +708,8 @@ def append(vote: Vote, path: Path | str) -> Vote:
 
 
 def write_all(votes: Sequence[Vote], path: Path | str) -> None:
-    """Write a whole ledger atomically per file. For a re-key and for tests, never for a vote.
+    """Write a whole ledger atomically per file. For a re-key and for tests, never for a
+    vote.
 
     A re-key under a new fingerprint version rewrites every row from its
     stored components. That is the one legitimate whole-ledger write. Every
@@ -751,11 +752,11 @@ def rekey(votes: Iterable[Vote]) -> list[Vote]:
     A vote whose components cannot satisfy its framework's version raises, so a
     partial re-key is impossible.
 
-    Each row is keyed under :data:`~evals.harness.fingerprint.VERSION_FOR` for **its own** framework rather
-    than under one version for the file. One version for the file cannot be
-    right once the table holds two: a ledger carrying a STRIDE row and an ASVS
-    row has no single value that re-keys it, because either choice raises on the other
-    package's rows. So a rule improves by editing its package's entry in the
+    Each row is keyed under :data:`~evals.harness.fingerprint.VERSION_FOR` for **its
+    own** framework rather than under one version for the file. One version for the
+    file cannot be right once the table holds two: a ledger carrying a STRIDE row and
+    an ASVS row has no single value that re-keys it, because either choice raises on
+    the other package's rows. So a rule improves by editing its package's entry in the
     table, and this recomputes what that moved.
     """
     moved = []
