@@ -50,7 +50,7 @@ from katra.system_model import (
 )
 from katra.vendors import VENDORS
 from tests import test_webapp_questions as web
-from tests.factories import DESCRIPTION_TEXT
+from tests.factories import DESCRIPTION_TEXT, HANG_SECONDS
 from tests.test_webapp import CARRIED
 from webapp.page import WORKSPACE_STYLE
 from webapp.progress import STEP_WORDS
@@ -58,6 +58,8 @@ from webapp.progress import STEP_WORDS
 tiers = web.tiers
 
 REQUIRED = os.environ.get("REQUIRE_BROWSER") == "1"
+#: :data:`~tests.factories.HANG_SECONDS` in milliseconds, for a Playwright wait.
+HANG_MS = int(HANG_SECONDS * 1000)
 
 
 def _unavailable(reason: str) -> None:
@@ -1404,7 +1406,7 @@ def test_the_stop_buttons_stop_a_running_analysis(browser, hanging):
     page.click("#stop-run")
     confirmation(page).get_by_role("button", name="Stop the analysis").click()
     page.wait_for_selector("#analysis-state:text-is('Stopped')")
-    stopped = page.locator("#reports-panel .problem").inner_text(timeout=3_000)
+    stopped = page.locator("#reports-panel .problem").inner_text(timeout=HANG_MS)
     assert stopped.startswith("You stopped the analysis.")
     context.close()
     assert errors == [], f"the page raised: {errors}"
@@ -4325,7 +4327,7 @@ def test_reopening_an_analysis_whose_report_is_withheld_stays_on_it(page, monkey
 
     page.goto(analysis_url)
 
-    page.wait_for_selector("#reports-panel", state="visible", timeout=5000)
+    page.wait_for_selector("#reports-panel", state="visible", timeout=HANG_MS)
     assert "/report/" not in page.url
     assert "withheld" in page.inner_text("#workspace-message")
     assert page.locator("#report-list a").count() == 0
@@ -9581,7 +9583,7 @@ def test_a_record_keeps_its_stage_when_the_draft_saves_of_two_presses_fail(
             draft.abort()
     with page.expect_response("**/api/rail"):
         finishes[0].continue_()
-    page.wait_for_selector("#done", state="visible", timeout=3000)
+    page.wait_for_selector("#done", state="visible", timeout=HANG_MS)
     assert page.evaluate("current") == case
 
 
@@ -9607,7 +9609,7 @@ def test_a_press_whose_draft_save_fails_stays_on_the_case_and_says_so(
     _open_case(page, case)
     page.route("**/api/draft", fail)
     _press_case(page, other)
-    page.wait_for_selector(_NOT_SAVED, timeout=3000)
+    page.wait_for_selector(_NOT_SAVED, timeout=HANG_MS)
     assert "Try again." in page.inner_text("#saveStatus")
     assert page.evaluate("current") == case
     assert page.is_visible("#two")
@@ -9622,7 +9624,7 @@ def test_a_queued_draft_save_that_fails_says_so_until_a_save_lands(sitting_page,
     _open_case(page, case)
     page.route("**/api/draft", fail)
     page.fill("#notes", "a note")
-    page.wait_for_selector(_NOT_SAVED, timeout=3000)
+    page.wait_for_selector(_NOT_SAVED, timeout=HANG_MS)
     page.unroute("**/api/draft")
     with page.expect_response("**/api/draft") as saved:
         page.evaluate("saveDraft()")
@@ -9638,8 +9640,8 @@ def test_the_guide_opens_and_says_that_the_draft_did_not_save(sitting_page, fail
     _open_case(page, case)
     page.route("**/api/draft", fail)
     page.click("#helpToggle")
-    page.wait_for_selector(_NOT_SAVED, timeout=3000)
-    page.wait_for_selector("#guide", state="visible", timeout=3000)
+    page.wait_for_selector(_NOT_SAVED, timeout=HANG_MS)
+    page.wait_for_selector("#guide", state="visible", timeout=HANG_MS)
     assert page.evaluate("current") == case
 
 
@@ -9860,7 +9862,7 @@ def test_the_controls_take_no_input_while_a_submission_starts(zoned_page):
     assert page.is_hidden("#controls-dialog")
     held[0].fulfill(**_REFUSED)
     page.wait_for_selector("#problem:has-text('The service is busy')")
-    page.click("#controls-choose", timeout=3000)
+    page.click("#controls-choose", timeout=HANG_MS)
     page.wait_for_selector("#controls-dialog[open]")
 
 
@@ -9892,7 +9894,7 @@ def test_the_controls_take_no_input_while_a_pause_ends(zoned_page, path, press):
     page.wait_for_selector("#answer-problem:has-text('The service is busy')")
     page.unroute(path)
     assert "control_scopes" in save_offer(
-        page, lambda: page.click(f"#offer-{first}", timeout=3000)
+        page, lambda: page.click(f"#offer-{first}", timeout=HANG_MS)
     )
 
 
@@ -9931,7 +9933,7 @@ def test_a_settings_save_whose_answer_is_not_json_says_to_reload(browser, tmp_pa
         )
         page.locator(f"{timeout} input").fill("4")
         save_settings(page)
-        page.wait_for_selector("#save-errors", state="visible", timeout=3000)
+        page.wait_for_selector("#save-errors", state="visible", timeout=HANG_MS)
         said = page.locator("#save-errors").inner_text()
         page.close()
     assert errors == [], f"the settings page raised: {errors}"
@@ -9956,7 +9958,7 @@ def test_the_review_pages_say_that_a_read_failed(browser, tmp_path):
             page.on("pageerror", lambda error, errors=errors: errors.append(str(error)))
             page.route("**/api/*", lambda route: route.fulfill(**ERROR_PAGE))
             page.goto(url + path)
-            page.wait_for_selector(f"{line}:has-text('did not load')", timeout=3000)
+            page.wait_for_selector(f"{line}:has-text('did not load')", timeout=HANG_MS)
             page.close()
             assert errors == [], f"{path} raised: {errors}"
 
@@ -10086,11 +10088,13 @@ def test_a_session_end_keeps_the_typed_form_for_the_same_account(
     page.goto("/")
     page.wait_for_selector("#go:enabled")
     if kept:
-        page.wait_for_selector("#chosen-files li:has-text('network.mmd')", timeout=3000)
+        page.wait_for_selector(
+            "#chosen-files li:has-text('network.mmd')", timeout=HANG_MS
+        )
         page.wait_for_function(
             "run => document.getElementById('answers-from').value === run",
             arg=earlier,
-            timeout=3000,
+            timeout=HANG_MS,
         )
     restored = typed_form(page)
     note = page.text_content("#problem") or ""
@@ -15351,7 +15355,7 @@ def test_a_failed_save_at_the_close_of_the_review_says_so(image_form):
     _refuse_requests(page, "PUT", "**/workspace/readings/*")
     _rename(page, "Browser", "Shopper")
     _open_review(page, "b.png")
-    page.wait_for_selector("#diagram-review-problem:not([hidden])", timeout=5_000)
+    page.wait_for_selector("#diagram-review-problem:not([hidden])", timeout=HANG_MS)
     problem = page.inner_text("#diagram-review-problem")
 
     assert errors == []
@@ -15457,7 +15461,7 @@ def test_a_remove_during_the_open_still_shows_the_failed_save(image_form):
     page.click("#review-rows li:has-text('b.png') >> button:text-is('Check')")
     page.click("#review-rows li:has-text('b.png') >> button:text-is('Remove')")
     page.evaluate("window.releaseFirst()")
-    page.wait_for_selector("#diagram-review-problem:visible", timeout=5_000)
+    page.wait_for_selector("#diagram-review-problem:visible", timeout=HANG_MS)
     problem = page.inner_text("#diagram-review-problem")
 
     assert errors == []
@@ -15561,7 +15565,9 @@ def test_a_confirm_that_answers_after_its_row_opens_again_keeps_that_review(
     page.evaluate("window.releaseFirst()")
     page.wait_for_selector("#review-rows li:has-text('a.png · Confirmed')")
     page.wait_for_function("() => window.answered === 1")
-    page.wait_for_selector("#diagram-review canvas.reading-thumb-small", timeout=5_000)
+    page.wait_for_selector(
+        "#diagram-review canvas.reading-thumb-small", timeout=HANG_MS
+    )
     heading = page.inner_text("#diagram-review-name")
     editors = page.locator("#diagram-review-host .reading-editor").count()
 
@@ -15615,7 +15621,7 @@ def test_a_failed_run_says_what_failed_where_and_the_next_step(browser, tiers, k
         page.click("#analysis-rows a:text-is('Orders')")
         page.wait_for_selector("#analysis-state:text-is('Failed')")
         panel = page.locator("#reports-panel")
-        reopened = panel.locator(".problem").inner_text(timeout=3_000)
+        reopened = panel.locator(".problem").inner_text(timeout=HANG_MS)
         panel_text = panel.inner_text()
         hint = page.inner_text("#workspace-message")
         context.close()
@@ -15659,7 +15665,7 @@ def test_the_badge_shows_failed_when_the_stream_ends_with_a_failure(browser, tie
         page.wait_for_selector("#analysis-state:text-is('In progress')")
         release.set()
         page.wait_for_selector("#problem:not([hidden])")
-        page.wait_for_selector("#analysis-state:text-is('Failed')", timeout=3_000)
+        page.wait_for_selector("#analysis-state:text-is('Failed')", timeout=HANG_MS)
         stop_shown = page.is_visible("#stop-run")
         context.close()
     assert errors == [], f"the page raised: {errors}"
@@ -15678,7 +15684,7 @@ def test_the_badge_shows_stopped_when_the_stream_ends_with_a_stop(browser, hangi
     page.click("#stop-run")
     confirmation(page).get_by_role("button", name="Stop the analysis").click()
     page.wait_for_selector("#problem:has-text('You stopped the analysis.')")
-    page.wait_for_selector("#analysis-state:text-is('Stopped')", timeout=3_000)
+    page.wait_for_selector("#analysis-state:text-is('Stopped')", timeout=HANG_MS)
     context.close()
     assert errors == [], f"the page raised: {errors}"
 
@@ -15699,7 +15705,7 @@ def test_a_stopped_run_shows_the_stop_in_its_reports_panel(browser, hanging):
     page.click("#analysis-rows a:text-is('Orders')")
     page.wait_for_selector("#analysis-state:text-is('Stopped')")
     panel = page.locator("#reports-panel")
-    reopened = panel.locator(".problem").inner_text(timeout=3_000)
+    reopened = panel.locator(".problem").inner_text(timeout=HANG_MS)
     panel_text = panel.inner_text()
     hint = page.inner_text("#workspace-message")
     context.close()

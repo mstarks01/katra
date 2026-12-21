@@ -92,6 +92,7 @@ from katra.store_backends import JOB_STORES, build_store
 from katra.store_settings import StoreConfigError
 from tests import test_resume
 from tests.factories import (
+    HANG_SECONDS,
     IMAGE_PNG,
     SEEDING_BUDGET,
     StubPipelineRunner,
@@ -2790,7 +2791,9 @@ class TestAnEndStateWrite:
                 return outcome
 
         with caplog.at_level(logging.WARNING, logger="katra.jobs"):
-            asyncio.run(execute_job(store, Late(), record.id, deadline_seconds=5))
+            asyncio.run(
+                execute_job(store, Late(), record.id, deadline_seconds=HANG_SECONDS)
+            )
         assert logged in caplog.text
         stored = asyncio.run(store.get(record.id))
         assert (stored.status, stored.error) == ("failed", RESTART_FAILURE_MESSAGE)

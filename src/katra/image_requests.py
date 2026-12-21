@@ -180,8 +180,9 @@ IMAGE_TOKENS: Mapping[VendorName, Callable[[int, int], int]] = {
 
 @cache
 def _request_text_bytes() -> int:
-    """The bytes of the text of the first request: the instruction, the user
-    text and the schema. The text is fixed, so one build serves each call."""
+    """The size in bytes of the text of the first request: the instruction,
+    the user text and the schema. The text is fixed, so one build serves each
+    call."""
     text = _INSTRUCTION + _USER_TEXT + json.dumps(sent_schema(ImageRead))
     return len(text.encode())
 

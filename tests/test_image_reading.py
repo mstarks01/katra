@@ -60,7 +60,12 @@ from katra.model_tiers import (
     TierSelection,
     load_model_tiers,
 )
-from katra.provider import REASK_ERRORS_MAX_BYTES, GenerationRequest
+from katra.provider import (
+    REASK_ERRORS_MAX_BYTES,
+    GenerationRequest,
+    reask_text,
+    sent_schema,
+)
 from katra.reading_lifecycle import DecodeTurns
 from katra.readings import (
     RETRY_CAN_SUCCEED,
@@ -498,12 +503,22 @@ class TestTheTokenTable:
 
         assert built == []
 
-    def test_the_kept_size_of_the_request_text_is_a_fresh_build(self):
-        """The size that a reservation reads equals the size of the text built
-        again."""
-        kept = image_requests._request_text_bytes
+    def test_a_call_counts_the_request_text_of_a_fresh_build(self):
+        """The tokens of a call hold the size of the first request text, built
+        again from the instruction, the user text and the schema."""
+        text = (
+            image_requests._INSTRUCTION
+            + image_requests._USER_TEXT
+            + json.dumps(sent_schema(ImageRead))
+        )
+        turn = tokens_of(len(reask_text("x" * REASK_ERRORS_MAX_BYTES).encode()))
 
-        assert kept() == kept.__wrapped__()
+        assert call_tokens("anthropic", 16_384, 1, LARGEST_SENT) == (
+            IMAGE_TOKENS["anthropic"](LARGEST_SENT.width, LARGEST_SENT.height)
+            + tokens_of(len(text.encode()))
+            + (16_384 + turn)
+            + 16_384
+        )
 
     def test_the_reservation_covers_the_call_and_each_re_ask(self):
         """A re-ask sends the image and the first answer again, so the

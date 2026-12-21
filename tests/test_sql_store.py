@@ -86,6 +86,7 @@ from katra.store_settings import StoreConfigError, holds_password
 from katra.validation import ValidationIssue
 from tests.factories import (
     DEFAULT_FRAMEWORKS,
+    HANG_SECONDS,
     NO_MODEL_NODES,
     SEEDING_BUDGET,
     TEST_PLACE,
@@ -1219,7 +1220,7 @@ def executed(store: JobStore, runner: CountingRunner) -> JobRecord:
     async def scenario() -> JobRecord | None:
         record = new_record()
         await admit(store, record)
-        await execute_job(store, runner, record.id, deadline_seconds=5)
+        await execute_job(store, runner, record.id, deadline_seconds=HANG_SECONDS)
         return await store.get(record.id)
 
     stored = asyncio.run(scenario())
@@ -1246,7 +1247,9 @@ class TestAStoreFailureAsARunStartsOrEnds:
         monkeypatch.setattr(store, "get", refuse)
         runner = CountingRunner()
         with caplog.at_level(logging.ERROR, "katra.jobs"):
-            asyncio.run(execute_job(store, runner, record.id, deadline_seconds=5))
+            asyncio.run(
+                execute_job(store, runner, record.id, deadline_seconds=HANG_SECONDS)
+            )
         assert runner.runs == 0
         assert "until the restart scan fails it" in caplog.text
 
