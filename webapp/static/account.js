@@ -162,7 +162,7 @@
     const answer = await saveFlow.fetched(`${path}/${what}`, sent, box);
     if (!answer || await recentLogin.refused(answer, again)) return answer;
     if (!answer.ok) {
-      show(box, await messageOf(answer, `${brandName()} did not make the change.`));
+      show(box, await messageOf(answer, saveFlow.notChanged()));
       const invalid = fields.filter((field) => !field.checkValidity());
       (invalid.length ? invalid : fields).forEach((field) => field.setAttribute("aria-invalid", "true"));
       return answer;

@@ -8,9 +8,6 @@
   const day = (iso) => (iso ? new Date(iso).toLocaleDateString() : "never");
   let account = null;
 
-  // The message of a refused write of a passkey or a session.
-  const notChanged = () => `${brandName()} did not make the change.`;
-
   // After an add or a removal, offer to end the other sessions (ASVS 7.4.3).
   const offer = () => {
     const others = account.other_sessions;
@@ -26,7 +23,7 @@
     field.setAttribute("aria-label", "A name for this passkey");
     const save = button("Save", async () => {
       const answer = await saveFlow.write(`/account/passkeys/${encodeURIComponent(passkey.id)}`,
-        {method: "PUT", headers: send, body: JSON.stringify({name: field.value})}, "passkeys-problem", notChanged());
+        {method: "PUT", headers: send, body: JSON.stringify({name: field.value})}, "passkeys-problem", saveFlow.notChanged());
       if (answer) await load();
     });
     row.replaceChildren(field, save, button("Cancel", () => draw()));
@@ -42,7 +39,7 @@
     if (!sure) return;
     const answer = await saveFlow.write(
       `/accounts/${encodeURIComponent(account.owner_id)}/passkeys/${encodeURIComponent(passkey.id)}`,
-      {method: "DELETE"}, "passkeys-problem", notChanged());
+      {method: "DELETE"}, "passkeys-problem", saveFlow.notChanged());
     if (!answer) return;
     const removed = await jsonOf(answer);
     if (removed?.session_ended) {
@@ -110,7 +107,7 @@
   el("offer-keep").addEventListener("click", () => { el("offer").hidden = true; });
   el("offer-end").addEventListener("click", async () => {
     const answer = await saveFlow.write(`/accounts/${encodeURIComponent(account.owner_id)}/sessions`,
-      {method: "DELETE"}, "passkeys-problem", notChanged());
+      {method: "DELETE"}, "passkeys-problem", saveFlow.notChanged());
     if (!answer) return;
     el("offer").hidden = true;
     await load();

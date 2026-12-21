@@ -301,6 +301,7 @@ from katra.system_model import (
     LIVE_CONTEXT,
     ZONED_GROUPS,
     BoundaryCrossing,
+    DroppedCitation,
     EmittedSystemModel,
     SourceField,
     SystemModel,
@@ -1733,7 +1734,10 @@ def validate_extraction(
             repair.scope,
             repair.implicated,
             baseline["shown"],
-            baseline["refused"],
+            {
+                element_id: [DroppedCitation.model_validate(fault) for fault in faults]
+                for element_id, faults in baseline["refused"].items()
+            },
         )
         if repair.scope == "elements":
             repair = repair.model_copy(update={"restored": restored})
@@ -1777,7 +1781,10 @@ def validate_extraction(
                 "scope": scope,
                 "implicated": implicated,
                 "shown": quoted,
-                "refused": citation_faults(issues),
+                "refused": {
+                    element_id: [fault.model_dump(mode="json") for fault in faults]
+                    for element_id, faults in citation_faults(issues, parked).items()
+                },
             },
         )
         # The scope decides what ``repair`` emits: the listed elements, or the

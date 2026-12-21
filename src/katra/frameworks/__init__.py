@@ -61,6 +61,7 @@ from katra.model_tiers import (
     lane_key,
 )
 from katra.readings import KnownElementType
+from katra.sequences import batched
 from katra.system_model import SystemModel
 
 __all__ = [
@@ -390,11 +391,7 @@ class TargetBatches:
 
     def batches(self, model: SystemModel, lane: str) -> list[tuple[str, ...]]:
         """The targets of ``lane`` in ``model``, in target batches of ``size``."""
-        targets = self.targets(model, lane)
-        return [
-            targets[start : start + self.size]
-            for start in range(0, len(targets), self.size)
-        ]
+        return batched(self.targets(model, lane), self.size)
 
     @property
     def most_calls(self) -> int:

@@ -42,6 +42,7 @@ from katra.compact import FULL_FORMAT, ExtractionFormat
 from katra.diagrams import DiagramStructure, node_names
 from katra.model_size import MAX_ELEMENTS
 from katra.readings import KnownElementType
+from katra.sequences import batched
 from katra.sources import diagram_header, fenced
 from katra.system_model import (
     ATTRIBUTE_VALUE_MAX_CHARS,
@@ -326,8 +327,7 @@ def batches(parts: Sequence[DrawnPart]) -> list[list[DrawnPart]]:
 
     **The one reader of the batch size.** Each part goes to exactly one batch.
     """
-    size = DIAGRAM_BATCH_PARTS
-    return [list(parts[start : start + size]) for start in range(0, len(parts), size)]
+    return batched(list(parts), DIAGRAM_BATCH_PARTS)
 
 
 #: The nodes that each edge end that is a group or a junction may stand for,

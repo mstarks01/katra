@@ -28,13 +28,22 @@
   };
 
   // "Log out" ends the Session, and the login page opens (ADR 0139). A page
-  // with unsaved changes (leave_guard.js) asks first.
+  // with unsaved changes (leave_guard.js) asks first. A log out that gets no
+  // answer keeps the page, opens the sidebar and shows NO_APP_ANSWER under
+  // its foot.
   const logout = document.getElementById("logout");
   if (logout) {
+    const problem = document.getElementById("logout-problem");
     logout.addEventListener("click", async () => {
       const guard = typeof leaveGuard === "undefined" ? null : leaveGuard;
       if (guard && !(await guard.ask())) return;
-      const reply = await fetch("/logout", {method: "POST"});
+      problem.hidden = true;
+      const reply = await sendRequest("/logout", {method: "POST"}, () => {
+        setCollapsed(false);
+        problem.textContent = NO_APP_ANSWER;
+        problem.hidden = false;
+      });
+      if (!reply) return;
       const next = nextOf(await jsonOf(reply)) ?? "/login";
       if (guard) guard.leave(next);
       else location.assign(next);

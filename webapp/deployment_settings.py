@@ -435,7 +435,8 @@ class DeploymentSettings:
 def unsaved_answer(outcome: SaveConflict | SaveRefused) -> JSONResponse:
     """The answer to a check or a save that wrote nothing: a 409 for a
     settings revision that moved, and a 422 with each refusal. Each route of
-    a Settings save gives it."""
+    a Settings save gives it. The 422 holds no title: each page names what it
+    did not save."""
     if isinstance(outcome, SaveConflict):
         return json_message(409, RELOAD_MESSAGE)
     return _refused_save(outcome.refusals)
@@ -444,7 +445,6 @@ def unsaved_answer(outcome: SaveConflict | SaveRefused) -> JSONResponse:
 def _refused_save(found: Sequence[Refusal]) -> JSONResponse:
     return JSONResponse(
         {
-            "message": "The settings were not saved.",
             "errors": [
                 {
                     "key": item.key,

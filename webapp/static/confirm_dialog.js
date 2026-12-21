@@ -82,10 +82,8 @@ const confirmAction = (() => {
     parts.body.textContent = body;
     parts.details.replaceChildren(...details);
     parts.checks.replaceChildren(...checks.map(checkbox));
-    parts.keep.textContent = keep;
-    parts.keep.hidden = !keep;
-    parts.final.textContent = final;
-    parts.final.hidden = !final;
+    show(parts.keep, keep);
+    show(parts.final, final);
     parts.cancel.textContent = cancel;
     parts.go.textContent = action;
     parts.go.className = danger ? "danger" : "primary";

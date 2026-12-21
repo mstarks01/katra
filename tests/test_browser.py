@@ -380,6 +380,21 @@ def test_the_theme_switch_sets_the_theme_on_every_page(page):
     assert page.evaluate(canvas) == light
 
 
+def test_a_log_out_that_gets_no_answer_keeps_the_page_and_says_so(page):
+    """ "Log out" sends through ``sendRequest``: a request that gets no
+    answer keeps the page, opens the sidebar and shows that the app did not
+    answer."""
+    page.click("#sidebar-toggle")
+    page.route("**/logout", lambda route: route.abort())
+    url = page.url
+
+    page.click("#logout")
+
+    page.wait_for_selector("#logout-problem:has-text('The app did not answer')")
+    assert page.url == url
+    assert page.get_attribute("#sidebar-toggle", "aria-expanded") == "true"
+
+
 @pytest.mark.settings_page
 def test_settings_is_the_last_entry_and_the_theme_at_the_foot(page):
     """Settings is the one administration entry of the sidebar, the theme

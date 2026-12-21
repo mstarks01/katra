@@ -222,33 +222,52 @@ def test_a_line_of_a_process_with_no_app_carries_the_default_name():
     assert (line["service"], line["logger"]) == (DEFAULT_NAME, "katra.test")
 
 
+#: The header of a request that the web app refuses with a line.
+CROSS_SITE = {"Sec-Fetch-Site": "cross-site"}
+
+
+def web_app_line(client: TestClient) -> None:
+    """Make the web app write one line: it refuses a cross-site POST."""
+    client.post("/analyze", json={}, headers=CROSS_SITE)
+
+
+def v1_line(client: TestClient) -> None:
+    """Make ``/v1`` write one line: it refuses a token of no Machine Account."""
+    client.get(f"/v1/jobs/{JOB_ID}", headers=auth("one-token"))
+
+
+def services(lines: list[dict], words: str) -> list[str]:
+    """The ``service`` of each line whose message holds ``words``."""
+    return [line["service"] for line in lines if words in line.get("message", "")]
+
+
 def test_a_web_app_line_before_the_settings_read_carries_the_default_name(
     log_lines, tmp_path
 ):
     """The web app reads the settings at its start. A line before the start
-    carries the default name, and a line after it the stored name."""
+    carries the default name, and a line of the app after it the stored name."""
     app = App(tmp_path, rows=hand_written(**{BRAND_NAME_VAR: "Acme Security"}))
     logging.getLogger("katra.test").warning("before the start")
 
     with app.client:
-        logging.getLogger("katra.test").warning("after the start")
+        web_app_line(app.client)
 
-    lines = [line for line in log_lines() if line.get("logger") == "katra.test"]
-    assert [line["service"] for line in lines] == [DEFAULT_NAME, "Acme Security"]
+    lines = log_lines()
+    assert services(lines, "before the start") == [DEFAULT_NAME]
+    assert services(lines, "not same-origin") == ["Acme Security"]
 
 
 def test_a_save_that_changes_the_name_changes_the_next_web_app_line(
     log_lines, tmp_path
 ):
     app = App(tmp_path)
-    logging.getLogger("katra.test").warning("before the save")
+    web_app_line(app.client)
 
     saved = save(app.client, {"brand.name": "Acme Security"})
-    logging.getLogger("katra.test").warning("after the save")
+    web_app_line(app.client)
 
     assert saved.status_code == 200, saved.text
-    lines = [line for line in log_lines() if line.get("logger") == "katra.test"]
-    assert [line["service"] for line in lines] == [DEFAULT_NAME, "Acme Security"]
+    assert services(log_lines(), "not same-origin") == [DEFAULT_NAME, "Acme Security"]
 
 
 def test_a_new_revision_changes_the_name_of_the_next_v1_line(
@@ -261,14 +280,33 @@ def test_a_new_revision_changes_the_name_of_the_next_v1_line(
     )
 
     with TestClient(app) as client:
-        logging.getLogger("katra.test").warning("before the new revision")
+        client.get(f"/v1/jobs/{JOB_ID}", headers=auth())
         asyncio.run(store.settings.save(1, {BRAND_NAME_VAR: "Other Name"}, entry=None))
         # The token check of a request reads the newer revision.
         client.get(f"/v1/jobs/{JOB_ID}", headers=auth())
-        logging.getLogger("katra.test").warning("after the new revision")
+        client.get(f"/v1/jobs/{JOB_ID}", headers=auth())
 
-    lines = [line for line in log_lines() if line.get("logger") == "katra.test"]
-    assert [line["service"] for line in lines] == ["Acme Security", "Other Name"]
+    lines = [line for line in log_lines() if line.get("logger") == "katra.api"]
+    first, *_, last = services(lines, "accepted the")
+    assert (first, last) == ("Acme Security", "Other Name")
+
+
+def test_two_apps_in_one_process_each_name_their_own_lines(log_lines, tmp_path):
+    """The Brand of a line comes from the app that writes it, so an app that
+    a process builds later does not rename the lines of an earlier app."""
+    web = App(tmp_path, rows=hand_written(**{BRAND_NAME_VAR: "Acme Security"}))
+    v1, _ = make_client(verifier=IssuerVerifier())
+
+    with web.client:
+        web_app_line(web.client)
+        v1_line(v1)
+        web_app_line(web.client)
+    logging.getLogger("katra.test").warning("a line of no app")
+
+    lines = log_lines()
+    assert services(lines, "not same-origin") == ["Acme Security", "Acme Security"]
+    assert services(lines, "names no Machine Account") == [DEFAULT_NAME]
+    assert services(lines, "a line of no app") == [DEFAULT_NAME]
 
 
 def test_an_adc_login_with_no_project_writes_no_warning(

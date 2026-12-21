@@ -85,6 +85,16 @@ def test_the_line_is_an_ocsf_event_with_the_time_first(caplog):
     assert line["actor"]["user"]["uid"] == "a1"
 
 
+@contextmanager
+def app_brand(brand: Brand):
+    """The lines written inside name ``brand`` as the app's Brand."""
+    token = log_lines.LINE_BRAND.set(lambda: brand)
+    try:
+        yield
+    finally:
+        log_lines.LINE_BRAND.reset(token)
+
+
 def test_the_line_names_the_stored_product_as_the_product_and_the_service():
     """Each name of the service in an OCSF event is the product name that the
     row stores, whatever Brand the formatter of the lines holds."""
@@ -97,9 +107,10 @@ def test_the_line_names_the_stored_product_as_the_product_and_the_service():
         for row in rows
     ]
     for brand in (DEFAULT_BRAND, Brand("Acme Security", None)):
-        formatter = JsonLines()
-        formatter.brand = lambda brand=brand: brand
-        login, sweep = (json.loads(formatter.format(record)) for record in records)
+        with app_brand(brand):
+            login, sweep = (
+                json.loads(JsonLines().format(record)) for record in records
+            )
 
         name = DEFAULT_NAME
         assert login["metadata"]["product"] == {"name": name, "vendor_name": name}
@@ -583,14 +594,13 @@ class TestTheProductName:
         from katra.audit import stored_row
 
         store = memory_store()
-        formatter = JsonLines()
-        formatter.brand = lambda: Brand("Other Name", None)
         renamed(store, "Acme Security")
         rows = written(store, ENTRY)
         with caplog.at_level(logging.INFO, logger="katra.audit"):
             emit(rows)
         [record] = caplog.records
-        live = json.loads(formatter.format(record))
+        with app_brand(Brand("Other Name", None)):
+            live = json.loads(JsonLines().format(record))
 
         stored = ENCODERS["ocsf"](stored_row(held(store)[-1]._mapping))
         assert live == json.loads(json.dumps(stored))

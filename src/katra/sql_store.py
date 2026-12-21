@@ -205,6 +205,7 @@ from katra.readings import (
     confirmed,
 )
 from katra.report import Report
+from katra.sequences import batched
 from katra.settings_rows import SettingsRows
 from katra.sources import Source, as_label
 from katra.store_settings import (
@@ -2931,8 +2932,7 @@ class SqlJobStore:
         query = select(jobs.c.id, jobs.c.owner_id, jobs.c.status, *columns)
         kept = set()
         async with self._transaction() as connection:
-            for start in range(0, len(job_ids), _ID_BATCH):
-                batch = job_ids[start : start + _ID_BATCH]
+            for batch in batched(job_ids, _ID_BATCH):
                 for row in await connection.execute(query.where(jobs.c.id.in_(batch))):
                     in_flight = row.status not in TERMINAL_STATUSES
                     kept.update(_object_keys(row, include_unnamed=in_flight))
@@ -2985,8 +2985,7 @@ class SqlJobStore:
         query = select(direct_images.c.id, direct_images.c.owner_id)
         kept: set[str] = set()
         async with self._transaction() as connection:
-            for start in range(0, len(image_ids), _ID_BATCH):
-                batch = image_ids[start : start + _ID_BATCH]
+            for batch in batched(image_ids, _ID_BATCH):
                 rows = await connection.execute(
                     query.where(direct_images.c.id.in_(batch))
                 )
@@ -3000,8 +2999,7 @@ class SqlJobStore:
         query = select(owner_files.c.id, owner_files.c.owner_id)
         kept: set[str] = set()
         async with self._transaction() as connection:
-            for start in range(0, len(file_ids), _ID_BATCH):
-                batch = file_ids[start : start + _ID_BATCH]
+            for batch in batched(file_ids, _ID_BATCH):
                 rows = await connection.execute(
                     query.where(owner_files.c.id.in_(batch))
                 )

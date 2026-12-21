@@ -1796,6 +1796,13 @@ a.analysis-row:hover {
   overflow-wrap:anywhere
 }
 
+/* The line of a log out that got no answer, under the sidebar foot. */
+#logout-problem {
+  order:1;
+  margin:8px 0 0;
+  font-size:13px
+}
+
 .logout {
   display: flex;
   align-items: center;

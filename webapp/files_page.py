@@ -21,10 +21,10 @@ from katra.owner_files import (
     NOT_PLAIN_TEXT,
     NOT_UTF_8,
     OwnerFile,
+    content_refusal,
     name_in_use,
     over_limit,
     too_large,
-    upload_refusal,
 )
 from katra.sources import (
     MAX_LABEL_CHARS,
@@ -61,7 +61,7 @@ class _FileUpload(BaseModel):
     """The body of ``POST /workspace/files``: an upload to Files.
 
     The browser reads the file and sends its text, so no route takes a file.
-    :func:`~katra.owner_files.upload_refusal` checks the content.
+    :func:`~katra.owner_files.content_refusal` checks the content.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -112,7 +112,7 @@ class FilesLimits(TypedDict):
 
 
 def file_refusals(max_bytes: int, max_files: int) -> dict[FileRefusal, str]:
-    """Each :data:`FileRefusal` in the server's words (:func:`upload_refusal`)."""
+    """Each :data:`FileRefusal` in the server's words (:func:`content_refusal`)."""
     return {
         "too_large": too_large(max_bytes),
         "not_utf_8": NOT_UTF_8,
@@ -197,7 +197,7 @@ def add_file_routes(app: FastAPI, cell: Cell, store: WorkStore) -> None:
             ),
         )
         text, removed = await anyio.to_thread.run_sync(without_emoji, upload.text)
-        refusal = upload_refusal(
+        refusal = content_refusal(
             upload.name,
             upload.kind,
             upload.format,

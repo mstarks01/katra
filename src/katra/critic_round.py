@@ -73,6 +73,7 @@ from katra.frameworks import (
 from katra.markdown_loader import MarkdownLoader
 from katra.node_requests import node_instruction, node_request
 from katra.prompts import compose_critic_prompt, compose_recritic_prompt
+from katra.sequences import batched
 from katra.skills import compose_critic_skills
 from katra.sources import render_fenced
 from katra.system_model import SystemModel
@@ -360,11 +361,9 @@ class CriticRound:
         a call reads its drafts with every computed fact on them. No drafts
         make no batch, and so no call.
         """
-        drafts = list(self.drafts)
         size = PACKAGES[self.framework].critic_batch_size
         return [
-            replace(self, drafts=drafts[start : start + size])
-            for start in range(0, len(drafts), size)
+            replace(self, drafts=drafts) for drafts in batched(list(self.drafts), size)
         ]
 
     def check_batch_limit(self, node: str) -> None:

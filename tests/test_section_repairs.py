@@ -9,6 +9,7 @@ from katra.compact import FULL_FORMAT
 from katra.merge import assemble
 from katra.system_model import (
     CODE_RECORD_FIELDS,
+    DroppedCitation,
     DroppedStub,
     cited_element,
     emitted_model,
@@ -242,7 +243,7 @@ def test_a_refused_citation_that_the_repair_did_not_read_is_removed_with_a_recor
         "whole",
         [],
         shown_citations(issues),
-        citation_faults(issues),
+        citation_faults(issues, previous),
     )[0]
 
     assert restored["processes"][0]["citations"] == [written, good]
@@ -252,6 +253,31 @@ def test_a_refused_citation_that_the_repair_did_not_read_is_removed_with_a_recor
         2,
         "unverifiable-excerpt",
     )
+
+
+def test_each_refused_citation_is_the_typed_record_of_its_removal():
+    """``citation_faults`` gives a :class:`DroppedCitation` for each citation
+    that the citation rule refuses, with the label that the citation holds."""
+    previous = valid_model().model_dump(mode="json")
+    citation = previous["processes"][0]["citations"][0]
+    issue = ValidationIssue(
+        code="unverifiable-excerpt",
+        message="m",
+        element_id="process:web-app",
+        field="source_excerpt",
+        citation=0,
+    )
+
+    assert citation_faults([issue], previous) == {
+        "process:web-app": [
+            DroppedCitation(
+                element_id="process:web-app",
+                citation=0,
+                label=citation["label"],
+                code="unverifiable-excerpt",
+            )
+        ]
+    }
 
 
 @pytest.mark.parametrize("held", ["store:ledger", "process:ledger"])
@@ -299,6 +325,21 @@ def _three_citations(excerpts: list[str]) -> tuple[dict, dict]:
     return previous, {label: SOURCE}
 
 
+def _refused(previous: dict, *citations: int) -> dict:
+    """The record of each refused citation of the process of ``previous``."""
+    issues = [
+        ValidationIssue(
+            code="unverifiable-excerpt",
+            message="m",
+            element_id="process:web-app",
+            field="source_excerpt",
+            citation=citation,
+        )
+        for citation in citations
+    ]
+    return citation_faults(issues, previous)
+
+
 def test_a_record_keeps_its_citation_after_an_earlier_citation_is_dropped():
     """G1, the probe: [refused 0, refused 1, snapped 2]. The repair reads 0,
     code drops 1, and the record of the snap moves to the final index of
@@ -318,12 +359,7 @@ def test_a_record_keeps_its_citation_after_an_earlier_citation_is_dropped():
         "excerpt_repairs": [],
         "processes": [{**previous["processes"][0], "citations": [written]}],
     }
-    refused = {
-        "process:web-app": [
-            {"citation": 0, "code": "unverifiable-excerpt"},
-            {"citation": 1, "code": "unverifiable-excerpt"},
-        ]
-    }
+    refused = _refused(previous, 0, 1)
 
     result, _ = overlay_repair(
         previous,
@@ -349,12 +385,7 @@ def test_one_dropped_citation_is_recorded_once_on_the_elements_scope():
         **previous,
         "processes": [{**previous["processes"][0], "citations": [written]}],
     }
-    refused = {
-        "process:web-app": [
-            {"citation": 0, "code": "unverifiable-excerpt"},
-            {"citation": 2, "code": "unverifiable-excerpt"},
-        ]
-    }
+    refused = _refused(previous, 0, 2)
 
     result, _ = overlay_repair(
         previous,

@@ -146,10 +146,7 @@
     if (inside) focusFirst(`edit-${was}`, "new-control", "controls-search");
   };
   const editorProblem = h("div", { id: "editor-problem", class: "problem", role: "alert", hidden: true });
-  const refuse = (text) => {
-    editorProblem.textContent = text;
-    editorProblem.hidden = !text;
-  };
+  const refuse = (text) => show(editorProblem, text);
   // Focus the first element of `ids` that exists and is enabled.
   const focusFirst = (...ids) => ids.map(el).find((node) => node && !node.disabled)?.focus();
   // After a removal, focus goes to the Remove button now at its index, the

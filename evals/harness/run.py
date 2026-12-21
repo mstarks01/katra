@@ -45,7 +45,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from fnmatch import fnmatch
 from pathlib import Path
-from typing import Any, TypeVar
+from typing import Any
 
 from evals.adversarial import runner as adversarial_runner
 from evals.harness import (
@@ -209,6 +209,7 @@ from katra.questions import question_fallback
 from katra.report import NodeRun, TokenUsage
 from katra.retry import RefusedCompletionError, UnfinishedCompletionError
 from katra.sampling import sampling_by_binding
+from katra.sequences import batched
 
 EVALS_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_CORPUS_DIR = EVALS_ROOT / "corpus"
@@ -244,11 +245,6 @@ def _select(cases: Sequence[GoldenCase], wanted: Sequence[str]) -> list[GoldenCa
     return [by_id[case_id] for case_id in wanted]
 
 
-#: What :func:`_batches` cuts, which is a case with its corpus position here
-#: and could be anything a later caller has to keep in order.
-_T = TypeVar("_T")
-
-
 @dataclass(frozen=True)
 class _CaseOutcome:
     """What one case leaves behind, before the sweep folds it in case order.
@@ -279,16 +275,6 @@ class _CaseOutcome:
     #: :class:`~katra.execution.GraphFailed`. Empty where the
     #: case finished or failed outside a graph.
     state: Mapping[str, Any] = field(default_factory=dict)
-
-
-def _batches(items: Sequence[_T], size: int) -> list[list[_T]]:
-    """One sequence, in order, cut into groups of ``size``.
-
-    A batch is the unit the spend hold runs between and the unit a stopping
-    fault takes down with it, so the cut is stated here rather than implied by
-    a slice at each site.
-    """
-    return [list(items[start : start + size]) for start in range(0, len(items), size)]
 
 
 async def _run_mode(
@@ -611,7 +597,9 @@ async def _run_mode(
     ran = 0
     # The node runs of each batch, which the hold reads for its bound.
     steps: list[list[NodeRun]] = []
-    for batch in _batches(attempted, in_flight):
+    # A batch is the unit the spend hold runs between and the unit a stopping
+    # fault takes down with it.
+    for batch in batched(attempted, in_flight):
         if ran and accepted is not None:
             # From this batch's first case to the end of the corpus, skipped
             # cases included. Those spend nothing, so counting them pushes the

@@ -2535,6 +2535,32 @@ def _catches_a_slug_fault(node: ast.AST) -> bool:
     )
 
 
+def _joins_the_claim_arrays(node: ast.AST) -> bool:
+    """A tuple or list that unpacks ``claims``, ``mitigated_claims`` and
+    ``rejected_claims``: :meth:`~katra.claims.FrameworkAnalysis.all_claims`,
+    written again."""
+    if not isinstance(node, ast.Tuple | ast.List):
+        return False
+    unpacked = {
+        element.value.attr
+        for element in node.elts
+        if isinstance(element, ast.Starred) and isinstance(element.value, ast.Attribute)
+    }
+    return unpacked >= {"claims", "mitigated_claims", "rejected_claims"}
+
+
+def _cuts_into_batches(node: ast.AST) -> bool:
+    """A ``range(0, len(...), size)``: the start of each batch of one size,
+    which :func:`~katra.sequences.batched` gives."""
+    return (
+        _calls(node, "range")
+        and len(node.args) == 3
+        and isinstance(node.args[0], ast.Constant)
+        and node.args[0].value == 0
+        and _calls(node.args[1], "len")
+    )
+
+
 def _tests_a_role_of_a_permission_row(node: ast.AST) -> bool:
     """A membership test on the roles of one row of ``PERMISSIONS``, such as
     ``role in PERMISSIONS[permission].roles``."""
@@ -3097,11 +3123,19 @@ ONE_READERS: dict[str, _OneReader] = {
     "the name key of the gate (ADR 0173)": _OneReader(
         _catches_a_slug_fault,
         ("src/katra/system_model.py", "slug_or_none"),
-        {
-            ("src/katra/readings.py", "_require_distinct_normalized_names"): (
-                "a reading refuses a name with no slug in a message of its own"
-            ),
-        },
+        {},
+        "",
+    ),
+    "the three claim arrays of a block": _OneReader(
+        _joins_the_claim_arrays,
+        ("src/katra/claims.py", "all_claims"),
+        {},
+        "",
+    ),
+    "the cut of a sequence into batches of one size": _OneReader(
+        _cuts_into_batches,
+        ("src/katra/sequences.py", "batched"),
+        {},
         "",
     ),
     "the count of parts in one diagram call (ADR 0173)": _OneReader(

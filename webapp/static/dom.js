@@ -38,10 +38,10 @@ const { el, show, showTable, h, svg, button } = (() => {
   return {
     // The element with the ID `id`.
     el: (id) => document.getElementById(id),
-    // Puts `text` in the element with the ID `box`, and hides that element
-    // while `text` is empty.
+    // Puts `text` in `box`, an element or the ID of one, and hides that
+    // element while `text` is empty.
     show: (box, text) => {
-      const node = document.getElementById(box);
+      const node = typeof box === "string" ? document.getElementById(box) : box;
       node.textContent = text;
       node.hidden = !text;
     },
