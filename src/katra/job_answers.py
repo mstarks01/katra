@@ -84,7 +84,6 @@ from katra.job_controls import (
 from katra.job_deadline import DeadlinePolicy, JobDeadline
 from katra.jobs import (
     JOB_ID_PATTERN,
-    NEVER_STARTED_MESSAGE,
     Admission,
     Checkpoint,
     Claimed,
@@ -1280,7 +1279,7 @@ class JobAnswers:
         run starts here (ADR 0148): after the store admits a job that starts
         now, and after a claim. It reads each restriction that committed
         before the admission or the claim. A job that starts now and that the
-        check refuses fails with :data:`~katra.jobs.NEVER_STARTED_MESSAGE` and
+        check refuses fails as ``never_started`` and
         settles to zero, so it holds no place and does not lock its parent. A
         store error or a cancellation in the check fails the job too. The
         claim fails a claimed job that the check refuses. The check reads the
@@ -1413,7 +1412,7 @@ class JobAnswers:
         check. Where ``fail_queued`` raises, or a second cancellation stops
         it, the job keeps its place until a restart."""
         try:
-            failed = await self.store.fail_queued(job_id, NEVER_STARTED_MESSAGE)
+            failed = await self.store.fail_queued(job_id, "never_started")
         except Exception as error:  # noqa: BLE001 -- the check's error raises
             # The class name only: the message of an error can quote a value.
             logger.error(
@@ -1433,16 +1432,15 @@ class JobAnswers:
         claim passes over it and starts the oldest job of this app
         (:class:`ClaimYield`).
 
-        A claimed job that cannot run fails with
-        :data:`~katra.jobs.NEVER_STARTED_MESSAGE` and settles to zero, so it
-        gives its place back: another schema version wrote it, its record
-        does not read, its Owner can no longer run one of its frameworks
-        (:meth:`refuse_unrunnable`, ADR 0148), or this Deployment cannot
-        build its runner. The log
-        line names the reason and never a stored value. Any other error, such
-        as a store error, tries to give the place back and raises, so the job
-        waits for the next claim. Where the give-back fails too, the job keeps
-        its place until a restart, and the log names the job.
+        A claimed job that cannot run fails as ``never_started`` and settles
+        to zero, so it gives its place back: another schema version wrote it,
+        its record does not read, its Owner can no longer run one of its
+        frameworks (:meth:`refuse_unrunnable`, ADR 0148), or this Deployment
+        cannot build its runner. The log line names the reason and never a
+        stored value. Any other error, such as a store error, tries to give
+        the place back and raises, so the job waits for the next claim. Where
+        the give-back fails too, the job keeps its place until a restart, and
+        the log names the job.
         """
         pass_over = yields.passed_over()
         claimed = await self.store.claim(self.places, self.surface, pass_over=pass_over)
@@ -1485,7 +1483,7 @@ class JobAnswers:
                 reason = str(exc)
         if reason is None:
             return
-        if await self.store.fail_queued(job_id, NEVER_STARTED_MESSAGE):
+        if await self.store.fail_queued(job_id, "never_started"):
             logger.warning("queued job %s never started: %s", job_id, reason)
         else:
             logger.error(

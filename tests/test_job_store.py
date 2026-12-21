@@ -55,6 +55,7 @@ from katra.jobs import (
     Admission,
     Checkpoint,
     DeleteRefusal,
+    JobFailure,
     JobRecord,
     JobStatus,
     JobStore,
@@ -2606,6 +2607,7 @@ class TestTheRestartScan:
         assert asyncio.run(store.fail_running("web")) == [running.id]
         record = asyncio.run(store.get(running.id))
         assert (record.status, record.error) == ("failed", RESTART_FAILURE_MESSAGE)
+        assert record.failure == JobFailure(kind="service_restarted")
         assert (record.events[-1].kind, record.events[-1].status) == (
             "status",
             "failed",
@@ -2624,6 +2626,7 @@ class TestTheRestartScan:
         assert asyncio.run(store.fail_running("v1")) == [orphan.id]
         record = asyncio.run(store.get(orphan.id))
         assert (record.status, record.error) == ("failed", NEVER_STARTED_MESSAGE)
+        assert record.failure == JobFailure(kind="never_started")
         assert asyncio.run(store.get(web.id)).status == "queued"
 
     def test_it_fails_the_jobs_by_age_and_not_by_admission(self, store):
@@ -2675,7 +2678,14 @@ class TestTheRestartScan:
         before = asyncio.run(store.get(child.id))
         assert asyncio.run(store.fail_running("web")) == [child.id]
         after = asyncio.run(store.get(child.id))
-        changed = {"status", "measured_tokens", "updated_at", "error", "events"}
+        changed = {
+            "status",
+            "measured_tokens",
+            "updated_at",
+            "error",
+            "failure",
+            "events",
+        }
         assert after.model_dump(exclude=changed) == before.model_dump(exclude=changed)
         assert after.events[:-1] == before.events
 
@@ -2829,7 +2839,7 @@ class TestAFailThatAWriterRaces:
         asyncio.run(admit(store, record))
         self._moving(monkeypatch, store, lambda job: job.transition("running"))
 
-        assert asyncio.run(store.fail_queued(record.id, NEVER_STARTED_MESSAGE)) is False
+        assert asyncio.run(store.fail_queued(record.id, "never_started")) is False
 
         assert asyncio.run(store.get(record.id)).status == "running"
 

@@ -21,7 +21,7 @@ from katra.account_model import (
     digest,
 )
 from katra.invitations import Invitations
-from katra.jobs import ACCOUNT_DISABLED_MESSAGE
+from katra.jobs import ACCOUNT_DISABLED_MESSAGE, JobFailure
 from katra.sql_store import accounts as accounts_table
 from katra.sql_store import audit_records as audit_records_table
 from katra.sql_store import identity_sources as identity_sources_table
@@ -659,6 +659,7 @@ class TestADisable:
         assert _status(client, "bob", enabled=False).status_code == 200
         failed = asyncio.run(store.get(record.id))
         assert (failed.status, failed.error) == ("failed", ACCOUNT_DISABLED_MESSAGE)
+        assert failed.failure == JobFailure(kind="account_disabled")
         assert asyncio.run(store.get(other.id)).status == "queued"
 
     def test_the_last_administrator_stays_enabled(self, web):

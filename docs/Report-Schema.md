@@ -31,7 +31,7 @@ framework's own findings sit in its own block under `analyses`.
 
 ```python
 class Report:
-    schema_version: str  # "4.7"
+    schema_version: str  # "4.8"
     disclaimer: str  # the SERVICE's: AI-generated, not human-reviewed
     job: Job  # id, status="completed", timestamps, revise_rounds, frameworks
     input: InputRef  # system_name + one ref per submitted source
@@ -645,20 +645,37 @@ class DroppedClaim:
     claim_id: str  # the claim the service dropped
     title: str  # what the agent called the finding
     reason: str  # which fault, in the agent's own words
+    cause: DropCause | None  # which fault, from a closed set; None before 4.8
 ```
 
-One list for every reason a claim is dropped. `reason` says which, bounded to
-500 characters, and repeats what was wrong — the quote not found, the references
+One list for every reason a claim is dropped. `cause` names the reason from a
+closed set, and code reads it. `reason` says it in words, bounded to 500
+characters, and repeats what was wrong — the quote not found, the references
 not held, the element IDs not in the model, the schema error — because nothing
-else persists a draft:
+else persists a draft. The causes are:
 
-- the proposal failed its own schema: a verb outside the closed set, a severity
-  value the enum does not hold, neither a reference nor a quote;
-- every reference it cited is outside the catalog;
-- its only grounds are quotes the source it names does not contain, or names a
-  source the job does not carry;
-- every element it named in `affected_element_ids` is absent from the model;
-- its ID repeats an earlier draft's in the same framework.
+- `unsupported`: the package refuses the proposal on its own terms;
+- `proposal-schema`: the proposal failed its own schema: a verb outside the
+  closed set, a severity value the enum does not hold, neither a reference nor
+  a quote;
+- `outside-catalog`: every reference it cited is outside the catalog;
+- `unverified-grounds`: no ground verifies: its only grounds are quotes the
+  source it names does not contain, or name a source the job does not carry;
+- `absent-elements`: every element it named in `affected_element_ids` is
+  absent from the model;
+- `unreached-elements`: its grounds reach no element it named;
+- `untargeted`: it names no target of its record, such as a claim on trust
+  zones alone;
+- `off-element-facts`: it cites only facts about none of its elements;
+- `duplicate-id`: its ID repeats an earlier draft's in the same framework;
+- `ruled-out-unit`: the rules of its package settled its unit as not
+  applicable;
+- `ruled-in-unit`: it rules out a unit that the rules of its framework say
+  applies;
+- `other-target-batch`: it names a target of another target batch of its
+  lane and none of its own.
+
+`cause` is `null` only on a report written before schema 4.8.
 
 Like `unknown_claim_identities`, the `claim_id` is deliberately absent from
 `claims` and `rejected_claims`, and `title` is the only trace of what was found.
@@ -1583,6 +1600,17 @@ version before it. Read it when you load an archived report.
   Not additive: a covered finding leaves `claims` and `rejected_claims`. A route
   that parses a stored 4.3 job record answers `409` (see
   [HTTP-API](HTTP-API.md#a-job-from-an-older-schema-version)).
+- **Version 4.8:** an entry of `analyses[].dropped_claims` names its `cause`,
+  one of `unsupported`, `proposal-schema`, `outside-catalog`,
+  `absent-elements`, `unreached-elements`, `untargeted`, `off-element-facts`,
+  `duplicate-id`, `unverified-grounds`, `ruled-out-unit`, `ruled-in-unit` or
+  `other-target-batch`. The `cause` is `null` only on a report of an older
+  schema version.
+  A failed job can carry the kind `unmatched_rows`, `section_answers_invalid`,
+  `join_answer_invalid`, `service_restarted`, `never_started` or
+  `account_disabled`, and `merge_answer_invalid` names the answer of one
+  section alone. A route that parses a stored 4.7 job record answers `409`
+  (see [HTTP-API](HTTP-API.md#a-job-from-an-older-schema-version)).
 - **Version 4.7:** an entry of `assertions.catalog.entries[].support` of a job
   in sections can name its `section`, the offsets of the section that holds
   its quote once, and an entry of `assertions.issues` can count its `rows` and
@@ -1590,9 +1618,7 @@ version before it. Read it when you load an archived report.
   set. An assertion issue can carry the code `call-over-cap`,
   `superseded-by-speaker` or `catalog-cut`
   ([ADR 0174](adr/0174-a-large-text-job-is-extracted-in-sections-and-merged-by-code.md)).
-  A failed job can carry the kind `unmatched_rows`, `section_answers_invalid`
-  or `join_answer_invalid`, and `merge_answer_invalid` names the answer of
-  one section alone. A route that parses a stored 4.6 job record answers `409` (see
+  A route that parses a stored 4.6 job record answers `409` (see
   [HTTP-API](HTTP-API.md#a-job-from-an-older-schema-version)).
 - **Version 4.6:** an element holds the citation of each section of the job
   that states it, `system_model` carries `dropped_stubs`, `stripped_stubs`,

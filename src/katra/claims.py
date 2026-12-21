@@ -2174,14 +2174,58 @@ DROPPED_TITLE_MAX_CHARS = TITLE_MAX_CHARS
 UNTITLED = "(untitled)"
 
 
+def dropped_title(title: str) -> str:
+    """``title`` as a :class:`DroppedClaim` holds it: :data:`UNTITLED` for
+    an empty title, cut to :data:`DROPPED_TITLE_MAX_CHARS`."""
+    return (title or UNTITLED)[:DROPPED_TITLE_MAX_CHARS]
+
+
+#: Why the service dropped a claim, one value for each producer of a
+#: :class:`DroppedClaim`:
+#:
+#: * ``unsupported``: the package refuses the proposal on its own terms
+#:   (:meth:`Claim.unsupported`);
+#: * ``proposal-schema``: the proposal fails its own schema;
+#: * ``outside-catalog``: every reference it cites is outside the catalog;
+#: * ``absent-elements``: every element it names is absent from the model;
+#: * ``unreached-elements``: its grounds reach no element it names;
+#: * ``untargeted``: it names no target of its record;
+#: * ``off-element-facts``: it cites only facts about none of its elements;
+#: * ``duplicate-id``: its ID repeats the ID of an earlier draft;
+#: * ``unverified-grounds``: no ground of it verifies;
+#: * ``ruled-out-unit``: the rules of its package settled its unit as not
+#:   applicable;
+#: * ``ruled-in-unit``: it rules out a unit that its framework's rule says
+#:   applies;
+#: * ``other-target-batch``: it names a target of another target batch of its
+#:   lane and none of its own
+#:   (:func:`~katra.target_batches.joined_proposals`).
+DropCause = Literal[
+    "unsupported",
+    "proposal-schema",
+    "outside-catalog",
+    "absent-elements",
+    "unreached-elements",
+    "untargeted",
+    "off-element-facts",
+    "duplicate-id",
+    "unverified-grounds",
+    "ruled-out-unit",
+    "ruled-in-unit",
+    "other-target-batch",
+]
+
+
 class DroppedClaim(BaseModel):
     """A claim the service dropped for a fault in one entry of it.
 
     The sibling of :class:`UnknownClaimIdentity`: a claim the service dropped,
     so its ``claim_id`` is deliberately absent from the block's claims and
     ``title`` is the only trace of what the agent found. One list for every
-    reason, and ``reason`` says which, in the agent's own words up to
-    :data:`DROPPED_REASON_MAX_CHARS`:
+    reason: ``cause`` names it as a :data:`DropCause`, and ``reason`` says it
+    in the agent's own words up to :data:`DROPPED_REASON_MAX_CHARS`.
+    ``cause`` is ``None`` only on a report written before schema 4.8. The
+    reasons are:
 
     * the proposal failed its own schema — a verb outside the closed set, a
       severity value the enum does not hold, neither a reference nor a quote
@@ -2192,9 +2236,7 @@ class DroppedClaim(BaseModel):
       earlier draft's, or its only grounds are quotes the source it names does
       not contain (:func:`~katra.fan_in.join_drafts`).
     * it names a target of another target batch of its lane and none of its
-      own (:func:`~katra.target_batches.joined_proposals`); its ``claim_id``
-      is then the one that :func:`~katra.target_batches.is_target_stray`
-      reads.
+      own (:func:`~katra.target_batches.joined_proposals`).
 
     Each of these drops one entry, and the job goes on. The case against a drop
     is that a finding deleted for a reason recorded in a list is a silent
@@ -2214,9 +2256,12 @@ class DroppedClaim(BaseModel):
     claim_id: str = Field(min_length=1, max_length=CLAIM_ID_MAX_CHARS)
     title: str = Field(min_length=1, max_length=DROPPED_TITLE_MAX_CHARS)
     reason: str = Field(min_length=1, max_length=DROPPED_REASON_MAX_CHARS)
+    cause: DropCause | None = None
 
     @classmethod
-    def of(cls, *, claim_id: str, title: str, reason: str) -> DroppedClaim:
+    def of(
+        cls, *, claim_id: str, title: str, reason: str, cause: DropCause
+    ) -> DroppedClaim:
         """This drop as a mark, with every agent-written value cut to fit.
 
         **The only way one is built.** All three values are agent text bounded
@@ -2231,8 +2276,9 @@ class DroppedClaim(BaseModel):
         """
         return cls(
             claim_id=claim_id[:CLAIM_ID_MAX_CHARS],
-            title=(title or UNTITLED)[:DROPPED_TITLE_MAX_CHARS],
+            title=dropped_title(title),
             reason=reason[:DROPPED_REASON_MAX_CHARS],
+            cause=cause,
         )
 
 

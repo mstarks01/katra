@@ -25,7 +25,6 @@ from pydantic import Field
 from katra import batch_calls, budgets, frameworks, graph
 from katra.budgets import llm_calls_for
 from katra.candidates import Candidate, CandidateSet
-from katra.claims import FRAMEWORK_NAMES
 from katra.compact import FULL_FORMAT
 from katra.execution import seed_state
 from katra.frameworks import (
@@ -48,7 +47,6 @@ from katra.target_batches import (
     batch_requests,
     batch_turn,
     candidates_text,
-    is_target_stray,
     joined_proposals,
 )
 from tests.factories import (
@@ -236,26 +234,9 @@ def test_code_keeps_the_proposals_on_the_targets_of_their_batch():
     assert kept == [own, through, unnamed, folded, "text"]
     (mark,) = dropped
     assert mark.claim_id == "stride:spoofing:target-batch-1-proposal-1"
-    assert is_target_stray(mark.claim_id)
-    assert not is_target_stray("S-01")
+    assert mark.cause == "other-target-batch"
     assert mark.title == "other"
     assert "target batch 1 of 2" in mark.reason
-
-
-@pytest.mark.parametrize("framework", FRAMEWORK_NAMES)
-def test_the_stray_id_of_each_lane_of_the_registry_is_read(framework):
-    """The ID that the join composes for each framework and lane of the
-    registry reads as a stray, and an ID of another framework does not."""
-    for lane in PACKAGES[framework].lanes:
-        _, (mark,) = joined_proposals(
-            framework,
-            lane,
-            [(CUSTOMER,), (WEB_APP,)],
-            [[{"title": "other", "affected_element_ids": [WEB_APP]}], []],
-        )
-        assert is_target_stray(mark.claim_id), mark.claim_id
-        assert not is_target_stray(mark.claim_id.replace(framework, "linddun", 1))
-        assert not is_target_stray(mark.claim_id + "\n")
 
 
 def test_joined_proposals_needs_one_answer_for_each_batch():

@@ -43,7 +43,6 @@ from katra.job_state import (
     why_not_continued,
 )
 from katra.jobs import (
-    ACCOUNT_DISABLED_MESSAGE,
     Envelope,
     JobRecord,
     PipelineRunner,
@@ -216,13 +215,13 @@ class Workspace:
         return self._claims
 
     async def fail_queued_of(self, owner_ids: Collection[str]) -> None:
-        """Fail each queued job of the accounts ``owner_ids`` with
-        :data:`~katra.jobs.ACCOUNT_DISABLED_MESSAGE`: the disable of
+        """Fail each queued job of the accounts ``owner_ids`` as
+        ``account_disabled``: the disable of
         ADR 0143. A disable calls it, and the start calls it for each disabled
         account before it starts the queued jobs."""
         for job_id, owner_id in await self.store.queued():
             if owner_id in owner_ids and await self.store.fail_queued(
-                job_id, ACCOUNT_DISABLED_MESSAGE
+                job_id, "account_disabled"
             ):
                 logger.warning("queued job %s failed: account-disabled", job_id)
 

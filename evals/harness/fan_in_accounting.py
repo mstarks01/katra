@@ -68,7 +68,6 @@ from katra.frameworks import PACKAGES, FrameworkPackage, schemas_for
 from katra.frameworks.asvs.record import RequirementProposals
 from katra.frameworks.stride.record import ArchivedThreatProposals
 from katra.report import Report
-from katra.target_batches import is_target_stray
 
 #: Each package's batch type for a stored lane batch: the agent's own schema,
 #: or an archived reading of it that tolerates a field the run did not store.
@@ -231,6 +230,14 @@ def _drift_reason(
     )
 
 
+#: Why a block of a report of a schema before 4.8 is not accounted: its
+#: dropped claims name no cause, so no reader can tell a target stray from
+#: another drop.
+NO_DROP_CAUSE = (
+    "a dropped claim of the report names no cause, so its target strays are not known"
+)
+
+
 def account_case(
     case: GoldenCase,
     report: Report,
@@ -265,13 +272,16 @@ def account_case(
         if lanes is None:
             rows.append(replace(empty, incompatible="the archive holds no proposals"))
             continue
+        if any(mark.cause is None for mark in block.dropped_claims):
+            rows.append(replace(empty, incompatible=NO_DROP_CAUSE))
+            continue
         try:
             batches, merged = replay_fan_in(case, report, lanes, framework)
         except (DraftJoinError, ValidationError) as error:
             rows.append(replace(empty, incompatible=str(error)))
             continue
         strays = [
-            mark for mark in block.dropped_claims if is_target_stray(mark.claim_id)
+            mark for mark in block.dropped_claims if mark.cause == "other-target-batch"
         ]
         row = account(case.id, batches, package, merged, strays)
         reason = sources_moved or _drift_reason(

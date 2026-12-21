@@ -324,6 +324,26 @@ def test_a_case_with_no_proposals_for_its_block_is_incompatible(
     assert row.incompatible == "the archive holds no proposals"
 
 
+def test_a_report_whose_dropped_claims_name_no_cause_is_incompatible(
+    archive,  # noqa: F811
+    case,  # noqa: F811
+):
+    """A report of a schema before 4.8 names no drop cause, so no reader can
+    tell its target strays from its other drops, and the account says so."""
+
+    def uncaused(held):
+        held["analyses"][0]["dropped_claims"] = [
+            {"claim_id": "S-09", "title": "dropped", "reason": "no reach"}
+        ]
+        return held
+
+    _rewrite_capture(archive, case, "report", uncaused)
+
+    (row,) = fan_in_accounting.replay_artifact(load_artifact(archive), [case]).rows
+
+    assert row.incompatible == fan_in_accounting.NO_DROP_CAUSE
+
+
 def test_a_batch_today_s_schema_refuses_is_incompatible(archive, case):  # noqa: F811
     def refuse(held):
         held["stride"]["spoofing"] = "not a batch"

@@ -27,6 +27,7 @@ from katra.claims import (
     UNTITLED,
     AnalysisMarks,
     ClaimMark,
+    DropCause,
     DroppedClaim,
     Ground,
     LaneCoverage,
@@ -64,6 +65,7 @@ from tests.factories import (
     sample_threat,
     valid_model,
 )
+from tests.source_tree import REPO_ROOT
 
 
 class TestSeverityMatrix:
@@ -832,7 +834,12 @@ class TestEveryClaimMarkPointsAtAThreat:
                 UnresolvedReference(claim_id="S-02", element_id="process:ghost"),
             ],
             dropped_claims=[
-                DroppedClaim.of(claim_id="S-02", title="dropped", reason="no reach")
+                DroppedClaim.of(
+                    claim_id="S-02",
+                    title="dropped",
+                    reason="no reach",
+                    cause="unreached-elements",
+                )
             ],
         )
 
@@ -970,7 +977,10 @@ class TestDroppedClaim:
 
     def test_an_over_long_reason_is_cut(self):
         mark = DroppedClaim.of(
-            claim_id="S-01", title="Session fixation", reason="x" * 900
+            claim_id="S-01",
+            title="Session fixation",
+            reason="x" * 900,
+            cause="unverified-grounds",
         )
 
         assert len(mark.reason) == DROPPED_REASON_MAX_CHARS
@@ -978,14 +988,20 @@ class TestDroppedClaim:
     def test_an_over_long_title_is_cut(self):
         """The one value no producer cut for itself."""
         mark = DroppedClaim.of(
-            claim_id="S-01", title="t" * 900, reason="no ground verifies"
+            claim_id="S-01",
+            title="t" * 900,
+            reason="no ground verifies",
+            cause="unverified-grounds",
         )
 
         assert len(mark.title) == DROPPED_TITLE_MAX_CHARS
 
     def test_an_over_long_claim_id_is_cut(self):
         mark = DroppedClaim.of(
-            claim_id="S" * 900, title="Session fixation", reason="dropped"
+            claim_id="S" * 900,
+            title="Session fixation",
+            reason="dropped",
+            cause="duplicate-id",
         )
 
         assert len(mark.claim_id) == CLAIM_ID_MAX_CHARS
@@ -993,10 +1009,32 @@ class TestDroppedClaim:
     def test_a_nameless_claim_gets_the_stated_placeholder(self):
         """A proposal that failed its own schema may name nothing."""
         mark = DroppedClaim.of(
-            claim_id="stride:spoofing:proposal-3", title="", reason="bad shape"
+            claim_id="stride:spoofing:proposal-3",
+            title="",
+            reason="bad shape",
+            cause="proposal-schema",
         )
 
         assert mark.title == UNTITLED
+
+    def test_a_mark_keeps_its_cause_and_an_archived_mark_holds_none(self):
+        """The cause of a drop is a field. A report written before schema
+        4.8 holds no cause, and its mark reads with ``None``."""
+        mark = DroppedClaim.of(
+            claim_id="S-01", title="t", reason="r", cause="duplicate-id"
+        )
+        archived = DroppedClaim.model_validate(
+            {"claim_id": "S-01", "title": "t", "reason": "r"}
+        )
+
+        assert (mark.cause, archived.cause) == ("duplicate-id", None)
+
+
+def test_the_schema_doc_names_each_drop_cause():
+    """The schema doc spells the causes by hand, so a new cause fails here
+    until the doc names it."""
+    text = (REPO_ROOT / "docs" / "Report-Schema.md").read_text(encoding="utf-8")
+    assert [cause for cause in get_args(DropCause) if f"`{cause}`" not in text] == []
 
 
 class TestCoverageRatios:

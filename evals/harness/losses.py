@@ -99,7 +99,7 @@ from evals.harness.scorer import CaseScore, VoteStatus, holds_position, none_sta
 from evals.harness.triggers import archived_lead_rules
 from evals.harness.verbs import same_action
 from katra.candidates import CandidateSet
-from katra.claims import ASSERTION_GROUNDS, DroppedClaim, FrameworkAnalysis
+from katra.claims import ASSERTION_GROUNDS, FrameworkAnalysis, dropped_title
 from katra.frameworks.stride.record import DraftThreat
 from katra.parsing import strings
 
@@ -737,7 +737,7 @@ def attribute_case(
                 reasons = tuple(cut_from.get(kept_draft.id, ()))
             else:
                 effect = "removed"
-                cut = DroppedClaim.of(claim_id="-", title=title, reason="-").title
+                cut = dropped_title(title)
                 reasons = (dropped[cut],) if cut in dropped else ()
             losses.append(
                 Loss(

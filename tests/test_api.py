@@ -1018,6 +1018,7 @@ class TestTheRestartScan:
             "failed",
             RESTART_FAILURE_MESSAGE,
         )
+        assert failed["failure"]["kind"] == "service_restarted"
 
     def test_a_queued_job_at_startup_starts_when_a_place_is_free(self):
         """ADR 0154 as amended by #2440: the start keeps each queued job and
