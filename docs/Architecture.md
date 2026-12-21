@@ -107,9 +107,9 @@ valid model goes on to the next node.
   line that names its targets. Code joins the proposals in batch order, and
   drops a proposal that names a target of another batch and none of its own as
   a `dropped_claims` entry with the cause `other-target-batch`. A target
-  batch call whose answer holds no text fails the lane, as a lane whose one call wrote nothing fails. The token
-  reservation counts each such lane at its most target batches: a model at the
-  element limit (`MAX_ELEMENTS`). An ASVS lane rules on each requirement of its
+  batch call whose answer holds no text fails the lane, as a lane whose one
+  call wrote nothing fails. The token reservation counts each such lane at its
+  most target batches: a model at the element limit (`MAX_ELEMENTS`). An ASVS lane rules on each requirement of its
   chapter at most once, so it sets no target batches and makes one call.
 - **merge** joins one framework's drafts and runs the mechanical half of the
   fan-in: every reference resolves, no two lanes reused a claim ID, and every

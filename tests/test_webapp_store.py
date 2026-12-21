@@ -30,7 +30,7 @@ from katra.jobs import (
     RESTART_FAILURE_MESSAGE,
     JobFailure,
     JobRecord,
-    StoreFailureKind,
+    QueuedFailureKind,
 )
 from katra.sources import Source
 from katra.sql_store import RevisionNotHeld
@@ -787,7 +787,7 @@ class FailsNoQueuedJob:
     def __getattr__(self, name: str):
         return getattr(self._store, name)
 
-    async def fail_queued(self, job_id: str, kind: StoreFailureKind) -> bool:
+    async def fail_queued(self, job_id: str, kind: QueuedFailureKind) -> bool:
         return False
 
 

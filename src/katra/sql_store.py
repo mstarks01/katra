@@ -157,6 +157,7 @@ from katra.jobs import (
     JobRecord,
     JobStatus,
     NewestCertification,
+    QueuedFailureKind,
     Resumption,
     StatusMoved,
     StoreFailureKind,
@@ -3077,9 +3078,8 @@ class SqlJobStore:
     ) -> bool:
         """Fail the job ``job_id`` that the caller read as ``read``, with the
         failure ``kind`` (:func:`~katra.jobs.store_failed`), and give whether
-        it failed. It reads the job as an
-        envelope and writes only the columns that the transition and the
-        error change, so it fails a job of any schema version. It leaves an
+        it failed. It reads the job as an envelope and writes only
+        :data:`_FAILED_COLUMNS`, so it fails a job of any schema version. It leaves an
         :class:`UnreadableRecord` as stored and logs it. A job that another
         writer moved after the read stays as that writer stored it, and the
         fail gives False (ADR 0154)."""
@@ -3155,7 +3155,7 @@ class SqlJobStore:
                 .values(started_at=None)
             )
 
-    async def fail_queued(self, job_id: str, kind: StoreFailureKind) -> bool:
+    async def fail_queued(self, job_id: str, kind: QueuedFailureKind) -> bool:
         async with self._transaction() as connection:
             owner_id = await connection.scalar(
                 select(jobs.c.owner_id).where(jobs.c.id == job_id)

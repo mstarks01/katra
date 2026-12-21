@@ -27,6 +27,7 @@ from katra.claims import (
     UNTITLED,
     AnalysisMarks,
     ClaimMark,
+    DropCause,
     DroppedClaim,
     Ground,
     LaneCoverage,
@@ -64,6 +65,7 @@ from tests.factories import (
     sample_threat,
     valid_model,
 )
+from tests.source_tree import REPO_ROOT
 
 
 class TestSeverityMatrix:
@@ -1026,6 +1028,13 @@ class TestDroppedClaim:
         )
 
         assert (mark.cause, archived.cause) == ("duplicate-id", None)
+
+
+def test_the_schema_doc_names_each_drop_cause():
+    """The schema doc spells the causes by hand, so a new cause fails here
+    until the doc names it."""
+    text = (REPO_ROOT / "docs" / "Report-Schema.md").read_text(encoding="utf-8")
+    assert [cause for cause in get_args(DropCause) if f"`{cause}`" not in text] == []
 
 
 class TestCoverageRatios:

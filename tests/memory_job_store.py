@@ -26,8 +26,8 @@ from katra.jobs import (
     JobEvent,
     JobRecord,
     JobStatus,
+    QueuedFailureKind,
     Resumption,
-    StoreFailureKind,
     Surface,
     UsageRow,
     Yielded,
@@ -627,7 +627,7 @@ class InMemoryJobStore:
         if record is not None and record.status == "queued":
             record.started_at = None
 
-    async def fail_queued(self, job_id: str, kind: StoreFailureKind) -> bool:
+    async def fail_queued(self, job_id: str, kind: QueuedFailureKind) -> bool:
         record = self._records.get(job_id)
         if record is None or record.status != "queued":
             return False

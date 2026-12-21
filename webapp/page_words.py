@@ -162,7 +162,8 @@ def change_line(change: FindingChange) -> str:
 
 #: The words of a failed job that stores no failure, on each page that shows
 #: it: the stream of the job and its status payload. A job stores no failure
-#: only where its cause is not known, and the server log then holds it.
+#: only where it failed for an internal error, and the server log then holds
+#: the cause.
 FAILED_WORDS = (
     "The analysis failed. Open an earlier paused run to retry, or start a new analysis."
 )

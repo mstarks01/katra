@@ -341,11 +341,15 @@ NEVER_STARTED_MESSAGE = (
     "the job never started, because this service cannot run it; submit the job again"
 )
 
-#: A kind of failure that the store writes on a job that no run fails:
-#: ``service_restarted``, a running job when the service stopped,
-#: ``never_started``, a queued job that the service cannot run, and
-#: ``account_disabled``, a queued job of a disabled account.
-StoreFailureKind = Literal["service_restarted", "never_started", "account_disabled"]
+#: A kind of failure that the store writes on a queued job:
+#: ``never_started``, a job that the service cannot run, and
+#: ``account_disabled``, a job of a disabled account.
+QueuedFailureKind = Literal["never_started", "account_disabled"]
+
+#: A kind of failure that the store writes on a job that no run fails: each
+#: :data:`QueuedFailureKind`, and ``service_restarted``, a running job when
+#: the service stopped.
+StoreFailureKind = Literal[QueuedFailureKind, "service_restarted"]
 
 #: The failure that the restart scan stores on a job of each status that it
 #: fails (ADR 0154): a running job lost its run, and a queued job that names
@@ -1420,10 +1424,11 @@ class JobStore(Protocol):
         """The ID and the owner of each queued job, oldest first."""
         ...
 
-    async def fail_queued(self, job_id: str, kind: StoreFailureKind) -> bool:
+    async def fail_queued(self, job_id: str, kind: QueuedFailureKind) -> bool:
         """Fail the queued job ``job_id`` with the failure ``kind``
-        (:func:`store_failed`), and give whether it failed. A job of any schema version fails, and a job that is no
-        longer queued stays as it is (ADR 0154)."""
+        (:func:`store_failed`), and give whether it failed. A job of any
+        schema version fails, and a job that is no longer queued stays as it
+        is (ADR 0154)."""
         ...
 
 

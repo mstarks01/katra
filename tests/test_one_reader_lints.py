@@ -1879,21 +1879,26 @@ def test_a_dropped_claim_is_built_only_by_its_constructor():
 
 
 def test_each_cause_of_a_dropped_claim_has_one_producer():
-    """Each :data:`~katra.claims.DropCause` is the ``cause`` of one
-    ``DroppedClaim.of`` call of the code that the project runs, as a literal, so a reader of
-    the cause reads which producer dropped the claim."""
+    """Each :data:`~katra.claims.DropCause` is the literal ``cause`` of one
+    ``DroppedClaim.of`` call of the code that the project runs, so a reader
+    of the cause reads which producer dropped the claim."""
     causes = [
-        keyword.value.value
+        next(
+            (
+                keyword.value.value
+                for keyword in node.keywords
+                if keyword.arg == "cause" and isinstance(keyword.value, ast.Constant)
+            ),
+            None,
+        )
         for path in FILES
         for node in ast.walk(parse(path))
         if isinstance(node, ast.Call)
         and isinstance(node.func, ast.Attribute)
         and node.func.attr == "of"
         and _is_name(node.func.value, "DroppedClaim")
-        for keyword in node.keywords
-        if keyword.arg == "cause" and isinstance(keyword.value, ast.Constant)
     ]
-    assert sorted(causes) == sorted(get_args(DropCause))
+    assert sorted(causes, key=str) == sorted(get_args(DropCause))
 
 
 def _applies_the_body_slack(node: ast.AST) -> bool:

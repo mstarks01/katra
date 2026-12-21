@@ -230,6 +230,14 @@ def _drift_reason(
     )
 
 
+#: Why a block of a report of a schema before 4.8 is not accounted: its
+#: dropped claims name no cause, so no reader can tell a target stray from
+#: another drop.
+NO_DROP_CAUSE = (
+    "a dropped claim of the report names no cause, so its target strays are not known"
+)
+
+
 def account_case(
     case: GoldenCase,
     report: Report,
@@ -263,6 +271,9 @@ def account_case(
         lanes = stored.get(framework)
         if lanes is None:
             rows.append(replace(empty, incompatible="the archive holds no proposals"))
+            continue
+        if any(mark.cause is None for mark in block.dropped_claims):
+            rows.append(replace(empty, incompatible=NO_DROP_CAUSE))
             continue
         try:
             batches, merged = replay_fan_in(case, report, lanes, framework)
