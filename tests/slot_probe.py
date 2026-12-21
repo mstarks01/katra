@@ -1,14 +1,15 @@
 """DIAGNOSTIC ONLY (draft PR, never merges): dump every thread of a slot test
 that comes near its time limit.
 
-``armed(name, limit)`` arms two probes that fire ``LEAD_SECONDS`` before
-``limit``:
+``armed(name, limit)`` arms two probes:
 
-* ``faulthandler.dump_traceback_later``, whose watchdog thread needs no GIL,
-  so it fires on time even where a thread holds the GIL;
-* Python timers, at ``EARLY_SECONDS`` and with the dump, which write the
-  state of each ``aiosqlite`` worker thread, the live thread count and the
-  longest GC pause of the test. The lateness of a timer against its due time
+* ``faulthandler.dump_traceback_later`` every ``REPEAT_SECONDS``, whose
+  watchdog thread needs no GIL, so it fires on time even where a thread holds
+  the GIL;
+* Python timers, at ``EARLY_SECONDS`` and ``LEAD_SECONDS`` before
+  ``limit``, which write the CPU time of the main thread and the process,
+  the host steal time, the state of each ``aiosqlite`` worker thread, the
+  live thread count and the longest GC pause of the test. The lateness of a timer against its due time
   is the time that it waited for the GIL.
 
 Each file goes to ``KATRA_SLOT_DUMP_DIR``. A test that ends in time leaves no
@@ -32,6 +33,8 @@ from pathlib import Path
 
 #: How long before the limit the probes fire.
 LEAD_SECONDS = 0.5
+#: How often faulthandler dumps the threads of a run that has not ended.
+REPEAT_SECONDS = 0.75
 #: When the early Python timer fires, in seconds from the start.
 EARLY_SECONDS = 1.0
 #: How many times each slot test runs.
@@ -42,6 +45,20 @@ def _dump_dir() -> Path:
     folder = Path(os.environ.get("KATRA_SLOT_DUMP_DIR", tempfile.gettempdir()))
     folder.mkdir(parents=True, exist_ok=True)
     return folder
+
+
+def _cpu_ticks(path: str) -> int:
+    """The user and system clock ticks in a ``/proc`` stat file."""
+    try:
+        fields = Path(path).read_text().rsplit(")", 1)[1].split()
+    except OSError:
+        return -1
+    return int(fields[11]) + int(fields[12])
+
+
+def _steal() -> int:
+    """The steal ticks of all CPUs: time that the host gave to another guest."""
+    return int(Path("/proc/stat").read_text().split()[8])
 
 
 def _worker_states() -> list[str]:
@@ -87,6 +104,9 @@ def armed(name: str, limit: float) -> Iterator[None]:
 
     start = time.perf_counter()
     due = limit - LEAD_SECONDS
+    main_stat = f"/proc/self/task/{threading.get_native_id()}/stat"
+    ticks = {"main": _cpu_ticks(main_stat), "proc": _cpu_ticks("/proc/self/stat")}
+    steal = _steal()
 
     def report(when: float) -> None:
         late = time.perf_counter() - start - when
@@ -94,6 +114,13 @@ def armed(name: str, limit: float) -> Iterator[None]:
             f"=== {name} at {when:.1f} s",
             f"python timer {late:.3f} s late (its wait for the GIL)",
             f"threads alive {threading.active_count()}",
+            (
+                f"cpu ticks since start (1 tick = 10 ms): main thread"
+                f" {_cpu_ticks(main_stat) - ticks['main']}, process"
+                f" {_cpu_ticks('/proc/self/stat') - ticks['proc']}, host steal"
+                f" {_steal() - steal}"
+            ),
+            f"load {Path('/proc/loadavg').read_text().strip()}",
             f"gc pauses {len(pauses)}, longest {max(pauses, default=0):.3f} s",
             f"gc counts {gc.get_count()}",
             "aiosqlite workers:",
@@ -105,7 +132,7 @@ def armed(name: str, limit: float) -> Iterator[None]:
 
     with path.open("w") as dump:
         gc.callbacks.append(on_gc)
-        faulthandler.dump_traceback_later(due, file=dump)
+        faulthandler.dump_traceback_later(REPEAT_SECONDS, repeat=True, file=dump)
         timers = [
             threading.Timer(when, report, (when,)) for when in (EARLY_SECONDS, due)
         ]
