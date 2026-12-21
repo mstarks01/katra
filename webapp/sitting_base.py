@@ -612,8 +612,8 @@ def _stage_row(row: sittings.Row) -> dict[str, str]:
 def build_session(
     root: Path,
     submitted_by: str,
-    submitted_for: str | None = None,
-    case: str | None = None,
+    submitted_for: str | None,
+    case: str | None,
     drafts: Path | None = None,
 ) -> Session:
     """The session a surface serves, with its rail already read."""

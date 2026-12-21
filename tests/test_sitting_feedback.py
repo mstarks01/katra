@@ -53,6 +53,7 @@ def client_for(tree: Path):
         tree,
         sitting.LOCAL_SUBMITTER,
         "anonymous",
+        None,
         drafts=drafts,
     )
     client = TestClient(

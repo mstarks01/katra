@@ -1948,8 +1948,8 @@ class TestTheDraftStore:
         """The whole reason the root is a field: a test points it at a
         temporary directory, and no test writes into a real home directory."""
         named = tmp_path / "elsewhere"
-        assert build_session(tree, "ada", drafts=named).drafts == named
-        assert build_session(tree, "ada").drafts == sittings.draft_root()
+        assert build_session(tree, "ada", None, None, drafts=named).drafts == named
+        assert build_session(tree, "ada", None, None).drafts == sittings.draft_root()
 
 
 class TestThePinnedRailFooter:

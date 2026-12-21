@@ -9127,6 +9127,7 @@ def sitting_page(browser, tmp_path, request, monkeypatch):
         tree,
         sitting.LOCAL_SUBMITTER,
         "anonymous",
+        None,
         drafts=tree.parent / "state" / "reviews",
     )
     with contextmanager(serve)(sitting.create_app(session)) as base:
