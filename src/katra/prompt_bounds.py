@@ -33,8 +33,8 @@ admission therefore renders the sources first, and then applies two checks:
    the batch instruction and the rows of the largest batch must fit the input
    limit of the model that ``extract`` runs on.
 
-:func:`check_sections` applies one more check to a job whose text does not
-fit one ``extract`` call (ADR 0174):
+:func:`check_sections` applies one more check to a job that does not take
+one ``extract`` call (:func:`~katra.sections.extract_plan`, ADR 0174):
 
 7. **The text gives no more sections than**
    :data:`~katra.sections.MAX_EXTRACT_SECTIONS`. A refusal is
@@ -299,7 +299,8 @@ class SectionLimit(InputTooLarge):
 
 def check_text_bytes(sources: Sequence[Source]) -> None:
     """The cheap half of check 7, before the split: raise
-    :class:`SectionLimit` where the text of the job holds more than
+    :class:`SectionLimit` where the description and transcript Sources of the
+    job hold more than
     :data:`~katra.sections.MAX_TEXT_BYTES`, which no :data:`MAX_EXTRACT_SECTIONS`
     sections hold."""
     held = text_bytes(sources)

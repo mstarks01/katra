@@ -16,10 +16,13 @@ call. A long text still goes to one call.
 
 ## Decision
 
-**Code cuts a large text into sections** (`katra.sections`). Where the text
-Sources of a job hold more than `SECTION_BYTES` (2,048) together, or where a
-diagram goes to the code path of ADR 0173 beside text, `extract` makes several
-calls. Code cuts each text Source by itself, and then by size, so a section
+**Code cuts a large text into sections** (`katra.sections`). The text
+Sources of a job are each Source except the answers Source and the diagrams
+that go to the code path of ADR 0173, so a refused diagram and a confirmed
+image reading are text Sources. Where the text Sources hold more than
+`SECTION_BYTES` (2,048) together, or where a diagram goes to the code path of
+ADR 0173 beside a text Source, `extract` makes several calls
+(`katra.sections.extract_plan`). Code cuts each text Source by itself, and then by size, so a section
 never spans two Sources and each section carries the label of its Source. A
 section holds at most 2,048 bytes. Code cuts at the first of these that
 gives pieces: a Markdown heading outside a code fence, a blank line, a line
@@ -32,8 +35,9 @@ code path does not model, such as a refused diagram or a confirmed image
 reading, is never cut, so it is one section that can hold more than 2,048
 bytes. The answers Source goes to no call. A job with more
 than `MAX_EXTRACT_SECTIONS` (60) sections is refused at the admission
-(`SectionLimit`), and a job whose text holds more than 60 × 2,048 bytes is
-refused before the split.
+(`SectionLimit`). Before the split, a job whose description and transcript
+Sources hold more than 60 × 2,048 bytes together is refused
+(`katra.sections.text_bytes`), because the split cuts only those Sources.
 
 **Each call reads only its own part.** A section call reads its section, and
 a diagram batch of a mixed job reads the diagrams. So a diagram never reaches
