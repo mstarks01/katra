@@ -1240,6 +1240,7 @@ def admit(
     * an extension resolves one open ``blocked`` row of its own audit, and a
       blocker an extension raised gets no further extension;
     * a ``blocked`` row carries its extension ticket;
+    * an artifact sits outside ``/tmp``, so a reboot keeps it;
     * a rule rests on experiments that are on record;
     * a repeat of another audit's current conclusion says why it reran;
     * a candidate answers for every package in ``PACKAGES``, and for no other;
@@ -1337,6 +1338,12 @@ def admit(
                 f"{where}: {new.resolves} was raised under an extension, and an"
                 " extension may not trigger another"
             )
+    lost = [one for one in new.artifacts if one.startswith("/tmp/")]
+    if lost:
+        raise ExperimentError(
+            f"{where}: the artifacts {', '.join(lost)} sit under /tmp, which a"
+            f" reboot deletes; keep them in evals/experiments/{new.audit_id}/"
+        )
     if new.outcome == "blocked" and new.ticket is None:
         raise ExperimentError(
             f"{where}: a blocked row carries its extension ticket"

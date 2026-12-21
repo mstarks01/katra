@@ -99,11 +99,14 @@ only inside one of its groups. `evals/README.md` says what each figure does
 inventory. The usual first pass:
 
 ```bash
-uv run python -m evals.harness.run score <artifact> --out /tmp/<name>-rescored.json
-uv run python -m evals.harness.run replay evals/emissions/*.json --out /tmp/replay.json
+uv run python -m evals.harness.run score <artifact> --out evals/experiments/<audit-id>/<name>-rescored.json
+uv run python -m evals.harness.run replay evals/emissions/*.json --out evals/experiments/<audit-id>/replay.json
 uv run python evals/verify_corpus.py
 uv run pytest -q
 ```
+
+Create `evals/experiments/<audit-id>/` first, and write there each output that
+a row will cite. The next audit opens the file at the path the row names.
 
 **Read each instrument's whole output.** Filtering a command for the lines you
 expected hides a line such as `run.py score`'s

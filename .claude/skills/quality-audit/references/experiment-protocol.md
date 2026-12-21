@@ -201,7 +201,7 @@ merges its own work.
 Replay the archive first:
 
 ```bash
-uv run python -m evals.harness.run replay evals/emissions/*.json --out /tmp/replay.json
+uv run python -m evals.harness.run replay evals/emissions/*.json --out evals/experiments/<audit-id>/replay.json
 ```
 
 A slug, identity or digest rule change moves figures silently, and the diff
