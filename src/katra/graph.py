@@ -842,10 +842,10 @@ def _routed(route: str | list[str], output: dict[str, Any]) -> Event:
 #
 # Two key families, and the invariant that keeps them honest:
 # *structured* keys are the code's view (Pydantic round-trips), *rendered*
-# keys are the model's view (:func:`~katra.sources.prompt_json` output). Both copies of an
-# artifact are kept on purpose — reading back exactly the bytes a model saw is
-# what makes a failed job debuggable — so the rule that stops them drifting
-# is: **a rendered key is written once by the FunctionNode that derives it,
+# keys are the model's view (:func:`~katra.sources.prompt_json` output). Both
+# copies of an artifact are kept on purpose — reading back exactly the bytes a
+# model saw is what makes a failed job debuggable — so the rule that stops them
+# drifting is: **a rendered key is written once by the FunctionNode that derives it,
 # and never read by Python.** No node mutates an artifact after rendering it.
 #
 # :class:`SessionState` is what holds that rule. Each key is declared into one
