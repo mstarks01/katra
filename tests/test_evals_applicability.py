@@ -18,6 +18,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from evals.harness import applicability
 from evals.harness.applicability import (
     APPLIES,
     ApplicabilityError,
@@ -26,7 +27,6 @@ from evals.harness.applicability import (
     applied_requirements,
     declared_level,
     observe,
-    pooled,
     pooled_dispositions,
     satisfies,
     score_applicability,
@@ -286,7 +286,7 @@ class TestAnExplicitNegativeIsNotAnExpectedPositive:
 
         assert score.negatives_applied == ("V9.1.1",)
         assert score.precision == len(positives) / (len(positives) + 1)
-        assert pooled([score])["precision"] == round(score.precision, 4)
+        assert applicability.pooled([score])["precision"] == round(score.precision, 4)
 
     def test_the_critic_rejecting_it_is_earned(self, negative_case):
         from evals.harness.applicability import score_yield
@@ -302,7 +302,7 @@ class TestAnExplicitNegativeIsNotAnExpectedPositive:
     def test_the_pooled_figures_carry_the_negatives(self, negative_case):
         score = score_applicability(negative_case, Block([ruling("V9.1.1")]))
 
-        totals = pooled([score])
+        totals = applicability.pooled([score])
 
         assert totals["negatives"] == 1
         assert totals["negatives_applied"] == 1
@@ -392,7 +392,7 @@ def test_pooling_weights_by_record_and_not_by_case(case):
     perfect = score_applicability(case, Block(ruling(r) for r in expected))
     nothing = score_applicability(case, Block([]))
 
-    totals = pooled([perfect, nothing])
+    totals = applicability.pooled([perfect, nothing])
 
     assert totals["expected"] == 2 * len(expected)
     assert totals["matched"] == len(expected)
@@ -449,11 +449,11 @@ class TestPrecisionNeedsAReferenceSetSomebodyRead:
         sampled = score_applicability(case, Block(ruling(r) for r in expected))
         read = score_applicability(read_case, Block([ruling(self.unexpected(case))]))
 
-        assert pooled([sampled])["precision"] is None
-        assert pooled([sampled])["precision_cases"] == 0
+        assert applicability.pooled([sampled])["precision"] is None
+        assert applicability.pooled([sampled])["precision_cases"] == 0
         # The sampled case is perfect and the read one is not. Pooling both
         # gives the read case's figure alone, never an average of the two.
-        totals = pooled([sampled, read])
+        totals = applicability.pooled([sampled, read])
         assert totals["precision_cases"] == 1
         assert totals["precision"] == read.precision
 
@@ -524,12 +524,12 @@ def test_the_exemplar_delta_reads_this_package_s_own_proximity(case, corpus):
     one declaration for both packages would answer the wrong question for one of
     them.
     """
-    from evals.harness.applicability import exemplar_delta
+    from evals.harness import applicability
 
     expected = [reference.requirement for reference in case.references["asvs"]]
     near = score_applicability(case, Block(ruling(r) for r in expected))
     far = score_applicability(case, Block([]))
-    delta = exemplar_delta(
+    delta = applicability.exemplar_delta(
         [near, far.__class__(**{**far.__dict__, "exemplar_proximity": "far"})]
     )
 
@@ -711,7 +711,8 @@ def test_the_split_comes_from_the_list_a_claim_sits_in(case):
 
 
 def test_a_critic_that_rejected_nothing_reads_unavailable_rather_than_zero(case):
-    from evals.harness.applicability import aggregate_yield, score_yield
+    from evals.harness import applicability
+    from evals.harness.applicability import score_yield
 
     expected = [reference.requirement for reference in case.references["asvs"]]
     block = RuledBlock(claims=[ruling(r) for r in expected])
@@ -720,12 +721,13 @@ def test_a_critic_that_rejected_nothing_reads_unavailable_rather_than_zero(case)
     assert critic.rejected == ()
     assert critic.rates["destroyed_rate"].value is None
     assert critic.to_json()["destroyed_rate"] is None
-    assert aggregate_yield([critic])["destroyed_rate"] is None
+    assert applicability.aggregate_yield([critic])["destroyed_rate"] is None
 
 
 def test_pooling_the_yield_weights_by_draft_and_not_by_case(case):
     """A case drafting three must not outweigh one drafting seventeen."""
-    from evals.harness.applicability import aggregate_yield, score_yield
+    from evals.harness import applicability
+    from evals.harness.applicability import score_yield
 
     expected = [reference.requirement for reference in case.references["asvs"]]
     one = RuledBlock(claims=[], rejected_claims=[ruling(expected[0], "rejected")])
@@ -733,7 +735,7 @@ def test_pooling_the_yield_weights_by_draft_and_not_by_case(case):
     small = score_yield(case, one, drafts=handed(one))
     large = score_yield(case, nine, drafts=handed(nine))
 
-    totals = aggregate_yield([small, large])
+    totals = applicability.aggregate_yield([small, large])
 
     assert totals["drafts"] == totals["with_verdict"] == 10
     assert totals["rejected"] == 1
@@ -1217,7 +1219,8 @@ def test_a_draft_with_no_verdict_is_not_in_the_rejection_rate(case, capsys):
     """A returned or omitted draft has no archived verdict, so the rate
     divides by the drafts the critic ruled on, as the STRIDE rates do
     (``critic_yield.has_verdict``), and the report counts the rest apart."""
-    from evals.harness.applicability import aggregate_yield, render_yield, score_yield
+    from evals.harness import applicability
+    from evals.harness.applicability import render_yield, score_yield
 
     expected = [reference.requirement for reference in case.references["asvs"]]
     block = RuledBlock(
@@ -1231,6 +1234,6 @@ def test_a_draft_with_no_verdict_is_not_in_the_rejection_rate(case, capsys):
 
     assert (critic.drafts, critic.with_verdict) == (4, 2)
     assert critic.rates["rejection_rate"].value == 0.5
-    assert aggregate_yield([critic])["rejection_rate"] == 0.5
+    assert applicability.aggregate_yield([critic])["rejection_rate"] == 0.5
     render_yield([critic])
     assert "2 drafts have no archived verdict" in capsys.readouterr().out

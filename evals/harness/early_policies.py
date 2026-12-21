@@ -77,7 +77,7 @@ from katra.system_model import SystemModel
 Selection = Mapping[FrameworkName, Mapping[str, Any]]
 
 #: The submitter effort, in choices, at which each order is read.
-BUDGETS = (5, 10, 15, 20, 30, 45, 60)
+POLICY_BUDGETS = (5, 10, 15, 20, 30, 45, 60)
 
 
 @dataclass(frozen=True)
@@ -285,7 +285,7 @@ class Needs:
     units: Mapping[str, frozenset[str]]
 
 
-def needs_of(report: Report) -> Needs:
+def report_needs(report: Report) -> Needs:
     """Every dependency set the report's own framework holds open."""
     bands = {
         f"{block.framework}/{claim.id}": PACKAGES[block.framework].rank(claim).label
@@ -334,18 +334,18 @@ class Reading:
     settled: int
 
 
-def readings(
+def policy_readings(
     case: str, path: str, report: Report, selections: Mapping[str, Selection]
 ) -> list[Reading]:
     """Every policy's reading on one report, at every budget, per selection."""
     (framework,) = (selection.name for selection in report.job.frameworks)
-    needs = needs_of(report)
+    needs = report_needs(report)
     bands = Counter(band for band, _ in needs.findings.values())
     found = []
     for policy, build in POLICIES.items():
         for selected, frameworks in selections.items():
             order = build(report.system_model, frameworks)
-            for budget in (*BUDGETS, None):
+            for budget in (*POLICY_BUDGETS, None):
                 answered, choices = _answer_within(order, budget)
                 capabilities = {key_ref(key).capability for key in answered} - {""}
                 done = [
@@ -416,12 +416,14 @@ def paired(root: Path) -> list[Paired]:
     return found
 
 
-def sweep(pairs: Sequence[Paired]) -> list[Reading]:
+def sweep_pairs(pairs: Sequence[Paired]) -> list[Reading]:
     """Every policy's reading on each of ``pairs``, under both selections."""
     return [
         reading
         for one in pairs
-        for reading in readings(one.case, str(one.path), one.report, one.selections)
+        for reading in policy_readings(
+            one.case, str(one.path), one.report, one.selections
+        )
     ]
 
 
@@ -467,7 +469,7 @@ def arguments(parser: argparse.ArgumentParser) -> None:
 def command_early_policies(args: argparse.Namespace) -> int:
     """Read every policy on every paired archived report, and print the sums."""
     pairs = paired(args.root)
-    found = sweep(pairs)
+    found = sweep_pairs(pairs)
     if not found:
         print("no case has archived reports of two frameworks", file=sys.stderr)
         return 1
@@ -479,7 +481,7 @@ def command_early_policies(args: argparse.Namespace) -> int:
                 {
                     "record": run_record(
                         "early-policies",
-                        {"policies": list(POLICIES), "budgets": BUDGETS},
+                        {"policies": list(POLICIES), "budgets": POLICY_BUDGETS},
                         {one.path: one.selections for one in pairs},
                     ),
                     "summary": table,

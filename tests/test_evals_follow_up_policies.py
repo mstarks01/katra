@@ -9,9 +9,9 @@ import pytest
 
 from evals.harness.follow_up_policies import (
     EFFORTS,
-    POLICIES,
+    FOLLOW_UP_POLICIES,
     command_follow_up_policies,
-    readings,
+    follow_up_readings,
 )
 from katra.bands import Band
 from katra.claims import UnknownRef
@@ -38,7 +38,7 @@ def needs(evidence, named=None, waiting=None, bands=None) -> FollowUpNeeds:
 
 
 def order(policy: str, of: FollowUpNeeds) -> list[str]:
-    return [k[3] for _, k in POLICIES[policy](of)]
+    return [k[3] for _, k in FOLLOW_UP_POLICIES[policy](of)]
 
 
 A, B, C = key("A"), key("B"), key("C")
@@ -70,9 +70,9 @@ def test_a_critic_only_critical_fact_now_comes_first():
     assert order("shipped", critic_only) == ["A", "C"]
 
 
-@pytest.mark.parametrize("policy", list(POLICIES))
+@pytest.mark.parametrize("policy", list(FOLLOW_UP_POLICIES))
 def test_every_order_asks_each_open_fact_once(policy):
-    keys = [k for _, k in POLICIES[policy](PAIR)]
+    keys = [k for _, k in FOLLOW_UP_POLICIES[policy](PAIR)]
     assert sorted(keys) == sorted({A, B, C})
 
 
@@ -82,14 +82,14 @@ def test_the_asked_effort_charges_only_the_facets_a_finding_needs():
     report = sample_report(analyses=[sample_analysis([asking_threat(SIZE)])])
     whole = {
         one.effort: one
-        for one in readings("r", report)
+        for one in follow_up_readings("r", report)
         if one.policy == "shipped" and one.budget is None
     }
     assert (whole["asked"].choices, whole["whole"].choices) == (1, 4)
     assert whole["asked"].completed == whole["whole"].completed == 1
     at_one = {
         one.effort: one.completed
-        for one in readings("r", report)
+        for one in follow_up_readings("r", report)
         if one.policy == "shipped" and one.budget == 1
     }
     assert at_one == {"asked": 1, "whole": 0}

@@ -29,12 +29,12 @@ from unittest import mock
 
 import katra.early_questions as early_module
 from evals.harness.early_policies import (
-    BUDGETS,
+    POLICY_BUDGETS,
     _each,
     _shipped_list,
     paired,
     summary,
-    sweep,
+    sweep_pairs,
 )
 from evals.harness.run_record import run_record
 from katra import answer_state
@@ -130,12 +130,12 @@ def main(root: Path, write: bool) -> None:
     }
     pairs = paired(root)
     with mock.patch("evals.harness.early_policies.POLICIES", variants):
-        found = summary(sweep(pairs))
+        found = summary(sweep_pairs(pairs))
     path = Path(__file__).with_name("variants.json")
     if write:
         record = run_record(
             "order_variants.py",
-            {"policies": list(variants), "budgets": BUDGETS},
+            {"policies": list(variants), "budgets": POLICY_BUDGETS},
             {one.path.relative_to(root): one.selections for one in pairs},
         )
         path.write_text(

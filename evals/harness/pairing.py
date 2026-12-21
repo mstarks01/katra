@@ -41,8 +41,8 @@ from pathlib import Path
 from typing import Any
 
 from evals.harness.applicability import (
+    APPLICABILITY_FRAMEWORK,
     APPLIED_CELLS,
-    FRAMEWORK,
     ApplicabilityScore,
     declared_level,
     score_applicability,
@@ -165,7 +165,7 @@ class CasePairing:
     def to_json(self) -> dict[str, Any]:
         return {
             "case": self.case,
-            "framework": FRAMEWORK,
+            "framework": APPLICABILITY_FRAMEWORK,
             "level": self.level,
             "expected": self.expected,
             "applied": self.applied,
@@ -257,7 +257,7 @@ def pair_case(
     level = declared_level(case)
     catalog = _catalog(level)
     claims = _claims_by_requirement(block.claims)
-    references = case.requirements_for(FRAMEWORK)
+    references = case.requirements_for(APPLICABILITY_FRAMEWORK)
     deferrals = _deferrals(block)
 
     applied_pairs = []

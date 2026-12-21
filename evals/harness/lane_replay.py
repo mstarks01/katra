@@ -254,7 +254,7 @@ def captured_shared(material: Mapping[str, Any]) -> SharedInput:
     return SharedInput(elements, texts.get(STATE_EVIDENCE_CATALOG), refused)
 
 
-async def compose(
+async def compose_lane(
     material: dict[str, Any],
     framework: FrameworkName,
     lane_name: str,
@@ -298,7 +298,7 @@ async def compose_batches(
         return [], []
     lane = lane_of(framework, lane_name)
     artifacts = captured_lane(material, framework, lane_name)
-    _, turn = await compose(
+    _, turn = await compose_lane(
         material, framework, lane_name, package_loader, prompt_loader
     )
     batches, requests = batch_requests(
@@ -472,7 +472,9 @@ async def replay(
     )
     if not requests:
         requests = [
-            await compose(material, framework, lane_name, package_loader, prompt_loader)
+            await compose_lane(
+                material, framework, lane_name, package_loader, prompt_loader
+            )
         ]
     raws = []
     for instruction, turn in requests:
@@ -775,7 +777,7 @@ def command_lane_replay(args: argparse.Namespace) -> int:
     except (CorpusError, EvalRunError, ProvenanceError, OSError) as error:
         print(error, file=sys.stderr)
         return 1
-    except consent.Refused as refusal:
+    except consent.ConsentRefused as refusal:
         print(refusal, file=sys.stderr)
         return 1
     schema = schemas_for(args.framework).proposals
@@ -843,7 +845,7 @@ def command_lane_replay(args: argparse.Namespace) -> int:
                 )
             except ValidationError as error:
                 schema_error = str(error)
-            except consent.Refused as refusal:
+            except consent.ConsentRefused as refusal:
                 stopped = f"before {calls[len(steps)]}: {refusal}"
             except LiveInferenceRefused as refusal:
                 stopped = str(refusal)

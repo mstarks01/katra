@@ -28,7 +28,7 @@ def rounds(model, frameworks):
 
 
 ep._lists = rounds
-inner = ep.readings
+inner = ep.policy_readings
 
 
 def readings(*a, **k):
@@ -36,8 +36,8 @@ def readings(*a, **k):
     return inner(*a, **k)
 
 
-ep.readings = readings
-found = ep.sweep(ep.paired(Path("evals")))
+ep.policy_readings = readings
+found = ep.sweep_pairs(ep.paired(Path("evals")))
 Path(sys.argv[1]).write_text(
     json.dumps(
         {

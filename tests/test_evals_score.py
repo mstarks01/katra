@@ -25,7 +25,7 @@ from evals.harness.bundle import (
 from evals.harness.content import prose, structural
 from evals.harness.fingerprint import components_for
 from evals.harness.identity import CaseFlows
-from evals.harness.ledger import append
+from evals.harness.ledger import append_vote
 from evals.harness.modes import EvalRunError
 from evals.harness.reference import load_case
 from evals.harness.run import main
@@ -135,7 +135,7 @@ def down_vote(entry: dict, artifact: Path, case, path: Path) -> None:
     assert recorded.fingerprint == entry["fingerprint"], (
         "the scorer and the queue must key one finding alike"
     )
-    append(recorded, path)
+    append_vote(recorded, path)
 
 
 class TestARescoreRecordsWhatItRead:
@@ -306,7 +306,7 @@ class TestAVoteReachesTheNumbersWithoutASweep:
         flows = CaseFlows.of_graph(
             {flow.id: (flow.source, flow.destination) for flow in case.model.data_flows}
         )
-        append(
+        append_vote(
             cast(
                 components_for(
                     "stride",

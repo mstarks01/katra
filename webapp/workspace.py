@@ -43,7 +43,7 @@ from katra.job_state import (
     why_not_continued,
 )
 from katra.jobs import (
-    Envelope,
+    EnvelopeRead,
     JobRecord,
     PipelineRunner,
     StopSignal,
@@ -232,7 +232,7 @@ class Workspace:
         if (held := self._runs.get(job_id)) is not None:
             await asyncio.wait([held[0]])
 
-    async def state(self, record: Envelope) -> JobState:
+    async def state(self, record: EnvelopeRead) -> JobState:
         """The Job State of ``record``. The task of a job of this process
         continues it at its pause (ADR 0125)."""
         return await job_state(self.store, record, runs_here=self.runs_here(record.id))
@@ -332,7 +332,7 @@ class Workspace:
                     updated_before=chosen_at,
                 )
 
-    async def parent_of(self, record: Envelope) -> str | None:
+    async def parent_of(self, record: EnvelopeRead) -> str | None:
         """The job this one resumes or amends: :func:`parent_of` over the
         record with its resumption, which an envelope leaves out.
 
@@ -345,7 +345,7 @@ class Workspace:
             return parent_of(record.model_copy(update={"resumption": resumption}))
         return parent_of(record) if isinstance(record, JobRecord) else None
 
-    async def analysis_roots(self, records: Sequence[Envelope]) -> dict[str, str]:
+    async def analysis_roots(self, records: Sequence[EnvelopeRead]) -> dict[str, str]:
         """The root of the analysis of each of ``records``, by job ID: the
         first job of its parent chain.
 
@@ -372,7 +372,7 @@ class Workspace:
             roots.setdefault(record.id, root)
         return roots
 
-    async def analysis(self, job_id: str, owner_id: str) -> list[Envelope]:
+    async def analysis(self, job_id: str, owner_id: str) -> list[EnvelopeRead]:
         """Every job of the analysis that holds ``job_id``, oldest first, or
         none where ``owner_id`` holds no job ``job_id``. The group comes from
         the jobs of the job's owner. It reads only the store."""
@@ -382,7 +382,7 @@ class Workspace:
             return []
         return await self._related(record)
 
-    async def _related(self, record: Envelope) -> list[Envelope]:
+    async def _related(self, record: EnvelopeRead) -> list[EnvelopeRead]:
         """Every job of the analysis that holds ``record``, oldest first."""
         records = await self.store.owned_jobs(record.owner_id)
         roots = await self.analysis_roots(records)
@@ -396,7 +396,7 @@ class Workspace:
         reports, newest first."""
         records = await self.store.owned_jobs(owner_id)
         roots = await self.analysis_roots(records)
-        grouped: dict[str, list[Envelope]] = {}
+        grouped: dict[str, list[EnvelopeRead]] = {}
         for record in records:
             grouped.setdefault(roots[record.id], []).append(record)
         snapshots = []
@@ -413,9 +413,9 @@ class Workspace:
     async def snapshot(
         self,
         answers: JobAnswers,
-        record: Envelope,
+        record: EnvelopeRead,
         state: JobState,
-        related: list[Envelope] | None = None,
+        related: list[EnvelopeRead] | None = None,
     ) -> dict[str, object]:
         """Public workspace metadata; descriptions only on the detail route.
         ``state`` is the Job State of ``record``."""
@@ -461,7 +461,7 @@ async def job_or_none(read: Awaitable[_Read]) -> _Read | None:
         return None
 
 
-def served(answers: JobAnswers, record: Envelope) -> bool:
+def served(answers: JobAnswers, record: EnvelopeRead) -> bool:
     """True where this app can read the job's record and
     :meth:`~katra.job_answers.JobAnswers.servable` lets its report be served.
     Each view that links to a report or shows one asks it. The report page
@@ -476,16 +476,16 @@ def served(answers: JobAnswers, record: Envelope) -> bool:
     return True
 
 
-DEFAULT_NAME = "Your system"
+UNNAMED_JOB_NAME = "Your system"
 
 
-def name_of(record: Envelope) -> str:
+def name_of(record: EnvelopeRead) -> str:
     """The name each workspace view shows. The report shows its own
     ``system_name`` and never the title (ADR 0106)."""
-    return record.title or record.system_name or DEFAULT_NAME
+    return record.title or record.system_name or UNNAMED_JOB_NAME
 
 
-def _selection_of(record: Envelope) -> list[FrameworkSelection]:
+def _selection_of(record: EnvelopeRead) -> list[FrameworkSelection]:
     """The selection the record holds: none on an envelope that leaves it out."""
     if isinstance(record, JobRecord) and record.frameworks is not None:
         return record.frameworks

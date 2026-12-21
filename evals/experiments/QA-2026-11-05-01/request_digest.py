@@ -3,7 +3,7 @@
 Usage: ``request_digest.py <out.json>``, with ``PYTHONPATH`` set to the tree
 to read. It builds each request as ``lane-replay --prepare-today`` builds it,
 through :func:`~evals.harness.lane_replay.prepare_today` and
-:func:`~evals.harness.lane_replay.compose`, and sends nothing. Two trees that
+:func:`~evals.harness.lane_replay.compose_lane`, and sends nothing. Two trees that
 give equal digests send equal requests.
 """
 
@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 
 from evals.harness.descendants import FRAMEWORK
-from evals.harness.lane_replay import compose, prepare_today
+from evals.harness.lane_replay import compose_lane, prepare_today
 from evals.harness.provenance import REPO_ROOT
 from evals.harness.reference import DEFAULT_CORPUS, load_case
 from katra.markdown_loader import MarkdownLoader
@@ -43,7 +43,7 @@ def request_digests(case_id: str, arm: str) -> dict[str, str]:
         load_case(REPO_ROOT / DEFAULT_CORPUS / case_id), FRAMEWORK, arm
     )
     instruction, turn = asyncio.run(
-        compose(
+        compose_lane(
             prepared.material,
             FRAMEWORK,
             LANE,

@@ -20,7 +20,7 @@ from typing import ClassVar
 import pytest
 
 from evals.harness import audit, comparison
-from evals.harness.comparison import NO_VOTES, build, is_stale, read_baseline
+from evals.harness.comparison import NO_VOTES, comparison_file, is_stale, read_baseline
 from evals.harness.instruments import INSTRUMENTS
 from tests.eval_factories import sweep_document
 
@@ -97,20 +97,20 @@ def score_row(recall=0.8, rejected=0.0, unvoted=0, stale=0):
 
 class TestAnEmptyTable:
     def test_it_still_writes_a_file_so_the_pointer_never_dangles(self, tmp_path):
-        text = build(tmp_path)
+        text = comparison_file(tmp_path)
         assert "No Baseline is merged yet" in text
         assert "Merged baselines" in text
 
     def test_it_states_the_comparability_rule_even_with_nothing_to_compare(
         self, tmp_path
     ):
-        assert "only compare inside a group" in build(tmp_path)
+        assert "only compare inside a group" in comparison_file(tmp_path)
 
 
 class TestARow:
     def test_it_shows_the_identity_the_cost_and_the_sweep_count(self, tmp_path):
         merged(tmp_path, "one", sweeps=2, cost=0.50)
-        text = build(tmp_path)
+        text = comparison_file(tmp_path)
         assert "`strong`: `openai/gpt-5.6`" in text
         assert "2 sweep(s)" in text
         assert "$1.00 recorded" in text
@@ -124,13 +124,13 @@ class TestARow:
         arithmetic alone published a paid sweep as free.
         """
         merged(tmp_path, "gateway", cost=0.0, reported=2.41)
-        assert "$2.41 reported by the provider" in build(tmp_path)
+        assert "$2.41 reported by the provider" in comparison_file(tmp_path)
 
     def test_a_row_that_can_state_neither_figure_says_so_rather_than_zero(
         self, tmp_path
     ):
         merged(tmp_path, "silent", cost=0.0)
-        text = build(tmp_path)
+        text = comparison_file(tmp_path)
         assert "no cost stated" in text
         assert "$0.00" not in text
 
@@ -141,24 +141,24 @@ class TestARow:
             dict(manifest["sweeps"][0], cost={"actual_usd": 0.0, "reported_usd": 2.00})
         )
         (directory / "baseline.json").write_text(json.dumps(manifest))
-        text = build(tmp_path)
+        text = comparison_file(tmp_path)
         assert "$0.50 recorded + $2.00 reported by the provider" in text
 
     def test_it_names_the_submitter(self, tmp_path):
         merged(tmp_path, "one")
-        assert "submitted by ada" in build(tmp_path)
+        assert "submitted by ada" in comparison_file(tmp_path)
 
     def test_a_mean_carries_its_spread_when_more_than_one_sweep_ran(self, tmp_path):
         directory = merged(tmp_path, "one", sweeps=2, scores=[score_row(recall=0.8)])
         raw = json.loads((directory / "ada-0001.json").read_text())
         raw["scores"] = [score_row(recall=0.6)]
         (directory / "ada-0001.json").write_text(json.dumps(raw), encoding="utf-8")
-        assert "0.700 (0.600–0.800)" in build(tmp_path)
+        assert "0.700 (0.600–0.800)" in comparison_file(tmp_path)
 
     def test_one_sweep_says_its_spread_is_unmeasured(self, tmp_path):
         """#1093 item 5: a one-sweep figure names the spread it lacks."""
         merged(tmp_path, "one", scores=[score_row(recall=0.8)])
-        text = build(tmp_path)
+        text = comparison_file(tmp_path)
         assert "0.800 (spread unmeasured)" in text
         assert "0.800 (0." not in text
 
@@ -166,7 +166,7 @@ class TestARow:
         """#1093: the page reclassifies a case the ledger read too often."""
         row = {**score_row(recall=0.4), "case": "h", "holdout": True}
         merged(tmp_path, "one", scores=[score_row(recall=0.8), row])
-        assert "Held-out cases, printed apart: `h`" in build(tmp_path)
+        assert "Held-out cases, printed apart: `h`" in comparison_file(tmp_path)
         for number in range(audit.HOLDOUT_READS):
             audit.append(
                 audit.parse(
@@ -188,7 +188,7 @@ class TestARow:
                 tmp_path / audit.EXPERIMENTS_REL,
             )
 
-        text = build(tmp_path)
+        text = comparison_file(tmp_path)
 
         assert "Held-out cases, printed apart" not in text
         assert "held-out cases\n" not in text
@@ -200,29 +200,29 @@ class TestARow:
 
     def test_vote_coverage_prints_so_a_reader_can_weigh_the_row(self, tmp_path):
         merged(tmp_path, "one", scores=[score_row(unvoted=4)])
-        assert "0 of 4 unmatched finding(s) judged" in build(tmp_path)
+        assert "0 of 4 unmatched finding(s) judged" in comparison_file(tmp_path)
 
     def test_a_stale_finding_counts_as_unjudged(self, tmp_path):
         """#2202: a vote on an earlier argument answers nothing in this run."""
         merged(tmp_path, "one", scores=[score_row(unvoted=1, stale=3)])
-        assert "0 of 4 unmatched finding(s) judged" in build(tmp_path)
+        assert "0 of 4 unmatched finding(s) judged" in comparison_file(tmp_path)
 
     def test_an_aggregator_tier_names_the_upstream_that_served_it(self, tmp_path):
         """The route alone is not the configuration the numbers came from."""
         identity = dict(IDENTITY, upstreams={"strong": "OpenAI"})
         merged(tmp_path, "one", identity=identity)
-        text = build(tmp_path)
+        text = comparison_file(tmp_path)
         assert "via `OpenAI`" in text
 
     def test_a_direct_tier_names_no_upstream(self, tmp_path):
         merged(tmp_path, "one")
-        assert " via " not in build(tmp_path)
+        assert " via " not in comparison_file(tmp_path)
 
 
 class TestAnUnvotedBaseline:
     def test_a_vote_dependent_number_reads_no_votes_yet_never_zero(self, tmp_path):
         merged(tmp_path, "one", scores=[score_row(rejected=0.0, unvoted=3)])
-        text = build(tmp_path)
+        text = comparison_file(tmp_path)
         assert NO_VOTES in text
         assert "No vote on this Baseline's findings was recorded when it" in text
         assert "run.py score <artifact>" in text
@@ -230,11 +230,11 @@ class TestAnUnvotedBaseline:
     def test_a_rule_based_number_still_prints(self, tmp_path):
         """Recall is measured whether or not anybody voted; hiding it would lie."""
         merged(tmp_path, "one", scores=[score_row(recall=0.75, unvoted=3)])
-        assert "0.750" in build(tmp_path)
+        assert "0.750" in comparison_file(tmp_path)
 
     def test_a_voted_baseline_prints_the_number_instead(self, tmp_path):
         merged(tmp_path, "one", scores=[score_row(rejected=0.25)], voted=True)
-        text = build(tmp_path)
+        text = comparison_file(tmp_path)
         assert "0.250" in text
         assert NO_VOTES not in text
 
@@ -247,14 +247,14 @@ class TestGroupingAndSort:
             "two",
             identity={**IDENTITY, "corpus_digest": "e" * 64},
         )
-        text = build(tmp_path)
+        text = comparison_file(tmp_path)
         assert text.count("## Commit ") == 2
         assert "compare with each other and with nothing above or below it" in text
 
     def test_one_corpus_puts_both_rows_in_one_group(self, tmp_path):
         merged(tmp_path, "one")
         merged(tmp_path, "two")
-        text = build(tmp_path)
+        text = comparison_file(tmp_path)
         assert text.count("## Commit ") == 1
         assert "2 baseline(s)" in text
 
@@ -271,13 +271,13 @@ class TestGroupingAndSort:
         monkeypatch.setattr(subprocess, "run", refuse)
         merged(tmp_path, "one")
 
-        assert "`one`" in build(tmp_path)
+        assert "`one`" in comparison_file(tmp_path)
 
     def test_the_sort_key_is_never_a_score(self, tmp_path):
         """A leaderboard over this corpus would reward overfitting to it."""
         merged(tmp_path, "b-low", scores=[score_row(recall=0.1)])
         merged(tmp_path, "a-high", scores=[score_row(recall=0.9)])
-        text = build(tmp_path)
+        text = comparison_file(tmp_path)
         assert text.index("`a-high`") < text.index("`b-low`"), (
             "with no merge dates the tie-break is the name, never the number"
         )
@@ -295,7 +295,7 @@ class TestTheColumnsComeFromTheTable:
 
     def test_a_framework_prints_only_the_columns_that_apply_to_it(self, tmp_path):
         merged(tmp_path, "one", scores=[score_row()])
-        text = build(tmp_path)
+        text = comparison_file(tmp_path)
         assert "`stride`" in text
         # ASVS is not in this Baseline's selection, so its columns stay out.
         assert "precision" not in text
@@ -307,7 +307,7 @@ class TestTheColumnsComeFromTheTable:
             identity={**IDENTITY, "frameworks": ["asvs", "stride"]},
             scores=[score_row()],
         )
-        text = build(tmp_path)
+        text = comparison_file(tmp_path)
         assert "`asvs`" in text
         assert "`stride`" in text
 
@@ -331,7 +331,7 @@ class TestTheStalenessGate:
             read_baseline(tmp_path / "evals" / "baselines" / "junk", root=tmp_path)
             is None
         )
-        assert "No Baseline is merged yet" in build(tmp_path)
+        assert "No Baseline is merged yet" in comparison_file(tmp_path)
 
 
 def test_the_committed_table_is_not_stale():

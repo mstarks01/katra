@@ -20,10 +20,9 @@ from evals.harness import extraction_losses
 from evals.harness.artifact import load_artifact
 from evals.harness.bundle import reports_dir
 from evals.harness.extraction_losses import (
-    FATES,
+    HANDOFF_FATES,
     attribute_handoff,
     extracted_model,
-    pooled,
     refuse_unpaired,
 )
 from evals.harness.modes import EvalRunError
@@ -136,7 +135,7 @@ class TestTheFourFates:
         assert fates["2"] == "recovered"
         assert fates["3"] == "downstream"
         assert sum(rows[0].by_fate.values()) == n
-        assert set(rows[0].by_fate) == set(FATES)
+        assert set(rows[0].by_fate) == set(HANDOFF_FATES)
 
     def test_must_find_rides_on_the_row_from_the_corpus(self, tmp_path, sampling, case):  # noqa: F811
         n = len(case.stride_claims())
@@ -189,7 +188,9 @@ class TestWhatTheModelLacked:
         assert not row.held_the_place
         assert rows[0].extraction is not None
         assert flow_id in rows[0].extraction.missing
-        assert pooled(rows)["extraction_lacked"]["element_missing"] == 1
+        assert (
+            extraction_losses.pooled(rows)["extraction_lacked"]["element_missing"] == 1
+        )
 
     def test_a_loss_both_runs_share_still_names_what_extraction_lost(
         self,
@@ -224,7 +225,7 @@ class TestWhatTheModelLacked:
         citing = sum(
             1 for claim in case.stride_claims() if flow_id in claim.affected_element_ids
         )
-        assert pooled(rows)["downstream_extraction_contributed"] == {
+        assert extraction_losses.pooled(rows)["downstream_extraction_contributed"] == {
             "element_missing": citing
         }
 
@@ -263,7 +264,10 @@ class TestWhatTheModelLacked:
         assert row.differing_attributes == (
             f"{flow_id}.{attribute}: unverified -> stated",
         )
-        assert pooled(rows)["extraction_lacked"]["attribute_differs"] == 1
+        assert (
+            extraction_losses.pooled(rows)["extraction_lacked"]["attribute_differs"]
+            == 1
+        )
 
     def test_a_loss_on_a_model_that_held_the_place_is_its_own_kind(
         self,
@@ -288,7 +292,9 @@ class TestWhatTheModelLacked:
 
         assert row.fate == "extraction"
         assert row.held_the_place
-        assert pooled(rows)["extraction_lacked"]["held_the_place"] == 1
+        assert (
+            extraction_losses.pooled(rows)["extraction_lacked"]["held_the_place"] == 1
+        )
 
     def test_a_case_with_no_model_handed_in_keeps_its_fates_and_says_so(
         self,
@@ -310,7 +316,7 @@ class TestWhatTheModelLacked:
         assert rows[0].extraction is None
         assert {e.reference: e.fate for e in rows[0].fates}["0"] == "extraction"
         assert any("no extracted model" in note for note in rows[0].warnings)
-        assert pooled(rows)["extraction_lacked"]["unread"] == 1
+        assert extraction_losses.pooled(rows)["extraction_lacked"]["unread"] == 1
 
 
 class TestWhatIsRefused:
@@ -424,4 +430,4 @@ def test_a_row_with_no_model_behind_it_says_unread_everywhere(tmp_path, sampling
     assert row.lacked == "unread"
     assert row.to_json()["held_the_place"] is False
     assert not row.held_the_place
-    assert pooled(rows)["extraction_lacked"]["unread"] == 1
+    assert extraction_losses.pooled(rows)["extraction_lacked"]["unread"] == 1

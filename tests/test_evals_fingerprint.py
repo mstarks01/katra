@@ -24,10 +24,10 @@ from evals.harness.fingerprint import (
     FingerprintError,
     components_for,
     fingerprint,
+    fingerprint_version,
     identifier_of,
     lane_field,
     version_for,
-    version_of,
 )
 from evals.harness.reference import ReferenceRequirement, ReferenceThreat
 from evals.harness.verbs import VerbError
@@ -318,9 +318,9 @@ def test_the_version_is_readable_off_the_value():
         version=4,
     )
     assert value.startswith("v4:")
-    assert version_of(value) == 4
+    assert fingerprint_version(value) == 4
     with pytest.raises(FingerprintError, match="is not a fingerprint"):
-        version_of("deadbeef")
+        fingerprint_version("deadbeef")
 
 
 def test_version_four_without_a_verb_fails_closed():
@@ -407,7 +407,7 @@ class TestReadingAVersionBackOffAValue:
     """``version_of`` refuses by name; it must not raise on the way there."""
 
     def test_a_version_reads_as_itself(self):
-        assert version_of("v3:abcdef") == 3
+        assert fingerprint_version("v3:abcdef") == 3
 
     @pytest.mark.parametrize("head", ISDIGIT_TRAPS)
     def test_a_shape_isdigit_gets_wrong_is_not_a_fingerprint(self, head):
@@ -421,4 +421,4 @@ class TestReadingAVersionBackOffAValue:
         """
         assert head.isdigit(), "this case only means something while isdigit passes it"
         with pytest.raises(FingerprintError, match="is not a fingerprint"):
-            version_of(f"v{head}:abcdef")
+            fingerprint_version(f"v{head}:abcdef")

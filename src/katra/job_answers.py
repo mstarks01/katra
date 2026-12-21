@@ -87,7 +87,7 @@ from katra.jobs import (
     Admission,
     Checkpoint,
     Claimed,
-    Envelope,
+    EnvelopeRead,
     JobRecord,
     JobStatus,
     PipelineRunner,
@@ -126,6 +126,7 @@ __all__ = [
     "DraftSaved",
     "JobAnswers",
     "JobDataMissing",
+    "JobSaveConflict",
     "NoCatalog",
     "NoSuchJob",
     "NotAdmitted",
@@ -133,7 +134,6 @@ __all__ = [
     "Refused",
     "RunnerFor",
     "RunnerUnavailable",
-    "SaveConflict",
     "Start",
     "Started",
     "Submission",
@@ -359,7 +359,7 @@ class NotAdmitted(Exception):
         super().__init__(f"job not admitted: {admission.outcome}")
 
 
-class SaveConflict(Exception):
+class JobSaveConflict(Exception):
     """A save landed on a job that moved: another save, a start, or a status
     change came first. Read the questions again."""
 
@@ -609,7 +609,7 @@ async def built_off_loop(owner_id: str, build: Callable[[], _Built]) -> _Built:
         return await anyio.to_thread.run_sync(build, limiter=_ALL_READS)
 
 
-async def owned_job(store: WorkStore, job_id: str, owner_id: str) -> Envelope:
+async def owned_job(store: WorkStore, job_id: str, owner_id: str) -> EnvelopeRead:
     """The job of ``store`` that the owner owns, without its heavy fields, or
     :class:`NoSuchJob`.
 
@@ -718,7 +718,7 @@ class JobAnswers:
         if result is not None:
             raise Withheld(result)
 
-    async def owned(self, job_id: str, owner_id: str) -> Envelope:
+    async def owned(self, job_id: str, owner_id: str) -> EnvelopeRead:
         """The job the owner owns, without its heavy fields, or
         :class:`NoSuchJob`, through :func:`owned_job`."""
         return await owned_job(self.store, job_id, owner_id)
@@ -1071,7 +1071,7 @@ class JobAnswers:
             if not await self.store.save_draft(
                 parent.id, owner_id, outcome.draft, outcome.revision
             ):
-                raise SaveConflict(
+                raise JobSaveConflict(
                     "the report's follow-up has started, or another save landed"
                     " first; read the questions again"
                 )
@@ -1089,7 +1089,7 @@ class JobAnswers:
                 control_scopes=scopes,
                 control_facts=outcome.control_facts,
             ):
-                raise SaveConflict(
+                raise JobSaveConflict(
                     "the job no longer waits on answers, or another save landed"
                     " first; read the questions again"
                 )
@@ -1239,7 +1239,7 @@ class JobAnswers:
         if not await self.store.save_corrections(
             parent.id, owner_id, corrections, parent.revision
         ):
-            raise SaveConflict(
+            raise JobSaveConflict(
                 "the job's report is no longer final, or another correction"
                 " landed first; read the questions again"
             )

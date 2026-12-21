@@ -202,8 +202,8 @@ _VERSION_DIGITS = 2
 def stored_version(value: str, prefix: str) -> int | None:
     """The version a stored ``<prefix><version>:<hash>`` value names, or ``None``.
 
-    **The one reader of a version segment**: :func:`version_of` reads a digest
-    with it, and :func:`evals.harness.fingerprint.version_of` a fingerprint.
+    **The one reader of a version segment**: :func:`digest_version` reads a digest
+    with it, and :func:`evals.harness.fingerprint.fingerprint_version` a fingerprint.
     """
     head, _, rest = value.partition(":")
     if not rest or not head.startswith(prefix):
@@ -211,7 +211,7 @@ def stored_version(value: str, prefix: str) -> int | None:
     return ascii_int(head[len(prefix) :], max_digits=_VERSION_DIGITS)
 
 
-def version_of(value: str, prefix: str) -> int:
+def digest_version(value: str, prefix: str) -> int:
     """Which version produced this digest, read back off the value.
 
     ``prefix`` is required rather than inferred, so a caller expecting one kind

@@ -20,7 +20,7 @@ from tests.test_login import write
 from tests.test_webapp import BREAKOUT, LOOPBACK, SAME_ORIGIN, posted
 from webapp.login import SESSION_COOKIE
 from webapp.progress import STEP_WORDS, run_stages
-from webapp.workspace import DEFAULT_NAME, Workspace
+from webapp.workspace import UNNAMED_JOB_NAME, Workspace
 
 tiers = web.tiers
 
@@ -354,7 +354,7 @@ class TestTheTitle:
                 assert asyncio.run(workspace.store.get(job)).title == TITLE
             assert _rename(client, paused, "   ").json() == {"title": None}
             [row] = client.get("/workspace/runs").json()
-            assert (row["name"], row["title"]) == (DEFAULT_NAME, None)
+            assert (row["name"], row["title"]) == (UNNAMED_JOB_NAME, None)
 
     def test_it_moves_no_revision(self, tiers):
         client, workspace = _workspace_client(tiers)

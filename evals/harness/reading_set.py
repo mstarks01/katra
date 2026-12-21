@@ -45,7 +45,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from evals.harness.alignment import (
     Alignment,
     align_models,
-    element_type,
+    id_type,
     retyped,
 )
 from evals.harness.matching import maximum_match
@@ -512,7 +512,7 @@ def score_reading(entry: ReadingCase, read: TypedDfd | ImageRead) -> ReadingScor
     for reference, element_id in found.items():
         if element_id in converted.unknown_types:
             types["unknown"] += 1
-        elif element_type(element_id) == element_type(reference):
+        elif id_type(element_id) == id_type(reference):
             types["right"] += 1
         else:
             types["wrong"] += 1

@@ -24,7 +24,7 @@ from dataclasses import dataclass
 from typing import ClassVar, Literal
 
 from katra.jobs import (
-    Envelope,
+    EnvelopeRead,
     JobRecord,
     JobStore,
     Resumption,
@@ -118,7 +118,9 @@ class RunOrigin:
     parent: JobRecord | None
 
 
-async def job_state(store: JobStore, record: Envelope, *, runs_here: bool) -> JobState:
+async def job_state(
+    store: JobStore, record: EnvelopeRead, *, runs_here: bool
+) -> JobState:
     """The Job State of ``record``. ``runs_here`` says whether this process
     runs the task of the job, which is what continues it at its pause.
 
@@ -201,7 +203,7 @@ def _page_status(record: JobRecord) -> PageStatus:
     return "failed" if status == "rejected" else status
 
 
-async def waits_for_answers(store: JobStore, record: Envelope) -> bool:
+async def waits_for_answers(store: JobStore, record: EnvelopeRead) -> bool:
     """True while the job waits for answers: it takes them now, or it takes
     them again if the Resumed Job that locks it fails.
 

@@ -17,10 +17,10 @@ from evals.harness.reference import load_case
 from katra.sources import Source
 from katra.system_model import SystemModel
 
-CASES = REPO_ROOT / "evals" / "critic_review" / "cases.json"
+CASES_FILE = REPO_ROOT / "evals" / "critic_review" / "cases.json"
 
 
-def load_fixtures(path: Path = CASES) -> list[CriticFixture]:
+def load_fixtures(path: Path = CASES_FILE) -> list[CriticFixture]:
     """Every fixture in declared order, validated."""
     raw = json.loads(path.read_text(encoding="utf-8"))
     return [CriticFixture.model_validate(entry) for entry in raw]

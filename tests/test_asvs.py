@@ -32,9 +32,9 @@ from katra.capabilities import CAPABILITIES
 from katra.claims import (
     Ground,
     QuoteCandidate,
-    Refusal,
     RejectionStep,
     ScopeEntry,
+    ScopeRefusal,
     UnknownRef,
     Verdict,
 )
@@ -829,7 +829,7 @@ def sample_asvs_claim(
 def _block(
     level: AsvsLevel,
     claims: Sequence[RequirementRuling] = (),
-    refusal: Refusal | None = None,
+    refusal: ScopeRefusal | None = None,
 ) -> AsvsAnalysis:
     """One ASVS block, built the way ``assemble`` builds it.
 
@@ -873,7 +873,9 @@ def test_a_refused_framework_lists_the_level_as_not_applicable_with_the_reason()
     """
     block = _block(
         1,
-        refusal=Refusal("not-applicable", "the asvs precondition refutes this system"),
+        refusal=ScopeRefusal(
+            "not-applicable", "the asvs precondition refutes this system"
+        ),
     )
 
     assert len(block.scope) == 70
@@ -1174,7 +1176,7 @@ class TestAJobDefersWhatItsInputCannotSettle:
             lanes=list(LANES),
             claims=[],
             options={"level": 1},
-            refusal=Refusal("not-applicable", "not a web application"),
+            refusal=ScopeRefusal("not-applicable", "not a web application"),
             deferred={"V1.2.4": "code"},
             ruled_out={},
             ruled_in={},
@@ -1703,7 +1705,9 @@ class TestAnUndecidedPreconditionIsItsOwnScopeState:
             lanes=list(LANES),
             claims=[],
             options={"level": 1},
-            refusal=Refusal("undecidable", "the input never says whether asvs applies"),
+            refusal=ScopeRefusal(
+                "undecidable", "the input never says whether asvs applies"
+            ),
             deferred={"V1.2.4": "code"},
             ruled_out={},
             ruled_in={},
@@ -1716,7 +1720,9 @@ class TestAnUndecidedPreconditionIsItsOwnScopeState:
     def test_the_block_still_lists_the_level_exactly_once(self):
         block = _block(
             1,
-            refusal=Refusal("undecidable", "the input never says whether asvs applies"),
+            refusal=ScopeRefusal(
+                "undecidable", "the input never says whether asvs applies"
+            ),
         )
 
         assert len(block.scope) == 70
@@ -1851,14 +1857,14 @@ class TestADraftStatesItsDirection:
         from typing import get_args
 
         from katra.frameworks.asvs.record import (
-            Direction,
             DirectionAndKind,
+            DraftDirection,
             NeededEvidence,
         )
 
         joined = {
             f"{direction}-{kind}" if kind else direction
-            for direction in get_args(Direction)
+            for direction in get_args(DraftDirection)
             for kind in get_args(NeededEvidence)
             if (direction == "question") == bool(kind)
         }

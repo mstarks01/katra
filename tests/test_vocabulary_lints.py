@@ -736,7 +736,7 @@ OPEN: dict[tuple[str, str], str] = {
         "the override variables that env_var_for spells, whose str keys and"
         " not a Literal state them; each value is a SamplingParam"
     ),
-    ("webapp.settings_page", "LIMITS"): (
+    ("webapp.settings_page", "LIMIT_FIELDS"): (
         "the fields of resilience.ENV_OVERRIDES, whose str keys and not a"
         " Literal state them; a test holds LIMITS to that table"
     ),

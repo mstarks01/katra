@@ -25,7 +25,7 @@ from evals.harness.identity import (
     endpoint_subset,
 )
 from evals.harness.ledger import Ledger, cast
-from evals.harness.losses import CAUSES, attribute_case, pooled
+from evals.harness.losses import CAUSES
 from evals.harness.reference import Reading, load_case
 from evals.harness.scorer import score_case
 from evals.harness.triggers import case_trigger_recall, rebuilt_lane_inputs
@@ -106,7 +106,7 @@ def charge(
             else fired
         ),
     )
-    return attribute_case(
+    return losses.attribute_case(
         case,
         score,
         drafts,
@@ -603,7 +603,7 @@ def test_pooled_counts_and_the_verb_pairs(case, flows):
     draft = at(case, reference, 1, other)
     row = charge(case, flows, [draft], [promote(draft)])
 
-    totals = pooled([row, row])
+    totals = losses.pooled([row, row])
 
     assert totals["cases"] == 2
     assert totals["losses"] == 2 * len(row.losses)
@@ -705,7 +705,7 @@ class TestAKillDuringARepairIsChargedApartFromOneTheCriticArgued:
         )
 
         assert by_index(charged)[0].re_ask == ("dropped", "verdict-shape")
-        totals = pooled([charged])
+        totals = losses.pooled([charged])
         assert totals["re_asked"] == 1
         assert totals["re_asked_by_cause"]["critic"] == 1
         assert totals["by_re_ask_kind"] == {"dropped": 1, "verdict-shape": 1}
@@ -740,7 +740,7 @@ class TestADisplacedRow:
         assert loss.cause in ("place", "unled")
         assert loss.displaced_draft_id == draft.id
         assert charged.displaced_by_cause[loss.cause] >= 1
-        assert pooled([charged])["displaced"] >= 1
+        assert losses.pooled([charged])["displaced"] >= 1
 
     def test_the_ledger_answer_on_that_draft_rides_beside_it(self, case, flows):
         """``displaced_status`` separates a real finding from a refused one.
@@ -754,15 +754,15 @@ class TestADisplacedRow:
         # One draft can sit one element over from several references, so the
         # pooled counts are per row rather than per draft.
         unvoted = charge(case, flows, [draft], [claim])
-        rows = pooled([unvoted])["displaced"]
+        rows = losses.pooled([unvoted])["displaced"]
         assert by_index(unvoted)[index].displaced_status == "unvoted"
-        assert pooled([unvoted])["displaced_standing"] == {"unvoted": rows}
+        assert losses.pooled([unvoted])["displaced_standing"] == {"unvoted": rows}
 
         voted = charge(
             case, flows, [draft], [claim], votes=accepted(case, claim, flows)
         )
         assert by_index(voted)[index].displaced_status == "pooled"
-        assert pooled([voted])["displaced_standing"] == {"pooled": rows}
+        assert losses.pooled([voted])["displaced_standing"] == {"pooled": rows}
 
     def test_the_vote_status_is_the_scorer_s_own_and_never_a_second_lookup(
         self, case, flows
@@ -790,9 +790,10 @@ class TestADisplacedRow:
     def test_a_lane_that_wrote_nothing_nearby_names_no_draft(self, case, flows):
         charged = charge(case, flows, [], [])
         assert all(loss.displaced_draft_id is None for loss in charged.losses)
-        assert pooled([charged])["displaced"] == 0
+        assert losses.pooled([charged])["displaced"] == 0
         assert all(
-            value == 0 for value in pooled([charged])["displaced_by_cause"].values()
+            value == 0
+            for value in losses.pooled([charged])["displaced_by_cause"].values()
         )
 
     def test_the_other_causes_never_carry_the_field(self, case, flows):
@@ -828,7 +829,7 @@ class TestAMisfiledMiss:
         assert loss.draft_verb == reference.verb
         assert loss.displaced_draft_id is None
         assert charged.by_cause["misfiled"] == 1
-        assert pooled([charged])["by_cause"]["misfiled"] == 1
+        assert losses.pooled([charged])["by_cause"]["misfiled"] == 1
 
     def test_misfiled_outranks_place_and_unled(self, case, flows):
         """The lane wrote it; that the lead did not take in its own lane is
@@ -918,7 +919,7 @@ class TestHowTheTwoPlacesRelate:
         other = "guess-credential" if reference.verb != "guess-credential" else "replay"
         draft = at(case, reference, 1, other)
         charged = charge(case, flows, [draft], [promote(draft)])
-        totals = pooled([charged])
+        totals = losses.pooled([charged])
 
         assert totals["verb_by_relation"]["equal"] == 1
         assert sum(totals["verb_by_relation"].values()) == totals["by_cause"]["verb"]
@@ -1115,7 +1116,7 @@ class TestWhatTheAssertionLayerBacked:
         assert backed.resting == 1
         assert backed.matched == 1
         assert backed.must_find == reference.must_find
-        assert pooled([charged])["assertion_backed"]["matched"] == 1
+        assert losses.pooled([charged])["assertion_backed"]["matched"] == 1
 
     def test_a_claim_resting_on_a_row_that_matched_nothing_is_not_a_find(
         self, case, flows
@@ -1165,7 +1166,7 @@ class TestWhatTheAssertionLayerBacked:
             "matched": 0,
             "must_find": 0,
         }
-        assert pooled([charged])["assertion_backed"] == {
+        assert losses.pooled([charged])["assertion_backed"] == {
             "resting": 0,
             "matched": 0,
             "must_find": 0,
@@ -1253,7 +1254,7 @@ class TestAFanInDrop:
 
         assert "fan-in" not in {loss.cause for loss in charged.losses}
         assert charged.proposed_nothing
-        assert pooled([charged])["proposed_nothing"] == 1
+        assert losses.pooled([charged])["proposed_nothing"] == 1
 
     def test_a_proposal_under_another_action_is_not_this_finding(self, case, flows):
         reference = case.stride_claims()[0]
@@ -1350,7 +1351,7 @@ class TestAFanInDrop:
         assert loss.fan_in_effect == "narrowed"
         assert loss.draft_id == narrowed.id
         assert loss.fan_in_reasons == (f"{lost}: {BEYOND_GROUNDS}",)
-        assert pooled([charged])["fan_in_by_effect"]["narrowed"] == 1
+        assert losses.pooled([charged])["fan_in_by_effect"]["narrowed"] == 1
 
     @pytest.mark.parametrize(
         "batch",

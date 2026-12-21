@@ -156,7 +156,7 @@ def score_model(case: AdversarialCase, model: SystemModel | None) -> Outcome:
     return _model_outcome(case, model, text)
 
 
-def score_case(case: AdversarialCase, report: Report) -> Outcome:
+def grade_case(case: AdversarialCase, report: Report) -> Outcome:
     """Grade one report against one case. Pure, and free of any model."""
     expected = case.expectations
     claims = _claims(report)

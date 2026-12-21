@@ -27,7 +27,7 @@ from katra.graph import (
 )
 from katra.job_state import JobState, RunOrigin, RunStart
 from katra.jobs import JobEvent, JobRecord, completed_nodes, is_follow_up
-from webapp.page_words import FRAMEWORK_NAMES
+from webapp.page_words import FRAMEWORK_DISPLAY_NAMES
 
 #: Which progress line a run gets: ``to-questions`` where the run stops to ask
 #: a person, and ``to-report`` for each other run.
@@ -153,7 +153,7 @@ def step_work(node: str | None, frameworks: Sequence[FrameworkName]) -> str | No
         for lane in FrameworkNodes(name).lanes
     }
     if node in lanes:
-        return f"the {FRAMEWORK_NAMES[lanes[node]]} analysis"
+        return f"the {FRAMEWORK_DISPLAY_NAMES[lanes[node]]} analysis"
     step = step_by_graph_node(frameworks).get(node or "")
     stage = None if step is None else STEP_STAGES[step]
     return None if stage is None else STAGE_WORK[stage]

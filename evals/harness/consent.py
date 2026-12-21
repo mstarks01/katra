@@ -103,10 +103,10 @@ Label = Literal["recorded", "estimated", NoAmountLabel]
 HoldUnit = Literal["case", "call"]
 
 #: The word that accepts a cost nobody can state, typed or passed.
-UNKNOWN = "unknown"
+UNKNOWN_COST = "unknown"
 
 
-class Refused(RuntimeError):
+class ConsentRefused(RuntimeError):
     """The gate did not get consent; nothing may be spent."""
 
 
@@ -131,7 +131,7 @@ class Estimate:
     @property
     def offer(self) -> str:
         """What the contributor must type back to accept."""
-        return UNKNOWN if self.amount_usd is None else f"{self.amount_usd:.2f}"
+        return UNKNOWN_COST if self.amount_usd is None else f"{self.amount_usd:.2f}"
 
 
 def _calls_of(executions: Sequence[NodeRun]) -> list[tuple[str, str, TokenUsage]]:
@@ -190,7 +190,7 @@ def spent(executions: Sequence[NodeRun]) -> float:
     times its attempts: each failed attempt counts as one more call at the
     answering call's charge, which over-counts as
     :func:`~katra.budgets.retried_prompt_tokens` does. Such a run that
-    reports no charge raises :class:`Refused`, because its spend is not known.
+    reports no charge raises :class:`ConsentRefused`, because its spend is not known.
     So does a node run on a priced route that reports no token usage, which
     the price map would count at nothing.
     """
@@ -202,13 +202,13 @@ def spent(executions: Sequence[NodeRun]) -> float:
         requested = run.requested_model or served
         if _priced(served, requested):
             if run.usage is None:
-                raise Refused(
+                raise ConsentRefused(
                     f"stopping: a call on {requested} reported no token usage,"
                     " so the spend so far is not known"
                 )
             continue
         if run.reported_charge_usd is None:
-            raise Refused(
+            raise ConsentRefused(
                 f"stopping: a call on {requested} reported"
                 " no charge, and the price map holds no rate for it, so the"
                 " spend so far is not known"
@@ -808,7 +808,7 @@ def gate(
     accept_cost: str | None,
     ask: Callable[[str], str] | None,
 ) -> float | None:
-    """Take consent, or raise :class:`Refused`. Returns the accepted amount.
+    """Take consent, or raise :class:`ConsentRefused`. Returns the accepted amount.
 
     ``None`` comes back when the contributor accepted ``unknown`` — a real
     acceptance of a cost nobody can state, and the one case the mid-run hold
@@ -821,24 +821,24 @@ def gate(
 
 
 def _accept_from_flag(estimate: Estimate, accept_cost: str) -> float | None:
-    if accept_cost.strip().lower() == UNKNOWN:
+    if accept_cost.strip().lower() == UNKNOWN_COST:
         if estimate.amount_usd is not None:
-            raise Refused(
-                f"--accept-cost {UNKNOWN} does not answer a stated estimate of"
+            raise ConsentRefused(
+                f"--accept-cost {UNKNOWN_COST} does not answer a stated estimate of"
                 f" ${estimate.amount_usd:.2f}; accept the number instead"
             )
-        print(f"accepted {UNKNOWN}: no amount could be stated, and you said so")
+        print(f"accepted {UNKNOWN_COST}: no amount could be stated, and you said so")
         return None
     accepted = dollars(accept_cost, f"--accept-cost {accept_cost!r}")
     if estimate.label in CAP_LABELS:
         return _cap(accepted)
     if estimate.amount_usd is None:
-        raise Refused(
+        raise ConsentRefused(
             f"no amount can be stated, so ${accepted:.2f} answers nothing;"
-            f" pass --accept-cost {UNKNOWN} to accept a cost nobody can state"
+            f" pass --accept-cost {UNKNOWN_COST} to accept a cost nobody can state"
         )
     if estimate.amount_usd > accepted:
-        raise Refused(
+        raise ConsentRefused(
             f"the estimate is ${estimate.amount_usd:.2f} and you accepted"
             f" ${accepted:.2f}; raise --accept-cost to proceed"
         )
@@ -847,12 +847,12 @@ def _accept_from_flag(estimate: Estimate, accept_cost: str) -> float | None:
 
 
 def dollars(text: str, source: str) -> float:
-    """``text`` as an amount of dollars, or raise :class:`Refused`."""
+    """``text`` as an amount of dollars, or raise :class:`ConsentRefused`."""
     try:
         amount = float(text)
     except ValueError as exc:
-        raise Refused(
-            f"{source} is neither a number of dollars nor the word {UNKNOWN!r}"
+        raise ConsentRefused(
+            f"{source} is neither a number of dollars nor the word {UNKNOWN_COST!r}"
         ) from exc
     # `float()` takes "inf" and "nan", and neither is a number of dollars.
     # Both satisfy any stated estimate, because `x > inf` and `x > nan` are
@@ -860,7 +860,7 @@ def dollars(text: str, source: str) -> float:
     # it off for every step the run has left. A negative one accepts a spend
     # by claiming to accept less than nothing.
     if not math.isfinite(amount) or amount < 0:
-        raise Refused(
+        raise ConsentRefused(
             f"{source} is not an amount of money; state the dollars you accept"
         )
     return amount
@@ -881,10 +881,10 @@ def _accept_by_typing(estimate: Estimate, ask: Callable[[str], str]) -> float | 
     """Type the amount back. An enter or a ``y`` never proceeds."""
     if estimate.label in CAP_LABELS:
         typed = ask(
-            f"\ntype a dollar amount to cap the run, or {UNKNOWN!r} to run with"
+            f"\ntype a dollar amount to cap the run, or {UNKNOWN_COST!r} to run with"
             " no cap, or anything else to stop: "
         ).strip()
-        if typed == UNKNOWN:
+        if typed == UNKNOWN_COST:
             return None
         return _cap(dollars(typed.lstrip("$"), repr(typed)))
     prompt = (
@@ -895,7 +895,7 @@ def _accept_by_typing(estimate: Estimate, ask: Callable[[str], str]) -> float | 
     )
     typed = ask(prompt).strip()
     if typed.lstrip("$") != estimate.offer:
-        raise Refused(
+        raise ConsentRefused(
             f"{typed!r} is not {estimate.offer!r}; nothing was spent."
             " Accepting a cost means typing it, so a habit cannot do it for you"
         )
@@ -920,7 +920,7 @@ def hold(
     known before it runs. Before the first step the bound is zero.
 
     Returns the amount now in force — the same one, or a freshly accepted
-    larger one. Raises :class:`Refused` to stop the run, which the caller
+    larger one. Raises :class:`ConsentRefused` to stop the run, which the caller
     turns into a written artifact rather than a lost one. :func:`spent` raises
     it too, where a call on a route with no price reported no charge, or a
     call on a priced route reported no token usage.
@@ -950,7 +950,7 @@ def hold(
         f" {', '.join(remaining)}"
     )
     if ask is None:
-        raise Refused(
+        raise ConsentRefused(
             f"stopping: ${so_far:.2f} spent and up to ${bound:.2f} for the next"
             f" step pass ${accepted:.2f} accepted, and --accept-cost leaves no"
             " hand here to accept more"

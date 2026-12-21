@@ -20,7 +20,7 @@ envelope (A08). A mark that names no recorded finding refuses its case rather
 than being dropped (A10). Nothing in the file decides anything: it supplies
 answers, and the rules that judge them are the same ones the app runs.
 
-The envelope is held to :func:`~evals.review_submission.validate`, the check
+The envelope is held to :func:`~evals.review_submission.validate_submission`, the check
 CI runs on the pull request, so the import refuses what CI refuses: a case's
 own problems and a tie with a merged sitting. The import writes the one
 submission file the app's press writes, under the same name. So an imported
@@ -317,9 +317,9 @@ def apply(envelope: Envelope, root: Path, drafts: Path | None = None) -> list[st
     # so the import refuses what CI refuses: each case's own problems and a
     # tie with a merged sitting. Imported here because review_submission
     # imports this module.
-    from evals.review_submission import validate
+    from evals.review_submission import validate_submission
 
-    if problems := validate(envelope, root, name=sittings.mark_key):
+    if problems := validate_submission(envelope, root, name=sittings.mark_key):
         raise EnvelopeError("\n".join(problems))
 
     target = root / relative_path(envelope)

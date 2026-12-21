@@ -1167,9 +1167,9 @@ def case_title(corpus) -> str:
 
 def test_the_review_pages_run_their_scripts(browser, tmp_path):
     from tests import test_review_app as review
-    from webapp.review import build_session, create_app
+    from webapp.review import build_review_session, create_app
 
-    session = build_session(
+    session = build_review_session(
         [[review.STEADY, review.SOMETIMES], [review.STEADY]],
         voter="ada",
         ledger_path=tmp_path / "votes",
@@ -1206,12 +1206,12 @@ def test_the_sitting_page_runs_its_script(browser, tmp_path):
 def test_the_offline_sitting_page_runs_its_script(browser, tmp_path):
     from evals.harness.reference import ANONYMOUS
     from tests import test_sitting_app as sitting
-    from webapp.offline_sitting import build
+    from webapp.offline_sitting import offline_page
     from webapp.sitting import REVIEW_LABELS
 
     corpus = sitting.build_tree(tmp_path) / "evals" / "corpus"
     written = tmp_path / "sitting.html"
-    written.write_text(build(corpus, "ada", ANONYMOUS), encoding="utf-8")
+    written.write_text(offline_page(corpus, "ada", ANONYMOUS), encoding="utf-8")
     page, errors = opened(browser, written.as_uri())
     text = page.inner_text("body")
     states = set(page.locator("#rows .s").all_inner_texts())
@@ -1229,7 +1229,7 @@ def test_the_offline_sitting_page_shows_a_restored_mark_keyed_by_an_alias(
     from evals.harness.envelope import VERSION
     from evals.harness.reference import ANONYMOUS
     from tests import test_sitting_app as sitting
-    from webapp.offline_sitting import build
+    from webapp.offline_sitting import offline_page
 
     corpus = sitting.build_tree(tmp_path) / "evals" / "corpus"
     case_dir = next(
@@ -1250,7 +1250,7 @@ def test_the_offline_sitting_page_shows_a_restored_mark_keyed_by_an_alias(
         },
     }
     written = tmp_path / "sitting.html"
-    written.write_text(build(corpus, "ada", ANONYMOUS), encoding="utf-8")
+    written.write_text(offline_page(corpus, "ada", ANONYMOUS), encoding="utf-8")
     page, errors = opened(browser, written.as_uri())
     page.set_input_files(
         "#file",
@@ -9948,9 +9948,9 @@ def test_a_settings_save_whose_answer_is_not_json_says_to_reload(browser, tmp_pa
 
 def test_the_review_pages_say_that_a_read_failed(browser, tmp_path):
     from tests import test_review_app as review
-    from webapp.review import build_session, create_app
+    from webapp.review import build_review_session, create_app
 
-    session = build_session(
+    session = build_review_session(
         [[review.STEADY]],
         voter="ada",
         ledger_path=tmp_path / "votes",

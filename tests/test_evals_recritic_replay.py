@@ -74,7 +74,7 @@ def sent_and_rebuilt(seen, archived, reask):
 @pytest.fixture
 def archived(recorded, case):  # noqa: F811
     out, _ = recorded
-    return critic_replay.load(finished(out, case.id), case.id, "stride")
+    return critic_replay.load_critic_call(finished(out, case.id), case.id, "stride")
 
 
 @pytest.fixture
@@ -282,7 +282,7 @@ def test_the_re_ask_request_is_rebuilt_byte_for_byte(
     out = tmp_path / "artifact.json"
     write_reports(str(out), "analysis", run.runs)
     write_failures(str(out), run.failed_states)
-    archived = critic_replay.load(failed(out, case.id), case.id, "stride")
+    archived = critic_replay.load_critic_call(failed(out, case.id), case.id, "stride")
     emitted = (
         recritic_replay.stored(dropped, "stride")
         if as_stored
@@ -307,7 +307,7 @@ def test_the_command_writes_the_repair_after_its_record(
     """One scripted re-ask that repairs the fault, through the command."""
     out, _ = recorded
     artifact = finished(out, case.id)
-    archived = critic_replay.load(artifact, case.id, "stride")
+    archived = critic_replay.load_critic_call(artifact, case.id, "stride")
     draft = archived.drafts[0].id
     view = recritic_replay.fault_view(archived, draft, "refused-text")
 

@@ -27,13 +27,13 @@ import sys
 from pathlib import Path
 
 from evals.critic_review.loading import (
-    CASES,
+    CASES_FILE,
     corpus_model,
     corpus_sources,
     load_fixtures,
 )
 from evals.critic_review.model import CriticFixture
-from evals.critic_review.replay import replay
+from evals.critic_review.replay import replay_critic
 from evals.harness.artifact import ProvenanceError, corpus_digest
 from evals.harness.bundle import check_out
 from evals.harness.modes import EvalRunError
@@ -119,7 +119,7 @@ def main(argv: list[str] | None = None) -> int:
             [args.out],
             "critic-review",
             {"framework": framework, "case": case_id, "corpus_digest": corpus_digest()},
-            {CASES: {}, **loaded((package_loader, prompt_loader))},
+            {CASES_FILE: {}, **loaded((package_loader, prompt_loader))},
         )
     except ProvenanceError as error:
         print(error, file=sys.stderr)
@@ -135,7 +135,7 @@ def main(argv: list[str] | None = None) -> int:
             schemas_for(framework).rulings,
         )
         score, problems = asyncio.run(
-            replay(
+            replay_critic(
                 fixtures,
                 model,
                 corpus_sources(case_id),

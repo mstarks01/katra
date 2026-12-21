@@ -11,7 +11,7 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
-from evals.harness.early_rounds import replay
+from evals.harness.early_rounds import replay_rounds
 from katra.claims import FrameworkName
 from katra.report import Report
 from katra.system_model import SystemModel
@@ -33,8 +33,8 @@ def main(out: Path, root: Path = Path("evals")) -> None:
         report = Report.model_validate_json(path.read_text())
         blessed = SystemModel.model_validate_json(blessed_path.read_text())
         own = {selection.name: selection.options for selection in report.job.frameworks}
-        alone = replay(case, report.system_model, blessed, own, "capability-yes")
-        joint = replay(
+        alone = replay_rounds(case, report.system_model, blessed, own, "capability-yes")
+        joint = replay_rounds(
             case, report.system_model, blessed, every | own, "capability-yes"
         )
         rows.append({"path": str(path), "alone": asdict(alone), "joint": asdict(joint)})

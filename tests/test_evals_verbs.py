@@ -19,7 +19,7 @@ from evals.harness.verbs import (
     ACTION_VERBS,
     EQUIVALENT,
     UNSEPARATED,
-    canonical,
+    canonical_verb,
     same_action,
     unknown_verbs,
 )
@@ -62,8 +62,10 @@ def test_the_shipped_equivalence_is_free_on_both_error_axes():
 
 def test_canonical_is_identity_outside_the_shipped_group():
     grouped = set().union(*EQUIVALENT)
-    assert all(canonical(verb) == verb for verb in ACTION_VERBS if verb not in grouped)
-    assert {canonical(verb) for verb in grouped} == {min(grouped)}
+    assert all(
+        canonical_verb(verb) == verb for verb in ACTION_VERBS if verb not in grouped
+    )
+    assert {canonical_verb(verb) for verb in grouped} == {min(grouped)}
     assert same_action("read", "read")
     assert not same_action("read", "intercept")
 

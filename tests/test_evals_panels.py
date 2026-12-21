@@ -25,7 +25,7 @@ from evals.harness.delivery import (
 from evals.harness.ledger import Ledger
 from evals.harness.reference import development_cases, load_corpus
 from evals.harness.replay import pooled_assertions, pooled_extraction
-from evals.harness.run import main, panels_of, replay_artifact, scorecard_of
+from evals.harness.run import main, panels_of, rescore_artifact, scorecard_of
 from evals.harness.scorecard import Rate
 from katra.graph import LANE_SHARED_KEYS
 from katra.prompts import EXTRACTION_DELTAS, PROMPT_BODY_NAMES
@@ -46,7 +46,7 @@ def _by_node(found):
 
 
 def _sweep(path: Path):
-    return replay_artifact(path, load_corpus(CORPUS), CORPUS, None)
+    return rescore_artifact(path, load_corpus(CORPUS), CORPUS, None)
 
 
 def test_the_extraction_panel_is_the_replay_of_its_sweep():

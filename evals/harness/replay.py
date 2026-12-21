@@ -97,12 +97,12 @@ from evals.harness import fact_trace
 from evals.harness.alignment import (
     Alignment,
     align,
-    element_type,
+    id_type,
     placeholder_zones,
     retyped,
 )
 from evals.harness.artifact import EvalArtifact, recorded_sources
-from evals.harness.fact_trace import FactTrace, Stage
+from evals.harness.fact_trace import FactTrace, TraceStage
 from evals.harness.modes import (
     AssertionResult,
     AttributeCheck,
@@ -161,7 +161,7 @@ Fate = Literal[
     "unresolved",
     "placeholder",
 ]
-FATES: tuple[Fate, ...] = (
+ALIGNMENT_FATES: tuple[Fate, ...] = (
     "found",
     "renamed",
     "mistyped",
@@ -179,7 +179,11 @@ FATES: tuple[Fate, ...] = (
 #: reader ruled a producer need not draw, so nothing stood for it and nothing
 #: had to (:func:`~evals.harness.alignment.placeholder_zones`). A produced
 #: zone that pairs with one still reads ``found`` or ``renamed``.
-LOSSES: frozenset[Fate] = frozenset(FATES) - {"found", "renamed", "placeholder"}
+LOSSES: frozenset[Fate] = frozenset(ALIGNMENT_FATES) - {
+    "found",
+    "renamed",
+    "placeholder",
+}
 
 #: The fates a produced row can answer a reference row with, which is every
 #: fate that is not an absence. Named apart from :data:`RowFate` because one
@@ -245,7 +249,7 @@ PRODUCED_FATES: tuple[ProducedFate, ...] = (
 
 #: The stages a wrong fact with a raw value can take, in the order the printed
 #: table reads them.
-WRONG_STAGES: tuple[Stage, ...] = (
+WRONG_STAGES: tuple[TraceStage, ...] = (
     "wrong-in-raw",
     "changed-by-code",
     "changed-and-wrong",
@@ -317,7 +321,7 @@ class ExtractionReplay:
         return {
             "case": self.case_id,
             "parsed": self.parsed,
-            "counts": {fate: self.counts[fate] for fate in FATES},
+            "counts": {fate: self.counts[fate] for fate in ALIGNMENT_FATES},
             "wrong_facts": [
                 fact.to_json() for fact in self.facts if fact.check in wrong
             ],
@@ -397,7 +401,7 @@ def classify_elements(
         for flow in produced.data_flows
         if flow.id in set(unpaired) and flow.id not in malformed
     ]
-    loose_nodes = [one for one in unpaired if element_type(one) != DataFlow.id_prefix]
+    loose_nodes = [one for one in unpaired if id_type(one) != DataFlow.id_prefix]
     for one in alignment.unaligned_reference:
         if one in placeholders:
             rows.append(ElementFate(one, "placeholder"))
@@ -418,9 +422,7 @@ def _node_fate(reference: str, loose: Sequence[str]) -> ElementFate:
     so one left here sits beside a second candidate and is already listed as
     ambiguous.
     """
-    same_type = tuple(
-        one for one in loose if element_type(one) == element_type(reference)
-    )
+    same_type = tuple(one for one in loose if id_type(one) == id_type(reference))
     mistyped = retyped(reference, loose)
     if mistyped:
         return ElementFate(reference, "mistyped", candidates=mistyped)
@@ -1438,7 +1440,7 @@ def pooled_extraction(sweeps: Sequence[SweepReplay]) -> dict[str, Any]:
             extra += len(replay.extra)
             counts.update(replay.counts)
             for row in replay.fates:
-                by_type[element_type(row.reference)][row.fate] += 1
+                by_type[id_type(row.reference)][row.fate] += 1
                 if row.fate == "renamed":
                     renamed_by[row.evidence] += 1
                 if row.fate in LOSSES:
@@ -1453,7 +1455,7 @@ def pooled_extraction(sweeps: Sequence[SweepReplay]) -> dict[str, Any]:
         "emissions": emissions,
         "unparsed": unparsed,
         "extra": extra,
-        "fates": {fate: counts[fate] for fate in FATES},
+        "fates": {fate: counts[fate] for fate in ALIGNMENT_FATES},
         # What each renamed pair rests on, by the alignment's evidence kind,
         # so a rule that reads structure is visible in the number it moves.
         "renamed_by": dict(sorted(renamed_by.items())),
@@ -1462,7 +1464,7 @@ def pooled_extraction(sweeps: Sequence[SweepReplay]) -> dict[str, Any]:
         # change asks is usually about one type: whether the actors were
         # dropped (#295), or the zones were invented.
         "by_type": {
-            kind: {fate: fates[fate] for fate in FATES}
+            kind: {fate: fates[fate] for fate in ALIGNMENT_FATES}
             for kind, fates in sorted(by_type.items())
         },
         "attribute_aggregate": attribute_agreement([fact.check for fact in facts]),
@@ -1491,7 +1493,7 @@ def _spread(sweeps: Sequence[SweepReplay]) -> dict[str, Any]:
         for replay in sweep.extractions:
             for row in replay.fates:
                 total[row.fate] += 1
-                kinds[element_type(row.reference)][row.fate] += 1
+                kinds[id_type(row.reference)][row.fate] += 1
         totals.append(total)
         by_type.append(kinds)
 
@@ -1501,9 +1503,12 @@ def _spread(sweeps: Sequence[SweepReplay]) -> dict[str, Any]:
     kinds_seen = sorted({kind for kinds in by_type for kind in kinds})
     return {
         "sweeps": len(full),
-        "sd": {fate: sd([total[fate] for total in totals]) for fate in FATES},
+        "sd": {fate: sd([total[fate] for total in totals]) for fate in ALIGNMENT_FATES},
         "by_type": {
-            kind: {fate: sd([kinds[kind][fate] for kinds in by_type]) for fate in FATES}
+            kind: {
+                fate: sd([kinds[kind][fate] for kinds in by_type])
+                for fate in ALIGNMENT_FATES
+            }
             for kind in kinds_seen
         },
     }
@@ -1725,7 +1730,7 @@ def _render_extraction(pool: dict[str, Any], targets: int) -> None:
     kinds = list(pool["by_type"])
     heading = " ".join(f"{kind:>8}" for kind in kinds)
     print(f"  {'fate':<20} {'total':>5} {'per sweep':>9}  {heading}")
-    for fate in FATES:
+    for fate in ALIGNMENT_FATES:
         per_kind = " ".join(f"{pool['by_type'][kind][fate]:>8}" for kind in kinds)
         total, mean = pool["fates"][fate], pool["fates"][fate] / per
         print(f"  {fate:<20} {total:>5} {mean:>9.1f}  {per_kind}")
@@ -1737,7 +1742,7 @@ def _render_extraction(pool: dict[str, Any], targets: int) -> None:
         f"  spread: sd of the per-sweep count over the {spread['sweeps']} sweep(s)"
         " that ran every case; a ceiling inside it gets no run"
     )
-    for fate in FATES:
+    for fate in ALIGNMENT_FATES:
         per_kind = " ".join(
             f"{_sd(spread['by_type'].get(kind, {}).get(fate)):>8}" for kind in kinds
         )

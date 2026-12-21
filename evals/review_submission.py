@@ -97,7 +97,7 @@ def _case_problems(
         return [f"{case_id}: {exc}"]
 
 
-def validate(
+def validate_submission(
     envelope: envelopes.Envelope,
     root: Path,
     *,
@@ -451,7 +451,9 @@ def verify_pull_request(root: Path, author: str) -> list[str]:
         return [*problems, str(exc)]
     if path.name != submission_name(envelope):
         problems.append(f"{rel}: expected filename {submission_name(envelope)!r}")
-    problems.extend(validate(envelope, root, author=author, name=sittings.mark_key))
+    problems.extend(
+        validate_submission(envelope, root, author=author, name=sittings.mark_key)
+    )
     return problems
 
 
@@ -476,7 +478,7 @@ def _body(envelope: envelopes.Envelope) -> str:
 
 def open_pull_request(root: Path, envelope: envelopes.Envelope) -> str:
     """Open a PR containing only the canonical JSON review file."""
-    if problems := validate(envelope, root, author=envelope.submitted_by):
+    if problems := validate_submission(envelope, root, author=envelope.submitted_by):
         raise ReviewSubmissionError("; ".join(problems))
 
     author = envelope.submitted_by

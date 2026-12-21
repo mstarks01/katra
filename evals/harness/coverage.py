@@ -55,7 +55,7 @@ TaggedRow = tuple[FrameworkName, ReportLaneCoverage]
 
 
 @dataclass(frozen=True)
-class LaneCoverage:
+class PooledLaneCoverage:
     """One lane's coverage pooled over every case in the sweep."""
 
     framework: FrameworkName
@@ -101,7 +101,7 @@ class LaneCoverage:
 
 def aggregate_coverage(
     rows: Iterable[TaggedRow], frameworks: Iterable[FrameworkName]
-) -> list[LaneCoverage]:
+) -> list[PooledLaneCoverage]:
     """Pool per-case coverage rows into one row per ``(framework, lane)``.
 
     **Every lane of every framework the sweep ran**, in each package's own
@@ -125,7 +125,7 @@ def aggregate_coverage(
         collected.setdefault((framework, row.lane), []).append(row)
     ran = set(frameworks)
     return [
-        LaneCoverage(
+        PooledLaneCoverage(
             framework=framework,
             lane=lane,
             cases=len(collected.get((framework, lane), [])),
@@ -148,7 +148,7 @@ def aggregate_coverage(
     ]
 
 
-def coverage_totals(lanes: Sequence[LaneCoverage]) -> dict[str, Any]:
+def coverage_totals(lanes: Sequence[PooledLaneCoverage]) -> dict[str, Any]:
     """The whole-sweep line under the per-lane table."""
     totals = {
         field: sum(lane.totals[field] for lane in lanes)
@@ -168,7 +168,7 @@ def coverage_totals(lanes: Sequence[LaneCoverage]) -> dict[str, Any]:
     }
 
 
-def render(lanes: Sequence[LaneCoverage], offered: bool) -> None:
+def render(lanes: Sequence[PooledLaneCoverage], offered: bool) -> None:
     """What each lane was offered and how much of it its drafts cite.
 
     Read as a rate over the whole sweep, never per case, and never as a score:
@@ -206,7 +206,7 @@ def render(lanes: Sequence[LaneCoverage], offered: bool) -> None:
     )
 
 
-def artifact(lanes: Sequence[LaneCoverage]) -> dict[str, Any]:
+def artifact(lanes: Sequence[PooledLaneCoverage]) -> dict[str, Any]:
     """This instrument's artifact keys.
 
     Written whether or not anything was offered: an absent block and a block of

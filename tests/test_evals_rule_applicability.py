@@ -10,7 +10,7 @@ import pytest
 from evals.harness.rule_applicability import (
     FIXTURES_DIR,
     Fixture,
-    load_fixtures,
+    load_applicability_fixtures,
     report,
     score_fixture,
     simulate_questions,
@@ -18,7 +18,7 @@ from evals.harness.rule_applicability import (
 from katra.answer_state import EARLY_RULES
 from katra.capabilities import CAPABILITIES, lineage
 
-FIXTURES = load_fixtures()
+FIXTURES = load_applicability_fixtures()
 
 #: The test classes #1291 asks the benchmark to hold, each by one fixture.
 CLASSES = {
@@ -103,7 +103,7 @@ def test_a_fixture_no_reader_can_trust_is_refused(tmp_path, field, value, named)
     (tmp_path / source.name).write_text(json.dumps(raw), encoding="utf-8")
 
     with pytest.raises(ValueError, match=named) as raised:
-        load_fixtures(tmp_path)
+        load_applicability_fixtures(tmp_path)
     assert source.name in str(raised.value)
 
 

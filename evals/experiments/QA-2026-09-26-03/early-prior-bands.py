@@ -27,7 +27,7 @@ from collections import defaultdict
 from pathlib import Path
 
 from evals.harness.bundle import reports_dir
-from evals.harness.early_policies import _prefix, _shipped_list, needs_of
+from evals.harness.early_policies import _prefix, _shipped_list, report_needs
 from evals.harness.question_prior import count
 from katra import early_questions as eq
 from katra.early_questions import PriorRow, early_questions
@@ -94,7 +94,7 @@ def main() -> int:
     rows = []
     try:
         for case, path, report in level_1_reports():
-            needs = needs_of(report)
+            needs = report_needs(report)
             for source in ("in-sample", "held-out"):
                 for arm, bands in ARMS.items():
                     prior = prior_of(

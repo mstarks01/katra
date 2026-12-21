@@ -84,7 +84,7 @@ def critic_round(
     )
 
 
-async def compose(
+async def compose_critic(
     fixtures: list[CriticFixture],
     model: SystemModel,
     sources: Sequence[Source],
@@ -130,7 +130,7 @@ def parse_rulings(raw: str, package: FrameworkPackage) -> list[Ruling]:
     node parses a critic's emission with, and this module exists to run that
     critic outside the graph. The neutral :class:`~katra.claims.Ruling`
     refuses every real STRIDE ruling here: ``frameworks/stride/critic.md`` —
-    which :func:`compose` loads — asks for a ``confidence`` on every ruling,
+    which :func:`compose_critic` loads — asks for a ``confidence`` on every ruling,
     and the neutral model is ``extra="forbid"``. A scripted ruling carries no
     package field, so two readers disagree only on the paid call.
     """
@@ -532,7 +532,7 @@ def _reading(ruling: Ruling | None) -> RecommendationReadingLike | None:
     return reading
 
 
-async def replay(
+async def replay_critic(
     fixtures: list[CriticFixture],
     model: SystemModel,
     sources: Sequence[Source],
@@ -549,7 +549,7 @@ async def replay(
     a job, and the replay reports it rather than scoring around it.
     """
     round_ = critic_round(fixtures, model, package)
-    requests = await compose(
+    requests = await compose_critic(
         fixtures, model, sources, package, package_loader, prompt_loader
     )
     rulings = round_.joined_rulings(

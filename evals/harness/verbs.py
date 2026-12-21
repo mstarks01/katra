@@ -46,7 +46,7 @@ __all__ = [
     "UNSEPARATED",
     "ActionVerb",
     "VerbError",
-    "canonical",
+    "canonical_verb",
     "check_verb",
     "family_of",
     "same_action",
@@ -66,7 +66,7 @@ __all__ = [
 #: merge that adds no error on either axis is the one this mechanism
 #: exists for.
 #:
-#: The fingerprint reads a verb through :func:`canonical` at the version
+#: The fingerprint reads a verb through :func:`canonical_verb` at the version
 #: :data:`~evals.harness.fingerprint.VERSION_FOR` names, so a vote on a
 #: ``forge`` claim reaches an ``inject`` one: the matcher and the vote key are
 #: one reader of "one action". ``test_evals_verbs.py`` checks every verb named
@@ -130,7 +130,9 @@ UNSEPARATED: tuple[tuple[str, str, str], ...] = (
 )
 
 
-def canonical(verb: str, equivalent: Sequence[frozenset[str]] | None = None) -> str:
+def canonical_verb(
+    verb: str, equivalent: Sequence[frozenset[str]] | None = None
+) -> str:
     """The representative of ``verb``'s equivalence group, or ``verb`` itself.
 
     The representative is the alphabetically first member of the group, so the
@@ -152,4 +154,4 @@ def same_action(
 ) -> bool:
     """Do these two verbs name one action, through :data:`EQUIVALENT` or
     ``equivalent``?"""
-    return canonical(left, equivalent) == canonical(right, equivalent)
+    return canonical_verb(left, equivalent) == canonical_verb(right, equivalent)

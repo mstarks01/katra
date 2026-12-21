@@ -183,7 +183,7 @@ __all__ = [
     "QualifierKind",
     "Quarantined",
     "QuoteProposal",
-    "Refusal",
+    "RowRefusal",
     "SpanSource",
     "Subject",
     "SubjectType",
@@ -1514,7 +1514,7 @@ class Quarantined(BaseModel):
     codes: list[CatalogIssueCode] = Field(min_length=1)
 
 
-class Refusal(NamedTuple):
+class RowRefusal(NamedTuple):
     """One row a record lost, as :meth:`AssertionRecord.refusals` lists it."""
 
     codes: tuple[str, ...]
@@ -1525,14 +1525,14 @@ class Refusal(NamedTuple):
     proposed_row: int | None = None
 
 
-def _cut_refusals(issue: CatalogIssue) -> list[Refusal]:
+def _cut_refusals(issue: CatalogIssue) -> list[RowRefusal]:
     """One entry for each row that a ``catalog-cut`` issue counts: by its
     identity where the issue names it, else with no identity."""
     named = issue.cut or []
     rest = (issue.rows or len(named)) - len(named)
     return [
-        *(Refusal((issue.code,), identity=identity) for identity in named),
-        *(Refusal((issue.code,)) for _ in range(rest)),
+        *(RowRefusal((issue.code,), identity=identity) for identity in named),
+        *(RowRefusal((issue.code,)) for _ in range(rest)),
     ]
 
 
@@ -1709,7 +1709,7 @@ class AssertionRecord(BaseModel):
             quarantined=removed,
         )
 
-    def refusals(self) -> tuple[Refusal, ...]:
+    def refusals(self) -> tuple[RowRefusal, ...]:
         """Every row this record lost, one entry each, by whichever pass lost it.
 
         **The one reader of "which rows did this record lose".** The resolver
@@ -1733,7 +1733,7 @@ class AssertionRecord(BaseModel):
         )
         if whole:
             return tuple(
-                Refusal(whole, proposed_row=row) for row in range(self.proposed)
+                RowRefusal(whole, proposed_row=row) for row in range(self.proposed)
             )
         by_row: dict[int, set[str]] = {}
         for issue in refusals:
@@ -1742,7 +1742,7 @@ class AssertionRecord(BaseModel):
                     by_row.setdefault(row, set()).add(issue.code)
         return (
             *(
-                Refusal(tuple(sorted(codes)), proposed_row=row)
+                RowRefusal(tuple(sorted(codes)), proposed_row=row)
                 for row, codes in sorted(by_row.items())
             ),
             *(
@@ -1752,7 +1752,7 @@ class AssertionRecord(BaseModel):
                 for refusal in _cut_refusals(issue)
             ),
             *(
-                Refusal(tuple(sorted(removed.codes)), identity=removed.identity)
+                RowRefusal(tuple(sorted(removed.codes)), identity=removed.identity)
                 for removed in self.quarantined
             ),
         )

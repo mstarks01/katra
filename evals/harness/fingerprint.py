@@ -61,7 +61,7 @@ from typing import Any
 
 from evals.harness.content import stored_version
 from evals.harness.identity import CaseFlows, endpoint_form
-from evals.harness.verbs import canonical, check_verb
+from evals.harness.verbs import canonical_verb, check_verb
 from katra.claims import FrameworkName
 from katra.frameworks import PACKAGES
 from katra.frameworks.asvs.record import requirement_of
@@ -330,7 +330,9 @@ def fingerprint(components: Components, version: int) -> str:
                 " carries none; assign one from evals.harness.verbs"
             )
         verb = check_verb(components.verb)
-        parts.append(canonical(verb) if EXTRA_COMPONENT[version] == "action" else verb)
+        parts.append(
+            canonical_verb(verb) if EXTRA_COMPONENT[version] == "action" else verb
+        )
     if EXTRA_COMPONENT[version] == "identifier":
         if not components.identifier:
             raise FingerprintError(
@@ -395,7 +397,7 @@ def key_claim(
     return fingerprint(components, version=version), components
 
 
-def version_of(value: str) -> int:
+def fingerprint_version(value: str) -> int:
     """Which version produced this fingerprint, read back off the value by
     :func:`~evals.harness.content.stored_version`."""
     version = stored_version(value, "v")

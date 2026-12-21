@@ -99,7 +99,7 @@ __all__ = [
     "JoinInputLimit",
     "JoinRosterLimit",
     "MergeAnswerFailed",
-    "Unit",
+    "MergeInput",
     "Voice",
     "assemble",
     "drawn_names",
@@ -187,7 +187,7 @@ class MergeAnswerFailed(RuntimeError):
 
 
 @dataclass(frozen=True)
-class Unit:
+class MergeInput:
     """One model that the merge reads, with the ``label`` of the Source of
     its section, or ``None`` for the diagrams that code models, and the
     ``voice`` of a section of a transcript, which says who spoke each quote
@@ -609,7 +609,9 @@ def drawn_names(readings: Mapping[str, DiagramReading]) -> frozenset[str]:
     return frozenset(name for name in names if name is not None)
 
 
-def assemble(units: Sequence[Unit], readings: Mapping[str, DiagramReading]) -> Assembly:
+def assemble(
+    units: Sequence[MergeInput], readings: Mapping[str, DiagramReading]
+) -> Assembly:
     """The units merged by ID, before the join.
 
     The distinct flows and stubs of all units are counted by ID before any
@@ -695,7 +697,7 @@ def assemble(units: Sequence[Unit], readings: Mapping[str, DiagramReading]) -> A
     )
 
 
-def _spoken(unit: Unit, element: Element) -> str:
+def _spoken(unit: MergeInput, element: Element) -> str:
     """Who spoke the first quote of ``element``, by the turn of the section
     that holds it, or ``""`` (:class:`~katra.sections.Turns`)."""
     quoted = quoted_citations(element)

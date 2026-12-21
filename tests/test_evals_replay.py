@@ -33,7 +33,7 @@ from evals.harness.bundle import (
 )
 from evals.harness.modes import AssertionResult, EvalRunError, ExtractionResult
 from evals.harness.reference import load_corpus
-from evals.harness.run import main, replay_artifact
+from evals.harness.run import main, rescore_artifact
 from katra.assertions import (
     ABSENT,
     GATE_REFUSALS,
@@ -1443,7 +1443,7 @@ class TestTheArchivedEmissionsReplay:
 
     def test_every_extraction_emission_replays(self, corpus):
         sweeps = [
-            replay_artifact(path, corpus, CORPUS, None)
+            rescore_artifact(path, corpus, CORPUS, None)
             for path in ARTIFACTS
             if load_artifact(path).mode == "extraction"
         ]
@@ -1509,7 +1509,7 @@ class TestTheArchivedEmissionsReplay:
     def test_the_spread_is_read_over_the_sweeps_that_ran_every_case(self, corpus):
         """A ceiling is priced against the sd of the fate's per-sweep count."""
         sweeps = [
-            replay_artifact(path, corpus, CORPUS, named="archive")
+            rescore_artifact(path, corpus, CORPUS, named="archive")
             for path in ARTIFACTS
             if load_artifact(path).mode == "extraction"
         ]
@@ -1532,7 +1532,7 @@ class TestTheArchivedEmissionsReplay:
 
     def test_one_sweep_has_no_spread(self, corpus):
         (sweep,) = [
-            replay_artifact(path, corpus, CORPUS, None)
+            rescore_artifact(path, corpus, CORPUS, None)
             for path in ARTIFACTS
             if path.name.endswith("preflight-01.json")
         ]
@@ -1541,9 +1541,9 @@ class TestTheArchivedEmissionsReplay:
 
         assert spread == {
             "sweeps": 1,
-            "sd": dict.fromkeys(replay.FATES),
+            "sd": dict.fromkeys(replay.ALIGNMENT_FATES),
             "by_type": {
-                kind: dict.fromkeys(replay.FATES)
+                kind: dict.fromkeys(replay.ALIGNMENT_FATES)
                 for kind in ("boundary", "entity", "flow", "process", "store")
             },
         }
@@ -1574,7 +1574,7 @@ class TestTheArchivedEmissionsReplay:
         )
 
         with pytest.raises(EvalRunError, match="analysis sweep keeps no emission"):
-            replay_artifact(path, corpus, CORPUS, None)
+            rescore_artifact(path, corpus, CORPUS, None)
 
     def test_an_end_to_end_sweep_replays_its_first_pass(
         self,
@@ -1612,7 +1612,7 @@ class TestTheArchivedEmissionsReplay:
             {golden.id: ExtractionResult(golden.id, None, (), raw=raw)},
         )
 
-        sweep = replay_artifact(path, corpus, CORPUS, None)
+        sweep = rescore_artifact(path, corpus, CORPUS, None)
 
         (graded,) = sweep.extractions
         assert graded.counts["found"] == len(list(golden.model.elements()))
@@ -1663,7 +1663,7 @@ class TestTheArchivedEmissionsReplay:
             },
         )
 
-        sweep = replay_artifact(path, corpus, CORPUS, None)
+        sweep = rescore_artifact(path, corpus, CORPUS, None)
 
         assert [graded.case_id for graded in sweep.extractions] == [CASE]
         assert sweep.skipped == {
@@ -1675,7 +1675,7 @@ class TestTheArchivedEmissionsReplay:
         old = tmp_path / "corpus"
         shutil.copytree(CORPUS, old, ignore=shutil.ignore_patterns("facts.json"))
 
-        sweep = replay_artifact(bench, load_corpus(old), old, None)
+        sweep = rescore_artifact(bench, load_corpus(old), old, None)
 
         assert sweep.assertions == ()
         assert sweep.skipped == {
@@ -1778,14 +1778,14 @@ class TestBindingAProposalToAnExtractedGraph:
     ):
         """A quarantined row carries an identity and no proposed row, and each
         proposed row that built it is lost."""
-        from katra.assertions import Refusal, _identity
+        from katra.assertions import RowRefusal, _identity
 
         kept = self.bound(golden, proposal, golden.model).counts["refused"]
         refusals = AssertionRecord.refusals
 
         def with_one_removed(record):
             first = _identity(record.catalog.entries[0])
-            return (*refusals(record), Refusal(("stale-digest",), identity=first))
+            return (*refusals(record), RowRefusal(("stale-digest",), identity=first))
 
         monkeypatch.setattr(AssertionRecord, "refusals", with_one_removed)
         binding = self.bound(golden, proposal, golden.model)
@@ -1880,7 +1880,7 @@ class TestAnArmSeparatesWhatTheRouteRead:
 
     def test_sweeps_that_record_no_input_are_never_pooled(self, corpus):
         sweeps = [
-            replay_artifact(p, corpus, CORPUS, None) for p in E2_BEFORE + E2_AFTER
+            rescore_artifact(p, corpus, CORPUS, None) for p in E2_BEFORE + E2_AFTER
         ]
 
         arms = replay.by_arm(sweeps)
@@ -1945,7 +1945,7 @@ class TestAnArmSeparatesWhatTheRouteRead:
         (tmp_path / "before").mkdir()
         (tmp_path / "after").mkdir()
         sweeps = [
-            replay_artifact(
+            rescore_artifact(
                 _with_rendered(path, tmp_path / side, rendered),
                 corpus,
                 CORPUS,
@@ -1974,7 +1974,7 @@ class TestAnArmSeparatesWhatTheRouteRead:
         copy = _with_rendered(E2_BEFORE[0], tmp_path, rendered)
 
         with pytest.raises(ValueError, match="not a digest per case"):
-            replay_artifact(copy, corpus, CORPUS, None)
+            rescore_artifact(copy, corpus, CORPUS, None)
 
     def test_genuine_repeats_still_pool(self, corpus):
         """Five sweeps at one commit and one prompt, named as one arm, are one arm."""
@@ -1986,7 +1986,7 @@ class TestAnArmSeparatesWhatTheRouteRead:
         ]
         named = run_module.named_arms(["after=after-r*"], list(map(str, paths)))
         sweeps = [
-            replay_artifact(Path(path), corpus, CORPUS, label)
+            rescore_artifact(Path(path), corpus, CORPUS, label)
             for path, label in named.items()
         ]
 

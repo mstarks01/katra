@@ -538,7 +538,9 @@ class TestTheEvalReaders:
         assert (row.pointers, row.ineligible) == (1, 0)
 
     def test_the_follow_up_order_asks_two_rows_as_one_fact(self):
-        readings = follow_up_policies.readings("r", self.report(MECHANISM, CREDENTIAL))
+        readings = follow_up_policies.follow_up_readings(
+            "r", self.report(MECHANISM, CREDENTIAL)
+        )
 
         whole = {
             reading.choices
@@ -548,7 +550,7 @@ class TestTheEvalReaders:
         assert whole == {choices_of(ATTRIBUTE_KEY)}
 
     def test_the_early_policies_ask_two_rows_as_one_fact(self):
-        needs = early_policies.needs_of(self.report(MECHANISM, CREDENTIAL))
+        needs = early_policies.report_needs(self.report(MECHANISM, CREDENTIAL))
 
         waited = {keys for _, keys in needs.findings.values()}
         assert waited == {frozenset({ATTRIBUTE_KEY})}

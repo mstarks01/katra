@@ -47,9 +47,9 @@ from katra.conformance import (
     REFERENCE_MODELS,
     ProviderCapability,
     ProviderProfile,
+    conformance_markdown,
     profile,
     reference_matrix,
-    render_markdown,
 )
 from katra.frameworks.stride.record import ThreatProposals, ThreatRulings
 from katra.graph import ENTRY_EXTRACT, Pipeline, build_pipeline
@@ -369,7 +369,7 @@ class TestTheMatrixItself:
         assert set(REFERENCE_MODELS) == set(VENDOR_NAMES)
 
     def test_the_rendered_matrix_names_every_pair_and_every_capability(self):
-        table = render_markdown(reference_matrix())
+        table = conformance_markdown(reference_matrix())
         for vendor, model in reference_pairs():
             assert model in table
             assert vendor in table

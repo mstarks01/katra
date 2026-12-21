@@ -181,10 +181,10 @@ GateName = Literal[
 PendingName = Literal["review-population", "support-shares", "case-diversity"]
 
 #: A gate of :data:`evals.harness.gain.GATES`. Stated here because
-#: :class:`Reading` carries it and the gain module imports this one.
+#: :class:`PromotionReading` carries it and the gain module imports this one.
 GainGateName = Literal["volume", "reviewed", "rejected-rate"]
 
-#: Every gate a :class:`Reading` can name.
+#: Every gate a :class:`PromotionReading` can name.
 AnyGateName = Literal[GateName, PendingName, GainGateName]
 
 
@@ -593,7 +593,7 @@ PENDING: Mapping[PendingName, Pending] = MappingProxyType(
 
 
 @dataclass(frozen=True)
-class Reading:
+class PromotionReading:
     """One gate, read against one pair of runs."""
 
     gate: AnyGateName
@@ -676,7 +676,7 @@ def pooled_recall(paths: Sequence[Path]) -> float:
     return found / required
 
 
-def read_recall(repeats: Sequence[Sequence[Path]]) -> Reading:
+def read_recall(repeats: Sequence[Sequence[Path]]) -> PromotionReading:
     """``required-fact-recall`` over a treatment's repeats, or why it is unread.
 
     Each repeat is the files that together cover :data:`RECALL_CASES`, run on
@@ -689,8 +689,8 @@ def read_recall(repeats: Sequence[Sequence[Path]]) -> Reading:
     assert gate.against, name
     baseline = BASELINE[gate.against]
 
-    def unread(why: str) -> Reading:
-        return Reading(name, "inconclusive", None, baseline, None, why)
+    def unread(why: str) -> PromotionReading:
+        return PromotionReading(name, "inconclusive", None, baseline, None, why)
 
     if not repeats:
         return unread("no assertion-mode repeat was given (`--recall`)")
@@ -708,7 +708,9 @@ def read_recall(repeats: Sequence[Sequence[Path]]) -> Reading:
     measured = sum(pooled_recall(paths) for paths in repeats) / len(repeats)
     value = in_spreads(measured - baseline, RECALL_SPREAD)
     passed = value >= gate.limit
-    return Reading(name, "pass" if passed else "fail", measured, baseline, value)
+    return PromotionReading(
+        name, "pass" if passed else "fail", measured, baseline, value
+    )
 
 
 def _assert_models(path: Path) -> frozenset[str]:
@@ -724,7 +726,7 @@ def read_gate(
     report: Mapping[str, Any],
     *,
     spread: float | None,
-) -> Reading:
+) -> PromotionReading:
     """One gate against one treatment run, or why it cannot be read.
 
     ``spread`` is the standard deviation of the gate's own figure over repeats
@@ -736,7 +738,7 @@ def read_gate(
     measured, unreadable = _measure(gate.read, artifact, report)
     baseline = BASELINE[gate.against] if gate.against else None
     if measured is None:
-        return Reading(
+        return PromotionReading(
             name,
             "inconclusive",
             None,
@@ -754,7 +756,7 @@ def read_gate(
         assert baseline is not None
         value = in_spreads(measured - baseline, spread)
     else:
-        return Reading(
+        return PromotionReading(
             name,
             "inconclusive",
             measured,
@@ -763,11 +765,13 @@ def read_gate(
             "no repeat spread has been measured, so this limit has no scale",
         )
     if value is None:
-        return Reading(
+        return PromotionReading(
             name, "inconclusive", measured, baseline, None, "the baseline is zero"
         )
     passed = value <= gate.limit if gate.direction == "at-most" else value >= gate.limit
-    return Reading(name, "pass" if passed else "fail", measured, baseline, value)
+    return PromotionReading(
+        name, "pass" if passed else "fail", measured, baseline, value
+    )
 
 
 def decide(
@@ -776,7 +780,7 @@ def decide(
     *,
     spread: Mapping[str, float],
     recall: Sequence[Sequence[Path]],
-) -> tuple[Reading, ...]:
+) -> tuple[PromotionReading, ...]:
     """Every gate, read, then every :data:`PENDING` gate as unread.
 
     ``spread`` maps a gate name to its repeat spread. ``recall`` is the
@@ -791,13 +795,13 @@ def decide(
             for name in GATES
         ),
         *(
-            Reading(name, "inconclusive", None, None, None, pending.unset)
+            PromotionReading(name, "inconclusive", None, None, None, pending.unset)
             for name, pending in PENDING.items()
         ),
     )
 
 
-def render(readings: Sequence[Reading]) -> str:
+def render(readings: Sequence[PromotionReading]) -> str:
     """The gate table, as text. It reports no verdict of its own."""
     lines = [
         "## The predeclared promotion gates, read",

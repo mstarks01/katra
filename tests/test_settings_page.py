@@ -60,7 +60,7 @@ from webapp.settings_page import (
     EXAMPLES,
     IAM_ROW_LABEL,
     IAM_SETUP,
-    LIMITS,
+    LIMIT_FIELDS,
     PAGE_ROWS,
     PARTS,
     SCOPES,
@@ -303,7 +303,7 @@ class TestThePageModule:
             "all_owners",
             "retries",
         ]
-        assert {field: limit.part for field, limit in LIMITS.items()} == {
+        assert {field: limit.part for field, limit in LIMIT_FIELDS.items()} == {
             "max_source_bytes": "job_size",
             "max_sources": "job_size",
             "max_owner_files": "owner_storage",

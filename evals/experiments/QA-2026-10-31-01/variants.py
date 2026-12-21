@@ -18,7 +18,13 @@ from pathlib import Path
 from unittest import mock
 
 import katra.early_questions as early_module
-from evals.harness.early_policies import _each, _shipped_list, paired, summary, sweep
+from evals.harness.early_policies import (
+    _each,
+    _shipped_list,
+    paired,
+    summary,
+    sweep_pairs,
+)
 from katra import answer_state
 from katra.question_kinds import QUESTION_KINDS
 
@@ -64,7 +70,7 @@ def main(root: Path) -> None:
         "fact-reads-prior": floor_reads_the_relevance,
     }
     with mock.patch("evals.harness.early_policies.POLICIES", variants):
-        found = summary(sweep(paired(root)))
+        found = summary(sweep_pairs(paired(root)))
     recorded = json.loads(Path(__file__).with_name("variants.json").read_text())
     differ = [
         (group, row)

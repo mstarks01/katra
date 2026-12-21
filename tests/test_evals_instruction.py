@@ -23,7 +23,8 @@ from __future__ import annotations
 
 import pytest
 
-from evals.harness.instruction import SHARED, NodeInstruction, artifact, collect, totals
+from evals.harness import instruction
+from evals.harness.instruction import SHARED, NodeInstruction, collect, totals
 from katra.claims import FrameworkName
 from katra.frameworks import PACKAGES
 from katra.graph import Pipeline
@@ -186,7 +187,7 @@ class TestTheArtifactIsComparableAcrossSweeps:
         This is the reading that says which node, which is what a reader
         holding two artifacts either side of a cap raise needs.
         """
-        before = artifact(collect([pipeline_for(*PACKAGES)]))
+        before = instruction.artifact(collect([pipeline_for(*PACKAGES)]))
         edited = [
             NodeInstruction(
                 framework=row["framework"],
@@ -196,7 +197,7 @@ class TestTheArtifactIsComparableAcrossSweeps:
             )
             for row in before["instruction"]
         ]
-        after = artifact(edited)
+        after = instruction.artifact(edited)
 
         moved = [
             row["node"]
@@ -212,4 +213,4 @@ class TestTheArtifactIsComparableAcrossSweeps:
 
     def test_an_empty_sweep_still_writes_both_keys(self):
         """An absent block and an empty one are different claims to a reader."""
-        assert artifact([]) == {"instruction": [], "instruction_totals": {}}
+        assert instruction.artifact([]) == {"instruction": [], "instruction_totals": {}}

@@ -10,7 +10,7 @@ import hashlib
 import json
 import sys
 
-from evals.harness.lane_replay import compose, prepare_today
+from evals.harness.lane_replay import compose_lane, prepare_today
 from evals.harness.provenance import REPO_ROOT
 from evals.harness.reference import DEFAULT_CORPUS, development_cases, load_corpus
 from evals.reference_facts import facts_path
@@ -35,7 +35,7 @@ async def main(arms):
                     continue
                 material = prepare_today(case, framework, arm).material
                 for lane in PACKAGES[framework].lanes:
-                    instruction, turn = await compose(
+                    instruction, turn = await compose_lane(
                         material, framework, lane, package, prompts
                     )
                     text = "\n".join(part.text or "" for part in turn.parts or [])

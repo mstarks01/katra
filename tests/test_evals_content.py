@@ -21,9 +21,9 @@ from evals.harness.content import (
     STRUCTURAL_VERSION,
     ContentError,
     _ground_parts,
+    digest_version,
     prose,
     structural,
-    version_of,
 )
 from katra.claims import (
     FrameworkAnalysis,
@@ -58,19 +58,19 @@ def test_each_value_names_its_own_rule():
     """Two digests in one row, and no reader may confuse them."""
     threat = claim()
 
-    assert version_of(structural(threat), STRUCTURAL_PREFIX) == STRUCTURAL_VERSION
-    assert version_of(prose(threat), PROSE_PREFIX) == PROSE_VERSION
+    assert digest_version(structural(threat), STRUCTURAL_PREFIX) == STRUCTURAL_VERSION
+    assert digest_version(prose(threat), PROSE_PREFIX) == PROSE_VERSION
 
 
 def test_a_prose_digest_is_refused_where_a_structural_one_belongs():
     """Swapped, it would read live against every claim."""
     with pytest.raises(ContentError, match="not a 's' digest"):
-        version_of(prose(claim()), STRUCTURAL_PREFIX)
+        digest_version(prose(claim()), STRUCTURAL_PREFIX)
 
 
 def test_a_fingerprint_is_not_a_digest():
     with pytest.raises(ContentError, match="not a 's' digest"):
-        version_of("v6:0123456789abcdef", STRUCTURAL_PREFIX)
+        digest_version("v6:0123456789abcdef", STRUCTURAL_PREFIX)
 
 
 class TestTheStructuralDigest:

@@ -1044,10 +1044,10 @@ class UnreadableRecord(BaseModel):
 
 
 #: What an envelope read returns: the envelope, or the record it cannot parse.
-Envelope = JobRecord | UnreadableRecord
+EnvelopeRead = JobRecord | UnreadableRecord
 
 
-def readable(record: Envelope) -> TypeGuard[JobRecord]:
+def readable(record: EnvelopeRead) -> TypeGuard[JobRecord]:
     """Whether this service can read every part of the stored ``record``.
 
     **The one rule of a readable record**, which each route asks before it
@@ -1058,7 +1058,7 @@ def readable(record: Envelope) -> TypeGuard[JobRecord]:
     return isinstance(record, JobRecord) and same_schema(record.schema_version)
 
 
-def ended(record: Envelope) -> bool:
+def ended(record: EnvelopeRead) -> bool:
     """Whether the job of ``record`` has ended: its status is terminal, or
     :func:`readable` refuses it, whatever its stored status (ADR 0095).
 
@@ -1251,7 +1251,7 @@ class JobStore(Protocol):
 
     async def get(self, job_id: str) -> JobRecord | None: ...
 
-    async def owned(self, job_id: str, owner_id: str) -> Envelope | None:
+    async def owned(self, job_id: str, owner_id: str) -> EnvelopeRead | None:
         """The record ``owner_id`` owns, as an envelope, or ``None``.
 
         An envelope leaves out each part that the schema version covers, as
@@ -1349,7 +1349,7 @@ class JobStore(Protocol):
         nothing changes. The revision and ``updated_at`` stay as they are."""
         ...
 
-    async def owned_jobs(self, owner_id: str) -> list[Envelope]:
+    async def owned_jobs(self, owner_id: str) -> list[EnvelopeRead]:
         """Every job of the owner, as envelopes, oldest first. A job whose
         envelope does not parse is an :class:`UnreadableRecord`, so no row
         stops the list."""
@@ -1867,13 +1867,13 @@ def reading_usage(reading_id: str, owner_id: str, tokens: int) -> UsageRow:
     )
 
 
-def counts_as_a_job(job: Envelope | UsageRow) -> bool:
+def counts_as_a_job(job: EnvelopeRead | UsageRow) -> bool:
     """Whether the rate limit counts ``job``: every job, and no usage row of
     an image reading. Both stores reach it through :func:`check_bounds`."""
     return not (isinstance(job, UsageRow) and is_reading_id(job.job_id))
 
 
-def holds_a_slot(job: Envelope | UsageRow) -> bool:
+def holds_a_slot(job: EnvelopeRead | UsageRow) -> bool:
     """Whether ``job`` holds one of its owner's in-flight slots: it has not
     :func:`ended`. A usage row holds none: a store deletes only a job that has
     ended, and the row of an image reading counts tokens and holds no slot. A
@@ -1881,7 +1881,7 @@ def holds_a_slot(job: Envelope | UsageRow) -> bool:
     return not isinstance(job, UsageRow) and not ended(job)
 
 
-def holds_a_place(job: Envelope) -> bool:
+def holds_a_place(job: EnvelopeRead) -> bool:
     """Whether ``job`` holds a place in the install limit on running jobs: it
     has not :func:`ended`, and a place went to it at its admission or at a
     claim (ADR 0142). A queued job that waits holds none. The ``sql`` store
@@ -1890,7 +1890,7 @@ def holds_a_place(job: Envelope) -> bool:
     return isinstance(job, JobRecord) and not ended(job) and job.started_at is not None
 
 
-def locks_its_parent(child: Envelope | UsageRow) -> bool:
+def locks_its_parent(child: EnvelopeRead | UsageRow) -> bool:
     """True where the resumed job ``child`` locks its parent: the parent takes
     no answers.
 
@@ -1908,7 +1908,7 @@ def locks_its_parent(child: Envelope | UsageRow) -> bool:
 
 def check_bounds(
     record: JobRecord,
-    held: Iterable[Envelope | UsageRow],
+    held: Iterable[EnvelopeRead | UsageRow],
     *,
     other_tokens: int,
     ceiling: int,
@@ -1979,7 +1979,7 @@ def check_bounds(
 
 def check_tokens(
     tokens: int,
-    held: Iterable[Envelope | UsageRow],
+    held: Iterable[EnvelopeRead | UsageRow],
     *,
     other_tokens: int,
     budget: BudgetPolicy,

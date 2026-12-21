@@ -125,7 +125,7 @@ def payload(corpus_dir: Path, submitted_by: str, submitted_for: str) -> dict:
     }
 
 
-def build(corpus_dir: Path, submitted_by: str, submitted_for: str) -> str:
+def offline_page(corpus_dir: Path, submitted_by: str, submitted_for: str) -> str:
     """One standalone page, payload and all."""
     page = _PAGE.replace("<!--workspace_style-->", WORKSPACE_STYLE)
     page = page.replace("<!--script-->", client_scripts("dom.js", "offline_sitting.js"))
@@ -231,7 +231,7 @@ def main(argv: list[str] | None = None) -> int:
     # catches the same error: a corpus that does not parse is the operator's
     # to fix, and it names the case rather than a pydantic frame.
     try:
-        page = build(CORPUS_DIR, submitted_by, submitted_for)
+        page = offline_page(CORPUS_DIR, submitted_by, submitted_for)
     except ENTRY_ERRORS as exc:
         return refuse_entry(exc)
 

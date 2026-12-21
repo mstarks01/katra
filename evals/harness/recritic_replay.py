@@ -48,7 +48,7 @@ from evals.harness.assembly import ArchivedRulingError, rulings_from_report
 from evals.harness.bundle import check_out
 from evals.harness.critic_replay import (
     Archived,
-    load,
+    load_critic_call,
     round_of,
     shared_keys,
 )
@@ -375,7 +375,7 @@ def command_recritic_replay(args: argparse.Namespace) -> int:
         refuse_holdout(args.case)
         check_out(args.out)
         artifact = load_artifact(args.artifact)
-        archived = load(artifact, args.case, args.framework)
+        archived = load_critic_call(artifact, args.case, args.framework)
         view = fault_view(archived, args.draft, args.fault)
         record = run_record_for(
             [args.out],
@@ -402,7 +402,7 @@ def command_recritic_replay(args: argparse.Namespace) -> int:
     except (CorpusError, EvalRunError, ProvenanceError, FileNotFoundError) as error:
         print(error, file=sys.stderr)
         return 1
-    except consent.Refused as refusal:
+    except consent.ConsentRefused as refusal:
         print(refusal, file=sys.stderr)
         return 1
     print(

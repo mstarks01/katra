@@ -314,7 +314,7 @@ def render_capabilities(open_keys: Collection[str]) -> str:
 #: Which composer is rendering the predicate table. A closed set, so a stage
 #: nobody has written reads as a type error here rather than as a wrong sentence
 #: in a shipped prompt.
-Stage = Literal["catalog"]
+PredicateComposer = Literal["catalog"]
 
 #: How a ``reference`` predicate's value is spelled, per stage that renders the
 #: table, so each stage states its spelling: the catalog stage takes the
@@ -327,12 +327,12 @@ Stage = Literal["catalog"]
 #: anywhere**, for the same reason: a composer that says nothing about its stage
 #: inherits one spelling in silence, which is the failure this table answers
 #: rather than a shorter way to call it.
-REFERENCE_FORMS: Mapping[Stage, str] = MappingProxyType(
+REFERENCE_FORMS: Mapping[PredicateComposer, str] = MappingProxyType(
     {"catalog": "the ID or the name of a {referent}"}
 )
 
 
-def render_predicates(stage: Stage) -> str:
+def render_predicates(stage: PredicateComposer) -> str:
     """The predicate registry as the table a model reads.
 
     One row per extracted predicate, in registry order: what it means, which
@@ -377,7 +377,7 @@ def render_predicates(stage: Stage) -> str:
     return "\n".join(rows)
 
 
-def _value_form(predicate: Predicate, stage: Stage) -> str:
+def _value_form(predicate: Predicate, stage: PredicateComposer) -> str:
     """How one predicate's value is written, for the rendered table."""
     if predicate.value == "term":
         return ", ".join(f"`{term}`" for term in sorted(predicate.terms))

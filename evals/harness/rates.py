@@ -99,11 +99,11 @@ def jaccard(left: Collection[str], right: Collection[str]) -> float:
 
 #: Whether a set of readings of one figure holds a value: in every reading, in
 #: none, or in some and not others.
-Presence = Literal["every", "none", "some"]
+FigurePresence = Literal["every", "none", "some"]
 
 
-def presence(values: Sequence[float | None]) -> Presence:
-    """Which of :data:`Presence` the readings ``values`` are."""
+def presence(values: Sequence[float | None]) -> FigurePresence:
+    """Which of :data:`FigurePresence` the readings ``values`` are."""
     held = sum(value is not None for value in values)
     if held == len(values):
         return "every"

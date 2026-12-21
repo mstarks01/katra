@@ -89,7 +89,7 @@ class Roster:
         return self.resolve(voter) in self.standings
 
 
-def load(path: Path | str) -> Roster:
+def load_roster(path: Path | str) -> Roster:
     """Read the roster, refusing anything it does not recognise."""
     path = Path(path)
     try:

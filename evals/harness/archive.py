@@ -16,7 +16,7 @@ file                   producer                              spelling
 ``*.failure.json``     ``bundle.write_failures``             escaped ASCII
 the sweep artifact     ``run.py`` sweep, and ``run.py``      escaped ASCII
                        ``score``, which rewrites it
-``baseline.json``      ``baseline.assemble``                 UTF-8, keys sorted
+``baseline.json``      ``baseline.assemble_baseline``        UTF-8, keys sorted
 =====================  ====================================  ======================
 
 Two of those sit in one directory, and the report and the drafts beside it are

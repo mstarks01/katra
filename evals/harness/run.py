@@ -101,12 +101,12 @@ from evals.harness.archive import archive_bytes
 from evals.harness.artifact import (
     EvalArtifact,
     ScoredAgainst,
+    build_artifact,
     corpus_digest,
     load_artifact,
     rendered_sources,
     repo_commit,
 )
-from evals.harness.artifact import build as build_artifact
 from evals.harness.baseline import BASELINES_DIR
 from evals.harness.bundle import (
     assertions_from_reports,
@@ -175,8 +175,8 @@ from evals.harness.reference import (
 from evals.harness.run_record import run_record, sweep_inputs
 from evals.harness.scorer import CaseScore, review_coverage, score_case
 from evals.harness.stability import (
-    Band,
     CaseStability,
+    NoiseBand,
     ScoredRun,
     aggregate_stability,
     band,
@@ -607,7 +607,7 @@ async def _run_mode(
             remaining = [later.id for later in cases[batch[0][0] :]]
             try:
                 accepted = consent.hold(accepted, steps, remaining, ask, ran=ran)
-            except consent.Refused as refusal:
+            except consent.ConsentRefused as refusal:
                 # Not an exception out of the sweep: everything already run is
                 # paid for, so the caller still writes the artifact and the
                 # reports. ``stopped_before`` is what stops the partial record
@@ -826,7 +826,7 @@ def _name_unrostered(votes: ledger.Ledger, table: roster.Roster) -> None:
 def _standings_inputs(args: argparse.Namespace) -> tuple[ledger.Ledger, roster.Roster]:
     """The vote ledger and the roster a scored sweep reads, from ``--ledger`` and
     ``--roster``."""
-    return ledger.load(Path(args.ledger)), roster.load(Path(args.roster))
+    return ledger.load_ledger(Path(args.ledger)), roster.load_roster(Path(args.roster))
 
 
 def _scored_keys(sweep: Sweep) -> dict[str, Any]:
@@ -1182,7 +1182,7 @@ def command_run(args: argparse.Namespace) -> int:
     estimate = replace(estimate, lines=(*estimate.lines, *_contribution_note(commit)))
     try:
         accepted = consent.gate(estimate, args.accept_cost, ask)
-    except consent.Refused as refusal:
+    except consent.ConsentRefused as refusal:
         print(refusal, file=sys.stderr)
         return 1
 
@@ -1651,7 +1651,7 @@ def panels_of(artifact: Path, corpus: Path, ballot: Path | None) -> list[panels.
 
     An ``analysis`` sweep feeds the preparation panel through
     :func:`delivery.trace`. A sweep that keeps an emission feeds the
-    extraction or the assertion panel through :func:`replay_artifact`. Each
+    extraction or the assertion panel through :func:`rescore_artifact`. Each
     panel the sweep cannot feed says why. ``ballot`` is a returned ballot of
     the capability reader's statements, a source apart from the sweep.
     """
@@ -1669,7 +1669,7 @@ def panels_of(artifact: Path, corpus: Path, ballot: Path | None) -> list[panels.
         )
         found.append(panels.preparation_panel(result))
     elif mode in replay.ROUTES_OF:
-        sweep = replay_artifact(
+        sweep = rescore_artifact(
             artifact, development_cases(load_corpus(corpus)), corpus, None
         )
         found.append(panels.PANEL_OF_KEPT[replay.KEEPS[mode]](sweep))
@@ -1900,13 +1900,14 @@ def command_pairing(args: argparse.Namespace) -> int:
         (
             candidate
             for candidate in runs[case.id].report.analyses
-            if candidate.framework == pairing.FRAMEWORK
+            if candidate.framework == pairing.APPLICABILITY_FRAMEWORK
         ),
         None,
     )
     if block is None:
         print(
-            f"{path}: {case.id} carries no {pairing.FRAMEWORK} block", file=sys.stderr
+            f"{path}: {case.id} carries no {pairing.APPLICABILITY_FRAMEWORK} block",
+            file=sys.stderr,
         )
         return 1
 
@@ -2032,7 +2033,7 @@ def command_replay(args: argparse.Namespace) -> int:
         cases = load_corpus(corpus_dir)
         named = named_arms(args.arm, args.artifact)
         sweeps = [
-            replay_artifact(Path(path), cases, corpus_dir, named[path])
+            rescore_artifact(Path(path), cases, corpus_dir, named[path])
             for path in args.artifact
         ]
     except (ProvenanceError, CorpusError, modes.EvalRunError, ValueError) as error:
@@ -2079,7 +2080,7 @@ def named_arms(
     return named
 
 
-def replay_artifact(
+def rescore_artifact(
     path: Path,
     cases: Sequence[GoldenCase],
     corpus_dir: Path,
@@ -2231,7 +2232,7 @@ def _rows(named: Sequence[str] | None) -> set[tuple[str, str]]:
     return rows
 
 
-def _print_band(measured: Band, narrowed: bool) -> None:
+def _print_band(measured: NoiseBand, narrowed: bool) -> None:
     """The spread of the must-find total, and what it costs to see past it."""
     scope = "the named rows" if narrowed else "the corpus"
     if not measured.references:

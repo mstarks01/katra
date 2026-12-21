@@ -52,7 +52,7 @@ from evals.harness.comparison import flagged_cases, held_out_cases
 from evals.harness.instruments import Cases
 from evals.harness.promotion import (
     GainGateName,
-    Reading,
+    PromotionReading,
     in_spreads,
     read_spread,
 )
@@ -305,7 +305,7 @@ def read(
     *,
     spread: Mapping[str, float] = MappingProxyType({}),
     held_out: bool = False,
-) -> tuple[tuple[Reading, ...], CaseSplit]:
+) -> tuple[tuple[PromotionReading, ...], CaseSplit]:
     """Every gate, read on each artifact's development or held-out cases, and the split.
 
     Raises :class:`IncomparableError` first where the two do not compare, and
@@ -318,7 +318,7 @@ def read(
         reader = _reader(framework, name)
         if reader is None:
             readings.append(
-                Reading(
+                PromotionReading(
                     name, "inconclusive", None, None, None, READERS[framework].absent
                 )
             )
@@ -335,9 +335,9 @@ def _decide(
     before: float | None,
     after: float | None,
     spread: float | None,
-) -> Reading:
+) -> PromotionReading:
     if after is None or (gate.unit == "sd" and before is None):
-        return Reading(
+        return PromotionReading(
             name,
             "inconclusive",
             after,
@@ -349,7 +349,7 @@ def _decide(
     if gate.unit == "count":
         value = after
     elif spread is None:
-        return Reading(
+        return PromotionReading(
             name,
             "inconclusive",
             after,
@@ -361,11 +361,11 @@ def _decide(
         assert before is not None
         value = in_spreads(after - before, spread)
     verdict: Literal["pass", "fail"] = "pass" if value <= gate.limit else "fail"
-    return Reading(name, verdict, after, before, value)
+    return PromotionReading(name, verdict, after, before, value)
 
 
 def render(
-    readings: Sequence[Reading], framework: FrameworkName, cases: CaseSplit
+    readings: Sequence[PromotionReading], framework: FrameworkName, cases: CaseSplit
 ) -> str:
     """The gate table, as text. It reports no promotion of its own."""
     lines = [

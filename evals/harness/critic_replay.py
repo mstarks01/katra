@@ -110,7 +110,9 @@ class Archived:
     files: tuple[Path, ...]
 
 
-def load(artifact: EvalArtifact, case_id: str, framework: FrameworkName) -> Archived:
+def load_critic_call(
+    artifact: EvalArtifact, case_id: str, framework: FrameworkName
+) -> Archived:
     """The drafts, marks, report and job-wide keys one critic call read.
 
     Each file is read through :func:`~evals.harness.bundle.finished_file`, so
@@ -392,7 +394,7 @@ def command_critic_replay(args: argparse.Namespace) -> int:
         refuse_holdout(args.case)
         check_out(args.out, args.raw)
         artifact = load_artifact(args.artifact)
-        archived = load(artifact, args.case, args.framework)
+        archived = load_critic_call(artifact, args.case, args.framework)
         record = run_record_for(
             [args.out, args.raw],
             "critic-replay",
@@ -413,7 +415,7 @@ def command_critic_replay(args: argparse.Namespace) -> int:
     except (CorpusError, EvalRunError, ProvenanceError, FileNotFoundError) as error:
         print(error, file=sys.stderr)
         return 1
-    except consent.Refused as refusal:
+    except consent.ConsentRefused as refusal:
         print(refusal, file=sys.stderr)
         return 1
     print(

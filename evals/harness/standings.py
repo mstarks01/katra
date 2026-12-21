@@ -65,7 +65,7 @@ PRIMARY = next(iter(SERIES))
 SubstanceClass = Literal["rejected", "pooled", "open"]
 
 
-def classify(vote: Vote) -> SubstanceClass:
+def substance_class(vote: Vote) -> SubstanceClass:
     """One vote's substance class. A style rejection is ``pooled``.
 
     The finding stays in the reference pool when a reviewer objects only to
@@ -154,8 +154,8 @@ def agreement(votes: Ledger, roster: Roster) -> list[PairAgreement]:
             continue
         compared = agreed = excluded = 0
         for mine, theirs in shared:
-            one = classify(mine)
-            other = classify(theirs)
+            one = substance_class(mine)
+            other = substance_class(theirs)
             if one == "open" or other == "open":
                 excluded += 1
                 continue
@@ -229,9 +229,9 @@ def command_agreement(args: argparse.Namespace) -> int:
     promote on noise whenever the overlap is thin, which is exactly when the
     figure needs a person's judgement rather than a comparison.
     """
-    votes = ledger.load(Path(args.ledger))
+    votes = ledger.load_ledger(Path(args.ledger))
     try:
-        table = roster.load(Path(args.roster))
+        table = roster.load_roster(Path(args.roster))
     except roster.RosterError as exc:
         print(exc, file=sys.stderr)
         return 1

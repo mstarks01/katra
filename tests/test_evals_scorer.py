@@ -14,6 +14,7 @@ from types import MappingProxyType
 
 import pytest
 
+from evals.harness import scorer
 from evals.harness.calibration import load_pairs
 from evals.harness.content import structural
 from evals.harness.fingerprint import components_for, version_for
@@ -22,7 +23,6 @@ from evals.harness.ledger import Ledger
 from evals.harness.reference import flows_by_case, load_case
 from evals.harness.scorer import (
     candidate_claim,
-    exemplar_delta,
     holds_position,
     position_fate,
     score_case,
@@ -742,7 +742,7 @@ def test_exemplar_delta_is_reported_near_minus_far(case):
     far_case = load_case(CORPUS_DIR / "02-iot-fleet-telemetry")
     far = replace(score_case(far_case, [], matcher, no_votes), exemplar_proximity="far")
 
-    delta = exemplar_delta([near, far])
+    delta = scorer.exemplar_delta([near, far])
 
     assert delta["delta"] == pytest.approx(
         delta["near_coverage"] - delta["far_coverage"]

@@ -88,10 +88,10 @@ from evals.harness.ledger import (
     Ledger,
     LedgerError,
     VoteChoice,
-    append,
+    append_vote,
     cast,
     github_login,
-    load,
+    load_ledger,
 )
 from evals.harness.modes import EvalRunError
 from evals.harness.paths import CORPUS_DIR
@@ -188,7 +188,7 @@ class VoteBody(BaseModel):
     note: str = Field(default="", max_length=1000)
 
 
-def _identity(item: review_queue.QueueItem) -> review_queue.Identity:
+def _identity(item: review_queue.QueueItem) -> review_queue.FindingIdentity:
     """The question an item is, as the queue keys it."""
     return item.fingerprint, item.components.mechanism
 
@@ -248,7 +248,7 @@ class Session:
         raise HTTPException(status_code=404, detail="no such finding in this queue")
 
 
-def build_session(
+def build_review_session(
     runs: Sequence[Sequence[review_queue.Finding]],
     voter: str,
     ledger_path: Path,
@@ -266,11 +266,11 @@ def build_session(
         case.meta.id: "\n\n".join(source.text for source in case.sources)
         for case in corpus
     }
-    ledger = load(ledger_path)
+    ledger = load_ledger(ledger_path)
     # Minted before the queue rather than with the Session, because the queue
     # reads it: a `needs-evidence` answer holds for its own sitting only.
     sitting = f"web-{secrets.token_hex(4)}"
-    items = review_queue.build(
+    items = review_queue.build_queue(
         review_queue.merge_runs(runs, flows),
         flows,
         ledger,
@@ -325,13 +325,13 @@ def create_app(session: Session) -> FastAPI:
 
     @app.get("/api/summary")
     def summary() -> JSONResponse:
-        ledger = load(session.ledger_path)
+        ledger = load_ledger(session.ledger_path)
         payload = review_queue.summarise(session.remaining(ledger), ledger)
         return JSONResponse(payload)
 
     @app.get("/api/next")
     def next_item() -> JSONResponse:
-        remaining = session.remaining(load(session.ledger_path))
+        remaining = session.remaining(load_ledger(session.ledger_path))
         if not remaining:
             return JSONResponse({"done": True, "remaining": 0})
         item = remaining[0]
@@ -378,7 +378,7 @@ def create_app(session: Session) -> FastAPI:
                 note=body.note,
                 sitting=session.sitting,
             )
-            append(recorded, session.ledger_path)
+            append_vote(recorded, session.ledger_path)
         except LedgerError as exc:
             # The message names the closed set the value missed, never a path.
             raise HTTPException(status_code=422, detail=str(exc)) from exc
@@ -668,7 +668,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     # fixes the input instead of reading a traceback.
     try:
         runs, configs = findings_from_artifacts(args.artifact)
-        session = build_session(runs, args.voter, args.ledger, configs)
+        session = build_review_session(runs, args.voter, args.ledger, configs)
     except ENTRY_ERRORS as exc:
         return refuse_entry(exc)
     except (EvalRunError, ProvenanceError) as exc:

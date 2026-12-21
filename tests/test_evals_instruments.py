@@ -274,12 +274,12 @@ class TestTheDeclaredKeysAreTheWrittenKeys:
             DECLARED_KEYS,
             RESCORED_KEYS,
             RepoCommit,
-            build,
+            build_artifact,
         )
         from katra.certification import CertifyResult
 
         run = empty_run(tuple(PACKAGES))
-        artifact = build(
+        artifact = build_artifact(
             mode="analysis",
             cases=[],
             models={},
@@ -303,11 +303,11 @@ class TestTheDeclaredKeysAreTheWrittenKeys:
         """
         from dataclasses import replace
 
-        from evals.harness.artifact import RepoCommit, build
+        from evals.harness.artifact import RepoCommit, build_artifact
         from katra.certification import CertifyResult
 
         run = replace(empty_run(tuple(PACKAGES)), charges={"extract": 0.003})
-        artifact = build(
+        artifact = build_artifact(
             mode="analysis",
             cases=[],
             models={},
