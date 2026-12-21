@@ -14,7 +14,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from sqlalchemy import select, update
 
-from katra.account_model import Actor, digest
+from katra.account_model import Actor, secret_digest
 from katra.audit import AuditEntry
 from katra.sql_store import accounts as accounts_table
 from katra.sql_store import api_keys, usage_rows
@@ -226,7 +226,7 @@ class TestAnAccountDelete:
         admin = client.cookies[SESSION_COOKIE]
         act_as(client, store, "bob")
         client.cookies.set(SESSION_COOKIE, admin)
-        own = sessions_table.c.id_sha256 == digest(admin)
+        own = sessions_table.c.id_sha256 == secret_digest(admin)
         old = datetime.now(UTC) - timedelta(minutes=20)
         write(store, update(sessions_table).where(own).values(login_at=old))
         refused = delete_account(client, "bob", 0)

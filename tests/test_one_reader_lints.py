@@ -1635,7 +1635,7 @@ def _reads_an_object_digest_off_a_row(node: ast.AST) -> bool:
 
 def test_an_object_digest_is_read_through_its_column_table():
     """The object reader and ``_row_names_object`` read the digest of an object through
-    ``DIGEST_COLUMNS``. A save hands ``check_save`` the report digest it
+    ``DIGEST_COLUMNS``. A save hands ``check_job_save`` the report digest it
     compares the stored digest with. Other models hold a field of the same
     name, so the lint reads the store's module."""
     store = [REPO_ROOT / "src/katra/sql_store.py"]
@@ -4085,7 +4085,7 @@ ONE_READERS: dict[str, _OneReader] = {
     ),
     "whether a catalog row is an answer": _OneReader(
         _compares_an_origin,
-        ("src/katra/assertions.py", "answered"),
+        ("src/katra/assertions.py", "writes_an_answer"),
         {
             ("src/katra/validation.py", "_citation_issues"): (
                 "it reads whether an answer stated a capability statement, and"

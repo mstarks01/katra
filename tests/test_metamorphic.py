@@ -31,7 +31,7 @@ from katra.frameworks.stride import STRIDE
 from katra.graph import unfence
 from katra.grounding import normalize
 from katra.report import Report
-from katra.sources import DEFAULT_DESCRIPTION_LABEL, render, render_fenced
+from katra.sources import DEFAULT_DESCRIPTION_LABEL, prompt_json, render_fenced
 from katra.system_model import ELEMENT_GROUPS, ModelIndex, SystemModel
 from katra.validation import parse_and_validate
 from tests.factories import sample_draft, valid_model
@@ -260,7 +260,7 @@ def test_every_line_terminator_survives_the_fence(terminator):
         "notes": f"before{terminator}after",
         "quote": f"tick{terminator}```{terminator}",
     }
-    assert unfence(render_fenced(value)) == render(value)
+    assert unfence(render_fenced(value)) == prompt_json(value)
     assert json.loads(unfence(render_fenced(value))) == value
 
 

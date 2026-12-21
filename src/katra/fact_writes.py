@@ -30,7 +30,6 @@ from katra.assertions import (
     AssertionCatalog,
     CatalogIssue,
     SupportSpan,
-    answered,
     assertion_id,
     disagree,
     graph_subject_type,
@@ -39,6 +38,7 @@ from katra.assertions import (
     projected_attribute,
     states_value,
     subjects_of,
+    writes_an_answer,
 )
 from katra.capabilities import lineage, parse_capability_key
 from katra.claims import UnknownKey
@@ -460,7 +460,7 @@ def fact_rows(
             assertion=assertion_id(entry),
         )
         for entry in catalog.entries
-        if assertion_id(entry) in superseded and not answered(entry)
+        if assertion_id(entry) in superseded and not writes_an_answer(entry)
     )
     scoped = sorted(
         (
@@ -501,7 +501,7 @@ def fact_rows(
                 )
             )
             continue
-        if row.value == UNKNOWN or answered(row):
+        if row.value == UNKNOWN or writes_an_answer(row):
             replaced[assertion_id(row)] = Assertion.model_validate(
                 {
                     **dict(row),
@@ -580,7 +580,7 @@ def fact_rows(
         """
         if assertion_id(entry) in superseded:
             return False
-        if answered(entry):
+        if writes_an_answer(entry):
             place = (entry.subject, entry.predicate)
             return (
                 not entry.scope
@@ -604,7 +604,9 @@ def fact_rows(
             assertion=assertion_id(entry),
         )
         for entry in catalog.entries
-        if answered_over(entry) and not answered(entry) and entry.value != UNKNOWN
+        if answered_over(entry)
+        and not writes_an_answer(entry)
+        and entry.value != UNKNOWN
     )
 
     entries = [
@@ -683,7 +685,7 @@ def _part_rows(
 
     def stands(entry: Assertion) -> bool:
         """Whether a source row is a stated fact this write leaves standing."""
-        if answered(entry):
+        if writes_an_answer(entry):
             return False
         answer_row = answered_at.get(place_identity(entry))
         return answer_row is None or not _settled_by(entry, answer_row)

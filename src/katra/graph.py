@@ -842,10 +842,10 @@ def _routed(route: str | list[str], output: dict[str, Any]) -> Event:
 #
 # Two key families, and the invariant that keeps them honest:
 # *structured* keys are the code's view (Pydantic round-trips), *rendered*
-# keys are the model's view (:func:`~katra.sources.render` output). Both copies of an
-# artifact are kept on purpose — reading back exactly the bytes a model saw is
-# what makes a failed job debuggable — so the rule that stops them drifting
-# is: **a rendered key is written once by the FunctionNode that derives it,
+# keys are the model's view (:func:`~katra.sources.prompt_json` output). Both
+# copies of an artifact are kept on purpose — reading back exactly the bytes a
+# model saw is what makes a failed job debuggable — so the rule that stops them
+# drifting is: **a rendered key is written once by the FunctionNode that derives it,
 # and never read by Python.** No node mutates an artifact after rendering it.
 #
 # :class:`SessionState` is what holds that rule. Each key is declared into one
@@ -1538,7 +1538,7 @@ def unfence(rendered: str) -> str:
     """
     # Split on the delimiter `render_fenced` joined with, not on every line
     # boundary Python knows. `str.splitlines` also breaks on U+2028, U+2029 and
-    # U+0085, which `render` passes through as themselves -- so splitting that
+    # U+0085, which `prompt_json` passes through as themselves -- so splitting that
     # way and re-joining with "\n" rewrites a terminator the value carried into
     # a raw newline, and a raw newline inside a JSON string is what `json.loads`
     # refuses. The inverse of a join is a split on the same string.

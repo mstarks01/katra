@@ -145,7 +145,7 @@ def canonicalize(report: Mapping[str, Any]) -> bytes:
     ).encode("utf-8")
 
 
-def digest(report: Mapping[str, Any]) -> str:
+def canonical_digest(report: Mapping[str, Any]) -> str:
     """The sha256 of the canonical form, hex."""
     return hashlib.sha256(canonicalize(report)).hexdigest()
 
@@ -231,7 +231,7 @@ def sign(
     report: Mapping[str, Any], private_key: Ed25519PrivateKey, *, key_id: str
 ) -> Attestation:
     """Sign one report's canonical form with this deployment's key."""
-    report_sha256 = digest(report)
+    report_sha256 = canonical_digest(report)
     signed_at = datetime.now(UTC)
     raw = private_key.sign(
         signed_payload(
@@ -442,7 +442,7 @@ def verify(
             ),
         )
 
-    actual = digest(report)
+    actual = canonical_digest(report)
     if actual != attestation.report_sha256:
         return Verification(
             outcome="invalid",

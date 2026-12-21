@@ -1290,7 +1290,7 @@ class JobStore(Protocol):
 
         A report is written once, and a save never clears or replaces it. A
         save only appends events, and never writes an envelope. A save keeps
-        the stored title and the stored continue refusal. :func:`check_save`
+        the stored title and the stored continue refusal. :func:`check_job_save`
         raises :class:`ValueError` where a save breaks one of these rules, and
         the store writes nothing. A save that changes the status raises
         :class:`StatusMoved` where the move is no edge of the lifecycle
@@ -1804,7 +1804,7 @@ def check_status_save(record: JobRecord, stored: str) -> None:
         raise StatusMoved(record.id, stored)
 
 
-def check_save(
+def check_job_save(
     record: JobRecord, report_sha256: str | None, events: Sequence[JobEvent]
 ) -> None:
     """Raise :class:`ValueError` where saving ``record`` breaks the contract of

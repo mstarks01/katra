@@ -190,7 +190,6 @@ __all__ = [
     "SupportSpan",
     "UnknownReason",
     "admissible",
-    "answered",
     "answers_of",
     "apply_projection",
     "assertion_id",
@@ -230,6 +229,7 @@ __all__ = [
     "subject_id",
     "support_span",
     "uncontradicted",
+    "writes_an_answer",
 ]
 
 #: The registry's version. It keys every assertion identity, so a bump re-keys
@@ -297,7 +297,7 @@ REGISTRY_VERSION = 9
 #:
 #: Version 6: a submitter's answer settles an attribute beside scoped rows. An
 #: unscoped row that quotes the answers Source outranks every other row
-#: (:func:`answered`), and the scoped rows stay in the catalog as the scoped
+#: (:func:`writes_an_answer`), and the scoped rows stay in the catalog as the scoped
 #: facts they state (#1289, F5).
 #:
 #: Version 7: only an answer that may state its value lifts the unchecked guard
@@ -1283,7 +1283,7 @@ class Assertion(BaseModel):
     the predicate, the scope and the value, so improving the rule re-keys the
     catalog by recomputation — the property a **Claim** identity already has.
 
-    ``origin`` names the writer, and :func:`answered` reads it. Every span of
+    ``origin`` names the writer, and :func:`writes_an_answer` reads it. Every span of
     an ``answer`` row quotes the answers Source, and no span of another row
     quotes it, so the support and the writer cannot disagree.
     """
@@ -2457,7 +2457,7 @@ def admissible(entry: Assertion) -> bool:
     )
 
 
-def answered(entry: Assertion) -> bool:
+def writes_an_answer(entry: Assertion) -> bool:
     """Whether this row writes a submitter's answer: its ``origin`` is ``answer``.
 
     **The one reader of "is this row an answer".** An answer to a question this
@@ -2472,11 +2472,11 @@ def answered(entry: Assertion) -> bool:
 def _drives_value(entry: Assertion) -> bool:
     """Whether this row is an answer that alone makes its attribute's value.
 
-    An answer outranks every other row (:func:`answered`), but only where it
+    An answer outranks every other row (:func:`writes_an_answer`), but only where it
     may state its value at all: admissible, valued and unscoped. An answer a
     reviewer set aside makes no value, so the rows beside it still do.
     """
-    return answered(entry) and states_value(entry) and not entry.scope
+    return writes_an_answer(entry) and states_value(entry) and not entry.scope
 
 
 def _value_rows(rows: Sequence[Assertion]) -> list[Assertion]:
@@ -2599,7 +2599,7 @@ def catalog_issues(
                 f" rows; this service reads version {REGISTRY_VERSION}",
             )
         ]
-    extracted = sum(1 for entry in catalog.entries if not answered(entry))
+    extracted = sum(1 for entry in catalog.entries if not writes_an_answer(entry))
     if extracted > MAX_JOB_ASSERTIONS:
         return [
             CatalogIssue(
@@ -4057,7 +4057,7 @@ def contradicted_attributes(
     does not offer it as stated absent; the rows carry the question (the
     maintainer's ruling of 2026-11-18). Every entry
     counts, one a submitter's answer drives too, because an answer settles the
-    fact even against the sources (:func:`answered`).
+    fact even against the sources (:func:`writes_an_answer`).
     """
     return frozenset(
         (found.element_id, found.attribute) for found in contradictions(catalog, model)
@@ -4120,7 +4120,7 @@ def uncontradicted(
 def _contradicted_ids(catalog: AssertionCatalog, model: SystemModel) -> set[str]:
     """The rows behind each contradiction no submitter's answer drives.
 
-    An answer settles the fact even against the sources (:func:`answered`), and
+    An answer settles the fact even against the sources (:func:`writes_an_answer`), and
     one that may state its value alone makes the projected value
     (:func:`_drives_value`). So a contradiction whose rows hold an answer that
     makes the value holds none of its rows open. The rows of a contradiction

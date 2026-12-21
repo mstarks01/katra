@@ -337,7 +337,7 @@ def audit_retention_days(env: Mapping[str, str]) -> int:
     return DEFAULT_AUDIT_RETENTION_DAYS if days is None else days
 
 
-def env_variables() -> tuple[str, ...]:
+def store_variables() -> tuple[str, ...]:
     """Every setting that the store loaders read, once each.
 
     The job store, the two retention periods, the reads of each row of

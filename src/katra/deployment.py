@@ -109,8 +109,7 @@ from katra.model_tiers import (
 )
 from katra.pipeline import AdkPipelineRunner
 from katra.resilience import ResilienceConfig, load_resilience
-from katra.sampling import SamplingConfig, load_sampling
-from katra.sampling import env_variables as sampling_env_variables
+from katra.sampling import SamplingConfig, load_sampling, sampling_variables
 from katra.selection import NotCarried, SelectionError, resolve_names
 
 # The three text roots. There is no ``KATRA_KNOWLEDGE_DIR``: a **Reference
@@ -186,7 +185,7 @@ def identity_env_variables() -> tuple[str, ...]:
     the rows whose change can make runs uncertified."""
     return (
         *selection_env_variables(),
-        *sampling_env_variables(),
+        *sampling_variables(),
         *PASS_MOVES_IDENTITY,
     )
 
@@ -220,7 +219,7 @@ CONFIG_PATHS: dict[ConfigPathName, tuple[str, Path]] = {
 }
 
 
-def env_variables() -> tuple[str, ...]:
+def deployment_own_variables() -> tuple[str, ...]:
     """Every variable that :meth:`Deployment.from_env` reads itself: the
     config paths, the certification switch and the optional passes. The
     loaders it calls export their own."""

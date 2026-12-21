@@ -21,9 +21,9 @@ from katra.assertions import (
 )
 from katra.claims import Ground
 from katra.fixes import (
+    control_label,
     fixes,
     fixes_by_framework,
-    label_of,
     missing_controls,
     missing_rows,
 )
@@ -147,7 +147,9 @@ def test_a_capacity_parts_no_is_a_missing_control():
     assert missing_rows(catalog) == {
         assertion_id(row): (process, "capacity-limits-rate")
     }
-    label = label_of((process, "capacity-limits-rate"), {process: "web app"}, model)
+    label = control_label(
+        (process, "capacity-limits-rate"), {process: "web app"}, model
+    )
     assert label == "web app: Limits the rate of requests."
 
 

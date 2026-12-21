@@ -22,7 +22,6 @@ from evals.harness.reading_set import (
     load_readings,
     read_gate,
     reading_model,
-    render,
     score_reading,
 )
 from evals.harness.reference import CorpusError, development_cases, load_corpus
@@ -535,7 +534,7 @@ class TestTheGate:
         assert reading.entries == 1
         assert reading.passed is True
         assert reading.element_recall == 1.0
-        text = render([whole, reported])
+        text = reading_set.render([whole, reported])
         assert "02-board" in text and "reported" in text
         assert "gate of 2026-12-06 over 1 gated entries: passes" in text
 

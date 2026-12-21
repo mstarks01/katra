@@ -61,10 +61,10 @@ from katra.assertions import (
     Assertion,
     AssertionCatalog,
     PredicateName,
-    answered,
     assertion_id,
     disputed,
     place_identity,
+    writes_an_answer,
 )
 from katra.capabilities import CAPABILITIES
 from katra.characters import (
@@ -467,7 +467,7 @@ def answer_quotes(entry: Assertion) -> tuple[str, ...]:
     """The quote of each span of ``entry`` on the answers Source, as
     :func:`~katra.grounding.normalize` folds it, or none where ``entry`` is
     no answer row. :func:`quotes_answer` reads them."""
-    if not answered(entry):
+    if not writes_an_answer(entry):
         return ()
     return tuple(
         normalize(span.quote)
@@ -570,7 +570,9 @@ def answered_row(catalog: AssertionCatalog, identity: str) -> Assertion | None:
     """
     sides = {assertion_id(entry) for entry in disputed(catalog)}
     at_place = [entry for entry in catalog.entries if place_identity(entry) == identity]
-    written = [entry for entry in at_place if entry.value == UNKNOWN or answered(entry)]
+    written = [
+        entry for entry in at_place if entry.value == UNKNOWN or writes_an_answer(entry)
+    ]
     disagreeing = [entry for entry in at_place if assertion_id(entry) in sides]
     return next(iter([*written, *disagreeing]), None)
 

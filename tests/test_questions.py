@@ -30,9 +30,9 @@ from katra.assertions import (
     Quarantined,
     Subject,
     SupportSpan,
-    answered,
     assertion_id,
     support_span,
+    writes_an_answer,
 )
 from katra.claims import FrameworkAnalysis, Ground, UnknownRef, Verdict
 from katra.fact_answers import FactAnswer, fact_kind
@@ -334,7 +334,7 @@ class TestTheChecks:
         written, _ = apply_answers(open_catalog(), valid_model(), [], [given])
         (row,) = written.entries
         assert (row.value, row.origin) == ("absent", "answer")
-        assert answered(row)
+        assert writes_an_answer(row)
 
     def test_a_row_an_earlier_answer_settled_can_be_answered_again(self):
         first = FactAnswer(

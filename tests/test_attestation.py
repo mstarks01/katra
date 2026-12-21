@@ -19,8 +19,8 @@ from katra.attestation import (
     Keyring,
     KeyringError,
     VerificationKey,
+    canonical_digest,
     canonicalize,
-    digest,
     load_keyring,
     load_report,
     sign,
@@ -79,7 +79,7 @@ class TestCanonicalization:
     def test_a_moved_value_moves_the_digest(self):
         report = report_json()
         moved = {**report, "disclaimer": report["disclaimer"] + "."}
-        assert digest(report) != digest(moved)
+        assert canonical_digest(report) != canonical_digest(moved)
 
 
 class TestSigningAndVerifying:

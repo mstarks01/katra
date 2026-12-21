@@ -32,7 +32,7 @@ from katra.jobs import (
     UsageRow,
     Yielded,
     check_bounds,
-    check_save,
+    check_job_save,
     check_status_save,
     check_tokens,
     ended,
@@ -385,7 +385,7 @@ class InMemoryJobStore:
             raise ValueError(f"job {record.id!r} does not exist")
         check_status_save(record, held.status)
         digest = None if held.report is None else report_digest(held.report)
-        check_save(record, digest, held.events)
+        check_job_save(record, digest, held.events)
         self._records[record.id] = record.model_copy(
             deep=True,
             update={

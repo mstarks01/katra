@@ -2,7 +2,7 @@
 (ADRs 0138, 0154).
 
 The store holds the Setup Code as its SHA-256 digest
-(:func:`~katra.account_model.digest`). The code of a recovery stops working
+(:func:`~katra.account_model.secret_digest`). The code of a recovery stops working
 :data:`~katra.account_model.RECOVERY_CODE_LIFE` after the start that opened
 it; :func:`_live_code_digest` is the one reader of that rule.
 """

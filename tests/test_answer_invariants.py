@@ -27,11 +27,11 @@ from katra.assertions import (
     AssertionRecord,
     Qualifier,
     Subject,
-    answered,
     assertion_id,
     project,
     projected_attribute,
     support_span,
+    writes_an_answer,
 )
 from katra.early_questions import early_questions
 from katra.evidence import prepared_view
@@ -180,9 +180,9 @@ def reaching(report, attribute: str) -> list[Assertion]:
 def settled_by_the_answer(report, attribute: str, rows: list[Assertion]) -> None:
     """Only the scoped rows and the answer's own unscoped row still reach it."""
     reached = reaching(report, attribute)
-    kept = {assertion_id(entry) for entry in reached if not answered(entry)}
+    kept = {assertion_id(entry) for entry in reached if not writes_an_answer(entry)}
     assert kept == {assertion_id(entry) for entry in rows if entry.scope}
-    assert not any(entry.scope for entry in reached if answered(entry))
+    assert not any(entry.scope for entry in reached if writes_an_answer(entry))
 
 
 def effective(report, attribute: str) -> str:
@@ -243,7 +243,9 @@ def test_an_answer_keeps_a_scoped_fact_beside_it():
     assert effective(report, "encryption_in_transit") == "none"
     assert staging in report.assertions.catalog.entries
     (written,) = [
-        entry for entry in reaching(report, "encryption_in_transit") if answered(entry)
+        entry
+        for entry in reaching(report, "encryption_in_transit")
+        if writes_an_answer(entry)
     ]
     assert (written.origin, written.scope) == ("answer", [])
     assert "superseded-by-answer" not in {i.code for i in report.assertions.issues}

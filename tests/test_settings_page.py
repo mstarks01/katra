@@ -151,7 +151,7 @@ class TestDeploymentVariables:
     def test_each_secret_is_a_deployment_variable(self):
         assert secret_vars() <= set(deployment_variables())
 
-    @pytest.mark.parametrize("var", sampling.env_variables())
+    @pytest.mark.parametrize("var", sampling.sampling_variables())
     def test_each_sampling_name_is_one_the_loader_folds(self, var):
         """The loader parses each name it reads; the export spells each one.
         No offered param takes ``?``, so the loader refuses it for each name,
@@ -184,7 +184,7 @@ class TestThePageModule:
     def test_each_network_variable_has_one_label(self):
         """The label table answers for each variable that the network loader
         reads, and for no other."""
-        assert set(settings_page._NETWORK_LABELS) == set(network.env_variables())
+        assert set(settings_page._NETWORK_LABELS) == set(network.network_variables())
 
     def test_each_node_but_a_re_ask_has_an_override_vendor_and_model(self):
         """The node rows come from ``LLM_NODES`` and the framework registry,
@@ -218,7 +218,7 @@ class TestThePageModule:
 
     def test_each_sampling_value_changes_with_a_note(self):
         sampling_keys = {key for key in SETTINGS if key.startswith("sampling.")}
-        assert len(sampling_keys) == len(sampling.env_variables())
+        assert len(sampling_keys) == len(sampling.sampling_variables())
         for key in sampling_keys:
             assert SETTINGS[key].mark == "changes", key
             assert key in SCOPES, key
@@ -334,8 +334,8 @@ class TestThePageModule:
             if PARTS[setting.part].section == "environment"
             and setting.mark != "excluded"
         }
-        assert shown == dict.fromkeys(store_backends.env_variables(), "storage") | (
-            dict.fromkeys(network.env_variables(), "network")
+        assert shown == dict.fromkeys(store_backends.store_variables(), "storage") | (
+            dict.fromkeys(network.network_variables(), "network")
         )
 
     def test_a_vendor_card_shows_each_row_label_without_the_vendor_name(self):

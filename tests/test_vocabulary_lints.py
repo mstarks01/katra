@@ -816,7 +816,7 @@ OPEN: dict[tuple[str, str], str] = {
     ("katra.account_model", "TIMEOUT_RANGES"): (
         "variable names, which the lint of one spelling keeps out of a"
         " Literal; the table is the registry that"
-        " account_model.env_variables reads"
+        " account_model.session_timeout_variables reads"
     ),
     ("webapp.settings_view", "_FLAG_DEFAULTS"): (
         "variable names, as in PASS_FLAGS, which it extends with the certified switch"
@@ -827,7 +827,7 @@ OPEN: dict[tuple[str, str], str] = {
     ("katra.deployment", "PASS_FLAGS"): (
         "variable names, which the lint of one spelling keeps out of a"
         " Literal; the table is the registry that"
-        " deployment.env_variables reads"
+        " deployment.deployment_own_variables reads"
     ),
     ("webapp.settings_page", "_NETWORK_LABELS"): (
         "variable names, which the lint of one spelling keeps out of a"

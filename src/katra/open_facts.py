@@ -26,7 +26,6 @@ from katra.assertions import (
     Assertion,
     AssertionCatalog,
     PredicateName,
-    answered,
     answers_of,
     assertion_id,
     disputed,
@@ -37,6 +36,7 @@ from katra.assertions import (
     projected_attribute,
     read_assertion_id,
     uncontradicted,
+    writes_an_answer,
 )
 from katra.capabilities import CAPABILITIES, parse_capability_key
 from katra.claims import AttributeGround, UnknownRef
@@ -539,12 +539,12 @@ def source_states(
     def states(element_id: str, predicate: PredicateName) -> bool:
         held = answer_at(element_id, predicate)
         if any(
-            not row.scope and not answered(row) and assertion_id(row) in facts
+            not row.scope and not writes_an_answer(row) and assertion_id(row) in facts
             for row in held.settled
         ):
             return True
         attribute = projected_attribute(predicate, element_id)
-        answer_wrote = any(answered(row) for row in held.rows)
+        answer_wrote = any(writes_an_answer(row) for row in held.rows)
         return (
             bool(attribute)
             and not answer_wrote

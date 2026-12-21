@@ -1,11 +1,11 @@
 """The variables of a deployment's settings, joined from each loader family.
 
 Each loader stays the only source of the variables it reads, and exports them
-as ``env_variables()`` (ADR 0091). This module joins the exports, names the
-variables that hold a secret file, and merges the settings rows of the job
-store under the process environment (ADR 0153). It imports no module that
-needs an optional extra, so a process without the ``sql`` or the ``aws`` extra
-can call it.
+from one function named for its family, such as ``network_variables()``
+(ADR 0091). This module joins the exports, names the variables that hold a
+secret file, and merges the settings rows of the job store under the process
+environment (ADR 0153). It imports no module that needs an optional extra,
+so a process without the ``sql`` or the ``aws`` extra can call it.
 """
 
 from __future__ import annotations
@@ -60,16 +60,16 @@ def deployment_variables() -> tuple[str, ...]:
     return tuple(
         dict.fromkeys(
             (
-                *deployment.env_variables(),
-                *framework_config.env_variables(),
-                *model_tiers.env_variables(),
-                *vendors.env_variables(),
-                *sampling.env_variables(),
-                *resilience.env_variables(),
-                *store_backends.env_variables(),
-                *network.env_variables(),
-                *account_model.env_variables(),
-                *brand.env_variables(),
+                *deployment.deployment_own_variables(),
+                *framework_config.framework_variables(),
+                *model_tiers.model_variables(),
+                *vendors.credential_variables(),
+                *sampling.sampling_variables(),
+                *resilience.resilience_variables(),
+                *store_backends.store_variables(),
+                *network.network_variables(),
+                *account_model.session_timeout_variables(),
+                *brand.brand_variables(),
             )
         )
     )

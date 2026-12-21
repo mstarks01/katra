@@ -10,6 +10,7 @@ Deterministic and free of provider calls, so it gates on every PR.
 
 from __future__ import annotations
 
+from evals.harness import standings
 from evals.harness.fingerprint import Components
 from evals.harness.ledger import Ledger
 from evals.harness.roster import STANDINGS, Roster
@@ -20,7 +21,6 @@ from evals.harness.standings import (
     agreement,
     classify,
     narrow,
-    render,
 )
 from tests.eval_factories import cast
 
@@ -190,16 +190,20 @@ class TestTheAgreementReport:
 
 class TestTheRendering:
     def test_no_overlap_says_so_rather_than_printing_an_empty_table(self):
-        assert "nothing to compare" in render([])
+        assert "nothing to compare" in standings.render([])
 
     def test_a_thin_sample_is_named_and_never_refused(self):
         ledger = Ledger(votes=[vote("ada"), vote("sam")])
-        text = render(agreement(ledger, roster(ada="contributor", sam="maintainer")))
+        text = standings.render(
+            agreement(ledger, roster(ada="contributor", sam="maintainer"))
+        )
         assert f"fewer than {RECOMMENDED_SAMPLE}" in text
         assert "weigh it yourself" in text
 
     def test_the_report_states_that_it_promotes_nobody(self):
         ledger = Ledger(votes=[vote("ada"), vote("sam")])
-        text = render(agreement(ledger, roster(ada="contributor", sam="maintainer")))
+        text = standings.render(
+            agreement(ledger, roster(ada="contributor", sam="maintainer"))
+        )
         assert "Nothing here promotes anybody" in text
         assert "voters.toml" in text

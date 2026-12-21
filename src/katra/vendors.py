@@ -1880,7 +1880,7 @@ def plain_value(env: Mapping[str, str], var: str) -> str:
     return env.get(var, "").strip()
 
 
-def env_variables() -> tuple[str, ...]:
+def credential_variables() -> tuple[str, ...]:
     """Every credential variable of every vendor and mode, once each."""
     return tuple(
         dict.fromkeys(

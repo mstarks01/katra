@@ -16,7 +16,8 @@ from pathlib import Path
 
 import pytest
 
-from examples.sync_docs import IncludeError, doc_paths, extract, render
+from examples import sync_docs
+from examples.sync_docs import IncludeError, doc_paths, extract
 
 pytestmark = pytest.mark.lint
 
@@ -28,7 +29,7 @@ def test_every_generated_block_matches_its_source():
     drifted = []
     for path in doc_paths():
         current = path.read_text(encoding="utf-8")
-        if render(current) != current:
+        if sync_docs.render(current) != current:
             drifted.append(str(path.relative_to(REPO_ROOT)))
 
     assert not drifted, (

@@ -86,7 +86,7 @@ def tls_files(env: Mapping[str, str]) -> tuple[str, str]:
     return env.get(TLS_CERT_FILE_VAR, "").strip(), env.get(TLS_KEY_FILE_VAR, "").strip()
 
 
-def env_variables() -> tuple[str, ...]:
+def network_variables() -> tuple[str, ...]:
     """The variables that :func:`network_settings` reads."""
     return (
         PUBLIC_ORIGIN_VAR,

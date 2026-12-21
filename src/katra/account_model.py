@@ -125,7 +125,7 @@ MAX_GROUP_ROLES = 100
 MAX_MFA_VALUES = 20
 
 
-def digest(secret: str | bytes) -> str:
+def secret_digest(secret: str | bytes) -> str:
     """The SHA-256 of ``secret`` as hex: the one form in which the store
     holds a code or an ID that a person presents."""
     data = secret.encode() if isinstance(secret, str) else secret
@@ -761,6 +761,6 @@ def session_timeouts(env: Mapping[str, str]) -> SessionTimeouts:
     )
 
 
-def env_variables() -> tuple[str, ...]:
+def session_timeout_variables() -> tuple[str, ...]:
     """The variables of the session timeouts."""
     return tuple(TIMEOUT_RANGES)
