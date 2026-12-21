@@ -17,7 +17,7 @@ refuses a second reader" in `docs/agents/code-review.md`.
 
 Examples of one question with two readers, each tested separately: what an
 UNREVIEWED key is (substring vs `ast`); whether a finding is answered
-(`queue.build` vs `Session.remaining`); which UNREVIEWED table is the table
+(`queue.build_queue` vs `Session.remaining`); which UNREVIEWED table is the table
 (first assignment vs last); which version keys a ledger row (`__post_init__` vs
 `rekey` vs `VERSION_FOR`); what a filled reading document is (two copies of one
 line); when an element ID is checked (the rule and the deriver, on the

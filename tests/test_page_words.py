@@ -43,7 +43,7 @@ FORM_TABLES = {
     "GATE_NOTES": PreconditionResult,
     "EMPTY_LIST_REASONS": EmptyListReason,
     "PROGRESS_PANEL_WORDS": page_words.ProgressPanelLine,
-    "FRAMEWORK_TITLES": FrameworkName,
+    "FRAMEWORK_DISPLAY_NAMES": FrameworkName,
 }
 
 REPORT_TABLES = {
@@ -56,7 +56,7 @@ REPORT_TABLES = {
     "RECOMMENDATION_HEADINGS": VerdictStatus,
     "CHANGE_LINES": Change,
     "SOURCE_NOTES": page_words.NotedSourceField,
-    "FRAMEWORK_TITLES": FrameworkName,
+    "FRAMEWORK_DISPLAY_NAMES": FrameworkName,
 }
 
 

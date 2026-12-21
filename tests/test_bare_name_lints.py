@@ -1,14 +1,16 @@
 """A public name that callers import bare has one meaning in the tree.
 
 Two modules may each define a public name, and a caller reaches each one
-module-qualified, as in ``roster.load`` and ``ledger.load``: the module says
-which rule runs. A bare import drops the module. Where callers import one name
-bare from two of the modules that define it, a reader of a call such as
-``load(path)`` cannot tell which rule it runs without the import block.
+module-qualified, as in ``losses.pooled`` and ``attribution.pooled``: the module
+says which rule runs. A bare import drops the module. Where callers import one
+name bare from two of the modules that define it, a reader of a call such as
+``pooled(rows)`` cannot tell which rule it runs without the import block.
 
-The lint reads the module level of each file of :data:`PYTHON` for the
-names it defines, and every file of :data:`PYTHON` and :data:`TESTS` for
-``from <module> import <name>`` with no other local name. A public name that
+The lint reads the module level of each file of :data:`PYTHON`, less the audit
+scripts, for the names it defines, and every file of :data:`PYTHON` and
+:data:`TESTS` for ``from <module> import <name>`` with no other local name. The
+shared test helpers under ``tests/`` define no name for the lint, so a helper
+that shares a name with a module of :data:`PYTHON` passes. A public name that
 two modules define, and that callers import bare from two of them, fails,
 unless :data:`KEPT` gives it with the reason. The fix is a name that says what
 the value holds in its module, or a caller that reaches it module-qualified.
@@ -67,23 +69,35 @@ def definitions(paths: Iterable[Path]) -> dict[str, set[str]]:
     modules that define it."""
     defined: dict[str, set[str]] = defaultdict(set)
     for path in paths:
-        module = module_name(path)
-        for node in parse(path).body:
-            for name in _defined_names(node):
-                if not name.startswith("_"):
-                    defined[name].add(module)
+        for name in module_names(parse(path)):
+            if not name.startswith("_"):
+                defined[name].add(module_name(path))
     return defined
 
 
-def _defined_names(node: ast.stmt) -> list[str]:
-    """The names that one module-level statement defines."""
-    if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
-        return [node.name]
-    if isinstance(node, ast.Assign):
-        return [target.id for target in node.targets if isinstance(target, ast.Name)]
-    if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
-        return [node.target.id]
-    return []
+def module_names(tree: ast.Module) -> set[str]:
+    """The names that the module level of ``tree`` defines, also inside a
+    module-level ``if`` or ``try`` block."""
+    names: set[str] = set()
+    statements = list(tree.body)
+    while statements:
+        node = statements.pop()
+        if isinstance(node, ast.If):
+            statements += [*node.body, *node.orelse]
+        elif isinstance(node, ast.Try):
+            handled = [line for handler in node.handlers for line in handler.body]
+            statements += [*node.body, *handled, *node.orelse, *node.finalbody]
+        elif isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
+            names.add(node.name)
+        elif isinstance(node, ast.Assign | ast.AnnAssign):
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            names |= {
+                each.id
+                for target in targets
+                for each in ast.walk(target)
+                if isinstance(each, ast.Name) and isinstance(each.ctx, ast.Store)
+            }
+    return names
 
 
 def bare_imports(trees: Iterable[ast.Module]) -> dict[str, set[str]]:
@@ -145,3 +159,19 @@ def test_a_name_imported_bare_from_two_of_its_modules_is_found():
     assert shared_bare_names(defined, {"only": {"a", "x"}}) == {}
     tree = ast.parse("from a import load\nfrom b import load as load_b\nimport c\n")
     assert bare_imports([tree]) == {"load": {"a"}}
+
+
+def test_each_definition_shape_is_read():
+    """Positive check on the definitions: each statement shape that binds a
+    module-level name, and none that binds a local one."""
+    tree = ast.parse(
+        "def f(): x = 1\n"
+        "class C: y = 2\n"
+        "A, (B, *D) = 1, (2, 3)\n"
+        "E: int = 1\n"
+        "TABLE[K] = 1\n"
+        "if True:\n    F = 1\nelse:\n    G = 1\n"
+        "try:\n    H = 1\nexcept ImportError:\n    J = 1\n"
+    )
+
+    assert module_names(tree) == {"f", "C", "A", "B", "D", "E", "F", "G", "H", "J"}

@@ -541,7 +541,7 @@ def test_the_page_carries_the_token_the_vote_needs(runs, tmp_path):
 def test_a_needs_evidence_finding_comes_back_in_a_later_sitting(runs, tmp_path):
     """The end of the path #554 only fixed the start of.
 
-    `queue.build` re-offers it, and a second copy of the rule in
+    `queue.build_queue` re-offers it, and a second copy of the rule in
     `Session.remaining()` would drop it again. Every serving path goes through
     `remaining()`, so with two copies the app would never show what the queue
     re-offered and `Vote.sitting` would reach no reader that decided anything.
