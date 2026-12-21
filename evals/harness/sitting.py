@@ -67,6 +67,7 @@ from evals.harness.fingerprint import (
     key_claim,
 )
 from evals.harness.identity import CaseFlows
+from evals.harness.paths import CORPUS_PATH
 from evals.harness.reference import (
     CLAIMS_DIR,
     GoldenCase,
@@ -1174,7 +1175,7 @@ class Store:
 
     @property
     def corpus_dir(self) -> Path:
-        return self.root / "evals" / "corpus"
+        return self.root / CORPUS_PATH
 
     @property
     def document_name(self) -> str:

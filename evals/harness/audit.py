@@ -73,8 +73,8 @@ from types import MappingProxyType
 from typing import Any, Literal
 
 from evals.harness.history import current_commit
-from evals.harness.paths import REPO_ROOT
-from evals.harness.reference import DEFAULT_CORPUS, load_corpus
+from evals.harness.paths import CORPUS_DIR, REPO_ROOT
+from evals.harness.reference import load_corpus
 from katra.claims import FrameworkName
 from katra.frameworks import PACKAGES
 from katra.parsing import non_negative, strings
@@ -272,7 +272,7 @@ def holdout_cases() -> frozenset[str]:
     still held out is :func:`held_out`'s question.
     """
     return frozenset(
-        case.meta.id for case in load_corpus(DEFAULT_CORPUS) if case.meta.holdout
+        case.meta.id for case in load_corpus(CORPUS_DIR) if case.meta.holdout
     )
 
 

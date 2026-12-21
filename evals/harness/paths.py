@@ -18,5 +18,10 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 #: The ``evals`` directory of the checkout.
 EVALS_ROOT = REPO_ROOT / "evals"
 
-#: The golden corpus: one directory for each case.
-CORPUS_DIR = EVALS_ROOT / "corpus"
+#: Where the golden corpus sits in a checkout, from the checkout's root. A
+#: reader of another tree, such as a pull request's checkout, joins it to that
+#: tree's root.
+CORPUS_PATH = Path("evals", "corpus")
+
+#: The golden corpus of this checkout: one directory for each case.
+CORPUS_DIR = REPO_ROOT / CORPUS_PATH

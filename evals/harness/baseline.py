@@ -87,7 +87,7 @@ from evals.harness.artifact import (
 from evals.harness.bundle import FINISHED_KINDS, finished_file, reports_dir
 from evals.harness.history import current_commit
 from evals.harness.modes import EvalRunError
-from evals.harness.paths import EVALS_ROOT
+from evals.harness.paths import CORPUS_PATH, EVALS_ROOT
 from evals.harness.prices import (
     UnitPrices,
     location_priced,
@@ -875,7 +875,7 @@ def corpus_digest_at(commit: str, root: Path) -> str | None:
     path-keyed, sorted, ungraded files skipped — over ``git`` blobs. None
     when the commit is not in this clone's history.
     """
-    listing = _git(root, "ls-tree", "-r", "-z", commit, "--", "evals/corpus")
+    listing = _git(root, "ls-tree", "-r", "-z", commit, "--", CORPUS_PATH.as_posix())
     if listing is None:
         return None
     entries = []
