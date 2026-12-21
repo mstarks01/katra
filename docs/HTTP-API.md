@@ -191,10 +191,10 @@ flowchart LR
   `join_roster_limit`, `join_flow_limit`, `join_input_limit`,
   `merge_answer_invalid`, `section_answers_invalid`, `join_answer_invalid`,
   `service_restarted`, `never_started` and `account_disabled`. For a failed
-  model call or answer, the `place` names the `binding`, the `vendor`, the `model`, the endpoint `host`,
-  the saved `location` where the vendor row has a location or a region, and,
-  where the call has one, the graph `node`. A failed answer always names its
-  `node`. A `deadline` failure has no `place`. A
+  model call or answer, the `place` names the `binding`, the `vendor`, the
+  `model`, the endpoint `host`, the saved `location` where the vendor row has
+  a location or a region, and, where the call has one, the graph `node`. A
+  failed answer always names its `node`. A `deadline` failure has no `place`. A
   `critic_unreconciled` failure has no `place`, and names the `framework` and
   the graph `node` of the re-ask, for example `recritic_stride`. A
   `critic_batch_limit` failure has no `place`, and names the `framework`, the
@@ -215,7 +215,8 @@ flowchart LR
   is `running` when the service stops also fails, at the next startup, as
   `service_restarted`, with the message "the service restarted during the
   analysis; submit the job again". The service never runs it again on its
-  own, because that is a second paid run that nobody submitted. The job keeps its full token charge.
+  own, because that is a second paid run that nobody submitted. The job
+  keeps its full token charge.
   A `queued` job that the service cannot run fails as `never_started`, and
   one whose account an administrator disabled fails as `account_disabled`.
   Each fails with a message that it never started, has no `place`, and

@@ -1436,11 +1436,11 @@ class JobAnswers:
         to zero, so it gives its place back: another schema version wrote it,
         its record does not read, its Owner can no longer run one of its
         frameworks (:meth:`refuse_unrunnable`, ADR 0148), or this Deployment
-        cannot build its runner. The log
-        line names the reason and never a stored value. Any other error, such
-        as a store error, tries to give the place back and raises, so the job
-        waits for the next claim. Where the give-back fails too, the job keeps
-        its place until a restart, and the log names the job.
+        cannot build its runner. The log line names the reason and never a
+        stored value. Any other error, such as a store error, tries to give
+        the place back and raises, so the job waits for the next claim. Where
+        the give-back fails too, the job keeps its place until a restart, and
+        the log names the job.
         """
         pass_over = yields.passed_over()
         claimed = await self.store.claim(self.places, self.surface, pass_over=pass_over)
