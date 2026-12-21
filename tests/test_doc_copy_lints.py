@@ -143,7 +143,8 @@ def section(path: Path, heading: str) -> str:
 
 
 def flat(text: str) -> str:
-    """The text with each run of whitespace made one space, so a wrap reads as a space."""
+    """The text with each run of whitespace made one space, so a wrap reads as a
+    space."""
     return " ".join(text.split())
 
 

@@ -8,13 +8,14 @@ in either app (ADRs 0142, 0153). It holds an append-only per-job event log that
 backs both the poll response and the SSE stream. It also holds two open seams:
 
 * :class:`JobStore`. The API only ever talks to this interface. A deployment
-  selects a backend with ``KATRA_JOB_STORE``, and :func:`~katra.store_backends.build_store`
-  constructs it from its row of :data:`~katra.store_backends.JOB_STORES`. Each
-  backend is a :class:`katra.sql_store.SqlJobStore`. The ``sql`` backend
-  keeps jobs in a database and their sources and reports in an object store,
-  so they live through a restart. The ``memory`` backend puts the same store
-  on a SQLite database and an object root in a new private directory, which
-  the process removes when it exits. There is no default:
+  selects a backend with ``KATRA_JOB_STORE``, and
+  :func:`~katra.store_backends.build_store` constructs it from its row of
+  :data:`~katra.store_backends.JOB_STORES`. Each backend is a
+  :class:`katra.sql_store.SqlJobStore`. The ``sql`` backend keeps jobs in a
+  database and their sources and reports in an object store, so they live
+  through a restart. The ``memory`` backend puts the same store on a SQLite
+  database and an object root in a new private directory, which the process
+  removes when it exits. There is no default:
   :func:`~katra.store_backends.build_store` fails closed rather than choosing
   one for a deployment that did not.
 * :class:`PipelineRunner`. The API runs jobs through this interface, and never
@@ -572,7 +573,7 @@ class Checkpoint(BaseModel):
 
     Held by a job that paused after its assertion pass, and copied onto a job
     resumed from it or from a finished report.
-    """
+    """  # noqa: W505
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -1180,9 +1181,10 @@ class JobStore(Protocol):
     beside the API would be per-instance no matter what backend a deployment
     configured, so behind two instances the effective ceiling would silently be
     double the configured number and would reset on every deploy — precisely the
-    defect :func:`~katra.store_backends.build_store` fails closed over. Asked of the store instead, the
-    ceiling is exactly as shared as the deployment's storage is, and a shared
-    backend makes it a shared ceiling with no change at the call site.
+    defect :func:`~katra.store_backends.build_store` fails closed over. Asked of
+    the store instead, the ceiling is exactly as shared as the deployment's
+    storage is, and a shared backend makes it a shared ceiling with no change at
+    the call site.
 
     **Counting and creating is one operation, not two.** The protocol exposes no
     unconditional create and no bare count, because a caller holding both writes

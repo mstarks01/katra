@@ -555,9 +555,10 @@ class TestMalformedOutputFailsExplicitly:
     def test_an_omitted_required_field_is_a_transport_failure(self):
         """A missing epistemic field is malformed output, not an unknown fact.
 
-        ``operations`` carries a default on a :class:`~katra.system_model.DataFlow` so archived
-        artifacts keep loading. Nothing archived is in this format, so the wire
-        form asks for it outright.
+        ``operations`` carries a default on a
+        :class:`~katra.system_model.DataFlow` so archived artifacts keep
+        loading. Nothing archived is in this format, so the wire form asks for
+        it outright.
         """
         payload = compact_fixture()
         del payload["data_flows"][0]["operations"]
@@ -726,8 +727,9 @@ class TestTheTablesAnswerTheirRegistries:
         """An omission has to mean the same thing on both routes.
 
         ``operations`` is the one declared exception: required here, defaulted
-        on a :class:`~katra.system_model.DataFlow`. Anything else diverging would make a compact run
-        and a full run fail different models for the same emission.
+        on a :class:`~katra.system_model.DataFlow`. Anything else diverging
+        would make a compact run and a full run fail different models for the
+        same emission.
         """
         diverging = {}
         for group, (compact_type, element_type) in COMPACT_ELEMENTS.items():

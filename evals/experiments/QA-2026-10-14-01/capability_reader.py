@@ -1,4 +1,5 @@
-"""A separate reader that states the capabilities a description says the application has.
+"""A separate reader that states the capabilities a description says the application
+has.
 
 The model reads one description and the capability table, and returns each
 capability the text says the application has, with the words that say it.

@@ -577,7 +577,8 @@ def test_the_catalog_stage_reads_the_replay_of_the_signed_reference(tmp_path):
     ],
 )
 def test_a_field_reads_a_value_as_projection_compared_reads_it(held, value, attribute):
-    """Absent where the scorer's comparison reads another value; two stated mechanisms in other words are unavailable."""
+    """Absent where the scorer's comparison reads another value; two stated mechanisms
+    in other words are unavailable."""
     compared = PROJECTION_COMPARED[attribute]
     reading = delivery.field_reading(held, value, attribute)
 
@@ -739,7 +740,8 @@ def test_a_projection_the_signed_rows_leave_unsettled_is_unavailable(report, cas
 
 
 def test_a_field_offered_reads_as_carrying_a_row_reads_present(report, case):
-    """``assertions.offered`` leaves out a row the graph carries: that field holds it."""
+    """``assertions.offered`` leaves out a row the graph carries: that field holds
+    it."""
     reference = signed_reference(REPO_ROOT / "evals/corpus", case)
     assert reference is not None
     model, _, _ = prepared_view(report.system_model, reference.catalog)

@@ -267,7 +267,8 @@ class DraftRequirementRuling(Claim):
     def ruled_in(
         cls, model: SystemModel, options: Mapping[str, Any], lane: str
     ) -> dict[str, str]:
-        """The chapter's requirements the rule says apply, read off :meth:`applicability`."""
+        """The chapter's requirements the rule says apply, read off
+        :meth:`applicability`."""
         level = AsvsOptions.model_validate(options).level
         chapter = {requirement.id for requirement in requirements_for(level, lane)}
         return {
@@ -504,7 +505,7 @@ class RequirementProposal(Proposal):
     that asks for a document (:data:`~katra.frameworks.asvs.catalog.DOCUMENTATION_REQUIREMENTS`),
     and a question that cites an open fact, whose value the description could
     state (:meth:`DraftRequirementRuling.partition_proposals`).
-    """
+    """  # noqa: W505
 
     model_config = ConfigDict(extra="forbid")
 

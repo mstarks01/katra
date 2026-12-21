@@ -1,4 +1,5 @@
-"""The zones and the crossing of each reference flow, on the signed model and on each extracted one."""
+"""The zones and the crossing of each reference flow, on the signed model and on each
+extracted one."""
 
 import sys
 from pathlib import Path

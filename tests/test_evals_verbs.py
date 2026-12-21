@@ -36,10 +36,11 @@ def test_the_shipped_equivalence_is_free_on_both_error_axes():
 
     Most apparent synonyms resolve to one verb once assigned from the action
     and its object class. The first Baseline shows a set the labels cannot
-    separate: forge, inject and plant. A group earns its place by costing nothing on either axis: no
-    labelled non-match it merges, no reference pair the corpus records as two
-    findings it calls one. Priced here against an empty table, through the
-    pricing module's own readers, so a later group is held to the same bar.
+    separate: forge, inject and plant. A group earns its place by costing
+    nothing on either axis: no labelled non-match it merges, no reference
+    pair the corpus records as two findings it calls one. Priced here against
+    an empty table, through the pricing module's own readers, so a later
+    group is held to the same bar.
     """
     from evals import verify_corpus
     from evals.harness.calibration import load_pairs

@@ -1110,7 +1110,8 @@ class TestARefusalNamesItsFactByLabel:
         self.assert_readable(excinfo, fact_label(shown, asked.model))
 
     def test_an_unasked_fact_is_named_by_its_position(self):
-        """A key the job did not ask is the caller's, so the refusal repeats none of it."""
+        """A key the job did not ask is the caller's, so the refusal repeats none of
+        it."""
         key = (FLOW, "data_description", "", "", "", "")
         model = open_description()
         with pytest.raises(

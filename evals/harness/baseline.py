@@ -235,7 +235,8 @@ class BaselineIdentity:
 
     @property
     def name(self) -> str:
-        """``<short-commit>-<strong-model-slug>-<hash8>``, e.g. ``7c3a007-gpt-5.6-3f9a1c2e``."""
+        """``<short-commit>-<strong-model-slug>-<hash8>``, e.g.
+        ``7c3a007-gpt-5.6-3f9a1c2e``."""
         strong = dict(self.models).get(_NAMING_TIER, "unknown")
         return f"{self.repo_commit[:7]}-{_slug(strong)}-{self.hash[:8]}"
 
@@ -273,11 +274,12 @@ def recorded_upstreams(
     The reader of the question "which provider served this tier" for the
     identity and for the rule that refuses a tier it cannot answer.
     :meth:`~evals.harness.provenance.RunProvenance.tier_identities` folds the
-    same field for the artifact's tier summary. Keyed only by the tiers whose vendor does not route to one provider: a direct vendor
-    is its own upstream, names none in its responses, and has nothing here to
-    read. An aggregator tier whose executions name no upstream maps to an
-    empty tuple rather than being absent, so the rule can tell "the record is
-    silent" from "the route is direct".
+    same field for the artifact's tier summary. Keyed only by the tiers whose
+    vendor does not route to one provider: a direct vendor is its own
+    upstream, names none in its responses, and has nothing here to read. An
+    aggregator tier whose executions name no upstream maps to an empty tuple
+    rather than being absent, so the rule can tell "the record is silent"
+    from "the route is direct".
     """
     by_tier: dict[str, set[str]] = {
         tier: set()
@@ -293,7 +295,8 @@ def recorded_upstreams(
 def declared_pins(
     artifact: EvalArtifact, models: tuple[tuple[str, str], ...]
 ) -> dict[str, tuple[str, ...]]:
-    """The upstreams each tier's requests were pinned to, as the deployment declared them.
+    """The upstreams each tier's requests were pinned to, as the deployment declared
+    them.
 
     The one reader of the recorded pin. Keyed like
     :func:`recorded_upstreams`, by the tiers whose vendor reaches more than one
@@ -378,8 +381,9 @@ def _unmet_one_provider(artifact: EvalArtifact, identity: BaselineIdentity) -> s
 #: rule says something the identity parts cannot, so each needs a marker of
 #: its own: a dirty tree means the commit does not describe the prompts, and
 #: an aggregator route whose record names no single upstream means the models
-#: do not describe the weights. The second rule shipped with the refusal and no marker, so a
-#: vote on an aggregator's sweep carried a label that read as reproducible.
+#: do not describe the weights. The second rule shipped with the refusal and
+#: no marker, so a vote on an aggregator's sweep carried a label that read as
+#: reproducible.
 BASELINE_RULES: tuple[_BaselineRule, ...] = (
     _BaselineRule(marker="-dirty", unmet=_unmet_clean),
     _BaselineRule(marker="-multiprovider", unmet=_unmet_one_provider),

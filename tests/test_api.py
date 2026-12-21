@@ -1223,7 +1223,8 @@ class TestDelete:
 
 
 class TestAdmissionOutcomes:
-    """Every outcome the store can answer has one answer here, and only one starts a job."""
+    """Every outcome the store can answer has one answer here, and only one starts a
+    job."""
 
     def test_the_table_and_the_literal_agree(self):
         """A new outcome is placed on purpose: a status with its message, or a defect.

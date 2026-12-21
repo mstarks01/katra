@@ -78,8 +78,9 @@ name one action, the trigger instrument's rule IDs. Whether two verbs are one
 action is read through :func:`~evals.harness.verbs.same_action` and never
 compared as strings: the table is empty today, and a reader that compared
 strings would agree with the rule until the day an entry lands, then charge a
-``merged`` miss to the verb. No prose is read into any number; the rationale strings the scorer prints
-are for a person, and this module does not parse them.
+``merged`` miss to the verb. No prose is read into any number; the rationale
+strings the scorer prints are for a person, and this module does not parse
+them.
 
 Per reference rather than per draft, and only over misses: a matched reference
 has no loss to charge, and an unlisted draft is the queue's to judge.
@@ -341,7 +342,8 @@ class CaseLosses:
 def _at_place(
     reference_ids: Sequence[str], drafts: Sequence[DraftThreat], flows: CaseFlows
 ) -> list[DraftThreat]:
-    """The drafts whose cited place is the reference's, by the identity rule's element half."""
+    """The drafts whose cited place is the reference's, by the identity rule's element
+    half."""
     return [
         draft
         for draft in drafts
@@ -784,7 +786,8 @@ def attribute_case(
 
 
 def pooled(rows: Sequence[CaseLosses]) -> dict[str, Any]:
-    """Losses per cause over the corpus, counted rather than averaged, and the verb pairs."""
+    """Losses per cause over the corpus, counted rather than averaged, and the verb
+    pairs."""
     totals: Counter[str] = Counter()
     must_find: Counter[str] = Counter()
     re_asked: Counter[str] = Counter()
@@ -883,7 +886,8 @@ def pooled(rows: Sequence[CaseLosses]) -> dict[str, Any]:
 
 
 def render(rows: Sequence[CaseLosses]) -> None:
-    """One line per case, one column per cause, then the pooled counts and the verb pairs."""
+    """One line per case, one column per cause, then the pooled counts and the verb
+    pairs."""
     if not rows:
         return
     print("\nSTRIDE loss attribution (what lost each missed reference)")

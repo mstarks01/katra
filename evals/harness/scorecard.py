@@ -497,7 +497,8 @@ class FanInCheck:
 
 
 def fan_in_check(sweep: FanInSweep) -> FanInCheck:
-    """The STRIDE half of a :func:`~evals.harness.fan_in_accounting.replay_artifact` sweep."""
+    """The STRIDE half of a :func:`~evals.harness.fan_in_accounting.replay_artifact`
+    sweep."""
     stride = [row for row in sweep.rows if row.framework == "stride"]
     compatible = [row for row in stride if not row.incompatible]
     incompatible = [row for row in stride if row.incompatible]

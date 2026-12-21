@@ -1,4 +1,5 @@
-"""A finding can wait on some facets of a question, and an answer can carry a detail (#1542 F6, ADR 0073).
+"""A finding can wait on some facets of a question, and an answer can carry a detail
+(#1542 F6, ADR 0073).
 
 A finding names the facets it waits on, so an answer covers it once those
 facets are known: a finding that needs only who acted is covered while the

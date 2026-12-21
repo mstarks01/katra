@@ -1,4 +1,5 @@
-"""The promotion gate of ADR 0086: the capability reader's prompt and check, once on each holdout case.
+"""The promotion gate of ADR 0086: the capability reader's prompt and check, once on
+each holdout case.
 
 The node's own instruction (``compose_capabilities_prompt``), the job's
 sources rendered as the service renders them (``render_sources``), and the

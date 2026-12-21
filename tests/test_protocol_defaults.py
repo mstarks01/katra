@@ -1,4 +1,5 @@
-"""What a protocol guarantees by its own definition is written where a description is silent (ADR 0082)."""
+"""What a protocol guarantees by its own definition is written where a description is
+silent (ADR 0082)."""
 
 from __future__ import annotations
 

@@ -119,7 +119,8 @@ def schema_bounds(schema: Mapping[str, Any]) -> NumericBounds:
 
 
 def env_flag(env: Mapping[str, str], var: str, *, default: bool = False) -> bool:
-    """A boolean env flag: ``default`` when unset or empty, else on only for an affirmative."""
+    """A boolean env flag: ``default`` when unset or empty, else on only for an
+    affirmative."""
     value = env.get(var, "").strip().lower()
     if not value:
         return default

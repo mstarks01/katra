@@ -14,8 +14,9 @@ blessing pass. The metrics are relative to the rule and the ledger. Track
 movement with them, and never quote them as absolutes.
 
 Everything the run produced lands beside it, as one whole report per case, in
-the directory :func:`~evals.harness.bundle.reports_dir` names. The artifact answers the questions the
-metric set anticipated. The reports answer the rest, offline and for free
+the directory :func:`~evals.harness.bundle.reports_dir` names. The artifact
+answers the questions the metric set anticipated. The reports answer the
+rest, offline and for free
 ([#180](https://github.com/mstarks01/katra/issues/180)).
 
 ``run`` is the one command here that needs live provider credentials, so it does
@@ -326,14 +327,15 @@ async def _run_mode(
     fires.
 
     ``in_flight`` is how many cases run at once, and it is what a batch is. At
-    ``1``, the ``--cases-in-flight`` default, a batch is one case and every guarantee above reads
-    as it always has. Above it the hold's guarantee weakens by exactly that
-    factor: it may overspend by a batch rather than by a case, because a batch
-    that has started has committed its spend the same way one case has. So the
-    knob is off unless somebody asks for it, and ``command_run`` refuses a
-    value over the deployment's own ``max_active_jobs`` — a sweep is one caller
-    driving many jobs, and that bound is what a deployment already states about
-    how many of its jobs may be in flight for one caller.
+    ``1``, the ``--cases-in-flight`` default, a batch is one case and every
+    guarantee above reads as it always has. Above it the hold's guarantee
+    weakens by exactly that factor: it may overspend by a batch rather than by
+    a case, because a batch that has started has committed its spend the same
+    way one case has. So the knob is off unless somebody asks for it, and
+    ``command_run`` refuses a value over the deployment's own
+    ``max_active_jobs`` — a sweep is one caller driving many jobs, and that
+    bound is what a deployment already states about how many of its jobs may be
+    in flight for one caller.
 
     **The artifact does not depend on the batch size.** Each case's work is
     done with nothing shared, and the results are folded back in case order, so
@@ -825,7 +827,8 @@ def _name_unrostered(votes: ledger.Ledger, table: roster.Roster) -> None:
 
 
 def _standings_inputs(args: argparse.Namespace) -> tuple[ledger.Ledger, roster.Roster]:
-    """The vote ledger and the roster a scored sweep reads, from ``--ledger`` and ``--roster``."""
+    """The vote ledger and the roster a scored sweep reads, from ``--ledger`` and
+    ``--roster``."""
     return ledger.load(Path(args.ledger)), roster.load(Path(args.roster))
 
 
@@ -1624,7 +1627,8 @@ def command_scorecard(args: argparse.Namespace) -> int:
 
 
 def command_delivery(args: argparse.Namespace) -> int:
-    """Print each charged miss of one sweep traced through its lane, and write it with ``--out``."""
+    """Print each charged miss of one sweep traced through its lane, and write it with
+    ``--out``."""
     artifact = Path(args.artifact)
     # The trace reads the scorecard's rows, which read no vote, so it hands the
     # critic panel an empty ledger.
@@ -1970,7 +1974,8 @@ def command_stability(args: argparse.Namespace) -> int:
 
 
 def command_extraction_losses(args: argparse.Namespace) -> int:
-    """Give every reference its fate across an end-to-end run and the analysis-mode run beside it.
+    """Give every reference its fate across an end-to-end run and the analysis-mode run
+    beside it.
 
     Credential-free, like ``stability``: the two artifacts hold every reference
     each run matched, the end-to-end bundle holds the model its lanes read, and
@@ -2016,7 +2021,8 @@ def command_extraction_losses(args: argparse.Namespace) -> int:
 
 
 def command_replay(args: argparse.Namespace) -> int:
-    """Re-score archived emissions under the coordinates that stand, and name every loss.
+    """Re-score archived emissions under the coordinates that stand, and name every
+    loss.
 
     Credential-free: an extraction sweep kept what ``extract`` emitted and an
     assertion sweep kept what ``assert`` proposed, and the corpus holds the
@@ -2258,8 +2264,9 @@ def _print_stability(
     """The per-case spread, with what makes the runs incomparable printed first.
 
     The warnings lead because they change what every number below means: a
-    spread measured across two matcher versions is not run-to-run noise, and a reader who
-    meets that caveat after the table has already read the table.
+    spread measured across two matcher versions is not run-to-run noise,
+    and a reader who meets that caveat after the table has already read
+    the table.
     """
     for warning in comparability_warnings(runs):
         print(f"WARNING: {warning}")

@@ -6,12 +6,13 @@ Run from the repository root, with ``KATRA_OFFLINE=1``::
 
 ``SELECTION`` is the job's frameworks as JSON. E6 passed the selection E3
 timed: STRIDE with no options and ASVS at level 3. The script reads the case's
-blessed ``model.json`` with that selection, and reads ``AnswerState.questions`` 20 times in each state: with no
-answers, and with the first thirty "yes" answers of an all-yes walk where the
-list asks for thirty; each with the memos of ``early_questions`` and
-``answer_effects`` cleared before each read ("nothing kept") or left full
-("kept"). The ``key_ref`` cache stays warm in both. It refuses a holdout case.
-At a revision with no memo, the two rows of a state read the same code.
+blessed ``model.json`` with that selection, and reads
+``AnswerState.questions`` 20 times in each state: with no answers, and with
+the first thirty "yes" answers of an all-yes walk where the list asks for
+thirty; each with the memos of ``early_questions`` and ``answer_effects``
+cleared before each read ("nothing kept") or left full ("kept"). The
+``key_ref`` cache stays warm in both. It refuses a holdout case. At a revision
+with no memo, the two rows of a state read the same code.
 """
 
 from __future__ import annotations

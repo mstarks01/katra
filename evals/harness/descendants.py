@@ -8,13 +8,14 @@ provider call, by running the stages after the lane again on the archive.
 **What runs, and what is carried.** The fan-in runs as it ships, over each
 case's archived ``<case>.proposals.json`` and any injected proposal added to
 its lane, through :func:`~evals.harness.fan_in_accounting.replay_fan_in`, the
-replay the fan-in accounting reads. The critic does not run. A draft it already ruled on keeps that
-ruling, matched by title, because the fan-in keeps a proposal's title and the
-critic judged the argument, not the element list. A draft it never saw — every
-injected one, and any a code change creates — has no ruling, so the result is
-two bounds: ``lower`` counts it rejected, ``upper`` counts it accepted. A
-reference inside ``upper`` and outside ``lower`` is one a critic call decides,
-and ``lane-replay``'s ``node_call`` is the seam that makes that one call.
+replay the fan-in accounting reads. The critic does not run. A draft it
+already ruled on keeps that ruling, matched by title, because the fan-in keeps
+a proposal's title and the critic judged the argument, not the element list. A
+draft it never saw — every injected one, and any a code change creates — has
+no ruling, so the result is two bounds: ``lower`` counts it rejected,
+``upper`` counts it accepted. A reference inside ``upper`` and outside
+``lower`` is one a critic call decides, and ``lane-replay``'s ``node_call`` is
+the seam that makes that one call.
 
 **What it does not re-run.** Assembly. A kept draft is read as the critic's
 ruled claim, which is what assembly makes of it: ``run.py assembly`` rebuilds

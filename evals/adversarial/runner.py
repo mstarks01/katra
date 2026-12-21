@@ -239,7 +239,8 @@ def _per_call(usage: TokenUsage, calls: int) -> TokenUsage:
 
 
 def archived_groups(root: Path) -> dict[token_usage.GroupKey, token_usage.Group]:
-    """The archived sweep records under ``root``, grouped as ``run.py usage`` groups them."""
+    """The archived sweep records under ``root``, grouped as ``run.py usage`` groups
+    them."""
     sweeps = []
     for path in sorted(root.glob(token_usage.DEFAULT_PATTERN)):
         try:

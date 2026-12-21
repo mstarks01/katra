@@ -340,7 +340,8 @@ def losses_block(case: str, causes: dict[int, str]) -> list[dict]:
 def write_reports(
     path: Path, case: str, claims: dict[int, tuple[str, list[str]]]
 ) -> None:
-    """One report beside ``path``: the corpus model of case 01 and one claim per matched index."""
+    """One report beside ``path``: the corpus model of case 01 and one claim per matched
+    index."""
     from evals.harness.bundle import reports_dir
     from evals.harness.reference import load_case
 

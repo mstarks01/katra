@@ -996,9 +996,10 @@ LANE_SHARED_KEYS: tuple[str, ...] = (
 # and narrowed to the fields a verdict is reached from. ``merge`` writes it
 # over the whole round, and each critic call reads its own batch's view in its
 # place (:func:`critic_callback`); the re-ask keys work the same way for each
-# batch the re-ask calls (:func:`recritic_callback`). ``marks`` is every service-owned mark that fan-in produced, as
-# one :class:`~katra.claims.AnalysisMarks` — one key rather than one per
-# mark kind, since they share an owner, a standing and a policy.
+# batch the re-ask calls (:func:`recritic_callback`). ``marks`` is every
+# service-owned mark that fan-in produced, as one
+# :class:`~katra.claims.AnalysisMarks` — one key rather than one per mark
+# kind, since they share an owner, a standing and a policy.
 FRAMEWORK_RENDERED_ARTIFACTS: tuple[str, ...] = (
     "draft_view",
     "previous_review",
@@ -4711,10 +4712,11 @@ def instruction_digest(
 
     **The batch size of a node in batches is digested beside its
     instruction.** The size
-    (:attr:`~katra.frameworks.FrameworkPackage.critic_batch_size`, or the
-    size of :attr:`~katra.frameworks.FrameworkPackage.target_batches`) decides
-    what each call of the node reads, so a change of a size moves the hash. The batch instruction of a node
-    that has one (:func:`batch_instructions`) is digested beside it too.
+    (:attr:`~katra.frameworks.FrameworkPackage.critic_batch_size`, or the size
+    of :attr:`~katra.frameworks.FrameworkPackage.target_batches`) decides what
+    each call of the node reads, so a change of a size moves the hash. The
+    batch instruction of a node that has one (:func:`batch_instructions`) is
+    digested beside it too.
     """
     full_table = render_capabilities(CAPABILITIES.keys())
     batched = batched_nodes(extraction_format)

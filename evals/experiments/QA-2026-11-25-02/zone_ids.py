@@ -1,4 +1,5 @@
-"""Count, per arm, the reference zone IDs each sweep writes and the elements it leaves in no zone.
+"""Count, per arm, the reference zone IDs each sweep writes and the elements it leaves
+in no zone.
 
 Reads the archived extractions of QA-2026-11-25-02 and the corpus reference models.
 Usage, from the repository root of a checkout that holds the archive:

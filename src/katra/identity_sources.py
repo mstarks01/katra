@@ -448,8 +448,9 @@ class IdentitySources:
         Each new source is off. A source for people
         (:attr:`~katra.account_model.SourceRow.for_people`) stays unconfirmed
         until a test login. A source that only checks ``/v1`` tokens has no
-        web login to test, so a turn-on alone puts it in use. The ciphertext of ``client_secret`` must carry the key ID that
-        the store holds, and the first ciphertext writes it.
+        web login to test, so a turn-on alone puts it in use. The ciphertext
+        of ``client_secret`` must carry the key ID that the store holds, and
+        the first ciphertext writes it.
         """
         t = sql_tables()
         now = datetime.now(UTC)

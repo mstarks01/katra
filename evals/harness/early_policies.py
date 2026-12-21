@@ -4,9 +4,10 @@ The pause asks early questions before any finding exists (ADR 0078). Where a
 job selects two frameworks, the shipped list takes the frameworks in turn, and
 within a turn ranks a capability question by its band and the units it could
 settle, with what an answer settles as the tiebreak, and a field question by
-the prior per choice. The #1289 review of 2026-10-01 asked which order serves each selected
-framework best at the same submitter effort. This command answers that offline,
-for a submitter who answers from the top and stops after a number of choices.
+the prior per choice. The #1289 review of 2026-10-01 asked which order serves
+each selected framework best at the same submitter effort. This command answers
+that offline, for a submitter who answers from the top and stops after a number
+of choices.
 
 **What an order is worth is read off archived reports.** No archived report
 holds two frameworks, so each framework is measured on its own reports: the
@@ -194,10 +195,11 @@ def _merge(
     """Each framework's own order, taken in turn by the effort each has had.
 
     The next pick goes to the framework that
-    :func:`~katra.answer_state.whose_turn` names. A question one framework's list shares with
-    another is asked once, and charged to every framework that lists it.
-    ``grouped`` takes a framework's next group whole, as the page shows a
-    group, rather than its next question.
+    :func:`~katra.answer_state.whose_turn` names. A question one
+    framework's list shares with another is asked once, and charged to
+    every framework that lists it. ``grouped`` takes a framework's next
+    group whole, as the page shows a group, rather than its next
+    question.
     """
     lists = _own_lists(model, frameworks)
     holders: dict[UnknownKey, list[FrameworkName]] = defaultdict(list)

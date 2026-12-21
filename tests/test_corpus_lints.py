@@ -37,7 +37,8 @@ def test_case_passes_every_mechanical_check(case_dir):
 
 
 class TestAPlacementsBasisAgreesOnBothSides:
-    """A signed inferred placement is a ``trust_zone`` assumption, and a stated one is not."""
+    """A signed inferred placement is a ``trust_zone`` assumption, and a stated one is
+    not."""
 
     CASE = "09-cookbook-sokify-retail"
 
@@ -891,7 +892,8 @@ class TestTheReviewedAliases:
                 assert verify_quote(alias.excerpt, text), f"{case.id}: {alias.name}"
 
     def test_a_flow_alias_derives_its_id_between_the_flows_own_endpoints(self):
-        """A flow's alias is another label; one that derives the flow's own label is no alias."""
+        """A flow's alias is another label; one that derives the flow's own label is no
+        alias."""
         from evals import verify_corpus
 
         case_dir = verify_corpus.CORPUS_DIR / "04-ml-inference-service"
@@ -915,11 +917,11 @@ class TestTheReviewedAliases:
         """The reader's one qualification on this case, and the ruling that bounds it.
 
         In four runs of six, the model wrote the store as
-        `boundary:vendor-platform`, the zone that contains it. The maintainer ruled on 2026-09-16
-        that `vendor platform` stands for the storage role the source states
-        (#961 step 6), and the alias keeps the store's type: it derives
-        `store:vendor-platform`, which is not the zone, so a model that wrote
-        the store as its zone still pairs nothing.
+        `boundary:vendor-platform`, the zone that contains it. The maintainer
+        ruled on 2026-09-16 that `vendor platform` stands for the storage
+        role the source states (#961 step 6), and the alias keeps the store's
+        type: it derives `store:vendor-platform`, which is not the zone, so a
+        model that wrote the store as its zone still pairs nothing.
         """
         from evals.harness.reference import load_case
         from katra.system_model import make_element_id

@@ -1,4 +1,5 @@
-"""A **Claim**'s identity as a value code computes, so two runs agree with no model call.
+"""A **Claim**'s identity as a value code computes, so two runs agree with no model
+call.
 
 A vote is worth collecting once. It is only worth collecting once if the thing
 voted on can be recognised again in a later run, whose wording moves and whose
@@ -22,11 +23,11 @@ about partner extracts keys identically to case 12's about a supplier extract.
 Each version refuses an empty scope.
 
 Version 4 reads the action verb as written beside the place, because place
-alone has a measured drawback. ``tests/test_evals_identity.py``'s ``endpoint subset`` row prices element
-agreement alone at 12 false splits of 169, 69 false merges of 92 candidate
-negatives, and the reference merges the frontier table in
-``docs/agents/claim-identity.md`` carries. That table holds the
-reference column, so this module does not state it.
+alone has a measured drawback. ``tests/test_evals_identity.py``'s ``endpoint subset``
+row prices element agreement alone at 12 false splits of 169, 69 false merges of 92
+candidate negatives, and the reference merges the frontier table in
+``docs/agents/claim-identity.md`` carries. That table holds the reference
+column, so this module does not state it.
 
 The verb takes the candidate merges from 69 to 2.
 It takes the false splits from 12 to 15 over 169 labelled pairs, which is the

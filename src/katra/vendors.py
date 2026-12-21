@@ -362,7 +362,8 @@ def _api_key_var(vendor: VendorName) -> str:
 
 
 def _api_key_source(vendor: VendorName) -> _CredentialSource:
-    """The source every key-bearing vendor shares: its own scoped variable, and nothing fixed."""
+    """The source every key-bearing vendor shares: its own scoped variable, and nothing
+    fixed."""
     return _CredentialSource(
         env=(
             _CredentialVar(
@@ -664,13 +665,13 @@ _SCOPE_SEGMENT = r"(?:[a-z][a-z0-9-]*\.)?"
 _GATEWAY_NAME = r"[a-z][a-z0-9_-]*/"
 
 # **Repeated, not optional-once.** One segment is what OpenRouter writes, and
-# more than one is what an operator writes by mistake: ``model =
-# "openrouter/anthropic/claude-opus-4.7"`` is the *route* pasted into the model
-# field, and :meth:`Vendor.route` would build
+# more than one is what an operator writes by mistake:
+# ``model = "openrouter/anthropic/claude-opus-4.7"`` is the *route* pasted into
+# the model field, and :meth:`Vendor.route` would build
 # ``openrouter/openrouter/anthropic/claude-opus-4.7`` from it. With a single
 # optional segment that identifier would reach no family rule, would pass
-# unpinned through the catch-all, and would die on node one — the exact failure the shared
-# family exists to catch one segment lower down.
+# unpinned through the catch-all, and would die on node one — the exact failure
+# the shared family exists to catch one segment lower down.
 _GATEWAY_SEGMENT = rf"(?:{_GATEWAY_NAME})*"
 _GATEWAY_PREFIX = re.compile(rf"^(?:{_GATEWAY_NAME})+")
 
@@ -1099,18 +1100,18 @@ class Vendor:
     #: :attr:`_ReportedCharge.covers_whole_call` says whether that figure is the
     #: whole of what the call cost.
     #:
-    #: OpenRouter is the row that needs both halves. It states its charge in ``usage.cost``, which litellm
-    #: asks for on every request and keeps in ``_hidden_params``
-    #: (in the ``transform_response`` of its OpenRouter chat config, measured
-    #: on 1.104.0). Under
-    #: a key of the operator's own the same field carries the routing fee
-    #: alone, about a twentieth of the spend, and the upstream half sits in
-    #: ``cost_details.upstream_inference_cost`` — a field litellm never reads.
-    #: So which arrangement a deployment runs under decides whether the figure
-    #: is a cost or a fraction of one. The response does carry the answer, in an
-    #: ``is_byok`` field litellm never reads, and the deployment declares it
-    #: anyway: a figure worth recording only where the provider also describes
-    #: its own charge is a figure resting on that description.
+    #: OpenRouter is the row that needs both halves. It states its charge in
+    #: ``usage.cost``, which litellm asks for on every request and keeps in
+    #: ``_hidden_params`` (in the ``transform_response`` of its OpenRouter chat
+    #: config, measured on 1.104.0). Under a key of the operator's own the same
+    #: field carries the routing fee alone, about a twentieth of the spend, and
+    #: the upstream half sits in ``cost_details.upstream_inference_cost`` — a
+    #: field litellm never reads. So which arrangement a deployment runs under
+    #: decides whether the figure is a cost or a fraction of one. The response
+    #: does carry the answer, in an ``is_byok`` field litellm never reads, and
+    #: the deployment declares it anyway: a figure worth recording only where
+    #: the provider also describes its own charge is a figure resting on that
+    #: description.
     #:
     #: A mapping rather than a flag, on the same reasoning as
     #: :attr:`credential_sources`: a vendor with a choice makes the deployment
@@ -1251,7 +1252,8 @@ class Vendor:
 
     @property
     def charge_modes(self) -> tuple[ChargeMode, ...]:
-        """Every arrangement this vendor allows, in the order :attr:`charges` lists them."""
+        """Every arrangement this vendor allows, in the order :attr:`charges` lists
+        them."""
         return tuple(self.charges)
 
     @property

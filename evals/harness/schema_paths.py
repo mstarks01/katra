@@ -3,10 +3,10 @@
 ADR 0058 lets a tier send a node schema natively, as a tool's parameters, or
 stated in the request text, and records four facts on each node execution:
 ``schema_path``, ``schema_fallback``, ``reasks`` and ``answer_unwrapped``. This
-command is the eval harness's reader of those four facts. It counts them per node over every
-archived report under a root, so a paired run of the native and tool paths
-(#1413) reads its re-ask rate and its fallbacks from the record rather than
-from a log.
+command is the eval harness's reader of those four facts. It counts them per
+node over every archived report under a root, so a paired run of the native and
+tool paths (#1413) reads its re-ask rate and its fallbacks from the record
+rather than from a log.
 
 A node execution that sent no schema counts under the path ``none``. A stored
 report that holds no such fields reads as ``none`` with no re-ask, because

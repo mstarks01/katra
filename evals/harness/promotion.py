@@ -152,10 +152,11 @@ RECALL_SPREAD = 0.045
 #: the tree, so its figures are the record rather than something to recompute.
 #:
 #: **What these gates cannot yet decide** is :data:`PENDING`: the review
-#: population, semantic support and case diversity. Each is read ``inconclusive`` until it has a measurement,
-#: so no run promotes on the gates above alone. The ``sd`` gates also compare
-#: one treatment run against this one baseline run, scaled by a spread, rather
-#: than repeated arms against each other.
+#: population, semantic support and case diversity. Each is read
+#: ``inconclusive`` until it has a measurement, so no run promotes on the
+#: gates above alone. The ``sd`` gates also compare one treatment run against
+#: this one baseline run, scaled by a spread, rather than repeated arms
+#: against each other.
 BASELINE_RUN = (
     "2026-09-23, case 01-payments-checkout, evals/runs/20260923T-assertions-ab/off.json"
 )
@@ -219,7 +220,8 @@ def _reference(artifact: Mapping[str, Any], report: Mapping[str, Any]) -> float 
 
 
 def _unread_here(artifact: Mapping[str, Any], report: Mapping[str, Any]) -> None:
-    """A gate whose figure one treatment report cannot give (see :func:`read_recall`)."""
+    """A gate whose figure one treatment report cannot give (see
+    :func:`read_recall`)."""
     return
 
 

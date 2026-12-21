@@ -46,9 +46,10 @@ paid call rather than dying on node one of a paid-for job:
 
 * the supported-param check (:mod:`katra.model_gate`);
 * the image-request check below, for the binding of ``read_image`` where its
-  model reads images (:func:`~katra.model_gate.reads_images`). It builds the request of ``read_image`` through the
-  binding's own translator, offline, and refuses a request that does not hold
-  exactly one ``image_url`` part in a user message;
+  model reads images (:func:`~katra.model_gate.reads_images`). It builds the
+  request of ``read_image`` through the binding's own translator, offline,
+  and refuses a request that does not hold exactly one ``image_url`` part in
+  a user message;
 * the output-ceiling check below, which the supported-param check cannot make.
   Every vendor accepts ``max_output_tokens``, and only the serving model objects
   to a value above what it will produce;

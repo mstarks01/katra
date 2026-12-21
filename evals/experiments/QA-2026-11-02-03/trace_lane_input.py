@@ -1,4 +1,5 @@
-"""What today's code gives the information-disclosure lane on case 05's reference model."""
+"""What today's code gives the information-disclosure lane on case 05's reference
+model."""
 
 from pathlib import Path
 

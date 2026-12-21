@@ -1,4 +1,5 @@
-"""Capabilities that a closed field of the model proves, written where nothing states them.
+"""Capabilities that a closed field of the model proves, written where nothing states
+them.
 
 A flow that states HTTPS between two of the application's own elements proves
 that the application uses TLS, and a process that is internet-facing with a
@@ -152,7 +153,8 @@ def _internal_http(index: _ModelIndex) -> Iterator[DataFlow]:
 
 
 def _internal_service(index: _ModelIndex) -> Iterator[DataFlow]:
-    """A process and a data store that talk over a TLS-family or HTTP-family protocol."""
+    """A process and a data store that talk over a TLS-family or HTTP-family
+    protocol."""
     network = (*TLS_FAMILY, *HTTP_FAMILY)
     for flow in _internal(index, lambda flow: states_protocol(flow, network)):
         ends = index.ends(flow)

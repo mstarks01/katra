@@ -1,14 +1,15 @@
 """One framework's Critic round: the view, the check, the re-ask and the claims.
 
-A **Critic** pass is one model call for each batch of drafts, of the size
-the package sets (:attr:`~katra.frameworks.FrameworkPackage.critic_batch_size`), and the graph may run two passes: the first
-pass and one bounded re-ask. Everything code does around those calls is this
-module. :class:`CriticRound` holds what the **Fan-In** produced for one
-framework as one value, the drafts, the marks and the job's assertion catalog,
-so no caller can hand the Critic fewer facts than the first pass read. From
-that value it builds the view the Critic reads, checks the rulings the Critic
-returns, builds what the re-ask reads, merges the re-ask onto the first pass
-and turns an accepted set into claims.
+A **Critic** pass is one model call for each batch of drafts, of the size the
+package sets (:attr:`~katra.frameworks.FrameworkPackage.critic_batch_size`),
+and the graph may run two passes: the first pass and one bounded re-ask.
+Everything code does around those calls is this module. :class:`CriticRound`
+holds what the **Fan-In** produced for one framework as one value, the drafts,
+the marks and the job's assertion catalog, so no caller can hand the Critic
+fewer facts than the first pass read. From that value it builds the view the
+Critic reads, checks the rulings the Critic returns, builds what the re-ask
+reads, merges the re-ask onto the first pass and turns an accepted set into
+claims.
 
 The round ends in one of three outcomes. :class:`Accepted` carries the claims
 and the rejected claims the block holds. :class:`Reask` carries what the
@@ -138,9 +139,9 @@ def claims_of(payload: object) -> list[Any]:
     function's to catch, since every element is validated by the caller.
 
     ``None`` reaches here from a node that ran and emitted no text at all — see
-    :func:`~katra.graph.route_review`. It is not a dict, so it reads as the empty list, which
-    is what makes "the critic returned nothing" the maximally malformed output
-    rather than a special case.
+    :func:`~katra.graph.route_review`. It is not a dict, so it reads as the
+    empty list, which is what makes "the critic returned nothing" the maximally
+    malformed output rather than a special case.
     """
     if not isinstance(payload, dict):
         return []
@@ -295,13 +296,14 @@ class Failed(Unreconciled):
 class CriticRound:
     """One framework's Critic round over what its Fan-In produced.
 
-    The marks and the catalog travel together and neither has a default. A view built from fewer marks than the first pass read is a
-    second reader of one draft (#1082): a critic told once that a quote was
-    invented must not read the same quote clean on the second look, and a
-    replay must send what the graph sent. ``quotes_checked`` is
-    :attr:`~katra.fan_in.FanIn.quotes_checked`: where it is false,
-    no quote carries a mark because no check read one. ``ruled_in`` is each
-    unit the package's rule applies, which the check holds the rulings to.
+    The marks and the catalog travel together and neither has a default. A
+    view built from fewer marks than the first pass read is a second reader
+    of one draft (#1082): a critic told once that a quote was invented must
+    not read the same quote clean on the second look, and a replay must
+    send what the graph sent. ``quotes_checked`` is
+    :attr:`~katra.fan_in.FanIn.quotes_checked`: where it is false, no quote
+    carries a mark because no check read one. ``ruled_in`` is each unit the
+    package's rule applies, which the check holds the rulings to.
     """
 
     framework: FrameworkName

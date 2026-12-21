@@ -255,7 +255,8 @@ def test_the_unselected_list_does_not_rot(models):
 
 
 def test_every_unselected_entry_names_a_registered_document():
-    """A renamed document must not leave its excuse behind, silently covering nothing."""
+    """A renamed document must not leave its excuse behind, silently covering
+    nothing."""
     unknown = sorted(set(UNSELECTED) - registered_documents())
     assert not unknown, f"UNSELECTED names documents no package registers: {unknown}"
 

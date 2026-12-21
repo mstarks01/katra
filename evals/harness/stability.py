@@ -319,7 +319,8 @@ def read_run(artifact: EvalArtifact) -> ScoredRun:
 
 
 def _causes(artifact: EvalArtifact) -> dict[Scope, dict[str, str]] | None:
-    """Each missed reference's charged cause, off the ``losses`` block, or ``None`` without one.
+    """Each missed reference's charged cause, off the ``losses`` block, or ``None``
+    without one.
 
     Two artifacts have no causes to read and they are different files: one
     omits the key, and one ran it over a mode that
@@ -446,7 +447,8 @@ class Band:
 
     @property
     def inflation(self) -> float | None:
-        """How much wider the truth is than the floor, in variance. ``None`` uncalibrated."""
+        """How much wider the truth is than the floor, in variance. ``None``
+        uncalibrated."""
         # A zero observed variance reads as uncalibrated, because a zero
         # inflation would give a band of zero width.
         if not self.observed_variance or self.calibration_floor is None:
@@ -463,7 +465,8 @@ class Band:
         return math.sqrt(self.variance)
 
     def runs_needed(self, effect: float) -> int:
-        """Runs each side for an effect of ``effect`` must-finds to clear two deviations.
+        """Runs each side for an effect of ``effect`` must-finds to clear two
+        deviations.
 
         The difference of two means of ``n`` runs has variance ``2v/n``, so the
         answer is ``n >= 8v/effect**2``. One run each side is the floor of the

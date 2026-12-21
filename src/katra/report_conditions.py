@@ -51,7 +51,8 @@ def conditions(
     skipped: Sequence[SkipKey],
     catalog: AssertionCatalog | None,
 ) -> dict[str, list[tuple[UnknownKey, str, FactStatus]]]:
-    """Each conditional finding's open facts, as ``framework/claim``: key, label and status.
+    """Each conditional finding's open facts, as ``framework/claim``: key, label and
+    status.
 
     **The one reader of "why is this finding still conditional"**, which a
     report shows beside it. ``answered`` is what the run read, ``shown`` what

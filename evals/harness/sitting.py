@@ -565,9 +565,10 @@ def _standing(
 
     **A live draft outranks a signature.** The draft is what makes a case
     re-openable, and a case dies in the rail when it carries a clearing
-    signature and no draft — whoever carries it, and whoever it was read for. So a reader who records a
-    case still holds its draft, and their row reads *finished, not
-    submitted* and presses, which is how they record it again.
+    signature and no draft — whoever carries it, and whoever it was read
+    for. So a reader who records a case still holds its draft, and their
+    row reads *finished, not submitted* and presses, which is how they
+    record it again.
 
     An unreadable draft answers before the state in it, because it is the one
     answer that is not about how far the read got. It refuses its own case

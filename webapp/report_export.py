@@ -1,17 +1,18 @@
 """A report of the web app as one Markdown file (#2157), and its findings as
 one CSV file.
 
-The Markdown file holds each framework's findings with the Sources each
-rests on, the findings a Control row covers, the findings it ruled out, the
-marks on the system model and the report's Controls section. It names each framework by its display name. Each
-value a submitter, an owner or a model wrote is escaped, so it forms no
-Markdown markup, no HTML, no Markdown link and no GFM autolink. A viewer that
-links any bare domain name can still link one.
+The Markdown file holds each framework's findings with the Sources each rests
+on, the findings a Control row covers, the findings it ruled out, the marks
+on the system model and the report's Controls section. It names each
+framework by its display name. Each value a submitter, an owner or a model
+wrote is escaped, so it forms no Markdown markup, no HTML, no Markdown link
+and no GFM autolink. A viewer that links any bare domain name can still link
+one.
 
 The CSV file holds one row for each finding of each framework, the findings a
-Control row covers and the findings it ruled out too. It names each framework by its registry name. A cell that a
-spreadsheet can read as a formula starts with an apostrophe, so the
-spreadsheet shows it as text.
+Control row covers and the findings it ruled out too. It names each framework
+by its registry name. A cell that a spreadsheet can read as a formula starts
+with an apostrophe, so the spreadsheet shows it as text.
 """
 
 from __future__ import annotations

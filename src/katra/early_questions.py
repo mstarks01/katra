@@ -838,7 +838,8 @@ def _gate_questions(
     names: Mapping[str, str],
     disagreements: Mapping[UnknownKey, SourceConflict],
 ) -> tuple[EarlyQuestion, ...]:
-    """The open facts that can decide each undecidable framework, in its package's order.
+    """The open facts that can decide each undecidable framework, in its package's
+    order.
 
     **No prior and no floor decide these.** The framework runs only once one
     of them is answered, so each is asked whatever its rank would be. An

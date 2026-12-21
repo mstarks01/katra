@@ -831,7 +831,8 @@ class TestAMisfiledMiss:
         assert pooled([charged])["by_cause"]["misfiled"] == 1
 
     def test_misfiled_outranks_place_and_unled(self, case, flows):
-        """The lane wrote it; that the lead did not take in its own lane is secondary."""
+        """The lane wrote it; that the lead did not take in its own lane is
+        secondary."""
         reference = next(
             claim for claim in case.stride_claims() if claim.category == "tampering"
         )
@@ -1133,7 +1134,8 @@ class TestWhatTheAssertionLayerBacked:
     def test_an_unknown_row_counts_because_the_set_is_read_not_spelled(
         self, case, flows
     ):
-        """``ASSERTION_GROUNDS`` holds both kinds, and this reads it rather than listing one."""
+        """``ASSERTION_GROUNDS`` holds both kinds, and this reads it rather than listing
+        one."""
         reference = case.stride_claims()[0]
         draft = at(case, reference, 1, reference.verb).model_copy(
             update={
@@ -1170,7 +1172,8 @@ class TestWhatTheAssertionLayerBacked:
         }
 
     def test_it_rides_inside_the_instrument_s_own_keys(self, case, flows):
-        """A new top-level artifact key moves ``ARTIFACT_VERSION`` and re-seals every Baseline."""
+        """A new top-level artifact key moves ``ARTIFACT_VERSION`` and re-seals every
+        Baseline."""
         reference = case.stride_claims()[0]
         draft = self.resting_on_a_row(case, reference)
         block = losses.artifact([charge(case, flows, [draft], [promote(draft)])])

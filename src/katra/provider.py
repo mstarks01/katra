@@ -49,7 +49,7 @@ adapter ``binding`` already built. The seam is proven rather than hypothetical
 because every call the service makes crosses it — the transport tests read the
 bytes a direct adapter call would send, and ``tests/test_provider_contract.py`` reads
 the same ten facts off the other side.
-"""
+"""  # noqa: W505
 
 from __future__ import annotations
 
@@ -249,9 +249,10 @@ class GenerationResult:
     """What one provider call answered, as the facts this service reads.
 
     The ten ``tests/test_provider_contract.py`` drives, plus the cache-write
-    count ``tests/test_prompt_cache.py`` drives, minus the attempt count — that one is the retry loop's own, written above this seam
-    on the way back out, because an implementation cannot know how many times
-    its caller asked.
+    count ``tests/test_prompt_cache.py`` drives, minus the attempt count —
+    that one is the retry loop's own, written above this seam on the way back
+    out, because an implementation cannot know how many times its caller
+    asked.
     """
 
     content: types.Content | None
@@ -261,8 +262,8 @@ class GenerationResult:
     reported_charge_usd: float | None
     served_upstream: str | None
     cache_write_tokens: int | None
-    #: ``native``, ``tool`` or ``prompt``, as the executor sent the schema; ``None`` where
-    #: the call sent no schema.
+    #: ``native``, ``tool`` or ``prompt``, as the executor sent the schema; ``None``
+    #: where the call sent no schema.
     schema_path: SchemaPath | None
     #: The refusal category the provider stated beside a filter stop, or
     #: ``None`` where the service read none.

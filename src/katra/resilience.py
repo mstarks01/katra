@@ -65,12 +65,12 @@ literally the request count per node. With it on it would not be: LiteLLM's
 ``num_retries`` counts retries after the first try, and it also sets the
 provider SDK's own ``max_retries`` from that same value on the way to the
 client. The first attempt would therefore carry its own SDK-level retries
-underneath, and the worst case per node would be ``2 * attempts - 1``
-requests: five at the shipped three, and five times the fan-out in the seconds the lane agents
-go out together. Against a per-minute quota, that burst is what turns one 429
-into a run whose retries all go to repeated 429s, which is OWASP LLM10. Passing
-``max_retries`` does not close it, because ``num_retries`` overwrites it on the
-way to the client. ``tests/test_model_gate.py`` probes exactly that.
+underneath, and the worst case per node would be ``2 * attempts - 1`` requests:
+five at the shipped three, and five times the fan-out in the seconds the lane
+agents go out together. Against a per-minute quota, that burst is what turns one
+429 into a run whose retries all go to repeated 429s, which is OWASP LLM10.
+Passing ``max_retries`` does not close it, because ``num_retries`` overwrites it
+on the way to the client. ``tests/test_model_gate.py`` probes exactly that.
 
 So the layer is off, at ``num_retries=0`` and one request per call, and the loop
 lives in :mod:`katra.retry`, above the adapter where it can be
@@ -365,11 +365,11 @@ class ResilienceConfig(BaseModel):
         ``types.HttpOptions.timeout`` is documented in milliseconds, while
         ADK's LiteLLM path forwards the number to LiteLLM verbatim, where it is
         read as seconds. On that carrier, 300000 would bound a request at 3.5
-        days. A conversion at the carrier does not fix it either: that field is typed ``int``, so a
-        sub-second ``timeout_ms`` would raise at graph build time rather than
-        time a request out. LiteLLM's own ``timeout`` kwarg is documented in
-        seconds and takes a float, so the value goes there instead — one hop,
-        no unit change, nothing to mistranslate.
+        days. A conversion at the carrier does not fix it either: that field is
+        typed ``int``, so a sub-second ``timeout_ms`` would raise at graph
+        build time rather than time a request out. LiteLLM's own ``timeout``
+        kwarg is documented in seconds and takes a float, so the value goes
+        there instead — one hop, no unit change, nothing to mistranslate.
 
         ``tests/test_resilience.py`` drives the installed ADK adapter and reads
         what LiteLLM receives, rather than asserting this number against a

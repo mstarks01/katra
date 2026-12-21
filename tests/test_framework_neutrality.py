@@ -1288,8 +1288,9 @@ def test_there_are_pages_to_check():
 def test_no_page_names_a_framework():
     """What a person reads is the report's word, never the template's.
 
-    Every app here serves whatever frameworks the install carries, so a framework's name baked into a heading,
-    a title or a button is wrong for every job that did not name it.
+    Every app here serves whatever frameworks the install carries, so a framework's name
+    baked into a heading, a title or a button is wrong for every job that did not name
+    it.
     """
     named = {
         name: [(number, line.strip()) for number, line in lines if IN_WORD.search(line)]
@@ -1364,7 +1365,8 @@ def test_the_script_lexer_raises_on_an_open_literal(source):
 
 
 def _hooks(base: type) -> list[str]:
-    """Every method the body of ``base`` declares: each is a hook a package may override."""
+    """Every method the body of ``base`` declares: each is a hook a package may
+    override."""
     return [
         name
         for name, value in vars(base).items()
@@ -1573,8 +1575,8 @@ def test_no_shared_instruction_file_counts_a_packages_lanes():
     """A lane count in shared text is one package's shape stated as everyone's.
 
     A shared prompt that says "Six category agents worked in parallel" is
-    wrong for a package that runs 17 chapters. A count is derived from ``PACKAGES``, so it moves when a package's
-    lane list does.
+    wrong for a package that runs 17 chapters. A count is derived from
+    ``PACKAGES``, so it moves when a package's lane list does.
     """
     pattern = re.compile(
         rf"\b(?:{'|'.join(sorted(lane_counts()))})\b[^.]{{0,30}}\b{COUNTED_UNIT}",

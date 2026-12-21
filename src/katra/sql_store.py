@@ -1108,7 +1108,8 @@ _EVENTS: TypeAdapter[list[JobEvent]] = TypeAdapter(list[JobEvent])
 
 
 def _json(name: str, value: object) -> str:
-    """``value`` as the JSON part ``name`` of a job row, checked as the record checks it."""
+    """``value`` as the JSON part ``name`` of a job row, checked as the record checks
+    it."""
     adapter = _ADAPTERS[name]
     return adapter.dump_json(adapter.validate_python(value)).decode()
 

@@ -69,7 +69,8 @@ def _without_claim(report: Report) -> tuple[Report, str]:
 
     A real omission would leave a report its own validators accept, so the
     fixture removes the claim, every mark and Source entry naming it, and
-    recomputes the summary with the block's own builder. The draft stays in the archived drafts file.
+    recomputes the summary with the block's own builder. The draft stays
+    in the archived drafts file.
     """
     block = report.analyses[0]
     gone = block.claims[-1].id

@@ -60,13 +60,13 @@ reason each one states.
   can only be an entity, a process or a store.
 * Name to ID — turning ``"Web App"`` into ``process:web-app`` through
   ``normalize_name``. A lane or critic reference does not take it, because the
-  lane and critic prompts spell every element as its ID. The assertion pass
-  takes it for a graph-bound subject, through
+  lane and critic prompts spell every element as its ID. The assertion pass takes
+  it for a graph-bound subject, through
   :func:`~katra.assertions._element_id_by_name`. There the model writes a subject
   as a name, such as ``core services`` for ``boundary:core-services``, and an
-  **Element ID** is the slug of the element's name. ``_element_id_by_name`` reads only the
-  element types that the subject type accepts, and it refuses a slug that two
-  such elements share.
+  **Element ID** is the slug of the element's name. ``_element_id_by_name`` reads
+  only the element types that the subject type accepts, and it refuses a slug
+  that two such elements share.
 """
 
 from __future__ import annotations

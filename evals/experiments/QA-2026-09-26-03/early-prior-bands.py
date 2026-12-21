@@ -17,7 +17,7 @@ one.
 
 Run from the repository root:
 ``KATRA_OFFLINE=1 uv run python evals/experiments/QA-2026-09-26-03/early-prior-bands.py``
-"""
+"""  # noqa: W505
 
 from __future__ import annotations
 

@@ -41,9 +41,9 @@ but the reading itself:
    nothing keeps the reservation.
 
 Each refusal is a :class:`~katra.readings.ReadingRefusal` with a message for
-the analyst and a cause. A missing decoder is an install fault, so it raises :class:`ImageReaderMissing`.
-The decoder's own words go to the log only: an exploited decoder can write
-them.
+the analyst and a cause. A missing decoder is an install fault, so it raises
+:class:`ImageReaderMissing`. The decoder's own words go to the log only: an
+exploited decoder can write them.
 """
 
 from __future__ import annotations

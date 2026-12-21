@@ -2573,7 +2573,8 @@ class TestTheProjection:
         assert (projected.value, projected.reason) == (UNKNOWN, "unsupported")
 
     def test_a_set_aside_row_is_not_a_second_value(self):
-        """The standing row's value projects; the refused one neither adds nor blocks."""
+        """The standing row's value projects; the refused one neither adds nor
+        blocks."""
         refused = self.row(value="none", assessment="unsupported", assessor="audit")
         (projected,) = project(self.rows(self.row(), refused))
         assert (projected.value, projected.reason) == ("TLS", "stated")

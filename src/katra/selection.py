@@ -86,7 +86,8 @@ def _framework_list_text(carried: Collection[FrameworkName]) -> str:
 def resolve_names(
     carried: Collection[FrameworkName], names: Sequence[str]
 ) -> list[FrameworkName]:
-    """The names as the job will carry them, or the :class:`SelectionError` refusing them.
+    """The names as the job will carry them, or the :class:`SelectionError` refusing
+    them.
 
     The three name conditions and nothing about options. This is what a seam
     holding bare names reads — :meth:`~katra.deployment.Deployment.selection`,

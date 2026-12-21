@@ -388,8 +388,8 @@ class RunProvenance(BaseModel):
         ``generation_identities`` is written for the reader who greps rather
         than walks — "what answered for ``strong``" should not require folding
         ``node_runs`` by hand. It is a rendering, not a second record:
-        :func:`~evals.harness.artifact.load_artifact` derives it again and refuses an artifact whose
-        stored copy disagrees.
+        :func:`~evals.harness.artifact.load_artifact` derives it again and
+        refuses an artifact whose stored copy disagrees.
         """
         return {
             "identity_version": self.identity_version,

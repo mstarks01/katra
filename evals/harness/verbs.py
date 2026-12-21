@@ -150,5 +150,6 @@ def canonical(verb: str, equivalent: Sequence[frozenset[str]] | None = None) -> 
 def same_action(
     left: str, right: str, equivalent: Sequence[frozenset[str]] | None = None
 ) -> bool:
-    """Do these two verbs name one action, through :data:`EQUIVALENT` or ``equivalent``?"""
+    """Do these two verbs name one action, through :data:`EQUIVALENT` or
+    ``equivalent``?"""
     return canonical(left, equivalent) == canonical(right, equivalent)

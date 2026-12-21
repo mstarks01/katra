@@ -38,9 +38,10 @@ exists to ask. It arrives on the exception where litellm files it, which is not
 where an exception's ``headers`` attribute is — see :data:`_HEADER_ATTRIBUTES`.
 
 The curve is pinned here, because the loop lives here. This module pins it
-rather than open it as configuration, because it does not vary by deployment. The one number that does
-vary is how much retrying a deployment will tolerate, and that is
-``retry_budget_ratio`` in ``config/resilience.toml``.
+rather than open it as configuration, because it does not vary by
+deployment. The one number that does vary is how much retrying a
+deployment will tolerate, and that is ``retry_budget_ratio`` in
+``config/resilience.toml``.
 
 The loop itself is **not** here. It lives in
 :class:`katra.provider.ExecutedLlm`, above the seam a provider call
@@ -306,9 +307,10 @@ def _is_transient(exc: BaseException) -> bool:
     pinned library an upstream ``500`` becomes ``InternalServerError`` on
     ``anthropic`` and ``APIError`` on ``openrouter``, and an upstream ``502``
     becomes ``BadGatewayError`` on ``anthropic``, ``APIError`` on
-    ``openrouter`` and ``APIConnectionError`` with a ``500`` on ``vertex``. The status code is the one part of the exchange every provider
-    spells the same way, and every litellm exception carries it, including as a
-    constructor default when nothing mapped it (``Timeout`` is ``408``,
+    ``openrouter`` and ``APIConnectionError`` with a ``500`` on ``vertex``. The
+    status code is the one part of the exchange every provider spells the same
+    way, and every litellm exception carries it, including as a constructor
+    default when nothing mapped it (``Timeout`` is ``408``,
     ``APIConnectionError`` is ``500``).
 
     So there is no per-vendor retry table and no branch. Keying on the thing
@@ -484,7 +486,7 @@ class FailureKind(StrEnum):
     the saved location, or with the saved settings. A ``404`` that matches a
     schema refusal is ``invalid_request``. OpenRouter's "no endpoints found"
     matches one for each cause, also for a model with no provider.
-    """
+    """  # noqa: W505
 
     AUTHENTICATION = "authentication"
     INVALID_REQUEST = "invalid_request"

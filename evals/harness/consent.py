@@ -437,7 +437,8 @@ def _price_drift(manifest: dict[str, Any]) -> tuple[str, ...]:
 
 
 def _rates_text(prices: UnitPrices) -> str:
-    """Every rate :func:`_same_rates` compares, so a line never shows two equal pairs."""
+    """Every rate :func:`_same_rates` compares, so a line never shows two equal
+    pairs."""
     cached = (
         "no cache rate"
         if prices.cache_read_per_token is None
@@ -927,11 +928,11 @@ def hold(
     **The re-prompt offers the whole sweep, never the sunk spend.** Accepting
     what is already spent would put the run over its own figure again on the
     very next case, so a single overrun would become a prompt at every
-    remaining case boundary. What the contributor is asked for instead is the projection —
-    the spend so far, plus the same per-case rate over the cases still to run
-    — so one overrun adds one prompt and the next one means the rate moved
-    again. ``ran`` is how many steps produced ``executions``, which is what
-    turns a total into a rate.
+    remaining case boundary. What the contributor is asked for instead is the
+    projection — the spend so far, plus the same per-case rate over the cases
+    still to run — so one overrun adds one prompt and the next one means the
+    rate moved again. ``ran`` is how many steps produced ``executions``,
+    which is what turns a total into a rate.
 
     ``unit`` names what ``ran`` and ``remaining`` count in the messages: a case
     for a sweep, a call for the judge replay, which holds between calls.

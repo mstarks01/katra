@@ -336,9 +336,9 @@ def render_predicates(stage: Stage) -> str:
     """The predicate registry as the table a model reads.
 
     One row per extracted predicate, in registry order: what it means, which
-    subjects it takes, and what its value may be. A ``term`` predicate lists its own words
-    beside the two every predicate admits; a ``reference`` one names what it
-    points at, in the spelling ``stage``'s own resolver reads
+    subjects it takes, and what its value may be. A ``term`` predicate lists its
+    own words beside the two every predicate admits; a ``reference`` one names
+    what it points at, in the spelling ``stage``'s own resolver reads
     (:data:`REFERENCE_FORMS`); free text says so. ``stage`` is required, because
     the spelling differs at every one of them and no composer may inherit
     another's.

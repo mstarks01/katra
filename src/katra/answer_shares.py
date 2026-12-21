@@ -1,4 +1,5 @@
-"""A shared answer: one answer a person gives once for each element it covers (ADR 0114).
+"""A shared answer: one answer a person gives once for each element it covers (ADR
+0114).
 
 A page asks a box of same-shape questions once, and a person ticks the elements
 the answer covers (ADR 0113). :class:`SharedAnswer` stores that answer with

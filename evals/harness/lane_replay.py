@@ -169,7 +169,8 @@ def material_at(path: Path) -> dict[str, Any]:
 def captured_lane(
     material: Mapping[str, Any], framework: FrameworkName, lane_name: str
 ) -> Mapping[LaneArtifact, str]:
-    """One lane's captured artifacts in ``material``, keyed by placeholder, or a refusal.
+    """One lane's captured artifacts in ``material``, keyed by placeholder, or a
+    refusal.
 
     The one reader of a lane's artifacts in a lane capture.
     The capture holds each :data:`~katra.graph.LANE_ARTIFACTS` key
@@ -215,7 +216,8 @@ class SharedInput:
 
 
 def captured_shared(material: Mapping[str, Any]) -> SharedInput:
-    """The captured ``system_model`` and ``evidence_catalog`` of a case, each read apart.
+    """The captured ``system_model`` and ``evidence_catalog`` of a case, each read
+    apart.
 
     A key the capture lacks, or a model that is not a JSON object, is refused
     on its own, and the other key is still read.

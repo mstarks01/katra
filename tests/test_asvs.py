@@ -1458,7 +1458,8 @@ class TestTheTermScreenKeepsEveryHit:
 
 
 class TestARejectionThatDoesNotRuleLeavesItsRequirementListed:
-    """#657: a misfiled or duplicate draft never marks its requirement not-applicable."""
+    """#657: a misfiled or duplicate draft never marks its requirement
+    not-applicable."""
 
     @staticmethod
     def _rejected(requirement: str, cause: RejectionStep):
@@ -1754,7 +1755,8 @@ def test_an_invented_key_is_marked_even_when_its_evidence_kind_would_defer_it():
 
 
 class TestTheCriticGetsTheRequirementsOwnWords:
-    """#659: a verdict reached against the draft's paraphrase is the gap F01 exploited."""
+    """#659: a verdict reached against the draft's paraphrase is the gap F01
+    exploited."""
 
     def test_the_record_hands_over_the_catalog_text(self):
         from katra.frameworks.asvs.catalog import requirement_text

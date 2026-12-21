@@ -65,8 +65,9 @@ def critic_round(
     One round over every fixture rather than one per fixture, because that is
     how a critic reads a real job: in batches of the round's fixed count.
     Scoring one draft at a time would also change what the model is asked,
-    which is the thing under test. The fixtures carry no fan-in marks and no catalog, so the marks are
-    empty and the catalog is absent, stated here rather than defaulted.
+    which is the thing under test. The fixtures carry no fan-in marks and no
+    catalog, so the marks are empty and the catalog is absent, stated here
+    rather than defaulted.
     """
     drafts = [_draft_of(fixture, package) for fixture in fixtures]
     # ``quotes_checked`` is what a graph's round holds: every job has sources,

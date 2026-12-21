@@ -284,8 +284,8 @@ REGISTRY_VERSION = 9
 #: Version 3: a declining projection does not leave a definite attribute
 #: authoritative (#926). A conflict, a scoped value and a row a reviewer set
 #: aside write a qualified ``unknown`` into the attribute; and two compatible
-#: values keep the attribute and are cited as rows instead. :data:`PROJECTION_EFFECT` is the
-#: table.
+#: values keep the attribute and are cited as rows instead.
+#: :data:`PROJECTION_EFFECT` is the table.
 #:
 #: Version 4: a hedge differs from silence. A source that *said* it was unsure
 #: writes a qualified ``unknown`` over a definite extracted value, and silence
@@ -311,11 +311,12 @@ REGISTRY_VERSION = 9
 #: in one state; and an unscoped row beside a scoped one. The record compares
 #: the rows with the model before the projection, so it names each of them;
 #: against the projected model, the last three remain only where the validity
-#: gate refuses it. An issue names a row that states the value. A record of version 7 keeps its own issues, and the
-#: issue re-check on load declines for it. The ground check on load is not
-#: versioned: a claim of such a record on an ``absent-attribute`` in
-#: :func:`held_open_attributes`, or on a row the evidence catalog offers as an
-#: open question, fails the load, as a hard cutover.
+#: gate refuses it. An issue names a row that states the value. A record of
+#: version 7 keeps its own issues, and the issue re-check on load declines for
+#: it. The ground check on load is not versioned: a claim of such a record on
+#: an ``absent-attribute`` in :func:`held_open_attributes`, or on a row the
+#: evidence catalog offers as an open question, fails the load, as a hard
+#: cutover.
 #:
 #: Version 9: the unchecked guard leaves a stated absence (#2307 N3). Over an
 #: attribute nobody stated, it writes a qualified ``unknown``. Over a stated
@@ -3146,9 +3147,10 @@ def _resolve(
     name, and a ``stated`` row left with no span drops rather than take a
     fabricated one. **The built row is then put through the gate's own per-row
     rules**, and one the gate would refuse drops with the gate's reasons — so
-    the contract above holds by construction (#961). Its identity is computed, and two rows that share one are **one
-    row carrying both spans** — which is how two sources for one fact keep
-    both provenances, rather than becoming a duplicate the gate refuses.
+    the contract above holds by construction (#961). Its identity is computed,
+    and two rows that share one are **one row carrying both spans** — which is
+    how two sources for one fact keep both provenances, rather than becoming a
+    duplicate the gate refuses.
 
     A dropped row is not a lost fact. The issues are what the repair pass reads,
     and repair has the sources in front of it. Each issue names the proposed
@@ -4516,10 +4518,10 @@ def qualified(
     :class:`~katra.system_model.ElementControl` whose ``detail`` holds the
     rest. A text field takes the sentinel, then ``; `` and the rest, so
     :func:`~katra.analysis.control_state` reads it as unsettled. Either way the
-    **Evidence Catalog** offers the attribute as a question. What follows is the loss the projection could not fit in one
-    value — each row's value and scope — so a reader of the attribute alone
-    still sees the facts behind it. Cut at the field's bound; the rows stay in
-    the catalog whole.
+    **Evidence Catalog** offers the attribute as a question. What follows is
+    the loss the projection could not fit in one value — each row's value and
+    scope — so a reader of the attribute alone still sees the facts behind it.
+    Cut at the field's bound; the rows stay in the catalog whole.
 
     Only :func:`admissible` rows are named. The attribute reaches every lane
     through the rendered model, so a value a reviewer set aside, written here,

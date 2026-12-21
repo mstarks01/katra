@@ -807,7 +807,8 @@ class _SearchedLine(str):
 
 
 class TestAQuoteThatLandsOnASpan:
-    """``lands_on`` asks whether some placement of a quote puts a fragment over a span."""
+    """``lands_on`` asks whether some placement of a quote puts a fragment over a
+    span."""
 
     LINE = normalize('The tls of edge is "tls 1.3". From the Control "tls 1.3 edge".')
     VALUE = (LINE.index('1.3"') - 4, LINE.index('1.3"') + 3)
@@ -879,7 +880,8 @@ class TestAQuoteThatLandsOnASpan:
 
 
 def _any_placement(parts, line, span, cursor=0, landed=False):
-    """Whether ``parts`` sit in order in ``line`` from ``cursor`` with one over ``span``."""
+    """Whether ``parts`` sit in order in ``line`` from ``cursor`` with one over
+    ``span``."""
     if not parts:
         return landed
     head, *rest = parts

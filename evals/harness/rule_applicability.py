@@ -1,4 +1,5 @@
-"""The applicability benchmark: the rule's decisions, and the questions that settle them.
+"""The applicability benchmark: the rule's decisions, and the questions that settle
+them.
 
 ``applicability.py`` in this directory scores which requirements a run's claims
 applied, and a claim's verdict mixes in whether the input shows the control.

@@ -100,7 +100,8 @@ class UnitPrices:
 
     @property
     def write_rate(self) -> float:
-        """What a prompt token written to the cache costs: the stated rate, or the input rate."""
+        """What a prompt token written to the cache costs: the stated rate, or the input
+        rate."""
         if self.cache_write_per_token is None:
             return self.input_per_token
         return self.cache_write_per_token

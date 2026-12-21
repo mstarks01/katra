@@ -82,7 +82,8 @@ def with_rule_tables(
     effects: Mapping[str, str],
     informed_by: Mapping[str, frozenset[PredicateName]],
 ) -> tuple[Rule, ...]:
-    """``rules``, each with its row of a package's ``effects`` and ``informed_by`` tables.
+    """``rules``, each with its row of a package's ``effects`` and ``informed_by``
+    tables.
 
     Each table is checked against the rules: a rule with no row, or a row for
     no rule, raises. So a new rule cannot reach the early list with the

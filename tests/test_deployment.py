@@ -563,7 +563,8 @@ def test_the_flag_puts_the_reader_into_every_graph_that_extracts_for_a_reader():
 
 
 def test_the_llm_nodes_share_two_adapters_one_per_tier():
-    """#6: the binding is per tier, so the build-time checks fire twice, not ten times."""
+    """#6: the binding is per tier, so the build-time checks fire twice, not ten
+    times."""
     pipeline = Deployment.from_env(env=VERTEX_ENV).pipeline(DEFAULT_FRAMEWORKS)
     nodes = {node.name: node for node in pipeline.workflow.graph.nodes}
 
@@ -646,7 +647,8 @@ OPENROUTER_ENV = {
 
 
 def test_a_declared_upstream_rides_the_adapter_as_the_request_body_pin():
-    """The pin crosses the seam as ``extra_body``, which litellm merges into the body."""
+    """The pin crosses the seam as ``extra_body``, which litellm merges into the
+    body."""
     env = OPENROUTER_ENV | {"KATRA_MODEL_UPSTREAMS_OPENROUTER": "openai"}
     pipeline = Deployment.from_env(env=env).pipeline(DEFAULT_FRAMEWORKS)
     nodes = {node.name: node for node in pipeline.workflow.graph.nodes}

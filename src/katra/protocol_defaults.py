@@ -1,4 +1,5 @@
-"""What a protocol guarantees by its own definition, written where a description is silent.
+"""What a protocol guarantees by its own definition, written where a description is
+silent.
 
 A flow that names SFTP is encrypted, and one that names WireGuard
 authenticates its peers, because the standard defines no other way to speak

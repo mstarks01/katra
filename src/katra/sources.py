@@ -483,12 +483,13 @@ class SourceLimits:
         """The position of the first source whose label an earlier one holds,
         and the position of that earlier one, or ``None``.
 
-        A label is a **citation key**, not a caption: every element citation
-        and capability statement in the report names one, and the validity gate checks that name against
-        the job's label set. Set membership cannot see a duplicate — two
-        sources sharing a label both resolve — so a report would cite ``'Notes'``
-        with no way to say *which* ``'Notes'`` it quoted, and the traceability
-        chain the gate exists to protect would be broken while passing it.
+        A label is a **citation key**, not a caption: every element citation and
+        capability statement in the report names one, and the validity gate
+        checks that name against the job's label set. Set membership cannot see a
+        duplicate — two sources sharing a label both resolve — so a report would
+        cite ``'Notes'`` with no way to say *which* ``'Notes'`` it quoted, and
+        the traceability chain the gate exists to protect would be broken while
+        passing it.
 
         Rejected rather than de-duplicated, because a caller's label is never
         rewritten: renaming it would make the report cite something the caller

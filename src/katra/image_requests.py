@@ -15,8 +15,9 @@ builds the request that the node sends and that the build's offline check of
 
 :func:`reserved_tokens` estimates what one reading spends before the call:
 the tokens of the PNG of its sent size, from :data:`IMAGE_TOKENS`, then the
-instruction, the user text and the schema, then the output bound. An estimate that is too
-large is the safe side, because the measured usage replaces it at the end.
+instruction, the user text and the schema, then the output bound. An
+estimate that is too large is the safe side, because the measured usage
+replaces it at the end.
 """
 
 from __future__ import annotations

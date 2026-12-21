@@ -1,4 +1,5 @@
-"""What an end-to-end run lost before its lanes ran, read against the analysis-mode run beside it.
+"""What an end-to-end run lost before its lanes ran, read against the analysis-mode run
+beside it.
 
 Every scored sweep runs in ``analysis`` mode, with the blessed model injected
 at prepare, so no published number has ever included an extraction failure
@@ -33,10 +34,11 @@ attributes that differ on the elements it did carry. A row with neither is
 the sharper finding — the lane lost on a model that held the place — and it
 is counted as its own kind rather than folded into either.
 
-Two runs of two modes is the one comparison :func:`evals.harness.stability.comparability_warnings`
-warns about that this instrument exists to make, so that warning alone is
-consumed here and every other one is printed, because a changed model or an
-unshared case changes what the fates mean.
+Two runs of two modes is the one comparison
+:func:`evals.harness.stability.comparability_warnings` warns about that
+this instrument exists to make, so that warning alone is consumed here and
+every other one is printed, because a changed model or an unshared case
+changes what the fates mean.
 
 Nothing here needs a provider. It reads two finished artifacts, one report
 bundle and the corpus, so it costs nothing after the paired run that #742
@@ -90,7 +92,8 @@ _MODE_WARNING_PREFIX = "runs are of different modes"
 
 @dataclass(frozen=True)
 class ReferenceFate:
-    """One reference across the pair, and what the extracted model lacked where it lost."""
+    """One reference across the pair, and what the extracted model lacked where it
+    lost."""
 
     reference: str
     fate: Fate
@@ -158,7 +161,8 @@ class ReferenceFate:
 
     @property
     def held_the_place(self) -> bool:
-        """An ``extraction`` loss on a measured model that carried the place unchanged."""
+        """An ``extraction`` loss on a measured model that carried the place
+        unchanged."""
         return self.lacked == "held_the_place"
 
     def to_json(self) -> dict[str, Any]:
@@ -176,7 +180,8 @@ class ReferenceFate:
 
 @dataclass(frozen=True)
 class CaseHandoff:
-    """One ``(framework, case)`` pair: every reference's fate, and the extraction behind them."""
+    """One ``(framework, case)`` pair: every reference's fate, and the extraction behind
+    them."""
 
     framework: str
     case: str
@@ -394,7 +399,8 @@ def _case_handoff(
 
 
 def pooled(rows: Sequence[CaseHandoff]) -> dict[str, Any]:
-    """Fates over the corpus, counted rather than averaged, and what the extraction losses lacked."""
+    """Fates over the corpus, counted rather than averaged, and what the extraction
+    losses lacked."""
     totals: Counter[str] = Counter()
     must_find: Counter[str] = Counter()
     lacked: Counter[str] = Counter()
@@ -436,7 +442,8 @@ def warnings_for(end_to_end: ScoredRun, analysis: ScoredRun) -> list[str]:
 
 
 def render(rows: Sequence[CaseHandoff], warnings: Sequence[str]) -> None:
-    """One line per case, one column per fate, then what the extraction losses lacked."""
+    """One line per case, one column per fate, then what the extraction losses
+    lacked."""
     for warning in warnings:
         print(f"WARNING: {warning}")
     print(

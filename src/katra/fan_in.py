@@ -613,9 +613,10 @@ def _bound_element_references(
 
     The prompts say reach belongs in the description and
     ``affected_element_ids`` is what the action lands on. This is that rule in
-    code (#441): an ID more than :data:`BOUND_HOPS` hops from every place the grounds name is
-    dropped with :data:`BEYOND_GROUNDS` as its reason, on the same terms as an
-    ID the model does not contain, and a claim left with none is dropped.
+    code (#441): an ID more than :data:`BOUND_HOPS` hops from every place the
+    grounds name is dropped with :data:`BEYOND_GROUNDS` as its reason, on the
+    same terms as an ID the model does not contain, and a claim left with none
+    is dropped.
     """
     known_ids = index.elements.keys()
     drafts: list[Claim] = []
