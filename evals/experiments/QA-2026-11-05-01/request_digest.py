@@ -3,7 +3,7 @@
 Usage: ``request_digest.py <out.json>``, with ``PYTHONPATH`` set to the tree
 to read. It builds each request as ``lane-replay --prepare-today`` builds it,
 through :func:`~evals.harness.lane_replay.prepare_today` and
-:func:`~evals.harness.lane_replay.compose`, and sends nothing. Two trees that
+:func:`~evals.harness.lane_replay.compose_lane`, and sends nothing. Two trees that
 give equal digests send equal requests.
 """
 

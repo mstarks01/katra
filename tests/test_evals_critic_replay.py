@@ -330,7 +330,7 @@ def test_a_returned_claim_is_counted_apart_from_agreement(
 
         return call
 
-    monkeypatch.setattr(critic_replay, "load", lambda *_: returned)
+    monkeypatch.setattr(critic_replay, "load_critic_call", lambda *_: returned)
     monkeypatch.setattr(critic_replay, "node_call", scripted)
     stub_route(monkeypatch, critic_replay)
     args = argparse.Namespace(
@@ -448,7 +448,9 @@ def test_a_one_call_replay_refuses_a_word_that_is_not_an_amount(
     monkeypatch.setattr(
         replay, "load_artifact", lambda path: SimpleNamespace(path=path)
     )
-    monkeypatch.setattr(replay, "load", lambda *_: SimpleNamespace(files=()))
+    monkeypatch.setattr(
+        replay, "load_critic_call", lambda *_: SimpleNamespace(files=())
+    )
     monkeypatch.setattr(replay, "fault_view", lambda *_: None, raising=False)
     monkeypatch.setattr(replay, "node_call", _no_call)
     args = argparse.Namespace(

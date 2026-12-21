@@ -150,7 +150,7 @@ def test_a_replay_names_each_file_it_read(tmp_path, monkeypatch):
     and each blessed model with none (#2029)."""
     _archived(tmp_path, "01-payments-checkout", _asvs_report(2))
     _archived(tmp_path, "05-cookbook-queue-webapp", sample_report())
-    monkeypatch.setattr(early_rounds, "replay", lambda *args: None)
+    monkeypatch.setattr(early_rounds, "replay_rounds", lambda *args: None)
 
     _, inputs = early_rounds.replays(tmp_path, CORPUS)
 

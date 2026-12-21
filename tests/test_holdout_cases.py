@@ -121,7 +121,7 @@ HOLDOUT_READERS = {
         "the offline sitting page carries every case, as the envelope it is"
         " built from does"
     ),
-    "webapp/review.py:build_session": (
+    "webapp/review.py:build_review_session": (
         "a person votes on the findings of a sweep, and a sweep scores every case"
     ),
 }

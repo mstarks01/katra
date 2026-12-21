@@ -262,7 +262,7 @@ def answered(
     what the reviewer was asking for.
 
     An answer on a **re-argued** claim does not count either, and that is
-    :func:`restated`. ``contents`` maps each item's :data:`Identity` to the
+    :func:`restated`. ``contents`` maps each item's :data:`~evals.harness.ledger.FindingIdentity` to the
     structural digest of what this queue would show for it, and a named
     reviewer's own vote skips the item only when the two agree. Which vote
     answers an item is :meth:`~evals.harness.ledger.Ledger.verdicts_for`'s
@@ -339,7 +339,7 @@ def build_queue(
     ``sitting`` is this session's id, which decides how long a ``needs-evidence``
     answer holds -- see :func:`answered`.
 
-    Deduplicated by :data:`Identity`, keeping the first occurrence. Two runs
+    Deduplicated by :data:`~evals.harness.ledger.FindingIdentity`, keeping the first occurrence. Two runs
     producing one finding is the normal case and is one question, not two;
     two mechanisms under one fingerprint are two questions (ADR 0060).
     :func:`_keyed` is where a finding gets its fingerprint, under its own

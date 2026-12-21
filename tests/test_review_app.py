@@ -608,7 +608,7 @@ def test_the_summary_reads_the_ledger_once(client, monkeypatch):
         loads.append(path)
         return real(path)
 
-    monkeypatch.setattr(review_module, "load", counted)
+    monkeypatch.setattr(review_module, "load_ledger", counted)
     app, _ = client
 
     assert app.get("/api/summary").status_code == 200

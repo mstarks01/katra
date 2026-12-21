@@ -84,8 +84,8 @@ from evals.harness.content import (
     PROSE_PREFIX,
     STRUCTURAL_PREFIX,
     ContentError,
+    digest_version,
 )
-from evals.harness.content import digest_version as digest_version_of
 from evals.harness.fingerprint import (
     Components,
     FingerprintError,
@@ -286,7 +286,7 @@ class Vote:
             if not value:
                 continue
             try:
-                digest_version_of(value, prefix)
+                digest_version(value, prefix)
             except ContentError as exc:
                 raise LedgerError(f"vote {field_name}: {exc}") from exc
         # The key is computed, never stated. A row arrives from a contributor's

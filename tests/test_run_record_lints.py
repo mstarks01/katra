@@ -33,7 +33,7 @@ LEFT_OUT = {
 NOT_A_MEASUREMENT = {
     "harness.audit.append": "adds one experiment row to the ledger, which names its revision",
     "harness.audit.append_grant": "adds one paid-run grant to the ledger",
-    "harness.baseline.assemble": "lays sealed sweeps into a Baseline and computes its manifest",
+    "harness.baseline.assemble_baseline": "lays sealed sweeps into a Baseline and computes its manifest",
     "harness.bundle.write_reports": "a sweep's case files, beside the artifact that names the commit",
     "harness.bundle.write_assertions": "a sweep's case files, beside the artifact that names the commit",
     "harness.bundle.write_extractions": "a sweep's case files, beside the artifact that names the commit",
@@ -41,7 +41,7 @@ NOT_A_MEASUREMENT = {
     "harness.certify.promote": "re-pins the sampling file and blesses fingerprints",
     "harness.comparison.write": "rebuilds a committed table that a test holds to the data",
     "harness.envelope.apply": "writes one reader's sitting envelope as a submission file",
-    "harness.ledger.append": "adds one vote to the vote ledger",
+    "harness.ledger.append_vote": "adds one vote to the vote ledger",
     "harness.ledger._replace_voter_file": "rewrites one voter's file of the vote ledger",
     "harness.near_misses.write": "issues a ballot that near-miss-rulings checks the answers against",
     "harness.near_misses.record": "writes a person's rulings into the corpus",
