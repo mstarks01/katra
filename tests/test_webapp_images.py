@@ -15,6 +15,7 @@ import base64
 import copy
 import json
 import logging
+import os
 import time
 from collections.abc import Callable
 from typing import Any, Self, get_args
@@ -37,7 +38,7 @@ from katra.images import (
 from katra.job_answers import OWNER_FILE_GONE
 from katra.reading_lifecycle import UPLOAD_BUSY
 from katra.readings import DfdEnd, ReadingRefusalCause
-from tests import test_webapp
+from tests import slot_probe, test_webapp
 from tests.factories import (
     WEB_OWNER,
     dfd_element,
@@ -573,6 +574,11 @@ class TestTheUploadSlot:
     owner gets the busy refusal before the app reads its body. Each body
     read ends at its time limit."""
 
+    @pytest.fixture(autouse=True, params=range(slot_probe.REPEATS))
+    def _repeat(self, request):
+        """DIAGNOSTIC ONLY: run each slot test ``REPEATS`` times."""
+        return request.param
+
     @staticmethod
     def _run(app: Images, steps) -> None:
         async def run() -> None:
@@ -585,7 +591,9 @@ class TestTheUploadSlot:
             ):
                 await steps(client)
 
-        asyncio.run(run())
+        name = os.environ.get("PYTEST_CURRENT_TEST", "slot")
+        with slot_probe.armed(name, SLOT_TEST_SECONDS):
+            asyncio.run(run())
 
     def test_a_second_upload_of_an_owner_is_refused_before_its_body_is_read(
         self, tiers, decode, path

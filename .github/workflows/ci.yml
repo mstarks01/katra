@@ -346,7 +346,25 @@ jobs:
           REQUIRE_BROWSER: "1"
           KATRA_TEST_SHARD: ${{ matrix.part }}/${{ strategy.job-total }}
           KATRA_TEST_SHARD_IDS: ${{ runner.temp }}/suite-part-${{ matrix.part }}.json
+          KATRA_SLOT_DUMP_DIR: ${{ runner.temp }}/slot-dumps
         run: uv run --group browser pytest -q -n auto
+
+      # DIAGNOSTIC ONLY: the thread dumps of each slot test near its limit.
+      - name: Show the slot dumps
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/slot-dumps"
+          ls -la "$RUNNER_TEMP/slot-dumps"
+          for f in "$RUNNER_TEMP"/slot-dumps/*.txt; do [ -e "$f" ] && { echo "##### $f"; cat "$f"; }; done; true
+
+      - name: Keep the slot dumps
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: slot-dumps-${{ matrix.part }}
+          path: ${{ runner.temp }}/slot-dumps
+          retention-days: 7
+          if-no-files-found: ignore
 
       - name: Keep the test IDs of this part
         if: always()
