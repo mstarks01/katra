@@ -132,7 +132,7 @@ def test_a_joint_replay_keeps_the_options_the_report_chose(tmp_path, monkeypatch
     calls = []
     monkeypatch.setattr(
         early_rounds,
-        "replay",
+        "replay_rounds",
         lambda case, extracted, blessed, frameworks, name: calls.append(
             (case, dict(frameworks), name)
         ),
