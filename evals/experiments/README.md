@@ -1,7 +1,7 @@
 # Experiment ledger
 
-One JSONL file per quality audit, plus that audit's report beside it. The
-loader, the closed outcome vocabulary and the staleness rule live in
+One JSONL file per quality audit, that audit's report beside it, and the
+artifacts its rows cite in `<audit-id>/`. The loader, the closed outcome vocabulary and the staleness rule live in
 `evals/harness/audit.py`; `.claude/skills/quality-audit/SKILL.md` is the
 procedure that writes them.
 
