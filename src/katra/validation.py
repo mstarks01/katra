@@ -73,6 +73,7 @@ from katra.system_model import (
     Assumption,
     CapabilityStatement,
     DataStore,
+    DroppedCitation,
     Element,
     ElementSourceField,
     ExcerptRepair,
@@ -1429,32 +1430,25 @@ def _with_unread_citations(
     repaired: Mapping[str, Any],
     before: Mapping[str, Any],
     shown: int,
-    refused: Sequence[Mapping[str, Any]],
-) -> tuple[Mapping[str, Any], list[dict[str, Any]]]:
+    refused: Sequence[DroppedCitation],
+) -> tuple[Mapping[str, Any], list[DroppedCitation]]:
     """``repaired``, with the citations of ``before`` that the repair did not
     read put back around the one it wrote in place of citation ``shown``,
-    and each record of a citation that the gate refused (``refused``) and
+    and the record of each citation that the gate refused (``refused``) and
     the repair did not read: code removes that citation. The element keeps
     the citation that the repair wrote."""
     held = list(before.get(CITATIONS_FIELD) or [])
     written = list(repaired.get(CITATIONS_FIELD) or [])
     if len(held) < 2 or len(written) != 1 or not 0 <= shown < len(held):
         return repaired, []
-    faults = {fault["citation"]: fault["code"] for fault in refused}
+    faults = {fault.citation: fault for fault in refused}
     citations = []
     dropped = []
     for index, citation in enumerate(held):
         if index == shown:
             citations.extend(written)
         elif index in faults:
-            dropped.append(
-                {
-                    "element_id": before["id"],
-                    "citation": index,
-                    "label": citation.get("label", ""),
-                    "code": faults[index],
-                }
-            )
+            dropped.append(faults[index])
         else:
             citations.append(citation)
     return {**repaired, CITATIONS_FIELD: citations}, dropped
@@ -1550,17 +1544,27 @@ def _flows_touching(model: Mapping[str, Any], element_ids: Collection[str]) -> s
 
 
 def citation_faults(
-    issues: Sequence[ValidationIssue],
-) -> dict[str, list[dict[str, Any]]]:
-    """Each citation that an issue of the citation rule refuses, by element
-    ID: its index and the issue's code. The overlay removes each one that
-    the repair pass did not read (:func:`overlay_repair`)."""
-    faults: dict[str, list[dict[str, Any]]] = {}
+    issues: Sequence[ValidationIssue], model: Mapping[str, Any]
+) -> dict[str, list[DroppedCitation]]:
+    """Each citation of ``model``, the dumped model that the gate refused,
+    that an issue of the citation rule refuses, by element ID, as the record
+    of its removal. The overlay removes each one that the repair pass did not
+    read, and keeps its record (:func:`overlay_repair`)."""
+    faults: dict[str, list[DroppedCitation]] = {}
     for issue in issues:
         if issue.element_id is None or issue.citation is None:
             continue
+        entry = dumped_element(model, issue.element_id)
+        citations = [] if entry is None else entry.get(CITATIONS_FIELD) or []
+        if issue.citation >= len(citations):
+            continue
         faults.setdefault(issue.element_id, []).append(
-            {"citation": issue.citation, "code": issue.code}
+            DroppedCitation(
+                element_id=issue.element_id,
+                citation=issue.citation,
+                label=citations[issue.citation].get("label", ""),
+                code=issue.code,
+            )
         )
     return faults
 
@@ -1591,7 +1595,7 @@ def overlay_repair(
     scope: RepairScope,
     implicated: Collection[str],
     shown: Mapping[str, int],
-    refused: Mapping[str, Sequence[Mapping[str, Any]]],
+    refused: Mapping[str, Sequence[DroppedCitation]],
 ) -> tuple[dict[str, Any], list[str]]:
     """The model after a repair: ``repaired`` laid over ``previous``, the
     model that the first gate held, and the IDs of the elements put back.
@@ -1651,7 +1655,7 @@ def overlay_repair(
                     shown.get(element_id, 0),
                     refused.get(element_id, ()),
                 )
-                dropped.extend(lost)
+                dropped.extend(record.model_dump(mode="json") for record in lost)
                 built.append(read)
             else:
                 built.append(after[element_id])

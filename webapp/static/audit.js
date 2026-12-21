@@ -108,8 +108,8 @@
   const load = async (filter) => {
     const mine = ++newest;
     el("audit-export").href = `/audit/export.jsonl${filter ? `?${filter}` : ""}`;
-    const answer = await saveFlow.sent(`/audit/records${filter ? `?${filter}` : ""}`, {}, () => {
-      if (mine === newest) show("audit-problem", saveFlow.NO_APP_ANSWER);
+    const answer = await sendRequest(`/audit/records${filter ? `?${filter}` : ""}`, {}, () => {
+      if (mine === newest) show("audit-problem", NO_APP_ANSWER);
     });
     if (!answer) return;
     if (!answer.ok) {

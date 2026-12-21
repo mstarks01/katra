@@ -33,7 +33,7 @@ from katra.image_reading import (
     ImageReaderMissing,
     decode_upload,
     read_image,
-    upload_refusal,
+    reading_refusal,
 )
 from katra.image_requests import (
     IMAGE_TOKENS,
@@ -641,7 +641,7 @@ class TestTheReading:
         turns = DecodeTurns()
 
         async def upload():
-            refusal = await upload_refusal(
+            refusal = await reading_refusal(
                 "owner-1", reader=reader, store=store, budget=budget
             )
             if refusal is not None:

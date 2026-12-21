@@ -1108,8 +1108,7 @@
           if (!saved.ok) throw new Error(await messageOf(saved, "The service did not save your corrections. They are still on this page."));
           location.href = location.pathname + "?view=questions";
         } catch (error) {
-          problem.textContent = error.message || "The connection was interrupted. Your corrections are still on this page.";
-          problem.hidden = false;
+          show(problem, error.message || "The connection was interrupted. Your corrections are still on this page.");
           status.textContent = NOT_SAVED;
           saving = save.disabled = false;
         }

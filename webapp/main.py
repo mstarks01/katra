@@ -122,7 +122,7 @@ from katra.diagrams import install_reader, reader_fault, reader_limits
 from katra.host_needs import Need, diagram_needs, image_needs, start_warning
 from katra.image_reading import Decoder
 from katra.images import DECODER, NO_CARGO, build_decoder, decode_image
-from katra.log_lines import LOG_CONFIG, RequestIds, name_lines_from
+from katra.log_lines import LOG_CONFIG, BrandLines, RequestIds
 from katra.network import HSTS, NetworkSettings, network_settings
 from katra.rate_limit import RateLimiter
 from katra.secret_key import load_keys
@@ -246,8 +246,6 @@ def create_app(
         not_built(None) if startup is None else startup,
         process_env,
     )
-    # Each log line names the brand that the cell holds (#2726).
-    name_lines_from(lambda: cell.brand)
     gate = Access(
         tables=tables,
         audiences=audiences,
@@ -319,6 +317,8 @@ def create_app(
     add_oidc_login_routes(app)
     app.add_middleware(HostCheck, host=network.allowed_host)
     app.add_middleware(SecurityHeaders, hsts=HSTS if network.hsts else None)
+    # Each log line of the app names the brand that the cell holds (#2726).
+    app.add_middleware(BrandLines, brand=lambda: cell.brand)
     app.add_middleware(RequestIds)
     add_refusal_handlers(app)
     add_not_ready_handler(app, cell)

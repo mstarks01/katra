@@ -726,6 +726,10 @@ class AsvsAnalysis(FrameworkAnalysis):
         """ASVS's own summary, beside the fields that narrowed it."""
         return build_asvs_summary(claims, rejected_claims)
 
+    def all_claims(self) -> tuple[RequirementRuling, ...]:
+        """The three arrays, typed as the fields that narrowed them."""
+        return cast(tuple[RequirementRuling, ...], super().all_claims())
+
     @classmethod
     def scope_entries(
         cls,
@@ -839,7 +843,7 @@ class AsvsAnalysis(FrameworkAnalysis):
         ``_level_coverage_issues`` and the identity checks above already see.
         """
         issues = []
-        for claim in (*self.claims, *self.mitigated_claims, *self.rejected_claims):
+        for claim in self.all_claims():
             requirement = requirement_of(claim.id)
             if not requirement:
                 continue

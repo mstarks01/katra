@@ -57,7 +57,7 @@ let confirms = true;
 globalThis.confirmAction = async (question) => { asked.push(question); return confirms; };
 const steps = [];
 const saveButton = new Node("button");
-const scripts = ["dom.js", "service_answer.js", "save_flow.js"]
+const scripts = ["dom.js", "service_answer.js", "save_flow.js", "passkey.js"]
   .map((name) => fs.readFileSync(`${process.argv[1]}/${name}`, "utf8")).join("\n");
 // A save of the stand-in page, with each step in `steps`. It and the checks
 // run in the scope of the scripts, beside their top-level names.
@@ -211,7 +211,7 @@ def test_a_write_that_gets_no_answer_shows_that_the_app_did_not_answer():
 answers = { "/write": "offline" };
 const answer = await saveFlow.write("/write", { method: "PUT" }, "box", "The write failed.", () => {});
 assert.strictEqual(answer, null);
-assert.strictEqual(document.getElementById("box").textContent, saveFlow.NO_APP_ANSWER);
+assert.strictEqual(document.getElementById("box").textContent, NO_APP_ANSWER);
 assert.strictEqual(document.getElementById("box").hidden, false);
 """
     )
@@ -224,7 +224,7 @@ def test_a_load_that_gets_no_answer_shows_that_the_app_did_not_answer():
         """
 answers = { "/load": "offline", "/read": { status: 200, body: {} } };
 assert.strictEqual(await saveFlow.fetched("/load", {}, "box"), null);
-assert.strictEqual(document.getElementById("box").textContent, saveFlow.NO_APP_ANSWER);
+assert.strictEqual(document.getElementById("box").textContent, NO_APP_ANSWER);
 assert.strictEqual((await saveFlow.fetched("/read", {}, "other")).status, 200);
 assert.strictEqual(document.getElementById("other").hidden, false);
 assert.strictEqual(document.getElementById("other").textContent, "");
@@ -242,5 +242,41 @@ document.getElementById("save-errors").hidden = false;
 const seen = [];
 await run({ busy: (on) => seen.push([on, document.getElementById("save-errors").hidden]) });
 assert.deepStrictEqual(seen, [[true, true], [false, true]]);
+"""
+    )
+
+
+def test_show_takes_a_node_or_the_id_of_one():
+    """``show`` writes and hides a node that a page holds, as it does the
+    node of an ID."""
+    _run(
+        """
+const node = new Node("p");
+show(node, "A line.");
+assert.deepStrictEqual([node.textContent, node.hidden], ["A line.", false]);
+show(node, "");
+assert.deepStrictEqual([node.textContent, node.hidden], ["", true]);
+show("box", "Another line.");
+assert.deepStrictEqual([el("box").textContent, el("box").hidden], ["Another line.", false]);
+"""
+    )
+
+
+def test_a_refused_change_names_the_app():
+    """The one sentence of a write that the service refused with no message."""
+    _run(
+        """
+assert.strictEqual(saveFlow.notChanged(), "Katra did not make the change.");
+"""
+    )
+
+
+def test_a_passkey_post_that_gets_no_answer_throws_that_the_app_did_not_answer():
+    """``passkeys.post`` sends through ``sendRequest``: a request that gets no
+    answer throws ``NO_APP_ANSWER``, which the page shows."""
+    _run(
+        """
+answers = { "/login/options": "offline" };
+await assert.rejects(passkeys.post("/login/options"), { message: NO_APP_ANSWER });
 """
     )

@@ -8,10 +8,11 @@ const passkeys = (() => {
     (c) => c.charCodeAt(0));
   const text64 = (buffer) => btoa(String.fromCharCode(...new Uint8Array(buffer)))
     .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-  // A POST of `body` as JSON. A refusal throws its message and its reason.
+  // A POST of `body` as JSON. A refusal throws its message and its reason,
+  // and a request that gets no answer throws NO_APP_ANSWER.
   async function post(path, body) {
-    const reply = await fetch(path, {method: "POST", headers: {"Content-Type": "application/json"},
-      body: JSON.stringify(body || {})});
+    const reply = await sendRequest(path, {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify(body || {})}, () => { throw new Error(NO_APP_ANSWER); });
     const data = (await jsonOf(reply)) || {};
     if (!reply.ok) {
       const refused = new Error(refusalMessage(data) ?? "The request failed.");

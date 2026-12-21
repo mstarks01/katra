@@ -348,6 +348,8 @@ class TestASaveThatPasses:
         refused = save(app.client, {key: value})
 
         assert refused.status_code == 422, refused.text
+        # The page names what it did not save, so the answer holds no title.
+        assert list(refused.json()) == ["errors"]
         [error] = refused.json()["errors"]
         assert error["key"] == key
         assert error["message"].startswith(f"Base tier {param.replace('_', ' ')}")

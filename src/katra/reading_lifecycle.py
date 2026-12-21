@@ -61,8 +61,8 @@ from katra.image_reading import (
     ImageReaderMissing,
     decode_upload,
     read_image,
+    reading_refusal,
     reading_tokens,
-    upload_refusal,
 )
 from katra.images import DECODE_TIMEOUT_SECONDS, DecodedImage, Size, sent_bound
 from katra.jobs import WorkStore, object_digest
@@ -407,7 +407,7 @@ class ReadingLifecycle:
             return settings
 
         async def ready() -> ImageSettings | ReadingRefusal:
-            refusal = await upload_refusal(
+            refusal = await reading_refusal(
                 owner_id,
                 reader=settings.reader,
                 store=self.store,

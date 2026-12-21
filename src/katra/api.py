@@ -131,7 +131,7 @@ from katra.links import (
     LinkAnswer,
     NoCatalogError,
 )
-from katra.log_lines import REQUEST_ID, RequestIds, name_lines_from
+from katra.log_lines import REQUEST_ID, BrandLines, RequestIds
 from katra.network import trusted_proxies
 from katra.parsing import ascii_int
 from katra.prompt_bounds import InputRefused
@@ -1163,7 +1163,7 @@ def _hold(
 class _SettingsCell:
     """The keys, the settings revision and the **Brand** of the Deployment
     that ``/v1`` builds from the settings rows of its store (ADR 0153). Each
-    log line names the brand (:func:`~katra.log_lines.name_lines_from`)."""
+    log line of the app names the brand (:class:`~katra.log_lines.BrandLines`)."""
 
     keys: LoadedKeys
     revision: int | None = None
@@ -1299,7 +1299,6 @@ def create_app(
     from_rows = runner is None and deployment is None
     cell = _SettingsCell(load_keys(os.environ)) if from_rows else None
     app.state.settings_cell = cell
-    name_lines_from(lambda: DEFAULT_BRAND if cell is None else cell.brand)
     if runner is not None:
         app.state.runner_for = lambda selection, entry=ENTRY_EXTRACT: runner
         app.state.certification = None
@@ -1367,6 +1366,9 @@ def create_app(
 
     app.add_middleware(
         BodyLimitMiddleware, max_bytes=lambda: max_body_bytes(app.state.limits)
+    )
+    app.add_middleware(
+        BrandLines, brand=lambda: DEFAULT_BRAND if cell is None else cell.brand
     )
     app.add_middleware(RequestIds)
 

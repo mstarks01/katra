@@ -27,6 +27,23 @@ const brandName = () => {
 // The line of a page for an answer of another shape than the service sends.
 const UNEXPECTED_ANSWER = "The service did not answer as expected.";
 
+// The line of a page where a request got no answer from the app.
+const NO_APP_ANSWER = "The app did not answer. Check that it runs, then try again.";
+
+// Sends `init` to `url`. The answer, or null where the app did not answer,
+// after `unanswered` runs. The scripts of the Settings, Frameworks,
+// Sign-in, Accounts, Account, Audit, own account and Sessions pages, the
+// sidebar log out and each passkey POST send each request through it, or
+// through a function of `saveFlow` that calls it.
+const sendRequest = async (url, init, unanswered) => {
+  try {
+    return await fetch(url, init);
+  } catch {
+    unanswered();
+    return null;
+  }
+};
+
 // The URL that an answer of this service sends the page to, or null. The
 // browser's URL parser decides, and the page opens the `href` that it gives,
 // so the check and the navigation read one URL. The parser removes each tab,

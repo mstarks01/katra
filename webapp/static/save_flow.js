@@ -1,14 +1,16 @@
 // The save of a page of changes: a check that writes nothing, a confirmation
 // of what the check found, then the save. `saveFlow.write` is the one-step
-// write of a page. Each failure sentence of a save is here. A failure is a
-// list of errors, each `{message}` with the `key` of a row where the service
-// names one. The script reads dom.js, service_answer.js, recent_login.js and
+// write of a page. Each failure sentence of a save is here, but
+// NO_APP_ANSWER, which service_answer.js holds for every page. A failure is
+// a list of errors, each `{message}` with the `key` of a row where the
+// service names one. The script reads dom.js, service_answer.js, recent_login.js and
 // confirm_dialog.js.
 const saveFlow = (() => {
   // The label of the save button when no save runs.
   const SAVE_LABEL = "Check and save";
-  // The message where a request got no answer from the app.
-  const NO_APP_ANSWER = "The app did not answer. Check that it runs, then try again.";
+  // The message of a write of a passkey, a session or an account that the
+  // service refused with no message of its own.
+  const notChanged = () => `${brandName()} did not make the change.`;
   // The message of an error with no message of its own.
   const INVALID_SETTING = "A setting is not valid.";
   const UNREAD_CHECK = "The page could not read the answer of the check. Try again.";
@@ -47,25 +49,12 @@ const saveFlow = (() => {
   };
 
   // Sends `init` to `url`. The answer, or null where the app did not answer,
-  // after `unanswered` runs. The scripts of the Settings, Frameworks,
-  // Sign-in, Accounts, Account, Audit, own account and Sessions pages send
-  // each request through it, or through `fetched`, `post`, `write` or `run`.
-  const sent = async (url, init, unanswered) => {
-    try {
-      return await fetch(url, init);
-    } catch {
-      unanswered();
-      return null;
-    }
-  };
-
-  // Sends `init` to `url`. The answer, or null where the app did not answer,
   // after the box with the ID `box` shows NO_APP_ANSWER.
-  const fetched = (url, init, box) => sent(url, init, () => show(box, NO_APP_ANSWER));
+  const fetched = (url, init, box) => sendRequest(url, init, () => show(box, NO_APP_ANSWER));
 
   // Posts `body` to `url` as JSON. Null where the app did not answer, after
   // `refused` shows it.
-  const post = (url, body, refused) => sent(
+  const post = (url, body, refused) => sendRequest(
     url,
     { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) },
     () => refused([{ message: NO_APP_ANSWER }]),
@@ -144,5 +133,5 @@ const saveFlow = (() => {
     return answer;
   };
 
-  return { NO_APP_ANSWER, INVALID_SETTING, showErrors, run, write, fetched, sent };
+  return { INVALID_SETTING, notChanged, showErrors, run, write, fetched };
 })();

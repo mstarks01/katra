@@ -1385,8 +1385,7 @@
     if (savingScopes) return;
     savingScopes = true;
     (async () => {
-      scopeStatus.textContent = "Saving your Control choices…";
-      scopeStatus.hidden = false;
+      show(scopeStatus, "Saving your Control choices…");
       let saved = true;
       try {
         while (wantedScopes && saved) {

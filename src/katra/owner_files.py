@@ -254,7 +254,7 @@ def text_lines(text: str) -> list[str]:
     return text.splitlines()
 
 
-def upload_refusal(
+def content_refusal(
     name: str,
     kind: SourceKind,
     format: SourceFormat,
@@ -310,7 +310,7 @@ NAME_RULE = (
 
 def image_name_refusal(name: str, *, page_labels: Collection[str]) -> str | None:
     """Why the name of an image upload to Files is refused, or ``None``: the
-    name rules of :func:`upload_refusal`, for a file whose job Source is the
+    name rules of :func:`content_refusal`, for a file whose job Source is the
     ``diagram`` Source of its confirmed reading."""
     if name in page_labels:
         return _reserved_name(name)

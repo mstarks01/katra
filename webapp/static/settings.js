@@ -227,8 +227,7 @@ function markNumber(row, input, note) {
   if (error) invalidNumbers.set(row.key, error);
   else invalidNumbers.delete(row.key);
   input.setAttribute("aria-invalid", String(Boolean(error)));
-  note.textContent = error || "";
-  note.hidden = !error;
+  show(note, error || "");
   return error;
 }
 
@@ -821,8 +820,8 @@ function connectionTest(vendor) {
     button.disabled = true;
     result.textContent = "Testing…";
     result.setAttribute("data-result", "");
-    let answer = { result: "refused", text: saveFlow.NO_APP_ANSWER };
-    const response = await saveFlow.sent(`/settings/vendors/${encodeURIComponent(vendor)}/test`, { method: "POST" }, () => {});
+    let answer = { result: "refused", text: NO_APP_ANSWER };
+    const response = await sendRequest(`/settings/vendors/${encodeURIComponent(vendor)}/test`, { method: "POST" }, () => {});
     if (response) {
       const body = await jsonOf(response);
       const words = refusalMessage(body);
@@ -1312,11 +1311,11 @@ function resetBox() {
   });
   button.addEventListener("click", async () => {
     button.disabled = true;
-    const response = await saveFlow.sent("/settings/secrets", {
+    const response = await sendRequest("/settings/secrets", {
       method: "DELETE",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ confirm: input.value }),
-    }, () => { said.textContent = saveFlow.NO_APP_ANSWER; });
+    }, () => { said.textContent = NO_APP_ANSWER; });
     if (!response) {
       button.disabled = false;
       return;

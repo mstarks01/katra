@@ -1,7 +1,7 @@
 """The ``read_image`` node: one model call that reads a diagram image into a
 draft **Reading** (ADRs 0162, 0164), and the decode of an upload.
 
-An upload calls :func:`upload_refusal`, then :func:`decode_upload`. The
+An upload calls :func:`reading_refusal`, then :func:`decode_upload`. The
 check refuses a model that reads no image and an account whose token window
 does not take a reading of the largest PNG that the decoder sends
 (:meth:`~katra.jobs.WorkStore.reading_window`), so such an account decodes
@@ -104,8 +104,8 @@ __all__ = [
     "ImageReaderMissing",
     "decode_upload",
     "read_image",
+    "reading_refusal",
     "reading_tokens",
-    "upload_refusal",
 ]
 
 logger = logging.getLogger(__name__)
@@ -237,7 +237,7 @@ def reading_tokens(reader: ImageModel, sent: Size) -> int | ReadingRefusal:
     return reserved_tokens(reader.selection.vendor, output_bound, sent)
 
 
-async def upload_refusal(
+async def reading_refusal(
     owner_id: str,
     *,
     reader: ImageModel,

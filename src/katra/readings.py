@@ -443,18 +443,17 @@ def _require_distinct_normalized_names(names: Sequence[str], what: str) -> None:
     gate matches a reading's names to the model's by the normalized name
     (:func:`~katra.system_model.normalize_name`)."""
     # katra.system_model imports this module through katra.sources.
-    from katra.system_model import normalize_name
+    from katra.system_model import slug_or_none
 
     by_slug: dict[str, str] = {}
     for name in names:
-        try:
-            slug = normalize_name(name)
-        except ValueError:
+        slug = slug_or_none(name)
+        if slug is None:
             raise NotConfirmable(
                 f"the {what} name {name!r} holds no letter A to Z and no digit,"
                 " so its normalized name is empty; add a letter or a digit to"
                 " the name"
-            ) from None
+            )
         first = by_slug.setdefault(slug, name)
         if first != name:
             raise NotConfirmable(

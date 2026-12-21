@@ -3,7 +3,8 @@
 A line carries ``time`` (RFC 3339, UTC), ``severity``, ``service``,
 ``message``, ``logger`` and ``request_id``, in that order. Cloud Logging and
 Splunk read these fields with no setup. ``service`` is the display name of the
-**Brand** (#2722), and ``logger`` is the Python module path. JSON encoding also
+**Brand** (#2722) of the app that writes the line, and ``logger`` is the Python
+module path. JSON encoding also
 escapes each line break that a message or a traceback holds, so a request
 cannot write a second line into the log. An Audit Record's line is its own OCSF
 event, with none of these fields.
@@ -14,7 +15,7 @@ import logging
 from collections.abc import Callable
 from contextvars import ContextVar
 from datetime import UTC, datetime
-from typing import Any, Literal
+from typing import Literal
 from uuid import uuid4
 
 from starlette.types import ASGIApp, Receive, Scope, Send
@@ -24,6 +25,13 @@ from katra.brand import DEFAULT_BRAND, Brand
 #: The ID of the request that the current task serves, or of the request that
 #: started the current job. ``None`` for a line that no request causes.
 REQUEST_ID: ContextVar[str | None] = ContextVar("request_id", default=None)
+
+#: The function that gives the Brand that the app of the current task holds
+#: now (:class:`BrandLines`). A line that no app writes carries
+#: :data:`~katra.brand.DEFAULT_BRAND`.
+LINE_BRAND: ContextVar[Callable[[], Brand]] = ContextVar(
+    "line_brand", default=lambda: DEFAULT_BRAND
+)
 
 Severity = Literal["CRITICAL", "ERROR", "WARNING", "INFO", "DEBUG"]
 
@@ -51,13 +59,10 @@ class JsonLines(logging.Formatter):
     """Write a record as one JSON object.
 
     The message holds the traceback and the stack of the record, as the
-    plain ``logging`` format does. ``brand`` gives the Brand whose name each
-    line carries in ``service``: :func:`name_lines_from` sets it.
+    plain ``logging`` format does. ``service`` carries the name of the Brand
+    that :data:`LINE_BRAND` gives when the line is written. The formatter
+    holds no Brand, so two apps in one process each name their own lines.
     """
-
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, **kwargs)
-        self.brand: Callable[[], Brand] = lambda: DEFAULT_BRAND
 
     def format(self, record: logging.LogRecord) -> str:
         event = getattr(record, AUDIT_EVENT, None)
@@ -71,7 +76,7 @@ class JsonLines(logging.Formatter):
                     timespec="milliseconds"
                 ),
                 "severity": severity(record.levelno),
-                "service": self.brand().name,
+                "service": LINE_BRAND.get()().name,
                 "message": super().format(record),
                 "logger": record.name,
                 "request_id": REQUEST_ID.get(),
@@ -79,23 +84,27 @@ class JsonLines(logging.Formatter):
         )
 
 
-def name_lines_from(brand: Callable[[], Brand]) -> None:
-    """Give each :class:`JsonLines` formatter of the root handlers
-    ``brand``, the function that gives the Brand that the app holds now.
+class BrandLines:
+    """Name each line that the app writes with the Brand that ``brand`` gives.
 
-    An app calls it when it is built, after the process applied
-    :data:`LOG_CONFIG`. The formatter keeps no copy of the Brand: it calls
-    ``brand`` for each line, so a settings save that changes the name changes
-    the next line, with no restart. A line that the process writes before an
-    app calls this carries :data:`~katra.brand.DEFAULT_NAME`, and so does a
-    line that an app writes before it reads the settings, because its Brand
-    is then :data:`~katra.brand.DEFAULT_BRAND`. The root handlers belong to
-    the process, so where a process builds more than one app, as a test
-    does, the last app that it builds names each line.
+    ``brand`` is the function that gives the Brand that the app holds now.
+    Pure ASGI: it sets :data:`LINE_BRAND` for each request and for the
+    lifespan of the app, so a line of a request, of a job that a request
+    starts and of the start of the app carries the app's Brand. The formatter
+    calls ``brand`` for each line, so a settings save that changes the name
+    changes the next line, with no restart. A line that an app writes before
+    it reads the settings carries :data:`~katra.brand.DEFAULT_NAME`, because
+    its Brand is then :data:`~katra.brand.DEFAULT_BRAND`. As
+    :class:`RequestIds` does, it does not reset the value at the end.
     """
-    for handler in logging.getLogger().handlers:
-        if isinstance(handler.formatter, JsonLines):
-            handler.formatter.brand = brand
+
+    def __init__(self, app: ASGIApp, brand: Callable[[], Brand]) -> None:
+        self._app = app
+        self._brand = brand
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        LINE_BRAND.set(self._brand)
+        await self._app(scope, receive, send)
 
 
 class RequestIds:

@@ -1081,7 +1081,7 @@ SHARED_SCRIPTS = {
     "recent_login.js": re.compile(r"\brecentLogin\."),
     "confirm_dialog.js": re.compile(r"(?<![\w.$])confirmAction\("),
     "service_answer.js": re.compile(
-        r"(?<![\w.$])(?:jsonOf|messageOf|refusalMessage|nonEmptyText|nextOf|brandName)\("
+        r"(?<![\w.$])(?:jsonOf|messageOf|refusalMessage|nonEmptyText|nextOf|brandName|sendRequest)\("
     ),
 }
 
