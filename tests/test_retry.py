@@ -66,6 +66,7 @@ from katra.retry import (
 from katra.sampling import load_sampling
 from katra.vendors import VENDOR_NAMES, VERTEX_LOCATION_VAR, VendorName, vendor_for
 from tests.factories import (
+    HANG_SECONDS,
     TEST_PLACE,
     collected,
     declared_env,
@@ -1203,7 +1204,7 @@ def test_a_failed_call_names_its_place_and_not_the_message(monkeypatch, caplog):
 _CONNECT_FAILURES = (httpx.ConnectError, httpx.ConnectTimeout)
 
 
-@pytest.mark.timeout(3)
+@pytest.mark.timeout(HANG_SECONDS)
 @pytest.mark.usefixtures("supplied_transport")
 @pytest.mark.parametrize("failure", _CONNECT_FAILURES)
 @pytest.mark.parametrize("vendor", VENDOR_NAMES)

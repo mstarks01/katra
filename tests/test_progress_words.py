@@ -39,6 +39,7 @@ from katra.sources import Source
 from tests import test_webapp
 from tests.factories import (
     DESCRIPTION_TEXT,
+    HANG_SECONDS,
     StubPipelineRunner,
     admit,
     memory_store,
@@ -617,7 +618,7 @@ def resume(
     )
     assert continued.status_code == 200, continued.text
     child = continued.json()["run"]
-    deadline = time.monotonic() + 5
+    deadline = time.monotonic() + HANG_SECONDS
     while not ready(read := client.get(f"/workspace/runs/{child}").json()):
         assert time.monotonic() < deadline, read
         time.sleep(0.01)

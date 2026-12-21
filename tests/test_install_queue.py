@@ -31,6 +31,7 @@ from katra.sql_store import owner_files as owner_files_table
 from katra.store_backends import expire_jobs
 from tests import test_machine_accounts
 from tests.factories import (
+    HANG_SECONDS,
     GatedRunner,
     admit,
     in_thread,
@@ -387,7 +388,7 @@ class TestTheCountBound:
             one, two = asyncio.Event(), asyncio.Event()
             # The timeout fails the test when a submission waits for the lock forever.
             await asyncio.wait_for(
-                asyncio.gather(submit(one, two), submit(two, one)), timeout=5
+                asyncio.gather(submit(one, two), submit(two, one)), timeout=HANG_SECONDS
             )
 
         asyncio.run(both())

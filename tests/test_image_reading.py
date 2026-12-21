@@ -25,7 +25,7 @@ from google.genai import types
 from pydantic import Field
 
 from evals.harness.paths import REPO_ROOT
-from katra import image_reading
+from katra import image_reading, image_requests
 from katra.binding import build_tier_adapters
 from katra.budgets import BYTES_PER_TOKEN, BudgetPolicy, tokens_of
 from katra.conformance import REFERENCE_MODELS
@@ -60,7 +60,12 @@ from katra.model_tiers import (
     TierSelection,
     load_model_tiers,
 )
-from katra.provider import REASK_ERRORS_MAX_BYTES, GenerationRequest
+from katra.provider import (
+    REASK_ERRORS_MAX_BYTES,
+    GenerationRequest,
+    reask_text,
+    sent_schema,
+)
 from katra.reading_lifecycle import DecodeTurns
 from katra.readings import (
     RETRY_CAN_SUCCEED,
@@ -76,7 +81,7 @@ from katra.retry import RefusedCompletionError, TruncatedCompletionError
 from katra.sampling import TierSampling, load_sampling
 from katra.sources import Source
 from katra.vendors import VENDOR_NAMES, vendor_for
-from tests.factories import declared_env, sample_selection
+from tests.factories import HANG_SECONDS, declared_env, sample_selection
 from tests.image_checks import png_chunk
 from tests.memory_job_store import InMemoryJobStore
 
@@ -206,7 +211,9 @@ class Decodes(list[bytes]):
     def __call__(self, data: bytes) -> DecodedImage | ImageRefusal:
         if data == self.held:
             self.started.set()
-            assert self.release.wait(5), "the test did not release the decode"
+            assert self.release.wait(HANG_SECONDS), (
+                "the test did not release the decode"
+            )
         if self.fault is not None:
             raise self.fault
         self.append(data)
@@ -469,7 +476,7 @@ class TestTheTokenTable:
         assert tokens >= min(math.ceil(width / 28) * math.ceil(height / 28), 4_784)
         assert tokens >= min(math.ceil(width * height / 750), 1_568)
 
-    @pytest.mark.timeout(3)
+    @pytest.mark.timeout(HANG_SECONDS)
     @pytest.mark.parametrize("size", [(28, 28), (384, 384), (1536, 800), (2576, 2576)])
     def test_gemini_counts_no_fewer_tokens_than_either_gemini_rule(self, size):
         """The Gemini rule is never below the 1,120 tokens that Gemini 3 and
@@ -484,6 +491,34 @@ class TestTheTokenTable:
         tokens = reserved_tokens("anthropic", 16_384, LARGEST_SENT)
 
         assert tokens > IMAGE_TOKENS["anthropic"](2576, 2576) + 16_384
+
+    def test_a_reservation_builds_no_schema(self, monkeypatch):
+        """The text of the first request is fixed, so a reservation reads its
+        size from one build and builds no schema of its own."""
+        reserved_tokens("anthropic", 16_384, LARGEST_SENT)
+        built: list[object] = []
+        monkeypatch.setattr(image_requests, "sent_schema", built.append)
+
+        reserved_tokens("anthropic", 16_384, LARGEST_SENT)
+
+        assert built == []
+
+    def test_a_call_counts_the_request_text_of_a_fresh_build(self):
+        """The tokens of a call hold the size of the first request text, built
+        again from the instruction, the user text and the schema."""
+        text = (
+            image_requests._INSTRUCTION
+            + image_requests._USER_TEXT
+            + json.dumps(sent_schema(ImageRead))
+        )
+        turn = tokens_of(len(reask_text("x" * REASK_ERRORS_MAX_BYTES).encode()))
+
+        assert call_tokens("anthropic", 16_384, 1, LARGEST_SENT) == (
+            IMAGE_TOKENS["anthropic"](LARGEST_SENT.width, LARGEST_SENT.height)
+            + tokens_of(len(text.encode()))
+            + (16_384 + turn)
+            + 16_384
+        )
 
     def test_the_reservation_covers_the_call_and_each_re_ask(self):
         """A re-ask sends the image and the first answer again, so the

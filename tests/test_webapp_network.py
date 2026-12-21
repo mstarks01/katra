@@ -27,7 +27,7 @@ from katra.network import (
     NetworkConfigError,
 )
 from katra.rate_limit import LIMITS
-from tests.factories import memory_store
+from tests.factories import HANG_SECONDS, memory_store
 from tests.passkeys import Authenticator
 from tests.test_api import auth, make_client
 from tests.test_login import CODE, SAME_ORIGIN, log_in, set_up
@@ -300,7 +300,9 @@ class TestTheServer:
                 time.sleep(0.05)
             trusted = ssl.create_default_context(cafile=files[TLS_CERT_FILE_VAR])
             with (
-                socket.create_connection(("127.0.0.1", port), timeout=5) as raw,
+                socket.create_connection(
+                    ("127.0.0.1", port), timeout=HANG_SECONDS
+                ) as raw,
                 trusted.wrap_socket(raw, server_hostname="localhost") as tls,
             ):
                 tls.sendall(b"GET /healthz HTTP/1.1\r\nHost: localhost\r\n\r\n")

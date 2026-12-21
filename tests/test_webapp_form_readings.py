@@ -27,6 +27,7 @@ from katra.owner_files import OwnerFile
 from katra.reading_lifecycle import UploadSlots
 from tests import test_webapp, test_webapp_images
 from tests.factories import (
+    HANG_SECONDS,
     WEB_OWNER,
     kept_reading,
     memory_store,
@@ -57,9 +58,6 @@ from webapp.image_files import FORM_READINGS_FULL, MISSING_DIAGRAM
 
 tiers = test_webapp.tiers
 decode = test_webapp_images.decode
-
-#: How long a test waits for a reading that the app runs.
-WAIT_SECONDS = 5.0
 
 
 class Form(OpenClient):
@@ -108,7 +106,7 @@ class Form(OpenClient):
 
     def settled(self, reading_id: str) -> dict:
         """The reading once the model call ends."""
-        deadline = time.monotonic() + WAIT_SECONDS
+        deadline = time.monotonic() + HANG_SECONDS
         while True:
             answer = self.get(reading_id)
             assert answer.status_code == 200, answer.text
@@ -326,7 +324,7 @@ class TestTheDirectUpload:
 
             app.store.remove_direct_reading = broken
             removed = app.start()
-            assert model.started.wait(WAIT_SECONDS), "the call did not start"
+            assert model.started.wait(HANG_SECONDS), "the call did not start"
             assert app.remove(removed).status_code == 204
             # The next reading ends after the removed one, in the owner's turn.
             following = app.start()
@@ -411,7 +409,7 @@ class TestTheRemove:
         model = HeldModel(model="held", answer=scripted().answer)
         with Form(tiers, model) as app:
             started = app.start()
-            assert model.started.wait(WAIT_SECONDS), "the call did not start"
+            assert model.started.wait(HANG_SECONDS), "the call did not start"
             assert app.remove(started).status_code == 204
             assert app.get(started).status_code == 404
             # One owner's readings run one at a time, so the next one ends
@@ -444,10 +442,10 @@ class TestTheRemove:
 
             app.store.remove_direct_image = held_remove
             started = app.start()
-            assert ending.wait(WAIT_SECONDS), "the reading did not keep its row"
+            assert ending.wait(HANG_SECONDS), "the reading did not keep its row"
             assert app.remove(started).status_code == 204
             release.set()
-            deadline = time.monotonic() + WAIT_SECONDS
+            deadline = time.monotonic() + HANG_SECONDS
             while app.held(started) is not None:
                 assert time.monotonic() < deadline, "the reading row stayed"
                 time.sleep(0.02)
@@ -471,10 +469,10 @@ class TestTheRemove:
 
             app.store.remove_direct_reading = held_delete
             started = app.start()
-            assert model.started.wait(WAIT_SECONDS), "the call did not start"
+            assert model.started.wait(HANG_SECONDS), "the call did not start"
             assert app.remove(started).status_code == 204
             model.release.set()
-            assert deleting.wait(WAIT_SECONDS), "the task did not delete its row"
+            assert deleting.wait(HANG_SECONDS), "the task did not delete its row"
             assert app.held(started) is not None, "the row is in the store"
             dfd = {"dfd": app.held(started).dfd.model_dump(mode="json")}
             base = f"/workspace/readings/{started}"

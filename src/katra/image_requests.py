@@ -25,6 +25,7 @@ from __future__ import annotations
 import json
 import math
 from collections.abc import Callable, Mapping
+from functools import cache
 
 from google.adk.models.llm_request import LlmRequest
 from google.genai import types
@@ -177,6 +178,15 @@ IMAGE_TOKENS: Mapping[VendorName, Callable[[int, int], int]] = {
 }
 
 
+@cache
+def _request_text_bytes() -> int:
+    """The size in bytes of the text of the first request: the instruction,
+    the user text and the schema. The text is fixed, so one build serves each
+    call."""
+    text = _INSTRUCTION + _USER_TEXT + json.dumps(sent_schema(ImageRead))
+    return len(text.encode())
+
+
 def call_tokens(vendor: VendorName, output_bound: int, reasks: int, sent: Size) -> int:
     """The most tokens of one call of ``read_image`` after ``reasks`` schema
     re-asks: a PNG of the size ``sent`` on ``vendor``, the text of the first
@@ -187,11 +197,10 @@ def call_tokens(vendor: VendorName, output_bound: int, reasks: int, sent: Size) 
     answer adds ``output_bound``, and each re-ask turn adds its fixed text and
     its errors, which :data:`~katra.provider.REASK_ERRORS_MAX_BYTES` bounds.
     """
-    text = _INSTRUCTION + _USER_TEXT + json.dumps(sent_schema(ImageRead))
     turn = tokens_of(len(reask_text("x" * REASK_ERRORS_MAX_BYTES).encode()))
     return (
         IMAGE_TOKENS[vendor](sent.width, sent.height)
-        + tokens_of(len(text.encode()))
+        + tokens_of(_request_text_bytes())
         + reasks * (output_bound + turn)
         + output_bound
     )

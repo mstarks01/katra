@@ -190,6 +190,11 @@ _REPO_ROOT = Path(__file__).resolve().parents[1]
 #: test that means "the ``stride`` package specifically" are distinguishable.
 DEFAULT_FRAMEWORKS: tuple[FrameworkName, ...] = ("stride",)
 
+#: The wall-clock limit of a test wait that turns a hang into a failure. It
+#: stays far above one full garbage collection of a test worker, which takes
+#: up to 4.2 s on CI, so a collection in the wait does not fail the test.
+HANG_SECONDS = 30.0
+
 # Router strings, not bare names: every route a node holds in production comes
 # from the tier config through ``Vendor.prefix``, and a bare stand-in left the
 # join that reattaches a vendor untested. Two vendors, so the offline suite

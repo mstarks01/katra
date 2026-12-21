@@ -40,6 +40,7 @@ from katra.store_backends import build_store
 from katra.store_settings import StoreConfigError
 from katra.validation import ValidationIssue
 from tests.factories import (
+    HANG_SECONDS,
     NO_MODEL_NODES,
     TEST_PLACE,
     FailedCallRunner,
@@ -627,7 +628,7 @@ def _stopped(runner, *, early: bool = False, reserved: int = 0) -> JobRecord:
         )
         await asyncio.sleep(0.05)
         stop.request()
-        await asyncio.wait_for(task, timeout=5)
+        await asyncio.wait_for(task, timeout=HANG_SECONDS)
         return await store.get(record.id)
 
     return asyncio.run(scenario())

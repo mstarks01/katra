@@ -38,6 +38,7 @@ from katra.store_backends import build_store
 from katra.store_settings import StoreConfigError
 from tests import test_webapp
 from tests.factories import (
+    HANG_SECONDS,
     SEEDING_BUDGET,
     WEB_OWNER,
     memory_store,
@@ -285,7 +286,7 @@ class TestTheSettings:
         client = TestClient(
             create_app(startup_for(tiers), workspace), base_url=LOOPBACK
         )
-        deadline = time.monotonic() + 5
+        deadline = time.monotonic() + HANG_SECONDS
         with client:
             while (
                 client.portal.call(store.get, expired) is not None
