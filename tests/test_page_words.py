@@ -281,6 +281,9 @@ _RUN_FAILURES: dict[RunFailureKind, JobFailure] = {
     "merge_answer_invalid": JobFailure(kind="merge_answer_invalid"),
     "section_answers_invalid": JobFailure(kind="section_answers_invalid"),
     "join_answer_invalid": JobFailure(kind="join_answer_invalid"),
+    "service_restarted": JobFailure(kind="service_restarted"),
+    "never_started": JobFailure(kind="never_started"),
+    "account_disabled": JobFailure(kind="account_disabled"),
 }
 
 #: Each kind of failure that names a place: a failed call or a failed answer.

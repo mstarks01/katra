@@ -146,7 +146,7 @@ from katra.job_controls import (
     CopiedControl,
 )
 from katra.jobs import (
-    RESTART_ERRORS,
+    RESTART_FAILURES,
     TERMINAL_STATUSES,
     Admission,
     Checkpoint,
@@ -159,6 +159,7 @@ from katra.jobs import (
     NewestCertification,
     Resumption,
     StatusMoved,
+    StoreFailureKind,
     Surface,
     UnreadableRecord,
     UnreadableSchema,
@@ -176,6 +177,7 @@ from katra.jobs import (
     object_digest,
     parent_of,
     reading_usage,
+    store_failed,
     stored_report,
 )
 from katra.objects import (
@@ -1109,6 +1111,11 @@ def _json(name: str, value: object) -> str:
     return adapter.dump_json(adapter.validate_python(value)).decode()
 
 
+def _column(name: str, value: object) -> object:
+    """``value`` as the column ``name`` of a job row holds it."""
+    return _json(name, value) if name in _JSON_FIELDS else value
+
+
 def _job_row(record: JobRecord) -> dict[str, Any]:
     """The columns of ``record``'s job row, without the object digests.
 
@@ -1116,7 +1123,7 @@ def _job_row(record: JobRecord) -> dict[str, Any]:
     fails the write rather than vanishing from it.
     """
     row = {
-        name: _json(name, value) if name in _JSON_FIELDS else value
+        name: _column(name, value)
         for name, value in record
         if name not in _OUTSIDE_THE_ROW
     }
@@ -1124,9 +1131,14 @@ def _job_row(record: JobRecord) -> dict[str, Any]:
     return row
 
 
-#: The columns that the restart scan changes when it fails a job: what
-#: :meth:`JobRecord.transition` sets, and the error.
-_FAILED_COLUMNS = ("status", "measured_tokens", "updated_at", "error")
+#: The columns that a store fail changes (:func:`~katra.jobs.store_failed`):
+#: what :meth:`JobRecord.transition` sets, the error and the failure.
+_FAILED_COLUMNS = ("status", "measured_tokens", "updated_at", "error", "failure")
+
+
+def _failed_values(record: JobRecord) -> dict[str, Any]:
+    """The :data:`_FAILED_COLUMNS` of ``record``'s job row."""
+    return {name: _column(name, getattr(record, name)) for name in _FAILED_COLUMNS}
 
 
 def _loads(text: str | bytes, *loc: str | int) -> Any:
@@ -3022,13 +3034,12 @@ class SqlJobStore:
             ]
 
     async def fail_running(self, surface: Surface) -> list[str]:
-        """Fail each running job with
-        :data:`~katra.jobs.RESTART_FAILURE_MESSAGE`, and keep
+        """Fail each running job as ``service_restarted``, and keep
         each queued job of an app (ADR 0154). A queued job of the app
         ``surface`` gives up the place that a claim gave it, because no task
         of that app runs it after the restart. A queued job of the other app
         keeps its place. A queued job that names no app waits in no queue, so
-        it fails with :data:`~katra.jobs.NEVER_STARTED_MESSAGE`.
+        it fails as ``never_started`` (:data:`~katra.jobs.RESTART_FAILURES`).
 
         The restart scan (#1529), through :meth:`JobRecord.transition` as on
         every store, so each failed job keeps its full charge and gets a
@@ -3058,14 +3069,15 @@ class SqlJobStore:
         return [
             job_id
             for job_id, owner_id, status in in_flight
-            if await self._fail(job_id, owner_id, status, RESTART_ERRORS[status])
+            if await self._fail(job_id, owner_id, status, RESTART_FAILURES[status])
         ]
 
     async def _fail(
-        self, job_id: str, owner_id: str, read: JobStatus, error: str
+        self, job_id: str, owner_id: str, read: JobStatus, kind: StoreFailureKind
     ) -> bool:
-        """Fail the job ``job_id`` that the caller read as ``read``, with
-        ``error``, and give whether it failed. It reads the job as an
+        """Fail the job ``job_id`` that the caller read as ``read``, with the
+        failure ``kind`` (:func:`~katra.jobs.store_failed`), and give whether
+        it failed. It reads the job as an
         envelope and writes only the columns that the transition and the
         error change, so it fails a job of any schema version. It leaves an
         :class:`UnreadableRecord` as stored and logs it. A job that another
@@ -3079,12 +3091,9 @@ class SqlJobStore:
             return False
         if record.status != read:
             return False
-        record.transition("failed")
-        record.error = error
+        store_failed(record, kind)
         try:
-            await self._write(
-                record, {name: getattr(record, name) for name in _FAILED_COLUMNS}, read
-            )
+            await self._write(record, _failed_values(record), read)
         except StatusMoved:
             return False
         return True
@@ -3146,14 +3155,14 @@ class SqlJobStore:
                 .values(started_at=None)
             )
 
-    async def fail_queued(self, job_id: str, error: str) -> bool:
+    async def fail_queued(self, job_id: str, kind: StoreFailureKind) -> bool:
         async with self._transaction() as connection:
             owner_id = await connection.scalar(
                 select(jobs.c.owner_id).where(jobs.c.id == job_id)
             )
         if owner_id is None:
             return False
-        return await self._fail(job_id, owner_id, "queued", error)
+        return await self._fail(job_id, owner_id, "queued", kind)
 
     async def add_file(
         self,

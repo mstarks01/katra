@@ -38,6 +38,9 @@ and no traceback. The `/v1` poll response holds the same facts in its
 | `merge_answer_invalid` | The answer of one section of `extract` gave no model, also after its re-ask. |
 | `section_answers_invalid` | More section answers of `extract` failed than the re-asks of one job, the section answers merged into no model, or the merge named another count of units than the calls of `assert`. |
 | `join_answer_invalid` | The answer of the join call of `extract` gave no model. |
+| `service_restarted` | The service stopped while the job ran. Submit the job again. |
+| `never_started` | The service cannot run the queued job: another schema version wrote it, its record does not read, its Owner can no longer run one of its frameworks, or the Deployment cannot build its runner. The server log names the reason. |
+| `account_disabled` | An administrator disabled the account of the queued job. |
 
 A job that failed for another reason shows a general line. The server log
 then holds the cause.

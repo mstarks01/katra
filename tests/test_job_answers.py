@@ -871,7 +871,7 @@ class TestTheInstallQueue:
         yields = ClaimYield(clock=lambda: now[0])
         assert asyncio.run(web.claim(start=Starts(), yields=yields)) is False
         now[0] += YIELD_SECONDS - 1
-        assert asyncio.run(store.fail_queued(oldest.id, NEVER_STARTED_MESSAGE))
+        assert asyncio.run(store.fail_queued(oldest.id, "never_started"))
         assert asyncio.run(web.claim(start=Starts(), yields=yields)) is False
         now[0] += 1
         assert asyncio.run(web.claim(start=Starts(), yields=yields)) is False
@@ -1003,7 +1003,7 @@ class FailsAfterTheFirstRead:
             return await OpenAccess().framework_access(owner_id)
         if self.store is not None:
             for job_id, _ in await self.store.queued():
-                await self.store.fail_queued(job_id, ACCOUNT_DISABLED_MESSAGE)
+                await self.store.fail_queued(job_id, "account_disabled")
         raise self.error
 
 

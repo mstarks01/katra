@@ -23,8 +23,15 @@ from sqlalchemy.exc import OperationalError
 
 from katra import migrations
 from katra.answer_sets import NO_SENT_ANSWERS
+from katra.brand import DEFAULT_NAME
 from katra.fact_answers import FactAnswer
-from katra.jobs import NEVER_STARTED_MESSAGE, RESTART_FAILURE_MESSAGE, JobRecord
+from katra.jobs import (
+    NEVER_STARTED_MESSAGE,
+    RESTART_FAILURE_MESSAGE,
+    JobFailure,
+    JobRecord,
+    StoreFailureKind,
+)
 from katra.sources import Source
 from katra.sql_store import RevisionNotHeld
 from katra.store_backends import build_store
@@ -56,6 +63,7 @@ from tests.test_webapp import (
 )
 from tests.test_webapp_questions import FACT, PausingRunner, ran, shown_list
 from webapp.main import create_app
+from webapp.page_words import failure_line
 from webapp.workspace import Workspace
 
 #: The shipped tier config, as the webapp tests build it: one fixture, used here.
@@ -482,6 +490,9 @@ class TestARestart:
         with app(tiers) as client:
             body = client.get(f"/workspace/runs/{running}").json()
         assert (body["status"], body["error"]) == ("failed", RESTART_FAILURE_MESSAGE)
+        assert body["failure"] == failure_line(
+            JobFailure(kind="service_restarted"), DEFAULT_NAME, None
+        )
 
     def test_a_queued_run_of_another_schema_version_never_starts(self, tiers, durable):
         with app(tiers) as client:
@@ -776,7 +787,7 @@ class FailsNoQueuedJob:
     def __getattr__(self, name: str):
         return getattr(self._store, name)
 
-    async def fail_queued(self, job_id: str, error: str) -> bool:
+    async def fail_queued(self, job_id: str, kind: StoreFailureKind) -> bool:
         return False
 
 

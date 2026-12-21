@@ -195,7 +195,7 @@ PARTIAL: dict[tuple[str, str], str] = {
         "the login purposes that end at the OIDC callback, which leaves out"
         " each purpose that a passkey response or the setup ends"
     ),
-    ("katra.jobs", "RESTART_ERRORS"): (
+    ("katra.jobs", "RESTART_FAILURES"): (
         "the statuses that the restart scan fails, which leaves out each status"
         " that it keeps"
     ),

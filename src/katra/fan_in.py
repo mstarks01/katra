@@ -275,6 +275,7 @@ def fan_in(
                         claim_id=package.compose_id(lane, getattr(proposal, key_field)),
                         title=proposal.title,
                         reason=reason,
+                        cause="unsupported",
                     )
                 )
             else:
@@ -292,6 +293,7 @@ def fan_in(
             claim_id=draft.id,
             title=draft.title,
             reason=ruled_out[unit],
+            cause="ruled-out-unit",
         )
         for draft in joined.drafts
         if (unit := package.record.unit_of(draft)) in ruled_out
@@ -301,6 +303,7 @@ def fan_in(
             title=draft.title,
             reason=f"rules out a unit its framework's rule says applies."
             f" {ruled_in[unit]}",
+            cause="ruled-in-unit",
         )
         for draft in joined.drafts
         if package.record.excludes(draft)
@@ -529,6 +532,7 @@ def _resolve_element_references(
                         "names only elements the system model does not contain"
                         f" ({', '.join(repr(ref) for ref in lost)})"
                     ),
+                    cause="absent-elements",
                 )
             )
             continue
@@ -636,6 +640,7 @@ def _bound_element_references(
                         "names only elements its grounds do not reach"
                         f" ({', '.join(repr(ref) for ref in lost)})"
                     ),
+                    cause="unreached-elements",
                 )
             )
             continue
@@ -665,7 +670,12 @@ def _drop_untargeted(
     for claim in claims:
         if reason := type(claim).untargeted(claim.affected_element_ids):
             dropped.append(
-                DroppedClaim.of(claim_id=claim.id, title=claim.title, reason=reason)
+                DroppedClaim.of(
+                    claim_id=claim.id,
+                    title=claim.title,
+                    reason=reason,
+                    cause="untargeted",
+                )
             )
         else:
             kept.append(claim)
@@ -723,6 +733,7 @@ def _scope_grounds(
                         "cites only facts about none of its elements"
                         f" ({', '.join(repr(ref) for ref in refs)})"
                     ),
+                    cause="off-element-facts",
                 )
             )
             continue
@@ -754,6 +765,7 @@ def drop_duplicate_ids(
                     claim_id=claim.id,
                     title=claim.title,
                     reason="repeats the ID of an earlier draft in this framework",
+                    cause="duplicate-id",
                 )
             )
             continue
@@ -881,6 +893,7 @@ def _verify_quotes(claims: Sequence[Claim], sources: Mapping[str, str]) -> _Quot
                     claim_id=claim.id,
                     title=claim.title,
                     reason=f"no ground verifies: {lost}",
+                    cause="unverified-grounds",
                 )
             )
             continue

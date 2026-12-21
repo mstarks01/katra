@@ -1200,7 +1200,10 @@ class TestAFanInDrop:
     def test_a_proposal_no_draft_kept_is_charged_to_the_fan_in(self, case, flows):
         reference = case.stride_claims()[0]
         mark = DroppedClaim.of(
-            claim_id="x", title="proposed at the place", reason="quote not in source"
+            claim_id="x",
+            title="proposed at the place",
+            reason="quote not in source",
+            cause="unverified-grounds",
         )
 
         charged = charge(
@@ -1275,7 +1278,12 @@ class TestAFanInDrop:
     def test_a_long_title_finds_its_mark_through_the_marks_own_cut(self, case, flows):
         reference = case.stride_claims()[0]
         title = "t" * (DROPPED_TITLE_MAX_CHARS + 40)
-        mark = DroppedClaim.of(claim_id="x", title=title, reason="unknown reference")
+        mark = DroppedClaim.of(
+            claim_id="x",
+            title=title,
+            reason="unknown reference",
+            cause="outside-catalog",
+        )
 
         charged = charge(
             case,

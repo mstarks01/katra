@@ -161,7 +161,8 @@ def change_line(change: FindingChange) -> str:
 
 
 #: The words of a failed job that stores no failure, on each page that shows
-#: it: the stream of the job and its status payload.
+#: it: the stream of the job and its status payload. A job stores no failure
+#: only where its cause is not known, and the server log then holds it.
 FAILED_WORDS = (
     "The analysis failed. Open an earlier paused run to retry, or start a new analysis."
 )
@@ -296,6 +297,19 @@ FAILURE_WORDS: Mapping[JobFailureKind, str] = MappingProxyType(
             " analysis again."
             " If each run fails in the same way, ask the administrator to"
             " choose another model for this tier on the Settings page."
+        ),
+        "service_restarted": (
+            "{brand} restarted during the analysis, and the analysis stopped."
+            " Submit the analysis again."
+        ),
+        "never_started": (
+            "The analysis never started, because {brand} cannot run it. Submit"
+            " the analysis again. If it fails in the same way, ask the"
+            " administrator to read the server log, which names the cause."
+        ),
+        "account_disabled": (
+            "The analysis never started, because an administrator of {brand}"
+            " disabled your account. Ask the administrator to enable it."
         ),
     }
 )

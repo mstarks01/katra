@@ -17,7 +17,7 @@ from katra.claims import UnknownKey
 from katra.fact_answers import FactAnswer, SkipKey
 from katra.job_controls import ControlFacts, ControlResolution, CopiedControl
 from katra.jobs import (
-    RESTART_ERRORS,
+    RESTART_FAILURES,
     Admission,
     Checkpoint,
     Claimed,
@@ -27,6 +27,7 @@ from katra.jobs import (
     JobRecord,
     JobStatus,
     Resumption,
+    StoreFailureKind,
     Surface,
     UsageRow,
     Yielded,
@@ -42,6 +43,7 @@ from katra.jobs import (
     parent_of,
     reading_usage,
     report_digest,
+    store_failed,
 )
 from katra.report import Report
 from katra.sources import Source
@@ -571,14 +573,14 @@ class InMemoryJobStore:
         return 0
 
     async def fail_running(self, surface: Surface) -> list[str]:
-        """Fail each running job with :data:`~katra.jobs.RESTART_FAILURE_MESSAGE`.
+        """Fail each running job as ``service_restarted``.
 
         The restart scan (#1529, ADR 0154). A running job at startup has no
         run left to finish it. Each failed job keeps its full charge and gets
         a status event, as :meth:`JobRecord.transition` settles it. A queued
         job waits for its start, and a terminal job, which includes one in
         ``awaiting-answers``, stays as it is. A queued job that names no app
-        fails with :data:`~katra.jobs.NEVER_STARTED_MESSAGE`. Returns the IDs of the
+        fails as ``never_started``. Returns the IDs of the
         failed jobs.
         """
         failed = []
@@ -590,9 +592,7 @@ class InMemoryJobStore:
             )
             if not fails:
                 continue
-            error = RESTART_ERRORS[record.status]
-            record.transition("failed")
-            record.error = error
+            store_failed(record, RESTART_FAILURES[record.status])
             failed.append(record.id)
         return failed
 
@@ -627,10 +627,9 @@ class InMemoryJobStore:
         if record is not None and record.status == "queued":
             record.started_at = None
 
-    async def fail_queued(self, job_id: str, error: str) -> bool:
+    async def fail_queued(self, job_id: str, kind: StoreFailureKind) -> bool:
         record = self._records.get(job_id)
         if record is None or record.status != "queued":
             return False
-        record.transition("failed")
-        record.error = error
+        store_failed(record, kind)
         return True

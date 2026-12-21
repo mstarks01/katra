@@ -182,14 +182,15 @@ flowchart LR
 - `failed` — the run stopped on an error. The `error` holds a generic
   message. Where a model call failed, the answer of a model node ended the
   run, the job deadline stopped the run, a critic did not reconcile after
-  its one re-ask, or a framework drafted more than its critic reviews,
+  its one re-ask, a framework drafted more than its critic reviews, or the
+  service failed the job without a run of it,
   `failure` holds the kind and no text of the provider or the model. The `kind` is one of `network`, `timeout`, `invalid_request`,
   `model_not_served`, `authentication`, `quota_exhausted`, `throttled`, `unavailable`, `unknown`,
   `truncated`, `content_filter`, `empty_answer`, `invalid_answer`,
   `unmatched_rows`, `deadline`, `critic_unreconciled`, `critic_batch_limit`,
   `join_roster_limit`, `join_flow_limit`, `join_input_limit`,
-  `merge_answer_invalid`, `section_answers_invalid` and
-  `join_answer_invalid`. For a failed model call or answer, the `place`
+  `merge_answer_invalid`, `section_answers_invalid`, `join_answer_invalid`,
+  `service_restarted`, `never_started` and `account_disabled`. For a failed model call or answer, the `place`
   names the `binding`, the `vendor`, the `model`, the endpoint `host`,
   the saved `location` where the vendor row has a location or a region, and,
   where the call has one, the graph `node`. A failed answer always names its
@@ -211,12 +212,13 @@ flowchart LR
   `extract`: the rows of its diagram batches do not answer each part once,
   or give no model of the diagrams.
   A job that
-  is `running` when the service stops also fails, at the next startup, with
-  the message "the service restarted during the analysis; submit the job
-  again". The service never runs it again on its own, because that is a
+  is `running` when the service stops also fails, at the next startup, as
+  `service_restarted`, with the message "the service restarted during the
+  analysis; submit the job again". The service never runs it again on its own, because that is a
   second paid run that nobody submitted. The job keeps its full token charge.
-  A `queued` job that the service cannot run, or whose account an
-  administrator disabled, fails with a message that it never started, and it
+  A `queued` job that the service cannot run fails as `never_started`, and
+  one whose account an administrator disabled fails as `account_disabled`.
+  Each fails with a message that it never started, has no `place`, and
   settles to zero tokens.
 - `stopped` — a person stopped the run in the first-run app. The job holds
   no report and no error, and it keeps its token reservation. `/v1` has no
@@ -1136,10 +1138,10 @@ pair, so a new row runs every contract test. A new job store implements the
 | `queued` | The ID and the owner ID of each `queued` job, oldest first. The web app reads it to fail the queued jobs of a disabled account. |
 | `claim` | Gives a free place in the install limit to the oldest waiting `queued` job of both apps when the claiming app submitted it, and returns its ID and owner ID, or nothing. Where the oldest waiting job is of the other app, the claim gives `Yielded` with its ID, starts nothing and leaves the place free, and the other app starts that job at its next claim. The claim takes `pass_over`: where the oldest waiting job is that job, the claim starts the oldest job of the claiming app instead. Each app leaves the free places to a job of the other app for up to 15 seconds and one claim interval of 5 seconds, then passes over that job for 15 seconds, then leaves the places to it again (`ClaimYield`, in process memory). While the other app does not run, the wait and the pass-over repeat, so with short jobs a place can be empty for about half of the time. The cost continues until the job of the stopped app starts, fails or leaves the queue: start that app, or disable the account of the job. A claim that does not leave the place to the job, outside a pass-over, ends the wait, so the job gets a full wait when it waits again. The places are for the whole install, and each app claims only the jobs that it submitted. It locks the `install` row, then the admission lock, and it skips each job of a disabled account. Each app starts the claimed job through `JobAnswers.claim`. |
 | `give_back` | Takes back the place of one job that is still `queued`, under the admission lock. `JobAnswers.claim` calls it when the start of the claimed job raises, so the next claim gives the place again. Where the give-back fails too, the job keeps its place until a restart, and the log names the job. |
-| `fail_queued` | Fails one `queued` job with a given message and returns whether it failed. It fails a job of any schema version, and it leaves an unreadable job as stored and logs it. A job that another writer moves after the read stays as that writer stored it, and the call returns false. |
+| `fail_queued` | Fails one `queued` job with a given failure kind, `never_started` or `account_disabled`, and its message, and returns whether it failed. It fails a job of any schema version, and it leaves an unreadable job as stored and logs it. A job that another writer moves after the read stays as that writer stored it, and the call returns false. |
 | `expired` | The ID and the owner ID of each job that has ended, in a terminal status or unreadable, whose last update is before a given time. The retention sweep deletes each one through `delete`. |
 | `sweep_orphans` | Deletes each object written before a given time that no job row names, except an object of a queued or running job, and returns the number of objects it removed. The orphan sweep calls it. |
-| `fail_running` | Fails each `running` job of both apps with the restart message, and each `queued` job that names no app with the never-started message, and returns their IDs. Each other `queued` job stays queued, and a `queued` job of the app that starts gives up its place (ADR 0154). The scan assumes that one instance serves the store (ADR 0154), so it also fails the running jobs of the other app. It settles each job through `JobRecord.transition`, so the job keeps its full charge and gets a status event. It leaves an unreadable job as stored and logs it. A job that another writer moves after the read stays as that writer stored it, and the call does not return its ID. |
+| `fail_running` | Fails each `running` job of both apps as `service_restarted`, and each `queued` job that names no app as `never_started`, each with its message, and returns their IDs. Each other `queued` job stays queued, and a `queued` job of the app that starts gives up its place (ADR 0154). The scan assumes that one instance serves the store (ADR 0154), so it also fails the running jobs of the other app. It settles each job through `JobRecord.transition`, so the job keeps its full charge and gets a status event. It leaves an unreadable job as stored and logs it. A job that another writer moves after the read stays as that writer stored it, and the call does not return its ID. |
 
 Each read returns a record's `schema_version` as the record stored it, and no
 method changes it. The routes read it to [refuse a job from an older schema

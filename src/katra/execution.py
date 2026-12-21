@@ -510,8 +510,8 @@ class GraphRun:
 
         A lane in target batches emits the proposals that the join kept
         (:func:`~katra.target_batches.joined_proposals`). Each proposal the
-        join dropped is a ``dropped_claims`` mark of the report's block, whose
-        ID :func:`~katra.target_batches.is_target_stray` reads.
+        join dropped is a ``dropped_claims`` mark of the report's block, with
+        the ``cause`` ``other-target-batch``.
         """
         return {
             lane.lane: self.final_state[lane.drafts_key]

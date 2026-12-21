@@ -1131,6 +1131,7 @@ def resolve_proposals(
                         "cites only evidence this job's catalog does not"
                         f" contain ({cited})"
                     ),
+                    cause="outside-catalog",
                 )
             )
             continue
@@ -1231,6 +1232,7 @@ def invalid_proposal_marks(
                 claim_id=claim_id or f"{package.name}:{lane}:proposal-{entry.index}",
                 title=str(entry.scalars.get("title") or ""),
                 reason=f"fails the proposal schema at {entry.error}",
+                cause="proposal-schema",
             )
         )
     return AnalysisMarks(dropped_claims=dropped)

@@ -18,16 +18,15 @@ targets.
 
 from __future__ import annotations
 
-import re
 from collections.abc import Sequence
 from typing import Any
 
 from google.genai import types
 
 from katra.candidates import CandidateSet
-from katra.claims import FRAMEWORK_NAMES, DroppedClaim
+from katra.claims import DroppedClaim
 from katra.critic_round import BatchRequest
-from katra.frameworks import PACKAGES, FrameworkPackage, target_batches
+from katra.frameworks import FrameworkPackage, target_batches
 from katra.references import canonical
 from katra.sources import render_fenced
 from katra.system_model import SystemModel
@@ -45,17 +44,6 @@ TARGETS_PART = (
 #: The claim ID of a proposal that code drops for naming the targets of
 #: another batch, by framework, lane, batch number and place in the answer.
 _STRAY_ID = "{framework}:{lane}:target-batch-{number}-proposal-{place}"
-#: The ID of such a proposal, with the framework and the lane of each package
-#: of the registry.
-_STRAY_PATTERN = re.compile(
-    "(?:"
-    + "|".join(
-        f"{re.escape(name)}:{re.escape(lane)}"
-        for name in FRAMEWORK_NAMES
-        for lane in PACKAGES[name].lanes
-    )
-    + r"):target-batch-\d+-proposal-\d+"
-)
 
 
 def candidates_text(candidate_set: CandidateSet) -> str:
@@ -183,17 +171,12 @@ def joined_proposals(
                             f" {len(batches)}, which filed it, and names a target"
                             " of another batch of the lane"
                         ),
+                        cause="other-target-batch",
                     )
                 )
             else:
                 kept.append(entry)
     return kept, dropped
-
-
-def is_target_stray(claim_id: str) -> bool:
-    """Whether ``claim_id`` names a proposal that :func:`joined_proposals`
-    dropped for naming the targets of another batch."""
-    return _STRAY_PATTERN.fullmatch(claim_id) is not None
 
 
 def _names_another_batch(

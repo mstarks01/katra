@@ -37,6 +37,7 @@ from collections.abc import (
     Awaitable,
     Callable,
     Iterable,
+    Mapping,
     Sequence,
 )
 from contextlib import nullcontext
@@ -44,6 +45,7 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from functools import partial
 from time import monotonic
+from types import MappingProxyType
 from typing import (
     TYPE_CHECKING,
     Annotated,
@@ -339,12 +341,18 @@ NEVER_STARTED_MESSAGE = (
     "the job never started, because this service cannot run it; submit the job again"
 )
 
-#: The error that the restart scan stores on a job of each status that it
+#: A kind of failure that the store writes on a job that no run fails:
+#: ``service_restarted``, a running job when the service stopped,
+#: ``never_started``, a queued job that the service cannot run, and
+#: ``account_disabled``, a queued job of a disabled account.
+StoreFailureKind = Literal["service_restarted", "never_started", "account_disabled"]
+
+#: The failure that the restart scan stores on a job of each status that it
 #: fails (ADR 0154): a running job lost its run, and a queued job that names
 #: no app waits in no queue, so no claim starts it.
-RESTART_ERRORS: dict[JobStatus, str] = {
-    "running": RESTART_FAILURE_MESSAGE,
-    "queued": NEVER_STARTED_MESSAGE,
+RESTART_FAILURES: dict[JobStatus, StoreFailureKind] = {
+    "running": "service_restarted",
+    "queued": "never_started",
 }
 
 #: A kind of failure that names no place of a model call: ``deadline``, a run
@@ -356,8 +364,10 @@ RESTART_ERRORS: dict[JobStatus, str] = {
 #: than one join reads (:class:`~katra.merge.JoinRosterLimit` and its two
 #: siblings), and each :data:`~katra.merge.MergeFailureKind`, answers of the
 #: calls of ``extract`` that give no model
-#: (:class:`~katra.merge.MergeAnswerFailed`).
+#: (:class:`~katra.merge.MergeAnswerFailed`), and each
+#: :data:`StoreFailureKind`.
 RunFailureKind = Literal[
+    StoreFailureKind,
     "deadline",
     "critic_unreconciled",
     "critic_batch_limit",
@@ -467,8 +477,25 @@ def _failure_of_link(link: BaseException) -> JobFailure | None:
 
 
 #: The error of a queued job whose account an administrator disabled
-#: (ADR 0143): the error names the disable. A job holds no error code.
+#: (ADR 0143): the error names the disable.
 ACCOUNT_DISABLED_MESSAGE = "the job never started, because its account is disabled"
+
+#: The error that the store writes beside each :data:`StoreFailureKind`.
+STORE_FAILURE_ERRORS: Mapping[StoreFailureKind, str] = MappingProxyType(
+    {
+        "service_restarted": RESTART_FAILURE_MESSAGE,
+        "never_started": NEVER_STARTED_MESSAGE,
+        "account_disabled": ACCOUNT_DISABLED_MESSAGE,
+    }
+)
+
+
+def store_failed(record: JobRecord, kind: StoreFailureKind) -> None:
+    """Fail ``record`` with the failure ``kind`` and its error: the one
+    writer of a failure that no run gives."""
+    record.transition("failed")
+    record.error = STORE_FAILURE_ERRORS[kind]
+    record.failure = JobFailure(kind=kind)
 
 
 class StatusMoved(Exception):
@@ -1393,9 +1420,9 @@ class JobStore(Protocol):
         """The ID and the owner of each queued job, oldest first."""
         ...
 
-    async def fail_queued(self, job_id: str, error: str) -> bool:
-        """Fail the queued job ``job_id`` with ``error``, and give whether it
-        failed. A job of any schema version fails, and a job that is no
+    async def fail_queued(self, job_id: str, kind: StoreFailureKind) -> bool:
+        """Fail the queued job ``job_id`` with the failure ``kind``
+        (:func:`store_failed`), and give whether it failed. A job of any schema version fails, and a job that is no
         longer queued stays as it is (ADR 0154)."""
         ...
 
