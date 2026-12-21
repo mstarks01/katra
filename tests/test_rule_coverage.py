@@ -26,19 +26,17 @@ is why it gates on every PR rather than waiting for a sweep.
 from __future__ import annotations
 
 import json
-from pathlib import Path
 
 import pytest
 
 from evals.harness.bundle import stored_model
+from evals.harness.paths import CORPUS_DIR
 from katra.assertions import AssertionCatalog
 from katra.candidates import generate_candidates
 from katra.frameworks import PACKAGES
 from katra.knowledge import MAX_CASES, MAX_NOTES, select_per_lane
 from katra.system_model import SystemModel
 from katra.validation import parse_and_validate
-
-CORPUS_DIR = Path(__file__).resolve().parents[1] / "evals" / "corpus"
 
 #: Why a rule that reads only the assertion catalog fires on no corpus case: a
 #: blessed case is a model and carries no catalog, so this sweep offers every
@@ -272,7 +270,7 @@ class TestEveryCrossingKeyedRuleNamesItsInference:
 
     def leads(self):
         """Every candidate any package raises over every blessed model."""
-        for path in sorted((CORPUS).glob("*/model.json")):
+        for path in sorted(CORPUS_DIR.glob("*/model.json")):
             model = stored_model(path)
             for name, package in PACKAGES.items():
                 for rule in package.rules:
@@ -314,6 +312,3 @@ class TestEveryCrossingKeyedRuleNamesItsInference:
         }
 
         assert packages == set(PACKAGES)
-
-
-CORPUS = Path(__file__).resolve().parents[1] / "evals" / "corpus"

@@ -9,7 +9,6 @@ vote-status lookup, the severity arithmetic — the halves that must never drift
 from __future__ import annotations
 
 from dataclasses import replace
-from pathlib import Path
 from types import MappingProxyType
 
 import pytest
@@ -20,6 +19,7 @@ from evals.harness.content import structural
 from evals.harness.fingerprint import components_for, version_for
 from evals.harness.identity import SubsetVerbIdentity
 from evals.harness.ledger import Ledger
+from evals.harness.paths import CORPUS_DIR
 from evals.harness.reference import flows_by_case, load_case
 from evals.harness.scorer import (
     candidate_claim,
@@ -39,7 +39,6 @@ from tests.eval_factories import (
     threat_for,
 )
 
-CORPUS_DIR = Path(__file__).resolve().parents[1] / "evals" / "corpus"
 NEAR_CASE = CORPUS_DIR / "01-payments-checkout"
 
 

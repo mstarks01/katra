@@ -14,13 +14,12 @@ added ones.
 from __future__ import annotations
 
 import argparse
-from pathlib import Path
 
 from evals.harness import preflight, run
+from evals.harness.paths import CORPUS_DIR
 from evals.harness.reference import load_case
 from evals.harness.sitting import mark_targets
 
-CORPUS = Path(__file__).resolve().parents[1] / "evals" / "corpus"
 CASE = "05-cookbook-queue-webapp"
 
 
@@ -80,18 +79,18 @@ class TestTheIdentitiesComeFromTheSharedReader:
     """One rule, one reader: the keys are the sitting's, not a second spelling."""
 
     def test_keys_of_agrees_with_mark_targets(self):
-        targets = mark_targets(load_case(CORPUS / CASE))
+        targets = mark_targets(load_case(CORPUS_DIR / CASE))
 
-        keys = preflight.keys_of(CORPUS / CASE)
+        keys = preflight.keys_of(CORPUS_DIR / CASE)
 
         assert set(keys) == {target.fingerprint for target in targets}
 
     def test_it_reads_every_framework_the_case_declares(self):
-        targets = mark_targets(load_case(CORPUS / CASE))
+        targets = mark_targets(load_case(CORPUS_DIR / CASE))
         declared = {target.framework for target in targets}
 
         assert len(declared) > 1, "this case is meant to carry more than one package"
-        assert len(preflight.keys_of(CORPUS / CASE)) == len(targets)
+        assert len(preflight.keys_of(CORPUS_DIR / CASE)) == len(targets)
 
 
 def test_the_command_is_reachable():

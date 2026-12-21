@@ -12,7 +12,6 @@ from __future__ import annotations
 import asyncio
 import json
 from dataclasses import fields, replace
-from pathlib import Path
 
 import pytest
 from google.adk.models.base_llm import BaseLlm
@@ -20,24 +19,10 @@ from pydantic import Field
 
 from evals.harness import modes
 from evals.harness.alignment import Alignment, Pair
+from evals.harness.paths import CORPUS_DIR, REPO_ROOT
 from evals.harness.reference import load_case, load_corpus
 from evals.harness.structural import report_issues
-from katra.analysis import held_state
-from katra.compact import FULL_FORMAT, parse_extraction
-from katra.deployment import Deployment
-from katra.diagrams import read_diagram
-from katra.system_model import (
-    CONTROL_FIELDS,
-    ElementControl,
-    control_from_text,
-    emitted_model,
-    read_control,
-)
-from tests.factories import write_text
-
-CORPUS = Path(__file__).resolve().parents[1] / "evals" / "corpus"
-from evals.harness.paths import REPO_ROOT
-from katra.analysis import states_a_protocol
+from katra.analysis import held_state, states_a_protocol
 from katra.assertions import ABSENT, projection_fields
 from katra.basis import IN_SCOPE
 from katra.certification import fingerprints_of
@@ -47,6 +32,9 @@ from katra.claims import (
     Severity,
     SharedElementName,
 )
+from katra.compact import FULL_FORMAT, parse_extraction
+from katra.deployment import Deployment
+from katra.diagrams import read_diagram
 from katra.evidence import evidence_catalog
 from katra.frameworks import package_for
 from katra.frameworks.stride.record import (
@@ -68,15 +56,20 @@ from katra.grounding import verify_quote
 from katra.report import Report
 from katra.sampling import load_sampling
 from katra.system_model import (
+    CONTROL_FIELDS,
     FLOW_DELIMITER,
     UNKNOWN,
     ZONE_ATTRIBUTE,
+    ElementControl,
     ModelIndex,
     SystemModel,
     cited_model,
+    control_from_text,
+    emitted_model,
     flow_label,
     make_flow_id,
     normalize_element_ids,
+    read_control,
 )
 from katra.validation import validate
 from tests.eval_factories import ruled_position
@@ -87,6 +80,7 @@ from tests.factories import (
     ScriptedLlm,
     emitted,
     valid_model,
+    write_text,
 )
 
 CASE_DIR = REPO_ROOT / "evals" / "corpus" / "01-payments-checkout"
@@ -615,7 +609,7 @@ class TestAProjectionIsComparedTheWayItsFieldSays:
 
     def test_the_opposite_exposure_does_not_agree(self):
         """The audit's probe: the internet-facing storefront asserted internal."""
-        golden = load_case(CORPUS / self.CASE)
+        golden = load_case(CORPUS_DIR / self.CASE)
         subject = "process:storefront-api"
         assert next(e.exposure for e in golden.model.processes if e.id == subject) == (
             "internet-facing"
@@ -641,7 +635,7 @@ class TestAProjectionIsComparedTheWayItsFieldSays:
         assert counts["agrees_unstated"] == 0
 
     def test_the_stated_exposure_agrees(self):
-        golden = load_case(CORPUS / self.CASE)
+        golden = load_case(CORPUS_DIR / self.CASE)
         subject = "process:storefront-api"
         catalog = self.resolved(
             golden,
@@ -661,7 +655,7 @@ class TestAProjectionIsComparedTheWayItsFieldSays:
 
     def test_an_explicit_absence_is_its_own_denominator(self):
         """Case 01's gRPC hop is unauthenticated, and the sources say so."""
-        golden = load_case(CORPUS / self.CASE)
+        golden = load_case(CORPUS_DIR / self.CASE)
         flow = "flow:process:storefront-api>process:order-service>submit-order"
         reachable = modes.reachable_controls(golden.model)
 
@@ -672,7 +666,7 @@ class TestAProjectionIsComparedTheWayItsFieldSays:
         assert counts["agrees_absent"] == 0
 
     def test_asserting_the_absence_agrees_in_the_absent_stratum(self):
-        golden = load_case(CORPUS / self.CASE)
+        golden = load_case(CORPUS_DIR / self.CASE)
         flow = "flow:process:storefront-api>process:order-service>submit-order"
         catalog = self.resolved(
             golden,
@@ -705,7 +699,7 @@ class TestAProjectionIsComparedTheWayItsFieldSays:
         """
         absent = sum(
             1
-            for golden in load_corpus(CORPUS)
+            for golden in load_corpus(CORPUS_DIR)
             for stratum in modes.reachable_controls(golden.model).values()
             if stratum == "absent"
         )
@@ -1133,7 +1127,7 @@ class TestTheHarnessSeedsFrameworkOptions:
 
     def test_a_declared_option_reaches_the_seeded_state(self):
         """Read off the case, in the shape ``prepare_analysis`` validates."""
-        case = load_case(CORPUS / "01-payments-checkout")
+        case = load_case(CORPUS_DIR / "01-payments-checkout")
 
         options = modes.case_framework_options(case)
 
@@ -1147,7 +1141,7 @@ class TestTheHarnessSeedsFrameworkOptions:
         package with a *required* option arriving beside one with none — so a
         fixture built from either alone would have passed.
         """
-        for path in sorted(p for p in CORPUS.iterdir() if p.is_dir()):
+        for path in sorted(p for p in CORPUS_DIR.iterdir() if p.is_dir()):
             case = load_case(path)
             options = modes.case_framework_options(case)
             assert set(options) == set(modes.case_frameworks(case)), path.name
@@ -1158,7 +1152,7 @@ class TestTheHarnessSeedsFrameworkOptions:
         It fails for any package that declares a required option its corpus
         cases do not carry.
         """
-        for path in sorted(p for p in CORPUS.iterdir() if p.is_dir()):
+        for path in sorted(p for p in CORPUS_DIR.iterdir() if p.is_dir()):
             case = load_case(path)
             options = modes.case_framework_options(case)
             for name in modes.case_frameworks(case):
@@ -1177,19 +1171,19 @@ class TestNarrowingASweepToOneFramework:
 
     def test_no_narrowing_runs_every_declared_framework(self):
         """The default is every framework the case declares."""
-        case = load_case(CORPUS / "01-payments-checkout")
+        case = load_case(CORPUS_DIR / "01-payments-checkout")
 
         assert modes.select_frameworks(case, only=()) == modes.case_frameworks(case)
 
     def test_narrowing_keeps_only_what_was_asked_for(self):
-        case = load_case(CORPUS / "01-payments-checkout")
+        case = load_case(CORPUS_DIR / "01-payments-checkout")
 
         assert modes.select_frameworks(case, ("stride",)) == ("stride",)
         assert modes.select_frameworks(case, ("asvs",)) == ("asvs",)
 
     def test_narrowing_preserves_the_packages_declared_order(self):
         """Order is the report's block order, so a selection must not reorder it."""
-        case = load_case(CORPUS / "01-payments-checkout")
+        case = load_case(CORPUS_DIR / "01-payments-checkout")
         declared = modes.case_frameworks(case)
 
         assert modes.select_frameworks(case, tuple(reversed(declared))) == declared
@@ -1201,7 +1195,7 @@ class TestNarrowingASweepToOneFramework:
         on it. That is different from a case that ran and scored zero, and the
         sweep prints the skipped list rather than dropping it.
         """
-        case = load_case(CORPUS / "03-batch-data-pipeline")
+        case = load_case(CORPUS_DIR / "03-batch-data-pipeline")
 
         assert modes.select_frameworks(case, ("asvs",)) == ()
 
@@ -1212,7 +1206,7 @@ class TestNarrowingASweepToOneFramework:
         because narrowing decides what a sweep builds rather than what a case
         is graded for.
         """
-        case = load_case(CORPUS / "01-payments-checkout")
+        case = load_case(CORPUS_DIR / "01-payments-checkout")
 
         assert set(modes.case_framework_options(case)) == set(
             modes.case_frameworks(case)
@@ -1349,7 +1343,7 @@ class TestTheNameFreeReadingOfCrossings:
         is that the key drops the descriptive third segment a live extraction
         gets wrong, and a hand-built flow ID would not prove the corpus's do.
         """
-        case = load_case(CORPUS / "01-payments-checkout")
+        case = load_case(CORPUS_DIR / "01-payments-checkout")
         keys = modes.crossing_keys(case.model)
 
         assert keys
@@ -1436,13 +1430,13 @@ class TestTheInitiatorReadingOfAnExtraction:
         """A blessed model carrying only what the reading walks: its flows."""
         from katra.system_model import SystemModel
 
-        case = load_case(CORPUS / "07-cicd-store-deploy")
+        case = load_case(CORPUS_DIR / "07-cicd-store-deploy")
         return SystemModel.model_validate(
             json.loads(emitted(case.model)) | {"data_flows": flows}
         )
 
     def test_an_element_that_only_ever_sends_is_an_initiator(self):
-        real = load_case(CORPUS / "07-cicd-store-deploy").model
+        real = load_case(CORPUS_DIR / "07-cicd-store-deploy").model
 
         assert modes.pure_initiators(real) == frozenset(
             {"entity:developer", "process:store-server"}
@@ -1450,7 +1444,7 @@ class TestTheInitiatorReadingOfAnExtraction:
 
     def test_an_element_that_also_receives_is_not(self):
         """`process:build-runner` sends four flows and receives one."""
-        real = load_case(CORPUS / "07-cicd-store-deploy").model
+        real = load_case(CORPUS_DIR / "07-cicd-store-deploy").model
 
         assert "process:build-runner" not in modes.pure_initiators(real)
 
@@ -1493,7 +1487,7 @@ class TestTheInitiatorReadingOfAnExtraction:
 
     def test_every_corpus_case_has_an_initiator_to_measure(self):
         """Guards the guard: a metric with no denominator anywhere measures nothing."""
-        for path in sorted(p for p in CORPUS.iterdir() if p.is_dir()):
+        for path in sorted(p for p in CORPUS_DIR.iterdir() if p.is_dir()):
             model = load_case(path).model
             assert modes.pure_initiators(model), path.name
 
@@ -1544,9 +1538,9 @@ class TestASweepSurvivesARefusedModel:
         this branch for real needs a provider and a model that fails validation
         — which is what cost the sweep that found it.
         """
-        source = (
-            Path(__file__).resolve().parents[1] / "evals" / "harness" / "run.py"
-        ).read_text(encoding="utf-8")
+        source = (REPO_ROOT / "evals" / "harness" / "run.py").read_text(
+            encoding="utf-8"
+        )
         # One reader classifies a failed case however it failed, so the order
         # lives in that reader's body rather than in two except clauses.
         body = source.split("def record_failure(", 1)[1]
@@ -1778,7 +1772,7 @@ class TestAnExtraElementIsACandidateOrUnreviewedAndNeverARename:
 
     def test_an_aligned_extra_is_equivalent_and_no_candidate(self):
         """An extra the alignment paired is a blessed element under another name."""
-        case = load_case(CORPUS / "03-batch-data-pipeline")
+        case = load_case(CORPUS_DIR / "03-batch-data-pipeline")
         raw = case.model.model_dump()
         for process in raw["processes"]:
             if process["id"] == "process:ingest-scheduler":
@@ -1999,9 +1993,7 @@ class TestASupportedNameIsNamedDifferentlyRatherThanMissed:
         its own way would emit."""
         from evals.harness.reference import load_case
 
-        case = load_case(
-            Path(__file__).resolve().parents[1] / "evals" / "corpus" / self.CASE
-        )
+        case = load_case(CORPUS_DIR / self.CASE)
         raw = case.model.model_dump()
         for collection in ("external_entities", "processes", "data_stores"):
             for element in raw.get(collection, []):
@@ -2021,9 +2013,7 @@ class TestASupportedNameIsNamedDifferentlyRatherThanMissed:
         """The same, over trust zones, which every zoned element names."""
         from evals.harness.reference import load_case
 
-        case = load_case(
-            Path(__file__).resolve().parents[1] / "evals" / "corpus" / self.ZONE_CASE
-        )
+        case = load_case(CORPUS_DIR / self.ZONE_CASE)
         raw = case.model.model_dump()
         for boundary in raw.get("trust_boundaries", []):
             if boundary["id"] in renames:
@@ -2117,7 +2107,7 @@ class TestASupportedNameIsNamedDifferentlyRatherThanMissed:
         """
         from evals.harness.reference import load_corpus
 
-        corpus = Path(__file__).resolve().parents[1] / "evals" / "corpus"
+        corpus = CORPUS_DIR
         case = next(
             (
                 candidate
@@ -2165,7 +2155,7 @@ class TestTheFalsificationFixtures:
         return modes.score_extraction(case, result)
 
     def case_01(self):
-        return load_case(CORPUS / "01-payments-checkout")
+        return load_case(CORPUS_DIR / "01-payments-checkout")
 
     def test_a_deleted_parallel_flow_costs_an_interaction(self):
         """Case 13's console reaches its API two ways; drop one.
@@ -2175,7 +2165,7 @@ class TestTheFalsificationFixtures:
         whole handshake, session and transport surface, not a naming
         difference, and ``interaction_recall`` is the reading that says so.
         """
-        case = load_case(CORPUS / "13-dispatch-control-plane")
+        case = load_case(CORPUS_DIR / "13-dispatch-control-plane")
         model = case.model.model_copy(deep=True)
         model.data_flows = [
             flow for flow in model.data_flows if "live-job-status" not in flow.id
@@ -2362,7 +2352,7 @@ class TestThePartitionFigureIsReadThreeWays:
         return TestTheFalsificationFixtures().score(case, model)
 
     def case_01(self):
-        return load_case(CORPUS / "01-payments-checkout")
+        return load_case(CORPUS_DIR / "01-payments-checkout")
 
     def test_one_zone_for_everything_loses_the_separations_alone(self):
         case = self.case_01()
@@ -2447,7 +2437,7 @@ class TestThePartitionFigureIsReadThreeWays:
 
     def test_an_aliased_element_is_still_asked(self):
         """The alignment reaches the partition too: case 09's ruled name."""
-        case = load_case(CORPUS / "09-cookbook-sokify-retail")
+        case = load_case(CORPUS_DIR / "09-cookbook-sokify-retail")
         model = case.model.model_copy(deep=True)
         next(
             e for e in model.processes if e.id == "process:catalogue-spreadsheet"
@@ -2495,7 +2485,7 @@ class TestWhatNoFigureHereReaches:
         return TestTheFalsificationFixtures().score(case, model)
 
     def case_01(self):
-        return load_case(CORPUS / "01-payments-checkout")
+        return load_case(CORPUS_DIR / "01-payments-checkout")
 
     def perfect(self, score):
         return (
@@ -2636,7 +2626,7 @@ class TestAStateAgreementIsJoinedToItsBasis:
 
     def test_the_blessed_model_charges_nothing(self):
         """A positive check: the reference agrees with itself and is based."""
-        for case in load_corpus(CORPUS):
+        for case in load_corpus(CORPUS_DIR):
             score = self._score(case, case.model)
 
             assert score.state_agrees_unbased == 0, case.id
@@ -2649,7 +2639,7 @@ class TestAStateAgreementIsJoinedToItsBasis:
 
     def test_a_field_with_no_basis_check_is_outside_the_join(self):
         """So the count cannot imply a coverage the diagnostic does not have."""
-        case = load_corpus(CORPUS)[0]
+        case = load_corpus(CORPUS_DIR)[0]
         nonsense, replaced = self._nonsense_model(case)
 
         score = self._score(case, nonsense)

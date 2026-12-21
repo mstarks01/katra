@@ -18,15 +18,15 @@ Free of provider calls, so it gates on every pull request.
 from __future__ import annotations
 
 import re
-from pathlib import Path
 
 import pytest
 
+from evals.harness.paths import REPO_ROOT
 from katra.actions import ACTION_VERBS
 from katra.frameworks import package_for
 from katra.frameworks.stride.record import LANES_OF_VERB, STRIDE_VERSION
 
-PROFILE = Path(__file__).resolve().parents[1] / "docs" / "STRIDE-Profile.md"
+PROFILE = REPO_ROOT / "docs" / "STRIDE-Profile.md"
 
 
 @pytest.fixture(scope="module")

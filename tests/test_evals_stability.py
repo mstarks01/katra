@@ -12,6 +12,7 @@ import pytest
 
 from evals.harness.artifact import ARTIFACT_VERSION, DECLARED_KEYS, load_artifact
 from evals.harness.modes import EvalRunError
+from evals.harness.paths import CORPUS_DIR
 from evals.harness.provenance import ProvenanceError
 from evals.harness.run import _print_stability
 from evals.harness.stability import (
@@ -345,9 +346,7 @@ def write_reports(
     from evals.harness.bundle import reports_dir
     from evals.harness.reference import load_case
 
-    model = load_case(
-        Path(__file__).resolve().parents[1] / "evals" / "corpus" / case
-    ).model
+    model = load_case(CORPUS_DIR / case).model
     directory = reports_dir(path)
     directory.mkdir(exist_ok=True)
     (directory / f"{case}.report.json").write_text(

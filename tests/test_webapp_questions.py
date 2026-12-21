@@ -21,6 +21,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from evals.harness.bundle import stored_model
+from evals.harness.paths import REPO_ROOT
 from katra import job_answers
 from katra.answer_bodies import BodyRefused, read_answers
 from katra.answer_sets import AnswerSet, SentAnswers
@@ -60,14 +61,7 @@ from tests.factories import (
     valid_model,
 )
 from tests.test_resume import parent_catalog
-from tests.test_webapp import (
-    LOOPBACK,
-    PROJECT_ROOT,
-    SAME_ORIGIN,
-    WEBAPP_LIMITS,
-    posted,
-    startup_for,
-)
+from tests.test_webapp import LOOPBACK, SAME_ORIGIN, WEBAPP_LIMITS, posted, startup_for
 from webapp.files_page import file_refusals
 from webapp.main import create_app
 from webapp.page_words import FORM_WORDS, island_tables
@@ -749,7 +743,7 @@ def _run_form_script(steps: str, search: str = "") -> dict:
     if node is None:
         pytest.skip("no node on PATH to run the form page's script")
     script = "\n".join(
-        (PROJECT_ROOT / "webapp" / "static" / name).read_text()
+        (REPO_ROOT / "webapp" / "static" / name).read_text()
         for name in (
             "dom.js",
             "answer_editor.js",
@@ -891,7 +885,7 @@ def test_the_index_hides_an_empty_box_and_counts_the_rows_of_each_other():
     if node is None:
         pytest.skip("no node on PATH to run the question list's script")
     script = "\n".join(
-        (PROJECT_ROOT / "webapp" / "static" / name).read_text()
+        (REPO_ROOT / "webapp" / "static" / name).read_text()
         for name in ("dom.js", "answer_editor.js", "question_list.js")
     )
     program = (
@@ -3645,7 +3639,7 @@ def test_a_report_whose_follow_up_started_asks_nothing_and_says_where_it_went(ti
 
 
 @pytest.mark.parametrize(
-    "case", sorted(path.name for path in (PROJECT_ROOT / "evals/corpus").iterdir())
+    "case", sorted(path.name for path in (REPO_ROOT / "evals/corpus").iterdir())
 )
 def test_the_page_opens_the_list_with_the_questions_the_service_counts(case):
     """The page hides a part until its parent's "yes", and the service counts
@@ -3653,7 +3647,7 @@ def test_the_page_opens_the_list_with_the_questions_the_service_counts(case):
     level 2 list is given to both (#1378)."""
     from katra.answer_state import question_set
 
-    path = PROJECT_ROOT / "evals/corpus" / case / "model.json"
+    path = REPO_ROOT / "evals/corpus" / case / "model.json"
     model = stored_model(path)
     asked = question_set(
         model,

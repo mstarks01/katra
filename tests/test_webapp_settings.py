@@ -14,6 +14,7 @@ from typing import get_args
 import pytest
 from fastapi.testclient import TestClient
 
+from evals.harness.paths import REPO_ROOT
 from katra import sandbox
 from katra.brand import LOGO_ROW
 from katra.certification import CertifyResult
@@ -46,11 +47,7 @@ from katra.secret_key import SecretKey
 from katra.settings_variables import secret_vars
 from katra.store_backends import store_variables
 from katra.vendors import VENDOR_NAMES, VENDORS, VERTEX_LOCATIONS
-from tests.factories import (
-    PROJECT_ROOT,
-    memory_store,
-    secret_env,
-)
+from tests.factories import memory_store, secret_env
 from tests.test_model_gate import build_refuses
 from tests.test_settings_env import (
     TEST_KEYS,
@@ -794,7 +791,7 @@ class TestModelSuggestions:
 def overrides_file(tmp_path, overrides: str):
     """A copy of the shipped model tier file with ``overrides`` after it."""
     tiers = tmp_path / "model_tiers.toml"
-    shipped = PROJECT_ROOT / "config" / "model_tiers.toml"
+    shipped = REPO_ROOT / "config" / "model_tiers.toml"
     tiers.write_text(shipped.read_text(encoding="utf-8") + overrides, encoding="utf-8")
     return tiers
 

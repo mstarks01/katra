@@ -10,7 +10,6 @@ cause through the real scorer and the real identity rule over case 01.
 from __future__ import annotations
 
 from dataclasses import replace
-from pathlib import Path
 from types import MappingProxyType
 
 import pytest
@@ -26,6 +25,7 @@ from evals.harness.identity import (
 )
 from evals.harness.ledger import Ledger, cast
 from evals.harness.losses import CAUSES
+from evals.harness.paths import CORPUS_DIR
 from evals.harness.reference import Reading, load_case
 from evals.harness.scorer import score_case
 from evals.harness.triggers import case_trigger_recall, rebuilt_lane_inputs
@@ -42,9 +42,7 @@ from tests.eval_factories import critiqued, draft_threat, ruled_position, unreco
 from tests.test_evals_applicability import Block
 from tests.test_evals_critic_yield import _report_with
 
-CASE_DIR = (
-    Path(__file__).resolve().parents[1] / "evals" / "corpus" / "01-payments-checkout"
-)
+CASE_DIR = CORPUS_DIR / "01-payments-checkout"
 
 
 @pytest.fixture(scope="module")

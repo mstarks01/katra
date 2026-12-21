@@ -26,7 +26,7 @@ from pydantic import ValidationError
 
 from evals.critic_review.loading import corpus_model
 from evals.harness.bundle import stored_model
-from evals.harness.paths import CORPUS_DIR
+from evals.harness.paths import CORPUS_DIR, REPO_ROOT
 from katra.analysis import TEXT_ATTRIBUTES, WHOLE_WORD, held_text, matches_term
 from katra.capabilities import CAPABILITIES
 from katra.claims import (
@@ -81,7 +81,6 @@ from katra.skills import lane_skill_doc
 from katra.sources import SourceLimits
 from katra.system_model import CapabilityStatement, Process
 from tests.factories import (
-    PROJECT_ROOT,
     StubPipelineRunner,
     asvs_claim_id,
     asvs_draft,
@@ -91,7 +90,7 @@ from tests.factories import (
 
 ASVS = PACKAGES["asvs"]
 STRIDE = PACKAGES["stride"]
-ASVS_ROOT = PROJECT_ROOT / "frameworks" / "asvs"
+ASVS_ROOT = REPO_ROOT / "frameworks" / "asvs"
 
 package_loader = MarkdownLoader(ASVS_ROOT)
 
@@ -657,7 +656,7 @@ def test_the_extract_prompt_still_teaches_the_shape_this_test_pins():
     precondition — rather than the precondition silently answering a question
     the prompt no longer asks.
     """
-    prompt = (PROJECT_ROOT / "prompts" / "extract.md").read_text("utf-8")
+    prompt = (REPO_ROOT / "prompts" / "extract.md").read_text("utf-8")
 
     assert 'protocol: "https"' in prompt
     assert 'interface_kind: "non-web"' in prompt

@@ -42,6 +42,7 @@ from dataclasses import dataclass, field
 import pytest
 from pydantic import ValidationError
 
+from evals.harness.paths import REPO_ROOT
 from evals.harness.structural import report_issues
 from katra import FrameworkName
 from katra.assertions import AssertionCatalog, assertion_id
@@ -62,7 +63,7 @@ from katra.frameworks.asvs.record import AsvsAnalysis, RequirementRuling
 from katra.frameworks.stride.record import Threat
 from katra.open_facts import fact_routes
 from katra.report import Report
-from tests.factories import PROJECT_ROOT, sample_analysis, sample_report
+from tests.factories import sample_analysis, sample_report
 from tests.test_contradicted_answers import CREDENTIAL, SUBJECTS
 from tests.test_cross_predicate_conflicts import MFA, NO_AUTHENTICATION
 
@@ -104,7 +105,7 @@ def _asvs_block() -> FrameworkAnalysis:
     return AsvsAnalysis(
         framework="asvs",
         framework_version=ASVS.version,
-        disclaimer=(PROJECT_ROOT / "frameworks" / "asvs" / "disclaimer.md")
+        disclaimer=(REPO_ROOT / "frameworks" / "asvs" / "disclaimer.md")
         .read_text(encoding="utf-8")
         .strip(),
         level=1,

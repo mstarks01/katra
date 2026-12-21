@@ -10,8 +10,6 @@ the post-critic score is exactly what the scorer alone would have said.
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import pytest
 
 from evals.harness import critic_yield
@@ -24,6 +22,7 @@ from evals.harness.critic_yield import (
 from evals.harness.fingerprint import components_for, version_for
 from evals.harness.identity import CaseFlows
 from evals.harness.ledger import Ledger
+from evals.harness.paths import CORPUS_DIR
 from evals.harness.rates import Rate
 from evals.harness.reference import load_case
 from evals.harness.scorer import score_case
@@ -38,7 +37,6 @@ from tests.eval_factories import (
     ruled_position,
 )
 
-CORPUS_DIR = Path(__file__).resolve().parents[1] / "evals" / "corpus"
 PAYMENTS_CASE = CORPUS_DIR / "01-payments-checkout"
 
 
@@ -106,7 +104,7 @@ def _expected(case):
     return next(ref for ref in case.claims_for("stride") if not ref.must_find)
 
 
-def test_scorer_takes_drafts_without_promoting_them(case):
+def test_scorer_takes_drafts_without_critiquing_them(case):
     # The shape decision: drafts score as drafts. A draft carries no verdict,
     # and is keyed like any other unmatched claim.
     drafts = [draft_threat(1, "spoofing", "An attacker forges a webhook.")]

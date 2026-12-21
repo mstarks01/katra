@@ -16,6 +16,7 @@ from typing import get_args
 
 import pytest
 
+from evals.harness.paths import REPO_ROOT
 from katra import network, sampling, store_backends
 from katra.account_model import session_timeouts
 from katra.brand import read_brand
@@ -53,7 +54,7 @@ from katra.store_settings import (
     DATABASE_VARIABLES,
 )
 from katra.vendors import VENDORS, CredentialMode, vendor_for
-from tests.factories import PROJECT_ROOT, TEST_TIER_ENV, declared_env
+from tests.factories import TEST_TIER_ENV, declared_env
 from webapp import settings_page
 from webapp.admin_pages import ADMIN_MENU
 from webapp.settings_page import (
@@ -157,9 +158,7 @@ class TestDeploymentVariables:
         No offered param takes ``?``, so the loader refuses it for each name,
         and the refusal is about the value, not the name."""
         with pytest.raises(SamplingConfigError) as refused:
-            sampling.load_sampling(
-                PROJECT_ROOT / "config" / "sampling.toml", {var: "?"}
-            )
+            sampling.load_sampling(REPO_ROOT / "config" / "sampling.toml", {var: "?"})
         assert "unknown tier" not in str(refused.value)
         assert "is not overridable" not in str(refused.value)
 
@@ -391,7 +390,7 @@ def _passes_its_loader(key: str, example: str) -> None:
         for vendor in VENDORS.values():
             vendor.validate_model(example, key)
     elif key.startswith("upstreams."):
-        tiers = PROJECT_ROOT / "config" / "model_tiers.toml"
+        tiers = REPO_ROOT / "config" / "model_tiers.toml"
         load_model_tiers(tiers, TEST_TIER_ENV | {var: example})
     elif key.startswith("credentials."):
         vendor = vendor_for(key.split(".")[1])
@@ -400,7 +399,7 @@ def _passes_its_loader(key: str, example: str) -> None:
                 env = declared_env(vendor.name, mode) | {var: example}
                 vendor.credential_kwargs(env, mode)
     elif key.startswith("resilience."):
-        load_resilience(PROJECT_ROOT / "config" / "resilience.toml", {var: example})
+        load_resilience(REPO_ROOT / "config" / "resilience.toml", {var: example})
     elif key.startswith("sessions."):
         assert session_timeouts({var: example}).refused == (), key
     elif key.startswith("brand."):
@@ -465,14 +464,14 @@ def _newest(
 
 def _tiers(**env: str):
     return load_model_tiers(
-        PROJECT_ROOT / "config" / "model_tiers.toml", env=TEST_TIER_ENV | env
+        REPO_ROOT / "config" / "model_tiers.toml", env=TEST_TIER_ENV | env
     )
 
 
 def _sampling(*own: str):
     """The shipped sampling, where each node override of ``own`` has its own
     block, a copy of its tier's block."""
-    shipped = load_sampling(PROJECT_ROOT / "config" / "sampling.toml", env={})
+    shipped = load_sampling(REPO_ROOT / "config" / "sampling.toml", env={})
     nodes = {node: shipped.for_binding(node) for node in own}
     return shipped.model_copy(update={"nodes": nodes})
 

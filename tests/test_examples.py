@@ -16,10 +16,10 @@ from __future__ import annotations
 
 import asyncio
 import importlib.util
-from pathlib import Path
 
 import pytest
 
+from evals.harness.paths import REPO_ROOT
 from katra import PipelineRejected, SourceLimits
 from katra.validation import ValidationIssue
 from tests.factories import (
@@ -29,7 +29,7 @@ from tests.factories import (
     stand_in_engine,
 )
 
-EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
+EXAMPLES = REPO_ROOT / "examples"
 
 # Every runnable example, by module name. sync_docs.py is tooling, not an
 # example, and carries no main(engine) contract.

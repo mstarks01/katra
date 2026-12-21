@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 from sqlalchemy import create_engine, inspect
 
+from evals.harness.paths import REPO_ROOT
 from tests.oidc_provider import ENDPOINTS
 from tests.sql_stores import migrate
 
@@ -408,7 +409,7 @@ def test_the_migration_keeps_a_copy_of_each_closed_set():
     from katra.readings import ReadingRefusalCause, ReadingState
 
     path = (
-        Path(__file__).resolve().parents[1]
+        REPO_ROOT
         / "src/katra/migrations/scripts/versions/r0001_create_the_job_tables.py"
     )
     spec = importlib.util.spec_from_file_location("r0001", path)

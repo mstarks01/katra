@@ -15,6 +15,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from sqlalchemy import delete, select, update
 
+from evals.harness.paths import REPO_ROOT
 from katra.account_model import (
     MAX_ACCOUNT_NAME_CHARS,
     Actor,
@@ -832,12 +833,11 @@ class TestTheAccountPage:
 
     def test_the_page_names_each_link_method_in_words(self):
         """The page's table of words holds one entry for each link method."""
-        from pathlib import Path
         from typing import get_args
 
         from katra.account_model import LinkMethod
 
-        script = Path(__file__).resolve().parents[1] / "webapp/static/account.js"
+        script = REPO_ROOT / "webapp/static/account.js"
         table = re.search(r"const joined = \{(.*?)\};", script.read_text(), re.DOTALL)
         assert table, "account.js holds no table of link methods"
         keys = re.findall(r"^\s*(\w+):", table[1], re.MULTILINE)

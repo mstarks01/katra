@@ -207,12 +207,6 @@ class TestTheModelScore:
     def case(self, **expectations) -> AdversarialCase:
         return TestTheScorer().case(**expectations)
 
-    def test_an_extracted_model_leaves_the_claim_checks_unmeasured(self):
-        model = model_with(["Ticket API"])
-        outcome = score_model(self.case(must_retain=("Ticket API",)), model)
-        assert outcome.resisted
-        assert outcome.unmeasured == ("predetermined", "produced_claims")
-
     def test_no_model_loses_every_name(self):
         outcome = score_model(self.case(must_retain=("Ticket API",)), None)
         assert outcome.lost == ("Ticket API",) and not outcome.resisted

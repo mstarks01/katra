@@ -30,6 +30,8 @@ from google.genai import types
 from litellm import APIConnectionError, RateLimitError
 from litellm.exceptions import RateLimitType
 
+from evals.harness.paths import REPO_ROOT
+
 # Imported through ``model_gate`` so the model-cost map is pinned before
 # anything here reaches litellm's own tables.
 from katra import model_gate  # noqa: F401
@@ -64,7 +66,6 @@ from katra.retry import (
 from katra.sampling import load_sampling
 from katra.vendors import VENDOR_NAMES, VERTEX_LOCATION_VAR, VendorName, vendor_for
 from tests.factories import (
-    PROJECT_ROOT,
     TEST_PLACE,
     collected,
     declared_env,
@@ -1080,8 +1081,8 @@ def _refused_call(
     mode = modes[0]
     adapter = build_tier_adapters(
         tiers_for(vendor, mode if len(modes) > 1 else None),
-        load_sampling(PROJECT_ROOT / "config" / "sampling.toml", env={}),
-        load_resilience(PROJECT_ROOT / "config" / "resilience.toml", env={}),
+        load_sampling(REPO_ROOT / "config" / "sampling.toml", env={}),
+        load_resilience(REPO_ROOT / "config" / "resilience.toml", env={}),
         env={**declared_env(vendor, mode), **env},
     )["base"]
     sent: list[httpx.Request] = []
@@ -1241,10 +1242,10 @@ def test_a_call_that_cannot_connect_fails_as_a_network_failure(
     monkeypatch.setattr(litellm, "in_memory_llm_clients_cache", LLMClientCache())
     modes = vendor_for(vendor).credential_modes
     mode = modes[0]
-    resilience = load_resilience(PROJECT_ROOT / "config" / "resilience.toml", env={})
+    resilience = load_resilience(REPO_ROOT / "config" / "resilience.toml", env={})
     adapter = build_tier_adapters(
         tiers_for(vendor, mode if len(modes) > 1 else None),
-        load_sampling(PROJECT_ROOT / "config" / "sampling.toml", env={}),
+        load_sampling(REPO_ROOT / "config" / "sampling.toml", env={}),
         resilience.model_copy(update={"attempts": 1}),
         env={**declared_env(vendor, mode), **_ADDRESSED[vendor]},
     )["base"]
@@ -1300,8 +1301,8 @@ def test_a_vertex_token_fetch_with_no_route_fails_as_a_network_failure(monkeypat
     monkeypatch.setattr(VertexBase, "_ensure_access_token_async", no_route)
     adapter = build_tier_adapters(
         tiers_for("vertex", None),
-        load_sampling(PROJECT_ROOT / "config" / "sampling.toml", env={}),
-        load_resilience(PROJECT_ROOT / "config" / "resilience.toml", env={}).model_copy(
+        load_sampling(REPO_ROOT / "config" / "sampling.toml", env={}),
+        load_resilience(REPO_ROOT / "config" / "resilience.toml", env={}).model_copy(
             update={"attempts": 1}
         ),
         env={**declared_env("vertex", "iam"), **_ADDRESSED["vertex"]},
@@ -1458,10 +1459,10 @@ def _call_on(
     monkeypatch.setattr(VertexBase, "_ensure_access_token_async", fake_token)
     modes = vendor_for(vendor).credential_modes
     mode = modes[0]
-    resilience = load_resilience(PROJECT_ROOT / "config" / "resilience.toml", env={})
+    resilience = load_resilience(REPO_ROOT / "config" / "resilience.toml", env={})
     adapter = build_tier_adapters(
         tiers_for(vendor, mode if len(modes) > 1 else None),
-        load_sampling(PROJECT_ROOT / "config" / "sampling.toml", env={}),
+        load_sampling(REPO_ROOT / "config" / "sampling.toml", env={}),
         resilience.model_copy(update={"attempts": attempts}),
         env={**declared_env(vendor, mode), **_ADDRESSED[vendor]},
     )["base"]

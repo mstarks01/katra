@@ -9,7 +9,7 @@ from pathlib import Path
 from evals import review_submission as reviews
 from evals.harness import envelope as envelopes
 from evals.harness import sitting as sittings
-from evals.harness.paths import CORPUS_DIR
+from evals.harness.paths import CORPUS_DIR, REPO_ROOT
 from evals.harness.reference import load_case
 
 CASE = "03-batch-data-pipeline"
@@ -17,7 +17,7 @@ OWN = ["a malicious batch row"]
 
 
 def tree_for(tmp_path: Path) -> Path:
-    source_root = Path(__file__).resolve().parents[1]
+    source_root = REPO_ROOT
     tree = tmp_path / "tree"
     shutil.copytree(
         source_root / "evals" / "corpus" / CASE,

@@ -13,13 +13,14 @@ import dataclasses
 
 import pytest
 
+from evals.harness.paths import REPO_ROOT
 from katra.binding import NodeBinding, build_tier_adapters, fit_output_caps
 from katra.graph import tier_node_by_graph_node
 from katra.model_gate import ModelGateError, SamplingRefused
 from katra.model_tiers import ModelConfigError, load_model_tiers
 from katra.resilience import load_resilience
 from katra.sampling import load_sampling
-from tests.factories import DEFAULT_FRAMEWORKS, PROJECT_ROOT, repo_tiers, secret_env
+from tests.factories import DEFAULT_FRAMEWORKS, repo_tiers, secret_env
 
 #: This install's whole selection. The node -> tier map is built per selection,
 #: so a test walking "every node" has to say which graph's nodes it means.
@@ -44,7 +45,7 @@ def tiers():
 
 @pytest.fixture
 def sampling():
-    return load_sampling(PROJECT_ROOT / "config" / "sampling.toml", env={})
+    return load_sampling(REPO_ROOT / "config" / "sampling.toml", env={})
 
 
 def _resolver(node: str) -> str:
@@ -129,7 +130,7 @@ class TestReasoningTemperatureFloor:
         config = tmp_path / "sampling.toml"
         config.write_text(sampling_toml)
         tiers = load_model_tiers(
-            PROJECT_ROOT / "config" / "model_tiers.toml",
+            REPO_ROOT / "config" / "model_tiers.toml",
             env={
                 "KATRA_MODEL_BASE_VENDOR": "openai",
                 "KATRA_MODEL_BASE_MODEL": model,
@@ -143,7 +144,7 @@ class TestReasoningTemperatureFloor:
         return build_tier_adapters(
             tiers,
             load_sampling(config, env={}),
-            load_resilience(PROJECT_ROOT / "config" / "resilience.toml"),
+            load_resilience(REPO_ROOT / "config" / "resilience.toml"),
             env=secret_env("KATRA_OPENAI_API_KEY_FILE", "sk-test-not-a-real-key"),
         )
 
@@ -176,7 +177,7 @@ class TestAThinkingLevelOnAModelThatTakesNone:
 
     def _binding(self, model: str):
         tiers = load_model_tiers(
-            PROJECT_ROOT / "config" / "model_tiers.toml",
+            REPO_ROOT / "config" / "model_tiers.toml",
             env={
                 "KATRA_MODEL_BASE_VENDOR": "openai",
                 "KATRA_MODEL_BASE_MODEL": model,
@@ -187,10 +188,10 @@ class TestAThinkingLevelOnAModelThatTakesNone:
         return build_tier_adapters(
             tiers,
             load_sampling(
-                PROJECT_ROOT / "config" / "sampling.toml",
+                REPO_ROOT / "config" / "sampling.toml",
                 env={"KATRA_SAMPLING_STRONG_THINKING": "high"},
             ),
-            load_resilience(PROJECT_ROOT / "config" / "resilience.toml"),
+            load_resilience(REPO_ROOT / "config" / "resilience.toml"),
             env=secret_env("KATRA_OPENAI_API_KEY_FILE", "sk-test-not-a-real-key"),
         )
 
@@ -215,7 +216,7 @@ def test_the_refusal_layer_sits_only_under_a_row_whose_body_states_a_category():
     from tests.factories import translator_of
 
     tiers = load_model_tiers(
-        PROJECT_ROOT / "config" / "model_tiers.toml",
+        REPO_ROOT / "config" / "model_tiers.toml",
         env={
             "KATRA_MODEL_BASE_VENDOR": "anthropic",
             "KATRA_MODEL_BASE_MODEL": "claude-opus-5",
@@ -225,8 +226,8 @@ def test_the_refusal_layer_sits_only_under_a_row_whose_body_states_a_category():
     )
     adapters = build_tier_adapters(
         tiers,
-        load_sampling(PROJECT_ROOT / "config" / "sampling.toml", env={}),
-        load_resilience(PROJECT_ROOT / "config" / "resilience.toml"),
+        load_sampling(REPO_ROOT / "config" / "sampling.toml", env={}),
+        load_resilience(REPO_ROOT / "config" / "resilience.toml"),
         env=secret_env("KATRA_OPENAI_API_KEY_FILE", "sk-test-not-a-real-key")
         | secret_env("KATRA_ANTHROPIC_API_KEY_FILE", "sk-test-not-a-real-key"),
     )

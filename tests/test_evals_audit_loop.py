@@ -19,13 +19,11 @@ from pathlib import Path
 import pytest
 
 from evals.harness import audit
+from evals.harness.paths import REPO_ROOT
 from katra.frameworks import PACKAGES
 
 REVISION = "0" * 40
-TEMPLATE = (
-    Path(__file__).resolve().parents[1]
-    / ".claude/skills/quality-audit/templates/extension-ticket.md"
-)
+TEMPLATE = REPO_ROOT / ".claude/skills/quality-audit/templates/extension-ticket.md"
 
 
 def _row(**overrides) -> dict:
@@ -737,7 +735,7 @@ class TestAKeptChangeNamesItsRegressions:
             capture_output=True,
             text=True,
             check=True,
-            cwd=Path(__file__).resolve().parents[1],
+            cwd=REPO_ROOT,
         ).stdout.strip()
 
         tracked = audit.files_at(head)

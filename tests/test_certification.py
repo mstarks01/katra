@@ -10,6 +10,7 @@ from typing import ClassVar
 
 import pytest
 
+from evals.harness.paths import REPO_ROOT
 from katra.certification import (
     MANIFEST_VERSION,
     CertificationError,
@@ -179,9 +180,8 @@ class TestFingerprintsOf:
 
 class TestManifestLoading:
     def test_the_shipped_manifest_loads_and_ships_empty(self, tmp_path):
-        from pathlib import Path
 
-        shipped = Path(__file__).parents[1] / "config" / "blessed-fingerprints.toml"
+        shipped = REPO_ROOT / "config" / "blessed-fingerprints.toml"
         loaded = load_manifest(shipped)
         assert loaded.version == MANIFEST_VERSION
         assert all(not prints for prints in loaded.tiers.values())

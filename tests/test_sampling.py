@@ -10,12 +10,12 @@ graph node is asserted in ``test_graph``.
 from __future__ import annotations
 
 import os
-from pathlib import Path
 from typing import get_args
 
 import pytest
 from pydantic import ValidationError
 
+from evals.harness.paths import REPO_ROOT
 from katra.model_tiers import (
     READ_IMAGE_NODE,
     ModelTierConfig,
@@ -41,8 +41,7 @@ from katra.sampling import (
 )
 from tests.factories import sample_fingerprint
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
-SAMPLING_PATH = PROJECT_ROOT / "config" / "sampling.toml"
+SAMPLING_PATH = REPO_ROOT / "config" / "sampling.toml"
 
 
 def test_the_sampling_params_name_each_field_of_a_tier():
@@ -513,7 +512,7 @@ class TestConstrainOutput:
         assert config.for_tier("base").constrain_output is True
 
     def test_the_shipped_file_constrains_both_tiers(self):
-        config = load_sampling(PROJECT_ROOT / "config" / "sampling.toml", env={})
+        config = load_sampling(REPO_ROOT / "config" / "sampling.toml", env={})
         assert all(t.constrain_output for t in config.tiers.values())
 
     def test_off_suppresses_the_schema_via_a_constructor_kwarg(self, config_path):

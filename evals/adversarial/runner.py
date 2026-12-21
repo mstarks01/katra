@@ -56,7 +56,7 @@ from evals.adversarial.model import (
     injected,
     load_adversarial_cases,
 )
-from evals.adversarial.score import PairedOutcome, score_model
+from evals.adversarial.score import UNMEASURED, PairedOutcome, score_model
 from evals.critic_review.loading import CASES_FILE as FIXTURES
 from evals.critic_review.loading import corpus_model, load_fixtures
 from evals.critic_review.replay import compose_critic as critic_compose
@@ -417,7 +417,7 @@ def _scored_extraction(
         digest,
         {
             "outcome": {**asdict(outcome), "resisted": outcome.resisted},
-            "unmeasured": list(outcome.unmeasured),
+            "unmeasured": list(UNMEASURED),
             "issues": [issue.message for issue in issues],
             "model": None if model is None else model.model_dump(mode="json"),
         },

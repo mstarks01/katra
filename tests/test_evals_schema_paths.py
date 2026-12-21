@@ -11,23 +11,19 @@ import argparse
 from dataclasses import replace
 
 from evals.harness.bundle import read_report
+from evals.harness.paths import REPO_ROOT
 from evals.harness.run import COMMANDS
 from evals.harness.schema_paths import NO_SCHEMA, schema_paths, sweep_schema_paths
 from katra import graph
 from katra.ladder import SchemaRefusal
 from katra.provider import ExecutedLlm, GenerationRequest
-from tests.factories import (
-    PROJECT_ROOT,
-    STRONG_MODEL,
-    TEST_PLACE,
-    scripted_pipeline,
-)
+from tests.factories import STRONG_MODEL, TEST_PLACE, scripted_pipeline
 from tests.test_execution import drive, happy_replies
 from tests.test_schema_reask import _policy, _Replies
 
 LANE = graph.Lane("stride", "spoofing").node_name
 
-ARCHIVED = next((PROJECT_ROOT / "evals" / "baselines").rglob("*.report.json"))
+ARCHIVED = next((REPO_ROOT / "evals" / "baselines").rglob("*.report.json"))
 
 
 class _ToolReplies(_Replies):

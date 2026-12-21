@@ -11,6 +11,7 @@ from __future__ import annotations
 import pytest
 
 from evals.harness.bundle import read_report
+from evals.harness.paths import REPO_ROOT
 from katra.answer_state import passes_floor
 from katra.assertions import EXTRACTED, AssertionCatalog
 from katra.early_questions import early_questions
@@ -23,10 +24,10 @@ from katra.question_kinds import (
 )
 from katra.report import Report
 from katra.system_model import SystemModel
-from tests.factories import PROJECT_ROOT, valid_model
+from tests.factories import valid_model
 
 #: The committed Baselines, which CI reads too; a gitignored run is not here.
-BASELINES = sorted(PROJECT_ROOT.glob("evals/baselines/*/*.reports/*.report.json"))
+BASELINES = sorted(REPO_ROOT.glob("evals/baselines/*/*.reports/*.report.json"))
 
 #: The part choices a description states, per description, at which an early
 #: list that skips a stated part is worth building. QA-2026-09-26-03-E24

@@ -15,6 +15,7 @@ from types import MappingProxyType
 
 import pytest
 
+from evals.harness.paths import REPO_ROOT
 from katra.assertions import (
     ABSENT,
     Assertion,
@@ -32,10 +33,10 @@ from katra.frameworks import (
 )
 from katra.sources import text_digest
 from katra.system_model import UNKNOWN
-from tests.factories import PROJECT_ROOT, valid_model
+from tests.factories import valid_model
 
 STRIDE = PACKAGES["stride"]
-STRIDE_ROOT = PROJECT_ROOT / "frameworks" / "stride"
+STRIDE_ROOT = REPO_ROOT / "frameworks" / "stride"
 
 #: For each predicate a rule may be named against: whether the row sits on the
 #: flow itself, on a credential the flow presents or on the component the flow

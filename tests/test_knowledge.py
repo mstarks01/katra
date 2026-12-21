@@ -14,8 +14,7 @@ and stop exactly there.
 
 from __future__ import annotations
 
-from pathlib import Path
-
+from evals.harness.paths import REPO_ROOT
 from katra.frameworks.stride import CASES, NOTES, STRIDE
 from katra.knowledge import (
     MAX_CASES,
@@ -27,10 +26,9 @@ from katra.knowledge import (
 )
 from katra.markdown_loader import MarkdownLoader
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
 # The package's own text root: a document's home follows its retrieval key,
 # and these are selected by STRIDE's own fired rules (ADR 0011).
-loader = MarkdownLoader(PROJECT_ROOT / "frameworks" / "stride")
+loader = MarkdownLoader(REPO_ROOT / "frameworks" / "stride")
 
 
 def select_notes(fired) -> tuple[str, ...]:
@@ -190,7 +188,7 @@ class TestTheCorpusCannotBecomeEvidence:
         import ``knowledge`` and reads them by path, so it keeps failing loud
         even if the allow-list lint is ever weakened or deleted.
         """
-        package = PROJECT_ROOT / "src" / "katra"
+        package = REPO_ROOT / "src" / "katra"
         for module in ("evidence.py", "critic.py"):
             source = (package / module).read_text()
             assert "from katra.knowledge import" not in source

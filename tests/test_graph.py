@@ -21,6 +21,7 @@ from google.adk.utils import instructions_utils
 from google.adk.workflow import FunctionNode, JoinNode
 
 from evals.bench.deterministic import as_compact
+from evals.harness.paths import REPO_ROOT
 from katra import critic, graph
 from katra.assertions import (
     ABSENT,
@@ -98,8 +99,6 @@ from tests.factories import (
     valid_model,
 )
 from tests.test_compact import compact_fixture
-
-PROJECT_ROOT = __import__("pathlib").Path(__file__).resolve().parents[1]
 
 #: The selection every test here builds a graph for. A graph is built for one
 #: selection, so a test asserting about "the nodes" has to say which.
@@ -188,12 +187,12 @@ def package_loader(package_loaders) -> MarkdownLoader:
 
 @pytest.fixture
 def prompt_loader() -> MarkdownLoader:
-    return MarkdownLoader(PROJECT_ROOT / "prompts")
+    return MarkdownLoader(REPO_ROOT / "prompts")
 
 
 @pytest.fixture
 def domain_loader() -> MarkdownLoader:
-    return MarkdownLoader(PROJECT_ROOT / "domains")
+    return MarkdownLoader(REPO_ROOT / "domains")
 
 
 def _route_resolver(tiers):
@@ -213,7 +212,7 @@ def pipeline(
     package_loaders: dict,
 ):
     tiers = repo_tiers()
-    sampling = load_sampling(PROJECT_ROOT / "config" / "sampling.toml", env={})
+    sampling = load_sampling(REPO_ROOT / "config" / "sampling.toml", env={})
     return graph.build_pipeline(
         prompt_loader=prompt_loader,
         domain_loader=domain_loader,
@@ -383,7 +382,7 @@ def routed_fan_out(pipeline, source: str) -> dict[Any, set[str]]:
 @pytest.fixture
 def assertion_pipeline(prompt_loader, domain_loader, package_loaders):
     tiers = repo_tiers()
-    sampling = load_sampling(PROJECT_ROOT / "config" / "sampling.toml", env={})
+    sampling = load_sampling(REPO_ROOT / "config" / "sampling.toml", env={})
     return graph.build_pipeline(
         prompt_loader=prompt_loader,
         domain_loader=domain_loader,
@@ -468,7 +467,7 @@ def test_a_seeded_graph_carries_the_pass_too(
 ):
     """The analysis eval entry prepares, so it can run the pass over a blessed model."""
     tiers = repo_tiers()
-    sampling = load_sampling(PROJECT_ROOT / "config" / "sampling.toml", env={})
+    sampling = load_sampling(REPO_ROOT / "config" / "sampling.toml", env={})
     seeded = graph.build_pipeline(
         prompt_loader=prompt_loader,
         domain_loader=domain_loader,
@@ -493,7 +492,7 @@ def test_an_entry_that_never_prepares_refuses_the_pass(
     entry, prompt_loader, domain_loader, package_loaders
 ):
     tiers = repo_tiers()
-    sampling = load_sampling(PROJECT_ROOT / "config" / "sampling.toml", env={})
+    sampling = load_sampling(REPO_ROOT / "config" / "sampling.toml", env={})
     with pytest.raises(ValueError, match="nothing would read"):
         graph.build_pipeline(
             prompt_loader=prompt_loader,
@@ -1205,7 +1204,7 @@ def test_no_node_writes_session_state_directly():
     context whose ``state`` is a plain dict, so ``ctx.state[key] = value`` stays
     available and silently bypasses both family checks.
     """
-    source = (PROJECT_ROOT / "src" / "katra" / "graph.py").read_text()
+    source = (REPO_ROOT / "src" / "katra" / "graph.py").read_text()
     direct = [
         line.strip()
         for line in source.splitlines()
@@ -2837,7 +2836,7 @@ def test_a_two_framework_graph_builds(prompt_loader, domain_loader):
     refuses outright. A build that carries one framework cannot hit it.
     """
     tiers = repo_tiers()
-    sampling = load_sampling(PROJECT_ROOT / "config" / "sampling.toml", env={})
+    sampling = load_sampling(REPO_ROOT / "config" / "sampling.toml", env={})
     pipeline = graph.build_pipeline(
         prompt_loader=prompt_loader,
         domain_loader=domain_loader,
@@ -3562,7 +3561,7 @@ class TestTheInstructionDigest:
         from katra.markdown_loader import MarkdownLoader
         from katra.prompts import compose_capabilities_prompt, render_capabilities
 
-        loader = MarkdownLoader(PROJECT_ROOT / "prompts")
+        loader = MarkdownLoader(REPO_ROOT / "prompts")
         instruction = compose_capabilities_prompt(loader)
         whole = instruction.replace(
             "{capability_table}", render_capabilities(capabilities.CAPABILITIES)
@@ -3625,7 +3624,7 @@ class TestTheInstructionDigest:
             frameworks=FRAMEWORKS,
             binding=NodeBinding.from_configs(
                 tiers,
-                load_sampling(PROJECT_ROOT / "config" / "sampling.toml", env={}),
+                load_sampling(REPO_ROOT / "config" / "sampling.toml", env={}),
                 _route_resolver(tiers),
             ),
             entry=graph.ENTRY_EXTRACT,

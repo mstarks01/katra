@@ -42,8 +42,11 @@ from __future__ import annotations
 import json
 import sys
 from collections.abc import Sequence
+from pathlib import Path
 
-from evals.harness.paths import REPO_ROOT
+#: The checkout root. The script runs by path, with no package of the tree
+#: on ``sys.path``, so it cannot import ``evals.harness.paths.REPO_ROOT``.
+REPO_ROOT = Path(__file__).resolve().parents[1]
 
 #: What a sitting adds, and so the only read that can make a figure move.
 SUBMISSIONS = "evals/review/submissions"

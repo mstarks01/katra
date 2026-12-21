@@ -26,6 +26,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select, update
 
+from evals.harness.paths import REPO_ROOT
 from katra import model_gate, secret_key
 from katra.audit import AuditRow
 from katra.audit_records import stored_row
@@ -38,7 +39,7 @@ from katra.secret_key import SecretKey, decrypt, encrypt, key_id_of
 from katra.sql_store import audit_records as audit_records_table
 from katra.sql_store import sessions as sessions_table
 from katra.vendors import VENDOR_NAMES
-from tests.factories import PROJECT_ROOT, TEST_TIER_ENV, refuse_to_make_a_key
+from tests.factories import TEST_TIER_ENV, refuse_to_make_a_key
 from tests.test_runtime_certification import FP_A, CertifyingRunner
 from tests.test_settings_env import (
     KEY,
@@ -1268,7 +1269,7 @@ class TestAnOverrideVendor:
     def test_a_save_keeps_the_key_of_a_vendor_only_an_override_uses(self, tmp_path):
         tiers = tmp_path / "model_tiers.toml"
         tiers.write_text(
-            (PROJECT_ROOT / "config" / "model_tiers.toml").read_text(encoding="utf-8")
+            (REPO_ROOT / "config" / "model_tiers.toml").read_text(encoding="utf-8")
             + '\n[nodes."critic/stride"]\nvendor = "anthropic"\n'
             'model = "claude-opus-5"\n',
             encoding="utf-8",

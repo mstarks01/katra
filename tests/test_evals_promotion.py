@@ -15,7 +15,6 @@ import argparse
 import json
 import re
 from dataclasses import replace
-from pathlib import Path
 
 import pytest
 
@@ -131,7 +130,7 @@ class TestTheTwoKindsOfGate:
         The score block comes from the scorer, which wrote 0.0 here before an
         empty denominator read as no value; the gate then failed on that zero.
         """
-        corpus = Path(__file__).resolve().parents[1] / "evals" / "corpus"
+        corpus = CORPUS_DIR
         payments = load_case(corpus / "01-payments-checkout")
         score = replace(
             score_case(payments, [], ScriptedMatcher(), Ledger()), must_find_total=0

@@ -7,11 +7,10 @@ on — are the ones the lanes actually write.
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import pytest
 
 from evals.harness.bundle import read_report
+from evals.harness.paths import REPO_ROOT
 from katra.assertions import (
     ABSENT,
     Assertion,
@@ -29,12 +28,7 @@ from katra.fixes import (
 )
 from tests.factories import sample_threat, valid_model
 
-REPORTS = sorted(
-    Path(__file__)
-    .resolve()
-    .parents[1]
-    .glob("evals/baselines/6bff717-*/*.reports/*.report.json")
-)
+REPORTS = sorted(REPO_ROOT.glob("evals/baselines/6bff717-*/*.reports/*.report.json"))
 
 
 def _archived(path):

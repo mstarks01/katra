@@ -6,11 +6,12 @@ from __future__ import annotations
 
 import shutil
 import subprocess
-from pathlib import Path
 
 import pytest
 
-SETTINGS_SCRIPT = Path(__file__).resolve().parents[1] / "webapp/static/settings.js"
+from evals.harness.paths import REPO_ROOT
+
+SETTINGS_SCRIPT = REPO_ROOT / "webapp/static/settings.js"
 
 #: The start of each harness: the page data, ``settings``, and a stand-in for
 #: the DOM that the Settings script reads. ``__PAGE__`` is the page data that a

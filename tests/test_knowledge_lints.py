@@ -21,10 +21,9 @@ package's documents unlinted.
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import pytest
 
+from evals.harness.paths import REPO_ROOT
 from katra.frameworks import PACKAGES
 from katra.knowledge import MAX_CASES, MAX_NOTES
 from katra.markdown_loader import (
@@ -36,7 +35,7 @@ from tests.source_tree import MODEL_TEXT, source_files
 
 pytestmark = pytest.mark.lint
 
-FRAMEWORKS_DIR = Path(__file__).resolve().parents[1] / "frameworks"
+FRAMEWORKS_DIR = REPO_ROOT / "frameworks"
 
 # A note's three fixed H2 sections, in order — the same three a domain pack
 # carries, because a note is the same kind of thing selected a different way:

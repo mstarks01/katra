@@ -10,12 +10,11 @@ from __future__ import annotations
 import argparse
 import json
 from datetime import UTC, datetime
-from pathlib import Path
 
 import pytest
 
 from evals.harness import population
-from evals.harness.paths import CORPUS_DIR
+from evals.harness.paths import CORPUS_DIR, REPO_ROOT
 from evals.harness.run import COMMANDS
 from katra.assertions import (
     ABSENT,
@@ -327,10 +326,7 @@ class TestReassessingAReport:
 class TestAnAssertionSweepIsFrozenToo:
     """``freeze-population --assertions``: the cheap runs' catalogs, by run and case."""
 
-    SWEEP = (
-        Path(__file__).resolve().parents[1]
-        / "evals/emissions/20260916T-assert-holdouts/luna-after-r1.json"
-    )
+    SWEEP = REPO_ROOT / "evals/emissions/20260916T-assert-holdouts/luna-after-r1.json"
 
     def test_every_case_of_a_sweep_is_frozen_with_its_rows(self, tmp_path) -> None:
         out = tmp_path / "population.json"

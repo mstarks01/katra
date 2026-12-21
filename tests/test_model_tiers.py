@@ -10,6 +10,7 @@ from unittest.mock import ANY
 import pytest
 from pydantic import ValidationError
 
+from evals.harness.paths import REPO_ROOT
 from katra.charges import records_reported_charge
 from katra.claims import FRAMEWORK_NAMES
 from katra.frameworks import FrameworkPackageError, validate_packages
@@ -49,8 +50,7 @@ from katra.vendors import (
 )
 from tests.factories import secret_env
 
-PROJECT_ROOT = Path(__file__).parents[1]
-REPO_CONFIG = PROJECT_ROOT / "config" / "model_tiers.toml"
+REPO_CONFIG = REPO_ROOT / "config" / "model_tiers.toml"
 
 BASE = "gemini-2.5-flash"
 STRONG = "gemini-2.5-pro"
@@ -1334,8 +1334,8 @@ def test_the_shipped_config_builds_one_adapter_per_tier():
     )
     adapters = build_tier_adapters(
         tiers,
-        load_sampling(PROJECT_ROOT / "config" / "sampling.toml", env={}),
-        load_resilience(PROJECT_ROOT / "config" / "resilience.toml", env={}),
+        load_sampling(REPO_ROOT / "config" / "sampling.toml", env={}),
+        load_resilience(REPO_ROOT / "config" / "resilience.toml", env={}),
         env=secret_env("KATRA_OPENAI_API_KEY_FILE", "sk-not-a-real-key"),
     )
     assert set(adapters) == {"base", "strong"}

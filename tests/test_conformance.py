@@ -40,6 +40,7 @@ from typing import Any, ClassVar
 import pytest
 from google.adk.models.base_llm import BaseLlm
 
+from evals.harness.paths import REPO_ROOT
 from katra.binding import NodeBinding, build_tier_adapters
 from katra.compact import FULL_FORMAT
 from katra.conformance import (
@@ -77,9 +78,8 @@ from tests.factories import (
     translator_of,
 )
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
-CONFIG = PROJECT_ROOT / "config"
-WORKFLOWS = PROJECT_ROOT / ".github" / "workflows"
+CONFIG = REPO_ROOT / "config"
+WORKFLOWS = REPO_ROOT / ".github" / "workflows"
 
 #: One line of a workflow file, split into the key of a YAML mapping entry and
 #: the scalar it pins. The value is anchored at both ends, so a line pins a
@@ -182,8 +182,8 @@ def _pipeline_for(vendor: VendorName) -> Pipeline:
         return ScriptedLlm(model=selection.route, reply=EMPTY_CLAIMS, seen=[])
 
     return build_pipeline(
-        prompt_loader=MarkdownLoader(PROJECT_ROOT / "prompts"),
-        domain_loader=MarkdownLoader(PROJECT_ROOT / "domains"),
+        prompt_loader=MarkdownLoader(REPO_ROOT / "prompts"),
+        domain_loader=MarkdownLoader(REPO_ROOT / "domains"),
         package_loaders=repo_package_loaders(),
         binding=NodeBinding.from_configs(tiers, sampling, resolve),
         frameworks=DEFAULT_FRAMEWORKS,
@@ -954,11 +954,9 @@ class TestTheDocumentedPairsAreTheProfiledPairs:
     not in a doc fails the offline suite rather than a reader's first run.
     """
 
-    FIRST_RUN: ClassVar[Path] = PROJECT_ROOT / "docs" / "First-Run.md"
-    TIERS_TEMPLATE: ClassVar[Path] = PROJECT_ROOT / "config" / "model_tiers.toml"
-    ISSUE_TRACKER: ClassVar[Path] = (
-        PROJECT_ROOT / "docs" / "agents" / "issue-tracker.md"
-    )
+    FIRST_RUN: ClassVar[Path] = REPO_ROOT / "docs" / "First-Run.md"
+    TIERS_TEMPLATE: ClassVar[Path] = REPO_ROOT / "config" / "model_tiers.toml"
+    ISSUE_TRACKER: ClassVar[Path] = REPO_ROOT / "docs" / "agents" / "issue-tracker.md"
 
     # One row of the First-Run table: the vendor's display name, the two
     # backticked models, and the credentials cell. The vendor is read from the

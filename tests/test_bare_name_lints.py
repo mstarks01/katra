@@ -30,6 +30,7 @@ from tests.source_tree import (
     SHORTEST_REASON,
     TESTS,
     declared_subset,
+    helper_modules,
     module_name,
     parse,
     source_files,
@@ -37,25 +38,14 @@ from tests.source_tree import (
 
 pytestmark = pytest.mark.lint
 
-#: The shared test helpers: each file under :data:`TESTS` that pytest does not
-#: collect.
-HELPERS = [
-    path
-    for path in source_files(*TESTS)
-    if not path.name.startswith("test_") and path.name != "conftest.py"
-]
+#: The files of :data:`PYTHON` that the lint reads.
+CODE = declared_subset(source_files(*PYTHON), EXPERIMENTS_LEFT_OUT)
 
 #: The files that define the names the lint compares.
-DEFINERS = [
-    *declared_subset(source_files(*PYTHON), EXPERIMENTS_LEFT_OUT),
-    *HELPERS,
-]
+DEFINERS = [*CODE, *helper_modules()]
 
 #: The files whose imports the lint reads.
-IMPORTERS = [
-    *declared_subset(source_files(*PYTHON), EXPERIMENTS_LEFT_OUT),
-    *source_files(*TESTS),
-]
+IMPORTERS = [*CODE, *source_files(*TESTS)]
 
 #: The shared names that callers may import bare from several modules, with
 #: the reason. Each is a shape that the modules repeat on purpose, so one
@@ -191,9 +181,12 @@ def test_each_definition_shape_is_read():
 
 
 def test_the_shared_test_helpers_define_names():
-    """Positive check: a helper module under ``tests/`` is a definer, and a test
-    module is not."""
-    names = {path.name for path in HELPERS}
+    """Positive check: a shared helper under ``tests/`` defines its names for
+    the lint, and neither a test module nor a ``conftest.py`` is a helper."""
+    helpers = {path.name for path in helper_modules()}
+    defined = definitions(DEFINERS)
 
-    assert {"eval_factories.py", "factories.py", "source_tree.py"} <= names
-    assert not any(name.startswith("test_") for name in names)
+    assert {"eval_factories.py", "factories.py", "source_tree.py"} <= helpers
+    assert "conftest.py" not in helpers
+    assert "test_bare_name_lints.py" not in helpers
+    assert "tests.eval_factories" in defined["cast_sample_vote"]

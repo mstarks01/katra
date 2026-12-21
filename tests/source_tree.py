@@ -479,6 +479,16 @@ def lint_modules() -> list[Path]:
     return [path for path in source_files(*TESTS) if _declares_a_lint(parse(path))]
 
 
+def helper_modules() -> list[Path]:
+    """Every shared test helper: each file of :data:`TESTS` that pytest does not
+    collect, so neither a test module nor a ``conftest.py``."""
+    return [
+        path
+        for path in source_files(*TESTS)
+        if not path.name.startswith("test_") and path.name != "conftest.py"
+    ]
+
+
 def _declares_a_lint(tree: ast.Module) -> bool:
     """Whether a module-level ``pytestmark`` names :data:`LINT_MARKER`."""
     for node in tree.body:

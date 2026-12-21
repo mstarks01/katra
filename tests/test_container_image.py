@@ -31,6 +31,7 @@ from tests.source_tree import (
     declared_subset,
     held_files,
     import_closure,
+    imports,
     parse,
     source_files,
     workflow_paths,
@@ -887,6 +888,22 @@ def test_the_image_checks_import_a_module_of_tests():
         "tests/image_checks.py",
         "tests/factories.py",
     }
+
+
+def test_the_image_checks_import_no_module_of_evals():
+    """The image job mounts ``tests`` into an image that holds no ``evals``
+    package, so no module that ``tests/image_checks.py`` imports may import one
+    of ``evals``."""
+    reached = {
+        path: sorted(
+            target
+            for target in imports(parse(REPO_ROOT / path)).values()
+            if target.split(".")[0] == "evals"
+        )
+        for path in closure_files(REPO_ROOT / "tests" / "image_checks.py")
+    }
+
+    assert not {path: found for path, found in reached.items() if found}
 
 
 @pytest.mark.parametrize("event", ["push", "pull_request"])

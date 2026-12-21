@@ -11,9 +11,10 @@ from pathlib import Path
 
 import pytest
 
+from evals.harness.paths import REPO_ROOT
 from evals.harness.submit import run_command
 
-SCRIPT = Path(__file__).resolve().parent.parent / ".githooks" / "check-attribution"
+SCRIPT = REPO_ROOT / ".githooks" / "check-attribution"
 WORKFLOW = SCRIPT.parent.parent / ".github" / "workflows" / "attribution.yml"
 HUMAN = ("Ada Lovelace", "ada@example.test")
 

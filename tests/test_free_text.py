@@ -4,11 +4,11 @@ on free-text answers."""
 from __future__ import annotations
 
 import json
-from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
 
+from evals.harness.paths import REPO_ROOT
 from katra.answer_bodies import BodyRefused, read_answers
 from katra.claims import (
     PROPOSAL_QUOTE_FIELDS,
@@ -43,7 +43,7 @@ PHISHING = (
 )
 
 #: The tracked baseline reports, which honest model runs wrote.
-BASELINES = Path(__file__).resolve().parent.parent / "evals" / "baselines"
+BASELINES = REPO_ROOT / "evals" / "baselines"
 
 
 @pytest.mark.parametrize(

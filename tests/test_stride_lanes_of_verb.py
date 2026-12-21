@@ -3,14 +3,12 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
 
+from evals.harness.paths import CORPUS_DIR
 from katra.actions import ACTION_VERBS
 from katra.frameworks.stride import STRIDE
 from katra.frameworks.stride.record import LANES_OF_VERB, DraftThreat
 from tests.factories import sample_draft
-
-CORPUS = Path(__file__).resolve().parents[1] / "evals" / "corpus"
 
 
 def test_the_table_covers_every_verb_and_names_only_real_lanes():
@@ -24,7 +22,7 @@ def test_no_blessed_reference_is_misfiled_by_the_table():
     """The table can never sit narrower than the corpus files its verbs."""
     misfiled = [
         (path.parent.parent.name, claim["verb"], claim["category"])
-        for path in sorted(CORPUS.glob("*/claims/stride.json"))
+        for path in sorted(CORPUS_DIR.glob("*/claims/stride.json"))
         for claim in json.loads(path.read_text("utf-8"))
         if claim["category"] not in LANES_OF_VERB[claim["verb"]]
     ]
@@ -47,7 +45,7 @@ def test_no_ruled_position_disagrees_with_the_position_a_verb_fixes():
 
     ruled = [
         (path.parent.name, row["reference"]["verb"], row["position"])
-        for path in sorted(CORPUS.glob("*/rulings.json"))
+        for path in sorted(CORPUS_DIR.glob("*/rulings.json"))
         for row in json.loads(path.read_text("utf-8")).get("positions", [])
     ]
     disagree = [

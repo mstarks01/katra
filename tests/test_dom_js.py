@@ -5,11 +5,12 @@ from __future__ import annotations
 
 import shutil
 import subprocess
-from pathlib import Path
 
 import pytest
 
-DOM_SCRIPT = Path(__file__).resolve().parents[1] / "webapp/static/dom.js"
+from evals.harness.paths import REPO_ROOT
+
+DOM_SCRIPT = REPO_ROOT / "webapp/static/dom.js"
 
 #: A stand-in for the DOM. Each node records its attributes, its properties,
 #: its children and its listeners, and refuses markup.

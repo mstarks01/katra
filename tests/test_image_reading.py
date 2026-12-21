@@ -24,6 +24,7 @@ from google.adk.models.llm_response import LlmResponse
 from google.genai import types
 from pydantic import Field
 
+from evals.harness.paths import REPO_ROOT
 from katra import image_reading
 from katra.binding import build_tier_adapters
 from katra.budgets import BYTES_PER_TOKEN, BudgetPolicy, tokens_of
@@ -75,7 +76,7 @@ from katra.retry import RefusedCompletionError, TruncatedCompletionError
 from katra.sampling import TierSampling, load_sampling
 from katra.sources import Source
 from katra.vendors import VENDOR_NAMES, vendor_for
-from tests.factories import PROJECT_ROOT, declared_env, sample_selection
+from tests.factories import declared_env, sample_selection
 from tests.image_checks import png_chunk
 from tests.memory_job_store import InMemoryJobStore
 
@@ -366,7 +367,7 @@ def _tiers(vendor: str) -> ModelTierConfig:
 
 
 def _build(tiers: ModelTierConfig, sampling_toml: str | None = None, tmp_path=None):
-    sampling = PROJECT_ROOT / "config" / "sampling.toml"
+    sampling = REPO_ROOT / "config" / "sampling.toml"
     if sampling_toml is not None:
         sampling = tmp_path / "sampling.toml"
         sampling.write_text(sampling_toml)
@@ -374,7 +375,7 @@ def _build(tiers: ModelTierConfig, sampling_toml: str | None = None, tmp_path=No
     return build_tier_adapters(
         tiers,
         load_sampling(sampling, env={}),
-        load_resilience(PROJECT_ROOT / "config" / "resilience.toml"),
+        load_resilience(REPO_ROOT / "config" / "resilience.toml"),
         env=declared_env(vendor, tiers.credential_mode(vendor)),
     )
 

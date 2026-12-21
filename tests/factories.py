@@ -180,7 +180,10 @@ from katra.vendors import (
     vendor_for,
 )
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
+#: The checkout root. The image check imports this module in an image that
+#: holds no ``evals`` package, so it cannot import
+#: ``evals.harness.paths.REPO_ROOT``.
+_REPO_ROOT = Path(__file__).resolve().parents[1]
 
 #: The one framework this repository carries, as a one-name selection. Spelled
 #: here rather than inline so a test that means "the default selection" and a
@@ -295,7 +298,7 @@ def repo_tiers() -> ModelTierConfig:
     which vendor answered, so *which* pair this is remains a fixture detail.
     """
     return load_model_tiers(
-        PROJECT_ROOT / "config" / "model_tiers.toml", env=TEST_TIER_ENV
+        _REPO_ROOT / "config" / "model_tiers.toml", env=TEST_TIER_ENV
     )
 
 
@@ -344,7 +347,7 @@ def tiers_for(
     if len(entry.charge_modes) > 1:
         arrangement = entry.charge_modes[0] if charge_mode is None else charge_mode
         env[charges_env_var_for(vendor)] = arrangement.value
-    return load_model_tiers(PROJECT_ROOT / "config" / "model_tiers.toml", env=env)
+    return load_model_tiers(_REPO_ROOT / "config" / "model_tiers.toml", env=env)
 
 
 # Far above any bound a test configures, so seeding never refuses.
@@ -922,7 +925,7 @@ def repo_package_loaders(
     ``frameworks/<name>/``.
     """
     return {
-        name: MarkdownLoader(PROJECT_ROOT / "frameworks" / name) for name in frameworks
+        name: MarkdownLoader(_REPO_ROOT / "frameworks" / name) for name in frameworks
     }
 
 
@@ -1382,7 +1385,7 @@ _ENVELOPE = frozenset(Report.model_fields)
 #: ``disclaimer`` is the package's own text, so a fixture spelling its own would
 #: be asserting against a sentence the service never serves.
 STRIDE_DISCLAIMER = (
-    MarkdownLoader(PROJECT_ROOT / "frameworks" / "stride").load("disclaimer").strip()
+    MarkdownLoader(_REPO_ROOT / "frameworks" / "stride").load("disclaimer").strip()
 )
 
 EMPTY_CLAIMS = '{"claims": []}'
@@ -1869,11 +1872,11 @@ def scripted_pipeline(
         return model
 
     sampling = sampling or load_sampling(
-        PROJECT_ROOT / "config" / "sampling.toml", env={}
+        _REPO_ROOT / "config" / "sampling.toml", env={}
     )
     pipeline = build_pipeline(
-        prompt_loader=MarkdownLoader(PROJECT_ROOT / "prompts"),
-        domain_loader=MarkdownLoader(PROJECT_ROOT / "domains"),
+        prompt_loader=MarkdownLoader(_REPO_ROOT / "prompts"),
+        domain_loader=MarkdownLoader(_REPO_ROOT / "domains"),
         package_loaders=repo_package_loaders(frameworks),
         binding=NodeBinding.from_configs(tiers, sampling, resolve),
         frameworks=frameworks,

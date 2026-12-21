@@ -2,6 +2,7 @@
 
 import pytest
 
+from evals.harness.paths import REPO_ROOT
 from katra.domains import (
     DETECTORS,
     MAX_PACKS,
@@ -156,9 +157,8 @@ class TestSelection:
 
 @pytest.mark.parametrize("pack", sorted(DETECTORS))
 def test_every_detector_names_a_pack_that_exists(pack):
-    from pathlib import Path
 
     # The shared root: a pack describes a technology rather than a framework,
     # so every carried framework's lanes may earn it (ADR 0011).
-    domains = Path(__file__).resolve().parents[1] / "domains"
+    domains = REPO_ROOT / "domains"
     assert (domains / f"{pack}.md").is_file()
