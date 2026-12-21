@@ -70,6 +70,7 @@ from katra.vendors import (
 from tests.factories import (
     DEFAULT_FRAMEWORKS,
     EMPTY_CLAIMS,
+    HANG_SECONDS,
     ScriptedLlm,
     declared_env,
     repo_package_loaders,
@@ -1162,7 +1163,7 @@ def test_no_reference_model_fronts_a_build():
     )
 
 
-@pytest.mark.timeout(3)
+@pytest.mark.timeout(HANG_SECONDS)
 def test_no_reference_model_is_past_its_retirement_date():
     """A reference model is one that its vendor still serves.
 

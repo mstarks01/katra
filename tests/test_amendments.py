@@ -32,6 +32,7 @@ from katra.sources import ANSWERS_LABEL, Source, SourceLimits
 from tests import test_webapp
 from tests.factories import (
     DESCRIPTION_TEXT,
+    HANG_SECONDS,
     WEB_OWNER,
     StubPipelineRunner,
     sample_selection,
@@ -131,7 +132,7 @@ class TestTheRoute:
         job = waiting(store, owner=WEB_OWNER)
 
         child = _amend(client, job).json()["run"]
-        assert runner.running.wait(5), "the amended job never started"
+        assert runner.running.wait(HANG_SECONDS), "the amended job never started"
 
         try:
             held_by = served_questions(client, job)

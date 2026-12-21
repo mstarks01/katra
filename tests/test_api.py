@@ -48,6 +48,7 @@ from katra.validation import ValidationIssue
 from katra.vendors import ProviderAuthError
 from tests.factories import (
     DEFAULT_FRAMEWORKS,
+    HANG_SECONDS,
     MISSING_JOB,
     NO_MODEL_NODES,
     SEEDING_BUDGET,
@@ -1070,7 +1071,7 @@ class TestTheRetentionSweep:
         expired = completed_days_ago(store, 31)
         kept = completed_days_ago(store, 29)
         client, _ = make_client(store=store)
-        deadline = time.monotonic() + 5
+        deadline = time.monotonic() + HANG_SECONDS
         with client:
             while (
                 client.get(f"/v1/jobs/{expired}", headers=auth()).status_code != 404
@@ -1557,10 +1558,6 @@ class TestBodyCapOnEveryPost:
             assert response.status_code == 413, path
 
 
-#: The longest that a test of the body time limit runs.
-BODY_TEST_SECONDS = 3.0
-
-
 class StalledBody:
     """A request body that sends its first byte and then sends nothing
     more."""
@@ -1589,7 +1586,7 @@ class TestTheBodyTimeLimit:
         async def sent(path: str) -> httpx.Response:
             transport = httpx.ASGITransport(app=client.app)
             async with (
-                asyncio.timeout(BODY_TEST_SECONDS),
+                asyncio.timeout(HANG_SECONDS),
                 httpx.AsyncClient(transport=transport, base_url="http://t") as http,
             ):
                 return await http.post(

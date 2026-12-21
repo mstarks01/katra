@@ -27,7 +27,7 @@ from katra.readings import (
     ReadingRefusal,
     ReadingRow,
 )
-from tests.factories import WEB_OWNER, memory_store, seed_account
+from tests.factories import HANG_SECONDS, WEB_OWNER, memory_store, seed_account
 from tests.test_image_reading import (
     BUDGET,
     DECODED,
@@ -38,8 +38,6 @@ from tests.test_image_reading import (
     scripted,
 )
 
-#: How long a test waits for a reading or a decode.
-WAIT_SECONDS = 5.0
 #: The wait for a decode turn in a test that meets the busy refusal.
 SHORT_WAIT = 0.05
 
@@ -99,7 +97,7 @@ async def settled(
     readings: ReadingLifecycle, reading_id: str
 ) -> ReadingRow | ImageStatus | None:
     """The status of a direct upload once its reading ends."""
-    async with asyncio.timeout(WAIT_SECONDS):
+    async with asyncio.timeout(HANG_SECONDS):
         while True:
             status = await readings.direct_status(reading_id, WEB_OWNER)
             if status != ImageStatus("reading", None):
@@ -108,7 +106,7 @@ async def settled(
 
 
 async def until(event: threading.Event) -> None:
-    assert await asyncio.to_thread(event.wait, WAIT_SECONDS), "no event came"
+    assert await asyncio.to_thread(event.wait, HANG_SECONDS), "no event came"
 
 
 class TestTheQueueOfReadings:
@@ -206,7 +204,7 @@ class TestTheQueueOfReadings:
 
 async def until_queued(readings: ReadingLifecycle, count: int) -> None:
     """Wait until ``count`` decodes of the owner hold or wait for the turn."""
-    async with asyncio.timeout(WAIT_SECONDS):
+    async with asyncio.timeout(HANG_SECONDS):
         while readings.turns._turns.get(WEB_OWNER, (None, 0))[1] < count:
             await asyncio.sleep(0.001)
 
@@ -287,7 +285,7 @@ class TestTheDecodeTurn:
                 WEB_OWNER, "net.png", b"second", limit=10
             )
             decoder.release.set()
-            async with asyncio.timeout(WAIT_SECONDS):
+            async with asyncio.timeout(HANG_SECONDS):
                 while (turn := await readings.turns.take(WEB_OWNER)) is None:
                     pass
             turn.release()

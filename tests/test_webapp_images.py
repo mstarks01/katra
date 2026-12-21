@@ -39,6 +39,7 @@ from katra.reading_lifecycle import UPLOAD_BUSY
 from katra.readings import DfdEnd, ReadingRefusalCause
 from tests import test_webapp
 from tests.factories import (
+    HANG_SECONDS,
     WEB_OWNER,
     dfd_element,
     dfd_flow,
@@ -80,8 +81,6 @@ UPLOAD = b"\xff\xd8\xff\xe0 a JPEG of a test"
 #: The bytes of a HEIC file, by its first bytes.
 HEIC = b"\x00\x00\x00\x18ftypheic\x00\x00\x00\x00mif1heic"
 MISSING_FILE = NOT_FOUND["file"]
-#: How long a test waits for a reading that the app runs.
-WAIT_SECONDS = 5.0
 MISSING_READING = (
     "This reading is no longer on the file. Reload the page to see its readings."
 )
@@ -160,7 +159,7 @@ class Images(OpenClient):
 
     def settled(self, file_id: str) -> dict:
         """The view of the file once its reading ends."""
-        deadline = time.monotonic() + WAIT_SECONDS
+        deadline = time.monotonic() + HANG_SECONDS
         while (view := self.view(file_id))["state"] == "reading":
             assert time.monotonic() < deadline, "the reading did not end"
             time.sleep(0.02)
@@ -521,8 +520,6 @@ class TestTheUpload:
 IMAGE_ROUTES = ("/workspace/files/images", "/workspace/readings")
 #: The owner of a second account.
 OTHER_OWNER = "another-account"
-#: The longest that a test of the upload slot runs.
-SLOT_TEST_SECONDS = 3.0
 
 
 class HeldBody:
@@ -578,7 +575,7 @@ class TestTheUploadSlot:
         async def run() -> None:
             transport = httpx.ASGITransport(app=app.client.app)
             async with (
-                asyncio.timeout(SLOT_TEST_SECONDS),
+                asyncio.timeout(HANG_SECONDS),
                 httpx.AsyncClient(
                     transport=transport, base_url=LOOPBACK, cookies=app.client.cookies
                 ) as client,

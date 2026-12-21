@@ -35,6 +35,7 @@ from katra.report import NodeRun
 from katra.sources import Source
 from tests.factories import (
     DESCRIPTION_TEXT,
+    HANG_SECONDS,
     NO_MODEL_NODES,
     WEB_OWNER,
     adk_runner,
@@ -345,7 +346,7 @@ class TestTheEventStreamCap:
             "server": ("localhost", 8000),
         }
         task = asyncio.create_task(app(scope, receive, send))
-        await asyncio.wait_for(started.wait(), 5)
+        await asyncio.wait_for(started.wait(), HANG_SECONDS)
         return status[0], body[0], gone, task
 
     async def cap_holds(self, app, mine, theirs, spec):
@@ -359,7 +360,7 @@ class TestTheEventStreamCap:
         assert [status for status, _, _, _ in held] == [200] * len(held)
         refused, words, _, done = await self.open_stream(app, path, headers, spec)
         assert refused == 429
-        await asyncio.wait_for(done, 5)
+        await asyncio.wait_for(done, HANG_SECONDS)
         assert (
             f"{MAX_EVENT_STREAMS_PER_ACCOUNT} event streams are open" in words.decode()
         )
@@ -380,7 +381,7 @@ class TestTheEventStreamCap:
             # Under ASGI 2.4 the closing frame goes to a client that left,
             # and a server handles the disconnect that raises.
             with contextlib.suppress(ClientDisconnect, OSError):
-                await asyncio.wait_for(stream, 5)
+                await asyncio.wait_for(stream, HANG_SECONDS)
 
     @pytest.mark.parametrize("spec", ["2.0", "2.4"])
     def test_a_subject_past_the_cap_is_refused_and_every_slot_comes_back(self, spec):

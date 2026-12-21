@@ -15,7 +15,13 @@ from katra.jobs import JobRecord
 from katra.sources import MAX_SYSTEM_NAME_CHARS, Source
 from katra.sql_store import sessions as sessions_table
 from tests import test_webapp_questions as web
-from tests.factories import in_thread, memory_store, sample_selection, seed_login
+from tests.factories import (
+    HANG_SECONDS,
+    in_thread,
+    memory_store,
+    sample_selection,
+    seed_login,
+)
 from tests.test_login import write
 from tests.test_webapp import BREAKOUT, LOOPBACK, SAME_ORIGIN, posted
 from webapp.login import SESSION_COOKIE
@@ -107,7 +113,7 @@ def test_a_run_in_progress_answers_with_its_progress_line_on_each_read(tiers):
     with web.client_for(tiers, runner) as client:
         body = posted("A web app talks to a database.") | {"questions": True}
         run = client.post("/analyze", json=body, headers=SAME_ORIGIN).json()["run"]
-        deadline = time.monotonic() + 5
+        deadline = time.monotonic() + HANG_SECONDS
         while not (detail := client.get(f"/workspace/runs/{run}").json())["progress"][
             "seq"
         ]:
