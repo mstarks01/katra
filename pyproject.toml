@@ -208,8 +208,8 @@ packages = ["src/katra"]
 # is still meaningless per the comment above) resolves everything from one
 # installed location with no additional fetch. The source of truth stays these
 # top-level directories -- editing a prompt or a config default still means
-# editing the file here, not something under `_bundled/`, which only exists in
-# a built wheel. See katra/install_paths.py for the read side.
+# editing the file here, not something under `_bundled/`, which only a build
+# writes. See katra/install_paths.py for the read side.
 "prompts" = "katra/_bundled/prompts"
 "domains" = "katra/_bundled/domains"
 "frameworks" = "katra/_bundled/frameworks"

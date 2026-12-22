@@ -9,7 +9,6 @@ a redirected path is honoured everywhere rather than only on the service side.
 from __future__ import annotations
 
 import re
-import tomllib
 from pathlib import Path
 from typing import get_args
 
@@ -68,7 +67,7 @@ from tests.factories import (
     secret_env,
     translator_of,
 )
-from tests.source_tree import held_files
+from tests.source_tree import held_files, wheel_includes
 from webapp import cell
 from webapp.settings_page import low_ceiling_warning
 
@@ -238,10 +237,7 @@ def test_every_bundled_root_the_wheel_force_includes_exists():
     ``_bundled/``, and hatchling raises ``FileNotFoundError`` on one that is not
     there. That fault stops a build, and a test run on an installed environment
     builds nothing, so this test reads the names from ``pyproject.toml``."""
-    manifest = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
-    included = manifest["tool"]["hatch"]["build"]["targets"]["wheel"]["force-include"]
-
-    missing = [root for root in included if not (REPO_ROOT / root).exists()]
+    missing = [root for root in wheel_includes() if not (REPO_ROOT / root).exists()]
 
     assert not missing, (
         f"pyproject.toml force-includes roots that do not exist: {missing}"
@@ -254,12 +250,9 @@ def test_every_bundled_root_is_one_the_service_reads():
     keeps ``force-include`` and ``_default_dir`` describing one layout."""
     from katra import install_paths as module
 
-    manifest = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     included = {
         target.removeprefix("katra/_bundled/").partition("/")[0]
-        for target in manifest["tool"]["hatch"]["build"]["targets"]["wheel"][
-            "force-include"
-        ].values()
+        for target in wheel_includes().values()
     }
     read = {
         module.DEFAULT_PROMPTS_DIR.name,
@@ -277,8 +270,6 @@ def test_the_wheel_names_each_file_of_the_diagram_reader():
     ignores, so a directory row puts ``node_modules`` in each build of a
     checkout. The wheel names each file that the install and the build of the
     reader read. A dotfile serves git and CI alone."""
-    manifest = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
-    included = manifest["tool"]["hatch"]["build"]["targets"]["wheel"]["force-include"]
     held = {
         path.relative_to(REPO_ROOT).as_posix()
         for path in held_files("diagram_reader")
@@ -287,7 +278,7 @@ def test_the_wheel_names_each_file_of_the_diagram_reader():
 
     rows = {
         source: target
-        for source, target in included.items()
+        for source, target in wheel_includes().items()
         if source.startswith("diagram_reader")
     }
 

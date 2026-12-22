@@ -17,7 +17,6 @@ nothing and copies only the result of the build stages.
 import ast
 import re
 import sys
-import tomllib
 from collections.abc import Iterable
 from pathlib import Path
 
@@ -36,6 +35,7 @@ from tests.source_tree import (
     imports,
     parse,
     source_files,
+    wheel_includes,
     workflow_paths,
 )
 
@@ -503,8 +503,6 @@ def test_the_python_stage_makes_each_path_that_the_wheel_includes():
     """hatchling stops the build at a ``force-include`` path that does not
     exist. The stage copies none of them, so a change to one installs no
     package again."""
-    manifest = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
-    included = manifest["tool"]["hatch"]["build"]["targets"]["wheel"]["force-include"]
     (run,) = [line for line in instructions(_dockerfile()) if "uv sync" in line]
     made = {
         path
@@ -512,7 +510,7 @@ def test_the_python_stage_makes_each_path_that_the_wheel_includes():
         for path in paths.split()
     }
 
-    assert not included.keys() - made
+    assert not wheel_includes().keys() - made
 
 
 def test_the_build_context_holds_only_what_the_image_uses():

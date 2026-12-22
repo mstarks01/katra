@@ -90,7 +90,7 @@ from katra.store_backends import MAX_RETENTION_DAYS
 from katra.system_model import EXCERPT_MAX_CHARS, ElementPrefix, _Element
 from katra.vendors import VENDORS, CredentialMode
 from tests.factories import valid_model
-from tests.source_tree import guide_files
+from tests.source_tree import guide_files, wheel_includes
 from tests.test_api import make_client
 from webapp.workspace import MAX_RUNS
 
@@ -844,8 +844,6 @@ def test_the_diagram_reader_step_is_the_install_the_app_runs():
     reader in."""
     text = section(HTTP_API, "#### The diagram reader step")
     fences = re.findall(r"^```bash\n(.*?)\n```", text, re.DOTALL | re.MULTILINE)
-    manifest = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text("utf-8"))
-    included = manifest["tool"]["hatch"]["build"]["targets"]["wheel"]["force-include"]
     steps = _install_steps()
     prefix = steps[0][-1]
     directory = Path(prefix).name
@@ -855,7 +853,7 @@ def test_the_diagram_reader_step_is_the_install_the_app_runs():
         [*step[:-1], directory] for step in steps
     ]
     assert {step[-1] for step in steps} == {prefix}
-    bundled = Path(included[f"{directory}/package.json"]).parent.as_posix()
+    bundled = Path(wheel_includes()[f"{directory}/package.json"]).parent.as_posix()
     assert f"`{bundled}`" in flat(text)
     assert "import DEFAULT_DIAGRAM_READER_DIR as d" in fences[1]
     assert Path(prefix) == install_paths.DEFAULT_DIAGRAM_READER_DIR
