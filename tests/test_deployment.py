@@ -9,7 +9,6 @@ a redirected path is honoured everywhere rather than only on the service side.
 from __future__ import annotations
 
 import re
-import tomllib
 from pathlib import Path
 from typing import get_args
 
@@ -67,6 +66,7 @@ from tests.factories import (
     rungs_of,
     secret_env,
     translator_of,
+    wheel_includes,
 )
 from webapp import cell
 from webapp.settings_page import low_ceiling_warning
@@ -224,7 +224,7 @@ def test_default_dir_prefers_the_bundled_copy_when_present(tmp_path, monkeypatch
 
 
 def test_default_dir_falls_back_to_the_repo_copy_when_unbundled(tmp_path, monkeypatch):
-    """An editable install has no _bundled/ -- every other test here relies on this."""
+    """The package in ``src/`` has no _bundled/, and each other test relies on it."""
     from katra import install_paths as module
 
     monkeypatch.setattr(module, "_BUNDLED_DIR", tmp_path / "does-not-exist")
@@ -233,22 +233,11 @@ def test_default_dir_falls_back_to_the_repo_copy_when_unbundled(tmp_path, monkey
 
 
 def test_every_bundled_root_the_wheel_force_includes_exists():
-    """The write side of ``_default_dir``, which nothing offline could catch.
-
-    ``force-include`` copies a top-level directory into ``_bundled/``, and
-    hatchling raises ``FileNotFoundError`` on one that is not there — but only
-    when a *wheel* is built. Every test here, and every `uv run` in this repo,
-    uses an editable install, which links back to the checkout and force-includes
-    nothing. So a root renamed on the read side but not in `pyproject.toml`
-    stays green locally and fails in CI at the build step.
-
-    Asserted against the file rather than a copied list: a fifth root added to
-    the wheel is covered by this test existing.
-    """
-    manifest = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
-    included = manifest["tool"]["hatch"]["build"]["targets"]["wheel"]["force-include"]
-
-    missing = [root for root in included if not (REPO_ROOT / root).is_dir()]
+    """``force-include`` copies each named directory or file into
+    ``_bundled/``, and hatchling raises ``FileNotFoundError`` on one that is not
+    there. That fault stops a build, and a test run on an installed environment
+    builds nothing, so this test reads the names from ``pyproject.toml``."""
+    missing = [root for root in wheel_includes() if not (REPO_ROOT / root).exists()]
 
     assert not missing, (
         f"pyproject.toml force-includes roots that do not exist: {missing}"
@@ -261,12 +250,9 @@ def test_every_bundled_root_is_one_the_service_reads():
     keeps ``force-include`` and ``_default_dir`` describing one layout."""
     from katra import install_paths as module
 
-    manifest = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     included = {
-        target.removeprefix("katra/_bundled/")
-        for target in manifest["tool"]["hatch"]["build"]["targets"]["wheel"][
-            "force-include"
-        ].values()
+        target.removeprefix("katra/_bundled/").partition("/")[0]
+        for target in wheel_includes().values()
     }
     read = {
         module.DEFAULT_PROMPTS_DIR.name,

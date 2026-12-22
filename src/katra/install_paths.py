@@ -10,9 +10,9 @@ time. A wheel built from this project bundles ``prompts/``, ``domains/``,
 (``force-include`` in ``pyproject.toml``). A wheel holds no image decoder:
 the decoder is a program that ``cargo build`` writes in ``image_decoder/`` of
 the checkout, so a ``pip install katra`` reads no uploaded image. An
-editable install has no ``_bundled/``: hatchling's
-editable mode links back to the source tree and copies no force-included data.
-So the tests, the evals and CI of this repository use the top-level
+editable install imports this package from ``src/katra``, which holds no
+``_bundled/``. hatchling copies the bundle beside the link, and no code reads
+that copy. So the tests, the evals and CI of this repository use the top-level
 directories of the checkout. Either way a variable picks a different file
 outright; it never layers a second file over the default.
 """

@@ -30,6 +30,7 @@ import shutil
 import tempfile
 import threading
 import time
+import tomllib
 from collections.abc import (
     AsyncGenerator,
     Callable,
@@ -237,6 +238,15 @@ TEST_TIER_ENV: dict[str, str] = {
 
 _KEY_DIR = Path(tempfile.mkdtemp(prefix="analysis-test-keys-"))
 atexit.register(shutil.rmtree, _KEY_DIR, ignore_errors=True)
+
+
+def wheel_includes() -> dict[str, str]:
+    """Each path that the wheel bundles, against its place in the wheel: the
+    ``force-include`` table of ``pyproject.toml``."""
+    manifest = tomllib.loads(
+        (CHECKOUT_ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    )
+    return manifest["tool"]["hatch"]["build"]["targets"]["wheel"]["force-include"]
 
 
 def secret_env(var: str, value: str) -> dict[str, str]:
