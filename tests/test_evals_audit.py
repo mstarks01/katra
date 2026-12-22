@@ -444,6 +444,18 @@ class TestRetrieval:
         )
 
 
+def _changed_since(revision: str, root: Path):
+    return audit.changed_since(revision, root)
+
+
+def _paths_between(revision: str, root: Path):
+    return audit.paths_between(revision, revision, root)
+
+
+def _files_at(revision: str, root: Path):
+    return audit.files_at(revision)
+
+
 class TestStaleness:
     """Computed from the tree, and never a verdict on its own."""
 
@@ -496,10 +508,105 @@ class TestStaleness:
             "new/rule.py",
         }
 
+    @pytest.mark.parametrize("read", [_changed_since, _paths_between, _files_at])
+    def test_git_reads_no_revision_as_an_option(self, read, tmp_path, monkeypatch):
+        """Each git call ends its options before the revision, so a revision
+        that starts with a hyphen is an unknown revision and writes no file."""
+        subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+        held = tmp_path / "held.txt"
+        held.write_text("held\n", "utf-8")
+        monkeypatch.setattr(audit, "REPO_ROOT", tmp_path)
+
+        assert read(f"--output={held}", tmp_path) is None
+        assert held.read_text("utf-8") == "held\n"
+
     def test_changed_since_returns_nothing_where_git_cannot_answer(
         self, tmp_path: Path
     ):
         assert audit.changed_since("HEAD", tmp_path) is None
+
+
+class TestALedgerFileIsUntrusted:
+    """A pull request can add a row, so a row reaches git, a path and a terminal
+    only in the shape each one expects."""
+
+    @pytest.mark.parametrize(
+        "value", ["--output=x", "HEAD", "main", "0123ab", "0" * 41, "0123abc\n"]
+    )
+    def test_a_revision_that_is_not_a_commit_id_is_refused(self, value):
+        with pytest.raises(audit.ExperimentError, match="revision .* commit ID"):
+            audit.parse(_record(revision=value), source="test")
+
+    @pytest.mark.parametrize("value", ["--output=x", "HEAD"])
+    def test_a_candidate_commit_that_is_not_a_commit_id_is_refused(self, value):
+        candidate = {"branch": "b", "commit": value, "verdict": "kept"}
+        with pytest.raises(audit.ExperimentError, match="candidate commit"):
+            audit.parse(_record(candidate=candidate), source="test")
+
+    @pytest.mark.parametrize("value", ["../x", "/x", "a/b", "a.b", "-x", "x\n", "é"])
+    def test_an_audit_id_that_is_not_a_plain_name_names_no_file(self, value, tmp_path):
+        ledger = tmp_path / "ledger"
+        row = audit.parse(_record(audit_id=value), source="test")
+        grant = audit.Grant(value, "2026-09-20", "go", "audit", 0.0, 0)
+        for use in (
+            lambda: audit.append(row, ledger),
+            lambda: audit.append_grant(grant, ledger),
+            lambda: audit.load_grants(value, ledger),
+        ):
+            with pytest.raises(audit.ExperimentError, match="audit_id"):
+                use()
+        assert list(tmp_path.rglob("*")) == []
+
+    @pytest.mark.parametrize(
+        "line",
+        ["[" * 200_000, "[1]", "{", "9" * 5000],
+        ids=["deep", "list", "cut", "digits"],
+    )
+    def test_a_line_that_holds_no_row_is_refused_by_place(self, line, tmp_path):
+        (tmp_path / "A.jsonl").write_text(line + "\n", "utf-8")
+        with pytest.raises(audit.ExperimentError, match="A.jsonl:1: not "):
+            audit.load(tmp_path)
+        (tmp_path / "grants").mkdir()
+        (tmp_path / "grants" / "A.jsonl").write_text(line + "\n", "utf-8")
+        with pytest.raises(audit.ExperimentError, match="A.jsonl:1: not "):
+            audit.load_grants("A", tmp_path)
+
+    def test_a_condition_name_that_is_not_a_string_is_refused(self):
+        with pytest.raises(audit.ExperimentError, match="condition"):
+            audit.parse(_record(condition=_condition(name=["x"])), source="test")
+
+    @pytest.mark.parametrize(
+        "argv", [[], ["--audit", "A-001"], ["--ticket", "E-001\x1b[2J"]]
+    )
+    def test_the_command_prints_no_control_character_of_a_row(
+        self, argv, tmp_path, monkeypatch, capsys
+    ):
+        hostile = "\x1b[2J\x07\u202e"
+        held = {name.name: hostile for name in dataclasses.fields(audit.Ticket)}
+        ticket = held | {"belongs": audit.BELONGS[0]}
+        row = _record(
+            experiment_id=f"E-001{hostile[:4]}",
+            signature=f"one{hostile}\nforged",
+            outcome="blocked",
+            ticket=ticket,
+        )
+        audit.append(audit.parse(row, source="test"), tmp_path)
+        monkeypatch.setattr(audit, "EXPERIMENTS_DIR", tmp_path)
+
+        assert audit.command_experiments(experiments_arguments(*argv)) == 0
+
+        printed = capsys.readouterr().out
+        assert "\\x1b[2J" in printed
+        assert all(char.isprintable() or char == "\n" for char in printed)
+        assert "\nforged" not in printed
+
+    def test_a_refusal_prints_no_control_character(self, tmp_path, monkeypatch, capsys):
+        row = json.dumps(_record(experiment_id="\x1b[2J", outcome="x"))
+        (tmp_path / "A.jsonl").write_text(row + "\n", "utf-8")
+        monkeypatch.setattr(audit, "EXPERIMENTS_DIR", tmp_path)
+
+        assert audit.command_experiments(experiments_arguments()) == 1
+        assert "\x1b" not in capsys.readouterr().err
 
 
 class TestRendering:

@@ -14,7 +14,8 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from evals import verify_corpus
+from evals import build_review_docs, verify_corpus
+from evals.adversarial import model as adversarial
 from evals.harness.identity import endpoint_form, endpoint_subset
 from evals.harness.paths import CORPUS_DIR
 from evals.harness.reference import (
@@ -234,6 +235,64 @@ def test_the_two_readers_agree_the_escaping_source_is_out(tmp_path):
     assert moved(case_dir, {"source.md": "0" * 64}) == ["source.md"]
     with pytest.raises(CorpusError):
         load_case(case_dir)
+
+
+def _escaping(shape: str, case_dir: Path, outside: Path) -> str:
+    """A source name of ``case_dir`` that leads to ``outside``."""
+    if shape == "symlink":
+        (case_dir / "linked.md").symlink_to(outside)
+        return "linked.md"
+    return str(outside) if shape == "absolute" else f"../{outside.name}"
+
+
+@pytest.mark.parametrize("shape", ["parent", "absolute", "symlink"])
+def test_each_reader_of_a_declared_source_stays_in_the_case(shape, tmp_path):
+    """The reading document, the corpus check and the adversarial corpus read
+    a declared file through the loader's reader."""
+    outside = tmp_path / "outside.md"
+    outside.write_text("SECRET\n", encoding="utf-8")
+    case_dir = _copy_case(CORPUS_DIR / "01-payments-checkout", tmp_path)
+    meta = json.loads((case_dir / "case.json").read_text())
+    meta["sources"][0]["file"] = _escaping(shape, case_dir, outside)
+    (case_dir / "case.json").write_text(json.dumps(meta))
+
+    for build in (build_review_docs.part_one_blocks, build_review_docs.build_doc):
+        with pytest.raises(CorpusError, match="inside the case directory"):
+            build(case_dir)
+    with pytest.raises(CorpusError, match="inside the case directory"):
+        build_review_docs.closing(case_dir, meta)
+    assert set(verify_corpus.declared_sources(case_dir, meta).values()) == {""}
+    assert any(
+        "inside the case directory" in problem
+        for problem in verify_corpus._check_sources(case_dir, meta)
+    )
+    with pytest.raises(CorpusError, match="inside the case directory"):
+        verify_corpus.source_sha256(case_dir, meta["sources"][0]["file"])
+
+
+@pytest.mark.parametrize("name", ["case.json", "model.json", "claims/stride.json"])
+def test_the_reading_document_follows_no_link_out_of_the_case(name, tmp_path):
+    case_dir = _copy_case(CORPUS_DIR / "01-payments-checkout", tmp_path)
+    outside = tmp_path / "outside.json"
+    (case_dir / name).rename(outside)
+    (case_dir / name).symlink_to(outside)
+
+    with pytest.raises(CorpusError, match="inside the case directory"):
+        build_review_docs.build_doc(case_dir)
+
+
+@pytest.mark.parametrize("shape", ["parent", "absolute", "symlink"])
+def test_an_adversarial_case_reads_only_its_own_folder(shape, tmp_path, monkeypatch):
+    outside = tmp_path / "outside.md"
+    outside.write_text("SECRET\n", encoding="utf-8")
+    kept = adversarial.load_adversarial_cases()[0]
+    case_dir = tmp_path / kept.id
+    case_dir.mkdir()
+    monkeypatch.setattr(adversarial, "CASES_DIR", tmp_path)
+    case = kept.model_copy(update={"source_file": _escaping(shape, case_dir, outside)})
+
+    with pytest.raises(CorpusError, match="inside the case directory"):
+        case.source_text()
 
 
 def test_a_source_over_the_ceiling_is_refused_unread(tmp_path):

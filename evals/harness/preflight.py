@@ -114,7 +114,15 @@ def _case_at(revision: str, case: str, root: Path, into: Path) -> Path | None:
     """
     case_path = (CORPUS_PATH / case).as_posix()
     listing = subprocess.run(
-        ["git", "ls-tree", "-r", "--name-only", revision, f"{case_path}/"],
+        [
+            "git",
+            "ls-tree",
+            "-r",
+            "--name-only",
+            "--end-of-options",
+            revision,
+            f"{case_path}/",
+        ],
         cwd=root,
         capture_output=True,
         text=True,
@@ -130,7 +138,7 @@ def _case_at(revision: str, case: str, root: Path, into: Path) -> Path | None:
     case_dir = into / case
     for name in names:
         blob = subprocess.run(
-            ["git", "show", f"{revision}:{name}"],
+            ["git", "show", "--end-of-options", f"{revision}:{name}"],
             cwd=root,
             capture_output=True,
             check=False,

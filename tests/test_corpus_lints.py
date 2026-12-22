@@ -417,7 +417,7 @@ def test_each_declared_source_digests_to_what_it_claims():
         meta = verify_corpus._load_json_object(case_dir / "case.json")
         for source in meta["sources"]:
             assert source["sha256"] == verify_corpus.source_sha256(
-                case_dir / source["file"]
+                case_dir, source["file"]
             )
 
 

@@ -55,6 +55,7 @@ from evals.harness.reference import (
     ExemplarProximity,
     Tier,
     missing_case_files,
+    read_case_source,
     route_issues,
 )
 from evals.harness.verbs import unknown_verbs
@@ -585,19 +586,20 @@ def _load_json_array(path: Path) -> list[Any]:
 SOURCE_FIELDS = frozenset(("kind", "label", "file", "sha256"))
 
 
-def source_sha256(source_path: Path) -> str:
+def source_sha256(case_dir: Path, name: str) -> str:
     """One source's digest: :func:`~katra.sources.text_digest` of the
     text a run submits, read as the corpus loader reads it."""
-    return text_digest(source_path.read_text(encoding="utf-8"))
+    return text_digest(read_case_source(case_dir, name))
 
 
 def declared_sources(case_dir: Path, meta: dict) -> dict[str, str]:
     """This case's sources as label to text, for the citation lint.
 
     The text and not just the label, because a citation resolving is only half
-    of what the service checks. A source whose file is missing or unreadable
-    maps to the empty string rather than being dropped: its label still has to
-    be citable, and :func:`_check_sources` is what reports the missing file.
+    of what the service checks. A source that
+    :func:`~evals.harness.reference.read_case_source` refuses maps to the empty
+    string rather than being dropped: its label still has to be citable, and
+    :func:`_check_sources` is what reports the refusal.
     """
     sources = meta.get("sources")
     if not isinstance(sources, list):
@@ -606,10 +608,10 @@ def declared_sources(case_dir: Path, meta: dict) -> dict[str, str]:
     for source in sources:
         if not isinstance(source, dict) or not isinstance(source.get("label"), str):
             continue
-        path = (
-            case_dir / source["file"] if isinstance(source.get("file"), str) else None
-        )
-        text = path.read_text(encoding="utf-8") if path and path.is_file() else ""
+        try:
+            text = read_case_source(case_dir, str(source.get("file")))
+        except CorpusError:
+            text = ""
         declared[source["label"]] = text
     return declared
 
@@ -644,11 +646,11 @@ def _check_sources(case_dir: Path, meta: dict) -> Iterator[str]:
             yield f"{where} label {source['label']!r} is used twice in one case"
         seen_labels.add(source["label"])
 
-        path = case_dir / source["file"]
-        if not path.is_file():
-            yield f"{where} names {source['file']!r}, which does not exist"
+        try:
+            expected = source_sha256(case_dir, source["file"])
+        except CorpusError as exc:
+            yield f"{where}: {exc}"
             continue
-        expected = source_sha256(path)
         if source["sha256"] != expected:
             yield (
                 f"{where} sha256 does not match {source['file']} (expected {expected})"
@@ -788,13 +790,7 @@ def _check_aliases(case_dir: Path, meta: dict) -> Iterator[str]:
         for element in model.get(collection, [])
         if isinstance(element, dict) and isinstance(element.get("id"), str)
     }
-    text = "\n".join(
-        (case_dir / source["file"]).read_text(encoding="utf-8")
-        for source in meta.get("sources", [])
-        if isinstance(source, dict)
-        and isinstance(source.get("file"), str)
-        and (case_dir / source["file"]).is_file()
-    )
+    text = "\n".join(declared_sources(case_dir, meta).values())
     seen: set[tuple[str, str]] = set()
     for index, entry in enumerate(aliases):
         where = f"case.json aliases[{index}]"
@@ -1519,7 +1515,7 @@ def write_shas() -> None:
         meta = _load_json_object(meta_path)
         refs = []
         for source in meta.get("sources", []):
-            source["sha256"] = source_sha256(case_dir / source["file"])
+            source["sha256"] = source_sha256(case_dir, source["file"])
             refs.append(
                 SourceRef(
                     kind=source["kind"],

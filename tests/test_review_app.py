@@ -11,6 +11,9 @@ Deterministic and free of provider calls, so it gates on every PR.
 
 from __future__ import annotations
 
+import re
+from unittest.mock import Mock
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -121,16 +124,16 @@ def client(runs, tmp_path):
 
 
 def test_the_queue_page_names_the_reviewer(client):
-    app, _ = client
-    body = app.get("/").text
+    app, session = client
+    body = app.get("/", params={"key": session.start_key}).text
     assert "ada" in body
     assert "Start reviewing" in body
 
 
 def test_security_headers_and_a_policy_ride_on_every_page(client):
-    app, _ = client
+    app, session = client
     for path in ("/", "/review"):
-        response = app.get(path)
+        response = app.get(path, params={"key": session.start_key})
         assert response.headers["X-Content-Type-Options"] == "nosniff"
         assert response.headers["Referrer-Policy"] == "no-referrer"
         assert response.headers["Cache-Control"] == "no-store"
@@ -461,9 +464,11 @@ def test_neither_page_can_be_framed(client):
     control that does. ``frame-ancestors`` does not fall back to
     ``default-src``, which is why it is asserted rather than assumed.
     """
-    app, _ = client
+    app, session = client
     for path in ("/", "/review"):
-        csp = app.get(path).headers["Content-Security-Policy"]
+        csp = app.get(path, params={"key": session.start_key}).headers[
+            "Content-Security-Policy"
+        ]
         assert "frame-ancestors 'none'" in csp, f"{path} can be framed"
 
 
@@ -471,7 +476,52 @@ def test_localhost_is_allowed_beside_the_numeric_loopback(runs, tmp_path):
     """Both spellings a person types, and nothing else."""
     session = build_review_session(runs, voter="ada", ledger_path=tmp_path / "votes")
     client = TestClient(create_app(session), base_url="http://localhost:8010")
-    assert client.get("/").status_code == 200
+    served = client.get("/", params={"key": session.start_key})
+    assert served.status_code == 200
+
+
+def test_each_page_is_served_only_for_the_start_key(runs, tmp_path):
+    """The review page holds the page token, and each user of the computer
+    reaches a loopback port. The queue page links to it with the key, so it
+    asks for the key too."""
+    session = build_review_session(runs, voter="ada", ledger_path=tmp_path / "votes")
+    app = TestClient(create_app(session), base_url="http://127.0.0.1:8010")
+    for path in ("/", "/review", "/api/next", "/api/summary"):
+        for params in ({}, {"key": "wrong"}, {"key": "clé"}):
+            told = app.get(path, params=params)
+            if not path.startswith("/api/"):
+                assert told.status_code == 403, (path, params)
+            assert session.token not in told.text
+            assert session.start_key not in told.text
+
+    queue = app.get(f"/?key={session.start_key}").text
+    (link,) = re.findall(r'href="(/review[^"]*)"', queue)
+    finding = app.get(link).text
+    assert session.token in finding
+    (back,) = re.findall(r'href="(/\?[^"]*)"', finding)
+    assert app.get(back).status_code == 200
+
+
+def test_the_command_prints_the_url_that_opens_the_queue(
+    runs, tmp_path, monkeypatch, capsys
+):
+    """The key is in the printed URL and in no access log."""
+    import uvicorn
+
+    from webapp import review
+
+    served = Mock()
+    monkeypatch.setattr(uvicorn, "run", served)
+    monkeypatch.setattr(review, "findings_from_artifacts", lambda paths: (runs, {}))
+    ledger = str(tmp_path / "votes")
+    argv = ["--voter", "ada", "--artifact", "a.json", "--ledger", ledger]
+    assert review.main(argv) == 0
+    (url,) = re.findall(r"open (\S+)", capsys.readouterr().out)
+
+    client = TestClient(served.call_args.args[0], base_url="http://127.0.0.1:8010")
+    assert url.startswith("http://127.0.0.1:8010/?key=")
+    assert client.get(url).status_code == 200
+    assert served.call_args.kwargs["log_level"] == "warning"
 
 
 def test_every_package_has_its_own_reviewer_question():
@@ -533,7 +583,7 @@ def test_the_page_carries_the_token_the_vote_needs(runs, tmp_path):
     session = build_review_session(runs, voter="ada", ledger_path=tmp_path / "votes")
     app = TestClient(create_app(session), base_url="http://127.0.0.1:8010")
 
-    page = app.get("/review").text
+    page = app.get("/review", params={"key": session.start_key}).text
 
     assert session.token in page, "the page cannot vote without it"
 

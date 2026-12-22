@@ -7,9 +7,9 @@ Start it from a clone, with no credentials of any kind::
 It is eval-side tooling rather than the product. ``webapp/main.py`` embeds the
 engine and runs real models against real prose. This reads a sweep's artifact
 and the vote ledger under ``evals/review/votes/``, and writes one line per
-click. Nothing here can start a job, spend a token, or reach a provider. That is
-why it needs no auth story beyond the loopback bind: there is no credential
-behind it to protect, and nothing it can be made to buy.
+click. Nothing here can start a job, spend a token, or reach a provider. So
+there is no credential behind it to protect, and nothing it can be made to buy.
+What it protects is the ledger, as the posture below says.
 
 Two pages, three data endpoints:
 
@@ -41,6 +41,10 @@ The security posture is deliberate throughout, and inherited from
   fingerprint is not a secret, so a foreign page can name a real finding; a
   framed page votes with the operator's own origin; and a request that never
   read the page has no token to send.
+* Each page is served only for the start key in the URL that the app prints
+  (A01). Another user of the same computer also reaches a loopback port, and the
+  review page holds the page token, so without the key that user could vote
+  under the voter's name.
 * The voter comes from the command line, never from the request (A01). A browser
   field naming the voter would let one reviewer file votes as another, and the
   double-vote agreement measure rests on the name being true.
@@ -111,8 +115,11 @@ from webapp.page import (
     invalid_request,
     refuse_cross_origin,
     render,
+    require_start_key,
     response,
     script_json,
+    start_key,
+    start_url,
 )
 
 HOST = "127.0.0.1"
@@ -207,6 +214,8 @@ class Session:
     #: read the page cannot hold it, so it rides beside the origin check on the
     #: one endpoint that writes -- the same pair the sitting app's writes carry.
     token: str = field(default_factory=lambda: secrets.token_urlsafe(24))
+    #: Printed inside the URL to open, and asked of each page request.
+    start_key: str = field(default_factory=start_key)
 
     def remaining(self, ledger: Ledger) -> list[review_queue.QueueItem]:
         """The queue minus anything this voter has answered, as ``ledger`` holds it.
@@ -301,18 +310,21 @@ def create_app(session: Session) -> FastAPI:
         return invalid_request(exc.errors())
 
     @app.get("/", response_class=HTMLResponse)
-    def index() -> HTMLResponse:
+    def index(request: Request) -> HTMLResponse:
+        require_start_key(request, session.start_key)
         return response(
             render(
                 _QUEUE_PAGE,
                 _PAGE_GRANTS,
                 script=_script("review_queue.js"),
                 voter=escape(session.voter),
+                startkey=escape(session.start_key),
             )
         )
 
     @app.get("/review", response_class=HTMLResponse)
-    def review() -> HTMLResponse:
+    def review(request: Request) -> HTMLResponse:
+        require_start_key(request, session.start_key)
         return response(
             render(
                 _REVIEW_PAGE,
@@ -320,6 +332,7 @@ def create_app(session: Session) -> FastAPI:
                 script=_script("review_finding.js"),
                 voter=escape(session.voter),
                 token=script_json(session.token),
+                startkey=escape(session.start_key),
             )
         )
 
@@ -496,7 +509,7 @@ that name and kept forever.</p>
   <h2>Waiting for you</h2>
   <p id="counts">Loading…</p>
   <p id="cases" class="meta"></p>
-  <p><a class="button primary" href="/review">Start reviewing</a></p>
+  <p><a class="button primary" href="/review?key=<!--startkey-->">Start reviewing</a></p>
 </div>
 <div class="panel" style="margin-top:1rem">
   <h2>The ledger so far</h2>
@@ -554,7 +567,7 @@ _REVIEW_PAGE = (
 
 <div id="done" class="panel">
   <h2>Nothing left</h2>
-  <p>You have answered every finding in this queue. <a href="/">Back to the
+  <p>You have answered every finding in this queue. <a href="/?key=<!--startkey-->">Back to the
   queue</a>.</p>
 </div>
 
@@ -676,7 +689,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 1
     print(f"{len(session.items)} findings waiting for {args.voter}")
     print(f"ledger: {args.ledger}")
-    print(f"open http://{HOST}:{PORT}/")
+    print(f"open {start_url(HOST, PORT, session.start_key)}")
 
     import uvicorn
 

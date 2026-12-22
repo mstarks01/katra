@@ -397,6 +397,34 @@ def refuse_cross_origin(request: Request) -> None:
         )
 
 
+def start_key() -> str:
+    """A new start key: the proof that a caller read the terminal of the app.
+
+    The loopback bind admits each process of the computer, whoever its user
+    is. The review app and the sitting app each make one key at the start and
+    print it inside the URL to open. A page that holds the page token, or that
+    links to one, is served only for that key. The key stays valid while the
+    app runs, so a reload works.
+    """
+    return secrets.token_urlsafe(24)
+
+
+def start_url(host: str, port: int, key: str) -> str:
+    """The URL that an app prints at its start, with its start key."""
+    return f"http://{host}:{port}/?key={key}"
+
+
+def require_start_key(request: Request, key: str) -> None:
+    """Refuse a page request that does not carry the start key ``key``."""
+    sent = request.query_params.get("key", "")
+    if not secrets.compare_digest(sent.encode(), key.encode()):
+        raise HTTPException(
+            status_code=403,
+            detail="wrong or missing start key; open the URL that the app"
+            " printed at its start",
+        )
+
+
 def json_message(status: int, message: str) -> JSONResponse:
     """A JSON refusal of ``status`` that carries ``message`` for the page to
     show."""

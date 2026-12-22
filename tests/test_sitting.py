@@ -318,6 +318,6 @@ class TestASittingReadsEverySource:
         """Two readers of one rule, held to each other over every case."""
         for case_dir in sorted(CORPUS_DIR.iterdir()):
             meta = docs.load_meta(case_dir / "case.json")
-            closing = docs.closing(case_dir.name, meta)
+            closing = docs.closing(case_dir, meta)
             pinned = re.findall(r'^\s+"([^"]+)": "[0-9a-f]{64}"', closing, re.MULTILINE)
             assert pinned == sittings.prepare(case_dir).files, case_dir.name

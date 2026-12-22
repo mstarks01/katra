@@ -76,8 +76,10 @@ uv run python webapp/review.py --voter ada \
   --artifact baseline-1.json --artifact baseline-2.json
 ```
 
-The app binds to `127.0.0.1:8010` and nothing else. Open
-`http://127.0.0.1:8010/`, then start.
+The app binds to `127.0.0.1:8010` and nothing else. It prints the URL to open.
+Open that whole URL, with its key, then start. The key proves that you started
+the app: another user of the same computer can reach the port, but not the
+page. Each start makes a new key.
 
 Each finding fills one page. On the left you get the case's source text, the
 same words the agents read. On the right you get the finding: its title, its

@@ -31,6 +31,7 @@ from typing import Any, Literal, get_args
 
 from evals.harness.audit import Experiment, Phase, changed_since, phase_of
 from evals.harness.delivery import FACT_DELIVERIES, PLACE_FACT_SETS, Delivery
+from evals.harness.envelope import printable_line
 from evals.harness.paths import REPO_ROOT
 from evals.harness.rates import mean, shown_figure
 from evals.harness.replay import (
@@ -402,4 +403,4 @@ def render(panels: Sequence[Panel]) -> None:
         if panel.path is not None:
             print(f"  production path: {panel.path.fidelity}")
             for line in panel.path.evidence:
-                print(f"    {line}")
+                print(f"    {printable_line(line)}")

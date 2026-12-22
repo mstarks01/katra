@@ -1180,7 +1180,7 @@ def test_the_review_pages_run_their_scripts(browser, tmp_path):
     drawn = {"/": "findings in the reference pool", "/review": review.SOMETIMES.title}
     for url in serve(create_app(session)):
         for path, expected in drawn.items():
-            page, errors = opened(browser, url + path)
+            page, errors = opened(browser, f"{url}{path}?key={session.start_key}")
             page.wait_for_load_state("networkidle")
             text = page.inner_text("body")
             page.close()
@@ -1194,8 +1194,9 @@ def test_the_sitting_page_runs_its_script(browser, tmp_path):
 
     tree = sitting.build_tree(tmp_path)
     title = case_title(tree / "evals" / "corpus")
-    for url in serve(create_app(sitting.session_for(tree, "ada", sitting.CASE))):
-        page, errors = opened(browser, url)
+    session = sitting.session_for(tree, "ada", sitting.CASE)
+    for url in serve(create_app(session)):
+        page, errors = opened(browser, f"{url}/?key={session.start_key}")
         page.wait_for_load_state("networkidle")
         text = page.inner_text("body")
         page.close()
@@ -9953,7 +9954,7 @@ def test_the_review_pages_say_that_a_read_failed(browser, tmp_path):
             errors: list[str] = []
             page.on("pageerror", lambda error, errors=errors: errors.append(str(error)))
             page.route("**/api/*", lambda route: route.fulfill(**ERROR_PAGE))
-            page.goto(url + path)
+            page.goto(f"{url}{path}?key={session.start_key}")
             page.wait_for_selector(f"{line}:has-text('did not load')")
             page.close()
             assert errors == [], f"{path} raised: {errors}"

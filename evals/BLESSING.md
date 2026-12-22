@@ -415,6 +415,9 @@ property that the threat set is exhaustive *against that model*.
 uv run python webapp/sitting.py
 ```
 
+Open the whole URL that the app prints, with its key. Each start makes a new
+key, and the page needs it.
+
 Every case in the corpus is in a list on the left, each with a status. Pick
 one — a case somebody already signed off is greyed. `--case <case-id>` opens
 on one case and takes one value; the list is how you choose the rest.

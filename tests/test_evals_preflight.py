@@ -14,6 +14,9 @@ added ones.
 from __future__ import annotations
 
 import argparse
+import subprocess
+
+import pytest
 
 from evals.harness import preflight, run
 from evals.harness.paths import CORPUS_DIR
@@ -42,6 +45,21 @@ class TestWhatCountsAsAnAddition:
         found = preflight.inherited_rulings(CASE, after, before, {"v6:aaaa": "agree"})
 
         assert found == []
+
+
+class TestTheBaseIsARevision:
+    def test_git_reads_no_base_as_an_option(self, tmp_path):
+        """A base that starts with a hyphen is an unreadable revision, so git
+        writes no file for it."""
+        subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+        held = tmp_path / "held.txt"
+        held.write_text("held\n", "utf-8")
+
+        with pytest.raises(preflight.PreflightError, match="cannot read") as refused:
+            preflight._case_at(f"--output={held}", CASE, tmp_path, tmp_path / "into")
+
+        assert "Not a valid object name" in str(refused.value)
+        assert held.read_text("utf-8") == "held\n"
 
 
 class TestWhatItNames:

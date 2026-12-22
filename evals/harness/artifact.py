@@ -31,6 +31,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 
+from evals.harness.history import COMMIT_ID
 from evals.harness.instruments import INSTRUMENTS, Sweep, artifact_blocks
 from evals.harness.modes import SweepMode
 from evals.harness.paths import CORPUS_DIR
@@ -105,14 +106,7 @@ class RepoCommit(BaseModel):
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    #: A full or abbreviated hex sha. Bounded because a
-    #: recorded commit reaches ``git`` argv in
-    #: option position -- ``git ls-tree -r -z <commit> --`` -- so a value opening
-    #: with ``-`` is read as an option rather than a commit. Every path fails
-    #: closed today, and the result is a silently skipped check rather than an
-    #: injected argument; a shape the field can state is better than a failure
-    #: mode the reader has to work out.
-    commit: str = Field(pattern=r"^[0-9a-f]{7,40}$")
+    commit: str = Field(pattern=COMMIT_ID)
     clean: bool
 
 
