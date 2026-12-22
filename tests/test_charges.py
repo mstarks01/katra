@@ -540,10 +540,8 @@ class TestTheChargeReachesTheRecord:
 class TestTheStoredFigureIsHeldToTheRuleThatWroteIt:
     """The bounds this module states, held on the models that store its values.
 
-    Each was spelled twice: the finite rule here and ``ge=0`` alone on the
-    record, the length here and a literal in two models. A stored value is only
-    as trustworthy as whatever wrote it, and a hand-edited artifact is exactly
-    the case both readers exist for.
+    A stored value is only as trustworthy as whatever wrote it, and a
+    hand-edited artifact is exactly the case both readers exist for.
     """
 
     def test_a_non_finite_charge_cannot_be_read_back(self):

@@ -4,6 +4,8 @@
 - **Date**: 2026-12-22
 - **Supersedes**: [ADR 0022](0022-attestations-are-detached-and-say-only-origin.md),
   whose signature format, verifier and keyring are removed
+- **Amends**: [ADR 0065](0065-a-job-record-splits-into-rows-and-two-objects.md),
+  whose context gave the signature as a reason
 
 ## Context
 
