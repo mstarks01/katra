@@ -161,6 +161,7 @@ def test_a_path_that_holds_no_code_needs_no_read(path):
         "pyproject.toml",
         "uv.lock",
         "examples/embed.py",
+        "evals/review/voters.toml",
         "compose.override.yaml",
         "uv.toml",
         ".github/actions/setup/action.yml",
@@ -182,7 +183,6 @@ def test_a_change_to_what_runs_needs_a_security_review(path):
         "tests/test_graph.py",
         "docs/Web-App.md",
         "evals/corpus/x.json",
-        "evals/review/voters.toml",
         "LICENSE",
     ],
 )

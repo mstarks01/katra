@@ -117,7 +117,6 @@ DATA_PATHS = (
     "evals/*.png",
     "evals/*.tsv",
     "evals/*.txt",
-    "evals/review/voters.toml",
 )
 
 #: The GitHub login whose own pull request needs a security review only for the
@@ -312,8 +311,9 @@ def needs_security_review(
     A pull request from a fork or from an author who is not
     :data:`MAINTAINER` needs one for every change: a program or a model can
     read a data file or a page of prose, and the maintainer did not write it.
-    The maintainer's own pull request needs one unless each path is a test,
-    prose or recorded data (:data:`DATA_PATHS`).
+    The maintainer's own pull request needs one unless each path is a test, or
+    is prose or recorded data (:data:`DATA_PATHS`) outside
+    :data:`CODE_PATHS`.
     """
     if from_fork or author != MAINTAINER:
         return True

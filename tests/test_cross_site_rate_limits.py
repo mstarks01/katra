@@ -98,9 +98,11 @@ class TestThePageOfAnotherSite:
     ``/v1`` (ADR 0151).
 
     The route tables give the routes, and the requests show the rows that each
-    route reads. A new route is in the test with no edit, and one that reads no
-    body of :data:`BODIES` fails it. The test does not see a row that a route
-    reads only for a caller with a credential."""
+    route reads. A new route is in the test with no edit. A write that another
+    site can send fails the test where it refuses the shape of each body of
+    :data:`BODIES`, and then :data:`BODIES` needs its body. The test does not
+    see a row that a route reads only after it accepts a credential or a
+    field that no body here holds."""
 
     def check(self, client, state, table, value: str, unread) -> None:
         readers: dict[LimitedRoute, set[tuple[str, str]]] = defaultdict(set)
