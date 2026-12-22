@@ -733,8 +733,10 @@ class JobRecord(BaseModel):
     # ``None`` where no save stated one and each copy takes its default.
     control_scopes: list[ControlResolution] | None = None
     # The facts each applied Control writes, with each fact's state (ADR
-    # 0125), as a pause save or the Resumed Job stated them, or ``None``
-    # where no save stated them yet.
+    # 0125), or ``None`` where no save stated them yet. A Resumed Job holds
+    # each writer of a fact. A waiting job holds each fact once, with its
+    # merged answer, under the first Control that states it
+    # (:func:`~katra.job_controls.facts_once`).
     control_facts: list[ControlFacts] | None = None
     # Whether this job stops after its assertion pass to ask a person, and
     # waits for the answers. Off unless a submission asks for it, so an

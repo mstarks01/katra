@@ -76,7 +76,9 @@ a time, off the event loop, as its reads do (`built_off_loop`).
 
 **The job keeps `control_facts`, and `fact_origin(key)` is the one reader of
 a fact's rung.** `control_facts` holds one entry per applied Control: the
-Control's ID and the fact answers it wrote after scope resolution.
+Control's ID and the fact answers it wrote after scope resolution. The row of
+a waiting job holds a shared fact once, as the paragraph on the Controls
+section says.
 `held_answers` lays the list on its rung. `fact_origin` returns `correction`,
 `draft`, `answer`, `control` with the Control's ID, or `carried`. The answers
 Source carries one line per Control fact, and the line names the Control. A
@@ -94,8 +96,9 @@ One entry per applied Control holds its name, its resolved scope, its documents
 with their class, and each fact with a state from the closed set `written`,
 `changed`, `stated`, stored in the job row's `control_facts` at each pause
 save and on the Resumed Job, because the copy is written once (ADR 0127). The
-row of a waiting job keeps a fact that several Controls state once, with its
-merged answer, under the first of them; the Resumed Job records each writer.
+row of a waiting job keeps a fact that several Controls state once, under the
+first of them, and a fact that they write holds its merged answer. The Resumed
+Job records each writer.
 Nothing recomputes a state from the model. The rows and their outcomes join
 the entry (ADR 0126). A Control the owner left out is listed with its reason
 (ADR 0124). The Markdown and the JSON export carry the section.

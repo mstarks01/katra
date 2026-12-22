@@ -887,8 +887,10 @@ def facts_once(entries: Sequence[ControlFacts]) -> list[ControlFacts]:
     it: what the row of a waiting job keeps. The pause reads each writer from
     the job's copy.
 
-    Each written fact holds its merged answer (:func:`control_answers`), so
-    a reader of the row gets the answers that a continue gets, in their order.
+    Each fact that a Control writes holds its merged answer
+    (:func:`control_answers`), so a reader of the row gets the answers that a
+    continue gets, in their order. A ``stated`` fact keeps the answer of the
+    first Control.
     """
     merged = {answer.key: answer for answer in control_answers(entries).facts}
     met: set[tuple[UnknownKey, bool]] = set()
