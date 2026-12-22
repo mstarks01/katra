@@ -35,6 +35,7 @@ from katra.images import (
     decode_image,
 )
 from katra.job_answers import OWNER_FILE_GONE
+from katra.json_shape import MAX_JSON_PARTS
 from katra.reading_lifecycle import UPLOAD_BUSY
 from katra.readings import DfdEnd, ReadingRefusalCause
 from tests import test_webapp
@@ -72,6 +73,7 @@ from webapp.cell import Startup
 from webapp.image_files import IMAGE_BODY_LIMIT, READING_REFUSAL_STATUS
 from webapp.login import NOT_FOUND, SESSION_COOKIE
 from webapp.main import create_app
+from webapp.page import TOO_MANY_PARTS
 from webapp.workspace import Workspace
 
 tiers = test_webapp.tiers
@@ -240,6 +242,16 @@ class TestTheUpload:
             MODEL_OFF.reason,
         )
         assert app.client.get("/workspace/files").json() == []
+
+    def test_an_upload_of_many_small_values_is_not_parsed(self, images):
+        body = b"[" + b",".join([b"{}"] * MAX_JSON_PARTS) + b"]"
+        assert len(body) < IMAGE_BODY_LIMIT
+        refused = images.client.post(
+            "/workspace/files/images",
+            content=body,
+            headers=SAME_ORIGIN | {"Content-Type": "application/json"},
+        )
+        assert (refused.status_code, refused.json()["message"]) == (413, TOO_MANY_PARTS)
 
     def test_an_upload_keeps_the_decoded_png_and_makes_no_model_call(self, images):
         """The upload decodes the image and keeps its PNG as an Owner File.

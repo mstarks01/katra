@@ -366,7 +366,7 @@ def carries_surrogate(value: str) -> bool:
     hold and that no UTF-8 text holds. A JSON escape such as ``"\\ud800"``
     decodes to one. Each other code point encodes.
     """
-    return re.search("[\ud800-\udfff]", value) is not None
+    return not value.isascii() and re.search("[\ud800-\udfff]", value) is not None
 
 
 def carries_line_break(value: str) -> bool:

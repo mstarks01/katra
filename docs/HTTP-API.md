@@ -364,7 +364,9 @@ when a deployment changes vendor. Shape is checked before size:
 An absurdly large body is refused with `413` before it is parsed at all, by a
 coarse guard derived from the byte budget. The guard covers every `POST` route,
 and it runs before authentication, so an
-over-sized body is refused whether or not it carries a token.
+over-sized body is refused whether or not it carries a token. It also refuses
+with `413` a body that holds more than 200,000 JSON strings, lists, objects and
+commas. A comma in the text of a string does not count.
 
 The same guard limits the time of each body. A `POST` body must arrive in
 10 seconds, plus 1 second for each 32 KiB of the guard: about 16 seconds
