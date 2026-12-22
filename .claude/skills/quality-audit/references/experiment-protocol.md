@@ -192,8 +192,19 @@ against, and keep the ledger rows off it: they go to `main` through their own
 pull request, so a reverted candidate does not take its record with it. The
 `Ledger` workflow (`.github/workflows/ledger.yml`) fails a pull request that
 changes a file of ledger rows or grants and also changes code;
-`evals/harness/ledger_isolation.py` lists the paths that count as code. A kept
-candidate goes through the ordinary pull request and review. The audit never
+`evals/harness/ledger_isolation.py` lists the paths that count as code.
+
+A pull request that adds, changes, renames or removes a grant fails the same
+workflow, unless the maintainer opened it from a branch of this repository. The
+job summary shows one line for each new and each removed grant, with the audit,
+the amount and the words. Read those lines before you merge.
+
+The check has two limits. It cannot tell the maintainer from a tool that opens a
+pull request with the maintainer's login, so in that case the lines are the
+control. A pull request that edits the workflow file runs its own copy of it, so
+the reviewer of that pull request reads the workflow diff.
+
+A kept candidate goes through the ordinary pull request and review. The audit never
 merges its own work.
 
 ## Before changing any identity rule

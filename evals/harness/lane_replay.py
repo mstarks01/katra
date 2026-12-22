@@ -69,7 +69,6 @@ from evals.harness.artifact import (
 from evals.harness.bundle import check_out, finished_file
 from evals.harness.descendants import FRAMEWORK as SCORED
 from evals.harness.descendants import lane_must_finds
-from evals.harness.envelope import printable_line
 from evals.harness.modes import EvalRunError, case_framework_options
 from evals.harness.node_call import (
     NodeCall,
@@ -80,6 +79,7 @@ from evals.harness.node_call import (
     spent_line,
 )
 from evals.harness.paths import CORPUS_DIR, REPO_ROOT
+from evals.harness.printable import printable_line
 from evals.harness.reference import (
     CorpusError,
     GoldenCase,

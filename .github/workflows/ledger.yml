@@ -3,6 +3,11 @@
 # file of ledger rows or grants under evals/experiments/ and also changes code.
 # evals/harness/ledger_isolation.py holds which paths count as code.
 #
+# It also fails a pull request that changes a grant, unless the maintainer
+# opened it from a branch of this repository, and it puts each changed grant in
+# the job summary.
+# evals/harness/grant_changes.py holds that rule and what it cannot see.
+#
 # Its own workflow, so it runs in seconds and needs no dependency install.
 name: Ledger
 
@@ -25,23 +30,24 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      # The base branch's copy of the script, so a pull request that edits the
-      # script is not checked by its own edit. A base that holds no copy fails
-      # the step. A rename lists both of its paths.
+      # The base branch's copy of the code, in a tree of its own, so a pull
+      # request that edits the check is not checked by its own edit. A base that
+      # holds no copy fails the step. A rename lists both of its paths.
       # The diff goes to a file and not through a pipe, so a failed git diff
       # fails the step and does not pass an empty list.
-      - name: Ledger rows and code apart
+      - name: Ledger rows and code apart, and grants from the maintainer only
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+          HEAD_OWNER: ${{ github.event.pull_request.head.repo.owner.login }}
         run: |
           set -euo pipefail
-          script=evals/harness/ledger_isolation.py
-          check="$RUNNER_TEMP/ledger_isolation.py"
-          if ! git show "$BASE_SHA:$script" > "$check"; then
-            echo "The base commit $BASE_SHA holds no $script, so the check cannot run it." >&2
-            exit 1
-          fi
           paths="$RUNNER_TEMP/paths"
           git diff -z --name-only --no-renames "$BASE_SHA...$HEAD_SHA" > "$paths"
-          python3 "$check" < "$paths"
+          git worktree add --quiet --detach "$RUNNER_TEMP/base" "$BASE_SHA"
+          cd "$RUNNER_TEMP/base"
+          maintainer=$(PYTHONPATH=.github/scripts python3 -c \
+            'from five_class_read import MAINTAINER; print(MAINTAINER)')
+          python3 -m evals.harness.ledger_isolation \
+            "$BASE_SHA" "$HEAD_SHA" "$AUTHOR" "$HEAD_OWNER" "$maintainer" < "$paths"

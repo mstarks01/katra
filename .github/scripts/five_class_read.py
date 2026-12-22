@@ -119,8 +119,9 @@ DATA_PATHS = (
     "evals/*.txt",
 )
 
-#: The GitHub login whose own pull request needs a security review only for the
-#: paths that :func:`needs_security_review` names.
+#: The GitHub login of the maintainer. The maintainer's own pull request needs a
+#: security review only for the paths that :func:`needs_security_review` names,
+#: and the ``Ledger`` workflow lets no other author change a budget grant.
 MAINTAINER = "mstarks01"
 
 PROMPT_HEADING: Heading = "## Prompt read"

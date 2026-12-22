@@ -32,8 +32,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
-from evals.harness.envelope import printable_line
 from evals.harness.paths import CORPUS_PATH, REPO_ROOT
+from evals.harness.printable import printable_line
 from evals.harness.reference import load_case
 from evals.harness.sitting import current_marks, mark_targets, prepare
 from evals.review_submission import ReviewSubmissionError, iter_submissions
