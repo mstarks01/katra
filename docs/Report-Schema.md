@@ -1603,7 +1603,8 @@ version before it. Read it when you load an archived report.
 - **Version 4.9:** a failed job whose answer of one section gave no model
   carries the kind `section_answer_invalid`, and no job carries the kind
   `merge_answer_invalid`. The kind is on the job record, so the report holds
-  the fields of 4.8. A route that parses a stored 4.8 job record answers `409`
+  the fields and the values of 4.8. Not additive for a `/v1` consumer that
+  reads the old kind. A route that parses a stored 4.8 job record answers `409`
   (see [HTTP-API](HTTP-API.md#a-job-from-an-older-schema-version)).
 - **Version 4.8:** an entry of `analyses[].dropped_claims` names its `cause`,
   one of `unsupported`, `proposal-schema`, `outside-catalog`,

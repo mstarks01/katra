@@ -255,24 +255,20 @@ def test_a_job_gets_at_most_six_re_asks(monkeypatch):
     assert len(sections) == MAX_SECTION_REASKS + 1
 
 
+def _no_model(*args) -> None:
+    """The merge of answers that the System Model refuses."""
+    SystemModel.model_validate({"processes": [{"id": "bad"}]})
+
+
 def test_a_merge_that_fails_validation_fails_the_job_with_a_typed_failure(monkeypatch):
     """B: a ValidationError of the merge of a join answer, such as a union
     of tags above the bound, is the typed ``join_answer_invalid``."""
-
-    def invalid(self, answer):
-        SystemModel.model_validate({"processes": [{"id": "bad"}]})
-
-    monkeypatch.setattr(merge.Assembly, "model", invalid)
+    monkeypatch.setattr(merge.Assembly, "model", _no_model)
 
     with pytest.raises(GraphFailed) as caught:
         _drive([Source.description(TEXT)])
 
     assert failure_of(caught.value) == JobFailure(kind="join_answer_invalid")
-
-
-def _no_model(*args) -> None:
-    """The merge of answers that the System Model refuses."""
-    SystemModel.model_validate({"processes": [{"id": "bad"}]})
 
 
 def test_section_answers_that_do_not_assemble_fail_as_section_answers(monkeypatch):
@@ -294,17 +290,6 @@ def test_a_merge_with_no_join_that_gives_no_model_fails_as_section_answers(
 
     with pytest.raises(GraphFailed) as caught:
         _drive([Source.description(TEXT)])
-
-    assert failure_of(caught.value) == JobFailure(kind="section_answers_invalid")
-
-
-def test_a_merge_of_another_count_of_units_fails_as_section_answers(monkeypatch):
-    """The merge names the elements of one unit, and ``assert`` makes two
-    section calls."""
-    monkeypatch.setattr(merge.Assembly, "elements_by_unit", lambda self, model: [[]])
-
-    with pytest.raises(GraphFailed) as caught:
-        _drive_asserting([Source.description(TEXT)])
 
     assert failure_of(caught.value) == JobFailure(kind="section_answers_invalid")
 

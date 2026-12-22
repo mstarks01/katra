@@ -276,8 +276,9 @@ from katra.vendors import ServedTrust, vendor_for_route
 #
 # Version 4.9: the kind of a failed job whose answer of one section gave no
 # model is ``section_answer_invalid``, and no kind is
-# ``merge_answer_invalid``. The Report holds the fields of 4.8. A stored 4.8
-# job record gets 409 ``UnreadableSchema``.
+# ``merge_answer_invalid``. The kind is on the job record, so the
+# Report holds the fields and the values of 4.8. A stored 4.8 job record gets
+# 409 ``UnreadableSchema``.
 SCHEMA_VERSION = "4.9"
 
 # The envelope's disclaimer, which is about the *service* rather than about any
