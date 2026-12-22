@@ -1229,9 +1229,10 @@ edits the report recomputes them too. They establish internal consistency, and
 nothing about who produced the report.
 
 The service does not sign a report. So a report file alone cannot show that it
-is genuine. To check a file, compare it with the report that the service holds.
-The owner of the analysis and an administrator can open that report in the web
-app.
+is genuine. While the service holds the job, compare the file with its report. A
+person reads that report in the web app, and a program reads it through
+`/v1/jobs/{id}/report`. The engine stores no report, so its caller must keep a
+trusted copy.
 
 ## Provenance
 

@@ -547,13 +547,11 @@ class TestTheStoredFigureIsHeldToTheRuleThatWroteIt:
     """
 
     def test_a_non_finite_charge_cannot_be_read_back(self):
-        """The regression, in the shape that proved it.
+        """A stored charge is finite.
 
-        ``inf`` validated, summed to ``inf`` through ``charges_by_node``, and
-        re-serialised as ``null`` — so a report read back and re-dumped lost
-        the stored figure. Both read-back paths are driven,
-        because ``json.loads`` accepts ``Infinity`` and pydantic's own parser
-        does too.
+        ``inf`` re-serialises as ``null``, so a report read back and re-dumped
+        would lose the stored figure. Both read-back paths are driven, because
+        ``json.loads`` accepts ``Infinity`` and pydantic's own parser does too.
         """
         from katra.report import NodeRun
 

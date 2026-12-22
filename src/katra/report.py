@@ -513,11 +513,8 @@ class NodeRun(BaseModel):
     # whatever wrote it — the reasoning ``_stored_system_name`` states below.
     # ``katra.charges.reported_charge_of`` refuses a non-finite
     # figure on the way in and ``evals.harness.baseline.money`` refuses one in a
-    # contributor's file, and this reader admitted what both refuse: an ``inf``
-    # validated, summed to ``inf`` through
-    # :func:`~evals.harness.instruments.charges_by_node`, and
-    # re-serialised as ``null`` — so a report read back and re-dumped lost the
-    # stored figure.
+    # contributor's file. An ``inf`` re-serialises as ``null``, so a report
+    # read back and re-dumped would lose the stored figure.
     reported_charge_usd: float | None = Field(
         default=None, ge=0, le=MAX_CALL_CHARGE_USD, allow_inf_nan=False
     )
