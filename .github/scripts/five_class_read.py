@@ -61,6 +61,9 @@ RecurringClass = Literal[
     "A type that says the wrong thing",
     "A name for the wrong thing",
     "Unbounded work",
+    "Data that becomes a command",
+    "A state with no end",
+    "One account that blocks another",
 ]
 
 #: Each class that comes back in fixes, in the order of its table.
