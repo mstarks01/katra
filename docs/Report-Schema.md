@@ -317,17 +317,20 @@ report without the field loads with the default. A new field without a default,
 a removed field or a renamed field needs a bump, because a stored report that
 lacks the field, or holds a field the model refuses, no longer loads. A change
 to the *meaning* or the *spelling* of a value in the report also needs a bump,
-because a consumer cannot detect that change from the fields it reads. One bump
+because a consumer cannot detect that change from the fields it reads. A removed
+value and a narrower limit on what a field may contain need a bump too. One bump
 covers a whole cutover, however many changes it carries.
 
 **Compare the whole version, not its first number.** A bump of the second number
-can change a value that you read. The service itself reads a stored job only
-where the two versions are equal. Before you read a report of another version,
-read each entry between the two versions in [Schema versions](#schema-versions).
+can change a value that you read. The service itself parses the parts of a stored
+job that the version covers only where the two versions are equal. Before you
+read a report of another version, read each entry between the two versions in
+[Schema versions](#schema-versions).
 
-**A value that only the job record holds does not move the version.** The issue
-codes, the job statuses, the event kinds and the failure kinds are such values.
-A stored job that holds a removed value is unreadable
+**The version does not cover the values that the service reads from a job of any
+version.** These are the validation issue codes, the job statuses, the event
+kinds, the failure kinds and the certification fields. A change to one of them
+does not move the version. A stored job that holds a removed value is unreadable
 ([ADR 0095](adr/0095-a-stored-part-that-does-not-parse-makes-a-job-unreadable.md)).
 
 **There is no compatibility adapter, and that is the policy rather than an

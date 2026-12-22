@@ -92,9 +92,7 @@ from katra.vendors import ServedTrust, vendor_for_route
 # drafts cite.
 #
 # Version 2.5: adds ``shared_element_names``, the marks for elements of
-# different types whose names normalize to one slug. It is minor although the
-# mark is about the *model*: what a consumer must do with an unknown field does
-# not depend on what the field describes.
+# different types whose names normalize to one slug.
 #
 # Version 2.6: the ``sampling`` clear block carries every type a resolved
 # sampling param holds, including the reasoning effort's enum string. A
