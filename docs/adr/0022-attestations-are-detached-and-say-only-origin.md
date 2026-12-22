@@ -1,9 +1,13 @@
 # 22. A report attestation is detached, and says only origin
 
-- **Status**: accepted
+- **Status**: superseded by [ADR 0176](0176-the-service-does-not-sign-a-report.md)
 - **Date**: 2026-09-01
 - **Effort**: [#501 — Add signed report attestations for portable artifact
   authenticity](https://github.com/mstarks01/katra/issues/501)
+
+> **Superseded by [ADR 0176](0176-the-service-does-not-sign-a-report.md).** The service does not sign a
+> report. The signature code, the verifier command and the guide
+> are gone.
 
 ## Context
 
@@ -88,7 +92,7 @@ those are different incidents.
 
 ### The verifier reads JSON, never a model
 
-`katra.verify_report` loads the report as a plain mapping. It never
+The verifier loads the report as a plain mapping. It never
 imports the report schema, so a report from a build whose schema has since moved
 still verifies, and a verifier written in another language can follow the same
 rules from the docstring alone. That is most of what "operates independently of

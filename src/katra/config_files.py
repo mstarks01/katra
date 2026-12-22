@@ -3,9 +3,8 @@
 Four loaders refuse the same two failures the same way: a file that cannot
 be read, and a file that is not TOML. Each one names its own error class, so
 the caller that handles that loader's failures keeps catching what it caught.
-The loaders whose refusals differ by design — the framework list, which names
-a missing file on its own, and the keyring, which does not echo the reason —
-keep their own read.
+The loader of the framework list keeps its own read, because it names a missing
+file on its own.
 
 The settings directory holds only the generated secret key (ADR 0153).
 :func:`create_private` makes a new file in it. :func:`value_refusal` is the

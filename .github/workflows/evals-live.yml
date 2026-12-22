@@ -69,9 +69,6 @@ on:
     # is the live lane that reports alongside it (`provider-smoke.yml`, which
     # carries its own filter), and `Engine` is the *other* in-process
     # entry point rather than the one evals use -- the one `smoke.py` drives.
-    # `attestation.py` and `verify_report.py` sign a finished report and check a
-    # signature; neither is on the path that produces one, so neither can move a
-    # score.
     # Everything else in the package is on the transitive import
     # closure of `evals/` and is therefore swept, including the three that
     # carry an eval outcome without touching a prompt or a schema:
@@ -99,7 +96,6 @@ on:
       - "!src/katra/accounts.py"
       - "!src/katra/answer_bodies.py"
       - "!src/katra/api.py"
-      - "!src/katra/attestation.py"
       - "!src/katra/audiences.py"
       - "!src/katra/audit.py"
       - "!src/katra/audit_records.py"
@@ -146,7 +142,6 @@ on:
       - "!src/katra/store_settings.py"
       - "!src/katra/token_caps.py"
       - "!src/katra/vendor_access.py"
-      - "!src/katra/verify_report.py"
       - ".github/workflows/evals-live.yml"
   # NO `schedule`. A scheduled run fails closed when credentials are absent --
   # deliberately, see the preflight below -- and the federation is not

@@ -9,16 +9,16 @@
 - **Amended by**: [ADR 0066](0066-a-deleted-job-leaves-a-usage-row.md),
   under which a delete or an expiry removes the content and keeps a usage
   row; [ADR 0095](0095-a-stored-part-that-does-not-parse-makes-a-job-unreadable.md),
-  under which a job whose stored part does not parse is unreadable
+  under which a job whose stored part does not parse is unreadable;
+  [ADR 0176](0176-the-service-does-not-sign-a-report.md), under which no
+  signature covers a report
 
 ## Context
 
 A durable `JobStore` keeps job state in a database and large data in an object
 store. A median record is 86 KB, and the report is 95% of it. A job has
 exactly one report, which the service writes once. Corrections sit beside it,
-and a follow-up is a new job (ADR 0054). An attestation signs the canonical
-form of the parsed report (`docs/Report-Attestation.md`), so a report whose
-content changes no longer verifies.
+and a follow-up is a new job (ADR 0054).
 Object stores differ: conditional writes and object lock are not on every
 provider.
 
