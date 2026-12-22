@@ -43,6 +43,7 @@ from evals.harness.reference import (
 )
 from evals.harness.scorer import CaseScore, VoteStatus
 from evals.harness.verbs import same_action
+from katra.file_writes import replace_file
 from katra.frameworks.stride.record import DraftThreat
 
 #: What the reader fills in, and the answers the recorder accepts.
@@ -285,7 +286,7 @@ def record(
             if before is None:
                 path.unlink(missing_ok=True)
             else:
-                path.write_bytes(before)
+                replace_file(path, before)
         raise
     return added
 
@@ -337,5 +338,5 @@ def _append(
     if already:
         return False
     data["stride"].append(ruling)
-    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    replace_file(path, (json.dumps(data, indent=2) + "\n").encode("utf-8"))
     return True

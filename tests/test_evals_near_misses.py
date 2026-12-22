@@ -283,6 +283,28 @@ def test_a_ruled_row_is_written_once_and_loads(tmp_path, corpus, verdict):
     assert "alter" in [r.verb for r in getattr(reloaded, field)[3]]
 
 
+def test_a_ruling_is_written_over_no_link(tmp_path, corpus):
+    """A rulings file that is a link to no file yet is replaced, and the file
+    it names stays absent."""
+    case = load_case(corpus / CASE)
+    issued = _issue(tmp_path, case, _tampering_draft(case, 3))
+    returned = tmp_path / "returned.csv"
+    _write(
+        returned,
+        [{"n": "1", "verdict": "same", "note": "why"}],
+        ["n", "verdict", "note"],
+    )
+    outside = tmp_path / "outside.json"
+    rulings = corpus / CASE / RULINGS_FILE
+    rulings.unlink(missing_ok=True)
+    rulings.symlink_to(outside)
+    answered = near_misses.returned_rows(issued, returned)
+
+    assert near_misses.record(answered, corpus, "reader", "ballot") == 1
+    assert not outside.exists()
+    assert not rulings.is_symlink()
+
+
 def test_an_unsure_row_records_nothing(tmp_path, corpus):
     case = load_case(corpus / CASE)
     before = (corpus / CASE / RULINGS_FILE).read_bytes()
