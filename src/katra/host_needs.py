@@ -32,7 +32,7 @@ __all__ = [
     "diagram_needs",
     "fix_list",
     "image_needs",
-    "kernel_accepts_filter",
+    "kernel_accepts_limits",
     "shows_network_fault",
     "start_warning",
 ]
@@ -111,7 +111,7 @@ def shows_network_fault(output: str) -> bool:
 
 
 @cache
-def kernel_accepts_filter() -> bool:
+def kernel_accepts_limits() -> bool:
     """Whether the kernel accepts the seccomp filter, and the Landlock rule set
     where it has Landlock: the launcher of :mod:`katra.sandbox` runs an empty
     Python program under the limits of the diagram reader.
@@ -153,7 +153,7 @@ def image_needs(*, decoder_built: bool, build_output: str) -> tuple[Need, ...]:
             ("network", not shows_network_fault(build_output)),
         )
     )
-    return _unmet((*builds, ("kernel", kernel_accepts_filter())))
+    return _unmet((*builds, ("kernel", kernel_accepts_limits())))
 
 
 def diagram_needs(install_output: str) -> tuple[Need, ...]:
@@ -164,7 +164,7 @@ def diagram_needs(install_output: str) -> tuple[Need, ...]:
         (
             ("node", node_meets_floor(CHECK_TIMEOUT_SECONDS)),
             ("npm", shutil.which("npm") is not None),
-            ("kernel", kernel_accepts_filter()),
+            ("kernel", kernel_accepts_limits()),
             ("network", not shows_network_fault(install_output)),
         )
     )

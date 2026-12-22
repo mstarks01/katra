@@ -601,3 +601,20 @@ def test_one_builder_gives_the_voice_of_each_section():
     assert doc is not None and doc.turns is None
     assert doc.locate("The API") is not None
     assert gone is None
+
+
+def test_the_turns_of_a_transcript_are_read_once_for_all_its_sections(monkeypatch):
+    """A job holds up to 60 sections, and all of them can be of one
+    transcript. The test counts the reads of that transcript."""
+    text = "Ana: the API serves orders.\n"
+    read = []
+    turns_of = Turns.of
+    monkeypatch.setattr(Turns, "of", lambda text: read.append(text) or turns_of(text))
+
+    voices = section_voices(
+        [PlanSection("Call", "transcript", 0, len(text))] * MAX_EXTRACT_SECTIONS,
+        {"Call": text},
+    )
+
+    assert read == [text]
+    assert len(voices) == MAX_EXTRACT_SECTIONS

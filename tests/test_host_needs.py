@@ -58,7 +58,7 @@ _TOOL_NEEDS: dict[str, Need] = {"cc": "linker", "npm": "npm"}
 def fresh_kernel_check():
     """The kernel check keeps its answer for the process; each test asks
     again."""
-    check = host_needs.kernel_accepts_filter
+    check = host_needs.kernel_accepts_limits
     check.cache_clear()
     yield
     check.cache_clear()
@@ -98,7 +98,7 @@ def host(monkeypatch, tmp_path):
         host_needs, "node_meets_floor", lambda timeout: "node" not in fake.unmet
     )
     monkeypatch.setattr(
-        host_needs, "kernel_accepts_filter", lambda: "kernel" not in fake.unmet
+        host_needs, "kernel_accepts_limits", lambda: "kernel" not in fake.unmet
     )
     return fake
 
@@ -172,7 +172,7 @@ class TestThePages:
         monkeypatch.setattr(host_needs, "rustup_installed", lambda: False)
         monkeypatch.setattr(shutil, "which", lambda _: None)
         monkeypatch.setattr(host_needs, "shows_network_fault", lambda _: True)
-        monkeypatch.setattr(host_needs, "kernel_accepts_filter", lambda: True)
+        monkeypatch.setattr(host_needs, "kernel_accepts_limits", lambda: True)
         unmet = host_needs.image_needs(decoder_built=False, build_output="")
         assert set(unmet) == host_needs.DECODER_BUILD_NEEDS
 
@@ -222,10 +222,10 @@ class TestTheChecks:
             "run",
             lambda *a, **k: subprocess.CompletedProcess([], code, b"", b""),
         )
-        assert host_needs.kernel_accepts_filter() is accepts
+        assert host_needs.kernel_accepts_limits() is accepts
 
     def test_this_kernel_accepts_the_filter(self):
-        assert host_needs.kernel_accepts_filter()
+        assert host_needs.kernel_accepts_limits()
 
     @pytest.mark.parametrize(
         ("code", "meets"), [(0, True), (diagrams._BAD_OPTION, False)]

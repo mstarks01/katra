@@ -430,16 +430,21 @@ _USER_NAMES = (
 )
 
 
+@pytest.mark.parametrize(
+    ("line", "either"), [("", ""), (" on line 3", " in either direction")]
+)
 @pytest.mark.parametrize("name", _USER_NAMES)
 @pytest.mark.parametrize("template", page_words.ISSUE_WORDS)
-def test_a_page_words_a_message_of_the_gate_and_keeps_each_name(template, name):
+def test_a_page_words_a_message_of_the_gate_and_keeps_each_name(
+    template, name, line, either
+):
     """A page shows the words of the message's row, with each name as the
     message quotes it, whatever text the name holds."""
     fields = {field for _, field, _, _ in Formatter().parse(template) if field}
     values = dict.fromkeys(fields, "") | {
         field: repr(f"{name} {field}") for field in fields - {"field", "line", "either"}
     }
-    words = {"field": "source", "line": " on line 3", "either": " in either direction"}
+    words = {"field": "source", "line": line, "either": either}
     values |= {field: words[field] for field in fields & words.keys()}
 
     shown = page_words.issue_line(template.format(**values))

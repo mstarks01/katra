@@ -302,11 +302,8 @@ def section_voices(
     The merge reads it for the speaker of a member, and the resolver for
     the span of a row of a section call.
     """
-    turns = {
-        section.label: Turns.of(texts[section.label])
-        for section in sections
-        if section.kind == "transcript" and section.label in texts
-    }
+    transcripts = {s.label for s in sections if s.kind == "transcript"}
+    turns = {label: Turns.of(texts[label]) for label in transcripts & texts.keys()}
     return [
         None
         if section.label not in texts

@@ -483,7 +483,7 @@ def test_the_line_of_the_limits_says_that_a_refused_filter_stops_the_reader(
     """Where the launcher cannot put on its limits, such as on a host that is
     not x86_64 Linux, it refuses each read in each state of Landlock."""
     monkeypatch.setattr(sandbox, "landlock", lambda: sandbox.Landlock(state, 6))
-    monkeypatch.setattr(host_needs, "kernel_accepts_filter", lambda: False)
+    monkeypatch.setattr(host_needs, "kernel_accepts_limits", lambda: False)
 
     assert reader_limits().startswith("The diagram reader does not run: ")
 

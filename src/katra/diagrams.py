@@ -382,10 +382,10 @@ def reader_limits() -> str:
     launcher refuses each read, and the line says so.
     """
     # ``host_needs`` imports this module.
-    from katra.host_needs import kernel_accepts_filter
+    from katra.host_needs import kernel_accepts_limits
 
     found = sandbox.landlock()
-    if found.state != "unknown" and not kernel_accepts_filter():
+    if found.state != "unknown" and not kernel_accepts_limits():
         return (
             "The diagram reader does not run: the launcher cannot put on its"
             " limits on this host. The kernel refuses the seccomp filter, which"
