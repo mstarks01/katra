@@ -510,7 +510,7 @@ older.
 The rate limit counts refused credentials for each client address in a sliding
 window of 10 minutes. The 31st refused credential gets `429` with
 `Retry-After`, and the refusal that fills a window writes one summary Audit
-Record.
+Record. A request with no bearer credential gets `401` and does not count.
 An IPv6 address counts by its `/64`.
 
 ### The sources that `/v1` trusts

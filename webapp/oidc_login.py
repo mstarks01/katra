@@ -343,7 +343,10 @@ def add_oidc_login_routes(app: FastAPI) -> None:
     async def callback(request: Request) -> Response:
         """The redirect URI of each source. Only a callback with the state of
         the login takes its login record, so a link from another site with
-        another state does not cancel an open login."""
+        another state does not cancel an open login. A callback that matches
+        no record counts nothing: a page of another site can send it from a
+        visitor's address, and it guesses at no secret that a count protects.
+        A refusal after a match counts on the ``login`` row (ADR 0151)."""
         await limited(request)
         gate = access(request)
         record = await gate.tables.login_records.take_login_record(
@@ -352,7 +355,6 @@ def add_oidc_login_routes(app: FastAPI) -> None:
             state=request.query_params.get("state", ""),
         )
         if record is None or record.source_id is None:
-            await refused_attempt_counted(request, "")
             return _refusal_page(request, 400, ends_login=False)
         source = await gate.tables.identity_sources.identity_source(record.source_id)
         # A source that is off gets no code exchange and no UserInfo request.
@@ -380,8 +382,9 @@ def add_oidc_login_routes(app: FastAPI) -> None:
     @app.post("/logout/backchannel/{source_id}")
     async def backchannel_logout(source_id: str, request: Request) -> Response:
         """End the sessions of this source that match the logout token's
-        ``sid``, or its ``sub`` (ADR 0139)."""
-        await limited(request)
+        ``sid``, or its ``sub`` (ADR 0139). A refusal counts on the
+        ``backchannel_logout`` row, which no login reads (ADR 0151)."""
+        await limited(request, "backchannel_logout")
         gate = access(request)
         source = await gate.tables.identity_sources.identity_source(source_id)
         token = (await form_body(request, MAX_LOGOUT_BYTES)).get("logout_token")
@@ -393,7 +396,7 @@ def add_oidc_login_routes(app: FastAPI) -> None:
             or source.jwks_url is None
             or not isinstance(token, str)
         ):
-            await refused_attempt_counted(request, "")
+            await refused_attempt_counted(request, "", "backchannel_logout")
             return _no_store(400, {"error": "invalid_request"})
         keys = oidc_state(request).source_keys.of(source.jwks_url)
         try:
@@ -406,11 +409,11 @@ def add_oidc_login_routes(app: FastAPI) -> None:
             )
         except oidc.LoginFailed as failed:
             logger.info("refused a back-channel logout: %s", failed)
-            await refused_attempt_counted(request, "")
+            await refused_attempt_counted(request, "", "backchannel_logout")
             return _no_store(400, {"error": "invalid_request"})
         if not oidc_state(request).logout_ids.first_use(claims):
             logger.info("refused a back-channel logout: the token was used before")
-            await refused_attempt_counted(request, "")
+            await refused_attempt_counted(request, "", "backchannel_logout")
             return _no_store(400, {"error": "invalid_request"})
         emit(
             await gate.tables.sessions.end_provider_sessions(

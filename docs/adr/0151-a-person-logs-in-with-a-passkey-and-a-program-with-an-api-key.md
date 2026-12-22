@@ -151,9 +151,12 @@ window.** One limiter module holds a table keyed by route, and each row
 allows its calls in 10 minutes:
 
 - The `login` row counts each refused passkey response, Invitation, Link
-  Code, Setup Code and OIDC callback, and allows 10 refused attempts.
+  Code, Setup Code and OIDC callback of an open login, and allows 10 refused
+  attempts.
 - The `v1` row counts each refused `/v1` credential, and allows 30 refused
   attempts.
+- The `backchannel_logout` row counts each refused back-channel logout, and
+  allows 10 refused attempts. Each one can send a request to the provider.
 - The `login_options` row counts each start of a login: a passkey login, a
   login or an Invitation through an OIDC source, and a recent login. Each
   start writes a login record, so the row allows 30 starts.
@@ -162,15 +165,23 @@ allows its calls in 10 minutes:
 
 The address comes from the module of ADR 0141, and an IPv6 address counts by
 its `/64`. The limiter keeps the times of the last calls for each address. The
-`login`, `v1` and `login_options` rows answer `429` with a `Retry-After` until
+`login`, `v1`, `backchannel_logout` and `login_options` rows answer `429` with a `Retry-After` until
 the oldest time leaves the window.
 The table lives in memory and holds at most 100,000 addresses, and a full
 table drops the oldest address. The summary Audit Record of ADR 0145 records
 each window that fills a row. A slow attack under the limit shows only
 in the log lines, and the build spec documents a log query that finds it.
 
+**A request that another site can cause never locks a login.** A page of
+another site can send a request from the address of its visitor. So an OIDC
+callback that matches no open login and a `/v1` request with no bearer count
+on no row: neither guesses at a secret. A back-channel logout takes no
+same-origin check, so its refusals count on a row that no login reads. Each
+other route that counts on the `login` row needs `Sec-Fetch-Site:
+same-origin`, an open login or a bearer token.
+
 > **Amended by [#2523](https://github.com/mstarks01/katra/issues/2523).**
-> A fifth row, `answer_posts`, counts each post of an answer, an amendment
+> The row `answer_posts` counts each post of an answer, an amendment
 > or a correction by one account. It counts the owner ID of the account, not
 > the client address, so one account cannot spread its posts over many
 > addresses. The row allows 120 posts in 60 seconds. The page sends one post
@@ -187,7 +198,7 @@ in the log lines, and the build spec documents a log query that finds it.
 > before one check costs that much.
 
 > **Amended by [#2680](https://github.com/mstarks01/katra/issues/2680).**
-> A sixth row, `vendor_tests`, counts each access test of a vendor on the
+> The row `vendor_tests` counts each access test of a vendor on the
 > Settings page by one account, by its owner ID. Each test sends one request
 > to a vendor with a saved key. The row allows 10 tests in 60 seconds. A test
 > past the bound gets `429` with a `Retry-After`, and the row writes no Audit

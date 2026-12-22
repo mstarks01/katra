@@ -408,7 +408,8 @@ Open <http://localhost:8000>.
 
 A start with no administrator serves only the setup page. The app writes a
 link of the form `http://localhost:8000/setup#code=…` to its log, or uses the
-code that `KATRA_SETUP_CODE` holds. Open the link, give your name and make a
+code that `KATRA_SETUP_CODE` holds. The code works for 24 hours; see
+[The Setup Code](Configuration.md#the-setup-code). Open the link, give your name and make a
 passkey. Then add a second passkey on another device, or skip it. After that
 you log in with a passkey, and each page has a "Log out" control. Open the app
 at `localhost`, not at `127.0.0.1`: a passkey belongs to the host `localhost`.

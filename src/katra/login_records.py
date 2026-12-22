@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import overload
 
-from sqlalchemy import delete, insert
+from sqlalchemy import delete, exists, insert, select
 from sqlalchemy.exc import IntegrityError
 
 from katra.account_model import (
@@ -153,11 +153,16 @@ class LoginRecords:
         challenge is accepted once. ``None`` for an unknown, expired or other
         record. Only the delete that removes the row returns it, so of two
         takes at once, one gets the record. With ``state``, only a record of
-        that OIDC state matches, and a record of another state stays."""
+        that OIDC state matches, and a record of another state stays. A
+        ``token`` that matches no record takes no write lock, because no
+        rate limit bounds the callbacks that match none (ADR 0151)."""
         t = sql_tables()
         key = t.login_records.c.id_sha256 == secret_digest(token)
         if state is not None:
             key &= t.login_records.c.state == state
+        async with self._transaction() as connection:
+            if not await connection.scalar(select(exists().where(key))):
+                return None
         async with self._transaction(writes=True) as connection:
             row = (
                 await connection.execute(

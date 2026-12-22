@@ -77,19 +77,33 @@ def started(tiers):  # noqa: F811
         yield start
 
 
-def set_up(client, name="Ada", code=CODE, device=None) -> Authenticator:
-    """Finish the setup with ``device``, or a new passkey, and return the
-    passkey."""
-    device = Authenticator() if device is None else device
-    options = client.post(
+def expire_code(store, left: timedelta = timedelta(0)) -> None:
+    """Set the expiry of the stored Setup Code to ``left`` from now."""
+    write(store, update(install).values(setup_expires_at=datetime.now(UTC) + left))
+
+
+def start_setup(client, code=CODE, name="Eve"):
+    return client.post(
         "/setup/options", json={"code": code, "name": name}, headers=SAME_ORIGIN
     )
-    assert options.status_code == 200, options.text
-    finished = client.post(
+
+
+def finish_setup(client, options, device=None, code=CODE):
+    device = Authenticator() if device is None else device
+    return client.post(
         "/setup/passkey",
         json={"code": code, "credential": device.created(options.json())},
         headers=SAME_ORIGIN,
     )
+
+
+def set_up(client, name="Ada", code=CODE, device=None) -> Authenticator:
+    """Finish the setup with ``device``, or a new passkey, and return the
+    passkey."""
+    device = Authenticator() if device is None else device
+    options = start_setup(client, code, name)
+    assert options.status_code == 200, options.text
+    finished = finish_setup(client, options, device, code)
     assert finished.status_code == 200, finished.text
     return device
 
@@ -137,11 +151,7 @@ class TestTheFirstStart:
 
     def test_a_wrong_code_is_refused(self, started):
         client, _ = started(KATRA_SETUP_CODE=CODE)
-        refused = client.post(
-            "/setup/options",
-            json={"code": "x" * 40, "name": "Eve"},
-            headers=SAME_ORIGIN,
-        )
+        refused = start_setup(client, "x" * 40)
         assert refused.status_code == 400
 
 
@@ -176,10 +186,111 @@ class TestTheSetup:
     def test_a_used_code_does_not_work_again(self, started):
         client, _ = started(KATRA_SETUP_CODE=CODE)
         set_up(client)
-        again = client.post(
-            "/setup/options", json={"code": CODE, "name": "Eve"}, headers=SAME_ORIGIN
-        )
+        again = start_setup(client)
         assert again.status_code == 400
+
+
+class TestTheExpiryOfASetupCode:
+    """Each Setup Code works for 24 hours after the start that opened it, and
+    a restart gives a new code or a new life (ADR 0138)."""
+
+    @pytest.mark.parametrize("own_code", [False, True])
+    def test_the_log_names_the_expiry_of_a_day(self, started, caplog, own_code):
+        with caplog.at_level(logging.WARNING, logger="webapp.login"):
+            started(**({"KATRA_SETUP_CODE": CODE} if own_code else {}))
+        [expiry] = re.findall(
+            r"open \S+/setup.* before (\S+)$", caplog.text, re.MULTILINE
+        )
+        left = datetime.fromisoformat(expiry) - datetime.now(UTC)
+        assert timedelta(hours=23, minutes=59) < left <= timedelta(hours=24)
+
+    def test_it_works_until_its_expiry_and_not_after(self, started):
+        client, store = started(KATRA_SETUP_CODE=CODE)
+        expire_code(store, timedelta(minutes=1))
+        assert start_setup(client).status_code == 200
+        expire_code(store)
+        assert start_setup(client).status_code == 400
+
+    def test_an_expiry_between_the_two_steps_refuses_the_setup(self, started):
+        client, store = started(KATRA_SETUP_CODE=CODE)
+        options = start_setup(client)
+        expire_code(store)
+        assert finish_setup(client, options).status_code == 400
+        assert rows(store, select(accounts_table)) == []
+
+    def test_the_expired_setup_answers_one_page_that_asks_for_a_restart(self, started):
+        """The guard sends each page to ``/setup`` while no administrator can
+        log in, so ``/setup`` answers a page there and never redirects."""
+        client, store = started(KATRA_SETUP_CODE=CODE)
+        expire_code(store)
+        page = client.get("/", headers={"Accept": "text/html"})
+        assert (page.status_code, page.url.path) == (503, "/setup")
+        assert [hop.headers["location"] for hop in page.history] == ["/setup"]
+        assert "works for 24 hours" in page.text
+        assert "Restart" in page.text
+
+    def test_a_restart_gives_a_fixed_code_a_new_life(self, started):
+        _, store = started(KATRA_SETUP_CODE=CODE)
+        expire_code(store)
+        again, _ = started(store, KATRA_SETUP_CODE=CODE)
+        set_up(again)
+
+    def test_a_restart_gives_a_new_random_code(self, started, caplog):
+        with caplog.at_level(logging.WARNING, logger="webapp.login"):
+            _, store = started()
+            expire_code(store)
+            again, _ = started(store)
+        first, second = re.findall(r"/setup#code=([A-Za-z0-9_-]+)", caplog.text)
+        assert start_setup(again, first).status_code == 400
+        set_up(again, code=second)
+
+    def test_a_stored_code_with_no_expiry_does_not_work(self, started):
+        client, store = started(KATRA_SETUP_CODE=CODE)
+        write(store, update(install).values(setup_expires_at=None))
+        assert start_setup(client).status_code == 400
+        assert client.get("/setup").status_code == 503
+
+    @pytest.mark.parametrize(
+        "database", ["sqlite", pytest.param("postgres", marks=pytest.mark.postgres)]
+    )
+    def test_of_two_finishes_at_once_one_makes_the_administrator(
+        self, tmp_path, database
+    ):
+        from katra.account_model import Actor, NewPasskey
+        from katra.store_backends import build_store
+        from tests.factories import in_thread
+        from tests.sql_stores import postgres_env, sql_env
+
+        env = {"sqlite": sql_env, "postgres": postgres_env}[database](tmp_path)
+        store = build_store(env)
+        setup = store.account_tables.setup
+
+        def finish(number: int):
+            return setup.finish_setup(
+                secret_digest(CODE),
+                rp_id="localhost",
+                name=f"Person {number}",
+                user_handle=bytes([number]) * 32,
+                passkey=NewPasskey(
+                    credential_id=bytes([number]) * 16,
+                    public_key=b"key",
+                    sign_count=0,
+                    transports=[],
+                    name="Key",
+                    rp_id="localhost",
+                ),
+                actor=Actor(),
+                label="Browser",
+            )
+
+        async def run():
+            try:
+                await setup.open_setup(secret_digest(CODE), None)
+                return await asyncio.gather(finish(1), finish(2))
+            finally:
+                await store.close()
+
+        assert sorted(made is None for made in in_thread(run())) == [False, True]
 
 
 class TestRecovery:
@@ -227,16 +338,9 @@ class TestRecovery:
         assert timedelta(hours=23, minutes=59) < left <= timedelta(hours=24)
         assert again.get("/setup").status_code == 200
 
-        write(
-            store,
-            update(install).values(
-                setup_expires_at=datetime.now(UTC) - timedelta(seconds=1)
-            ),
-        )
+        expire_code(store)
 
-        refused = again.post(
-            "/setup/options", json={"code": CODE, "name": "Eve"}, headers=SAME_ORIGIN
-        )
+        refused = start_setup(again)
         assert refused.status_code == 400
         page = again.get("/setup", follow_redirects=False)
         assert (page.status_code, page.headers["location"]) == (303, "/login")
@@ -245,31 +349,36 @@ class TestRecovery:
         client, store = started(KATRA_SETUP_CODE=CODE)
         set_up(client)
         again = self.recovered(started, store, "1")
-        device = Authenticator()
-        options = again.post(
-            "/setup/options", json={"code": CODE, "name": "Eve"}, headers=SAME_ORIGIN
-        )
-        write(
-            store,
-            update(install).values(
-                setup_expires_at=datetime.now(UTC) - timedelta(seconds=1)
-            ),
-        )
+        options = start_setup(again)
+        expire_code(store)
 
-        finished = again.post(
-            "/setup/passkey",
-            json={"code": CODE, "credential": device.created(options.json())},
-            headers=SAME_ORIGIN,
-        )
+        finished = finish_setup(again, options)
 
         assert finished.status_code == 400
         assert [name for (name,) in rows(store, select(accounts_table.c.name))] == [
             "Ada"
         ]
 
-    def test_a_setup_that_no_recovery_opened_has_no_expiry(self, started):
-        _, store = started(KATRA_SETUP_CODE=CODE)
-        assert rows(store, select(install.c.setup_expires_at)) == [(None,)]
+    def test_a_restart_with_the_same_number_keeps_the_code(self, started):
+        """The code of a recovery works while an administrator can log in, and
+        a restart inside its life leaves it."""
+        client, store = started(KATRA_SETUP_CODE=CODE)
+        set_up(client)
+        self.recovered(started, store, "1")
+        expiry = rows(store, select(install.c.setup_expires_at))
+        for number in ("1", None):
+            again = self.recovered(started, store, number)
+            assert again.get("/setup").status_code == 200
+        assert rows(store, select(install.c.setup_expires_at)) == expiry
+        set_up(again, name="Grace")
+
+    def test_a_restart_after_its_expiry_deletes_the_digest(self, started):
+        client, store = started(KATRA_SETUP_CODE=CODE)
+        set_up(client)
+        self.recovered(started, store, "1")
+        expire_code(store)
+        self.recovered(started, store, "1")
+        assert rows(store, select(install.c.setup_code_sha256)) == [(None,)]
 
     @pytest.mark.parametrize("starts", [["1", "1"], ["2", "1"], ["1", None, "1"]])
     def test_a_number_that_is_not_larger_starts_nothing(self, started, caplog, starts):
@@ -558,15 +667,9 @@ class TestTheRateLimit:
     def test_the_eleventh_refused_attempt_gets_429(self, started):
         client, _ = started(KATRA_SETUP_CODE=CODE)
         for _ in range(10):
-            refused = client.post(
-                "/setup/options",
-                json={"code": "x" * 40, "name": "E"},
-                headers=SAME_ORIGIN,
-            )
+            refused = start_setup(client, "x" * 40)
             assert refused.status_code == 400
-        limited = client.post(
-            "/setup/options", json={"code": CODE, "name": "Ada"}, headers=SAME_ORIGIN
-        )
+        limited = start_setup(client)
         assert limited.status_code == 429
         assert int(limited.headers["Retry-After"]) > 0
 
@@ -891,9 +994,7 @@ class TestTheAccountPasskeys:
 
     def test_a_response_that_is_no_registration_is_a_counted_400(self, started):
         client, _ = started(KATRA_SETUP_CODE=CODE)
-        options = client.post(
-            "/setup/options", json={"code": CODE, "name": "Ada"}, headers=SAME_ORIGIN
-        )
+        options = start_setup(client)
         assert options.status_code == 200
         refused = client.post(
             "/setup/passkey",
@@ -916,11 +1017,7 @@ class TestTheBounds:
     def test_a_full_window_writes_one_summary_record(self, started):
         client, store = started(KATRA_SETUP_CODE=CODE)
         for _ in range(12):
-            client.post(
-                "/setup/options",
-                json={"code": "x" * 40, "name": "E"},
-                headers=SAME_ORIGIN,
-            )
+            start_setup(client, "x" * 40)
         assert [event for event, _ in events(store)].count("rate_limited") == 1
 
     @pytest.mark.parametrize("count", [1, 12])

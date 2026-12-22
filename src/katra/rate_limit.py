@@ -4,9 +4,10 @@
 peer, or an address of ``X-Forwarded-For`` where the peer is a trusted proxy.
 
 :class:`RateLimiter` counts, for each caller key in a sliding window, the calls
-that each row of :data:`LIMITS` names: refused attempts for the ``login`` and
-``v1`` rows, each options call for the ``login_options`` row, and each
-refusal of a known caller for the ``access`` row. The ``answer_posts`` row
+that each row of :data:`LIMITS` names: refused attempts for the ``login``,
+``v1`` and ``backchannel_logout`` rows, each options call for the
+``login_options`` row, and each refusal of a known caller for the ``access``
+row. The ``answer_posts`` row
 counts each answer, amendment and correction post of an account, by its
 owner ID (:attr:`Limit.counts`), and the ``vendor_tests`` row each access
 test of a vendor of an account. An
@@ -32,12 +33,20 @@ from katra.network import TrustedProxies, parse_address
 
 #: The routes that a row of :data:`LIMITS` guards: the refused logins,
 #: Setup Codes and passkey responses; the refused ``/v1`` credentials; the
+#: refused back-channel logouts, on a row of their own because a page of
+#: another site can send one from a visitor's address; the
 #: login options, which each add a login record; the refusals of a known
 #: caller, which each add an Audit Record up to the bound of the row; the
 #: answer, amendment and correction posts of one account; and the access tests
 #: of a vendor by one account.
 LimitedRoute = Literal[
-    "login", "v1", "login_options", "access", "answer_posts", "vendor_tests"
+    "login",
+    "v1",
+    "backchannel_logout",
+    "login_options",
+    "access",
+    "answer_posts",
+    "vendor_tests",
 ]
 
 
@@ -57,6 +66,8 @@ class Limit:
 LIMITS: dict[LimitedRoute, Limit] = {
     "login": Limit(calls=10, window_seconds=600.0, counts="address"),
     "v1": Limit(calls=30, window_seconds=600.0, counts="address"),
+    # Each back-channel logout can send one JWKS request to the provider.
+    "backchannel_logout": Limit(calls=10, window_seconds=600.0, counts="address"),
     "login_options": Limit(calls=30, window_seconds=600.0, counts="address"),
     "access": Limit(calls=10, window_seconds=600.0, counts="address"),
     # The row allows two posts a second for one minute. The page sends one

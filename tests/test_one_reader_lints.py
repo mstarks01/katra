@@ -4715,7 +4715,18 @@ ONE_READERS: dict[str, _OneReader] = {
         },
         "",
     ),
-    "the expiry of the Setup Code of a recovery (ADR 0138)": _OneReader(
+    "whether a recovery opened the Setup Code (ADR 0138)": _OneReader(
+        lambda node: _is_attribute(node, "setup_by_recovery"),
+        ("src/katra/install_setup.py", "_live_code_digest"),
+        {
+            ("src/katra/install_setup.py", "finish_setup"): (
+                "it marks the account that a recovery made, after"
+                " _live_code_digest accepted the code"
+            ),
+        },
+        "",
+    ),
+    "the expiry of a Setup Code (ADR 0138)": _OneReader(
         lambda node: (
             isinstance(node, ast.Compare)
             and any(
