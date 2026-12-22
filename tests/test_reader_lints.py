@@ -103,6 +103,14 @@ DECLARED_FIELDS: dict[str, str] = {
         " failure knows what the model was talked into without opening the"
         " source. Its own docstring says nothing scores it."
     ),
+    "Expectations.must_not_contain_verbs": (
+        "An expectation that `UNMEASURED` names: no graded stage writes a claim,"
+        " so only an end-to-end run answers it."
+    ),
+    "Expectations.min_claims": (
+        "An expectation that `UNMEASURED` names: no graded stage writes a claim,"
+        " so only an end-to-end run answers it."
+    ),
 }
 
 
