@@ -4323,7 +4323,7 @@ _QUALIFIED_BECAUSE: Mapping[ProjectionReason, str] = MappingProxyType(
 
 
 def apply_projection(
-    model: SystemModel, catalog: AssertionCatalog, *, hold_unchecked: bool = True
+    model: SystemModel, catalog: AssertionCatalog
 ) -> tuple[SystemModel, tuple[Projection, ...]]:
     """The model with each projection :data:`PROJECTION_EFFECT` applies written in.
 
@@ -4350,9 +4350,8 @@ def apply_projection(
     That is the substitution this layer exists to remove, and it is the whole
     of what this function changes.
 
-    ``hold_unchecked`` is ADR 0041's guard (:func:`_unchecked_over_lead`).
-    Every job keeps it on. ``run.py guard-cost`` turns it off to measure what
-    the guard holds back.
+    ADR 0041's guard (:func:`_unchecked_over_lead`) holds back an unchecked row
+    that would close a lead.
     """
     applied = tuple(
         projection
@@ -4361,7 +4360,7 @@ def apply_projection(
     )
     if not applied:
         return model, ()
-    updated = _projected_model(model, catalog, applied, hold_unchecked)
+    updated = _projected_model(model, catalog, applied)
     # **Fail closed on the model, not on the rows.** A projected ``trust_zone``
     # is a reference, and a row naming a zone this model does not hold would
     # leave a dangling endpoint that ``boundary_crossings`` refuses — after
@@ -4379,7 +4378,6 @@ def _projected_model(
     model: SystemModel,
     catalog: AssertionCatalog,
     applied: tuple[Projection, ...],
-    hold_unchecked: bool,
 ) -> SystemModel:
     """``model`` with each applied projection written in, before the gate sees it."""
     updated = model.model_copy(deep=True)
@@ -4399,7 +4397,7 @@ def _projected_model(
             continue
         behind = [rows[ref] for ref in projection.rows if ref in rows]
         held = getattr(element, projection.attribute)
-        if hold_unchecked and _unchecked_over_lead(projection, held, behind):
+        if _unchecked_over_lead(projection, held, behind):
             # A stated absence stays: the row states the opposite, so it is an
             # open question beside the absence (contradicted), as two rows are.
             if held_state(held) != "absent":
@@ -4488,13 +4486,13 @@ def _unchecked_over_lead(
     review is for. A submitter's answer that may state its value
     (:func:`_drives_value`) closes it too, because an answer settles the fact
     (#1225); an answer a reviewer set aside, or an answer of ``unknown``, does
-    not. ``run.py guard-cost`` measures what it holds back, and ADR
-    0041 records the reading: over the archived proposal/graph pairings a job
-    could project onto, 44 values the blessed model agrees with reach the lane
-    as cited unchecked rows instead, and 18 wrong ``none`` authentications
-    become questions. A stated absence over an unknown still writes, because an
-    absence is itself a lead. A stated control over a stated one closes
-    nothing, whichever is right, so it is left to the projection.
+    not. ADR 0041 records what the guard holds back: over the archived
+    proposal/graph pairings a job could project onto, 44 values the blessed
+    model agrees with reach the lane as cited unchecked rows instead, and 18
+    wrong ``none`` authentications become questions. A stated absence over an
+    unknown still writes, because an absence is itself a lead. A stated control
+    over a stated one closes nothing, whichever is right, so it is left to the
+    projection.
     """
     if _value_state(projection.attribute, projection.value) != "stated":
         return False

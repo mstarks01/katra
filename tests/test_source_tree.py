@@ -408,7 +408,6 @@ DATA_WALKS: dict[str, str] = {
             "tests/test_evals_baseline.py:test_the_repo_wide_walk_holds_every_merged_baseline",
             "tests/test_evals_early_answerers.py:<module>",
             "tests/test_evals_early_policies.py:<module>",
-            "tests/test_evals_schema_paths.py:<module>",
             "tests/test_fixes.py:<module>",
             "tests/test_open_facts.py:<module>",
             "tests/test_published_holdout_split.py:_sealed",

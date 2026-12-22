@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import re
+from dataclasses import replace
 
 from google.adk.models.llm_request import LlmRequest
 from google.genai import types
@@ -195,6 +196,45 @@ def test_a_graph_run_survives_one_bad_lane_answer():
     assert by_node(run)[lane].reasks == 1
     assert by_node(run)[lane].attempts == 2
     assert len(executor.seen) == 2
+
+
+class _ToolReplies(_Replies):
+    """Scripted answers on the tool path, the first after a native refusal and
+    out of a lone ``answer`` key."""
+
+    async def generate(self, request: GenerationRequest) -> list[GenerationResult]:
+        results = await super().generate(request)
+        first = len(self.seen) == 1
+        return [
+            replace(
+                result,
+                schema_path="tool",
+                schema_fallback="schema_field_refused" if first else None,
+                answer_unwrapped=first,
+            )
+            for result in results
+        ]
+
+
+def test_a_graph_run_records_how_each_schema_reached_the_provider():
+    """The facts that ADR 0058 records on each node execution, through one
+    refusal and one re-ask. A node that sent no schema records no path."""
+    lane = graph.Lane("stride", "spoofing").node_name
+    replies = happy_replies()
+    pipeline, _ = scripted_pipeline(replies)
+    pipeline.model_agents()[lane].model = ExecutedLlm(
+        model=STRONG_MODEL,
+        executor=_ToolReplies('{"claims": "not a list"}', replies[lane]),
+        retry_policy=_policy(),
+        place=TEST_PLACE,
+    )
+
+    nodes = by_node(drive(pipeline))
+
+    node = nodes[lane]
+    assert (node.schema_path, node.schema_fallback) == ("tool", "schema_field_refused")
+    assert (node.reasks, node.answer_unwrapped) == (1, True)
+    assert nodes[graph.EXTRACT_NODE].schema_path is None
 
 
 class _Items(BaseModel):

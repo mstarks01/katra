@@ -163,6 +163,10 @@ TEST_ONLY: dict[str, str] = {
         " that every kind has a producing check can tell a kind no check writes"
         " on purpose from a hole"
     ),
+    "family_of": (
+        "the family of a verb, by which the prompt lint finds two exemplars that"
+        " name one action by two verbs"
+    ),
     "CRITERIA": (
         "the falsification criteria of #926, the registry that the test holds"
         " PROBES and UNPROBED of evals.harness.falsify against"
@@ -207,24 +211,6 @@ TEST_ONLY: dict[str, str] = {
     "menu": (
         "the verb vocabulary as prompt text, which the prompt lint compares"
         " line by line with the copy in frameworks/stride/output.md"
-    ),
-    # evals/harness/exemplar_verbs.py, whole: the verbs the exemplars demonstrate
-    # against the verbs the corpus grades, which both move often.
-    **dict.fromkeys(
-        (
-            "Collision",
-            "Exemplar",
-            "LaneVerbs",
-            "Undemonstrated",
-            "proposal_type",
-            "collisions",
-            "corpus_undemonstrated",
-            "lane_verbs",
-            "undemonstrated",
-            "verb_keyed_frameworks",
-            "_JSON_BLOCK",
-        ),
-        _PINNED,
     ),
 }
 

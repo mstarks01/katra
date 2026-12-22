@@ -43,13 +43,14 @@ knowing about.
 
 import json
 import re
+from itertools import combinations
 from typing import Literal, get_args, get_origin
 
 import pytest
 
-from evals.harness.exemplar_verbs import _JSON_BLOCK, proposal_type
+from evals.harness.identity import NO_FLOWS, endpoint_subset
 from evals.harness.paths import REPO_ROOT
-from katra.actions import menu
+from katra.actions import family_of, menu
 from katra.claims import (
     CriticStep,
     Ground,
@@ -63,7 +64,7 @@ from katra.evidence import (
     UNKNOWN_PREFIX,
     render_catalog,
 )
-from katra.frameworks import CRITIC_DOC, PACKAGES
+from katra.frameworks import CRITIC_DOC, PACKAGES, schemas_for
 from katra.frameworks.stride.record import (
     LANES_OF_VERB,
     STRIDE_CATEGORIES,
@@ -170,8 +171,20 @@ EXEMPLAR_SYSTEM_RE = re.compile(
 )
 
 
+#: A fenced ``json`` draft inside an exemplar file, anchored at the line start
+#: so a fence quoted inside a draft cannot end one.
+JSON_BLOCK_RE = re.compile(r"^```json\n(.*?)^```", re.MULTILINE | re.DOTALL)
+
+
 def json_blocks(text):
-    return _JSON_BLOCK.findall(text)
+    return JSON_BLOCK_RE.findall(text)
+
+
+def proposal_type(framework):
+    """The record one package's lane agent emits a claim as, so each package's
+    drafts parse against their own shape."""
+    claims = schemas_for(framework).proposals.model_fields["claims"]
+    return get_args(claims.annotation)[0]
 
 
 def exemplar_sections(framework, lane):
@@ -435,6 +448,24 @@ def test_each_exemplar_section_holds_exactly_one_json_block(framework, lane):
         for heading, body in exemplar_sections(framework, lane).items()
     }
     assert set(counts.values()) == {1}, counts
+
+
+@pytest.mark.parametrize("framework,lane", EXEMPLAR_LANES)
+def test_no_two_exemplars_of_a_lane_name_one_place_and_two_actions(framework, lane):
+    """Two drafts of one verb family whose elements nest, under two verbs, are
+    one finding by two names. An agent that reads both has a choice and no
+    rule for it. A draft with no verb has no such pair. The systems are
+    prose, so no graph resolves a flow ID into its ends."""
+    drafts = exemplar_proposals(framework, lane)
+    assert not [
+        (left.verb, right.verb, left.affected_element_ids)
+        for left, right in combinations(drafts, 2)
+        if left.verb != right.verb
+        and family_of(left.verb) == family_of(right.verb)
+        and endpoint_subset(
+            left.affected_element_ids, right.affected_element_ids, NO_FLOWS
+        )
+    ]
 
 
 @pytest.mark.parametrize("framework,lane", EXEMPLAR_LANES)

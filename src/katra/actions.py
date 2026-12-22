@@ -132,7 +132,7 @@ def check_verb(verb: str) -> str:
 
 
 def family_of(verb: str) -> str:
-    """Which family a verb belongs to, for rendering and for a reader."""
+    """Which family a verb belongs to."""
     check_verb(verb)
     return next(name for name, verbs in FAMILIES.items() if verb in verbs)
 

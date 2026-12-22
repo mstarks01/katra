@@ -67,7 +67,6 @@ from evals.harness import (
     fan_in_accounting,
     follow_up_policies,
     gain,
-    guard_cost,
     instruction,
     instruction_delta,
     judge_replay,
@@ -87,7 +86,6 @@ from evals.harness import (
     replay,
     roster,
     rule_applicability,
-    schema_paths,
     scorecard,
     shared_answers,
     standings,
@@ -3105,13 +3103,6 @@ COMMANDS: dict[str, Command] = {
         run=follow_up_policies.command_follow_up_policies,
         arguments=follow_up_policies.arguments,
     ),
-    "schema-paths": Command(
-        help="count how each node's schema reached the provider, its"
-        " fallbacks and its re-asks, on archived reports (offline, no"
-        " credentials)",
-        run=schema_paths.command_schema_paths,
-        arguments=schema_paths.arguments,
-    ),
     "question-prior": Command(
         help="count one framework's early-question prior from a sweep's"
         " reports or critic replays, and write its row (no credentials)",
@@ -3164,12 +3155,6 @@ COMMANDS: dict[str, Command] = {
         " that cite or rest only on its rows, catalog-only leads (no credentials)",
         run=assertion_use.command_assertion_use,
         arguments=assertion_use.arguments,
-    ),
-    "guard-cost": Command(
-        help="price what ADR 0041's guard holds back over archived proposal/graph"
-        " pairings: values, crossings, candidates and must-finds (no credentials)",
-        run=guard_cost.command_guard_cost,
-        arguments=guard_cost.arguments,
     ),
     "rule-applicability": Command(
         help="score the applicability rule against the labelled fixtures and"

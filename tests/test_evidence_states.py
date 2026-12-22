@@ -913,6 +913,35 @@ class TestOneUncheckedRowBesideALead:
         assert control_text(model.get(ORDERS).encryption_at_rest) == "AES-256"
         assert self.ABSENT_REF not in offered
 
+    @pytest.mark.parametrize(
+        ("attribute", "predicate", "value"),
+        [
+            ("exposure", "internet-exposure", "internet-facing"),
+            ("trust_zone", "network-membership", "boundary:internal-network"),
+        ],
+    )
+    def test_it_settles_no_exposure_and_no_zone(self, attribute, predicate, value):
+        """The guard reads each attribute that a row projects into, and not
+        only a control."""
+        model = valid_model()
+        # An assumption about an unknown attribute is refused by the gate.
+        model.assumptions = []
+        app = model.processes[0]
+        setattr(app, attribute, UNKNOWN)
+        zone = Subject(id="boundary:internal-network", type="zone", label="Internal")
+        unchecked = row(subject=app.id, predicate=predicate, value=value)
+        subjects = (Subject(id=app.id, type="component", label=app.name), zone)
+
+        def held(entry):
+            updated, applied = apply_projection(
+                model, assertions(entry, subjects=subjects)
+            )
+            assert len(applied) == 1
+            return getattr(updated.processes[0], attribute)
+
+        assert held(unchecked).startswith(UNKNOWN)
+        assert held(unchecked.model_copy(update={"assessment": "supported"})) == value
+
 
 class TestARejectedRow:
     """What the prepared view and the ground check make of a row that carries a

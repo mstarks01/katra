@@ -19,7 +19,6 @@ from pathlib import Path
 import pytest
 
 from evals.harness.bundle import stored_model
-from evals.harness.exemplar_verbs import proposal_type
 from katra.claims import AnalysisMarks
 from katra.evidence import evidence_catalog, render_catalog
 from katra.fan_in import DraftJoinError, fan_in
@@ -34,6 +33,7 @@ from tests.test_prompt_lints import (
     exemplar_systems,
     json_blocks,
     owning_system,
+    proposal_type,
     source_block,
     system_for_label,
     system_ids,
