@@ -1765,8 +1765,7 @@ change of the host:
 1. Set `KATRA_RECOVERY` to a number larger than the last one, and start the
    app. The start writes a new Setup Code link to the log, with its expiry.
 2. Open the link on the new origin and make the new administrator account.
-   The code of a recovery works for 24 hours. After that, start the app
-   again with a larger number.
+   After the expiry of the code, start the app again with a larger number.
 3. Give each other passkey account a Link Code, so that each person registers
    a passkey on the new host.
 
@@ -1784,6 +1783,23 @@ proxy. Without the list, the app counts the proxy as one client.
 The [HTTP app](HTTP-API.md) reads `KATRA_TRUSTED_PROXIES` too, for the rate
 limit of `/v1`. Run it with `uvicorn --no-proxy-headers`, so that `uvicorn`
 does not read the forwarded headers.
+
+### The Setup Code
+
+A start with no administrator that can log in opens the setup with a Setup
+Code. `KATRA_SETUP_CODE` sets the code, with at least 32 characters. Without
+it, each such start makes a random code and writes its link to the log.
+
+- **A code works for 24 hours** after the start that opened it, and the log
+  line gives the expiry. After that, `/setup` asks for a restart. A restart
+  makes a new random code, or gives the value of `KATRA_SETUP_CODE` 24 hours
+  more.
+- **A code works only while no administrator can log in** on the host of the
+  Public Origin. When an administrator can log in, the setup is closed, and
+  the next start deletes the stored digest of the code.
+- **A recovery is the one exception.** A start with a `KATRA_RECOVERY` number
+  larger than the last one opens a code that works for its 24 hours also while
+  an administrator can log in. A restart with the same number keeps that code.
 
 ### Bearer auth
 

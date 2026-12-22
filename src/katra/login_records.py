@@ -153,7 +153,10 @@ class LoginRecords:
         challenge is accepted once. ``None`` for an unknown, expired or other
         record. Only the delete that removes the row returns it, so of two
         takes at once, one gets the record. With ``state``, only a record of
-        that OIDC state matches, and a record of another state stays."""
+        that OIDC state matches, and a record of another state stays. An
+        empty ``token``, of a request with no login cookie, reads no store."""
+        if not token:
+            return None
         t = sql_tables()
         key = t.login_records.c.id_sha256 == secret_digest(token)
         if state is not None:

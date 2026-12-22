@@ -59,6 +59,21 @@ starts with no value, never opens a second recovery.
 > opened it, and the log line gives that time. An administrator exists, so
 > no later start replaces the code.
 
+> **Amended by the maintainer's ruling of 2026-12-22.** Each Setup Code
+> expires, not only the code of a recovery. A code stops working 24 hours
+> after the start that opened it, and the log line gives that time. A stored
+> code with no expiry does not work. A restart is the way out: a start with no
+> administrator makes a new random code, or gives the value of
+> `KATRA_SETUP_CODE` a new life. With no code that works and no administrator,
+> `/setup` answers a page that asks for a restart.
+>
+> While an administrator can log in on the host of the Public Origin, the
+> setup is closed, and only the code of a recovery works. The setup page, the
+> options and the transaction that makes the account read this rule, so a code
+> also stops between the two steps of a setup. A start with an administrator
+> deletes the digest of a code that does not work, and keeps the digest of a
+> recovery until its expiry.
+
 ## Considered options
 
 - **The first visitor becomes the administrator.** Rejected: a stranger can

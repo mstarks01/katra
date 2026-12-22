@@ -15,7 +15,8 @@ route reads its owner ID only from the grant
 start. With no administrator, and at a start with a ``KATRA_RECOVERY`` number
 larger than the stored one, it stores the SHA-256 of a new code. The code is
 ``KATRA_SETUP_CODE``, or 256 random bits whose ``/setup#code=…`` link goes to
-the log.
+the log. It works for :data:`~katra.account_model.SETUP_CODE_LIFE`, and only
+the code of a recovery works while an administrator can log in.
 
 **The passkey login** (ADR 0151). The ``webauthn`` library makes the options
 and checks each response. Each challenge is 32 new random bytes in a login
@@ -65,6 +66,7 @@ from katra.account_model import (
     MAX_ACCOUNT_NAME_CHARS,
     MAX_PASSKEYS,
     RECENT_LOGIN,
+    SETUP_CODE_LIFE,
     AccountName,
     Actor,
     NewPasskey,
@@ -886,13 +888,14 @@ async def open_setup_at_start(
 
     A start with no administrator makes a new code and replaces the digest.
     A start with a ``KATRA_RECOVERY`` number larger than the stored one opens
-    a recovery and stores the number in the same transaction. The code of a
-    recovery expires, and the log line gives its expiry. A start with a
-    number that is not larger logs ``recovery_ignored``.
+    a recovery and stores the number in the same transaction. The code
+    expires, and the log line gives its expiry. A start with a number that is
+    not larger logs ``recovery_ignored``. A start with an administrator that
+    opens no recovery deletes the digest of a code that does not work.
     """
     own_code = setup_code(env)
     number = recovery_number(env)
-    state = await tables.setup.install()
+    state = await tables.setup.install(rp_id)
     recovery = number is not None and number > state.recovery_number
     if number is not None and not recovery:
         logger.warning(
@@ -902,20 +905,21 @@ async def open_setup_at_start(
             state.recovery_number,
         )
     if not recovery and await tables.setup.has_administrator(rp_id):
+        await tables.setup.forget_dead_code(rp_id)
         return
     code = own_code if own_code is not None else secrets.token_urlsafe(32)
     rows, expiry = await tables.setup.open_setup(
         secret_digest(code), number if recovery else None
     )
     emit(rows)
-    before = "" if expiry is None else f" before {expiry.isoformat()}"
+    before = expiry.isoformat()
     if own_code is None:
         logger.warning(
-            "open %s/setup#code=%s to finish the setup%s", origin, code, before
+            "open %s/setup#code=%s to finish the setup before %s", origin, code, before
         )
     else:
         logger.warning(
-            "open %s/setup and give the code that %s holds%s",
+            "open %s/setup and give the code that %s holds before %s",
             origin,
             SETUP_CODE_VAR,
             before,
@@ -1018,10 +1022,10 @@ def _too_many(wait: int, message: str) -> Answer:
     )
 
 
-async def limited(request: Request) -> None:
+async def limited(request: Request, route: LimitedRoute = "login") -> None:
     """Refuse a step of a login while the address has used its refused
-    attempts of the ``login`` row (ADR 0151)."""
-    wait = access(request).limiter.retry_after("login", _address(request))
+    attempts of the ``route`` row (ADR 0151)."""
+    wait = access(request).limiter.retry_after(route, _address(request))
     if wait is not None:
         raise _too_many(wait, "Too many refused attempts. Try again later.")
 
@@ -1051,13 +1055,17 @@ def count_login_start(request: Request) -> None:
     )
 
 
-async def refused_attempt_counted(request: Request, message: str) -> Response:
-    """Count one refused attempt of the login row, and answer it. The refusal
-    that fills a window writes the summary Audit Record (ADR 0145)."""
+async def refused_attempt_counted(
+    request: Request, message: str, route: LimitedRoute = "login"
+) -> Response:
+    """Count one refused attempt of the ``route`` row, and answer it. The
+    refusal that fills a window writes the summary Audit Record (ADR 0145).
+
+    A route that a page of another site can reach with no login record never
+    counts on the ``login`` row, so that no such page can lock the logins of
+    a visitor's address."""
     gate = access(request)
-    emit(
-        await refused_attempt(gate.tables, gate.limiter, "login", client_actor(request))
-    )
+    emit(await refused_attempt(gate.tables, gate.limiter, route, client_actor(request)))
     return JSONResponse({"message": message}, status_code=400)
 
 
@@ -1071,9 +1079,23 @@ def add_login_routes(app: FastAPI) -> None:
 
     @app.get("/setup", response_class=HTMLResponse)
     async def setup_page(request: Request) -> Response:
-        state = await access(request).tables.setup.install()
+        """The setup page while a Setup Code works. With no code that works,
+        the login page where an administrator can log in, and else a page
+        that asks for a restart, because the guard sends each page here."""
+        gate = access(request)
+        state = await gate.tables.setup.install(gate.rp_id)
         if state.setup_code_sha256 is None:
-            return RedirectResponse("/login", status_code=303)
+            if await gate.tables.setup.has_administrator(gate.rp_id):
+                return RedirectResponse("/login", status_code=303)
+            return response(
+                render(
+                    _NO_SETUP_CODE_PAGE,
+                    Grants(style=True),
+                    brand=brand_of(request),
+                    hours=str(int(SETUP_CODE_LIFE.total_seconds() // 3600)),
+                ),
+                503,
+            )
         return response(
             render(
                 _SETUP_PAGE,
@@ -1089,13 +1111,13 @@ def add_login_routes(app: FastAPI) -> None:
         await limited(request)
         start = await model_body(request, _SetupStart, MAX_LOGIN_BODY_BYTES, NOT_VALID)
         gate = access(request)
-        state = await gate.tables.setup.install()
+        state = await gate.tables.setup.install(gate.rp_id)
         held_digest = state.setup_code_sha256
         if held_digest is None or not secrets.compare_digest(
             held_digest, secret_digest(start.code)
         ):
             return await refused_attempt_counted(
-                request, "The setup code is not valid."
+                request, "The setup code is not valid or it expired."
             )
         challenge = os.urandom(32)
         user_handle = os.urandom(32)
@@ -1127,6 +1149,7 @@ def add_login_routes(app: FastAPI) -> None:
             )
         made = await gate.tables.setup.finish_setup(
             secret_digest(body.code),
+            rp_id=gate.rp_id,
             name=record.name or "Administrator",
             user_handle=record.user_handle,
             passkey=passkey,
@@ -1135,7 +1158,7 @@ def add_login_routes(app: FastAPI) -> None:
         )
         if made is None:
             return await refused_attempt_counted(
-                request, "The setup code is not valid."
+                request, "The setup code is not valid or it expired."
             )
         gate.ready = True
         session, rows = made
@@ -1704,6 +1727,15 @@ _SETUP_PAGE = (
 <p id="error" class="error" role="alert"></p>
 </main>
 <script nonce="__CSP_NONCE__"><!--script--></script>
+</body></html>
+"""
+)
+
+_NO_SETUP_CODE_PAGE = (
+    panel_head("Set up <!--brand-->")
+    + """<h1>No setup code works now</h1>
+<p>A setup code works for <!--hours--> hours after the start of <!--brand-->.</p>
+<p>Restart <!--brand-->. The log of the new start tells you how to finish the setup.</p></main>
 </body></html>
 """
 )

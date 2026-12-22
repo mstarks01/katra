@@ -792,15 +792,18 @@ async def _caller(request: Request, token: str | None) -> Caller:
     ``token`` is an API Key where it has the key's prefix, and an OIDC JWT
     otherwise (ADR 0151). A token that does not verify, an unknown key and a
     revoked key get one ``401``, and each counts against the rate limit of
-    its address. An expired key is a ``401`` with ``key-expired``, and a
-    valid token of a source that is off is a ``401`` with ``source-off``;
-    each counts too. The refusal that fills a window writes the summary Audit
-    Record (ADR 0145). A valid token whose Principal has no Account is a
-    ``403``, and the service stores nothing about it. A known caller whose
-    Account ``/v1`` does not serve, a person's or a disabled one, is a
-    ``403`` with an Audit Record. ``/v1`` never makes a Principal or an
-    Account. The first use of each key and each Principal writes an Audit
-    Record; each other accepted request writes a log line only.
+    its address. A request with no bearer gets the same ``401`` and counts
+    nothing: it guesses at no credential, and a page of another site can send
+    it from a visitor's address. An expired key is a ``401`` with
+    ``key-expired``, and a valid token of a source that is off is a ``401``
+    with ``source-off``; each counts too. The refusal that fills a window
+    writes the summary Audit Record (ADR 0145). A valid token whose Principal
+    has no Account is a ``403``, and the service stores nothing about it. A
+    known caller whose Account ``/v1`` does not serve, a person's or a
+    disabled one, is a ``403`` with an Audit Record. ``/v1`` never makes a
+    Principal or an Account. The first use of each key and each Principal
+    writes an Audit Record; each other accepted request writes a log line
+    only.
     """
     limiter: RateLimiter = request.app.state.limiter
     tables = _account_tables(request)
@@ -818,7 +821,7 @@ async def _caller(request: Request, token: str | None) -> Caller:
         return _unauthorized() if detail is None else _unauthorized(detail)
 
     if token is None:
-        raise await refused()
+        raise _unauthorized()
     if is_api_key(token):
         check = await tables.machine_accounts.api_key(token)
         credential = check.credential
@@ -1387,9 +1390,9 @@ def create_app(
         """Bind the OIDC identity of the bearer token to the Machine Account
         of a Link Code (ADR 0146). The token needs no Account. A token that
         does not verify counts in the ``v1`` row of the rate limit of the
-        address, and a refused code counts in its ``login`` row, as each
-        refused code does (ADR 0151). The route refuses an address that
-        either row refuses."""
+        address, a request with no bearer counts nothing, and a refused code
+        counts in its ``login`` row, as each refused code does (ADR 0151). The
+        route refuses an address that either row refuses."""
         limiter: RateLimiter = request.app.state.limiter
         tables = _account_tables(request)
         actor = Actor(client_address=_client(request), request_id=REQUEST_ID.get())
@@ -1403,9 +1406,11 @@ def create_app(
                 detail="too many refused credentials; try again later",
                 headers={"Retry-After": str(wait)},
             )
-        bearer = None if credentials is None else credentials.credentials
+        if credentials is None:
+            raise _unauthorized()
+        bearer = credentials.credentials
         try:
-            if not bearer or is_api_key(bearer):
+            if is_api_key(bearer):
                 raise AuthenticationError("an OIDC token is required")
             verifier: TokenVerifier = request.app.state.verifier
             identity = await anyio.to_thread.run_sync(

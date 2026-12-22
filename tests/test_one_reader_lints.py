@@ -4715,7 +4715,7 @@ ONE_READERS: dict[str, _OneReader] = {
         },
         "",
     ),
-    "the expiry of the Setup Code of a recovery (ADR 0138)": _OneReader(
+    "the expiry of a Setup Code (ADR 0138)": _OneReader(
         lambda node: (
             isinstance(node, ast.Compare)
             and any(

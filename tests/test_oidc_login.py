@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import re
 import time
 from datetime import UTC, datetime
@@ -16,6 +17,7 @@ from typing import get_args
 
 import pytest
 from cryptography.hazmat.primitives.asymmetric import ec, ed25519, rsa
+from fastapi.testclient import TestClient
 from jwt.algorithms import ECAlgorithm, OKPAlgorithm, RSAAlgorithm
 from sqlalchemy import delete, select, update
 
@@ -47,10 +49,12 @@ from tests.test_framework_restrictions import (
     restrict,
 )
 from tests.test_identity_sources import add_source, listed, oidc_rows, source_body
-from tests.test_login import log_in, rows, write
-from tests.test_machine_accounts import SAME_ORIGIN
-from tests.test_webapp import tiers  # noqa: F401
+from tests.test_login import CODE, finish_setup, log_in, rows, start_setup, write
+from tests.test_machine_accounts import SAME_ORIGIN, SECURE
+from tests.test_webapp import startup_for, tiers  # noqa: F401
 from webapp.login import SESSION_COOKIE
+from webapp.main import create_app
+from webapp.workspace import Workspace
 
 #: The fixtures of the Identity sources tests: the local provider, a
 #: settings directory of the test's own, and the web app over both.
@@ -74,6 +78,16 @@ def set_enabled(client, source_id: str, enabled: bool):
         f"/identity-sources/{source_id}/status",
         json={"enabled": enabled},
         headers=SAME_ORIGIN,
+    )
+
+
+def turn(store, source_id: str, *, enabled: bool) -> None:
+    """Write the state of a source with no guard."""
+    write(
+        store,
+        update(identity_sources_table)
+        .where(identity_sources_table.c.id == source_id)
+        .values(enabled=enabled),
     )
 
 
@@ -1257,6 +1271,41 @@ class TestTheCallbackRefuses:
         assert client.get(back, follow_redirects=False).status_code == 303
         assert account_of(store, "alice") is not None
 
+    def test_a_callback_that_matches_no_login_counts_nothing(self, web, provider):
+        """A page of another site can send such a callback from a visitor's
+        address, so it must not lock the logins of the address (ADR 0151)."""
+        client, store = web
+        source_id = source_for_people(client, store, provider, admits="open")
+        client.cookies.clear()
+        for _ in range(LIMITS["login"].calls + 1):
+            forged = client.get("/login/callback?state=x", follow_redirects=False)
+            assert forged.status_code == 400
+        assert person_login(client, provider, source_id, "alice").status_code == 303
+
+    def test_a_callback_with_no_login_cookie_reads_no_login_record(
+        self, web, monkeypatch
+    ):
+        """No row bounds these requests, so each one stays cheap: it takes no
+        write lock of the store."""
+        client, store = web
+        client.cookies.clear()
+
+        def refuse(**kwargs):
+            raise AssertionError("the callback opened a transaction")
+
+        monkeypatch.setattr(store.account_tables.login_records, "_transaction", refuse)
+        answer = client.get("/login/callback?state=x", follow_redirects=False)
+        assert answer.status_code == 400
+
+    def test_a_refusal_of_a_matched_login_counts_in_the_login_row(self, web, provider):
+        client, store = web
+        source_id = source_for_people(client, store, provider, admits="open")
+        for _ in range(LIMITS["login"].calls):
+            refused = person_login(client, provider, source_id, "eve", nonce="another")
+            assert refused.status_code == 403
+        start = client.post(f"/login/sources/{source_id}", headers=SAME_ORIGIN)
+        assert start.status_code == 429
+
     def test_a_login_record_is_used_once(self, web, provider):
         client, store = web
         source_id = source_for_people(client, store, provider, admits="open")
@@ -1310,6 +1359,32 @@ class TestTheBackChannelLogout:
 
         assert self.logout(client, source_id, token).status_code == 400
         assert client.get("/workspace/runs").status_code == 200
+
+    @pytest.mark.parametrize("known", [False, True])
+    def test_its_refusals_count_on_a_row_that_no_login_reads(
+        self, web, provider, known
+    ):
+        """A page of another site can send a logout token from a visitor's
+        address. Its refusals have a bound, because each can cause a request
+        to the provider, and they never lock a login (ADR 0151)."""
+        client, store = web
+        source_id = source_for_people(client, store, provider, admits="open")
+        client.cookies.clear()
+        target = source_id if known else "no-source"
+        for _ in range(LIMITS["backchannel_logout"].calls):
+            refused = self.logout(
+                client, target, "x", **{"Sec-Fetch-Site": "cross-site"}
+            )
+            assert refused.status_code == 400
+        assert self.logout(client, target, "x").status_code == 429
+        assert person_login(client, provider, source_id, "alice").status_code == 303
+        summaries = rows(
+            store,
+            select(audit_records_table.c.detail).where(
+                audit_records_table.c.event == "rate_limited"
+            ),
+        )
+        assert [row.detail for row in summaries] == ['{"route": "backchannel_logout"}']
 
     def test_a_jti_that_is_not_text_is_refused(self, web, provider):
         client, store = web
@@ -1546,22 +1621,25 @@ class TestTheAdministratorGuard:
     """The one administrator logs in through an OIDC source: no change of
     that source may leave the install with no administrator (ADR 0143)."""
 
-    def only_administrator(self, client, store, provider) -> str:
+    def only_administrator(self, client, store, provider, **group_roles) -> str:
         source_id = source_for_people(
             client,
             store,
             provider,
             group_claim="groups",
-            group_roles={"katra-admins": "administrator"},
+            group_roles={"katra-admins": "administrator", **group_roles},
         )
         person_login(client, provider, source_id, "root", groups=["katra-admins"])
+        self.demote_operator(store)
+        return source_id
+
+    def demote_operator(self, store) -> None:
         write(
             store,
             update(accounts_table)
             .where(accounts_table.c.owner_id == "operator")
             .values(role="member"),
         )
-        return source_id
 
     @pytest.mark.parametrize("change", ["remove", "turn-off", "new-client"])
     def test_it_refuses_a_change_that_leaves_no_administrator(
@@ -1639,6 +1717,54 @@ class TestTheAdministratorGuard:
         ]
         assert line.levelname == "WARNING"
         assert root.owner_id in line.getMessage()
+
+    @pytest.mark.parametrize("lost", ["role", "source"])
+    def test_a_setup_code_stops_when_the_administrator_can_log_in_again(
+        self,
+        web,
+        provider,
+        tiers,  # noqa: F811
+        lost,
+    ):
+        """A start with no administrator opens a Setup Code. The code stops,
+        also between the two steps of the setup, when an administrator can
+        log in again with no restart (ADR 0138)."""
+        client, store = web
+        source_id = self.only_administrator(
+            client, store, provider, **{"katra-users": "member"}
+        )
+        if lost == "role":
+            person_login(client, provider, source_id, "root", groups=["katra-users"])
+            assert account_of(store, "root").role == "member"
+        else:
+            turn(store, source_id, enabled=False)
+        app = create_app(
+            startup_for(tiers),
+            Workspace(store=store),
+            env={**os.environ, "KATRA_SETUP_CODE": CODE},
+            sources=provider.requests(),
+        )
+        again = TestClient(app, base_url=SECURE)
+        # Each new test client makes "operator" an administrator.
+        self.demote_operator(store)
+        with again:
+            options = start_setup(again)
+            assert options.status_code == 200, options.text
+
+            if lost == "role":
+                person_login(
+                    client, provider, source_id, "root", groups=["katra-admins"]
+                )
+                assert account_of(store, "root").role == "administrator"
+            else:
+                turn(store, source_id, enabled=True)
+
+            before = rows(store, select(accounts_table.c.owner_id))
+            assert finish_setup(again, options).status_code == 400
+            assert start_setup(again).status_code == 400
+            page = again.get("/setup", follow_redirects=False)
+            assert (page.status_code, page.headers["location"]) == (303, "/login")
+            assert rows(store, select(accounts_table.c.owner_id)) == before
 
     def test_a_demotion_that_leaves_an_administrator_has_no_alert(self, web, provider):
         client, store = web

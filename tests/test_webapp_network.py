@@ -16,6 +16,7 @@ from contextlib import ExitStack
 import pytest
 import uvicorn
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 
 from katra.network import (
     BIND_VAR,
@@ -27,10 +28,11 @@ from katra.network import (
     NetworkConfigError,
 )
 from katra.rate_limit import LIMITS
+from katra.sql_store import install
 from tests.factories import HANG_SECONDS, memory_store
 from tests.passkeys import Authenticator
 from tests.test_api import auth, make_client
-from tests.test_login import CODE, SAME_ORIGIN, log_in, set_up
+from tests.test_login import CODE, SAME_ORIGIN, log_in, rows, set_up, start_setup
 from tests.test_network import tls_files
 from tests.test_webapp import startup_for, tiers  # noqa: F401
 from webapp.main import create_app, server_config
@@ -255,6 +257,32 @@ class TestThePasskeysOfTheHost:
         assert log_in(new, moved).status_code == 400
 
 
+class TestASetupCodeOfAnotherHost:
+    """A Setup Code that a start on another host opened does not work on a
+    host where an administrator can log in (ADR 0138)."""
+
+    def closed(self, client) -> None:
+        assert start_setup(client).status_code == 400
+        page = client.get("/setup", follow_redirects=False)
+        assert (page.status_code, page.headers["location"]) == (303, "/login")
+
+    def test_a_start_on_the_first_host_again_deletes_the_digest(self, started):
+        first, store = started(KATRA_SETUP_CODE=CODE)
+        set_up(first)
+        started(EXAMPLE, store=store, **NEW_HOST)
+        assert rows(store, select(install.c.setup_code_sha256)) != [(None,)]
+        again, _ = started(store=store)
+        assert rows(store, select(install.c.setup_code_sha256)) == [(None,)]
+        self.closed(again)
+
+    def test_an_app_of_the_first_host_that_still_runs_refuses_it(self, started):
+        first, store = started(KATRA_SETUP_CODE=CODE)
+        set_up(first)
+        new, _ = started(EXAMPLE, store=store, **NEW_HOST)
+        self.closed(first)
+        assert new.get("/setup").status_code == 200
+
+
 def free_port() -> int:
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
@@ -338,6 +366,18 @@ class TestTheV1ClientAddress:
             assert self.refused(client, "198.51.100.1") == 401
         assert self.refused(client, "198.51.100.1") == 429
         assert self.refused(client, "198.51.100.2") == 401
+
+    @pytest.mark.parametrize(
+        ("method", "path"), [("GET", "/v1/jobs/job-x"), ("POST", "/v1/account/link")]
+    )
+    def test_a_request_with_no_bearer_counts_nothing(self, monkeypatch, method, path):
+        """A page of another site can send such a request from a visitor's
+        address, and it guesses at no credential (ADR 0151)."""
+        client = self.client(monkeypatch, None)
+        for _ in range(LIMITS["v1"].calls + 1):
+            answer = client.request(method, path, json={"code": "x"})
+            assert answer.status_code == 401
+        assert self.refused(client, "198.51.100.1") == 401
 
     def test_a_list_that_trusts_everyone_stops_the_start(self, monkeypatch):
         with pytest.raises(NetworkConfigError, match=TRUSTED_PROXIES_VAR):
