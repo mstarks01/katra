@@ -174,10 +174,10 @@ class PromptBounds:
     nodes: Mapping[str, NodePrompt]
 
     def batches_extract(self) -> bool:
-        """Whether this graph extracts, so that ``extract`` can make several
-        calls: whether a node holds a batch instruction
-        (:func:`~katra.graph.batch_instructions`). The graph of a resumed job
-        holds none."""
+        """Whether a node of this graph holds a batch instruction
+        (:func:`~katra.graph.batch_instructions`): ``extract`` or ``assert``,
+        which can each make several calls. The graph of a resumed job holds
+        neither."""
         return any(node.batch_instruction_bytes for node in self.nodes.values())
 
     def with_calls(self, name: str, calls: int) -> PromptBounds:

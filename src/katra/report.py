@@ -615,8 +615,8 @@ class ExecutionEnvelope(BaseModel):
     in. This service writes ``full``. ``compact-v4`` is a value that a stored
     report can hold (ADR 0035): it stays in the set because a removed value
     needs a new ``schema_version``, which makes each stored job unreadable.
-    ``None`` means the run extracted nothing: the analysis and assertion eval
-    entries are seeded a model instead.
+    ``None`` means the run extracted nothing: a resumed job, and the analysis
+    and assertion eval entries, are seeded a model instead.
 
     ``extraction_strategy`` is the order that node read in. ``graph-first`` is
     the one order: ``extract`` emits a System Model in one pass. It is outside

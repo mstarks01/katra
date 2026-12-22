@@ -156,6 +156,17 @@ def test_the_zoned_elements_are_the_zoned_union():
     assert walked == set(get_args(ZonedElement))
 
 
+def test_a_trust_zone_that_names_another_element_type_is_refused():
+    """The message names the element, so ``repair`` knows what to move."""
+    payload = answer()
+    payload["data_stores"][0]["trust_zone"] = "process:web-app"
+
+    _, issues = gated(payload)
+
+    assert codes(issues) == ["invalid-reference"]
+    assert "process:web-app" in issues[0].message
+
+
 def test_an_unplaced_component_passes():
     """``prompts/extract.md`` asks for ``unknown`` where no sentence places a
     component (ADR 0039)."""

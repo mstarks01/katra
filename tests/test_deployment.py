@@ -354,13 +354,10 @@ def test_the_pipeline_binds_the_pinned_models_from_config():
 
 
 def test_only_an_entry_that_extracts_says_so():
-    """A graph seeded a model holds no ``extract`` node, so the report of its
-    run names no extraction format."""
+    """A graph seeded a model holds no ``extract`` node."""
     deployment = Deployment.from_env(env=VERTEX_ENV)
 
     for entry in get_args(graph.Entry):
-        if entry == graph.ENTRY_RESUME:
-            continue
         pipeline = deployment.pipeline(DEFAULT_FRAMEWORKS, entry=entry)
         assert pipeline.extracts is (graph.EXTRACT_NODE in pipeline.node_models), entry
 

@@ -45,9 +45,9 @@ for each extraction is between a loss of $0.0001 and a saving of $0.0003.
 
 **`extract` writes the full System Model, and no setting changes that**, by
 the maintainer's ruling of 2026-12-22. A second path that reads model output
-is not worth $0.0003 for each job. The compact schema, its adapter, its
-prompt, its setting, its route from `validate` to `reject` and the script that
-applied the gate of ADR 0035 are not in the tree.
+is not worth $0.0003 for each extraction. The compact schema, its adapter, its
+prompt and its setting are not in the tree. Its route from `validate` to
+`reject` and the script that applied the gate of ADR 0035 are gone too.
 
 Three things stay, each for one reason:
 
@@ -90,5 +90,5 @@ service does not read still stops the build (ADR 0153).
   each Baseline stays valid.
 - `evals/experiments/` keeps the measurements.
 - `duplicate-ref` is not in the set of validation issue codes. No stored job
-  can hold it: a rejection carries the issues of the second gate, which read a
-  full model.
+  can hold it. A rejection carried the issues of the second gate, which read a
+  full model, or only `schema` issues where the answer was no compact model.

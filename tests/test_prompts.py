@@ -1,6 +1,5 @@
 """Tests for prompt composition and the shared Markdown loader."""
 
-from functools import partial
 from typing import get_args
 
 import pytest
@@ -140,7 +139,7 @@ class TestComposePeerPrompts:
         ("compose", "name"),
         [
             (compose_critic_prompt, "critic"),
-            (partial(compose_extract_prompt), "extract"),
+            (compose_extract_prompt, "extract"),
             (compose_repair_prompt, "repair"),
         ],
     )

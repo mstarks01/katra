@@ -3019,15 +3019,15 @@ class Pipeline:
     #: Each LLM graph node against the binding it runs on: the key of the model
     #: setting it took. The report row of each node records it.
     node_bindings: dict[str, Binding]
+    #: Whether this graph holds an ``extract`` node. The entries that are
+    #: seeded a model hold none (:data:`EXTRACTING_ENTRIES`), and the report of
+    #: such a run names no extraction format and no extraction strategy.
+    extracts: bool
     #: How far this deployment required criticism to sit from the analysis it
     #: checks. Carried on the built graph rather than looked up where the report
     #: is stamped, because the tier config is what enforced it and the driver
     #: holds no config — the same reason ``instruction_sha256`` rides here.
     review_independence: ReviewIndependence = "shared"
-    #: Whether this graph holds an ``extract`` node. The entries that are
-    #: seeded a model hold none (:data:`EXTRACTING_ENTRIES`), and the report of
-    #: such a run names no extraction format and no extraction strategy.
-    extracts: bool = True
 
     def model_agents(self) -> dict[str, LlmAgent]:
         """Each node of the built graph that calls a model, by its name."""

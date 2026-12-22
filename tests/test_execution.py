@@ -972,6 +972,17 @@ class TestTheRunCompletesItself:
         assert report.execution.extraction_format == "full"
         assert report.execution.extraction_strategy == "graph-first"
 
+    def test_a_run_that_extracts_nothing_names_neither(self, graph_run):
+        """The graph of a resumed job is seeded a model."""
+        pipeline, _ = scripted_pipeline({}, entry=graph.ENTRY_RESUME)
+
+        report = graph_run.report(
+            job=self.job(), input_ref=self.input_ref(), pipeline=pipeline
+        )
+
+        assert report.execution.extraction_format is None
+        assert report.execution.extraction_strategy is None
+
     def test_a_stored_report_of_the_compact_format_still_reads(self, graph_run):
         """``compact-v4`` stays in the set of the field: a removed value needs a
         new ``schema_version``, which makes each stored job unreadable."""
