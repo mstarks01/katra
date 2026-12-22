@@ -573,7 +573,7 @@ class TestTheReader:
         reach it."""
         run, named = FAULTS[outcome]
         monkeypatch.setattr(sandbox_runner, "run", run)
-        monkeypatch.setattr(host_needs, "kernel_accepts_limits", lambda: True)
+        monkeypatch.setattr(host_needs, "kernel_accepts_limits", lambda _: True)
         monkeypatch.setattr(subprocess, "run", _failed_npm)
         with caplog.at_level(logging.WARNING, logger="webapp"):
             prepare_diagram_reader()

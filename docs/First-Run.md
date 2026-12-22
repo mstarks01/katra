@@ -34,9 +34,11 @@ off. Where a program is built and a new build fails, the app runs the program it
 has and logs why.
 
 At its start, the app checks what the diagram reader and the image program
-need: rustup's cargo, `cc`, Node 22.13 or newer with npm, and a kernel that accepts the
-sandbox's seccomp filter. Where one or more is missing, the log gives one
-warning that names each missing item with the command that fixes it. Where the
+need: rustup's cargo, `cc`, Node 22.13 or newer with npm, and a kernel that
+accepts the limits of the sandbox. Each program has its own limits, so a
+Landlock fault stops the diagram reader and leaves image upload on. Where one
+or more is missing, the log gives one warning that names each missing item with
+the command that fixes it. Where the
 output of a first build or install shows a network fault, the warning names
 that too. The Files page and the analysis form name each missing item of image
 upload with the same text.

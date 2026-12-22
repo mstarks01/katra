@@ -230,7 +230,9 @@ permission model, and the service is not dumpable.**
   `DiagramReaderMissing`. The same is true where the kernel gives a Landlock
   ABI and the rule set does not go on, and where the answer is `unknown`. The
   read never runs Node with no filter, and never runs Node with no rule set
-  on a kernel that gives an ABI.
+  on a kernel that gives an ABI. `katra.host_needs.kernel_accepts_limits`
+  checks each parser under its own limits, so a rule set that does not go on
+  leaves image upload on.
 - **One filter table for each parser.** The row of a parser in
   `CONFINEMENTS` gives the mode of its filter and its table. A `deny` table
   holds the system calls that the filter refuses, and the rules for `clone`,

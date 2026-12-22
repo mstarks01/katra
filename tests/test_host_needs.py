@@ -98,7 +98,7 @@ def host(monkeypatch, tmp_path):
         host_needs, "node_meets_floor", lambda timeout: "node" not in fake.unmet
     )
     monkeypatch.setattr(
-        host_needs, "kernel_accepts_limits", lambda: "kernel" not in fake.unmet
+        host_needs, "kernel_accepts_limits", lambda parser: "kernel" not in fake.unmet
     )
     return fake
 
@@ -172,7 +172,7 @@ class TestThePages:
         monkeypatch.setattr(host_needs, "rustup_installed", lambda: False)
         monkeypatch.setattr(shutil, "which", lambda _: None)
         monkeypatch.setattr(host_needs, "shows_network_fault", lambda _: True)
-        monkeypatch.setattr(host_needs, "kernel_accepts_limits", lambda: True)
+        monkeypatch.setattr(host_needs, "kernel_accepts_limits", lambda _: True)
         unmet = host_needs.image_needs(decoder_built=False, build_output="")
         assert set(unmet) == host_needs.DECODER_BUILD_NEEDS
 
@@ -222,10 +222,30 @@ class TestTheChecks:
             "run",
             lambda *a, **k: subprocess.CompletedProcess([], code, b"", b""),
         )
-        assert host_needs.kernel_accepts_limits() is accepts
+        assert host_needs.kernel_accepts_limits("diagram-reader") is accepts
 
-    def test_this_kernel_accepts_the_limits(self):
-        assert host_needs.kernel_accepts_limits()
+    @pytest.mark.parametrize("parser", get_args(sandbox.Parser))
+    def test_this_kernel_accepts_the_limits_of_each_parser(self, parser):
+        assert host_needs.kernel_accepts_limits(parser)
+
+    def test_a_fault_of_the_reader_s_limits_leaves_image_upload_on(self, monkeypatch):
+        """The image decoder takes no Landlock rule set. So a rule set that
+        does not go on is a need of the diagram reader alone, and each parser
+        is checked one time under its own limits."""
+        checked: list[sandbox.Parser] = []
+
+        def run(parser, *args, **kwargs):
+            checked.append(parser)
+            code = sandbox.FAULT_EXIT if parser == "diagram-reader" else 0
+            return subprocess.CompletedProcess([], code, b"", b"")
+
+        monkeypatch.setattr(sandbox_runner, "run", run)
+
+        for _ in range(2):
+            assert host_needs.image_needs(decoder_built=True, build_output="") == ()
+            assert "kernel" in host_needs.diagram_needs("")
+            assert "does not run" in host_needs.reader_status()
+        assert sorted(checked) == ["diagram-reader", "image-decoder"]
 
     @pytest.mark.parametrize(
         ("code", "meets"), [(0, True), (diagrams._BAD_OPTION, False)]
