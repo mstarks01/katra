@@ -212,9 +212,10 @@ class TestTheChecks:
         assert not shows_network_fault(NO_LINKER_OUTPUT)
 
     @pytest.mark.parametrize(
-        ("code", "accepts"), [(0, True), (1, True), (sandbox.FAULT_EXIT, False)]
+        ("code", "accepts"),
+        [(0, True), (1, True), (127, True), (sandbox.FAULT_EXIT, False)],
     )
-    def test_only_the_fault_of_the_launcher_is_a_kernel_that_refuses_the_filter(
+    def test_only_the_fault_of_the_launcher_is_a_kernel_that_refuses_the_limits(
         self, code, accepts, monkeypatch
     ):
         monkeypatch.setattr(

@@ -120,7 +120,9 @@ def kernel_accepts_limits(parser: sandbox.Parser) -> bool:
     Landlock, and those of the image decoder hold none.
 
     The launcher exits with :data:`~katra.sandbox.FAULT_EXIT` only where it
-    cannot put on a limit. A program that does not start or does not end
+    cannot put on a limit. The filter of the image decoder lets no Python
+    start, so the program ends there with another code, and the kernel accepts
+    the limits. A program that does not start or does not end
     in time says nothing of the kernel, so it counts as a kernel that accepts
     the limits, and the parser's own run names its fault. The kernel does not
     change while the app runs, so the check runs one time for each parser.
