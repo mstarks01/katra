@@ -374,14 +374,13 @@ def prepared_view(
     **The one reader of "what does analysis preparation make of this catalog".**
     ``prepare`` calls it, the question readers take their model from it through
     :func:`~katra.open_facts.prepared_model`, and so does every instrument that
-    asks what a catalog does to a job — ``run.py falsify``'s production path,
-    the reassessment after a review, the replay's offered count and the
-    population table — so a guarantee tested through one is the guarantee the
-    other runs. The projection is applied first because a zone predicate moves
-    ``trust_zone``, and the evidence is derived from the model it produced. A
-    projection can move a closed field a field capability reads, such as
-    ``exposure``, so the field capabilities are written again on the model it
-    produced.
+    asks what a catalog does to a job — ``run.py falsify``'s production path
+    and the replay's offered count — so a guarantee tested through one is the
+    guarantee the other runs. The projection is applied first because a zone
+    predicate moves ``trust_zone``, and the evidence is derived from the model
+    it produced. A projection can move a closed field a field capability reads,
+    such as ``exposure``, so the field capabilities are written again on the
+    model it produced.
     """
     projected, applied = apply_projection(model, assertions)
     if applied:
@@ -399,7 +398,7 @@ def lead_topics(
     for an assertion row — never by its reference, so a stated absence that
     becomes an open question on the same attribute is still a lead a lane can
     raise, and a lead with nothing left on its topic is one it cannot. The
-    falsification instrument and the post-review reassessment both ask it.
+    falsification instrument asks it.
     """
     rows = (
         {}

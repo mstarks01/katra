@@ -5,8 +5,8 @@ The catalog must not write over an answer that the model takes in
 ``prepare`` (#1289, Q1). A test of one function at a time cannot see that
 defect. So this module drives the real resume graph from ``prepare`` once
 for each shape a catalog can hold about one attribute, and asks every reader
-the same question: the report's model, its catalog, and the view a later
-reader such as the post-review reassessment prepares from them.
+the same question: the report's model, its catalog, and the view that
+:func:`~katra.evidence.prepared_view` gives a later reader of them.
 
 **The table is keyed by** :data:`~katra.assertions.PROJECTION_EFFECT`.
 A projection reason added tomorrow has no row here, and the completeness test

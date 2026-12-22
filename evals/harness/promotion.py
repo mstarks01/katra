@@ -47,6 +47,10 @@ state, not about whether the row is true.
 Nothing here decides the promotion. It reports which gates passed, which
 failed, and which nobody can read yet — and a run with an unread gate is not a
 promotion, which is a reading a person makes.
+
+**No run can pass every gate now.** ``review-population`` and
+``support-shares`` need a person's review of the facts. Nobody reviews facts,
+and no tool freezes a population or applies a review (ADR 0041).
 """
 
 from __future__ import annotations
@@ -303,8 +307,8 @@ def support_shares(report: Mapping[str, Any]) -> Mapping[str, float] | None:
     owner reads them on each reviewed run — see :data:`PENDING`'s
     ``support-shares``.
 
-    Read over every row the record kept, until ``review-population`` freezes
-    the rows it should be read over.
+    Read over every row the record kept, because no frozen population says
+    which rows it should be read over (``review-population``).
     """
     record = _record(report)
     if record is None or not record.catalog.entries:
@@ -549,11 +553,12 @@ PENDING: Mapping[PendingName, Pending] = MappingProxyType(
             ),
             limit="frozen before the first assessment",
             unset=(
-                "`run.py freeze-population` records one and refuses a catalog"
-                " already under review. The gates read reports, not a frozen"
-                " file, so a person confirms which population a review covered."
-                " Choosing the settled rows after review could drop exactly the"
-                " unsupported rows the measure has to count"
+                "this gate cannot pass now: nobody reviews facts, and no tool"
+                " records a population. A review of facts needs a tool that"
+                " records one before the first assessment and refuses a catalog"
+                " already under review. Choosing the settled rows after review"
+                " could drop exactly the unsupported rows the measure has to"
+                " count"
             ),
         ),
         "support-shares": Pending(
@@ -567,8 +572,9 @@ PENDING: Mapping[PendingName, Pending] = MappingProxyType(
             ),
             limit="none: the owner reads the four shares on each reviewed run",
             unset=(
-                "a review of the frozen population. Neither a 10% unsupported"
-                " nor a 20% unresolved ceiling had an acceptance rationale, and"
+                "a review of the frozen population, which nobody does now."
+                " Neither a 10% unsupported nor a 20% unresolved ceiling had an"
+                " acceptance rationale, and"
                 " on 2026-09-24, before the first assessment, the owner declared"
                 " no threshold. So this gate never passes by itself: the owner"
                 " reads the shares and decides whether the run is good enough"

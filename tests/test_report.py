@@ -12,9 +12,11 @@ from evals.harness.paths import REPO_ROOT
 from katra.assertions import (
     ABSENT,
     PROJECTION_VERSION,
+    PROJECTS_UNDER,
     Assertion,
     AssertionCatalog,
     AssertionRecord,
+    Assessment,
     Subject,
     assertion_id,
     contradiction_issues,
@@ -52,7 +54,7 @@ from katra.frameworks.stride.record import (
     ThreatRulings,
     build_stride_summary,
 )
-from katra.report import InputRef, Report
+from katra.report import DEFAULT_DISCLAIMER, InputRef, Report, disclaimer_for
 from katra.sampling import TierSampling
 from katra.sources import Source
 from katra.system_model import all_attribute_names, attribute_names
@@ -1099,6 +1101,50 @@ class TestSummary:
         # about one number.
         assert "elements_analyzed" not in summary.model_fields
         assert sample_report().elements_analyzed == len(model.elements())
+
+
+class TestTheReportDisclosesReview:
+    """The disclaimer states how many assertions a person checked (ADR 0041)."""
+
+    SHOPPERS = Subject(
+        id="principal:shopper-accounts", type="principal", label="shopper accounts"
+    )
+
+    def row(self, assessment: Assessment, value: str = ABSENT) -> Assertion:
+        return Assertion(
+            subject=self.SHOPPERS.id,
+            predicate="mfa-requirement",
+            value=value,
+            basis="inferred",
+            origin="assertion-pass",
+            explanation="the description names password login only",
+            assessment=assessment,
+            assessor="" if assessment == "unchecked" else "human:reviewer-1",
+        )
+
+    def disclaimer(self, *rows: Assertion) -> str:
+        catalog = AssertionCatalog(subjects=[self.SHOPPERS], entries=list(rows))
+        return disclaimer_for(AssertionRecord(proposed=len(rows), catalog=catalog))
+
+    def test_a_job_with_no_assertion_pass_has_the_default_disclaimer(self):
+        assert disclaimer_for(None) == DEFAULT_DISCLAIMER
+
+    @pytest.mark.parametrize("assessment", get_args(Assessment))
+    def test_the_disclosure_rejects_what_the_projection_refuses(self, assessment):
+        """One rule: a row the projection refuses is a row the report calls
+        rejected, read off ``PROJECTS_UNDER`` rather than a second list."""
+        rejected = 0 if PROJECTS_UNDER[assessment] else 1
+
+        assert f"{rejected} rejected" in self.disclaimer(self.row(assessment))
+
+    def test_the_disclosure_counts_each_review_state(self):
+        text = self.disclaimer(
+            self.row("unsupported"), self.row("unchecked", "required")
+        )
+
+        assert "0 checked by a reviewer, 1 rejected" in text
+        assert "1 unchecked" in text
+        assert "never closes an open question" in text
 
 
 class TestTheSamplingClearBlock:

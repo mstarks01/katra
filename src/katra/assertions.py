@@ -1795,7 +1795,7 @@ def subject_id(subject_type: SubjectType, name: str) -> str:
     rows that disagree become a conflict, which reaches the lanes as a
     question. Unscoped rows about different facts attach to one subject, and
     nothing can tell them apart: the extraction prompt names such things apart
-    instead. ``tests/test_reassess.py`` holds all three.
+    instead. ``tests/test_assertions.py`` holds all three.
 
     **A name may be written as the ID it implies**, ``credential:api-key`` for
     ``API key``, and it names the same subject: the type's own prefix is

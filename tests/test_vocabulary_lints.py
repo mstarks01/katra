@@ -425,10 +425,6 @@ PARTIAL: dict[tuple[str, str], str] = {
         "about, so the status of a draft a person refused is absent by "
         "construction"
     ),
-    ("evals.harness.population", "REACHES"): (
-        "the routes that put a row in front of a lane, so a route that leaves a "
-        "row open, set aside or refused is absent by construction"
-    ),
     ("evals.harness.replay", "LOSSES"): (
         "the fates a prompt change can aim at, so a fate that found the"
         " reference, or that falls on a zone no producer need draw, is absent"

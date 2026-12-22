@@ -4093,12 +4093,7 @@ ONE_READERS: dict[str, _OneReader] = {
     "which proposed row a record loses": _OneReader(
         lambda node: _loads_attribute(node, "proposed_row"),
         ("src/katra/assertions.py", "resolved"),
-        {
-            ("evals/harness/population.py", "population"): (
-                "it copies the proposed row of each refusal into a population"
-                " row, and decides no loss"
-            ),
-        },
+        {},
         "",
     ),
     "whether a catalog row is an answer": _OneReader(
