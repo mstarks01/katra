@@ -60,7 +60,6 @@ import hashlib
 import json
 import math
 import re
-import subprocess
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, fields
 from pathlib import Path, PurePosixPath
@@ -85,6 +84,7 @@ from evals.harness.artifact import (
     load_artifact,
 )
 from evals.harness.bundle import FINISHED_KINDS, finished_file, reports_dir
+from evals.harness.git_calls import GitError, git, git_bytes
 from evals.harness.history import current_commit
 from evals.harness.modes import EvalRunError
 from evals.harness.paths import CORPUS_PATH, EVALS_ROOT
@@ -843,43 +843,36 @@ def assemble_baseline(root: Path, author: str, artifact_paths: list[Path]) -> Pa
     return directory
 
 
-def _git(root: Path, *args: str) -> str | None:
+def _answer(
+    root: Path,
+    command: str,
+    *options: str,
+    names: Sequence[str] = (),
+    paths: Sequence[str] = (),
+) -> str | None:
+    """What git answers, or ``None`` where it cannot."""
     try:
-        return subprocess.run(
-            ["git", *args], cwd=root, capture_output=True, text=True, check=True
-        ).stdout
-    except (OSError, subprocess.CalledProcessError):
+        return git(root, command, *options, names=names, paths=paths)
+    except GitError:
         return None
 
 
 def holds_commit(root: Path, commit: str) -> bool:
     """Whether the clone at ``root`` holds ``commit`` as a commit."""
-    return (
-        _git(root, "cat-file", "-e", "--end-of-options", f"{commit}^{{commit}}")
-        is not None
-    )
+    return _answer(root, "cat-file", "-e", names=[f"{commit}^{{commit}}"]) is not None
 
 
 def is_shallow(root: Path) -> bool:
     """Whether the clone at ``root`` is shallow, so an ancestry it reads can
     stop at a cut it does not know about; true where git cannot answer."""
-    return _git(root, "rev-parse", "--is-shallow-repository") != "false\n"
+    return _answer(root, "rev-parse", "--is-shallow-repository") != "false\n"
 
 
 def is_ancestor(root: Path, ancestor: str, descendant: str) -> bool:
     """Whether ``ancestor`` is an ancestor of ``descendant`` in the clone at
     ``root``; false where git cannot answer."""
-    return (
-        _git(
-            root,
-            "merge-base",
-            "--is-ancestor",
-            "--end-of-options",
-            ancestor,
-            descendant,
-        )
-        is not None
-    )
+    found = _answer(root, "merge-base", "--is-ancestor", names=[ancestor, descendant])
+    return found is not None
 
 
 def corpus_digest_at(commit: str, root: Path) -> str | None:
@@ -889,15 +882,8 @@ def corpus_digest_at(commit: str, root: Path) -> str | None:
     path-keyed, sorted, ungraded files skipped — over ``git`` blobs. None
     when the commit is not in this clone's history.
     """
-    listing = _git(
-        root,
-        "ls-tree",
-        "-r",
-        "-z",
-        "--end-of-options",
-        commit,
-        "--",
-        CORPUS_PATH.as_posix(),
+    listing = _answer(
+        root, "ls-tree", "-r", "-z", names=[commit], paths=[CORPUS_PATH.as_posix()]
     )
     if listing is None:
         return None
@@ -913,12 +899,7 @@ def corpus_digest_at(commit: str, root: Path) -> str | None:
         name = path.rsplit("/", 1)[-1]
         if _ungraded(name):
             continue
-        payload = subprocess.run(
-            ["git", "cat-file", "blob", "--end-of-options", blob],
-            cwd=root,
-            capture_output=True,
-            check=True,
-        ).stdout
+        payload = git_bytes(root, "cat-file", "blob", names=[blob])
         relative = PurePosixPath(path).relative_to(CORPUS_PATH).as_posix()
         digest.update(relative.encode("utf-8"))
         digest.update(hashlib.sha256(payload).digest())
@@ -935,7 +916,7 @@ def default_base_ref(root: Path) -> str:
     it first; a read of ``main`` there would see a merged Baseline as a
     fork-only commit.
     """
-    if _git(root, "rev-parse", "--verify", "--quiet", "origin/main") is not None:
+    if _answer(root, "rev-parse", "--verify", "--quiet", "origin/main") is not None:
         return "origin/main"
     return "main"
 
@@ -1170,13 +1151,12 @@ def verify_baseline(directory: Path, root: Path, base_ref: str) -> list[str]:
 
 def _case_ids_at(commit: str, root: Path) -> set[str] | None:
     """The corpus's case directories at a commit, for the full-corpus rule."""
-    listing = _git(
+    listing = _answer(
         root,
         "ls-tree",
         "--name-only",
-        "--end-of-options",
-        commit,
-        f"{CORPUS_PATH.as_posix()}/",
+        names=[commit],
+        paths=[f"{CORPUS_PATH.as_posix()}/"],
     )
     if listing is None:
         return None

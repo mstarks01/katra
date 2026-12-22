@@ -775,15 +775,15 @@ def test_the_record_and_the_stop_read_one_checkout(tmp_path, monkeypatch):
 
     def scripted(args, **kwargs):
         asked.append(kwargs["cwd"])
-        out = "f" * 40 + "\n" if args[1] == "rev-parse" else " M a-file\n"
-        return subprocess.CompletedProcess(args, 0, stdout=out, stderr="")
+        out = b"f" * 40 + b"\n" if args[1] == "rev-parse" else b" M a-file\n"
+        return subprocess.CompletedProcess(args, 0, stdout=out, stderr=b"")
 
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr("subprocess.run", scripted)
 
     assert provenance.tree_identity() == "f" * 40 + "-dirty"
     assert artifact.repo_commit() == artifact.RepoCommit(commit="f" * 40, clean=False)
-    assert set(asked) == {str(provenance.REPO_ROOT)}
+    assert set(asked) == {provenance.REPO_ROOT}
 
 
 def test_no_checkout_gives_an_empty_record_and_a_named_stop(tmp_path, monkeypatch):

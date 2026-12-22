@@ -19,12 +19,12 @@ from __future__ import annotations
 
 import json
 import os
-import subprocess
 import sys
 from collections import Counter
 from collections.abc import Iterator, Mapping
 from pathlib import Path, PurePosixPath
 
+from evals.harness.git_calls import git, git_bytes
 from evals.harness.printable import html_line
 
 #: The folder of the grant files. A path is compared with its case folded,
@@ -40,14 +40,10 @@ MAX_SUMMARY_BYTES = 1_000_000
 Entries = Mapping[str, str]
 
 
-def _git(*args: str) -> bytes:
-    return subprocess.run(["git", *args], check=True, stdout=subprocess.PIPE).stdout
-
-
 def grant_entries(commit: str) -> Entries:
     """The path of each entry of the grants folder at ``commit``, with its mode,
     type and object ID."""
-    listing = _git("ls-tree", "-r", "-z", "--end-of-options", commit)
+    listing = git_bytes(Path(), "ls-tree", "-r", "-z", names=[commit])
     entries = {}
     for row in os.fsdecode(listing).split("\0"):
         held, _, path = row.partition("\t")
@@ -62,7 +58,7 @@ def _rows(held: str | None) -> Counter[str]:
     if held is None:
         return Counter()
     blob = held.split()[2]
-    text = _git("cat-file", "blob", "--end-of-options", blob)
+    text = git_bytes(Path(), "cat-file", "blob", names=[blob])
     lines = text.decode("utf-8", "replace").splitlines()
     return Counter(line for line in lines if line.strip())
 
@@ -110,7 +106,7 @@ def check_grants(
 
     The log gets a count and none of the text. ``base`` is the tip of the base
     branch, so the comparison starts from the merge base."""
-    fork = _git("merge-base", "--end-of-options", base, head).decode().strip()
+    fork = git(Path(), "merge-base", names=[base, head]).strip()
     before, after = grant_entries(fork), grant_entries(head)
     if before == after:
         return 0

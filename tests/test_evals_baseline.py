@@ -1064,9 +1064,9 @@ def test_the_corpus_digest_at_head_matches_the_live_computation():
     """The git-blob recomputation mirrors the working-tree one, byte for byte."""
     from evals.harness.artifact import corpus_digest
 
-    head = baseline._git(REPO_ROOT, "rev-parse", "HEAD")
-    status = baseline._git(
-        REPO_ROOT, "status", "--porcelain", "--", CORPUS_PATH.as_posix()
+    head = baseline._answer(REPO_ROOT, "rev-parse", "HEAD")
+    status = baseline._answer(
+        REPO_ROOT, "status", "--porcelain", paths=[CORPUS_PATH.as_posix()]
     )
     if head is None or (status or "").strip():
         pytest.skip("the corpus working tree does not match HEAD here")

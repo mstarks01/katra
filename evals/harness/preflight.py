@@ -25,13 +25,13 @@ catalog requirement is read here exactly as one composing it from an action.
 from __future__ import annotations
 
 import argparse
-import subprocess
 import sys
 import tempfile
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
+from evals.harness.git_calls import GitError, git, git_bytes
 from evals.harness.paths import CORPUS_PATH, REPO_ROOT
 from evals.harness.printable import printable_line
 from evals.harness.reference import load_case
@@ -114,37 +114,27 @@ def _case_at(revision: str, case: str, root: Path, into: Path) -> Path | None:
     revision.
     """
     case_path = (CORPUS_PATH / case).as_posix()
-    listing = subprocess.run(
-        [
-            "git",
+    try:
+        listing = git(
+            root,
             "ls-tree",
             "-r",
             "--name-only",
-            "--end-of-options",
-            revision,
-            f"{case_path}/",
-        ],
-        cwd=root,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if listing.returncode:
-        raise PreflightError(
-            f"cannot read {revision!r} in this checkout: {listing.stderr.strip()}"
+            names=[revision],
+            paths=[f"{case_path}/"],
         )
-    names = [line for line in listing.stdout.splitlines() if line.strip()]
+    except GitError as exc:
+        raise PreflightError(
+            f"cannot read {revision!r} in this checkout: {exc}"
+        ) from exc
+    names = [line for line in listing.splitlines() if line.strip()]
     if not names:
         return None
     case_dir = into / case
     for name in names:
-        blob = subprocess.run(
-            ["git", "show", "--end-of-options", f"{revision}:{name}"],
-            cwd=root,
-            capture_output=True,
-            check=False,
-        )
-        if blob.returncode:
+        try:
+            blob = git_bytes(root, "show", names=[f"{revision}:{name}"])
+        except GitError as exc:
             # `git ls-tree` just listed this path, so a failure here is a
             # broken read rather than an absent file. Skipping it would drop
             # claims out of the base and report every one of them as an
@@ -152,11 +142,11 @@ def _case_at(revision: str, case: str, root: Path, into: Path) -> Path | None:
             # correctly.
             raise PreflightError(
                 f"{revision}:{name} is listed at that revision and cannot be"
-                f" read: {blob.stderr.decode('utf-8', 'replace').strip()}"
-            )
+                f" read: {exc}"
+            ) from exc
         target = case_dir / Path(name).relative_to(case_path)
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(blob.stdout)
+        target.write_bytes(blob)
     return case_dir
 
 

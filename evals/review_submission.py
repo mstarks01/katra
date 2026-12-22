@@ -29,6 +29,7 @@ from evals.harness.envelope import (
     serialize,
     submission_name,
 )
+from evals.harness.git_calls import git
 from evals.harness.paths import CORPUS_PATH, REPO_ROOT
 from evals.harness.reference import CorpusError
 
@@ -484,7 +485,7 @@ def open_pull_request(root: Path, envelope: envelopes.Envelope) -> str:
     author = envelope.submitted_by
     rel = relative_path(envelope)
     try:
-        submit_spine.run_command(["git", "fetch", "origin"], root)
+        git(root, "fetch", "origin", raises=submit_spine.SubmitError)
         remote = submit_spine.push_remote(root, author)
         branch = submit_spine.branch_name(root, "review", author, remote)
         submit_spine.push_commit(
