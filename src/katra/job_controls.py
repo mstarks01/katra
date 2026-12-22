@@ -42,6 +42,7 @@ from katra.claims import (
     FrameworkAnalysis,
     MitigatingRow,
     RuledClaim,
+    UnknownKey,
 )
 from katra.controls import (
     CONTROL_ID,
@@ -882,18 +883,26 @@ def fact_offer(
 
 
 def facts_once(entries: Sequence[ControlFacts]) -> list[ControlFacts]:
-    """``entries`` with each shared fact under the first Control that states
+    """``entries`` with each fact once, under the first Control that states
     it: what the row of a waiting job keeps. The pause reads each writer from
-    the job's copy, and :func:`control_answers` gives the same answers."""
-    met: set[int] = set()
+    the job's copy.
+
+    Each written fact holds its merged answer (:func:`control_answers`), so
+    a reader of the row gets the answers that a continue gets, in their order.
+    """
+    merged = {answer.key: answer for answer in control_answers(entries).facts}
+    met: set[tuple[UnknownKey, bool]] = set()
     kept = []
     for entry in entries:
-        kept.append(
-            entry.model_copy(
-                update={"facts": [f for f in entry.facts if id(f) not in met]}
-            )
-        )
-        met |= {id(fact) for fact in entry.facts}
+        facts = []
+        for fact in entry.facts:
+            key, stated = fact.answer.key, fact.state == "stated"
+            if (key, stated) in met:
+                continue
+            met.add((key, stated))
+            answer = fact.answer if stated else merged[key]
+            facts.append(fact.model_copy(update={"answer": answer}))
+        kept.append(entry.model_copy(update={"facts": facts}))
     return kept
 
 
@@ -959,8 +968,14 @@ def refuse_disagreement(
                 f" on {place} with two values: “{earlier.value}” and"
                 f" “{fact.value}”. Untick one of them, then continue."
             )
-    for entry in facts_once(entries):
-        written = [fact.answer for fact in entry.facts if fact.state == "written"]
+    checked: set[int] = set()
+    for entry in entries:
+        written = [
+            fact.answer
+            for fact in entry.facts
+            if fact.state == "written" and id(fact) not in checked
+        ]
+        checked |= {id(fact) for fact in entry.facts}
         try:
             check_fact_answers(written, model, catalog, reopen=True)
         except ValueError as exc:

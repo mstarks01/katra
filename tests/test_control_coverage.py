@@ -6,6 +6,7 @@ each covered finding, and each row's outcome in the report's Controls section.
 from __future__ import annotations
 
 import json
+import random
 
 import pytest
 from pydantic import ValidationError
@@ -27,6 +28,7 @@ from katra.job_controls import (
     ControlFact,
     ControlFacts,
     CopiedControl,
+    FactState,
     applied_controls,
     control_answers,
     control_facts,
@@ -583,7 +585,66 @@ def test_the_work_of_a_pause_grows_with_the_distinct_facts(monkeypatch):
     assert [sorted(at) for at in stated_by.values()] == [list(range(distinct))] * 6
     kept = facts_once(entries)
     assert [len(entry.facts) for entry in kept] == [distinct, 0, 0, 0, 0, 0]
-    assert control_answers(kept) == control_answers(entries)
+
+
+def _random_entries(rng: random.Random) -> list[ControlFacts]:
+    """Controls that share some facts and state others in their own words: the
+    same key with another detail, or with other facets of its kind."""
+    kind = QUESTION_KINDS["audit-evidence"]
+    states: dict[str, FactState] = {
+        "store:a": "written",
+        "store:b": "changed",
+        "store:c": "stated",
+    }
+    pool = [
+        ControlFact(
+            answer=FactAnswer(
+                key=(element, "encryption_at_rest", "", "", "", ""),
+                value="AES-256",
+                detail=detail,
+            ),
+            state=state,
+            stated="KMS" if state == "stated" else "",
+        )
+        for element, state in states.items()
+        for detail in ("", "d1", "d2")
+    ]
+    for detail in ("", "d1", "d2"):
+        asked = rng.sample(kind.facets, rng.randint(1, len(kind.facets)))
+        answer = FactAnswer.model_validate(
+            {
+                "key": ("store:a", "", "", "", "audit-evidence", ""),
+                "facets": {facet.id: facet.protects for facet in asked},
+                "detail": detail,
+            }
+        )
+        pool.append(ControlFact(answer=answer, state="written"))
+
+    def stated_by_one() -> list[ControlFact]:
+        # A Control states each fact once.
+        chosen = {fact.answer.key: fact for fact in rng.sample(pool, len(pool))}
+        return rng.sample(list(chosen.values()), rng.randint(1, len(chosen)))
+
+    return [
+        ControlFacts(control=f"control-{at:032x}", name=f"C{at}", facts=stated_by_one())
+        for at in range(rng.randint(1, 5))
+    ]
+
+
+def test_the_row_of_a_waiting_job_gives_the_answers_of_its_controls():
+    """A new analysis reads the row, and a continue reads each Control. Both
+    get each answer with the same value, facets and detail, in one order. The
+    row holds each fact once."""
+    rng = random.Random(7)
+    for _ in range(500):
+        entries = _random_entries(rng)
+        kept = facts_once(entries)
+        assert (
+            control_answers(kept).model_dump_json()
+            == control_answers(entries).model_dump_json()
+        )
+        keys = [fact.answer.key for entry in kept for fact in entry.facts]
+        assert len(keys) == len(set(keys))
 
 
 def test_the_section_reads_each_row_of_a_block_once_at_the_limits(monkeypatch):

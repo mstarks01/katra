@@ -94,8 +94,8 @@ One entry per applied Control holds its name, its resolved scope, its documents
 with their class, and each fact with a state from the closed set `written`,
 `changed`, `stated`, stored in the job row's `control_facts` at each pause
 save and on the Resumed Job, because the copy is written once (ADR 0127). The
-row of a waiting job keeps a fact that several Controls state once, under the
-first of them; the Resumed Job records each writer.
+row of a waiting job keeps a fact that several Controls state once, with its
+merged answer, under the first of them; the Resumed Job records each writer.
 Nothing recomputes a state from the model. The rows and their outcomes join
 the entry (ADR 0126). A Control the owner left out is listed with its reason
 (ADR 0124). The Markdown and the JSON export carry the section.
