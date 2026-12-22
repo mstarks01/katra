@@ -745,8 +745,8 @@ class TestSourceRendering:
             async with slots.of("a"):
                 assert slots.of("a").borrowed_tokens == 1
                 async with slots.of("b"):
-                    held = len(slots)
-            return held, len(slots)
+                    held = len(slots._slots)
+            return held, len(slots._slots)
 
         assert asyncio.run(scenario()) == (2, 0)
 

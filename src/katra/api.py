@@ -126,7 +126,7 @@ from katra.jobs import (
     event_frames,
     execute_job,
 )
-from katra.json_shape import MAX_JSON_PARTS, holds_too_many_parts
+from katra.json_shape import TOO_MANY_PARTS, holds_too_many_parts
 from katra.links import (
     MAX_LINK_ANSWERS,
     LinkAnswer,
@@ -188,10 +188,7 @@ BODY_GRACE_SECONDS = 10.0
 #: The ``/v1`` detail of a body that does not arrive in its time.
 BODY_LATE_DETAIL = "request body did not arrive in time"
 #: The ``/v1`` detail of a body with too many JSON parts.
-TOO_MANY_PARTS_DETAIL = (
-    f"request body holds more than {MAX_JSON_PARTS:,} JSON strings, lists, objects"
-    " and commas"
-)
+TOO_MANY_PARTS_DETAIL = f"request body holds {TOO_MANY_PARTS}"
 
 
 def body_seconds(limit: int) -> float:

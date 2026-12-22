@@ -31,6 +31,3 @@ class OwnerSlots:
         if slot is None:
             slot = self._slots[owner_id] = CapacityLimiter(1)
         return slot
-
-    def __len__(self) -> int:
-        return len(self._slots)

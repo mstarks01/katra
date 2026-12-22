@@ -1919,7 +1919,9 @@ page, so the page and the server word a refusal in one way.
 **Each write route reads its body through one reader,** `json_body` in
 `webapp/page.py`. It refuses a media type other than `application/json` with
 `415`. It refuses a body over the route's limit with `413`, and it stops the
-read at the first byte over the limit. The limit is `MAX_SAVE_BYTES` for the
+read at the first byte over the limit. It refuses with `413` a body of more
+than 200,000 JSON strings, lists, objects and commas before it parses it, and
+with `400` a text that holds a surrogate code point. The limit is `MAX_SAVE_BYTES` for the
 two Settings routes. The two Control save routes use `max_control_body_bytes`.
 It takes each field of a Control at its bound in 4-byte characters, and it
 doubles that, as the job guard does. So

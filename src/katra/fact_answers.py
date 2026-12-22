@@ -221,7 +221,10 @@ def control_answer_issue(value: str) -> str | None:
 
 def _facet_words(asked: Sequence[Facet], facets: Mapping[str, str]) -> str:
     """The value of a facet answer, one facet a clause, in the order of
-    ``asked``, the facets of its kind."""
+    ``asked``, the facets of its kind.
+
+    **The one writer of a facet answer's value**: a new answer and the merge
+    of two answers (:func:`merged_facts`) both take it from here."""
     given = [facet for facet in asked if facet.id in facets]
     if all(facets[facet.id] == UNKNOWN for facet in given):
         return UNKNOWN
@@ -251,8 +254,8 @@ class FactAnswer(BaseModel):
     def _facet_value(cls, data: Any, info: ValidationInfo) -> Any:
         """Write ``value`` from ``facets``, one facet a clause, in the kind's order.
 
-        **The one writer of a facet answer's value**, at admission. An
-        answer read back under :data:`STORED` keeps the value it holds.
+        :func:`_facet_words` writes it, at admission. An answer read back
+        under :data:`STORED` keeps the value it holds.
         """
         if read_back(info) or not isinstance(data, dict) or data.get("facets") is None:
             return data
@@ -605,13 +608,14 @@ def merged_facts(
     merged = {fact.key: fact for fact in earlier}
     for fact in later:
         before = merged.get(fact.key)
+        if fact is before:
+            # Controls that state one fact share it, so it adds nothing.
+            continue
         if fact.facets is not None and before is not None and before.facets:
             # A later facet answer that adds facets keeps the earlier detail
             # unless it gives one of its own.
             facets = {**before.facets, **fact.facets}
             detail = fact.detail or before.detail
-            if (facets, detail) == (before.facets, before.detail):
-                continue
             # Both answers passed the checks, so their facets are not checked
             # again: a job's Controls can merge thousands of them.
             value = _facet_words(answer_facets(fact.key), facets)

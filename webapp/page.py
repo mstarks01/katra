@@ -64,7 +64,7 @@ from katra.api import body_seconds
 from katra.brand import ICON_RELS, Brand, Logo
 from katra.characters import carries_surrogate
 from katra.errors import refusal_line
-from katra.json_shape import MAX_JSON_PARTS, holds_too_many_parts
+from katra.json_shape import TOO_MANY_PARTS, holds_too_many_parts
 
 #: The place of the display name in a page's markup. :func:`render` fills it
 #: with the escaped name, and :func:`~webapp.login.shown` fills it in the
@@ -509,14 +509,6 @@ NOT_UNICODE_BODY = (
 )
 
 
-#: The words of a refused body with too many parts
-#: (:func:`~katra.json_shape.holds_too_many_parts`).
-TOO_MANY_PARTS = (
-    f"This request holds more than {MAX_JSON_PARTS:,} JSON strings, lists, objects"
-    " and commas."
-)
-
-
 async def json_body(request: Request, limit: int) -> object:
     """The request's body as JSON (:func:`read_body`), or ``None`` for a body
     that is not JSON. ``None`` is a body that each route's own reader refuses
@@ -524,8 +516,8 @@ async def json_body(request: Request, limit: int) -> object:
     refusal wording.
 
     A body with too many parts raises :class:`BodyUnread` with a 413 and
-    :data:`TOO_MANY_PARTS`, before the parse. A body with a surrogate code
-    point in a key or a value raises it with a 400 and
+    :data:`~katra.json_shape.TOO_MANY_PARTS`, before the parse. A body with a
+    surrogate code point in a key or a value raises it with a 400 and
     :data:`NOT_UNICODE_BODY`, before any route reads it.
     """
     data = await read_body(
@@ -538,9 +530,13 @@ async def json_body(request: Request, limit: int) -> object:
 def _parsed(data: bytes) -> object:
     """The JSON value of ``data``, or the refusal of :func:`json_body`."""
     if holds_too_many_parts(data):
-        raise BodyUnread(413, TOO_MANY_PARTS)
+        raise BodyUnread(413, f"This request holds {TOO_MANY_PARTS}.")
     try:
-        parsed = json.loads(data)
+        # A Python call for each number gives the event loop its turns: one
+        # body can hold thousands of long numbers, which are slow to convert.
+        parsed = json.loads(
+            data, parse_int=lambda text: int(text), parse_float=lambda text: float(text)
+        )
     except (ValueError, RecursionError):
         return None
     if _holds_surrogate(parsed):

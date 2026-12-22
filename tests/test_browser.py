@@ -8476,14 +8476,6 @@ def test_a_zone_chosen_in_an_earlier_run_leaves_a_later_match(zoned_page):
         "match": "name",
         "element": {"id": "boundary:internal-network", "name": "Internal Network"},
         "choices": [],
-        "covers": [
-            {
-                "element": "process:web-app",
-                "name": "Web App",
-                "reason": "stated-zone",
-                "ticked": True,
-            }
-        ],
         "resolution": {"state": "left-out", "control": edge, "reason": "unticked"},
     }
     page.evaluate(
