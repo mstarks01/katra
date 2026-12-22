@@ -39,6 +39,7 @@ from pathlib import Path
 from evals.harness.paths import CORPUS_DIR
 from evals.harness.reference import case_path, read_case_source, read_digest
 from katra.claims import FrameworkName
+from katra.file_writes import replace_file
 from katra.frameworks import PACKAGES
 from katra.frameworks.asvs.catalog import ASVS_VERSION, requirement_text
 from katra.system_model import control_text, read_control
@@ -653,9 +654,8 @@ def documents(corpus: Path = CORPUS_DIR) -> list[Path]:
 
 def main() -> int:
     for case_dir in documents():
-        (case_dir / GENERATED_DOCUMENT).write_text(
-            build_doc(case_dir), encoding="utf-8"
-        )
+        # Not ``write_text``, which follows a symlink out of the case folder.
+        replace_file(case_dir / GENERATED_DOCUMENT, build_doc(case_dir).encode("utf-8"))
         print(f"wrote {case_dir.name}/{GENERATED_DOCUMENT}")
     print(f"{len(documents())} reading document(s)")
     return 0

@@ -32,6 +32,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
+from evals.harness.envelope import printable_line
 from evals.harness.paths import CORPUS_PATH, REPO_ROOT
 from evals.harness.reference import load_case
 from evals.harness.sitting import current_marks, mark_targets, prepare
@@ -219,12 +220,14 @@ def command_preflight(args: argparse.Namespace) -> int:
                     )
                 )
     except (PreflightError, ReviewSubmissionError) as error:
-        print(f"cannot run the preflight: {error}", file=sys.stderr)
+        print(
+            f"cannot run the preflight: {printable_line(str(error))}", file=sys.stderr
+        )
         return 1
     print(f"{added} finding(s) added since {args.base}")
     for one in found:
         print(f"\n{one.case}: {one.fingerprint}")
-        print(f"  the claim:  {one.claim}")
+        print(f"  the claim:  {printable_line(one.claim)}")
         print(f"  a merged sitting already marked this identity: {one.mark!r}")
     if found:
         print(

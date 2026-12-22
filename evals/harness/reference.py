@@ -870,7 +870,7 @@ def _load_references(
             f"{case_dir.name}: case.json declares {framework!r}, but"
             f" {relative} does not exist"
         )
-    raw = _read_json(path)
+    raw = _read_json(case_path(case_dir, relative))
     if not isinstance(raw, list) or not raw:
         raise CorpusError(f"{case_dir.name}: {relative} must be a non-empty list")
 
@@ -935,7 +935,7 @@ def load_case(case_dir: Path | str, limits: SourceLimits | None = None) -> Golde
         raise CorpusError(f"{case_dir}: missing {', '.join(missing)}")
 
     try:
-        meta = CaseMetadata.model_validate(_read_json(case_dir / "case.json"))
+        meta = CaseMetadata.model_validate(_read_json(case_path(case_dir, "case.json")))
     except ValidationError as exc:
         raise CorpusError(_case_refusal(case_dir, exc)) from exc
     if meta.id != case_dir.name:
@@ -956,7 +956,7 @@ def load_case(case_dir: Path | str, limits: SourceLimits | None = None) -> Golde
             " once; a framework has one reference set per case"
         )
 
-    model = load_model_file(case_dir / "model.json", archived=True)
+    model = load_model_file(case_path(case_dir, "model.json"), archived=True)
     references = {
         declared.name: _load_references(case_dir, declared.name, model)
         for declared in meta.frameworks
@@ -1025,7 +1025,9 @@ def _load_rulings(
             for field in (*fields.values(), "ruled_positions")
         }
     try:
-        rulings = CaseRulings.model_validate(_read_json(path))
+        rulings = CaseRulings.model_validate(
+            _read_json(case_path(case_dir, RULINGS_FILE))
+        )
     except ValidationError as exc:
         raise CorpusError(f"{case_dir.name}: {RULINGS_FILE}: {exc}") from exc
     if rulings.case != case_dir.name:

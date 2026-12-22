@@ -488,6 +488,21 @@ def _own_roots(tree: ast.Module) -> list[int]:
     )
 
 
+def test_the_repository_holds_no_symlink():
+    """An eval tool opens a tracked path to read it or to write it. A link at
+    that path leads the tool out of the checkout."""
+    listed = subprocess.run(
+        ["git", "ls-files", "-s", "-z"],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    entries = [entry for entry in listed.split("\0") if entry]
+    assert entries, "git lists no file; this lint covers nothing"
+    assert [entry for entry in entries if entry.startswith("120000 ")] == []
+
+
 def test_every_walk_reads_a_named_set():
     """No lint states its own roots: each one names the set it reads.
 

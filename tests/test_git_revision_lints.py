@@ -27,7 +27,9 @@ from tests.source_tree import (
 
 pytestmark = pytest.mark.lint
 
-#: The git commands that this repository can give a revision.
+#: The git commands that this repository gives a revision from data or from a
+#: command line. ``git worktree add`` takes one too, and the submit command
+#: gives it only the constant ``BASE_REF``.
 REVISION_COMMANDS = frozenset(
     {
         "archive",
@@ -87,6 +89,17 @@ def test_no_git_call_can_read_a_revision_as_an_option():
 
     open_calls = {str(path): open_revisions(tree) for path, tree in trees.items()}
     assert {path: lines for path, lines in open_calls.items() if lines} == {}
+
+
+def test_one_module_states_the_shape_of_a_commit_id():
+    """A second pattern of a recorded commit ID could admit another shape."""
+    stating = [
+        path.relative_to(REPO_ROOT).as_posix()
+        for path in source_files(*PYTHON)
+        for node in ast.walk(parse(path))
+        if isinstance(node, ast.Constant) and "[0-9a-f]{7,40}" in str(node.value)
+    ]
+    assert stating == ["evals/harness/history.py"]
 
 
 @pytest.mark.parametrize(

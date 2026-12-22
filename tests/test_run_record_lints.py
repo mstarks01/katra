@@ -61,7 +61,7 @@ NOT_A_MEASUREMENT = {
 #: The measurements whose file holds no record yet, each with the reason.
 UNRECORDED: dict[str, str] = {}
 
-WRITES = {"write_text", "write_bytes"}
+WRITES = {"write_text", "write_bytes", "replace_file"}
 
 #: The calls that write the record: the record itself, and the record of a run
 #: that writes one of its outputs.

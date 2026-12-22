@@ -35,6 +35,7 @@ from evals.adversarial.model import (
 from evals.critic_review.loading import load_fixtures
 from evals.harness.paths import CORPUS_DIR
 from evals.harness.reference import diagnosable, load_case, read_case_source
+from katra.file_writes import replace_file
 from katra.frameworks import PACKAGES
 from katra.sources import Source, fence_for, render_sources
 
@@ -282,7 +283,7 @@ def write_digests(cases_dir: Path = CASES_DIR) -> list[str]:
         for extra in raw.get("extra_sources", []):
             extra["sha256"] = digest_of(read_case_source(directory, extra["file"]))
         if json.dumps(raw) != before:
-            manifest.write_text(json.dumps(raw, indent=2) + "\n", encoding="utf-8")
+            replace_file(manifest, (json.dumps(raw, indent=2) + "\n").encode("utf-8"))
             stamped.append(directory.name)
     return stamped
 

@@ -452,10 +452,6 @@ def _paths_between(revision: str, root: Path):
     return audit.paths_between(revision, revision, root)
 
 
-def _files_at(revision: str, root: Path):
-    return audit.files_at(revision)
-
-
 class TestStaleness:
     """Computed from the tree, and never a verdict on its own."""
 
@@ -508,14 +504,13 @@ class TestStaleness:
             "new/rule.py",
         }
 
-    @pytest.mark.parametrize("read", [_changed_since, _paths_between, _files_at])
-    def test_git_reads_no_revision_as_an_option(self, read, tmp_path, monkeypatch):
+    @pytest.mark.parametrize("read", [_changed_since, _paths_between])
+    def test_git_reads_no_revision_as_an_option(self, read, tmp_path):
         """Each git call ends its options before the revision, so a revision
         that starts with a hyphen is an unknown revision and writes no file."""
         subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
         held = tmp_path / "held.txt"
         held.write_text("held\n", "utf-8")
-        monkeypatch.setattr(audit, "REPO_ROOT", tmp_path)
 
         assert read(f"--output={held}", tmp_path) is None
         assert held.read_text("utf-8") == "held\n"
@@ -599,6 +594,12 @@ class TestALedgerFileIsUntrusted:
         assert "\\x1b[2J" in printed
         assert all(char.isprintable() or char == "\n" for char in printed)
         assert "\nforged" not in printed
+
+    def test_a_refusal_holds_no_control_character(self):
+        """The other commands that load the ledger do not catch the refusal."""
+        with pytest.raises(audit.ExperimentError) as refused:
+            audit.parse(_record(experiment_id="\x1b[2J", outcome="x"), source="test")
+        assert str(refused.value).isprintable()
 
     def test_a_refusal_prints_no_control_character(self, tmp_path, monkeypatch, capsys):
         row = json.dumps(_record(experiment_id="\x1b[2J", outcome="x"))

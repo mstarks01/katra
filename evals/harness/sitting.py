@@ -581,7 +581,7 @@ def read_records(case_dir: Path, files: list[str]) -> list[ReadRecord]:
     records = []
     for name in files:
         path = case_dir / name
-        if not path.is_file():
+        if not inside(case_dir, path):
             raise SittingError(
                 f"{name}: not in the case directory, so it cannot be read"
             )

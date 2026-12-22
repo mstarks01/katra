@@ -9129,7 +9129,7 @@ def sitting_page(browser, tmp_path, request, monkeypatch):
         errors: list[str] = []
         opened.on("pageerror", lambda error: errors.append(str(error)))
         opened.on("dialog", lambda dialog: errors.append(f"dialog: {dialog.message}"))
-        opened.goto("/")
+        opened.goto(f"/?key={session.start_key}")
         opened.wait_for_selector("#cases li button")
         for case in (CASE, OTHER) if request.param == "recorded" else ():
             opened.evaluate(

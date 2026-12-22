@@ -75,6 +75,7 @@ from katra.claims import (
     Rating,
     derive_severity_level,
 )
+from katra.file_writes import replace_file
 from katra.frameworks import PACKAGES, run_precondition
 from katra.frameworks.asvs.catalog import ASVS_LEVELS, requirements_for
 from katra.frameworks.stride.record import STRIDE_CATEGORIES
@@ -1524,9 +1525,8 @@ def write_shas() -> None:
                 )
             )
         meta["source_sha256"] = InputRef.aggregate_digest(refs)
-        meta_path.write_text(
-            json.dumps(meta, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
-        )
+        text = json.dumps(meta, indent=2, ensure_ascii=False) + "\n"
+        replace_file(meta_path, text.encode("utf-8"))
 
 
 def main() -> int:

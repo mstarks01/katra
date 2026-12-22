@@ -632,7 +632,10 @@ def parse(row: Mapping[str, Any], *, source: str) -> Experiment:
     ``experiment_id`` where it has one, because a ledger is read by whoever
     opens it next rather than by whoever wrote the bad row.
     """
-    where = f"{source}: {row.get('experiment_id', '<no experiment_id>')}"
+    # Some commands that load the ledger do not catch this refusal, and a
+    # traceback prints its text. So the text holds no raw control character.
+    named = str(row.get("experiment_id", "<no experiment_id>"))
+    where = f"{source}: {printable_line(named)}"
     missing = [key for key in _REQUIRED if not row.get(key)]
     if missing:
         raise ExperimentError(f"{where}: missing {', '.join(missing)}")

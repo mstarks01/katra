@@ -16,6 +16,7 @@ from pydantic import ValidationError
 
 from evals import build_review_docs, verify_corpus
 from evals.adversarial import model as adversarial
+from evals.adversarial import verify as adversarial_verify
 from evals.harness.identity import endpoint_form, endpoint_subset
 from evals.harness.paths import CORPUS_DIR
 from evals.harness.reference import (
@@ -27,7 +28,7 @@ from evals.harness.reference import (
     load_case,
     load_corpus,
 )
-from evals.harness.sitting import moved
+from evals.harness.sitting import SittingError, moved, read_records
 from katra.claims import derive_severity_level
 from katra.frameworks.stride.record import STRIDE_CATEGORIES
 from katra.report import InputRef
@@ -293,6 +294,41 @@ def test_an_adversarial_case_reads_only_its_own_folder(shape, tmp_path, monkeypa
 
     with pytest.raises(CorpusError, match="inside the case directory"):
         case.source_text()
+    extra = adversarial.ExtraSource(
+        file="extra.md", kind="description", label="Extra", sha256="0" * 64
+    ).model_copy(update={"file": case.source_file})
+    with pytest.raises(CorpusError, match="inside the case directory"):
+        case.extra_text(extra)
+    (case_dir / "case.json").write_text(case.model_dump_json(), encoding="utf-8")
+    with pytest.raises(CorpusError, match="inside the case directory"):
+        adversarial_verify.write_digests(tmp_path)
+
+
+@pytest.mark.parametrize("name", ["case.json", "model.json", "claims/stride.json"])
+def test_the_loader_follows_no_link_out_of_the_case(name, tmp_path):
+    case_dir = _copy_case(CORPUS_DIR / "01-payments-checkout", tmp_path)
+    outside = tmp_path / "outside.json"
+    (case_dir / name).rename(outside)
+    (case_dir / name).symlink_to(outside)
+
+    with pytest.raises(CorpusError, match="inside the case directory"):
+        load_case(case_dir)
+    with pytest.raises(SittingError, match="not in the case directory"):
+        read_records(case_dir, [name])
+
+
+def test_the_reading_document_is_written_over_no_link(tmp_path, monkeypatch):
+    """A document that is a symlink is replaced, and its target stays."""
+    case_dir = _copy_case(CORPUS_DIR / "02-iot-fleet-telemetry", tmp_path)
+    held = tmp_path / "held.txt"
+    held.write_text("held\n", encoding="utf-8")
+    document = case_dir / build_review_docs.GENERATED_DOCUMENT
+    document.symlink_to(held)
+    monkeypatch.setattr(build_review_docs, "documents", lambda: [case_dir])
+
+    assert build_review_docs.main() == 0
+    assert held.read_text(encoding="utf-8") == "held\n"
+    assert document.read_text("utf-8") == build_review_docs.build_doc(case_dir)
 
 
 def test_a_source_over_the_ceiling_is_refused_unread(tmp_path):
