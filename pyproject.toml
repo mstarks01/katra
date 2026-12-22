@@ -214,7 +214,13 @@ packages = ["src/katra"]
 "domains" = "katra/_bundled/domains"
 "frameworks" = "katra/_bundled/frameworks"
 "config" = "katra/_bundled/config"
-"diagram_reader" = "katra/_bundled/diagram_reader"
+# Each file by name: hatchling copies a named directory whole, and a checkout's
+# diagram_reader/ holds 220 MB of npm packages that git ignores.
+"diagram_reader/build.mjs" = "katra/_bundled/diagram_reader/build.mjs"
+"diagram_reader/elk-stub.mjs" = "katra/_bundled/diagram_reader/elk-stub.mjs"
+"diagram_reader/package-lock.json" = "katra/_bundled/diagram_reader/package-lock.json"
+"diagram_reader/package.json" = "katra/_bundled/diagram_reader/package.json"
+"diagram_reader/read.mjs" = "katra/_bundled/diagram_reader/read.mjs"
 
 [tool.ruff]
 # Stated rather than inferred from `requires-python`, so raising the floor to

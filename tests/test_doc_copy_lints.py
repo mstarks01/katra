@@ -855,7 +855,8 @@ def test_the_diagram_reader_step_is_the_install_the_app_runs():
         [*step[:-1], directory] for step in steps
     ]
     assert {step[-1] for step in steps} == {prefix}
-    assert f"`{included[directory]}`" in flat(text)
+    bundled = Path(included[f"{directory}/package.json"]).parent.as_posix()
+    assert f"`{bundled}`" in flat(text)
     assert "import DEFAULT_DIAGRAM_READER_DIR as d" in fences[1]
     assert Path(prefix) == install_paths.DEFAULT_DIAGRAM_READER_DIR
 
