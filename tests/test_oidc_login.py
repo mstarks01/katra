@@ -52,7 +52,7 @@ from tests.test_identity_sources import add_source, listed, oidc_rows, source_bo
 from tests.test_login import CODE, finish_setup, log_in, rows, start_setup, write
 from tests.test_machine_accounts import SAME_ORIGIN, SECURE
 from tests.test_webapp import startup_for, tiers  # noqa: F401
-from webapp.login import SESSION_COOKIE
+from webapp.login import LOGIN_COOKIE, SESSION_COOKIE
 from webapp.main import create_app
 from webapp.workspace import Workspace
 
@@ -642,12 +642,7 @@ class TestUserInfo:
         client.cookies.clear()
         started = client.post(f"/login/sources/{source_id}", headers=SAME_ORIGIN)
         back = provider.authorize(started.json()["next"], "alice")
-        write(
-            store,
-            update(identity_sources_table)
-            .where(identity_sources_table.c.id == source_id)
-            .values(enabled=False),
-        )
+        turn(store, source_id, enabled=False)
         provider.seen.clear()
         with caplog.at_level("INFO", logger="webapp.oidc_login"):
             answer = client.get(back, follow_redirects=False)
@@ -1282,18 +1277,22 @@ class TestTheCallbackRefuses:
             assert forged.status_code == 400
         assert person_login(client, provider, source_id, "alice").status_code == 303
 
-    def test_a_callback_with_no_login_cookie_reads_no_login_record(
+    def test_a_callback_that_matches_no_login_takes_no_write_lock(
         self, web, monkeypatch
     ):
-        """No row bounds these requests, so each one stays cheap: it takes no
-        write lock of the store."""
+        """No rate limit bounds these callbacks, so none makes a write of
+        another request wait."""
         client, store = web
         client.cookies.clear()
+        client.cookies.set(LOGIN_COOKIE, "x")
+        records = store.account_tables.login_records
+        read = records._transaction
 
-        def refuse(**kwargs):
-            raise AssertionError("the callback opened a transaction")
+        def read_only(*, writes=False):
+            assert not writes
+            return read()
 
-        monkeypatch.setattr(store.account_tables.login_records, "_transaction", refuse)
+        monkeypatch.setattr(records, "_transaction", read_only)
         answer = client.get("/login/callback?state=x", follow_redirects=False)
         assert answer.status_code == 400
 
@@ -1994,12 +1993,7 @@ class TestATurnOffDuringALogin:
         client, store = web
         source_id = source_for_people(client, store, provider, admits="open")
         assert person_login(client, provider, source_id, "alice").status_code == 303
-        write(
-            store,
-            update(identity_sources_table)
-            .where(identity_sources_table.c.id == source_id)
-            .values(enabled=False),
-        )
+        turn(store, source_id, enabled=False)
         assert client.get("/account/detail").status_code == 401
         ended = rows(
             store,

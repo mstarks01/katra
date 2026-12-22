@@ -77,19 +77,33 @@ def started(tiers):  # noqa: F811
         yield start
 
 
-def set_up(client, name="Ada", code=CODE, device=None) -> Authenticator:
-    """Finish the setup with ``device``, or a new passkey, and return the
-    passkey."""
-    device = Authenticator() if device is None else device
-    options = client.post(
+def expire_code(store, left: timedelta = timedelta(0)) -> None:
+    """Set the expiry of the stored Setup Code to ``left`` from now."""
+    write(store, update(install).values(setup_expires_at=datetime.now(UTC) + left))
+
+
+def start_setup(client, code=CODE, name="Eve"):
+    return client.post(
         "/setup/options", json={"code": code, "name": name}, headers=SAME_ORIGIN
     )
-    assert options.status_code == 200, options.text
-    finished = client.post(
+
+
+def finish_setup(client, options, device=None, code=CODE):
+    device = Authenticator() if device is None else device
+    return client.post(
         "/setup/passkey",
         json={"code": code, "credential": device.created(options.json())},
         headers=SAME_ORIGIN,
     )
+
+
+def set_up(client, name="Ada", code=CODE, device=None) -> Authenticator:
+    """Finish the setup with ``device``, or a new passkey, and return the
+    passkey."""
+    device = Authenticator() if device is None else device
+    options = start_setup(client, code, name)
+    assert options.status_code == 200, options.text
+    finished = finish_setup(client, options, device, code)
     assert finished.status_code == 200, finished.text
     return device
 
@@ -137,11 +151,7 @@ class TestTheFirstStart:
 
     def test_a_wrong_code_is_refused(self, started):
         client, _ = started(KATRA_SETUP_CODE=CODE)
-        refused = client.post(
-            "/setup/options",
-            json={"code": "x" * 40, "name": "Eve"},
-            headers=SAME_ORIGIN,
-        )
+        refused = start_setup(client, "x" * 40)
         assert refused.status_code == 400
 
 
@@ -176,30 +186,8 @@ class TestTheSetup:
     def test_a_used_code_does_not_work_again(self, started):
         client, _ = started(KATRA_SETUP_CODE=CODE)
         set_up(client)
-        again = client.post(
-            "/setup/options", json={"code": CODE, "name": "Eve"}, headers=SAME_ORIGIN
-        )
+        again = start_setup(client)
         assert again.status_code == 400
-
-
-def expire_code(store, left: timedelta = timedelta(0)) -> None:
-    """Set the expiry of the stored Setup Code to ``left`` from now."""
-    write(store, update(install).values(setup_expires_at=datetime.now(UTC) + left))
-
-
-def start_setup(client, code=CODE, name="Eve"):
-    return client.post(
-        "/setup/options", json={"code": code, "name": name}, headers=SAME_ORIGIN
-    )
-
-
-def finish_setup(client, options, device=None, code=CODE):
-    device = Authenticator() if device is None else device
-    return client.post(
-        "/setup/passkey",
-        json={"code": code, "credential": device.created(options.json())},
-        headers=SAME_ORIGIN,
-    )
 
 
 class TestTheExpiryOfASetupCode:
@@ -350,16 +338,9 @@ class TestRecovery:
         assert timedelta(hours=23, minutes=59) < left <= timedelta(hours=24)
         assert again.get("/setup").status_code == 200
 
-        write(
-            store,
-            update(install).values(
-                setup_expires_at=datetime.now(UTC) - timedelta(seconds=1)
-            ),
-        )
+        expire_code(store)
 
-        refused = again.post(
-            "/setup/options", json={"code": CODE, "name": "Eve"}, headers=SAME_ORIGIN
-        )
+        refused = start_setup(again)
         assert refused.status_code == 400
         page = again.get("/setup", follow_redirects=False)
         assert (page.status_code, page.headers["location"]) == (303, "/login")
@@ -368,22 +349,10 @@ class TestRecovery:
         client, store = started(KATRA_SETUP_CODE=CODE)
         set_up(client)
         again = self.recovered(started, store, "1")
-        device = Authenticator()
-        options = again.post(
-            "/setup/options", json={"code": CODE, "name": "Eve"}, headers=SAME_ORIGIN
-        )
-        write(
-            store,
-            update(install).values(
-                setup_expires_at=datetime.now(UTC) - timedelta(seconds=1)
-            ),
-        )
+        options = start_setup(again)
+        expire_code(store)
 
-        finished = again.post(
-            "/setup/passkey",
-            json={"code": CODE, "credential": device.created(options.json())},
-            headers=SAME_ORIGIN,
-        )
+        finished = finish_setup(again, options)
 
         assert finished.status_code == 400
         assert [name for (name,) in rows(store, select(accounts_table.c.name))] == [
@@ -698,15 +667,9 @@ class TestTheRateLimit:
     def test_the_eleventh_refused_attempt_gets_429(self, started):
         client, _ = started(KATRA_SETUP_CODE=CODE)
         for _ in range(10):
-            refused = client.post(
-                "/setup/options",
-                json={"code": "x" * 40, "name": "E"},
-                headers=SAME_ORIGIN,
-            )
+            refused = start_setup(client, "x" * 40)
             assert refused.status_code == 400
-        limited = client.post(
-            "/setup/options", json={"code": CODE, "name": "Ada"}, headers=SAME_ORIGIN
-        )
+        limited = start_setup(client)
         assert limited.status_code == 429
         assert int(limited.headers["Retry-After"]) > 0
 
@@ -1031,9 +994,7 @@ class TestTheAccountPasskeys:
 
     def test_a_response_that_is_no_registration_is_a_counted_400(self, started):
         client, _ = started(KATRA_SETUP_CODE=CODE)
-        options = client.post(
-            "/setup/options", json={"code": CODE, "name": "Ada"}, headers=SAME_ORIGIN
-        )
+        options = start_setup(client)
         assert options.status_code == 200
         refused = client.post(
             "/setup/passkey",
@@ -1056,11 +1017,7 @@ class TestTheBounds:
     def test_a_full_window_writes_one_summary_record(self, started):
         client, store = started(KATRA_SETUP_CODE=CODE)
         for _ in range(12):
-            client.post(
-                "/setup/options",
-                json={"code": "x" * 40, "name": "E"},
-                headers=SAME_ORIGIN,
-            )
+            start_setup(client, "x" * 40)
         assert [event for event, _ in events(store)].count("rate_limited") == 1
 
     @pytest.mark.parametrize("count", [1, 12])

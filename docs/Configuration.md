@@ -1792,14 +1792,15 @@ it, each such start makes a random code and writes its link to the log.
 
 - **A code works for 24 hours** after the start that opened it, and the log
   line gives the expiry. After that, `/setup` asks for a restart. A restart
-  makes a new random code, or gives the value of `KATRA_SETUP_CODE` 24 hours
-  more.
+  with no administrator that can log in makes a new random code, or gives the
+  value of `KATRA_SETUP_CODE` 24 hours more.
 - **A code works only while no administrator can log in** on the host of the
   Public Origin. When an administrator can log in, the setup is closed, and
   the next start deletes the stored digest of the code.
 - **A recovery is the one exception.** A start with a `KATRA_RECOVERY` number
   larger than the last one opens a code that works for its 24 hours also while
-  an administrator can log in. A restart with the same number keeps that code.
+  an administrator can log in. While one can, a restart with the same number
+  keeps that code, and after its expiry only a larger number opens a new one.
 
 ### Bearer auth
 

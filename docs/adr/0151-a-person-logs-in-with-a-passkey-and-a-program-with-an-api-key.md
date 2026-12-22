@@ -181,7 +181,7 @@ other route that counts on the `login` row needs `Sec-Fetch-Site:
 same-origin`, an open login or a bearer token.
 
 > **Amended by [#2523](https://github.com/mstarks01/katra/issues/2523).**
-> The row `answer_posts`, counts each post of an answer, an amendment
+> The row `answer_posts` counts each post of an answer, an amendment
 > or a correction by one account. It counts the owner ID of the account, not
 > the client address, so one account cannot spread its posts over many
 > addresses. The row allows 120 posts in 60 seconds. The page sends one post
@@ -198,7 +198,7 @@ same-origin`, an open login or a bearer token.
 > before one check costs that much.
 
 > **Amended by [#2680](https://github.com/mstarks01/katra/issues/2680).**
-> The row `vendor_tests`, counts each access test of a vendor on the
+> The row `vendor_tests` counts each access test of a vendor on the
 > Settings page by one account, by its owner ID. Each test sends one request
 > to a vendor with a saved key. The row allows 10 tests in 60 seconds. A test
 > past the bound gets `429` with a `Retry-After`, and the row writes no Audit
