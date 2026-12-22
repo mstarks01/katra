@@ -8,6 +8,7 @@ a raw key.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from types import MappingProxyType
 from typing import Any, Literal
@@ -31,6 +32,14 @@ from katra.jobs import JobFailure, JobFailureKind
 from katra.report_changes import Change, FindingChange
 from katra.retry import FailureKind
 from katra.sources import SourceKind
+from katra.validation import (
+    COVERING_ZONE_NOT_HELD,
+    EDGE_NOT_HELD,
+    ENDPOINT_NOT_HELD,
+    NO_TRUST_ZONES,
+    READING_ZONE_DIFFERS,
+    READING_ZONE_NOT_HELD,
+)
 from katra.vendors import VENDORS
 
 #: The name a page shows for each framework. A URL, a form value, stored data
@@ -336,6 +345,86 @@ def failure_line(failure: JobFailure, brand: str, work: str | None) -> str:
     if failure.draft_count is not None:
         names["draft_count"] = str(failure.draft_count)
     return FAILURE_WORDS[failure.kind].format(**names)
+
+
+#: What a rejected job's page says for each message of the validity gate that
+#: names a trust boundary or a data flow with another word than the
+#: **Element** entry of ``GLOSSARY.md``. The names in braces are the names of
+#: the message.
+ISSUE_WORDS: Mapping[str, str] = MappingProxyType(
+    {
+        NO_TRUST_ZONES: (
+            "the system model holds no trust boundary, and it needs at least one"
+        ),
+        COVERING_ZONE_NOT_HELD: (
+            "the system model does not hold the trust boundary {zone}, which"
+            " covers the system"
+        ),
+        READING_ZONE_NOT_HELD: (
+            "the confirmed reading {label} places {element} in the trust boundary"
+            " {zone}, and the system model holds no trust boundary of that name"
+        ),
+        READING_ZONE_DIFFERS: (
+            "the confirmed reading {label} places {element} in the trust boundary"
+            " {zone}, and the system model does not"
+        ),
+        ENDPOINT_NOT_HELD: (
+            "the {field} {endpoint} of a data flow is not an external entity, a"
+            " process or a data store of the system model"
+        ),
+        EDGE_NOT_HELD: (
+            "the system model holds no data flow from {start} to {end}{either}"
+            " for the edge{line} of {label}"
+        ),
+    }
+)
+
+#: A name in a message, as ``repr`` quotes it. The text of a name cannot move
+#: its end, because ``repr`` escapes its own quote mark.
+_QUOTED_NAME = r"""'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*\""""
+
+
+def _value_pattern(name: str) -> str:
+    """The pattern of the value ``name`` of a message: one of the phrases that
+    the gate writes there, or a quoted name."""
+    match name:
+        case "field":
+            return "source|destination"
+        case "line":
+            return r"(?: on line \d+)?"
+        case "either":
+            return "(?: in either direction)?"
+        case _:
+            return _QUOTED_NAME
+
+
+def _message_pattern(template: str) -> re.Pattern[str]:
+    """The pattern of each message that ``template`` gives. A name that the
+    template holds two times has one value."""
+    text, *rest = re.split(r"\{(\w+)\}", template)
+    pattern = re.escape(text)
+    seen: set[str] = set()
+    for name, text in zip(rest[::2], rest[1::2], strict=True):
+        value = f"(?P<{name}>{_value_pattern(name)})"
+        pattern += f"(?P={name})" if name in seen else value
+        pattern += re.escape(text)
+        seen.add(name)
+    return re.compile(pattern)
+
+
+_ISSUE_PATTERNS = tuple(
+    (_message_pattern(template), words) for template, words in ISSUE_WORDS.items()
+)
+
+
+def issue_line(message: str) -> str:
+    """The words of a page for one ``message`` of the validity gate: the row of
+    :data:`ISSUE_WORDS` with the names of the message, or the message itself
+    where no row has its template."""
+    for pattern, words in _ISSUE_PATTERNS:
+        if found := pattern.fullmatch(message):
+            return words.format(**found.groupdict())
+    return message
 
 
 #: The note beside a Source that a model read from an image.

@@ -315,7 +315,7 @@ def label_of(
     match ref.kind:
         case "capability":
             key = parse_capability_key(ref.capability)
-            return ref.capability if key is None else CAPABILITIES[key].question
+            return ref.capability if key is None else CAPABILITIES[key].page_question
         case "question":
             name = parse_question_kind(ref.question)
             if name is None:

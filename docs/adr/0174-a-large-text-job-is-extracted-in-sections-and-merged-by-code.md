@@ -48,8 +48,8 @@ writes other values on a stub, code keeps the name and the type, removes the
 values, and records them in `stripped_stubs`. A section answer that gives no
 model gets one re-ask of that call, with the place and the message of each
 fault as data. A job gets at most `MAX_SECTION_REASKS` (6) re-asks, so more
-faults, or a second fault of one section, fail the job as
-`merge_answer_invalid`.
+faulty section answers fail the job as `section_answers_invalid`. A second
+fault of one section fails it as `merge_answer_invalid`.
 
 **Code merges the models by the slug rule** (`katra.merge`), attribute by
 attribute. Two values that are equal after case folding and white space are
@@ -78,8 +78,9 @@ that runs to it, and records each one in `dropped_stubs`. Each limit of the
 join has its own typed failure, before the join: roster rows and stubs above
 `MAX_ROSTER_ROWS` (300) are `join_roster_limit`, distinct data flows and stubs
 above `MAX_FLOW_ROWS` (300) are `join_flow_limit`, and a join input above the
-input limit of the model of `extract` is `join_input_limit`. A join answer or
-a merge that gives no model fails the job as `merge_answer_invalid`.
+input limit of the model of `extract` is `join_input_limit`. A join answer
+that gives no model fails the job as `join_answer_invalid`. Section answers
+that merge into no model with no join fail it as `section_answers_invalid`.
 
 **The emission holds the first citation of each element.** The schema that a
 model fills holds one quote for each element and does not change, so code

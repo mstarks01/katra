@@ -221,7 +221,8 @@ permission model, and the service is not dumpable.**
   decoder gets no rule set, because its filter refuses each `open`.
 - **The administrator sees the limits in force** (rulings of 2026-12-20 on
   #2599). `katra.diagrams.reader_limits` reads the answer of the kernel and
-  writes one line. The web app logs the line at its start, and the Diagram
+  writes one line. Where the launcher cannot put on its limits, the line says
+  that the reader does not run. The web app logs the line at its start, and the Diagram
   reader section of the Settings page shows it. Only an administrator opens
   the Settings page.
 - **A launcher fault is an install fault.** Where the launcher cannot put on

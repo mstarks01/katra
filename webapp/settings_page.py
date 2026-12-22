@@ -51,8 +51,8 @@ from katra.binding import LowCeiling
 from katra.brand import BRAND_NAME_VAR, LOGO_ROW
 from katra.certification import certified_bindings
 from katra.config_files import refused_var
-from katra.diagrams import reader_limits
 from katra.graph import tier_node_by_graph_node
+from katra.host_needs import reader_status
 from katra.jobs import NewestCertification
 from katra.model_tiers import (
     REVIEW_INDEPENDENCE_VAR,
@@ -146,7 +146,7 @@ SECTIONS: dict[Section, PageSection] = {
         "The diagram reader reads the structure of each diagram Source in a"
         " sandbox. The kernel of this host decides whether Landlock is a limit"
         " of that sandbox.",
-        status=reader_limits,
+        status=reader_status,
     ),
 }
 

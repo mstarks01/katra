@@ -89,11 +89,11 @@ __all__ = [
     "MAX_SECTION_REASKS",
     "MAX_TEXT_BYTES",
     "SECTION_BYTES",
+    "DiagramsCall",
     "ExtractPlan",
     "PlanSection",
     "PlanState",
     "Section",
-    "SectionCall",
     "SectionVoice",
     "Turns",
     "assert_calls",
@@ -198,28 +198,29 @@ _TRANSCRIPT_SEPARATORS = (_BLANK_LINES, _TURN_BREAK, _SENTENCE_END, _WHITE_SPACE
 Span = tuple[int, int]
 
 
-class SectionCall(TypedDict):
-    """One call of a plan that reads a section, or the diagrams that code
-    models: the ``label`` and the ``kind`` of its Source, or ``None`` and
-    ``diagram`` for the diagrams, the offsets ``start`` to ``end`` of its
-    section in that Source, and the ``input`` that it reads."""
+class _PlanCall(TypedDict):
+    """One call of a plan: the offsets ``start`` to ``end`` of its section in
+    its Source, and the ``input`` that it reads."""
 
-    label: str | None
-    kind: SourceKind
     start: int
     end: int
     input: str
 
 
-class TextCall(TypedDict):
-    """One text call of a plan: a :class:`SectionCall` of one section, which
-    always has the label of its Source."""
+class TextCall(_PlanCall):
+    """The call of one section of a text Source, with the ``label`` and the
+    ``kind`` of the Source."""
 
     label: str
     kind: SourceKind
-    start: int
-    end: int
-    input: str
+
+
+class DiagramsCall(_PlanCall):
+    """The one call that reads the diagrams that code models, which names no
+    Source."""
+
+    label: None
+    kind: Literal["diagram"]
 
 
 class PlanState(TypedDict):
@@ -242,7 +243,7 @@ class PlanSection(NamedTuple):
     end: int
 
 
-def assert_section_calls(plan: PlanState | None) -> list[SectionCall | TextCall]:
+def assert_section_calls(plan: PlanState | None) -> list[DiagramsCall | TextCall]:
     """The calls of ``assert`` for the job of ``plan``, in the order of the
     units of the merge: the diagrams that code models first, then each text
     call of the plan (step c of #2804). A job with no text call has none, and
@@ -258,9 +259,9 @@ def assert_section_calls(plan: PlanState | None) -> list[SectionCall | TextCall]
         # One section alone, such as a diagram that code does not model:
         # the one call that ADK sends reads it.
         return []
-    drawn: list[SectionCall | TextCall] = (
+    drawn: list[DiagramsCall | TextCall] = (
         [
-            SectionCall(
+            DiagramsCall(
                 label=None,
                 kind="diagram",
                 start=0,
@@ -301,11 +302,8 @@ def section_voices(
     The merge reads it for the speaker of a member, and the resolver for
     the span of a row of a section call.
     """
-    turns = {
-        section.label: Turns.of(texts[section.label])
-        for section in sections
-        if section.kind == "transcript" and section.label in texts
-    }
+    transcripts = {s.label for s in sections if s.kind == "transcript"}
+    turns = {label: Turns.of(texts[label]) for label in transcripts & texts.keys()}
     return [
         None
         if section.label not in texts

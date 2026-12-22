@@ -75,6 +75,7 @@ from webapp.page_words import (
     READ_FROM_AN_IMAGE,
     FilesUsedNote,
     failure_line,
+    issue_line,
 )
 from webapp.progress import progress_line, step_work
 from webapp.workspace import Workspace, job_or_none
@@ -352,7 +353,7 @@ async def _stream(
         yield _frame("done", {})
     elif status == "rejected":
         issues = [
-            {"code": issue.code, "message": issue.message}
+            {"code": issue.code, "message": issue_line(issue.message)}
             for issue in record.validation_issues
         ]
         yield _frame("rejected", {"issues": issues})
@@ -487,7 +488,7 @@ def add_run_routes(app: FastAPI, cell: Cell, workspace: Workspace) -> None:
             else None
         )
         payload["issues"] = [
-            {"code": issue.code, "message": issue.message}
+            {"code": issue.code, "message": issue_line(issue.message)}
             for issue in record.validation_issues
         ]
         if asked is not None and record.status == "awaiting-answers":

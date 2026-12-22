@@ -121,3 +121,77 @@ rule = "boundary-term"
 reason = """a model reads the rule question with each candidate, also with one
 whose crossing is undecided, so an edit changes model input; change it with a
 measured prompt change"""
+
+# --- Held on 2026-12-22, from the review round of 2026-12-22 -------------------
+
+[[held]]
+file = "src/katra/validation.py"
+phrase = "at least one trust zone is required"
+rule = "element-term"
+reason = """the repair prompt reads each message of the validity gate, so an
+edit changes model input; change it with a measured prompt change"""
+
+[[held]]
+file = "src/katra/validation.py"
+phrase = "the covering zone {zone} is not a trust boundary"
+rule = "element-term"
+reason = """the repair prompt reads each message of the validity gate, so an
+edit changes model input; change it with a measured prompt change"""
+
+[[held]]
+file = "src/katra/validation.py"
+phrase = "in the trust zone {zone}, and the model holds no trust"
+rule = "element-term"
+reason = """the repair prompt reads each message of the validity gate, so an
+edit changes model input; change it with a measured prompt change"""
+
+[[held]]
+file = "src/katra/validation.py"
+phrase = "in the trust zone {zone}; put it there"
+rule = "element-term"
+reason = """the repair prompt reads each message of the validity gate, so an
+edit changes model input; change it with a measured prompt change"""
+
+[[held]]
+file = "src/katra/validation.py"
+phrase = "flow {field} {endpoint} does not reference an"
+rule = "element-term"
+reason = """the repair prompt reads each message of the validity gate, so an
+edit changes model input; change it with a measured prompt change"""
+
+[[held]]
+file = "src/katra/validation.py"
+phrase = "{either}; model it as a"
+rule = "element-term"
+reason = """the repair prompt reads each message of the validity gate, so an
+edit changes model input; change it with a measured prompt change"""
+
+[[held]]
+file = "src/katra/capabilities.py"
+phrase = "Is any part of the application written in C, C++ or another"
+rule = "element-term"
+reason = """a lane reads the question in its scope line, and a model reads it in
+the answers Source, so an edit changes model input; change it with a measured
+prompt change"""
+
+[[held]]
+file = "src/katra/capabilities.py"
+phrase = "Does any one part of the application accept sign-in from more than one"
+rule = "element-term"
+reason = """a lane reads the question in its scope line, and a model reads it in
+the answers Source, so an edit changes model input; change it with a measured
+prompt change"""
+
+[[held]]
+file = "src/katra/capabilities.py"
+phrase = "part of the application is written in a language without memory"
+rule = "element-term"
+reason = """the capability table that a model reads holds the meaning, so an edit
+changes model input; change it with a measured prompt change"""
+
+[[held]]
+file = "src/katra/capabilities.py"
+phrase = "one part of the application accepts sign-in from more than one identity"
+rule = "element-term"
+reason = """the capability table that a model reads holds the meaning, so an edit
+changes model input; change it with a measured prompt change"""

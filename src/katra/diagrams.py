@@ -373,15 +373,24 @@ _NO_LANDLOCK: dict[sandbox.NoLandlock, str] = {
 }
 
 
-def reader_limits() -> str:
+def reader_limits(accepted: bool) -> str:
     """The limits that the diagram reader runs under on this host, as one
-    line for the start log and the Settings page (ADR 0165).
+    line. :func:`~katra.host_needs.reader_status` gives it to the start log and
+    to the Settings page (ADR 0165).
 
     It reads the answer of the kernel that the launcher reads. Where the
-    answer is ``unknown``, the launcher refuses each read, and the line says
-    so.
+    answer is ``unknown``, or where the launcher cannot put on its limits, the
+    launcher refuses each read, and the line says so. ``accepted`` is the answer
+    of :func:`~katra.host_needs.kernel_accepts_limits`, whose module imports
+    this one.
     """
     found = sandbox.landlock()
+    if found.state != "unknown" and not accepted:
+        return (
+            "The diagram reader does not run: the launcher cannot put on its"
+            " limits on this host. The kernel refuses the seccomp filter, which"
+            " needs x86_64 Linux, or the Landlock rule set."
+        )
     match found.state:
         case "on":
             return (

@@ -482,11 +482,6 @@ def _derived(element: E) -> E:
     return element
 
 
-def _slugged(part: DrawnPart) -> bool:
-    """Whether a name from the label of ``part`` has a slug."""
-    return bool(node_slugs(part.label))
-
-
 def _name(label: str, written: str = "") -> str:
     """The name of a part with ``label``: the part of the label before its
     first colon or bracket, else the whole label, else the name ``written``
@@ -552,7 +547,9 @@ class _Build:
             return
         name = row.name.strip()
         spans = name.casefold() in part.label.casefold()
-        if not (slug_or_none(name) is not None and (spans or not _slugged(part))):
+        if not (
+            slug_or_none(name) is not None and (spans or not node_slugs(part.label))
+        ):
             name = _name(part.label)
         drawn = part.structure.parts[part.index]
         excerpt, label = self.citation(part, drawn.line, drawn.id)

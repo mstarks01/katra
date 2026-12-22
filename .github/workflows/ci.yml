@@ -69,7 +69,7 @@ jobs:
       # under Landlock (ADR 0165). The step prints the limits in force, with
       # the Landlock ABI of the runner.
       - name: Report the limits of the diagram reader
-        run: uv run python -c 'from katra.diagrams import reader_limits; print(reader_limits())'
+        run: uv run python -c 'from katra.host_needs import reader_status; print(reader_status())'
 
       # Ruff's rule selection is its default set, held stable by the exact pin
       # in the uv.lock installed above — see the note in pyproject.toml.

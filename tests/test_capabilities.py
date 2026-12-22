@@ -14,6 +14,9 @@ from katra.capabilities import (
     expression_keys,
     resolve,
 )
+from katra.claims import UnknownRef
+from katra.fact_answers import FactAnswer, fact_line
+from katra.open_facts import label_of
 
 BOTH = {"all": ["browser-frontend", "cookies"]}
 
@@ -141,7 +144,11 @@ def test_a_table_with_a_loop_or_a_stray_parent_fails_validation():
 
     def row(parent):
         return Capability(
-            meaning="m", question="Is it?", parent=parent, reviewed_by=None
+            meaning="m",
+            question="Is it?",
+            page_question="Is it?",
+            parent=parent,
+            reviewed_by=None,
         )
 
     looped = {"a": row("b"), "b": row("c"), "c": row("a"), "d": row("")}
@@ -157,15 +164,28 @@ def test_a_table_with_a_loop_or_a_stray_parent_fails_validation():
 
 def test_every_question_is_a_yes_or_no_question():
     for key, capability in CAPABILITIES.items():
-        assert capability.question.endswith("?"), key
-        assert capability.question.split()[0] in {
-            "Do",
-            "Does",
-            "Is",
-            "Are",
-            "Can",
-            "Must",
-        }, key
+        for question in (capability.question, capability.page_question):
+            assert question.endswith("?"), key
+            assert question.split()[0] in {
+                "Do",
+                "Does",
+                "Is",
+                "Are",
+                "Can",
+                "Must",
+            }, key
+
+
+def test_a_page_and_a_model_each_read_their_own_question():
+    """The label of a fact is page text. The answers Source is model input, so
+    its line holds ``question``."""
+    key = "multiple-identity-providers"
+    row = CAPABILITIES[key]
+    ref = UnknownRef(capability=key)
+    assert row.page_question != row.question
+
+    assert label_of(ref, {}) == row.page_question
+    assert row.question in fact_line(FactAnswer(key=ref.key, value="yes"))
 
 
 def test_the_expression_grammar_refuses_what_it_does_not_define():

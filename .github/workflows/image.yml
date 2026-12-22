@@ -192,7 +192,7 @@ jobs:
       # (ADR 0165).
       - name: Check that the diagram reader runs under Landlock in the container
         run: |
-          limits="$(docker exec katra python -c 'from katra.diagrams import reader_limits; print(reader_limits())')"
+          limits="$(docker exec katra python -c 'from katra.host_needs import reader_status; print(reader_status())')"
           echo "$limits"
           case "$limits" in *"and Landlock (ABI "*) ;; *) exit 1 ;; esac
 

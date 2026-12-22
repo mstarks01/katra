@@ -21,7 +21,7 @@ from functools import cache
 from typing import Literal, get_args
 
 from katra import sandbox, sandbox_runner
-from katra.diagrams import NODE_FLOOR, node_meets_floor
+from katra.diagrams import NODE_FLOOR, node_meets_floor, reader_limits
 from katra.images import rustup_installed
 
 __all__ = [
@@ -32,14 +32,15 @@ __all__ = [
     "diagram_needs",
     "fix_list",
     "image_needs",
-    "kernel_accepts_filter",
+    "kernel_accepts_limits",
+    "reader_status",
     "shows_network_fault",
     "start_warning",
 ]
 
 #: A need of the host: rustup's cargo, a C linker for the build of the image
-#: decoder, Node and npm for the diagram reader, a kernel that accepts the seccomp
-#: filter of :mod:`katra.sandbox`, and a network connection for a first build
+#: decoder, Node and npm for the diagram reader, a kernel that accepts the
+#: limits of :mod:`katra.sandbox`, and a network connection for a first build
 #: or install. The order is the order of :func:`fix_list`.
 Need = Literal["rustup", "linker", "node", "npm", "kernel", "network"]
 
@@ -71,8 +72,9 @@ FIXES: Mapping[Need, str] = {
         " reader. Install npm with Node: nvm and NodeSource install both."
     ),
     "kernel": (
-        "The kernel does not accept the seccomp filter of the sandbox, which"
-        ' needs x86_64 Linux. On WSL 1, run "wsl --set-version <distro> 2"'
+        "The kernel does not accept the limits of the sandbox: the seccomp"
+        " filter, which needs x86_64 Linux, or the Landlock rule set."
+        ' On WSL 1, run "wsl --set-version <distro> 2"'
         " in Windows."
     ),
     "network": (
@@ -110,15 +112,15 @@ def shows_network_fault(output: str) -> bool:
 
 
 @cache
-def kernel_accepts_filter() -> bool:
-    """Whether the kernel accepts the seccomp filter: the launcher of
-    :mod:`katra.sandbox` runs an empty Python program under the filter of the
-    diagram reader.
+def kernel_accepts_limits() -> bool:
+    """Whether the kernel accepts the seccomp filter, and the Landlock rule set
+    where it has Landlock: the launcher of :mod:`katra.sandbox` runs an empty
+    Python program under the limits of the diagram reader.
 
     The launcher exits with :data:`~katra.sandbox.FAULT_EXIT` only where it
-    cannot put on the filter. A program that does not start or does not end
+    cannot put on a limit. A program that does not start or does not end
     in time says nothing of the kernel, so it counts as a kernel that accepts
-    the filter, and the parser's own run names its fault. The kernel does not
+    the limits, and the parser's own run names its fault. The kernel does not
     change while the app runs, so the check runs one time.
     """
     try:
@@ -132,6 +134,12 @@ def kernel_accepts_filter() -> bool:
     except (OSError, subprocess.TimeoutExpired, sandbox_runner.OutputTooLarge):
         return True
     return done.returncode != sandbox.FAULT_EXIT
+
+
+def reader_status() -> str:
+    """The limits that the diagram reader runs under on this host, as the start
+    log and the Settings page show them (ADR 0165)."""
+    return reader_limits(kernel_accepts_limits())
 
 
 def _unmet(checks: Iterable[tuple[Need, bool]]) -> tuple[Need, ...]:
@@ -152,7 +160,7 @@ def image_needs(*, decoder_built: bool, build_output: str) -> tuple[Need, ...]:
             ("network", not shows_network_fault(build_output)),
         )
     )
-    return _unmet((*builds, ("kernel", kernel_accepts_filter())))
+    return _unmet((*builds, ("kernel", kernel_accepts_limits())))
 
 
 def diagram_needs(install_output: str) -> tuple[Need, ...]:
@@ -163,7 +171,7 @@ def diagram_needs(install_output: str) -> tuple[Need, ...]:
         (
             ("node", node_meets_floor(CHECK_TIMEOUT_SECONDS)),
             ("npm", shutil.which("npm") is not None),
-            ("kernel", kernel_accepts_filter()),
+            ("kernel", kernel_accepts_limits()),
             ("network", not shows_network_fault(install_output)),
         )
     )

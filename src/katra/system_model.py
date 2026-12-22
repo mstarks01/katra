@@ -478,6 +478,9 @@ EXCERPT_MAX_CHARS = 1000
 #: The longest ``description`` or ``notes`` of an element.
 DESCRIPTION_MAX_CHARS = 2000
 
+#: The longest name of an element attribute that a field holds.
+ATTRIBUTE_NAME_MAX_CHARS = 100
+
 #: The longest ``assumption`` or ``basis`` of an assumption.
 ASSUMPTION_MAX_CHARS = 1000
 
@@ -641,6 +644,12 @@ def id_prefix(handle: str) -> str:
     element ID or of a subject ID, or ``handle`` whole where it holds no
     colon."""
     return handle.partition(":")[0]
+
+
+def id_slug(handle: str) -> str:
+    """The part of ``handle`` after its first colon: the slug of an element ID
+    or of a ref, or ``""`` where it holds no colon."""
+    return handle.partition(":")[2]
 
 
 def element_prefix(element_id: str) -> ElementPrefix | None:
@@ -1204,7 +1213,7 @@ class Assumption(BaseModel):
     # belongs to the *named element* stays with the gate.
     attribute: str = Field(
         min_length=1,
-        max_length=100,
+        max_length=ATTRIBUTE_NAME_MAX_CHARS,
         json_schema_extra={"enum": list(assumption_attribute_names())},
     )
     basis: str = Field(min_length=1, max_length=ASSUMPTION_MAX_CHARS)
@@ -1643,7 +1652,7 @@ class SystemModel(BaseModel):
         """
         by_slug: dict[str, set[str]] = {}
         for element in self.zoned_elements():
-            by_slug.setdefault(element.id.split(":", 1)[-1], set()).add(element.id)
+            by_slug.setdefault(id_slug(element.id), set()).add(element.id)
         return {
             slug: sorted(ids) for slug, ids in sorted(by_slug.items()) if len(ids) > 1
         }
@@ -1886,10 +1895,10 @@ def follow_by_slug(
     holds one handle per zoned element, so a slug two elements carry gives
     two candidates and the endpoint stays as written for the gate to report.
     """
-    slug = endpoint.partition(":")[2]
+    slug = id_slug(endpoint)
     if endpoint in named or id_prefix(endpoint) not in endpoint_prefixes:
         return endpoint
-    candidates = [handle for handle in zoned if handle.partition(":")[2] == slug]
+    candidates = [handle for handle in zoned if id_slug(handle) == slug]
     return candidates[0] if len(candidates) == 1 else endpoint
 
 
@@ -1905,7 +1914,7 @@ def stub_targets(element_ids: Iterable[str]) -> dict[str, list[str]]:
     targets: dict[str, list[str]] = {}
     for element_id in element_ids:
         if element_prefix(element_id) in ENDPOINT_PREFIXES:
-            targets.setdefault(element_id.partition(":")[2], []).append(element_id)
+            targets.setdefault(id_slug(element_id), []).append(element_id)
     return targets
 
 

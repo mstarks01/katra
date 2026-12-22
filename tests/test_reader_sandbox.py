@@ -454,7 +454,7 @@ def test_the_line_of_the_limits_says_what_the_launcher_does(state, monkeypatch):
     limits and the ABI."""
     answer = sandbox.Landlock(state, 6 if state == "on" else errno.EINVAL)
     monkeypatch.setattr(sandbox, "landlock", lambda: answer)
-    line = reader_limits()
+    line = reader_limits(accepted=True)
     if state == "on":
         assert line == (
             "The diagram reader runs under the seccomp filter, the Node"
@@ -474,6 +474,17 @@ def test_the_line_of_the_limits_says_what_the_launcher_does(state, monkeypatch):
             "The diagram reader runs under the seccomp filter and the Node"
             " permission model. Landlock is not available: "
         )
+
+
+@pytest.mark.parametrize("state", ["on", "off", "absent", "refused"])
+def test_the_line_of_the_limits_says_that_a_refused_filter_stops_the_reader(
+    state, monkeypatch
+):
+    """Where the launcher cannot put on its limits, such as on a host that is
+    not x86_64 Linux, it refuses each read in each state of Landlock."""
+    monkeypatch.setattr(sandbox, "landlock", lambda: sandbox.Landlock(state, 6))
+
+    assert reader_limits(accepted=False).startswith("The diagram reader does not run: ")
 
 
 def test_a_rule_set_that_does_not_go_on_runs_no_command(tmp_path):

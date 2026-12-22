@@ -3,9 +3,9 @@
 A line carries ``time`` (RFC 3339, UTC), ``severity``, ``service``,
 ``message``, ``logger`` and ``request_id``, in that order. Cloud Logging and
 Splunk read these fields with no setup. ``service`` is the display name of the
-**Brand** (#2722) of the app that writes the line, and ``logger`` is the Python
-module path. JSON encoding also
-escapes each line break that a message or a traceback holds, so a request
+**Brand** (#2722) that :func:`line_brand` gives for the line, and ``logger``
+is the Python module path. JSON encoding also escapes each line break that a
+message or a traceback holds, so a request
 cannot write a second line into the log. An Audit Record's line is its own OCSF
 event, with none of these fields.
 """
@@ -17,6 +17,7 @@ from contextvars import ContextVar
 from datetime import UTC, datetime
 from typing import Literal
 from uuid import uuid4
+from weakref import WeakSet
 
 from starlette.types import ASGIApp, Receive, Scope, Send
 
@@ -27,11 +28,27 @@ from katra.brand import DEFAULT_BRAND, Brand
 REQUEST_ID: ContextVar[str | None] = ContextVar("request_id", default=None)
 
 #: The function that gives the Brand that the app of the current task holds
-#: now (:class:`BrandLines`). A line that no app writes carries
-#: :data:`~katra.brand.DEFAULT_BRAND`.
-LINE_BRAND: ContextVar[Callable[[], Brand]] = ContextVar(
-    "line_brand", default=lambda: DEFAULT_BRAND
+#: now (:class:`BrandLines`), or ``None`` for a line that no app writes, such
+#: as a start or a stop line of ``uvicorn``.
+LINE_BRAND: ContextVar[Callable[[], Brand] | None] = ContextVar(
+    "line_brand", default=None
 )
+
+#: The :class:`BrandLines` of each app that serves in this process.
+_SERVED: WeakSet["BrandLines"] = WeakSet()
+
+
+def line_brand() -> Brand:
+    """The Brand of a line that is written now: the Brand of the app that
+    writes it. A line that no app writes takes the Brand of the one app that
+    serves in this process, and :data:`~katra.brand.DEFAULT_BRAND` where no app
+    or more than one app serves."""
+    brand = LINE_BRAND.get()
+    if brand is not None:
+        return brand()
+    served = list(_SERVED)
+    return served[0].brand() if len(served) == 1 else DEFAULT_BRAND
+
 
 Severity = Literal["CRITICAL", "ERROR", "WARNING", "INFO", "DEBUG"]
 
@@ -60,7 +77,7 @@ class JsonLines(logging.Formatter):
 
     The message holds the traceback and the stack of the record, as the
     plain ``logging`` format does. ``service`` carries the name of the Brand
-    that :data:`LINE_BRAND` gives when the line is written. The formatter
+    that :func:`line_brand` gives when the line is written. The formatter
     holds no Brand, so two apps in one process each name their own lines.
     """
 
@@ -76,7 +93,7 @@ class JsonLines(logging.Formatter):
                     timespec="milliseconds"
                 ),
                 "severity": severity(record.levelno),
-                "service": LINE_BRAND.get()().name,
+                "service": line_brand().name,
                 "message": super().format(record),
                 "logger": record.name,
                 "request_id": REQUEST_ID.get(),
@@ -95,15 +112,17 @@ class BrandLines:
     changes the next line, with no restart. A line that an app writes before
     it reads the settings carries :data:`~katra.brand.DEFAULT_NAME`, because
     its Brand is then :data:`~katra.brand.DEFAULT_BRAND`. As
-    :class:`RequestIds` does, it does not reset the value at the end.
+    :class:`RequestIds` does, it does not reset the value at the end. It also
+    counts the app as one that serves in this process (:func:`line_brand`).
     """
 
     def __init__(self, app: ASGIApp, brand: Callable[[], Brand]) -> None:
         self._app = app
-        self._brand = brand
+        self.brand = brand
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        LINE_BRAND.set(self._brand)
+        _SERVED.add(self)
+        LINE_BRAND.set(self.brand)
         await self._app(scope, receive, send)
 
 

@@ -25,8 +25,8 @@ from katra.deployment import (
     ConfigPaths,
     Deployment,
 )
-from katra.diagrams import reader_limits
 from katra.errors import ConfigError
+from katra.host_needs import reader_status
 from katra.install_paths import (
     DEFAULT_MODEL_TIERS_PATH,
     DEFAULT_RESILIENCE_PATH,
@@ -703,12 +703,12 @@ def test_the_reader_section_shows_the_limits_of_the_reader(
     tmp_path, monkeypatch, answer, shown
 ):
     """The Diagram reader section shows the line of
-    :func:`katra.diagrams.reader_limits`, which the start log also writes."""
+    :func:`katra.host_needs.reader_status`, which the start log also writes."""
     monkeypatch.setattr(sandbox, "landlock", lambda: answer)
     data = page_data(client_for(tmp_path).get("/settings"))
 
     [reader] = [section for section in data["sections"] if section["id"] == "reader"]
-    assert reader["status"] == shown == reader_limits()
+    assert reader["status"] == shown == reader_status()
     assert all(
         section["status"] is None
         for section in data["sections"]

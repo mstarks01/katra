@@ -1169,12 +1169,16 @@ def test_a_404_fails_as_a_model_not_served_at_the_saved_location(monkeypatch, ve
         FailureKind.MODEL_NOT_SERVED,
         _LOCATIONS[vendor],
     )
+    location = _LOCATIONS[vendor]
+    named = "" if location is None else f", location {location}"
+    assert str(failed.place).endswith(f", host {failed.place.host}{named}")
 
 
 @pytest.mark.usefixtures("supplied_transport")
 def test_a_failed_call_names_its_place_and_not_the_message(monkeypatch, caplog):
     """The log line and the error text name the node, the binding, the vendor,
-    the model and the host, and never the provider's message (OWASP LLM02)."""
+    the model, the host and the saved location, and never the provider's message
+    (OWASP LLM02)."""
     with caplog.at_level(logging.WARNING, logger="katra.retry"):
         _, raised = _refused_call(
             monkeypatch, "vertex", {VERTEX_LOCATION_VAR: "global"}
@@ -1183,7 +1187,7 @@ def test_a_failed_call_names_its_place_and_not_the_message(monkeypatch, caplog):
     base, _ = REFERENCE_MODELS["vertex"]
     place = (
         f"node extract on tiers.base, vendor vertex, model {base},"
-        " host aiplatform.googleapis.com"
+        " host aiplatform.googleapis.com, location global"
     )
     (line,) = [
         record.getMessage() for record in caplog.records if record.name == "katra.retry"

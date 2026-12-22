@@ -30,17 +30,20 @@ from katra.jobs import (
     RESTART_FAILURE_MESSAGE,
     JobFailure,
     JobRecord,
+    PipelineRejected,
     QueuedFailureKind,
 )
 from katra.sources import Source
 from katra.sql_store import RevisionNotHeld
 from katra.store_backends import build_store
 from katra.store_settings import StoreConfigError
+from katra.validation import NO_TRUST_ZONES, ValidationIssue
 from tests import test_webapp
 from tests.factories import (
     HANG_SECONDS,
     SEEDING_BUDGET,
     WEB_OWNER,
+    StubPipelineRunner,
     memory_store,
     sample_selection,
     valid_model,
@@ -64,7 +67,7 @@ from tests.test_webapp import (
 )
 from tests.test_webapp_questions import FACT, PausingRunner, ran, shown_list
 from webapp.main import create_app
-from webapp.page_words import failure_line
+from webapp.page_words import failure_line, issue_line
 from webapp.workspace import Workspace
 
 #: The shipped tier config, as the webapp tests build it: one fixture, used here.
@@ -841,3 +844,26 @@ class TestTheBound:
             r" \d+ object\(s\) removed",
             line,
         )
+
+
+def test_a_rejected_analysis_shows_its_issues_in_the_words_of_a_page(tiers):
+    """The stream and the status payload word each issue through
+    :func:`~webapp.page_words.issue_line`."""
+
+    class NoTrustBoundary(StubPipelineRunner):
+        async def run(self, job, on_node):
+            return PipelineRejected(
+                issues=[ValidationIssue(code="no-trust-zones", message=NO_TRUST_ZONES)]
+            )
+
+    client = TestClient(
+        create_app(startup_for(tiers, NoTrustBoundary())), base_url=LOOPBACK
+    )
+    started = client.post("/analyze", json=posted("A system."), headers=SAME_ORIGIN)
+    run_id = started.json()["run"]
+    issues = [{"code": "no-trust-zones", "message": issue_line(NO_TRUST_ZONES)}]
+
+    stream = client.get(f"/events/{run_id}").text
+
+    assert f"event: rejected\ndata: {json.dumps({'issues': issues})}" in stream
+    assert client.get(f"/workspace/runs/{run_id}").json()["issues"] == issues
