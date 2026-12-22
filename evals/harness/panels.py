@@ -45,7 +45,6 @@ from evals.harness.replay import (
 )
 from evals.harness.scorecard import Rate
 from katra.graph import LANE_SHARED_KEYS
-from katra.prompts import EXTRACT_PROMPT_NAME, EXTRACTION_DELTAS
 
 #: How a panel's reading stands to what a job runs today.
 Fidelity = Literal["known-different", "unverified"]
@@ -127,33 +126,24 @@ def route_path(
     """The production path of an archived reading route, from the paths changed since.
 
     ``changed`` is :func:`~evals.harness.audit.changed_since` the archive's
-    commit. A route whose prompt body changed is ``known-different``. A
-    change to a delta alone is ``unverified``, because the archive does not
-    record which transport the route used. A route whose files are the same is
-    still ``unverified``: the tables a prompt renders, the model, the settings
-    and the message placement of the archived call are not compared.
+    commit. A route whose prompt body changed is ``known-different``. A route
+    whose bodies are the same is still ``unverified``: the tables a prompt
+    renders, the model, the settings and the message placement of the archived
+    call are not compared.
     """
     if changed is None:
         return ProductionPath(
             "unverified", (f"git cannot compare {commit[:8]} with the tree",)
         )
-    bodies = sorted(set(changed) & {_file(node) for node in nodes})
+    bodies = sorted(set(changed) & {prompt_file(node) for node in nodes})
     if bodies:
         return ProductionPath(
             "known-different",
             tuple(f"{path} changed since {commit[:8]}" for path in bodies),
         )
-    deltas = sorted(
-        set(changed) & {path for node in nodes for path in prompt_files(node)}
-    )
     return ProductionPath(
         "unverified",
         (
-            *(
-                f"{path} changed since {commit[:8]}, and the archive does not"
-                " record the transport that reads it"
-                for path in deltas
-            ),
             f"the route's prompt bodies are unchanged since {commit[:8]}",
             (
                 "the rendered tables, model, settings and message placement are"
@@ -163,18 +153,9 @@ def route_path(
     )
 
 
-def prompt_files(node: str) -> frozenset[str]:
-    """The prompt files ``node`` reads: its body, and for ``extract`` each delta."""
-    deltas = (
-        [delta for names in EXTRACTION_DELTAS.values() for delta in names]
-        if node == EXTRACT_PROMPT_NAME
-        else []
-    )
-    return frozenset(_file(name) for name in (node, *deltas))
-
-
-def _file(name: str) -> str:
-    return f"prompts/{name}.md"
+def prompt_file(node: str) -> str:
+    """The prompt body that ``node`` reads."""
+    return f"prompts/{node}.md"
 
 
 def _source(sweep: SweepReplay) -> str:

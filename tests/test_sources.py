@@ -18,7 +18,6 @@ import pytest
 from pydantic import ValidationError
 
 from evals.harness.paths import REPO_ROOT
-from katra.compact import COMPACT_FORMAT, FULL_FORMAT
 from katra.diagrams import DiagramRefusal
 from katra.markdown_loader import MarkdownLoader
 from katra.mermaid import model_mermaid
@@ -265,8 +264,7 @@ class TestComposedPromptFencing:
         loader = MarkdownLoader(_REPO_PROMPTS)
         rendered = self._rendered()
         for name, prompt in (
-            ("full extract", compose_extract_prompt(loader, FULL_FORMAT)),
-            ("compact extract", compose_extract_prompt(loader, COMPACT_FORMAT)),
+            ("extract", compose_extract_prompt(loader)),
             ("repair", compose_repair_prompt(loader)),
         ):
             composed = prompt.replace("{input_text}", rendered)

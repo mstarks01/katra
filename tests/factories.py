@@ -74,7 +74,6 @@ from katra.claims import (
     UnknownRef,
     Verdict,
 )
-from katra.compact import FULL_FORMAT, ExtractionFormat
 from katra.conformance import REFERENCE_MODELS
 from katra.critic import CriticNotReconciled, CriticOutputError
 from katra.critic_round import CriticBatchLimit
@@ -1837,7 +1836,6 @@ def scripted_pipeline(
     *,
     llm_class: type[ScriptedLlm] = ScriptedLlm,
     entry: Entry = ENTRY_EXTRACT,
-    extraction_format: ExtractionFormat = FULL_FORMAT,
     sampling: SamplingConfig | None = None,
     frameworks: Sequence[FrameworkName] = DEFAULT_FRAMEWORKS,
     assertions: bool = False,
@@ -1896,7 +1894,6 @@ def scripted_pipeline(
         binding=NodeBinding.from_configs(tiers, sampling, resolve),
         frameworks=frameworks,
         entry=entry,
-        extraction_format=extraction_format,
         assertions=assertions,
         capability_reader=capability_reader,
     )

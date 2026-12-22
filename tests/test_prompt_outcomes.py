@@ -37,7 +37,6 @@ from katra.claim_identity import (
     mechanism_of,
 )
 from katra.claims import AnalysisMarks, ProposedVerdict, Severity, UnknownRef
-from katra.compact import COMPACT_FORMAT, parse_extraction
 from katra.critic import complete_rulings
 from katra.critic_round import CriticRound, Reask, rulings_of
 from katra.evidence import evidence_catalog, ground_gloss
@@ -48,7 +47,6 @@ from katra.system_model import ModelIndex, normalize_name
 from katra.validation import IssueCode, parse_and_validate, validate
 from tests.factories import sample_draft, sample_proposal, sample_ruling, valid_model
 from tests.test_capabilities import _facts
-from tests.test_compact import compact_fixture
 from tests.test_evidence import assertions, row
 from tests.test_exemplar_fan_in import fixture_model
 from tests.test_five_class_read import TABLE
@@ -196,19 +194,6 @@ def two_elements_under_one_id_are_refused():
 
 
 @decides
-def a_ref_two_elements_claim_binds_to_neither():
-    payload = compact_fixture()
-    payload["processes"].append(dict(payload["processes"][0], ref="p:app"))
-
-    _, issues = parse_extraction(
-        payload, COMPACT_FORMAT, sources={}, diagrams={}, archived=False
-    )
-
-    assert "duplicate-ref" in codes(issues)
-    assert "invalid-reference" in codes(issues)
-
-
-@decides
 def an_id_that_differs_from_its_name_is_replaced_by_the_slug():
     model = valid_model()
     model.processes[0].name = "Web App Frontend Service"
@@ -311,21 +296,6 @@ def an_empty_control_is_refused():
     model.data_stores[0].data_classification = ""
 
     assert "blank-control" in codes(validate(model))
-
-
-@decides
-def an_omitted_compact_attribute_ends_the_job_with_no_repair(pipeline):  # noqa: F811
-    for owner, field in (("processes", "exposure"), ("data_flows", "operations")):
-        payload = compact_fixture()
-        del payload[owner][0][field]
-        event = graph.validate_extraction(
-            FakeContext(), KEYS, payload, {}, COMPACT_FORMAT
-        )
-        assert event.actions.route == graph.ROUTE_UNCONVERTIBLE, field
-    assert (
-        routed_targets(pipeline, graph.VALIDATE_NODE)[graph.ROUTE_UNCONVERTIBLE]
-        == graph.REJECT_NODE
-    )
 
 
 # --- Lane output -------------------------------------------------------------

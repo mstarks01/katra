@@ -78,8 +78,8 @@ carries an unsigned row is skipped by name, and the skip is printed.
 ## What a replay cannot see
 
 A replay applies today's code to yesterday's emission. It cannot see a
-behaviour the prompt under test would have changed — #938 predicted zero
-``duplicate-ref`` from a replay and measured two — so its ceiling is a ceiling
+behaviour the prompt under test would have changed — #938 predicted zero of
+one fault from a replay and a run measured two — so its ceiling is a ceiling
 and a run confirms.
 """
 

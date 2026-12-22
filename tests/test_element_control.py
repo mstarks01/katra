@@ -10,7 +10,7 @@ import pytest
 from pydantic import ValidationError
 
 from katra.analysis import control_reading, held_state, held_text
-from katra.compact import FULL_FORMAT, parse_extraction
+from katra.extraction_gate import parse_extraction
 from katra.fact_answers import (
     answered_control,
     control_answer_issue,
@@ -113,14 +113,10 @@ def test_the_gate_refuses_a_control_written_as_a_string():
 def test_the_extraction_gate_refuses_it_and_a_replay_reads_it():
     data = emitted_model(valid_model().model_dump(mode="json"))
     data["data_flows"][0]["encryption_in_transit"] = "TLS 1.3"
-    live, issues = parse_extraction(
-        data, FULL_FORMAT, sources={}, diagrams={}, archived=False
-    )
+    live, issues = parse_extraction(data, sources={}, diagrams={}, archived=False)
     assert live is None
     assert issues[0].code == "schema"
-    replayed, _ = parse_extraction(
-        data, FULL_FORMAT, sources={}, diagrams={}, archived=True
-    )
+    replayed, _ = parse_extraction(data, sources={}, diagrams={}, archived=True)
     assert replayed is not None
     assert replayed.data_flows[0].encryption_in_transit == ElementControl(
         state="stated", detail="TLS 1.3"

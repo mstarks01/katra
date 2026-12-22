@@ -32,10 +32,10 @@ from katra.claims import (
     Severity,
     SharedElementName,
 )
-from katra.compact import FULL_FORMAT, parse_extraction
 from katra.deployment import Deployment
 from katra.diagrams import read_diagram
 from katra.evidence import evidence_catalog
+from katra.extraction_gate import parse_extraction
 from katra.frameworks import package_for
 from katra.frameworks.stride.record import (
     STRIDE_CATEGORIES,
@@ -1909,16 +1909,13 @@ def test_extraction_mode_checks_excerpts_against_the_sources(case):
 
 def test_the_extraction_gate_holds_the_model_to_each_diagram_s_structure(case):
     """The diagram half of the gate that the extraction mode reads
-    (:func:`~katra.compact.parse_extraction`, ADR 0121): a node that a model
-    does not model is an issue. On the ``full`` transport code models a parsed
-    diagram (ADR 0174), so the rule meets a model's answer on ``compact-v4``,
-    whose one call reads the diagram."""
+    (:func:`~katra.extraction_gate.parse_extraction`, ADR 0121): a node that a model
+    does not model is an issue."""
     text = "flowchart LR\n  a[Payment Gateway] --> b[Ledger]\n"
     sources = {source.label: source.text for source in case.sources}
 
     _, issues = parse_extraction(
         emitted_model(case.model.model_dump(mode="json")),
-        FULL_FORMAT,
         sources=sources | {"Diagram": text},
         diagrams={"Diagram": read_diagram(text)},
         archived=False,

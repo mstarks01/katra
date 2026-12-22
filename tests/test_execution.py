@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import asyncio
 import dataclasses
-import json
 import threading
 from datetime import UTC, datetime
 from types import SimpleNamespace
@@ -28,7 +27,6 @@ from evals.harness.instruments import (
 from evals.harness.paths import REPO_ROOT
 from katra import diagram_model, execution, graph
 from katra.binding import fit_output_caps
-from katra.compact import COMPACT_FORMAT, FULL_FORMAT
 from katra.deployment import Deployment
 from katra.diagrams import DiagramRefusal
 from katra.execution import (
@@ -46,7 +44,6 @@ from katra.sampling import (
     load_sampling,
 )
 from katra.sources import Source, render_sources
-from katra.system_model import normalize_element_ids
 from tests.factories import (
     BASE_MODEL,
     DESCRIPTION_TEXT,
@@ -74,7 +71,6 @@ from tests.factories import (
     served_route,
     valid_model,
 )
-from tests.test_compact import compact_fixture
 
 # This install's one package's own nodes: every per-framework role carries its
 # framework, since two packages may declare a lane of the same name.
@@ -965,39 +961,30 @@ class TestTheRunCompletesItself:
         assert [block.framework for block in report.analyses] == ["stride"]
         assert report.job.revise_rounds == 0
 
-    def test_a_compact_run_reports_the_transport_and_the_same_model(self):
-        """The whole route, end to end, against the full route's own answer.
-
-        The compact node emits a wire form, the adapter expands it, the gate
-        passes it, and every block downstream reads the System Model the full
-        route would have produced from the same facts. The report says which
-        transport wrote it, because nothing in the model itself can.
-        """
-        pipeline, _ = scripted_pipeline(
-            happy_replies() | {"extract": json.dumps(compact_fixture())},
-            extraction_format=COMPACT_FORMAT,
-        )
-        run = drive(pipeline)
-
-        report = run.report(
-            job=self.job(), input_ref=self.input_ref(), pipeline=pipeline
-        )
-
-        assert report.execution.extraction_format == COMPACT_FORMAT
-        assert report.system_model == graph.after_gate(
-            normalize_element_ids(valid_model())
-        )
-
-    def test_a_full_run_says_so_too(self, graph_run):
-        """The field is a statement on both routes, never a mark on one."""
+    def test_a_run_that_extracts_names_its_format_and_its_strategy(self, graph_run):
+        """The two provenance fields of a run whose graph extracts."""
         pipeline, _ = scripted_pipeline(happy_replies())
 
         report = graph_run.report(
             job=self.job(), input_ref=self.input_ref(), pipeline=pipeline
         )
 
-        assert report.execution.extraction_format == FULL_FORMAT
+        assert report.execution.extraction_format == "full"
         assert report.execution.extraction_strategy == "graph-first"
+
+    def test_a_stored_report_of_the_compact_format_still_reads(self, graph_run):
+        """``compact-v4`` stays in the set of the field: a removed value needs a
+        new ``schema_version``, which makes each stored job unreadable."""
+        pipeline, _ = scripted_pipeline(happy_replies())
+        report = graph_run.report(
+            job=self.job(), input_ref=self.input_ref(), pipeline=pipeline
+        )
+        stored = report.model_dump(mode="json")
+        stored["execution"]["extraction_format"] = "compact-v4"
+
+        read = Report.model_validate(stored)
+
+        assert read.execution.extraction_format == "compact-v4"
 
     def test_the_re_ask_count_is_stamped_from_the_runs_own_nodes(self, graph_run):
         """A driver that built the Job forgot the count; the run cannot."""

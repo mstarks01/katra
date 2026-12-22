@@ -2,10 +2,12 @@
 
 - **Status**: accepted
 - **Date**: 2026-10-17
+- **Amended by**: [ADR 0175](0175-the-full-system-model-is-the-one-extraction-format.md),
+  which removes the compact route, so the rule has the full route only
 - **Related**: [ADR 0089](0089-a-mistyped-flow-endpoint-follows-the-one-element-with-its-slug.md),
   which gives both routes one rule for a mistyped flow endpoint
-- **Evidence**: `tests/test_compact.py`
-  (`TestBothRoutesFollowAnEndpointByOneRule::test_the_routes_refuse_one_set_of_names`),
+- **Evidence**: `tests/test_extraction_gate.py`
+  (`test_the_gate_refuses_a_name_with_no_slug`),
   `tests/test_graph.py` (`test_validate_sends_a_name_that_slugs_to_empty_to_repair`),
   `tests/test_validation.py` (`test_a_name_that_slugs_to_empty_is_refused`),
   and the offline replay in this ADR's pull request

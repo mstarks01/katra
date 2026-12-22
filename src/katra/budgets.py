@@ -78,8 +78,8 @@ from katra.report import (
 # Calls a job makes whatever it selects, beside its extraction and its
 # assertion pass: the repair that may follow the extraction, counted whether
 # or not it runs, because a bound has to hold for the job that needs it. The
-# calls of the extraction and of the assertion pass depend on the transport
-# and the job (ADRs 0173 and 0174), so each caller gives them.
+# calls of the extraction and of the assertion pass depend on the job (ADRs
+# 0173 and 0174), so each caller gives them.
 _REPAIR_CALLS = 1
 
 # Calls one framework adds beyond its lanes: its critic and the bounded re-ask,
@@ -164,7 +164,7 @@ def estimate(
     diagram job send (ADR 0173). The result is the rendered sources times
     every call the selection implies, plus the instructions, counted in
     tokens by :func:`tokens_of`. ``extract_calls`` is the most calls of
-    ``extract`` on the deployment's transport, which its prompt bounds give
+    ``extract`` for the job, which its prompt bounds give
     (:meth:`~katra.prompt_bounds.PromptBounds.calls_of`), and
     ``assert_calls`` the most calls of ``assert`` for the job.
 

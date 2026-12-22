@@ -57,15 +57,6 @@ check = "two_elements_under_one_id_are_refused"
 issue_codes = ["duplicate-id"]
 
 [[outcome]]
-prompt = "prompts/extract-compact.md"
-sentence = """Two elements of the *same* type may not share a ref: that one points
-at neither, so every reference to it fails and the whole model goes back for
-repair."""
-modules = ["src/katra/compact.py"]
-check = "a_ref_two_elements_claim_binds_to_neither"
-issue_codes = ["duplicate-ref"]
-
-[[outcome]]
 prompt = "prompts/extract.md"
 sentence = """IDs are recomputed from the names you give in code, so do not
 abbreviate one — an ID that differs from its element's name is replaced by the
@@ -136,13 +127,6 @@ sentence = "**Never leave a security-relevant attribute empty.**"
 modules = ["src/katra/validation.py"]
 check = "an_empty_control_is_refused"
 issue_codes = ["blank-control"]
-
-[[outcome]]
-prompt = "prompts/extract-compact.md"
-sentence = """An omitted attribute, or a flow with no `operations`, is worse: the
-schema refuses the whole object, and the job ends with no repair."""
-modules = ["src/katra/graph.py", "src/katra/compact.py"]
-check = "an_omitted_compact_attribute_ends_the_job_with_no_repair"
 
 [[outcome]]
 prompt = "prompts/assert-section.md"
@@ -356,10 +340,10 @@ reason = "the kinds of question a ruling may raise"
 
 [[reader]]
 module = "src/katra/system_model.py"
-prompts = ["prompts/extract-compact.md", "prompts/analyze.md"]
+prompts = ["prompts/analyze.md"]
 reason = "the element and flow shapes and the ID rules"
 
 [[reader]]
 module = "src/katra/validation.py"
-prompts = ["prompts/extract-compact.md", "prompts/repair.md"]
-reason = "the validity gate both extraction routes and the repair pass meet"
+prompts = ["prompts/repair.md"]
+reason = "the validity gate the extraction and the repair pass meet"

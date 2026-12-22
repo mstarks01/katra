@@ -366,7 +366,6 @@ DATA_WALKS: dict[str, str] = {
     **dict.fromkeys(
         (
             "tests/test_asvs.py:TestNothingIsRuledOutByVocabulary.test_no_corpus_model_loses_a_requirement_to_code",
-            "tests/test_compact.py:<module>",
             "tests/test_corpus_lints.py:TestTheTwoReadersOfTheIdRule.test_both_readers_choose_one_builder_for_every_blessed_element",
             "tests/test_early_questions.py:<module>",
             "tests/test_early_questions.py:TestTheFrameworkGates.test_a_framework_whose_precondition_is_total_asks_no_gate_question",
@@ -379,6 +378,7 @@ DATA_WALKS: dict[str, str] = {
             "tests/test_evals_replay.py:TestAnUnsignedReferenceGradesNothing.test_a_case_without_a_facts_file_is_none",
             "tests/test_evals_replay.py:TestAnUnsignedReferenceGradesNothing.test_an_unsigned_row_withholds_the_catalog",
             "tests/test_evals_replay.py:TestEveryReferenceRowTakesOneFate.test_an_unsigned_alias_rewrites_nothing",
+            "tests/test_extraction_gate.py:<module>",
             "tests/test_frameworks.py:_undecidable_models",
             "tests/test_license_lints.py:test_every_corpus_case_from_an_external_source_names_its_license",
             "tests/test_rule_coverage.py:TestEveryCrossingKeyedRuleNamesItsInference.leads",

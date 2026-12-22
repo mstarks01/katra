@@ -12,7 +12,9 @@
 - **Amends**: [ADR 0001](0001-sources-replace-description.md), which ADR 0121
   reads as "extraction alone writes elements"
 - **Amended by**: [ADR 0174](0174-a-large-text-job-is-extracted-in-sections-and-merged-by-code.md),
-  where a diagram beside a text Source takes this path too
+  where a diagram beside a text Source takes this path too, and
+  [ADR 0175](0175-the-full-system-model-is-the-one-extraction-format.md),
+  which removes the `compact-v4` transport, so each deployment takes this path
 - **Relates to**: [ADR 0059](0059-the-critic-rules-each-draft-and-rejects-no-duplicate.md)
   and #2809, whose critic batches give the mechanism of the calls
 

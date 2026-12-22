@@ -2,10 +2,13 @@
 
 - **Status**: accepted
 - **Date**: 2026-10-15
+- **Amended by**: [ADR 0175](0175-the-full-system-model-is-the-one-extraction-format.md),
+  which removes the compact route, so the rule has the full route only
 - **Evidence**: `tests/test_system_model.py`
   (`test_an_endpoint_mistyped_follows_the_one_element_with_its_slug`,
   `test_an_endpoint_whose_slug_two_elements_carry_stays_dangling`);
-  `tests/test_compact.py` (`TestBothRoutesFollowAnEndpointByOneRule`);
+  `tests/test_extraction_gate.py`
+  (`test_an_endpoint_follows_the_one_element_with_its_slug`);
   `evals/experiments/QA-2026-10-15-03.jsonl` (E1)
 
 ## Context

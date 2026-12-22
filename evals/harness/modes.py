@@ -85,7 +85,6 @@ from katra.claims import (
     Claim,
     FrameworkName,
 )
-from katra.compact import FULL_FORMAT, gate_extraction
 from katra.deployment import Deployment
 from katra.execution import (
     GraphExecutor,
@@ -94,6 +93,7 @@ from katra.execution import (
     emitted_state,
     source_texts,
 )
+from katra.extraction_gate import gate_extraction
 from katra.fact_answers import FactAnswer
 from katra.frameworks.stride.record import DraftThreat
 from katra.graph import (
@@ -1454,12 +1454,9 @@ async def run_extraction(case: GoldenCase, pipeline: Pipeline) -> ExtractionResu
     state = graph_run.final_state
     if STATE_EXTRACTED_MODEL not in state:
         raise EvalRunError(f"{case.id}: extract produced no model")
-    # The transport is read off the built graph rather than guessed from the
-    # payload, and the expansion runs through the same
-    # :func:`~katra.compact.parse_extraction` the ``validate`` node
-    # calls — so a compact run is graded on the model production would have
-    # built from the same emission, not on a second reading of the wire form.
-    # First-pass semantics are unchanged: this mode still runs no repair.
+    # The emission goes through the gate the ``validate`` node calls
+    # (:func:`~katra.extraction_gate.gate_extraction`), and this mode runs no
+    # repair.
     #
     # normalize_ids mirrors the ``validate`` node: blessed models already carry
     # derived IDs, so scoring a candidate's raw IDs by set membership would
@@ -1473,14 +1470,13 @@ async def run_extraction(case: GoldenCase, pipeline: Pipeline) -> ExtractionResu
     # state the executor seeded rather than rebuilt from ``case.sources``, so
     # the gate sees the labels the run actually carried.
     return extraction_result(
-        case.id, graph_run, pipeline, state[STATE_EXTRACTED_MODEL], graph_run.node_runs
+        case.id, graph_run, state[STATE_EXTRACTED_MODEL], graph_run.node_runs
     )
 
 
 def extraction_result(
     case_id: str,
     graph_run: GraphRun,
-    pipeline: Pipeline,
     raw: Mapping[str, Any],
     node_runs: Sequence[NodeRun],
     repair: Mapping[str, Any] | None = None,
@@ -1491,7 +1487,6 @@ def extraction_result(
     model, issues = gate_extraction(
         raw,
         merged,
-        pipeline.extraction_format or FULL_FORMAT,
         sources=seeded_source_texts(state.get(STATE_SOURCE_TEXTS)),
         diagrams=diagram_readings(state.get(STATE_DIAGRAM_READINGS)),
         archived=False,
@@ -1507,9 +1502,7 @@ def extraction_result(
     )
 
 
-def _first_pass(
-    case: GoldenCase, graph_run: GraphRun, pipeline: Pipeline
-) -> ExtractionResult | None:
+def _first_pass(case: GoldenCase, graph_run: GraphRun) -> ExtractionResult | None:
     """What ``extract`` emitted and what ``repair`` returned, off a finished graph.
 
     The first gate parks the emission under :data:`STATE_FIRST_PASS` on every
@@ -1522,9 +1515,7 @@ def _first_pass(
     if STATE_FIRST_PASS not in state:
         return None
     repair = state[STATE_EXTRACTED_MODEL] if STATE_REPAIR_BASELINE in state else None
-    return extraction_result(
-        case.id, graph_run, pipeline, state[STATE_FIRST_PASS], (), repair
-    )
+    return extraction_result(case.id, graph_run, state[STATE_FIRST_PASS], (), repair)
 
 
 #: The graph state a head-only run keeps beside its catalog, by the key the node
@@ -2522,7 +2513,7 @@ def _run_from_graph(
     is a measurement, and the emission it refused is what the measurement
     is of.
     """
-    extraction = _first_pass(case, graph_run, pipeline)
+    extraction = _first_pass(case, graph_run)
     try:
         return _report_of(case, graph_run, pipeline, extraction)
     except Exception as exc:

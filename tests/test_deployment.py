@@ -21,16 +21,10 @@ from katra.api import create_app
 from katra.binding import LowCeiling, low_ceilings
 from katra.budgets import widest_llm_calls
 from katra.certification import MANIFEST_VERSION
-from katra.compact import (
-    COMPACT_FORMAT,
-    FULL_FORMAT,
-    CompactSystemModel,
-)
 from katra.deployment import (
     ASSERTIONS_VAR,
     BLESSED_FINGERPRINTS_VAR,
     CAPABILITY_READER_VAR,
-    COMPACT_EXTRACTION_VAR,
     MODEL_TIERS_VAR,
     PASS_FLAGS,
     PASS_MOVES_IDENTITY,
@@ -56,7 +50,6 @@ from katra.model_tiers import SUPPORTED_VERSION as TIERS_SUPPORTED_VERSION
 from katra.model_tiers import ModelConfigError, TierName
 from katra.sampling import output_target
 from katra.sections import assert_calls, extract_calls
-from katra.system_model import EmittedSystemModel
 from katra.vendors import VENDORS, ProviderAuthError, VendorName, vendor_for
 from tests.factories import (
     DEFAULT_FRAMEWORKS,
@@ -360,55 +353,16 @@ def test_the_pipeline_binds_the_pinned_models_from_config():
     assert pipeline.node_models[graph.ASSERT_NODE] == "vertex_ai/gemini-2.5-flash"
 
 
-# --- The extraction transport -----------------------------------------------
-#
-# One variable selects which wire form ``extract`` writes in, and one restart is
-# the whole rollback (#938). What these check is that the choice reaches both
-# halves of the node — the schema and the prompt — and that leaving the variable
-# unset changes nothing at all.
-
-
-def test_the_full_route_is_what_an_install_that_sets_nothing_runs():
+def test_only_an_entry_that_extracts_says_so():
+    """A graph seeded a model holds no ``extract`` node, so the report of its
+    run names no extraction format."""
     deployment = Deployment.from_env(env=VERTEX_ENV)
-    pipeline = deployment.pipeline(DEFAULT_FRAMEWORKS)
-    nodes = {node.name: node for node in pipeline.workflow.graph.nodes}
 
-    assert deployment.extraction_format == FULL_FORMAT
-    assert pipeline.extraction_format == FULL_FORMAT
-    assert nodes[graph.EXTRACT_NODE].output_schema is EmittedSystemModel
-
-
-def test_the_flag_selects_the_compact_schema_and_the_prompt_that_describes_it():
-    """Both halves, because a schema described by the wrong prompt is a dead job."""
-    env = VERTEX_ENV | {COMPACT_EXTRACTION_VAR: "true"}
-    pipeline = Deployment.from_env(env=env).pipeline(DEFAULT_FRAMEWORKS)
-    nodes = {node.name: node for node in pipeline.workflow.graph.nodes}
-
-    assert pipeline.extraction_format == COMPACT_FORMAT
-    assert nodes[graph.EXTRACT_NODE].output_schema is CompactSystemModel
-    assert "compact-v4" in nodes[graph.EXTRACT_NODE].instruction
-
-
-def test_the_repair_node_writes_the_full_route_s_model_on_either_route():
-    """The repair schema is the full route's, so its one pass is never a conversion."""
-    env = VERTEX_ENV | {COMPACT_EXTRACTION_VAR: "true"}
-    pipeline = Deployment.from_env(env=env).pipeline(DEFAULT_FRAMEWORKS)
-    nodes = {node.name: node for node in pipeline.workflow.graph.nodes}
-
-    assert nodes[graph.REPAIR_NODE].output_schema is EmittedSystemModel
-    assert "compact-v4" not in nodes[graph.REPAIR_NODE].instruction
-
-
-def test_an_entry_that_extracts_nothing_records_no_transport():
-    """A graph seeded a model states no wire form, rather than the default one."""
-    env = VERTEX_ENV | {COMPACT_EXTRACTION_VAR: "true"}
-    deployment = Deployment.from_env(env=env)
-
-    seeded = deployment.pipeline(DEFAULT_FRAMEWORKS, entry=graph.ENTRY_PREPARE)
-    extracting = deployment.pipeline(DEFAULT_FRAMEWORKS, entry=graph.ENTRY_EXTRACT_ONLY)
-
-    assert seeded.extraction_format is None
-    assert extracting.extraction_format == COMPACT_FORMAT
+    for entry in get_args(graph.Entry):
+        if entry == graph.ENTRY_RESUME:
+            continue
+        pipeline = deployment.pipeline(DEFAULT_FRAMEWORKS, entry=entry)
+        assert pipeline.extracts is (graph.EXTRACT_NODE in pipeline.node_models), entry
 
 
 # --- The optional passes ----------------------------------------------------
@@ -417,9 +371,6 @@ def test_an_entry_that_extracts_nothing_records_no_transport():
 PASS_READS = {
     ASSERTIONS_VAR: lambda deployment: deployment.assertions,
     CAPABILITY_READER_VAR: lambda deployment: deployment.capability_reader,
-    COMPACT_EXTRACTION_VAR: (
-        lambda deployment: deployment.extraction_format == COMPACT_FORMAT
-    ),
 }
 
 
@@ -583,9 +534,7 @@ def test_both_tiers_draw_on_one_shared_retry_budget():
     # Capacity is one retry per LLM call of the widest job: what one job may
     # spend from a cold bucket.
     budget = nodes[CRITIC_NODE].model.retry_policy.budget
-    assert budget.capacity == widest_llm_calls(
-        extract_calls(FULL_FORMAT), assert_calls(FULL_FORMAT)
-    )
+    assert budget.capacity == widest_llm_calls(extract_calls(), assert_calls())
     assert budget.ratio == 0.1
 
 

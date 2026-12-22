@@ -41,7 +41,6 @@ from typing import Literal
 from katra.assertions import EXTRACTED, Predicate, referent_type
 from katra.capabilities import CAPABILITIES
 from katra.claims import FrameworkName
-from katra.compact import COMPACT_FORMAT, FULL_FORMAT, ExtractionFormat
 from katra.frameworks import LANE_CLOSING_DOC, OUTPUT_DOC
 from katra.markdown_loader import MarkdownLoader
 from katra.question_kinds import QUESTION_KINDS
@@ -56,11 +55,6 @@ ANALYZE_PROMPT_NAME = "analyze"
 CRITIC_PROMPT_NAME = "critic"
 RECRITIC_PROMPT_NAME = "recritic"
 EXTRACT_PROMPT_NAME = "extract"
-#: The compact transport's delta, appended after ``extract.md``. Not a prompt
-#: body: it carries no Role, Input or Procedure of its own, because the whole
-#: point is that both extraction routes read one body and differ only in what
-#: they are asked to write. See :mod:`katra.compact`.
-EXTRACT_COMPACT_PROMPT_NAME = "extract-compact"
 #: The instruction of one batch of ``extract`` on a job whose sources are
 #: diagrams (ADR 0173).
 EXTRACT_DIAGRAM_PROMPT_NAME = "extract-diagram"
@@ -92,20 +86,9 @@ PROMPT_BODY_NAMES: tuple[str, ...] = (
 #: answers none of the ones about section structure, which it deliberately has
 #: none of.
 PROMPT_DELTA_NAMES: tuple[str, ...] = (
-    EXTRACT_COMPACT_PROMPT_NAME,
     EXTRACT_SECTION_PROMPT_NAME,
     ASSERT_SECTION_PROMPT_NAME,
 )
-
-#: What each extraction transport appends to ``extract.md``, in order. A table
-#: rather than a branch, and the twin of
-#: :data:`~katra.graph.EXTRACTION_SCHEMAS`: a transport is a schema
-#: and the text that describes it, and a missing key raises here rather than
-#: quietly composing the prompt for the other route.
-EXTRACTION_DELTAS: dict[ExtractionFormat, tuple[str, ...]] = {
-    FULL_FORMAT: (),
-    COMPACT_FORMAT: (EXTRACT_COMPACT_PROMPT_NAME,),
-}
 
 # The token caps over these bodies are drift alarms rather than a budget, and
 # they live in one table with every other one: ``katra.token_caps``.
@@ -198,28 +181,9 @@ def compose_recritic_prompt(loader: MarkdownLoader) -> str:
     return "\n\n".join(part.strip() for part in parts) + "\n"
 
 
-def compose_extract_prompt(
-    loader: MarkdownLoader, extraction_format: ExtractionFormat
-) -> str:
-    """The extraction prompt: semi-structured input text to a System Model.
-
-    One body for both transports. ``extract.md`` says what to read and what to
-    write down; the compact route appends ``extract-compact.md``, which says
-    only how the answer is spelled on the wire. A second full prompt would be a
-    second copy of the reading rules, and the two would answer the transcription
-    question differently the first time one of them was edited.
-
-    The delta goes last for the reason the package parts do: the body is the
-    longer text and the one both routes share, so the cacheable prefix is as
-    long as it can be either way.
-    """
-    if extraction_format not in EXTRACTION_DELTAS:
-        raise ValueError(f"unknown extraction format: {extraction_format!r}")
-    parts = [
-        loader.load(name)
-        for name in (EXTRACT_PROMPT_NAME, *EXTRACTION_DELTAS[extraction_format])
-    ]
-    return "\n\n".join(part.strip() for part in parts) + "\n"
+def compose_extract_prompt(loader: MarkdownLoader) -> str:
+    """The extraction prompt: semi-structured input text to a System Model."""
+    return loader.load(EXTRACT_PROMPT_NAME).strip() + "\n"
 
 
 def compose_extract_diagram_prompt(loader: MarkdownLoader) -> str:
@@ -230,11 +194,11 @@ def compose_extract_diagram_prompt(loader: MarkdownLoader) -> str:
 
 def compose_extract_section_prompt(loader: MarkdownLoader) -> str:
     """The instruction of one text call of ``extract`` on a job whose input
-    does not fit one call: the body of the ``full`` transport, then the
+    does not fit one call: the body of ``extract``, then the
     delta of sections (#2804, ADR 0174). The body goes first, so the
     cacheable prefix is the one that the one call of a small job sends."""
     return (
-        compose_extract_prompt(loader, FULL_FORMAT)
+        compose_extract_prompt(loader)
         + "\n"
         + loader.load(EXTRACT_SECTION_PROMPT_NAME).strip()
         + "\n"

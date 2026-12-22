@@ -29,7 +29,7 @@ from evals.harness.replay import pooled_assertions, pooled_extraction
 from evals.harness.run import main, panels_of, rescore_artifact, scorecard_of
 from evals.harness.scorecard import Rate
 from katra.graph import LANE_SHARED_KEYS
-from katra.prompts import EXTRACTION_DELTAS, PROMPT_BODY_NAMES
+from katra.prompts import PROMPT_BODY_NAMES
 
 BASELINE = (
     REPO_ROOT / "evals/baselines/2198870-gpt-5.6-terra-6cd39a95/mstarks01-e5d71171.json"
@@ -129,7 +129,6 @@ def test_a_ballot_no_ledger_row_lists_is_unverified(tmp_path: Path):
         (None, "unverified"),
         (("prompts/extract.md", "README.md"), "known-different"),
         (("prompts/critic.md",), "unverified"),
-        (("prompts/extract-compact.md",), "unverified"),
         ((), "unverified"),
     ],
 )
@@ -147,14 +146,7 @@ def test_a_route_is_known_different_only_where_its_prompt_body_changed(
 
 @pytest.mark.parametrize("name", PROMPT_BODY_NAMES)
 def test_each_prompt_body_is_a_file_the_route_rule_names(name):
-    for path in panels.prompt_files(name):
-        assert (REPO_ROOT / path).is_file()
-
-
-def test_the_extract_route_names_every_extraction_delta():
-    deltas = {delta for names in EXTRACTION_DELTAS.values() for delta in names}
-
-    assert {f"prompts/{name}.md" for name in deltas} < panels.prompt_files("extract")
+    assert (REPO_ROOT / panels.prompt_file(name)).is_file()
 
 
 def test_an_analysis_sweep_feeds_only_the_preparation_panel():

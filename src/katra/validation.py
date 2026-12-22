@@ -65,7 +65,6 @@ from katra.system_model import (
     ELEMENT_GROUPS,
     ELEMENT_TYPE_ATTRIBUTE,
     ELEMENT_TYPE_NOUNS,
-    ENDPOINT_PREFIXES,
     EXCERPT_REPAIRS_FIELD,
     LIVE_CONTEXT,
     STRIPPED_STUBS_FIELD,
@@ -95,14 +94,10 @@ from katra.system_model import (
     stub_targets,
 )
 
-#: Every way an extraction is refused. All but one are this gate's own rules;
-#: ``duplicate-ref`` belongs to the compact transport
-#: (:mod:`katra.compact`) and is reported in this shape because the
-#: repair pass reads one list of issues, not one per stage it came from.
+#: Every way an extraction is refused.
 IssueCode = Literal[
     "schema",
     "duplicate-id",
-    "duplicate-ref",
     "id-mismatch",
     "empty-slug",
     "invalid-reference",
@@ -1411,7 +1406,7 @@ def _unmatched_stubs(
             continue
         stub_id = f"{stub['element_type']}:{slug}"
         candidates = targets.get(slug, [])
-        followed = follow_by_slug(stub_id, held, candidates, ENDPOINT_PREFIXES)
+        followed = follow_by_slug(stub_id, held, candidates)
         if followed not in held:
             unmatched.append(stub)
     return unmatched

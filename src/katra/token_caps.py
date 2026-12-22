@@ -22,7 +22,6 @@ from katra.frameworks import (
 
 __all__ = [
     "COMPOSED_ANALYZE_CAP",
-    "COMPOSED_EXTRACT_COMPACT_CAP",
     "JOB_VARYING_DIRS",
     "TOKEN_CAPS",
     "covered_assets",
@@ -114,17 +113,6 @@ TOKEN_CAPS: dict[str, int] = {
     # with neither has no ID, and the gate refuses it as `empty-slug` and
     # uses the repair pass; the rule tells the model how to name such a thing.
     "prompts/extract": 4700,
-    # The compact transport's delta, appended after the body above. It is the
-    # whole cost of the route on the input side, paid on every extraction call
-    # and cacheable, against the output it removes — see
-    # :mod:`katra.compact`.
-    #
-    # It carries `compact-v4`'s flow-ref rule. A model left to derive a flow's
-    # ref from the endpoints collides two flows between one pair, and the
-    # route fails its gate on `duplicate-ref`. The paragraph costs about 90
-    # input tokens against 1.04% of the corpus emission it removes, on ADR
-    # 0016's reading that a cap here alarms rather than rations.
-    "prompts/extract-compact": 750,
     # ``extract-diagram`` is the instruction of one batch of a job whose
     # sources are diagrams (ADR 0173). Code writes each element and flow, so
     # the body states only the row of each part kind.
@@ -141,13 +129,16 @@ TOKEN_CAPS: dict[str, int] = {
     # the pass that sees that code, and "change nothing the issues do not
     # cite" would otherwise forbid the flows a rename carries.
     #
-    # It also states three contract points (#1082): `trust_zone` may be
-    # `unknown` (ADR 0039), so repair does not invent a placement; it carries
-    # the text of extraction rule 3's exception rather than a pointer to it;
-    # and it does not claim "the same shape as extraction", which is false on
-    # the compact route. It says which half of "change nothing the issues do
-    # not cite" the service enforces, because `overlay_repair` restores
-    # whole elements and never a field on an implicated one.
+    # It also states two contract points (#1082): `trust_zone` may be
+    # `unknown` (ADR 0039), so repair does not invent a placement; and it
+    # carries the text of extraction rule 3's exception rather than a pointer
+    # to it. It says which half of "change nothing the issues do not cite" the
+    # service enforces, because `overlay_repair` restores whole elements and
+    # never a field on an implicated one.
+    #
+    # Its sentence on a compact extraction describes no route of this service.
+    # It stays because each byte of this file is in the instruction digest of
+    # each blessed fingerprint; ADR 0035 says when it goes.
     "prompts/repair": 1200,
     # The assertion body alone. The predicate table beside it is rendered from
     # `assertions.REGISTRY` rather than written here, so a predicate added
@@ -237,14 +228,6 @@ def covered_assets(frameworks_dir: Path) -> Iterator[tuple[Path, str]]:
                 raise KeyError(f"{path} resolves to uncapped kind {key!r}")
             yield path, key
 
-
-#: The whole instruction the compact extraction route reads: the shared body
-#: plus its transport delta. Derived rather than written down, for the reason
-#: :data:`COMPOSED_ANALYZE_CAP` is: a hand-set number would have to be argued
-#: below the sum of its parts, and then one part's cap could never be reached.
-COMPOSED_EXTRACT_COMPACT_CAP = (
-    TOKEN_CAPS[prompt_key("extract")] + TOKEN_CAPS[prompt_key("extract-compact")]
-)
 
 #: The whole instruction one lane agent reads, as the caps bound it: the shared
 #: body, the package's output contract, then that lane's exemplars.

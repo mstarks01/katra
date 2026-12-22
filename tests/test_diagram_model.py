@@ -18,7 +18,6 @@ from google.genai import types
 
 from katra import diagram_model, graph
 from katra.budgets import tokens_of
-from katra.compact import COMPACT_FORMAT, FULL_FORMAT, parse_extraction
 from katra.diagram_model import (
     DIAGRAM_BATCH_PARTS,
     MAX_DIAGRAM_BATCHES,
@@ -39,6 +38,7 @@ from katra.diagram_model import (
 )
 from katra.diagrams import DiagramRefusal, DiagramStructure, read_diagram
 from katra.execution import GraphFailed
+from katra.extraction_gate import parse_extraction
 from katra.frameworks.asvs.rules import asvs_precondition
 from katra.jobs import JobRecord, PipelineCompleted
 from katra.prompt_bounds import (
@@ -126,7 +126,6 @@ def _gated_job(texts: dict[str, str], **overrides: dict[str, object]):
     model = build_model(structures, texts, _rows(structures, **overrides))
     gated, issues = parse_extraction(
         emitted_model(json.loads(model.model_dump_json())),
-        "full",
         sources=texts,
         diagrams=structures,
         archived=False,
@@ -659,24 +658,18 @@ def test_the_admission_counts_the_rows_of_the_largest_batch():
     assert admitted == sum(len(text.encode()) for text in rows)
 
 
-def test_extract_answers_in_batches_only_on_the_full_transport():
-    """On ``compact-v4`` the node has no batch row, so its digest holds no
-    batch size and the admission counts its one instruction once."""
-    full, _ = build({})
-    compact, _ = build({}, extraction_format=COMPACT_FORMAT)
-    on_full = full.prompt_bounds.nodes[graph.EXTRACT_NODE]
-    on_compact = compact.prompt_bounds.nodes[graph.EXTRACT_NODE]
+def test_the_admission_counts_the_batch_instruction_of_each_extract_call():
+    """``extract`` and ``assert`` have a batch row, and the instruction bytes
+    of ``extract`` count its batch instruction once for each of its calls."""
+    pipeline, _ = build({})
+    extract = pipeline.prompt_bounds.nodes[graph.EXTRACT_NODE]
 
-    assert graph.ASSERT_NODE in graph.batched_nodes(FULL_FORMAT)
-    assert graph.ASSERT_NODE not in graph.batched_nodes(COMPACT_FORMAT)
-    assert graph.EXTRACT_NODE in graph.batched_nodes(FULL_FORMAT)
-    assert graph.EXTRACT_NODE not in graph.batched_nodes(COMPACT_FORMAT)
-    assert on_full.calls == extract_calls(FULL_FORMAT)
-    assert on_full.all_bytes() == max(
-        on_full.instruction_bytes, on_full.batch_instruction_bytes * on_full.calls
+    assert graph.ASSERT_NODE in graph.batched_nodes()
+    assert graph.EXTRACT_NODE in graph.batched_nodes()
+    assert extract.calls == extract_calls()
+    assert extract.all_bytes() == max(
+        extract.instruction_bytes, extract.batch_instruction_bytes * extract.calls
     )
-    assert (on_compact.calls, on_compact.batch_instruction_bytes) == (1, 0)
-    assert on_compact.all_bytes() == on_compact.instruction_bytes
 
 
 @pytest.mark.parametrize(

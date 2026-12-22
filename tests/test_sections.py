@@ -10,7 +10,6 @@ from unittest.mock import Mock
 import pytest
 from fastapi.testclient import TestClient
 
-from katra.compact import COMPACT_FORMAT, FULL_FORMAT
 from katra.diagrams import read_diagram
 from katra.engine import EngineInputError
 from katra.execution import measured_input, seed_state
@@ -51,7 +50,7 @@ def _description(paragraphs: int) -> Source:
     )
 
 
-def _bounds(calls: int = extract_calls(FULL_FORMAT)) -> PromptBounds:
+def _bounds(calls: int = extract_calls()) -> PromptBounds:
     """The bounds of a graph whose ``extract`` makes several calls."""
     return PromptBounds(
         nodes={
@@ -242,14 +241,14 @@ def test_a_job_counts_the_calls_of_its_own_plan():
         == 1 + 2 + 1 + 2
     )
     assert one_call.extract_calls == 1
-    assert extract_calls(FULL_FORMAT) == 22 + MAX_EXTRACT_SECTIONS + 1 + 6
+    assert extract_calls() == 22 + MAX_EXTRACT_SECTIONS + 1 + 6
 
 
 def test_the_reservation_counts_the_calls_of_the_job_not_the_widest():
     widest = _bounds()
     job = widest.with_calls(EXTRACT_NODE, 4)
 
-    assert widest.calls_of(EXTRACT_NODE) == extract_calls(FULL_FORMAT)
+    assert widest.calls_of(EXTRACT_NODE) == extract_calls()
     assert job.calls_of(EXTRACT_NODE) == 4
     assert job.instruction_bytes() == 4_000 * 4
 
@@ -286,25 +285,15 @@ def test_the_section_limit_admits_its_limit_and_refuses_one_more():
         asyncio.run(measured_input(over, _bounds(), limits=LIMITS, owner_id="o"))
 
 
-def test_a_deployment_of_one_extract_call_has_no_section_limit():
-    """On ``compact-v4`` the node holds no batch instruction, so a job keeps
-    one call, whatever its size."""
-    compact = PromptBounds(
-        nodes={
-            EXTRACT_NODE: NodePrompt(
-                binding="base",
-                instruction_bytes=5_000,
-                batch_instruction_bytes=0,
-                input_limit=None,
-                calls=1,
-            )
-        }
-    )
+def test_a_graph_that_extracts_nothing_has_no_section_limit():
+    """The graph of a resumed job holds no ``extract`` node, so its text meets
+    no section limit."""
+    resumed = PromptBounds(nodes={})
     over = _sections(MAX_EXTRACT_SECTIONS + 1)
 
     assert (
         asyncio.run(
-            measured_input(over, compact, limits=LIMITS, owner_id="o")
+            measured_input(over, resumed, limits=LIMITS, owner_id="o")
         ).extract_calls
         == 1
     )
@@ -597,13 +586,12 @@ def test_assert_makes_one_call_for_each_section_and_one_for_the_diagrams():
     assert reserved_assert_calls({**mixed, "drawn": [], "texts": [text]}) == 1
     assert reserved_assert_calls(mixed) == 5
     assert assert_section_calls(mixed)[0]["kind"] == "diagram"
-    assert assert_calls(FULL_FORMAT) == MAX_EXTRACT_SECTIONS + 1
-    assert assert_calls(COMPACT_FORMAT) == 1
+    assert assert_calls() == MAX_EXTRACT_SECTIONS + 1
 
 
 def test_the_widest_job_makes_150_calls_of_extract_and_assert():
     """The widest bound of the two nodes, which sets the retry capacity."""
-    assert extract_calls(FULL_FORMAT) + assert_calls(FULL_FORMAT) == 150
+    assert extract_calls() + assert_calls() == 150
 
 
 def test_one_builder_gives_the_voice_of_each_section():

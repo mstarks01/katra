@@ -217,11 +217,11 @@ class TestAssumptionsRecordAnInference:
             assert extra == {"assets"}
 
     def test_every_field_naming_an_attribute_states_the_closed_set(self):
-        """Four fields name an attribute, and each one states the enum.
+        """Three fields name an attribute, and each one states the enum.
 
                 A model asked for a bounded string writes prose into it: a
                 100-character sentence in ``Assumption.attribute`` passes
-                ``max_length=100``, and the gate refuses it a layer later. The four
+                ``max_length=100``, and the gate refuses it a layer later. The three
                 are tested against the two registry functions rather than against a
                 list here, so a field added to an element type reaches every schema.
 
@@ -231,7 +231,6 @@ class TestAssumptionsRecordAnInference:
         An assumption also carries ``element_type``, which no ``Ground`` carries.
         """
         from katra.claims import Ground, UnknownRef
-        from katra.compact import CompactSystemModel
         from katra.system_model import (
             ELEMENT_TYPE_ATTRIBUTE,
             SystemModel,
@@ -245,7 +244,6 @@ class TestAssumptionsRecordAnInference:
 
         assumable = [*assumable_attribute_names(), ELEMENT_TYPE_ATTRIBUTE]
         assert enum_of(SystemModel, "Assumption") == assumable
-        assert enum_of(CompactSystemModel, "CompactAssumption") == assumable
 
         grounded = ["", *all_attribute_names()]
         for shape in (Ground, UnknownRef):
@@ -255,16 +253,14 @@ class TestAssumptionsRecordAnInference:
 
     def test_every_assets_field_states_the_tag_set(self):
         """Each element shape the provider sees lists ``CORE_ASSET_TAGS``."""
-        from katra.compact import CompactSystemModel
-        from katra.system_model import CORE_ASSET_TAGS, SystemModel
+        from katra.system_model import CORE_ASSET_TAGS, ELEMENT_GROUPS, SystemModel
 
-        for model in (SystemModel, CompactSystemModel):
-            shapes = model.model_json_schema()["$defs"].values()
-            tagged = [s for s in shapes if "assets" in s.get("properties", {})]
-            assert tagged, f"{model.__name__} has no assets field"
-            for shape in tagged:
-                items = shape["properties"]["assets"]["items"]
-                assert items["enum"] == sorted(CORE_ASSET_TAGS), shape["title"]
+        shapes = SystemModel.model_json_schema()["$defs"].values()
+        tagged = [s for s in shapes if "assets" in s.get("properties", {})]
+        assert len(tagged) == len(ELEMENT_GROUPS)
+        for shape in tagged:
+            items = shape["properties"]["assets"]["items"]
+            assert items["enum"] == sorted(CORE_ASSET_TAGS), shape["title"]
 
     def test_the_assumable_union_covers_every_element_type(self):
         """The table against its registry: no type carries a name outside it."""

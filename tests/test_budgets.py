@@ -12,7 +12,6 @@ from katra.budgets import (
     tokens_of,
     widest_llm_calls,
 )
-from katra.compact import COMPACT_FORMAT, FULL_FORMAT
 from katra.critic_round import MAX_CRITIC_BATCHES
 from katra.frameworks import PACKAGES, lane_calls
 from katra.jobs import Admission
@@ -42,10 +41,10 @@ def report_measuring(total: int) -> Report:
     return sample_report().model_copy(update={"nodes": [metered_node(total)]})
 
 
-#: The most ``extract`` calls on the ``full`` transport (ADRs 0173, 0174).
-FULL_CALLS = extract_calls(FULL_FORMAT)
-#: The most ``assert`` calls on the ``full`` transport (ADR 0174).
-ASSERT_CALLS = assert_calls(FULL_FORMAT)
+#: The most ``extract`` calls of one job (ADRs 0173, 0174).
+FULL_CALLS = extract_calls()
+#: The most ``assert`` calls of one job (ADR 0174).
+ASSERT_CALLS = assert_calls()
 
 
 class TestTheEstimate:
@@ -74,32 +73,11 @@ class TestTheEstimate:
         _, models = scripted_pipeline(
             {}, frameworks=tuple(PACKAGES), assertions=True, capability_reader=True
         )
-        batched = batched_nodes(FULL_FORMAT)
+        batched = batched_nodes()
         assert set(batched) <= set(models)
         assert widest_llm_calls(FULL_CALLS, ASSERT_CALLS) == (
             len(models) - len(batched) + sum(node.calls for node in batched.values())
         )
-
-    def test_a_compact_deployment_reserves_one_extract_call(self):
-        """The count follows the transport: ``extract`` answers in batches
-        only on ``full``, so ``compact-v4`` counts one call for it."""
-        from tests.factories import scripted_pipeline
-
-        selection = [FrameworkSelection(name="stride", options={})]
-        compact, _ = scripted_pipeline({}, extraction_format=COMPACT_FORMAT)
-        full, _ = scripted_pipeline({})
-        on_compact = compact.prompt_bounds.calls_of("extract")
-        on_full = full.prompt_bounds.calls_of("extract")
-
-        assert (on_compact, on_full) == (1, FULL_CALLS)
-        assert extract_calls(COMPACT_FORMAT) == on_compact
-        assert extract_calls(FULL_FORMAT) == on_full
-        assert widest_llm_calls(on_full, 1) - widest_llm_calls(on_compact, 1) == (
-            FULL_CALLS - 1
-        )
-        assert estimate(1_000, selection, 0, on_full, 1) - estimate(
-            1_000, selection, 0, on_compact, 1
-        ) == tokens_of(1_000 * (FULL_CALLS - 1))
 
     def test_naming_two_frameworks_costs_both(self):
         one = [FrameworkSelection(name="stride", options={})]

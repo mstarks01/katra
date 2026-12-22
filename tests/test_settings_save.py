@@ -36,6 +36,7 @@ from katra.model_gate import ModelGateError, SamplingRefused, tool_models
 from katra.model_tiers import REVIEW_INDEPENDENCE_VAR, node_env_vars_for
 from katra.offline import OFFLINE_ENV
 from katra.secret_key import SecretKey, decrypt, encrypt, key_id_of
+from katra.settings_variables import RETIRED_EXPERIMENTS
 from katra.sql_store import audit_records as audit_records_table
 from katra.sql_store import sessions as sessions_table
 from katra.vendors import VENDOR_NAMES
@@ -382,6 +383,26 @@ class TestASaveThatPasses:
 
         assert saved.status_code == 200, saved.text
         assert "KATRA_RENAMED" not in app.stored().values
+        assert app.client.get("/").status_code == 200
+
+    @pytest.mark.parametrize("retired", sorted(RETIRED_EXPERIMENTS))
+    def test_the_row_of_a_retired_experiment_shows_and_a_save_removes_it(
+        self, tmp_path, retired
+    ):
+        """The app is ready with the row, the Settings page lists it, another
+        save keeps working beside it, and "Remove the setting" deletes it."""
+        app = App(tmp_path, rows=hand_written(**{retired: "true"}))
+        ready = app.client.get("/").status_code
+        listed = page_data(app.client.get("/settings"))
+
+        beside = save(app.client, {"resilience.max_sources": "7"})
+        removed = save(app.client, remove=[retired])
+
+        assert ready == 200
+        assert (listed["unknown"], listed["error"]) == ([{"key": retired}], None)
+        assert beside.status_code == 200, beside.text
+        assert removed.status_code == 200, removed.text
+        assert retired not in app.stored().values
         assert app.client.get("/").status_code == 200
 
 

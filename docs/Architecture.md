@@ -65,18 +65,13 @@ valid model goes on to the next node.
 
 - **extract** turns the untrusted text into a canonical system model (five DFD
   element types: external entity, process, data store, data flow, trust
-  boundary). It writes that model in one of two **transports**, selected by the
-  deployment — see [The extraction transport](#the-extraction-transport). On
-  the `full` transport, code models each diagram that Mermaid's parser read
-  (ADR 0173). The text Sources are each Source except the answers Source and
+  boundary). Code models each diagram that Mermaid's parser read (ADR 0173). The text Sources are each Source except the answers Source and
   the diagrams that code models. Code cuts the text Sources into **Sections**
   where they hold more than 2,048 bytes together, or where a diagram that
   code models sits beside them: one call reads each section, code merges the
   models by element ID, and one join call makes the decisions that code
   cannot make (ADR 0174).
-- **validate** is a mechanical gate. On the compact transport it expands the
-  wire form into the same canonical model first, and an emission that is not a
-  compact model at all is rejected rather than repaired. Failures route to **repair** (one bounded
+- **validate** is a mechanical gate. Failures route to **repair** (one bounded
   pass over the original text) and revalidate; a model that still fails, or is
   over the [150-element cap](Configuration.md), ends as a **rejection**.
   Revalidate puts every element the issues did not name back as it was before
@@ -162,64 +157,6 @@ Untrusted input is placed in fenced prompt sections that tell the model to treat
 it as data. This is an instruction-level defense, not a proof that prompt
 injection is impossible. Every model output is validated before code relies on
 it.
-
-### The extraction transport
-
-`extract` produces the largest artifact any node here writes, and a measurable
-share of it is text the code throws away: an element ID is derived from the
-element's type and name, so every ID a model writes is overwritten, and every
-reference repeats it. The **compact transport** replaces each identifier with a
-short response-local `ref`, and a deterministic adapter expands the result into
-the same `SystemModel` before the validity gate runs.
-
-| Transport | What `extract` writes | Selected by |
-| --- | --- | --- |
-| full | a `SystemModel` | the default |
-| compact-v4 | a compact wire form, expanded in code | `KATRA_COMPACT_EXTRACTION` |
-
-Nothing downstream of the gate can tell the two apart, which is the point and
-also the reason the report records which one ran, in
-[`execution.extraction_format`](Report-Schema.md#provenance). The adapter resolves
-references and copies fields; it decides no fact. `repair` writes a full
-`SystemModel` on either transport, so the one repair pass is never used for a
-format conversion.
-
-Whether the compact transport is worth running is a measurement, not a claim,
-and the measurement has been made four times. Five corpus sweeps per route put
-the saving at **3.7% of emitted tokens** for `compact-v4` — 27,462 against
-26,435 over the thirteen cases, 1.44 standard deviations of the full route's own
-spread — against 3.3%, 4.8% and 4.5% for the three versions before it. `uv run
-python -m evals.bench.deterministic transport` prints 5.6% of *characters*,
-which is an upper bound.
-
-`compact-v4` names a flow's ref after its label, because a ref derived from the
-flow's endpoints collides for two flows between one pair. A label slug runs 17.4
-characters over the blessed corpus against 33.2 for an endpoint pair, worth a
-further 1.04% of the full emission.
-
-The input side is close to free: the first live run measured 6,116 prompt tokens
-against the full route's 6,098 on the same case, because the compact schema is
-smaller by about what the delta prompt adds.
-
-`compact-v4` clears ten of the gate's eleven criteria, including
-`duplicate-ref` at 0 of 65 and first-pass validity tied with the full route at
-0.938. The one it fails is the per-case veto: case 10 falls more than two pooled
-standard deviations below the full route on recall, endpoint recall,
-interaction recall and precision. That veto was sized on the same run's full
-arm, so this reading is not a predeclared test. The route stays off. The
-saving is 3.7% of one node's output tokens, against a second code path and a
-latency this deployment cannot measure.
-
-The route has failed its gate four times —
-[ADR 0035](adr/0035-the-compact-transport-promotes-on-a-predeclared-gate.md)
-records each application and what it cost. Latency is not in that gate and
-remains unmeasured: this deployment's pinned upstream has a per-call spread
-larger than the whole effect. The transport is off, and turning it off again is
-one variable and a restart.
-
-| Variable | Effect |
-| --- | --- |
-| `KATRA_COMPACT_EXTRACTION` | Ask `extract` for the compact wire form. Off by default. |
 
 ## The assertion pass
 

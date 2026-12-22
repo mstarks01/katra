@@ -6,7 +6,6 @@ from typing import get_args, get_origin
 import pytest
 from pydantic import ValidationError
 
-from katra.compact import CompactDataStore
 from katra.system_model import (
     CITATIONS_FIELD,
     ELEMENT_GROUPS,
@@ -684,13 +683,9 @@ class TestTheClassificationTierIsASchemaFact:
 
     TIERS = ("public", "internal", "confidential", "unknown")
 
-    def test_both_store_schemas_state_the_tier_set(self):
-        emitted = EmittedSystemModel.model_json_schema()["$defs"]["DataStore"]
-        compact = CompactDataStore.model_json_schema()
-        for schema in (emitted, compact):
-            assert schema["properties"]["data_classification"]["enum"] == list(
-                self.TIERS
-            )
+    def test_the_store_schema_states_the_tier_set(self):
+        store = EmittedSystemModel.model_json_schema()["$defs"]["DataStore"]
+        assert store["properties"]["data_classification"]["enum"] == list(self.TIERS)
 
     def test_a_projected_value_still_loads(self):
         """Code writes ``unknown; <why>: <tier>`` into the field of a report."""

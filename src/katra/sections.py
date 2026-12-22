@@ -60,12 +60,10 @@ from itertools import pairwise
 from typing import Any, Literal, NamedTuple, TypedDict, get_args
 
 from katra import grounding
-from katra.compact import ExtractionFormat
 from katra.diagram_model import (
     MAX_DIAGRAM_BATCHES,
     batches,
     drawn_parts,
-    extracts_in_batches,
 )
 from katra.diagrams import DiagramReading, DiagramStructure
 from katra.grounding import (
@@ -325,11 +323,9 @@ def reserved_assert_calls(plan: PlanState | None) -> int:
     return len(assert_section_calls(plan)) or 1
 
 
-def assert_calls(extraction_format: ExtractionFormat | None) -> int:
-    """The most calls of ``assert`` in the widest job on the transport
-    ``extraction_format``: 60 sections and the diagrams (61), or one call."""
-    if not extracts_in_batches(extraction_format):
-        return 1
+def assert_calls() -> int:
+    """The most calls of ``assert`` in the widest job: 60 sections and the
+    diagrams (61)."""
     section = TextCall(label="", kind="description", start=0, end=0, input="")
     widest = PlanState(
         drawn=["diagram"],
@@ -340,15 +336,12 @@ def assert_calls(extraction_format: ExtractionFormat | None) -> int:
     return reserved_assert_calls(widest)
 
 
-def extract_calls(extraction_format: ExtractionFormat | None) -> int:
-    """The most calls of ``extract`` in the widest job on the transport
-    ``extraction_format``: each diagram batch, each section, the join and the
-    re-asks (22 + 60 + 1 + 6 = 89), or one call. Only the process-wide retry
-    capacity and the instruction bytes of a graph read this bound; the
-    admission of a job counts the calls of its own plan
+def extract_calls() -> int:
+    """The most calls of ``extract`` in the widest job: each diagram batch,
+    each section, the join and the re-asks (22 + 60 + 1 + 6 = 89). Only the
+    process-wide retry capacity and the instruction bytes of a graph read this
+    bound; the admission of a job counts the calls of its own plan
     (:func:`~katra.prompt_bounds.check_sections`)."""
-    if not extracts_in_batches(extraction_format):
-        return 1
     return reserved_calls(MAX_DIAGRAM_BATCHES, MAX_EXTRACT_SECTIONS)
 
 
@@ -395,8 +388,8 @@ class ExtractPlan:
 def extract_plan(
     sources: Sequence[Source], readings: Mapping[str, DiagramReading]
 ) -> ExtractPlan | None:
-    """The plan of the calls of ``extract`` on the ``full`` transport, or
-    ``None`` for a job whose sources go to one call.
+    """The plan of the calls of ``extract``, or ``None`` for a job whose
+    sources go to one call.
 
     **The one reader of "does a job take one call".**
     :func:`~katra.execution.seed_state` writes the plan for the model

@@ -102,6 +102,13 @@ def secret_vars() -> frozenset[str]:
     )
 
 
+#: Each retired experiment flag whose row a store can hold. The build ignores
+#: the row, as it ignores the variable in the process environment
+#: (``docs/Configuration.md``, "Optional passes"), and the Settings page lists
+#: the row with a button that removes it.
+RETIRED_EXPERIMENTS: frozenset[str] = frozenset({"KATRA_COMPACT_EXTRACTION"})
+
+
 class SettingsRowError(ConfigError):
     """A settings row or a process value that the service cannot run on. A
     message names the variable and never the value."""
@@ -143,7 +150,8 @@ def settings_env(
 
     - a value that :func:`value_refusal` refuses, of a process variable of
       :func:`deployment_variables` or of a row;
-    - a row whose variable is not one of those variables.
+    - a row whose variable is not one of those variables and is not one of
+      :data:`RETIRED_EXPERIMENTS`.
     """
     known = set(deployment_variables())
     process = overrides(process_env)
@@ -153,6 +161,8 @@ def settings_env(
     for var, value in rows.items():
         if model_tiers.is_retired_review_variable(var):
             raise SettingsRowError(model_tiers.retired_review_message([var]))
+        if var in RETIRED_EXPERIMENTS:
+            continue
         if var not in known:
             raise SettingsRowError(
                 f"the stored setting {var} is not a setting that this version"

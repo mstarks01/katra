@@ -73,7 +73,6 @@ from katra.certification import (
     load_manifest,
 )
 from katra.claims import FrameworkName
-from katra.compact import COMPACT_FORMAT, FULL_FORMAT, ExtractionFormat
 from katra.config_files import SettingsEnv, env_flag, retired_settings
 from katra.errors import ConfigError
 from katra.framework_config import load_frameworks
@@ -81,7 +80,6 @@ from katra.frameworks import reads_capabilities, validate_packages
 from katra.graph import (
     CATALOGUING_ENTRIES,
     ENTRY_EXTRACT,
-    EXTRACTING_ENTRIES,
     READING_ENTRIES,
     Entry,
     ModelResolver,
@@ -130,12 +128,6 @@ REQUIRE_CERTIFIED_VAR = "KATRA_REQUIRE_CERTIFIED"
 #: requires a certified configuration. :meth:`Deployment.from_env` and the
 #: Settings page read it.
 REQUIRE_CERTIFIED_DEFAULT = False
-#: Select the compact extraction transport (:mod:`katra.compact`).
-#: Off by default, so an install that sets nothing runs the full-model route it
-#: always ran. One variable and one restart is the whole rollback, which is what
-#: #938 asks of it: nothing persisted changes shape, because every artifact
-#: downstream of the adapter is the same ``SystemModel`` either way.
-COMPACT_EXTRACTION_VAR = "KATRA_COMPACT_EXTRACTION"
 #: Run the assertion pass on every job: the ``assert`` node between the
 #: validity gate and ``prepare``, whose settled rows the evidence catalog
 #: offers and the report embeds (ADR 0036). On by default (ADR 0075); a
@@ -155,7 +147,6 @@ CAPABILITY_READER_VAR = "KATRA_CAPABILITY_READER"
 PASS_FLAGS: dict[str, bool] = {
     ASSERTIONS_VAR: True,
     CAPABILITY_READER_VAR: True,
-    COMPACT_EXTRACTION_VAR: False,
 }
 
 
@@ -167,14 +158,12 @@ def _always(selection: Sequence[FrameworkName]) -> bool:
 #: **Execution Identity** of a production run of a selection. A pass that
 #: puts an LLM node into the graph, or changes what a node is told, moves the
 #: instruction digest. The assertion pass adds the ``assert`` node to each
-#: graph, and the compact transport changes the ``extract`` prompt. The
-#: capability reader adds its node only for a selection that reads
+#: graph. The capability reader adds its node only for a selection that reads
 #: capabilities. ``tests/test_deployment.py`` holds each entry to the built
 #: graphs of each package.
 PASS_MOVES_IDENTITY: dict[str, Callable[[Sequence[FrameworkName]], bool]] = {
     ASSERTIONS_VAR: _always,
     CAPABILITY_READER_VAR: reads_capabilities,
-    COMPACT_EXTRACTION_VAR: _always,
 }
 
 
@@ -321,14 +310,9 @@ class Deployment:
     carried_frameworks: tuple[FrameworkName, ...]
     paths: ConfigPaths
     require_certified: bool = False
-    #: Which transport this install asks ``extract`` to write in. A property of
-    #: the deployment rather than of a job: the two routes are compared with
-    #: everything else held fixed, so letting a submission pick one would make
-    #: two reports incomparable for a reason neither of them records.
-    extraction_format: ExtractionFormat = FULL_FORMAT
     #: Whether every job runs the assertion pass. A property of the deployment
-    #: for the reason the transport is: a report with the pass and one without
-    #: are compared with everything else held fixed.
+    #: rather than of a job: a report with the pass and one without are
+    #: compared with everything else held fixed.
     assertions: bool = True
     #: Whether a job whose selection reads capabilities runs the capability
     #: reader. A property of the deployment for the reason the assertion pass
@@ -407,9 +391,6 @@ class Deployment:
             paths=paths,
             require_certified=env_flag(
                 env, REQUIRE_CERTIFIED_VAR, default=REQUIRE_CERTIFIED_DEFAULT
-            ),
-            extraction_format=(
-                COMPACT_FORMAT if _pass(env, COMPACT_EXTRACTION_VAR) else FULL_FORMAT
             ),
             assertions=_pass(env, ASSERTIONS_VAR),
             capability_reader=_pass(env, CAPABILITY_READER_VAR),
@@ -508,7 +489,6 @@ class Deployment:
         entry, which is the graph each job would otherwise compose again.
         """
         selection = self.selection(frameworks)
-        extracts = entry in EXTRACTING_ENTRIES
         passes = self._passes(selection, entry)
         if resolve_model is None:
             adapters = build_tier_adapters(
@@ -524,11 +504,6 @@ class Deployment:
             binding=NodeBinding.from_configs(self.tiers, self.sampling, resolve_model),
             frameworks=selection,
             entry=entry,
-            # The analysis and assertion eval entries build no ``extract`` node,
-            # and the builder refuses a transport for a graph that does not
-            # extract — so this install's choice reaches the graphs that have one
-            # and the others are built for the route they actually run.
-            extraction_format=self.extraction_format if extracts else FULL_FORMAT,
             assertions=passes.assertions,
             capability_reader=passes.capability_reader,
         )

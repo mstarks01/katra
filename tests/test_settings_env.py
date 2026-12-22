@@ -37,7 +37,13 @@ from katra.secret_key import (
     encrypt,
     stored_secrets,
 )
-from katra.settings_variables import SettingsRowError, overridden, settings_env
+from katra.settings_variables import (
+    RETIRED_EXPERIMENTS,
+    SettingsRowError,
+    deployment_variables,
+    overridden,
+    settings_env,
+)
 from katra.sources import Source
 from tests.factories import (
     TEST_CREDENTIAL_ENV,
@@ -177,6 +183,14 @@ class TestTheMerge:
             match="KATRA_RENAMED is not a setting that this version reads",
         ):
             settings_env({}, {"KATRA_TIMEOUT_MS": "1000", "KATRA_RENAMED": "1"}, {})
+
+    def test_the_row_of_a_retired_experiment_stops_no_build(self):
+        """A value left set is ignored, as in the process environment. No
+        loader reads a retired variable."""
+        rows = hand_written(**dict.fromkeys(RETIRED_EXPERIMENTS, "true"))
+
+        assert RETIRED_EXPERIMENTS.isdisjoint(deployment_variables())
+        assert Deployment.from_env(settings_env({}, rows, {})).carried_frameworks
 
     def test_a_row_cannot_move_the_settings_directory(self):
         with pytest.raises(SettingsRowError, match=f"{SETTINGS_DIR_VAR} is not"):
