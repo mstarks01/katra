@@ -44,7 +44,6 @@ from evals.harness.alignment import (
     Alignment,
     Pair,
     align,
-    id_type,
     protocol_state,
     singular,
 )
@@ -150,6 +149,7 @@ from katra.system_model import (
     SystemModel,
     TrustBoundary,
     flow_id_version,
+    id_prefix,
     is_zone,
     parse_flow_id,
 )
@@ -613,7 +613,7 @@ class ExtractionScore:
         return frozenset(
             element_id
             for element_id in (*self.matched, *self.missing)
-            if id_type(element_id) == prefix
+            if id_prefix(element_id) == prefix
         )
 
     @property
@@ -659,7 +659,7 @@ class ExtractionScore:
         produced = frozenset(
             element_id
             for element_id in (*self.matched, *self.extra)
-            if id_type(element_id) == DataFlow.id_prefix
+            if id_prefix(element_id) == DataFlow.id_prefix
         )
         found = produced & frozenset(self.alignment.reference_of)
         return ratio(len(found), len(produced))
@@ -747,12 +747,12 @@ class ExtractionScore:
         ``unreviewed``.
         """
         unaligned = frozenset(self.alignment.unaligned_reference)
-        displaced = {id_type(element_id) for element_id in unaligned}
+        displaced = {id_prefix(element_id) for element_id in unaligned}
         found = self.alignment.reference_of
         return tuple(
             element_id
             for element_id in self.extra
-            if element_id not in found and id_type(element_id) in displaced
+            if element_id not in found and id_prefix(element_id) in displaced
         )
 
     @property
@@ -787,7 +787,7 @@ class ExtractionScore:
         return tuple(
             element_id
             for element_id in self.extra
-            if id_type(element_id) in NAMED_TYPES
+            if id_prefix(element_id) in NAMED_TYPES
         )
 
     @property
@@ -880,12 +880,12 @@ class ExtractionScore:
         blessed = Counter(
             _endpoint_key(element_id)
             for element_id in (*self.matched, *self.missing)
-            if id_type(element_id) == DataFlow.id_prefix
+            if id_prefix(element_id) == DataFlow.id_prefix
         )
         extracted = Counter(
             _endpoint_key(element_id)
             for element_id in (*self.matched, *self.extra)
-            if id_type(element_id) == DataFlow.id_prefix
+            if id_prefix(element_id) == DataFlow.id_prefix
         )
         kept = sum(min(count, extracted[pair]) for pair, count in blessed.items())
         return ratio(kept, sum(blessed.values()))
@@ -2057,7 +2057,7 @@ def _name_tokens_absent(
     out = []
     for element_id in extra:
         element = by_id.get(element_id)
-        if element is None or id_type(element_id) not in NAMED_TYPES:
+        if element is None or id_prefix(element_id) not in NAMED_TYPES:
             continue
         tokens = [
             w for w in re.split(r"[^a-z0-9]+", element.name.lower()) if len(w) > 2

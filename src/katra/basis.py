@@ -154,6 +154,7 @@ from katra.analysis import (
 from katra.model_size import ATTRIBUTE_VALUE_MAX_CHARS
 from katra.sources import MAX_LABEL_CHARS
 from katra.system_model import (
+    ATTRIBUTE_NAME_MAX_CHARS,
     CONTROL_VALUE_MAX_CHARS,
     ELEMENT_ID_MAX_CHARS,
     Element,
@@ -262,7 +263,7 @@ class UnbasedControl(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     element_id: str = Field(min_length=1, max_length=ELEMENT_ID_MAX_CHARS)
-    attribute: str = Field(min_length=1, max_length=100)
+    attribute: str = Field(min_length=1, max_length=ATTRIBUTE_NAME_MAX_CHARS)
     value: str = Field(min_length=1, max_length=CONTROL_VALUE_MAX_CHARS)
     source_label: str = Field(min_length=1, max_length=MAX_LABEL_CHARS)
     tokens: tuple[str, ...]

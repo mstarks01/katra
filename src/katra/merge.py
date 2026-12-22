@@ -85,6 +85,7 @@ from katra.system_model import (
     derive_element_id,
     element_prefix,
     follow_by_slug,
+    id_slug,
     quoted_citations,
     slug_or_none,
     stub_targets,
@@ -669,7 +670,7 @@ def assemble(
     targets = stub_targets(sorted(cited))
     rewrites: dict[str, str] = {}
     for stub_id in list(stubs):
-        candidates = targets.get(stub_id.partition(":")[2], [])
+        candidates = targets.get(id_slug(stub_id), [])
         followed = follow_by_slug(stub_id, cited, candidates, ENDPOINT_PREFIXES)
         if followed in cited:
             if followed != stub_id:

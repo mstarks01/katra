@@ -66,6 +66,7 @@ from katra.question_kinds import ALL_FACET_IDS, MAX_FACETS, QUESTION_KINDS
 from katra.question_lines import QuestionLine
 from katra.sources import MAX_LABEL_CHARS
 from katra.system_model import (
+    ATTRIBUTE_NAME_MAX_CHARS,
     ELEMENT_ID_MAX_CHARS,
     SystemModel,
     all_attribute_names,
@@ -388,7 +389,7 @@ class UnknownRef(BaseModel):
     # element stays with the review seam, which reads the same classes.
     attribute: AttributeName = Field(
         default="",
-        max_length=100,
+        max_length=ATTRIBUTE_NAME_MAX_CHARS,
         json_schema_extra={"enum": ["", *all_attribute_names()]},
     )
     subject: str = Field(default="", max_length=SUBJECT_MAX_CHARS)
@@ -783,7 +784,7 @@ class Ground(BaseModel):
     # enum, so a critic cannot spell ``description`` on either.
     attribute: AttributeName = Field(
         default="",
-        max_length=100,
+        max_length=ATTRIBUTE_NAME_MAX_CHARS,
         json_schema_extra={"enum": ["", *all_attribute_names()]},
     )  # both attribute branches
     flow_id: str = Field(default="", max_length=ELEMENT_ID_MAX_CHARS)  # derived-fact
@@ -1663,6 +1664,9 @@ SCALARS_MAX = 20
 SCALAR_NAME_MAX_CHARS = 100
 SCALAR_TEXT_MAX_CHARS = TITLE_MAX_CHARS
 
+#: The most characters of the fault that an :class:`InvalidProposal` keeps.
+PROPOSAL_ERROR_MAX_CHARS = 500
+
 
 class InvalidProposal(BaseModel):
     """One proposal a lane emitted that failed its own schema, kept by the batch.
@@ -1682,7 +1686,7 @@ class InvalidProposal(BaseModel):
     scalars: dict[str, str | int | float | bool] = Field(
         default_factory=dict, max_length=SCALARS_MAX
     )
-    error: str = Field(min_length=1, max_length=500)
+    error: str = Field(min_length=1, max_length=PROPOSAL_ERROR_MAX_CHARS)
 
     @classmethod
     def of(cls, index: int, item: Any, error: ValidationError) -> InvalidProposal:
@@ -1697,7 +1701,9 @@ class InvalidProposal(BaseModel):
         first = error.errors()[0]
         location = ".".join(str(loc) for loc in first["loc"])
         message = f"{location}: {first['msg']}" if location else first["msg"]
-        return cls(index=index, scalars=scalars, error=message[:500])
+        return cls(
+            index=index, scalars=scalars, error=message[:PROPOSAL_ERROR_MAX_CHARS]
+        )
 
 
 class ProposalBatch(BaseModel):
@@ -2225,19 +2231,7 @@ class DroppedClaim(BaseModel):
     ``title`` is the only trace of what the agent found. One list for every
     reason: ``cause`` names it as a :data:`DropCause`, and ``reason`` says it
     in the agent's own words up to :data:`DROPPED_REASON_MAX_CHARS`.
-    ``cause`` is ``None`` only on a report written before schema 4.8. The
-    reasons are:
-
-    * the proposal failed its own schema — a verb outside the closed set, a
-      severity value the enum does not hold, neither a reference nor a quote
-      (:func:`~katra.evidence.resolve_proposals`);
-    * every reference it cited is outside the catalog
-      (:func:`~katra.evidence.resolve_proposals`);
-    * every element it named is absent from the model, its ID duplicates an
-      earlier draft's, or its only grounds are quotes the source it names does
-      not contain (:func:`~katra.fan_in.join_drafts`).
-    * it names a target of another target batch of its lane and none of its
-      own (:func:`~katra.target_batches.joined_proposals`).
+    ``cause`` is ``None`` only on a report written before schema 4.8.
 
     Each of these drops one entry, and the job goes on. The case against a drop
     is that a finding deleted for a reason recorded in a list is a silent
@@ -2744,7 +2738,7 @@ class ScopeEntry(BaseModel):
 
     unit: str = Field(min_length=1, max_length=300)
     state: ScopeState
-    reason: str = Field(default="", max_length=1000)
+    reason: str = Field(default="", max_length=REASON_MAX_CHARS)
     #: The kind of evidence that would settle this unit, when the state says
     #: none available could. A field rather than a phrase inside ``reason``
     #: because a reader groups by it — "141 need source code" is the readable

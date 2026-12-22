@@ -13,10 +13,12 @@ import re
 import subprocess
 import sys
 from datetime import UTC, datetime
+from weakref import WeakSet
 
 import pytest
 from fastapi.testclient import TestClient
 
+import katra.log_lines
 from evals.harness.paths import REPO_ROOT
 from katra.brand import BRAND_NAME_VAR, DEFAULT_NAME
 from katra.log_lines import LOG_CONFIG, JsonLines
@@ -36,13 +38,15 @@ JOB_ID = "00000000-0000-4000-8000-000000000000"
 
 
 @pytest.fixture
-def log_lines():
+def log_lines(monkeypatch):
     """The service's own log configuration, and a reader of the lines it writes.
 
     The configured handler writes to a buffer of the test, not to the stderr
     stream of a pytest phase. The reader parses each line it reads, so a line
-    that is not JSON fails the test there.
+    that is not JSON fails the test there. No app of an earlier test counts as
+    an app that serves.
     """
+    monkeypatch.setattr(katra.log_lines, "_SERVED", WeakSet())
     named = [logging.getLogger(name) for name in LOG_CONFIG["loggers"]]
     root = logging.getLogger()
     levels = [(logger, logger.level) for logger in (root, *named)]
@@ -337,3 +341,20 @@ def test_an_adc_login_with_no_project_writes_no_warning(
 
     assert project is None
     assert [line for line in log_lines() if line["severity"] == "WARNING"] == []
+
+
+def test_the_server_lines_carry_the_name_of_the_one_app(log_lines, tmp_path):
+    """``uvicorn`` writes its start and stop lines outside the call of the
+    app. Once the one app of the process serves, they carry its name."""
+    app = App(tmp_path, rows=hand_written(**{BRAND_NAME_VAR: "Acme Security"}))
+    server = logging.getLogger("uvicorn.error")
+
+    server.info("Started server process")
+    with app.client:
+        server.info("Uvicorn running")
+    server.info("Finished server process")
+
+    lines = log_lines()
+    assert services(lines, "Started server process") == [DEFAULT_NAME]
+    assert services(lines, "Uvicorn running") == ["Acme Security"]
+    assert services(lines, "Finished server process") == ["Acme Security"]

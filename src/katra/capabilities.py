@@ -255,8 +255,13 @@ class Capability:
 
     #: What the capability is, in one sentence a reader of a report can check.
     meaning: str
-    #: The question a person answers yes, no or "I don't know".
+    #: The question a person answers yes, no or "I don't know", as a model
+    #: reads it: in the scope line of a lane and in the answers Source.
     question: str
+    #: The same question as a page shows it. It differs only where ``question``
+    #: calls an element a "part", which the **Element** entry of
+    #: ``GLOSSARY.md`` refuses on a page.
+    page_question: str
     #: The capability this one is a part of, or ``""``.
     parent: str
     #: Who reviewed the wording, or ``None`` where nobody has.
@@ -264,10 +269,19 @@ class Capability:
 
 
 def _row(
-    meaning: str, question: str, parent: str = "", *, reviewed_by: str | None
+    meaning: str,
+    question: str,
+    parent: str = "",
+    *,
+    page_question: str | None = None,
+    reviewed_by: str | None,
 ) -> Capability:
     return Capability(
-        meaning=meaning, question=question, parent=parent, reviewed_by=reviewed_by
+        meaning=meaning,
+        question=question,
+        page_question=page_question or question,
+        parent=parent,
+        reviewed_by=reviewed_by,
     )
 
 
@@ -355,6 +369,8 @@ CAPABILITIES: Mapping[CapabilityKey, Capability] = MappingProxyType(
             " safety, such as C or C++",
             "Is any part of the application written in C, C++ or another"
             " language without memory safety?",
+            page_question="Is any element of the application written in C, C++ or"
+            " another language without memory safety?",
             reviewed_by="mstarks01",
         ),
         "overflow-capable-arithmetic": _row(
@@ -754,6 +770,9 @@ CAPABILITIES: Mapping[CapabilityKey, Capability] = MappingProxyType(
             "Does any one part of the application accept sign-in from more than one"
             " identity provider, not counting providers that other parts accept?",
             parent="federated-identity",
+            page_question="Does any one element of the application accept sign-in"
+            " from more than one identity provider, not counting providers that"
+            " other elements accept?",
             reviewed_by="mstarks01",
         ),
         "idp-assurance-policy": _row(

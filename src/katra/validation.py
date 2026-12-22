@@ -121,6 +121,40 @@ IssueCode = Literal[
     "refused-text",
 ]
 
+#: Each message of this gate that names a trust boundary or a data flow with
+#: another word than the **Element** entry of ``GLOSSARY.md``. The repair
+#: prompt reads each message, so the text is held
+#: (``.github/scripts/held_wording.toml``), and a page shows the words of
+#: ``webapp.page_words.ISSUE_WORDS``. Each name fills its place as ``repr``
+#: gives it.
+NO_TRUST_ZONES = (
+    "the model declares no Trust Boundary; at least one trust zone is required"
+)
+COVERING_ZONE_NOT_HELD = (
+    "the covering zone {zone} is not a trust boundary of this model"
+)
+READING_ZONE_NOT_HELD = (
+    "the confirmed reading {label} places {element}"
+    " in the trust zone {zone}, and the model holds no trust"
+    " boundary of that name; add a trust boundary named {zone},"
+    " then put the element in it"
+)
+READING_ZONE_DIFFERS = (
+    "the confirmed reading {label} places {element}"
+    " in the trust zone {zone}; put it there, or set its"
+    " trust_zone to unknown where another source places it"
+    " elsewhere"
+)
+ENDPOINT_NOT_HELD = (
+    "flow {field} {endpoint} does not reference an"
+    " existing External Entity, Process, or Data Store"
+)
+EDGE_NOT_HELD = (
+    "the edge{line} of {label} has"
+    " no data flow from {start} to {end}{either}; model it as a"
+    " flow between those elements"
+)
+
 
 class ValidationIssue(BaseModel):
     """One structured validity-gate failure, addressed to the repair pass."""
@@ -290,8 +324,9 @@ def validate(
                 issues.append(
                     ValidationIssue(
                         code="invalid-reference",
-                        message=f"flow {field} {endpoint!r} does not reference an"
-                        " existing External Entity, Process, or Data Store",
+                        message=ENDPOINT_NOT_HELD.format(
+                            field=field, endpoint=repr(endpoint)
+                        ),
                         element_id=flow.id,
                         field=field,
                     )
@@ -301,8 +336,7 @@ def validate(
         issues.append(
             ValidationIssue(
                 code="no-trust-zones",
-                message="the model declares no Trust Boundary; at least one"
-                " trust zone is required",
+                message=NO_TRUST_ZONES,
             )
         )
 
@@ -331,8 +365,7 @@ def validate(
         issues.append(
             ValidationIssue(
                 code="invalid-reference",
-                message=f"the covering zone {model.covering_zone!r} is not a trust"
-                " boundary of this model",
+                message=COVERING_ZONE_NOT_HELD.format(zone=repr(model.covering_zone)),
                 field=COVERING_ZONE_FIELD,
             )
         )
@@ -521,27 +554,21 @@ def _reading_issues(
         if zone is None:
             continue
         if boundary is None:
-            message = (
-                f"the confirmed reading {source_label!r} places {drawn.name!r}"
-                f" in the trust zone {zone!r}, and the model holds no trust"
-                f" boundary of that name; add a trust boundary named {zone!r},"
-                " then put the element in it"
-            )
+            template = READING_ZONE_NOT_HELD
         elif element.trust_zone == boundary.id or (
             element.trust_zone == UNKNOWN and bool(others)
         ):
             continue
         else:
-            message = (
-                f"the confirmed reading {source_label!r} places {drawn.name!r}"
-                f" in the trust zone {zone!r}; put it there, or set its"
-                " trust_zone to unknown where another source places it"
-                " elsewhere"
-            )
+            template = READING_ZONE_DIFFERS
         issues.append(
             ValidationIssue(
                 code="reading-zone-differs",
-                message=message,
+                message=template.format(
+                    label=repr(source_label),
+                    element=repr(drawn.name),
+                    zone=repr(zone),
+                ),
                 element_id=element.id,
                 field="trust_zone",
             )
@@ -732,9 +759,13 @@ def _graph_issues(
         issues.append(
             ValidationIssue(
                 code="diagram-edge-missing",
-                message=f"the edge{where(line)} of {source_label!r} has"
-                f" no data flow from {start!r} to {end!r}{either}; model it as a"
-                " flow between those elements",
+                message=EDGE_NOT_HELD.format(
+                    line=where(line),
+                    label=repr(source_label),
+                    start=repr(start),
+                    end=repr(end),
+                    either=either,
+                ),
             )
         )
     return issues

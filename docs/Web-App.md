@@ -209,8 +209,8 @@ the Controls section show the element as the same tag.
 report better.** ticked. It asks the facts that the conditional findings need,
 in the same list as the questions before the analysis: a group for each kind
 of question, an index of the groups, typed answers, and one shared answer for
-the parts you tick where a question asks about several parts. The service
-keeps which parts that answer covers. Each question says what became of it
+the elements you tick where a question asks about several elements. The service
+keeps which elements that answer covers. Each question says what became of it
 before, names the findings that use it, and explains under its **?** what the
 answer informs. A link from a finding opens its question, and a link from a
 question opens its finding. **Save draft** keeps the answers and runs nothing.
@@ -286,7 +286,7 @@ matched, the facts it wrote, each with the meaning of its state (`written`,
 the outcome `mitigates`, `not-reached`, `wider-unit`, `no-finding` or
 `left-out`. A row `mitigates` when it covers a finding, and it opens to the
 claim ID of each one. A row is `not-reached` when a finding sits on its unit
-and the Control's scope names no part of it. A row is `wider-unit` when it
+and the Control's scope names no element of it. A row is `wider-unit` when it
 names an ASVS chapter or section, which covers no finding. A row is
 `left-out` when it names another version of its framework than the version
 the analysis ran; its sentence names both versions. The match, or the reason
@@ -684,10 +684,11 @@ it.
   every word, under its chapter and section. Each unit has an "Add" button, and
   a unit that is a row already shows "Added", so no row goes in twice. A note
   shows under the rows when the Control does not cover the whole application
-  and a row names a framework whose findings can name no part, because such a
+  and a row names a framework whose findings can name no element, because such a
   finding never reaches the Control. The note also says to choose the whole
-  application only when the protection covers every part, because that choice
-  removes the name and the facts. "What it protects" takes the kind, the name
+  application "only when the protection covers every element of the
+  application", because that choice removes the name and the facts of the
+  element. "What it protects" takes the kind, the name
   and the aliases. A change of the kind removes the name, the aliases and each
   fact that the new kind does not take. A notice lists what the change removed
   and has an "Undo" button. The Undo stays until the next edit of what the
@@ -695,8 +696,8 @@ it.
   grouped by topic, such as "Encrypts its backups and snapshots." or "The
   internet cannot reach it.". Each tick writes the answer that makes its fact a
   protection: a Question Kind or one of its facets, the exposure `internal`, or
-  the encryption at rest. "Encrypts its data at rest." also takes how the part
-  does it. The service refuses every other fact and every answer that states a
+  the encryption at rest. "Encrypts its data at rest." also takes how the
+  element does it. The service refuses every other fact and every answer that states a
   weakness or nothing, because a Control states only a protection. "Save
   Control" sends the Control, and an edit replaces it and keeps no earlier version. When another
   tab or window saved the Control after you opened it, the save keeps your
@@ -730,8 +731,8 @@ it.
 ## Controls in an analysis
 
 A **Control** records a protection that your systems already have, and it
-names what it protects: the whole application, one zone or one element (ADR
-0124). "Controls", in the settings column, names the ticked Controls in one line:
+names what it protects: the whole application, one trust boundary or one element
+(ADR 0124). "Controls", in the settings column, names the ticked Controls in one line:
 up to three names, then a count. **Choose Controls** opens a dialog that lists
 each of your Controls with what it protects and its rows, each ticked. The
 dialog finds a Control by its name, and **Tick all** and **Untick all** act on
@@ -772,14 +773,14 @@ it matched, and why where it matched nothing.
 
 - **A match is an equal element ID**, from the name, then from each alias. A
   similar name proposes nothing. The whole application always matches.
-- **A zone lists its elements.** An element that the description places in
-  the zone is ticked. An element that the service placed there by an
+- **A trust boundary lists its elements.** An element that the description
+  places in the trust boundary is ticked. An element that the service placed there by an
   inference (`zone-inferred`), and an element that no source placed
   (`no-zone-stated`), are listed unticked.
 - **No match has a reason.** `missing-element` lists the elements of the
-  scope's type to choose from, and a zone to choose lists its elements. The
-  choice applies to this analysis only. `empty-zone` is a zone that holds no
-  element.
+  scope's type to choose from, and a trust boundary to choose lists its elements.
+  The choice applies to this analysis only. `empty-zone` is a trust boundary
+  that holds no element.
 - **A row of another package version is unticked.** A unit can change its
   meaning between two versions of a catalog.
 
@@ -796,10 +797,10 @@ ADR 0123 notes where a later ADR changed it.
 | The service restarts while a job waits | The job stays paused for your answers. | The job stays paused. The page says that the app did not continue it, and you continue it. |
 
 A save sends `control_scopes` to `/answer/{run}`: one entry for each Control
-that applies, with its element and, for a zone, the ticked elements. A zone
-Control that is off keeps its entry, with its zone and no ticked element. The
-service leaves that Control out, and the page keeps a zone that you chose
-until you load the page again. A Control with no entry is left out. A later
+that applies, with its element and, for a trust boundary, the ticked elements.
+A Control of a trust boundary that is off keeps its entry, with its trust
+boundary and no ticked element. The service leaves that Control out, and the
+page keeps a trust boundary that you chose until you load the page again. A Control with no entry is left out. A later
 save can tick it again. "Keep this
 name" sends `POST /workspace/controls/{control_id}/aliases`, which appends the
 name to the Control's aliases. Each line names the facts the Control
@@ -1349,8 +1350,8 @@ restriction.
 ## The Settings page
 
 **Settings** shows each Deployment Setting in its section, in this order:
-**Models and vendors**, **Analysis**, **Limits**, **Brand** and
-**Environment**. Each section has a heading and one lead sentence, and the
+**Models and vendors**, **Analysis**, **Limits**, **Brand**, **Environment**
+and **Diagram reader**. Each section has a heading and one lead sentence, and the
 Settings menu opens each section. The search field filters the rows of all
 sections, and it opens each closed panel that holds a match. It hides a group
 heading with the rows of its group. The page serves
@@ -1484,7 +1485,9 @@ docstring of `webapp/settings_page.py` names each file that makes the page.
   page script and a string of the service's Python. It names each string that
   is not page text in `PRODUCT_NAME_SITES`. A page with no `data-brand` raises
   at `brandName()`.
-  Each log line names the display name in its `service` field. Each Audit
+  Each log line that the app writes names the display name in its `service`
+  field. A line that `uvicorn` writes before the app starts holds `Katra`.
+  Each Audit
   Record stores the display name in force at its write, and its audit line
   names that name as the OCSF product
   ([the HTTP API guide](HTTP-API.md#logs)). A change of the name in force
@@ -1516,6 +1519,10 @@ docstring of `webapp/settings_page.py` names each file that makes the page.
   so the page only shows them, and a change takes effect after a restart.
   Where a setting of a group is not set, one line under the group lists each
   one.
+- **Diagram reader** holds no setting. It shows the limits of the sandbox
+  that the diagram reader runs under on this host, as one line that the start
+  log also writes. Where the host refuses the limits, the line says that the
+  diagram reader does not run (ADR 0165).
 
 A change to some settings moves the Execution Identity of a run: the vendor,
 the model and the sampling of a tier, the vendor and the model of a node
@@ -1967,7 +1974,8 @@ Settings entry (ADR 0149).
 Each administration page shows the Settings menu at the left of its content.
 The menu has three groups. **Deployment** holds one entry for each section
 of the Settings page and the Frameworks page: **Models and vendors**,
-**Analysis**, **Frameworks**, **Limits**, **Brand** and **Environment**.
+**Analysis**, **Frameworks**, **Limits**, **Brand**, **Environment** and
+**Diagram reader**.
 **People and access** holds **Accounts and Teams** and **Sign-in**. The page
 of one account marks **Accounts and Teams**.
 **Records** holds **Audit**. The menu marks the page that is open. On the

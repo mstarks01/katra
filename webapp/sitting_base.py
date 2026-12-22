@@ -5,11 +5,8 @@ and write one. It has no entry point and no page of its own.
 ``webapp/sitting.py`` is the surface a reader runs; it passes its page to
 :func:`create_app` and adds the routes only that surface needs.
 
-The interface a surface uses is seven names: :func:`create_app`,
-:func:`build_session`, :func:`open_case`, :func:`held_draft`,
-:func:`save_draft`, :func:`moved_under` and :func:`require_token`.
-Everything else here is private, so a surface that needs a sixth thing
-asks for it rather than reaching in.
+A surface uses only the names here with no leading underscore. A name with one
+is private, so a surface that needs more asks for it rather than reaching in.
 
 The session offers the whole corpus. A rail lists every case with a status, the
 case number and the title. A row carries no claim count and no reason the case

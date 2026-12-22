@@ -86,6 +86,7 @@ from katra.system_model import (
     derive_element_id,
     flow_label,
     id_prefix,
+    id_slug,
     make_element_id,
     normalize_name,
     slug_or_none,
@@ -172,7 +173,7 @@ def slug_key(element_id: str) -> str:
     conformity; charging it as a different component would count one
     disagreement twice.
     """
-    slug = element_id.partition(":")[2]
+    slug = id_slug(element_id)
     return f"{id_prefix(element_id)}:{'-'.join(singular(part) for part in slug.split('-'))}"
 
 
@@ -183,24 +184,13 @@ def retyped(element_id: str, candidates: Iterable[str]) -> tuple[str, ...]:
     The loss replay reads them as the ``mistyped`` fate of a blessed element,
     and the reading score pairs an element with the one candidate here.
     """
-    slug = slug_key(element_id).partition(":")[2]
-    kind = id_type(element_id)
+    slug = id_slug(slug_key(element_id))
+    kind = id_prefix(element_id)
     return tuple(
         one
         for one in candidates
-        if slug_key(one).partition(":")[2] == slug and id_type(one) != kind
+        if id_slug(slug_key(one)) == slug and id_prefix(one) != kind
     )
-
-
-def id_type(element_id: str) -> str:
-    """An element ID's type prefix — ``store`` of ``store:feature-store``.
-
-    The whole ID where it carries no prefix, which no model this reads
-    produces: the type is part of the derived ID. Returning the ID itself keeps
-    a malformed one comparable only to itself, rather than pooling every
-    malformed ID under one empty type.
-    """
-    return id_prefix(element_id)
 
 
 @dataclass(frozen=True)
@@ -343,7 +333,7 @@ def _align_nodes(
     by_key = _by_slug_key(
         (_named_id(element), element.id)
         for element in produced.elements()
-        if element.id not in nodes and id_type(element.id) != DataFlow.id_prefix
+        if element.id not in nodes and id_prefix(element.id) != DataFlow.id_prefix
     )
     # Every produced element under the alias's key is a claim, so two
     # spellings of one slug reach the ambiguity below as two claims.
@@ -351,7 +341,7 @@ def _align_nodes(
     for alias in aliases:
         if alias.element in held or alias.element not in nodes:
             continue
-        key = slug_key(make_element_id(id_type(alias.element), alias.name))
+        key = slug_key(make_element_id(id_prefix(alias.element), alias.name))
         for found in by_key.get(key, ()):
             claims.setdefault((alias.element, found), alias.excerpt)
     # One to one on both sides: a produced element two rulings derive, and a
@@ -427,7 +417,7 @@ def _nodes(element_ids: Iterable[str]) -> Iterable[str]:
     return (
         element_id
         for element_id in element_ids
-        if id_type(element_id) != DataFlow.id_prefix
+        if id_prefix(element_id) != DataFlow.id_prefix
     )
 
 
@@ -495,7 +485,7 @@ def _align_flows(
     """
     aliased: dict[str, list[tuple[str, str]]] = defaultdict(list)
     for alias in aliases:
-        if id_type(alias.element) == "flow":
+        if id_prefix(alias.element) == "flow":
             aliased[alias.element].append((normalize_name(alias.name), alias.excerpt))
     produced_of = {pair.reference: pair.produced for pair in pairs}
     theirs: dict[tuple[str, str], list[DataFlow]] = defaultdict(list)

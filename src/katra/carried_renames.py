@@ -64,18 +64,13 @@ class ElementRename(BaseModel):
     element: str = Field(max_length=ELEMENT_ID_MAX_CHARS, pattern=ELEMENT_ID)
 
 
-def _type_of(element_id: str) -> str:
-    """The type an element ID names: its prefix."""
-    return id_prefix(element_id)
-
-
 def _renamed_id(element_id: str, renames: Sequence[ElementRename]) -> str:
     """``element_id`` under ``renames``: its own rename, else a flow with each
     renamed endpoint replaced, else itself."""
     to = {rename.earlier: rename.element for rename in renames}
     if element_id in to:
         return to[element_id]
-    if _type_of(element_id) != "flow":
+    if id_prefix(element_id) != "flow":
         return element_id
     try:
         version = flow_id_version(element_id)
@@ -151,7 +146,7 @@ def check_renames(
             )
         if rename.element not in present:
             raise ValueError(f"{rename.element} is not an element of this model")
-        if _type_of(rename.earlier) != _type_of(rename.element):
+        if id_prefix(rename.earlier) != id_prefix(rename.element):
             raise ValueError(
                 f"{rename.earlier} and {rename.element} are elements of two types"
             )
@@ -171,7 +166,7 @@ def rename_choices(
         missing: tuple(
             element.id
             for element in model.elements()
-            if _type_of(element.id) == _type_of(missing) and element.id not in named
+            if id_prefix(element.id) == id_prefix(missing) and element.id not in named
         )
         for missing in missing_elements(held, model)
     }

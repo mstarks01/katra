@@ -111,6 +111,7 @@ from katra.model_size import (
 )
 from katra.system_model import (
     ASSUMPTION_MAX_CHARS,
+    ATTRIBUTE_NAME_MAX_CHARS,
     DATA_CLASSIFICATION_FIELD,
     DESCRIPTION_MAX_CHARS,
     ELEMENT_GROUPS,
@@ -133,6 +134,7 @@ from katra.system_model import (
     assets_field,
     assumption_attribute_names,
     follow_by_slug,
+    id_slug,
     quote_field,
 )
 from katra.validation import ValidationIssue, parse_and_validate
@@ -347,7 +349,7 @@ class CompactAssumption(BaseModel):
     # a model told only "a string" writes prose here.
     attribute: str = Field(
         min_length=1,
-        max_length=100,
+        max_length=ATTRIBUTE_NAME_MAX_CHARS,
         json_schema_extra={"enum": list(assumption_attribute_names())},
     )
     basis: str = Field(min_length=1, max_length=ASSUMPTION_MAX_CHARS)
@@ -606,7 +608,7 @@ def _provisional_id(element_type: type[Element], ref: str) -> str:
     it in the right group's rewrite, and prefixed with
     :data:`PROVISIONAL_PREFIX` so it cannot collide with any derived ID.
     """
-    return f"{PROVISIONAL_PREFIX}{element_type.id_prefix}:{ref.split(':', 1)[-1]}"
+    return f"{PROVISIONAL_PREFIX}{element_type.id_prefix}:{id_slug(ref)}"
 
 
 def _expand_element(

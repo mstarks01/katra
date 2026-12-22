@@ -632,8 +632,9 @@ class CallPlace:
     LLM02). ``node`` is ``None`` where the request carries no node label.
     ``location`` is the saved location or region of a vendor row whose
     :attr:`~katra.vendors.Vendor.location_kwarg` names one, and ``None`` on
-    each other row. ``str()`` is the one text of a place, for each log line
-    and each error.
+    each other row: a name that ``REGION`` of :mod:`katra.vendors` admits, so
+    it holds no line break. ``str()`` is the one text of a place, for each log
+    line and each error.
     """
 
     node: str | None
@@ -647,6 +648,7 @@ class CallPlace:
         return (
             f"node {self.node or '(no node label)'} on {binding_source(self.binding)},"
             f" vendor {self.vendor}, model {self.model}, host {self.host}"
+            + ("" if self.location is None else f", location {self.location}")
         )
 
 

@@ -2306,21 +2306,10 @@ def _counts_element_ids(node: ast.AST) -> bool:
 
 
 def _compares_a_slug(node: ast.AST) -> bool:
-    """A comparison with the part of an ID after its prefix."""
-
-    def slug(side: ast.expr) -> bool:
-        if not (isinstance(side, ast.Subscript) and isinstance(side.value, ast.Call)):
-            return False
-        cut = side.value
-        index = side.slice
-        return (_calls(cut, "partition") and _is_constant(index, 2)) or (
-            _calls(cut, "split")
-            and isinstance(index, ast.UnaryOp)
-            and _is_constant(index.operand, 1)
-        )
-
+    """A comparison with the slug of an ID. Each site reads the slug through
+    ``id_slug``: the row "the slug half of an element ID" holds that."""
     return isinstance(node, ast.Compare) and any(
-        slug(side) for side in (node.left, *node.comparators)
+        _calls(side, "id_slug") for side in (node.left, *node.comparators)
     )
 
 
@@ -2506,6 +2495,27 @@ class _OneReader:
     reader: Site
     others: dict[Site, str]
     within: str | tuple[str, ...]
+
+
+def _cuts_the_slug_of_an_id(node: ast.AST) -> bool:
+    """``<ID>.partition(":")[2]``, or the last item of a split at the first
+    colon: the slug half of an ID."""
+    if not (
+        isinstance(node, ast.Subscript)
+        and isinstance(node.value, ast.Call)
+        and isinstance(node.value.func, ast.Attribute)
+    ):
+        return False
+    cut = ast.unparse(node)
+    owner = ast.unparse(node.value.func.value)
+    return cut.removeprefix(owner) in {
+        ".partition(':')[2]",
+        ".partition(':')[-1]",
+        ".split(':', 1)[1]",
+        ".split(':', 1)[-1]",
+        ".split(':', maxsplit=1)[1]",
+        ".split(':', maxsplit=1)[-1]",
+    }
 
 
 def _builds_a_section_key(node: ast.AST) -> bool:
@@ -4559,6 +4569,16 @@ ONE_READERS: dict[str, _OneReader] = {
         lambda node: _calls(node, "with_stated_capabilities"),
         ("src/katra/graph.py", "stated"),
         {},
+        "",
+    ),
+    "the slug half of an element ID": _OneReader(
+        _cuts_the_slug_of_an_id,
+        ("src/katra/system_model.py", "id_slug"),
+        {
+            ("src/katra/system_model.py", "_build_v1"): (
+                "flow ID version 1 keeps an endpoint with no colon whole"
+            ),
+        },
         "",
     ),
     "the sections of a job (#2804)": _OneReader(

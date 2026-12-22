@@ -378,10 +378,19 @@ def reader_limits() -> str:
     line for the start log and the Settings page (ADR 0165).
 
     It reads the answer of the kernel that the launcher reads. Where the
-    answer is ``unknown``, the launcher refuses each read, and the line says
-    so.
+    answer is ``unknown``, or where the launcher cannot put on its limits, the
+    launcher refuses each read, and the line says so.
     """
+    # ``host_needs`` imports this module.
+    from katra.host_needs import kernel_accepts_filter
+
     found = sandbox.landlock()
+    if found.state != "unknown" and not kernel_accepts_filter():
+        return (
+            "The diagram reader does not run: the launcher cannot put on its"
+            " limits on this host. The seccomp filter needs x86_64 Linux and a"
+            " kernel that accepts it."
+        )
     match found.state:
         case "on":
             return (

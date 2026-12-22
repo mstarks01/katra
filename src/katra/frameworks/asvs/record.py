@@ -431,7 +431,7 @@ def _entry(unit: str, decision: Decision) -> ApplicabilityEntry:
     why = RATIONALES[unit]
     if decision.state == "unknown":
         asked = "; ".join(
-            table_entry(CAPABILITIES, key).question for key in decision.missing
+            table_entry(CAPABILITIES, key).page_question for key in decision.missing
         )
         return ApplicabilityEntry(
             unit=unit,

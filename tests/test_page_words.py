@@ -10,6 +10,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterator, Mapping
 from dataclasses import replace
+from string import Formatter
 from typing import cast, get_args
 
 import pytest
@@ -34,7 +35,8 @@ from katra.jobs import JobFailure, JobFailureKind, RunFailureKind
 from katra.report import SourceRef
 from katra.report_changes import Change, FindingChange
 from katra.retry import FailureKind
-from tests.factories import TEST_PLACE, report_state, sample_report
+from katra.validation import validate
+from tests.factories import TEST_PLACE, report_state, sample_report, valid_model
 from tests.test_webapp import _island, page_javascript
 from webapp import page_words, review
 from webapp.report_page import render_report
@@ -416,3 +418,53 @@ def test_each_doc_list_of_failure_kinds_names_each_kind(doc):
     assert [
         kind for kind in sorted(_JOB_FAILURE_KINDS) if f"`{kind}`" not in text
     ] == []
+
+
+#: Names that a user can write: each holds a word or a mark that a message of
+#: the gate also holds.
+_USER_NAMES = (
+    "Orders",
+    "the trust zone of 'ops'",
+    "it's in the trust zone 'x'; put it there",
+    'a "part"\nof {zone} \\',
+)
+
+
+@pytest.mark.parametrize("name", _USER_NAMES)
+@pytest.mark.parametrize("template", page_words.ISSUE_WORDS)
+def test_a_page_words_a_message_of_the_gate_and_keeps_each_name(template, name):
+    """A page shows the words of the message's row, with each name as the
+    message quotes it, whatever text the name holds."""
+    fields = {field for _, field, _, _ in Formatter().parse(template) if field}
+    values = dict.fromkeys(fields, "") | {
+        field: repr(f"{name} {field}") for field in fields - {"field", "line", "either"}
+    }
+    if "field" in fields:
+        values["field"] = "source"
+
+    shown = page_words.issue_line(template.format(**values))
+
+    assert shown == page_words.ISSUE_WORDS[template].format(**values)
+
+
+def test_a_page_shows_each_other_message_as_it_is():
+    message = "element ID 'x' is used by 2 elements"
+    assert page_words.issue_line(message) == message
+
+
+def test_a_message_of_the_gate_names_the_trust_boundary_and_the_flow_on_a_page():
+    """The gate gives the message that the repair prompt reads, and
+    :func:`~webapp.page_words.issue_line` words it for a page."""
+    model = valid_model()
+    flow = model.data_flows[0].model_copy(update={"destination": "process:gone"})
+    faulty = model.model_copy(update={"data_flows": [flow], "trust_boundaries": []})
+
+    shown = [page_words.issue_line(issue.message) for issue in validate(faulty)]
+
+    assert "the system model holds no trust boundary, and it needs at least one" in (
+        shown
+    )
+    assert (
+        "the destination 'process:gone' of a data flow is not an external entity,"
+        " a process or a data store of the system model"
+    ) in shown

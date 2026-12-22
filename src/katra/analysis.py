@@ -45,6 +45,7 @@ from typing import Literal, NamedTuple, get_args
 from pydantic import BaseModel, ConfigDict, Field
 
 from katra.system_model import (
+    ATTRIBUTE_NAME_MAX_CHARS,
     CONTROL_VALUE_MAX_CHARS,
     ELEMENT_ID_MAX_CHARS,
     AssetTag,
@@ -137,7 +138,7 @@ class UnknownControl(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     element_id: str = Field(min_length=1, max_length=ELEMENT_ID_MAX_CHARS)
-    attribute: str = Field(min_length=1, max_length=100)
+    attribute: str = Field(min_length=1, max_length=ATTRIBUTE_NAME_MAX_CHARS)
     value: str = Field(max_length=CONTROL_VALUE_MAX_CHARS)
     state: ControlState
 

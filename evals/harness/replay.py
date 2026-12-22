@@ -97,7 +97,6 @@ from evals.harness import fact_trace
 from evals.harness.alignment import (
     Alignment,
     align,
-    id_type,
     placeholder_zones,
     retyped,
 )
@@ -147,6 +146,7 @@ from katra.system_model import (
     SystemModel,
     flow_id_version,
     flow_label,
+    id_prefix,
     parse_flow_id,
 )
 
@@ -401,7 +401,7 @@ def classify_elements(
         for flow in produced.data_flows
         if flow.id in set(unpaired) and flow.id not in malformed
     ]
-    loose_nodes = [one for one in unpaired if id_type(one) != DataFlow.id_prefix]
+    loose_nodes = [one for one in unpaired if id_prefix(one) != DataFlow.id_prefix]
     for one in alignment.unaligned_reference:
         if one in placeholders:
             rows.append(ElementFate(one, "placeholder"))
@@ -422,7 +422,7 @@ def _node_fate(reference: str, loose: Sequence[str]) -> ElementFate:
     so one left here sits beside a second candidate and is already listed as
     ambiguous.
     """
-    same_type = tuple(one for one in loose if id_type(one) == id_type(reference))
+    same_type = tuple(one for one in loose if id_prefix(one) == id_prefix(reference))
     mistyped = retyped(reference, loose)
     if mistyped:
         return ElementFate(reference, "mistyped", candidates=mistyped)
@@ -1440,7 +1440,7 @@ def pooled_extraction(sweeps: Sequence[SweepReplay]) -> dict[str, Any]:
             extra += len(replay.extra)
             counts.update(replay.counts)
             for row in replay.fates:
-                by_type[id_type(row.reference)][row.fate] += 1
+                by_type[id_prefix(row.reference)][row.fate] += 1
                 if row.fate == "renamed":
                     renamed_by[row.evidence] += 1
                 if row.fate in LOSSES:
@@ -1493,7 +1493,7 @@ def _spread(sweeps: Sequence[SweepReplay]) -> dict[str, Any]:
         for replay in sweep.extractions:
             for row in replay.fates:
                 total[row.fate] += 1
-                kinds[id_type(row.reference)][row.fate] += 1
+                kinds[id_prefix(row.reference)][row.fate] += 1
         totals.append(total)
         by_type.append(kinds)
 

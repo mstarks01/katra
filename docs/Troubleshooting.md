@@ -154,7 +154,7 @@ warning stays while the ceiling is below the target. A cap that you set in
 logger after an attempt answered:
 
 ```text
-node critic_stride on tiers.strong, vendor vertex, model gemini-3.8-flash, host aiplatform.googleapis.com: the answer used 50000 of max_output_tokens 65536 (share 0.76, warning share 0.75); the output count holds any thinking tokens
+node critic_stride on tiers.strong, vendor vertex, model gemini-3.8-flash, host aiplatform.googleapis.com, location global: the answer used 50000 of max_output_tokens 65536 (share 0.76, warning share 0.75); the output count holds any thinking tokens
 ```
 
 **Cause.** The answer of the node used the warning share of the output limit
@@ -189,14 +189,15 @@ service reads the Vertex project from its own setting, never from the Google
 login. The log configuration of the service does not write that warning.
 
 Each model call writes one `katra.retry` line for each attempt. The line names
-the node, the binding, the vendor, the model and the endpoint host. Then it
+the node, the binding, the vendor, the model, the endpoint host and, where the
+vendor row has one, the saved location. Then it
 gives the attempt number and the times of the attempt.
 
 An attempt that answers writes an `INFO` line with the token counts of the
 answer:
 
 ```text
-node extract on tiers.base, vendor vertex, model gemini-3.5-flash-lite, host aiplatform.googleapis.com: attempt 1/3 answered (first byte in 2.41 s, total 2.58 s); tokens: input 1200, output 340, thinking 120
+node extract on tiers.base, vendor vertex, model gemini-3.5-flash-lite, host aiplatform.googleapis.com, location global: attempt 1/3 answered (first byte in 2.41 s, total 2.58 s); tokens: input 1200, output 340, thinking 120
 ```
 
 An attempt that answers close to its output limit also writes a `WARNING`
@@ -208,7 +209,7 @@ A failed attempt writes a `WARNING` line when the loop tries again, and an
 the times that the attempt reached:
 
 ```text
-node extract on tiers.base, vendor vertex, model gemini-3.5-flash-lite, host aiplatform.googleapis.com: the model call failed at attempt 3/3 (timeout: Timeout; no first byte after 300.01 s, total 300.01 s); attempts_spent
+node extract on tiers.base, vendor vertex, model gemini-3.5-flash-lite, host aiplatform.googleapis.com, location global: the model call failed at attempt 3/3 (timeout: Timeout; no first byte after 300.01 s, total 300.01 s); attempts_spent
 ```
 
 Each time counts from the start of the attempt:

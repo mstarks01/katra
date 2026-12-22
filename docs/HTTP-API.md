@@ -1166,7 +1166,11 @@ product name as fixed text: `test_no_page_text_spells_the_product_name`
 refuses it in each string of the service's code, other than a docstring and
 each exception that the lint lists. A save of a new name changes the field of
 the next line, with no restart. A line that the service writes before it reads
-the settings holds `Katra`. The `logger` field holds the Python module that
+the settings holds `Katra`, and so do the first two lines of `uvicorn`,
+"Started server process" and "Waiting for application startup.". Each later
+line of `uvicorn`, also a stop line, holds the display name of the one app that
+the process serves. Where one process serves two apps, each app names its own
+lines, and a start or a stop line of `uvicorn` can hold `Katra`. The `logger` field holds the Python module that
 wrote the line, for example `katra.api`, whatever the name is.
 
 An Audit Record's line is an OCSF event, not a line of these six fields. Each
