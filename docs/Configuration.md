@@ -2014,7 +2014,7 @@ first, then copy the three files together.
 ### Network settings
 
 The first-run app reads these variables from the process environment only
-(ADRs 0141, 0154). The Settings page shows each one read-only with its
+(ADRs 0141, 0154, 0177). The Settings page shows each one read-only with its
 source, and a save refuses it. A change takes effect at the next start.
 
 | Variable | Values | Rule |
@@ -2024,6 +2024,7 @@ source, and a save refuses it. A change takes effect at the next start.
 | `KATRA_PORT` | a whole number from 1 to 65535 | Optional. The default is `8000`. The app listens on this port. |
 | `KATRA_TLS_CERT_FILE` | the path of a PEM certificate file | Set it with `KATRA_TLS_KEY_FILE`. The certificate must name the host of the origin. The origin must be `https`. |
 | `KATRA_TLS_KEY_FILE` | the path of the PEM key file of the certificate | Set it with `KATRA_TLS_CERT_FILE`. The key must match the certificate and must have no password. The key file is a secret file: see [File permissions](#file-permissions). |
+| `KATRA_TLS_TERMINATION` | `app` or `platform` | Optional. The default is `app`. `platform` states that a platform in front of the app, such as Cloud Run, terminates TLS. It needs an `https` origin, and it refuses `KATRA_TLS_CERT_FILE` and `KATRA_TLS_KEY_FILE`. Any other value stops the start. |
 | `KATRA_TRUSTED_PROXIES` | addresses and networks, separated by commas, for example `10.0.0.0/8,192.0.2.7` | Optional. The default is an empty list. `0.0.0.0/0` and `::/0` stop the start. |
 
 The Public Origin is the address that people open. The bind and the port are
@@ -2043,6 +2044,34 @@ because a container needs it. The start then logs a warning: publish the port
 on `127.0.0.1` only, or set an `https` origin. The app cannot see on which
 host addresses Docker publishes the port. The start also writes an info line
 that names the bind, the port and the origin.
+
+**A platform that terminates TLS.** Some platforms, such as Cloud Run,
+terminate TLS in front of the container, send plain `http` into it, and need
+a bind of `0.0.0.0`. For such a platform, set
+`KATRA_TLS_TERMINATION=platform` with the `https` origin and no certificate
+file or key file. The app then serves plain `http` on its bind, and the start
+logs a warning that names `KATRA_TLS_TERMINATION`, the bind and the port.
+
+On a normal server, `platform` exposes plain `http` on the network. Set it
+only where the platform is the only path to the port. The hop from the
+platform into the container is then plain `http` in the container, and
+ADR 0177 records it as an exception to ASVS 12.3.3. Before you use it, find
+out how the platform protects that hop. On a loopback bind, `platform` changes
+nothing, because an `https` origin on a loopback bind already runs plain
+`http`.
+
+| Public Origin | Bind | `KATRA_TLS_TERMINATION` | Certificate or key file | Start |
+| --- | --- | --- | --- | --- |
+| `http` | loopback | `app` | none | passes |
+| `http` | not loopback | `app` | none | passes, and logs a warning |
+| `http` | any | any | one or both | stops |
+| `http` | any | `platform` | any | stops |
+| `https` | loopback | `app` or `platform` | none | passes, with plain `http` |
+| `https` | not loopback | `app` | none | stops |
+| `https` | any | `app` | both, and they match the host | passes, with the app's own TLS |
+| `https` | any | `app` | one only, or a pair that does not match | stops |
+| `https` | any | `platform` | one or both | stops |
+| `https` | not loopback | `platform` | none | passes, with plain `http`, and logs a warning |
 
 The app serves TLS 1.2 or later. A new certificate takes effect at the next
 start. Each browser that opens the app must trust the certificate, because a

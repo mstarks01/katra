@@ -601,6 +601,7 @@ _NETWORK_LABELS = {
     network.PORT_VAR: "Port",
     network.TLS_CERT_FILE_VAR: "Certificate file",
     network.TLS_KEY_FILE_VAR: "Key file",
+    network.TLS_TERMINATION_VAR: "TLS termination",
     network.TRUSTED_PROXIES_VAR: "Trusted proxies",
 }
 

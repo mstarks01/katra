@@ -1,8 +1,9 @@
 """The network settings of the web app and the checks that stop its start
-(ADRs 0141, 0152, 0154).
+(ADRs 0141, 0152, 0154, 0177).
 
 The network settings are the **Public Origin**, the bind, the port, the
-certificate file, the key file and the trusted proxy list. Only the process
+certificate file, the key file, the TLS termination and the trusted proxy
+list. Only the process
 environment gives them, and a change needs a restart.
 
 :func:`network_settings` is **the one check** of these settings. A value
@@ -16,13 +17,18 @@ and the start stops. It passes only where each check of ADR 0141 passes:
    A host whose last label is a number is an address, because a browser
    reads it as an IPv4 address.
 3. An ``https`` origin with a bind that is not loopback has a certificate
-   file and a key file that match. The key file is a secret file, which
-   :func:`~katra.config_files.read_secret_file` reads (ADR 0092).
+   file and a key file that match, unless check 7 applies. The key file is a
+   secret file, which :func:`~katra.config_files.read_secret_file` reads
+   (ADR 0092).
 4. The trusted proxy list holds no network of prefix length 0, such as
    ``0.0.0.0/0`` or ``::/0``.
 5. The certificate names the host of the origin.
 6. An ``http`` origin has no certificate file and no key file, because the
    browser then opens ``http`` and the app serves only TLS.
+7. The TLS termination is ``app`` or ``platform``, and an unset value is
+   ``app``. ``platform`` states that a platform in front of the app, such as
+   Cloud Run, terminates TLS. It needs an ``https`` origin and no certificate
+   file and no key file, and the app then serves plain ``http`` on each bind.
 
 The app serves TLS itself where the two files are set, with TLS 1.2 as the
 minimum version.
@@ -51,10 +57,16 @@ BIND_VAR = "KATRA_BIND"
 PORT_VAR = "KATRA_PORT"
 TLS_CERT_FILE_VAR = "KATRA_TLS_CERT_FILE"
 TLS_KEY_FILE_VAR = "KATRA_TLS_KEY_FILE"
+TLS_TERMINATION_VAR = "KATRA_TLS_TERMINATION"
 TRUSTED_PROXIES_VAR = "KATRA_TRUSTED_PROXIES"
 
 DEFAULT_BIND = "127.0.0.1"
 DEFAULT_PORT = 8000
+
+#: Where TLS ends: ``app`` keeps checks 3, 5 and 6, and ``platform`` states
+#: that a platform in front of the app terminates TLS (check 7, ADR 0177).
+TlsTermination = Literal["app", "platform"]
+DEFAULT_TLS_TERMINATION: TlsTermination = "app"
 
 #: The HSTS header of each response of an ``https`` origin. It never holds
 #: ``preload`` (ADR 0141).
@@ -94,6 +106,7 @@ def network_variables() -> tuple[str, ...]:
         PORT_VAR,
         TLS_CERT_FILE_VAR,
         TLS_KEY_FILE_VAR,
+        TLS_TERMINATION_VAR,
         TRUSTED_PROXIES_VAR,
     )
 
@@ -128,6 +141,7 @@ class NetworkSettings:
     bind: str
     port: int
     proxies: TrustedProxies
+    termination: TlsTermination
     tls: ssl.SSLContext | None = field(compare=False)
 
     @property
@@ -141,12 +155,26 @@ class NetworkSettings:
         return self.origin.scheme == "https"
 
     @property
-    def plain_http_off_loopback(self) -> bool:
-        """Whether the app serves plain ``http`` on a bind that is not
-        loopback. A container binds ``0.0.0.0`` with the default origin, and
-        the app cannot see on which host addresses Docker publishes the port, so
-        the start logs a warning (ADR 0141)."""
-        return self.origin.scheme == "http" and not _is_loopback(self.bind)
+    def plain_http_warning(self) -> str | None:
+        """The warning that the start logs where the app serves plain ``http``
+        on a bind that is not loopback, or ``None``. The app cannot see who
+        reaches the port: on Docker, the host addresses that publish it, and
+        behind a platform, whether the platform is the only path to it (ADRs
+        0141, 0177)."""
+        if self.tls is not None or _is_loopback(self.bind):
+            return None
+        if self.termination == "platform":
+            return (
+                f"the bind {self.bind} is not loopback and {TLS_TERMINATION_VAR}"
+                f" is platform: the app serves plain http on port {self.port};"
+                " make sure that only the platform that terminates TLS can reach"
+                " this port"
+            )
+        return (
+            f"the bind {self.bind} is not loopback and the Public Origin"
+            f" {self.origin} is http: publish this port on 127.0.0.1 only, or"
+            " set an https origin"
+        )
 
 
 def network_settings(env: Mapping[str, str]) -> NetworkSettings:
@@ -155,24 +183,29 @@ def network_settings(env: Mapping[str, str]) -> NetworkSettings:
     **The one check of the network settings.** The start of the web app
     calls it. An unset or empty variable takes its default: the bind
     ``127.0.0.1``, the port ``8000``, the origin ``http://localhost:<port>``,
-    no TLS and no trusted proxy.
+    the TLS termination ``app``, no TLS and no trusted proxy.
     """
     port = _port(env.get(PORT_VAR, "").strip())
     bind = _bind(env.get(BIND_VAR, "").strip() or DEFAULT_BIND)
     text = env.get(PUBLIC_ORIGIN_VAR, "").strip()
     origin = _origin(text) if text else _default_origin(port)
     proxies = trusted_proxies(env)
+    termination = _termination(env.get(TLS_TERMINATION_VAR, "").strip())
     cert, key = tls_files(env)
     tls = None
-    if cert or key:
+    if termination == "platform":
+        _check_platform(origin, cert, key)
+    elif cert or key:
         tls = _tls(env, origin, cert, key)
     elif origin.scheme == "https" and not _is_loopback(bind):
         raise NetworkConfigError(
             f"an https {PUBLIC_ORIGIN_VAR} with the bind {bind} needs the app's"
             f" own TLS: set {TLS_CERT_FILE_VAR} and {TLS_KEY_FILE_VAR}, or bind"
-            " a loopback address behind a proxy"
+            " a loopback address behind a proxy, or set"
+            f" {TLS_TERMINATION_VAR}=platform where a platform that terminates"
+            " TLS is the only path to the port"
         )
-    return NetworkSettings(origin, bind, port, proxies, tls)
+    return NetworkSettings(origin, bind, port, proxies, termination, tls)
 
 
 def network_defaults(env: Mapping[str, str]) -> dict[str, str]:
@@ -182,6 +215,7 @@ def network_defaults(env: Mapping[str, str]) -> dict[str, str]:
     defaults = {
         PORT_VAR: str(DEFAULT_PORT),
         BIND_VAR: DEFAULT_BIND,
+        TLS_TERMINATION_VAR: DEFAULT_TLS_TERMINATION,
         PUBLIC_ORIGIN_VAR: str(_default_origin(_port(env.get(PORT_VAR, "").strip()))),
     }
     return {
@@ -218,6 +252,34 @@ def trusted_proxies(env: Mapping[str, str]) -> TrustedProxies:
     return tuple(networks)
 
 
+def _termination(text: str) -> TlsTermination:
+    """Check 7: the TLS termination, ``app`` where ``text`` is empty. A value
+    out of the set stops the start."""
+    if not text:
+        return DEFAULT_TLS_TERMINATION
+    for value in get_args(TlsTermination):
+        if text == value:
+            return value
+    raise NetworkConfigError(
+        f"{TLS_TERMINATION_VAR} must be one of: {', '.join(get_args(TlsTermination))}"
+    )
+
+
+def _check_platform(origin: PublicOrigin, cert: str, key: str) -> None:
+    """Check 7 for ``platform``: an ``https`` origin, and no certificate file
+    and no key file, because the platform and not the app terminates TLS."""
+    if origin.scheme != "https":
+        raise NetworkConfigError(
+            f"{TLS_TERMINATION_VAR}=platform needs an https {PUBLIC_ORIGIN_VAR}"
+        )
+    if cert or key:
+        name = TLS_CERT_FILE_VAR if cert else TLS_KEY_FILE_VAR
+        raise NetworkConfigError(
+            f"{TLS_TERMINATION_VAR}=platform refuses {name}: the platform"
+            " terminates TLS, so the app serves no TLS of its own"
+        )
+
+
 def _port(text: str) -> int:
     if not text:
         return DEFAULT_PORT
@@ -240,7 +302,7 @@ def _bind(text: str) -> str:
 def _is_loopback(bind: str) -> bool:
     """Whether the bind, which :func:`_bind` checked, is a loopback address.
     The one reader of that rule: the start check and
-    :attr:`NetworkSettings.plain_http_off_loopback` call it."""
+    :attr:`NetworkSettings.plain_http_warning` call it."""
     return ipaddress.ip_address(bind).is_loopback
 
 

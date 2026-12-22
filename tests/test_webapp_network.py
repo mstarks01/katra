@@ -24,6 +24,7 @@ from katra.network import (
     PORT_VAR,
     PUBLIC_ORIGIN_VAR,
     TLS_CERT_FILE_VAR,
+    TLS_TERMINATION_VAR,
     TRUSTED_PROXIES_VAR,
     NetworkConfigError,
 )
@@ -225,6 +226,38 @@ class TestTheStart:
         if warned:
             assert bind in warnings[0]
             assert "http://localhost:8000" in warnings[0]
+
+    @pytest.mark.parametrize(
+        ("bind", "warned"), [("0.0.0.0", True), ("127.0.0.1", False)]
+    )
+    def test_platform_termination_off_loopback_logs_a_warning(
+        self,
+        tiers,  # noqa: F811
+        caplog,
+        bind,
+        warned,
+    ):
+        """With ``KATRA_TLS_TERMINATION=platform`` on a bind that is not
+        loopback, the start warns that the app serves plain ``http`` on the
+        port, and names the setting and the bind (ADR 0177)."""
+        env = {
+            **os.environ,
+            BIND_VAR: bind,
+            PUBLIC_ORIGIN_VAR: EXAMPLE,
+            TLS_TERMINATION_VAR: "platform",
+        }
+        with caplog.at_level(logging.WARNING, logger="webapp"):
+            create_app(startup_for(tiers), Workspace(store=memory_store()), env=env)
+        warnings = [
+            record.getMessage()
+            for record in caplog.records
+            if record.levelno == logging.WARNING
+            and TLS_TERMINATION_VAR in record.getMessage()
+        ]
+        assert len(warnings) == int(warned)
+        if warned:
+            assert bind in warnings[0]
+            assert "plain http" in warnings[0]
 
 
 #: The settings of a start on a new host.

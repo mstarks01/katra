@@ -42,8 +42,16 @@ from katra.model_tiers import (
     tier_key,
     tier_of_node,
 )
-from katra.network import TLS_CERT_FILE_VAR, TLS_KEY_FILE_VAR, network_variables
+from katra.network import (
+    BIND_VAR,
+    PUBLIC_ORIGIN_VAR,
+    TLS_CERT_FILE_VAR,
+    TLS_KEY_FILE_VAR,
+    TLS_TERMINATION_VAR,
+    network_variables,
+)
 from katra.secret_key import SecretKey
+from katra.settings_rows import StoredSettings
 from katra.settings_variables import secret_vars
 from katra.store_backends import store_variables
 from katra.vendors import VENDOR_NAMES, VENDORS, VERTEX_LOCATIONS
@@ -1008,6 +1016,7 @@ NETWORK_KEYS = {
     "network.tls_cert_file",
     "network.tls_key_file",
     "network.trusted_proxies",
+    "network.tls_termination",
 }
 
 
@@ -1023,6 +1032,21 @@ class TestTheSettingsPage:
         assert shown["network.bind"] == ("0.0.0.0", "process")
         assert shown["network.public_origin"] == ("http://localhost:8000", "default")
         assert shown["network.port"] == ("8000", "default")
+        assert shown["network.tls_termination"] == ("app", "default")
+
+    def test_the_tls_termination_shows_its_process_value(self):
+        """The page reads the value of the process environment, as the start
+        check does (ADR 0154)."""
+        stored = StoredSettings(1, {}, {}, None, None)
+        env = {
+            PUBLIC_ORIGIN_VAR: "https://katra.example.com",
+            BIND_VAR: "0.0.0.0",
+            TLS_TERMINATION_VAR: "platform",
+        }
+        row = settings_view_module.setting_values(
+            env, stored, ["network.tls_termination"]
+        )["network.tls_termination"]
+        assert (row["value"], row["source"]) == ("platform", "process")
 
     def test_a_save_refuses_a_network_setting(self, tmp_path):
         client = client_for(tmp_path)
