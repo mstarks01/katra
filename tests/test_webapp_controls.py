@@ -37,6 +37,7 @@ from katra.job_controls import (
     COVER_MEANINGS,
     FACT_MEANINGS,
     NOT_COPIED,
+    facts_once,
     resolutions,
 )
 from katra.job_state import StoredRefusal, why_not_continued
@@ -923,6 +924,29 @@ class TestTheFacts:
         monkeypatch.setattr(job_controls, "check_fact_answers", checking)
         owner.resumed(run_id)
         assert held == [[1]]
+
+    def test_the_row_of_a_save_is_merged_off_the_loop_in_the_slot_of_its_owner(
+        self, owner, monkeypatch
+    ):
+        """The merge reads each fact of each Control on each element."""
+        db = owner.keep("Encrypted", ORDERS_DB)
+        run_id = owner.paused(db)
+        merged = []
+
+        def merging(entries):
+            with pytest.raises(RuntimeError):
+                asyncio.get_running_loop()
+            merged.extend(
+                slot.borrowed_tokens
+                for slot in job_answers._OWNER_BUILDS._slots.values()
+            )
+            return facts_once(entries)
+
+        monkeypatch.setattr(job_answers, "facts_once", merging)
+        scopes = [{"control": db, "element": "store:orders-db"}]
+        saved = owner.answer(run_id, save=True, revision=0, control_scopes=scopes)
+        assert saved.status_code == 200, saved.text
+        assert merged == [1]
 
     def test_an_untick_takes_the_control_fact_away(self, owner):
         run_id = owner.paused(owner.keep("Encrypted", ORDERS_DB))

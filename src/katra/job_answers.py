@@ -1078,6 +1078,9 @@ class JobAnswers:
             # A draft runs nothing and uses no follow-up (ADR 0070).
             return DraftSaved(job_id=parent.id, revision=outcome.revision + 1)
         if isinstance(outcome, SavedAnswers):
+            kept = await built_off_loop(
+                owner_id, partial(facts_once, outcome.control_facts)
+            )
             if not await self.store.save_answers(
                 parent.id,
                 owner_id,
@@ -1087,7 +1090,7 @@ class JobAnswers:
                 outcome.revision,
                 renames=outcome.renames,
                 control_scopes=scopes,
-                control_facts=facts_once(outcome.control_facts),
+                control_facts=kept,
             ):
                 raise JobSaveConflict(
                     "the job no longer waits on answers, or another save landed"
