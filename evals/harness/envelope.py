@@ -43,6 +43,7 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field, ValidationErr
 
 from evals.harness import sitting as sittings
 from evals.harness.paths import REPO_ROOT
+from evals.harness.printable import printable
 from evals.harness.reference import (
     MAX_NAME,
     SUBMITTED_FOR_PATTERN,
@@ -134,20 +135,6 @@ def stamp(now: datetime | None = None) -> str:
     an order: :func:`~evals.review_submission._live` reads the later one.
     """
     return (now or datetime.now(UTC)).astimezone(UTC).strftime("%Y-%m-%dT%H%M%SZ")
-
-
-def printable(text: str) -> str:
-    """``text`` with each character a terminal could act on written as its
-    escape."""
-    return "".join(
-        char if char.isprintable() or char == "\n" else ascii(char)[1:-1]
-        for char in text
-    )
-
-
-def printable_line(text: str) -> str:
-    """:func:`printable` on one line: a line feed is an escape too."""
-    return printable(text).replace("\n", r"\n")
 
 
 class EnvelopeError(RuntimeError):

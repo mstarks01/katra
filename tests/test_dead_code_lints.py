@@ -126,7 +126,10 @@ TEST_ONLY: dict[str, str] = {
         " it before a merge, and neither is code of this repository"
     ),
     "DATA_PATHS": "the prose and data that needs_security_review leaves out",
-    "MAINTAINER": "the author that needs_security_review reads the paths for",
+    "MAINTAINER": (
+        "the author that needs_security_review reads the paths for, which the"
+        " Ledger workflow also reads"
+    ),
     "measure_direction": (
         "the one aggregation ADR 0031 pins its direction numbers with, and the"
         " instrument a later candidate rule is priced through"

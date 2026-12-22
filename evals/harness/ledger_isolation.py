@@ -12,13 +12,20 @@ A record pull request may also change a guide, an ADR, a test or an archived
 run, so only the paths in :data:`CODE` count as code: the paths a candidate
 change touches, and that a revert takes away.
 
+The command then runs :func:`evals.harness.grant_changes.check_grants`, which refuses
+a changed grant unless the maintainer opened the pull request from a branch of
+this repository.
+
 Standard library only: ``.github/workflows/ledger.yml`` runs the base branch's
 copy with the runner's own Python, before any dependency is installed. The diff
 goes to a file and not through a pipe, so a failed ``git diff`` fails the step
 and does not pass an empty list::
 
     git diff -z --name-only --no-renames BASE...HEAD > paths
-    python3 evals/harness/ledger_isolation.py < paths
+    python3 -m evals.harness.ledger_isolation BASE HEAD AUTHOR HEAD_OWNER \\
+        MAINTAINER < paths
+
+``GITHUB_STEP_SUMMARY`` names the file that gets the changed grants.
 """
 
 from __future__ import annotations
@@ -27,6 +34,9 @@ import sys
 from collections.abc import Iterable
 from fnmatch import fnmatchcase
 from pathlib import PurePosixPath
+
+from evals.harness.grant_changes import check_grants
+from evals.harness.printable import log_line
 
 #: The folders that hold the ledger: one JSONL file of rows for each audit,
 #: and one JSONL file of grants for each audit.
@@ -72,7 +82,7 @@ def code_beside_ledger(paths: Iterable[str]) -> tuple[str, ...]:
     return tuple(path for path in changed if is_code(path))
 
 
-def main() -> int:
+def main(base: str, head: str, author: str, head_owner: str, maintainer: str) -> int:
     paths = [path for path in sys.stdin.read().split("\0") if path]
     code = code_beside_ledger(paths)
     if code:
@@ -83,10 +93,11 @@ def main() -> int:
             " reverted candidate keeps its record.",
             file=sys.stderr,
         )
-        print("Ledger:", *ledger, sep="\n  ", file=sys.stderr)
-        print("Code:", *code, sep="\n  ", file=sys.stderr)
-    return 1 if code else 0
+        print("Ledger:", *map(log_line, ledger), sep="\n  ", file=sys.stderr)
+        print("Code:", *map(log_line, code), sep="\n  ", file=sys.stderr)
+    refused = check_grants(base, head, author, head_owner, maintainer)
+    return 1 if code or refused else 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(*sys.argv[1:]))

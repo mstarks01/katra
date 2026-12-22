@@ -27,6 +27,7 @@ LEFT_OUT = {
 NOT_A_MEASUREMENT = {
     "harness.audit.append": "adds one experiment row to the ledger, which names its revision",
     "harness.audit.append_grant": "adds one paid-run grant to the ledger",
+    "harness.grant_changes.check_grants": "adds the changed grants to a CI job summary",
     "harness.baseline.assemble_baseline": "lays sealed sweeps into a Baseline and computes its manifest",
     "harness.bundle.write_reports": "a sweep's case files, beside the artifact that names the commit",
     "harness.bundle.write_assertions": "a sweep's case files, beside the artifact that names the commit",

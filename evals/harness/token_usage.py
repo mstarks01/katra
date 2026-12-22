@@ -27,9 +27,9 @@ from evals.harness.artifact import (
     load_artifact,
 )
 from evals.harness.baseline import usage_of
-from evals.harness.envelope import printable_line
 from evals.harness.instruments import usage_sum
 from evals.harness.paths import REPO_ROOT
+from evals.harness.printable import printable_line
 from katra.frameworks import PACKAGES
 from katra.graph import Lane
 from katra.markdown_loader import RESOLVE_ERRORS, inside

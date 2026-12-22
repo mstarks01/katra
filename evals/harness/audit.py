@@ -73,9 +73,9 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Any, Literal
 
-from evals.harness.envelope import printable, printable_line
 from evals.harness.history import HistoryError, current_commit, is_commit_id
 from evals.harness.paths import CORPUS_DIR, REPO_ROOT
+from evals.harness.printable import printable, printable_line
 from evals.harness.reference import load_corpus
 from katra.claims import FrameworkName
 from katra.frameworks import PACKAGES
