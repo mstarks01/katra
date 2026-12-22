@@ -1807,25 +1807,30 @@ class AnswerState:
 
     def fact_origin(self, key: UnknownKey) -> FactOrigin | None:
         """The rung the held answer to ``key`` comes from, or ``None`` where
-        the job holds none.
+        the job holds none."""
+        return self._origins.get(key)
+
+    @cached_property
+    def _origins(self) -> dict[UnknownKey, FactOrigin]:
+        """The rung of each held answer, by its key.
 
         **The one reader of a fact's rung** (ADR 0125): a correction, a
-        draft, an own answer, a Control with its ID, or a carried answer.
+        draft, an own answer, a Control with its ID, or a carried answer. Each
+        rung is written over the ones below it, and of two Controls that write
+        a fact, the first over the later one.
         """
+        origins = {fact.key: FactOrigin("carried") for fact in self.carried.taken.facts}
+        for entry in reversed(self.control_facts):
+            origin = FactOrigin("control", entry.control, entry.name)
+            origins.update((fact.key, origin) for fact in entry.writes())
         rungs: tuple[tuple[Rung, Sequence[FactAnswer]], ...] = (
-            ("correction", self.corrections),
-            ("draft", self.draft.written().facts),
             ("answer", self.own(self.answers).facts),
+            ("draft", self.draft.written().facts),
+            ("correction", self.corrections),
         )
         for rung, facts in rungs:
-            if any(fact.key == key for fact in facts):
-                return FactOrigin(rung)
-        for entry in self.control_facts:
-            if any(fact.key == key for fact in entry.writes()):
-                return FactOrigin("control", entry.control, entry.name)
-        if any(fact.key == key for fact in self.carried.taken.facts):
-            return FactOrigin("carried")
-        return None
+            origins.update((fact.key, FactOrigin(rung)) for fact in facts)
+        return origins
 
     @cached_property
     def carried(self) -> Carried:
@@ -1980,12 +1985,6 @@ class AnswerState:
         if not self.asks and (own or not self.waiting):
             raise ValueError("this analysis asks no questions, so it takes no answers")
         self._check_revision(answers.revision, required=self.waiting or answers.save)
-        if self.waiting:
-            refuse_disagreement(
-                self.control_facts,
-                self.checkpoint.system_model,
-                self.checkpoint.assertion_catalog,
-            )
         if answers.renames is not None:
             if not (self.waiting and answers.save):
                 raise ValueError("only a save to a waiting job sends renames")
@@ -1995,6 +1994,7 @@ class AnswerState:
             renaming = replace(self, renames=tuple(answers.renames))
             if answers.given.empty and not answers.skips:
                 # A rename alone is a change: the job keeps its own answers.
+                self._refuse_disagreement()
                 return SavedAnswers(
                     answers=self.answers,
                     shown=tuple(self.shown),
@@ -2013,6 +2013,7 @@ class AnswerState:
         ):
             # A Control's resolution alone is a change: the job keeps its own
             # answers.
+            self._refuse_disagreement()
             return SavedAnswers(
                 answers=self.answers,
                 shown=tuple(self.shown),
@@ -2036,6 +2037,8 @@ class AnswerState:
         )
         held = within_held_limits(self.own(admitted.answers))
         controls = self._controls_of(held)
+        if self.waiting:
+            self._refuse_disagreement()
         # The answers Source holds each Control fact on a line that names the
         # Control, as the run composes it again (ADR 0125).
         written = within_held_limits(held.over(control_answers(controls)))
@@ -2071,6 +2074,17 @@ class AnswerState:
             checkpoint=self.checkpoint,
             follow_up=not self.waiting,
             control_facts=controls,
+        )
+
+    def _refuse_disagreement(self) -> None:
+        """Refuse a waiting job's Controls that disagree or that cannot apply
+        (:func:`~katra.job_controls.refuse_disagreement`). The check reads
+        each fact of each Control, so each refusal of the request itself
+        comes before it."""
+        refuse_disagreement(
+            self.control_facts,
+            self.checkpoint.system_model,
+            self.checkpoint.assertion_catalog,
         )
 
     def correct(

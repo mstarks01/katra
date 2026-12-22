@@ -28,15 +28,21 @@ from katra.job_controls import (
     ControlFacts,
     CopiedControl,
     applied_controls,
+    control_answers,
+    control_facts,
     controls_section,
     covered_units,
     covering_rows,
+    fact_offer,
+    facts_once,
     mitigated,
     mitigating_controls,
     refuse_disagreement,
     row_names,
     row_outcome,
+    with_own_answers,
 )
+from katra.question_kinds import QUESTION_KINDS
 from katra.system_model import SystemModel
 from tests.factories import (
     asvs_claim_id,
@@ -501,6 +507,83 @@ def test_a_control_whose_fact_its_part_cannot_take_cannot_apply():
     )
     with pytest.raises(ValueError, match="The Control “Audit” cannot apply:"):
         refuse_disagreement([written], valid_model(), None)
+
+
+def _zone_controls(count: int, elements: int):
+    """``count`` Controls that state the same facts of one zone, in two
+    orders, and a model with ``elements`` processes in that zone."""
+    zone = "boundary:zone"
+    base = valid_model()
+    model = base.model_copy(
+        update={
+            "trust_boundaries": [
+                base.trust_boundaries[0].model_copy(update={"id": zone, "name": "Zone"})
+            ],
+            "processes": [
+                base.processes[0].model_copy(
+                    update={
+                        "id": f"process:p{at}",
+                        "name": f"P{at}",
+                        "trust_zone": zone,
+                    }
+                )
+                for at in range(elements)
+            ],
+            "data_flows": [],
+        }
+    )
+    facts = [
+        {"key": ["", "", "", "", name, ""]}
+        | (
+            {"value": kind.protects}
+            if kind.answer == "choice"
+            else {"facets": {facet.id: facet.protects for facet in kind.facets}}
+        )
+        for name, kind in QUESTION_KINDS.items()
+        if kind.answer != "text"
+    ]
+    copies = [
+        CopiedControl(
+            document=ControlDocument.model_validate(
+                {
+                    "id": f"control-{at:032x}",
+                    "name": f"C{at}",
+                    "scope": {"type": "boundary", "name": "Zone"},
+                    "facts": facts if at % 2 else facts[::-1],
+                    "rows": [],
+                }
+            ),
+            rows=[],
+        )
+        for at in range(count)
+    ]
+    return copies, model, len(facts)
+
+
+def test_the_work_of_a_pause_grows_with_the_distinct_facts(monkeypatch):
+    """Controls that state one fact share its object on each element, so each
+    Control stays a writer of each fact, and the answer check, the page and
+    the row of the waiting job read each fact of each element once."""
+    copies, model, kinds = _zone_controls(count=6, elements=5)
+    distinct = kinds * 5
+    entries = with_own_answers(control_facts(copies, None, model, None), [])
+    checked = []
+    monkeypatch.setattr(
+        job_controls,
+        "check_fact_answers",
+        lambda written, *_, **__: checked.extend(fact.key for fact in written),
+    )
+
+    refuse_disagreement(entries, model, None)
+
+    assert [len(entry.writes()) for entry in entries] == [distinct] * 6
+    assert len(checked) == len(set(checked)) == distinct
+    facts, stated_by = fact_offer(entries, model)
+    assert len(facts) == distinct
+    assert [sorted(at) for at in stated_by.values()] == [list(range(distinct))] * 6
+    kept = facts_once(entries)
+    assert [len(entry.facts) for entry in kept] == [distinct, 0, 0, 0, 0, 0]
+    assert control_answers(kept) == control_answers(entries)
 
 
 def test_the_section_reads_each_row_of_a_block_once_at_the_limits(monkeypatch):

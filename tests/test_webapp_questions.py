@@ -3502,7 +3502,7 @@ def _question_reads(monkeypatch) -> list[tuple[bool, int]]:
             on_loop = True
         except RuntimeError:
             on_loop = False
-        reads.append((on_loop, job_answers._ALL_READS.borrowed_tokens))
+        reads.append((on_loop, job_answers._ALL_BUILDS.borrowed_tokens))
         return build(state, answers)
 
     monkeypatch.setattr(AnswerState, "_question_set", recording)
@@ -4539,8 +4539,6 @@ def test_the_page_marks_each_fact_a_control_writes():
     def written(element: str, attribute: str, value: str, state: str) -> dict:
         key = [element, attribute, "", "", "", ""]
         return {
-            "control": "control-" + "a" * 32,
-            "name": "Encrypted",
             "label": f"{element}: {attribute}",
             "state": state,
             "stated": "",
@@ -4560,6 +4558,25 @@ def test_the_page_marks_each_fact_a_control_writes():
         ],
         "answered_links": [],
         "revision": 0,
+        "controls": [
+            {
+                "id": control["control"],
+                "name": "Encrypted",
+                "scope": {"type": "store", "name": "DB"},
+                "scope_phrase": "the store DB",
+                "match": "matched-by-name",
+                "element": {"id": "store:db", "name": "DB"},
+                "choices": [],
+                "resolution": {
+                    "state": "applied",
+                    "element": "store:db",
+                    "covers": [],
+                },
+                "meaning": "",
+                "rows": [],
+                "facts": [0, 1, 2],
+            }
+        ],
         "control_facts": [
             written("store:db", "encryption_at_rest", "AES-256", "written"),
             written("store:log", "encryption_at_rest", "AES-256", "changed"),

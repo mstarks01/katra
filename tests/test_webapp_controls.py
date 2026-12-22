@@ -18,6 +18,7 @@ from uuid import uuid4
 import pytest
 from fastapi.testclient import TestClient
 
+from katra import answer_sets, job_answers, job_controls
 from katra.controls import (
     Control,
     ControlDocument,
@@ -285,7 +286,7 @@ class TestTheOffer:
         }
         assert offer["WAF"]["element"] == {"id": "process:web-app", "name": "Web App"}
         assert offer["Billing"]["choices"] == [
-            {"id": "process:web-app", "name": "Web App", "covers": []}
+            {"id": "process:web-app", "name": "Web App"}
         ]
         # A similar name proposes nothing: no element, and nothing applies.
         assert offer["Near"]["element"] is None
@@ -298,10 +299,13 @@ class TestTheOffer:
         assert offer["SSO"]["resolution"]["state"] == "applied"
 
     def test_a_zone_ticks_each_placed_element_and_lists_the_others(self, owner):
-        offer = owner.offer(owner.paused(owner.keep("Segmented", INTERNAL)))
+        run_id = owner.paused(owner.keep("Segmented", INTERNAL))
+        offer = owner.offer(run_id)
+        zones = owner.questions(run_id)["control_zones"]
+        assert list(zones) == [offer["Segmented"]["element"]["id"]]
+        [listed] = zones.values()
         covers = {
-            cover["element"]: (cover["reason"], cover["ticked"])
-            for cover in offer["Segmented"]["covers"]
+            cover["element"]: (cover["reason"], cover["ticked"]) for cover in listed
         }
         assert covers == {
             "process:web-app": ("stated-zone", True),
@@ -309,8 +313,7 @@ class TestTheOffer:
             "store:audit-log": ("no-zone-stated", False),
         }
         assert all(
-            cover["meaning"] == COVER_MEANINGS[cover["reason"]]
-            for cover in offer["Segmented"]["covers"]
+            cover["meaning"] == COVER_MEANINGS[cover["reason"]] for cover in listed
         )
         assert offer["Segmented"]["resolution"]["covers"] == [
             {"element": "process:web-app", "reason": "stated-zone", "ticked": True},
@@ -321,17 +324,15 @@ class TestTheOffer:
     def test_a_zone_choice_lists_the_parts_of_that_zone(self, owner):
         moved = owner.keep("Moved", {"type": "boundary", "name": "Office"})
         run_id = owner.paused(moved)
-        choices = {
-            choice["id"]: choice for choice in owner.offer(run_id)["Moved"]["choices"]
-        }
-        assert list(choices) == [
+        zones = owner.questions(run_id)["control_zones"]
+        assert [choice["id"] for choice in owner.offer(run_id)["Moved"]["choices"]] == [
             "boundary:internet",
             "boundary:internal-network",
             "boundary:dmz",
         ]
         assert [
             (cover["element"], cover["name"], cover["ticked"])
-            for cover in choices["boundary:internal-network"]["covers"]
+            for cover in zones["boundary:internal-network"]
         ] == [
             ("process:web-app", "Web App", True),
             ("store:orders-db", "Orders DB", False),
@@ -863,6 +864,65 @@ class TestTheFacts:
         assert [(fact["state"], fact["meaning"]) for fact in facts] == [
             ("written", FACT_MEANINGS["written"])
         ]
+
+    def test_the_pause_and_its_row_hold_a_shared_fact_once(self, owner):
+        """The pause lists a fact that two Controls state once, and each offer
+        names it by its index. The row of the waiting job keeps it under the
+        first Control. The Resumed Job records both writers."""
+        ids = [owner.keep(name, ORDERS_DB) for name in ("Encrypted", "Again")]
+        run_id = owner.paused(*ids)
+        questions = owner.questions(run_id)
+        assert [fact["answer"]["key"] for fact in questions["control_facts"]] == [
+            DB_KEY
+        ]
+        assert [entry["facts"] for entry in questions["controls"]] == [[0], [0]]
+        scopes = [{"control": one, "element": "store:orders-db"} for one in ids]
+        saved = owner.answer(run_id, save=True, revision=0, control_scopes=scopes)
+        assert saved.status_code == 200, saved.text
+        held = asyncio.run(owner.store.get(run_id))
+        assert [state[0] for state in states(held)] == ["Encrypted"]
+        assert owner.offer(run_id)["Again"]["facts"] == [0]
+        child = owner.resumed(run_id, revision=1)
+        assert [state[0] for state in states(asyncio.run(owner.store.get(child)))] == [
+            "Encrypted",
+            "Again",
+        ]
+
+    def test_an_amendment_that_carries_too_many_answers_is_refused(
+        self, owner, monkeypatch
+    ):
+        """The facts of the Controls count toward the limit of what one job
+        holds, and the refusal states the limit."""
+        db = owner.keep("Encrypted", ORDERS_DB)
+        run_id = owner.paused(db)
+        scopes = [{"control": db, "element": "store:orders-db"}]
+        saved = owner.answer(run_id, save=True, revision=0, control_scopes=scopes)
+        assert saved.status_code == 200, saved.text
+        monkeypatch.setattr(answer_sets, "MAX_HELD_FACTS", 0)
+        refused = owner.client.post(
+            f"/amend/{run_id}",
+            json={"text": "A cache too.", "revision": 1},
+            headers=SAME_ORIGIN,
+        )
+        assert refused.status_code == 400, refused.text
+        assert "a job holds at most 0 fact answers" in refused.json()["message"]
+
+    def test_an_answer_is_checked_off_the_loop_in_the_slot_of_its_owner(
+        self, owner, monkeypatch
+    ):
+        """The answers of one account build one at a time, as its reads do."""
+        run_id = owner.paused(owner.keep("Encrypted", ORDERS_DB))
+        held = []
+        checked = job_controls.check_fact_answers
+
+        def checking(*args, **kwargs):
+            slots = [*job_answers._OWNER_BUILDS._slots.values()]
+            held.append([slot.borrowed_tokens for slot in slots])
+            return checked(*args, **kwargs)
+
+        monkeypatch.setattr(job_controls, "check_fact_answers", checking)
+        owner.resumed(run_id)
+        assert held == [[1]]
 
     def test_an_untick_takes_the_control_fact_away(self, owner):
         run_id = owner.paused(owner.keep("Encrypted", ORDERS_DB))

@@ -257,7 +257,10 @@ def answer_limit(key: UnknownKey, model: SystemModel) -> int:
     :data:`~katra.system_model.CONTROL_VALUE_MAX_CHARS`, the bound
     of the attribute's own field.
     """
-    widest = FactAnswer(key=key, value="x", detail="x" * MAX_DETAIL_CHARS)
+    # Built with no check: only the length of its line is read.
+    widest = FactAnswer.model_construct(
+        key=key, value="x", detail="x" * MAX_DETAIL_CHARS
+    )
     bounds = [
         max_length_of(FactAnswer, "value"),
         EXCERPT_MAX_CHARS - (len(fact_line(widest)) - 1),

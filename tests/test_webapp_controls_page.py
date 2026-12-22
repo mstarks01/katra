@@ -823,7 +823,7 @@ class TestTheReportSection:
             return other
 
         assert anyio.run(scenario) == ["fast"]
-        assert job_answers._ALL_READS.total_tokens == 2
+        assert job_answers._ALL_BUILDS.total_tokens == 2
 
     @pytest.mark.parametrize("path", ["", "/export.md", "/export.json", "/export.csv"])
     def test_the_section_is_computed_off_the_event_loop(
