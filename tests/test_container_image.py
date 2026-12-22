@@ -25,6 +25,7 @@ import pytest
 from evals.harness.paths import REPO_ROOT
 from image_cuts import read_cuts
 from katra import install_paths
+from tests.factories import wheel_includes
 from tests.source_tree import (
     PYTHON,
     WHOLE_TREE,
@@ -33,9 +34,9 @@ from tests.source_tree import (
     held_files,
     import_closure,
     imports,
+    matching,
     parse,
     source_files,
-    wheel_includes,
     workflow_paths,
 )
 
@@ -497,6 +498,26 @@ def test_a_carriage_return_in_a_file_reaches_the_lint(tmp_path, monkeypatch):
 
 def test_the_dockerfile_keeps_the_fixed_stages_and_layers():
     assert dockerfile_faults(_dockerfile()) == []
+
+
+def test_the_wheel_names_each_file_of_the_diagram_reader():
+    """hatchling copies a named directory whole, with the files that git
+    ignores, so a directory row puts ``node_modules`` in each build of a
+    checkout. The wheel names each file that the install and the build of the
+    reader read. A dotfile serves git and CI alone."""
+    held = {
+        path.relative_to(REPO_ROOT).as_posix()
+        for path in matching("diagram_reader/*")
+        if not path.name.startswith(".")
+    }
+
+    rows = {
+        source: target
+        for source, target in wheel_includes().items()
+        if source.startswith("diagram_reader")
+    }
+
+    assert rows == {source: f"katra/_bundled/{source}" for source in held}
 
 
 def test_the_python_stage_makes_each_path_that_the_wheel_includes():

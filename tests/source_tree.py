@@ -20,7 +20,6 @@ import io
 import os
 import re
 import tokenize
-import tomllib
 from collections.abc import Iterable, Mapping
 from functools import cache
 from pathlib import Path
@@ -190,13 +189,6 @@ def held_files(*roots: str) -> list[Path]:
             folders[:] = [name for name in folders if not _skipped(here / name)]
             found.extend(here / name for name in files if name not in _SKIPPED)
     return sorted(found)
-
-
-def wheel_includes() -> dict[str, str]:
-    """Each path that the wheel bundles, against its place in the wheel: the
-    ``force-include`` table of ``pyproject.toml``."""
-    manifest = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
-    return manifest["tool"]["hatch"]["build"]["targets"]["wheel"]["force-include"]
 
 
 def _skipped(directory: Path) -> bool:

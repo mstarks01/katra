@@ -89,8 +89,8 @@ from katra.sql_store import _ADMISSION_LOCK_KEY
 from katra.store_backends import MAX_RETENTION_DAYS
 from katra.system_model import EXCERPT_MAX_CHARS, ElementPrefix, _Element
 from katra.vendors import VENDORS, CredentialMode
-from tests.factories import valid_model
-from tests.source_tree import guide_files, wheel_includes
+from tests.factories import valid_model, wheel_includes
+from tests.source_tree import guide_files
 from tests.test_api import make_client
 from webapp.workspace import MAX_RUNS
 

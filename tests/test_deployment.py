@@ -66,8 +66,8 @@ from tests.factories import (
     rungs_of,
     secret_env,
     translator_of,
+    wheel_includes,
 )
-from tests.source_tree import held_files, wheel_includes
 from webapp import cell
 from webapp.settings_page import low_ceiling_warning
 
@@ -263,26 +263,6 @@ def test_every_bundled_root_is_one_the_service_reads():
     }
 
     assert included == read
-
-
-def test_the_wheel_names_each_file_of_the_diagram_reader():
-    """hatchling copies a named directory whole, with the files that git
-    ignores, so a directory row puts ``node_modules`` in each build of a
-    checkout. The wheel names each file that the install and the build of the
-    reader read. A dotfile serves git and CI alone."""
-    held = {
-        path.relative_to(REPO_ROOT).as_posix()
-        for path in held_files("diagram_reader")
-        if not path.name.startswith(".")
-    }
-
-    rows = {
-        source: target
-        for source, target in wheel_includes().items()
-        if source.startswith("diagram_reader")
-    }
-
-    assert rows == {source: f"katra/_bundled/{source}" for source in held}
 
 
 def test_default_config_path_prefers_the_bundled_copy_when_present(
