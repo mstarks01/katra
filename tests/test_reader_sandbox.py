@@ -19,7 +19,7 @@ from typing import Literal, get_args
 
 import pytest
 
-from katra import host_needs, sandbox, sandbox_runner
+from katra import sandbox, sandbox_runner
 from katra.diagrams import DiagramReaderMissing, read_diagram, reader_limits
 from tests import image_checks
 
@@ -454,7 +454,7 @@ def test_the_line_of_the_limits_says_what_the_launcher_does(state, monkeypatch):
     limits and the ABI."""
     answer = sandbox.Landlock(state, 6 if state == "on" else errno.EINVAL)
     monkeypatch.setattr(sandbox, "landlock", lambda: answer)
-    line = reader_limits()
+    line = reader_limits(accepted=True)
     if state == "on":
         assert line == (
             "The diagram reader runs under the seccomp filter, the Node"
@@ -483,9 +483,8 @@ def test_the_line_of_the_limits_says_that_a_refused_filter_stops_the_reader(
     """Where the launcher cannot put on its limits, such as on a host that is
     not x86_64 Linux, it refuses each read in each state of Landlock."""
     monkeypatch.setattr(sandbox, "landlock", lambda: sandbox.Landlock(state, 6))
-    monkeypatch.setattr(host_needs, "kernel_accepts_limits", lambda: False)
 
-    assert reader_limits().startswith("The diagram reader does not run: ")
+    assert reader_limits(accepted=False).startswith("The diagram reader does not run: ")
 
 
 def test_a_rule_set_that_does_not_go_on_runs_no_command(tmp_path):

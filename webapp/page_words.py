@@ -383,14 +383,19 @@ ISSUE_WORDS: Mapping[str, str] = MappingProxyType(
 #: its end, because ``repr`` escapes its own quote mark.
 _QUOTED_NAME = r"""'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*\""""
 
-#: The pattern of each value of a message that is not a name.
-_ISSUE_PHRASES: Mapping[str, str] = MappingProxyType(
-    {
-        "field": "source|destination",
-        "line": r"(?: on line \d+)?",
-        "either": "(?: in either direction)?",
-    }
-)
+
+def _value_pattern(name: str) -> str:
+    """The pattern of the value ``name`` of a message: one of the phrases that
+    the gate writes there, or a quoted name."""
+    match name:
+        case "field":
+            return "source|destination"
+        case "line":
+            return r"(?: on line \d+)?"
+        case "either":
+            return "(?: in either direction)?"
+        case _:
+            return _QUOTED_NAME
 
 
 def _message_pattern(template: str) -> re.Pattern[str]:
@@ -400,8 +405,8 @@ def _message_pattern(template: str) -> re.Pattern[str]:
     pattern = re.escape(text)
     seen: set[str] = set()
     for name, text in zip(rest[::2], rest[1::2], strict=True):
-        value = _ISSUE_PHRASES.get(name, _QUOTED_NAME)
-        pattern += f"(?P={name})" if name in seen else f"(?P<{name}>{value})"
+        value = f"(?P<{name}>{_value_pattern(name)})"
+        pattern += f"(?P={name})" if name in seen else value
         pattern += re.escape(text)
         seen.add(name)
     return re.compile(pattern)

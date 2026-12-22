@@ -148,7 +148,7 @@ class TestTheStartWarning:
         with caplog.at_level(logging.INFO, logger="webapp"):
             main.prepare_parsers()
         assert [record.getMessage() for record in caplog.records] == [
-            main.reader_limits()
+            host_needs.reader_status()
         ]
 
     def test_a_built_decoder_still_needs_the_kernel(self, host, caplog):

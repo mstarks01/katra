@@ -21,7 +21,7 @@ from functools import cache
 from typing import Literal, get_args
 
 from katra import sandbox, sandbox_runner
-from katra.diagrams import NODE_FLOOR, node_meets_floor
+from katra.diagrams import NODE_FLOOR, node_meets_floor, reader_limits
 from katra.images import rustup_installed
 
 __all__ = [
@@ -33,6 +33,7 @@ __all__ = [
     "fix_list",
     "image_needs",
     "kernel_accepts_limits",
+    "reader_status",
     "shows_network_fault",
     "start_warning",
 ]
@@ -133,6 +134,12 @@ def kernel_accepts_limits() -> bool:
     except (OSError, subprocess.TimeoutExpired, sandbox_runner.OutputTooLarge):
         return True
     return done.returncode != sandbox.FAULT_EXIT
+
+
+def reader_status() -> str:
+    """The limits that the diagram reader runs under on this host, as the start
+    log and the Settings page show them (ADR 0165)."""
+    return reader_limits(kernel_accepts_limits())
 
 
 def _unmet(checks: Iterable[tuple[Need, bool]]) -> tuple[Need, ...]:
