@@ -328,9 +328,10 @@ read a report of another version, read each entry between the two versions in
 [Schema versions](#schema-versions).
 
 **The version does not cover the values that the service reads from a job of any
-version.** These are the validation issue codes, the job statuses, the event
-kinds, the failure kinds and the certification fields. A change to one of them
-does not move the version. A stored job that holds a removed value is unreadable
+version.** `RECORD_FIELDS` in `src/katra/jobs.py` marks their fields `always`.
+They include the validation issue codes, the job statuses, the event kinds, the
+failure kinds and the certification fields. A change to one of them does not
+move the version. A stored job that holds a removed value is unreadable
 ([ADR 0095](adr/0095-a-stored-part-that-does-not-parse-makes-a-job-unreadable.md)).
 
 **There is no compatibility adapter, and that is the policy rather than an
