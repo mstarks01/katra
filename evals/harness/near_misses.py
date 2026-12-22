@@ -39,6 +39,7 @@ from evals.harness.reference import (
     GoldenCase,
     ReferenceThreat,
     RulingVerdict,
+    case_ids,
     load_case,
 )
 from evals.harness.scorer import CaseScore, VoteStatus
@@ -266,14 +267,19 @@ def record(
     Returns how many rulings were written; a reading already ruled is skipped.
 
     Any exception restores each rulings file as it was and refuses the whole
-    call, so a partly written ballot never stays in the tree.
+    call, so a partly written ballot never stays in the tree. A row names its
+    case by a cell of a file, so a name that is not a case of ``corpus_dir`` is
+    refused: it could name a folder outside the corpus.
     """
+    cases = case_ids(corpus_dir)
     written: dict[Path, bytes | None] = {}
     added = 0
     try:
         for row in answered:
             if row["verdict"] not in RULED:
                 continue
+            if row["case"] not in cases:
+                raise ValueError(f"row {row['n']}: {row['case']!r} is not a case")
             case_dir = corpus_dir / row["case"]
             path = case_dir / RULINGS_FILE
             if path not in written:
