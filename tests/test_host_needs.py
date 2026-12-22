@@ -224,7 +224,7 @@ class TestTheChecks:
         )
         assert host_needs.kernel_accepts_limits() is accepts
 
-    def test_this_kernel_accepts_the_filter(self):
+    def test_this_kernel_accepts_the_limits(self):
         assert host_needs.kernel_accepts_limits()
 
     @pytest.mark.parametrize(

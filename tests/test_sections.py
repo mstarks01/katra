@@ -548,18 +548,21 @@ def test_one_section_and_no_diagrams_keeps_one_assert_call():
     )
 
 
-def test_the_turns_of_each_transcript_are_read_once_for_all_its_sections():
-    """The extract callback reads the turns of a long transcript once, so 60
-    sections of it take well under a second."""
-    text = "".join(f"Speaker {n % 7}: order {n:05d} ships.\n" for n in range(3000))
-    size = len(text) // 60
-    started = time.perf_counter()
+def test_the_turns_of_a_transcript_are_read_once_for_all_its_sections(monkeypatch):
+    """A job holds up to 60 sections, and all of them can be of one
+    transcript. The test counts the reads of that transcript."""
+    text = "Ana: the API serves orders.\n"
+    read = []
+    turns_of = Turns.of
+    monkeypatch.setattr(Turns, "of", lambda text: read.append(text) or turns_of(text))
 
-    turns = Turns.of(text)
-    voices = [SectionVoice.of(text, n * size, (n + 1) * size, turns) for n in range(60)]
+    voices = section_voices(
+        [PlanSection("Call", "transcript", 0, len(text))] * MAX_EXTRACT_SECTIONS,
+        {"Call": text},
+    )
 
-    assert time.perf_counter() - started < 1
-    assert all(voice.turns is turns for voice in voices)
+    assert read == [text]
+    assert len(voices) == MAX_EXTRACT_SECTIONS
 
 
 def test_assert_makes_one_call_for_each_section_and_one_for_the_diagrams():
@@ -601,20 +604,3 @@ def test_one_builder_gives_the_voice_of_each_section():
     assert doc is not None and doc.turns is None
     assert doc.locate("The API") is not None
     assert gone is None
-
-
-def test_the_turns_of_a_transcript_are_read_once_for_all_its_sections(monkeypatch):
-    """A job holds up to 60 sections, and all of them can be of one
-    transcript. The test counts the reads of that transcript."""
-    text = "Ana: the API serves orders.\n"
-    read = []
-    turns_of = Turns.of
-    monkeypatch.setattr(Turns, "of", lambda text: read.append(text) or turns_of(text))
-
-    voices = section_voices(
-        [PlanSection("Call", "transcript", 0, len(text))] * MAX_EXTRACT_SECTIONS,
-        {"Call": text},
-    )
-
-    assert read == [text]
-    assert len(voices) == MAX_EXTRACT_SECTIONS
