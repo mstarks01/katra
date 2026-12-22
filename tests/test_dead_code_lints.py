@@ -122,11 +122,10 @@ TEST_ONLY: dict[str, str] = {
     ),
     "RouteTable": "the type of what route_permissions reads",
     "needs_security_review": (
-        "the path and author rule of the merge gate, which the maintainer's local"
-        " merge hook imports; the hook is not in this repository"
+        "the rule of the merge gate in AGENTS.md; a person or a local hook applies"
+        " it before a merge, and neither is code of this repository"
     ),
-    "TEST_PATHS": "the paths that needs_security_review leaves out",
-    "RUN_PATHS": "the paths that needs_security_review adds to the code paths",
+    "DATA_PATHS": "the prose and data that needs_security_review leaves out",
     "MAINTAINER": "the author that needs_security_review reads the paths for",
     "measure_direction": (
         "the one aggregation ADR 0031 pins its direction numbers with, and the"

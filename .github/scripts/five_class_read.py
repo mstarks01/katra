@@ -95,19 +95,29 @@ CODE_PATHS = (
     "uv.lock",
 )
 
-#: The part of :data:`CODE_PATHS` that needs no security review from the
-#: maintainer: no install runs a test.
+#: The paths that need no security review from the maintainer: the tests, which
+#: no install runs, and the prose and the recorded data that no program of the
+#: tree runs. A path of :data:`CODE_PATHS` outside the tests needs the review
+#: also where it matches one of these. Each path that matches neither needs it
+#: too, so a new kind of build or tool file needs it with no entry here.
 TEST_PATHS = "tests/*"
-
-#: The paths that need a security review and that :data:`CODE_PATHS` does not
-#: hold: the files that build and start the image, and each program outside the
-#: code paths, such as an example or a research probe.
-RUN_PATHS = (
-    "Dockerfile",
-    ".dockerignore",
-    "compose.yaml",
-    "*.py",
-    "*.sh",
+DATA_PATHS = (
+    TEST_PATHS,
+    "*.md",
+    "LICENSE*",
+    "NOTICE",
+    "docs/*.csv",
+    "docs/*.tsv",
+    "evals/*.csv",
+    "evals/*.json",
+    "evals/*.jsonl",
+    "evals/*.log",
+    "evals/*.mmd",
+    "evals/*.patch",
+    "evals/*.png",
+    "evals/*.tsv",
+    "evals/*.txt",
+    "evals/review/voters.toml",
 )
 
 #: The GitHub login whose own pull request needs a security review only for the
@@ -294,21 +304,26 @@ def needs_security_review(
     paths: Iterable[str], *, author: str, from_fork: bool
 ) -> bool:
     """Whether a pull request that changes ``paths`` needs a security review
-    before its merge. ``author`` is the GitHub login that opened it, and
-    ``from_fork`` says whether its head is in another repository.
+    before its merge. ``paths`` holds every changed path and both names of a
+    rename, as :func:`changed_paths` gives them. ``author`` is the GitHub login
+    that opened the pull request, and ``from_fork`` says whether its head is in
+    another repository.
 
     A pull request from a fork or from an author who is not
-    :data:`MAINTAINER` needs one for every change: a program or a model can read a
-    data file or a page of prose, and the maintainer did not write it. The maintainer's
-    own pull request needs one where it changes a code path or one of
-    :data:`RUN_PATHS`, outside :data:`TEST_PATHS`. The local merge hook calls
-    this function.
+    :data:`MAINTAINER` needs one for every change: a program or a model can
+    read a data file or a page of prose, and the maintainer did not write it.
+    The maintainer's own pull request needs one unless each path is a test,
+    prose or recorded data (:data:`DATA_PATHS`).
     """
     if from_fork or author != MAINTAINER:
         return True
-    outside_tests = [path for path in paths if not fnmatchcase(path, TEST_PATHS)]
-    return changes_code(outside_tests) or any(
-        fnmatchcase(path, pattern) for path in outside_tests for pattern in RUN_PATHS
+    return any(
+        not fnmatchcase(path, TEST_PATHS)
+        and (
+            changes_code([path])
+            or not any(fnmatchcase(path, pattern) for pattern in DATA_PATHS)
+        )
+        for path in paths
     )
 
 

@@ -161,6 +161,13 @@ def test_a_path_that_holds_no_code_needs_no_read(path):
         "pyproject.toml",
         "uv.lock",
         "examples/embed.py",
+        "compose.override.yaml",
+        "uv.toml",
+        ".github/actions/setup/action.yml",
+        ".mcp.json",
+        ".gitattributes",
+        "docs/research/probe.py",
+        "evals/experiments/x/run.sh",
     ],
 )
 def test_a_change_to_what_runs_needs_a_security_review(path):
@@ -170,7 +177,14 @@ def test_a_change_to_what_runs_needs_a_security_review(path):
 
 
 @pytest.mark.parametrize(
-    "path", ["tests/test_graph.py", "docs/Web-App.md", "evals/corpus/x.json"]
+    "path",
+    [
+        "tests/test_graph.py",
+        "docs/Web-App.md",
+        "evals/corpus/x.json",
+        "evals/review/voters.toml",
+        "LICENSE",
+    ],
 )
 def test_only_the_maintainer_s_own_branch_merges_such_a_change_unreviewed(path):
     """A test, a page of prose or a data file needs no security review from the
