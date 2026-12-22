@@ -71,18 +71,14 @@ from katra.system_model import (
 from katra.validation import RepairScope
 from katra.vendors import ServedTrust, vendor_for_route
 
-# The payload schema readers key on. Consumers that ignore unknown fields
-# tolerate a minor bump; a major bump is a breaking change to a field's
-# meaning. The policy, stated once here and in docs/Report-Schema.md:
-# **additive fields are a minor bump; changing the meaning or the spelling of
-# an existing value is major.** A renamed or removed value that only the job
-# record holds, such as a failure kind, is minor: the report does not change.
+# The payload schema readers key on. The section "How ``schema_version``
+# moves" of docs/Report-Schema.md is the one home of the rule for a bump.
 #
 # What each version holds, for a reader of an archived report:
 #
 # Version 2.0: ``grounds`` is required on every threat, and ``nodes[].node``
 # carries ``analyze_<category>``. A consumer keying on ``analyst_spoofing``
-# matches nothing, silently, which is why the bump is major.
+# matches nothing, and raises no error.
 #
 # Version 2.1: adds ``nodes[].usage``, an optional object.
 #
@@ -122,7 +118,7 @@ from katra.vendors import ServedTrust, vendor_for_route
 # model, and every ``*_cited`` half is at most the total beside it. A stored
 # row with more cited than offered does not re-validate.
 #
-# Version 3.0: the framework cutover, major on every count the rule names.
+# Version 3.0: the framework cutover.
 #
 # * ``threats`` and seven other top-level fields are ``analyses[].claims`` and
 #   their per-framework siblings; the mark classes name ``claim_id``;
@@ -277,9 +273,9 @@ from katra.vendors import ServedTrust, vendor_for_route
 #
 # Version 4.9: the kind of a failed job whose answer of one section gave no
 # model is ``section_answer_invalid``, and no kind is
-# ``merge_answer_invalid``. The kind is on the job record, so the
-# Report holds the fields and the values of 4.8. A stored 4.8 job record gets
-# 409 ``UnreadableSchema``.
+# ``merge_answer_invalid``. The kind is only on the job record, so the
+# Report holds the fields and the values of 4.8, and the rule does not require
+# this version. A stored 4.8 job record gets 409 ``UnreadableSchema``.
 SCHEMA_VERSION = "4.9"
 
 # The envelope's disclaimer, which is about the *service* rather than about any

@@ -315,18 +315,24 @@ of them refused, still carries the other's analysis.
 a consumer that reads the fields it already knows is unaffected, and a stored
 report without the field loads with the default. A new field without a default,
 a removed field or a renamed field needs a bump, because a stored report that
-lacks the field, or holds a field the model refuses, no longer loads. Changing the *meaning* or the *spelling* of something
-that already exists — renaming a field, renaming a value inside an existing
-enum, or narrowing what a field may contain — is a **major** bump, because that
-is the change a consumer cannot detect by reading its own fields and will
-otherwise misread silently. One bump covers a whole cutover, however many
-changes it carries. A renamed or removed value that only the job record holds,
-such as a failure kind, is a minor bump, because the report does not change.
+lacks the field, or holds a field the model refuses, no longer loads. A change
+to the *meaning* or the *spelling* of a value in the report also needs a bump,
+because a consumer cannot detect that change from the fields it reads. One bump
+covers a whole cutover, however many changes it carries.
+
+**Compare the whole version, not its first number.** A bump of the second number
+can change a value that you read. The service itself reads a stored job only
+where the two versions are equal. Before you read a report of another version,
+read each entry between the two versions in [Schema versions](#schema-versions).
+
+**A value that only the job record holds does not move the version.** The issue
+codes, the job statuses, the event kinds and the failure kinds are such values.
+A stored job that holds a removed value is unreadable
+([ADR 0095](adr/0095-a-stored-part-that-does-not-parse-makes-a-job-unreadable.md)).
 
 **There is no compatibility adapter, and that is the policy rather than an
-omission.** A major bump is a hard cutover: `Report` keeps `extra="forbid"`, so
-each version's shape refuses the other's payload and a consumer learns at the
-first parse rather than from a field that quietly means something new. An
+omission.** `Report` keeps `extra="forbid"`, so it refuses a report that holds a
+field it does not know, and a consumer learns at the first parse. An
 adapter would turn that refusal into a translation, and a translated report
 carries guarantees it was never written under. So an old report is readable by
 the version that wrote it and by nothing else, and a reader who needs both keeps
@@ -1437,9 +1443,8 @@ version before it. Read it when you load an archived report.
 - **Version 2.0:** every threat carries
   [`grounds`](#grounds--why-the-finding-was-raised), and the report carries
   `unverified_grounds`. The six category nodes in `nodes[].node` are
-  `analyze_<category>`, not `analyst_<category>`. That change of value makes the
-  version major: a consumer that keys on `analyst_spoofing` matches nothing and
-  raises no error.
+  `analyze_<category>`, not `analyst_<category>`. Not additive: a consumer that
+  keys on `analyst_spoofing` matches nothing and raises no error.
 - **Version 2.1:** `nodes[].usage`. Additive.
 - **Version 2.2:** `unresolved_mentions`, an optional top-level list with the
   shape of `unverified_grounds`. Additive.
@@ -1466,9 +1471,8 @@ version before it. Read it when you load an archived report.
   contains, and every `*_cited` half is at most the total beside it. No field
   changes. A stored 2.9 row with more cited than offered does not validate
   under 2.10, and a citation rate computed from such a row is above 1.0.
-- **Version 3.0:** the framework cutover. It is major on every count the rule
-  names: fields sit in new places, a field has a new spelling, and a field
-  holds new content.
+- **Version 3.0:** the framework cutover. Not additive: fields sit in new
+  places, a field has a new spelling, and a field holds new content.
   - `analyses[].claims` and its per-framework siblings hold what `threats` and
     seven other top-level fields hold in 2.x. A consumer that reads
     `report.threats` reads nothing.
@@ -1603,8 +1607,9 @@ version before it. Read it when you load an archived report.
   [HTTP-API](HTTP-API.md#a-job-from-an-older-schema-version)).
 - **Version 4.9:** a failed job whose answer of one section gave no model
   carries the kind `section_answer_invalid`, and no job carries the kind
-  `merge_answer_invalid`. The kind is on the job record, so the report holds
-  the fields and the values of 4.8. Not additive for a `/v1` consumer that
+  `merge_answer_invalid`. The kind is only on the job record, so the report
+  holds the fields and the values of 4.8, and the rule for `schema_version` does
+  not require this version. Not additive for a `/v1` consumer that
   reads `merge_answer_invalid`. A route that parses a stored 4.8 job record
   answers `409` (see [HTTP-API](HTTP-API.md#a-job-from-an-older-schema-version)).
 - **Version 4.8:** an entry of `analyses[].dropped_claims` names its `cause`,
