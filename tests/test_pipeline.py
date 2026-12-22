@@ -49,6 +49,7 @@ from tests.factories import (
     DEFAULT_FRAMEWORKS,
     DESCRIPTION_TEXT,
     EMPTY_CLAIMS,
+    HANG_SECONDS,
     SCRIPTED_FRAMEWORKS,
     TOKENS,
     ScriptedLlm,
@@ -1040,7 +1041,9 @@ def test_one_framework_finishing_first_does_not_fail_the_other(first, held, wind
 
     async def scenario():
         runner = adk_runner(pipeline)
-        return await asyncio.wait_for(runner.run(pair_job((first, held)), on_node), 30)
+        return await asyncio.wait_for(
+            runner.run(pair_job((first, held)), on_node), HANG_SECONDS
+        )
 
     outcome = asyncio.run(scenario())
 

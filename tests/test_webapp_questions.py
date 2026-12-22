@@ -21,7 +21,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from evals.harness.bundle import stored_model
-from evals.harness.paths import REPO_ROOT
+from evals.harness.paths import CORPUS_DIR, REPO_ROOT
 from katra import job_answers
 from katra.answer_bodies import BodyRefused, read_answers
 from katra.answer_sets import AnswerSet, SentAnswers
@@ -52,6 +52,7 @@ from katra.sources import FORMATS
 from katra.system_model import ABSENT_WORD, ELEMENT_TYPE_NOUNS
 from tests import test_open_facts, test_questions, test_webapp
 from tests.factories import (
+    HANG_SECONDS,
     WEB_OWNER,
     StubPipelineRunner,
     asking_threat,
@@ -782,7 +783,7 @@ def _run_form_script(steps: str, search: str = "") -> dict:
         input=program,
         capture_output=True,
         text=True,
-        timeout=30,
+        timeout=HANG_SECONDS,
         check=False,
     )
     assert done.returncode == 0, done.stderr
@@ -910,7 +911,7 @@ console.log(JSON.stringify({
         input=program,
         capture_output=True,
         text=True,
-        timeout=30,
+        timeout=HANG_SECONDS,
         check=False,
     )
     assert done.returncode == 0, done.stderr
@@ -1375,7 +1376,7 @@ def _run_answer_block(payloads: dict, steps: str) -> dict:
         input=program,
         capture_output=True,
         text=True,
-        timeout=30,
+        timeout=HANG_SECONDS,
         check=False,
     )
     assert done.returncode == 0, done.stderr
@@ -3638,16 +3639,14 @@ def test_a_report_whose_follow_up_started_asks_nothing_and_says_where_it_went(ti
     assert json.loads(asked) == []
 
 
-@pytest.mark.parametrize(
-    "case", sorted(path.name for path in (REPO_ROOT / "evals/corpus").iterdir())
-)
+@pytest.mark.parametrize("case", sorted(path.name for path in CORPUS_DIR.iterdir()))
 def test_the_page_opens_the_list_with_the_questions_the_service_counts(case):
     """The page hides a part until its parent's "yes", and the service counts
     a list without such a part: two readers of one rule, so a real ASVS
     level 2 list is given to both (#1378)."""
     from katra.answer_state import question_set
 
-    path = REPO_ROOT / "evals/corpus" / case / "model.json"
+    path = CORPUS_DIR / case / "model.json"
     model = stored_model(path)
     asked = question_set(
         model,
@@ -4023,7 +4022,7 @@ for (const combo of combos) {
             [node, "-e", program],
             capture_output=True,
             text=True,
-            timeout=30,
+            timeout=HANG_SECONDS,
             check=False,
         )
         assert done.returncode == 0, done.stderr

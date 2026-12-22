@@ -66,7 +66,7 @@ class _Held(StubPipelineRunner):
 
     async def run(self, job, on_node):
         self.running.set()
-        if not await asyncio.to_thread(self.release.wait, 5):
+        if not await asyncio.to_thread(self.release.wait, HANG_SECONDS):
             raise TimeoutError("the test never released the held job")
         return await super().run(job, on_node)
 

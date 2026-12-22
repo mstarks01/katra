@@ -36,6 +36,7 @@ from tests.factories import (
     DEFAULT_FRAMEWORKS,
     DESCRIPTION_TEXT,
     EMPTY_CLAIMS,
+    HANG_SECONDS,
     STRONG_MODEL,
     ScriptedLlm,
     adk_runner,
@@ -167,7 +168,7 @@ async def _run_all(count: int) -> list[tuple[int, str, object]]:
 
     # A timeout so a broken-isolation deadlock fails loudly instead of hanging.
     return await asyncio.wait_for(
-        asyncio.gather(*(one(i) for i in range(count))), timeout=60
+        asyncio.gather(*(one(i) for i in range(count))), timeout=HANG_SECONDS
     )
 
 

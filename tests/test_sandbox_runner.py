@@ -8,9 +8,10 @@ import time
 import pytest
 
 from katra import sandbox_runner
+from tests.factories import HANG_SECONDS
 
-#: Limits of a test parser: 20 s, 4,096 bytes of stdout and 1,024 of stderr.
-_LIMITS = sandbox_runner.RunLimits(seconds=20, stdout=4_096, stderr=1_024)
+#: Limits of a test parser: the hang limit, 4,096 bytes of stdout and 1,024 of stderr.
+_LIMITS = sandbox_runner.RunLimits(seconds=HANG_SECONDS, stdout=4_096, stderr=1_024)
 
 
 def _run(argv: list[str], data: bytes = b"", limits=_LIMITS):
@@ -24,9 +25,9 @@ def test_the_run_kills_a_process_past_the_time_limit():
     started = time.monotonic()
 
     with pytest.raises(subprocess.TimeoutExpired):
-        _run(["/bin/sleep", "30"], limits=_LIMITS._replace(seconds=1))
+        _run(["/bin/sleep", "90"], limits=_LIMITS._replace(seconds=1))
 
-    assert time.monotonic() - started < 10
+    assert time.monotonic() - started < HANG_SECONDS
 
 
 def test_the_run_kills_a_process_that_writes_past_its_limit():

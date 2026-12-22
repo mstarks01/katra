@@ -57,6 +57,7 @@ from katra.sql_store import DATABASE_IAM
 from katra.store_settings import DATABASE_REGION_VAR
 from katra.vendors import CredentialMode, vendor_for
 from tests.factories import (
+    CHECKOUT_ROOT,
     DESCRIPTION_TEXT,
     adk_runner,
     claims_json,
@@ -67,11 +68,6 @@ from tests.factories import (
     scripted_pipeline,
     valid_model,
 )
-
-#: The checkout root. The image check imports this module in an image that
-#: holds no ``evals`` package, so it cannot import
-#: ``evals.harness.paths.REPO_ROOT``.
-_REPO_ROOT = Path(__file__).resolve().parents[1]
 
 #: The region of the AWS requests. No request leaves the process.
 _REGION = "us-east-1"
@@ -95,7 +91,7 @@ class ImageCheckFailed(RuntimeError):
 
 def listed_paths() -> dict[str, object]:
     """The table of the listed paths, by its key."""
-    return read_cuts(_REPO_ROOT / "pyproject.toml")
+    return read_cuts(CHECKOUT_ROOT / "pyproject.toml")
 
 
 def installed_listed_paths(site: Path) -> list[str]:

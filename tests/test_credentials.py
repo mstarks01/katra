@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import time
+from functools import partial
+from timeit import timeit
 
 import pytest
 
@@ -189,7 +191,7 @@ def test_each_other_splitlines_break_is_refused():
 
 
 @pytest.mark.parametrize("end", LINE_ENDS)
-def test_a_credential_line_counts_each_line_end_a_text_may_hold(end):
+def test_a_credential_scan_splits_at_each_line_end_a_text_may_hold(end):
     """Each line end that ``text_refusal`` lets through starts a line, as it
     does in an editor. An unquoted value ends only at the end of its line, so
     the value is found only where the scan splits the lines."""
@@ -213,7 +215,10 @@ def test_a_hostile_line_is_read_in_linear_time(line):
     with no 256-character bound reads each value to the end of the first line,
     and a joined-string check with two unbounded space quantifiers tries each
     split of one run of spaces between them. Each takes seconds. The last two
-    lines hold an unquoted value, a run of spaces and no end of the value."""
-    started = time.perf_counter()
-    credential_hit(line)
-    assert time.perf_counter() - started < 1
+    lines hold an unquoted value, a run of spaces and no end of the value.
+
+    The work is inside one regular expression search, where no code can count
+    it, so the test measures the CPU time of this thread. ``timeit`` stops the
+    garbage collector for the measure, so no collection counts."""
+    scan = partial(credential_hit, line)
+    assert timeit(scan, timer=time.thread_time, number=1) < 1

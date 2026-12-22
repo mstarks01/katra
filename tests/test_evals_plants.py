@@ -8,8 +8,8 @@ from functools import cache
 import pytest
 
 from evals.harness import plants
-from evals.harness.paths import REPO_ROOT
-from evals.harness.reference import DEFAULT_CORPUS, development_cases, load_corpus
+from evals.harness.paths import CORPUS_DIR
+from evals.harness.reference import development_cases, load_corpus
 from evals.reference_facts import facts_path, load_facts
 from katra.analysis import held_state, held_text
 
@@ -162,12 +162,12 @@ SKIPPED: dict[tuple[str, str, str], plants.PlantReading] = {
 
 @cache
 def _development():
-    return development_cases(load_corpus(REPO_ROOT / DEFAULT_CORPUS))
+    return development_cases(load_corpus(CORPUS_DIR))
 
 
 def _facts(case_id):
     """A case's signed facts, or ``None`` for a case with no facts file."""
-    case_dir = REPO_ROOT / DEFAULT_CORPUS / case_id
+    case_dir = CORPUS_DIR / case_id
     return load_facts(case_dir) if facts_path(case_dir).is_file() else None
 
 

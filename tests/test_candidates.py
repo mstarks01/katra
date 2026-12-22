@@ -9,6 +9,7 @@ import json
 
 import pytest
 
+from evals.harness.paths import CORPUS_DIR
 from katra.assertions import (
     ABSENT,
     Assertion,
@@ -761,13 +762,13 @@ class TestTheStoreReadersRule:
             ),
         }
         for case_id, (store, reader) in expected.items():
-            fired = self._fired(load_case(f"evals/corpus/{case_id}").model)
+            fired = self._fired(load_case(CORPUS_DIR / case_id).model)
             assert reader in fired[store].element_ids, case_id
 
     def test_a_flow_that_only_writes_makes_no_reader(self):
         from evals.harness.reference import load_case
 
-        model = load_case("evals/corpus/05-cookbook-queue-webapp").model
+        model = load_case(CORPUS_DIR / "05-cookbook-queue-webapp").model
         flows = [
             flow.model_copy(update={"operations": "write"})
             if flow.destination == "store:worker-config"

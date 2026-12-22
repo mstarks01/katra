@@ -18,7 +18,7 @@ from pydantic import ValidationError
 from evals.harness import assembly
 from evals.harness.artifact import RepoCommit, load_artifact
 from evals.harness.bundle import read_report, reports_dir
-from evals.harness.paths import REPO_ROOT
+from evals.harness.paths import CORPUS_DIR, REPO_ROOT
 from evals.harness.reference import load_case
 from evals.harness.run import main
 from katra import graph
@@ -166,7 +166,7 @@ def test_a_sweep_that_writes_no_report_gives_no_row(archive, case, capsys):  # n
 
 def test_a_ruling_today_s_critic_may_not_write_refuses_its_block():
     """A ``duplicate`` rejection rebuilds a ruling today's ``ThreatRuling`` refuses."""
-    old_case = load_case(REPO_ROOT / "evals/corpus" / DUPLICATE_CASE)
+    old_case = load_case(CORPUS_DIR / DUPLICATE_CASE)
 
     (row,) = assembly.replay_artifact(load_artifact(OLD_BASELINE), [old_case]).rows
 

@@ -421,7 +421,7 @@ SAMPLE_PROSE = "p1:0000000000000000"
 
 
 def corpus_case(case_id: str) -> GoldenCase:
-    """One corpus case by ID, loaded through the shipped corpus verifier."""
+    """One corpus case by ID, read from the checkout's corpus."""
     return next(entry for entry in load_corpus(CORPUS_DIR) if entry.id == case_id)
 
 

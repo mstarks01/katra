@@ -6,6 +6,7 @@ from __future__ import annotations
 import asyncio
 import time
 import unicodedata
+from unittest.mock import Mock
 
 import pytest
 from fastapi.testclient import TestClient
@@ -463,15 +464,17 @@ def test_a_turn_with_a_time_stamp_is_cut_before_its_stamp(line, turn):
     assert all(s.text.startswith(turn) for s in cut)
 
 
-def test_the_byte_cut_runs_in_one_pass_on_the_worst_run_of_marks():
-    """A long run of combining marks after one base: each window walks back
-    only inside itself, with a running byte count."""
+def test_the_byte_cut_runs_in_one_pass_on_the_worst_run_of_marks(monkeypatch):
+    """A long run of combining marks after one base: the cut asks at most two
+    times for each character whether it is a mark, one of them where a window
+    is full, so it never walks back over the run."""
+    asked = Mock(wraps=unicodedata.combining)
+    monkeypatch.setattr(unicodedata, "combining", asked)
     text = "a" + "́" * 61_439
-    started = time.perf_counter()
 
     cut = sections_of(Source(kind="description", label="Doc", text=text))
 
-    assert time.perf_counter() - started < 1.0
+    assert len(text) <= asked.call_count <= 2 * len(text)
     assert all(len(s.text.encode()) <= SECTION_BYTES for s in cut)
     assert "".join(s.text for s in cut) == text
 

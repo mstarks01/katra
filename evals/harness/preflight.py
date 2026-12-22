@@ -112,8 +112,9 @@ def _case_at(revision: str, case: str, root: Path, into: Path) -> Path | None:
     output and success is an absent case, and a failure is an unreadable
     revision.
     """
+    case_path = (CORPUS_PATH / case).as_posix()
     listing = subprocess.run(
-        ["git", "ls-tree", "-r", "--name-only", revision, f"evals/corpus/{case}/"],
+        ["git", "ls-tree", "-r", "--name-only", revision, f"{case_path}/"],
         cwd=root,
         capture_output=True,
         text=True,
@@ -144,7 +145,7 @@ def _case_at(revision: str, case: str, root: Path, into: Path) -> Path | None:
                 f"{revision}:{name} is listed at that revision and cannot be"
                 f" read: {blob.stderr.decode('utf-8', 'replace').strip()}"
             )
-        target = case_dir / Path(name).relative_to(f"evals/corpus/{case}")
+        target = case_dir / Path(name).relative_to(case_path)
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(blob.stdout)
     return case_dir

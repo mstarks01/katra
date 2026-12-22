@@ -11,6 +11,7 @@ import random
 import time
 from collections import Counter
 from difflib import SequenceMatcher
+from timeit import timeit
 from typing import Self
 
 import pytest
@@ -486,10 +487,14 @@ class TestTheRepairRung:
         """
         quote = " ".join(["ab"] * 133)
         source = " ".join(["ba"] * 147)
-        started = time.thread_time()
+        prepared = prepare_source(source)
 
-        assert repair_prepared(quote, prepare_source(source), deadline=started) is None
-        assert time.thread_time() - started < 0.1
+        def scan() -> None:
+            past = time.thread_time()
+            assert repair_prepared(quote, prepared, deadline=past) is None
+
+        # ``timeit`` stops the garbage collector, so no collection counts.
+        assert timeit(scan, timer=time.thread_time, number=1) < 0.1
 
     def test_the_body_deadline_cuts_a_scan_already_running(self, monkeypatch):
         """The body's deadline binds inside a scan too, not only between scans:
@@ -499,10 +504,12 @@ class TestTheRepairRung:
         monkeypatch.setattr(grounding, "MAX_REPAIR_SECONDS_PER_BODY", 0.5)
         quote = " ".join(["ab"] * 133)
         source = " ".join(["ba"] * 147)
-        started = time.thread_time()
+        prepared = prepare_source(source)
 
-        assert repair_prepared(quote, prepare_source(source), repair_deadline()) is None
-        assert time.thread_time() - started < 1.5
+        def scan() -> None:
+            assert repair_prepared(quote, prepared, repair_deadline()) is None
+
+        assert timeit(scan, timer=time.thread_time, number=1) < 1.5
 
     def test_folding_a_window_word_by_word_is_folding_it_whole(self):
         """The scan folds each source word once instead of once per window

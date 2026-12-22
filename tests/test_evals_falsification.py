@@ -266,11 +266,10 @@ def test_the_reading_without_the_corrupted_rows_keeps_no_subject_behind(name):
     from evals.harness.replay import signed_reference
     from katra.assertions import without
 
-    corpus = CORPUS_DIR
     case = next(
-        one for one in load_corpus(corpus) if one.id == falsify.PROBES[name].case_id
+        one for one in load_corpus(CORPUS_DIR) if one.id == falsify.PROBES[name].case_id
     )
-    reference = signed_reference(corpus, case)
+    reference = signed_reference(CORPUS_DIR, case)
     built = falsify.reading(name, case, reference, reviewed=False)
 
     assert built.without == without(built.without, ())

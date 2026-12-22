@@ -23,7 +23,7 @@ from evals.harness.delivery import (
     PlaceFacts,
 )
 from evals.harness.ledger import Ledger
-from evals.harness.paths import REPO_ROOT
+from evals.harness.paths import CORPUS_DIR, REPO_ROOT
 from evals.harness.reference import development_cases, load_corpus
 from evals.harness.replay import pooled_assertions, pooled_extraction
 from evals.harness.run import main, panels_of, rescore_artifact, scorecard_of
@@ -31,7 +31,6 @@ from evals.harness.scorecard import Rate
 from katra.graph import LANE_SHARED_KEYS
 from katra.prompts import EXTRACTION_DELTAS, PROMPT_BODY_NAMES
 
-CORPUS = REPO_ROOT / "evals/corpus"
 BASELINE = (
     REPO_ROOT / "evals/baselines/2198870-gpt-5.6-terra-6cd39a95/mstarks01-e5d71171.json"
 )
@@ -46,7 +45,7 @@ def _by_node(found):
 
 
 def _sweep(path: Path):
-    return rescore_artifact(path, load_corpus(CORPUS), CORPUS, None)
+    return rescore_artifact(path, load_corpus(CORPUS_DIR), CORPUS_DIR, None)
 
 
 def test_the_extraction_panel_is_the_replay_of_its_sweep():
@@ -159,7 +158,7 @@ def test_the_extract_route_names_every_extraction_delta():
 
 
 def test_an_analysis_sweep_feeds_only_the_preparation_panel():
-    found = _by_node(panels_of(BASELINE, CORPUS, None))
+    found = _by_node(panels_of(BASELINE, CORPUS_DIR, None))
 
     assert tuple(sorted(found)) == tuple(sorted(panels.PANEL_NODES))
     for node in ("extract", "assert", "capabilities"):
@@ -178,10 +177,10 @@ def test_an_analysis_sweep_feeds_only_the_preparation_panel():
 
 def test_the_preparation_panel_counts_the_delivery_trace():
     result = delivery.trace(
-        scorecard_of(BASELINE, CORPUS, Ledger()),
+        scorecard_of(BASELINE, CORPUS_DIR, Ledger()),
         load_artifact(BASELINE),
-        development_cases(load_corpus(CORPUS)),
-        CORPUS,
+        development_cases(load_corpus(CORPUS_DIR)),
+        CORPUS_DIR,
     )
     lanes = [row.lane for row in result.rows]
     facts = [fact for row in result.rows for fact in row.place_facts.traces]
@@ -210,7 +209,7 @@ def _delivery(*readings: tuple[Agreement, Agreement] | None) -> Delivery:
 
     A pair is the lane's ``same_leads`` and ``same_lane_artifacts``.
     """
-    reference = scorecard_of(BASELINE, CORPUS, Ledger()).rows[0]
+    reference = scorecard_of(BASELINE, CORPUS_DIR, Ledger()).rows[0]
     rows = tuple(
         DeliveryRow(
             reference=reference,

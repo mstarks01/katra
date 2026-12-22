@@ -1472,7 +1472,7 @@ def test_a_cancel_inside_a_sqlite_query_leaves_no_close_waiting(env):
                 await connection.execute(text("SELECT katra_wait()"))
 
         task = asyncio.create_task(query())
-        assert await asyncio.to_thread(running.wait, 5)
+        assert await asyncio.to_thread(running.wait, HANG_SECONDS)
         task.cancel()
         # anyio cancels again at each await of a cancelled scope, as a
         # Starlette stream does when its client leaves: the second cancel
@@ -1483,11 +1483,11 @@ def test_a_cancel_inside_a_sqlite_query_leaves_no_close_waiting(env):
             await task
         await engine.dispose()
         # The worker thread ends its query before the loop closes.
-        assert await asyncio.to_thread(finished.wait, 5)
+        assert await asyncio.to_thread(finished.wait, HANG_SECONDS)
 
     runner = threading.Thread(target=asyncio.run, args=(scenario(),), daemon=True)
     runner.start()
-    runner.join(10)
+    runner.join(HANG_SECONDS)
     assert not runner.is_alive(), "asyncio.run waits on a close that never ends"
 
 

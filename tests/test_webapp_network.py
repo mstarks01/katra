@@ -294,7 +294,7 @@ class TestTheServer:
         thread = threading.Thread(target=server.run, daemon=True)
         thread.start()
         try:
-            deadline = time.monotonic() + 10
+            deadline = time.monotonic() + HANG_SECONDS
             while not server.started:
                 assert time.monotonic() < deadline, "the app did not start"
                 time.sleep(0.05)

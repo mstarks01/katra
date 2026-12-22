@@ -24,6 +24,7 @@ from katra.sources import Source
 from katra.system_model import ElementControl
 from tests.factories import (
     DESCRIPTION_TEXT,
+    HANG_SECONDS,
     READING_IMAGE_SHA256,
     asking_threat,
     reading_row,
@@ -140,7 +141,7 @@ def run_report_page(html: str, search: str = "") -> dict[str, str]:
         input=program,
         capture_output=True,
         text=True,
-        timeout=30,
+        timeout=HANG_SECONDS,
         check=False,
     )
     assert done.returncode == 0, done.stderr
@@ -503,7 +504,7 @@ def test_the_page_rules_out_a_unit_where_the_claim_rules_on_it(step):
         input=program,
         capture_output=True,
         text=True,
-        timeout=30,
+        timeout=HANG_SECONDS,
         check=False,
     )
     assert done.returncode == 0, done.stderr
@@ -648,7 +649,7 @@ console.log(JSON.stringify({ shown: out.shown.join(""), hidden: out.hidden.join(
         input=program,
         capture_output=True,
         text=True,
-        timeout=30,
+        timeout=HANG_SECONDS,
         check=False,
     )
     assert done.returncode == 0, done.stderr

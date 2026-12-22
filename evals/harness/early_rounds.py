@@ -42,8 +42,8 @@ from typing import Any, Literal
 
 from evals.harness.archive import case_suffix
 from evals.harness.bundle import read_report, stored_model
-from evals.harness.paths import CORPUS_PATH
 from evals.harness.rates import ratio
+from evals.harness.reference import corpus_argument
 from evals.harness.run_record import Selections, run_record
 from katra.analysis import control_state
 from katra.answer_sets import AnswerSet, SentAnswers
@@ -508,7 +508,7 @@ def arguments(parser: argparse.ArgumentParser) -> None:
         default=Path("evals"),
         help="the directory whose archived *.report.json files are replayed",
     )
-    parser.add_argument("--corpus", type=Path, default=CORPUS_PATH, help="the corpus")
+    corpus_argument(parser)
     parser.add_argument(
         "--out",
         type=Path,

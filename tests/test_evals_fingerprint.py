@@ -404,7 +404,7 @@ def test_no_entry_point_defaults_the_version_a_package_is_keyed_under():
 
 
 class TestReadingAVersionBackOffAValue:
-    """``version_of`` refuses by name; it must not raise on the way there."""
+    """``fingerprint_version`` refuses by name; it must not raise on the way there."""
 
     def test_a_version_reads_as_itself(self):
         assert fingerprint_version("v3:abcdef") == 3

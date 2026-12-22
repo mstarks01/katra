@@ -28,7 +28,7 @@ from evals import review_submission as review_submissions
 from evals import verify_corpus
 from evals.harness import envelope as envelopes
 from evals.harness import sitting as sittings
-from evals.harness.paths import REPO_ROOT
+from evals.harness.paths import CORPUS_DIR, REPO_ROOT
 from evals.harness.reference import CorpusError, load_case
 from katra.actions import ACTION_VERBS, family_of
 from katra.frameworks import framework_display_name
@@ -250,11 +250,10 @@ def build_tree(tmp_path):
     with the same corpus one layer down, against the module rather than the
     app.
     """
-    root = REPO_ROOT
     tmp_path = tmp_path / "clone"
     (tmp_path / "evals" / "corpus").mkdir(parents=True)
     for case in CASES:
-        source = root / "evals" / "corpus" / case
+        source = CORPUS_DIR / case
         for item in source.rglob("*"):
             target = tmp_path / "evals" / "corpus" / case / item.relative_to(source)
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -368,9 +367,7 @@ class TestTheOwnListRuleIsEnforced:
         body = app.get(f"/api/part-one?case={CASE}").json()
         blob = json.dumps(body)
         claims = json.loads(
-            (
-                REPO_ROOT / "evals" / "corpus" / CASE / "claims" / "stride.json"
-            ).read_text(encoding="utf-8")
+            (CORPUS_DIR / CASE / "claims" / "stride.json").read_text(encoding="utf-8")
         )
         first = claims[0]["claim"]
         assert first not in blob, "the recorded claim reached part one"

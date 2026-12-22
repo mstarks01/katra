@@ -3786,13 +3786,13 @@ class TestReadings:
                     )
 
             holder = asyncio.create_task(delete_the_file())
-            await asyncio.wait_for(locked.wait(), timeout=10)
+            await asyncio.wait_for(locked.wait(), timeout=HANG_SECONDS)
             confirm = asyncio.create_task(self.confirm(store, draft, file))
             await asyncio.sleep(0.5)
             waited = not confirm.done()
             release.set()
-            await asyncio.wait_for(holder, timeout=10)
-            return waited, await asyncio.wait_for(confirm, timeout=10)
+            await asyncio.wait_for(holder, timeout=HANG_SECONDS)
+            return waited, await asyncio.wait_for(confirm, timeout=HANG_SECONDS)
 
         waited, confirmed = asyncio.run(scenario())
         assert waited

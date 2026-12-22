@@ -25,9 +25,8 @@ from evals.harness.identity import CaseFlows, SubsetVerbIdentity
 from evals.harness.ledger import Ledger
 from evals.harness.modes import EvalRunError
 from evals.harness.node_call import NodeRoute
-from evals.harness.paths import REPO_ROOT
-from evals.harness.reference import DEFAULT_CORPUS
-from evals.harness.run_record import loaded
+from evals.harness.paths import CORPUS_DIR, REPO_ROOT
+from evals.harness.run_record import loaded, recorded_path
 from evals.harness.scorer import score_case
 from evals.reference_facts import load_facts
 from katra import frameworks
@@ -339,10 +338,10 @@ def test_the_out_file_starts_with_the_record_of_the_lane_material(
     assert digests.keys() == {
         str(out),
         str(case_file(out, case.id, "lanes")),
-        *map(str, files),
+        *map(recorded_path, files),
     }
     assert all(
-        digests[str(path)] == hashlib.sha256(path.read_bytes()).hexdigest()
+        digests[recorded_path(path)] == hashlib.sha256(path.read_bytes()).hexdigest()
         for path in files
     )
 
@@ -372,9 +371,9 @@ def test_a_replay_of_todays_prepare_names_each_file_it_loaded(
     digests = {one["path"]: one["sha256"] for one in held["record"]["inputs"]}
     domains = MarkdownLoader(REPO_ROOT / "domains")
     named = loaded((PACKAGE_LOADER, PROMPT_LOADER, domains))
-    assert digests.keys() == set(map(str, named))
+    assert digests.keys() == set(map(recorded_path, named))
     assert all(
-        digests[str(path)] == hashlib.sha256(path.read_bytes()).hexdigest()
+        digests[recorded_path(path)] == hashlib.sha256(path.read_bytes()).hexdigest()
         for path in named
     )
 
@@ -702,7 +701,7 @@ def test_todays_prepare_without_a_catalog_is_what_a_run_captured(recorded, case)
 def test_the_signed_arm_changes_only_what_the_catalog_reaches(case):  # noqa: F811
     off = lane_replay.prepare_today(case, "stride", "none").material
     on = lane_replay.prepare_today(case, "stride", "signed").material
-    facts = load_facts(REPO_ROOT / DEFAULT_CORPUS / case.id)
+    facts = load_facts(CORPUS_DIR / case.id)
 
     assert on["shared"]["input_text"] == off["shared"]["input_text"]
     assert on["shared"]["evidence_catalog"] != off["shared"]["evidence_catalog"]

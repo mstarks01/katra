@@ -8,11 +8,12 @@ test per refusal, plus the three audit probes (#925) this layer answers and the
 one it deliberately does not.
 """
 
+import dataclasses
 import itertools
 import json
 import re
-import time
-from typing import get_args
+from collections.abc import Iterator
+from typing import Any, get_args
 from unittest.mock import Mock
 
 import pytest
@@ -2241,10 +2242,30 @@ class TestCorrectionsAcrossSectionCalls:
         assert voice.speaker_of(quote) == "Ana Lopez"
 
 
-class TestTheCostOfAJobInSections:
-    """The resolver of a job in sections is linear in its rows."""
+class CountedReads(tuple[int, ...]):
+    """A tuple that counts each item a reader takes from it, by its position
+    or in a loop."""
 
-    def test_rows_of_one_identity_merge_in_one_pass(self):
+    reads = 0
+
+    def __getitem__(self, place: Any) -> Any:
+        self.reads += 1
+        return super().__getitem__(place)
+
+    def __iter__(self) -> Iterator[int]:
+        return (self[place] for place in range(len(self)))
+
+
+class TestTheCostOfAJobInSections:
+    """The resolver of a job in sections is linear in its rows. Each test
+    counts the calls of the expensive step, never the time."""
+
+    def test_rows_of_one_identity_merge_in_one_pass(self, monkeypatch):
+        """The join of 4,000 rows ranks each row once and builds one row."""
+        ranked = Mock(wraps=assertions._merge_rank)
+        joined = Mock(wraps=assertions._one_row)
+        monkeypatch.setattr(assertions, "_merge_rank", ranked)
+        monkeypatch.setattr(assertions, "_one_row", joined)
         rows = [
             AssertionProposal(
                 subject_type="interaction",
@@ -2263,18 +2284,17 @@ class TestTheCostOfAJobInSections:
         calls = [
             AssertCall(rows=500, label=SOURCE_LABEL, kind="description", start=0, end=1)
         ] * 8
-        started = time.perf_counter()
         record = AssertionRecord.of(
             CatalogProposal(assertions=rows), shop_model(), SOURCES, calls=calls
         )
 
         assert len(record.catalog.entries) == 1
-        assert time.perf_counter() - started < 2
+        assert (joined.call_count, ranked.call_count) == (1, 4000)
 
-    def test_the_speakers_of_61_calls_of_200_rows_are_read_in_one_pass(self):
-        """Each Source's turns are read once, and each row looks its turn up
-        by bisection, so a widest job of 61 calls of 200 rows over a long
-        transcript reads its speakers in well under a second."""
+    def test_the_speakers_of_61_calls_of_200_rows_are_read_by_bisection(self):
+        """A widest job of 61 calls of 200 rows over a transcript of 3,000
+        turns looks each row's turn up by bisection, so a row reads at most 12
+        of the 3,000 starts."""
         turns = [
             f"Speaker {n % 7}: the shop stores order {n:05d}.\n" for n in range(3000)
         ]
@@ -2310,12 +2330,15 @@ class TestTheCostOfAJobInSections:
             for index in range(61 * 200)
         ]
         owners = [n for n in range(61) for _ in range(200)]
-        voices = [("Call", SectionVoice(Turns.of(text), 0, len(text), None))] * 61
-        started = time.perf_counter()
+        read = Turns.of(text)
+        starts_read = CountedReads(read.starts)
+        counted = dataclasses.replace(read, starts=starts_read)
+        voices = [("Call", SectionVoice(counted, 0, len(text), None))] * 61
 
         assertions._without_corrected(built, calls, owners, voices, [])
 
-        assert time.perf_counter() - started < 1
+        assert len(starts_read) == 3000
+        assert len(built) <= starts_read.reads <= len(built) * 12
 
     def test_the_issues_of_the_worst_job_stay_small(self):
         """61 calls over the cap, each of 501 rows, write one issue for each
@@ -2373,9 +2396,12 @@ class TestTheCostOfAJobInSections:
         assert (issue.rows, len(issue.cut)) == (99, MAX_CUT_SHOWN)
         assert record.refused_rows() == 99
 
-    def test_rows_into_a_never_cut_section_of_100_kb_are_gated_in_time(self):
+    def test_a_never_cut_section_of_100_kb_is_folded_once(self, monkeypatch):
         """A diagram that code does not model is one section, up to about
-        100 KB. The gate folds that section once for its 4,000 spans."""
+        100 KB. The resolver and the gate each fold the Source once and that
+        section once, for its 4,000 spans."""
+        folded = Mock(wraps=normalize)
+        monkeypatch.setattr(assertions, "normalize", folded)
         sentences = [f"Shoppers sign in with token {n:04d}." for n in range(3000)]
         text = "\n".join(sentences)
         rows = [
@@ -2397,7 +2423,6 @@ class TestTheCostOfAJobInSections:
         calls = [
             AssertCall(rows=250, label="Tokens", kind="diagram", start=0, end=len(text))
         ] * 2
-        started = time.perf_counter()
         record = AssertionRecord.of(
             CatalogProposal(assertions=rows),
             shop_model(),
@@ -2406,9 +2431,17 @@ class TestTheCostOfAJobInSections:
         )
 
         assert len(record.catalog.entries) == 500
-        assert time.perf_counter() - started < 5
+        assert [call.args[0] for call in folded.call_args_list].count(text) == 4
 
-    def test_rows_of_eight_spans_each_merge_in_one_pass(self):
+    def test_rows_of_eight_spans_each_merge_in_one_pass(self, monkeypatch):
+        """The join of 500 rows of 8 spans each ranks each row once, and it
+        compares no span with another: it looks a span up by its key."""
+        ranked = Mock(wraps=assertions._merge_rank)
+        joined = Mock(wraps=assertions._one_row)
+        compared = Mock(return_value=False)
+        monkeypatch.setattr(assertions, "_merge_rank", ranked)
+        monkeypatch.setattr(assertions, "_one_row", joined)
+        monkeypatch.setattr(SupportSpan, "__eq__", lambda *spans: compared(*spans))
         sentences = [f"Shoppers sign in with token {n:04d}." for n in range(4000)]
         text = "\n".join(sentences)
         rows = [
@@ -2428,7 +2461,6 @@ class TestTheCostOfAJobInSections:
         calls = [
             AssertCall(rows=500, label="Tokens", kind="description", start=0, end=1)
         ]
-        started = time.perf_counter()
         record = AssertionRecord.of(
             CatalogProposal(assertions=rows),
             shop_model(),
@@ -2438,7 +2470,8 @@ class TestTheCostOfAJobInSections:
 
         assert len(record.catalog.entries) == 1
         assert len(record.catalog.entries[0].support) == MAX_SPANS
-        assert time.perf_counter() - started < 2
+        assert (joined.call_count, ranked.call_count) == (1, 500)
+        assert compared.call_count == 0
 
 
 class TestTheProjection:

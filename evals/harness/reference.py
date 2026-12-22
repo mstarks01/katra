@@ -61,7 +61,7 @@ from pydantic import (
 )
 
 from evals.harness.identity import CaseFlows
-from evals.harness.paths import CORPUS_PATH
+from evals.harness.paths import CORPUS_DIR
 from katra.actions import ActionVerb
 from katra.claim_identity import sibling_flows
 from katra.claims import (
@@ -1143,20 +1143,19 @@ def _load_sources(
     return tuple(sources)
 
 
-#: Where the corpus sits, relative to the repository root. One spelling, so a
-#: command that reads the corpus and a command that reads it differently still
-#: default to the same tree.
-DEFAULT_CORPUS = CORPUS_PATH.as_posix()
+#: The corpus that a command reads where its caller names none: the corpus of
+#: this checkout, whatever the working directory is.
+DEFAULT_CORPUS = CORPUS_DIR
 
 
 def corpus_argument(parser: argparse.ArgumentParser) -> None:
-    """Add the ``--corpus`` option every corpus-reading command takes.
-
-    One home for the option, because two commands that spell the same default
-    twice are two readers of where the corpus is.
-    """
+    """Add the ``--corpus`` option of a command that gives it no help text of
+    its own."""
     parser.add_argument(
-        "--corpus", default=DEFAULT_CORPUS, help="the corpus directory to read"
+        "--corpus",
+        type=Path,
+        default=DEFAULT_CORPUS,
+        help="the corpus directory to read",
     )
 
 

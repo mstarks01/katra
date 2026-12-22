@@ -18,7 +18,7 @@ from dataclasses import fields, replace
 import pytest
 
 from evals.harness.bundle import stored_model
-from evals.harness.paths import REPO_ROOT
+from evals.harness.paths import CORPUS_DIR, REPO_ROOT
 from katra.frameworks import (
     PACKAGES,
     PRECONDITION_RESULTS,
@@ -180,7 +180,7 @@ def _undecidable_models():
 
     models = [
         (case.name, stored_model(case / "model.json"))
-        for case in sorted((REPO_ROOT / "evals" / "corpus").iterdir())
+        for case in sorted(CORPUS_DIR.iterdir())
     ]
     silent = valid_model()
     for process in silent.processes:

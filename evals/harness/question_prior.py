@@ -33,7 +33,7 @@ from evals.harness.reference import (
     development_cases,
     load_corpus,
 )
-from evals.harness.run_record import run_record, sweep_inputs
+from evals.harness.run_record import recorded_path, run_record, sweep_inputs
 from katra.claims import FrameworkName, UnknownRef
 from katra.early_questions import (
     QUESTION_PRIOR_PATH,
@@ -152,7 +152,7 @@ def command_question_prior(args: argparse.Namespace) -> int:
         samples = samples_of(artifact, args.replay, args.framework, cases)
         record = run_record(
             "question-prior",
-            {"framework": args.framework, "corpus": str(args.corpus)},
+            {"framework": args.framework, "corpus": recorded_path(Path(args.corpus))},
             sweep_inputs([args.artifact])
             | {
                 path: {}

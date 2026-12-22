@@ -16,12 +16,20 @@ from pathlib import Path
 from typing import Any
 
 from evals.harness.bundle import reports_dir
+from evals.harness.paths import REPO_ROOT
 from evals.harness.provenance import checkout_state
 from katra.claims import FrameworkName
 from katra.markdown_loader import MarkdownLoader
 
 #: The selections read on one input file, by name, each a framework's options.
 Selections = Mapping[str, Mapping[FrameworkName, Mapping[str, Any]]]
+
+
+def recorded_path(path: Path) -> str:
+    """``path`` from the checkout's root where it lies in the checkout, so a
+    record names the same file on each host."""
+    inside = path.is_relative_to(REPO_ROOT)
+    return str(path.relative_to(REPO_ROOT) if inside else path)
 
 
 def run_record(
@@ -45,7 +53,7 @@ def run_record(
         "table": dict(table),
         "inputs": [
             {
-                "path": str(path),
+                "path": recorded_path(path),
                 "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
                 "selections": selections,
             }

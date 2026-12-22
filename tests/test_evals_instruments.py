@@ -261,7 +261,7 @@ class TestTheDeclaredKeysAreTheWrittenKeys:
         assert DECLARED_KEYS == set(ENVELOPE_KEYS) | owned | set(RESCORED_KEYS)
 
     def test_a_sweep_writes_exactly_the_declared_set(self, tmp_path):
-        """``build`` produces the keys the loader is told to expect.
+        """``build_artifact`` produces the keys the loader is told to expect.
 
         Minus :data:`~evals.harness.artifact.RESCORED_KEYS`, which only
         ``run.py score`` writes. The

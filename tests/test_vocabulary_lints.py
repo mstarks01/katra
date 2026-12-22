@@ -738,7 +738,7 @@ OPEN: dict[tuple[str, str], str] = {
     ),
     ("webapp.settings_page", "LIMIT_FIELDS"): (
         "the fields of resilience.ENV_OVERRIDES, whose str keys and not a"
-        " Literal state them; a test holds LIMITS to that table"
+        " Literal state them; a test holds LIMIT_FIELDS to that table"
     ),
     ("evals.harness.reading_set", "_UNSTATED"): (
         "the fields that each System Model element class adds, keyed by the"

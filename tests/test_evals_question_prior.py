@@ -12,6 +12,7 @@ import pytest
 from evals.harness.artifact import load_artifact
 from evals.harness.bundle import reports_dir
 from evals.harness.modes import EvalRunError
+from evals.harness.paths import CORPUS_DIR, CORPUS_PATH
 from evals.harness.question_prior import command_question_prior, count, samples_of
 from katra.claims import UnknownRef
 from katra.early_questions import QUESTION_PRIOR, PriorError, load_prior
@@ -61,7 +62,7 @@ def test_the_command_writes_one_row_and_keeps_the_others(tmp_path):
         framework="stride",
         replay=[],
         out=out,
-        corpus="evals/corpus",
+        corpus=CORPUS_DIR,
     )
     assert command_question_prior(args) == 0
     table = load_prior(out)
@@ -71,6 +72,7 @@ def test_the_command_writes_one_row_and_keeps_the_others(tmp_path):
     record = table["stride"].record
     assert record is not None
     assert record["command"] == "question-prior"
+    assert record["table"]["corpus"] == str(CORPUS_PATH)
     assert re.fullmatch(r"[0-9a-f]{40}", record["commit"])
     assert BASELINE in {entry["path"] for entry in record["inputs"]}
     assert table["stride"].cases == 13

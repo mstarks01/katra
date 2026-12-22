@@ -116,8 +116,8 @@ RULES: dict[HeldRule, str] = {
     "spend": "the SPEND lint of tests/test_history_prose_lints.py",
     "money": "the MONEY lint of tests/test_history_prose_lints.py",
     "element-term": (
-        "the GLOSSARY.md Element entry: code and model text say element, and"
-        " only page copy says part"
+        "the GLOSSARY.md Element entry: code, model text and pages say element, and"
+        " none of them says part"
     ),
     "boundary-term": (
         "the GLOSSARY.md Boundary Crossing entry: an undecidable crossing does"

@@ -38,7 +38,7 @@ from sqlalchemy import select, update
 from katra.source_requests import SourceRequests
 from katra.sql_store import identity_sources as identity_sources_table
 from katra.sql_store import principals as principals_table
-from tests.factories import memory_store
+from tests.factories import HANG_SECONDS, memory_store
 from tests.test_login import rows, write
 from tests.test_machine_accounts import SAME_ORIGIN, SECURE
 from tests.test_webapp import startup_for, tiers  # noqa: F401
@@ -99,7 +99,7 @@ pytestmark = pytest.mark.skipif(
 
 def _suite() -> httpx.Client:
     # The suite's own certificate is self-signed (see the module docstring).
-    return httpx.Client(base_url=SERVER, verify=False, timeout=30.0)
+    return httpx.Client(base_url=SERVER, verify=False, timeout=HANG_SECONDS)
 
 
 def _plan(suite: httpx.Client) -> dict[str, Any]:
@@ -216,7 +216,7 @@ def _login(client: TestClient, store: Any, issuer: str) -> tuple[int, str]:
     client.cookies.clear()
     started = client.post(f"/login/sources/{source_id}", headers=SAME_ORIGIN)
     assert started.status_code == 200, started.text
-    with httpx.Client(verify=False, timeout=30.0) as browser:
+    with httpx.Client(verify=False, timeout=HANG_SECONDS) as browser:
         answer = browser.get(started.json()["next"], follow_redirects=False)
     back = urlsplit(answer.headers["location"])
     called = client.get(f"{back.path}?{back.query}", follow_redirects=False)

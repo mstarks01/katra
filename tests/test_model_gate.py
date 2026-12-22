@@ -709,14 +709,13 @@ def test_every_documented_vendor_passes_the_gate_on_shipped_sampling(
     from katra.sampling import load_sampling
     from tests.factories import tiers_for
 
-    root = REPO_ROOT
     tiers = tiers_for(vendor)
     assert (tiers.tiers["base"].model, tiers.tiers["strong"].model) == (
         base_model,
         strong_model,
     )
     sampling = fit_output_caps(
-        load_sampling(root / "config" / "sampling.toml", env={}), tiers
+        load_sampling(REPO_ROOT / "config" / "sampling.toml", env={}), tiers
     )
     for tier in ("base", "strong"):
         selection = tiers.tiers[tier]

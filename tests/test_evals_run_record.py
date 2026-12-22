@@ -7,8 +7,14 @@ import hashlib
 import pytest
 
 from evals.harness import run_record as module
+from evals.harness.paths import CORPUS_DIR, CORPUS_PATH
 from evals.harness.provenance import ProvenanceError
-from evals.harness.run_record import run_record, run_record_for, sweep_inputs
+from evals.harness.run_record import (
+    recorded_path,
+    run_record,
+    run_record_for,
+    sweep_inputs,
+)
 
 
 def test_the_record_names_the_tree_the_table_and_each_input(tmp_path, monkeypatch):
@@ -89,3 +95,9 @@ def test_a_sweep_is_its_artifact_and_every_file_beside_it(tmp_path):
 
 
 #: The eval writers whose file is not a measurement, each with the reason.
+
+
+def test_a_file_of_the_checkout_is_named_from_its_root(tmp_path):
+    """The record names a file of the checkout the same way on each host."""
+    assert recorded_path(CORPUS_DIR) == str(CORPUS_PATH)
+    assert recorded_path(tmp_path / "out.json") == str(tmp_path / "out.json")

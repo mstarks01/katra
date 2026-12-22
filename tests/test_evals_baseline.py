@@ -33,7 +33,7 @@ from evals.harness.baseline import (
     verify_baseline,
 )
 from evals.harness.bundle import FINISHED_KINDS, case_file, reports_dir
-from evals.harness.paths import REPO_ROOT
+from evals.harness.paths import CORPUS_PATH, REPO_ROOT
 from evals.harness.prices import UnitPrices
 from evals.harness.submit import BASE_REF
 from katra.report import TokenUsage
@@ -1063,10 +1063,11 @@ def test_every_submitter_has_a_roster_line():
 def test_the_corpus_digest_at_head_matches_the_live_computation():
     """The git-blob recomputation mirrors the working-tree one, byte for byte."""
     from evals.harness.artifact import corpus_digest
-    from evals.harness.paths import REPO_ROOT
 
     head = baseline._git(REPO_ROOT, "rev-parse", "HEAD")
-    status = baseline._git(REPO_ROOT, "status", "--porcelain", "--", "evals/corpus")
+    status = baseline._git(
+        REPO_ROOT, "status", "--porcelain", "--", CORPUS_PATH.as_posix()
+    )
     if head is None or (status or "").strip():
         pytest.skip("the corpus working tree does not match HEAD here")
     assert baseline.corpus_digest_at(head.strip(), REPO_ROOT) == corpus_digest()

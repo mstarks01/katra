@@ -10,6 +10,8 @@ import hashlib
 import sys
 import time
 import unicodedata
+from functools import partial
+from timeit import timeit
 
 import pytest
 
@@ -181,13 +183,13 @@ def test_the_removal_takes_each_emoji_with_its_sequence(text, kept, count):
 def test_the_removal_is_linear_up_to_the_ceiling_of_a_source(unit):
     """A run of one repeated unit at the ceiling of one source takes about
     ten times the time of a tenth of it: one pass, and no search that goes
-    back over the run. A ratio, so a loaded machine does not fail it."""
+    back over the run. A ratio of the CPU time of this thread, with the garbage
+    collector stopped by ``timeit``, so a loaded machine and a collection do
+    not fail it."""
 
     def seconds(size: int) -> float:
         text = unit * (size // len(unit.encode()))
-        started = time.perf_counter()
-        without_emoji(text)
-        return time.perf_counter() - started
+        return timeit(partial(without_emoji, text), timer=time.thread_time, number=1)
 
     small = seconds(MAX_SOURCE_BYTES_CEILING // 10)
     large = seconds(MAX_SOURCE_BYTES_CEILING)

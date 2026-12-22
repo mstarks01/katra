@@ -784,13 +784,7 @@ def _check_aliases(case_dir: Path, meta: dict) -> Iterator[str]:
     model = _load_json_object(model_path)
     known = {
         element["id"]: element
-        for collection in (
-            "external_entities",
-            "processes",
-            "data_stores",
-            "data_flows",
-            "trust_boundaries",
-        )
+        for collection in ELEMENT_GROUPS
         for element in model.get(collection, [])
         if isinstance(element, dict) and isinstance(element.get("id"), str)
     }

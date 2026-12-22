@@ -30,7 +30,6 @@ from typing import Any
 
 from katra.system_model import (
     FLOW_ID_VERSION,
-    ZONED_GROUPS,
     FlowIdError,
     flow_id_rule,
     flow_id_version,
@@ -40,7 +39,7 @@ from katra.system_model import (
 #: may name. Read off the file's own keys rather than the schema, because this
 #: reads a graph as recorded, and an archived graph can hold a shape the current
 #: schema refuses.
-_ENDPOINT_COLLECTIONS = ZONED_GROUPS
+_ENDPOINT_COLLECTIONS = ("external_entities", "processes", "data_stores")
 
 
 class MigrationError(Exception):

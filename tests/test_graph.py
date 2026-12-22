@@ -85,6 +85,7 @@ from katra.validation import ValidationIssue
 from tests.factories import (
     DEFAULT_FRAMEWORKS,
     DESCRIPTION_TEXT,
+    HANG_SECONDS,
     REPORTING_JOB,
     carrying,
     package_answering,
@@ -3730,16 +3731,16 @@ class TestTheFunctionNodesStayOffTheEventLoop:
 
         def body():
             started.set()
-            release.wait(timeout=10)
+            release.wait(HANG_SECONDS)
             ended.set()
 
         node = graph._node(body, "some_node")
 
         async def scenario():
             try:
-                async with asyncio.timeout(10) as deadline:
+                async with asyncio.timeout(HANG_SECONDS) as deadline:
                     run = asyncio.ensure_future(node._func())
-                    await asyncio.to_thread(started.wait, 10)
+                    await asyncio.to_thread(started.wait, HANG_SECONDS)
                     held_by_the_body = graph._NODE_THREADS.borrowed_tokens
                     deadline.reschedule(0)
                     await run
@@ -3748,7 +3749,7 @@ class TestTheFunctionNodesStayOffTheEventLoop:
             held_at_deadline = graph._NODE_THREADS.borrowed_tokens
             ended_at_deadline = ended.is_set()
             release.set()
-            await asyncio.to_thread(ended.wait, 10)
+            await asyncio.to_thread(ended.wait, HANG_SECONDS)
             return held_by_the_body, held_at_deadline, ended_at_deadline
 
         assert asyncio.run(scenario()) == (1, 0, False)

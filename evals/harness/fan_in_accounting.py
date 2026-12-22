@@ -59,8 +59,12 @@ from evals.harness.artifact import (
 from evals.harness.bundle import UnreadableReport, finished_file, read_report
 from evals.harness.grounds import unchecked_quote_count
 from evals.harness.modes import REPORTING_MODES, EvalRunError
-from evals.harness.paths import CORPUS_PATH
-from evals.harness.reference import GoldenCase, development_cases, load_corpus
+from evals.harness.reference import (
+    GoldenCase,
+    corpus_argument,
+    development_cases,
+    load_corpus,
+)
 from katra.claims import DroppedClaim, FrameworkName, ProposalBatch
 from katra.evidence import invalid_proposal_marks
 from katra.execution import source_texts
@@ -357,7 +361,7 @@ def replay_artifact(artifact: EvalArtifact, cases: Sequence[GoldenCase]) -> FanI
 def arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("artifact", type=Path, help="a sweep with archived proposals")
     parser.add_argument("--case", action="append", default=[], help="limit to a case")
-    parser.add_argument("--corpus", type=Path, default=CORPUS_PATH)
+    corpus_argument(parser)
 
 
 def command_fan_in(args: argparse.Namespace) -> int:
