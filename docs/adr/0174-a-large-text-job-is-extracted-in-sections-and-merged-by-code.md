@@ -49,7 +49,7 @@ values, and records them in `stripped_stubs`. A section answer that gives no
 model gets one re-ask of that call, with the place and the message of each
 fault as data. A job gets at most `MAX_SECTION_REASKS` (6) re-asks, so more
 faulty section answers fail the job as `section_answers_invalid`. A second
-fault of one section fails it as `merge_answer_invalid`.
+fault of one section fails it as `section_answer_invalid`.
 
 **Code merges the models by the slug rule** (`katra.merge`), attribute by
 attribute. Two values that are equal after case folding and white space are

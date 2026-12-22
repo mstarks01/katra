@@ -189,7 +189,7 @@ flowchart LR
   `truncated`, `content_filter`, `empty_answer`, `invalid_answer`,
   `unmatched_rows`, `deadline`, `critic_unreconciled`, `critic_batch_limit`,
   `join_roster_limit`, `join_flow_limit`, `join_input_limit`,
-  `merge_answer_invalid`, `section_answers_invalid`, `join_answer_invalid`,
+  `section_answer_invalid`, `section_answers_invalid`, `join_answer_invalid`,
   `service_restarted`, `never_started` and `account_disabled`. For a failed
   model call or answer, the `place` names the `binding`, the `vendor`, the
   `model`, the endpoint `host`, the saved `location` where the vendor row has
@@ -204,7 +204,7 @@ flowchart LR
   (`join_flow_limit`) than one join reads, or the join input is above the
   input limit of the model of `extract` (`join_input_limit`). The three
   merge failures have no `place`: the answer of one section gave no model,
-  also after its re-ask (`merge_answer_invalid`); more section answers failed
+  also after its re-ask (`section_answer_invalid`); more section answers failed
   than the re-asks of one job, the section answers merged into no model, or
   the merge named another count of units than the calls of `assert`
   (`section_answers_invalid`); or the answer of the join call gave no model

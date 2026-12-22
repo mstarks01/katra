@@ -31,7 +31,7 @@ framework's own findings sit in its own block under `analyses`.
 
 ```python
 class Report:
-    schema_version: str  # "4.8"
+    schema_version: str  # "4.9"
     disclaimer: str  # the SERVICE's: AI-generated, not human-reviewed
     job: Job  # id, status="completed", timestamps, revise_rounds, frameworks
     input: InputRef  # system_name + one ref per submitted source
@@ -1600,6 +1600,11 @@ version before it. Read it when you load an archived report.
   Not additive: a covered finding leaves `claims` and `rejected_claims`. A route
   that parses a stored 4.3 job record answers `409` (see
   [HTTP-API](HTTP-API.md#a-job-from-an-older-schema-version)).
+- **Version 4.9:** a failed job whose answer of one section gave no model
+  carries the kind `section_answer_invalid`, and no job carries the kind
+  `merge_answer_invalid`. The kind is on the job record, so the report holds
+  the fields of 4.8. A route that parses a stored 4.8 job record answers `409`
+  (see [HTTP-API](HTTP-API.md#a-job-from-an-older-schema-version)).
 - **Version 4.8:** an entry of `analyses[].dropped_claims` names its `cause`,
   one of `unsupported`, `proposal-schema`, `outside-catalog`,
   `absent-elements`, `unreached-elements`, `untargeted`, `off-element-facts`,

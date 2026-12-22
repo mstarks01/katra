@@ -167,13 +167,13 @@ class JoinInputLimit(RuntimeError):
 
 
 #: Why the answers of the calls of ``extract`` gave no model:
-#: ``merge_answer_invalid``, the answer of one section, also after its re-ask;
+#: ``section_answer_invalid``, the answer of one section, also after its re-ask;
 #: ``section_answers_invalid``, more faulty section answers than the job's
 #: re-asks, section answers that merge into no model, or a merge that names
 #: another count of units than the calls of ``assert``;
 #: ``join_answer_invalid``, the answer of the one join call.
 MergeFailureKind = Literal[
-    "merge_answer_invalid", "section_answers_invalid", "join_answer_invalid"
+    "section_answer_invalid", "section_answers_invalid", "join_answer_invalid"
 ]
 
 

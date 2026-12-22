@@ -605,9 +605,9 @@ def test_each_join_limit_has_its_own_kind_and_words(error, kind, words):
 
 def test_a_merge_answer_that_gives_no_model_fails_the_job_with_a_typed_failure():
     error = RuntimeError("the node failed")
-    error.__cause__ = MergeAnswerFailed("no model", "merge_answer_invalid")
+    error.__cause__ = MergeAnswerFailed("no model", "section_answer_invalid")
 
     failure = failure_of(error)
 
-    assert failure == JobFailure(kind="merge_answer_invalid")
+    assert failure == JobFailure(kind="section_answer_invalid")
     assert "Submit the analysis again" in failure_line(failure, "Katra", None)

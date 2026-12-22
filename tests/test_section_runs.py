@@ -219,7 +219,7 @@ def test_a_second_fault_of_a_section_answer_fails_the_job_with_a_typed_failure(
     with pytest.raises(GraphFailed) as caught:
         _drive([Source.description(TEXT)])
 
-    assert failure_of(caught.value) == JobFailure(kind="merge_answer_invalid")
+    assert failure_of(caught.value) == JobFailure(kind="section_answer_invalid")
 
 
 def test_the_re_ask_holds_the_faults_as_data_and_no_value_of_the_answer(monkeypatch):
@@ -268,6 +268,45 @@ def test_a_merge_that_fails_validation_fails_the_job_with_a_typed_failure(monkey
         _drive([Source.description(TEXT)])
 
     assert failure_of(caught.value) == JobFailure(kind="join_answer_invalid")
+
+
+def _no_model(*args) -> None:
+    """The merge of answers that the System Model refuses."""
+    SystemModel.model_validate({"processes": [{"id": "bad"}]})
+
+
+def test_section_answers_that_do_not_assemble_fail_as_section_answers(monkeypatch):
+    """The fault is of the section answers together, so the kind is
+    ``section_answers_invalid`` and not that of one section."""
+    monkeypatch.setattr(merge, "assemble", _no_model)
+
+    with pytest.raises(GraphFailed) as caught:
+        _drive([Source.description(TEXT)])
+
+    assert failure_of(caught.value) == JobFailure(kind="section_answers_invalid")
+
+
+def test_a_merge_with_no_join_that_gives_no_model_fails_as_section_answers(
+    monkeypatch,
+):
+    monkeypatch.setattr(merge.Assembly, "needs_join", lambda self: False)
+    monkeypatch.setattr(merge.Assembly, "model", _no_model)
+
+    with pytest.raises(GraphFailed) as caught:
+        _drive([Source.description(TEXT)])
+
+    assert failure_of(caught.value) == JobFailure(kind="section_answers_invalid")
+
+
+def test_a_merge_of_another_count_of_units_fails_as_section_answers(monkeypatch):
+    """The merge names the elements of one unit, and ``assert`` makes two
+    section calls."""
+    monkeypatch.setattr(merge.Assembly, "elements_by_unit", lambda self, model: [[]])
+
+    with pytest.raises(GraphFailed) as caught:
+        _drive_asserting([Source.description(TEXT)])
+
+    assert failure_of(caught.value) == JobFailure(kind="section_answers_invalid")
 
 
 def _row(subject: str, value: str, quote: str) -> dict:
