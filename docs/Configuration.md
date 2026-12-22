@@ -1352,10 +1352,41 @@ waited 15 seconds ([The install limit](#the-install-limit)). A job that
 ends after a later start failed it stays failed, and nothing settles it two
 times.
 
-On Cloud Run, set the service so that one instance runs at all times:
+The steps below deploy the first-run app as one Cloud Run service. Where
+Google's documentation does not settle a point, a step tells you what to
+check.
 
-- Use instance-based billing. With request-based billing, Cloud Run gives CPU
-  only while a request runs, so a job stops after each response.
+#### What Cloud Run changes
+
+Cloud Run changes three things that Katra needs:
+
+- **The network.** The front end of Cloud Run ends TLS and sends plain HTTP to
+  one container, the ingress container. A passkey needs an `https` Public
+  Origin, and the start refuses an `https` origin on a bind that is not
+  loopback unless the app serves TLS itself (ADR 0141). So a second container
+  in the same service, a proxy, takes the requests and forwards them to Katra
+  on `127.0.0.1`. The containers of one instance share `localhost`.
+- **The files.** Cloud Run keeps each file that a container writes in the
+  memory of the instance, and the file is gone when the instance stops. So a
+  SQLite job store, a `filesystem` object root and a generated `secret.key`
+  are gone at each new instance. Keep the jobs in PostgreSQL on Cloud SQL and
+  the objects in a Cloud Storage bucket, and give the secret key from Secret
+  Manager.
+- **The secret files.** Cloud Run mounts a Secret Manager secret as a file.
+  In the second-generation environment and in a service with two containers,
+  root owns the file, and its default mode is `0444`. The app refuses a secret
+  file that other users can read ([File permissions](#file-permissions)). A
+  mode of `0440` or `0400` does not help, because the app runs as the user
+  `katra` and Google does not document the group of the file. So a start
+  script copies each secret to a file that only `katra` can read.
+
+#### The settings of the service
+
+Set the service so that one instance runs at all times:
+
+- Use instance-based billing (`--no-cpu-throttling`). With request-based
+  billing, Cloud Run gives CPU only while a request runs, so a job stops after
+  each response.
 - Set the minimum number of instances and the maximum number of instances to
   1. Cloud Run can remove an instance whose CPU use stays low, and a job mostly
   waits for a model.
@@ -1367,20 +1398,251 @@ On Cloud Run, set the service so that one instance runs at all times:
   gVisor, which emulates most but not all system calls. No test shows that
   gVisor applies a filter that the app puts on itself. The second generation
   is a microVM with full Linux.
-- Set the memory to at least 2 GiB, the memory limit of the container in
+- Give the Katra container at least 2 GiB of memory, the memory limit of the
+  container in
   [Run the app in a container](First-Run.md#run-the-app-in-a-container). The
-  second generation needs at least 512 MiB. Cloud Run keeps each file that
-  the app writes outside a volume mount in the memory of the instance. So a
-  SQLite job store, a `filesystem` object root or `secret.key` with no volume
-  uses that memory.
-
-```sh
-gcloud run deploy katra --execution-environment=gen2 --memory=2Gi \
-  --no-cpu-throttling --min-instances=1 --max-instances=1
-```
+  second generation needs at least 512 MiB. The files that the app writes
+  outside a volume mount use that memory too.
 
 Cloud Run can still stop the instance. The next start fails the job that ran
-on it.
+on it. A deploy starts a new instance, which fails each running job, so deploy
+when no job runs.
+
+#### 1. Build the two images
+
+Build the image of Katra with the `gcs` extra, and add each extra that your
+vendors need
+([Run the app in a container](First-Run.md#run-the-app-in-a-container)):
+
+```sh
+docker build --build-arg KATRA_EXTRAS="gcs" -t katra-web .
+```
+
+In a new directory `cloud-run`, write the start script `start.sh`. It copies
+each mounted secret under `/secrets` to `/home/katra/secrets` with mode `0400`
+and the owner `katra`, and then runs the command. The script uses `exec`, so
+Python gets `SIGTERM`:
+
+```sh
+#!/bin/sh
+set -eu
+install -d -m 0700 /home/katra/secrets
+for file in /secrets/*/*; do
+  install -m 0400 "$file" "/home/katra/secrets/$(basename "$file")"
+done
+exec "$@"
+```
+
+Write `cloud-run/Dockerfile`:
+
+```dockerfile
+FROM katra-web
+COPY --chmod=0755 start.sh /app/start.sh
+ENTRYPOINT ["/app/start.sh"]
+CMD ["python", "-m", "webapp.main"]
+```
+
+In a new directory `cloud-run-proxy`, write the nginx configuration
+`default.conf`. The proxy listens on port 8080 and forwards to Katra on
+`127.0.0.1:8000`, the default of `KATRA_PORT`. It keeps the `Host` header,
+because the app refuses a request whose `Host` header does not name the host
+of the Public Origin. It appends its peer to `X-Forwarded-For`
+([A proxy in front of the app](#network-settings)). An image upload has a body
+of up to about 13 MB, so the body limit is 14 MiB:
+
+```nginx
+server {
+    listen 8080;
+    client_max_body_size 14m;
+    location / {
+        proxy_pass http://127.0.0.1:8000;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    }
+}
+```
+
+Write `cloud-run-proxy/Dockerfile`, with a pinned version of the nginx image:
+
+```dockerfile
+FROM nginx:<version>
+COPY default.conf /etc/nginx/conf.d/default.conf
+```
+
+Build both images and push them to Artifact Registry:
+
+```sh
+docker build -t <region>-docker.pkg.dev/<project>/<repository>/katra:<tag> cloud-run
+docker build -t <region>-docker.pkg.dev/<project>/<repository>/katra-proxy:<tag> cloud-run-proxy
+docker push <region>-docker.pkg.dev/<project>/<repository>/katra:<tag>
+docker push <region>-docker.pkg.dev/<project>/<repository>/katra-proxy:<tag>
+```
+
+#### 2. Make the database and the bucket
+
+The job store refuses a Unix socket, so do not use the `/cloudsql` socket.
+The app connects to a private IP address of Cloud SQL with TLS and
+`verify-full` ([PostgreSQL](HTTP-API.md#postgresql)). CI tests PostgreSQL 17.
+
+1. Set up private services access in the VPC network. Cloud SQL needs it for
+   a private IP address.
+2. Make the instance with a private IP address only and the shared CA mode.
+   `verify-full` checks that the server certificate names the host of the URL.
+   In the shared CA mode and in the customer-managed CA mode, the certificate
+   names the DNS name of the instance. In the default per-instance CA mode, it
+   names that DNS name only with Private Service Connect:
+
+   ```sh
+   gcloud sql instances create katra-db --database-version=POSTGRES_17 \
+     --region=<region> --network=<network> --no-assign-ip \
+     --server-ca-mode=GOOGLE_MANAGED_CAS_CA --ssl-mode=ENCRYPTED_ONLY
+   ```
+
+3. Read the DNS name of the instance and its private IP address:
+
+   ```sh
+   gcloud sql instances describe katra-db --format="value(dnsName)"
+   gcloud sql instances describe katra-db --format="value(ipAddresses)"
+   ```
+
+4. Make the DNS name resolve in the VPC network: in a Cloud DNS private zone
+   of the network, make an `A` record of the DNS name to the private IP
+   address.
+5. Write the CA certificates of the server to a file:
+
+   ```sh
+   gcloud sql ssl server-certs list --instance=katra-db \
+     --format="value(ca_cert.cert)" > server-ca.pem
+   ```
+
+6. Make the database `katra`, the migration user `katra_migrate` and the
+   service user `katra`, each user with its own password. Give the grants of
+   [The migration step](HTTP-API.md#the-migration-step) with a client that
+   reaches the private IP address.
+7. Make the bucket, with the settings and the two roles of
+   [The `gcs` object store](HTTP-API.md#the-gcs-object-store).
+
+#### 3. Put the secrets in Secret Manager
+
+Make the secret key, a file of 32 random bytes, and store it. Without
+`KATRA_SECRET_KEY_FILE`, the first stored secret makes `secret.key` in the
+memory of the instance. The next instance does not have the file, so no
+loaded key matches the stored key ID, and the engine does not start until an
+administrator resets the stored secrets ([The secret key](#the-secret-key)). Secret Manager keeps the key, so delete
+the local file:
+
+```sh
+head -c 32 /dev/urandom > secret.key
+gcloud secrets create katra-secret-key --data-file=secret.key
+rm secret.key
+```
+
+Store the two database passwords and the CA file the same way, as the secrets
+`katra-db-password`, `katra-migrate-password` and `katra-db-ca`. The
+`--data-file=-` option reads the secret from standard input.
+
+#### 4. Make the service account
+
+Make a service account for the service alone, for example `katra-run`. Give
+it these roles:
+
+- `roles/secretmanager.secretAccessor` on each of the four secrets;
+- the two roles on the bucket of
+  [The `gcs` object store](HTTP-API.md#the-gcs-object-store). With
+  `KATRA_OBJECT_CREDENTIALS=iam`, the store uses the identity of the metadata
+  server, which is the service account of the service;
+- for a `vertex` vendor row, the role of
+  [Vertex AI with a service account](#vertex-ai-with-a-service-account).
+
+#### 5. Run the migration as a Cloud Run job
+
+The first-run app migrates only a SQLite database. Run the migration step
+before the first start and after each new build. The job reaches the private
+IP address through Direct VPC egress, as the service does. Each secret
+mounts in a directory of its own under `/secrets`:
+
+```sh
+gcloud run jobs create katra-migrate --region=<region> \
+  --image=<region>-docker.pkg.dev/<project>/<repository>/katra:<tag> \
+  --network=<network> --subnet=<subnet> --vpc-egress=private-ranges-only \
+  --service-account=katra-run@<project>.iam.gserviceaccount.com \
+  --set-secrets=/secrets/migrate/katra-migrate-password=katra-migrate-password:latest,/secrets/ca/server-ca.pem=katra-db-ca:latest \
+  --set-env-vars=KATRA_DATABASE_URL=postgresql+asyncpg://katra_migrate@<dns-name>:5432/katra,KATRA_DATABASE_CREDENTIALS=password,KATRA_DATABASE_PASSWORD_FILE=/home/katra/secrets/katra-migrate-password,KATRA_DATABASE_CA_FILE=/home/katra/secrets/server-ca.pem \
+  --args=python,-m,katra.migrations
+gcloud run jobs execute katra-migrate --region=<region> --wait
+```
+
+The job is the first connection to the database, so it checks the network,
+the DNS record and the certificate. When it fails with a certificate error,
+make sure that the URL names the DNS name of step 2, not the IP address.
+
+#### 6. Deploy the service
+
+Write the environment of the Katra container to `katra-env.yaml`. This file
+holds no secret. Set `KATRA_PUBLIC_ORIGIN` after step 7:
+
+```yaml
+KATRA_BIND: 127.0.0.1
+KATRA_PORT: "8000"
+KATRA_TRUSTED_PROXIES: 127.0.0.1
+KATRA_JOB_STORE: sql
+KATRA_DATABASE_URL: postgresql+asyncpg://katra@<dns-name>:5432/katra
+KATRA_DATABASE_CREDENTIALS: password
+KATRA_DATABASE_PASSWORD_FILE: /home/katra/secrets/katra-db-password
+KATRA_DATABASE_CA_FILE: /home/katra/secrets/server-ca.pem
+KATRA_OBJECT_STORE: gcs
+KATRA_OBJECT_BUCKET: <bucket>
+KATRA_OBJECT_CREDENTIALS: iam
+KATRA_SECRET_KEY_FILE: /home/katra/secrets/secret.key
+```
+
+Deploy the two containers. The flags of the service come before the first
+`--container`. The proxy is the ingress container, because it is the one
+container with `--port`. Cloud Run gives no port to the Katra container, which
+listens on `127.0.0.1` only:
+
+```sh
+gcloud run deploy katra --region=<region> \
+  --execution-environment=gen2 --no-cpu-throttling \
+  --min-instances=1 --max-instances=1 \
+  --network=<network> --subnet=<subnet> --vpc-egress=private-ranges-only \
+  --service-account=katra-run@<project>.iam.gserviceaccount.com \
+  --allow-unauthenticated \
+  --container=proxy \
+  --image=<region>-docker.pkg.dev/<project>/<repository>/katra-proxy:<tag> \
+  --port=8080 \
+  --container=katra \
+  --image=<region>-docker.pkg.dev/<project>/<repository>/katra:<tag> \
+  --memory=2Gi --env-vars-file=katra-env.yaml \
+  --set-secrets=/secrets/key/secret.key=katra-secret-key:latest,/secrets/db/katra-db-password=katra-db-password:latest,/secrets/ca/server-ca.pem=katra-db-ca:latest
+```
+
+#### 7. Set the final origin, then open the setup
+
+A passkey belongs to the host of the Public Origin, so set the final origin
+before the setup ([Network settings](#network-settings)). Read the URL of the
+service, or use the host of your own domain:
+
+```sh
+gcloud run services describe katra --region=<region> --format="value(status.url)"
+```
+
+Add the origin, for example `KATRA_PUBLIC_ORIGIN: https://<host>`, to
+`katra-env.yaml`, and run the deploy of step 6 again. Then do these checks:
+
+1. Open `https://<host>/healthz`. An answer shows that the proxy reaches
+   Katra. This route accepts each `Host` header.
+2. Open `https://<host>/`. A `400` with "Invalid host header" shows that the
+   `Host` header did not reach Katra unchanged. Google does not document that
+   its front end keeps the `Host` header.
+3. Find the Setup Code link in the log of the Katra container, in Cloud
+   Logging. Use the link that the start with the final origin wrote. Open it
+   and make the administrator account.
+4. Read the address of each request in the access log of the proxy. The
+   rate limit counts each client by that address, the peer of the proxy.
+   Google does not document that address or the `X-Forwarded-For` header of
+   its front end. When each request shows the same address, the rate limit
+   counts all clients as one client.
 
 ### File permissions
 
@@ -1398,7 +1660,8 @@ service refuses:
 
 A refusal names the file and its mode. A Kubernetes secret volume has mode
 `0644` by default, and a Docker secret has mode `0444`. Set the mode of each to
-`0440` or `0400`.
+`0440` or `0400`. On Cloud Run, root owns each secret file; see
+[One instance on Cloud Run](#one-instance-on-cloud-run).
 
 A secret file is a file that one of these variables names: the `_FILE`
 variable of each vendor key, `KATRA_OBJECT_ACCESS_KEY_ID_FILE`,
@@ -1779,6 +2042,10 @@ proxy. Without the list, the app counts the proxy as one client.
 
 - nginx: `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`
 - Caddy and Traefik append the address by default.
+
+Make the proxy keep the `Host` header of the request too, because the app
+refuses a request whose `Host` header names another host. nginx sends the host
+of `proxy_pass` by default, so set `proxy_set_header Host $http_host;`.
 
 The [HTTP app](HTTP-API.md) reads `KATRA_TRUSTED_PROXIES` too, for the rate
 limit of `/v1`. Run it with `uvicorn --no-proxy-headers`, so that `uvicorn`
