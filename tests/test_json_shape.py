@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import sys
 
 import pytest
 
@@ -12,6 +13,7 @@ from katra.fact_answers import MAX_FACT_ANSWERS, MAX_HELD_FACTS
 from katra.job_controls import ControlScopeEntry
 from katra.json_shape import holds_too_many_parts
 from katra.model_size import MAX_ELEMENTS
+from webapp import page
 
 
 @pytest.fixture
@@ -66,3 +68,23 @@ def test_the_bound_leaves_room_for_the_largest_answer():
         "control_scopes": [scope.model_dump()] * 50,
     }
     assert not holds_too_many_parts(json.dumps(body).encode())
+
+
+def test_the_parse_of_each_number_gives_the_loop_a_turn():
+    """The interpreter changes threads at a Python call, and the C call of a
+    parse has none. So the parse calls a Python function for each number,
+    because long numbers are slow to convert and count as no part."""
+    calls = []
+
+    def record(frame, event, _):
+        if event == "call" and frame.f_back.f_code.co_name == "raw_decode":
+            calls.append(frame.f_code)
+
+    sys.setprofile(record)
+    try:
+        parsed = page._parsed(b"[12, 2.5, -3e4]")
+    finally:
+        sys.setprofile(None)
+
+    assert parsed == [12, 2.5, -3e4]
+    assert len(calls) == 3
