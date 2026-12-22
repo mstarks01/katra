@@ -35,6 +35,7 @@ from evals.harness import submit as submit_spine
 from evals.harness.envelope import VERSION
 from evals.harness.paths import CORPUS_DIR
 from evals.harness.reference import ANONYMOUS, CorpusError
+from tests.factories import HANG_SECONDS
 from tests.test_page_words import _copies
 from tests.test_sitting_app import CASE, build_tree
 from webapp.offline_sitting import main as offline_main
@@ -329,7 +330,7 @@ class TestThePageNamesASubmissionTheWayPythonDoes:
                 [node, str(path)],
                 capture_output=True,
                 text=True,
-                timeout=30,
+                timeout=HANG_SECONDS,
                 check=False,
             )
         assert done.returncode == 0, done.stderr
@@ -440,7 +441,7 @@ class TestThePressLeavesThePageInPlace:
                 [node, str(path)],
                 capture_output=True,
                 text=True,
-                timeout=30,
+                timeout=HANG_SECONDS,
                 check=False,
             )
         assert done.returncode == 0, done.stderr
@@ -520,7 +521,7 @@ class TestACaseIsReadyOnlyWhenEveryTargetIsMarked:
                 [node, str(path)],
                 capture_output=True,
                 text=True,
-                timeout=30,
+                timeout=HANG_SECONDS,
                 check=False,
             )
         assert done.returncode == 0, done.stderr
@@ -576,7 +577,7 @@ class TestACaseIsReadyOnlyWhenEveryTargetIsMarked:
                 [node, str(path)],
                 capture_output=True,
                 text=True,
-                timeout=30,
+                timeout=HANG_SECONDS,
                 check=False,
             )
         assert done.returncode == 0, done.stderr
@@ -717,7 +718,7 @@ class TestARestoredFileHoldsTheShapesTheMergeAccepts:
                 [node, str(path)],
                 capture_output=True,
                 text=True,
-                timeout=30,
+                timeout=HANG_SECONDS,
                 check=False,
             )
         assert done.returncode == 0, done.stderr
@@ -806,7 +807,7 @@ class TestThePageAndTheAppStartAReviewOnTheSameAnswers:
                 [node, str(path)],
                 capture_output=True,
                 text=True,
-                timeout=30,
+                timeout=HANG_SECONDS,
                 check=False,
             )
         assert done.returncode == 0, done.stderr

@@ -31,7 +31,7 @@ from evals.harness import (
     scorer,
 )
 from evals.harness.bundle import UnreadableReport
-from evals.harness.paths import REPO_ROOT
+from evals.harness.paths import CORPUS_DIR, REPO_ROOT
 from evals.harness.reference import (
     CorpusError,
     development_cases,
@@ -44,7 +44,6 @@ from tests.source_tree import PYTHON, parse, source_files
 
 pytestmark = pytest.mark.lint
 
-CORPUS = REPO_ROOT / "evals" / "corpus"
 
 #: The functions and modules that read holdout cases, and why. Every other
 #: caller of ``load_corpus`` outside the tests filters through
@@ -255,9 +254,8 @@ def _resolves_to_the_loader(module: object, func: ast.expr, loader: object) -> b
     """Whether the called name is ``loader`` of the golden corpus, through any
     alias.
 
-    Resolved on the imported module, not read off the import line: the sitting
-    modules call a re-export, and the adversarial corpus has a ``load_corpus``
-    of its own.
+    Resolved on the imported module, not read off the import line, because the
+    sitting modules call a re-export.
     """
     target = module
     for part in ast.unparse(func).split("."):
@@ -317,7 +315,7 @@ def test_the_lint_sees_an_unfiltered_call_and_passes_a_filtered_one():
 def holdout_corpus(tmp_path):
     """The real corpus, with case 01 marked as a holdout."""
     root = tmp_path / "corpus"
-    shutil.copytree(CORPUS, root)
+    shutil.copytree(CORPUS_DIR, root)
     path = root / "01-payments-checkout" / "case.json"
     case = json.loads(path.read_text(encoding="utf-8"))
     path.write_text(json.dumps({**case, "holdout": True}), encoding="utf-8")
@@ -349,7 +347,7 @@ def test_a_replay_of_a_holdout_case_is_refused_by_name(holdout_corpus):
 
 def test_a_case_without_the_field_fails_to_load(tmp_path):
     root = tmp_path / "case"
-    shutil.copytree(CORPUS / "01-payments-checkout", root)
+    shutil.copytree(CORPUS_DIR / "01-payments-checkout", root)
     path = root / "case.json"
     case = json.loads(path.read_text(encoding="utf-8"))
     del case["holdout"]
@@ -510,11 +508,24 @@ class TestEverySiteAsksTheOneReader:
         assert not audit.held_out(EXHAUSTED, flagged=True)
 
     def test_a_diagnosis_reads_an_exhausted_case(self, exhausted):
-        case = load_case(CORPUS / EXHAUSTED)
+        case = load_case(CORPUS_DIR / EXHAUSTED)
 
         assert diagnosable(case)
-        assert EXHAUSTED in {one.id for one in development_cases(load_corpus(CORPUS))}
+        assert EXHAUSTED in {
+            one.id for one in development_cases(load_corpus(CORPUS_DIR))
+        }
         refuse_holdout(EXHAUSTED)
+
+    def test_a_refusal_reads_the_checkout_from_any_directory(
+        self, exhausted, tmp_path, monkeypatch
+    ):
+        """The default corpus is the one of this checkout, so a diagnosis that
+        runs outside it reads the same holdout flag."""
+        monkeypatch.chdir(tmp_path)
+
+        refuse_holdout(EXHAUSTED)
+        with pytest.raises(CorpusError, match="is a holdout case"):
+            refuse_holdout(min(audit.holdout_cases() - {EXHAUSTED}))
 
     def test_the_corpus_still_names_its_flagged_holdouts(self, exhausted):
         """The flag is the corpus's fact, and the ledger never rewrites it."""

@@ -83,7 +83,7 @@ from tests.factories import (
     write_text,
 )
 
-CASE_DIR = REPO_ROOT / "evals" / "corpus" / "01-payments-checkout"
+CASE_DIR = CORPUS_DIR / "01-payments-checkout"
 
 TIER_NODE_BY_GRAPH_NODE = tier_node_by_graph_node(DEFAULT_FRAMEWORKS)
 
@@ -2107,11 +2107,10 @@ class TestASupportedNameIsNamedDifferentlyRatherThanMissed:
         """
         from evals.harness.reference import load_corpus
 
-        corpus = CORPUS_DIR
         case = next(
             (
                 candidate
-                for candidate in load_corpus(corpus)
+                for candidate in load_corpus(CORPUS_DIR)
                 if not candidate.meta.aliases and candidate.model.processes
             ),
             None,

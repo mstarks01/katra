@@ -63,7 +63,7 @@ import re
 import subprocess
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, fields
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any, NamedTuple, get_args, get_type_hints
 
 from katra.model_tiers import TierName
@@ -382,9 +382,8 @@ def _unmet_one_provider(artifact: EvalArtifact, identity: BaselineIdentity) -> s
 #: rule says something the identity parts cannot, so each needs a marker of
 #: its own: a dirty tree means the commit does not describe the prompts, and
 #: an aggregator route whose record names no single upstream means the models
-#: do not describe the weights. The second rule shipped with the refusal and
-#: no marker, so a vote on an aggregator's sweep carried a label that read as
-#: reproducible.
+#: do not describe the weights. A marker keeps the label of a vote on such a
+#: sweep from reading as reproducible.
 BASELINE_RULES: tuple[_BaselineRule, ...] = (
     _BaselineRule(marker="-dirty", unmet=_unmet_clean),
     _BaselineRule(marker="-multiprovider", unmet=_unmet_one_provider),
@@ -898,7 +897,7 @@ def corpus_digest_at(commit: str, root: Path) -> str | None:
             capture_output=True,
             check=True,
         ).stdout
-        relative = path.removeprefix("evals/corpus/")
+        relative = PurePosixPath(path).relative_to(CORPUS_PATH).as_posix()
         digest.update(relative.encode("utf-8"))
         digest.update(hashlib.sha256(payload).digest())
     return digest.hexdigest()
@@ -1149,11 +1148,7 @@ def verify_baseline(directory: Path, root: Path, base_ref: str) -> list[str]:
 
 def _case_ids_at(commit: str, root: Path) -> set[str] | None:
     """The corpus's case directories at a commit, for the full-corpus rule."""
-    listing = _git(root, "ls-tree", "--name-only", commit, "evals/corpus/")
+    listing = _git(root, "ls-tree", "--name-only", commit, f"{CORPUS_PATH.as_posix()}/")
     if listing is None:
         return None
-    return {
-        row.removeprefix("evals/corpus/").strip("/")
-        for row in listing.splitlines()
-        if row.strip()
-    }
+    return {PurePosixPath(row).name for row in listing.splitlines() if row.strip()}

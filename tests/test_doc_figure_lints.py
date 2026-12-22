@@ -357,9 +357,8 @@ def _unprojected() -> Mapping[str, object]:
 
 def _signed_facts() -> Mapping[str, object]:
     """How many cases carry a facts file with every row signed."""
-    corpus_dir = CORPUS_DIR
     count = sum(
-        unsigned_rows(corpus_dir, case) == 0 for case in load_corpus(corpus_dir)
+        unsigned_rows(CORPUS_DIR, case) == 0 for case in load_corpus(CORPUS_DIR)
     )
     return {"value": count, "word": WORDS.get(count, str(count))}
 

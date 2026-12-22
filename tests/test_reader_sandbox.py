@@ -22,6 +22,7 @@ import pytest
 from katra import sandbox, sandbox_runner
 from katra.diagrams import DiagramReaderMissing, read_diagram, reader_limits
 from tests import image_checks
+from tests.factories import HANG_SECONDS
 
 #: Each reach of a Python program under the reader's filter, with no
 #: permission model of Node: the error name of each refusal, or ``reached``.
@@ -233,7 +234,7 @@ def _launch(argv: list[str]) -> subprocess.CompletedProcess[str]:
         argv,
         capture_output=True,
         text=True,
-        timeout=30,
+        timeout=HANG_SECONDS,
         check=False,
     )
 
@@ -440,7 +441,7 @@ def _launch_with_landlock(
         ],
         capture_output=True,
         text=True,
-        timeout=30,
+        timeout=HANG_SECONDS,
         check=False,
     )
 
@@ -508,7 +509,7 @@ def test_a_host_that_is_not_x86_64_runs_no_command():
         [sys.executable, "-I", "-S", "-c", code, str(Path(sandbox.__file__).parent)],
         capture_output=True,
         text=True,
-        timeout=30,
+        timeout=HANG_SECONDS,
         check=False,
     )
 
@@ -568,7 +569,7 @@ def test_a_process_that_sets_not_dumpable_is_not_dumpable():
         [sys.executable, "-c", code],
         capture_output=True,
         text=True,
-        timeout=30,
+        timeout=HANG_SECONDS,
         check=True,
     )
 

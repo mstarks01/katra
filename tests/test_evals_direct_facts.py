@@ -15,7 +15,7 @@ from google.adk.models.base_llm import BaseLlm
 
 from evals.harness import modes, replay, run
 from evals.harness.audit import CONDITION_STAGES
-from evals.harness.paths import REPO_ROOT
+from evals.harness.paths import CORPUS_DIR
 from evals.reference_facts import load_facts, signed_proposal
 from katra.assertions import assertion_id
 from katra.deployment import Deployment
@@ -29,8 +29,6 @@ from tests.test_evals_modes import (
     _reply_for,
     case,  # noqa: F401  (fixture)
 )
-
-CORPUS = REPO_ROOT / "evals" / "corpus"
 
 
 def scripted(case):  # noqa: F811
@@ -60,7 +58,7 @@ def test_the_catalog_is_the_signed_reference_and_no_model_wrote_it(case):  # noq
     )
 
     report = result.report
-    signed = replay.signed_reference(CORPUS, case)
+    signed = replay.signed_reference(CORPUS_DIR, case)
     assert report.assertions is not None and signed is not None
     assert {assertion_id(row) for row in report.assertions.catalog.entries} == {
         assertion_id(row) for row in signed.catalog.entries
@@ -95,7 +93,7 @@ def test_a_case_with_unsigned_rows_is_refused_before_anything_is_spent(
     monkeypatch.setattr(replay, "unsigned_rows", lambda corpus, one: 1)
 
     with pytest.raises(modes.EvalRunError, match=case.id):
-        run.signed_proposals(CORPUS, [case])
+        run.signed_proposals(CORPUS_DIR, [case])
 
 
 def test_the_mode_reaches_a_final_report_so_the_ledger_admits_one():

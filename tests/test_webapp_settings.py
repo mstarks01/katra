@@ -656,7 +656,7 @@ def test_a_certified_run_puts_the_note_on_the_rows_of_its_selection():
 
 
 def test_the_page_places_each_resilience_field_and_each_menu_anchor():
-    """``LIMITS`` places each field of ``resilience.ENV_OVERRIDES``, and the
+    """``LIMIT_FIELDS`` places each field of ``resilience.ENV_OVERRIDES``, and the
     Deployment entries of the Settings menu open each section of the page.
     Each section has a part, or a status line in its place. A part of no
     section shows only on another page."""

@@ -26,7 +26,7 @@ from pathlib import Path
 import pytest
 
 from evals.harness import falsify
-from evals.harness.paths import REPO_ROOT
+from evals.harness.paths import CORPUS_DIR, REPO_ROOT
 from evals.harness.reference import load_corpus
 from evals.harness.replay import signed_reference
 from katra import graph
@@ -45,10 +45,9 @@ from katra.system_model import SystemModel
 from tests.factories import repo_package_loaders
 from tests.test_graph import ASVS_OPTIONS, FakeContext
 
-CORPUS = REPO_ROOT / "evals" / "corpus"
 FRAMEWORKS = tuple(PACKAGES)
 KEYS = graph.GraphKeys.of(FRAMEWORKS)
-CASES = {case.id: case for case in load_corpus(CORPUS)}
+CASES = {case.id: case for case in load_corpus(CORPUS_DIR)}
 ROW = re.compile(r"^\| `([^`]+)` \| (.*) \|$", re.MULTILINE)
 #: The words an open row's gloss uses where another row disputes it or the
 #: graph contradicts it, which a lane reads as a question whatever value the
@@ -115,7 +114,7 @@ def prepared(
     name: falsify.ProbeName, *, reviewed: bool
 ) -> tuple[falsify.Reading, Prepared, Prepared]:
     case = CASES[falsify.PROBES[name].case_id]
-    reference = signed_reference(CORPUS, case)
+    reference = signed_reference(CORPUS_DIR, case)
     assert reference is not None
     built = falsify.reading(name, case, reference, reviewed=reviewed)
     sources = dict(built.sources)

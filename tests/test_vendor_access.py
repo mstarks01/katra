@@ -39,6 +39,7 @@ from katra.vendor_access import (
     check_access,
 )
 from katra.vendors import VENDORS, CredentialMode, VendorName
+from tests.factories import HANG_SECONDS
 from tests.test_settings_save import BASE_MODEL, App, hand_written
 from tests.test_webapp import SAME_ORIGIN
 from tests.test_webapp_settings import page_data
@@ -408,7 +409,7 @@ class TestTheVertexLogin:
 
         class Slow(FakeCredentials):
             def refresh(self, request) -> None:
-                release.wait(5)
+                release.wait(HANG_SECONDS)
                 self.token = TOKEN
 
         fake_login(monkeypatch, Slow())

@@ -32,7 +32,7 @@ from evals.harness.bundle import (
     write_extractions,
 )
 from evals.harness.modes import AssertionResult, EvalRunError, ExtractionResult
-from evals.harness.paths import REPO_ROOT
+from evals.harness.paths import CORPUS_DIR, REPO_ROOT
 from evals.harness.reference import load_corpus
 from evals.harness.run import main, rescore_artifact
 from katra.assertions import (
@@ -68,7 +68,6 @@ from tests.test_evals_extraction_losses import CASE
 from tests.test_evals_provenance import provenance, sampling  # noqa: F401
 from tests.test_evals_stability import score, write_run
 
-CORPUS = REPO_ROOT / "evals" / "corpus"
 EMISSIONS = REPO_ROOT / "evals" / "emissions"
 ARMS = EMISSIONS / "20260917T-arms-luna-pro"
 
@@ -378,7 +377,7 @@ def graded_rows(
         {"assertions": []},
         AssertionRecord(proposed=0, catalog=AssertionCatalog(entries=produced)),
     )
-    case = load_corpus(CORPUS)[0]
+    case = load_corpus(CORPUS_DIR)[0]
     return replay.replay_assertions(case, reference, result)
 
 
@@ -456,7 +455,7 @@ class TestEveryReferenceRowTakesOneFate:
     @pytest.fixture(scope="class")
     @classmethod
     def reference(cls, golden):
-        catalog = replay.signed_reference(CORPUS, golden)
+        catalog = replay.signed_reference(CORPUS_DIR, golden)
         if catalog is None:
             pytest.skip("case 01's facts are unsigned, so nothing grades a proposal")
         return catalog
@@ -773,7 +772,7 @@ class TestEveryReferenceRowTakesOneFate:
     def test_an_unsigned_alias_rewrites_nothing(self, tmp_path):
         """A draft alias is a draft: the signed reference carries only signed ones."""
         golden = case("01")
-        source = CORPUS / golden.id
+        source = CORPUS_DIR / golden.id
         target = tmp_path / golden.id
         target.mkdir()
         for path in source.iterdir():
@@ -893,7 +892,7 @@ class TestTheEndpointRidesWithTheFates:
     @pytest.fixture(scope="class")
     @classmethod
     def reference(cls, golden):
-        catalog = replay.signed_reference(CORPUS, golden)
+        catalog = replay.signed_reference(CORPUS_DIR, golden)
         if catalog is None:
             pytest.skip("case 01's facts are unsigned, so nothing grades a proposal")
         return catalog
@@ -973,7 +972,7 @@ class TestSpanValidityIsReadApartFromSupport:
     @pytest.fixture(scope="class")
     @classmethod
     def reference(cls, golden):
-        catalog = replay.signed_reference(CORPUS, golden)
+        catalog = replay.signed_reference(CORPUS_DIR, golden)
         if catalog is None:
             pytest.skip("case 01's facts are unsigned, so nothing grades a proposal")
         return catalog
@@ -1037,7 +1036,7 @@ class TestBothReadingsArriveTogether:
     @pytest.fixture(scope="class")
     @classmethod
     def reference(cls, golden):
-        catalog = replay.signed_reference(CORPUS, golden)
+        catalog = replay.signed_reference(CORPUS_DIR, golden)
         if catalog is None:
             pytest.skip("case 01's facts are unsigned, so nothing grades a proposal")
         return catalog
@@ -1121,7 +1120,7 @@ class TestAnUnsignedReferenceGradesNothing:
         golden = case("01")
         target = tmp_path / golden.id
         target.mkdir()
-        for path in (CORPUS / golden.id).iterdir():
+        for path in (CORPUS_DIR / golden.id).iterdir():
             if path.is_file() and path.name != "facts.json":
                 (target / path.name).write_bytes(path.read_bytes())
 
@@ -1133,7 +1132,7 @@ class TestAnUnsignedReferenceGradesNothing:
 
     def test_an_unsigned_row_withholds_the_catalog(self, tmp_path):
         golden = case("01")
-        source = CORPUS / golden.id
+        source = CORPUS_DIR / golden.id
         target = tmp_path / golden.id
         target.mkdir()
         for path in source.iterdir():
@@ -1423,7 +1422,7 @@ class TestTheArchivedEmissionsReplay:
     @pytest.fixture(scope="class")
     @classmethod
     def corpus(cls):
-        return load_corpus(CORPUS)
+        return load_corpus(CORPUS_DIR)
 
     def test_the_archive_is_not_empty(self):
         assert len(ARTIFACTS) >= 19
@@ -1443,7 +1442,7 @@ class TestTheArchivedEmissionsReplay:
 
     def test_every_extraction_emission_replays(self, corpus):
         sweeps = [
-            rescore_artifact(path, corpus, CORPUS, None)
+            rescore_artifact(path, corpus, CORPUS_DIR, None)
             for path in ARTIFACTS
             if load_artifact(path).mode == "extraction"
         ]
@@ -1509,7 +1508,7 @@ class TestTheArchivedEmissionsReplay:
     def test_the_spread_is_read_over_the_sweeps_that_ran_every_case(self, corpus):
         """A ceiling is priced against the sd of the fate's per-sweep count."""
         sweeps = [
-            rescore_artifact(path, corpus, CORPUS, named="archive")
+            rescore_artifact(path, corpus, CORPUS_DIR, named="archive")
             for path in ARTIFACTS
             if load_artifact(path).mode == "extraction"
         ]
@@ -1532,7 +1531,7 @@ class TestTheArchivedEmissionsReplay:
 
     def test_one_sweep_has_no_spread(self, corpus):
         (sweep,) = [
-            rescore_artifact(path, corpus, CORPUS, None)
+            rescore_artifact(path, corpus, CORPUS_DIR, None)
             for path in ARTIFACTS
             if path.name.endswith("preflight-01.json")
         ]
@@ -1574,7 +1573,7 @@ class TestTheArchivedEmissionsReplay:
         )
 
         with pytest.raises(EvalRunError, match="analysis sweep keeps no emission"):
-            rescore_artifact(path, corpus, CORPUS, None)
+            rescore_artifact(path, corpus, CORPUS_DIR, None)
 
     def test_an_end_to_end_sweep_replays_its_first_pass(
         self,
@@ -1612,7 +1611,7 @@ class TestTheArchivedEmissionsReplay:
             {golden.id: ExtractionResult(golden.id, None, (), raw=raw)},
         )
 
-        sweep = rescore_artifact(path, corpus, CORPUS, None)
+        sweep = rescore_artifact(path, corpus, CORPUS_DIR, None)
 
         (graded,) = sweep.extractions
         assert graded.counts["found"] == len(list(golden.model.elements()))
@@ -1663,7 +1662,7 @@ class TestTheArchivedEmissionsReplay:
             },
         )
 
-        sweep = rescore_artifact(path, corpus, CORPUS, None)
+        sweep = rescore_artifact(path, corpus, CORPUS_DIR, None)
 
         assert [graded.case_id for graded in sweep.extractions] == [CASE]
         assert sweep.skipped == {
@@ -1673,7 +1672,7 @@ class TestTheArchivedEmissionsReplay:
     def test_a_case_nobody_signed_is_skipped_by_name(self, corpus, tmp_path):
         bench = next(p for p in ARTIFACTS if "luna-r1" in p.name)
         old = tmp_path / "corpus"
-        shutil.copytree(CORPUS, old, ignore=shutil.ignore_patterns("facts.json"))
+        shutil.copytree(CORPUS_DIR, old, ignore=shutil.ignore_patterns("facts.json"))
 
         sweep = rescore_artifact(bench, load_corpus(old), old, None)
 
@@ -1870,7 +1869,7 @@ class TestAnArmSeparatesWhatTheRouteRead:
     @pytest.fixture(scope="class")
     @classmethod
     def corpus(cls):
-        return load_corpus(CORPUS)
+        return load_corpus(CORPUS_DIR)
 
     def test_every_kind_of_treatment_has_a_label(self):
         assert set(replay.TREATMENT_LABELS) == set(get_args(replay.TreatmentBy))
@@ -1880,7 +1879,7 @@ class TestAnArmSeparatesWhatTheRouteRead:
 
     def test_sweeps_that_record_no_input_are_never_pooled(self, corpus):
         sweeps = [
-            rescore_artifact(p, corpus, CORPUS, None) for p in E2_BEFORE + E2_AFTER
+            rescore_artifact(p, corpus, CORPUS_DIR, None) for p in E2_BEFORE + E2_AFTER
         ]
 
         arms = replay.by_arm(sweeps)
@@ -1948,7 +1947,7 @@ class TestAnArmSeparatesWhatTheRouteRead:
             rescore_artifact(
                 _with_rendered(path, tmp_path / side, rendered),
                 corpus,
-                CORPUS,
+                CORPUS_DIR,
                 # A name never overrides the record.
                 named="ignored",
             )
@@ -1974,7 +1973,7 @@ class TestAnArmSeparatesWhatTheRouteRead:
         copy = _with_rendered(E2_BEFORE[0], tmp_path, rendered)
 
         with pytest.raises(ValueError, match="not a digest per case"):
-            rescore_artifact(copy, corpus, CORPUS, None)
+            rescore_artifact(copy, corpus, CORPUS_DIR, None)
 
     def test_genuine_repeats_still_pool(self, corpus):
         """Five sweeps at one commit and one prompt, named as one arm, are one arm."""
@@ -1986,7 +1985,7 @@ class TestAnArmSeparatesWhatTheRouteRead:
         ]
         named = run_module.named_arms(["after=after-r*"], list(map(str, paths)))
         sweeps = [
-            rescore_artifact(Path(path), corpus, CORPUS, label)
+            rescore_artifact(Path(path), corpus, CORPUS_DIR, label)
             for path, label in named.items()
         ]
 
@@ -2021,7 +2020,7 @@ class TestRenderedSources:
     @pytest.fixture(scope="class")
     @classmethod
     def golden(cls):
-        return load_corpus(CORPUS)[0]
+        return load_corpus(CORPUS_DIR)[0]
 
     def test_the_digest_is_of_the_text_the_model_reads(self, golden):
         rendered = seed_state(golden.sources)[STATE_INPUT_TEXT]

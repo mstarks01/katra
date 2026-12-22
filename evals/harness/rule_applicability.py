@@ -38,6 +38,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, get_args
 
+from evals.harness.paths import EVALS_ROOT
 from evals.harness.rates import ratio
 from katra.answer_state import recommended
 from katra.capabilities import Applicability, Presence, parse_capability_key
@@ -63,7 +64,7 @@ __all__ = [
     "simulate_questions",
 ]
 
-FIXTURES_DIR = Path(__file__).resolve().parents[1] / "applicability"
+FIXTURES_DIR = EVALS_ROOT / "applicability"
 
 #: The label a fixture's source statements cite.
 _LABEL = "Fixture source"

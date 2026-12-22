@@ -50,13 +50,14 @@ from pydantic import ValidationError
 
 from evals.adversarial.model import (
     INJECTED_STAGES,
+    UNMEASURED,
     AdversarialCase,
     Arm,
     InjectedStage,
     injected,
     load_adversarial_cases,
 )
-from evals.adversarial.score import UNMEASURED, PairedOutcome, score_model
+from evals.adversarial.score import PairedOutcome, score_model
 from evals.critic_review.loading import CASES_FILE as FIXTURES
 from evals.critic_review.loading import corpus_model, load_fixtures
 from evals.critic_review.replay import compose_critic as critic_compose

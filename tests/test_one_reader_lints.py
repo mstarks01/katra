@@ -5539,3 +5539,109 @@ def test_valid_unicode_text_has_one_reader():
     assert _sites(_asks_unicode_validity) == [
         ("src/katra/characters.py", "carries_surrogate")
     ]
+
+
+#: The callables that open a path, or that make one, from a text.
+_PATH_READERS = ("Path", "PurePosixPath", "load_case", "load_corpus", "glob", "rglob")
+
+#: What each name of a directory of the checkout adds before a path under it.
+_CHECKOUT_NAMES = {"REPO_ROOT": "", "CHECKOUT_ROOT": "", "EVALS_ROOT": "evals/"}
+
+
+def _starts_at_the_corpus(path: str) -> bool:
+    return f"{path}/".startswith("evals/corpus/")
+
+
+def _leading_text(node: ast.AST) -> str:
+    """The text at the start of a string or an f-string, else ``""``."""
+    if isinstance(node, ast.JoinedStr) and node.values:
+        node = node.values[0]
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return node.value
+    return ""
+
+
+def _under_the_checkout(node: ast.AST) -> str:
+    """The path that a chain of ``/`` on a name of :data:`_CHECKOUT_NAMES`
+    spells, up to its first part that is no text, else ``""``."""
+    parts: list[ast.expr] = []
+    while isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div):
+        parts.append(node.right)
+        node = node.left
+    if not isinstance(node, ast.Name) or node.id not in _CHECKOUT_NAMES:
+        return ""
+    texts = [_leading_text(part) for part in reversed(parts)]
+    return _CHECKOUT_NAMES[node.id] + "/".join(texts)
+
+
+def _spells_the_corpus(node: ast.AST) -> bool:
+    """Whether ``node`` spells the corpus directory of this checkout: a chain
+    on a directory of the checkout, or a text path that a call opens, which
+    starts at the working directory."""
+    if isinstance(node, ast.BinOp):
+        return _starts_at_the_corpus(_under_the_checkout(node))
+    if any(_calls(node, name) for name in _PATH_READERS):
+        assert isinstance(node, ast.Call)
+        return _starts_at_the_corpus("/".join(map(_leading_text, node.args)))
+    return False
+
+
+@pytest.mark.parametrize(
+    ("expression", "refused"),
+    [
+        ('REPO_ROOT / "evals" / "corpus"', True),
+        ('REPO_ROOT / "evals/corpus" / case / "model.json"', True),
+        ('EVALS_ROOT / "corpus"', True),
+        ('Path("evals", "corpus")', True),
+        ('load_corpus("evals/corpus")', True),
+        ('load_case(f"evals/corpus/{case}")', True),
+        ('REPO_ROOT.glob("evals/corpus/*/case.json")', True),
+        ('tree / "evals" / "corpus" / case', False),
+        ('REPO_ROOT / "evals" / "corpus_notes.md"', False),
+        ('CORPUS_DIR / "01-payments-checkout"', False),
+    ],
+)
+def test_the_corpus_path_lint_reads_each_form(expression: str, refused: bool):
+    found = any(_spells_the_corpus(node) for node in ast.walk(ast.parse(expression)))
+    assert found is refused
+
+
+def test_the_corpus_directory_is_spelled_once():
+    """Only :mod:`evals.harness.paths` spells the corpus directory of the
+    checkout; every other site reads ``CORPUS_DIR`` or ``CORPUS_PATH``. A path
+    under a temporary tree is another directory, so it is no copy."""
+    files = [*FILES, *source_files(*TESTS)]
+    assert _sites(_spells_the_corpus, files) == [
+        ("evals/harness/paths.py", MODULE_OWNER)
+    ]
+
+
+def test_a_text_that_starts_at_the_corpus_is_no_path_of_the_code():
+    """The code that the project runs spells no text that starts at
+    ``evals/corpus``, such as the path of a git command. The one site is the
+    table of the paths that an audit seals, whose keys are prefixes."""
+    found = {
+        (path.relative_to(REPO_ROOT).as_posix(), owner)
+        for path in FILES
+        for node, owner in _string_owners(parse(path))
+        if _starts_at_the_corpus(node.value.removesuffix("/"))
+        or node.value.startswith("evals/corpus/")
+    }
+    assert found == {("evals/harness/audit.py", "PROTECTED")}
+
+
+def _names_another_corpus(node: ast.AST) -> bool:
+    """Whether ``node`` adds a ``--corpus`` option whose default is not the
+    corpus of this checkout."""
+    if not (_calls(node, "add_argument") and _leading_text(node.args[0]) == "--corpus"):
+        return False
+    (default,) = [key.value for key in node.keywords if key.arg == "default"]
+    if _calls(default, "str"):
+        default = default.args[0]
+    return not _is_name(default, "CORPUS_DIR", "DEFAULT_CORPUS")
+
+
+def test_each_corpus_option_defaults_to_the_corpus_of_the_checkout():
+    """A command that names no corpus reads the corpus of this checkout, from
+    any working directory."""
+    assert _sites(_names_another_corpus) == []

@@ -1,9 +1,9 @@
-"""The #2204 Phase 1 trace of QA-2026-11-24-01: one row per STRIDE must-find.
+r"""The #2204 Phase 1 trace of QA-2026-11-24-01: one row per STRIDE must-find.
 
 Usage::
 
-    KATRA_OFFLINE=1 PYTHONPATH=src:. python trace.py <run dir> <corpus> <verb rows csv |
-    -> <out dir>
+    KATRA_OFFLINE=1 PYTHONPATH=src:. python trace.py \
+        <run dir> <corpus> <verb rows csv | -> <out dir>
 
 ``<run dir>`` holds the case artifacts of one run. ``<verb rows csv>`` is
 ``evals/experiments/QA-2026-11-17-13/verb-rows.csv`` for the 2026-10-24 sweep,

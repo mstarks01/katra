@@ -43,7 +43,7 @@ from evals.harness.fan_in_accounting import replay_fan_in
 from evals.harness.identity import SubsetVerbIdentity
 from evals.harness.ledger import Ledger
 from evals.harness.modes import EvalRunError
-from evals.harness.paths import CORPUS_PATH
+from evals.harness.paths import CORPUS_DIR
 from evals.harness.reference import (
     GoldenCase,
     development_cases,
@@ -232,7 +232,7 @@ def arguments(parser: argparse.ArgumentParser) -> None:
         type=Path,
         help="JSON: case ID, then lane, then a list of proposals to add to it",
     )
-    parser.add_argument("--corpus", type=Path, default=CORPUS_PATH)
+    parser.add_argument("--corpus", type=Path, default=CORPUS_DIR)
 
 
 def command_descendants(args: argparse.Namespace) -> int:

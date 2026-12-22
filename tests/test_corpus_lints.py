@@ -1002,7 +1002,7 @@ class TestTheTwoReadersOfTheIdRule:
         )
 
         checked = 0
-        for case_dir in sorted((CORPUS_DIR).glob("*/")):
+        for case_dir in sorted(CORPUS_DIR.glob("*/")):
             path = case_dir / "model.json"
             if not path.is_file():
                 continue

@@ -20,6 +20,7 @@ import pytest
 from evals.harness import consent, modes, prices, run
 from evals.harness.artifact import ARTIFACT_VERSION, RepoCommit
 from evals.harness.consent import UNKNOWN_COST, ConsentRefused, Estimate, gate, hold
+from evals.harness.paths import CORPUS_DIR
 from evals.harness.prices import UnitPrices
 from evals.harness.provenance import RunProvenance
 from katra.budgets import measured_tokens
@@ -1364,11 +1365,10 @@ class TestASweepNamesTheCorpusItRead:
 
     def test_a_sweep_digests_the_corpus_it_was_given(self, tmp_path, monkeypatch):
         import shutil
-        from pathlib import Path
 
         corpus = tmp_path / "corpus"
         shutil.copytree(
-            Path("evals/corpus/01-payments-checkout"),
+            CORPUS_DIR / "01-payments-checkout",
             corpus / "01-payments-checkout",
         )
         digested = []

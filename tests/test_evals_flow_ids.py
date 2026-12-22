@@ -25,16 +25,15 @@ from evals.harness.flow_ids import (
     rewrite_text,
     table_between,
 )
-from evals.harness.paths import REPO_ROOT
+from evals.harness.paths import CORPUS_DIR, REPO_ROOT
 from katra.system_model import (
     FLOW_ID_VERSION,
     flow_id_rule,
     flow_id_version,
 )
 
-CORPUS = REPO_ROOT / "evals" / "corpus"
 EMISSIONS = REPO_ROOT / "evals" / "emissions"
-CASES = sorted(path for path in CORPUS.iterdir() if (path / "model.json").exists())
+CASES = sorted(path for path in CORPUS_DIR.iterdir() if (path / "model.json").exists())
 
 
 def graph(*flows, elements=(("entity:shopper", "external_entities"),)):
@@ -186,7 +185,7 @@ class TestTheArchiveKeepsItsOwnVersion:
         did; the table derived from the case's graph says what each is called
         now, so the reference and the emission meet in one spelling.
         """
-        case = CORPUS / "01-payments-checkout"
+        case = CORPUS_DIR / "01-payments-checkout"
         raw = json.loads((case / "model.json").read_text(encoding="utf-8"))
         table = table_between(raw, 1, to_version=FLOW_ID_VERSION)
         old = next(iter(table))

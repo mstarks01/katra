@@ -10,7 +10,7 @@ from __future__ import annotations
 import pytest
 
 from evals.harness.bundle import stored_model
-from evals.harness.paths import REPO_ROOT
+from evals.harness.paths import CORPUS_DIR
 from katra.analysis import held_text
 from katra.answer_forms import YES_NO, answer_choices, answer_form
 from katra.answer_sets import NO_ANSWERS, AnswerSet, SentAnswers
@@ -264,7 +264,7 @@ def test_the_framework_order_changes_no_question():
     assert at_rest.frameworks == ("stride",)
 
 
-CORPUS_MODELS = sorted((REPO_ROOT / "evals/corpus").glob("*/model.json"))
+CORPUS_MODELS = sorted(CORPUS_DIR.glob("*/model.json"))
 
 
 @pytest.mark.parametrize("level", [1, 2, 3])
@@ -690,7 +690,7 @@ class TestTheFrameworkGates:
         assert [q.key for q in after.early] == [q.key for q in stated.early]
 
     def test_a_framework_whose_precondition_is_total_asks_no_gate_question(self):
-        for case in sorted((REPO_ROOT / "evals/corpus").iterdir()):
+        for case in sorted(CORPUS_DIR.iterdir()):
             model = stored_model(case / "model.json")
             asked = early_questions(model, {"stride": {}}, None)
             assert not any(q.gates for q in asked), case.name

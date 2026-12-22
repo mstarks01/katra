@@ -23,7 +23,7 @@ from evals.harness.fan_in_accounting import FanInAccount, FanInSweep
 from evals.harness.identity import SubsetVerbIdentity
 from evals.harness.ledger import Ledger
 from evals.harness.modes import EvalRunError
-from evals.harness.paths import REPO_ROOT
+from evals.harness.paths import CORPUS_DIR, REPO_ROOT
 from evals.harness.rates import Rate
 from evals.harness.reference import development_cases, flows_by_case, load_corpus
 from evals.harness.run import main
@@ -64,7 +64,7 @@ def _identity(artifact: str = "a.json") -> RunIdentity:
 def archived():
     """Case 02 of the Baseline: the case, its run, and the run's matcher."""
     loaded = load_artifact(BASELINE)
-    (case,) = [c for c in load_corpus(REPO_ROOT / "evals/corpus") if c.id == CASE]
+    (case,) = [c for c in load_corpus(CORPUS_DIR) if c.id == CASE]
     run = runs_from_reports(loaded, [case])[CASE]
     flows = flows_by_case([case], {CASE: run.report.system_model})
     return case, run, SubsetVerbIdentity(flows), flows[CASE]
@@ -354,7 +354,7 @@ def test_the_fan_in_check_agrees_with_the_fan_in_command(capsys):
     loaded = load_artifact(BASELINE)
     cases = [
         case
-        for case in development_cases(load_corpus(REPO_ROOT / "evals/corpus"))
+        for case in development_cases(load_corpus(CORPUS_DIR))
         if case.id in loaded.cases
     ]
     sweep = fan_in_accounting.replay_artifact(loaded, cases)
@@ -381,7 +381,7 @@ def test_each_compatible_proposal_takes_one_fate():
     loaded = load_artifact(BASELINE)
     cases = [
         case
-        for case in development_cases(load_corpus(REPO_ROOT / "evals/corpus"))
+        for case in development_cases(load_corpus(CORPUS_DIR))
         if case.id in loaded.cases
     ]
     rows = [
@@ -481,7 +481,7 @@ def test_a_sweep_in_another_mode_is_refused(monkeypatch):
     )
 
     with pytest.raises(EvalRunError, match="reads an analysis sweep"):
-        run.scorecard_of(BASELINE, REPO_ROOT / "evals/corpus", Ledger())
+        run.scorecard_of(BASELINE, CORPUS_DIR, Ledger())
 
 
 def test_the_command_reconciles_with_score(tmp_path: Path):
@@ -596,7 +596,7 @@ def test_the_omitted_fate_agrees_with_the_assembly_replay():
     loaded = load_artifact(BASELINE)
     cases = [
         case
-        for case in development_cases(load_corpus(REPO_ROOT / "evals/corpus"))
+        for case in development_cases(load_corpus(CORPUS_DIR))
         if case.id in loaded.cases
     ]
     runs = runs_from_reports(loaded, cases)

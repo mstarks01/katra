@@ -27,6 +27,7 @@ from pathlib import Path
 from evals.harness.artifact import EvalArtifact, ProvenanceError, load_artifact
 from evals.harness.bundle import finished_file, read_report
 from evals.harness.modes import EvalRunError
+from evals.harness.paths import CORPUS_DIR, CORPUS_PATH
 from evals.harness.reference import (
     CorpusError,
     corpus_argument,
@@ -150,9 +151,11 @@ def command_question_prior(args: argparse.Namespace) -> int:
             if case.id in artifact.cases
         ]
         samples = samples_of(artifact, args.replay, args.framework, cases)
+        # The table ships with the service, so it names no path of this host.
+        corpus = CORPUS_PATH if Path(args.corpus) == CORPUS_DIR else args.corpus
         record = run_record(
             "question-prior",
-            {"framework": args.framework, "corpus": str(args.corpus)},
+            {"framework": args.framework, "corpus": str(corpus)},
             sweep_inputs([args.artifact])
             | {
                 path: {}

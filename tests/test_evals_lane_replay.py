@@ -25,8 +25,7 @@ from evals.harness.identity import CaseFlows, SubsetVerbIdentity
 from evals.harness.ledger import Ledger
 from evals.harness.modes import EvalRunError
 from evals.harness.node_call import NodeRoute
-from evals.harness.paths import REPO_ROOT
-from evals.harness.reference import DEFAULT_CORPUS
+from evals.harness.paths import CORPUS_DIR, REPO_ROOT
 from evals.harness.run_record import loaded
 from evals.harness.scorer import score_case
 from evals.reference_facts import load_facts
@@ -702,7 +701,7 @@ def test_todays_prepare_without_a_catalog_is_what_a_run_captured(recorded, case)
 def test_the_signed_arm_changes_only_what_the_catalog_reaches(case):  # noqa: F811
     off = lane_replay.prepare_today(case, "stride", "none").material
     on = lane_replay.prepare_today(case, "stride", "signed").material
-    facts = load_facts(REPO_ROOT / DEFAULT_CORPUS / case.id)
+    facts = load_facts(CORPUS_DIR / case.id)
 
     assert on["shared"]["input_text"] == off["shared"]["input_text"]
     assert on["shared"]["evidence_catalog"] != off["shared"]["evidence_catalog"]

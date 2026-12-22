@@ -4,12 +4,13 @@ makes (#2804, ADR 0174)."""
 from __future__ import annotations
 
 import asyncio
-import time
 import unicodedata
+from unittest.mock import Mock
 
 import pytest
 from fastapi.testclient import TestClient
 
+from katra import sections
 from katra.compact import COMPACT_FORMAT, FULL_FORMAT
 from katra.diagrams import read_diagram
 from katra.engine import EngineInputError
@@ -463,15 +464,17 @@ def test_a_turn_with_a_time_stamp_is_cut_before_its_stamp(line, turn):
     assert all(s.text.startswith(turn) for s in cut)
 
 
-def test_the_byte_cut_runs_in_one_pass_on_the_worst_run_of_marks():
-    """A long run of combining marks after one base: each window walks back
-    only inside itself, with a running byte count."""
+def test_the_byte_cut_runs_in_one_pass_on_the_worst_run_of_marks(monkeypatch):
+    """A long run of combining marks after one base: the cut asks at most two
+    times for each character whether it is a mark, one of them where a window
+    is full, so it never walks back over the run."""
+    asked = Mock(wraps=unicodedata.combining)
+    monkeypatch.setattr(unicodedata, "combining", asked)
     text = "a" + "́" * 61_439
-    started = time.perf_counter()
 
     cut = sections_of(Source(kind="description", label="Doc", text=text))
 
-    assert time.perf_counter() - started < 1.0
+    assert len(text) <= asked.call_count <= 2 * len(text)
     assert all(len(s.text.encode()) <= SECTION_BYTES for s in cut)
     assert "".join(s.text for s in cut) == text
 
@@ -548,17 +551,18 @@ def test_one_section_and_no_diagrams_keeps_one_assert_call():
     )
 
 
-def test_the_turns_of_each_transcript_are_read_once_for_all_its_sections():
-    """The extract callback reads the turns of a long transcript once, so 60
-    sections of it take well under a second."""
+def test_the_turns_of_a_transcript_are_read_once_for_all_its_sections(monkeypatch):
+    """The 60 voices of a long transcript share one read of its turns, which
+    names the speaker of each turn once."""
     text = "".join(f"Speaker {n % 7}: order {n:05d} ships.\n" for n in range(3000))
     size = len(text) // 60
-    started = time.perf_counter()
+    named = Mock(wraps=sections._speaker)
+    monkeypatch.setattr(sections, "_speaker", named)
 
     turns = Turns.of(text)
     voices = [SectionVoice.of(text, n * size, (n + 1) * size, turns) for n in range(60)]
 
-    assert time.perf_counter() - started < 1
+    assert named.call_count == len(turns.starts)
     assert all(voice.turns is turns for voice in voices)
 
 

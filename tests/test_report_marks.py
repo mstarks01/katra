@@ -11,7 +11,7 @@ from collections import Counter
 import pytest
 
 from evals.harness.bundle import read_report
-from evals.harness.paths import REPO_ROOT
+from evals.harness.paths import CORPUS_DIR, REPO_ROOT
 from katra import Report, graph, reading_origins
 from katra.api import MAX_SOURCES_PER_BODY
 from katra.basis import unbased_attributes, unbased_controls
@@ -578,7 +578,7 @@ def test_the_tracked_baselines_show_each_mark_at_its_measured_rate_or_below():
     that no word of its Source states (#2508 measured 1.5% and 2 of 298)."""
     texts = {
         text_digest(text): text
-        for path in (REPO_ROOT / "evals/corpus").rglob("*")
+        for path in CORPUS_DIR.rglob("*")
         if path.is_file() and path.suffix in {".md", ".txt", ".vtt", ".mmd"}
         for text in [path.read_text(encoding="utf-8", errors="replace")]
     }

@@ -17,7 +17,7 @@ from evals.harness.bundle import read_report, stride_block
 from evals.harness.lane_replay import SharedInput, captured_lane
 from evals.harness.ledger import Ledger
 from evals.harness.modes import PROJECTION_COMPARED, AssertionResult, EvalRunError
-from evals.harness.paths import REPO_ROOT
+from evals.harness.paths import CORPUS_DIR, REPO_ROOT
 from evals.harness.reference import development_cases, flows_by_case, load_corpus
 from evals.harness.replay import replay_assertions, signed_reference
 from evals.harness.scorecard import charged_misses
@@ -53,9 +53,7 @@ def report():
 
 @pytest.fixture(scope="module")
 def case():
-    (held,) = [
-        case for case in load_corpus(REPO_ROOT / "evals/corpus") if case.id == CASE
-    ]
+    (held,) = [case for case in load_corpus(CORPUS_DIR) if case.id == CASE]
     return held
 
 
@@ -251,7 +249,7 @@ def test_an_agreeing_lane_leaves_the_evidence_payload_unverified(
 
 
 def _one_row(traced: delivery.LaneTrace) -> delivery.Delivery:
-    card = run.scorecard_of(BASELINE, REPO_ROOT / "evals/corpus", Ledger())
+    card = run.scorecard_of(BASELINE, CORPUS_DIR, Ledger())
     row = delivery.DeliveryRow(
         reference=card.rows[0],
         lane=traced,
@@ -305,18 +303,17 @@ BASELINE = (
 
 
 def _trace(artifact: Path) -> delivery.Delivery:
-    corpus = REPO_ROOT / "evals/corpus"
     return delivery.trace(
-        run.scorecard_of(artifact, corpus, Ledger()),
+        run.scorecard_of(artifact, CORPUS_DIR, Ledger()),
         load_artifact(artifact),
-        development_cases(load_corpus(corpus)),
-        corpus,
+        development_cases(load_corpus(CORPUS_DIR)),
+        CORPUS_DIR,
     )
 
 
 def test_each_charged_miss_is_a_row_and_a_verb_row_is_traced_too():
     """A draft at the place does not show that the lane was sent its facts."""
-    card = run.scorecard_of(BASELINE, REPO_ROOT / "evals/corpus", Ledger())
+    card = run.scorecard_of(BASELINE, CORPUS_DIR, Ledger())
 
     traced = _trace(BASELINE)
 
@@ -365,14 +362,12 @@ def _captured_sweep(
     shutil.copytree(reports, tmp_path / reports.name)
     path = tmp_path / reports.name / f"{case}.report.json"
     report = read_report(path)
-    (declared,) = [
-        each for each in load_corpus(REPO_ROOT / "evals/corpus") if each.id == case
-    ]
+    (declared,) = [each for each in load_corpus(CORPUS_DIR) if each.id == case]
     held = None
     model = report.system_model
     catalog = evidence_catalog(model)
     if signed:
-        reference = signed_reference(REPO_ROOT / "evals/corpus", declared)
+        reference = signed_reference(CORPUS_DIR, declared)
         assert reference is not None
         held = reference.catalog
         model, _, catalog = prepared_view(model, held)
@@ -598,7 +593,7 @@ def _row(card, **changes):
 
 
 def test_the_peer_is_a_matched_row_first_then_an_unstated_row():
-    card = run.scorecard_of(BASELINE, REPO_ROOT / "evals/corpus", Ledger())
+    card = run.scorecard_of(BASELINE, CORPUS_DIR, Ledger())
     miss = _row(card, reference_index=90, cause="verb")
     unstated = _row(
         card, reference_index=91, cause="unstated", compatibility="position-unstated"
@@ -689,11 +684,10 @@ def test_the_evidence_stage_reads_the_key_the_catalog_filed_the_row_under(
 
 def test_the_replay_names_the_run_s_own_id_of_a_row_read_under_an_alias():
     """The evidence table keys the run's ID, never the ID after the aliases."""
-    corpus = REPO_ROOT / "evals/corpus"
     (golden,) = [
-        each for each in load_corpus(corpus) if each.id == "04-ml-inference-service"
+        each for each in load_corpus(CORPUS_DIR) if each.id == "04-ml-inference-service"
     ]
-    reference = signed_reference(corpus, golden)
+    reference = signed_reference(CORPUS_DIR, golden)
     assert reference is not None
     alias, target = next(iter(reference.subject_aliases.items()))
     entry = next(row for row in reference.entries if row.subject == target.to)
@@ -711,7 +705,7 @@ def test_the_replay_names_the_run_s_own_id_of_a_row_read_under_an_alias():
 
 def test_a_projection_the_signed_rows_leave_unsettled_is_unavailable(report, case):
     """Two values under one attribute project to unknown, so no field states one."""
-    reference = signed_reference(REPO_ROOT / "evals/corpus", case)
+    reference = signed_reference(CORPUS_DIR, case)
     assert reference is not None
     entry = next(
         entry
@@ -742,7 +736,7 @@ def test_a_projection_the_signed_rows_leave_unsettled_is_unavailable(report, cas
 def test_a_field_offered_reads_as_carrying_a_row_reads_present(report, case):
     """``assertions.offered`` leaves out a row the graph carries: that field holds
     it."""
-    reference = signed_reference(REPO_ROOT / "evals/corpus", case)
+    reference = signed_reference(CORPUS_DIR, case)
     assert reference is not None
     model, _, _ = prepared_view(report.system_model, reference.catalog)
     carried = {assertion_id(row) for row in reference.entries} - {

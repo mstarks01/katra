@@ -47,6 +47,7 @@ from katra.system_model import normalize_element_ids
 from tests.factories import (
     BASE_MODEL,
     DESCRIPTION_TEXT,
+    HANG_SECONDS,
     STRONG_MODEL,
     TEST_PLACE,
     TEST_TIER_ENV,
@@ -618,7 +619,7 @@ class TestSourceRendering:
         def seeding(*args):
             in_flight.append(threading.get_ident())
             reading.release()
-            release.wait(10)
+            release.wait(HANG_SECONDS)
             return seed_state(*args)
 
         monkeypatch.setattr(execution, "seed_state", seeding)
@@ -945,7 +946,7 @@ def test_a_deadline_in_a_node_body_returns_the_node_token(monkeypatch):
 
     def held_body(model):
         started.set()
-        release.wait(10)
+        release.wait(HANG_SECONDS)
         ended.set()
         return after_gate(model)
 
@@ -956,13 +957,13 @@ def test_a_deadline_in_a_node_body_returns_the_node_token(monkeypatch):
         limiter = graph._NODE_THREADS
         held_by_the_body = None
         try:
-            async with asyncio.timeout(30) as deadline:
+            async with asyncio.timeout(HANG_SECONDS) as deadline:
                 run = asyncio.ensure_future(
                     GraphExecutor(pipeline, app_name="stride-test").run(
                         [Source.description(DESCRIPTION_TEXT)], user_id="test-user"
                     )
                 )
-                await asyncio.to_thread(started.wait, 20)
+                await asyncio.to_thread(started.wait, HANG_SECONDS)
                 held_by_the_body = limiter.borrowed_tokens
                 deadline.reschedule(0)
                 await run
@@ -970,7 +971,7 @@ def test_a_deadline_in_a_node_body_returns_the_node_token(monkeypatch):
             pass
         at_deadline = (held_by_the_body, limiter.borrowed_tokens, ended.is_set())
         release.set()
-        await asyncio.to_thread(ended.wait, 10)
+        await asyncio.to_thread(ended.wait, HANG_SECONDS)
         return at_deadline
 
     assert asyncio.run(scenario()) == (1, 0, False)

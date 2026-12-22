@@ -1,7 +1,9 @@
-"""Price the two stages of the paired lane replay from the sweep's own tokens.
+r"""Price the two stages of the paired lane replay from the sweep's own tokens.
 
-Usage: PYTHONPATH=. price_stages.py <requests-ctl.jsonl> <requests-trt.jsonl> <sweep
-dir>
+Usage, from the repository root::
+
+    PYTHONPATH=. python evals/experiments/QA-2026-11-26-01/price_stages.py \
+        <requests-ctl.jsonl> <requests-trt.jsonl> <sweep dir>
 
 Each control call is priced at the input and output tokens the 2026-10-24 sweep
 recorded for that lane and case. The treatment's input is the control's, scaled

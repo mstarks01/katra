@@ -180,10 +180,10 @@ from katra.vendors import (
     vendor_for,
 )
 
-#: The checkout root. The image check imports this module in an image that
-#: holds no ``evals`` package, so it cannot import
-#: ``evals.harness.paths.REPO_ROOT``.
-_REPO_ROOT = Path(__file__).resolve().parents[1]
+#: The checkout root, for this module and ``tests/image_checks.py``. The image
+#: check runs in an image that holds no ``evals`` package, so neither module can
+#: import ``evals.harness.paths.REPO_ROOT``.
+CHECKOUT_ROOT = Path(__file__).resolve().parents[1]
 
 #: The one framework this repository carries, as a one-name selection. Spelled
 #: here rather than inline so a test that means "the default selection" and a
@@ -303,7 +303,7 @@ def repo_tiers() -> ModelTierConfig:
     which vendor answered, so *which* pair this is remains a fixture detail.
     """
     return load_model_tiers(
-        _REPO_ROOT / "config" / "model_tiers.toml", env=TEST_TIER_ENV
+        CHECKOUT_ROOT / "config" / "model_tiers.toml", env=TEST_TIER_ENV
     )
 
 
@@ -352,7 +352,7 @@ def tiers_for(
     if len(entry.charge_modes) > 1:
         arrangement = entry.charge_modes[0] if charge_mode is None else charge_mode
         env[charges_env_var_for(vendor)] = arrangement.value
-    return load_model_tiers(_REPO_ROOT / "config" / "model_tiers.toml", env=env)
+    return load_model_tiers(CHECKOUT_ROOT / "config" / "model_tiers.toml", env=env)
 
 
 # Far above any bound a test configures, so seeding never refuses.
@@ -710,11 +710,11 @@ async def admit(store: Any, record: Any) -> Any:
     return admission
 
 
-def wait_until_ended(store: Any, job_id: str, seconds: float = 10) -> Any:
+def wait_until_ended(store: Any, job_id: str) -> Any:
     """Wait until the job ``job_id``, which a task of an app runs, is no
     longer ``queued`` or ``running``, and give its record. A claimed job runs
     as a task on the app's event loop, so no request waits for it."""
-    limit = time.monotonic() + seconds
+    limit = time.monotonic() + HANG_SECONDS
     while (record := in_thread(store.get(job_id))).status in ("queued", "running"):
         assert time.monotonic() < limit, f"job {job_id} is still {record.status}"
         time.sleep(0.02)
@@ -930,7 +930,7 @@ def repo_package_loaders(
     ``frameworks/<name>/``.
     """
     return {
-        name: MarkdownLoader(_REPO_ROOT / "frameworks" / name) for name in frameworks
+        name: MarkdownLoader(CHECKOUT_ROOT / "frameworks" / name) for name in frameworks
     }
 
 
@@ -1390,7 +1390,7 @@ _ENVELOPE = frozenset(Report.model_fields)
 #: ``disclaimer`` is the package's own text, so a fixture spelling its own would
 #: be asserting against a sentence the service never serves.
 STRIDE_DISCLAIMER = (
-    MarkdownLoader(_REPO_ROOT / "frameworks" / "stride").load("disclaimer").strip()
+    MarkdownLoader(CHECKOUT_ROOT / "frameworks" / "stride").load("disclaimer").strip()
 )
 
 EMPTY_CLAIMS = '{"claims": []}'
@@ -1877,11 +1877,11 @@ def scripted_pipeline(
         return model
 
     sampling = sampling or load_sampling(
-        _REPO_ROOT / "config" / "sampling.toml", env={}
+        CHECKOUT_ROOT / "config" / "sampling.toml", env={}
     )
     pipeline = build_pipeline(
-        prompt_loader=MarkdownLoader(_REPO_ROOT / "prompts"),
-        domain_loader=MarkdownLoader(_REPO_ROOT / "domains"),
+        prompt_loader=MarkdownLoader(CHECKOUT_ROOT / "prompts"),
+        domain_loader=MarkdownLoader(CHECKOUT_ROOT / "domains"),
         package_loaders=repo_package_loaders(frameworks),
         binding=NodeBinding.from_configs(tiers, sampling, resolve),
         frameworks=frameworks,

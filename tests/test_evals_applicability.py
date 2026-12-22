@@ -524,7 +524,6 @@ def test_the_exemplar_delta_reads_this_package_s_own_proximity(case, corpus):
     one declaration for both packages would answer the wrong question for one of
     them.
     """
-    from evals.harness import applicability
 
     expected = [reference.requirement for reference in case.references["asvs"]]
     near = score_applicability(case, Block(ruling(r) for r in expected))
@@ -711,7 +710,6 @@ def test_the_split_comes_from_the_list_a_claim_sits_in(case):
 
 
 def test_a_critic_that_rejected_nothing_reads_unavailable_rather_than_zero(case):
-    from evals.harness import applicability
     from evals.harness.applicability import score_yield
 
     expected = [reference.requirement for reference in case.references["asvs"]]
@@ -726,7 +724,6 @@ def test_a_critic_that_rejected_nothing_reads_unavailable_rather_than_zero(case)
 
 def test_pooling_the_yield_weights_by_draft_and_not_by_case(case):
     """A case drafting three must not outweigh one drafting seventeen."""
-    from evals.harness import applicability
     from evals.harness.applicability import score_yield
 
     expected = [reference.requirement for reference in case.references["asvs"]]
@@ -1219,7 +1216,6 @@ def test_a_draft_with_no_verdict_is_not_in_the_rejection_rate(case, capsys):
     """A returned or omitted draft has no archived verdict, so the rate
     divides by the drafts the critic ruled on, as the STRIDE rates do
     (``critic_yield.has_verdict``), and the report counts the rest apart."""
-    from evals.harness import applicability
     from evals.harness.applicability import render_yield, score_yield
 
     expected = [reference.requirement for reference in case.references["asvs"]]

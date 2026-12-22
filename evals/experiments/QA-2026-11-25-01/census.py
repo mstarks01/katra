@@ -1,4 +1,4 @@
-"""Count, over archived reports, the inputs that #2307's prompt sentences
+r"""Count, over archived reports, the inputs that #2307's prompt sentences
 govern: a field the rows hold open, and an absence the catalog drops.
 
 Each report's catalog is rebuilt with today's code, with and without its
@@ -8,8 +8,8 @@ over each case with signed facts, on the signed arm, as ``lane-replay
 It reads ``evals/runs/``, which git does not track, so the archive figures
 hold for this machine's archive. Run from the repository root:
 
-    PYTHONPATH=src:. python evals/experiments/QA-2026-11-25-01/census.py evals/runs
-    evals/baselines
+    PYTHONPATH=src:. python evals/experiments/QA-2026-11-25-01/census.py \
+        evals/runs evals/baselines
 """
 
 import sys

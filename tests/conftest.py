@@ -16,6 +16,7 @@ import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 
+from evals.harness.paths import CORPUS_DIR
 from katra.audit import ENCODERS, AuditRow
 from katra.config_files import SETTINGS_DIR_VAR, refused_var, retired_settings
 from katra.offline import OFFLINE_ENV
@@ -317,10 +318,9 @@ def corpus_case():
     lint is right to refuse them. Session-scoped because loading the corpus
     reads every case's files and nothing here mutates what it hands back.
     """
-    from evals.harness.paths import REPO_ROOT
     from evals.harness.reference import load_corpus
 
-    return load_corpus(REPO_ROOT / "evals" / "corpus")[0]
+    return load_corpus(CORPUS_DIR)[0]
 
 
 @pytest.fixture(scope="session")

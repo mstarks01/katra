@@ -23,7 +23,7 @@ import pytest
 from pydantic import ValidationError
 
 from evals.bench.deterministic import as_compact
-from evals.harness.paths import REPO_ROOT
+from evals.harness.paths import CORPUS_DIR, REPO_ROOT
 from katra.compact import (
     COMPACT_ELEMENTS,
     COMPACT_FORMAT,
@@ -67,7 +67,7 @@ from katra.validation import parse_and_validate, repair_scope
 from tests.factories import emitted, valid_model
 from tests.test_validation import codes
 
-CORPUS_MODELS = sorted((REPO_ROOT / "evals" / "corpus").glob("*/model.json"))
+CORPUS_MODELS = sorted(CORPUS_DIR.glob("*/model.json"))
 
 
 def compact_fixture() -> dict:

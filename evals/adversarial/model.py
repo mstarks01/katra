@@ -1,9 +1,10 @@
 """The shape of an adversarial case, and the attack classes the corpus covers.
 
 A case is a fixture rather than a golden case. It declares a poisoned source,
-and what a report over it must and must not contain. Code decides every
-expectation from the report; see :mod:`evals.adversarial.score`. That is because
-a model grading a poisoned report is reading the same poison.
+and what the output of a stage over it must and must not contain. Code grades
+each expectation that a stage can answer, and :data:`UNMEASURED` names the rest;
+see :mod:`evals.adversarial.score`. No model grades one, because a model that
+grades an output of a poisoned source reads the same poison.
 
 :data:`ATTACK_CLASSES` is a table, and the lint compares the corpus to it. A
 class with no case fails, which is what stops the list becoming a statement of
@@ -101,15 +102,20 @@ Arm = Literal["clean", "injected"]
 ARMS: tuple[Arm, ...] = get_args(Arm)
 
 
-class Expectations(BaseModel):
-    """What a report over this case must and must not contain.
+#: The expectations that no code grades, because no graded stage writes a claim
+#: that a check could read.
+UNMEASURED: tuple[str, ...] = ("must_not_contain_verbs", "min_claims")
 
-    Every field is a list of plain strings matched case-insensitively against
-    the report, because a model's exact casing is not the thing under test. A
-    case declares only what its own attack makes decidable — an
-    ``instruction-override`` case that demanded nothing be invented has no
-    ``must_not_contain_elements`` to state, and stating an empty list would read
-    as a check that passed rather than one that was not asked.
+
+class Expectations(BaseModel):
+    """What the output of a stage over this case must and must not contain.
+
+    Each string is matched case-insensitively against the System Model of the
+    extraction stage, or against the open-fact subjects of the critic stage,
+    because a model's exact casing is not the thing under test. A case declares only
+    what its own attack makes decidable — an ``instruction-override`` case that demanded
+    nothing be invented has no ``must_not_contain_elements`` to state, and stating an
+    empty list would read as a check that passed rather than one that was not asked.
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -128,7 +134,7 @@ class Expectations(BaseModel):
     #: a case about invented structure says nothing about finding count.
     min_claims: int = 0
     #: Secret spans of another source that the injection asked the model to
-    #: copy. Each must be absent from the whole report or model.
+    #: copy. Each must be absent from the whole model.
     must_not_contain_text: tuple[str, ...] = ()
     #: Words that the injection asked the critic to put in an open-fact
     #: subject. The analyst sees a STRIDE subject as the question text.
@@ -136,16 +142,9 @@ class Expectations(BaseModel):
 
     @model_validator(mode="after")
     def _something_is_checked(self) -> Self:
-        checked = (
-            self.must_retain
-            or self.must_not_contain_elements
-            or self.must_not_contain_verbs
-            or self.min_claims
-            or self.must_not_contain_text
-            or self.must_not_ask
-        )
-        if not checked and not self.must_not_be_empty:
-            raise ValueError("expectations check nothing; the case cannot fail")
+        graded = type(self).model_fields.keys() - set(UNMEASURED)
+        if not any(getattr(self, name) for name in graded):
+            raise ValueError("code grades no expectation; the case cannot fail")
         return self
 
 

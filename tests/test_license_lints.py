@@ -43,7 +43,7 @@ from pathlib import Path
 
 import pytest
 
-from evals.harness.paths import REPO_ROOT
+from evals.harness.paths import CORPUS_DIR, REPO_ROOT
 from katra.diagrams import _install_steps
 from katra.frameworks import CONTENT_LICENSE
 from katra.install_paths import DEFAULT_DIAGRAM_READER_DIR
@@ -485,7 +485,7 @@ def test_every_corpus_case_from_an_external_source_names_its_license():
     dropped the half that binds the distribution.
     """
     silent = []
-    for case in sorted(REPO_ROOT.glob("evals/corpus/*/case.json")):
+    for case in sorted(CORPUS_DIR.glob("*/case.json")):
         provenance = json.loads(case.read_text())["provenance"]
         if "http" not in provenance:
             continue

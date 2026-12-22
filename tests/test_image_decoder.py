@@ -29,6 +29,7 @@ from katra.images import (
     Size,
     decode_image,
 )
+from tests.factories import HANG_SECONDS
 from tests.image_checks import png_chunk
 
 #: The test binaries beside the decoder.
@@ -47,7 +48,7 @@ def _made(fmt: str, width: int, height: int, pattern: str = "halves") -> bytes:
         [_TEST_IMAGES, fmt, str(width), str(height), pattern],
         capture_output=True,
         check=True,
-        timeout=60,
+        timeout=HANG_SECONDS,
     ).stdout
 
 
@@ -375,7 +376,7 @@ def test_the_decoder_reaches_no_file_socket_process_or_program(tmp_path):
             ),
             capture_output=True,
             text=True,
-            timeout=30,
+            timeout=HANG_SECONDS,
             env={},
             check=False,
         )
