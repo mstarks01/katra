@@ -121,6 +121,13 @@ TEST_ONLY: dict[str, str] = {
         " route table test holds to the permission table (ADR 0149)"
     ),
     "RouteTable": "the type of what route_permissions reads",
+    "needs_security_review": (
+        "the path and author rule of the merge gate, which the maintainer's local"
+        " merge hook imports; the hook is not in this repository"
+    ),
+    "TEST_PATHS": "the paths that needs_security_review leaves out",
+    "RUN_PATHS": "the paths that needs_security_review adds to the code paths",
+    "MAINTAINER": "the author that needs_security_review reads the paths for",
     "measure_direction": (
         "the one aggregation ADR 0031 pins its direction numbers with, and the"
         " instrument a later candidate rule is priced through"

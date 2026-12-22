@@ -16,6 +16,7 @@ from typing import get_args
 import pytest
 
 from evals.harness.paths import REPO_ROOT
+from evals.harness.roster import DEFAULT_ROSTER_PATH, load_roster
 from evals.harness.submit import run_command
 from katra.claims import FrameworkName
 from katra.frameworks import (
@@ -141,6 +142,59 @@ def test_every_path_that_changes_the_analysis_is_a_code_path(workflow):
 )
 def test_a_path_that_holds_no_code_needs_no_read(path):
     assert not check.changes_code([path])
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "src/katra/graph.py",
+        "webapp/main.py",
+        "evals/harness/run.py",
+        "evals/verify_corpus.py",
+        "prompts/extract.md",
+        ".githooks/check-attribution",
+        ".github/workflows/ci.yml",
+        ".github/scripts/tree-tested.sh",
+        "Dockerfile",
+        ".dockerignore",
+        "compose.yaml",
+        "pyproject.toml",
+        "uv.lock",
+        "examples/embed.py",
+    ],
+)
+def test_a_change_to_what_runs_needs_a_security_review(path):
+    assert check.needs_security_review(
+        ["docs/Web-App.md", path], author=check.MAINTAINER, from_fork=False
+    )
+
+
+@pytest.mark.parametrize(
+    "path", ["tests/test_graph.py", "docs/Web-App.md", "evals/corpus/x.json"]
+)
+def test_only_the_maintainer_s_own_branch_merges_such_a_change_unreviewed(path):
+    """A test, a page of prose or a data file needs no security review from the
+    maintainer, and needs one from a fork or from another author."""
+    assert not check.needs_security_review(
+        [path], author=check.MAINTAINER, from_fork=False
+    )
+    assert check.needs_security_review([path], author=check.MAINTAINER, from_fork=True)
+    assert check.needs_security_review([path], author="ada", from_fork=False)
+
+
+def test_each_code_path_but_the_tests_needs_a_security_review():
+    assert check.TEST_PATHS in check.CODE_PATHS
+    for pattern in check.CODE_PATHS:
+        needs = check.needs_security_review(
+            [pattern.replace("*", "x")], author=check.MAINTAINER, from_fork=False
+        )
+        assert needs is (pattern != check.TEST_PATHS), pattern
+
+
+def test_the_maintainer_of_the_merge_gate_is_a_maintainer_of_the_roster():
+    assert (
+        load_roster(DEFAULT_ROSTER_PATH).standing_of(check.MAINTAINER) == "maintainer"
+    )
 
 
 def test_a_body_with_every_class_passes():

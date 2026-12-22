@@ -95,6 +95,25 @@ CODE_PATHS = (
     "uv.lock",
 )
 
+#: The part of :data:`CODE_PATHS` that needs no security review from the
+#: maintainer: no install runs a test.
+TEST_PATHS = "tests/*"
+
+#: The paths that need a security review and that :data:`CODE_PATHS` does not
+#: hold: the files that build and start the image, and each program outside the
+#: code paths, such as an example or a research probe.
+RUN_PATHS = (
+    "Dockerfile",
+    ".dockerignore",
+    "compose.yaml",
+    "*.py",
+    "*.sh",
+)
+
+#: The GitHub login whose own pull request needs a security review only for the
+#: paths that :func:`needs_security_review` names.
+MAINTAINER = "mstarks01"
+
 PROMPT_HEADING: Heading = "## Prompt read"
 
 #: The table that pairs each prompt with the modules that decide what it says,
@@ -269,6 +288,28 @@ def skeleton(sections: Mapping[Heading, Iterable[str]]) -> str:
 def changes_code(paths: Iterable[str]) -> bool:
     """Whether a path in ``paths`` matches one of :data:`CODE_PATHS`."""
     return any(fnmatchcase(path, pattern) for path in paths for pattern in CODE_PATHS)
+
+
+def needs_security_review(
+    paths: Iterable[str], *, author: str, from_fork: bool
+) -> bool:
+    """Whether a pull request that changes ``paths`` needs a security review
+    before its merge. ``author`` is the GitHub login that opened it, and
+    ``from_fork`` says whether its head is in another repository.
+
+    A pull request from a fork or from an author who is not
+    :data:`MAINTAINER` needs one for every change: a program or a model can read a
+    data file or a page of prose, and the maintainer did not write it. The maintainer's
+    own pull request needs one where it changes a code path or one of
+    :data:`RUN_PATHS`, outside :data:`TEST_PATHS`. The local merge hook calls
+    this function.
+    """
+    if from_fork or author != MAINTAINER:
+        return True
+    outside_tests = [path for path in paths if not fnmatchcase(path, TEST_PATHS)]
+    return changes_code(outside_tests) or any(
+        fnmatchcase(path, pattern) for path in outside_tests for pattern in RUN_PATHS
+    )
 
 
 def rendered(body: str) -> list[str]:
