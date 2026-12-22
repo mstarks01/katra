@@ -73,7 +73,8 @@ FIXES: Mapping[Need, str] = {
     ),
     "kernel": (
         "The kernel does not accept the limits of the sandbox: the seccomp"
-        " filter, which needs x86_64 Linux, or the Landlock rule set."
+        " filter, which needs x86_64 Linux, or, for the diagram reader, the"
+        " Landlock rule set."
         ' On WSL 1, run "wsl --set-version <distro> 2"'
         " in Windows."
     ),
@@ -112,20 +113,23 @@ def shows_network_fault(output: str) -> bool:
 
 
 @cache
-def kernel_accepts_limits() -> bool:
-    """Whether the kernel accepts the seccomp filter, and the Landlock rule set
-    where it has Landlock: the launcher of :mod:`katra.sandbox` runs an empty
-    Python program under the limits of the diagram reader.
+def kernel_accepts_limits(parser: sandbox.Parser) -> bool:
+    """Whether the kernel accepts the limits of ``parser``: the launcher of
+    :mod:`katra.sandbox` runs an empty Python program under them. The limits
+    of the diagram reader hold a Landlock rule set where the kernel has
+    Landlock, and those of the image decoder hold none.
 
     The launcher exits with :data:`~katra.sandbox.FAULT_EXIT` only where it
-    cannot put on a limit. A program that does not start or does not end
+    cannot put on a limit. The filter of the image decoder lets no Python
+    start, so the program ends there with another code, and the kernel accepts
+    the limits. A program that does not start or does not end
     in time says nothing of the kernel, so it counts as a kernel that accepts
     the limits, and the parser's own run names its fault. The kernel does not
-    change while the app runs, so the check runs one time.
+    change while the app runs, so the check runs one time for each parser.
     """
     try:
         done = sandbox_runner.run(
-            "diagram-reader",
+            parser,
             [sys.executable, "-I", "-S", "-c", ""],
             b"",
             sandbox_runner.RunLimits(CHECK_TIMEOUT_SECONDS, 4_096, 4_096),
@@ -139,7 +143,7 @@ def kernel_accepts_limits() -> bool:
 def reader_status() -> str:
     """The limits that the diagram reader runs under on this host, as the start
     log and the Settings page show them (ADR 0165)."""
-    return reader_limits(kernel_accepts_limits())
+    return reader_limits(kernel_accepts_limits("diagram-reader"))
 
 
 def _unmet(checks: Iterable[tuple[Need, bool]]) -> tuple[Need, ...]:
@@ -160,7 +164,7 @@ def image_needs(*, decoder_built: bool, build_output: str) -> tuple[Need, ...]:
             ("network", not shows_network_fault(build_output)),
         )
     )
-    return _unmet((*builds, ("kernel", kernel_accepts_limits())))
+    return _unmet((*builds, ("kernel", kernel_accepts_limits("image-decoder"))))
 
 
 def diagram_needs(install_output: str) -> tuple[Need, ...]:
@@ -171,7 +175,7 @@ def diagram_needs(install_output: str) -> tuple[Need, ...]:
         (
             ("node", node_meets_floor(CHECK_TIMEOUT_SECONDS)),
             ("npm", shutil.which("npm") is not None),
-            ("kernel", kernel_accepts_limits()),
+            ("kernel", kernel_accepts_limits("diagram-reader")),
             ("network", not shows_network_fault(install_output)),
         )
     )
