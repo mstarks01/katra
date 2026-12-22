@@ -1139,10 +1139,12 @@ class TestTheReportDisclosesReview:
 
     def test_the_disclosure_counts_each_review_state(self):
         text = self.disclaimer(
-            self.row("unsupported"), self.row("unchecked", "required")
+            self.row("supported", "required"),
+            self.row("unsupported"),
+            self.row("unchecked", "optional"),
         )
 
-        assert "0 checked by a reviewer, 1 rejected" in text
+        assert "1 checked by a reviewer, 1 rejected" in text
         assert "1 unchecked" in text
         assert "never closes an open question" in text
 

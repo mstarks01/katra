@@ -292,10 +292,10 @@ def assertion_disclosure(record: AssertionRecord) -> str:
 
     **Required by #926's contract, and not sufficient for it** (the owner's
     decision of 2026-09-23). An unchecked assertion informs conditional
-    analysis only, and a review can reject one afterwards; a reader who does
-    not know how many of the report's facts anybody checked cannot weigh a
-    finding that rests on one. The guarantees themselves are enforced in the
-    projection and the evidence catalog; this sentence says they applied.
+    analysis only. A reader who does not know how many of the report's facts
+    anybody checked cannot weigh a finding that rests on one. The guarantees
+    themselves are enforced in the projection and the evidence catalog; this
+    sentence says they applied.
     """
     entries = record.catalog.entries
     checked = sum(1 for entry in entries if entry.assessment == "supported")

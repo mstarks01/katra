@@ -3412,6 +3412,9 @@ class TestTheImplementationAudit:
         assert {tuple(row.codes) for row in record.quarantined} == {
             ("dangling-binding",)
         }
+        assert [row.identity for row in record.refusals()] == [
+            assertion_id(entry) for entry in held.entries
+        ]
 
     def test_a_graph_contradiction_quarantines_nothing(self):
         record = AssertionRecord.over(
@@ -3793,8 +3796,6 @@ class TestSameNamedSubjects:
 class TestWhichRowsARecordLoses:
     """``AssertionRecord.refusals`` gives one entry for each lost row."""
 
-    GHOST = "flow:entity:shopper>process:storefront-api>ghost"
-
     def test_a_row_with_two_issues_is_one_entry_with_both_codes(self):
         issues = [
             CatalogIssue(code="unverifiable-span", message="", row=3),
@@ -3806,28 +3807,6 @@ class TestWhichRowsARecordLoses:
         (refused,) = record.refusals()
         assert refused.proposed_row == 3
         assert refused.codes == ("missing-scope", "unverifiable-span")
-
-    def test_a_refused_subject_loses_every_row_about_it(self):
-        entries = [
-            stated(subject=self.GHOST),
-            stated(subject=self.GHOST, value="company SSO"),
-        ]
-        record = AssertionRecord.over(
-            AssertionCatalog(
-                subjects=[Subject(id=self.GHOST, type="interaction", label="ghost")],
-                entries=entries,
-            ),
-            shop_model(),
-            SOURCES,
-            proposed=2,
-            sections=(),
-        )
-
-        refused = record.refusals()
-        assert [row.identity for row in refused] == [
-            assertion_id(entry) for entry in entries
-        ]
-        assert {row.codes for row in refused} == {("dangling-binding",)}
 
     def test_a_refused_catalog_loses_every_proposed_row(self):
         """Three proposed rows merged into two, then the gate refused the

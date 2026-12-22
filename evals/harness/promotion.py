@@ -48,9 +48,10 @@ Nothing here decides the promotion. It reports which gates passed, which
 failed, and which nobody can read yet — and a run with an unread gate is not a
 promotion, which is a reading a person makes.
 
-**No run can pass every gate now.** ``review-population`` and
-``support-shares`` need a person's review of the facts. Nobody reviews facts,
-and no tool freezes a population or applies a review (ADR 0041).
+**No run passes every gate**, because each :data:`PENDING` gate is always
+unread. Two of them, ``review-population`` and ``support-shares``, also need a
+person's review of the facts. Nobody does that review, and no tool freezes a
+population or applies a review (ADR 0041).
 """
 
 from __future__ import annotations
@@ -572,7 +573,8 @@ PENDING: Mapping[PendingName, Pending] = MappingProxyType(
             ),
             limit="none: the owner reads the four shares on each reviewed run",
             unset=(
-                "a review of the frozen population, which nobody does now."
+                "this gate cannot pass now: it needs a review of the frozen"
+                " population, and nobody reviews facts."
                 " Neither a 10% unsupported nor a 20% unresolved ceiling had an"
                 " acceptance rationale, and"
                 " on 2026-09-24, before the first assessment, the owner declared"
