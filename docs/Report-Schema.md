@@ -320,7 +320,8 @@ that already exists — renaming a field, renaming a value inside an existing
 enum, or narrowing what a field may contain — is a **major** bump, because that
 is the change a consumer cannot detect by reading its own fields and will
 otherwise misread silently. One bump covers a whole cutover, however many
-changes it carries.
+changes it carries. A renamed or removed value that only the job record holds,
+such as a failure kind, is a minor bump, because the report does not change.
 
 **There is no compatibility adapter, and that is the policy rather than an
 omission.** A major bump is a hard cutover: `Report` keeps `extra="forbid"`, so

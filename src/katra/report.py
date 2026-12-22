@@ -75,7 +75,8 @@ from katra.vendors import ServedTrust, vendor_for_route
 # tolerate a minor bump; a major bump is a breaking change to a field's
 # meaning. The policy, stated once here and in docs/Report-Schema.md:
 # **additive fields are a minor bump; changing the meaning or the spelling of
-# an existing value is major.**
+# an existing value is major.** A renamed or removed value that only the job
+# record holds, such as a failure kind, is minor: the report does not change.
 #
 # What each version holds, for a reader of an archived report:
 #
