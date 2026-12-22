@@ -77,6 +77,11 @@ bundle itself, so a fault in one check does not hide elkjs code.
   not apply to the image.
 - A developer who changes `read.mjs` or the lock file runs `npm run build`
   again before the tests. CI always builds from the tree.
+- `package.json` overrides `parse5` to 8.1.1, because jsdom 26 asks for
+  `parse5` 7, which CVE-2026-133245 affects. A jsdom that asks for `parse5`
+  8.1.1 or newer needs no override. jsdom 30 and 31 need Node 22.22.2, above
+  the Node floor of the reader. jsdom 29 accepts the floor, but its code reads
+  `__dirname`, which the bundle does not define.
 - A wheel holds the reader's source and lock file, and no bundle. The
   install step and the build run in the wheel's directory, as ADR 0122
   states.
