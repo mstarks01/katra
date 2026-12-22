@@ -297,6 +297,7 @@ class Engine:
                 job.whole_sources(),
                 runner.prompt_bounds,
                 limits=self._limits,
+                owner_id=job.owner_id,
             )
         except InputRefused as exc:
             raise EngineInputError(str(exc)) from exc

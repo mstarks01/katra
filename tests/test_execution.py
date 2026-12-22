@@ -15,6 +15,7 @@ import dataclasses
 import json
 import threading
 from datetime import UTC, datetime
+from types import SimpleNamespace
 
 import pytest
 from google.adk.sessions import InMemorySessionService
@@ -29,6 +30,7 @@ from katra import diagram_model, execution, graph
 from katra.binding import fit_output_caps
 from katra.compact import COMPACT_FORMAT, FULL_FORMAT
 from katra.deployment import Deployment
+from katra.diagrams import DiagramRefusal
 from katra.execution import (
     GraphExecutor,
     GraphFailed,
@@ -37,6 +39,7 @@ from katra.execution import (
     seed_state,
 )
 from katra.frameworks.stride.record import STRIDE_CATEGORIES, DraftThreat
+from katra.owner_slots import OwnerSlots
 from katra.report import InputRef, Job, Report
 from katra.sampling import (
     TierSampling,
@@ -61,6 +64,7 @@ from tests.factories import (
     claims_json,
     emitted,
     package_answering,
+    reading_source,
     repo_tiers,
     sample_fingerprint,
     sample_proposal,
@@ -609,24 +613,26 @@ class TestSourceRendering:
 
     @staticmethod
     def held_reads(monkeypatch):
-        """A run whose read waits in its thread, the event that lets each read
-        end, a semaphore that counts each started read, and the started reads."""
+        """A run of an owner whose diagram read waits in its thread, the event
+        that lets each read end, a semaphore that counts each started read, and
+        the started reads."""
         pipeline, _ = scripted_pipeline(happy_replies())
         release = threading.Event()
         reading = threading.Semaphore(0)
         in_flight: list[int] = []
 
-        def seeding(*args):
+        def seeding(sources, extra_state):
             in_flight.append(threading.get_ident())
             reading.release()
             release.wait(HANG_SECONDS)
-            return seed_state(*args)
+            return seed_state([Source.description(DESCRIPTION_TEXT)], extra_state)
 
         monkeypatch.setattr(execution, "seed_state", seeding)
 
-        async def run():
+        async def run(owner):
             await GraphExecutor(pipeline, app_name="stride-test").run(
-                [Source.description(DESCRIPTION_TEXT)], user_id="test-user"
+                [Source(kind="diagram", label="d", text="flowchart LR\n  a --> b\n")],
+                user_id=owner,
             )
 
         return run, release, reading, in_flight
@@ -642,14 +648,14 @@ class TestSourceRendering:
         async def scenario():
             limiter = execution._DIAGRAM_READS
             total = int(limiter.total_tokens)
-            cancelled = [asyncio.create_task(run()) for _ in range(total)]
+            cancelled = [asyncio.create_task(run(f"o{n}")) for n in range(total)]
             for _ in cancelled:
                 await asyncio.to_thread(reading.acquire)
             for task in cancelled:
                 task.cancel()
             await asyncio.wait(cancelled)
             held_after_cancel = limiter.borrowed_tokens
-            later = asyncio.create_task(run())
+            later = asyncio.create_task(run("later"))
             await asyncio.sleep(0.3)
             threads_while_held = len(in_flight)
             release.set()
@@ -670,7 +676,7 @@ class TestSourceRendering:
         release.set()
 
         async def scenario():
-            task = asyncio.create_task(run())
+            task = asyncio.create_task(run("o"))
             await asyncio.sleep(0)
             task.cancel()
             (ended,), _ = await asyncio.wait([task])
@@ -686,20 +692,123 @@ class TestSourceRendering:
         async def scenario():
             limiter = execution._DIAGRAM_READS
             first = [
-                asyncio.create_task(run()) for _ in range(int(limiter.total_tokens))
+                asyncio.create_task(run(f"o{n}"))
+                for n in range(int(limiter.total_tokens))
             ]
             for _ in first:
                 await asyncio.to_thread(reading.acquire)
-            queued = asyncio.create_task(run())
+            queued = asyncio.create_task(run("queued"))
             await asyncio.sleep(0.1)
             queued.cancel()
             await asyncio.wait([queued])
+            # The cancel returned the slot of its owner too.
+            slot = execution._OWNER_DIAGRAM_READS.of("queued").borrowed_tokens
             release.set()
             await asyncio.gather(*first)
             await asyncio.sleep(0.1)
-            return len(in_flight), limiter.borrowed_tokens
+            return slot, len(in_flight), limiter.borrowed_tokens
+
+        assert asyncio.run(scenario()) == (0, 2, 0)
+
+    def test_the_reads_of_one_owner_hold_one_token_together(self, monkeypatch):
+        """An owner reads diagrams for one admission or one run at a time, so
+        its other reads leave a token to another owner. A cancelled caller's
+        read keeps the slot of its owner until its thread ends."""
+        run, release, reading, in_flight = self.held_reads(monkeypatch)
+
+        async def scenario():
+            limiter = execution._DIAGRAM_READS
+            first = asyncio.create_task(run("busy"))
+            await asyncio.to_thread(reading.acquire)
+            first.cancel()
+            await asyncio.wait([first])
+            waiting = [asyncio.create_task(run("busy")) for _ in range(3)]
+            await asyncio.sleep(0.1)
+            held_by_one = limiter.borrowed_tokens
+            other = asyncio.create_task(run("other"))
+            read_of_other = await asyncio.to_thread(
+                reading.acquire, timeout=HANG_SECONDS
+            )
+            release.set()
+            await asyncio.gather(other, *waiting)
+            return held_by_one, read_of_other
+
+        assert asyncio.run(scenario()) == (1, True)
+        assert len(in_flight) == 5
+
+    def test_the_slots_of_the_owners_end_with_their_holders(self):
+        """The map holds an entry only for an owner whose work holds or waits
+        for its slot, so it does not grow with each owner that ever read."""
+
+        async def scenario():
+            slots = OwnerSlots()
+            async with slots.of("a"):
+                assert slots.of("a").borrowed_tokens == 1
+                async with slots.of("b"):
+                    held = len(slots)
+            return held, len(slots)
 
         assert asyncio.run(scenario()) == (2, 0)
+
+    @pytest.mark.parametrize(
+        "source", [Source.description(DESCRIPTION_TEXT), reading_source()]
+    )
+    def test_sources_that_no_parser_reads_take_no_reader_token(self, source):
+        """The admission and the run of a job wait for a token only where
+        Mermaid's parser reads one of its Sources. A confirmed image reading
+        is a diagram that no parser reads."""
+
+        async def scenario():
+            limiter = execution._DIAGRAM_READS
+            holders = [object() for _ in range(int(limiter.total_tokens))]
+            for holder in holders:
+                limiter.acquire_on_behalf_of_nowait(holder)
+            try:
+                async with asyncio.timeout(HANG_SECONDS):
+                    return await execution.seed_off_the_loop(
+                        [source], None, owner_id="o"
+                    )
+            finally:
+                for holder in holders:
+                    limiter.release_on_behalf_of(holder)
+
+        assert graph.STATE_INPUT_TEXT in asyncio.run(scenario())
+
+    def test_the_diagrams_of_one_job_share_one_time_limit(self, monkeypatch):
+        """Each diagram gets the time that the earlier ones left. Where the
+        time ends, no later diagram is read, and the refusal names the diagram
+        that took the most of it."""
+        clock = [0.0]
+        given = []
+
+        def reading(text, *, seconds):
+            given.append(seconds)
+            took = min(float(text), seconds)
+            clock[0] += took
+            late = took < float(text)
+            return DiagramRefusal(refused="r", cause="timeout" if late else "reader")
+
+        monkeypatch.setattr(
+            execution, "time", SimpleNamespace(monotonic=lambda: clock[0])
+        )
+        monkeypatch.setattr(execution, "read_diagram", reading)
+        limit = execution.READ_TIMEOUT_SECONDS
+        texts = {"small": 1, "slow": limit - 3, "last": 9, "unread": 1}
+        readings = execution.read_diagrams(
+            [
+                Source.model_construct(kind="diagram", label=label, text=str(text))
+                for label, text in texts.items()
+            ]
+        )
+
+        assert given == [limit, limit - 1, 2]
+        assert {label: r.cause for label, r in readings.items()} == {
+            "small": "reader",
+            "slow": "reader",
+            "last": "timeout",
+            "unread": "timeout",
+        }
+        assert readings["last"].slowest == readings["unread"].slowest == "slow"
 
     def test_seeding_the_input_text_directly_is_refused(self):
         # Seeding raw text is what would let the service and the eval harness

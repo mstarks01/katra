@@ -28,7 +28,6 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
-from collections import defaultdict
 from collections.abc import AsyncIterator, Awaitable, Callable, Collection, Sequence
 from contextlib import asynccontextmanager, suppress
 from dataclasses import asdict, dataclass, replace
@@ -105,6 +104,7 @@ from katra.links import (
 )
 from katra.mermaid import reading_mermaid
 from katra.objects import CorruptObject
+from katra.owner_slots import OwnerSlots
 from katra.pipeline import entry_of
 from katra.prompt_bounds import InputRefused
 from katra.questions import question_fallback
@@ -582,15 +582,13 @@ class Corrected:
     revision: int
 
 
-#: The limiter of each owner's reads of a report or its questions: one read
+#: The slot of each owner's reads of a report or its questions: one read
 #: of the owner's jobs builds at a time. A read derives parts that grow
 #: faster than the report, such as the Controls section, the findings that a
 #: correction reaches and the order of the questions, so each read runs in a
 #: thread, and the reads of one owner wait behind each other and not in front
 #: of the reads of another.
-_OWNER_READS: defaultdict[str, anyio.CapacityLimiter] = defaultdict(
-    lambda: anyio.CapacityLimiter(1)
-)
+_OWNER_READS = OwnerSlots()
 
 #: How many reads of all owners build at one time. Each is Python work in a
 #: thread, so a small count leaves the event loop its share of the
@@ -605,7 +603,7 @@ async def built_off_loop(owner_id: str, build: Callable[[], _Built]) -> _Built:
     owner ``owner_id`` and the limiter of all owners."""
     # A read takes its owner's slot first, so that it holds no slot of all
     # owners while it waits for its owner's.
-    async with _OWNER_READS[owner_id]:
+    async with _OWNER_READS.of(owner_id):
         return await anyio.to_thread.run_sync(build, limiter=_ALL_READS)
 
 
@@ -1377,6 +1375,7 @@ class JobAnswers:
                 record.whole_sources(),
                 runner.prompt_bounds,
                 limits=self.limits,
+                owner_id=record.owner_id,
             )
         except InputRefused as exc:
             logger.warning("job %s not admitted: %s", record.id, exc)

@@ -20,7 +20,7 @@ from katra.budgets import (
     tokens_of,
 )
 from katra.diagram_model import batch_rows, drawn_parts
-from katra.diagrams import DiagramRefusal, read_diagram
+from katra.diagrams import READ_TIMEOUT_SECONDS, DiagramRefusal, read_diagram
 from katra.engine import EngineInputError
 from katra.execution import seed_state
 from katra.graph import STATE_INPUT_TEXT
@@ -143,11 +143,14 @@ class TestTheMultiple:
             check(80_000, CROSS)
 
     def test_a_reading_that_ran_out_of_time_is_refused(self):
-        reading = DiagramRefusal(
-            refused="the reading took longer than 20 s", cause="timeout"
-        )
-        with pytest.raises(InputTooLarge, match="took longer than 20 s"):
+        """The refusal names the time that all diagrams of the job have, and
+        the diagram that took the most of it, which is not always the one that
+        the parser read when the time ended."""
+        reading = DiagramRefusal(refused="r", cause="timeout", slowest="Cross")
+        with pytest.raises(InputTooLarge) as refused:
             bounds(1_000_000).check([FAN_OUT], {"Fan": reading}, 0, limits=LIMITS)
+        assert f"{READ_TIMEOUT_SECONDS} s to read all diagrams" in str(refused.value)
+        assert "The diagram 'Cross' took the most time" in str(refused.value)
 
 
 @pytest.mark.parametrize("path", CORPUS_DIAGRAMS, ids=lambda path: path.stem)

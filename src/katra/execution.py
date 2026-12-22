@@ -22,6 +22,7 @@ seam, so a render one level up would be two renders that have to agree.
 from __future__ import annotations
 
 import asyncio
+import time
 from collections import defaultdict
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
@@ -41,7 +42,12 @@ from katra.claims import (
     Claim,
     FrameworkName,
 )
-from katra.diagrams import DiagramReading, read_diagram
+from katra.diagrams import (
+    READ_TIMEOUT_SECONDS,
+    DiagramReading,
+    DiagramRefusal,
+    read_diagram,
+)
 from katra.frameworks import package_for
 from katra.graph import (
     LANE_ARTIFACTS,
@@ -64,6 +70,7 @@ from katra.graph import (
 from katra.identity import build_identity, execution_fingerprint
 from katra.job_deadline import plan_waves
 from katra.ladder import SchemaPath, SchemaRefusal
+from katra.owner_slots import OwnerSlots
 from katra.prompt_bounds import (
     PromptBounds,
     check_diagram_size,
@@ -271,35 +278,64 @@ def emitted_state(state: Mapping[str, Any]) -> dict[str, Any]:
 
 
 #: How many runs read their diagrams at one time. A read is a Node process
-#: that blocks its thread for up to ``READ_TIMEOUT_SECONDS``, so it runs on a
-#: worker thread and never on the event loop. The limiter is its own, so a
-#: queue of reads takes no slot of the default limiter from the request path.
-#: Small because each Node process holds about 140 MB.
+#: that blocks its thread, and the reads of one run take up to
+#: ``READ_TIMEOUT_SECONDS`` together, so they run on a worker thread and never
+#: on the event loop. The limiter is its own, so a queue of reads takes no slot
+#: of the default limiter from the request path. Small because each Node
+#: process holds about 140 MB.
 _DIAGRAM_READS = anyio.CapacityLimiter(2)
+
+#: The slot of each owner's diagram reads, which a read takes before a token of
+#: :data:`_DIAGRAM_READS`. An owner reads for one admission or one run at a
+#: time, so its reads wait behind each other and leave a token to other owners.
+_OWNER_DIAGRAM_READS = OwnerSlots()
 
 #: The reads that hold a token, so that no task of a cancelled caller is
 #: collected before its thread ends.
 _READS_IN_FLIGHT: set[asyncio.Task[dict[str, Any]]] = set()
 
 
-async def seed_off_the_loop(
-    sources: Sequence[Source], extra_state: Mapping[str, Any] | None
-) -> dict[str, Any]:
-    """:func:`seed_state` on a worker thread, under :data:`_DIAGRAM_READS`.
+def _needs_the_reader(source: Source) -> bool:
+    """Whether Mermaid's parser reads ``source``: a diagram with no typed DFD
+    of a confirmed image reading (ADR 0162)."""
+    return source.kind == "diagram" and source.reading is None
 
-    The token stays held until the read task ends, and that task ends with the
+
+async def _take(limiter: anyio.CapacityLimiter, holder: object) -> None:
+    """A token of ``limiter`` for ``holder``. A free token is taken with no
+    yield: the limiter yields after it grants one, and a cancel at that yield
+    leaves the token with a holder that nothing returns it for."""
+    try:
+        limiter.acquire_on_behalf_of_nowait(holder)
+    except anyio.WouldBlock:
+        await limiter.acquire_on_behalf_of(holder)
+
+
+async def seed_off_the_loop(
+    sources: Sequence[Source], extra_state: Mapping[str, Any] | None, *, owner_id: str
+) -> dict[str, Any]:
+    """:func:`seed_state` on a worker thread. Sources that need the diagram
+    reader take the slot of ``owner_id`` in :data:`_OWNER_DIAGRAM_READS`, and
+    then a token of :data:`_DIAGRAM_READS`. Other sources take neither.
+
+    Both stay held until the read task ends, and that task ends with the
     thread unless the loop closes. A cancel of the caller cannot stop the
     thread or its Node process, so the read runs in a task of its own that the
-    cancel does not reach, and the end of that task returns the token. A caller
-    cancelled while it waits for a token starts no read. A free token is taken
-    with no yield: the limiter yields after it grants one, and a cancel at that
-    yield leaves the token with a holder that nothing returns it for.
+    cancel does not reach, and the end of that task returns both. A caller
+    cancelled while it waits starts no read and holds nothing.
     """
+    if not any(map(_needs_the_reader, sources)):
+        return await anyio.to_thread.run_sync(seed_state, sources, extra_state)
     holder = object()
+    slot = _OWNER_DIAGRAM_READS.of(owner_id)
+    # The slot of the owner first, so that a read holds no token of all owners
+    # while it waits for its owner's.
+    await _take(slot, holder)
     try:
-        _DIAGRAM_READS.acquire_on_behalf_of_nowait(holder)
-    except anyio.WouldBlock:
-        await _DIAGRAM_READS.acquire_on_behalf_of(holder)
+        await _take(_DIAGRAM_READS, holder)
+    except BaseException:
+        slot.release_on_behalf_of(holder)
+        raise
     # A limiter of one for this call: `_DIAGRAM_READS` already counts this
     # read, and the default limiter belongs to the request path.
     read = asyncio.ensure_future(
@@ -310,6 +346,7 @@ async def seed_off_the_loop(
     _READS_IN_FLIGHT.add(read)
     read.add_done_callback(_READS_IN_FLIGHT.discard)
     read.add_done_callback(lambda _: _DIAGRAM_READS.release_on_behalf_of(holder))
+    read.add_done_callback(lambda _: slot.release_on_behalf_of(holder))
     return await asyncio.shield(read)
 
 
@@ -335,6 +372,7 @@ async def measured_input(
     bounds: PromptBounds,
     *,
     limits: SourceLimits,
+    owner_id: str,
 ) -> MeasuredInput:
     """The bytes of ``sources`` as every LLM node reads them, and of the rows
     of the batch calls, once they pass
@@ -346,7 +384,8 @@ async def measured_input(
     **The one measure of a job before it runs.** The sources are rendered by
     :func:`seed_state`, as the run renders them, and the render is discarded:
     the run renders them again. The admission of both HTTP surfaces and the
-    in-process engine call it. Raises an
+    in-process engine call it. A diagram read takes the slot of ``owner_id``
+    (:func:`seed_off_the_loop`). Raises an
     :class:`~katra.prompt_bounds.InputRefused` where a check refuses the
     input, and :class:`~katra.diagrams.DiagramReaderMissing` where a diagram
     cannot be read.
@@ -354,12 +393,7 @@ async def measured_input(
     if bounds.batches_extract():
         # Before the split, which grows with the text.
         check_text_bytes(sources)
-    if any(source.kind == "diagram" for source in sources):
-        seed = await seed_off_the_loop(sources, None)
-    else:
-        # No diagram, so no Node process: the render takes no reader slot,
-        # and the split runs on a worker thread.
-        seed = await anyio.to_thread.run_sync(seed_state, sources)
+    seed = await seed_off_the_loop(sources, None, owner_id=owner_id)
     input_bytes = len(seed[STATE_INPUT_TEXT].encode())
     readings = diagram_readings(seed[STATE_DIAGRAM_READINGS])
     plan = seed[STATE_EXTRACT_PLAN]
@@ -384,14 +418,31 @@ def source_texts(sources: Sequence[Source]) -> dict[str, str]:
 def read_diagrams(sources: Sequence[Source]) -> dict[str, DiagramReading]:
     """Each diagram Source's reading, by label: one Node run for each, or
     the typed DFD of a confirmed image reading, for which no parser runs
-    (ADR 0162)."""
-    return {
-        source.label: (
-            read_diagram(source.text) if source.reading is None else source.reading.dfd
-        )
-        for source in sources
-        if source.kind == "diagram"
-    }
+    (ADR 0162).
+
+    The Node runs have :data:`~katra.diagrams.READ_TIMEOUT_SECONDS` together.
+    Where the time ends, the diagram that Node then reads and each later one
+    are refused, and the refusal names the diagram that took the most time.
+    """
+    readings: dict[str, DiagramReading] = {}
+    spent: dict[str, float] = {}
+    late: DiagramRefusal | None = None
+    for source in sources:
+        if source.kind != "diagram":
+            continue
+        if source.reading is not None:
+            readings[source.label] = source.reading.dfd
+            continue
+        if late is None:
+            started = time.monotonic()
+            left = READ_TIMEOUT_SECONDS - sum(spent.values())
+            reading = read_diagram(source.text, seconds=left)
+            spent[source.label] = time.monotonic() - started
+            if isinstance(reading, DiagramRefusal) and reading.cause == "timeout":
+                slowest = max(spent, key=lambda label: spent[label])
+                late = reading.model_copy(update={"slowest": slowest})
+        readings[source.label] = reading if late is None else late
+    return readings
 
 
 def seed_state(
@@ -615,7 +666,7 @@ class GraphExecutor:
         :class:`ModelAnswerFailed` sits between the two in the chain, and
         ``cause`` stays the error.
         """
-        seed = await seed_off_the_loop(sources, extra_state)
+        seed = await seed_off_the_loop(sources, extra_state, owner_id=user_id)
         rendered = seed[STATE_INPUT_TEXT]
 
         session = await self._session_service.create_session(

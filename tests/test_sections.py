@@ -214,10 +214,18 @@ def test_a_job_counts_the_calls_of_its_own_plan():
     small = Source(kind="description", label="Doc", text="The shop sells books.")
     texts = [_description(5)]
 
-    text_only = asyncio.run(measured_input(texts, _bounds(), limits=LIMITS))
-    diagram_only = asyncio.run(measured_input([diagram], _bounds(), limits=LIMITS))
-    mixed = asyncio.run(measured_input([diagram, small], _bounds(), limits=LIMITS))
-    one_call = asyncio.run(measured_input([small], _bounds(), limits=LIMITS))
+    text_only = asyncio.run(
+        measured_input(texts, _bounds(), limits=LIMITS, owner_id="o")
+    )
+    diagram_only = asyncio.run(
+        measured_input([diagram], _bounds(), limits=LIMITS, owner_id="o")
+    )
+    mixed = asyncio.run(
+        measured_input([diagram, small], _bounds(), limits=LIMITS, owner_id="o")
+    )
+    one_call = asyncio.run(
+        measured_input([small], _bounds(), limits=LIMITS, owner_id="o")
+    )
 
     assert text_only.extract_calls == 3 + 1 + 3
     assert diagram_only.extract_calls == 1
@@ -228,6 +236,7 @@ def test_a_job_counts_the_calls_of_its_own_plan():
                 [diagram, small, small.model_copy(update={"label": "Two"})],
                 _bounds(),
                 limits=LIMITS,
+                owner_id="o",
             )
         ).extract_calls
         == 1 + 2 + 1 + 2
@@ -269,12 +278,12 @@ def test_the_section_limit_admits_its_limit_and_refuses_one_more():
     at = _sections(MAX_EXTRACT_SECTIONS)
     over = _sections(MAX_EXTRACT_SECTIONS + 1)
 
-    measured = asyncio.run(measured_input(at, _bounds(), limits=LIMITS))
+    measured = asyncio.run(measured_input(at, _bounds(), limits=LIMITS, owner_id="o"))
     assert measured.extract_calls == MAX_EXTRACT_SECTIONS + 1 + MAX_SECTION_REASKS
     with pytest.raises(
         SectionLimit, match=f"gives {MAX_EXTRACT_SECTIONS + 1} sections"
     ):
-        asyncio.run(measured_input(over, _bounds(), limits=LIMITS))
+        asyncio.run(measured_input(over, _bounds(), limits=LIMITS, owner_id="o"))
 
 
 def test_a_deployment_of_one_extract_call_has_no_section_limit():
@@ -293,7 +302,12 @@ def test_a_deployment_of_one_extract_call_has_no_section_limit():
     )
     over = _sections(MAX_EXTRACT_SECTIONS + 1)
 
-    assert asyncio.run(measured_input(over, compact, limits=LIMITS)).extract_calls == 1
+    assert (
+        asyncio.run(
+            measured_input(over, compact, limits=LIMITS, owner_id="o")
+        ).extract_calls
+        == 1
+    )
 
 
 class _Sectioned(Bounded):
@@ -351,7 +365,7 @@ def test_text_above_the_byte_bound_is_refused_before_the_split(monkeypatch):
     over = Source(kind="description", label="Doc", text="x" * (MAX_TEXT_BYTES + 1))
 
     with pytest.raises(SectionLimit, match="holds"):
-        asyncio.run(measured_input([over], _bounds(), limits=LIMITS))
+        asyncio.run(measured_input([over], _bounds(), limits=LIMITS, owner_id="o"))
 
 
 def test_the_admission_splits_the_text_once_off_the_event_loop(monkeypatch):
@@ -369,7 +383,9 @@ def test_the_admission_splits_the_text_once_off_the_event_loop(monkeypatch):
         return split(source)
 
     monkeypatch.setattr(sections, "sections_of", counted)
-    asyncio.run(measured_input([_description(5)], _bounds(), limits=LIMITS))
+    asyncio.run(
+        measured_input([_description(5)], _bounds(), limits=LIMITS, owner_id="o")
+    )
 
     assert seen == [False]
 
@@ -494,6 +510,7 @@ def test_plain_text_at_the_byte_bound_passes_both_checks():
             [Source(kind="description", label="Doc", text=text)],
             _bounds(),
             limits=LIMITS,
+            owner_id="o",
         )
     )
 

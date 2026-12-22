@@ -76,11 +76,12 @@ __all__ = [
     "reader_limits",
 ]
 
-#: The longest a reading may take, and the most memory Node may hold for it.
-#: A flowchart of the shipped size limit of a job's Sources, 102,400 bytes,
-#: reads in about 2 s. The test of that size holds the bound; no larger size
-#: is measured.
-READ_TIMEOUT_SECONDS = 20
+#: The longest that the readings of all diagrams of one job may take together,
+#: and the most memory Node may hold for one reading. Measured on 8 cores: ten
+#: flowcharts, the shipped limit of a job's Sources, that fill the shipped
+#: 102,400 bytes read in 7.3 s, and one Source of that size in about 2 s. The
+#: limit is four times the first figure, for a slower host.
+READ_TIMEOUT_SECONDS = 30
 READ_MEMORY_MB = 256
 
 #: The most bytes of the reader's stdout for each byte of the diagram, and the
@@ -198,15 +199,18 @@ class DiagramStructure(_Reading):
 
 
 #: Why a diagram has no structure: the reader gave none, or the reading ran
-#: past :data:`READ_TIMEOUT_SECONDS`.
+#: past its time.
 DiagramRefusalCause = Literal["reader", "timeout"]
 
 
 class DiagramRefusal(_Reading):
-    """A diagram Mermaid's parsers cannot read, the reason, and its cause."""
+    """A diagram Mermaid's parsers cannot read, the reason, and its cause.
+    ``slowest`` is the label of the diagram that took the most of the time of
+    a job, where the time of the job's diagrams ended."""
 
     refused: str
     cause: DiagramRefusalCause
+    slowest: str | None = None
 
 
 #: What extraction and the gate read beside a diagram's text: the structure
@@ -231,13 +235,15 @@ class DiagramReaderMissing(RuntimeError):
     installed, Node is too old, or Node or its sandbox cannot run."""
 
 
-def read_diagram(text: str) -> DiagramReading:
-    """The structure of one diagram, or why it has none.
+def read_diagram(text: str, *, seconds: float | None = None) -> DiagramReading:
+    """The structure of one diagram, or why it has none. ``seconds`` is what
+    is left of :data:`READ_TIMEOUT_SECONDS` for a diagram that a job reads
+    after others, and ``None`` gives the reading all of it.
 
     Raises :class:`DiagramReaderMissing` where the reader's bundle, a file
     beside it or Node is missing, where Node is older than
     :data:`NODE_FLOOR`, where Node cannot run, or where the sandbox cannot
-    start. A reading that runs past :data:`READ_TIMEOUT_SECONDS`, that
+    start. A reading that runs past its time, that
     writes past its output limit, that Node ends with no JSON object on its
     last line, or that gives a structure of a shape that
     :class:`DiagramStructure` refuses, is a refusal. The fault is in the
@@ -258,7 +264,7 @@ def read_diagram(text: str) -> DiagramReading:
             f"a diagram Source needs Node to read it; install Node, then run: {install}"
         )
     data = text.encode()
-    limits = _limits(data)
+    limits = _limits(data, READ_TIMEOUT_SECONDS if seconds is None else seconds)
     try:
         done = sandbox_runner.run(
             "diagram-reader",
@@ -285,7 +291,8 @@ def read_diagram(text: str) -> DiagramReading:
         ) from exc
     except subprocess.TimeoutExpired:
         return DiagramRefusal(
-            refused=f"the reading took longer than {READ_TIMEOUT_SECONDS} s",
+            refused="to read the diagrams took longer than the"
+            f" {READ_TIMEOUT_SECONDS} s that all diagrams of one analysis have",
             cause="timeout",
         )
     except sandbox_runner.OutputTooLarge:
@@ -333,10 +340,10 @@ def read_diagram(text: str) -> DiagramReading:
     )
 
 
-def _limits(data: bytes) -> sandbox_runner.RunLimits:
-    """The limits of one reading of the diagram ``data``."""
+def _limits(data: bytes, seconds: float) -> sandbox_runner.RunLimits:
+    """The limits of one reading of the diagram ``data`` in ``seconds``."""
     return sandbox_runner.RunLimits(
-        READ_TIMEOUT_SECONDS,
+        seconds,
         _STDOUT_BASE + _STDOUT_PER_BYTE * len(data),
         _STDERR_LIMIT,
     )

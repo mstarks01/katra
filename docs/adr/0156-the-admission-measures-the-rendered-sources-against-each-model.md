@@ -124,14 +124,22 @@ not checked.
   job is refused where its rendered sources pass about 68,000 bytes. A node
   with a 16,384-token output on that model has a multiple of 0.49. Lower
   `max_source_bytes` to give such a model a larger multiple.
-- A diagram whose reading runs out of time at the admission gets a `422`.
-  The time limit depends on the load of the machine, so one diagram near the
-  limit can pass at one time and be refused at another. Before, such a
-  diagram reached extraction as text.
+- All diagrams of one job have 30 s together for their readings
+  (`READ_TIMEOUT_SECONDS`). A job whose diagrams take longer gets a `422` at
+  the admission, which names the diagram that took the most time. The time
+  depends on the load of the machine, so a job near the limit can pass at one
+  time and be refused at another.
 - A node with no `max_output_tokens` subtracts no output from its limit, so
   the vendor's own output default still counts against the window.
 - A job with a diagram runs the diagram reader twice: at the admission and at
-  the run. A job with no diagram takes no reader slot.
+  the run. A job takes a reader slot only where Mermaid's parser reads one of
+  its Sources: a job with no diagram takes none, and a confirmed image reading
+  takes none (ADR 0162).
+- **One account holds one reader slot at most.** The process has two slots.
+  Each admission and each run takes the slot of its owner first, so the reads
+  of one account wait behind each other and not in front of the reads of
+  another. The admission does not count a refused read against the account,
+  because the slot of the owner and the time limit bound what it can hold.
 - **The limits come before the read.** Before it reads a job's diagrams, the
   admission asks the store's `quota`, which runs `check_bounds` over the jobs
   that `reserve` counts, with no tokens for the new job and no insert. An
