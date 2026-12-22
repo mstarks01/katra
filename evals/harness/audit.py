@@ -64,6 +64,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import subprocess
 import sys
 from collections.abc import Iterable, Iterator, Mapping, Sequence
@@ -72,7 +73,8 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Any, Literal
 
-from evals.harness.history import current_commit
+from evals.harness.envelope import printable, printable_line
+from evals.harness.history import HistoryError, current_commit, is_commit_id
 from evals.harness.paths import CORPUS_DIR, REPO_ROOT
 from evals.harness.reference import load_corpus
 from katra.claims import FrameworkName
@@ -630,12 +632,16 @@ def parse(row: Mapping[str, Any], *, source: str) -> Experiment:
     ``experiment_id`` where it has one, because a ledger is read by whoever
     opens it next rather than by whoever wrote the bad row.
     """
-    where = f"{source}: {row.get('experiment_id', '<no experiment_id>')}"
+    # Some commands that load the ledger do not catch this refusal, and a
+    # traceback prints its text. So the text holds no raw control character.
+    named = str(row.get("experiment_id", "<no experiment_id>"))
+    where = f"{source}: {printable_line(named)}"
     missing = [key for key in _REQUIRED if not row.get(key)]
     if missing:
         raise ExperimentError(f"{where}: missing {', '.join(missing)}")
     for key in _REQUIRED:
         _text(row[key], key, where)
+    _commit_id(row["revision"], "revision", where)
     outcome = row["outcome"]
     if outcome not in OUTCOMES:
         raise ExperimentError(
@@ -722,6 +728,15 @@ def _text(value: object, name: str, where: str) -> str:
     return value
 
 
+def _commit_id(value: str, name: str, where: str) -> None:
+    """Refuse a revision that git could read as an option or as another name."""
+    if not is_commit_id(value):
+        raise ExperimentError(
+            f"{where}: {name} {value!r} is not a commit ID of 7 to 40"
+            " hexadecimal digits"
+        )
+
+
 def _texts(
     held: Mapping[str, Any], names: Sequence[str], block: str, where: str
 ) -> dict[str, str]:
@@ -746,6 +761,7 @@ def _candidate(row: object, where: str) -> TriedChange | None:
     if held is None:
         return None
     texts = _texts(held, ("branch", "commit"), "candidate", where)
+    _commit_id(texts["commit"], "candidate commit", where)
     verdict = held.get("verdict")
     if verdict not in ("kept", "reverted"):
         raise ExperimentError(
@@ -802,7 +818,7 @@ def _condition(held: object, where: str) -> Condition | None:
     if not isinstance(held, dict):
         raise ExperimentError(f"{where}: condition is not an object")
     name = held.get("name")
-    if name not in CONDITION_STAGES:
+    if not isinstance(name, str) or name not in CONDITION_STAGES:
         raise ExperimentError(
             f"{where}: condition {name!r} is not one of {', '.join(CONDITION_STAGES)}"
         )
@@ -835,6 +851,36 @@ def _condition(held: object, where: str) -> Condition | None:
     )
 
 
+def _row(text: str, source: str) -> dict[str, Any]:
+    """The JSON object ``text`` holds, or the refusal that names ``source``.
+
+    ``json`` raises ``RecursionError`` for a nesting too deep to parse, and a
+    plain ``ValueError`` for an integer of too many digits.
+    """
+    try:
+        row = json.loads(text)
+    except (ValueError, RecursionError) as exc:
+        raise ExperimentError(f"{source}: not JSON: {exc}") from exc
+    if not isinstance(row, dict):
+        raise ExperimentError(f"{source}: not a JSON object")
+    return row
+
+
+#: An audit ID, which names the audit's files. It holds no path separator and
+#: no dot, so a name built from it stays in its folder.
+_AUDIT_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]*")
+
+
+def _audit_file(folder: Path, audit_id: str) -> Path:
+    """The file of one audit in ``folder``, or a refusal of an ID that is not a
+    plain name."""
+    if _AUDIT_ID.fullmatch(audit_id) is None:
+        raise ExperimentError(
+            f"audit_id {audit_id!r} is not letters, digits and hyphens"
+        )
+    return folder / f"{audit_id}.jsonl"
+
+
 def load(directory: Path | None = None) -> tuple[Experiment, ...]:
     """Every experiment on record, oldest first, with duplicate IDs refused.
 
@@ -849,11 +895,7 @@ def load(directory: Path | None = None) -> tuple[Experiment, ...]:
             if not line.strip():
                 continue
             source = f"{path.name}:{number}"
-            try:
-                row = json.loads(line)
-            except json.JSONDecodeError as exc:
-                raise ExperimentError(f"{source}: not JSON: {exc}") from exc
-            experiment = parse(row, source=source)
+            experiment = parse(_row(line, source), source=source)
             first = seen.get(experiment.experiment_id)
             if first is not None:
                 raise ExperimentError(
@@ -871,8 +913,8 @@ def append(experiment: Experiment, directory: Path | None = None) -> Path:
     Append-only: nothing here opens an existing row. Returns the file written.
     """
     root = EXPERIMENTS_DIR if directory is None else directory
+    path = _audit_file(root, experiment.audit_id)
     root.mkdir(parents=True, exist_ok=True)
-    path = root / f"{experiment.audit_id}.jsonl"
     with path.open("a", encoding="utf-8") as handle:
         handle.write(json.dumps(experiment.to_json(), sort_keys=True) + "\n")
     return path
@@ -980,7 +1022,14 @@ def changed_since(revision: str, root: Path | None) -> tuple[str, ...] | None:
         done = subprocess.run(
             # Without renames, a moved file names both ends rather than only
             # the new one, so a row that reads either path is stale.
-            ["git", "diff", "--name-only", "--no-renames", current_commit(revision)],
+            [
+                "git",
+                "diff",
+                "--name-only",
+                "--no-renames",
+                "--end-of-options",
+                current_commit(revision),
+            ],
             cwd=cwd,
             capture_output=True,
             text=True,
@@ -1006,6 +1055,7 @@ def paths_between(
                 "diff",
                 "--name-only",
                 "--no-renames",
+                "--end-of-options",
                 current_commit(base),
                 commit,
             ],
@@ -1023,7 +1073,7 @@ def files_at(commit: str) -> frozenset[str] | None:
     """Every path git tracks at ``commit``, or ``None`` where git cannot say."""
     try:
         done = subprocess.run(
-            ["git", "ls-tree", "-r", "--name-only", commit],
+            ["git", "ls-tree", "-r", "--name-only", "--end-of-options", commit],
             cwd=str(REPO_ROOT),
             capture_output=True,
             text=True,
@@ -1118,14 +1168,17 @@ def parse_grant(row: Mapping[str, Any], *, source: str) -> Grant:
 
 def load_grants(audit_id: str, directory: Path | None = None) -> tuple[Grant, ...]:
     """Every grant one audit holds, oldest first. None is a grant of nothing."""
-    path = _grants_dir(directory) / f"{audit_id}.jsonl"
+    path = _audit_file(_grants_dir(directory), audit_id)
     if not path.is_file():
         return ()
     lines = path.read_text("utf-8").splitlines()
-    grants = tuple(
-        parse_grant(json.loads(line), source=f"{path.name}:{number}")
+    numbered = (
+        (f"{path.name}:{number}", line)
         for number, line in enumerate(lines, start=1)
         if line.strip()
+    )
+    grants = tuple(
+        parse_grant(_row(line, source), source=source) for source, line in numbered
     )
     for one in grants:
         if one.audit_id != audit_id:
@@ -1138,8 +1191,8 @@ def load_grants(audit_id: str, directory: Path | None = None) -> tuple[Grant, ..
 def append_grant(grant: Grant, directory: Path | None = None) -> Path:
     """Add one grant to its audit's file. Append-only, like the rows."""
     root = _grants_dir(directory)
+    path = _audit_file(root, grant.audit_id)
     root.mkdir(parents=True, exist_ok=True)
-    path = root / f"{grant.audit_id}.jsonl"
     with path.open("a", encoding="utf-8") as handle:
         handle.write(json.dumps(asdict(grant), sort_keys=True) + "\n")
     return path
@@ -1433,12 +1486,16 @@ def render_ticket(experiment: Experiment) -> tuple[str, str]:
 
 @dataclass
 class ExperimentsOutput:
-    """What the ``experiments`` command prints, as lines."""
+    """What the ``experiments`` command prints, as lines.
+
+    A line holds text of a ledger row, so the printed form writes each
+    character that a terminal could act on as its escape.
+    """
 
     lines: list[str] = field(default_factory=list)
 
     def __str__(self) -> str:
-        return "\n".join(self.lines)
+        return "\n".join(map(printable_line, self.lines))
 
 
 def render(found: Sequence[Lookup]) -> ExperimentsOutput:
@@ -1629,7 +1686,7 @@ def record(source: Path) -> str:
     A candidate's paths come from git, not from the row, so the protected-path
     check reads what the change did rather than what its author listed.
     """
-    experiment = parse(json.loads(source.read_text("utf-8")), source=str(source))
+    experiment = parse(_row(source.read_text("utf-8"), str(source)), source=str(source))
     ledger = load()
     if experiment.experiment_id in {one.experiment_id for one in ledger}:
         raise ExperimentError(
@@ -1664,30 +1721,29 @@ def command_experiments(args: argparse.Namespace) -> int:
     """Read the experiment ledger, or append one row to it. No credentials."""
     try:
         if args.grant:
-            grant = parse_grant(
-                json.loads(Path(args.grant).read_text("utf-8")), source=args.grant
-            )
+            text = Path(args.grant).read_text("utf-8")
+            grant = parse_grant(_row(text, args.grant), source=args.grant)
             print(f"granted {grant.audit_id} in {append_grant(grant)}")
             return 0
         if args.holdouts:
             for line in render_exposure(holdout_cases(), load()):
-                print(line)
+                print(printable_line(line))
             return 0
         if args.ticket:
             found = {one.experiment_id: one for one in load()}
             if args.ticket not in found:
                 raise ExperimentError(f"{args.ticket}: not on record")
             title, body = render_ticket(found[args.ticket])
-            print(f"{title}\n\n{body}")
+            print(printable(f"{title}\n\n{body}"))
             return 0
         if args.record:
-            print(record(Path(args.record)))
+            print(printable_line(record(Path(args.record))))
             return 0
         if args.audit:
             for line in render_audit_state(
                 audit_state(args.audit, load(), load_grants(args.audit))
             ):
-                print(line)
+                print(printable_line(line))
             print()
         print(
             render(
@@ -1699,8 +1755,11 @@ def command_experiments(args: argparse.Namespace) -> int:
                 )
             )
         )
-    except (ExperimentError, OSError, json.JSONDecodeError) as error:
-        print(f"cannot read the experiment ledger: {error}", file=sys.stderr)
+    except (ExperimentError, HistoryError, UnicodeDecodeError, OSError) as error:
+        print(
+            f"cannot read the experiment ledger: {printable_line(str(error))}",
+            file=sys.stderr,
+        )
         return 1
     return 0
 

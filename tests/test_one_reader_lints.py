@@ -2568,6 +2568,11 @@ def _catches_a_slug_fault(node: ast.AST) -> bool:
     )
 
 
+def _names_the_file_of_an_audit(node: ast.AST) -> bool:
+    """An f-string that puts ``.jsonl`` after an audit ID."""
+    return isinstance(node, ast.JoinedStr) and "audit_id}.jsonl" in ast.unparse(node)
+
+
 def _joins_the_claim_arrays(node: ast.AST) -> bool:
     """A tuple or list that unpacks ``claims``, ``mitigated_claims`` and
     ``rejected_claims``: :meth:`~katra.claims.FrameworkAnalysis.all_claims`,
@@ -3092,6 +3097,12 @@ def _asks_of_one_param(node: ast.AST) -> bool:
 
 #: Each rule a docstring calls "the one reader" of, by the rule's name.
 ONE_READERS: dict[str, _OneReader] = {
+    "the file of one audit": _OneReader(
+        _names_the_file_of_an_audit,
+        ("evals/harness/audit.py", "_audit_file"),
+        {},
+        "",
+    ),
     "whether a model takes a sampling param": _OneReader(
         _asks_of_one_param,
         ("src/katra/model_gate.py", "takes_param"),

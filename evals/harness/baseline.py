@@ -854,7 +854,10 @@ def _git(root: Path, *args: str) -> str | None:
 
 def holds_commit(root: Path, commit: str) -> bool:
     """Whether the clone at ``root`` holds ``commit`` as a commit."""
-    return _git(root, "cat-file", "-e", f"{commit}^{{commit}}") is not None
+    return (
+        _git(root, "cat-file", "-e", "--end-of-options", f"{commit}^{{commit}}")
+        is not None
+    )
 
 
 def is_shallow(root: Path) -> bool:
@@ -866,7 +869,17 @@ def is_shallow(root: Path) -> bool:
 def is_ancestor(root: Path, ancestor: str, descendant: str) -> bool:
     """Whether ``ancestor`` is an ancestor of ``descendant`` in the clone at
     ``root``; false where git cannot answer."""
-    return _git(root, "merge-base", "--is-ancestor", ancestor, descendant) is not None
+    return (
+        _git(
+            root,
+            "merge-base",
+            "--is-ancestor",
+            "--end-of-options",
+            ancestor,
+            descendant,
+        )
+        is not None
+    )
 
 
 def corpus_digest_at(commit: str, root: Path) -> str | None:
@@ -876,7 +889,16 @@ def corpus_digest_at(commit: str, root: Path) -> str | None:
     path-keyed, sorted, ungraded files skipped — over ``git`` blobs. None
     when the commit is not in this clone's history.
     """
-    listing = _git(root, "ls-tree", "-r", "-z", commit, "--", CORPUS_PATH.as_posix())
+    listing = _git(
+        root,
+        "ls-tree",
+        "-r",
+        "-z",
+        "--end-of-options",
+        commit,
+        "--",
+        CORPUS_PATH.as_posix(),
+    )
     if listing is None:
         return None
     entries = []
@@ -892,7 +914,7 @@ def corpus_digest_at(commit: str, root: Path) -> str | None:
         if _ungraded(name):
             continue
         payload = subprocess.run(
-            ["git", "cat-file", "blob", blob],
+            ["git", "cat-file", "blob", "--end-of-options", blob],
             cwd=root,
             capture_output=True,
             check=True,
@@ -1148,7 +1170,14 @@ def verify_baseline(directory: Path, root: Path, base_ref: str) -> list[str]:
 
 def _case_ids_at(commit: str, root: Path) -> set[str] | None:
     """The corpus's case directories at a commit, for the full-corpus rule."""
-    listing = _git(root, "ls-tree", "--name-only", commit, f"{CORPUS_PATH.as_posix()}/")
+    listing = _git(
+        root,
+        "ls-tree",
+        "--name-only",
+        "--end-of-options",
+        commit,
+        f"{CORPUS_PATH.as_posix()}/",
+    )
     if listing is None:
         return None
     return {PurePosixPath(row).name for row in listing.splitlines() if row.strip()}

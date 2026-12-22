@@ -69,6 +69,7 @@ from evals.harness.artifact import (
 from evals.harness.bundle import check_out, finished_file
 from evals.harness.descendants import FRAMEWORK as SCORED
 from evals.harness.descendants import lane_must_finds
+from evals.harness.envelope import printable_line
 from evals.harness.modes import EvalRunError, case_framework_options
 from evals.harness.node_call import (
     NodeCall,
@@ -934,7 +935,8 @@ def _report(
         print(f"the answer was not read: {schema_error}")
         return
     for claim in batch.model_dump(mode="json")["claims"]:
-        print(f"- {claim.get('title')} | {claim.get('affected_element_ids')}")
+        title = printable_line(str(claim.get("title")))
+        print(f"- {title} | {claim.get('affected_element_ids')}")
     if request.prepared is not None and framework == SCORED:
         assert isinstance(batch, ProposalBatch)
         matched = lane_must_finds(

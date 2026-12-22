@@ -29,8 +29,11 @@ lands in a **Draft Sitting** outside the repository, and a sitting becomes a
 record only when its one submission file merges.
 
 Nothing is hosted here and no credential is held. The app binds to loopback.
-Every writing endpoint carries the origin check and the page token, and
-request-controlled case ids resolve through the offered-case allow list.
+Another user of the same computer also reaches a loopback port, so the page,
+which holds the page token, is served only for the start key in the URL that
+the app prints (:func:`~webapp.page.require_start_key`). Every writing endpoint
+carries the origin check and the page token, and request-controlled case ids
+resolve through the offered-case allow list.
 """
 
 from __future__ import annotations
@@ -65,8 +68,10 @@ from webapp.page import (
     invalid_request,
     refuse_cross_origin,
     render,
+    require_start_key,
     response,
     script_json,
+    start_key,
 )
 
 HOST = "127.0.0.1"
@@ -111,6 +116,7 @@ class Session:
     rows: tuple[sittings.Row, ...] = ()
     prepared: dict[str, sittings.Prepared] = field(default_factory=dict)
     token: str = field(default_factory=lambda: secrets.token_urlsafe(24))
+    start_key: str = field(default_factory=start_key)
     dropped: set[str] = field(default_factory=set)
 
     @property
@@ -218,7 +224,8 @@ def create_app(session: Session, page: str, script: str) -> FastAPI:
     app.exception_handler(RequestValidationError)(_invalid_request)
 
     @app.get("/", response_class=HTMLResponse)
-    def index() -> HTMLResponse:
+    def index(request: Request) -> HTMLResponse:
+        require_start_key(request, session.start_key)
         return response(
             render(
                 page,

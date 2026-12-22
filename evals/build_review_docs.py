@@ -37,8 +37,9 @@ from collections.abc import Callable
 from pathlib import Path
 
 from evals.harness.paths import CORPUS_DIR
-from evals.harness.reference import read_digest
+from evals.harness.reference import case_path, read_case_source, read_digest
 from katra.claims import FrameworkName
+from katra.file_writes import replace_file
 from katra.frameworks import PACKAGES
 from katra.frameworks.asvs.catalog import ASVS_VERSION, requirement_text
 from katra.system_model import control_text, read_control
@@ -437,14 +438,13 @@ def part_markdown(rendered: dict, part: int) -> str:
     return "\n".join(lines)
 
 
-def closing(case_id: str, meta: dict) -> str:
-    case_dir = CORPUS_DIR / case_id
+def closing(case_dir: Path, meta: dict) -> str:
     read = ["source.md"]
     read += [source["file"] for source in meta["sources"] if source["file"] not in read]
     read.append("model.json")
     read += [f"claims/{fw['name']}.json" for fw in meta["frameworks"]]
     read_json = ",\n      ".join(
-        json.dumps(name) + ": " + json.dumps(read_digest(case_dir / name))
+        json.dumps(name) + ": " + json.dumps(read_digest(case_path(case_dir, name)))
         for name in read
     )
     return f"""\
@@ -475,7 +475,7 @@ your missing list, your notes and a digest of each file you read:
   "submitted_for": "<who read the case: a login, or the word anonymous>",
   "generated": "<YYYY-MM-DDTHHMMSSZ>",
   "cases": {{
-    "{case_id}": {{
+    "{meta["id"]}": {{
       "own_list": ["<what you wrote before the sets opened>"],
       "marks": {{"<finding fingerprint>": "agree | reject | duplicate | unsure"}},
       "missing": ["<what the recorded sets do not name>"],
@@ -517,18 +517,20 @@ def part_one_blocks(case_dir: Path) -> list[dict]:
     generated document and `webapp/sitting.py` lay out these same blocks, so
     a page and a document cannot describe two different systems.
     """
-    meta = load_meta(case_dir / "case.json")
+    meta = load_meta(case_path(case_dir, "case.json"))
     blocks: list[dict] = [
         {
             "kind": "source",
             "label": source["label"],
             "source_kind": source["kind"],
-            "text": (case_dir / source["file"]).read_text(encoding="utf-8"),
+            "text": read_case_source(case_dir, source["file"]),
         }
         for source in meta["sources"]
     ]
     return (
-        blocks + model_blocks(load_meta(case_dir / "model.json")) + alias_blocks(meta)
+        blocks
+        + model_blocks(load_meta(case_path(case_dir, "model.json")))
+        + alias_blocks(meta)
     )
 
 
@@ -596,10 +598,10 @@ def parts_after_blocks(case_dir: Path) -> dict[str, dict]:
     time and so a package that joins `PACKAGES` arrives here through its own
     renderer entry with no edit.
     """
-    meta = load_meta(case_dir / "case.json")
+    meta = load_meta(case_path(case_dir, "case.json"))
     return {
         declared["name"]: RENDERERS[declared["name"]](
-            load_records(case_dir / "claims" / f"{declared['name']}.json")
+            load_records(case_path(case_dir, f"claims/{declared['name']}.json"))
         )
         for declared in meta["frameworks"]
     }
@@ -616,7 +618,7 @@ def parts_after(case_dir: Path) -> dict[str, str]:
 
 
 def build_doc(case_dir: Path) -> str:
-    meta = load_meta(case_dir / "case.json")
+    meta = load_meta(case_path(case_dir, "case.json"))
 
     lines = [
         f"# Review sitting — is `{meta['id']}`'s reference list right?\n",
@@ -631,7 +633,7 @@ def build_doc(case_dir: Path) -> str:
     ]
     lines += list(parts_after(case_dir).values())
     lines.append(MISSING)
-    lines.append(closing(meta["id"], meta))
+    lines.append(closing(case_dir, meta))
     return "\n".join(lines)
 
 
@@ -652,9 +654,8 @@ def documents(corpus: Path = CORPUS_DIR) -> list[Path]:
 
 def main() -> int:
     for case_dir in documents():
-        (case_dir / GENERATED_DOCUMENT).write_text(
-            build_doc(case_dir), encoding="utf-8"
-        )
+        # Not ``write_text``, which follows a symlink out of the case folder.
+        replace_file(case_dir / GENERATED_DOCUMENT, build_doc(case_dir).encode("utf-8"))
         print(f"wrote {case_dir.name}/{GENERATED_DOCUMENT}")
     print(f"{len(documents())} reading document(s)")
     return 0

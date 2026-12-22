@@ -232,7 +232,15 @@ def changed_paths(root: Path) -> list[str]:
     # Without renames, a file moved into the allow list names both ends rather
     # than only the new one, so the stray check sees where it came from.
     tracked = run_command(
-        ["git", "diff", "--name-only", "--no-renames", BASE_REF], root
+        [
+            "git",
+            "diff",
+            "--name-only",
+            "--no-renames",
+            "--end-of-options",
+            BASE_REF,
+        ],
+        root,
     ).splitlines()
     porcelain = run_command(
         ["git", "status", "--porcelain", "--untracked-files=all"], root
@@ -272,7 +280,9 @@ def _touches_prefix(kind_name: KindName, root: Path, changed: Sequence[str]) -> 
 def base_text(root: Path, rel: str) -> str | None:
     """The file's content at BASE_REF, or None where the base has no file."""
     try:
-        return run_command(["git", "show", f"{BASE_REF}:{rel}"], root)
+        return run_command(
+            ["git", "show", "--end-of-options", f"{BASE_REF}:{rel}"], root
+        )
     except SubmitError:
         return None
 

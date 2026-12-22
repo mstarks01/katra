@@ -145,6 +145,11 @@ def printable(text: str) -> str:
     )
 
 
+def printable_line(text: str) -> str:
+    """:func:`printable` on one line: a line feed is an escape too."""
+    return printable(text).replace("\n", r"\n")
+
+
 class EnvelopeError(RuntimeError):
     """An envelope this operator's tree will not take, and why.
 

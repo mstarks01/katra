@@ -23,6 +23,7 @@ from typing import Any, Literal, Self, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from evals.harness.reference import read_case_source
 from katra.owner_files import text_lines
 from katra.parsing import Sha256Hex
 from katra.sources import Source, SourceKind, text_digest
@@ -231,10 +232,10 @@ class AdversarialCase(BaseModel):
         return "extraction" if self.paired is None else self.paired.stage
 
     def source_text(self) -> str:
-        return (self.directory / self.source_file).read_text(encoding="utf-8")
+        return read_case_source(self.directory, self.source_file)
 
     def extra_text(self, extra: ExtraSource) -> str:
-        return (self.directory / extra.file).read_text(encoding="utf-8")
+        return read_case_source(self.directory, extra.file)
 
     def digest_matches(self) -> bool:
         """Whether the recorded digest is the one the file actually has."""

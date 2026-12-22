@@ -19,6 +19,7 @@ import json
 import re
 from dataclasses import dataclass
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 from fastapi.testclient import TestClient
@@ -183,18 +184,29 @@ def store_bytes(root: Path) -> dict[str, bytes]:
     }
 
 
-def browser(session):
+class Browser(TestClient):
     """A client carrying what a browser reading this page carries.
 
     Both controls, because both writing endpoints take both: the origin
     header a browser sets, and the per-process token the page holds. A test
     that wants one of them missing builds its own client and says so.
     """
-    return TestClient(
-        create_app(session),
-        base_url=LOOPBACK,
-        headers={**SAME_ORIGIN, "X-Sitting-Token": session.token},
-    )
+
+    def __init__(self, session) -> None:
+        super().__init__(
+            create_app(session),
+            base_url=LOOPBACK,
+            headers={**SAME_ORIGIN, "X-Sitting-Token": session.token},
+        )
+        self._start_key = session.start_key
+
+    def index(self):
+        """The page, at the URL that the app prints."""
+        return self.get("/", params={"key": self._start_key})
+
+
+def browser(session) -> Browser:
+    return Browser(session)
 
 
 def drafts_root(tree: Path) -> Path:
@@ -427,7 +439,7 @@ class TestTheOwnListRuleIsEnforced:
         """One count, injected. A second copy written into the script would
         drift from the endpoint that actually holds the rule."""
         app, _, _ = client
-        assert f"const MIN_OWN_LIST = {MIN_OWN_LIST};" in app.get("/").text
+        assert f"const MIN_OWN_LIST = {MIN_OWN_LIST};" in app.index().text
 
     def test_the_page_bounds_the_notes_and_the_username_as_the_server_does(
         self, client
@@ -436,7 +448,7 @@ class TestTheOwnListRuleIsEnforced:
         from webapp.sitting_base import NOTES_MAX_CHARS
 
         app, _, _ = client
-        page = app.get("/").text
+        page = app.index().text
         assert f'<textarea id="notes" maxlength="{NOTES_MAX_CHARS}"' in page
         assert (
             f'id="githubAuthor" class="text-input" maxlength="{AUTHOR_MAX_CHARS}"'
@@ -457,6 +469,45 @@ class TestThePosture:
             == 400
         )
 
+    def test_the_page_is_served_only_for_the_start_key(self, tree):
+        """The page holds the page token, and each user of the computer reaches
+        a loopback port. The key stays valid, so a reload works."""
+        session = session_for(tree, "ada", CASE)
+        app = TestClient(create_app(session), base_url=LOOPBACK)
+        for params in ({}, {"key": ""}, {"key": "wrong"}, {"key": "clé"}):
+            refused = app.get("/", params=params)
+            assert refused.status_code == 403, params
+            assert session.token not in refused.text
+        for _ in range(2):
+            served = app.get("/", params={"key": session.start_key})
+            assert served.status_code == 200
+            assert session.token in served.text
+
+    def test_no_api_route_gives_the_token_or_the_key(self, client):
+        app, session, _ = client
+        for path, request in API_REQUESTS.items():
+            told = request.send(app, path).text
+            assert session.token not in told, path
+            assert session.start_key not in told, path
+
+    def test_the_command_prints_the_url_that_opens_the_page(self, monkeypatch, capsys):
+        """The key is in the printed URL and in no access log."""
+        import uvicorn
+
+        from webapp import sitting
+
+        served = Mock()
+        monkeypatch.setattr(uvicorn, "run", served)
+        assert sitting.main([]) == 0
+        (url,) = re.findall(r"open (\S+)", capsys.readouterr().out)
+
+        assert url.startswith(f"{LOOPBACK}/?key=")
+        assert (
+            TestClient(served.call_args.args[0], base_url=LOOPBACK).get(url).status_code
+            == 200
+        )
+        assert served.call_args.kwargs["log_level"] == "warning"
+
     def test_the_submitting_account_cannot_be_set_from_a_request(self, client):
         """#320's binding: a browser field naming the account would break it."""
         app, _, _ = client
@@ -468,7 +519,7 @@ class TestThePosture:
 
     def test_the_page_carries_a_nonce_policy(self, client):
         app, _, _ = client
-        page = app.get("/")
+        page = app.index()
         assert "Content-Security-Policy" in page.headers
         assert "default-src 'none'" in page.headers["Content-Security-Policy"]
 
@@ -481,7 +532,7 @@ class TestThePosture:
         directive stops it. It does not fall back to ``default-src``.
         """
         app, _, _ = client
-        csp = app.get("/").headers["Content-Security-Policy"]
+        csp = app.index().headers["Content-Security-Policy"]
         assert "frame-ancestors 'none'" in csp
 
     def test_the_request_table_answers_for_every_api_route(self, client):
@@ -589,7 +640,7 @@ class TestThePosture:
         property of the page rather than of the values passing through it.
         """
         app, session, _ = client
-        page = app.get("/").text
+        page = app.index().text
         assert f'const TOKEN = "{session.token}";' in page
         assert "&quot;" not in page.split("<script")[-1]
 
@@ -812,7 +863,7 @@ class TestTheRail:
     def test_the_app_starts_with_no_case_named(self, tree):
         """The reader chooses inside the page, so the terminal names nothing."""
         app = self.opened(tree)
-        assert app.get("/").status_code == 200
+        assert app.index().status_code == 200
         assert len(self.rail(app)["cases"]) == len(CASES)
 
     def test_every_case_has_a_row_with_a_number_and_a_title(self, tree):
@@ -952,7 +1003,7 @@ class TestTheRail:
 
     def test_the_page_offers_one_button_and_no_way_back_to_a_list(self, tree):
         """The rail never leaves, so there is nothing to return to."""
-        page = self.opened(tree).get("/").text
+        page = self.opened(tree).index().text
         assert "Begin review" in page
         assert "Back to" not in page
 
@@ -1200,7 +1251,7 @@ class TestTheWalkStaysBlind:
 
     def everything(self, app, offered):
         """What the page can reach, at one step of the walk."""
-        answers = [app.get("/").text, app.get("/api/rail").text]
+        answers = [app.index().text, app.get("/api/rail").text]
         for case in offered:
             answers.append(app.get(f"/api/part-one?case={case}").text)
             answers.append(app.get(f"/api/part-two?case={case}").text)
@@ -1259,7 +1310,7 @@ class TestTheWalk:
     """
 
     def page(self, tree):
-        return browser(session_for(tree, "ada")).get("/").text
+        return browser(session_for(tree, "ada")).index().text
 
     def header(self, tree):
         return self.page(tree).split("<header>")[1].split("</header>")[0]
@@ -1515,7 +1566,7 @@ class TestTheDraftSurvivesTheProcess:
     def test_the_page_holds_no_copy_of_what_the_reader_wrote(self, tree):
         """Asserted on the page, because a second store is what would make a
         restart disagree with the file on disk."""
-        page = browser(session_for(tree, "ada")).get("/").text
+        page = browser(session_for(tree, "ada")).index().text
         assert "/api/draft" in page, "the page saves what the reader writes"
         assert "const answers" not in page
 
@@ -1740,7 +1791,7 @@ class TestTheTextMovedUnderTheRead:
     def test_the_page_carries_the_warning(self, tree):
         """Both payloads that carry the drift reach the reader, and the box
         that holds it starts hidden — a case that did not move says nothing."""
-        page = browser(session_for(tree, "ada")).get("/").text
+        page = browser(session_for(tree, "ada")).index().text
         assert 'id="moved" class="note hidden"' in page
         assert page.count("warn(d.moved)") == 2, "at open, and again at finish"
 
@@ -2040,7 +2091,7 @@ class TestTheSubmitStage:
         script declares no ``DONE`` of its own.
         """
         app, _, _ = client
-        (done,) = re.findall(r"\bconst DONE = (.*?);\n", app.get("/").text)
+        (done,) = re.findall(r"\bconst DONE = (.*?);\n", app.index().text)
         assert json.loads(done) == list(sittings.DONE_STATES)
 
     def test_a_record_names_no_path_in_the_working_tree(self, tree):

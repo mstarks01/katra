@@ -80,7 +80,7 @@ from evals.harness.reference import (
 from katra.claims import FrameworkName
 from katra.config_files import xdg_dir
 from katra.errors import error_place
-from katra.markdown_loader import RESOLVE_ERRORS
+from katra.markdown_loader import inside
 from katra.system_model import ModelIndex
 
 #: Where the ``UNREVIEWED`` table lives. It says what each unread case leaves
@@ -435,29 +435,16 @@ def moved(case_dir: Path, digests: Mapping[str, str]) -> list[str]:
     A file that is gone counts as moved, so a deleted source fails closed.
     """
     stale = []
-    root = case_dir.resolve()
     for name, digest in digests.items():
+        # A name that leaves the case directory, by its text or by a symlink,
+        # counts as gone: the read stays inside, and the answer says nothing
+        # about a file outside.
         target = case_dir / name
-        # Resolve before reading, and treat anything outside the case as gone.
-        # `CORPUS_RELATIVE_PATH` bounds the NAME -- it refuses `..`, a leading
-        # slash and a backslash -- and a symlink needs none of those. A
-        # committed `source.md` pointing at `/etc/hostname` matches the pattern
-        # and reopens the whole finding: the digest comparison below answers
-        # whether the attacker guessed a file's bytes, the read is unbounded,
-        # and a file the process may not open raises out of the lint that
-        # `contribution.yml` runs over a stranger's pull request tree.
-        #
-        # The rule is `markdown_loader`'s, which resolves and asks
-        # `is_relative_to` before it reads. A name that leaves the directory is
-        # treated the same as absent: deny, and reveal nothing about outside.
         try:
-            resolved = target.resolve()
-            outside = not resolved.is_relative_to(root)
-            readable = not outside and resolved.is_file()
-            digests_match = readable and read_digest(resolved) == digest
-        except RESOLVE_ERRORS:
-            # Unreadable is not stale-or-not; it is a file this process cannot
-            # answer for, and it must not escape as a traceback.
+            digests_match = inside(case_dir, target) and read_digest(target) == digest
+        except OSError:
+            # A file that this process cannot read must not escape as a
+            # traceback.
             digests_match = False
         if not digests_match:
             stale.append(name)
@@ -594,7 +581,7 @@ def read_records(case_dir: Path, files: list[str]) -> list[ReadRecord]:
     records = []
     for name in files:
         path = case_dir / name
-        if not path.is_file():
+        if not inside(case_dir, path):
             raise SittingError(
                 f"{name}: not in the case directory, so it cannot be read"
             )

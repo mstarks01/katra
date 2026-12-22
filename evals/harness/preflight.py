@@ -32,6 +32,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
+from evals.harness.envelope import printable_line
 from evals.harness.paths import CORPUS_PATH, REPO_ROOT
 from evals.harness.reference import load_case
 from evals.harness.sitting import current_marks, mark_targets, prepare
@@ -114,7 +115,15 @@ def _case_at(revision: str, case: str, root: Path, into: Path) -> Path | None:
     """
     case_path = (CORPUS_PATH / case).as_posix()
     listing = subprocess.run(
-        ["git", "ls-tree", "-r", "--name-only", revision, f"{case_path}/"],
+        [
+            "git",
+            "ls-tree",
+            "-r",
+            "--name-only",
+            "--end-of-options",
+            revision,
+            f"{case_path}/",
+        ],
         cwd=root,
         capture_output=True,
         text=True,
@@ -130,7 +139,7 @@ def _case_at(revision: str, case: str, root: Path, into: Path) -> Path | None:
     case_dir = into / case
     for name in names:
         blob = subprocess.run(
-            ["git", "show", f"{revision}:{name}"],
+            ["git", "show", "--end-of-options", f"{revision}:{name}"],
             cwd=root,
             capture_output=True,
             check=False,
@@ -211,12 +220,14 @@ def command_preflight(args: argparse.Namespace) -> int:
                     )
                 )
     except (PreflightError, ReviewSubmissionError) as error:
-        print(f"cannot run the preflight: {error}", file=sys.stderr)
+        print(
+            f"cannot run the preflight: {printable_line(str(error))}", file=sys.stderr
+        )
         return 1
     print(f"{added} finding(s) added since {args.base}")
     for one in found:
         print(f"\n{one.case}: {one.fingerprint}")
-        print(f"  the claim:  {one.claim}")
+        print(f"  the claim:  {printable_line(one.claim)}")
         print(f"  a merged sitting already marked this identity: {one.mark!r}")
     if found:
         print(

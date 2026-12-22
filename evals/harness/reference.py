@@ -77,7 +77,7 @@ from katra.frameworks.stride.record import (
     AttackerPosition,
     StrideCategory,
 )
-from katra.markdown_loader import RESOLVE_ERRORS
+from katra.markdown_loader import inside
 from katra.parsing import Sha256Hex, signer
 from katra.resilience import load_resilience
 from katra.sources import (
@@ -870,7 +870,7 @@ def _load_references(
             f"{case_dir.name}: case.json declares {framework!r}, but"
             f" {relative} does not exist"
         )
-    raw = _read_json(path)
+    raw = _read_json(case_path(case_dir, relative))
     if not isinstance(raw, list) or not raw:
         raise CorpusError(f"{case_dir.name}: {relative} must be a non-empty list")
 
@@ -935,7 +935,7 @@ def load_case(case_dir: Path | str, limits: SourceLimits | None = None) -> Golde
         raise CorpusError(f"{case_dir}: missing {', '.join(missing)}")
 
     try:
-        meta = CaseMetadata.model_validate(_read_json(case_dir / "case.json"))
+        meta = CaseMetadata.model_validate(_read_json(case_path(case_dir, "case.json")))
     except ValidationError as exc:
         raise CorpusError(_case_refusal(case_dir, exc)) from exc
     if meta.id != case_dir.name:
@@ -956,7 +956,7 @@ def load_case(case_dir: Path | str, limits: SourceLimits | None = None) -> Golde
             " once; a framework has one reference set per case"
         )
 
-    model = load_model_file(case_dir / "model.json", archived=True)
+    model = load_model_file(case_path(case_dir, "model.json"), archived=True)
     references = {
         declared.name: _load_references(case_dir, declared.name, model)
         for declared in meta.frameworks
@@ -1025,7 +1025,9 @@ def _load_rulings(
             for field in (*fields.values(), "ruled_positions")
         }
     try:
-        rulings = CaseRulings.model_validate(_read_json(path))
+        rulings = CaseRulings.model_validate(
+            _read_json(case_path(case_dir, RULINGS_FILE))
+        )
     except ValidationError as exc:
         raise CorpusError(f"{case_dir.name}: {RULINGS_FILE}: {exc}") from exc
     if rulings.case != case_dir.name:
@@ -1092,6 +1094,35 @@ def source_limits() -> SourceLimits:
     return load_resilience(ConfigPaths.from_env(os.environ).resilience).source_limits()
 
 
+def case_path(case_dir: Path, name: str) -> Path:
+    """The resolved path of the file ``name`` inside ``case_dir``.
+
+    The name is untrusted: a case can arrive from a stranger's pull request. So
+    an absolute name, a ``..`` and a symlink that leave the case directory are
+    a :class:`CorpusError`, as a missing file is.
+    """
+    path = case_dir / name
+    if not inside(case_dir, path):
+        raise CorpusError(
+            f"{case_dir.name}: {name!r} does not resolve to a readable file"
+            " inside the case directory"
+        )
+    return path.resolve()
+
+
+def read_case_source(case_dir: Path, name: str) -> str:
+    """The text of the source ``name`` of one case, through :func:`case_path`
+    and within :data:`MAX_CORPUS_SOURCE_BYTES`."""
+    path = case_path(case_dir, name)
+    size = path.stat().st_size
+    if size > MAX_CORPUS_SOURCE_BYTES:
+        raise CorpusError(
+            f"{case_dir.name}: {name!r} is {size} bytes, over the"
+            f" {MAX_CORPUS_SOURCE_BYTES}-byte source ceiling"
+        )
+    return path.read_text(encoding="utf-8")
+
+
 def _load_sources(
     case_dir: Path, meta: CaseMetadata, limits: SourceLimits
 ) -> tuple[Source, ...]:
@@ -1101,42 +1132,14 @@ def _load_sources(
     source: a case that silently analyses less text than it claims would score
     against a reference set written for the whole of it.
     """
-    root = case_dir.resolve()
-    sources = []
-    for declared in meta.sources:
-        path = case_dir / declared.file
-        # A declared name is untrusted: a corpus case can arrive from a
-        # stranger's pull request, and CI reads it over the whole tree. The
-        # rule is `sitting.moved`'s -- resolve the name, treat anything the
-        # process cannot answer for as absent, and refuse a target outside the
-        # case directory -- so a `source.md` symlinked at `/proc/self/pagemap`
-        # or a large file cannot be read out of the tree or exhaust memory
-        # here. `is_file()` alone follows such a link; this reader must not.
-        try:
-            resolved = path.resolve()
-            inside = resolved.is_relative_to(root)
-            readable = inside and resolved.is_file()
-            size = resolved.stat().st_size if readable else 0
-        except RESOLVE_ERRORS:
-            readable = False
-            size = 0
-        if not readable:
-            raise CorpusError(
-                f"{case_dir.name}: case.json declares {declared.file!r}, which"
-                " does not resolve to a readable file inside the case directory"
-            )
-        if size > MAX_CORPUS_SOURCE_BYTES:
-            raise CorpusError(
-                f"{case_dir.name}: {declared.file!r} is {size} bytes, over the"
-                f" {MAX_CORPUS_SOURCE_BYTES}-byte source ceiling"
-            )
-        sources.append(
-            Source(
-                kind=declared.kind,
-                label=declared.label,
-                text=resolved.read_text(encoding="utf-8"),
-            )
+    sources = [
+        Source(
+            kind=declared.kind,
+            label=declared.label,
+            text=read_case_source(case_dir, declared.file),
         )
+        for declared in meta.sources
+    ]
     breach = limits.breach(sources)
     if breach is not None:
         raise CorpusError(f"{case_dir.name}: {breach.message}")

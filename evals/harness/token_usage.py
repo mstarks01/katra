@@ -27,7 +27,7 @@ from evals.harness.artifact import (
     load_artifact,
 )
 from evals.harness.baseline import usage_of
-from evals.harness.envelope import printable
+from evals.harness.envelope import printable_line
 from evals.harness.instruments import usage_sum
 from evals.harness.paths import REPO_ROOT
 from katra.frameworks import PACKAGES
@@ -112,11 +112,6 @@ def lane_group(node: str) -> str:
         if node.startswith(prefix):
             return f"{prefix}*"
     return node
-
-
-def shown(text: str) -> str:
-    """``text`` with each control character written as its escape, on one line."""
-    return printable(text).replace("\n", r"\n")
 
 
 def frameworks_label(frameworks: object) -> str:
@@ -207,12 +202,12 @@ def _row(name: str, usage: TokenUsage, cases: int) -> str:
     means = "".join(
         f" {round(getattr(usage, column) / cases):>12,}" for column in COLUMNS
     )
-    return f"  {shown(name):28}{means}"
+    return f"  {printable_line(name):28}{means}"
 
 
 def render_group(key: GroupKey, group: Group) -> list[str]:
     """One group's block: its key, its counts and its mean tokens per case."""
-    mode, frameworks, models = map(shown, key)
+    mode, frameworks, models = map(printable_line, key)
     total = TokenUsage()
     for usage in group.nodes.values():
         total = usage_sum(total, usage)

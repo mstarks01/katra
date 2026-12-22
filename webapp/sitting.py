@@ -32,7 +32,7 @@ from evals.harness.reference import (
     is_submitted_for,
 )
 from webapp import sitting_base as base
-from webapp.page import client_scripts
+from webapp.page import client_scripts, start_url
 from webapp.sitting_base import HOST, PORT, Session, build_session
 
 LOCAL_SUBMITTER = "local-review"
@@ -576,7 +576,7 @@ def main(argv: list[str] | None = None) -> int:
     import uvicorn
 
     print(f"{len(session.offered)} cases available for review")
-    print(f"open http://{HOST}:{PORT}/")
+    print(f"open {start_url(HOST, PORT, session.start_key)}")
     uvicorn.run(create_app(session), host=HOST, port=PORT, log_level="warning")
     return 0
 
